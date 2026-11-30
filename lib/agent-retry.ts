@@ -5,6 +5,7 @@ const NON_RETRYABLE_REFLECT_PATTERNS = [
   /cannot be replaced|retry the pending reflection/i,
   /finish and save the assessment/i,
   /abort/i,
+  /stopped by user/i,
 ];
 
 const RETRYABLE_REFLECT_PATTERNS = [

@@ -217,3 +217,48 @@ test("clangd completion on std::cout omits duplicate std:: and omits #include ed
     await server.close();
   }
 });
+
+test("CppLspServer resolves ListNode after deleted comment via supportContext and line-commented API declarations", async () => {
+  const server = new CppLspServer();
+  try {
+    const status = await server.prepare();
+    if (!status.ready) return;
+
+    const initialListStarter = `/**
+ * struct ListNode {
+ *     int val;
+ *     ListNode *next;
+ *     ListNode() : val(0), next(nullptr) {}
+ * };
+ */
+class Solution {
+public:
+    ListNode* middleNode(ListNode* head) {
+        return head;
+    }
+};`;
+    const withoutComment = `class Solution {
+public:
+    ListNode* middleNode(ListNode* head) {
+        return head ? head->next : nullptr;
+    }
+};`;
+    const diags = await server.diagnostics(withoutComment, {
+      initialSource: initialListStarter,
+    });
+    assert.deepEqual(diags, []);
+
+    const versionControlCode = `// The API isBadVersion is defined for you.
+// bool isBadVersion(int version);
+class Solution {
+public:
+    int firstBadVersion(int n) {
+        return isBadVersion(1) ? 1 : n;
+    }
+};`;
+    const vcDiags = await server.diagnostics(versionControlCode);
+    assert.deepEqual(vcDiags, []);
+  } finally {
+    await server.close();
+  }
+});

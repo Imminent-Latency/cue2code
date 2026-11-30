@@ -2,9 +2,15 @@ import { spawn, execFileSync, type ChildProcessWithoutNullStreams } from "node:c
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {
+  extractCppSupportTypes,
+  wrapCppForLsp as wrapCppSupportForLsp,
+  type LspPosition,
+  type LspRange,
+  type SupportContext,
+} from "./leetcode-support";
 
-export type LspPosition = { line: number; character: number };
-export type LspRange = { start: LspPosition; end: LspPosition };
+export type { LspPosition, LspRange, SupportContext };
 export type LspDiagnostic = {
   range: LspRange;
   severity?: number;
@@ -77,72 +83,24 @@ const LEETCODE_PREAMBLE = `#pragma once
 using namespace std;
 `;
 
-function stripCommentsFromCpp(source: string): string {
-  return source
-    .replace(/R"([^()\s\\]{0,16})\([\s\S]*?\)\1"/g, " ")
-    .replace(/"(?:\\[\s\S]|[^"\\\r\n])*"/g, " ")
-    .replace(/'(?:\\[\s\S]|[^'\\\r\n])*'/g, " ")
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/\/\/[^\r\n]*/g, " ");
-}
-
 /**
- * Extract LeetCode's commented helper types (e.g., struct ListNode, struct TreeNode,
- * class Node, class NestedInteger) so clangd can type-check starters without errors.
+ * Extract LeetCode's helper types (e.g., struct ListNode, struct TreeNode,
+ * class Node, class NestedInteger) and commented API declarations so clangd
+ * can type-check starters without errors.
  */
-export function extractLeetCodeCommentedTypes(source: string): string {
-  const nonComment = stripCommentsFromCpp(source);
-  const existingTypes = new Set<string>();
-  for (const m of nonComment.matchAll(/\b(?:struct|class)\s+([A-Za-z_]\w*)\b/g)) {
-    existingTypes.add(m[1]);
-  }
-
-  const extracted: string[] = [];
-  const seen = new Set<string>();
-  for (const block of source.matchAll(/\/\*[\s\S]*?\*\//g)) {
-    const inner = block[0]
-      .replace(/^\/\*\*?/, "")
-      .replace(/\*\/$/, "")
-      .split(/\r?\n/)
-      .map((line) => line.replace(/^\s*\*\s?/, ""))
-      .join("\n");
-
-    const headerRe = /\b(struct|class)\s+([A-Za-z_]\w*)\s*\{/g;
-    let match: RegExpExecArray | null;
-    while ((match = headerRe.exec(inner)) !== null) {
-      const name = match[2];
-      if (existingTypes.has(name) || seen.has(name)) continue;
-      let depth = 0;
-      let end = -1;
-      for (let i = match.index + match[0].length - 1; i < inner.length; i++) {
-        const ch = inner[i];
-        if (ch === "{") depth++;
-        else if (ch === "}") {
-          depth--;
-          if (depth === 0) {
-            const rest = inner.slice(i + 1);
-            const semi = /^\s*;/.exec(rest);
-            if (semi) end = i + 1 + semi[0].length;
-            break;
-          }
-        }
-      }
-      if (end > match.index) {
-        seen.add(name);
-        extracted.push(inner.slice(match.index, end).trim());
-        headerRe.lastIndex = end;
-      }
-    }
-  }
-  return extracted.length ? extracted.join("\n") + "\n" : "";
+export function extractLeetCodeCommentedTypes(
+  source: string,
+  opts?: SupportContext,
+): string {
+  return extractCppSupportTypes(source, opts).code;
 }
 
-export function wrapCppForLsp(source: string): { text: string; lineOffset: number } {
-  const prefix = extractLeetCodeCommentedTypes(source);
-  return {
-    text: prefix + source,
-    lineOffset: prefix ? prefix.split("\n").length - 1 : 0,
-  };
+export function wrapCppForLsp(
+  source: string,
+  opts?: SupportContext,
+): { text: string; lineOffset: number } {
+  const { text, lineOffset } = wrapCppSupportForLsp(source, opts);
+  return { text, lineOffset };
 }
 
 export function shiftLspRange(range: LspRange, delta: number): LspRange {
@@ -549,9 +507,12 @@ export class CppLspServer {
     return nextVer;
   }
 
-  async diagnostics(text: string): Promise<LspDiagnostic[]> {
+  async diagnostics(
+    text: string,
+    supportContext?: SupportContext,
+  ): Promise<LspDiagnostic[]> {
     return this.enqueue(async () => {
-      const { text: wrapped, lineOffset } = wrapCppForLsp(text);
+      const { text: wrapped, lineOffset } = wrapCppForLsp(text, supportContext);
       const willChange = this.currentSolutionText !== wrapped;
       const targetVersion = willChange ? this.version + 1 : this.version;
       if (
@@ -599,9 +560,13 @@ export class CppLspServer {
     });
   }
 
-  async completion(text: string, position: LspPosition) {
+  async completion(
+    text: string,
+    position: LspPosition,
+    supportContext?: SupportContext,
+  ) {
     return this.enqueue(async () => {
-      const { text: wrapped, lineOffset } = wrapCppForLsp(text);
+      const { text: wrapped, lineOffset } = wrapCppForLsp(text, supportContext);
       this.syncSolutionDoc(wrapped);
       const result = await this.requestRpc(
         "textDocument/completion",
@@ -640,9 +605,14 @@ export class CppLspServer {
     });
   }
 
-  async codeActions(text: string, range: LspRange, diagnostics: LspDiagnostic[]) {
+  async codeActions(
+    text: string,
+    range: LspRange,
+    diagnostics: LspDiagnostic[],
+    supportContext?: SupportContext,
+  ) {
     return this.enqueue(async () => {
-      const { text: wrapped, lineOffset } = wrapCppForLsp(text);
+      const { text: wrapped, lineOffset } = wrapCppForLsp(text, supportContext);
       this.syncSolutionDoc(wrapped);
       const result = await this.requestRpc(
         "textDocument/codeAction",
@@ -685,9 +655,13 @@ export class CppLspServer {
     });
   }
 
-  async inspect(text: string, position: LspPosition) {
+  async inspect(
+    text: string,
+    position: LspPosition,
+    supportContext?: SupportContext,
+  ) {
     return this.enqueue(async () => {
-      const { text: wrapped, lineOffset } = wrapCppForLsp(text);
+      const { text: wrapped, lineOffset } = wrapCppForLsp(text, supportContext);
       const nextVer = ++this.inspectVersion;
       if (!this.inspectOpened) {
         this.inspectOpened = true;

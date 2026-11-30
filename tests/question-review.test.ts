@@ -1,7 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reflectionFixture } from "../tools/reflection-fixture";
-import { canReuseFollowUpQuestionReview } from "../lib/agents";
+import {
+  AgentRuntime,
+  canReuseFollowUpQuestionReview,
+  makeReviewStageRunner,
+} from "../lib/agents";
+import { lowSettings } from "../lib/agent-settings";
 import {
   questionRecordingHash,
   reviewQuestions,
@@ -1292,4 +1297,164 @@ test("prepare -> Sol fallback -> intake -> reflect reuses previous bank and skip
   assert.ok(stages[0].previous);
   assert.deepEqual(stages[0].newMsgIds, ["intake-1"]);
   assert.equal(afterIntake.revision, 2);
+});
+
+test("makeReviewStageRunner propagates sources retrieved in question-analysis to question-judgment", async () => {
+  const chunkSource = {
+    id: "r1186c6da",
+    kind: "official-docs" as const,
+    title: "Math.ceilDiv (Java SE 25)",
+    url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Math.html#ceilDiv(int%2Cint)",
+    excerpt: "Returns the smallest int >= algebraic quotient.",
+    digest: "sha256:ceilDiv",
+    retrievedAt: 1000,
+    javaVersion: 25 as const,
+  };
+  const analysisSource = {
+    id: "r257f87f0",
+    kind: "official-docs" as const,
+    title: "JLS 4.2.2 Integer Operations",
+    url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html#jls-4.2.2",
+    excerpt: "Integer addition is 32-bit for int and 64-bit when a long participates.",
+    digest: "sha256:jls422",
+    retrievedAt: 2000,
+    javaVersion: 25 as const,
+  };
+
+  const a = reflectionFixture();
+  a.solvingChunks = [
+    {
+      id: "chunk-1",
+      upToSeq: 2,
+      fromSeq: 0,
+      source: a.source,
+      summary: "Checked ceilDiv usage.",
+      createdAt: 1000,
+      sources: [chunkSource],
+    } as any,
+  ];
+
+  const seenInherited: Record<string, string[] | undefined> = {};
+  const stubRuntime = {
+    run: async (
+      _role: any,
+      _policy: any,
+      _input: any,
+      _schema: any,
+      _attempt: any,
+      _choice: any,
+      opts: any,
+    ) => {
+      seenInherited[opts.traceKind] = opts.inheritedSources?.map((s: any) => s.id);
+      if (opts.traceKind === "question-analysis") {
+        return {
+          value: { answers: [] },
+          model: "fixture-model",
+          effort: "low",
+          research: {
+            sources: [chunkSource, analysisSource],
+            claims: [],
+            symbols: [],
+            lookups: [],
+            runtime: { editorJava: 25, executionJava: null },
+          },
+        };
+      }
+      return {
+        value: {},
+        model: "fixture-model",
+        effort: "low",
+        research: {
+          sources: [chunkSource],
+          claims: [],
+          symbols: [],
+          lookups: [],
+          runtime: { editorJava: 25, executionJava: null },
+        },
+      };
+    },
+  };
+
+  const stageRun = makeReviewStageRunner(
+    a,
+    { model: "fixture-model", effort: "low" },
+    stubRuntime as any,
+  );
+  await stageRun("question-generation", "gen", {}, {}, () => {});
+  await stageRun("question-analysis", "analysis", {}, {}, () => {});
+  await stageRun("question-judgment", "judge", {}, {}, () => {});
+
+  assert.equal(seenInherited["question-generation"], undefined);
+  assert.deepEqual(seenInherited["question-analysis"], ["r1186c6da"]);
+  assert.deepEqual(seenInherited["question-judgment"], ["r1186c6da", "r257f87f0"]);
+});
+
+test("AgentRuntime reports both validateOutput and research.finish issues on pass 1 so one revision recovers", async () => {
+  const a = reflectionFixture();
+  const db = new TraceStore(":memory:");
+  const r = new AgentRuntime(() => lowSettings("fixture"), db);
+  r.connect = async () => {};
+  r.status = async () => ({
+    signedIn: true,
+    plan: "test",
+    model: "fixture",
+    provider: "test",
+  });
+  r.models = async () => [{ model: "fixture", name: "Fixture", efforts: ["low"] }];
+  const turnInputs: any[] = [];
+  let turn = 0;
+  r.rpc = async (method, p: any) => {
+    if (method === "thread/start") {
+      return { thread: { id: "thread-1" }, model: p.model };
+    }
+    if (method === "turn/start") {
+      turnInputs.push(JSON.parse(p.input[0].text));
+      const ordinal = ++turn;
+      queueMicrotask(() => {
+        const payload =
+          ordinal === 1
+            ? { ok: false, technicalClaims: [{ claim: "Unretrieved", basis: "documented", sourceIds: ["missing-id"], use: "explanation" }] }
+            : { ok: true, technicalClaims: [] };
+        r.receive({
+          method: "item/completed",
+          params: {
+            threadId: p.threadId,
+            item: { type: "agentMessage", text: JSON.stringify(payload) },
+          },
+        });
+        r.receive({
+          method: "turn/completed",
+          params: { threadId: p.threadId, turn: { status: "completed" } },
+        });
+      });
+      return { turn: { id: `turn-${ordinal}` } };
+    }
+    return {};
+  };
+
+  try {
+    const res = await r.run(
+      "reflection coach",
+      "Judge",
+      { stage: "test" },
+      {},
+      a,
+      { model: "fixture", effort: "low" },
+      {
+        traceKind: "question-judgment",
+        skipEvidenceAudit: true,
+        validateOutput: (value: any) => {
+          if (!value.ok) throw Error("Coverage incomplete.");
+        },
+      },
+    );
+    assert.deepEqual(res.value, { ok: true, technicalClaims: [] });
+    assert.equal(turnInputs.length, 2);
+    assert.deepEqual(
+      turnInputs[1].issues.map((i: any) => i.kind),
+      ["invalid-response", "invalid-evidence"],
+    );
+  } finally {
+    db.close();
+  }
 });

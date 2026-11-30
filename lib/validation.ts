@@ -59,6 +59,12 @@ export const problemSchema = z.object({
     .optional(),
   acRate: z.number().min(0).max(100).optional(),
   locked: z.boolean().optional(),
+  supportCode: z
+    .object({
+      java: z.string().max(20000).optional(),
+      cpp: z.string().max(20000).optional(),
+    })
+    .optional(),
 });
 export const jobSchema = z.object({
   id: z.string().uuid(),

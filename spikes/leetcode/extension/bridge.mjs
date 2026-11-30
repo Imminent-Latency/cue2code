@@ -13,7 +13,7 @@ function string(value,max,name){if(typeof value!=='string'||!value.trim()||new T
 function slug(value){string(value,160,'problem');if(!/^[a-z0-9-]+$/.test(value))throw new Error('Invalid problem');return value;}
 function key(value){string(value,100,'request ID');if(!/^[\w-]{16,100}$/.test(value))throw new Error('Invalid request ID');return value;}
 function select(value,keys){return Object.fromEntries(keys.filter(k=>value?.[k]!==undefined).map(k=>[k,value[k]]));}
-const resultKeys=['state','status_code','status_msg','status_message','correct_answer','code_answer','expected_code_answer','code_output','total_correct','total_testcases','status_runtime','status_memory','full_compile_error','compile_error','full_runtime_error','runtime_error','last_testcase','expected_output','std_output','elapsed_time','task_finish_time'];
+const resultKeys=['state','status_code','status_msg','status_message','correct_answer','code_answer','expected_code_answer','code_output','compare_result','total_correct','total_testcases','status_runtime','status_memory','full_compile_error','compile_error','full_runtime_error','runtime_error','last_testcase','expected_output','std_output','std_output_list','expected_std_output_list','elapsed_time','task_finish_time'];
 
 export class Bridge {
   queue=Promise.resolve();

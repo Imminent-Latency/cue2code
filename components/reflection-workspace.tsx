@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Checkbox, RangeSlider, Select, Slider, Tabs } from "@mantine/core";
+import { Checkbox, Select, Tabs } from "@mantine/core";
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Check,
   Code2,
   Flag,
@@ -13,6 +14,7 @@ import {
   Repeat2,
   Send,
   Sparkles,
+  Square,
 } from "lucide-react";
 import { Button, Textarea } from "./ui";
 import { SplitPane } from "./split-pane";
@@ -54,6 +56,9 @@ import {
 } from "@/lib/reflection";
 import { languageConfig } from "@/lib/languages";
 const CodeEditor = dynamic(() => import("./code-editor"), { ssr: false });
+const ProblemDescription = dynamic(() => import("./problem-description"), {
+  ssr: false,
+});
 const time = (ms: number) =>
   `${Math.floor(ms / 60000)
     .toString()
@@ -64,21 +69,29 @@ const time = (ms: number) =>
 export default function ReflectionWorkspace({
   attempt: a,
   busy,
+  stopping = false,
   onAgent,
+  onStopAgent,
   onMutate,
   onHome,
-  onLearn,
   onError,
 }: {
   attempt: Attempt;
   busy: boolean;
+  stopping?: boolean;
   onAgent: (
     action: "evaluate" | "coach" | "reflect" | "prepare",
     message?: CoachRequest,
   ) => Promise<boolean>;
+  onStopAgent?: (opts?: {
+    discardPending?: boolean;
+    scope?: "reflection" | "coaching";
+  }) => Promise<
+    { stopped: boolean; discarded: { id: string; text: string } | null } | undefined
+  >;
   onMutate: (body: unknown) => Promise<void>;
   onHome: () => void;
-  onLearn: () => void;
+  onLearn?: () => void;
   onError: (error: unknown) => void;
 }) {
   const total = recordingDuration(a);
@@ -99,10 +112,13 @@ export default function ReflectionWorkspace({
   const [diff, setDiff] = useState(false);
   const [follow, setFollow] = useState(true);
   const [preferencesReady, setPreferencesReady] = useState(false);
+  const [leftPane, setLeftPane] = useState<"code" | "problem">("code");
   const [tab, setTab] = useState<string | null>("conversation");
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [movingOn, setMovingOn] = useState(false);
   const [savingIntake, setSavingIntake] = useState(false);
+  const hasDraft = draft.trim().length > 0;
   const [focused, setFocused] = useState<ReplayFocus | null>(null);
   const [selectedTimelineId, setSelectedTimelineId] = useState<string>();
   const started = useRef(new Set<string>());
@@ -165,13 +181,42 @@ export default function ReflectionWorkspace({
         .length
     : undefined;
   const safe = (fn: () => Promise<void>) => void fn().catch(onError);
+  const handleMoveOn = () =>
+    safe(async () => {
+      if (movingOn) return;
+      setMovingOn(true);
+      setPlaying(false);
+      try {
+        if (!closed) await onMutate({ action: "complete" });
+        onHome();
+      } finally {
+        setMovingOn(false);
+      }
+    });
+  const handleStop = async (discardPending = true) => {
+    const res = await onStopAgent?.({ discardPending, scope: "reflection" });
+    if (res?.discarded?.text) {
+      request.current = undefined;
+      setDraft(res.discarded.text);
+      requestAnimationFrame(() => input.current?.focus());
+    } else if (res?.stopped) {
+      request.current = undefined;
+      requestAnimationFrame(() => input.current?.focus());
+    }
+  };
   const seek = (at: number) => {
     setPlayhead(at);
     setSelectedSeq(null);
   };
-  const showFocus = (focus: ReplayFocus, autoplay = true, owner?: string) => {
+  const showFocus = (
+    focus: ReplayFocus,
+    autoplay = true,
+    owner?: string,
+    revealCode = true,
+  ) => {
     const state = coachReplayState(a, focus);
     const [start, end] = state.range;
+    if (revealCode) setLeftPane("code");
     setFocused(focus);
     setFocusOwner(owner);
     setSelectedTimelineId(undefined);
@@ -262,7 +307,7 @@ export default function ReflectionWorkspace({
     )
       return;
     followed.current = last.id;
-    showFocus(last.focus, true, last.id);
+    showFocus(last.focus, true, last.id, false);
   }, [last?.id, follow, preferencesReady]);
   useEffect(() => {
     if (request.current && messages.some((m) => m.id === request.current!.id)) {
@@ -350,39 +395,6 @@ export default function ReflectionWorkspace({
             {a.demonstration ? " · Demonstration" : ""}
           </span>
         </div>
-        <div className="reflection-toolbar-actions">
-          <Button
-            className="button secondary"
-            disabled={intakeActive || busy || !a.evaluations.length}
-            onClick={onLearn}
-          >
-            Focused practice <ArrowRight size={14} />
-          </Button>
-          <Button
-            className={ready ? "button primary" : "button secondary"}
-            disabled={
-              (intakeActive && !a.demonstration) ||
-              (intakeActive && savingIntake)
-            }
-            onClick={() =>
-              safe(async () => {
-                setPlaying(false);
-                if (!closed) await onMutate({ action: "complete" });
-                onHome();
-              })
-            }
-          >
-            {closed
-              ? "Back to today"
-              : intakeActive && !a.demonstration
-                ? "Complete check-in below"
-                : ready
-                  ? "Move on"
-                  : messages.some((m) => m.role === "user")
-                    ? "Move on anytime"
-                    : "Skip reflection"}
-          </Button>
-        </div>
       </header>
       <SplitPane
         storageKey="duo-reflection-split"
@@ -395,23 +407,85 @@ export default function ReflectionWorkspace({
         first={
           <div className="reflection-recording">
             <div className="reflection-editor-heading">
-              <Code2 size={16} />
-              <strong>{lang.filename}</strong>
-              <span>Recorded solution</span>
-              <Button
-                className={diff ? "toggle active" : "toggle"}
-                onClick={() => {
-                  setPlaying(false);
-                  if (!diff && focused && focused.endSeq > focused.startSeq) {
-                    setSelectedSeq(focused.endSeq);
-                    setPlayhead(timeAtSequence(a, focused.endSeq));
-                  }
-                  setDiff(!diff);
-                }}
+              <div
+                className="reflection-pane-switch"
+                role="tablist"
+                aria-label="Workspace view"
               >
-                {diff ? "Show code" : "Compare changes"}
-              </Button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={leftPane === "code"}
+                  className={
+                    leftPane === "code"
+                      ? "reflection-pane-tab active"
+                      : "reflection-pane-tab"
+                  }
+                  onClick={() => setLeftPane("code")}
+                >
+                  <Code2 size={15} /> {lang.filename}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={leftPane === "problem"}
+                  className={
+                    leftPane === "problem"
+                      ? "reflection-pane-tab active"
+                      : "reflection-pane-tab"
+                  }
+                  onClick={() => {
+                    setPlaying(false);
+                    setLeftPane("problem");
+                  }}
+                >
+                  <BookOpen size={15} /> Problem
+                </button>
+              </div>
+              <span>
+                {leftPane === "code"
+                  ? "Recorded solution"
+                  : a.problem.difficulty
+                    ? `${a.problem.difficulty} · ${a.problem.questionId === "demo" ? "Local exercise" : "LeetCode"}`
+                    : "Problem statement"}
+              </span>
+              {leftPane === "code" && (
+                <Button
+                  className={diff ? "toggle active" : "toggle"}
+                  onClick={() => {
+                    setPlaying(false);
+                    if (!diff && focused && focused.endSeq > focused.startSeq) {
+                      setSelectedSeq(focused.endSeq);
+                      setPlayhead(timeAtSequence(a, focused.endSeq));
+                    }
+                    setDiff(!diff);
+                  }}
+                >
+                  {diff ? "Show code" : "Compare changes"}
+                </Button>
+              )}
             </div>
+            {leftPane === "problem" ? (
+              <div
+                className="reflection-problem-pane"
+                role="tabpanel"
+                aria-label="Problem statement"
+              >
+                <div className="reflection-problem-header">
+                  <h2>
+                    {a.problem.questionFrontendId
+                      ? `${a.problem.questionFrontendId}. `
+                      : ""}
+                    {a.problem.title}
+                  </h2>
+                  {a.problem.difficulty && (
+                    <span className="pill">{a.problem.difficulty}</span>
+                  )}
+                </div>
+                <ProblemDescription content={a.problem.content} />
+              </div>
+            ) : (
+              <>
             {focused && (
               <div className="reflection-focus" role="status">
                 <Flag size={14} />
@@ -456,6 +530,10 @@ export default function ReflectionWorkspace({
               <CodeEditor
                 value={code}
                 language={lang.id}
+                supportContext={{
+                  initialSource: a.initialSource,
+                  supportCode: a.problem.supportCode?.[lang.id],
+                }}
                 reviewTarget={{ attemptId: a.id, source: "recording", seq }}
                 selectionResetKey={playbackEpoch}
                 readOnly
@@ -507,6 +585,29 @@ export default function ReflectionWorkspace({
                       ? "Final source"
                       : event?.type}
                 </span>
+                {(range[0] > 0 || range[1] < total) && (
+                  <div
+                    className="reflection-loop-tools"
+                    role="group"
+                    aria-label="Replay range controls"
+                  >
+                    <span className="reflection-loop-span">
+                      {time(range[0])}–{time(range[1])}
+                    </span>
+                    <Button
+                      className="text-button"
+                      title="Reset loop to full recording"
+                      onClick={() => {
+                        setPlaying(false);
+                        setRange([0, total]);
+                        setFocused(null);
+                        setSelectedTimelineId(undefined);
+                      }}
+                    >
+                      Reset
+                    </Button>
+                  </div>
+                )}
                 <Button
                   className={loop ? "toggle active" : "toggle"}
                   aria-pressed={loop}
@@ -528,80 +629,41 @@ export default function ReflectionWorkspace({
                   comboboxProps={{ zIndex: 400 }}
                 />
               </div>
-              <Slider
-                aria-label="Recording playhead"
-                thumbLabel="Recording playhead"
-                min={0}
-                max={total}
-                step={1}
-                value={playhead}
-                onChange={(value) => {
-                  setPlaying(false);
-                  seek(value);
-                }}
-                label={time}
-              />
               <TimelineOverlayTrack
                 projection={timeline}
                 playheadPct={total > 0 ? (playhead / total) * 100 : 0}
+                playheadMs={playhead}
+                totalMs={total}
+                rangeMs={range}
+                loop={loop}
                 selectedId={selectedTimelineId}
+                onSeek={(ms) => {
+                  setPlaying(false);
+                  seek(ms);
+                }}
+                onRangeChange={(next) => {
+                  setPlaying(false);
+                  setRange(next);
+                }}
+                onResetRange={() => {
+                  setPlaying(false);
+                  setRange([0, total]);
+                  setFocused(null);
+                  setSelectedTimelineId(undefined);
+                }}
+                onLoopWindow={(w) => {
+                  setPlaying(false);
+                  const start = timeAtSequence(a, w.startSeq);
+                  const end = Math.max(
+                    Math.min(total, start + 1),
+                    timeAtSequence(a, w.endSeq),
+                  );
+                  setRange([start, end]);
+                  setLoop(true);
+                  seek(start);
+                }}
                 onSelect={selectTimelineItem}
                 formatTime={time}
-              />
-              <div className="reflection-range-label">
-                <span>
-                  Replay range · {time(range[0])}–{time(range[1])}
-                </span>
-                <div
-                  className="reflection-range-actions"
-                  role="group"
-                  aria-label="Replay range controls"
-                >
-                  <Button
-                    className="text-button"
-                    onClick={() => {
-                      setPlaying(false);
-                      setRange([Math.min(playhead, range[1]), range[1]]);
-                    }}
-                  >
-                    Set start here
-                  </Button>
-                  <Button
-                    className="text-button"
-                    onClick={() => {
-                      setPlaying(false);
-                      setRange([range[0], Math.max(playhead, range[0])]);
-                    }}
-                  >
-                    Set end here
-                  </Button>
-                  <Button
-                    className="text-button"
-                    onClick={() => {
-                      setPlaying(false);
-                      setRange([0, total]);
-                      setFocused(null);
-                      setSelectedTimelineId(undefined);
-                    }}
-                  >
-                    Full recording
-                  </Button>
-                </div>
-              </div>
-              <RangeSlider
-                aria-label="Replay range"
-                thumbFromLabel="Replay start"
-                thumbToLabel="Replay end"
-                min={0}
-                max={total}
-                step={1}
-                minRange={1}
-                value={range}
-                label={time}
-                onChange={(value) => {
-                  setPlaying(false);
-                  setRange(value);
-                }}
               />
               {pauses.length > 0 && (
                 <details className="reflection-pauses">
@@ -636,6 +698,8 @@ export default function ReflectionWorkspace({
                 </details>
               )}
             </div>
+              </>
+            )}
           </div>
         }
         second={
@@ -643,6 +707,7 @@ export default function ReflectionWorkspace({
             <ReflectionIntakeForm
               attempt={a}
               analyzing={busy || waitingJudge}
+              stopping={stopping}
               onSave={async (body) => {
                 setSavingIntake(true);
                 try {
@@ -654,6 +719,11 @@ export default function ReflectionWorkspace({
               onRetry={() => {
                 if (!busy && !waitingJudge) void onAgent("prepare");
               }}
+              onStop={
+                busy && !waitingJudge
+                  ? () => void handleStop(false)
+                  : undefined
+              }
               onError={onError}
             />
           ) : (
@@ -841,24 +911,41 @@ export default function ReflectionWorkspace({
                         attemptId={a.id}
                         feature="reflection"
                         active={busy}
+                        onStop={() => void handleStop(true)}
+                        stopping={stopping}
                       />
                     )}
                     {!busy && pending && (
                       <div className="reflection-retry">
                         <p>
-                          Your answers are saved.{" "}
-                          {preparing
-                            ? "Recording analysis is still pending."
-                            : "The reply is still pending."}
+                          {pending.kind === "intake"
+                            ? "Your answers are saved. "
+                            : "Your message is saved, but the coach hasn’t replied yet."}
+                          {pending.kind === "intake" &&
+                            (preparing
+                              ? "Recording analysis is still pending."
+                              : "The reply is still pending.")}
                         </p>
-                        <Button
-                          className="button secondary"
-                          onClick={() =>
-                            onAgent(preparing ? "prepare" : "reflect")
-                          }
-                        >
-                          {preparing ? "Retry analysis" : "Retry reply"}
-                        </Button>
+                        <div className="reflection-retry-actions">
+                          <Button
+                            className="button secondary"
+                            disabled={stopping}
+                            onClick={() =>
+                              onAgent(preparing ? "prepare" : "reflect")
+                            }
+                          >
+                            {preparing ? "Retry analysis" : "Retry reply"}
+                          </Button>
+                          {pending.kind !== "intake" && (
+                            <Button
+                              className="text-button"
+                              disabled={stopping}
+                              onClick={() => void handleStop(true)}
+                            >
+                              Edit turn
+                            </Button>
+                          )}
+                        </div>
                       </div>
                     )}
                     {ready && (
@@ -1025,7 +1112,7 @@ export default function ReflectionWorkspace({
                         value={draft}
                         onChange={(e) => setDraft(e.target.value)}
                         placeholder="Explain your thinking, correct an interpretation, or ask a question…"
-                        disabled={busy || sending || !!pending}
+                        disabled={busy || sending || stopping || !!pending}
                         rows={3}
                         onKeyDown={(e) => {
                           if (
@@ -1040,17 +1127,43 @@ export default function ReflectionWorkspace({
                       />
                       <div>
                         <small>
-                          Enter to send · Shift+Enter for a new line
+                          {busy
+                            ? "Coach is working · Click Stop to interrupt"
+                            : hasDraft
+                              ? "Enter to send · Shift+Enter for a new line"
+                              : "Type to reply, or click Move on"}
                         </small>
-                        <Button
-                          className="button primary"
-                          type="submit"
-                          disabled={
-                            busy || sending || !!pending || !draft.trim()
-                          }
-                        >
-                          <Send size={15} /> Send
-                        </Button>
+                        {busy || stopping ? (
+                          <Button
+                            className="button secondary stop-agent"
+                            type="button"
+                            disabled={stopping}
+                            onClick={() => void handleStop(true)}
+                          >
+                            <Square size={12} fill="currentColor" />{" "}
+                            {stopping ? "Stopping…" : "Stop"}
+                          </Button>
+                        ) : hasDraft ? (
+                          <Button
+                            className="button primary"
+                            type="submit"
+                            disabled={sending || !!pending}
+                          >
+                            <Send size={15} /> Send
+                          </Button>
+                        ) : (
+                          <Button
+                            className={
+                              ready ? "button primary" : "button secondary"
+                            }
+                            type="button"
+                            disabled={sending || movingOn}
+                            onClick={handleMoveOn}
+                          >
+                            {movingOn ? "Moving on…" : "Move on"}{" "}
+                            <ArrowRight size={15} />
+                          </Button>
+                        )}
                       </div>
                     </form>
                   )}

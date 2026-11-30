@@ -295,6 +295,7 @@ test("integration: prescribed launch manual timebox cap (±5m), stale conflict (
       answers: {
         id: crypto.randomUUID(),
         familiarity: "new",
+        intendedImplementation: "Track seen values in a HashSet while scanning once.",
         timeComplexity: "O(n)",
         spaceComplexity: "O(n)",
       },

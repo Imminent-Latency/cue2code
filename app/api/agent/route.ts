@@ -8,13 +8,24 @@ import {
 } from "@/lib/agents";
 import {
   continueReflection,
+  discardPendingReflectionMessage,
   prepareReflectionReview,
 } from "@/lib/reflection-service";
 import { resolveBackgroundSettings } from "@/lib/agent-settings";
 import { readAgentSettings } from "@/lib/agent-settings-store";
 import { needsReflectionIntake } from "@/lib/reflection-intake";
 import { replayFocusSchema } from "@/lib/reflection";
-import { continueCoaching } from "@/lib/coaching-service";
+import {
+  continueCoaching,
+  discardPendingCoachingMessage,
+} from "@/lib/coaching-service";
+import {
+  agentRunKey,
+  cancelAndWait,
+  registerActiveRun,
+  throwIfAborted,
+  withAbortSignal,
+} from "@/lib/agent-abort";
 import { store } from "@/lib/store";
 import { localRequest, json, failure } from "@/lib/http";
 import { z } from "zod";
@@ -36,12 +47,16 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   let key = "";
   let owned = false;
+  let activeRun: ReturnType<typeof registerActiveRun> | undefined;
   try {
     localRequest(req);
     const body = z
       .object({
-        action: z.enum(["login", "evaluate", "coach", "reflect", "prepare"]),
+        action: z.enum(["login", "evaluate", "coach", "reflect", "prepare", "stop"]),
         id: z.string().uuid().optional(),
+        discardPending: z.boolean().optional(),
+        messageId: z.string().uuid().optional(),
+        scope: z.enum(["reflection", "coaching"]).optional(),
         message: z
           .object({
             id: z.string().uuid(),
@@ -55,100 +70,128 @@ export async function POST(req: Request) {
     localRequest(req);
     if (body.action === "login") return json(await agent().login());
     if (!body.id) throw new Error("Choose an attempt first.");
+    if (body.action === "stop") {
+      const stopped = await cancelAndWait(agentRunKey(body.id), 5000);
+      agent().interruptAttemptBackground(body.id);
+      let discarded: unknown = null;
+      if (body.discardPending !== false && !locks.has(body.id)) {
+        const a = store(body.id).get(body.id);
+        const scope =
+          body.scope ?? (a.phase === "learn" ? "coaching" : "reflection");
+        discarded =
+          scope === "coaching"
+            ? discardPendingCoachingMessage(
+                store(body.id),
+                body.id,
+                body.messageId,
+              )
+            : discardPendingReflectionMessage(
+                store(body.id),
+                body.id,
+                body.messageId,
+              );
+      }
+      return json({ ok: true, stopped, discarded });
+    }
     key = body.id;
     if (locks.has(key))
       throw new Error("A review is already running for this attempt.");
     locks.add(key);
     owned = true;
+    activeRun = registerActiveRun(agentRunKey(key));
     let a = store(body.id!).get(body.id!);
     if (!["review", "learn", "complete"].includes(a.phase) || !a.sealed)
       throw new Error("Finish and save the independent assessment first.");
-    await traced(
-      {
-        role: body.action,
-        kind: "workflow",
-        attemptId: a.id,
-        mode:
-          a.demonstration || store(body.id!).memory.sandbox
-            ? "test"
-            : "practice",
-      },
-      async (trace) => {
-        trace.event("workflow.input", body);
-        if (body.action === "reflect" || body.action === "prepare") {
-          if (a.jobs.some((j) => ["judging", "sending"].includes(j.state)))
-            throw new Error(
-              "Waiting for the pending judge result before reflection.",
-            );
-          if (body.action === "prepare") {
-            const bg = resolveBackgroundSettings(readAgentSettings());
-            if (bg.preIntakeReview) {
-              await prepareReflectionReview(
+    await withAbortSignal(activeRun.controller.signal, () =>
+      traced(
+        {
+          role: body.action,
+          kind: "workflow",
+          attemptId: a.id,
+          mode:
+            a.demonstration || store(body.id!).memory.sandbox
+              ? "test"
+              : "practice",
+        },
+        async (trace) => {
+          trace.event("workflow.input", body);
+          if (body.action === "reflect" || body.action === "prepare") {
+            if (a.jobs.some((j) => ["judging", "sending"].includes(j.state)))
+              throw new Error(
+                "Waiting for the pending judge result before reflection.",
+              );
+            if (body.action === "prepare") {
+              const bg = resolveBackgroundSettings(readAgentSettings());
+              if (bg.preIntakeReview) {
+                await prepareReflectionReview(
+                  store(body.id!),
+                  body.id!,
+                  (a, saveReview) =>
+                    prepareQuestionReview(a, undefined, saveReview),
+                );
+              }
+            } else {
+              if (needsReflectionIntake(a))
+                throw new Error(
+                  "Answer the three reflection questions before starting the conversation.",
+                );
+              const bg = resolveBackgroundSettings(readAgentSettings());
+              if (
+                a.reflection?.intake &&
+                bg.preIntakeReview &&
+                !a.reflection.analysis &&
+                !a.reflection.preparedReviewAt
+              )
+                throw new Error(
+                  "The coach is still preparing your recording. Your answers are saved.",
+                );
+              await continueReflection(
                 store(body.id!),
                 body.id!,
-                (a, saveReview) =>
-                  prepareQuestionReview(a, undefined, saveReview),
+                (a, saveReview, onAuditFailed) =>
+                  reflect(
+                    a,
+                    undefined,
+                    "conversation",
+                    store(body.id!).memory,
+                    saveReview,
+                    undefined,
+                    onAuditFailed,
+                  ),
+                body.message,
               );
             }
-          } else {
-            if (needsReflectionIntake(a))
-              throw new Error(
-                "Answer the three reflection questions before starting the conversation.",
-              );
-            const bg = resolveBackgroundSettings(readAgentSettings());
+          } else if (body.action === "evaluate") {
             if (
-              a.reflection?.intake &&
-              bg.preIntakeReview &&
-              !a.reflection.analysis &&
-              !a.reflection.preparedReviewAt
+              a.jobs.some((j) => j.state === "judging" || j.state === "sending")
             )
               throw new Error(
-                "The coach is still preparing your recording. Your answers are saved.",
+                "Wait for the pending judge result before generating feedback.",
               );
-            await continueReflection(
+            const evaluation = await evaluate(a, store(body.id!).memory);
+            throwIfAborted();
+            a = store(body.id!).get(body.id!);
+            a.evaluations.push(evaluation);
+            store(body.id!).save(a);
+          } else {
+            await continueCoaching(
               store(body.id!),
               body.id!,
-              (a, saveReview, onAuditFailed) =>
-                reflect(
-                  a,
-                  undefined,
-                  "conversation",
-                  store(body.id!).memory,
-                  saveReview,
-                  undefined,
-                  onAuditFailed,
-                ),
+              {
+                coach: (a) => coach(a, store(body.id!).memory),
+              },
               body.message,
             );
           }
-        } else if (body.action === "evaluate") {
-          if (
-            a.jobs.some((j) => j.state === "judging" || j.state === "sending")
-          )
-            throw new Error(
-              "Wait for the pending judge result before generating feedback.",
-            );
-          const evaluation = await evaluate(a, store(body.id!).memory);
-          a = store(body.id!).get(body.id!);
-          a.evaluations.push(evaluation);
-          store(body.id!).save(a);
-        } else {
-          await continueCoaching(
-            store(body.id!),
-            body.id!,
-            {
-              coach: (a) => coach(a, store(body.id!).memory),
-            },
-            body.message,
-          );
-        }
-        trace.event("workflow.saved", { attemptId: a.id, action: body.action });
-      },
+          trace.event("workflow.saved", { attemptId: a.id, action: body.action });
+        },
+      ),
     );
     return json({ ok: true });
   } catch (e) {
     return failure(e);
   } finally {
     if (owned) locks.delete(key);
+    activeRun?.release();
   }
 }

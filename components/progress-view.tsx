@@ -4,8 +4,14 @@ import { SegmentedControl } from "@mantine/core";
 import { PageHeader, PageTabPanel, PageTabs, Panel } from "./ui";
 import { ArrowUpRight, ChevronDown, Target } from "lucide-react";
 import { ProgressSkillProfile, type RatingsProfileDto } from "./skill-profile";
+import PracticeHeatmap from "./practice-heatmap";
+import { SessionInsightsGrid } from "./session-insights";
 import PracticeLibrary from "./practice-library";
 import CoachText from "./coach-text";
+import {
+  buildPracticeHeatmap,
+  type PracticeInsightsDto,
+} from "@/lib/practice-metrics";
 import type { AttemptSummary } from "@/lib/types";
 
 export type ProgressTab = "overview" | "sessions" | "evidence" | "earlier";
@@ -69,9 +75,7 @@ export default function ProgressView({
   const attempts: AttemptSummary[] = state?.attempts ?? [];
   const real = attempts.filter((a) => !a.demonstration);
   const accepted = real.filter((a) => a.verdict === "Accepted");
-  const days = new Set(
-    real.map((a) => new Date(a.createdAt).toLocaleDateString()),
-  ).size;
+  const days = buildPracticeHeatmap(real, state?.serverTime).totalActiveDays;
   const followups: any[] = state?.followups ?? [];
   const activeProfileId: string = state?.profiles?.activeProfileId ?? "default";
   const activeProfileName: string | undefined = state?.profiles?.profiles?.find(
@@ -118,15 +122,28 @@ export default function ProgressView({
               <strong>{days}</strong>
             </Panel>
             <Panel className="panel">
-              <span className="stat-label">Follow-ups</span>
+              <span className="stat-label">Reflections</span>
               <strong>
-                {state?.followups.filter((s: any) => s.hasResponse).length ?? 0}
+                {state?.followups.filter(
+                  (s: any) => s.hasResponse || s.hasReflectionResponse,
+                ).length ?? 0}
               </strong>
             </Panel>
           </div>
+          <PracticeHeatmap
+            attempts={attempts}
+            now={state?.serverTime}
+            onOpen={onOpen}
+          />
+          {state?.insights && (
+            <SessionInsightsGrid
+              insights={state.insights as PracticeInsightsDto}
+            />
+          )}
           {state?.ratings && (
             <ProgressSkillProfile
               ratings={state.ratings as RatingsProfileDto}
+              onOpen={onOpen}
               onRefresh={async () => {
                 await onRefresh();
               }}

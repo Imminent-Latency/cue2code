@@ -42,8 +42,8 @@ test('signed-out, locked, and invalid requests cannot reach the judge',async()=>
   const s=setup();await assert.rejects(s.dispatch('start',{...args,slug:'../../account'}));await assert.rejects(s.dispatch('start',{...args,code:'x'.repeat(100001)}));assert.equal(s.writes(),0);
 });
 test('normalizes wrong answers and returns only allowed judge fields',async()=>{
-  const s=setup({result:async()=>({state:'SUCCESS',status_code:10,status_msg:'Accepted',correct_answer:false,cookies:'must-not-leak'})});
-  const job=await s.dispatch('start',{...args,kind:'run'});const result=await s.dispatch('job',{id:job.id});assert.equal(result.summary.verdict,'Wrong Answer');assert.equal(result.result.cookies,undefined);
+  const s=setup({result:async()=>({state:'SUCCESS',status_code:10,status_msg:'Accepted',correct_answer:false,compare_result:'01',std_output_list:['i=0 j=4\n','',''],cookies:'must-not-leak'})});
+  const job=await s.dispatch('start',{...args,kind:'run'});const result=await s.dispatch('job',{id:job.id});assert.equal(result.summary.verdict,'Wrong Answer');assert.equal(result.result.compare_result,'01');assert.deepEqual(result.result.std_output_list,['i=0 j=4\n','','']);assert.equal(result.result.cookies,undefined);
 });
 test('verifies stored source against frozen snapshot, detects a mismatch',async()=>{
   const s=setup();await s.dispatch('start');await s.dispatch('job',{id:args.idempotencyKey});assert.equal((await s.dispatch('verify',{id:args.idempotencyKey})).sourceVerification.matches,true);

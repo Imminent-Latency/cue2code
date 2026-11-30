@@ -1,5 +1,6 @@
 import { reflectionPolicyVersion } from "./reflection-policy";
 import { randomUUID } from "node:crypto";
+import { currentAbortSignal, throwIfAborted } from "./agent-abort";
 import {
   sameEditorContext,
   validateEditorContext,
@@ -8,7 +9,10 @@ import {
 import type { AttemptStore } from "./store";
 import type { Attempt, PendingReflectionDraft, ReplayFocus } from "./types";
 import type { QuestionReview } from "./question-review";
-import { reflectionIntakeSchema, intakeMessage } from "./reflection-intake";
+import {
+  reflectionIntakeSchemaForAttempt,
+  intakeMessage,
+} from "./reflection-intake";
 import { kickoffBackgroundRatingDrain } from "./rating-worker";
 import {
   pendingReflection,
@@ -35,6 +39,7 @@ type ReflectionRunner = (
 function checkpointReview(db: AttemptStore, a: Attempt) {
   const session = a.previousLearningExits?.length ?? 0;
   return (review: QuestionReview) => {
+    if (currentAbortSignal()?.aborted) return;
     const latest = db.get(a.id);
     if (
       latest.phase !== a.phase ||
@@ -54,6 +59,7 @@ function checkpointPendingDraft(
 ): PendingDraftCallback {
   const session = a.previousLearningExits?.length ?? 0;
   return (checkpoint) => {
+    if (currentAbortSignal()?.aborted) return;
     const latest = db.get(a.id);
     if (
       latest.phase !== a.phase ||
@@ -91,19 +97,20 @@ export function saveReflectionIntake(
   now = Date.now(),
   mode: CheckInMode = "continue",
 ) {
-  const answer = reflectionIntakeSchema.parse(input);
   const updated = db.transaction(() => {
     const a = db.get(id);
     if (a.phase !== "review" || !a.sealed)
       throw new Error(
         "Finish and save the assessment before answering reflection questions.",
       );
+    const answer = reflectionIntakeSchemaForAttempt(a).parse(input);
     a.reflection ??= { messages: [] };
     const previous = a.reflection.intake;
     if (previous) {
       if (
         previous.id === answer.id &&
         previous.familiarity === answer.familiarity &&
+        previous.intendedImplementation === answer.intendedImplementation &&
         previous.spaceComplexity === answer.spaceComplexity &&
         previous.timeComplexity === answer.timeComplexity
       ) {
@@ -207,12 +214,14 @@ export async function prepareReflection(
     ...a,
     reflection: { messages: [], questionReview: a.reflection?.questionReview },
   };
+  throwIfAborted();
   const {
     result: raw,
     model,
     effort,
     research,
   } = await run(observed, checkpointReview(db, a));
+  throwIfAborted();
   const result = validateReflection(observed, raw);
   a = db.get(id);
   if (
@@ -231,6 +240,7 @@ export async function prepareReflection(
     evidenceThrough: a.lastSeq,
     exposureRevision: observed.exposureUpdatedAt ?? 0,
   };
+  throwIfAborted();
   // Merge into the latest record so concurrent intake submissions are preserved.
   db.save(a);
 }
@@ -259,7 +269,9 @@ export async function prepareReflectionReview(
     ...a,
     reflection: { messages: [], questionReview: a.reflection?.questionReview },
   };
+  throwIfAborted();
   const { review } = await runReview(observed, checkpointReview(db, a));
+  throwIfAborted();
   a = db.get(id);
   if (
     a.phase !== "review" ||
@@ -269,6 +281,7 @@ export async function prepareReflectionReview(
   a.reflection ??= { messages: [] };
   a.reflection.questionReview = structuredClone(review);
   a.reflection.preparedReviewAt = Date.now();
+  throwIfAborted();
   db.save(a);
 }
 
@@ -290,6 +303,7 @@ export async function continueReflection(
   a.reflection.coachingDeferred = false;
   const phase = a.phase;
   const session = a.previousLearningExits?.length ?? 0;
+  throwIfAborted();
   if (message) {
     message = {
       ...message,
@@ -358,6 +372,7 @@ export async function continueReflection(
     if (startedWithResume) clearPendingDraft(db, id, replyTo);
     throw err;
   }
+  throwIfAborted();
   const result = validateReflection(a, raw);
   const responseId = randomUUID();
   for (const entry of result.evaluation.questionReview?.questions ?? []) {
@@ -372,6 +387,7 @@ export async function continueReflection(
   a = db.get(id);
   if (a.phase !== phase || (a.previousLearningExits?.length ?? 0) !== session)
     return;
+  throwIfAborted();
   delete a.reflection?.pendingDraft;
   if (result.evaluation.questionReview)
     a.reflection!.questionReview = structuredClone(
@@ -400,4 +416,57 @@ export async function continueReflection(
     evaluationRevision: a.evaluations.length - 1,
   });
   db.save(a);
+}
+
+/** Remove an unanswered user reflection turn so the learner can edit and resend it cleanly. */
+export function discardPendingReflectionMessage(
+  db: AttemptStore,
+  id: string,
+  messageId?: string,
+): {
+  id: string;
+  text: string;
+  editor?: import("./types").EditorChatContext;
+  focus?: ReplayFocus | null;
+} | null {
+  return db.transaction(() => {
+    const a = db.get(id);
+    if (!["review", "learn"].includes(a.phase) || !a.reflection?.messages.length)
+      return null;
+    const last = a.reflection.messages.at(-1);
+    if (
+      !last ||
+      last.role !== "user" ||
+      last.kind === "intake" ||
+      (messageId && last.id !== messageId) ||
+      a.reflection.messages.some(
+        (m) => m.role === "assistant" && m.replyTo === last.id,
+      )
+    ) {
+      return null;
+    }
+    a.reflection.messages.pop();
+    if (a.reflection.pendingDraft?.replyTo === last.id) {
+      delete a.reflection.pendingDraft;
+    }
+    if (a.reflection.questionReview?.throughMessageIds?.includes(last.id)) {
+      const priorReview = a.evaluations.findLast(
+        (e) =>
+          e.questionReview &&
+          !e.questionReview.throughMessageIds.includes(last.id),
+      )?.questionReview;
+      if (priorReview) {
+        a.reflection.questionReview = structuredClone(priorReview);
+      } else {
+        delete a.reflection.questionReview;
+      }
+    }
+    db.save(a);
+    return {
+      id: last.id,
+      text: last.text,
+      editor: last.editor,
+      focus: last.focus,
+    };
+  });
 }

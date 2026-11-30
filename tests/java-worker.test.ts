@@ -104,3 +104,88 @@ test("Java worker failure rejects outstanding requests and permits a fresh worke
   await retry;
   assert.equal(engine.ready, true);
 });
+
+test("JavaEngine wraps ListNode starters, filters synthetic-line errors, and unshifts diagnostic lines", async (t) => {
+  const sentPayloads: any[] = [];
+  class FakeWorker {
+    onmessage?: (event: any) => void;
+    onerror?: () => void;
+    terminate() {}
+    postMessage(msg: any) {
+      sentPayloads.push(msg);
+      queueMicrotask(() => {
+        if (msg.method === "diagnostics") {
+          const lines = String(msg.text).split("\n");
+          const returnLine = lines.findIndex((l) => l.includes("return head;"));
+          const listNodeLine = lines.findIndex((l) => l.includes("class ListNode {"));
+          this.onmessage?.({
+            data: {
+              id: msg.id,
+              result: [
+                // Synthetic-helper warning should be stripped
+                {
+                  range: {
+                    start: { line: listNodeLine, character: 0 },
+                    end: { line: listNodeLine, character: 5 },
+                  },
+                  severity: 2,
+                  message: "synthetic warning",
+                },
+                // Real user-code error should be unshifted back to original line
+                {
+                  range: {
+                    start: { line: returnLine, character: 8 },
+                    end: { line: returnLine, character: 14 },
+                  },
+                  severity: 1,
+                  message: "user error",
+                },
+              ],
+            },
+          });
+        }
+      });
+    }
+  }
+  const original = Object.getOwnPropertyDescriptor(globalThis, "Worker");
+  Object.defineProperty(globalThis, "Worker", {
+    configurable: true,
+    writable: true,
+    value: FakeWorker,
+  });
+  const engine = new JavaEngine();
+  t.after(() => {
+    engine.stop();
+    if (original) Object.defineProperty(globalThis, "Worker", original);
+    else Reflect.deleteProperty(globalThis, "Worker");
+  });
+  const fakeWorkerReady = engine.prepare();
+  (engine as any).worker.onmessage({ data: { type: "ready" } });
+  await fakeWorkerReady;
+
+  const source = [
+    "import java.util.List;",
+    "class Solution {",
+    "    public ListNode middleNode(ListNode head) {",
+    "        return head;",
+    "    }",
+    "}",
+  ].join("\n");
+  const diags = await engine.request("diagnostics", {
+    text: source,
+    supportContext: {
+      initialSource: `/**
+ * public class ListNode {
+ *     int val;
+ *     ListNode next;
+ * }
+ */
+${source}`,
+    },
+  });
+  assert.equal("supportContext" in sentPayloads[0], false);
+  assert.match(sentPayloads[0].text, /^import java\.util\.List;\nclass ListNode \{/);
+  assert.equal(diags.length, 1);
+  assert.equal(diags[0].message, "user error");
+  assert.equal(diags[0].range.start.line, 3);
+});

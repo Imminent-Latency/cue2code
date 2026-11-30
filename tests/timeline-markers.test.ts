@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { TraceStore } from "../lib/agent-traces";
 import { ReviewFlags } from "../lib/review-flags";
-import { buildTimelineProjection } from "../lib/timeline-markers";
+import {
+  buildTimelineProjection,
+  clampTimelineMs,
+  computeLoopDragRange,
+  computeTimelineTicks,
+  timelineMsFromRatio,
+} from "../lib/timeline-markers";
 import { reflectionFixture } from "../tools/reflection-fixture";
 import type { Evaluation } from "../lib/types";
 
@@ -401,4 +407,48 @@ test("buildTimelineProjection maps solving windows, approach windows, flags, Jav
   const helpFlag = projection.flags.find((f) => f.kind === "java-help")!;
   assert.equal(helpFlag.linkedQuestions.length, 1);
   assert.equal(helpFlag.linkedQuestions[0].id, "q-pivot");
+});
+
+test("DAW timeline helpers clamp scrub positions, preserve loop span when sliding, and generate clean ticks", () => {
+  assert.equal(clampTimelineMs(-50, 10_000), 0);
+  assert.equal(clampTimelineMs(12_500, 10_000), 10_000);
+  assert.equal(clampTimelineMs(456.7, 10_000), 457);
+  assert.equal(clampTimelineMs(50, 0), 1);
+
+  assert.equal(timelineMsFromRatio(-0.2, 10_000), 0);
+  assert.equal(timelineMsFromRatio(0.5, 10_000), 5_000);
+  assert.equal(timelineMsFromRatio(1.4, 10_000), 10_000);
+
+  // Dragging loop start cannot invert past loop end; preserves endMs
+  assert.deepEqual(
+    computeLoopDragRange("start", [2_000, 6_000], 0.2, 0.9, 10_000),
+    [5_950, 6_000],
+  );
+  // Dragging loop end cannot invert before loop start; preserves startMs
+  assert.deepEqual(
+    computeLoopDragRange("end", [2_000, 6_000], 0.6, 0.05, 10_000),
+    [2_000, 2_050],
+  );
+  // Moving loop body preserves exact span and clamps to [0, totalMs]
+  assert.deepEqual(
+    computeLoopDragRange("move", [2_000, 5_000], 0.3, 0.5, 10_000),
+    [4_000, 7_000],
+  );
+  assert.deepEqual(
+    computeLoopDragRange("move", [2_000, 5_000], 0.3, 0.95, 10_000),
+    [7_000, 10_000],
+  );
+  assert.deepEqual(
+    computeLoopDragRange("move", [2_000, 5_000], 0.3, 0.0, 10_000),
+    [0, 3_000],
+  );
+
+  // Ruler ticks stay bounded and start at 00:00 across short, medium, and 28m sessions
+  for (const totalMs of [45_000, 480_000, 1_680_000]) {
+    const ticks = computeTimelineTicks(totalMs);
+    assert.equal(ticks[0].ms, 0);
+    assert.equal(ticks[0].label, "00:00");
+    assert.ok(ticks.length <= 7);
+    assert.ok(ticks.slice(1).every((t) => 100 - t.pct >= 6));
+  }
 });

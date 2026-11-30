@@ -14,6 +14,8 @@ export async function GET(req: Request) {
         export: z.literal("1").optional(),
         usage: z.literal("1").optional(),
         role: z.string().max(100).optional(),
+        roles: z.string().max(400).optional(),
+        roots: z.literal("1").optional(),
         status: z
           .enum(["running", "succeeded", "failed", "interrupted", "timed-out"])
           .optional(),
@@ -36,10 +38,19 @@ export async function GET(req: Request) {
           : presentTraceDetail(detail),
       );
     }
+    const parsedRoles = q.roles
+      ? q.roles
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, 20)
+      : undefined;
     return json(
       db.list({
         ...q,
         mode: q.mode === "all" ? undefined : q.mode,
+        rootsOnly: q.roots === "1",
+        roles: parsedRoles,
       }),
     );
   } catch (e) {

@@ -16,6 +16,7 @@ import {
 } from "@mantine/core";
 import { api } from "@/lib/browser";
 import { PageHeader, PageTabPanel, PageTabs } from "./ui";
+import { OverlayToast, ToastStack } from "./overlay-toast";
 import CoachText from "./coach-text";
 import type {
   CoachingMemory,
@@ -68,8 +69,10 @@ function ShowAllToggle({
 }
 export default function CoachMemory({
   onOpen,
+  embedded = false,
 }: {
   onOpen: (id: string) => void;
+  embedded?: boolean;
 }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState("");
@@ -156,11 +159,19 @@ export default function CoachMemory({
       </Text>
     );
   return (
-    <div className="page-content coach-memory-page">
-      <PageHeader
-        title="Coach memory"
-        description="Preferences and skill evidence used by the coach."
-      />
+    <div
+      className={
+        embedded
+          ? "coach-memory-page coach-memory-embedded"
+          : "page-content coach-memory-page"
+      }
+    >
+      {!embedded && (
+        <PageHeader
+          title="Coach memory"
+          description="Preferences and skill evidence used by the coach."
+        />
+      )}
       <Stack gap="md">
         {error && (
           <Alert color="red" title="Could not save or load memory">
@@ -178,9 +189,17 @@ export default function CoachMemory({
           </Alert>
         )}
         {notice && (
-          <Alert color="teal" role="status">
-            {notice}
-          </Alert>
+          <ToastStack>
+            <OverlayToast
+              variant="success"
+              role="status"
+              resetKey={notice}
+              dismissLabel="Dismiss memory notice"
+              onDismiss={() => setNotice("")}
+            >
+              {notice}
+            </OverlayToast>
+          </ToastStack>
         )}
         {data?.sandbox && (
           <Alert color="yellow">

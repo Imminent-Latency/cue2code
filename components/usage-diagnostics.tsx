@@ -2,7 +2,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Select, Table } from "@mantine/core";
 import { RefreshCw } from "lucide-react";
+import { SectionSwitch } from "./ui";
 import { api } from "@/lib/browser";
+import {
+  formatCompactTokens,
+  tokenComposition,
+} from "@/lib/agent-workflow-graph";
 import type {
   UsageBucket,
   UsageSummary,
@@ -134,9 +139,12 @@ function Stat({
   );
 }
 
+type UsageDimension = "feature" | "stage" | "model";
+
 export default function UsageDiagnostics() {
   const [mode, setMode] = useState<"practice" | "test" | "all">("practice");
   const [windowKey, setWindowKey] = useState<UsageWindowKey>("last5h");
+  const [dimension, setDimension] = useState<UsageDimension>("feature");
   const [summary, setSummary] = useState<UsageSummary>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -256,6 +264,170 @@ export default function UsageDiagnostics() {
             />
           </div>
 
+          {current.calls > 0 &&
+            (() => {
+              const comp = tokenComposition(current);
+              const chartRows =
+                dimension === "feature"
+                  ? current.byFeature
+                  : dimension === "stage"
+                    ? current.byStage
+                    : (current.byModel ?? []);
+              const maxTokens = Math.max(
+                1,
+                ...chartRows.map((row) => row.totalTokens),
+              );
+              return (
+                <div className="usage-visuals">
+                  <section className="usage-panel usage-token-bar-card">
+                    <div className="usage-panel-heading">
+                      <h3>Token &amp; reliability profile</h3>
+                      <p>
+                        Input cache efficiency, reasoning share, and call
+                        success across {current.label.toLowerCase()}.
+                      </p>
+                    </div>
+                    <div
+                      className="usage-token-bar"
+                      role="img"
+                      aria-label={`Token mix: ${comp.uncachedInputPct}% uncached input, ${comp.cachedInputPct}% cached input, ${comp.visibleOutputPct}% visible output, ${comp.reasoningPct}% reasoning`}
+                    >
+                      {comp.uncachedInputPct > 0 && (
+                        <span
+                          className="usage-seg seg-uncached"
+                          style={{ width: `${comp.uncachedInputPct}%` }}
+                          title={`Uncached input: ${fmt(comp.uncachedInputTokens)} (${comp.uncachedInputPct}%)`}
+                        />
+                      )}
+                      {comp.cachedInputPct > 0 && (
+                        <span
+                          className="usage-seg seg-cached"
+                          style={{ width: `${comp.cachedInputPct}%` }}
+                          title={`Cached input: ${fmt(comp.cachedInputTokens)} (${comp.cachedInputPct}%)`}
+                        />
+                      )}
+                      {comp.visibleOutputPct > 0 && (
+                        <span
+                          className="usage-seg seg-output"
+                          style={{ width: `${comp.visibleOutputPct}%` }}
+                          title={`Visible output: ${fmt(comp.visibleOutputTokens)} (${comp.visibleOutputPct}%)`}
+                        />
+                      )}
+                      {comp.reasoningPct > 0 && (
+                        <span
+                          className="usage-seg seg-reasoning"
+                          style={{ width: `${comp.reasoningPct}%` }}
+                          title={`Reasoning output: ${fmt(comp.reasoningTokens)} (${comp.reasoningPct}%)`}
+                        />
+                      )}
+                    </div>
+                    <div className="usage-token-legend">
+                      <span>
+                        <i className="seg-uncached" /> Uncached input{" "}
+                        <strong>{formatCompactTokens(comp.uncachedInputTokens)}</strong>
+                      </span>
+                      <span>
+                        <i className="seg-cached" /> Cached input{" "}
+                        <strong>{formatCompactTokens(comp.cachedInputTokens)}</strong>
+                      </span>
+                      <span>
+                        <i className="seg-output" /> Output{" "}
+                        <strong>{formatCompactTokens(comp.visibleOutputTokens)}</strong>
+                      </span>
+                      <span>
+                        <i className="seg-reasoning" /> Reasoning{" "}
+                        <strong>{formatCompactTokens(comp.reasoningTokens)}</strong>
+                      </span>
+                    </div>
+                    <div className="usage-ratio-strip">
+                      <div>
+                        <span>Cache hit</span>
+                        <strong>{comp.cacheHitRate}%</strong>
+                      </div>
+                      <div>
+                        <span>Call success</span>
+                        <strong>{comp.successRate}%</strong>
+                      </div>
+                      <div>
+                        <span>Avg latency / call</span>
+                        <strong>{fmtDuration(comp.avgDurationMs)}</strong>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="usage-panel usage-share-card">
+                    <div className="usage-share-head">
+                      <div className="usage-panel-heading">
+                        <h3>Token share comparison</h3>
+                        <p>Compare resource distribution across agents and models.</p>
+                      </div>
+                      <SectionSwitch
+                        aria-label="Usage share dimension"
+                        value={dimension}
+                        onChange={setDimension}
+                        data={[
+                          { value: "feature", label: "By feature" },
+                          { value: "stage", label: "By stage" },
+                          { value: "model", label: "By model" },
+                        ]}
+                      />
+                    </div>
+                    {chartRows.length === 0 ? (
+                      <p className="usage-empty">No rows in this breakdown.</p>
+                    ) : (
+                      <div className="usage-share-list">
+                        {chartRows.slice(0, 8).map((row) => {
+                          const share =
+                            current.totalTokens > 0
+                              ? Math.round(
+                                  (row.totalTokens / current.totalTokens) * 100,
+                                )
+                              : 0;
+                          const barWidth = Math.max(
+                            3,
+                            Math.round((row.totalTokens / maxTokens) * 100),
+                          );
+                          const avgMs = row.calls
+                            ? Math.round(row.durationMs / row.calls)
+                            : 0;
+                          return (
+                            <div key={row.key} className="usage-share-row">
+                              <div className="usage-share-meta">
+                                <span className="usage-share-name">
+                                  {row.label}
+                                  {row.failedCalls > 0 && (
+                                    <Badge
+                                      ml="xs"
+                                      color="red"
+                                      variant="light"
+                                      size="xs"
+                                    >
+                                      {row.failedCalls} failed
+                                    </Badge>
+                                  )}
+                                </span>
+                                <span className="usage-share-nums">
+                                  {formatCompactTokens(row.totalTokens)} tok (
+                                  {share}%) · {row.calls} calls ·{" "}
+                                  {fmtDuration(avgMs)} avg
+                                </span>
+                              </div>
+                              <div className="usage-share-track">
+                                <div
+                                  className="usage-share-fill"
+                                  style={{ width: `${barWidth}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                </div>
+              );
+            })()}
+
           <BucketTable
             title="By user-facing feature"
             subtitle="See how much usage goes to background solving analysis, pre-intake review, live chat, and Java help."
@@ -267,6 +439,13 @@ export default function UsageDiagnostics() {
             title="By internal agent stage"
             subtitle="See which harness stages account for calls, tokens, and latency."
             rows={current.byStage}
+            windowTotalTokens={current.totalTokens}
+          />
+
+          <BucketTable
+            title="By model"
+            subtitle="Compare call volume, token consumption, and cumulative runtime across models."
+            rows={current.byModel ?? []}
             windowTotalTokens={current.totalTokens}
           />
         </>

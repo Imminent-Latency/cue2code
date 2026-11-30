@@ -2,17 +2,39 @@
 import { Button, TextInput, Textarea } from "./ui";
 import { ActionIcon, Select, Tabs } from "@mantine/core";
 import { useEffect, useId, useState } from "react";
-import { AlertCircle, CheckCircle2, LoaderCircle, Plus, X } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  LoaderCircle,
+  Plus,
+  X,
+} from "lucide-react";
 import type { JudgeJob, Problem } from "@/lib/types";
 import {
   appendTestCase,
   describeSubmissionOutcome,
+  diffOutputStrings,
+  extractFallbackStdout,
   formatFailingTestInput,
   submissionTestCase,
   resultCases,
   splitTestCases,
   testParameters,
+  type DiffSegment,
 } from "@/lib/test-cases";
+
+function renderDiffText(segments: DiffSegment[], markClass: string) {
+  return segments.map((seg, i) =>
+    seg.kind === "diff" ? (
+      <mark key={i} className={markClass}>
+        {seg.text}
+      </mark>
+    ) : (
+      <span key={i}>{seg.text}</span>
+    ),
+  );
+}
 
 export function TestCases({
   problem,
@@ -200,6 +222,7 @@ export function JudgeResults({
   const [selected, setSelected] = useState(jobs.at(-1)?.id ?? "");
   const [index, setIndex] = useState(0);
   const [showFullFailingInput, setShowFullFailingInput] = useState(false);
+  const [showDiff, setShowDiff] = useState(true);
   useEffect(() => {
     setSelected(jobs.at(-1)?.id ?? "");
     setIndex(0);
@@ -229,6 +252,16 @@ export function JudgeResults({
   const { pending, accepted, errorDetail: error } = outcome;
   const text = (v: unknown) =>
     typeof v === "string" ? v : JSON.stringify(v, null, 2);
+  const caseDiff =
+    current && current.expected !== undefined
+      ? diffOutputStrings(current.actual, current.expected)
+      : undefined;
+  const fallbackStdout =
+    cases.length === 0
+      ? extractFallbackStdout(job)
+      : result?.std_output
+        ? text(result.std_output)
+        : undefined;
   return (
     <div className="judge-results detailed-results">
       <div className="result-heading">
@@ -304,13 +337,38 @@ export function JudgeResults({
             value={String(Math.min(index, cases.length - 1))}
             onChange={(value) => setIndex(Number(value))}
           >
-            <Tabs.List aria-label="Result cases">
-              {cases.map((_, i) => (
-                <Tabs.Tab key={i} value={String(i)}>
-                  Case {i + 1}
-                </Tabs.Tab>
-              ))}
-            </Tabs.List>
+            <div className="result-cases-bar">
+              <Tabs.List aria-label="Result cases">
+                {cases.map((c, i) => (
+                  <Tabs.Tab key={i} value={String(i)}>
+                    {c.passed === true ? (
+                      <Check
+                        size={12}
+                        className="case-status-pass"
+                        aria-label="Passed"
+                      />
+                    ) : c.passed === false ? (
+                      <X
+                        size={12}
+                        className="case-status-fail"
+                        aria-label="Failed"
+                      />
+                    ) : null}
+                    Case {i + 1}
+                  </Tabs.Tab>
+                ))}
+              </Tabs.List>
+              {caseDiff?.hasDiff && (
+                <button
+                  type="button"
+                  className={showDiff ? "diff-toggle active" : "diff-toggle"}
+                  aria-pressed={showDiff}
+                  onClick={() => setShowDiff((v) => !v)}
+                >
+                  Diff
+                </button>
+              )}
+            </div>
           </Tabs>
           <div
             className="result-case"
@@ -329,14 +387,37 @@ export function JudgeResults({
                 </pre>
               </div>
             )}
+            {current?.stdout && (
+              <div>
+                <span>Stdout</span>
+                <pre className="judge-stdout">
+                  {current.stdout.replace(/\r?\n$/, "")}
+                </pre>
+              </div>
+            )}
             <div className="output-comparison">
               <div>
                 <span>Your output</span>
-                <pre>{current.actual || "(empty output)"}</pre>
+                <pre>
+                  {current.actual === ""
+                    ? "(empty output)"
+                    : showDiff && caseDiff?.hasDiff
+                      ? renderDiffText(caseDiff.actual, "output-diff-actual")
+                      : current.actual}
+                </pre>
               </div>
               <div>
                 <span>Expected output</span>
-                <pre>{current.expected ?? "Not provided by LeetCode"}</pre>
+                <pre>
+                  {current.expected === undefined
+                    ? "Not provided by LeetCode"
+                    : showDiff && caseDiff?.hasDiff
+                      ? renderDiffText(
+                          caseDiff.expected,
+                          "output-diff-expected",
+                        )
+                      : current.expected}
+                </pre>
               </div>
             </div>
           </div>
@@ -352,6 +433,13 @@ export function JudgeResults({
           const hasActual =
             result.code_output !== undefined &&
             String(result.code_output) !== "";
+          const submitDiff =
+            hasActual && hasExpected
+              ? diffOutputStrings(
+                  text(result.code_output),
+                  text(result.expected_output),
+                )
+              : undefined;
           return (
             <div className="result-case">
               <div className="failing-case-heading">
@@ -409,24 +497,51 @@ export function JudgeResults({
               )}
               {hasActual && (
                 <>
-                  <span>Your output</span>
-                  <pre>{text(result.code_output)}</pre>
+                  <div className="output-label-row">
+                    <span>Your output</span>
+                    {submitDiff?.hasDiff && (
+                      <button
+                        type="button"
+                        className={
+                          showDiff ? "diff-toggle active" : "diff-toggle"
+                        }
+                        aria-pressed={showDiff}
+                        onClick={() => setShowDiff((v) => !v)}
+                      >
+                        Diff
+                      </button>
+                    )}
+                  </div>
+                  <pre>
+                    {showDiff && submitDiff?.hasDiff
+                      ? renderDiffText(submitDiff.actual, "output-diff-actual")
+                      : text(result.code_output)}
+                  </pre>
                 </>
               )}
               {hasExpected && (
                 <>
                   <span>Expected output</span>
-                  <pre>{text(result.expected_output)}</pre>
+                  <pre>
+                    {showDiff && submitDiff?.hasDiff
+                      ? renderDiffText(
+                          submitDiff.expected,
+                          "output-diff-expected",
+                        )
+                      : text(result.expected_output)}
+                  </pre>
                 </>
               )}
             </div>
           );
         })()
       ) : null}
-      {result?.std_output ? (
+      {fallbackStdout ? (
         <details className="result-details" open>
           <summary>Console output</summary>
-          <pre>{text(result.std_output)}</pre>
+          <pre className="judge-stdout">
+            {fallbackStdout.replace(/\r?\n$/, "")}
+          </pre>
         </details>
       ) : null}
       {job.state === "unknown" && (

@@ -14,17 +14,27 @@ const rangeSchema = z.object({
   end: positionSchema,
 });
 
+const supportContextSchema = z
+  .object({
+    initialSource: z.string().max(200000).optional(),
+    supportCode: z.string().max(20000).optional(),
+    content: z.string().max(200000).optional(),
+  })
+  .optional();
+
 const bodySchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("prepare") }),
   z.object({ method: z.literal("restart") }),
   z.object({
     method: z.literal("diagnostics"),
     text: z.string().max(200000),
+    supportContext: supportContextSchema,
   }),
   z.object({
     method: z.literal("completion"),
     text: z.string().max(200000),
     position: positionSchema,
+    supportContext: supportContextSchema,
   }),
   z.object({
     method: z.literal("codeActions"),
@@ -41,11 +51,13 @@ const bodySchema = z.discriminatedUnion("method", [
         }),
       )
       .max(50),
+    supportContext: supportContextSchema,
   }),
   z.object({
     method: z.literal("inspect"),
     text: z.string().max(200000),
     position: positionSchema,
+    supportContext: supportContextSchema,
   }),
 ]);
 
@@ -70,11 +82,17 @@ export async function POST(req: Request) {
       return json({ status: await server.restart(), result: true });
     }
     if (body.method === "diagnostics") {
-      return json({ result: await server.diagnostics(body.text) });
+      return json({
+        result: await server.diagnostics(body.text, body.supportContext),
+      });
     }
     if (body.method === "completion") {
       return json({
-        result: await server.completion(body.text, body.position),
+        result: await server.completion(
+          body.text,
+          body.position,
+          body.supportContext,
+        ),
       });
     }
     if (body.method === "codeActions") {
@@ -83,12 +101,17 @@ export async function POST(req: Request) {
           body.text,
           body.range,
           body.diagnostics,
+          body.supportContext,
         ),
       });
     }
     if (body.method === "inspect") {
       return json({
-        result: await server.inspect(body.text, body.position),
+        result: await server.inspect(
+          body.text,
+          body.position,
+          body.supportContext,
+        ),
       });
     }
     throw new Error("Unsupported C++26 LSP operation.");

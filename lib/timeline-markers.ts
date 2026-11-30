@@ -618,3 +618,77 @@ export function buildTimelineProjection(
     chronologicalItems,
   };
 }
+
+/** Clamps a timeline position in milliseconds into [0, max(1, totalMs)]. */
+export function clampTimelineMs(ms: number, totalMs: number): number {
+  const safeTotal = Math.max(1, totalMs);
+  if (!Number.isFinite(ms)) return 0;
+  return Math.max(0, Math.min(safeTotal, Math.round(ms)));
+}
+
+/** Converts a [0, 1] horizontal track ratio into clamped milliseconds. */
+export function timelineMsFromRatio(ratio: number, totalMs: number): number {
+  const safeRatio = Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0;
+  return clampTimelineMs(safeRatio * Math.max(1, totalMs), totalMs);
+}
+
+/** Computes a bounded [startMs, endMs] loop range during brace handle/body drags. */
+export function computeLoopDragRange(
+  mode: "start" | "end" | "move",
+  initialRange: [number, number],
+  startRatio: number,
+  currentRatio: number,
+  totalMs: number,
+): [number, number] {
+  const safeTotal = Math.max(1, totalMs);
+  const clampedStart = clampTimelineMs(initialRange[0], safeTotal);
+  const clampedEnd = Math.max(clampedStart, clampTimelineMs(initialRange[1], safeTotal));
+  const minSpan = Math.min(safeTotal, Math.max(1, Math.round(safeTotal * 0.005)));
+
+  if (mode === "start") {
+    const raw = timelineMsFromRatio(currentRatio, safeTotal);
+    const nextStart = Math.min(raw, Math.max(0, clampedEnd - minSpan));
+    return [nextStart, clampedEnd];
+  }
+  if (mode === "end") {
+    const raw = timelineMsFromRatio(currentRatio, safeTotal);
+    const nextEnd = Math.max(raw, Math.min(safeTotal, clampedStart + minSpan));
+    return [clampedStart, nextEnd];
+  }
+  const span = Math.max(minSpan, clampedEnd - clampedStart);
+  const deltaRatio =
+    (Number.isFinite(currentRatio) ? currentRatio : 0) -
+    (Number.isFinite(startRatio) ? startRatio : 0);
+  const deltaMs = Math.round(deltaRatio * safeTotal);
+  const nextStart = Math.max(0, Math.min(Math.max(0, safeTotal - span), clampedStart + deltaMs));
+  return [nextStart, Math.min(safeTotal, nextStart + span)];
+}
+
+const NICE_TICK_STEPS_MS = [
+  10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 900_000,
+] as const;
+
+/** Produces <= 7 clean MM:SS ruler ticks across the recording timeline. */
+export function computeTimelineTicks(
+  totalMs: number,
+): { ms: number; pct: number; label: string }[] {
+  const safeTotal = Math.max(1, totalMs);
+  const step =
+    NICE_TICK_STEPS_MS.find((s) => safeTotal / s <= 7) ?? safeTotal;
+  const formatTick = (ms: number) =>
+    `${Math.floor(Math.max(0, ms) / 60000)
+      .toString()
+      .padStart(2, "0")}:${Math.floor((Math.max(0, ms) / 1000) % 60)
+      .toString()
+      .padStart(2, "0")}`;
+
+  const ticks: { ms: number; pct: number; label: string }[] = [
+    { ms: 0, pct: 0, label: "00:00" },
+  ];
+  for (let ms = step; ms < safeTotal; ms += step) {
+    const p = (ms / safeTotal) * 100;
+    if (100 - p < 6) continue;
+    ticks.push({ ms, pct: p, label: formatTick(ms) });
+  }
+  return ticks;
+}

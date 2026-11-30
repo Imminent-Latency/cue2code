@@ -1,5 +1,13 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { Tooltip } from "@mantine/core";
 import {
   AlertCircle,
@@ -18,7 +26,11 @@ import {
 import { api } from "@/lib/browser";
 import type { AttemptReviewFlag } from "@/lib/review-flag-types";
 import {
+  clampTimelineMs,
+  computeLoopDragRange,
+  computeTimelineTicks,
   formatSignalLabel,
+  timelineMsFromRatio,
   type TimelineFlagItem,
   type TimelineProjection,
   type TimelineSelection,
@@ -124,7 +136,7 @@ function WindowHoverPreview({
         )}
       </div>
       <small className="timeline-tooltip-hint">
-        Click to inspect platform assessment &amp; set replay range
+        Click to inspect · double-click to loop
       </small>
     </div>
   );
@@ -186,14 +198,30 @@ function FlagHoverPreview({
 export function TimelineOverlayTrack({
   projection,
   playheadPct,
+  playheadMs,
+  totalMs,
+  rangeMs,
+  loop = false,
   selectedId,
   onSelect,
+  onSeek,
+  onRangeChange,
+  onResetRange,
+  onLoopWindow,
   formatTime = defaultFormatTime,
 }: {
   projection: TimelineProjection;
   playheadPct: number;
+  playheadMs?: number;
+  totalMs?: number;
+  rangeMs?: [number, number];
+  loop?: boolean;
   selectedId?: string;
   onSelect: (item: TimelineSelection) => void;
+  onSeek?: (ms: number) => void;
+  onRangeChange?: (range: [number, number]) => void;
+  onResetRange?: () => void;
+  onLoopWindow?: (item: TimelineWindowItem) => void;
   formatTime?: (ms: number) => string;
 }) {
   const solvingWindows = projection.windows.filter(
@@ -202,7 +230,283 @@ export function TimelineOverlayTrack({
   const approachWindows = projection.windows.filter(
     (w) => w.kind === "approach-window",
   );
-  const clampedPlayhead = Math.max(0, Math.min(100, playheadPct));
+  const interactive = Boolean(onSeek);
+  const effectiveTotal = Math.max(1, totalMs ?? projection.totalMs ?? 1);
+  const effectivePlayheadMs = clampTimelineMs(
+    playheadMs ?? (playheadPct / 100) * effectiveTotal,
+    effectiveTotal,
+  );
+  const clampedPlayhead = Math.max(
+    0,
+    Math.min(
+      100,
+      playheadMs !== undefined
+        ? (effectivePlayheadMs / effectiveTotal) * 100
+        : playheadPct,
+    ),
+  );
+  const effectiveRange: [number, number] = rangeMs
+    ? (() => {
+        const s = clampTimelineMs(rangeMs[0], effectiveTotal);
+        const e = Math.max(s, clampTimelineMs(rangeMs[1], effectiveTotal));
+        return [s, e];
+      })()
+    : [0, effectiveTotal];
+  const rangeStartPct = (effectiveRange[0] / effectiveTotal) * 100;
+  const rangeEndPct = (effectiveRange[1] / effectiveTotal) * 100;
+  const isSubRange = effectiveRange[0] > 0 || effectiveRange[1] < effectiveTotal;
+  const ticks = interactive ? computeTimelineTicks(effectiveTotal) : [];
+
+  const deckRef = useRef<HTMLDivElement>(null);
+  const suppressClickRef = useRef(false);
+  const callbacksRef = useRef({
+    onSeek,
+    onRangeChange,
+  });
+  callbacksRef.current = { onSeek, onRangeChange };
+
+  type ActiveDrag = {
+    kind:
+      | "pending-item"
+      | "scrub"
+      | "loop-start"
+      | "loop-end"
+      | "loop-move"
+      | "select-range";
+    startX: number;
+    startRatio: number;
+    initialRange: [number, number];
+  };
+  const dragRef = useRef<ActiveDrag | null>(null);
+  const [dragIndicator, setDragIndicator] = useState<{
+    kind: Exclude<ActiveDrag["kind"], "pending-item">;
+    ms: number;
+    pct: number;
+  } | null>(null);
+  const [hoverInfo, setHoverInfo] = useState<{ pct: number; ms: number } | null>(
+    null,
+  );
+
+  const ratioFromClientX = useCallback((clientX: number) => {
+    const el = deckRef.current;
+    if (!el) return 0;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return 0;
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  }, []);
+
+  const applyDragAt = useCallback(
+    (drag: ActiveDrag, clientX: number) => {
+      const ratio = ratioFromClientX(clientX);
+      const ms = timelineMsFromRatio(ratio, effectiveTotal);
+      if (drag.kind === "scrub") {
+        callbacksRef.current.onSeek?.(ms);
+        setDragIndicator({ kind: "scrub", ms, pct: ratio * 100 });
+      } else if (
+        drag.kind === "loop-start" ||
+        drag.kind === "loop-end" ||
+        drag.kind === "loop-move"
+      ) {
+        const mode =
+          drag.kind === "loop-start"
+            ? "start"
+            : drag.kind === "loop-end"
+              ? "end"
+              : "move";
+        const next = computeLoopDragRange(
+          mode,
+          drag.initialRange,
+          drag.startRatio,
+          ratio,
+          effectiveTotal,
+        );
+        callbacksRef.current.onRangeChange?.(next);
+        const focusMs = drag.kind === "loop-end" ? next[1] : next[0];
+        setDragIndicator({
+          kind: drag.kind,
+          ms: focusMs,
+          pct: (focusMs / effectiveTotal) * 100,
+        });
+      } else if (drag.kind === "select-range") {
+        const anchorMs = timelineMsFromRatio(drag.startRatio, effectiveTotal);
+        const lo = Math.min(anchorMs, ms);
+        const hi = Math.max(
+          lo + Math.min(effectiveTotal, Math.max(1, Math.round(effectiveTotal * 0.005))),
+          Math.max(anchorMs, ms),
+        );
+        const clampedHi = Math.min(effectiveTotal, hi);
+        const clampedLo = Math.min(lo, clampedHi);
+        callbacksRef.current.onRangeChange?.([clampedLo, clampedHi]);
+        setDragIndicator({ kind: "select-range", ms, pct: ratio * 100 });
+      }
+    },
+    [effectiveTotal, ratioFromClientX],
+  );
+
+  useEffect(() => {
+    if (!interactive) return;
+    const onMove = (e: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      if (drag.kind === "pending-item") {
+        if (Math.abs(e.clientX - drag.startX) < 5) return;
+        drag.kind = "scrub";
+        suppressClickRef.current = true;
+      }
+      applyDragAt(drag, e.clientX);
+    };
+    const onEnd = () => {
+      if (!dragRef.current) return;
+      dragRef.current = null;
+      setDragIndicator(null);
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+    };
+  }, [interactive, applyDragAt]);
+
+  const startDrag = (
+    e: ReactPointerEvent<HTMLElement>,
+    kind: ActiveDrag["kind"],
+  ) => {
+    if (!interactive || e.button !== 0) return;
+    e.stopPropagation();
+    const startRatio = ratioFromClientX(e.clientX);
+    const drag: ActiveDrag = {
+      kind,
+      startX: e.clientX,
+      startRatio,
+      initialRange: effectiveRange,
+    };
+    dragRef.current = drag;
+    setHoverInfo(null);
+    if (kind !== "pending-item") {
+      applyDragAt(drag, e.clientX);
+    }
+  };
+
+  const handleSurfacePointerDown = (e: ReactPointerEvent<HTMLElement>) => {
+    if (!interactive || e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest(".timeline-window-bar, .timeline-flag-pin")) {
+      startDrag(e, "pending-item");
+      return;
+    }
+    if (e.shiftKey && callbacksRef.current.onRangeChange) {
+      startDrag(e, "select-range");
+      return;
+    }
+    startDrag(e, "scrub");
+  };
+
+  const handleSurfacePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!interactive || dragRef.current) return;
+    const ratio = ratioFromClientX(e.clientX);
+    setHoverInfo({
+      pct: ratio * 100,
+      ms: timelineMsFromRatio(ratio, effectiveTotal),
+    });
+  };
+
+  const nudgeMs = (deltaPct: number) =>
+    Math.max(1, Math.round(effectiveTotal * deltaPct));
+
+  const handlePlayheadKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!onSeek) return;
+    const step = e.shiftKey ? nudgeMs(0.05) : nudgeMs(0.01);
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      onSeek(clampTimelineMs(effectivePlayheadMs - step, effectiveTotal));
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      onSeek(clampTimelineMs(effectivePlayheadMs + step, effectiveTotal));
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      onSeek(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      onSeek(effectiveTotal);
+    }
+  };
+
+  const handleLoopKeyDown = (
+    edge: "start" | "end",
+    e: ReactKeyboardEvent<HTMLDivElement>,
+  ) => {
+    if (!onRangeChange) return;
+    const step = e.shiftKey ? nudgeMs(0.05) : nudgeMs(0.01);
+    const minSpan = Math.min(
+      effectiveTotal,
+      Math.max(1, Math.round(effectiveTotal * 0.005)),
+    );
+    if (edge === "start") {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        onRangeChange([
+          Math.max(0, effectiveRange[0] - step),
+          effectiveRange[1],
+        ]);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        onRangeChange([
+          Math.min(
+            Math.max(0, effectiveRange[1] - minSpan),
+            effectiveRange[0] + step,
+          ),
+          effectiveRange[1],
+        ]);
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        onRangeChange([0, effectiveRange[1]]);
+      }
+    } else {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        onRangeChange([
+          effectiveRange[0],
+          Math.max(
+            Math.min(effectiveTotal, effectiveRange[0] + minSpan),
+            effectiveRange[1] - step,
+          ),
+        ]);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        onRangeChange([
+          effectiveRange[0],
+          Math.min(effectiveTotal, effectiveRange[1] + step),
+        ]);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        onRangeChange([effectiveRange[0], effectiveTotal]);
+      }
+    }
+  };
+
+  const handleClickCapture = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (suppressClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClickRef.current = false;
+    }
+  };
+
+  const showDeck =
+    interactive ||
+    projection.windows.length > 0 ||
+    projection.flags.length > 0;
+  const activeBadge =
+    dragIndicator ??
+    (hoverInfo && interactive
+      ? { kind: "hover" as const, ms: hoverInfo.ms, pct: hoverInfo.pct }
+      : null);
 
   return (
     <div
@@ -238,122 +542,174 @@ export function TimelineOverlayTrack({
           </span>
         )}
         <span className="timeline-legend-hint">
-          Hover to preview · click to inspect
+          {interactive
+            ? "Drag to scrub · drag top brace to loop · click bar to inspect"
+            : "Hover to preview · click to inspect"}
         </span>
       </div>
 
-      {(projection.windows.length > 0 || projection.flags.length > 0) && (
-        <div className="timeline-overlay-lanes">
+      {showDeck && (
+        <div
+          ref={deckRef}
+          className={`timeline-overlay-lanes ${interactive ? "daw" : ""} ${dragIndicator ? `dragging-${dragIndicator.kind}` : ""}`}
+          onPointerDown={interactive ? handleSurfacePointerDown : undefined}
+          onPointerMove={interactive ? handleSurfacePointerMove : undefined}
+          onPointerLeave={interactive ? () => setHoverInfo(null) : undefined}
+          onClickCapture={interactive ? handleClickCapture : undefined}
+        >
+          {interactive && (
+            <div
+              className="timeline-daw-ruler"
+              aria-label="Timeline ruler and loop brace"
+            >
+              {ticks.map((t) => (
+                <span
+                  key={t.ms}
+                  className="timeline-tick-label"
+                  style={{ left: `${t.pct}%` }}
+                >
+                  {t.label}
+                </span>
+              ))}
+              {onRangeChange && (
+                <div
+                  className={`timeline-loop-brace ${loop || isSubRange ? "active" : ""}`}
+                  style={{
+                    left: `${rangeStartPct}%`,
+                    width: `${Math.max(0, rangeEndPct - rangeStartPct)}%`,
+                  }}
+                >
+                  <div
+                    role="slider"
+                    tabIndex={0}
+                    aria-label="Loop start"
+                    aria-valuemin={0}
+                    aria-valuemax={effectiveRange[1]}
+                    aria-valuenow={effectiveRange[0]}
+                    aria-valuetext={formatTime(effectiveRange[0])}
+                    title={`Loop start · ${formatTime(effectiveRange[0])}`}
+                    className="timeline-loop-handle start"
+                    onPointerDown={(e) => startDrag(e, "loop-start")}
+                    onKeyDown={(e) => handleLoopKeyDown("start", e)}
+                  />
+                  <div
+                    className={`timeline-loop-body ${isSubRange ? "movable" : ""}`}
+                    title={
+                      isSubRange
+                        ? `Drag to move loop (${formatTime(effectiveRange[0])}–${formatTime(effectiveRange[1])}) · double-click for full`
+                        : "Drag handles or Shift+drag tracks to set a loop range"
+                    }
+                    onPointerDown={(e) =>
+                      startDrag(e, isSubRange ? "loop-move" : "scrub")
+                    }
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      onResetRange?.();
+                    }}
+                  />
+                  <div
+                    role="slider"
+                    tabIndex={0}
+                    aria-label="Loop end"
+                    aria-valuemin={effectiveRange[0]}
+                    aria-valuemax={effectiveTotal}
+                    aria-valuenow={effectiveRange[1]}
+                    aria-valuetext={formatTime(effectiveRange[1])}
+                    title={`Loop end · ${formatTime(effectiveRange[1])}`}
+                    className="timeline-loop-handle end"
+                    onPointerDown={(e) => startDrag(e, "loop-end")}
+                    onKeyDown={(e) => handleLoopKeyDown("end", e)}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeBadge && (
+            <div
+              className={`timeline-cursor-badge ${activeBadge.kind === "hover" ? "hover" : "dragging"}`}
+              style={{
+                left: `${Math.max(4, Math.min(96, activeBadge.pct))}%`,
+              }}
+              aria-hidden="true"
+            >
+              {formatTime(activeBadge.ms)}
+            </div>
+          )}
+
           <div
             className="timeline-playhead-needle"
             style={{ left: `${clampedPlayhead}%` }}
-            aria-hidden="true"
-          />
+            aria-hidden={!interactive ? true : undefined}
+          >
+            {interactive && (
+              <div
+                role="slider"
+                tabIndex={0}
+                aria-label="Recording playhead"
+                aria-valuemin={0}
+                aria-valuemax={effectiveTotal}
+                aria-valuenow={effectivePlayheadMs}
+                aria-valuetext={formatTime(effectivePlayheadMs)}
+                title={`Playhead · ${formatTime(effectivePlayheadMs)}`}
+                className="timeline-playhead-head"
+                onPointerDown={(e) => startDrag(e, "scrub")}
+                onKeyDown={handlePlayheadKeyDown}
+              />
+            )}
+          </div>
 
-          {solvingWindows.length > 0 && (
-            <div
-              className="timeline-window-lane"
-              role="group"
-              aria-label="Background solving analysis windows"
-            >
-              {solvingWindows.map((w) => {
-                const active = selectedId === w.id;
-                return (
-                  <Tooltip
-                    key={w.id}
-                    withinPortal
-                    multiline
-                    w={350}
-                    openDelay={80}
-                    position="top"
-                    classNames={{ tooltip: "timeline-mantine-tooltip" }}
-                    label={
-                      <WindowHoverPreview item={w} formatTime={formatTime} />
-                    }
-                  >
-                    <button
-                      type="button"
-                      className={`timeline-window-bar solving ${active ? "active" : ""}`}
-                      style={{
-                        left: `${w.leftPct}%`,
-                        width: `${w.displayWidthPct}%`,
-                      }}
-                      aria-pressed={active}
-                      aria-label={`${w.label} (${formatTime(w.startMs)} to ${formatTime(w.endMs)})`}
-                      onClick={() => onSelect(w)}
-                    >
-                      <span>{w.displayWidthPct >= 14 ? w.label : w.shortLabel}</span>
-                    </button>
-                  </Tooltip>
-                );
-              })}
-            </div>
-          )}
+          <div className="timeline-lanes-body">
+            {ticks.map((t) => (
+              <div
+                key={`grid-${t.ms}`}
+                className="timeline-grid-line"
+                style={{ left: `${t.pct}%` }}
+                aria-hidden="true"
+              />
+            ))}
 
-          {approachWindows.length > 0 && (
-            <div
-              className="timeline-window-lane approach"
-              role="group"
-              aria-label="Evaluated approach windows"
-            >
-              {approachWindows.map((w) => {
-                const active = selectedId === w.id;
-                return (
-                  <Tooltip
-                    key={w.id}
-                    withinPortal
-                    multiline
-                    w={350}
-                    openDelay={80}
-                    position="top"
-                    classNames={{ tooltip: "timeline-mantine-tooltip" }}
-                    label={
-                      <WindowHoverPreview item={w} formatTime={formatTime} />
-                    }
-                  >
-                    <button
-                      type="button"
-                      className={`timeline-window-bar approach ${active ? "active" : ""}`}
-                      style={{
-                        left: `${w.leftPct}%`,
-                        width: `${w.displayWidthPct}%`,
-                      }}
-                      aria-pressed={active}
-                      aria-label={`${w.label} (${formatTime(w.startMs)} to ${formatTime(w.endMs)})`}
-                      onClick={() => onSelect(w)}
-                    >
-                      <span>
-                        {w.displayWidthPct >= 16 ? w.label : w.shortLabel}
-                      </span>
-                    </button>
-                  </Tooltip>
-                );
-              })}
-            </div>
-          )}
+            {interactive && isSubRange && (
+              <>
+                {rangeStartPct > 0 && (
+                  <div
+                    className="timeline-range-mask before"
+                    style={{ width: `${rangeStartPct}%` }}
+                    aria-hidden="true"
+                  />
+                )}
+                {rangeEndPct < 100 && (
+                  <div
+                    className="timeline-range-mask after"
+                    style={{
+                      left: `${rangeEndPct}%`,
+                      width: `${100 - rangeEndPct}%`,
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
+              </>
+            )}
 
-          {projection.flags.length > 0 && (
-            <div
-              className={`timeline-flag-lane ${projection.flags.some((f) => f.row === 1) ? "two-rows" : ""}`}
-              role="group"
-              aria-label="Flagged timeline markers"
-            >
-              {projection.flags.map((f) => {
-                const active = selectedId === f.id;
-                return (
-                  <div key={f.id} className="timeline-flag-anchor">
-                    {f.widthPct > 0.8 && (
-                      <div
-                        className={`timeline-flag-span ${f.kind} ${active ? "active" : ""}`}
-                        style={{
-                          left: `${f.leftPct}%`,
-                          width: `${f.widthPct}%`,
-                          top: f.row === 1 ? "26px" : "10px",
-                        }}
-                        aria-hidden="true"
-                      />
-                    )}
+            {interactive && hoverInfo && !dragIndicator && (
+              <div
+                className="timeline-hover-cursor"
+                style={{ left: `${hoverInfo.pct}%` }}
+                aria-hidden="true"
+              />
+            )}
+
+            {solvingWindows.length > 0 && (
+              <div
+                className="timeline-window-lane"
+                role="group"
+                aria-label="Background solving analysis windows"
+              >
+                {solvingWindows.map((w) => {
+                  const active = selectedId === w.id;
+                  return (
                     <Tooltip
+                      key={w.id}
                       withinPortal
                       multiline
                       w={350}
@@ -361,28 +717,146 @@ export function TimelineOverlayTrack({
                       position="top"
                       classNames={{ tooltip: "timeline-mantine-tooltip" }}
                       label={
-                        <FlagHoverPreview item={f} formatTime={formatTime} />
+                        <WindowHoverPreview item={w} formatTime={formatTime} />
                       }
                     >
                       <button
                         type="button"
-                        className={`timeline-flag-pin ${f.kind} ${active ? "active" : ""}`}
+                        className={`timeline-window-bar solving ${active ? "active" : ""}`}
                         style={{
-                          left: `${f.leftPct}%`,
-                          top: f.row === 1 ? "18px" : "2px",
+                          left: `${w.leftPct}%`,
+                          width: `${w.displayWidthPct}%`,
                         }}
                         aria-pressed={active}
-                        aria-label={`${f.label} at ${formatTime(f.startMs)}`}
-                        onClick={() => onSelect(f)}
+                        aria-label={`${w.label} (${formatTime(w.startMs)} to ${formatTime(w.endMs)})`}
+                        onClick={() => onSelect(w)}
+                        onDoubleClick={
+                          onLoopWindow
+                            ? (e) => {
+                                e.stopPropagation();
+                                onLoopWindow(w);
+                              }
+                            : undefined
+                        }
                       >
-                        <FlagPinIcon kind={f.kind} />
+                        <span>
+                          {w.displayWidthPct >= 14 ? w.label : w.shortLabel}
+                        </span>
                       </button>
                     </Tooltip>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            )}
+
+            {approachWindows.length > 0 && (
+              <div
+                className="timeline-window-lane approach"
+                role="group"
+                aria-label="Evaluated approach windows"
+              >
+                {approachWindows.map((w) => {
+                  const active = selectedId === w.id;
+                  return (
+                    <Tooltip
+                      key={w.id}
+                      withinPortal
+                      multiline
+                      w={350}
+                      openDelay={80}
+                      position="top"
+                      classNames={{ tooltip: "timeline-mantine-tooltip" }}
+                      label={
+                        <WindowHoverPreview item={w} formatTime={formatTime} />
+                      }
+                    >
+                      <button
+                        type="button"
+                        className={`timeline-window-bar approach ${active ? "active" : ""}`}
+                        style={{
+                          left: `${w.leftPct}%`,
+                          width: `${w.displayWidthPct}%`,
+                        }}
+                        aria-pressed={active}
+                        aria-label={`${w.label} (${formatTime(w.startMs)} to ${formatTime(w.endMs)})`}
+                        onClick={() => onSelect(w)}
+                        onDoubleClick={
+                          onLoopWindow
+                            ? (e) => {
+                                e.stopPropagation();
+                                onLoopWindow(w);
+                              }
+                            : undefined
+                        }
+                      >
+                        <span>
+                          {w.displayWidthPct >= 16 ? w.label : w.shortLabel}
+                        </span>
+                      </button>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+            )}
+
+            {projection.flags.length > 0 && (
+              <div
+                className={`timeline-flag-lane ${projection.flags.some((f) => f.row === 1) ? "two-rows" : ""}`}
+                role="group"
+                aria-label="Flagged timeline markers"
+              >
+                {projection.flags.map((f) => {
+                  const active = selectedId === f.id;
+                  return (
+                    <div key={f.id} className="timeline-flag-anchor">
+                      {f.widthPct > 0.8 && (
+                        <div
+                          className={`timeline-flag-span ${f.kind} ${active ? "active" : ""}`}
+                          style={{
+                            left: `${f.leftPct}%`,
+                            width: `${f.widthPct}%`,
+                            top: f.row === 1 ? "26px" : "10px",
+                          }}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <Tooltip
+                        withinPortal
+                        multiline
+                        w={350}
+                        openDelay={80}
+                        position="top"
+                        classNames={{ tooltip: "timeline-mantine-tooltip" }}
+                        label={
+                          <FlagHoverPreview item={f} formatTime={formatTime} />
+                        }
+                      >
+                        <button
+                          type="button"
+                          className={`timeline-flag-pin ${f.kind} ${active ? "active" : ""}`}
+                          style={{
+                            left: `${f.leftPct}%`,
+                            top: f.row === 1 ? "18px" : "2px",
+                          }}
+                          aria-pressed={active}
+                          aria-label={`${f.label} at ${formatTime(f.startMs)}`}
+                          onClick={() => onSelect(f)}
+                        >
+                          <FlagPinIcon kind={f.kind} />
+                        </button>
+                      </Tooltip>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {interactive &&
+              projection.windows.length === 0 &&
+              projection.flags.length === 0 && (
+                <div className="timeline-empty-lane" aria-hidden="true" />
+              )}
+          </div>
         </div>
       )}
 

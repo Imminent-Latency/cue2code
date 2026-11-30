@@ -453,6 +453,7 @@ test("preparation starts without answers and merges an intake saved while analys
   const answers = {
     id: crypto.randomUUID(),
     familiarity: "solved",
+    intendedImplementation: "Use a HashSet to check duplicates in one pass.",
     spaceComplexity: "O(n)",
     timeComplexity: "O(n)",
   };
@@ -462,6 +463,10 @@ test("preparation starts without answers and merges an intake saved while analys
   await pending;
   const saved = db.get(id);
   assert.equal(saved.reflection?.intake?.id, answers.id);
+  assert.equal(
+    saved.reflection?.intake?.intendedImplementation,
+    answers.intendedImplementation,
+  );
   assert.equal(saved.exposure, "solved");
   assert.equal(saved.exposureSource, "reported");
   assert.ok(saved.reflection?.analysis);
@@ -473,6 +478,7 @@ test("preparation starts without answers and merges an intake saved while analys
   await continueReflection(db, id, async (a) => {
     assert.ok(a.reflection?.analysis);
     assert.equal(a.reflection?.intake?.spaceComplexity, "O(n)");
+    assert.match(a.reflection!.messages[0].text, /Intended implementation:/);
     assert.match(a.reflection!.messages[0].text, /Auxiliary space complexity/);
     return result();
   });
@@ -485,11 +491,14 @@ test("intake rejects missing fields, preserves first answers, supports retry and
   const answers = {
     id: crypto.randomUUID(),
     familiarity: "new",
+    intendedImplementation: "Scan once with a HashSet and return early.",
     spaceComplexity: "I am not sure",
     timeComplexity: "O(n)",
   };
   for (const change of [
     { familiarity: "" },
+    { intendedImplementation: undefined },
+    { intendedImplementation: "   " },
     { spaceComplexity: " " },
     { timeComplexity: "" },
   ])
@@ -515,6 +524,36 @@ test("intake rejects missing fields, preserves first answers, supports retry and
   await prepareReflection(db, id, async () => result());
   assert.deepEqual(db.get(id).events, before.events);
   assert.equal(db.get(id).source, before.source);
+  db.db.close();
+});
+test("accepted attempts do not require intendedImplementation while still allowing it optionally", () => {
+  const { db, id } = fixture();
+  const a = db.get(id);
+  a.jobs = [
+    {
+      id: "accepted-submit",
+      kind: "submit",
+      state: "complete",
+      source: a.source,
+      seq: a.lastSeq,
+      createdAt: a.createdAt + 1000,
+      summary: { verdict: "Accepted" },
+      result: { total_testcases: 80, total_correct: 80 },
+    },
+  ];
+  db.save(a);
+  const answers = {
+    id: crypto.randomUUID(),
+    familiarity: "new",
+    spaceComplexity: "O(n)",
+    timeComplexity: "O(n)",
+  };
+  const saved = saveReflectionIntake(db, id, answers);
+  assert.equal(saved.reflection?.intake?.intendedImplementation, undefined);
+  assert.doesNotMatch(
+    saved.reflection!.messages[0].text,
+    /Intended implementation:/,
+  );
   db.db.close();
 });
 test("a preparation result cannot reopen an exited session or become learner-facing feedback", async () => {

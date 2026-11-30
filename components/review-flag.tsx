@@ -7,7 +7,8 @@ import {
   type ReactNode,
 } from "react";
 import { Button, Group, Modal, Select, Stack, Textarea } from "@mantine/core";
-import { Flag, X } from "lucide-react";
+import { Flag } from "lucide-react";
+import { OverlayToast, ToastStack } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import {
   reviewCategories,
@@ -129,9 +130,15 @@ export function ReviewFlagProvider({ children }: { children: ReactNode }) {
         </Stack>
       </Modal>
       {saved && (
-        <div className="review-flag-toast" role="status">
-          <Flag size={15} />
-          <span>
+        <ToastStack>
+          <OverlayToast
+            variant="success"
+            role="status"
+            icon={<Flag size={15} />}
+            resetKey={saved}
+            dismissLabel="Dismiss flag confirmation"
+            onDismiss={() => setSaved(undefined)}
+          >
             Flag saved.{" "}
             <a
               href={`/?flag=${saved}`}
@@ -140,14 +147,8 @@ export function ReviewFlagProvider({ children }: { children: ReactNode }) {
             >
               Review flags
             </a>
-          </span>
-          <button
-            aria-label="Dismiss flag confirmation"
-            onClick={() => setSaved(undefined)}
-          >
-            <X size={15} />
-          </button>
-        </div>
+          </OverlayToast>
+        </ToastStack>
       )}
     </ReviewContext.Provider>
   );

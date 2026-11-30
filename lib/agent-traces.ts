@@ -12,6 +12,7 @@ import type {
   TraceRun,
   TraceStatus,
   TraceDetail,
+  WorkflowFamilySummary,
   UsageSummary,
   UsageTotals,
   UsageBucket,
@@ -36,6 +37,7 @@ const stageLabels: Record<string, string> = {
   "coach-reply": "Coach reply",
   "java-help-reply": "Java reference answer",
   "evaluation-reply": "Assessment debrief",
+  "rating-attribution": "Rating attribution",
   "planner-selection": "Problem selector",
   audit: "Verification audit",
   "doc-search": "Documentation search",
@@ -60,9 +62,17 @@ function classifyUsage(
   else if (rootRole === "reflect" || role === "reflection coach")
     feature = "reflection";
   else if (rootRole === "coach" || role === "coach") feature = "coaching";
-  else if (rootRole === "evaluate" || role === "evaluator")
+  else if (
+    rootRole === "rating attribution" ||
+    rootRole === "evaluate" ||
+    role === "evaluator"
+  )
     feature = "evaluation";
-  else if (rootRole === "prescription" || role === "planner")
+  else if (
+    rootRole === "problem prescription" ||
+    rootRole === "prescription" ||
+    role === "planner"
+  )
     feature = "planning";
   else if (rootRole === "java help" || role === "java reference")
     feature = "java-help";
@@ -72,6 +82,7 @@ function classifyUsage(
   else if (kind === "question-generation") stage = "question-generation";
   else if (kind === "question-analysis") stage = "question-analysis";
   else if (kind === "question-judgment") stage = "question-judgment";
+  else if (kind === "rating-attribution") stage = "rating-attribution";
   else if (kind === "audit") stage = "audit";
   else if (kind === "research") stage = "doc-search";
   else if (kind === "model") {
@@ -424,6 +435,8 @@ export class TraceStore {
   list(
     filters: {
       role?: string;
+      roles?: string[];
+      rootsOnly?: boolean;
       status?: string;
       mode?: string;
       attemptId?: string;
@@ -434,19 +447,101 @@ export class TraceStore {
     this.prune();
     const clauses: string[] = [],
       args: (string | number)[] = [];
+    if (filters.rootsOnly) clauses.push("parentId IS NULL");
+    if (filters.roles && filters.roles.length > 0) {
+      clauses.push(`role IN (${filters.roles.map(() => "?").join(",")})`);
+      args.push(...filters.roles);
+    }
     for (const key of ["role", "status", "mode", "attemptId"] as const)
       if (filters[key]) {
         clauses.push(`${key}=?`);
         args.push(filters[key]!);
       }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-    return {
-      runs: this.db
+    const runs = this.db
+      .prepare(
+        `SELECT * FROM agent_runs ${where} ORDER BY startedAt DESC,rowid DESC LIMIT 50 OFFSET ?`,
+      )
+      .all(...args, filters.offset ?? 0)
+      .map((r) => this.decode(r));
+
+    const familySummaries: Record<string, WorkflowFamilySummary> = {};
+    const rootIds = [...new Set(runs.map((r) => r.rootId))];
+    if (rootIds.length > 0) {
+      const famRows = this.db
         .prepare(
-          `SELECT * FROM agent_runs ${where} ORDER BY startedAt DESC,rowid DESC LIMIT 50 OFFSET ?`,
+          `SELECT rootId, kind, status, model, usage FROM agent_runs WHERE rootId IN (${rootIds.map(() => "?").join(",")})`,
         )
-        .all(...args, filters.offset ?? 0)
-        .map((r) => this.decode(r)),
+        .all(...rootIds) as any[];
+      const acc = new Map<
+        string,
+        {
+          rootId: string;
+          runCount: number;
+          failedCount: number;
+          runningCount: number;
+          nonContainerTokens: number;
+          fallbackContainerTokens: number;
+          models: Set<string>;
+          stageKinds: Set<string>;
+        }
+      >();
+      for (const row of famRows) {
+        const rid = String(row.rootId);
+        let entry = acc.get(rid);
+        if (!entry) {
+          entry = {
+            rootId: rid,
+            runCount: 0,
+            failedCount: 0,
+            runningCount: 0,
+            nonContainerTokens: 0,
+            fallbackContainerTokens: 0,
+            models: new Set(),
+            stageKinds: new Set(),
+          };
+          acc.set(rid, entry);
+        }
+        entry.runCount++;
+        const st = String(row.status);
+        if (st === "failed" || st === "interrupted" || st === "timed-out") {
+          entry.failedCount++;
+        } else if (st === "running") {
+          entry.runningCount++;
+        }
+        const k = String(row.kind);
+        entry.stageKinds.add(k);
+        if (row.model) entry.models.add(String(row.model));
+        if (row.usage) {
+          try {
+            const parsed = JSON.parse(String(row.usage));
+            const tok = extractTokens(parsed).totalTokens;
+            if (containerKinds.has(k)) {
+              entry.fallbackContainerTokens += tok;
+            } else {
+              entry.nonContainerTokens += tok;
+            }
+          } catch {}
+        }
+      }
+      for (const [rid, entry] of acc.entries()) {
+        familySummaries[rid] = {
+          rootId: rid,
+          runCount: entry.runCount,
+          failedCount: entry.failedCount,
+          runningCount: entry.runningCount,
+          totalTokens:
+            entry.runCount === 1 && entry.nonContainerTokens === 0
+              ? entry.fallbackContainerTokens
+              : entry.nonContainerTokens,
+          models: [...entry.models],
+          stageKinds: [...entry.stageKinds],
+        };
+      }
+    }
+
+    return {
+      runs,
       total: Number(
         this.db
           .prepare(`SELECT COUNT(*) AS n FROM agent_runs ${where}`)
@@ -456,6 +551,13 @@ export class TraceStore {
         .prepare("SELECT DISTINCT role FROM agent_runs ORDER BY role")
         .all()
         .map((r) => String(r.role)),
+      rootRoles: this.db
+        .prepare(
+          "SELECT DISTINCT role FROM agent_runs WHERE parentId IS NULL ORDER BY role",
+        )
+        .all()
+        .map((r) => String(r.role)),
+      familySummaries,
       ...this.settings(),
       warning: traceHealth(),
     };
@@ -593,6 +695,7 @@ export class TraceStore {
         const totals = emptyTotals();
         const features = new Map<string, UsageBucket>();
         const stages = new Map<string, UsageBucket>();
+        const models = new Map<string, UsageBucket>();
         const sessions = new Set<string>();
         for (const r of subset) {
           addRow(totals, r);
@@ -608,7 +711,10 @@ export class TraceStore {
             features.set(fk, fb);
           }
           addRow(fb, r);
-          const sk = String(r.stage);
+          const sk =
+            String(r.kind) === "rating-attribution"
+              ? "rating-attribution"
+              : String(r.stage);
           let sb = stages.get(sk);
           if (!sb) {
             sb = {
@@ -619,6 +725,17 @@ export class TraceStore {
             stages.set(sk, sb);
           }
           addRow(sb, r);
+          const mk = r.model ? String(r.model) : "unspecified";
+          let mb = models.get(mk);
+          if (!mb) {
+            mb = {
+              ...emptyTotals(),
+              key: mk,
+              label: r.model ? String(r.model) : "Unspecified model",
+            };
+            models.set(mk, mb);
+          }
+          addRow(mb, r);
         }
         const sessionCount = sessions.size;
         return {
@@ -636,6 +753,9 @@ export class TraceStore {
             (a, b) => b.totalTokens - a.totalTokens || b.calls - a.calls,
           ),
           byStage: [...stages.values()].sort(
+            (a, b) => b.totalTokens - a.totalTokens || b.calls - a.calls,
+          ),
+          byModel: [...models.values()].sort(
             (a, b) => b.totalTokens - a.totalTokens || b.calls - a.calls,
           ),
         };

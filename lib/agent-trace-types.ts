@@ -29,6 +29,15 @@ export type TraceEvent = {
   collapsedCount?: number;
   data: unknown;
 };
+export type WorkflowFamilySummary = {
+  rootId: string;
+  runCount: number;
+  failedCount: number;
+  runningCount: number;
+  totalTokens: number;
+  models: string[];
+  stageKinds: string[];
+};
 export type TraceDetail = {
   run: TraceRun;
   family: TraceRun[];
@@ -61,6 +70,7 @@ export type UsageWindowSummary = UsageTotals & {
   avgTokensPerSession: number;
   byFeature: UsageBucket[];
   byStage: UsageBucket[];
+  byModel?: UsageBucket[];
 };
 export type UsageSummary = {
   generatedAt: number;

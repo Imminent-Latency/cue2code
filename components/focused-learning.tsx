@@ -8,6 +8,7 @@ import {
   MessageCircle,
   Send,
   Sparkles,
+  Square,
   Target,
 } from "lucide-react";
 import type { Attempt, ReplayFocus } from "@/lib/types";
@@ -28,8 +29,10 @@ export type CoachRequest = {
 export default function FocusedLearning({
   attempt: a,
   busy,
+  stopping = false,
   onMutate,
   onAgent,
+  onStopAgent,
   onHome,
   onError,
   editor,
@@ -37,11 +40,18 @@ export default function FocusedLearning({
 }: {
   attempt: Attempt;
   busy: boolean;
+  stopping?: boolean;
   onMutate: (body: unknown) => Promise<void>;
   onAgent: (
     action: "evaluate" | "coach",
     message?: CoachRequest,
   ) => Promise<boolean>;
+  onStopAgent?: (opts?: {
+    discardPending?: boolean;
+    scope?: "reflection" | "coaching";
+  }) => Promise<
+    { stopped: boolean; discarded: { id: string; text: string } | null } | undefined
+  >;
   onHome: () => void;
   onError: (error: unknown) => void;
   editor?: EditorChatBinding;
@@ -122,6 +132,17 @@ export default function FocusedLearning({
     } finally {
       setSaving(false);
       input.current?.focus();
+    }
+  };
+  const handleStop = async (discardPending = true) => {
+    const res = await onStopAgent?.({ discardPending, scope: "coaching" });
+    if (res?.discarded?.text) {
+      draftRequest.current = undefined;
+      setDraft(res.discarded.text);
+      requestAnimationFrame(() => input.current?.focus());
+    } else if (res?.stopped) {
+      draftRequest.current = undefined;
+      requestAnimationFrame(() => input.current?.focus());
     }
   };
   return (
@@ -265,21 +286,35 @@ export default function FocusedLearning({
                   attemptId={a.id}
                   feature="coaching"
                   active={busy}
+                  onStop={() => void handleStop(true)}
+                  stopping={stopping}
                 />
               )}
               {!closed && (
                 <>
                   {!lastCoach && !pending && (
-                    <Button
-                      className="button primary"
-                      disabled={busy || saving}
-                      onClick={() => void onAgent("coach")}
-                    >
-                      <Sparkles size={15} />
-                      {followup.feedback
-                        ? "Revisit this feedback with the coach"
-                        : "Get focused feedback"}
-                    </Button>
+                    busy || stopping ? (
+                      <Button
+                        type="button"
+                        className="button secondary stop-agent"
+                        disabled={stopping}
+                        onClick={() => void handleStop(false)}
+                      >
+                        <Square size={12} fill="currentColor" />{" "}
+                        {stopping ? "Stopping…" : "Stop"}
+                      </Button>
+                    ) : (
+                      <Button
+                        className="button primary"
+                        disabled={saving}
+                        onClick={() => void onAgent("coach")}
+                      >
+                        <Sparkles size={15} />
+                        {followup.feedback
+                          ? "Revisit this feedback with the coach"
+                          : "Get focused feedback"}
+                      </Button>
+                    )
                   )}
                   {pending && !busy && (
                     <div className="pending-reply" role="status">
@@ -287,13 +322,22 @@ export default function FocusedLearning({
                         Your message is saved. The coach’s reply hasn’t arrived
                         yet.
                       </p>
-                      <Button
-                        className="button secondary"
-                        disabled={saving}
-                        onClick={() => void onAgent("coach")}
-                      >
-                        Retry coach reply
-                      </Button>
+                      <div className="pending-reply-actions">
+                        <Button
+                          className="button secondary"
+                          disabled={saving || stopping}
+                          onClick={() => void onAgent("coach")}
+                        >
+                          Retry coach reply
+                        </Button>
+                        <Button
+                          className="text-button"
+                          disabled={saving || stopping}
+                          onClick={() => void handleStop(true)}
+                        >
+                          Edit turn
+                        </Button>
+                      </div>
                     </div>
                   )}
                   {started && (
@@ -323,7 +367,7 @@ export default function FocusedLearning({
                         value={draft}
                         maxLength={20000}
                         placeholder="Ask a follow-up, explain your reasoning, or challenge the feedback…"
-                        disabled={busy || saving || Boolean(pending)}
+                        disabled={busy || saving || stopping || Boolean(pending)}
                         onChange={(e) => setDraft(e.target.value)}
                         onKeyDown={(e) => {
                           if (
@@ -338,17 +382,29 @@ export default function FocusedLearning({
                       />
                       <div>
                         <span className="small">
-                          Enter to send · Shift + Enter for a new line
+                          {busy
+                            ? "Coach is working · Click Stop to interrupt"
+                            : "Enter to send · Shift + Enter for a new line"}
                         </span>
-                        <Button
-                          type="submit"
-                          className="button primary"
-                          disabled={
-                            busy || saving || Boolean(pending) || !draft.trim()
-                          }
-                        >
-                          <Send size={14} /> Send
-                        </Button>
+                        {busy || stopping ? (
+                          <Button
+                            type="button"
+                            className="button secondary stop-agent"
+                            disabled={stopping}
+                            onClick={() => void handleStop(true)}
+                          >
+                            <Square size={12} fill="currentColor" />{" "}
+                            {stopping ? "Stopping…" : "Stop"}
+                          </Button>
+                        ) : (
+                          <Button
+                            type="submit"
+                            className="button primary"
+                            disabled={saving || Boolean(pending) || !draft.trim()}
+                          >
+                            <Send size={14} /> Send
+                          </Button>
+                        )}
                       </div>
                     </form>
                   )}

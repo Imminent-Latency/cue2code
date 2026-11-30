@@ -153,12 +153,14 @@ export default function TodayView({
             <div>
               <strong>
                 {(
-                  state?.followups.filter((s: any) => s.hasResponse).length ?? 0
+                  state?.followups.filter(
+                    (s: any) => s.hasResponse || s.hasReflectionResponse,
+                  ).length ?? 0
                 )
                   .toString()
                   .padStart(2, "0")}
               </strong>
-              <span>follow-ups answered</span>
+              <span>reflections answered</span>
             </div>
           </div>
         </Panel>

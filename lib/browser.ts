@@ -3,7 +3,11 @@ import { sameEvent } from "./recording";
 import { applyPauseEvent } from "./assessment-time";
 import type { Attempt, EvidenceEvent, JudgeJob } from "./types";
 let dataGeneration: string | undefined;
-export async function api(url: string, body?: unknown) {
+export async function api(
+  url: string,
+  body?: unknown,
+  options?: { signal?: AbortSignal },
+) {
   const r = await fetch(url, {
     method: body ? "POST" : "GET",
     headers: {
@@ -11,6 +15,7 @@ export async function api(url: string, body?: unknown) {
       ...(dataGeneration ? { "X-Duo-Data-Generation": dataGeneration } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
+    signal: options?.signal,
   });
   const data = await r.json();
   const nextGeneration = r.headers.get("X-Duo-Data-Generation");

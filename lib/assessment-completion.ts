@@ -1,4 +1,18 @@
-import type { JudgeJob } from "./types";
+import type { Attempt, JudgeJob } from "./types";
+
+export type AttemptCompletionReason =
+  | "accepted"
+  | "time-expired"
+  | "finished-early"
+  | "incomplete";
+
+export type AttemptCompletionSummary = {
+  complete: boolean;
+  incomplete: boolean;
+  reason: AttemptCompletionReason;
+  latestSubmitVerdict: string | null;
+  hasPendingSubmit: boolean;
+};
 
 // Run only checks supplied examples. Only the latest completed, accepted
 // submission establishes that this attempt passed the full judge suite.
@@ -13,4 +27,46 @@ export function acceptedSubmission(jobs: JudgeJob[]) {
   )
     return;
   return latest;
+}
+
+/** True when no verified full submission passed the judge suite. */
+export function isIncompleteAttempt(attempt: Pick<Attempt, "jobs">): boolean {
+  return !acceptedSubmission(attempt.jobs);
+}
+
+/** Summarizes how an attempt ended and whether a passing submission exists. */
+export function attemptCompletionSummary(
+  attempt: Pick<Attempt, "jobs" | "events" | "endedAt" | "deadline">,
+): AttemptCompletionSummary {
+  const accepted = acceptedSubmission(attempt.jobs);
+  const latestSubmit = attempt.jobs.findLast((job) => job.kind === "submit");
+  const hasPendingSubmit = attempt.jobs.some(
+    (job) => job.kind === "submit" && ["sending", "judging"].includes(job.state),
+  );
+  if (accepted) {
+    return {
+      complete: true,
+      incomplete: false,
+      reason: "accepted",
+      latestSubmitVerdict: "Accepted",
+      hasPendingSubmit,
+    };
+  }
+  const finishEvent = attempt.events.findLast((e) => e.type === "finish");
+  const reason: AttemptCompletionReason =
+    finishEvent?.detail === "time budget reached" ||
+    (!finishEvent &&
+      attempt.endedAt !== undefined &&
+      attempt.endedAt >= attempt.deadline)
+      ? "time-expired"
+      : finishEvent?.detail === "finished early"
+        ? "finished-early"
+        : "incomplete";
+  return {
+    complete: false,
+    incomplete: true,
+    reason,
+    latestSubmitVerdict: latestSubmit?.summary?.verdict ?? null,
+    hasPendingSubmit,
+  };
 }
