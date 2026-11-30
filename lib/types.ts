@@ -233,6 +233,27 @@ export type WorkSegment =
       endReason?: "pause" | "assessment-ended";
     }
   | WorkContinuation;
+export type PendingReflectionDraft = {
+  replyTo: string;
+  draft: Record<string, unknown>;
+  issues: {
+    kind:
+      | "missing-evidence"
+      | "contradicted-claim"
+      | "unsupported-interpretation"
+      | "invalid-evidence"
+      | "invalid-response";
+    domain: "recording" | "technical" | "learner" | "response";
+    message: string;
+    sequences: number[];
+  }[];
+  retrievedEvidence?: { receipts: unknown[] };
+  sources?: import("./research-types").ResearchSource[];
+  model?: string;
+  effort?: string;
+  savedAt: number;
+};
+
 export type Attempt = {
   id: string;
   /** Separates fresh coaching evidence after an explicit coaching reset. */
@@ -283,6 +304,8 @@ export type Attempt = {
   reflection?: {
     /** Reviewed investigation checkpoint, retained if generating the reply fails. */
     questionReview?: import("./question-review").QuestionReview;
+    /** Audited draft checkpoint retained across timeout/failure retries for the same pending reply. */
+    pendingDraft?: PendingReflectionDraft;
     /** Timestamp when reusable pre-intake question review finished without generating a draft reply. */
     preparedReviewAt?: number;
     messages: ReflectionMessage[];

@@ -108,13 +108,15 @@ export async function POST(req: Request) {
             await continueReflection(
               store(body.id!),
               body.id!,
-              (a, saveReview) =>
+              (a, saveReview, onAuditFailed) =>
                 reflect(
                   a,
                   undefined,
                   "conversation",
                   store(body.id!).memory,
                   saveReview,
+                  undefined,
+                  onAuditFailed,
                 ),
               body.message,
             );

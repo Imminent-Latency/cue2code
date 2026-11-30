@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MantineProvider } from "@mantine/core";
+import { JudgeResults } from "../components/test-workbench";
 import {
   appendTestCase,
+  describeSubmissionOutcome,
+  formatFailingTestInput,
   submissionTestCase,
   testParameters,
   splitTestCases,
@@ -119,15 +125,126 @@ test("adding a failure preserves existing cases, selects the new case and preven
     existing: false,
   });
   assert.deepEqual(appendTestCase(input + "\r\n", incoming, 2), added);
-  assert.ok("error" in appendTestCase('"incomplete"', incoming, 2));
-  assert.ok(
-    "error" in
-      appendTestCase(Array(50).fill('"egg"\n"add"').join("\n"), incoming, 2),
+  assert.equal(
+    (appendTestCase('"incomplete"', incoming, 2) as any).reason,
+    "invalid-current",
   );
-  assert.ok(
-    "error" in
-      appendTestCase('"' + "a".repeat(100_000) + '"\n"b"', incoming, 2),
+  assert.equal(
+    (appendTestCase(Array(50).fill('"egg"\n"add"').join("\n"), incoming, 2) as any).reason,
+    "max-cases",
   );
+  assert.equal(
+    (appendTestCase('"' + "a".repeat(100_000) + '"\n"b"', incoming, 2) as any).reason,
+    "size-limit",
+  );
+});
+
+test("describeSubmissionOutcome, formatFailingTestInput, and JudgeResults surface verdicts cleanly and never show red size-limit errors", () => {
+  const largeCase = `[${Array(50_000).fill("12345").join(",")}]`;
+  const tleJob: JudgeJob = {
+    id: "tle-job",
+    kind: "submit",
+    state: "complete",
+    source: "class Solution { public int maxArea(int[] height) { return 0; } }",
+    seq: 4,
+    createdAt: 1000,
+    summary: { verdict: "Time Limit Exceeded" },
+    result: {
+      status_code: 14,
+      status_msg: "Time Limit Exceeded",
+      total_correct: 59,
+      total_testcases: 65,
+      status_runtime: "N/A",
+      status_memory: "N/A",
+      last_testcase: largeCase,
+      expected_output: "721777500",
+    },
+  };
+
+  const tleOutcome = describeSubmissionOutcome(tleJob);
+  assert.equal(tleOutcome.accepted, false);
+  assert.equal(tleOutcome.isFailedVerdict, true);
+  assert.equal(tleOutcome.showRuntime, false);
+  assert.equal(tleOutcome.showMemory, false);
+  assert.equal(tleOutcome.failedCaseNumber, 60);
+  assert.equal(
+    tleOutcome.verdictNote,
+    "Your submission exceeded LeetCode's time limit on test case 60 of 65.",
+  );
+
+  const preview = formatFailingTestInput(largeCase, 4000);
+  assert.equal(preview.truncated, true);
+  assert.equal(preview.totalChars, largeCase.length);
+  assert.equal(preview.preview.length, 4001);
+
+  assert.equal(
+    describeSubmissionOutcome({
+      ...tleJob,
+      summary: { verdict: "Memory Limit Exceeded" },
+    }).verdictNote,
+    "Your submission exceeded LeetCode's memory limit on test case 60 of 65.",
+  );
+  assert.equal(
+    describeSubmissionOutcome({
+      ...tleJob,
+      summary: { verdict: "Wrong Answer" },
+    }).verdictNote,
+    "Your submission returned an incorrect answer on test case 60 of 65.",
+  );
+  assert.equal(
+    describeSubmissionOutcome({
+      ...tleJob,
+      summary: { verdict: "Output Limit Exceeded" },
+    }).verdictNote,
+    "Your submission exceeded LeetCode's output limit on test case 60 of 65.",
+  );
+  assert.equal(
+    describeSubmissionOutcome({
+      ...tleJob,
+      summary: { verdict: "Runtime Error" },
+      result: { total_correct: 3, total_testcases: 10 },
+    }).verdictNote,
+    "Your submission stopped with a runtime error on LeetCode's judge on test case 4 of 10.",
+  );
+  assert.equal(
+    describeSubmissionOutcome({
+      ...tleJob,
+      summary: { verdict: "Compile Error" },
+      result: { full_compile_error: "cannot find symbol" },
+    }).verdictNote,
+    undefined,
+  );
+  assert.equal(
+    describeSubmissionOutcome({
+      ...tleJob,
+      summary: { verdict: "Accepted" },
+      result: { status_runtime: "4 ms", status_memory: "57.2 MB" },
+    }).accepted,
+    true,
+  );
+
+  const html = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(JudgeResults, {
+        jobs: [tleJob],
+        problem: {
+          ...demoProblem,
+          javaStarter: "class Solution { public int maxArea(int[] height) { } }",
+        },
+        testInput: "[1,8,6,2,5,4,8,3,7]",
+        onAddTestCase: () => {},
+      }),
+    ),
+  );
+  assert.match(html, /class="error-text"[^>]*>.*Time Limit Exceeded/);
+  assert.match(html, /exceeded LeetCode&#x27;s time limit on test case 60 of 65/);
+  assert.doesNotMatch(html, />N\/A<\/strong>\s*(runtime|memory)/);
+  assert.match(html, /Too large for Run/);
+  assert.match(html, /class="small failing-case-note"/);
+  assert.doesNotMatch(html, /class="small error-text"[^>]*>Too large/);
+  assert.match(html, /Show full input/);
 });
 
 test("per-case results use the original run input and exclude LeetCode's trailing sentinel", () => {

@@ -86,6 +86,7 @@ test("activity pairs tools, retains provider summaries without duplication, and 
     details: true,
   })!;
   assert.equal(activity.status, "succeeded");
+  assert.equal(activity.label, "View reply activity");
   assert.deepEqual(activity.steps.find((s) => s.kind === "audit")?.output, {
     ok: false,
     issues: ["Clarify support"],

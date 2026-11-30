@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import {
-  Check,
   ChevronDown,
   LoaderCircle,
   Wrench,
@@ -80,9 +79,7 @@ export default function AgentActivity({
           <LoaderCircle size={13} className="spin" />
         ) : data && data.status !== "succeeded" ? (
           <AlertCircle size={13} />
-        ) : (
-          <Check size={13} />
-        )}
+        ) : null}
         <span role="status">
           {data?.label ?? (active ? "Starting agent…" : "Agent activity")}
         </span>

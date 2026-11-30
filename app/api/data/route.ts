@@ -1,7 +1,13 @@
 import { z } from "zod";
-import { database } from "@/lib/store";
+import { database, type AttemptStore } from "@/lib/store";
 import { failure, json, localRequest } from "@/lib/http";
-import { sandboxMode } from "@/lib/practice-storage.mjs";
+import {
+  activeProfileRecord,
+  DEFAULT_PROFILE_ID,
+  profileFilenameSlug,
+  sandboxMode,
+} from "@/lib/practice-storage.mjs";
+import { resolveProfileLanguage } from "@/lib/profiles";
 import {
   advanceGeneration,
   operationJournal,
@@ -18,8 +24,24 @@ import {
   projectOperation,
   readSnapshot,
   saveSnapshot,
+  scopeBrowserDataToAttempts,
 } from "@/lib/snapshots";
 import { browserDataSchema, operationSchema } from "@/lib/snapshot-schema";
+
+function attemptIdsForStores(
+  practice: AttemptStore,
+  sandbox: AttemptStore,
+): Set<string> {
+  const ids = new Set<string>();
+  for (const s of [practice, sandbox]) {
+    for (const row of s.db.prepare("SELECT id FROM attempts").all() as {
+      id: string;
+    }[]) {
+      ids.add(row.id);
+    }
+  }
+  return ids;
+}
 
 export const runtime = "nodejs";
 const schema = z.discriminatedUnion("action", [
@@ -54,14 +76,22 @@ export async function GET(req: Request) {
       id = params.get("id");
     if (id) {
       const snapshot = readSnapshot(snapshotHome(), id);
-      if (params.has("download"))
+      if (params.has("download")) {
+        const isDefault =
+          !snapshot.profile ||
+          (snapshot.profile.id === DEFAULT_PROFILE_ID &&
+            snapshot.profile.name === "Default");
+        const filename = isDefault
+          ? `duoleetcode-${snapshot.id}.json`
+          : `duoleetcode-${profileFilenameSlug(snapshot.profile!.name)}-${snapshot.id}.json`;
         return new Response(JSON.stringify(snapshot, null, 2), {
           headers: {
             "Content-Type": "application/json",
-            "Content-Disposition": `attachment; filename="duoleetcode-${snapshot.id}.json"`,
+            "Content-Disposition": `attachment; filename="${filename}"`,
             "Cache-Control": "no-store",
           },
         });
+      }
       return json({ snapshot });
     }
     return json({ snapshots: listSnapshots(snapshotHome()) });
@@ -84,12 +114,23 @@ export async function POST(req: Request) {
       saveSnapshot(snapshotHome(), snapshot);
       return json({ snapshot });
     }
+    const profile = activeProfileRecord();
+    const profileMeta = { id: profile.id, name: profile.name };
     const practice = database(),
       sandbox = database("sandbox");
+    const scopedBrowser = scopeBrowserDataToAttempts(
+      body.browser,
+      attemptIdsForStores(practice, sandbox),
+    );
+    const activeLanguage = resolveProfileLanguage(practice, profile.id);
     const current = captureSnapshot(
       practice,
       sandbox,
-      { ...readExtras(), browser: body.browser },
+      {
+        ...readExtras(profile.id, activeLanguage),
+        browser: scopedBrowser,
+        profile: profileMeta,
+      },
       body.action === "snapshot" ? body.name : "Current library",
     );
     if (body.action === "current") return json({ snapshot: current });
@@ -126,7 +167,14 @@ export async function POST(req: Request) {
     const fresh = captureSnapshot(
       practice,
       sandbox,
-      { ...readExtras(), browser: body.browser },
+      {
+        ...readExtras(profile.id, resolveProfileLanguage(practice, profile.id)),
+        browser: scopeBrowserDataToAttempts(
+          body.browser,
+          attemptIdsForStores(practice, sandbox),
+        ),
+        profile: profileMeta,
+      },
       "Current library",
     );
     if (

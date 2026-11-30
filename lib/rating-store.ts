@@ -29,6 +29,7 @@ import {
 export type RatingLibrarySnapshot = RatingLedgerSnapshot & {
   preferences?: DirectorPreferences;
   onboarding?: OnboardingState;
+  practiceLanguage?: LanguageId;
 };
 
 export type CatalogQuestionInput = {
@@ -165,6 +166,63 @@ export class RatingStore {
     const next: OnboardingState = { ...this.getOnboarding(), ...patch };
     this.writeMeta("onboarding_state", next);
     return next;
+  }
+
+  hasPracticeLanguage(): boolean {
+    const saved = this.readMeta<unknown>("practice_language");
+    return saved === "java" || saved === "cpp";
+  }
+
+  getPracticeLanguage(fallback: LanguageId = "java"): LanguageId {
+    const saved = this.readMeta<unknown>("practice_language");
+    if (saved === "java" || saved === "cpp") return saved;
+    return fallback;
+  }
+
+  setPracticeLanguage(language: LanguageId): LanguageId {
+    const normalized: LanguageId = language === "cpp" ? "cpp" : "java";
+    this.writeMeta("practice_language", normalized);
+    return normalized;
+  }
+
+  copyCatalogFrom(source: RatingStore): number {
+    const rows = source.db
+      .prepare("SELECT * FROM catalog_problems")
+      .all() as Array<Record<string, any>>;
+    if (!rows.length) return 0;
+    const insert = this.db.prepare(
+      `INSERT OR IGNORE INTO catalog_problems (
+        slug, frontendId, title, difficulty, acRate, isPaidOnly, status,
+        topicTagSlugsJson, resolvedDomain, baseDifficulty, signatureForced, excluded, fetchedAt
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      for (const r of rows) {
+        insert.run(
+          r.slug,
+          r.frontendId,
+          r.title,
+          r.difficulty,
+          r.acRate,
+          r.isPaidOnly,
+          r.status ?? null,
+          r.topicTagSlugsJson,
+          r.resolvedDomain,
+          r.baseDifficulty,
+          r.signatureForced ?? 0,
+          r.excluded ?? 0,
+          r.fetchedAt,
+        );
+      }
+      const sync = source.readMeta<CatalogSyncState>("catalog_sync_state");
+      if (sync) this.writeMeta("catalog_sync_state", sync);
+      this.db.exec("COMMIT");
+      return rows.length;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
   }
 
   getCatalogSyncState(): CatalogSyncState {
@@ -512,6 +570,9 @@ export class RatingStore {
       ratingEvents: this.listEvents(),
       preferences: this.getPreferences(),
       onboarding: this.getOnboarding(),
+      ...(this.hasPracticeLanguage()
+        ? { practiceLanguage: this.getPracticeLanguage() }
+        : {}),
     });
   }
 
@@ -590,6 +651,11 @@ export class RatingStore {
       this.setOnboarding(snapshot.onboarding);
     } else if (!mergeWithExisting) {
       this.db.prepare("DELETE FROM library_meta WHERE key = 'onboarding_state'").run();
+    }
+    if (snapshot?.practiceLanguage) {
+      this.setPracticeLanguage(snapshot.practiceLanguage);
+    } else if (!mergeWithExisting) {
+      this.db.prepare("DELETE FROM library_meta WHERE key = 'practice_language'").run();
     }
   }
 }

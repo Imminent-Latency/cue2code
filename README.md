@@ -93,7 +93,7 @@ Open **[http://127.0.0.1:4318/](http://127.0.0.1:4318/)** in the **same Chromium
 ### 5. First-Run Setup in the App
 
 1. **LeetCode:** Click **Sign in to LeetCode** on **Today** or **Settings → Connections**. A centered sign-in popup opens, logs you in, and closes itself automatically once connected (no LeetCode tab needs to stay open afterward). You can also try the offline local exercise anytime via **Connections → Open a demo assessment**.
-2. **Choose your AI Team in Settings:** Before `.local/agent-settings.json` exists, the default baseline model is `gpt-6.1-sol` (Codex). If you are using **Claude** (or want the two-tier Astra + Sol OpenAI pairing), open **Settings** in the left sidebar, select **OpenAI Team (Low)** or **Claude Team (Low)**—or customize individual features—and click **Save settings**.
+2. **Choose your AI Team in Settings:** Before `.local/agent-settings.json` exists, the default baseline model is `gpt-6.2-sol` (Codex). If you are using **Claude** (or want the two-tier Astra + Sol OpenAI pairing), open **Settings** in the left sidebar, select **OpenAI Team (Low)** or **Claude Team (Low)**—or customize individual features—and click **Save settings**.
 3. **In-browser Java & local C++26:** `javacs` warms automatically in a Web Worker for Java 25 semantic completion and compiler diagnostics (requires internet/CDN access for CheerpJ runtime assets), while C++26 uses a local `clangd` process (`-std=c++26`, configured automatically with LeetCode's standard headers and helper type extraction). **Run** and **Submit** execute on LeetCode's judge in the chosen language (`java` or `cpp`).
 
 ### Optional Self-Hosting Environment Variables
@@ -105,7 +105,7 @@ Open **[http://127.0.0.1:4318/](http://127.0.0.1:4318/)** in the **same Chromium
 | `DUO_DATABASE` | Override the practice SQLite file path | `<DUO_DATA_DIR>/practice.sqlite` |
 | `DUO_TRACE_DATABASE` | Override the agent diagnostics & usage SQLite file path | `<DUO_DATA_DIR>/diagnostics.sqlite` |
 | `DUO_SETTINGS_FILE` | Override the saved agent settings JSON path | `.local/agent-settings.json` |
-| `DUO_AGENT_MODEL` | Override default baseline model before `.local/agent-settings.json` is created | `gpt-6.1-sol` |
+| `DUO_AGENT_MODEL` | Override default baseline model before `.local/agent-settings.json` is created | `gpt-6.2-sol` |
 | `DUO_PORT` | Override local HTTP port | `4318` |
 | `DUO_CODEX_BIN` / `DUO_CLAUDE_BIN` | Explicit binary paths if `codex` or `claude` are outside standard `PATH` | Auto-discovered on `PATH` |
 | `DUO_CLANGD_BIN` | Explicit `clangd` binary path for C++26 diagnostics, completion, and hover | Homebrew LLVM or `/usr/bin/clangd` |

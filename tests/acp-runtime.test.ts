@@ -176,7 +176,9 @@ test("parseAcpModelId distinguishes ACP provider models from native Codex models
 
   const profiles = availableTeamProfiles([
     { model: "gpt-6-astra", name: "Astra", efforts: ["low", "high"] },
+    { model: "gpt-6.2-astra", name: "Astra 6.2", efforts: ["low", "high"] },
     { model: "gpt-6.1-sol", name: "Sol", efforts: ["low", "medium"] },
+    { model: "gpt-6.2-sol", name: "Sol 6.2", efforts: ["low", "medium"] },
     { model: "claude-acp/opus", name: "Claude · Opus 5.5", efforts: ["low", "high"] },
     { model: "claude-acp/sonnet", name: "Claude · Sonnet 5.5", efforts: ["low", "high"] },
   ]);
@@ -184,6 +186,24 @@ test("parseAcpModelId distinguishes ACP provider models from native Codex models
     profiles.map((p) => p.id),
     ["openai-low", "claude-low"],
   );
+  const openaiTeam = profiles.find((p) => p.id === "openai-low")!;
+  assert.equal(openaiTeam.features.reflection.model, "gpt-6.2-astra");
+  assert.equal(openaiTeam.features.evaluation.model, "gpt-6.2-astra");
+  assert.equal(openaiTeam.features.coaching.model, "gpt-6.2-astra");
+  assert.equal(openaiTeam.features.reference.model, "gpt-6.2-sol");
+  assert.equal(openaiTeam.features.planning.model, "gpt-6.2-sol");
+
+  const fallbackProfiles = availableTeamProfiles([
+    { model: "gpt-6-astra", name: "Astra", efforts: ["low", "high"] },
+    { model: "gpt-6.1-sol", name: "Sol", efforts: ["low", "medium"] },
+  ]);
+  const fallbackOpenai = fallbackProfiles.find((p) => p.id === "openai-low")!;
+  assert.equal(fallbackOpenai.features.reflection.model, "gpt-6-astra");
+  assert.equal(fallbackOpenai.features.evaluation.model, "gpt-6-astra");
+  assert.equal(fallbackOpenai.features.coaching.model, "gpt-6-astra");
+  assert.equal(fallbackOpenai.features.reference.model, "gpt-6.1-sol");
+  assert.equal(fallbackOpenai.features.planning.model, "gpt-6.1-sol");
+
   const claudeTeam = profiles.find((p) => p.id === "claude-low")!;
   assert.equal(claudeTeam.features.reflection.model, "claude-acp/opus");
   assert.equal(claudeTeam.features.coaching.model, "claude-acp/opus");

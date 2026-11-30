@@ -275,9 +275,17 @@ test("supported inference can finish reflection but requires real learner and re
   assert.throws(() => validateReflection(a, r), /supporting recording/);
   r.checks.approach.recordingEvidence = [999];
   assert.throws(() => validateReflection(a, r), /unknown recording/);
+  // An inferred check grounded in recordingEvidence may leave learner evidence empty
+  // (e.g. an intake-only turn where the approach is inferred from recorded notes/code).
   r.checks.approach.recordingEvidence = [4];
   r.checks.approach.evidence = [];
+  assert.doesNotThrow(() => validateReflection(a, r));
+  // Explained and needs-practice still strictly require learner evidence quotes.
+  r.checks.approach.status = "explained";
   assert.throws(() => validateReflection(a, r), /learner evidence/);
+  r.checks.approach.status = "needs-practice";
+  assert.throws(() => validateReflection(a, r), /learner evidence/);
+  r.checks.approach.status = "inferred";
   r.checks.approach.evidence = r.checks.timeComplexity.evidence;
   r.checks.approach.uncertainty = "Contradiction remains.";
   assert.throws(() => validateReflection(a, r), /material uncertainty/);

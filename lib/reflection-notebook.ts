@@ -18,6 +18,7 @@ import {
   timedEvidence,
 } from "./assessment-time";
 import { referenceEvidence } from "./java-help";
+import { compactJobsForPrompt } from "./implementation-evidence";
 import { applyEdits, replay } from "./recording";
 import type { Attempt } from "./types";
 
@@ -833,7 +834,7 @@ export class ReflectionNotebook {
       final_source: this.attempt.source,
       last_seq: this.attempt.lastSeq,
       events: this.getEvents(),
-      jobs: this.attempt.jobs,
+      jobs: compactJobsForPrompt(this.attempt.jobs),
       pauses: this.getPauses(),
       annotations: this.attempt.annotations,
       assistance: this.getAssistance(),

@@ -1,6 +1,74 @@
-import type { Attempt } from "./types";
+import type { Attempt, JudgeJob } from "./types";
 import { replay } from "./recording";
 import { pauseAt, solvingTime } from "./assessment-time";
+
+const PROMPT_ERROR_TEXT_LIMIT = 2400;
+const PROMPT_FIELD_TEXT_LIMIT = 1200;
+const PROMPT_ARRAY_ITEM_LIMIT = 16;
+const ERROR_RESULT_KEYS = new Set([
+  "compile_error",
+  "full_compile_error",
+  "runtime_error",
+  "full_runtime_error",
+]);
+
+function truncatePromptText(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  const headLen = Math.max(0, limit - 200);
+  return `${text.slice(0, headLen)} ... [truncated: ${text.length} chars total; tail: ${text.slice(-120)}]`;
+}
+
+function compactPromptValue(
+  value: unknown,
+  key: string | undefined,
+  depth: number,
+): unknown {
+  if (typeof value === "string") {
+    const limit =
+      key && ERROR_RESULT_KEYS.has(key)
+        ? PROMPT_ERROR_TEXT_LIMIT
+        : PROMPT_FIELD_TEXT_LIMIT;
+    return truncatePromptText(value, limit);
+  }
+  if (!value || typeof value !== "object") return value;
+  if (depth >= 6) return "[truncated: max depth reached]";
+  if (Array.isArray(value)) {
+    const items = value
+      .slice(0, PROMPT_ARRAY_ITEM_LIMIT)
+      .map((item) => compactPromptValue(item, undefined, depth + 1));
+    if (value.length > PROMPT_ARRAY_ITEM_LIMIT) {
+      items.push(`... [truncated: ${value.length - PROMPT_ARRAY_ITEM_LIMIT} more items]`);
+    }
+    return items;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    out[k] = compactPromptValue(v, k, depth + 1);
+  }
+  return out;
+}
+
+/**
+ * Compact oversized judge job inputs and result fields (e.g. 350 KB TLE testcases)
+ * before serializing attempts into LLM prompts or notebook globals, without mutating input jobs.
+ */
+export function compactJobsForPrompt(jobs: JudgeJob[]): JudgeJob[] {
+  return jobs.map((job) => ({
+    ...job,
+    ...(job.input !== undefined
+      ? { input: truncatePromptText(job.input, PROMPT_FIELD_TEXT_LIMIT) }
+      : {}),
+    ...(job.result
+      ? {
+          result: compactPromptValue(
+            job.result,
+            undefined,
+            0,
+          ) as Record<string, unknown>,
+        }
+      : {}),
+  }));
+}
 
 /** Deterministic retrieval hints, not guesses about algorithms or learner intent. */
 export function implementationEvidence(a: Attempt) {

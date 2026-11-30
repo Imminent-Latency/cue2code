@@ -7,7 +7,11 @@ import {
   allowedCppSearchResult,
   cppSourceLocation,
 } from "../lib/cpp-research";
-import { cppReferenceUrl, readCppReference } from "../lib/cpp-reference";
+import {
+  clearCppReferenceCache,
+  cppReferenceUrl,
+  readCppReference,
+} from "../lib/cpp-reference";
 import { cppLsp } from "../lib/cpp-lsp";
 import { validateEditorContext } from "../lib/editor-context";
 import { AttemptStore } from "../lib/store";
@@ -466,4 +470,35 @@ test("C++26 attempt lifecycle, editor context validation, snapshots, test parame
 
   db.db.close();
   sandbox.db.close();
+});
+
+test("CppResearch deduplicates repeated read_cpp_reference calls without exhausting the lookup cap", async () => {
+  const oldFetch = globalThis.fetch;
+  clearCppReferenceCache();
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls++;
+    return new Response(
+      '<html><body><div id="mw-content-text"><h3><span class="mw-headline" id="Complexity">Complexity</span></h3><p>Amortized constant.</p></div></body></html>',
+      { status: 200 },
+    );
+  };
+  try {
+    const r = new CppResearch(undefined, async () => ({ results: [] }));
+    const receiptIds = new Set<string>();
+    for (let i = 0; i < 16; i++) {
+      const res = (await r.handle("read_cpp_reference", {
+        source: "cppreference",
+        standard: "c++26",
+        path: "cpp/container/unordered_map/find",
+        section: "Complexity",
+      })) as any;
+      receiptIds.add(res.id);
+    }
+    assert.equal(receiptIds.size, 1);
+    assert.equal(fetchCalls, 1);
+  } finally {
+    clearCppReferenceCache();
+    globalThis.fetch = oldFetch;
+  }
 });

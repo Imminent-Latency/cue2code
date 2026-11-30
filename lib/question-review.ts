@@ -108,6 +108,8 @@ export const questionReviewSchema = z.object({
   createdAt: z.number(),
   model: z.string(),
   effort: z.string(),
+  requestedModel: z.string().optional(),
+  requestedEffort: z.string().optional(),
   traceId: z.string().optional(),
   coachNote: z.string().trim().min(1).max(400).optional(),
   turnAskedIds: z.array(id).max(4).optional(),

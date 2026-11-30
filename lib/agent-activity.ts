@@ -212,7 +212,7 @@ export function projectActivity(
     status === "running"
       ? (active?.label ?? "Thinking…")
       : status === "succeeded"
-        ? "Activity complete"
+        ? "View reply activity"
         : status === "timed-out"
           ? "Request timed out"
           : status === "interrupted"

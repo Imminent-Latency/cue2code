@@ -268,6 +268,29 @@ function summarizeEvent(kind: string, data: unknown): string | undefined {
           .filter(Boolean)
           .join(" · ") || undefined
       );
+    case "turn.idle_stall":
+      return (
+        [
+          typeof data.attempt === "number" ? `Attempt ${data.attempt}` : "",
+          typeof data.idleMs === "number"
+            ? `stalled ${Math.round(data.idleMs / 1000)}s`
+            : "",
+          typeof data.nextAction === "string" ? data.nextAction : "retrying",
+        ]
+          .filter(Boolean)
+          .join(" · ") || undefined
+      );
+    case "model.fallback":
+      return (
+        [
+          typeof data.from === "string" && typeof data.to === "string"
+            ? `${data.from} -> ${data.to}`
+            : "",
+          typeof data.reason === "string" ? data.reason : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") || undefined
+      );
     case "audit.result": {
       const issueCount = Array.isArray(data.issues) ? data.issues.length : 0;
       return [

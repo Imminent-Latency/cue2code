@@ -2,7 +2,15 @@ import { DatabaseSync } from "node:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { practiceFile, sandboxFile, sandboxMode } from "./practice-storage.mjs";
+import {
+  activeProfileId,
+  DEFAULT_PROFILE_ID,
+  practiceFile,
+  practiceFileFor,
+  sandboxFile,
+  sandboxFileFor,
+  sandboxMode,
+} from "./practice-storage.mjs";
 import { workSegments } from "./work-segments";
 import { applyPauseEvent } from "./assessment-time";
 import type { WorkContinuation } from "./types";
@@ -35,6 +43,7 @@ export class AttemptStore {
   constructor(
     filename = practiceFile(),
     private readonly isSandbox = false,
+    opts?: { seedHistory?: boolean },
   ) {
     if (filename !== ":memory:")
       mkdirSync(path.dirname(filename), { recursive: true, mode: 0o700 });
@@ -59,10 +68,17 @@ export class AttemptStore {
       PRAGMA user_version=1;
     `),
       );
+    const isNonDefaultProfileFile =
+      !process.env.DUO_DATABASE &&
+      filename !== ":memory:" &&
+      activeProfileId() !== DEFAULT_PROFILE_ID &&
+      path.resolve(filename) === path.resolve(practiceFileFor(activeProfileId()));
+    const shouldSeed =
+      opts?.seedHistory ?? (!isSandbox && !isNonDefaultProfileFile);
     if (
       !this.db.prepare("SELECT 1 FROM library_meta WHERE key='seeded'").get()
     ) {
-      for (const row of isSandbox ? [] : historySeed)
+      for (const row of shouldSeed ? historySeed : [])
         this.db
           .prepare("INSERT OR IGNORE INTO historical_evidence VALUES(?,?)")
           .run(row.id, JSON.stringify(row));
@@ -101,7 +117,7 @@ export class AttemptStore {
   has(id: string) {
     return !!this.db.prepare("SELECT 1 FROM attempts WHERE id=?").get(id);
   }
-  exportLibrary() {
+  exportLibrary(profile?: { id: string; name: string }) {
     // A single read transaction keeps attempts, replay events and checkpoints consistent.
     this.db.exec("BEGIN");
     try {
@@ -110,6 +126,9 @@ export class AttemptStore {
         format: "duoleetcode-practice",
         version: 1,
         exportedAt: new Date().toISOString(),
+        ...(profile
+          ? { profile: { id: profile.id, name: profile.name } }
+          : {}),
         attempts: rows.map((a) => this.loadRecording(a)),
         importedEvidence: this.imported(),
         learnerMemory: this.memory.export(),
@@ -550,4 +569,23 @@ export function store(id?: string) {
   if (!id || primary.has(id) || sandboxMode()) return primary;
   const test = database("sandbox");
   return test.has(id) ? test : primary;
+}
+export function closeProfileStores(profileId: string) {
+  const stores = globalStore.duoPracticeStores;
+  if (!stores) return;
+  const targets = new Set([
+    "practice:" + practiceFileFor(profileId),
+    "sandbox:" + sandboxFileFor(profileId),
+  ]);
+  for (const key of targets) {
+    const db = stores.get(key);
+    if (db) {
+      try {
+        db.db.close();
+      } catch {
+        /* Ignore already-closed handles. */
+      }
+      stores.delete(key);
+    }
+  }
 }

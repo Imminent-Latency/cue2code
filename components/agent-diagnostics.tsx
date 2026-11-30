@@ -52,12 +52,14 @@ function State({ run, size }: { run: TraceRun; size?: "xs" | "sm" }) {
 }
 export type DiagnosticsTab = "runs" | "usage" | "flags";
 export default function AgentDiagnostics({
+  profileName,
   initialId,
   initialFlag,
   initialTab,
   onSelect,
   onTabChange,
 }: {
+  profileName?: string;
   initialId?: string;
   initialFlag?: string;
   initialTab?: DiagnosticsTab;
@@ -83,7 +85,11 @@ export default function AgentDiagnostics({
         ]}
       />
       {tab === "runs" && (
-        <TraceDiagnostics initialId={initialId} onSelect={onSelect} />
+        <TraceDiagnostics
+          profileName={profileName}
+          initialId={initialId}
+          onSelect={onSelect}
+        />
       )}
       {tab === "usage" && <UsageDiagnostics />}
       {tab === "flags" && <ReviewFlags initialId={initialFlag} />}
@@ -91,9 +97,11 @@ export default function AgentDiagnostics({
   );
 }
 function TraceDiagnostics({
+  profileName,
   initialId,
   onSelect,
 }: {
+  profileName?: string;
   initialId?: string;
   onSelect?: (id: string) => void;
 }) {
@@ -185,9 +193,14 @@ function TraceDiagnostics({
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
     );
+    const slug = String(profileName ?? "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const suffix = slug && slug !== "default" ? `-${slug}` : "";
     const a = document.createElement("a");
     a.href = url;
-    a.download = `duoleetcode-agent-traces-${id ?? new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `duoleetcode-agent-traces${suffix}-${id ?? new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -196,7 +209,7 @@ function TraceDiagnostics({
     <section className="diagnostics-page diag-view">
       <p className="diag-view-lead">
         Inspect what each agent received, the tools it used, and how its result
-        was checked.
+        was checked{profileName ? ` for ${profileName}` : ""}.
       </p>
       <div className="diagnostic-notice">
         <ShieldCheck size={16} aria-hidden="true" />

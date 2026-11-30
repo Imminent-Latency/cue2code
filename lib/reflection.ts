@@ -1,5 +1,10 @@
 import { z } from "zod";
-import type { Attempt, ReplayFocus } from "./types";
+import type {
+  Attempt,
+  Evaluation,
+  ReflectionCheck,
+  ReplayFocus,
+} from "./types";
 import { solvingTime } from "./assessment-time";
 import { questionReviewSchema } from "./question-review";
 import {
@@ -88,7 +93,7 @@ const outputCheck = z.union([
   }),
   check.extend({
     status: z.literal("inferred"),
-    evidence: z.array(citation).min(1).max(6),
+    evidence: z.array(citation).max(6),
     recordingEvidence: z.array(z.number().int().nonnegative()).min(1).max(8),
     uncertainty: z.null(),
   }),
@@ -123,6 +128,191 @@ export const pendingReflection = (a: Attempt) =>
     : undefined;
 export const reflectionReady = (a: Attempt) =>
   !pendingReflection(a) && latestReflection(a)?.status === "ready";
+
+export type ReflectionTopicKey =
+  | "approach"
+  | "timeComplexity"
+  | "spaceComplexity";
+export type OpenReflectionTopic = {
+  key: ReflectionTopicKey;
+  label: string;
+  status: "open" | "needs-practice";
+  prompt: string;
+};
+export function openReflectionChecks(
+  checks?: Partial<Record<ReflectionTopicKey, Pick<ReflectionCheck, "status">>>,
+): OpenReflectionTopic[] {
+  if (!checks) return [];
+  const meta: Record<ReflectionTopicKey, { label: string; prompt: string }> = {
+    approach: {
+      label: "Approach and trade-offs",
+      prompt: "Let's talk through my approach and trade-offs next.",
+    },
+    timeComplexity: {
+      label: "Time complexity",
+      prompt: "Let's check the time complexity next.",
+    },
+    spaceComplexity: {
+      label: "Space complexity",
+      prompt: "Let's check the space complexity next.",
+    },
+  };
+  return (["approach", "timeComplexity", "spaceComplexity"] as const)
+    .filter((key) => {
+      const status = checks[key]?.status;
+      return status === "open" || status === "needs-practice";
+    })
+    .map((key) => ({
+      key,
+      status: checks[key]!.status as "open" | "needs-practice",
+      ...meta[key],
+    }));
+}
+
+export function hasDirectCoachQuestion(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  return /\*\*Question(?::|\*\*)/i.test(trimmed) || /\?\s*$/.test(trimmed);
+}
+
+export function hasCompletionPermission(text: string): boolean {
+  return /\b(?:you can (?:finish|move on|wrap up|stop)|nothing else you need to answer|ready to move on|all set to move on|wrap up here)\b/i.test(
+    text,
+  );
+}
+
+export function revisitCoversTopic(
+  revisit: { skill: string; reason: string; status: string },
+  key: ReflectionTopicKey,
+): boolean {
+  if (revisit.status !== "open") return false;
+  const text = `${revisit.skill} ${revisit.reason}`;
+  if (key === "spaceComplexity") {
+    return /space|storage|memory|copy|copied|array|tochararray|allocat|traversal/i.test(
+      text,
+    );
+  }
+  if (key === "timeComplexity") {
+    return /time|runtime|complexity|quadratic|linear|pass|loop count/i.test(
+      text,
+    );
+  }
+  return /approach|invariant|trade-?off|algorithm|strategy/i.test(text);
+}
+
+export type OptionalRevisitAction = {
+  id: string;
+  label: string;
+  skill: string;
+  prompt: string;
+};
+
+export type ReflectionControlsState = {
+  allOpenChecks: OpenReflectionTopic[];
+  discussedRevisitTopics: OpenReflectionTopic[];
+  unansweredChecks: OpenReflectionTopic[];
+  coachConfirmedDone: boolean;
+  directQuestionActive: boolean;
+  showOptimizationCard: boolean;
+  showContinuationCard: boolean;
+  finishPrimary: boolean;
+  showFinishButton: boolean;
+  optionalRevisitActions: OptionalRevisitAction[];
+  takeawaysStillToDiscuss: OpenReflectionTopic[];
+};
+
+export function buildReflectionControlsState(args: {
+  last?: Attempt["reflection"] extends infer R
+    ? R extends { messages: (infer M)[] }
+      ? M
+      : never
+    : never;
+  evaluation?: Evaluation;
+  ready: boolean;
+  closed: boolean;
+  busy: boolean;
+  pending: boolean;
+  optimizationDeferredAt?: number;
+}): ReflectionControlsState {
+  const {
+    last,
+    evaluation,
+    ready,
+    closed,
+    busy,
+    pending,
+    optimizationDeferredAt = 0,
+  } = args;
+  const openRevisits = (evaluation?.development?.revisits ?? []).filter(
+    (r) => r.status === "open",
+  );
+  const allOpenChecks = openReflectionChecks(last?.checks);
+  const lastText = last?.text ?? "";
+  const completionPermitted = hasCompletionPermission(lastText);
+  const directQuestionActive = Boolean(last) && hasDirectCoachQuestion(lastText);
+  const revisitDiscussed =
+    evaluation?.development?.optimization.status === "explained" ||
+    openRevisits.some((r) => r.learnerEvidence.length > 0) ||
+    completionPermitted;
+  const discussedRevisitTopics = revisitDiscussed
+    ? allOpenChecks.filter((topic) =>
+        openRevisits.some((r) => revisitCoversTopic(r, topic.key)),
+      )
+    : [];
+  const discussedKeys = new Set(discussedRevisitTopics.map((t) => t.key));
+  const unansweredChecks = allOpenChecks.filter(
+    (topic) => !discussedKeys.has(topic.key),
+  );
+  const coachConfirmedDone =
+    !ready && Boolean(last) && completionPermitted && !directQuestionActive;
+  const showOptimizationCard =
+    !closed &&
+    evaluation?.development?.optimization.status === "offered" &&
+    optimizationDeferredAt < (last?.createdAt ?? 0);
+  const optionalRevisitActions: OptionalRevisitAction[] =
+    coachConfirmedDone || discussedRevisitTopics.length > 0
+      ? openRevisits.map((r) => {
+          const isArrayCopy =
+            /copy|copied|array|tochararray|traversal/i.test(
+              `${r.skill} ${r.reason}`,
+            );
+          return {
+            id: r.id,
+            label: isArrayCopy
+              ? "Revisit the array-copy example"
+              : `Revisit: ${r.skill}`,
+            skill: r.skill,
+            prompt: isArrayCopy
+              ? "Let's revisit the array-copy example as optional practice."
+              : `Let's revisit ${r.skill} as optional practice.`,
+          };
+        })
+      : [];
+  const showFinishButton = !showOptimizationCard;
+  const finishPrimary = coachConfirmedDone && unansweredChecks.length === 0;
+  const showContinuationCard =
+    !ready &&
+    !closed &&
+    !busy &&
+    !pending &&
+    Boolean(last) &&
+    !directQuestionActive &&
+    (!showOptimizationCard || unansweredChecks.length > 0 || coachConfirmedDone);
+
+  return {
+    allOpenChecks,
+    discussedRevisitTopics,
+    unansweredChecks,
+    coachConfirmedDone,
+    directQuestionActive,
+    showOptimizationCard,
+    showContinuationCard,
+    finishPrimary,
+    showFinishButton,
+    optionalRevisitActions,
+    takeawaysStillToDiscuss: unansweredChecks,
+  };
+}
 
 export function validateReflection(a: Attempt, result: ReflectionResult) {
   const seqs = new Set([0, ...a.events.map((e) => e.seq)]);
@@ -263,7 +453,7 @@ export function validateReflection(a: Attempt, result: ReflectionResult) {
     validateCitations(c.evidence);
     if (c.recordingEvidence.some((seq) => !seqs.has(seq)))
       throw new Error("An explanation check cited an unknown recording event.");
-    if (c.status !== "open" && !c.evidence.length)
+    if (["explained", "needs-practice"].includes(c.status) && !c.evidence.length)
       throw new Error("An explanation check needs learner evidence.");
     if (c.status === "inferred" && !c.recordingEvidence.length)
       throw new Error("An inference needs supporting recording evidence.");

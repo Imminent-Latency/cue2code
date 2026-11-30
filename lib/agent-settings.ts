@@ -211,8 +211,8 @@ export function availableTeamProfiles(models: AgentModel[]): AgentTeamProfile[] 
       provider: "Codex · ChatGPT",
       philosophy:
         "Astra for reflection, evaluation & coaching · Sol for reference help & next-problem planning",
-      deepCandidates: ["gpt-6-astra", "gpt-6.2-astra"],
-      fastCandidates: ["gpt-6.1-sol", "gpt-6.2-sol"],
+      deepCandidates: ["gpt-6.2-astra", "gpt-6-astra"],
+      fastCandidates: ["gpt-6.2-sol", "gpt-6.1-sol"],
     },
     {
       id: "claude-low",

@@ -38,7 +38,7 @@ function resolveMainLocal(filename: string): string {
 const argValue = (prefix: string) =>
   process.argv.find((a) => a.startsWith(prefix))?.slice(prefix.length);
 
-const model = argValue("--model=") ?? "gpt-6-astra";
+const model = argValue("--model=") ?? "gpt-6.2-astra";
 const effort = argValue("--effort=") ?? "low";
 const mode = (argValue("--mode=") ?? "notebook") as "notebook" | "baseline";
 if (mode !== "notebook" && mode !== "baseline") {

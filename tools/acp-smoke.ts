@@ -16,7 +16,7 @@ const outSchema = z
 async function main() {
   const traceStore = new TraceStore(":memory:");
   const runtime = new AgentRuntime(
-    () => lowSettings("gpt-6.1-sol"),
+    () => lowSettings("gpt-6.2-sol"),
     traceStore,
   );
   runtime.includeAcpModels = true;

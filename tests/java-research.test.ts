@@ -7,7 +7,11 @@ import {
   javaSourceLocation,
   allowedSearchResult,
 } from "../lib/java-research";
-import { javaReferenceUrl } from "../lib/java-reference";
+import {
+  clearJavaReferenceCache,
+  javaReferenceUrl,
+  readJavaReference,
+} from "../lib/java-reference";
 import {
   symbolSnapshot,
   requestJavaSymbol,
@@ -411,5 +415,78 @@ test("secondary fallback unlocks only after primary research and remains unsuita
     );
   } finally {
     globalThis.fetch = old;
+  }
+});
+
+test("JavaResearch deduplicates repeated reads/searches against the lookup cap and readJavaReference caches HTTP responses", async () => {
+  const oldFetch = globalThis.fetch;
+  clearJavaReferenceCache();
+  let fetchCalls = 0;
+  let searchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls++;
+    return new Response(
+      '<html><body><main><section id="toCharArray()">Allocates a new char array.</section></main></body></html>',
+      { status: 200 },
+    );
+  };
+  try {
+    const first = await readJavaReference({
+      version: 25,
+      document: "api",
+      path: "java.base/java/lang/String.html",
+      section: "toCharArray()",
+    });
+    const second = await readJavaReference({
+      version: 25,
+      document: "api",
+      path: "java.base/java/lang/String.html",
+      section: "toCharArray()",
+    });
+    assert.equal(fetchCalls, 1);
+    assert.equal(second.text, first.text);
+
+    const r = new JavaResearch(undefined, async () => {
+      searchCalls++;
+      return {
+        results: [
+          {
+            title: "String",
+            url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html",
+          },
+        ],
+      };
+    });
+    const receiptIds = new Set<string>();
+    for (let i = 0; i < 16; i++) {
+      const res = (await r.handle("read_java_reference", {
+        version: 25,
+        document: "api",
+        path: "java.base/java/lang/String.html",
+        section: "toCharArray()",
+      })) as any;
+      receiptIds.add(res.id);
+    }
+    assert.equal(receiptIds.size, 1);
+    assert.equal(fetchCalls, 1);
+
+    await r.handle("search_java_reference", {
+      version: 25,
+      symbols: ["HashMap.get", "String.toCharArray"],
+      topic: "allocation",
+      tier: "official",
+      reason: null,
+    });
+    await r.handle("search_java_reference", {
+      version: 25,
+      symbols: ["String.toCharArray", "HashMap.get"],
+      topic: "allocation",
+      tier: "official",
+      reason: null,
+    });
+    assert.equal(searchCalls, 1);
+  } finally {
+    clearJavaReferenceCache();
+    globalThis.fetch = oldFetch;
   }
 });

@@ -1,0 +1,412 @@
+"use client";
+import { useEffect, useState } from "react";
+import { Menu, Modal, TextInput } from "@mantine/core";
+import {
+  Check,
+  ChevronsUpDown,
+  Pencil,
+  Plus,
+  Trash2,
+  Users,
+} from "lucide-react";
+import { Button } from "./ui";
+import { languageConfig, type LanguageId } from "@/lib/languages";
+
+export type ProfileSummaryDto = {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastUsedAt: number;
+  isDefault: boolean;
+  isActive: boolean;
+  onboardingComplete: boolean;
+  language: LanguageId;
+  attemptCount: number;
+};
+
+export type ProfilesPayloadDto = {
+  activeProfileId: string;
+  profiles: ProfileSummaryDto[];
+  lockedToEnvDatabase?: boolean;
+};
+
+export type ProfileSwitcherProps = {
+  profiles?: ProfilesPayloadDto;
+  variant?: "sidebar" | "pill";
+  disabled?: boolean;
+  sandboxMode?: boolean;
+  onSwitch: (profileId: string) => Promise<void>;
+  onCreate: (name: string) => Promise<void>;
+  onRename: (profileId: string, name: string) => Promise<void>;
+  onDelete: (profileId: string) => Promise<void>;
+  onError: (err: unknown) => void;
+};
+
+function profileMeta(p: ProfileSummaryDto) {
+  const lang = languageConfig(p.language).shortLabel;
+  if (!p.onboardingComplete) return `${lang} · New profile`;
+  const count =
+    p.attemptCount === 1 ? "1 session" : `${p.attemptCount} sessions`;
+  return `${lang} · ${count}`;
+}
+
+function profileInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "P";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+export default function ProfileSwitcher({
+  profiles,
+  variant = "sidebar",
+  disabled = false,
+  sandboxMode = false,
+  onSwitch,
+  onCreate,
+  onRename,
+  onDelete,
+  onError,
+}: ProfileSwitcherProps) {
+  const [createOpen, setCreateOpen] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const list = profiles?.profiles ?? [];
+  const active =
+    list.find((p) => p.id === profiles?.activeProfileId) ?? list[0];
+  const switchingLocked =
+    disabled || sandboxMode || Boolean(profiles?.lockedToEnvDatabase);
+
+  useEffect(() => {
+    if (!createOpen) setNewName("");
+  }, [createOpen]);
+
+  useEffect(() => {
+    if (!manageOpen) {
+      setEditingId(null);
+      setEditingName("");
+      setConfirmDeleteId(null);
+    }
+  }, [manageOpen]);
+
+  if (!active) return null;
+
+  const submitCreate = async () => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    setBusy(true);
+    try {
+      await onCreate(trimmed);
+      setCreateOpen(false);
+      setManageOpen(false);
+      setNewName("");
+    } catch (e) {
+      onError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSwitch = async (id: string) => {
+    if (id === active.id || switchingLocked) return;
+    setBusy(true);
+    try {
+      await onSwitch(id);
+      setManageOpen(false);
+    } catch (e) {
+      onError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitRename = async (id: string) => {
+    const trimmed = editingName.trim();
+    if (!trimmed) return;
+    setBusy(true);
+    try {
+      await onRename(id, trimmed);
+      setEditingId(null);
+      setEditingName("");
+    } catch (e) {
+      onError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    setBusy(true);
+    try {
+      await onDelete(id);
+      setConfirmDeleteId(null);
+    } catch (e) {
+      onError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Menu
+        position={variant === "sidebar" ? "top-start" : "bottom-end"}
+        width={256}
+        shadow="md"
+        withinPortal
+      >
+        <Menu.Target>
+          <button
+            type="button"
+            className={
+              variant === "sidebar"
+                ? "profile-switcher-sidebar"
+                : "profile-switcher-pill"
+            }
+            disabled={busy || disabled}
+            aria-label={`Switch profile (${active.name})`}
+            title={`${active.name} · ${profileMeta(active)}`}
+          >
+            <span className="profile-avatar" aria-hidden="true">
+              {profileInitials(active.name)}
+            </span>
+            <span className="profile-switcher-text">
+              <strong>{active.name}</strong>
+              {variant === "sidebar" && <small>{profileMeta(active)}</small>}
+            </span>
+            <ChevronsUpDown size={15} className="profile-switcher-chevron" />
+          </button>
+        </Menu.Target>
+
+        <Menu.Dropdown className="profile-menu-dropdown">
+          <Menu.Label>Profiles</Menu.Label>
+          {list.map((p) => (
+            <Menu.Item
+              key={p.id}
+              disabled={busy || (switchingLocked && !p.isActive)}
+              onClick={() => void handleSwitch(p.id)}
+              rightSection={p.isActive ? <Check size={14} /> : undefined}
+            >
+              <div className="profile-menu-item">
+                <span>{p.name}</span>
+                <small>{profileMeta(p)}</small>
+              </div>
+            </Menu.Item>
+          ))}
+          <Menu.Divider />
+          <Menu.Item
+            leftSection={<Plus size={14} />}
+            disabled={busy || switchingLocked}
+            onClick={() => setCreateOpen(true)}
+          >
+            New profile
+          </Menu.Item>
+          <Menu.Item
+            leftSection={<Users size={14} />}
+            disabled={busy || switchingLocked}
+            onClick={() => setManageOpen(true)}
+          >
+            Manage profiles…
+          </Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+
+      <Modal
+        opened={createOpen}
+        onClose={() => !busy && setCreateOpen(false)}
+        title="Create a profile"
+        size={420}
+        className="duo-prepare-modal"
+      >
+        <p className="modal-intro">
+          Start with a clean learning history, skill rating, and guided setup.
+          Your LeetCode extension and cached problems stay available.
+        </p>
+        <TextInput
+          label="Profile name"
+          placeholder="e.g. C++ interview prep"
+          value={newName}
+          maxLength={40}
+          disabled={busy}
+          autoFocus
+          onChange={(e) => setNewName(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && newName.trim() && !busy) {
+              e.preventDefault();
+              void submitCreate();
+            }
+          }}
+        />
+        <div className="profile-modal-actions">
+          <Button
+            className="button secondary"
+            disabled={busy}
+            onClick={() => setCreateOpen(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            className="button primary"
+            disabled={busy || !newName.trim()}
+            onClick={() => void submitCreate()}
+          >
+            {busy ? "Creating…" : "Create profile"}
+          </Button>
+        </div>
+      </Modal>
+
+      <Modal
+        opened={manageOpen}
+        onClose={() => !busy && setManageOpen(false)}
+        title="Manage profiles"
+        size={520}
+        className="duo-prepare-modal"
+      >
+        <p className="modal-intro">
+          Each profile keeps its own practice sessions, skill ratings,
+          language, and coach memory on this device.
+        </p>
+        <div className="profile-manage-list">
+          {list.map((p) => {
+            const editing = editingId === p.id;
+            const confirmingDelete = confirmDeleteId === p.id;
+            return (
+              <div
+                key={p.id}
+                className={
+                  p.isActive
+                    ? "profile-manage-row active"
+                    : "profile-manage-row"
+                }
+              >
+                <div className="profile-manage-info">
+                  {editing ? (
+                    <div className="profile-rename-row">
+                      <TextInput
+                        aria-label={`Rename ${p.name}`}
+                        size="xs"
+                        value={editingName}
+                        maxLength={40}
+                        disabled={busy}
+                        autoFocus
+                        onChange={(e) => setEditingName(e.currentTarget.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && editingName.trim()) {
+                            e.preventDefault();
+                            void submitRename(p.id);
+                          } else if (e.key === "Escape") {
+                            setEditingId(null);
+                          }
+                        }}
+                      />
+                      <Button
+                        className="button primary compact"
+                        disabled={busy || !editingName.trim()}
+                        onClick={() => void submitRename(p.id)}
+                      >
+                        Save
+                      </Button>
+                      <Button
+                        className="text-button"
+                        disabled={busy}
+                        onClick={() => setEditingId(null)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="profile-manage-title">
+                        <strong>{p.name}</strong>
+                        {p.isActive && <span className="pill mint">Active</span>}
+                        {p.isDefault && <span className="pill">Default</span>}
+                      </div>
+                      <span className="small">{profileMeta(p)}</span>
+                    </>
+                  )}
+                </div>
+                {!editing && (
+                  <div className="profile-manage-actions">
+                    {confirmingDelete ? (
+                      <>
+                        <Button
+                          className="button secondary compact"
+                          disabled={busy}
+                          onClick={() => void handleDelete(p.id)}
+                        >
+                          Confirm delete
+                        </Button>
+                        <Button
+                          className="text-button"
+                          disabled={busy}
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        {!p.isActive && (
+                          <Button
+                            className="button secondary compact"
+                            disabled={busy || switchingLocked}
+                            onClick={() => void handleSwitch(p.id)}
+                          >
+                            Switch
+                          </Button>
+                        )}
+                        <Button
+                          className="icon-button"
+                          aria-label={`Rename ${p.name}`}
+                          disabled={busy || switchingLocked}
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            setEditingId(p.id);
+                            setEditingName(p.name);
+                          }}
+                        >
+                          <Pencil size={14} />
+                        </Button>
+                        {!p.isDefault && (
+                          <Button
+                            className="icon-button"
+                            aria-label={`Delete ${p.name}`}
+                            disabled={busy || switchingLocked}
+                            onClick={() => setConfirmDeleteId(p.id)}
+                          >
+                            <Trash2 size={14} />
+                          </Button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <div className="profile-modal-actions">
+          <Button
+            className="button secondary"
+            disabled={busy || switchingLocked}
+            onClick={() => setCreateOpen(true)}
+          >
+            <Plus size={15} /> New profile
+          </Button>
+          <Button
+            className="button primary"
+            disabled={busy}
+            onClick={() => setManageOpen(false)}
+          >
+            Done
+          </Button>
+        </div>
+      </Modal>
+    </>
+  );
+}

@@ -38,7 +38,7 @@ try {
         },
       ],
     };
-    const r = await reflect(a, { model: "gpt-6.1-sol", effort: "low" });
+    const r = await reflect(a, { model: "gpt-6.2-sol", effort: "low" });
     assert.ok(r.research?.sources.some((s) => s.kind === "official-docs"));
     assert.ok(
       r.research?.claims.some(
@@ -51,7 +51,7 @@ try {
   const search = await agent().searchTechnical(
     "Java 25 Arrays.sort(int[]) space complexity",
     "official",
-    { model: "gpt-6.1-sol", effort: "low" },
+    { model: "gpt-6.2-sol", effort: "low" },
   );
   assert.ok(
     search.results.some((r) => new URL(r.url).hostname === "docs.oracle.com"),

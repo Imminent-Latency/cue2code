@@ -1,0 +1,405 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, rmSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+import {
+  normalizeDefaultLanguage,
+  resolveDefaultLanguage,
+} from "./agent-settings";
+import { readAgentSettings, saveAgentSettings } from "./agent-settings-store";
+import {
+  DEFAULT_LANGUAGE,
+  normalizeLanguage,
+  type LanguageId,
+} from "./languages";
+import {
+  activeProfileId,
+  backupDir,
+  DEFAULT_PROFILE_ID,
+  isValidProfileId,
+  practiceFile,
+  practiceFileFor,
+  profileDir,
+  readProfileRegistry,
+  writeProfileRegistry,
+} from "./practice-storage.mjs";
+import { closeProfileTraceStores } from "./agent-traces";
+import { shouldShowWelcomePicker } from "./skill-ratings";
+import { AttemptStore, closeProfileStores, database } from "./store";
+
+export type ProfileAuth = {
+  provider: "local";
+};
+
+export type ProfileRecord = {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastUsedAt: number;
+  auth?: ProfileAuth;
+};
+
+export type ProfileSummary = {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastUsedAt: number;
+  isDefault: boolean;
+  isActive: boolean;
+  onboardingComplete: boolean;
+  language: LanguageId;
+  attemptCount: number;
+};
+
+export type ProfilesPayload = {
+  activeProfileId: string;
+  profiles: ProfileSummary[];
+  lockedToEnvDatabase: boolean;
+};
+
+export const profileNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a profile name.")
+  .max(40, "Profile names can be up to 40 characters.");
+
+type ProfileRegistry = {
+  version: number;
+  activeProfileId: string;
+  profiles: ProfileRecord[];
+};
+
+const readRegistry = () => readProfileRegistry() as ProfileRegistry;
+const writeRegistry = (reg: ProfileRegistry) =>
+  writeProfileRegistry(reg) as ProfileRegistry;
+
+const globalStore = globalThis as typeof globalThis & {
+  duoPracticeStores?: Map<string, AttemptStore>;
+};
+
+function defaultSettingsLanguage(): LanguageId {
+  try {
+    return resolveDefaultLanguage(readAgentSettings());
+  } catch {
+    return DEFAULT_LANGUAGE;
+  }
+}
+
+export function resolveProfileLanguage(
+  db: AttemptStore,
+  profileId = activeProfileId(),
+): LanguageId {
+  if (db.ratings.hasPracticeLanguage()) {
+    return db.ratings.getPracticeLanguage();
+  }
+  if (profileId === DEFAULT_PROFILE_ID) {
+    return defaultSettingsLanguage();
+  }
+  return DEFAULT_LANGUAGE;
+}
+
+export function setActiveProfileLanguage(language: LanguageId): {
+  language: LanguageId;
+  profiles: ProfilesPayload;
+} {
+  const normalized = normalizeLanguage(language);
+  const db = database();
+  db.ratings.setPracticeLanguage(normalized);
+  if (!process.env.DUO_DATABASE && activeProfileId() === DEFAULT_PROFILE_ID) {
+    try {
+      const current = readAgentSettings();
+      const nextDefault = normalizeDefaultLanguage(normalized);
+      const { defaultLanguage: _ignored, ...rest } = current;
+      saveAgentSettings(
+        nextDefault ? { ...rest, defaultLanguage: nextDefault } : rest,
+      );
+    } catch {
+      /* Profile database remains authoritative even if settings cannot be saved. */
+    }
+  }
+  return { language: normalized, profiles: listProfiles() };
+}
+
+function summarizeProfile(
+  record: ProfileRecord,
+  activeId: string,
+): ProfileSummary {
+  const isDefault = record.id === DEFAULT_PROFILE_ID;
+  const isActive = record.id === activeId;
+  const dbPath =
+    process.env.DUO_DATABASE && isActive
+      ? practiceFile()
+      : practiceFileFor(record.id);
+  const cached =
+    dbPath === ":memory:"
+      ? globalStore.duoPracticeStores?.get("practice::memory:")
+      : globalStore.duoPracticeStores?.get("practice:" + dbPath);
+
+  if (cached) {
+    const onboarding = cached.ratings.getOnboarding();
+    const state = cached.ratings.replayState();
+    return {
+      id: record.id,
+      name: record.name,
+      createdAt: record.createdAt,
+      lastUsedAt: record.lastUsedAt,
+      isDefault,
+      isActive,
+      onboardingComplete: !shouldShowWelcomePicker({
+        welcomeDismissed: onboarding.welcomeDismissed,
+        prescribedCount: state.prescribedCount,
+      }),
+      language: resolveProfileLanguage(cached, record.id),
+      attemptCount: cached.history().length,
+    };
+  }
+
+  if (dbPath === ":memory:" || !existsSync(/* turbopackIgnore: true */ dbPath)) {
+    return {
+      id: record.id,
+      name: record.name,
+      createdAt: record.createdAt,
+      lastUsedAt: record.lastUsedAt,
+      isDefault,
+      isActive,
+      onboardingComplete: false,
+      language: isDefault ? defaultSettingsLanguage() : DEFAULT_LANGUAGE,
+      attemptCount: 0,
+    };
+  }
+
+  let welcomeDismissed = false;
+  let prescribedCount = 0;
+  let language: LanguageId = isDefault
+    ? defaultSettingsLanguage()
+    : DEFAULT_LANGUAGE;
+  let attemptCount = 0;
+  let sqlite: DatabaseSync | undefined;
+  try {
+    sqlite = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      const onboardingRow = sqlite
+        .prepare("SELECT value FROM library_meta WHERE key = 'onboarding_state'")
+        .get() as { value: string } | undefined;
+      if (onboardingRow?.value) {
+        const parsed = JSON.parse(onboardingRow.value) as {
+          welcomeDismissed?: boolean;
+        };
+        welcomeDismissed = Boolean(parsed?.welcomeDismissed);
+      }
+    } catch {
+      /* Ignore older schemas without library_meta entries. */
+    }
+    try {
+      const langRow = sqlite
+        .prepare("SELECT value FROM library_meta WHERE key = 'practice_language'")
+        .get() as { value: string } | undefined;
+      if (langRow?.value) {
+        const parsed = JSON.parse(langRow.value);
+        if (parsed === "java" || parsed === "cpp") language = parsed;
+      }
+    } catch {
+      /* Fall back cleanly if practice_language is absent. */
+    }
+    try {
+      const launchRow = sqlite
+        .prepare(
+          "SELECT COUNT(*) AS c FROM practice_launches WHERE prescribed != 0",
+        )
+        .get() as { c: number } | undefined;
+      prescribedCount = Number(launchRow?.c ?? 0);
+    } catch {
+      /* Older DBs may predate practice_launches. */
+    }
+    try {
+      const attemptRow = sqlite
+        .prepare(
+          "SELECT COUNT(*) AS c FROM attempts WHERE COALESCE(json_extract(data,'$.demonstration'),0) = 0",
+        )
+        .get() as { c: number } | undefined;
+      attemptCount = Number(attemptRow?.c ?? 0);
+    } catch {
+      /* Ignore missing attempts table on partial files. */
+    }
+  } catch {
+    /* Fall back to defaults if an inactive profile DB is temporarily unreadable. */
+  } finally {
+    sqlite?.close();
+  }
+
+  return {
+    id: record.id,
+    name: record.name,
+    createdAt: record.createdAt,
+    lastUsedAt: record.lastUsedAt,
+    isDefault,
+    isActive,
+    onboardingComplete: !shouldShowWelcomePicker({
+      welcomeDismissed,
+      prescribedCount,
+    }),
+    language,
+    attemptCount,
+  };
+}
+
+export function listProfiles(): ProfilesPayload {
+  const registry = readRegistry();
+  return {
+    activeProfileId: registry.activeProfileId,
+    profiles: registry.profiles.map((p) =>
+      summarizeProfile(p, registry.activeProfileId),
+    ),
+    lockedToEnvDatabase: Boolean(process.env.DUO_DATABASE),
+  };
+}
+
+function assertMutableRegistry() {
+  if (process.env.DUO_DATABASE) {
+    throw new Error(
+      "Profile switching is disabled while DUO_DATABASE is set.",
+    );
+  }
+}
+
+export function createProfile(rawName: string): ProfilesPayload & {
+  createdProfileId: string;
+} {
+  assertMutableRegistry();
+  const name = profileNameSchema.parse(rawName);
+  const registry = readRegistry();
+  const sourceId = registry.activeProfileId;
+  const sourcePath = practiceFileFor(sourceId);
+  let sourceStore =
+    existsSync(/* turbopackIgnore: true */ sourcePath) ||
+    globalStore.duoPracticeStores?.has("practice:" + sourcePath)
+      ? database("practice")
+      : undefined;
+  let temporaryDefaultStore: AttemptStore | undefined;
+  if (
+    (!sourceStore || sourceStore.ratings.catalogCount() === 0) &&
+    sourceId !== DEFAULT_PROFILE_ID
+  ) {
+    const defaultPath = practiceFileFor(DEFAULT_PROFILE_ID);
+    const cachedDefault = globalStore.duoPracticeStores?.get(
+      "practice:" + defaultPath,
+    );
+    if (cachedDefault && cachedDefault.ratings.catalogCount() > 0) {
+      sourceStore = cachedDefault;
+    } else if (existsSync(/* turbopackIgnore: true */ defaultPath)) {
+      temporaryDefaultStore = new AttemptStore(defaultPath, false, {
+        seedHistory: false,
+      });
+      if (temporaryDefaultStore.ratings.catalogCount() > 0) {
+        sourceStore = temporaryDefaultStore;
+      }
+    }
+  }
+
+  const now = Date.now();
+  const id = randomUUID();
+  const nextRegistry: ProfileRegistry = {
+    version: 1,
+    activeProfileId: id,
+    profiles: [
+      ...registry.profiles,
+      {
+        id,
+        name,
+        createdAt: now,
+        lastUsedAt: now,
+        auth: { provider: "local" as const },
+      },
+    ],
+  };
+  writeRegistry(nextRegistry);
+  try {
+    const nextStore = database("practice");
+    if (sourceStore) {
+      nextStore.ratings.copyCatalogFrom(sourceStore.ratings);
+    }
+  } catch (error) {
+    writeRegistry(registry);
+    closeProfileStores(id);
+    closeProfileTraceStores(id);
+    rmSync(profileDir(id), { recursive: true, force: true });
+    throw error;
+  } finally {
+    try {
+      temporaryDefaultStore?.db.close();
+    } catch {
+      /* Ignore close errors on temporary default catalog reader. */
+    }
+  }
+  return {
+    ...listProfiles(),
+    createdProfileId: id,
+  };
+}
+
+export function switchProfile(profileId: string): ProfilesPayload {
+  assertMutableRegistry();
+  if (!isValidProfileId(profileId)) throw new Error("Invalid profile ID.");
+  const registry = readRegistry();
+  const target = registry.profiles.find((p) => p.id === profileId);
+  if (!target) throw new Error("Profile not found.");
+  const now = Date.now();
+  writeRegistry({
+    ...registry,
+    activeProfileId: profileId,
+    profiles: registry.profiles.map((p) =>
+      p.id === profileId ? { ...p, lastUsedAt: now } : p,
+    ),
+  });
+  return listProfiles();
+}
+
+export function renameProfile(
+  profileId: string,
+  rawName: string,
+): ProfilesPayload {
+  assertMutableRegistry();
+  if (!isValidProfileId(profileId)) throw new Error("Invalid profile ID.");
+  const name = profileNameSchema.parse(rawName);
+  const registry = readRegistry();
+  if (!registry.profiles.some((p) => p.id === profileId)) {
+    throw new Error("Profile not found.");
+  }
+  writeRegistry({
+    ...registry,
+    profiles: registry.profiles.map((p) =>
+      p.id === profileId ? { ...p, name } : p,
+    ),
+  });
+  return listProfiles();
+}
+
+export function deleteProfile(profileId: string): ProfilesPayload {
+  assertMutableRegistry();
+  if (!isValidProfileId(profileId)) throw new Error("Invalid profile ID.");
+  if (profileId === DEFAULT_PROFILE_ID) {
+    throw new Error("The Default profile cannot be deleted.");
+  }
+  const registry = readRegistry();
+  if (!registry.profiles.some((p) => p.id === profileId)) {
+    throw new Error("Profile not found.");
+  }
+  const remaining = registry.profiles.filter((p) => p.id !== profileId);
+  const nextActiveId =
+    registry.activeProfileId === profileId
+      ? DEFAULT_PROFILE_ID
+      : registry.activeProfileId;
+  const now = Date.now();
+  writeRegistry({
+    ...registry,
+    activeProfileId: nextActiveId,
+    profiles: remaining.map((p) =>
+      p.id === nextActiveId ? { ...p, lastUsedAt: now } : p,
+    ),
+  });
+  closeProfileStores(profileId);
+  closeProfileTraceStores(profileId);
+  rmSync(profileDir(profileId), { recursive: true, force: true });
+  rmSync(backupDir(profileId), { recursive: true, force: true });
+  return listProfiles();
+}

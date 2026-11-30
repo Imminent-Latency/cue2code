@@ -72,10 +72,12 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export default function PracticeLibrary({
   attempts,
   sandboxMode,
+  profileName,
   onOpen,
 }: {
   attempts: AttemptSummary[];
   sandboxMode: boolean;
+  profileName?: string;
   onOpen: (id: string) => void;
 }) {
   const [tab, setTab] = useState<string | null>(
@@ -243,6 +245,7 @@ export default function PracticeLibrary({
           <div>
             <h3>
               <ShieldCheck size={16} /> Practice backups
+              {profileName ? ` · ${profileName}` : ""}
             </h3>
             <p>
               {backup

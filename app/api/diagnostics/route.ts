@@ -2,6 +2,7 @@ import { z } from "zod";
 import { traces } from "@/lib/agent-traces";
 import { presentTraceDetail } from "@/lib/agent-trace-presentation";
 import { localRequest, json, failure } from "@/lib/http";
+import { activeProfileRecord } from "@/lib/practice-storage.mjs";
 export const runtime = "nodejs";
 export async function GET(req: Request) {
   try {
@@ -23,7 +24,10 @@ export async function GET(req: Request) {
       .parse(Object.fromEntries(new URL(req.url).searchParams));
     const db = traces();
     if (q.usage) return json(db.usageSummary(q.mode ?? "practice"));
-    if (q.export) return json(db.export(q.id));
+    if (q.export) {
+      const profile = activeProfileRecord();
+      return json(db.export(q.id, { id: profile.id, name: profile.name }));
+    }
     if (q.id) {
       const detail = db.detail(q.id);
       return json(

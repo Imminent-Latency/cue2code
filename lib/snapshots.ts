@@ -18,15 +18,34 @@ import { mergeRatingSnapshots, type RatingLedgerSnapshot } from "./skill-ratings
 import type { RatingLibrarySnapshot } from "./rating-store";
 import { workSegments } from "./work-segments";
 import { lowSettings } from "./agent-settings";
+import { baselineAgentModel } from "./agent-settings-store";
 import { validateSnapshot, operationSchema } from "./snapshot-schema";
-import type {
-  DataOperation,
-  LibraryImage,
-  LibrarySelection,
-  SnapshotArchive,
-  SnapshotData,
-  SnapshotSummary,
+import {
+  browserPreferenceKeys,
+  REFLECTION_INTAKE_PREFIX,
+  type DataOperation,
+  type LibraryImage,
+  type LibrarySelection,
+  type SnapshotArchive,
+  type SnapshotData,
+  type SnapshotProfile,
+  type SnapshotSummary,
 } from "./snapshot-types";
+
+export function scopeBrowserDataToAttempts(
+  browser: Record<string, string>,
+  allowedAttemptIds: ReadonlySet<string>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(browser).filter(([key]) => {
+      if (browserPreferenceKeys.includes(key)) return true;
+      if (key.startsWith(REFLECTION_INTAKE_PREFIX)) {
+        return allowedAttemptIds.has(key.slice(REFLECTION_INTAKE_PREFIX.length));
+      }
+      return false;
+    }),
+  );
+}
 
 export function canonical(value: unknown): string {
   if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
@@ -62,12 +81,27 @@ export function parseSnapshot(raw: unknown): SnapshotArchive {
       uses: [],
       suppressed: [],
     };
+    const legacyProfile =
+      legacy.profile &&
+      typeof legacy.profile === "object" &&
+      typeof legacy.profile.id === "string" &&
+      legacy.profile.id.trim().length > 0 &&
+      typeof legacy.profile.name === "string" &&
+      legacy.profile.name.trim().length > 0
+        ? {
+            id: legacy.profile.id.trim(),
+            name: legacy.profile.name.trim(),
+          }
+        : undefined;
     const data: SnapshotData = {
       format: "duoleetcode-snapshot",
       version: 1,
       id: randomUUID(),
-      name: "Imported practice export",
+      name: legacyProfile
+        ? `Imported practice export (${legacyProfile.name})`
+        : "Imported practice export",
       createdAt: legacy.exportedAt,
+      ...(legacyProfile ? { profile: legacyProfile } : {}),
       practice: {
         attempts: legacy.attempts,
         importedEvidence: legacy.importedEvidence ?? [],
@@ -102,18 +136,22 @@ export function captureLibrary(store: AttemptStore): LibraryImage {
 export function captureSnapshot(
   practice: AttemptStore,
   sandbox: AttemptStore,
-  extras: Pick<SnapshotData, "settings" | "browser" | "pagesPreview">,
+  extras: Pick<SnapshotData, "settings" | "browser" | "pagesPreview"> & {
+    profile?: SnapshotProfile;
+  },
   name: string,
 ): SnapshotArchive {
+  const { profile, ...restExtras } = extras;
   const data: SnapshotData = {
     format: "duoleetcode-snapshot",
     version: 1,
     id: randomUUID(),
     name,
     createdAt: new Date().toISOString(),
+    ...(profile ? { profile } : {}),
     practice: captureLibrary(practice),
     sandbox: captureLibrary(sandbox),
-    ...extras,
+    ...restExtras,
   };
   return sealSnapshot(validateSnapshot(data));
 }
@@ -154,6 +192,7 @@ export function listSnapshots(folder: string): SnapshotSummary[] {
         id: s.id,
         name: s.name,
         createdAt: s.createdAt,
+        ...(s.profile ? { profile: s.profile } : {}),
         practice: s.practice.attempts.length,
         sandbox: s.sandbox.attempts.length,
         bytes: statSync(path.join(folder, n)).size,
@@ -431,6 +470,9 @@ function projectLibrary(
       ratingEvents: [],
     };
     const merged = mergeRatingSnapshots(baseRatings, incomingRatings, replace);
+    const nextPracticeLanguage = replace
+      ? (source.ratings?.practiceLanguage ?? out.ratings?.practiceLanguage)
+      : (out.ratings?.practiceLanguage ?? source.ratings?.practiceLanguage);
     out.ratings = {
       ...merged,
       preferences: selection.preferences
@@ -441,6 +483,7 @@ function projectLibrary(
       onboarding: replace
         ? (source.ratings?.onboarding ?? out.ratings?.onboarding)
         : (out.ratings?.onboarding ?? source.ratings?.onboarding),
+      ...(nextPracticeLanguage ? { practiceLanguage: nextPracticeLanguage } : {}),
     };
   } else if (op.attemptMode === "whole" && out.ratings) {
     out.ratings = {
@@ -490,7 +533,7 @@ export function projectOperation(
     projected.settings =
       operation.action === "restore"
         ? source.settings
-        : lowSettings("gpt-6.1-sol");
+        : lowSettings(baselineAgentModel());
     notes.push(
       operation.action === "restore"
         ? "Agent settings will be replaced by this snapshot’s settings."
