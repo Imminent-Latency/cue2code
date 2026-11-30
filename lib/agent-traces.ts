@@ -3,7 +3,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, chmodSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { practiceHome, sandboxMode } from "./practice-storage.mjs";
+import {
+  activeProfileId,
+  diagnosticsFileFor,
+  sandboxMode,
+} from "./practice-storage.mjs";
 import type {
   TraceRun,
   TraceStatus,
@@ -191,10 +195,7 @@ export function traceFile() {
       ? ":memory:"
       : process.env.DUO_DATABASE
         ? `${path.resolve(process.env.DUO_DATABASE)}.diagnostics.sqlite`
-        : path.join(
-            practiceHome(),
-            sandboxMode() ? "sandbox-diagnostics.sqlite" : "diagnostics.sqlite",
-          ))
+        : diagnosticsFileFor(activeProfileId(), sandboxMode()))
   );
 }
 export class TraceStore {
@@ -482,7 +483,7 @@ export class TraceStore {
         .map((e: any) => ({ ...e, data: JSON.parse(e.data) })),
     };
   }
-  export(id?: string) {
+  export(id?: string, profile?: { id: string; name: string }) {
     this.recover();
     const root = id ? this.detail(id).run.rootId : undefined;
     // Consistent snapshot even while another server process is recording.
@@ -497,6 +498,9 @@ export class TraceStore {
         format: "duoleetcode-agent-diagnostics",
         version: 1,
         exportedAt: Date.now(),
+        ...(profile
+          ? { profile: { id: profile.id, name: profile.name } }
+          : {}),
         retentionDays: this.settings().retentionDays,
         runs: rows.map((r) => ({
           ...this.decode(r),
@@ -645,8 +649,36 @@ export class TraceStore {
 export function traces(): TraceStore {
   const file = traceFile();
   const stores = (shared.duoTraceStores ??= new Map<string, TraceStore>());
-  if (!stores.has(file)) stores.set(file, new TraceStore(file));
-  return stores.get(file)!;
+  let store = stores.get(file);
+  if (store && Object.getPrototypeOf(store) !== TraceStore.prototype) {
+    try {
+      store.close();
+    } catch {
+      /* Ignore already-closed handles. */
+    }
+    stores.delete(file);
+    store = undefined;
+  }
+  if (!store) stores.set(file, (store = new TraceStore(file)));
+  return store;
+}
+export function closeProfileTraceStores(profileId: string) {
+  const stores = shared.duoTraceStores;
+  if (!stores) return;
+  for (const file of [
+    diagnosticsFileFor(profileId, false),
+    diagnosticsFileFor(profileId, true),
+  ]) {
+    const store = stores.get(file);
+    if (store) {
+      try {
+        store.close();
+      } catch {
+        /* Ignore already-closed handles. */
+      }
+      stores.delete(file);
+    }
+  }
 }
 export class AgentTrace {
   constructor(

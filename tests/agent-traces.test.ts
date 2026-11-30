@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { AgentRuntime } from "../lib/agents";
+import {
+  AgentRuntime,
+  codexAppServerArgs,
+  codexModelProvider,
+} from "../lib/agents";
+import { compactJobsForPrompt } from "../lib/implementation-evidence";
 import {
   TraceStore,
   currentTrace,
@@ -573,5 +578,893 @@ test("UI trace presentation folds delta streams, pairs tools, unwraps JSON envel
     else process.env.DUO_TRACE_DATABASE = prevTraceDb;
     db.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("idle-stall retries on a fresh thread, falls back to Sol after repeat Astra stalls, and pauses idle timer during slow tools", async () => {
+  // 1. Single idle stall -> fresh-thread retry on same model succeeds.
+  {
+    const db = new TraceStore(":memory:");
+    const r = runtime(db);
+    r.idleStallMs = 25;
+    r.turnTimeoutMs = 500;
+    let threadCount = 0;
+    const interrupted: string[] = [];
+    r.rpc = async (method, p: any) => {
+      if (method === "thread/start")
+        return { thread: { id: `retry-${++threadCount}` }, model: p.model };
+      if (method === "turn/interrupt") {
+        interrupted.push(p.threadId);
+        return {};
+      }
+      if (method === "turn/start") {
+        if (p.threadId === "retry-2")
+          queueMicrotask(() => output(r, p.threadId, '{"recovered":true}'));
+        return { turn: { id: `turn-${p.threadId}` } };
+      }
+      return {};
+    };
+    const res = await traced(
+      { role: "coach", mode: "test" },
+      () =>
+        r.run(
+          "planner",
+          "Task",
+          {},
+          {},
+          undefined,
+          { model: "test-model", effort: "low" },
+          { audit: true },
+        ),
+      db,
+    );
+    assert.deepEqual(res.value, { recovered: true });
+    assert.equal(threadCount, 2);
+    assert.deepEqual(interrupted, ["retry-1"]);
+    const detail = db.detail(res.traceId!);
+    assert.ok(detail.events.some((e) => e.kind === "turn.idle_stall"));
+    assert.ok(!detail.events.some((e) => e.kind === "model.fallback"));
+    db.close();
+  }
+
+  // 2. Two consecutive idle stalls on gpt-6.2-astra -> falls back to gpt-6.2-sol.
+  {
+    const db = new TraceStore(":memory:");
+    const r = new AgentRuntime(
+      () => ({ ...lowSettings("gpt-6.2-astra"), preset: "low" }),
+      db,
+    );
+    r.connect = async () => {};
+    r.status = async () => ({
+      signedIn: true,
+      plan: "test",
+      model: "gpt-6.2-astra",
+      provider: "test",
+    });
+    r.models = async () => [
+      { model: "gpt-6.2-astra", name: "Astra 6.2", efforts: ["low", "high"] },
+      { model: "gpt-6.2-sol", name: "Sol 6.2", efforts: ["low", "medium"] },
+    ];
+    r.idleStallMs = 20;
+    r.turnTimeoutMs = 500;
+    const startedModels: string[] = [];
+    let serial = 0;
+    r.rpc = async (method, p: any) => {
+      if (method === "thread/start") {
+        startedModels.push(p.model);
+        return { thread: { id: `fb-${++serial}` }, model: p.model };
+      }
+      if (method === "turn/start" && p.threadId === "fb-3") {
+        queueMicrotask(() => output(r, p.threadId, '{"ok":true}'));
+        return { turn: { id: `turn-${p.threadId}` } };
+      }
+      if (method === "turn/start") return { turn: { id: `turn-${p.threadId}` } };
+      return {};
+    };
+    const res = await traced(
+      { role: "coach", mode: "test" },
+      () =>
+        r.run(
+          "coach",
+          "Task",
+          {},
+          {},
+          undefined,
+          { model: "gpt-6.2-astra", effort: "low" },
+          { audit: true },
+        ),
+      db,
+    );
+    assert.deepEqual(startedModels, [
+      "gpt-6.2-astra",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
+    ]);
+    assert.equal(res.model, "gpt-6.2-sol");
+    const rawDetail = db.detail(res.traceId!);
+    assert.equal(rawDetail.run.model, "gpt-6.2-sol");
+    assert.equal(
+      rawDetail.events.filter((e) => e.kind === "turn.idle_stall").length,
+      2,
+    );
+    assert.equal(
+      rawDetail.events.filter((e) => e.kind === "model.fallback").length,
+      1,
+    );
+    const uiDetail = presentTraceDetail(rawDetail);
+    assert.match(
+      uiDetail.events.find((e) => e.kind === "turn.idle_stall")?.summary ?? "",
+      /Attempt \d+/,
+    );
+    assert.match(
+      uiDetail.events.find((e) => e.kind === "model.fallback")?.summary ?? "",
+      /gpt-6\.2-astra -> gpt-6\.2-sol/,
+    );
+    db.close();
+  }
+
+  // 3. Slow dynamic tool pauses the idle timer so no false stall occurs.
+  {
+    const db = new TraceStore(":memory:");
+    const r = runtime(db);
+    r.idleStallMs = 25;
+    r.turnTimeoutMs = 500;
+    let threadCount = 0;
+    r.rpc = async (method, p: any) => {
+      if (method === "thread/start")
+        return { thread: { id: `tool-${++threadCount}` }, model: p.model };
+      if (method === "turn/start") {
+        queueMicrotask(() => {
+          r.receive({
+            id: "call-1",
+            method: "item/tool/call",
+            params: { threadId: p.threadId, tool: "slow_tool", arguments: {} },
+          });
+        });
+        return { turn: { id: "turn-tool" } };
+      }
+      return {};
+    };
+    r.process = {
+      stdin: {
+        write: (data: string) => {
+          const m = JSON.parse(data);
+          if (m.result) queueMicrotask(() => output(r, "tool-1", '{"slowOk":true}'));
+        },
+      },
+    } as any;
+    const res = await traced(
+      { role: "coach", mode: "test" },
+      () =>
+        r.run(
+          "planner",
+          "Task",
+          {},
+          {},
+          undefined,
+          { model: "test-model", effort: "low" },
+          {
+            audit: true,
+            tools: {
+              definitions: [
+                {
+                  type: "function",
+                  name: "slow_tool",
+                  description: "Slow tool",
+                  inputSchema: {},
+                },
+              ],
+              handle: async () => {
+                await new Promise((resolve) => setTimeout(resolve, 60));
+                return { done: true };
+              },
+            },
+          },
+        ),
+      db,
+    );
+    assert.deepEqual(res.value, { slowOk: true });
+    assert.equal(threadCount, 1);
+    assert.ok(
+      !db.detail(res.traceId!).events.some((e) => e.kind === "turn.idle_stall"),
+    );
+    db.close();
+  }
+});
+
+test("mid-stream freeze triggers at midStreamIdleStallMs, resets research budget on retry, caches searchTechnical, and skips ACP on Codex runs", async () => {
+  // 1. Mid-stream delta stall triggers quickly via midStreamIdleStallMs and resets research cap.
+  {
+    const oldFetch = globalThis.fetch;
+    globalThis.fetch = async () =>
+      new Response("line 1\nline 2\nline 3", { status: 200 });
+    const db = new TraceStore(":memory:");
+    const r = runtime(db);
+    r.idleStallMs = 200;
+    r.midStreamIdleStallMs = 25;
+    r.turnTimeoutMs = 1500;
+    let threadCount = 0;
+    r.rpc = async (method, p: any) => {
+      if (method === "thread/start")
+        return { thread: { id: `mid-${++threadCount}` }, model: p.model };
+      if (method === "turn/start") {
+        if (p.threadId === "mid-1") {
+          queueMicrotask(() => {
+            r.receive({
+              method: "item/agentMessage/delta",
+              params: { threadId: p.threadId, turnId: "t1", delta: '{"partial":' },
+            });
+          });
+        } else {
+          queueMicrotask(() =>
+            output(r, p.threadId, '{"ok":true,"technicalClaims":[]}'),
+          );
+        }
+        return { turn: { id: `turn-${p.threadId}` } };
+      }
+      return {};
+    };
+    try {
+      const started = Date.now();
+      const res = await traced(
+        { role: "coach", mode: "test" },
+        () =>
+          r.run(
+            "coach",
+            "Task",
+            {},
+            { type: "object", properties: { ok: { type: "boolean" } } },
+            undefined,
+            { model: "test-model", effort: "low" },
+            { skipEvidenceAudit: true },
+          ),
+        db,
+      );
+      assert.equal(res.value.ok, true);
+      assert.equal(threadCount, 2);
+      assert.ok(Date.now() - started < 180);
+      const stall = db
+        .detail(res.traceId!)
+        .events.find((e) => e.kind === "turn.idle_stall");
+      assert.ok(stall);
+      assert.equal((stall.data as any).idleMs, 25);
+      assert.equal((stall.data as any).partialOutput, '{"partial":');
+    } finally {
+      globalThis.fetch = oldFetch;
+      db.close();
+    }
+  }
+
+  // 2. Native Codex run skips ACP polling and caches status/models + searchTechnical.
+  {
+    const db = new TraceStore(":memory:");
+    const r = new AgentRuntime(() => lowSettings("test-model"), db);
+    r.includeAcpModels = true;
+    r.connect = async () => {};
+    let acpCalls = 0;
+    let rpcCalls: Record<string, number> = {};
+    (r.acp as any).statuses = async () => {
+      acpCalls++;
+      return [];
+    };
+    (r.acp as any).listModels = async () => {
+      acpCalls++;
+      return [];
+    };
+    r.rpc = async (method, p: any) => {
+      rpcCalls[method] = (rpcCalls[method] ?? 0) + 1;
+      if (method === "account/read")
+        return { account: { type: "chatgpt", planType: "team" } };
+      if (method === "model/list")
+        return {
+          data: [
+            {
+              model: "test-model",
+              displayName: "Test",
+              supportedReasoningEfforts: [{ reasoningEffort: "low" }],
+              hidden: false,
+            },
+          ],
+          nextCursor: null,
+        };
+      if (method === "thread/start")
+        return { thread: { id: `codex-${rpcCalls[method]}` }, model: p.model };
+      if (method === "turn/start") {
+        queueMicrotask(() => {
+          r.receive({
+            method: "item/completed",
+            params: {
+              threadId: `codex-${rpcCalls["thread/start"]}`,
+              item: { type: "webSearch" },
+            },
+          });
+          output(
+            r,
+            `codex-${rpcCalls["thread/start"]}`,
+            JSON.stringify({
+              results: [
+                {
+                  title: "HashMap",
+                  url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/HashMap.html",
+                },
+              ],
+            }),
+          );
+        });
+        return { turn: { id: "turn-s" } };
+      }
+      return {};
+    };
+    const s1 = await r.searchTechnical(
+      "Java 25 HashMap allocation",
+      "official",
+      { model: "test-model", effort: "low" },
+    );
+    const s2 = await r.searchTechnical(
+      "  java 25 HashMap  allocation ",
+      "official",
+      { model: "test-model", effort: "low" },
+    );
+    assert.equal(s1.results.length, 1);
+    assert.equal(s2.results.length, 1);
+    assert.equal(acpCalls, 0);
+    assert.equal(rpcCalls["account/read"], 1);
+    assert.equal(rpcCalls["model/list"], 1);
+    assert.equal(rpcCalls["thread/start"], 1);
+    db.close();
+  }
+
+  // 3. Stalled attempt preserves verified sources across retries and bounds recovery allowance; child audit inherits remaining deadline.
+  {
+    const oldFetch = globalThis.fetch;
+    let fetchCount = 0;
+    globalThis.fetch = async () => {
+      fetchCount++;
+      return new Response("public class RetryFixture {}", { status: 200 });
+    };
+    const db = new TraceStore(":memory:");
+    const r = runtime(db);
+    r.idleStallMs = 30;
+    r.turnTimeoutMs = 900;
+    let threadCount = 0;
+    const auditTimeouts: number[] = [];
+    const origRun = r.runInternal.bind(r);
+    r.runInternal = (async (...args: any[]) => {
+      if (args[6]?.audit && args[6]?.timeoutMs !== undefined) {
+        auditTimeouts.push(args[6].timeoutMs);
+      }
+      return origRun(...(args as Parameters<AgentRuntime["runInternal"]>));
+    }) as any;
+
+    r.rpc = async (method, p: any) => {
+      if (method === "thread/start") {
+        return { thread: { id: `res-${++threadCount}` }, model: p.model };
+      }
+      if (method === "turn/start") {
+        if (p.threadId === "res-1") {
+          // Consume all 14 reads (F1..F14), then stall so Attempt 2 tests preserved sources + recovery reserve.
+          queueMicrotask(() => {
+            for (let i = 1; i <= 14; i++) {
+              r.receive({
+                id: `c1-${i}`,
+                method: "item/tool/call",
+                params: {
+                  threadId: "res-1",
+                  tool: "read_java_source",
+                  arguments: {
+                    version: 25,
+                    module: "java.base",
+                    path: `java/util/F${i}.java`,
+                    startLine: 1,
+                    endLine: 1,
+                  },
+                },
+              });
+            }
+          });
+        } else if (p.threadId === "res-2") {
+          // Attempt 2: first re-read F1 (0 fetch, 0 cap cost), then send 4+1 new reads after c2-re resolves.
+          queueMicrotask(() => {
+            r.receive({
+              id: "c2-re",
+              method: "item/tool/call",
+              params: {
+                threadId: "res-2",
+                tool: "read_java_source",
+                arguments: {
+                  version: 25,
+                  module: "java.base",
+                  path: "java/util/F1.java",
+                  startLine: 1,
+                  endLine: 1,
+                },
+              },
+            });
+          });
+        } else {
+          // Child audit thread res-3
+          queueMicrotask(() =>
+            output(r, "res-3", JSON.stringify({ ok: true, issues: [] })),
+          );
+        }
+        return { turn: { id: `turn-${p.threadId}` } };
+      }
+      return {};
+    };
+    const seen = {
+      fetchesAtRetryStart: 0,
+      newErrors: [] as string[],
+      reReadOk: false,
+    };
+    r.process = {
+      stdin: {
+        write: (data: string) => {
+          const m = JSON.parse(data);
+          if (m.id === "c2-re") {
+            seen.reReadOk = Boolean(m.result?.success);
+            seen.fetchesAtRetryStart = fetchCount;
+            queueMicrotask(() => {
+              for (let i = 1; i <= 5; i++) {
+                r.receive({
+                  id: `c2-new-${i}`,
+                  method: "item/tool/call",
+                  params: {
+                    threadId: "res-2",
+                    tool: "read_java_source",
+                    arguments: {
+                      version: 25,
+                      module: "java.base",
+                      path: `java/util/Fresh${i}.java`,
+                      startLine: 1,
+                      endLine: 1,
+                    },
+                  },
+                });
+              }
+            });
+          }
+          if (typeof m.id === "string" && m.id.startsWith("c2-new-") && m.result) {
+            const payloadText = m.result.contentItems?.[0]?.text ?? "";
+            if (!m.result.success) seen.newErrors.push(payloadText);
+            if (m.id === "c2-new-5") {
+              queueMicrotask(() =>
+                output(r, "res-2", '{"ok":true,"technicalClaims":[]}'),
+              );
+            }
+          }
+        },
+      },
+    } as any;
+    try {
+      const res = await traced(
+        { role: "coach", mode: "test" },
+        () =>
+          r.run(
+            "coach",
+            "Task",
+            {},
+            { type: "object", properties: { ok: { type: "boolean" } } },
+            undefined,
+            { model: "test-model", effort: "low" },
+          ),
+        db,
+      );
+      assert.equal(res.value.ok, true);
+      assert.equal(seen.reReadOk, true);
+      assert.equal(seen.fetchesAtRetryStart, 14); // F1 came from inherited verifiedSources cache, no extra fetch
+      assert.equal(seen.newErrors.length, 1); // 4 reserved allowed, 5th hit bounded reserve cap
+      assert.match(seen.newErrors[0], /Research lookup limit reached/);
+      assert.equal(auditTimeouts.length, 1);
+      assert.ok(auditTimeouts[0] <= 900); // Child audit received remaining parent deadline
+    } finally {
+      globalThis.fetch = oldFetch;
+      db.close();
+    }
+  }
+});
+
+test("deadline starts before setup, fresh-thread revision keeps original input, search provenance stays per-thread, audit strips tracking IDs, and resumeFrom skips draft regeneration", async () => {
+  const { stripInternalAuditFields } = await import("../lib/agents");
+
+  // 1. Deadline starts before connect/status/models setup: 25ms budget with 65ms setup fails with timeout.
+  {
+    const db = new TraceStore(":memory:");
+    const r = runtime(db);
+    r.turnTimeoutMs = 25;
+    r.activeStreamGraceMs = 0;
+    r.finalAuditAllowanceMs = 0;
+    r.connect = () => new Promise((resolve) => setTimeout(resolve, 65));
+    await assert.rejects(
+      () =>
+        r.run(
+          "coach",
+          "Task",
+          { prompt: "hi" },
+          { type: "object", properties: { ok: { type: "boolean" } } },
+          undefined,
+          { model: "test-model", effort: "low" },
+        ),
+      /took too long/i,
+    );
+    db.close();
+  }
+
+  // 2. Search provenance: an abandoned thread's webSearch must not make a replacement thread count as searched.
+  {
+    const db = new TraceStore(":memory:");
+    const r = runtime(db);
+    r.idleStallMs = 25;
+    r.turnTimeoutMs = 900;
+    r.activeStreamGraceMs = 0;
+    let threadCount = 0;
+    r.rpc = async (method, p: any) => {
+      if (method === "thread/start")
+        return { thread: { id: `sr-${++threadCount}` }, model: p.model };
+      if (method === "turn/start") {
+        if (p.threadId === "sr-1") {
+          // Thread 1 completes a webSearch, then stalls before producing output.
+          queueMicrotask(() => {
+            r.receive({
+              method: "item/completed",
+              params: { threadId: "sr-1", item: { type: "webSearch" } },
+            });
+          });
+        } else {
+          // Thread 2 returns an allowed URL WITHOUT performing any webSearch.
+          queueMicrotask(() =>
+            output(
+              r,
+              p.threadId,
+              JSON.stringify({
+                results: [
+                  {
+                    title: "String",
+                    url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html",
+                  },
+                ],
+              }),
+            ),
+          );
+        }
+        return { turn: { id: `turn-${p.threadId}` } };
+      }
+      return {};
+    };
+    await assert.rejects(
+      () =>
+        r.searchTechnical("Java 25 String charAt", "official", {
+          model: "test-model",
+          effort: "low",
+        }),
+      /Search did not execute/,
+    );
+    assert.equal((r as any).technicalSearchCache.size, 0);
+    db.close();
+  }
+
+  // 3. Fresh-thread revision preserves originalInput, previousResponse, issues, and retrievedEvidence;
+  //    resumeFrom skips Pass 1 draft generation and revises the checkpointed draft directly;
+  //    audit strips askedQuestionIds / surfacedQuestionIds / coachingSelectionNote.
+  {
+    const db = new TraceStore(":memory:");
+    const r = runtime(db);
+    r.idleStallMs = 30;
+    r.turnTimeoutMs = 2000;
+    r.activeStreamGraceMs = 0;
+    r.finalAuditAllowanceMs = 0;
+    let threadSeq = 0;
+    const turnInputs: any[] = [];
+    const auditInputs: any[] = [];
+    const schema = {
+      type: "object",
+      properties: {
+        message: { type: "string" },
+        askedQuestionIds: { type: "array" },
+        surfacedQuestionIds: { type: "array" },
+        coachingSelectionNote: { type: "string" },
+      },
+      required: [
+        "message",
+        "askedQuestionIds",
+        "surfacedQuestionIds",
+        "coachingSelectionNote",
+      ],
+    };
+
+    const origRunInternal = r.runInternal.bind(r);
+    r.runInternal = (async (...args: any[]) => {
+      if (args[6]?.audit) {
+        auditInputs.push(args[2]);
+      }
+      return origRunInternal(...(args as Parameters<AgentRuntime["runInternal"]>));
+    }) as any;
+
+    let failRevOnThread = true;
+    r.rpc = async (method, p: any) => {
+      if (method === "thread/start")
+        return { thread: { id: `rev-${++threadSeq}` }, model: p.model };
+      if (method === "turn/start") {
+        const parsedInput = JSON.parse(p.input[0].text);
+        turnInputs.push({ threadId: p.threadId, input: parsedInput });
+        if (parsedInput.candidate) {
+          // Audit turn: reject once on first draft, accept revised draft.
+          const isFirstPass = auditInputs.length === 1;
+          queueMicrotask(() =>
+            output(
+              r,
+              p.threadId,
+              JSON.stringify(
+                isFirstPass
+                  ? {
+                      ok: false,
+                      issues: [
+                        {
+                          kind: "unsupported-interpretation",
+                          domain: "learner",
+                          message: "Keep space open.",
+                          sequences: [],
+                        },
+                      ],
+                    }
+                  : { ok: true, issues: [] },
+              ),
+            ),
+          );
+        } else if (failRevOnThread && parsedInput.task) {
+          // Stall during in-thread revision so a replacement thread runs.
+          failRevOnThread = false;
+        } else {
+          queueMicrotask(() =>
+            output(
+              r,
+              p.threadId,
+              JSON.stringify({
+                message: parsedInput.task ? "Revised reply" : "Initial draft",
+                askedQuestionIds: ["q1"],
+                surfacedQuestionIds: ["q2"],
+                coachingSelectionNote: "Internal note",
+                technicalClaims: [],
+              }),
+            ),
+          );
+        }
+        return { turn: { id: `turn-${p.threadId}` } };
+      }
+      return {};
+    };
+
+    const captured: any[] = [];
+    const res = await traced(
+      { role: "reflection coach", mode: "test" },
+      () =>
+        r.run(
+          "reflection coach",
+          "Task",
+          { learnerPrompt: "are we done?" },
+          schema,
+          { id: "att-1", source: "", events: [], annotations: [] } as any,
+          { model: "test-model", effort: "low" },
+          {
+            onAuditFailed: (cp) => captured.push(cp),
+          },
+        ),
+      db,
+    );
+    assert.equal(res.value.message, "Revised reply");
+    assert.equal(captured.length, 1);
+    assert.equal(captured[0].issues[0].message, "Keep space open.");
+    // Auditor never receives internal tracking fields
+    assert.equal(auditInputs[0].candidate.askedQuestionIds, undefined);
+    assert.equal(auditInputs[0].candidate.surfacedQuestionIds, undefined);
+    assert.equal(auditInputs[0].candidate.coachingSelectionNote, undefined);
+    assert.equal(auditInputs[0].candidateSchema.properties.askedQuestionIds, undefined);
+    // Replacement thread after stalled in-thread revision receives originalInput + previousResponse
+    const fallbackRevCall = turnInputs.find(
+      (t) => !t.input.candidate && t.input.previousResponse && t.input.originalInput,
+    );
+    assert.ok(fallbackRevCall);
+    assert.deepEqual(fallbackRevCall.input.originalInput, {
+      learnerPrompt: "are we done?",
+    });
+    assert.equal(fallbackRevCall.input.previousResponse.message, "Initial draft");
+
+    // Cross-retry resumeFrom goes straight to revision without regenerating Pass 1 initial draft
+    const preLen = turnInputs.length;
+    const resumed = await r.run(
+      "reflection coach",
+      "Task",
+      { learnerPrompt: "are we done?" },
+      schema,
+      { id: "att-1", source: "", events: [], annotations: [] } as any,
+      { model: "test-model", effort: "low" },
+      {
+        resumeFrom: {
+          draft: captured[0].draft,
+          issues: captured[0].issues,
+          retrievedEvidence: captured[0].retrievedEvidence,
+          sources: captured[0].sources,
+        },
+      },
+    );
+    assert.equal(resumed.value.message, "Revised reply");
+    const resumedCoachTurns = turnInputs
+      .slice(preLen)
+      .filter((t) => !t.input.candidate);
+    assert.equal(resumedCoachTurns.length, 1);
+    assert.ok(resumedCoachTurns[0].input.task);
+    assert.deepEqual(resumedCoachTurns[0].input.originalInput, {
+      learnerPrompt: "are we done?",
+    });
+
+    const checkStrip = stripInternalAuditFields(
+      { message: "ok", askedQuestionIds: ["x"], surfacedQuestionIds: ["y"], coachingSelectionNote: "n" },
+      schema,
+    );
+    assert.deepEqual(checkStrip.candidate, { message: "ok" });
+    assert.deepEqual((checkStrip.candidateSchema as any).required, ["message"]);
+    db.close();
+  }
+});
+
+test("HTTP transport config, mid-stream grace threshold, job compaction, and resumeFrom extra repair turn", async () => {
+  const { z } = await import("zod");
+  const prevTransport = process.env.DUO_CODEX_TRANSPORT;
+  try {
+    delete process.env.DUO_CODEX_TRANSPORT;
+    assert.equal(codexModelProvider(), "openai_http");
+    const httpArgs = codexAppServerArgs().join(" ");
+    assert.match(httpArgs, /supports_websockets=false/);
+    assert.match(httpArgs, /supports_standalone_web_search=true/);
+
+    process.env.DUO_CODEX_TRANSPORT = "websocket";
+    assert.equal(codexModelProvider(), "openai");
+    assert.doesNotMatch(codexAppServerArgs().join(" "), /openai_http/);
+  } finally {
+    if (prevTransport === undefined) delete process.env.DUO_CODEX_TRANSPORT;
+    else process.env.DUO_CODEX_TRANSPORT = prevTransport;
+  }
+
+  // compactJobsForPrompt bounds huge judge payloads without mutating inputs
+  const hugeTestcase = "[1,8,6,".padEnd(354_528, "4,") + "99]";
+  const hugeInput = "[2,3,".padEnd(10_000, "5,") + "7]";
+  const rawJobs = [
+    {
+      id: "job-tle",
+      kind: "submit" as const,
+      state: "complete",
+      source: "class Solution { int maxArea(int[] h) { return 0; } }",
+      seq: 12,
+      createdAt: 1,
+      input: hugeInput,
+      summary: { verdict: "Time Limit Exceeded" },
+      result: {
+        status_msg: "Time Limit Exceeded",
+        last_testcase: hugeTestcase,
+        expected_output: "721777500",
+        compile_error: "e".repeat(3000),
+      },
+    },
+  ];
+  const compacted = compactJobsForPrompt(rawJobs);
+  assert.equal(rawJobs[0].result.last_testcase.length, hugeTestcase.length);
+  assert.equal(compacted[0].source, rawJobs[0].source);
+  assert.equal(compacted[0].result?.expected_output, "721777500");
+  const compactedTc = String(compacted[0].result?.last_testcase);
+  assert.ok(compactedTc.length <= 1250);
+  assert.match(compactedTc, new RegExp(`${hugeTestcase.length} chars total; tail:`));
+  assert.ok(compactedTc.endsWith("99]]"));
+  assert.ok(String(compacted[0].input).length <= 1250);
+  assert.ok(String(compacted[0].result?.compile_error).length <= 2450);
+
+  // resumeFrom allows one follow-up repair turn when first post-resume audit fails
+  const db = new TraceStore(":memory:");
+  try {
+    const r = runtime(db);
+    assert.equal(r.midStreamIdleStallMs, 40000);
+    r.idleStallMs = 200;
+    let threadCount = 0;
+    let auditMode: "pass-second" | "always-fail" = "pass-second";
+    let auditCount = 0;
+    let draftRevCount = 0;
+    let lastProvider: string | undefined;
+
+    r.rpc = async (method, params: any) => {
+      if (method === "thread/start") {
+        lastProvider = params.modelProvider;
+        return { thread: { id: `th-${++threadCount}` }, model: params.model };
+      }
+      if (method === "turn/start") {
+        const turnId = `turn-${params.threadId}`;
+        const parsed = JSON.parse(params.input[0].text);
+        const isAudit = Boolean(parsed?.candidate);
+        queueMicrotask(() => {
+          r.receive({
+            method: "turn/started",
+            params: { threadId: params.threadId, turn: { id: turnId } },
+          });
+          if (isAudit) {
+            auditCount++;
+            const shouldFail = auditMode === "always-fail" || auditCount === 1;
+            output(
+              r,
+              params.threadId,
+              JSON.stringify(
+                shouldFail
+                  ? {
+                      ok: false,
+                      issues: [
+                        {
+                          kind: "contradicted-claim",
+                          domain: "recording",
+                          message: "Fix claim.",
+                          sequences: [1],
+                        },
+                      ],
+                    }
+                  : { ok: true, issues: [] },
+              ),
+            );
+          } else {
+            draftRevCount++;
+            output(
+              r,
+              params.threadId,
+              JSON.stringify({
+                message: `Resumed v${draftRevCount}`,
+                technicalClaims: [],
+              }),
+            );
+          }
+        });
+        return { turn: { id: turnId } };
+      }
+      return {};
+    };
+
+    const schema = z.toJSONSchema(z.object({ message: z.string() }));
+    const attemptStub = { id: "att-2", source: "", events: [], annotations: [] } as any;
+    const resumePayload = {
+      draft: { message: "Old draft" },
+      issues: [
+        { kind: "missing-evidence" as const, domain: "recording" as const, message: "Inspect", sequences: [] },
+      ],
+      retrievedEvidence: { receipts: [] },
+      sources: [],
+    };
+
+    const okRes = await r.run(
+      "reflection coach",
+      "Task",
+      { learnerPrompt: "continue" },
+      schema,
+      attemptStub,
+      { model: "test-model", effort: "low" },
+      { resumeFrom: resumePayload },
+    );
+    assert.equal(lastProvider, codexModelProvider());
+    assert.equal(okRes.value.message, "Resumed v2");
+    assert.equal(draftRevCount, 2);
+    assert.equal(auditCount, 2);
+
+    auditMode = "always-fail";
+    auditCount = 0;
+    draftRevCount = 0;
+    await assert.rejects(
+      () =>
+        r.run(
+          "reflection coach",
+          "Task",
+          { learnerPrompt: "continue" },
+          schema,
+          attemptStub,
+          { model: "test-model", effort: "low" },
+          { resumeFrom: resumePayload },
+        ),
+      /conflicts with the supplied evidence/,
+    );
+    assert.equal(draftRevCount, 2);
+    assert.equal(auditCount, 2);
+  } finally {
+    db.close();
   }
 });

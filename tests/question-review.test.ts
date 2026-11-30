@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reflectionFixture } from "../tools/reflection-fixture";
+import { canReuseFollowUpQuestionReview } from "../lib/agents";
 import {
+  questionRecordingHash,
   reviewQuestions,
   validateQuestionAnswer,
   validateQuestionRefs,
@@ -1063,4 +1065,231 @@ test("persisted questionReviewSchema and snapshots remain compatible when missin
     db.db.close();
     sandbox.db.close();
   }
+});
+
+test("skips empty question-judgment when previous coverage is complete, pending is empty, and only intake arrived", async () => {
+  const a = reflectionFixture();
+  a.reflection = {
+    messages: [],
+    questionReview: await reviewQuestions(a, runner().run),
+  };
+  assert.equal(a.reflection.questionReview!.coverageComplete, true);
+  a.reflection.messages.push({
+    id: "intake-only",
+    role: "user",
+    kind: "intake",
+    text: "Prior familiarity: New to me\n\nRuntime complexity:\nO(n)\n\nAuxiliary space complexity:\nO(n)",
+    createdAt: 50,
+  });
+  let judged = 0;
+  const result = await reviewQuestions(
+    a,
+    async (stage, _policy, input: any, _schema, validate) => {
+      if (stage === "question-judgment") {
+        judged++;
+        throw Error("Unexpected question-judgment call");
+      }
+      assert.equal(stage, "question-generation");
+      const value = {
+        questions: [],
+        refreshIds: [],
+        coverage: a.reflection!.questionReview!.coverage,
+      };
+      validate(value);
+      return { value, model: "fixture-model", effort: "low" };
+    },
+  );
+  assert.equal(judged, 0);
+  assert.equal(result.coverageComplete, true);
+  assert.deepEqual(result.throughMessageIds, ["intake-only"]);
+});
+
+test("model fallback keeps requestedModel cache-compatible and skips redundant follow-up question reviews", async () => {
+  const a = reflectionFixture();
+  const baseRun = runner().run;
+  const first = await reviewQuestions(
+    a,
+    async (stage, policy, input, schema, validate) => {
+      const res = await baseRun(stage, policy, input, schema, validate);
+      return {
+        ...res,
+        model: stage === "question-judgment" ? "gpt-6.2-sol" : "gpt-6.2-astra",
+        effort: "low",
+      };
+    },
+    { model: "gpt-6.2-astra", effort: "low" },
+  );
+  assert.equal(first.model, "gpt-6.2-sol");
+  assert.equal(first.requestedModel, "gpt-6.2-astra");
+
+  a.reflection = { messages: [], questionReview: first };
+  // Re-running with the same requested Astra choice hits exact cache without calling runner.
+  const exact = await reviewQuestions(
+    a,
+    async () => {
+      throw Error("Expected exact cache hit despite Sol fallback");
+    },
+    { model: "gpt-6.2-astra", effort: "low" },
+  );
+  assert.equal(exact.revision, first.revision);
+
+  const hash = questionRecordingHash(a);
+  assert.equal(
+    canReuseFollowUpQuestionReview(
+      a,
+      hash,
+      { model: "gpt-6.2-astra", effort: "low" },
+      "conversation",
+    ),
+    undefined,
+  );
+  a.reflection.messages.push({
+    id: "coach-1",
+    role: "assistant",
+    text: "Let's check your loop.",
+    createdAt: 10,
+  });
+  // Exact retry (no new user messages) reuses the Sol-fallback bank despite Astra requestedModel.
+  const reusedRetry = canReuseFollowUpQuestionReview(
+    a,
+    hash,
+    { model: "gpt-6.2-astra", effort: "low" },
+    "conversation",
+  );
+  assert.equal(reusedRetry?.revision, first.revision);
+
+  // After the first assistant reply, follow-up conversation turns (both meta and
+  // substantive) reuse a complete, recording-matched questionReview bank.
+  const noAskUserBank = structuredClone(first);
+  noAskUserBank.questions.forEach((q) => {
+    if (q.verdict.disposition === "ask-user") {
+      q.verdict.disposition = "resolved-internally";
+      q.verdict.decision = "accept";
+      q.verdict.missingEvidence = "none";
+      q.verdict.coachingRole = "worth-sharing";
+    }
+  });
+  a.reflection.questionReview = noAskUserBank;
+  a.reflection.messages.push({
+    id: "user-meta",
+    role: "user",
+    text: "are we done?",
+    createdAt: 15,
+  });
+  assert.equal(
+    canReuseFollowUpQuestionReview(
+      a,
+      hash,
+      { model: "gpt-6.2-astra", effort: "low" },
+      "conversation",
+    )?.revision,
+    first.revision,
+  );
+  a.reflection.messages.push({
+    id: "user-2",
+    role: "user",
+    text: "My loop counts each character.",
+    createdAt: 20,
+  });
+  assert.equal(
+    canReuseFollowUpQuestionReview(
+      a,
+      hash,
+      { model: "gpt-6.2-astra", effort: "low" },
+      "conversation",
+    )?.revision,
+    first.revision,
+  );
+  assert.equal(
+    canReuseFollowUpQuestionReview(
+      a,
+      hash,
+      { model: "gpt-6.2-astra", effort: "low" },
+      "preparation",
+    ),
+    undefined,
+  );
+  assert.equal(
+    canReuseFollowUpQuestionReview(
+      a,
+      hash,
+      { model: "another-model", effort: "low" },
+      "conversation",
+    ),
+    undefined,
+  );
+  assert.equal(
+    canReuseFollowUpQuestionReview(
+      a,
+      `${hash}-changed`,
+      { model: "gpt-6.2-astra", effort: "low" },
+      "conversation",
+    ),
+    undefined,
+  );
+  a.reflection.questionReview = { ...noAskUserBank, coverageComplete: false };
+  assert.equal(
+    canReuseFollowUpQuestionReview(
+      a,
+      hash,
+      { model: "gpt-6.2-astra", effort: "low" },
+      "conversation",
+    ),
+    undefined,
+  );
+});
+
+test("prepare -> Sol fallback -> intake -> reflect reuses previous bank and skips analysis/judgment when no new questions are needed", async () => {
+  const a = reflectionFixture();
+  const baseRun = runner().run;
+  const prepared = await reviewQuestions(
+    a,
+    async (stage, policy, input, schema, validate) => {
+      const res = await baseRun(stage, policy, input, schema, validate);
+      return {
+        ...res,
+        model: stage === "question-judgment" ? "gpt-6.2-sol" : "gpt-6.2-astra",
+        effort: "low",
+      };
+    },
+    { model: "gpt-6.2-astra", effort: "low" },
+  );
+  a.reflection = {
+    messages: [
+      {
+        id: "intake-1",
+        role: "user",
+        kind: "intake",
+        text: "Prior familiarity: Seen before\n\nRuntime complexity:\nO(n)\n\nAuxiliary space complexity:\nO(1)",
+        createdAt: 50,
+      },
+    ],
+    questionReview: prepared,
+  };
+  const stages: { stage: string; previous: unknown; newMsgIds: string[] }[] = [];
+  const afterIntake = await reviewQuestions(
+    a,
+    async (stage, _policy, input: any, _schema, validate) => {
+      stages.push({
+        stage,
+        previous: input.previous,
+        newMsgIds: (input.newMessages ?? []).map((m: any) => m.id),
+      });
+      if (stage !== "question-generation")
+        throw Error(`Unexpected stage after prepare->intake: ${stage}`);
+      const value = {
+        questions: [],
+        refreshIds: [],
+        coverage: prepared.coverage,
+      };
+      validate(value);
+      return { value, model: "gpt-6.2-astra", effort: "low" };
+    },
+    { model: "gpt-6.2-astra", effort: "low" },
+  );
+  assert.equal(stages.length, 1);
+  assert.equal(stages[0].stage, "question-generation");
+  assert.ok(stages[0].previous);
+  assert.deepEqual(stages[0].newMsgIds, ["intake-1"]);
+  assert.equal(afterIntake.revision, 2);
 });

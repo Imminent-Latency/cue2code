@@ -237,6 +237,7 @@ const ratingsSnapshot = z
         welcomeDismissed: z.boolean(),
       })
       .optional(),
+    practiceLanguage: languageIdSchema.optional(),
   })
   .passthrough()
   .optional();
@@ -260,6 +261,12 @@ const browser = z.record(
   z.string().refine(isBrowserDataKey, "Unrecognized browser preference"),
   z.string().max(50000),
 );
+const snapshotProfileSchema = z
+  .object({
+    id: z.string().min(1).max(100),
+    name: z.string().trim().min(1).max(40),
+  })
+  .strict();
 export const snapshotSchema = z
   .object({
     format: z.literal("duoleetcode-snapshot"),
@@ -267,6 +274,7 @@ export const snapshotSchema = z
     id: z.string().uuid(),
     name: z.string().trim().min(1).max(160),
     createdAt: z.string().datetime(),
+    profile: snapshotProfileSchema.optional(),
     practice: library,
     sandbox: library,
     settings: agentSettingsSchema.nullable(),

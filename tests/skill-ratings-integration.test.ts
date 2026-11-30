@@ -13,7 +13,16 @@ import {
   prescriptionStatus,
   startPrescription,
 } from "../lib/prescription";
-import { drainPendingRatingJobs } from "../lib/rating-worker";
+import { z } from "zod";
+import {
+  attributionOutputSchema,
+  buildAttemptGradedPayload,
+  drainPendingRatingJobs,
+  gradeAttemptWithAgent,
+} from "../lib/rating-worker";
+import { AgentRuntime } from "../lib/agents";
+import { lowSettings, resolveAgentChoice } from "../lib/agent-settings";
+import { baselineAgentModel, readAgentSettings } from "../lib/agent-settings-store";
 import {
   captureSnapshot,
   parseSnapshot,
@@ -314,4 +323,403 @@ test("integration: prescribed launch manual timebox cap (±5m), stale conflict (
   replaceLibrary(restored, projected.projected.practice);
   assert.equal(restored.ratings.listLaunches().length, 1);
   assert.deepEqual(restored.ratings.getPreferences().focusDomains, ["graphs-search"]);
+});
+
+test("attributionOutputSchema produces strict OpenAI JSON Schema and accepts null domains", () => {
+  const jsonSchema = z.toJSONSchema(attributionOutputSchema);
+  const checkStrict = (node: any, loc = "$") => {
+    if (!node || typeof node !== "object") return;
+    if (node.type === "object") {
+      assert.equal(
+        node.additionalProperties,
+        false,
+        `${loc} must set additionalProperties: false`,
+      );
+      const propKeys = Object.keys(node.properties ?? {});
+      const required = new Set(node.required ?? []);
+      for (const k of propKeys) {
+        assert.ok(
+          required.has(k),
+          `${loc}.${k} must be in required[] for OpenAI strict mode`,
+        );
+      }
+    }
+    for (const v of Object.values(node)) checkStrict(v, loc);
+  };
+  checkStrict(jsonSchema);
+
+  const parsed = attributionOutputSchema.parse({
+    rubricRow: 2,
+    accepted: true,
+    primaryDomain: null,
+    secondaryDomain: null,
+    usedOptimalAlternative: false,
+    statedComplexity: { time: "accurate", space: "accurate" },
+    conceptsApplied: [],
+    conceptsMissed: [],
+  });
+  const payload = buildAttemptGradedPayload({
+    attempt: {
+      id: "att-1",
+      phase: "complete",
+      problem: twoSum,
+      source: "class Solution {}",
+      initialSource: "class Solution {}",
+      events: [],
+      jobs: [],
+      evaluations: [],
+      annotations: [],
+      lastSeq: 0,
+      budgetMs: 15 * 60_000,
+      startedAt: 1,
+      exposure: "new",
+    } as any,
+    launch: {
+      attemptId: "att-1",
+      launchSeq: 1,
+      prescribed: true,
+      rated: true,
+      provisionalDomain: "hashing-prefix",
+      startedAt: 1,
+    } as any,
+    attribution: parsed,
+    concepts: new Map(),
+  });
+  assert.equal(payload.primaryDomain, "hashing-prefix");
+  assert.equal(payload.updates[0].domain, "hashing-prefix");
+});
+
+test("gradeAttemptWithAgent passes timing/rubric/catalogue context, tolerates injected technicalClaims, and constrains Track B slugs", async () => {
+  const db = database();
+  db.db.exec(
+    "DELETE FROM events; DELETE FROM checkpoints; DELETE FROM attempts; DELETE FROM skill_rating_events; DELETE FROM rating_jobs; DELETE FROM practice_launches; DELETE FROM catalog_problems; DELETE FROM library_meta WHERE key IN ('director_preferences', 'onboarding_state', 'catalog_sync_state');",
+  );
+  const created = await (
+    await createAttempt(
+      makeRequest("/api/state", {
+        problem: twoSum,
+        budgetMs: 15 * 60_000,
+        language: "java",
+      }),
+    )
+  ).json();
+  const a = db.get(created.attempt.id);
+  a.jobs.push({
+    id: "job-1",
+    kind: "submit",
+    state: "complete",
+    source: "class Solution {}",
+    seq: 0,
+    createdAt: a.createdAt + 300_000,
+    summary: { verdict: "Accepted" },
+  });
+  db.save(a);
+  db.transition(a.id, "finish", a.createdAt + 310_000);
+  db.transition(a.id, "seal", a.createdAt + 310_000);
+  const sealed = db.get(a.id);
+  const launch = db.ratings.getLaunch(sealed.id)!;
+
+  const expectedChoice = resolveAgentChoice(
+    readAgentSettings(),
+    "evaluator",
+    baselineAgentModel(),
+  );
+  const runtime = new AgentRuntime(() => lowSettings("test-model"));
+  runtime.connect = async () => {};
+  runtime.status = async () => ({
+    signedIn: true,
+    plan: "test",
+    model: expectedChoice.model,
+    provider: "test",
+  });
+  runtime.models = async () => [
+    { model: "test-model", name: "Test", efforts: ["low"] },
+    {
+      model: expectedChoice.model,
+      name: expectedChoice.model,
+      efforts: [expectedChoice.effort],
+    },
+  ];
+
+  const turnInputs: any[] = [];
+  let threadSeq = 0;
+  runtime.rpc = async (method, p: any) => {
+    if (method === "thread/start")
+      return { thread: { id: `rate-${++threadSeq}` }, model: p.model };
+    if (method === "turn/start") {
+      const payload = JSON.parse(p.input[0].text);
+      turnInputs.push({ threadId: p.threadId, payload, outputSchema: p.outputSchema });
+      queueMicrotask(() => {
+        const text = JSON.stringify({
+          rubricRow: 2,
+          accepted: true,
+          primaryDomain: "hashing-prefix",
+          secondaryDomain: null,
+          usedOptimalAlternative: false,
+          statedComplexity: { time: "accurate", space: "accurate" },
+          conceptsApplied: ["hash-map-set"],
+          conceptsMissed: [],
+        });
+        runtime.receive({
+          method: "item/completed",
+          params: {
+            threadId: p.threadId,
+            item: { type: "agentMessage", text },
+          },
+        });
+        runtime.receive({
+          method: "turn/completed",
+          params: {
+            threadId: p.threadId,
+            turn: { id: `t-${p.threadId}`, status: "completed" },
+          },
+        });
+      });
+      return { turn: { id: `t-${p.threadId}` } };
+    }
+    return {};
+  };
+
+  const graded = await gradeAttemptWithAgent(db, sealed, launch, { runtime });
+  assert.equal(turnInputs.length, 1); // dedicated structured call (no research/audit)
+  assert.equal(turnInputs[0].outputSchema.properties.technicalClaims, undefined);
+  const evalPayload = turnInputs[0].payload;
+  assert.equal(evalPayload.timing.budgetMs, 15 * 60_000);
+  assert.equal(evalPayload.timing.acceptedInTimebox, true);
+  assert.equal(evalPayload.rubricDefinitions["2"].includes("budgetMs"), true);
+  assert.ok(
+    evalPayload.allowedConceptSlugs.some((c: any) => c.slug === "hash-map-set"),
+  );
+  // Regression fixture reproducing saved fd0d38c1 failures (technicalClaims + non-catalogue tags)
+  const savedFd0d38c1 = {
+    rubricRow: 4,
+    accepted: true,
+    primaryDomain: "hashing-prefix",
+    secondaryDomain: "arrays-strings",
+    usedOptimalAlternative: false,
+    statedComplexity: { time: "accurate", space: "accurate" },
+    conceptsApplied: ["hash-table", "counting"],
+    conceptsMissed: [],
+    technicalClaims: [
+      {
+        claim: "Sample claim.",
+        basis: "documented",
+        sourceIds: ["r1"],
+        use: "assessment",
+      },
+    ],
+  };
+  assert.throws(() => attributionOutputSchema.parse(savedFd0d38c1));
+  const { technicalClaims: _drop, ...withoutClaims } = savedFd0d38c1;
+  assert.throws(() => attributionOutputSchema.parse(withoutClaims));
+  assert.deepEqual(
+    buildAttemptGradedPayload({
+      attempt: sealed,
+      launch,
+      attribution: { ...withoutClaims } as any,
+      concepts: new Map(),
+    }).conceptOutcomes,
+    [],
+  );
+  assert.deepEqual(graded.conceptOutcomes, [
+    { slug: "hash-map-set", domain: "hashing-prefix", outcome: "applied" },
+  ]);
+
+  // Drain retries apply configured backoff before completing on retry.
+  db.ratings.enqueueRatingJob(sealed.id, Date.now());
+  let calls = 0;
+  const startedDrain = Date.now();
+  const drainRes = await drainPendingRatingJobs(db, {
+    bypassSingleFlight: true,
+    retryBackoffMs: 25,
+    maxJobAttempts: 3,
+    gradeFn: async () => {
+      if (++calls === 1) throw new Error("transient grader failure");
+      return graded;
+    },
+  });
+  assert.equal(calls, 2);
+  assert.ok(Date.now() - startedDrain >= 20);
+  assert.deepEqual(drainRes.completedJobIds, [sealed.id]);
+});
+
+test("rating eligibility: verified submit, mismatched source, later failed submit, late acceptance, inconsistent wrong-submit count, and deterministic fast-fail", async () => {
+  const db = database();
+  db.db.exec(
+    "DELETE FROM events; DELETE FROM checkpoints; DELETE FROM attempts; DELETE FROM skill_rating_events; DELETE FROM rating_jobs; DELETE FROM practice_launches; DELETE FROM catalog_problems; DELETE FROM library_meta WHERE key IN ('director_preferences', 'onboarding_state', 'catalog_sync_state');",
+  );
+  const created = await (
+    await createAttempt(
+      makeRequest("/api/state", {
+        problem: twoSum,
+        budgetMs: 15 * 60_000,
+        language: "java",
+      }),
+    )
+  ).json();
+  const baseAttempt = db.get(created.attempt.id);
+  const launch: any = {
+    attemptId: baseAttempt.id,
+    launchSeq: 1,
+    prescribed: true,
+    rated: true,
+    provisionalDomain: "hashing-prefix",
+    startedAt: baseAttempt.createdAt,
+  };
+  const optimisticRow2 = attributionOutputSchema.parse({
+    rubricRow: 2,
+    accepted: true,
+    primaryDomain: "hashing-prefix",
+    secondaryDomain: null,
+    usedOptimalAlternative: false,
+    statedComplexity: { time: "accurate", space: "accurate" },
+    conceptsApplied: ["hash-map-set"],
+    conceptsMissed: [],
+  });
+
+  // 1. Valid verified submission within timebox with <= 2 wrong submits -> row 2 & concept applied
+  const validAttempt = structuredClone(baseAttempt);
+  validAttempt.jobs = [
+    {
+      id: "sub-valid",
+      kind: "submit",
+      state: "complete",
+      source: validAttempt.source,
+      seq: 0,
+      createdAt: validAttempt.createdAt + 120_000,
+      summary: { verdict: "Accepted" },
+      sourceVerification: { matches: true, questionMatches: true },
+    },
+  ];
+  const validPayload = buildAttemptGradedPayload({
+    attempt: validAttempt,
+    launch,
+    attribution: optimisticRow2,
+    concepts: new Map(),
+  });
+  assert.equal(validPayload.updates[0].score, 1.0);
+  assert.deepEqual(validPayload.conceptOutcomes, [
+    { slug: "hash-map-set", domain: "hashing-prefix", outcome: "applied" },
+  ]);
+
+  // 2. Mismatched source -> zero rating/concept writes even if attribution returned row 2
+  const mismatchAttempt = structuredClone(validAttempt);
+  mismatchAttempt.jobs[0].sourceVerification = {
+    matches: false,
+    questionMatches: true,
+  };
+  const mismatchPayload = buildAttemptGradedPayload({
+    attempt: mismatchAttempt,
+    launch,
+    attribution: optimisticRow2,
+    concepts: new Map(),
+  });
+  assert.deepEqual(mismatchPayload.updates, []);
+  assert.deepEqual(mismatchPayload.conceptOutcomes, []);
+
+  // 3. Later failed submit after an earlier Accepted submit -> clamped to row 5 (0.4), no applied concept credit
+  const laterFailedAttempt = structuredClone(validAttempt);
+  laterFailedAttempt.jobs.push({
+    id: "sub-later-fail",
+    kind: "submit",
+    state: "complete",
+    source: laterFailedAttempt.source,
+    seq: 0,
+    createdAt: laterFailedAttempt.createdAt + 240_000,
+    summary: { verdict: "Wrong Answer" },
+    sourceVerification: { matches: true, questionMatches: true },
+  });
+  const laterFailedPayload = buildAttemptGradedPayload({
+    attempt: laterFailedAttempt,
+    launch,
+    attribution: optimisticRow2,
+    concepts: new Map(),
+  });
+  assert.equal(laterFailedPayload.updates[0].score, 0.4);
+  assert.deepEqual(laterFailedPayload.conceptOutcomes, []);
+
+  // 4. Late acceptance after budgetMs -> acceptedInTimebox=false, clamped to row 5 (0.4), no applied concept credit
+  const lateAttempt = structuredClone(validAttempt);
+  lateAttempt.jobs[0].createdAt = lateAttempt.createdAt + 20 * 60_000;
+  const latePayload = buildAttemptGradedPayload({
+    attempt: lateAttempt,
+    launch,
+    attribution: optimisticRow2,
+    concepts: new Map(),
+  });
+  assert.equal(latePayload.updates[0].score, 0.4);
+  assert.deepEqual(latePayload.conceptOutcomes, []);
+
+  // 5. Inconsistent wrong-submit count (>= 3 wrong submits with row 2 attribution) -> clamped to row 3 (0.8)
+  const wrongHeavyAttempt = structuredClone(baseAttempt);
+  wrongHeavyAttempt.jobs = [
+    {
+      id: "w1",
+      kind: "submit",
+      state: "complete",
+      source: wrongHeavyAttempt.source,
+      seq: 0,
+      createdAt: wrongHeavyAttempt.createdAt + 30_000,
+      summary: { verdict: "Wrong Answer" },
+    },
+    {
+      id: "w2",
+      kind: "submit",
+      state: "complete",
+      source: wrongHeavyAttempt.source,
+      seq: 0,
+      createdAt: wrongHeavyAttempt.createdAt + 60_000,
+      summary: { verdict: "Time Limit Exceeded" },
+    },
+    {
+      id: "w3",
+      kind: "submit",
+      state: "complete",
+      source: wrongHeavyAttempt.source,
+      seq: 0,
+      createdAt: wrongHeavyAttempt.createdAt + 90_000,
+      summary: { verdict: "Wrong Answer" },
+    },
+    {
+      id: "sub-ok",
+      kind: "submit",
+      state: "complete",
+      source: wrongHeavyAttempt.source,
+      seq: 0,
+      createdAt: wrongHeavyAttempt.createdAt + 120_000,
+      summary: { verdict: "Accepted" },
+      sourceVerification: { matches: true, questionMatches: true },
+    },
+  ];
+  const wrongHeavyPayload = buildAttemptGradedPayload({
+    attempt: wrongHeavyAttempt,
+    launch,
+    attribution: optimisticRow2,
+    concepts: new Map(),
+  });
+  assert.equal(wrongHeavyPayload.updates[0].score, 0.8);
+
+  // 6. Deterministic error in drainPendingRatingJobs fails immediately without retry backoff/attempts
+  db.ratings.enqueueRatingJob(baseAttempt.id, Date.now());
+  let detCalls = 0;
+  const detStarted = Date.now();
+  const detRes = await drainPendingRatingJobs(db, {
+    bypassSingleFlight: true,
+    retryBackoffMs: 500,
+    maxJobAttempts: 3,
+    gradeFn: async () => {
+      detCalls += 1;
+      throw new z.ZodError([
+        {
+          code: "unrecognized_keys",
+          keys: ["technicalClaims"],
+          path: [],
+          message: 'Unrecognized key: "technicalClaims"',
+        } as any,
+      ]);
+    },
+  });
+  assert.equal(detCalls, 1);
+  assert.ok(Date.now() - detStarted < 250);
+  assert.deepEqual(detRes.failedJobIds, [baseAttempt.id]);
 });

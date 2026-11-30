@@ -8,7 +8,8 @@ import {
   revealPrescriptionSpoiler,
   startPrescription,
 } from "@/lib/prescription";
-import { sandboxMode } from "@/lib/practice-storage.mjs";
+import { activeProfileId, sandboxMode } from "@/lib/practice-storage.mjs";
+import { resolveProfileLanguage } from "@/lib/profiles";
 import { languageIdSchema, normalizeLanguage } from "@/lib/languages";
 import { domainIdSchema } from "@/lib/prescription-types";
 export const runtime = "nodejs";
@@ -28,7 +29,7 @@ const bodySchema = z.discriminatedUnion("action", [
     .object({
       action: z.literal("start"),
       another: z.boolean().default(false),
-      language: languageIdSchema.default("java"),
+      language: languageIdSchema.optional(),
       isPremium: z.boolean().default(false),
       override: overrideSchema.optional(),
     })
@@ -46,7 +47,7 @@ const bodySchema = z.discriminatedUnion("action", [
     .object({
       action: z.literal("coach"),
       message: z.string().trim().min(1).max(2000),
-      language: languageIdSchema.default("java"),
+      language: languageIdSchema.optional(),
       isPremium: z.boolean().default(false),
     })
     .strict(),
@@ -61,9 +62,13 @@ export async function GET(req: Request) {
   try {
     localRequest(req);
     const url = new URL(req.url);
-    const lang = normalizeLanguage(url.searchParams.get("language"));
+    const db = database();
+    const rawLang = url.searchParams.get("language");
+    const lang = rawLang
+      ? normalizeLanguage(rawLang)
+      : resolveProfileLanguage(db, activeProfileId());
     const isPremium = url.searchParams.get("isPremium") === "true";
-    return json(prescriptionStatus(database(), undefined, lang, isPremium));
+    return json(prescriptionStatus(db, undefined, lang, isPremium));
   } catch (e) {
     return failure(e);
   }
@@ -87,12 +92,17 @@ export async function POST(req: Request) {
           db,
           body.another,
           { isPremium: body.isPremium, override: body.override },
-          body.language,
+          body.language ?? resolveProfileLanguage(db, activeProfileId()),
         ),
       );
     if (body.action === "coach")
       return json(
-        await coachPrescription(db, body.message, body.language, body.isPremium),
+        await coachPrescription(
+          db,
+          body.message,
+          body.language ?? resolveProfileLanguage(db, activeProfileId()),
+          body.isPremium,
+        ),
       );
     if (body.action === "reveal-spoiler") {
       revealPrescriptionSpoiler(db, body.prescriptionId);

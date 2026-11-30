@@ -2,10 +2,12 @@
 import { Button, TextInput, Textarea } from "./ui";
 import { ActionIcon, Select, Tabs } from "@mantine/core";
 import { useEffect, useId, useState } from "react";
-import { CheckCircle2, LoaderCircle, Plus, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, LoaderCircle, Plus, X } from "lucide-react";
 import type { JudgeJob, Problem } from "@/lib/types";
 import {
   appendTestCase,
+  describeSubmissionOutcome,
+  formatFailingTestInput,
   submissionTestCase,
   resultCases,
   splitTestCases,
@@ -197,9 +199,11 @@ export function JudgeResults({
   const resultTabsId = useId();
   const [selected, setSelected] = useState(jobs.at(-1)?.id ?? "");
   const [index, setIndex] = useState(0);
+  const [showFullFailingInput, setShowFullFailingInput] = useState(false);
   useEffect(() => {
     setSelected(jobs.at(-1)?.id ?? "");
     setIndex(0);
+    setShowFullFailingInput(false);
   }, [jobs.at(-1)?.id]);
   const job = jobs.find((j) => j.id === selected) ?? jobs.at(-1);
   if (!job)
@@ -221,14 +225,8 @@ export function JudgeResults({
     failingInput !== undefined && testInput !== undefined && onAddTestCase
       ? appendTestCase(testInput, failingInput, params.length)
       : undefined;
-  const pending = ["sending", "judging"].includes(job.state);
-  const accepted = job.summary?.verdict === "Accepted";
-  const error =
-    result?.full_compile_error ??
-    result?.compile_error ??
-    result?.full_runtime_error ??
-    result?.runtime_error ??
-    job.error;
+  const outcome = describeSubmissionOutcome(job);
+  const { pending, accepted, errorDetail: error } = outcome;
   const text = (v: unknown) =>
     typeof v === "string" ? v : JSON.stringify(v, null, 2);
   return (
@@ -236,26 +234,17 @@ export function JudgeResults({
       <div className="result-heading">
         <strong
           className={
-            accepted
-              ? "positive"
-              : error || job.summary?.verdict === "Wrong Answer"
-                ? "error-text"
-                : ""
+            accepted ? "positive" : outcome.isFailedVerdict ? "error-text" : ""
           }
         >
           {pending ? (
             <LoaderCircle size={16} className="spin" />
           ) : accepted ? (
             <CheckCircle2 size={16} />
+          ) : outcome.isFailedVerdict ? (
+            <AlertCircle size={16} />
           ) : null}
-          {job.summary?.verdict ??
-            (job.state === "unknown"
-              ? "Outcome unknown"
-              : job.state === "sending"
-                ? "Sending to LeetCode…"
-                : job.state === "judging"
-                  ? "Running tests…"
-                  : "No verdict returned")}
+          {outcome.verdictLabel}
         </strong>
         <Select
           aria-label="Result history"
@@ -264,6 +253,7 @@ export function JudgeResults({
           onChange={(value) => {
             if (value) setSelected(value);
             setIndex(0);
+            setShowFullFailingInput(false);
           }}
           data={[...jobs].reverse().map((j) => ({
             value: j.id,
@@ -282,12 +272,12 @@ export function JudgeResults({
               cases passed
             </span>
           )}
-          {Boolean(result.status_runtime) && (
+          {outcome.showRuntime && (
             <span>
               <strong>{String(result.status_runtime)}</strong> runtime
             </span>
           )}
-          {Boolean(result.status_memory) && (
+          {outcome.showMemory && (
             <span>
               <strong>{String(result.status_memory)}</strong> memory
             </span>
@@ -301,7 +291,10 @@ export function JudgeResults({
           while you wait.
         </p>
       )}
-      {error && <pre className="judge-error">{text(error)}</pre>}
+      {outcome.verdictNote && (
+        <p className="judge-verdict-note">{outcome.verdictNote}</p>
+      )}
+      {error ? <pre className="judge-error">{text(error)}</pre> : null}
       {cases.length > 0 && (
         <>
           <Tabs
@@ -350,41 +343,85 @@ export function JudgeResults({
         </>
       )}
       {result?.last_testcase ? (
-        <div className="result-case">
-          <div className="failing-case-heading">
-            <span>Failing test input</span>
-            {addition && (
-              <Button
-                className="button secondary"
-                disabled={testInputReadOnly || "error" in addition}
-                title={
-                  "error" in addition
-                    ? addition.error
-                    : "Use this input with Run tests"
-                }
-                onClick={() => {
-                  if (!("error" in addition))
-                    onAddTestCase?.(
-                      addition.input,
-                      addition.index,
-                      addition.existing,
-                    );
-                }}
-              >
-                <Plus size={14} />
-                {!("error" in addition) && addition.existing
-                  ? "View in test cases"
-                  : "Add to test cases"}
-              </Button>
-            )}
-          </div>
-          {addition && "error" in addition && (
-            <p className="small error-text">{addition.error}</p>
-          )}
-          <pre>{text(result.last_testcase)}</pre>
-          <span>Expected output</span>
-          <pre>{text(result.expected_output ?? "Not provided")}</pre>
-        </div>
+        (() => {
+          const failingText = text(result.last_testcase);
+          const formatted = formatFailingTestInput(failingText);
+          const hasExpected =
+            result.expected_output !== undefined &&
+            String(result.expected_output) !== "";
+          const hasActual =
+            result.code_output !== undefined &&
+            String(result.code_output) !== "";
+          return (
+            <div className="result-case">
+              <div className="failing-case-heading">
+                <span>Failing test input</span>
+                {addition && (
+                  <Button
+                    className="button secondary"
+                    disabled={testInputReadOnly || "error" in addition}
+                    title={
+                      "error" in addition
+                        ? addition.error
+                        : "Use this input with Run tests"
+                    }
+                    onClick={() => {
+                      if (!("error" in addition))
+                        onAddTestCase?.(
+                          addition.input,
+                          addition.index,
+                          addition.existing,
+                        );
+                    }}
+                  >
+                    <Plus size={14} />
+                    {"error" in addition
+                      ? addition.reason === "size-limit"
+                        ? "Too large for Run"
+                        : "Add to test cases"
+                      : addition.existing
+                        ? "View in test cases"
+                        : "Add to test cases"}
+                  </Button>
+                )}
+              </div>
+              {addition && "error" in addition && (
+                <p className="small failing-case-note">
+                  {addition.reason === "size-limit"
+                    ? `Too large (${Math.max(1, Math.round(failingText.length / 1000))} KB) to copy into local Run test cases (100 KB limit).`
+                    : addition.error}
+                </p>
+              )}
+              <pre>
+                {showFullFailingInput || !formatted.truncated
+                  ? failingText
+                  : formatted.preview}
+              </pre>
+              {formatted.truncated && (
+                <Button
+                  className="text-button"
+                  onClick={() => setShowFullFailingInput((v) => !v)}
+                >
+                  {showFullFailingInput
+                    ? "Show preview"
+                    : `Show full input (${formatted.totalChars.toLocaleString()} chars)`}
+                </Button>
+              )}
+              {hasActual && (
+                <>
+                  <span>Your output</span>
+                  <pre>{text(result.code_output)}</pre>
+                </>
+              )}
+              {hasExpected && (
+                <>
+                  <span>Expected output</span>
+                  <pre>{text(result.expected_output)}</pre>
+                </>
+              )}
+            </div>
+          );
+        })()
       ) : null}
       {result?.std_output ? (
         <details className="result-details" open>

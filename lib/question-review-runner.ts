@@ -3,7 +3,10 @@ import { traceHash, traced, currentTrace } from "./agent-traces";
 import type { Attempt } from "./types";
 import type { ResearchBundle } from "./research-types";
 import { timedEvidence, pauseMetadata } from "./assessment-time";
-import { implementationEvidence } from "./implementation-evidence";
+import {
+  compactJobsForPrompt,
+  implementationEvidence,
+} from "./implementation-evidence";
 import { referenceEvidence } from "./java-help";
 import {
   questionReviewVersion,
@@ -200,11 +203,14 @@ export async function reviewQuestions(
   // Only immutable matching evidence can reuse an earlier reviewed bank.
   if (saved?.version === questionReviewVersion && saved.inputHash === inputHash)
     return structuredClone(saved);
+  const savedRequestedModel = saved?.requestedModel ?? saved?.model;
+  const savedRequestedEffort = saved?.requestedEffort ?? saved?.effort;
   const previous =
     saved?.version === questionReviewVersion &&
     saved.recordingHash === recordingHash &&
     (!choice ||
-      (saved.model === choice.model && saved.effort === choice.effort))
+      (savedRequestedModel === choice.model &&
+        savedRequestedEffort === choice.effort))
       ? saved
       : undefined;
   return traced(
@@ -225,6 +231,7 @@ export async function reviewQuestions(
       const questions = new Map(
         [...entries].map(([id, e]) => [id, e.question]),
       );
+      const promptJobs = compactJobsForPrompt(inventory.jobs);
       const nb = options?.notebook;
       const genInventory = nb
         ? {
@@ -232,7 +239,7 @@ export async function reviewQuestions(
             finalSource: inventory.finalSource,
             lastSeq: inventory.lastSeq,
             implementation: inventory.implementation,
-            jobs: inventory.jobs,
+            jobs: promptJobs,
             annotations: inventory.annotations,
             timing: inventory.timing,
             intake: inventory.intake,
@@ -240,7 +247,10 @@ export async function reviewQuestions(
             optimizationDeferredAt: inventory.optimizationDeferredAt,
             ...compactNotebookContext(a, nb),
           }
-        : inventory;
+        : { ...inventory, jobs: promptJobs };
+      const newMessages = conversation.filter(
+        (m) => !previous?.throughMessageIds.includes(m.id),
+      );
       const planResult = await run(
         "question-generation",
         questionGeneratorPolicy,
@@ -248,9 +258,7 @@ export async function reviewQuestions(
           topics: reviewTopics,
           inventory: genInventory,
           previous: reviewedQuestions(previous),
-          newMessages: conversation.filter(
-            (m) => !previous?.throughMessageIds.includes(m.id),
-          ),
+          newMessages,
           remainingQuestionBudget: 48 - questions.size,
         },
         z.toJSONSchema(
@@ -297,7 +305,18 @@ export async function reviewQuestions(
         lastEffort = planResult.effort ?? "low";
       // The judge can add overlooked questions and request one further evidence pass.
       // The second pass never loops indefinitely: remaining uncertainty is retained.
-      for (let round = 0; round < 2; round++) {
+      const hasSubstantiveUserMessage = newMessages.some(
+        (m) => m.role === "user" && m.kind !== "intake",
+      );
+      if (
+        !pending.length &&
+        previous?.coverageComplete &&
+        !hasSubstantiveUserMessage
+      ) {
+        coverageComplete = true;
+        limitations = [...previous.limitations];
+      } else {
+        for (let round = 0; round < 2; round++) {
         const candidates = new Map<
           string,
           { answer: QuestionAnswer; result: ReviewStageResult }
@@ -335,7 +354,7 @@ export async function reviewQuestions(
                 const analystInventory = branch
                   ? {
                       ...compactNotebookContext(a, branch),
-                      jobs: a.jobs,
+                      jobs: promptJobs,
                       timing: inventory.timing,
                       assistanceLinks: inventory.implementation.assistanceLinks,
                       allAssistanceQuestions: inventory.javaAssistance.map(
@@ -346,7 +365,7 @@ export async function reviewQuestions(
                     }
                   : {
                       events: inventory.events,
-                      jobs: a.jobs,
+                      jobs: promptJobs,
                       timing: inventory.timing,
                       assistanceLinks: inventory.implementation.assistanceLinks,
                       allAssistanceQuestions: inventory.javaAssistance.map(
@@ -437,7 +456,7 @@ export async function reviewQuestions(
                 finalSource: inventory.finalSource,
                 lastSeq: inventory.lastSeq,
                 implementation: inventory.implementation,
-                jobs: inventory.jobs,
+                jobs: promptJobs,
                 annotations: inventory.annotations,
                 timing: inventory.timing,
                 intake: inventory.intake,
@@ -445,7 +464,7 @@ export async function reviewQuestions(
                 optimizationDeferredAt: inventory.optimizationDeferredAt,
                 ...compactNotebookContext(a, judgeBranch),
               }
-            : inventory;
+            : { ...inventory, jobs: promptJobs };
           judged = await run(
             "question-judgment",
             questionJudgePolicy,
@@ -703,6 +722,7 @@ export async function reviewQuestions(
             .map((v) => v.questionId),
         ];
         if (!pending.length) break;
+        }
       }
       const review: QuestionReview = {
         version: questionReviewVersion,
@@ -713,6 +733,9 @@ export async function reviewQuestions(
         createdAt: Date.now(),
         model: lastModel,
         effort: lastEffort,
+        ...(choice
+          ? { requestedModel: choice.model, requestedEffort: choice.effort }
+          : {}),
         traceId: trace.id,
         sources: [
           ...new Map(

@@ -116,17 +116,28 @@ export function submissionTestCase(job: JudgeJob, parameterCount: number) {
   return raw;
 }
 
+export const MAX_TEST_INPUT_CHARS = 100_000;
+export const MAX_TEST_CASE_PREVIEW_CHARS = 4_000;
+
+export type AppendTestCaseErrorReason =
+  | "invalid-current"
+  | "max-cases"
+  | "size-limit";
+
 export function appendTestCase(
   current: string,
   incoming: string,
   parameterCount: number,
-): { input: string; index: number; existing: boolean } | { error: string } {
+):
+  | { input: string; index: number; existing: boolean }
+  | { error: string; reason: AppendTestCaseErrorReason } {
   const raw = current.replace(/\r\n/g, "\n").trim();
   const cases = raw ? splitTestCases(raw, parameterCount) : [];
   if (parameterCount && !cases)
     return {
       error:
-        "Finish or fix the current test inputs before adding another case.",
+        "Finish or fix your current local Run test inputs before adding another case.",
+      reason: "invalid-current",
     };
   const key = (value: string) =>
     value
@@ -140,9 +151,125 @@ export function appendTestCase(
       : -1;
   if (index >= 0) return { input: current, index, existing: true };
   if (cases && cases.length >= 50)
-    return { error: "Remove a test case before adding another (50 maximum)." };
+    return {
+      error: "Remove a local Run test case before adding another (50 maximum).",
+      reason: "max-cases",
+    };
   const input = raw ? raw + "\n" + incoming : incoming;
-  if (input.length > 100_000)
-    return { error: "This case would exceed the test input size limit." };
+  if (input.length > MAX_TEST_INPUT_CHARS)
+    return {
+      error: "Too large to add to local Run test cases (100 KB limit).",
+      reason: "size-limit",
+    };
   return { input, index: cases?.length ?? 0, existing: false };
+}
+
+export function formatFailingTestInput(
+  raw: string,
+  maxChars = MAX_TEST_CASE_PREVIEW_CHARS,
+): { preview: string; truncated: boolean; totalChars: number } {
+  if (raw.length <= maxChars) {
+    return { preview: raw, truncated: false, totalChars: raw.length };
+  }
+  return {
+    preview: `${raw.slice(0, maxChars)}…`,
+    truncated: true,
+    totalChars: raw.length,
+  };
+}
+
+export type SubmissionOutcome = {
+  pending: boolean;
+  accepted: boolean;
+  verdictLabel: string;
+  errorDetail: unknown;
+  isFailedVerdict: boolean;
+  showRuntime: boolean;
+  showMemory: boolean;
+  failedCaseNumber?: number;
+  verdictNote?: string;
+};
+
+export function describeSubmissionOutcome(job: JudgeJob): SubmissionOutcome {
+  const result = job.result;
+  const pending = ["sending", "judging"].includes(job.state);
+  const accepted =
+    job.state === "complete" && job.summary?.verdict === "Accepted";
+  const verdictLabel =
+    job.summary?.verdict ??
+    (job.state === "unknown"
+      ? "Outcome unknown"
+      : job.state === "sending"
+        ? "Sending to LeetCode…"
+        : job.state === "judging"
+          ? "Running tests…"
+          : "No verdict returned");
+  const errorDetail =
+    result?.full_compile_error ??
+    result?.compile_error ??
+    result?.full_runtime_error ??
+    result?.runtime_error ??
+    job.error;
+  const isFailedVerdict =
+    !pending &&
+    !accepted &&
+    (Boolean(errorDetail) ||
+      Boolean(job.summary?.verdict) ||
+      job.state === "failed");
+  const showRuntime = Boolean(
+    result?.status_runtime &&
+      !/^n\/a$/i.test(String(result.status_runtime).trim()),
+  );
+  const showMemory = Boolean(
+    result?.status_memory &&
+      !/^n\/a$/i.test(String(result.status_memory).trim()),
+  );
+  const totalCases =
+    typeof result?.total_testcases === "number" && result.total_testcases > 0
+      ? result.total_testcases
+      : undefined;
+  const totalCorrect =
+    typeof result?.total_correct === "number"
+      ? result.total_correct
+      : undefined;
+  const failedCaseNumber =
+    totalCases !== undefined && totalCorrect !== undefined
+      ? Math.min(totalCorrect + 1, totalCases)
+      : undefined;
+  const caseSuffix =
+    failedCaseNumber !== undefined && totalCases !== undefined
+      ? ` on test case ${failedCaseNumber} of ${totalCases}`
+      : "";
+
+  let verdictNote: string | undefined;
+  if (!pending && !accepted) {
+    if (/time limit exceeded/i.test(verdictLabel)) {
+      verdictNote = `Your submission exceeded LeetCode's time limit${caseSuffix}.`;
+    } else if (/memory limit exceeded/i.test(verdictLabel)) {
+      verdictNote = `Your submission exceeded LeetCode's memory limit${caseSuffix}.`;
+    } else if (/output limit exceeded/i.test(verdictLabel)) {
+      verdictNote = `Your submission exceeded LeetCode's output limit${caseSuffix}.`;
+    } else if (/wrong answer/i.test(verdictLabel)) {
+      verdictNote = `Your submission returned an incorrect answer${caseSuffix}.`;
+    } else if (/runtime error/i.test(verdictLabel) && !errorDetail) {
+      verdictNote = `Your submission stopped with a runtime error on LeetCode's judge${caseSuffix}.`;
+    } else if (/compile error/i.test(verdictLabel) && !errorDetail) {
+      verdictNote = "Your submission failed to compile on LeetCode's judge.";
+    } else if (/internal error|timeout/i.test(verdictLabel)) {
+      verdictNote =
+        "LeetCode's judge did not finish evaluating this submission cleanly.";
+    }
+  }
+
+  return {
+    pending,
+    accepted,
+    verdictLabel,
+    errorDetail,
+    isFailedVerdict,
+    showRuntime,
+    showMemory,
+    failedCaseNumber,
+    verdictNote,
+  };
 }

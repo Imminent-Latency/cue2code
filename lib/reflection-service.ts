@@ -6,7 +6,7 @@ import {
   editorContextSchema,
 } from "./editor-context";
 import type { AttemptStore } from "./store";
-import type { Attempt, ReplayFocus } from "./types";
+import type { Attempt, PendingReflectionDraft, ReplayFocus } from "./types";
 import type { QuestionReview } from "./question-review";
 import { reflectionIntakeSchema, intakeMessage } from "./reflection-intake";
 import { kickoffBackgroundRatingDrain } from "./rating-worker";
@@ -17,9 +17,14 @@ import {
   type ReflectionResult,
 } from "./reflection";
 
+export type PendingDraftCallback = (
+  checkpoint: Omit<PendingReflectionDraft, "replyTo" | "savedAt">,
+) => void;
+
 type ReflectionRunner = (
   a: Attempt,
   saveReview?: (review: QuestionReview) => void,
+  onAuditFailed?: PendingDraftCallback,
 ) => Promise<{
   result: ReflectionResult;
   model: string;
@@ -40,6 +45,41 @@ function checkpointReview(db: AttemptStore, a: Attempt) {
     latest.reflection.questionReview = structuredClone(review);
     db.save(latest);
   };
+}
+
+function checkpointPendingDraft(
+  db: AttemptStore,
+  a: Attempt,
+  replyTo: string,
+): PendingDraftCallback {
+  const session = a.previousLearningExits?.length ?? 0;
+  return (checkpoint) => {
+    const latest = db.get(a.id);
+    if (
+      latest.phase !== a.phase ||
+      (latest.previousLearningExits?.length ?? 0) !== session
+    )
+      return;
+    latest.reflection ??= { messages: [] };
+    latest.reflection.pendingDraft = {
+      ...structuredClone(checkpoint),
+      replyTo,
+      savedAt: Date.now(),
+    };
+    db.save(latest);
+  };
+}
+
+function clearPendingDraft(db: AttemptStore, id: string, replyTo: string) {
+  try {
+    const latest = db.get(id);
+    if (latest.reflection?.pendingDraft?.replyTo === replyTo) {
+      delete latest.reflection.pendingDraft;
+      db.save(latest);
+    }
+  } catch {
+    /* Ignore if attempt no longer exists. */
+  }
 }
 
 export type CheckInMode = "continue" | "defer" | "skip-coaching";
@@ -281,18 +321,43 @@ export async function continueReflection(
   }
   db.save(a);
   const replyTo = message?.id ?? pendingReflection(a)?.id ?? "opening";
+  if (a.reflection.pendingDraft && a.reflection.pendingDraft.replyTo !== replyTo) {
+    delete a.reflection.pendingDraft;
+    db.save(a);
+  }
   if (
     a.reflection.messages.some(
       (m) => m.role === "assistant" && m.replyTo === replyTo,
     )
   )
     return;
-  const {
-    result: raw,
-    model,
-    effort,
-    research,
-  } = await reflect(a, checkpointReview(db, a));
+  const startedWithResume = Boolean(
+    a.reflection.pendingDraft?.replyTo === replyTo &&
+      Date.now() - a.reflection.pendingDraft.savedAt < 15 * 60_000,
+  );
+  if (
+    a.reflection.pendingDraft?.replyTo === replyTo &&
+    !startedWithResume
+  ) {
+    delete a.reflection.pendingDraft;
+    db.save(a);
+  }
+  let raw: ReflectionResult, model: string, effort: string | undefined, research: import("./research-types").ResearchBundle | undefined;
+  try {
+    ({
+      result: raw,
+      model,
+      effort,
+      research,
+    } = await reflect(
+      a,
+      checkpointReview(db, a),
+      checkpointPendingDraft(db, a, replyTo),
+    ));
+  } catch (err) {
+    if (startedWithResume) clearPendingDraft(db, id, replyTo);
+    throw err;
+  }
   const result = validateReflection(a, raw);
   const responseId = randomUUID();
   for (const entry of result.evaluation.questionReview?.questions ?? []) {
@@ -307,6 +372,7 @@ export async function continueReflection(
   a = db.get(id);
   if (a.phase !== phase || (a.previousLearningExits?.length ?? 0) !== session)
     return;
+  delete a.reflection?.pendingDraft;
   if (result.evaluation.questionReview)
     a.reflection!.questionReview = structuredClone(
       result.evaluation.questionReview,

@@ -1,13 +1,17 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { agent } from "./agents";
+import { agent, type AgentRuntime } from "./agents";
+import { acceptedSubmission } from "./assessment-completion";
+import { solvingTime } from "./assessment-time";
+import { traced, traces } from "./agent-traces";
 import { readAgentSettings, baselineAgentModel } from "./agent-settings-store";
 import { resolveAgentChoice } from "./agent-settings";
 import { attemptLanguage } from "./languages";
 import type { AttemptStore } from "./store";
 import type { Attempt } from "./types";
 import {
+  CONCEPT_CATALOGUE,
   conceptOutcomeFromRubric,
   evaluateMissedTargetSelection,
   problemBaseDifficulty,
@@ -27,7 +31,25 @@ import { domainIdSchema } from "./prescription-types";
 
 const complexityVerdictSchema = z.enum(["accurate", "inaccurate", "unsure"]);
 
-const attributionOutputSchema = z
+export const CONCEPT_CATALOGUE_SLUGS = CONCEPT_CATALOGUE.map(
+  (c) => c.slug,
+) as [string, ...string[]];
+const CONCEPT_SPEC_BY_SLUG = new Map(
+  CONCEPT_CATALOGUE.map((c) => [c.slug, c]),
+);
+const CONCEPT_SLUG_SCHEMA = z.enum(CONCEPT_CATALOGUE_SLUGS);
+
+export const RUBRIC_DEFINITIONS = {
+  "1": "Manual outside solution help used during active solving (event.type === 'assistance' without assistanceId).",
+  "2": "Accepted within budgetMs timebox, optimal core algorithmic asymptotic complexity, <= 2 wrong submits.",
+  "3": "Accepted within budgetMs timebox, optimal core algorithmic asymptotic complexity, >= 3 wrong submits or notable unnecessary constant/extra-pass overhead.",
+  "4": "Accepted within budgetMs timebox, strictly suboptimal core algorithmic asymptotic complexity (a worse asymptotic time/space algorithmic class than optimal, NOT routine standard-library idioms or linear input-copy overhead in an optimal algorithm).",
+  "5": "Unaccepted at deadline, sound core invariant with isolated boundary/syntax bug.",
+  "6": "Unaccepted at deadline, partial/incomplete mechanics.",
+  "7": "No viable approach or fundamental invariant contradiction.",
+} as const;
+
+export const attributionOutputSchema = z
   .object({
     rubricRow: z.union([
       z.literal(1),
@@ -39,15 +61,17 @@ const attributionOutputSchema = z
       z.literal(7),
     ]),
     accepted: z.boolean(),
-    primaryDomain: domainIdSchema.optional(),
-    secondaryDomain: domainIdSchema.optional(),
-    usedOptimalAlternative: z.boolean().default(false),
-    statedComplexity: z.object({
-      time: complexityVerdictSchema,
-      space: complexityVerdictSchema,
-    }),
-    conceptsApplied: z.array(z.string()).max(6).default([]),
-    conceptsMissed: z.array(z.string()).max(6).default([]),
+    primaryDomain: domainIdSchema.nullable(),
+    secondaryDomain: domainIdSchema.nullable(),
+    usedOptimalAlternative: z.boolean(),
+    statedComplexity: z
+      .object({
+        time: complexityVerdictSchema,
+        space: complexityVerdictSchema,
+      })
+      .strict(),
+    conceptsApplied: z.array(CONCEPT_SLUG_SCHEMA).max(6),
+    conceptsMissed: z.array(CONCEPT_SLUG_SCHEMA).max(6),
   })
   .strict();
 
@@ -55,17 +79,81 @@ export type AttributionOutput = z.infer<typeof attributionOutputSchema>;
 
 const attributionPolicy = `Evaluate one completed timed coding assessment purely to attribute skill ratings (Track A) and concept mastery (Track B).
 Return strictly JSON matching the schema:
-- rubricRow (1..7 precedence, first match wins):
-  1 = manual outside solution help during active solving (event.type==='assistance' without assistanceId)
-  2 = accepted in timebox, optimal asymptotic complexity, <= 2 wrong submits
-  3 = accepted in timebox, optimal asymptotic complexity, >= 3 wrong submits or minor overhead
-  4 = accepted in timebox with suboptimal asymptotic complexity
+- rubricRow (1..7 precedence, first match wins; use rubricDefinitions and timing in the payload as ground truth):
+  1 = manual outside solution help during active solving (verdict.manualOutsideHelp === true)
+  2 = accepted in timebox (timing.acceptedInTimebox === true), optimal core algorithmic asymptotic complexity, <= 2 wrong submits
+  3 = accepted in timebox (timing.acceptedInTimebox === true), optimal core algorithmic asymptotic complexity, >= 3 wrong submits or notable unnecessary overhead
+  4 = accepted in timebox ONLY when core algorithmic asymptotic complexity is strictly suboptimal (e.g., O(n^2) when O(n) is optimal, or O(n log n) sort when O(n) hash/linear is optimal). Do NOT downgrade an asymptotically optimal algorithm to row 4 merely for standard-library idioms or routine linear-sized input conversion overhead that does not change the core asymptotic complexity class.
   5 = unaccepted at deadline, sound core invariant with isolated boundary/syntax bug
   6 = unaccepted at deadline, partial/incomplete mechanics
   7 = no viable approach or fundamental invariant contradiction
-- usedOptimalAlternative: true ONLY if targetFacet==='selection' and learner skipped the targeted Selection technique yet solved cleanly via an equally optimal alternative asymptotic class.
-- statedComplexity: judge learner's stated timeComplexity and spaceComplexity from Check-In independently as "accurate", "inaccurate", or "unsure" (use "unsure" if skipped or blank/I'm not sure).
-- conceptsApplied / conceptsMissed: list canonical concept slugs relevant to this attempt only when clearly evidenced.`;
+- primaryDomain / secondaryDomain: canonical domain id, or null if not applicable.
+- usedOptimalAlternative: true ONLY if launch.intent?.targetFacet === 'selection' and learner skipped the targeted Selection technique yet solved cleanly via an equally optimal alternative asymptotic class.
+- statedComplexity: judge learner's stated timeComplexity and spaceComplexity from intake independently as "accurate", "inaccurate", or "unsure" (use "unsure" if checkInSkipped === true or blank/"not sure").
+- conceptsApplied / conceptsMissed: list ONLY canonical Track B slugs present in allowedConceptSlugs (e.g. "hash-map-set"), NEVER raw LeetCode problem tags such as "hash-table" or "counting". Use [] if no canonical concept slug clearly applies.`;
+
+export function computeVerifiedSubmissionFacts(attempt: Attempt) {
+  const submits = attempt.jobs.filter((j) => j.kind === "submit");
+  const latestSubmit = submits.at(-1);
+  const verifiedAccepted = acceptedSubmission(attempt.jobs);
+  const latestSourceMismatch = Boolean(
+    latestSubmit?.sourceVerification &&
+      (!latestSubmit.sourceVerification.matches ||
+        !latestSubmit.sourceVerification.questionMatches),
+  );
+  const wrongSubmits = submits.filter(
+    (j) =>
+      j.state === "complete" &&
+      j.summary?.verdict &&
+      j.summary.verdict !== "Accepted",
+  ).length;
+  const acceptedEvent = verifiedAccepted
+    ? attempt.events.find((e) => e.jobId === verifiedAccepted.id)
+    : undefined;
+  const acceptedTimestamp = acceptedEvent?.at ?? verifiedAccepted?.createdAt;
+  const acceptedAtMs =
+    acceptedTimestamp !== undefined
+      ? solvingTime(attempt, acceptedTimestamp)
+      : null;
+  const acceptedInTimebox = Boolean(
+    verifiedAccepted &&
+      acceptedAtMs !== null &&
+      acceptedAtMs <= attempt.budgetMs,
+  );
+  const manualOutsideHelp = attempt.events.some(
+    (e) => e.type === "assistance" && !e.assistanceId,
+  );
+  return {
+    verifiedAccepted,
+    latestSubmit,
+    latestSourceMismatch,
+    accepted: Boolean(verifiedAccepted),
+    acceptedInTimebox,
+    acceptedAtMs,
+    wrongSubmits,
+    manualOutsideHelp,
+  };
+}
+
+function clampRubricRow(
+  suggestedRow: RubricRow,
+  facts: ReturnType<typeof computeVerifiedSubmissionFacts>,
+): RubricRow {
+  if (facts.manualOutsideHelp) return 1;
+  if (!facts.acceptedInTimebox) {
+    return suggestedRow <= 4 ? 5 : suggestedRow;
+  }
+  if (suggestedRow >= 5) return facts.wrongSubmits >= 3 ? 3 : 2;
+  if (suggestedRow === 2 && facts.wrongSubmits >= 3) return 3;
+  return suggestedRow;
+}
+
+export function isDeterministicRatingError(err: unknown, message: string): boolean {
+  if (err instanceof z.ZodError) return true;
+  return /Missing launch record|Unrecognized key|Invalid input|Expected /i.test(
+    message,
+  );
+}
 
 export function buildAttemptGradedPayload(args: {
   attempt: Attempt;
@@ -81,15 +169,31 @@ export function buildAttemptGradedPayload(args: {
     launch.provisionalDomain ??
     resolvePrimaryDomain(attempt.problem.titleSlug, tagSlugs);
 
-  const hasManualOutsideHelp = attempt.events.some(
-    (e) => e.type === "assistance" && !e.assistanceId,
-  );
-  const row: RubricRow = hasManualOutsideHelp ? 1 : attribution.rubricRow;
-  const accepted =
-    attribution.accepted ||
-    attempt.jobs.some(
-      (j) => j.kind === "submit" && j.summary?.verdict === "Accepted",
-    );
+  const facts = computeVerifiedSubmissionFacts(attempt);
+  const familiarity: "new" | "revisit" | "solved" =
+    attempt.exposure === "solved"
+      ? "solved"
+      : attempt.exposure === "revisit"
+        ? "revisit"
+        : "new";
+
+  const statedComplexity =
+    attempt.reflection?.checkInSkippedAt !== undefined || !attempt.reflection?.intake
+      ? ({ time: "unsure", space: "unsure" } as const)
+      : attribution.statedComplexity;
+
+  if (facts.latestSourceMismatch) {
+    return {
+      updates: [],
+      familiarity,
+      primaryDomain: resolvedPrimary,
+      statedComplexity,
+      conceptOutcomes: [],
+    };
+  }
+
+  const row: RubricRow = clampRubricRow(attribution.rubricRow, facts);
+  const accepted = facts.accepted;
 
   const rawDiff =
     launch.difficultyScore ??
@@ -165,18 +269,6 @@ export function buildAttemptGradedPayload(args: {
     }
   }
 
-  const familiarity: "new" | "revisit" | "solved" =
-    attempt.exposure === "solved"
-      ? "solved"
-      : attempt.exposure === "revisit"
-        ? "revisit"
-        : "new";
-
-  const statedComplexity =
-    attempt.reflection?.checkInSkippedAt !== undefined || !attempt.reflection?.intake
-      ? ({ time: "unsure", space: "unsure" } as const)
-      : attribution.statedComplexity;
-
   const conceptOutcomes: NonNullable<AttemptGradedPayload["conceptOutcomes"]> = [];
   const seenSlugs = new Set<string>();
   const targetSlug = intent?.targetConceptSlug;
@@ -195,19 +287,23 @@ export function buildAttemptGradedPayload(args: {
       });
     }
   }
+  const canCreditAppliedConcepts =
+    facts.acceptedInTimebox && !facts.manualOutsideHelp && (row === 2 || row === 3);
   for (const s of attribution.conceptsApplied) {
-    if (!seenSlugs.has(s)) {
+    const spec = CONCEPT_SPEC_BY_SLUG.get(s);
+    if (spec && canCreditAppliedConcepts && !seenSlugs.has(s)) {
       seenSlugs.add(s);
-      conceptOutcomes.push({ slug: s, domain: resolvedPrimary, outcome: "applied" });
+      conceptOutcomes.push({ slug: s, domain: spec.domain, outcome: "applied" });
     }
   }
   for (const s of attribution.conceptsMissed) {
-    if (!seenSlugs.has(s)) {
+    const spec = CONCEPT_SPEC_BY_SLUG.get(s);
+    if (spec && !seenSlugs.has(s)) {
       seenSlugs.add(s);
       const ex = args.concepts.get(s);
       conceptOutcomes.push({
         slug: s,
-        domain: ex?.domain ?? resolvedPrimary,
+        domain: ex?.domain ?? spec.domain,
         outcome: ex && (ex.state === "coached" || ex.state === "applied") ? "lapsed" : "probed-uncoached",
       });
     }
@@ -226,6 +322,7 @@ export async function gradeAttemptWithAgent(
   db: AttemptStore,
   attempt: Attempt,
   launch: PracticeLaunchRow,
+  opts?: { runtime?: AgentRuntime },
 ): Promise<AttemptGradedPayload> {
   const state = db.ratings.replayState();
   const choice = resolveAgentChoice(
@@ -233,39 +330,69 @@ export async function gradeAttemptWithAgent(
     "evaluator",
     baselineAgentModel(),
   );
-  const submits = attempt.jobs.filter((j) => j.kind === "submit");
-  const wrongSubmits = submits.filter(
-    (j) => j.summary?.verdict && j.summary.verdict !== "Accepted",
-  ).length;
-  const accepted = submits.some((j) => j.summary?.verdict === "Accepted");
-  const manualHelp = attempt.events.some(
-    (e) => e.type === "assistance" && !e.assistanceId,
+  const facts = computeVerifiedSubmissionFacts(attempt);
+  const acceptedTimestamp =
+    (facts.verifiedAccepted
+      ? attempt.events.find((e) => e.jobId === facts.verifiedAccepted!.id)?.at
+      : undefined) ?? facts.verifiedAccepted?.createdAt;
+  const activeSolvingMs = solvingTime(
+    attempt,
+    attempt.endedAt ?? acceptedTimestamp ?? attempt.deadline,
   );
-  const res = await agent().run(
+  const payload = {
+    problem: {
+      title: attempt.problem.title,
+      slug: attempt.problem.titleSlug,
+      difficulty: attempt.problem.difficulty,
+      tags: attempt.problem.topicTags,
+    },
+    launch: {
+      prescribed: launch.prescribed,
+      rated: launch.rated,
+      provisionalDomain: launch.provisionalDomain,
+      intent: launch.intent,
+    },
+    verdict: {
+      accepted: facts.accepted,
+      wrongSubmits: facts.wrongSubmits,
+      manualOutsideHelp: facts.manualOutsideHelp,
+      sourceVerified: Boolean(facts.verifiedAccepted),
+      sourceMismatch: facts.latestSourceMismatch,
+    },
+    timing: {
+      budgetMs: attempt.budgetMs,
+      budgetMinutes: Math.round(attempt.budgetMs / 60_000),
+      activeSolvingMs,
+      acceptedAtMs: facts.acceptedAtMs,
+      acceptedInTimebox: facts.acceptedInTimebox,
+    },
+    rubricDefinitions: RUBRIC_DEFINITIONS,
+    allowedConceptSlugs: CONCEPT_CATALOGUE.map((c) => ({
+      slug: c.slug,
+      domain: c.domain,
+      label: c.label,
+    })),
+    intake: attempt.reflection?.intake,
+    checkInSkipped: attempt.reflection?.checkInSkippedAt !== undefined,
+    source: attempt.source.slice(0, 12000),
+  };
+  const runtime = opts?.runtime ?? agent();
+  const res = await runtime.run(
     "evaluator",
     attributionPolicy,
-    {
-      problem: {
-        title: attempt.problem.title,
-        slug: attempt.problem.titleSlug,
-        difficulty: attempt.problem.difficulty,
-        tags: attempt.problem.topicTags,
-      },
-      launch: {
-        prescribed: launch.prescribed,
-        rated: launch.rated,
-        provisionalDomain: launch.provisionalDomain,
-        intent: launch.intent,
-      },
-      verdict: { accepted, wrongSubmits, manualOutsideHelp: manualHelp },
-      intake: attempt.reflection?.intake,
-      checkInSkipped: attempt.reflection?.checkInSkippedAt !== undefined,
-      source: attempt.source.slice(0, 12000),
-    },
+    payload,
     z.toJSONSchema(attributionOutputSchema),
     attempt,
     choice,
-    { language: attemptLanguage(attempt), traceKind: "rating-attribution" },
+    {
+      language: attemptLanguage(attempt),
+      traceKind: "rating-attribution",
+      disableResearch: true,
+      skipEvidenceAudit: true,
+      validateOutput: (v) => {
+        attributionOutputSchema.parse(v);
+      },
+    },
   );
   const parsed = attributionOutputSchema.parse(res.value);
   return buildAttemptGradedPayload({
@@ -303,6 +430,7 @@ export async function drainPendingRatingJobs(
     forceRetryFailed?: boolean;
     now?: number;
     leaseMs?: number;
+    retryBackoffMs?: number;
     bypassSingleFlight?: boolean;
   } = {},
 ): Promise<{ completedJobIds: string[]; failedJobIds: string[] }> {
@@ -312,10 +440,13 @@ export async function drainPendingRatingJobs(
   }
 
   const run = (async () => {
+    const traceStore = traces();
     const gradeFn = opts.gradeFn ?? gradeAttemptWithAgent;
     const maxAttempts = opts.maxJobAttempts ?? 3;
     const nowBase = opts.now ?? Date.now();
     const leaseMs = opts.leaseMs ?? 30_000;
+    const baseBackoffMs =
+      opts.retryBackoffMs ?? (process.env.NODE_TEST_CONTEXT ? 0 : 15_000);
     const ownerId = `drain-${randomUUID()}`;
 
     const candidateRows = db.db
@@ -374,7 +505,19 @@ export async function drainPendingRatingJobs(
           const attempt = db.get(row.attemptId);
           const launch = db.ratings.getLaunch(row.attemptId);
           if (!launch) throw new Error("Missing launch record for rating job.");
-          const payload = await gradeFn(db, attempt, launch);
+          const payload = await traced(
+            {
+              role: "rating attribution",
+              kind: "workflow",
+              attemptId: attempt.id,
+              mode:
+                attempt.demonstration || db.memory.sandbox
+                  ? "test"
+                  : "practice",
+            },
+            () => gradeFn(db, attempt, launch),
+            traceStore,
+          );
 
           const ownerCheck = db.db
             .prepare("SELECT claimOwnerId FROM rating_jobs WHERE attemptId = ?")
@@ -423,7 +566,7 @@ export async function drainPendingRatingJobs(
             done = true;
             break;
           }
-          if (attempts >= maxAttempts) {
+          if (attempts >= maxAttempts || isDeterministicRatingError(err, msg)) {
             db.db
               .prepare(
                 `UPDATE rating_jobs
@@ -434,14 +577,29 @@ export async function drainPendingRatingJobs(
             failedJobIds.push(row.attemptId);
             break;
           }
+          const delayMs =
+            baseBackoffMs > 0
+              ? baseBackoffMs * Math.pow(2, Math.max(0, attempts - 1))
+              : 0;
           attempts += 1;
+          const retryNow = opts.now !== undefined ? nowBase + attempts : Date.now();
           db.db
             .prepare(
               `UPDATE rating_jobs
                SET attempts = ?, lastError = ?, claimExpiresAt = ?, updatedAt = ?
                WHERE attemptId = ? AND claimOwnerId = ?`,
             )
-            .run(attempts, msg.slice(0, 500), nowBase + leaseMs, nowBase + attempts, row.attemptId, ownerId);
+            .run(
+              attempts,
+              msg.slice(0, 500),
+              retryNow + leaseMs + delayMs,
+              retryNow,
+              row.attemptId,
+              ownerId,
+            );
+          if (delayMs > 0) {
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+          }
         }
       }
     }

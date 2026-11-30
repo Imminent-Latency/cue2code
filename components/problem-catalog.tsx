@@ -1,7 +1,7 @@
 "use client";
 import { Button, PageHeader, Panel, TextInput } from "./ui";
 import { useEffect, useState } from "react";
-import { SegmentedControl, Select } from "@mantine/core";
+import { Select } from "@mantine/core";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -12,14 +12,11 @@ import {
 } from "lucide-react";
 import { bridge } from "@/lib/browser";
 import type { BridgeConnection } from "@/lib/leetcode-bridge";
-import type { LanguageId } from "@/lib/languages";
 import { demoProblem } from "@/lib/demo";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export type ProblemCatalogProps = {
-  language: LanguageId;
-  onLanguageChange: (language: LanguageId) => void;
   onChoose: (slug: string) => void;
   disabled: boolean;
   connection: BridgeConnection;
@@ -28,8 +25,6 @@ export type ProblemCatalogProps = {
 };
 
 export default function ProblemCatalog({
-  language,
-  onLanguageChange,
   onChoose,
   disabled,
   connection,
@@ -76,21 +71,7 @@ export default function ProblemCatalog({
   ]);
   return (
     <div className="page-content">
-      <PageHeader
-        title="Problem library"
-        actions={
-          <SegmentedControl
-            aria-label="Catalog language"
-            size="xs"
-            value={language}
-            onChange={(value) => onLanguageChange(value as LanguageId)}
-            data={[
-              { value: "java", label: "Java 25" },
-              { value: "cpp", label: "C++26" },
-            ]}
-          />
-        }
-      />
+      <PageHeader title="Problem library" />
       {!connection.isSignedIn && connection.kind !== "checking" && (
         <div className="banner error library-banner">
           <span className="library-banner-text">

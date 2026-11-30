@@ -22,7 +22,6 @@ import {
   normalizeBackgroundSettings,
   normalizeDefaultLanguage,
   resolveBackgroundSettings,
-  resolveDefaultLanguage,
   type AgentModel,
   type AgentSettings as Settings,
   type AgentTeamProfile,
@@ -31,10 +30,14 @@ import type { LanguageId } from "@/lib/languages";
 import type { UsageSummary } from "@/lib/agent-trace-types";
 
 export default function AgentSettings({
-  onDefaultLanguageChange,
+  language = "java",
+  profileName,
+  onLanguageChange,
   onOpenUsage,
 }: {
-  onDefaultLanguageChange?: (lang: LanguageId) => void;
+  language?: LanguageId;
+  profileName?: string;
+  onLanguageChange?: (lang: LanguageId) => Promise<void> | void;
   onOpenUsage?: () => void;
 } = {}) {
   const [settings, setSettings] = useState<Settings>();
@@ -43,6 +46,8 @@ export default function AgentSettings({
   const [models, setModels] = useState<AgentModel[]>([]);
   const [usage, setUsage] = useState<UsageSummary>();
   const [busy, setBusy] = useState(false);
+  const [langBusy, setLangBusy] = useState(false);
+  const [langNotice, setLangNotice] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const load = async () => {
@@ -106,7 +111,6 @@ export default function AgentSettings({
       const data = await api("/api/agent/settings", settings);
       setSettings(data.settings);
       setSaved(JSON.stringify(data.settings));
-      onDefaultLanguageChange?.(resolveDefaultLanguage(data.settings));
       setNotice(
         "Saved. These settings apply to every new session and agent request.",
       );
@@ -125,13 +129,60 @@ export default function AgentSettings({
       }
     : undefined;
   const dirty = !!settings && JSON.stringify(settings) !== saved;
+  const handleLanguageChange = async (value: LanguageId) => {
+    setLangBusy(true);
+    setLangNotice("");
+    setError("");
+    try {
+      await onLanguageChange?.(value);
+      setLangNotice(
+        profileName
+          ? `Practice language updated for ${profileName}.`
+          : "Practice language updated.",
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLangBusy(false);
+    }
+  };
   return (
     <div className="settings-subpage general-settings">
       <p className="subpage-description">
-        Default language and AI learning team preferences. Custom gives you
+        Profile language and AI learning team preferences. Custom gives you
         control over each feature.
       </p>
       <Stack gap="md">
+        <Paper withBorder className="settings-card settings-rows">
+          <div className="settings-row">
+            <div className="settings-row-text">
+              <Title order={2} className="settings-row-title">
+                Practice language
+              </Title>
+              <Text className="settings-help">
+                Used across new assessments, daily problem recommendations, and
+                editor checks{profileName ? ` for ${profileName}` : ""}.
+              </Text>
+              {langNotice && (
+                <Text className="settings-caption" role="status">
+                  {langNotice}
+                </Text>
+              )}
+            </div>
+            <SegmentedControl
+              aria-label="Practice language"
+              value={language}
+              disabled={langBusy}
+              data={[
+                { value: "java", label: "Java 25" },
+                { value: "cpp", label: "C++26" },
+              ]}
+              onChange={(value) => {
+                void handleLanguageChange(value as LanguageId);
+              }}
+            />
+          </div>
+        </Paper>
         {error && (
           <Alert color="red" title="Settings unavailable">
             {error}
@@ -144,36 +195,6 @@ export default function AgentSettings({
         {settings && (
           <>
             <Paper withBorder className="settings-card settings-rows">
-              <div className="settings-row">
-                <div className="settings-row-text">
-                  <Title order={2} className="settings-row-title">
-                    Default practice language
-                  </Title>
-                  <Text className="settings-help">
-                    Preselected for new LeetCode sessions, local exercises, and
-                    daily problem recommendations.
-                  </Text>
-                </div>
-                <SegmentedControl
-                  aria-label="Default practice language"
-                  value={resolveDefaultLanguage(settings)}
-                  disabled={busy}
-                  data={[
-                    { value: "java", label: "Java 25" },
-                    { value: "cpp", label: "C++26" },
-                  ]}
-                  onChange={(value) => {
-                    setNotice("");
-                    const nextLang = normalizeDefaultLanguage(
-                      value as LanguageId,
-                    );
-                    const { defaultLanguage: _old, ...rest } = settings;
-                    setSettings(
-                      nextLang ? { ...rest, defaultLanguage: nextLang } : rest,
-                    );
-                  }}
-                />
-              </div>
               <div className="settings-row">
                 <div className="settings-row-text">
                   <Title order={2} className="settings-row-title">

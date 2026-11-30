@@ -4,11 +4,10 @@ import { problemSchema } from "@/lib/validation";
 import { recommend } from "@/lib/recommendation";
 import { latestCoaching } from "@/lib/coaching";
 import { latestReflection } from "@/lib/reflection";
-import { sandboxMode } from "@/lib/practice-storage.mjs";
+import { activeProfileId, sandboxMode } from "@/lib/practice-storage.mjs";
 import { demoProblem } from "@/lib/demo";
-import { DEFAULT_LANGUAGE, languageIdSchema } from "@/lib/languages";
-import { resolveDefaultLanguage } from "@/lib/agent-settings";
-import { readAgentSettings } from "@/lib/agent-settings-store";
+import { languageIdSchema } from "@/lib/languages";
+import { listProfiles, resolveProfileLanguage } from "@/lib/profiles";
 import { buildRatingProfile } from "@/lib/rating-profile";
 import {
   listSavedPrescriptionsById,
@@ -30,16 +29,12 @@ export async function GET(req: Request) {
     const attempts = [...practice.list(), ...sandbox].sort(
       (a, b) => b.createdAt - a.createdAt,
     );
-    let defaultLanguage = DEFAULT_LANGUAGE;
-    try {
-      defaultLanguage = resolveDefaultLanguage(readAgentSettings());
-    } catch {
-      /* Keep state endpoint available if settings file is unreadable. */
-    }
+    const defaultLanguage = resolveProfileLanguage(practice, activeProfileId());
     return json({
       attempts,
       sandboxMode: sandboxMode(),
       defaultLanguage,
+      profiles: listProfiles(),
       importedHistory: practice.imported(),
       recommendation: recommend(history),
       ratings: buildRatingProfile(practice),
@@ -65,6 +60,16 @@ export async function GET(req: Request) {
           hasResponse: Boolean(a.followup),
           understanding: latestCoaching(a)?.understanding,
           reflectionStatus: latestReflection(a)?.status,
+          reflectionCoveredChecks: latestReflection(a)?.checks
+            ? Object.values(latestReflection(a)!.checks!).filter((c) =>
+                ["explained", "inferred"].includes(c.status),
+              ).length
+            : undefined,
+          reflectionExplainedChecks: latestReflection(a)?.checks
+            ? Object.values(latestReflection(a)!.checks!).filter(
+                (c) => c.status === "explained",
+              ).length
+            : undefined,
           learningExit: a.learningExit,
           date: a.followup?.answeredAt ?? a.learningExit?.at,
           attemptId: a.id,
@@ -83,7 +88,7 @@ export async function POST(req: Request) {
         problem: problemSchema,
         budgetMs: z.number().int().min(60000).max(5400000),
         demonstration: z.boolean().default(false),
-        language: languageIdSchema.default("java"),
+        language: languageIdSchema.optional(),
         prescriptionId: z.string().uuid().optional(),
         selectionSpoilerRevealed: z.boolean().optional(),
         isPremium: z.boolean().default(false),
@@ -95,6 +100,8 @@ export async function POST(req: Request) {
       body.demonstration ||
       body.problem.titleSlug === demoProblem.titleSlug;
     const target = database(demonstration ? "sandbox" : "practice");
+    const effectiveLanguage =
+      body.language ?? resolveProfileLanguage(target, activeProfileId());
     if (!demonstration) {
       const gate = nextAssessmentGate(target.history());
       if (!gate.allowed) {
@@ -121,7 +128,7 @@ export async function POST(req: Request) {
         ? prescriptionContextKeyForIntent(
             target,
             existingRec.intent,
-            body.language,
+            effectiveLanguage,
             body.isPremium,
             existingRec.skippedSlugs,
           )
@@ -131,7 +138,7 @@ export async function POST(req: Request) {
         savedById,
         currentContextKey: currentKey,
         slug: body.problem.titleSlug,
-        language: body.language,
+        language: effectiveLanguage,
         now: Date.now(),
       });
       if (resolution.mode === "conflict") {
@@ -166,7 +173,7 @@ export async function POST(req: Request) {
         body.budgetMs,
         demonstration,
         undefined,
-        body.language,
+        effectiveLanguage,
         launchMeta,
       ),
       serverTime: Date.now(),

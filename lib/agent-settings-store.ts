@@ -9,7 +9,7 @@ import {
 } from "./agent-settings";
 
 export const baselineAgentModel = () =>
-  process.env.DUO_AGENT_MODEL ?? "gpt-6.1-sol";
+  process.env.DUO_AGENT_MODEL ?? "gpt-6.2-sol";
 const settingsFile = () =>
   process.env.DUO_SETTINGS_FILE ||
   path.join(process.cwd(), ".local", "agent-settings.json");

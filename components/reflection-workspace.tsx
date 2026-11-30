@@ -41,6 +41,7 @@ import type { Attempt, ReplayFocus } from "@/lib/types";
 import { replay } from "@/lib/recording";
 import { pauseMetadata, solvingTime } from "@/lib/assessment-time";
 import {
+  buildReflectionControlsState,
   focusTimes,
   coachReplayState,
   replayPauseSequence,
@@ -106,7 +107,9 @@ export default function ReflectionWorkspace({
   const [selectedTimelineId, setSelectedTimelineId] = useState<string>();
   const started = useRef(new Set<string>());
   const followed = useRef<string | undefined>(undefined);
-  const request = useRef<CoachRequest | undefined>(undefined);
+  const request = useRef<
+    (CoachRequest & { fromDraft: boolean }) | undefined
+  >(undefined);
   const bottom = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const last = latestReflection(a);
@@ -124,6 +127,15 @@ export default function ReflectionWorkspace({
   const evaluation = last
     ? a.evaluations[last.evaluationRevision ?? a.evaluations.length - 1]
     : undefined;
+  const controls = buildReflectionControlsState({
+    last,
+    evaluation,
+    ready,
+    closed,
+    busy,
+    pending: Boolean(pending),
+    optimizationDeferredAt: a.reflection?.optimizationDeferredAt,
+  });
   const reviewFlags = useAttemptReviewFlags(a.id);
   const timeline = useMemo(
     () => buildTimelineProjection(a, evaluation, reviewFlags),
@@ -254,7 +266,9 @@ export default function ReflectionWorkspace({
   }, [last?.id, follow, preferencesReady]);
   useEffect(() => {
     if (request.current && messages.some((m) => m.id === request.current!.id)) {
-      setDraft("");
+      if (request.current.fromDraft) {
+        setDraft("");
+      }
       request.current = undefined;
     }
     bottom.current?.scrollIntoView({ block: "nearest" });
@@ -276,8 +290,10 @@ export default function ReflectionWorkspace({
     }, 50);
     return () => clearInterval(timer);
   }, [playing, range[0], range[1], loop, speed, playbackEpoch]);
-  const send = async (text = draft) => {
-    if (!text.trim() || busy || sending || pending || closed) return;
+  const send = async (presetText?: string) => {
+    const isPreset = presetText !== undefined;
+    const text = (presetText ?? draft).trim();
+    if (!text || busy || sending || pending || closed) return;
     let context;
     try {
       context = chatEditor.context();
@@ -287,11 +303,12 @@ export default function ReflectionWorkspace({
     }
     setPlaying(false);
     const message =
-      request.current?.text === text.trim()
+      request.current?.text === text && request.current.fromDraft === !isPreset
         ? request.current
         : {
             id: crypto.randomUUID(),
-            text: text.trim(),
+            text,
+            fromDraft: !isPreset,
             editor: { ...context, source: "recording" as const, seq },
             focus: {
               startSeq: seq,
@@ -303,9 +320,12 @@ export default function ReflectionWorkspace({
     request.current = message;
     setSending(true);
     try {
-      if (await onAgent("reflect", message)) {
-        setDraft("");
-        chatEditor.clear();
+      const { fromDraft, ...payload } = message;
+      if (await onAgent("reflect", payload)) {
+        if (fromDraft) {
+          setDraft("");
+          chatEditor.clear();
+        }
         request.current = undefined;
       }
     } finally {
@@ -847,19 +867,83 @@ export default function ReflectionWorkspace({
                         Move on or keep talking.
                       </div>
                     )}
-                    {ready &&
-                      !closed &&
-                      evaluation?.development?.optimization.status ===
-                        "offered" &&
-                      (a.reflection?.optimizationDeferredAt ?? 0) <
-                        (last?.createdAt ?? 0) && (
+                    {controls.showContinuationCard && (
+                      <div
+                        className="reflection-continuations"
+                        aria-label="Optional ways to continue"
+                      >
+                        <p>
+                          {controls.finishPrimary
+                            ? controls.optionalRevisitActions.length
+                              ? "You can finish this reflection now, or explore optional practice:"
+                              : "You can finish this reflection now."
+                            : controls.unansweredChecks.length
+                              ? "Optional topics to explore next, or finish this reflection anytime:"
+                              : "Keep talking, or finish this reflection anytime:"}
+                        </p>
+                        <div className="reflection-choice-actions">
+                          {controls.finishPrimary && controls.showFinishButton && (
+                            <Button
+                              className="button primary"
+                              disabled={busy || sending || !!pending}
+                              onClick={() =>
+                                safe(async () => {
+                                  setPlaying(false);
+                                  await onMutate({ action: "complete" });
+                                  onHome();
+                                })
+                              }
+                            >
+                              Finish reflection
+                            </Button>
+                          )}
+                          {controls.unansweredChecks.map((topic) => (
+                            <Button
+                              key={topic.key}
+                              className="button secondary"
+                              disabled={busy || sending || !!pending}
+                              onClick={() => void send(topic.prompt)}
+                            >
+                              {topic.label}
+                            </Button>
+                          ))}
+                          {controls.optionalRevisitActions.map((rev) => (
+                            <Button
+                              key={rev.id}
+                              className="button secondary"
+                              disabled={busy || sending || !!pending}
+                              onClick={() => void send(rev.prompt)}
+                            >
+                              {rev.label}
+                            </Button>
+                          ))}
+                          {!controls.finishPrimary && controls.showFinishButton && (
+                            <Button
+                              className="button secondary"
+                              disabled={busy || sending || !!pending}
+                              onClick={() =>
+                                safe(async () => {
+                                  setPlaying(false);
+                                  await onMutate({ action: "complete" });
+                                  onHome();
+                                })
+                              }
+                            >
+                              Finish reflection
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {controls.showOptimizationCard && !intakeActive && (
                         <div
                           className="reflection-optimization"
                           aria-label="Optional optimization"
                         >
                           <p>
-                            Your baseline is established. Explore an improvement
-                            now, or leave it for future practice.
+                            {ready
+                              ? "Your baseline is established. Explore an improvement now, or leave it for future practice."
+                              : "Optional improvement available. Explore it now, or leave it for future practice."}
                           </p>
                           <div className="reflection-choice-actions">
                             <Button
@@ -885,15 +969,12 @@ export default function ReflectionWorkspace({
                               Show an explanation
                             </Button>
                             <Button
-                              className="button primary"
+                              className={
+                                ready ? "button primary" : "button secondary"
+                              }
                               disabled={busy || sending || !!pending}
                               onClick={() =>
-                                safe(() =>
-                                  onMutate({
-                                    action: "complete",
-                                    reason: "sufficient",
-                                  }),
-                                )
+                                safe(() => onMutate({ action: "complete" }))
                               }
                             >
                               Move on · revisit later
@@ -1049,18 +1130,14 @@ export default function ReflectionWorkspace({
                           <CoachText>{f.observation}</CoachText>
                         </div>
                       ))}
-                      <h3>Still to discuss</h3>
-                      {Object.entries(last?.checks ?? {})
-                        .filter(([, c]) => c.status === "open")
-                        .map(([key]) => (
-                          <p key={key}>
-                            {key === "approach"
-                              ? "Approach and trade-offs"
-                              : key === "timeComplexity"
-                                ? "Time complexity"
-                                : "Space complexity"}
-                          </p>
-                        ))}
+                      {controls.takeawaysStillToDiscuss.length > 0 && (
+                        <>
+                          <h3>Still to discuss</h3>
+                          {controls.takeawaysStillToDiscuss.map((topic) => (
+                            <p key={topic.key}>{topic.label}</p>
+                          ))}
+                        </>
+                      )}
                       {ready && <p>We have enough context to move on.</p>}
                       <p className="small reflection-pane-note">
                         These takeaways update as you add context. One attempt

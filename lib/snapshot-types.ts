@@ -26,12 +26,17 @@ export type LibraryImage = {
   memory: MemoryImage;
   ratings?: RatingLibrarySnapshot;
 };
+export type SnapshotProfile = {
+  id: string;
+  name: string;
+};
 export type SnapshotData = {
   format: "duoleetcode-snapshot";
   version: 1;
   id: string;
   name: string;
   createdAt: string;
+  profile?: SnapshotProfile;
   practice: LibraryImage;
   sandbox: LibraryImage;
   settings: AgentSettings | null;
@@ -64,6 +69,7 @@ export type SnapshotSummary = {
   id: string;
   name: string;
   createdAt: string;
+  profile?: SnapshotProfile;
   practice: number;
   sandbox: number;
   bytes: number;
@@ -100,6 +106,7 @@ export function selectEverything(s: SnapshotData): DataSelection {
     pagesPreview: !!s.pagesPreview,
   };
 }
+export const REFLECTION_INTAKE_PREFIX = "duo-reflection-intake-";
 export const browserPreferenceKeys = [
   "duo-java-help-width",
   "duo-problem-width",
@@ -110,4 +117,4 @@ export const browserPreferenceKeys = [
 ];
 export const isBrowserDataKey = (key: string) =>
   browserPreferenceKeys.includes(key) ||
-  key.startsWith("duo-reflection-intake-");
+  key.startsWith(REFLECTION_INTAKE_PREFIX);

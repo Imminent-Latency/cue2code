@@ -30,12 +30,19 @@ export function useProblemPrescription(
   signedIn: boolean,
   language: LanguageId = "java",
   isPremium = false,
+  profileId = "default",
 ) {
   const [status, setStatus] = useState<PrescriptionStatus>({});
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
   const automatic = useRef<string | undefined>(undefined);
   const handled = useRef(new Set<string>());
+  useEffect(() => {
+    setStatus({});
+    setError("");
+    automatic.current = undefined;
+    handled.current.clear();
+  }, [profileId]);
   const start = useCallback(
     async (another = false, override?: PrescriptionOverrideInput) => {
       setError("");
@@ -65,7 +72,7 @@ export function useProblemPrescription(
       .then((data: PrescriptionStatus) => {
         if (!live) return;
         setStatus(data);
-        const key = `${revision}:${language}:${isPremium}`;
+        const key = `${profileId}:${revision}:${language}:${isPremium}`;
         if (
           !data.prescription &&
           data.job?.state !== "running" &&
@@ -83,7 +90,7 @@ export function useProblemPrescription(
     return () => {
       live = false;
     };
-  }, [enabled, revision, connected, signedIn, language, isPremium, start]);
+  }, [enabled, revision, connected, signedIn, language, isPremium, profileId, start]);
 
   // Runs at workspace level, so browsing other app views doesn't interrupt catalog tools.
   useEffect(() => {

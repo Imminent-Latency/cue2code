@@ -18,7 +18,7 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { Archive, Download, Upload, RotateCcw } from "lucide-react";
+import { Archive, Download, Upload, RotateCcw, Trash2 } from "lucide-react";
 import { api } from "@/lib/browser";
 import { captureBrowserData, finishDataChange } from "@/lib/browser-data";
 import {
@@ -40,8 +40,22 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function DataManagement({
   beforeSnapshot,
+  profileId,
+  profileName,
+  isDefaultProfile = false,
+  sandboxMode = false,
+  lockedToEnvDatabase = false,
+  onDeleteProfile,
+  attemptIds,
 }: {
   beforeSnapshot?: () => Promise<unknown>;
+  profileId?: string;
+  profileName?: string;
+  isDefaultProfile?: boolean;
+  sandboxMode?: boolean;
+  lockedToEnvDatabase?: boolean;
+  onDeleteProfile?: (profileId: string) => Promise<void>;
+  attemptIds?: string[];
 }) {
   const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
   const [name, setName] = useState("");
@@ -52,6 +66,8 @@ export default function DataManagement({
   const [conflicts, setConflicts] = useState<"keep" | "replace">("keep");
   const [preview, setPreview] = useState<DataPreview>();
   const [confirmation, setConfirmation] = useState("");
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -89,8 +105,9 @@ export default function DataManagement({
       const { snapshot } = await api("/api/data", {
         action: "snapshot",
         name:
-          name.trim() || `Practice snapshot · ${new Date().toLocaleString()}`,
-        browser: captureBrowserData(),
+          name.trim() ||
+          `${profileName ? `${profileName} snapshot` : "Practice snapshot"} · ${new Date().toLocaleString()}`,
+        browser: captureBrowserData(attemptIds),
       });
       setName("");
       await load();
@@ -122,7 +139,7 @@ export default function DataManagement({
   };
   const makePreview = () =>
     task(async () => {
-      const browser = captureBrowserData();
+      const browser = captureBrowserData(attemptIds);
       const result = await api("/api/data", {
         action: "preview",
         operation,
@@ -137,7 +154,7 @@ export default function DataManagement({
         action: "apply",
         operation,
         sourceId: mode === "restore" ? source?.id : undefined,
-        browser: captureBrowserData(),
+        browser: captureBrowserData(attemptIds),
         token: preview!.token,
         confirmation: "APPLY",
       });
@@ -147,7 +164,10 @@ export default function DataManagement({
         return;
       }
       try {
-        await finishDataChange(result.browser, result.affectedAttempts);
+        await finishDataChange(result.browser, result.affectedAttempts, {
+          profileId,
+          activeAttemptIds: attemptIds,
+        });
       } catch {
         setNotice(
           "Library updated. Browser preferences could not all be restored; reload before continuing.",
@@ -157,6 +177,24 @@ export default function DataManagement({
       }
       window.location.reload();
     });
+  const deleteDisabledReason = sandboxMode
+    ? "Account deletion is unavailable in test mode."
+    : lockedToEnvDatabase
+      ? "Account deletion is unavailable while DUO_DATABASE is set."
+      : isDefaultProfile
+        ? "The Default account cannot be deleted. Use Start fresh above to clear its data."
+        : !profileId || !onDeleteProfile
+          ? "Account deletion is unavailable."
+          : "";
+  const confirmDelete = () => {
+    if (!profileId || !onDeleteProfile || deleteConfirmation !== "DELETE")
+      return;
+    void task(async () => {
+      await onDeleteProfile(profileId);
+      setDeleteOpen(false);
+      setDeleteConfirmation("");
+    });
+  };
   if (inspect)
     return (
       <div className="settings-subpage">
@@ -173,7 +211,8 @@ export default function DataManagement({
   return (
     <div className="settings-subpage data-page">
       <p className="subpage-description">
-        Export, restore, or reset local practice data.
+        Export, restore, or reset local practice data
+        {profileName ? ` for ${profileName}` : ""}.
       </p>
       <Stack gap="md">
         {error && (
@@ -239,7 +278,7 @@ export default function DataManagement({
               void task(async () => {
                 const { snapshot } = await api("/api/data", {
                   action: "current",
-                  browser: captureBrowserData(),
+                  browser: captureBrowserData(attemptIds),
                 });
                 pick(snapshot, "reset");
               });
@@ -274,6 +313,9 @@ export default function DataManagement({
                       <Text className="settings-caption">
                         {when(s.createdAt)} · {s.practice} practice ·{" "}
                         {s.sandbox} test · {(s.bytes / 1024).toFixed(0)} KB
+                        {s.profile?.name && s.profile.name !== profileName
+                          ? ` · From ${s.profile.name}`
+                          : ""}
                       </Text>
                     </div>
                     <Group
@@ -471,6 +513,31 @@ export default function DataManagement({
             </Group>
           </Paper>
         )}
+        <Paper withBorder className="settings-card danger-card">
+          <div className="settings-card-heading">
+            <Title order={3} className="settings-section-title">
+              Delete account
+            </Title>
+            <Text className="settings-help">
+              {deleteDisabledReason ||
+                `Permanently delete ${profileName || "this account"} and its local sessions, ratings, snapshots, backups, and diagnostics. You will be switched back to Default.`}
+            </Text>
+          </div>
+          <Group justify="flex-end">
+            <Button
+              color="red"
+              variant="light"
+              leftSection={<Trash2 size={16} />}
+              disabled={busy || Boolean(deleteDisabledReason)}
+              onClick={() => {
+                setDeleteConfirmation("");
+                setDeleteOpen(true);
+              }}
+            >
+              Delete account
+            </Button>
+          </Group>
+        </Paper>
       </Stack>
       <Modal
         opened={!!preview}
@@ -552,6 +619,67 @@ export default function DataManagement({
               </Group>
             </>
           )}
+        </Stack>
+      </Modal>
+      <Modal
+        opened={deleteOpen}
+        onClose={() => {
+          if (busy) return;
+          setDeleteOpen(false);
+          setDeleteConfirmation("");
+        }}
+        title="Delete account"
+        size="md"
+      >
+        <Stack>
+          <Text size="sm">
+            This permanently removes{" "}
+            <strong>{profileName || "this account"}</strong> and all of its
+            local sessions, recordings, ratings, saved snapshots, backups, and
+            diagnostics. You will be switched back to Default. Your LeetCode
+            sign-in and other accounts stay untouched.
+          </Text>
+          <Text size="sm" c="dimmed">
+            Download a snapshot first if you want to keep a copy.
+          </Text>
+          <TextInput
+            label="Type DELETE to confirm"
+            placeholder="DELETE"
+            value={deleteConfirmation}
+            disabled={busy}
+            autoFocus
+            onChange={(e) => setDeleteConfirmation(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (
+                e.key === "Enter" &&
+                deleteConfirmation === "DELETE" &&
+                !busy
+              ) {
+                e.preventDefault();
+                confirmDelete();
+              }
+            }}
+          />
+          <Group justify="flex-end">
+            <Button
+              variant="default"
+              disabled={busy}
+              onClick={() => {
+                setDeleteOpen(false);
+                setDeleteConfirmation("");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              color="red"
+              loading={busy}
+              disabled={deleteConfirmation !== "DELETE"}
+              onClick={confirmDelete}
+            >
+              Delete account
+            </Button>
+          </Group>
         </Stack>
       </Modal>
     </div>

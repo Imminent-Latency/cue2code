@@ -2,9 +2,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { database } from "@/lib/store";
 import {
+  activeProfileId,
+  activeProfileRecord,
+  DEFAULT_PROFILE_ID,
   latestBackup,
   manualBackup,
-  practiceHome,
+  profileDir,
+  profileFilenameSlug,
   sandboxMode,
 } from "@/lib/practice-storage.mjs";
 import { failure, json, localRequest } from "@/lib/http";
@@ -17,17 +21,31 @@ export async function GET(req: Request) {
       throw new Error("Practice library is unavailable in test mode.");
     const kind = new URL(req.url).searchParams.get("kind");
     if (kind === "export") {
-      return new Response(JSON.stringify(database().exportLibrary(), null, 2), {
-        headers: {
-          "Content-Type": "application/json",
-          "Content-Disposition":
-            'attachment; filename="duoleetcode-practice.json"',
-          "Cache-Control": "no-store",
+      const profile = activeProfileRecord();
+      const filename =
+        profile.id === DEFAULT_PROFILE_ID && profile.name === "Default"
+          ? "duoleetcode-practice.json"
+          : `duoleetcode-practice-${profileFilenameSlug(profile.name)}.json`;
+      return new Response(
+        JSON.stringify(
+          database().exportLibrary({ id: profile.id, name: profile.name }),
+          null,
+          2,
+        ),
+        {
+          headers: {
+            "Content-Type": "application/json",
+            "Content-Disposition": `attachment; filename="${filename}"`,
+            "Cache-Control": "no-store",
+          },
         },
-      });
+      );
     }
     if (kind === "preview") {
-      const file = path.join(practiceHome(), "pages-import-preview.json");
+      const file = path.join(
+        profileDir(activeProfileId()),
+        "pages-import-preview.json",
+      );
       try {
         return json({ preview: JSON.parse(readFileSync(file, "utf8")) });
       } catch (error) {

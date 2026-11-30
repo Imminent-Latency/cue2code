@@ -35,6 +35,7 @@ import { useEditorChat } from "./use-editor-chat";
 import FocusedLearning, { type CoachRequest } from "./focused-learning";
 import { acceptedSubmission } from "@/lib/assessment-completion";
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   BookOpen,
@@ -59,6 +60,7 @@ import {
   X,
 } from "lucide-react";
 import { api, bridge, mergeJob, Recorder } from "@/lib/browser";
+import { clearProfileBrowserData } from "@/lib/browser-data";
 import {
   CPP_MIN_BRIDGE_VERSION,
   initialBridgeState,
@@ -74,19 +76,20 @@ import { java } from "@/lib/java";
 import { cpp } from "@/lib/cpp";
 import {
   attemptLanguage,
-  availableLanguages,
   languageConfig,
   normalizeLanguage,
-  PREFERRED_LANGUAGE_KEY,
   starterForLanguage,
   type LanguageId,
 } from "@/lib/languages";
+import ProfileSwitcher, { type ProfilesPayloadDto } from "./profile-switcher";
+import WelcomeOnboarding from "./welcome-onboarding";
 import { useAgentSymbols } from "./use-agent-symbols";
 import { splitTestCases, testParameters } from "@/lib/test-cases";
 import { clockRemaining } from "@/lib/recording";
 import { demoProblem } from "@/lib/demo";
 import type { Prescription } from "@/lib/prescription-types";
 import { isManualTimeboxRated } from "@/lib/skill-ratings";
+import { shouldAutoRetryReflectError } from "@/lib/agent-retry";
 import type {
   Attempt,
   AttemptSummary,
@@ -122,6 +125,12 @@ const duration = (ms: number) =>
     .toString()
     .padStart(2, "0")}`;
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const openAttemptKey = (mode: "practice" | "test", profileId = "default") =>
+  profileId === "default"
+    ? mode === "test"
+      ? "duo-test-open-attempt"
+      : "duo-open-attempt"
+    : `duo-${mode}-open-attempt-${profileId}`;
 
 export default function Workspace() {
   const [view, setView] = useState<View>("today");
@@ -130,8 +139,10 @@ export default function Workspace() {
   const [diagnosticsTab, setDiagnosticsTab] = useState<DiagnosticsTab>();
   const [diagnosticId, setDiagnosticId] = useState<string>();
   const [reviewFlagId, setReviewFlagId] = useState<string>();
+  const [deepLinked, setDeepLinked] = useState(false);
   const [state, setState] = useState<any>();
   const storageMode = useRef<"practice" | "test">("practice");
+  const activeProfileIdRef = useRef("default");
   const [attempt, setAttempt] = useState<Attempt>();
   const [source, setSource] = useState("");
   const [connection, setConnection] = useState<BridgeConnection>(() =>
@@ -149,7 +160,7 @@ export default function Workspace() {
   const [agentStatus, setAgentStatus] = useState<any>();
   const [preferredLanguage, setPreferredLanguage] =
     useState<LanguageId>("java");
-  const languageOverridden = useRef(false);
+  const warmedLanguage = useRef<LanguageId | undefined>(undefined);
   const [sessionLanguage, setSessionLanguage] = useState<LanguageId>("java");
   const [javaStatus, setJavaStatus] = useState("Warming Java…");
   const [cppStatus, setCppStatus] = useState("Not loaded");
@@ -164,6 +175,7 @@ export default function Workspace() {
     useState<Prescription>();
   const [minutes, setMinutes] = useState(25);
   const [testSession, setTestSession] = useState(false);
+  const [prepareOptionsOpen, setPrepareOptionsOpen] = useState(false);
   const [otherTab, setOtherTab] = useState(false);
   const [judgeBusy, setJudgeBusy] = useState(false);
   const recorder = useRef<Recorder | undefined>(undefined);
@@ -180,21 +192,36 @@ export default function Workspace() {
     | { token: string; id: string; poll?: ReturnType<typeof setInterval> }
     | undefined
   >(undefined);
+  const profiles: ProfilesPayloadDto | undefined = state?.profiles;
+  const activeProfile =
+    profiles?.profiles?.find((p) => p.id === profiles.activeProfileId) ??
+    profiles?.profiles?.[0];
+  const activeProfileId = activeProfile?.id ?? "default";
+  activeProfileIdRef.current = activeProfileId;
+  const showOnboarding = Boolean(
+    state &&
+      !state.sandboxMode &&
+      state.ratings?.onboarding?.showWelcomePicker &&
+      view !== "attempt" &&
+      !deepLinked,
+  );
   const prescription = useProblemPrescription(
-    view === "today" && !!state && !state.recommendation && !state.sandboxMode,
+    view === "today" &&
+      !!state &&
+      !state.recommendation &&
+      !state.sandboxMode &&
+      !showOnboarding,
     state?.serverTime,
     !!connection?.isSignedIn,
     !!agentStatus?.signedIn,
     preferredLanguage,
     Boolean(connection?.isPremium),
+    activeProfileId,
   );
   const catalogSyncBusy = useRef(false);
-  const updatePreferredLanguage = (next: LanguageId) => {
-    languageOverridden.current = true;
-    setPreferredLanguage(next);
-    try {
-      localStorage.setItem(PREFERRED_LANGUAGE_KEY, next);
-    } catch {}
+  const warmLanguage = useCallback((next: LanguageId) => {
+    if (warmedLanguage.current === next) return;
+    warmedLanguage.current = next;
     if (next === "cpp")
       void cpp()
         .prepare()
@@ -203,19 +230,35 @@ export default function Workspace() {
       void java()
         .prepare()
         .catch(() => {});
+  }, []);
+  const saveProfileLanguage = async (next: LanguageId) => {
+    const res = await api("/api/profiles", {
+      action: "set-language",
+      language: next,
+    });
+    const saved = normalizeLanguage(res.language ?? next);
+    setPreferredLanguage(saved);
+    warmLanguage(saved);
+    await reload();
   };
   const reload = useCallback(async () => {
     const data = await api("/api/state");
     storageMode.current = data.sandboxMode ? "test" : "practice";
+    const profileId = data.profiles?.activeProfileId ?? "default";
+    activeProfileIdRef.current = profileId;
+    const serverLang = normalizeLanguage(data.defaultLanguage);
+    setPreferredLanguage(serverLang);
+    warmLanguage(serverLang);
     setState(data);
     return data;
-  }, []);
+  }, [warmLanguage]);
   useEffect(() => {
     if (
       !connection.isSignedIn ||
       !state ||
       state.sandboxMode ||
-      view === "attempt"
+      view === "attempt" ||
+      showOnboarding
     )
       return;
     const sync = state.ratings?.catalogSync;
@@ -260,6 +303,8 @@ export default function Workspace() {
     state?.ratings?.catalogSync?.backoffUntil,
     state?.sandboxMode,
     view,
+    showOnboarding,
+    activeProfileId,
     reload,
   ]);
   const showError = (e: unknown) => setError(errorText(e));
@@ -334,9 +379,7 @@ export default function Workspace() {
           .prepare()
           .catch(() => {});
       localStorage.setItem(
-        storageMode.current === "test"
-          ? "duo-test-open-attempt"
-          : "duo-open-attempt",
+        openAttemptKey(storageMode.current, activeProfileIdRef.current),
         id,
       );
     } catch (e) {
@@ -347,32 +390,8 @@ export default function Workspace() {
     }
   }, []);
   useEffect(() => {
-    let initialLang: LanguageId = "java";
-    try {
-      initialLang = normalizeLanguage(
-        localStorage.getItem(PREFERRED_LANGUAGE_KEY),
-      );
-      setPreferredLanguage(initialLang);
-    } catch {}
     void reload()
       .then((data) => {
-        if (data.defaultLanguage && !languageOverridden.current) {
-          const serverLang = normalizeLanguage(data.defaultLanguage);
-          setPreferredLanguage(serverLang);
-          try {
-            localStorage.setItem(PREFERRED_LANGUAGE_KEY, serverLang);
-          } catch {}
-          if (serverLang !== initialLang) {
-            if (serverLang === "cpp")
-              void cpp()
-                .prepare()
-                .catch(() => {});
-            else
-              void java()
-                .prepare()
-                .catch(() => {});
-          }
-        }
         const params = new URLSearchParams(window.location.search);
         const attemptParam = params.get("attempt");
         const traceId = params.get("trace");
@@ -381,23 +400,30 @@ export default function Workspace() {
           attemptParam &&
           data.attempts.some((a: AttemptSummary) => a.id === attemptParam)
         ) {
+          setDeepLinked(true);
           void open(attemptParam);
           return;
         }
         if (flagId) {
+          setDeepLinked(true);
           setReviewFlagId(flagId);
           setSettingsPage("diagnostics");
           setView("settings");
           return;
         }
         if (traceId) {
+          setDeepLinked(true);
           setDiagnosticId(traceId);
           setSettingsPage("diagnostics");
           setView("settings");
           return;
         }
+        const profileId = data.profiles?.activeProfileId ?? "default";
         const last = localStorage.getItem(
-          data.sandboxMode ? "duo-test-open-attempt" : "duo-open-attempt",
+          openAttemptKey(
+            data.sandboxMode ? "test" : "practice",
+            profileId,
+          ),
         );
         if (last && data.attempts.some((a: AttemptSummary) => a.id === last))
           void open(last);
@@ -421,8 +447,6 @@ export default function Workspace() {
     cppEngine.listeners.add(cppListener);
     listener();
     cppListener();
-    if (initialLang === "cpp") void cppEngine.prepare().catch(() => {});
-    else void engine.prepare().catch(() => {});
     const interval = setInterval(
       () => setNow(recorder.current?.now() ?? Date.now()),
       250,
@@ -704,9 +728,7 @@ export default function Workspace() {
     setNotice("");
     if (next !== "attempt")
       localStorage.removeItem(
-        storageMode.current === "test"
-          ? "duo-test-open-attempt"
-          : "duo-open-attempt",
+        openAttemptKey(storageMode.current, activeProfileIdRef.current),
       );
     void reload().catch(showError);
     if (
@@ -898,22 +920,16 @@ export default function Workspace() {
           : await bridge("problem", { slug });
       if (p.locked)
         throw new Error("This problem is locked for the connected account.");
-      const langs = availableLanguages(p);
-      if (!langs.length)
-        throw new Error("This problem has no Java or C++ starter code.");
+      const starter = starterForLanguage(p, preferredLanguage);
+      if (!starter) {
+        const cfg = languageConfig(preferredLanguage);
+        throw new Error(
+          `This problem has no ${cfg.shortLabel} starter code. Change your practice language in Settings to try another language.`,
+        );
+      }
       const normalized: Problem = { ...p, javaStarter: p.javaStarter ?? "" };
-      const chosen = langs.includes(preferredLanguage)
-        ? preferredLanguage
-        : langs[0];
-      setSessionLanguage(chosen);
-      if (chosen === "cpp")
-        void cpp()
-          .prepare()
-          .catch(() => {});
-      else
-        void java()
-          .prepare()
-          .catch(() => {});
+      setSessionLanguage(preferredLanguage);
+      warmLanguage(preferredLanguage);
       setSelected(normalized);
     } catch (e) {
       showError(e);
@@ -957,11 +973,10 @@ export default function Workspace() {
       setSelected(undefined);
       setSelectedPrescription(undefined);
       setTestSession(false);
+      setPrepareOptionsOpen(false);
       setView("attempt");
       localStorage.setItem(
-        storageMode.current === "test"
-          ? "duo-test-open-attempt"
-          : "duo-open-attempt",
+        openAttemptKey(storageMode.current, activeProfileIdRef.current),
         a.id,
       );
       await reload();
@@ -1087,7 +1102,28 @@ export default function Workspace() {
       if (recorder.current) await recorder.current.flush();
       if (!attempt.sealed)
         await api("/api/attempts/" + attempt.id, { action: "seal" });
-      await api("/api/agent", { action, id: attempt.id, message });
+      try {
+        await api("/api/agent", { action, id: attempt.id, message });
+      } catch (firstErr) {
+        const msg =
+          firstErr instanceof Error ? firstErr.message : String(firstErr);
+        if (
+          action === "reflect" &&
+          isCurrent() &&
+          shouldAutoRetryReflectError(msg)
+        ) {
+          setBusy(
+            /took too long|timed out|timeout/i.test(msg)
+              ? "Coaching timed out — retrying automatically"
+              : "Coach reply failed — retrying automatically",
+          );
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          if (!isCurrent()) return false;
+          await api("/api/agent", { action, id: attempt.id, message });
+        } else {
+          throw firstErr;
+        }
+      }
       if (isCurrent()) {
         await refreshAttempt(isCurrent);
         await reload();
@@ -1119,6 +1155,113 @@ export default function Workspace() {
     setAttempt(a);
     await reload();
   };
+  const teardownSessionForProfileChange = async () => {
+    const work = agentWork.current;
+    if (work) {
+      clearInterval(work.poll);
+      agentWork.current = undefined;
+    }
+    const r = recorder.current;
+    if (r) {
+      await r.flush().catch(() => {});
+      if (r.attempt.phase === "active") {
+        await changePause("pause").catch(() => {});
+      }
+      await releaseLock.current?.().catch(() => {});
+      releaseLock.current = undefined;
+      recorder.current = undefined;
+    }
+    owner.current = false;
+    active.current = undefined;
+    setAttempt(undefined);
+    setSource("");
+    setSelected(undefined);
+    setSelectedPrescription(undefined);
+    setTestSession(false);
+    setPrepareOptionsOpen(false);
+    setOtherTab(false);
+    setDeepLinked(false);
+    setDiagnosticId(undefined);
+    setReviewFlagId(undefined);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("trace") || url.searchParams.has("flag")) {
+        url.searchParams.delete("trace");
+        url.searchParams.delete("flag");
+        window.history.replaceState(null, "", url);
+      }
+    }
+    setError("");
+    setNotice("");
+    setView("today");
+  };
+  const handleSwitchProfile = async (profileId: string) => {
+    setBusy("Switching profile");
+    try {
+      await teardownSessionForProfileChange();
+      await api("/api/profiles", { action: "switch", profileId });
+      await reload();
+    } finally {
+      setBusy("");
+    }
+  };
+  const handleCreateProfile = async (name: string) => {
+    setBusy("Creating profile");
+    try {
+      await teardownSessionForProfileChange();
+      await api("/api/profiles", { action: "create", name });
+      await reload();
+    } finally {
+      setBusy("");
+    }
+  };
+  const handleRenameProfile = async (profileId: string, name: string) => {
+    await api("/api/profiles", { action: "rename", profileId, name });
+    await reload();
+  };
+  const handleDeleteProfile = async (profileId: string) => {
+    setBusy("Removing profile");
+    try {
+      const deletingActive = profileId === activeProfileIdRef.current;
+      const deletedAttemptIds = deletingActive
+        ? (state?.attempts ?? []).map((a: AttemptSummary) => a.id)
+        : [];
+      if (deletingActive) {
+        await teardownSessionForProfileChange();
+      }
+      await api("/api/profiles", { action: "delete", profileId });
+      await clearProfileBrowserData(profileId, deletedAttemptIds).catch(
+        () => {},
+      );
+      await reload();
+    } finally {
+      setBusy("");
+    }
+  };
+  const refreshRuntimes = async () => {
+    setBusy("Checking AI runtimes");
+    try {
+      const s = await api("/api/agent");
+      setAgentStatus(s);
+      if (!s.codexSignedIn && !s.signedIn) {
+        const login = await api("/api/agent", {
+          action: "login",
+        });
+        window.open(
+          login.authUrl,
+          "_blank",
+          "noopener,noreferrer",
+        );
+        setNotice(
+          "Complete sign-in, then click Check connection.",
+        );
+      }
+    } catch (e) {
+      showError(e);
+    } finally {
+      setBusy("");
+    }
+  };
   const completed =
     state?.attempts.filter(
       (a: AttemptSummary) => a.endedAt !== undefined && !a.demonstration,
@@ -1133,6 +1276,40 @@ export default function Workspace() {
     topbarLanguage === "cpp"
       ? cppStatus === "C++26 ready"
       : javaStatus === "Java ready";
+  if (showOnboarding) {
+    return (
+      <WelcomeOnboarding
+        key={activeProfileId}
+        profileName={activeProfile?.name ?? "Default"}
+        initialLanguage={preferredLanguage}
+        javaStatus={javaStatus}
+        cppStatus={cppStatus}
+        connection={connection}
+        agentStatus={agentStatus}
+        profiles={profiles}
+        disabled={!!busy}
+        error={error}
+        notice={notice}
+        busyText={busy}
+        onDismissError={() => setError("")}
+        onDismissNotice={() => setNotice("")}
+        onPreviewLanguage={warmLanguage}
+        onBridgeAction={connect}
+        onRecheckBridge={() => void checkBridge({ manual: true })}
+        onRefreshAgent={refreshRuntimes}
+        onSwitchProfile={handleSwitchProfile}
+        onCreateProfile={handleCreateProfile}
+        onRenameProfile={handleRenameProfile}
+        onDeleteProfile={handleDeleteProfile}
+        onComplete={async (lang) => {
+          setPreferredLanguage(lang);
+          warmLanguage(lang);
+          await reload();
+        }}
+        onError={showError}
+      />
+    );
+  }
   return (
     <div
       className={
@@ -1185,9 +1362,10 @@ export default function Workspace() {
             onClick={() => {
               setView("attempt");
               localStorage.setItem(
-                storageMode.current === "test"
-                  ? "duo-test-open-attempt"
-                  : "duo-open-attempt",
+                openAttemptKey(
+                  storageMode.current,
+                  activeProfileIdRef.current,
+                ),
                 attempt.id,
               );
             }}
@@ -1214,6 +1392,19 @@ export default function Workspace() {
             <ArrowUpRight size={17} />
           </Button>
         )}
+        <div className="sidebar-footer">
+          <ProfileSwitcher
+            profiles={profiles}
+            variant="sidebar"
+            disabled={!!busy}
+            sandboxMode={Boolean(state?.sandboxMode)}
+            onSwitch={handleSwitchProfile}
+            onCreate={handleCreateProfile}
+            onRename={handleRenameProfile}
+            onDelete={handleDeleteProfile}
+            onError={showError}
+          />
+        </div>
       </aside>
       <main
         className={view === "attempt" ? "app-main main-session" : "app-main"}
@@ -1318,7 +1509,6 @@ export default function Workspace() {
             now={now}
             state={state}
             language={preferredLanguage}
-            onLanguageChange={updatePreferredLanguage}
             prescription={prescription}
             connection={connection}
             agentStatus={agentStatus}
@@ -1328,6 +1518,8 @@ export default function Workspace() {
             onChoosePrescribed={(slug, budget, rx) => {
               setMinutes(budget);
               setSelectedPrescription(rx);
+              setTestSession(false);
+              setPrepareOptionsOpen(false);
               void choose(slug);
             }}
             onBrowse={() => {
@@ -1345,18 +1537,15 @@ export default function Workspace() {
                 showError(e);
               }
             }}
-            onWelcomeUpdated={async () => {
-              await reload();
-            }}
-            onError={showError}
           />
         )}
         {view === "catalog" && (
           <ProblemCatalog
-            language={preferredLanguage}
-            onLanguageChange={updatePreferredLanguage}
             onChoose={(slug) => {
               setSelectedPrescription(undefined);
+              setMinutes(25);
+              setTestSession(false);
+              setPrepareOptionsOpen(true);
               void choose(slug);
             }}
             disabled={!!busy}
@@ -1383,7 +1572,9 @@ export default function Workspace() {
             pages={{
               general: (
                 <AgentSettings
-                  onDefaultLanguageChange={updatePreferredLanguage}
+                  language={preferredLanguage}
+                  profileName={activeProfile?.name}
+                  onLanguageChange={saveProfileLanguage}
                   onOpenUsage={() => {
                     setDiagnosticsTab("usage");
                     navigate("settings", "diagnostics");
@@ -1400,30 +1591,7 @@ export default function Workspace() {
                   cppDetail={cppDetail}
                   onBridgeAction={connect}
                   onRecheckBridge={() => void checkBridge({ manual: true })}
-                  onRefreshRuntimes={async () => {
-                    setBusy("Checking AI runtimes");
-                    try {
-                      const s = await api("/api/agent");
-                      setAgentStatus(s);
-                      if (!s.codexSignedIn && !s.signedIn) {
-                        const login = await api("/api/agent", {
-                          action: "login",
-                        });
-                        window.open(
-                          login.authUrl,
-                          "_blank",
-                          "noopener,noreferrer",
-                        );
-                        setNotice(
-                          "Complete sign-in, then click Check connection.",
-                        );
-                      }
-                    } catch (e) {
-                      showError(e);
-                    } finally {
-                      setBusy("");
-                    }
-                  }}
+                  onRefreshRuntimes={refreshRuntimes}
                   onChooseModels={() => navigate("settings", "general")}
                   onWarmJava={() => {
                     void java().prepare().catch(showError);
@@ -1431,11 +1599,29 @@ export default function Workspace() {
                   onWarmCpp={() => {
                     void cpp().prepare().catch(showError);
                   }}
-                  onOpenDemo={() => choose(demoProblem.titleSlug)}
+                  onOpenDemo={() => {
+                    setSelectedPrescription(undefined);
+                    setMinutes(25);
+                    setTestSession(false);
+                    setPrepareOptionsOpen(true);
+                    void choose(demoProblem.titleSlug);
+                  }}
                 />
               ),
               data: (
                 <DataManagement
+                  key={activeProfileId}
+                  profileId={activeProfileId}
+                  profileName={activeProfile?.name}
+                  isDefaultProfile={
+                    activeProfile?.isDefault ?? activeProfileId === "default"
+                  }
+                  sandboxMode={Boolean(state?.sandboxMode)}
+                  lockedToEnvDatabase={Boolean(profiles?.lockedToEnvDatabase)}
+                  onDeleteProfile={handleDeleteProfile}
+                  attemptIds={(state?.attempts ?? []).map(
+                    (a: AttemptSummary) => a.id,
+                  )}
                   beforeSnapshot={async () => {
                     await recorder.current?.flush();
                   }}
@@ -1443,6 +1629,8 @@ export default function Workspace() {
               ),
               diagnostics: (
                 <AgentDiagnostics
+                  key={activeProfileId}
+                  profileName={activeProfile?.name}
                   initialId={diagnosticId}
                   onSelect={setDiagnosticId}
                   initialFlag={reviewFlagId}
@@ -1517,137 +1705,164 @@ export default function Workspace() {
           </div>
         )}
       </main>
-      {selected && (
-        <Modal
-          opened
-          onClose={() => {
-            setSelected(undefined);
-            setSelectedPrescription(undefined);
-          }}
-          title="Start assessment"
-          size={540}
-          className="duo-prepare-modal"
-          closeButtonProps={{ "aria-label": "Close preparation" }}
-        >
-          <p className="modal-intro">
-            {selected.title}{" "}
-            <span className="difficulty">{selected.difficulty}</span>
-          </p>
-          <label className="field-label" htmlFor="session-language">
-            Language
-          </label>
-          <SegmentedControl
-            id="session-language"
-            aria-label="Session language"
-            value={sessionLanguage}
-            onChange={(value) => {
-              const lang = value as LanguageId;
-              setSessionLanguage(lang);
-              updatePreferredLanguage(lang);
-            }}
-            data={[
-              {
-                value: "java",
-                label: "Java 25",
-                disabled: !starterForLanguage(selected, "java"),
-              },
-              {
-                value: "cpp",
-                label: "C++26",
-                disabled: !starterForLanguage(selected, "cpp"),
-              },
-            ]}
-          />
-          <label className="field-label" htmlFor="time-budget">
-            Your timebox
-          </label>
-          <div className="duo-timebox">
-            <SegmentedControl
-              aria-label="Suggested timeboxes"
-              value={String(minutes)}
-              onChange={(value) => setMinutes(Number(value))}
-              data={[15, 25, 40].map((n) => ({
-                value: String(n),
-                label: `${n} min`,
-              }))}
-            />
-            <NumberInput
-              id="time-budget"
-              aria-label="Time budget in minutes"
-              min={1}
-              max={90}
-              value={minutes}
-              onChange={(value) => setMinutes(Number(value))}
-              suffix=" min"
-              allowDecimal={false}
-            />
-          </div>
-          {selectedPrescription &&
-            selectedPrescription.slug === selected.titleSlug &&
-            !testSession && (
-              <p className="small">
-                {isManualTimeboxRated(selectedPrescription.minutes, minutes)
-                  ? `Within ±5 min of prescribed ${selectedPrescription.minutes} min: rated session.`
-                  : `Outside ±5 min of prescribed ${selectedPrescription.minutes} min: unrated practice.`}
-              </p>
-            )}
-          {selected.questionId !== "demo" && (
-            <Checkbox
-              checked={testSession}
-              onChange={(e) => setTestSession(e.currentTarget.checked)}
-              label="Test session (exclude from progress)"
-            />
-          )}
-          {testSession && (
-            <p className="small">
-              Run and Submit still use your real LeetCode account.
-            </p>
-          )}
-          <div className="preflight">
-            <p>
-              <Check size={16} /> Problem and{" "}
-              {languageConfig(sessionLanguage).shortLabel} starter code prepared
-            </p>
-            <p>
-              {(
-                sessionLanguage === "cpp"
-                  ? cppStatus === "C++26 ready"
-                  : javaStatus === "Java ready"
-              ) ? (
-                <Check size={16} />
+      {selected &&
+        (() => {
+          const isDemo = selected.questionId === "demo";
+          const isPrescribed = Boolean(
+            selectedPrescription &&
+              selectedPrescription.slug === selected.titleSlug,
+          );
+          const prescribedMinutes = isPrescribed
+            ? selectedPrescription!.minutes
+            : undefined;
+          const effectiveTest = isDemo || testSession;
+          const rated =
+            isPrescribed &&
+            !effectiveTest &&
+            isManualTimeboxRated(prescribedMinutes!, minutes);
+          const modeLabel = effectiveTest
+            ? "Test session"
+            : !isPrescribed
+              ? "Practice"
+              : rated
+                ? "Rated"
+                : "Unrated";
+          const presetMinutes =
+            prescribedMinutes !== undefined
+              ? [...new Set([15, 25, 40, prescribedMinutes])].sort(
+                  (a, b) => a - b,
+                )
+              : [15, 25, 40];
+          const isWarming =
+            sessionLanguage === "cpp"
+              ? cppStatus === "Warming C++26…"
+              : javaStatus !== "Java ready";
+          const cppUnavailable =
+            sessionLanguage === "cpp" && cppStatus === "C++26 unavailable";
+          const hasValidMinutes = minutes >= 1 && minutes <= 90;
+
+          return (
+            <Modal
+              opened
+              onClose={() => {
+                setSelected(undefined);
+                setSelectedPrescription(undefined);
+                setTestSession(false);
+                setPrepareOptionsOpen(false);
+              }}
+              title={selected.title}
+              size={460}
+              className="duo-prepare-modal"
+              closeButtonProps={{ "aria-label": "Close preparation" }}
+            >
+              {prepareOptionsOpen ? (
+                <div className="prepare-options-body">
+                  <div className="prepare-field-head">
+                    <label className="field-label" htmlFor="time-budget">
+                      Timebox
+                    </label>
+                    {isPrescribed && minutes !== prescribedMinutes && (
+                      <button
+                        type="button"
+                        className="text-button prepare-reset"
+                        onClick={() => setMinutes(prescribedMinutes!)}
+                      >
+                        Reset to {prescribedMinutes} min
+                      </button>
+                    )}
+                  </div>
+                  <div className="duo-timebox">
+                    <SegmentedControl
+                      aria-label="Suggested timeboxes"
+                      value={String(minutes)}
+                      onChange={(value) => setMinutes(Number(value))}
+                      data={presetMinutes.map((n) => ({
+                        value: String(n),
+                        label: `${n} min`,
+                      }))}
+                    />
+                    <NumberInput
+                      id="time-budget"
+                      aria-label="Time budget in minutes"
+                      min={1}
+                      max={90}
+                      value={minutes}
+                      onChange={(value) => setMinutes(Number(value))}
+                      suffix=" min"
+                      allowDecimal={false}
+                    />
+                  </div>
+                  {isPrescribed &&
+                    !effectiveTest &&
+                    minutes !== prescribedMinutes && (
+                      <p className="small prepare-rating-note">
+                        {rated
+                          ? `Within ±5 min of prescribed ${prescribedMinutes} min (rated).`
+                          : `Outside ±5 min of prescribed ${prescribedMinutes} min (unrated).`}
+                      </p>
+                    )}
+                  {!isDemo && (
+                    <>
+                      <Checkbox
+                        checked={testSession}
+                        onChange={(e) => setTestSession(e.currentTarget.checked)}
+                        label="Test session (exclude from progress)"
+                      />
+                      {testSession && (
+                        <p className="small prepare-option-note">
+                          Run and Submit still use your real LeetCode account.
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
               ) : (
-                <LoaderCircle className="spin" size={16} />
-              )}{" "}
-              {sessionLanguage === "cpp" ? cppStatus : javaStatus}
-            </p>
-          </div>
-          {sessionLanguage === "cpp" && cppStatus === "C++26 unavailable" && (
-            <p className="small">
-              Local clangd checks are unavailable; syntax highlighting and
-              LeetCode judging still work.
-            </p>
-          )}
-          <p className="small">
-            The problem opens when the timer starts. Switching tabs keeps the
-            timer running. Leaving this window pauses the assessment; resume
-            explicitly when you return.
-          </p>
-          <Button
-            className="button primary full"
-            disabled={
-              !!busy ||
-              (sessionLanguage === "java"
-                ? javaStatus !== "Java ready"
-                : cppStatus === "Warming C++26…") ||
-              minutes < 1 ||
-              minutes > 90
-            }
-            onClick={start}
-          >
-            Start {minutes}-minute assessment <ArrowRight size={17} />
-          </Button>
-        </Modal>
-      )}
+                <p className="prepare-meta">
+                  {selected.difficulty} ·{" "}
+                  {hasValidMinutes ? `${minutes} min` : "Custom time"} ·{" "}
+                  {languageConfig(sessionLanguage).shortLabel} · {modeLabel}
+                </p>
+              )}
+              {isWarming ? (
+                <p className="small prepare-status" role="status">
+                  <LoaderCircle className="spin" size={14} />{" "}
+                  {sessionLanguage === "cpp" ? cppStatus : javaStatus}
+                </p>
+              ) : (
+                cppUnavailable && (
+                  <p className="small prepare-status">
+                    Local clangd checks unavailable; syntax highlighting and
+                    LeetCode judging still work.
+                  </p>
+                )
+              )}
+              <div className="prepare-actions">
+                {prepareOptionsOpen ? (
+                  <Button
+                    className="button secondary"
+                    onClick={() => setPrepareOptionsOpen(false)}
+                  >
+                    <ArrowLeft size={15} /> Back
+                  </Button>
+                ) : (
+                  <Button
+                    className="button secondary"
+                    onClick={() => setPrepareOptionsOpen(true)}
+                  >
+                    Session options
+                  </Button>
+                )}
+                <Button
+                  className="button primary"
+                  disabled={!!busy || isWarming || !hasValidMinutes}
+                  onClick={start}
+                >
+                  Start assessment <ArrowRight size={17} />
+                </Button>
+              </div>
+            </Modal>
+          );
+        })()}
     </div>
   );
 }

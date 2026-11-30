@@ -31,7 +31,7 @@ export type ProgressViewProps = {
   onError: (err: unknown) => void;
 };
 
-const evidenceText = (s: any) =>
+export const evidenceText = (s: any) =>
   !s.hasResponse && s.reflectionStatus === "ready"
     ? "Understanding explained during reflection"
     : s.understanding?.status === "sufficient"
@@ -43,7 +43,13 @@ const evidenceText = (s: any) =>
       : s.learningExit?.reason === "skipped"
         ? "Coaching skipped; understanding not checked"
         : s.learningExit?.reason === "manual"
-          ? "Moved on manually; understanding check unfinished"
+          ? (() => {
+              const covered =
+                s.reflectionCoveredChecks ?? s.reflectionExplainedChecks ?? 0;
+              return !s.hasResponse && covered > 0
+                ? `Finished reflection early; ${covered} of 3 topics covered`
+                : "Moved on manually; understanding check unfinished";
+            })()
           : s.outcome === "independent"
             ? "Demonstrated on the first response"
             : s.outcome === "partial"
@@ -67,6 +73,10 @@ export default function ProgressView({
     real.map((a) => new Date(a.createdAt).toLocaleDateString()),
   ).size;
   const followups: any[] = state?.followups ?? [];
+  const activeProfileId: string = state?.profiles?.activeProfileId ?? "default";
+  const activeProfileName: string | undefined = state?.profiles?.profiles?.find(
+    (p: { id: string; name: string }) => p.id === activeProfileId,
+  )?.name;
   return (
     <div className="page-content">
       <PageHeader title="Progress" />
@@ -126,7 +136,8 @@ export default function ProgressView({
         </PageTabPanel>
         <PageTabPanel value="sessions">
           <PracticeLibrary
-            key={String(Boolean(state?.sandboxMode))}
+            key={`${activeProfileId}:${Boolean(state?.sandboxMode)}`}
+            profileName={activeProfileName}
             attempts={attempts}
             sandboxMode={Boolean(state?.sandboxMode)}
             onOpen={onOpen}

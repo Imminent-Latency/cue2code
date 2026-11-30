@@ -1,11 +1,9 @@
 "use client";
 import { Button, PageHeader, Panel } from "./ui";
-import { SegmentedControl } from "@mantine/core";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import ProblemPrescription, {
   type useProblemPrescription,
 } from "./problem-prescription";
-import WelcomeOnboarding from "./welcome-onboarding";
 import { TodayRatingCard, type RatingsProfileDto } from "./skill-profile";
 import { ConnectionLine } from "./connections-view";
 import type { BridgeConnection } from "@/lib/leetcode-bridge";
@@ -17,7 +15,6 @@ export type TodayViewProps = {
   now: number;
   state: any;
   language: LanguageId;
-  onLanguageChange: (language: LanguageId) => void;
   prescription: ReturnType<typeof useProblemPrescription>;
   connection: BridgeConnection;
   agentStatus: any;
@@ -34,15 +31,12 @@ export type TodayViewProps = {
   onBridgeAction: () => void;
   onViewProgress: () => void;
   onRetryDrain: () => Promise<void>;
-  onWelcomeUpdated: () => Promise<void>;
-  onError: (err: unknown) => void;
 };
 
 export default function TodayView({
   now,
   state,
   language,
-  onLanguageChange,
   prescription,
   connection,
   agentStatus,
@@ -55,44 +49,27 @@ export default function TodayView({
   onBridgeAction,
   onViewProgress,
   onRetryDrain,
-  onWelcomeUpdated,
-  onError,
 }: TodayViewProps) {
   return (
     <div className="page-content">
       <PageHeader
         title="Today"
         actions={
-          <>
-            <div className="date-chip">
-              <span>
-                {new Date(now).toLocaleDateString(undefined, {
-                  weekday: "long",
-                })}
-              </span>
-              <strong>
-                {new Date(now).toLocaleDateString(undefined, {
-                  month: "long",
-                  day: "numeric",
-                })}
-              </strong>
-            </div>
-            <SegmentedControl
-              aria-label="Practice language"
-              size="xs"
-              value={language}
-              onChange={(value) => onLanguageChange(value as LanguageId)}
-              data={[
-                { value: "java", label: "Java 25" },
-                { value: "cpp", label: "C++26" },
-              ]}
-            />
-          </>
+          <div className="date-chip">
+            <span>
+              {new Date(now).toLocaleDateString(undefined, {
+                weekday: "long",
+              })}
+            </span>
+            <strong>
+              {new Date(now).toLocaleDateString(undefined, {
+                month: "long",
+                day: "numeric",
+              })}
+            </strong>
+          </div>
         }
       />
-      {!state?.sandboxMode && state?.ratings?.onboarding?.showWelcomePicker && (
-        <WelcomeOnboarding onUpdated={onWelcomeUpdated} onError={onError} />
-      )}
       <div className="home-grid">
         <ProblemPrescription
           controller={prescription}

@@ -5,7 +5,10 @@ import {
   dailyBackup,
   manualBackup,
   practiceFile,
+  practiceFileFor,
+  readProfileRegistry,
   sandboxFile,
+  sandboxFileFor,
   snapshot,
 } from "../lib/practice-storage.mjs";
 
@@ -14,9 +17,15 @@ if (command === "restore") {
   if (args.length !== 2)
     throw new Error("Usage: npm run practice:restore -- SNAPSHOT NEW_DATABASE");
   const [source, target] = args.map((a) => path.resolve(a));
-  if (
-    [practiceFile(), sandboxFile()].map((f) => path.resolve(f)).includes(target)
-  )
+  const protectedFiles = new Set([
+    path.resolve(practiceFile()),
+    path.resolve(sandboxFile()),
+    ...readProfileRegistry().profiles.flatMap((p) => [
+      path.resolve(practiceFileFor(p.id)),
+      path.resolve(sandboxFileFor(p.id)),
+    ]),
+  ]);
+  if (protectedFiles.has(target))
     throw new Error(
       "Restore to a new file. Review it before switching databases.",
     );
