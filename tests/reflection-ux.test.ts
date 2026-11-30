@@ -13,8 +13,12 @@ import {
   sanitizeQuestionTrackingIds,
 } from "../lib/agents";
 import type { QuestionReview } from "../lib/question-review";
+import { reviewedCoachingPolicy } from "../lib/question-review-policy";
 import { developmentPolicy } from "../lib/reflection-development";
-import { reflectionPolicyFor } from "../lib/reflection-policy";
+import {
+  reflectionPolicyFor,
+  reflectionPolicyVersion,
+} from "../lib/reflection-policy";
 import {
   buildReflectionControlsState,
   hasDirectCoachQuestion,
@@ -609,11 +613,13 @@ test("buildReflectionConversationGuide stays in active guiding mode on TLE/WA at
   assert.doesNotMatch(guiding, /skip this and move on/);
   assert.doesNotMatch(guiding, /end with ONE concrete leading question on a tiny example/);
 
-  // Non-TLE Wrong Answer attempt starts at Rung 2 invariant/subgoal focus
+  // Non-TLE Wrong Answer attempt starts at Rung 2 learner-led diagnosis before branch narrowing + signposting
   const waOnlyAttempt = structuredClone(tleAttempt);
   waOnlyAttempt.jobs = waOnlyAttempt.jobs.filter((j) => j.id === "wa-submit");
   const waGuiding = buildReflectionConversationGuide(waOnlyAttempt, "Java reference");
   assert.match(waGuiding, /start at Rung 2/i);
+  assert.match(waGuiding, /before narrowing to a single branch/i);
+  assert.match(waGuiding, /signpost the topic shift/i);
   assert.doesNotMatch(waGuiding, /micro-pruning an asymptotically slow loop/);
 
   // Explicit wrap-up on an unsolved Wrong Answer attempt restores move-on handoff
@@ -628,15 +634,20 @@ test("buildReflectionConversationGuide stays in active guiding mode on TLE/WA at
   assert.doesNotMatch(wrapUpGuide, /active guiding mode/);
   assert.match(wrapUpGuide, /ONE concrete optional continuation/);
 
-  // Policy text carries the Phase 1 4-rung ladder, Wood's shift rule, factual-only audit, and natural prose style
+  // Policy text carries the Phase 1 4-rung ladder, zoom-out diagnosis, signposting, factual-only audit, and natural prose style
+  assert.equal(reflectionPolicyVersion, "conversational-reflection-16");
   const policy = reflectionPolicyFor("java");
   assert.match(policy, /Distinguish quizzing .* from guiding/);
   assert.match(policy, /4-RUNG CONTINGENT ALTITUDE LADDER/i);
+  assert.match(policy, /zoom-out learner-led diagnosis/i);
+  assert.match(policy, /Signpost topic shifts naturally/i);
   assert.match(policy, /2 consecutive turns/);
   assert.match(policy, /Contrasting-Case Refutation/i);
   assert.match(policy, /Do NOT use a \*\*Question:\*\* label/i);
   assert.match(policy, /status=ready.*without forcing another mandatory question/i);
   assert.ok(policy.length < 11000, `Expected compressed reflectionPolicyFor < 11000 chars, got ${policy.length}`);
+  assert.match(reviewedCoachingPolicy, /private investigative findings/i);
+  assert.match(reviewedCoachingPolicy, /never .* granular script/i);
   assert.match(evidenceAuditPolicy, /Never reject a status="ready" response/i);
   assert.match(evidenceAuditPolicy, /conversationGuide is computed from prior checks/i);
   assert.match(evidenceAuditPolicy, /Never fail or reject over conversational style/i);
@@ -650,4 +661,67 @@ test("buildReflectionConversationGuide stays in active guiding mode on TLE/WA at
     true,
   );
   assert.equal(hasDirectCoachQuestion("You can finish here."), false);
+});
+
+test("buildReflectionConversationGuide incorporates intendedImplementation on incomplete opening turns", () => {
+  const acceptedOpening = reflectionFixture();
+  acceptedOpening.reflection = {
+    intake: {
+      id: "intake-accepted",
+      familiarity: "new",
+      intendedImplementation: "Use a HashSet.",
+      timeComplexity: "O(n)",
+      spaceComplexity: "O(n)",
+      submittedAt: 100,
+    },
+    messages: [],
+  };
+  const acceptedGuide = buildReflectionConversationGuide(
+    acceptedOpening,
+    "Java reference",
+  );
+  assert.match(acceptedGuide, /^Opening turn:/);
+  assert.doesNotMatch(acceptedGuide, /ended without a passing submission/);
+
+  const incompleteOpening = reflectionFixture();
+  incompleteOpening.jobs = [
+    {
+      id: "wa-1",
+      kind: "submit",
+      state: "complete",
+      source: incompleteOpening.source,
+      seq: 5,
+      createdAt: 1000,
+      summary: { verdict: "Wrong Answer" },
+      result: { total_testcases: 80, total_correct: 12 },
+    },
+  ];
+  incompleteOpening.reflection = {
+    intake: {
+      id: "intake-incomplete",
+      familiarity: "new",
+      intendedImplementation:
+        "I wanted to use a HashSet and return early when seen.contains(num).",
+      timeComplexity: "O(n)",
+      spaceComplexity: "O(n)",
+      submittedAt: 100,
+    },
+    messages: [],
+  };
+  const incompleteGuide = buildReflectionConversationGuide(
+    incompleteOpening,
+    "Java reference",
+  );
+  assert.match(incompleteGuide, /^Opening turn:/);
+  assert.match(incompleteGuide, /ended without a passing submission/);
+  assert.match(incompleteGuide, /initialReflection\.intendedImplementation/);
+});
+
+test("reflection workspace removes Focused practice button and merges Move on into composer action", () => {
+  const wsSource = readFileSync("components/reflection-workspace.tsx", "utf8");
+  assert.doesNotMatch(wsSource, /Focused practice/);
+  assert.doesNotMatch(wsSource, /reflection-toolbar-actions/);
+  assert.match(wsSource, /const hasDraft = draft\.trim\(\)\.length > 0;/);
+  assert.match(wsSource, /\)\s*:\s*hasDraft\s*\?\s*\(/);
+  assert.match(wsSource, /onClick=\{handleMoveOn\}/);
 });

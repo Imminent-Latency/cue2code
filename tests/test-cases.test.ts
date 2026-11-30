@@ -7,6 +7,8 @@ import { JudgeResults } from "../components/test-workbench";
 import {
   appendTestCase,
   describeSubmissionOutcome,
+  diffOutputStrings,
+  extractFallbackStdout,
   formatFailingTestInput,
   submissionTestCase,
   testParameters,
@@ -271,10 +273,158 @@ test("per-case results use the original run input and exclude LeetCode's trailin
     inputs: ["[3,3]", "6"],
     actual: "[1,0]",
     expected: "[0,1]",
+    passed: false,
   });
+  assert.equal(cases[0].passed, true);
   assert.deepEqual(resultCases({ ...job, kind: "submit" }, []), []);
   assert.deepEqual(
     resultCases({ ...job, result: { compile_error: "missing return" } }, []),
     [],
   );
+});
+
+test("resultCases extracts per-case std_output_list, honors compare_result, and extractFallbackStdout handles early failures", () => {
+  const runJob: JudgeJob = {
+    id: "run-stdout",
+    kind: "run",
+    state: "complete",
+    source: "fixture",
+    seq: 1,
+    createdAt: 1,
+    input: '["h","e","l","l","o"]\n["H","a","n","n","a","h"]',
+    result: {
+      total_testcases: 2,
+      code_answer: ['["o","h","l","l","e"]', '["h","a","n","n","a","H"]', ""],
+      expected_code_answer: [
+        '["o","l","l","e","h"]',
+        '["h","a","n","n","a","H"]',
+        "",
+      ],
+      std_output_list: ["i=0 j=4\ni=1 j=4\n", "", ""],
+      compare_result: "01",
+    },
+  };
+  const cases = resultCases(runJob, [{ name: "s", type: "character[]" }]);
+  assert.equal(cases.length, 2);
+  assert.deepEqual(cases[0], {
+    inputs: ['["h","e","l","l","o"]'],
+    actual: '["o","h","l","l","e"]',
+    expected: '["o","l","l","e","h"]',
+    stdout: "i=0 j=4\ni=1 j=4\n",
+    passed: false,
+  });
+  assert.deepEqual(cases[1], {
+    inputs: ['["H","a","n","n","a","h"]'],
+    actual: '["h","a","n","n","a","H"]',
+    expected: '["h","a","n","n","a","H"]',
+    passed: true,
+  });
+
+  // Early Runtime Error Run job without code_answer uses std_output_list in fallback stdout
+  const rteRun: JudgeJob = {
+    ...runJob,
+    result: {
+      runtime_error: "ArrayIndexOutOfBoundsException",
+      std_output_list: ["before crash case 1\n", "before crash case 2\n", ""],
+    },
+  };
+  assert.equal(resultCases(rteRun, [{ name: "s", type: "character[]" }]).length, 0);
+  assert.equal(
+    extractFallbackStdout(rteRun),
+    "Case 1:\nbefore crash case 1\n\nCase 2:\nbefore crash case 2",
+  );
+
+  // Submit stdout continues to use std_output
+  const submitStdout = extractFallbackStdout({
+    id: "sub-stdout",
+    kind: "submit",
+    state: "complete",
+    source: "fixture",
+    seq: 2,
+    createdAt: 2,
+    result: { std_output: "debug log line\n" },
+  });
+  assert.equal(submitStdout, "debug log line\n");
+});
+
+test("diffOutputStrings highlights localized mismatches and bounds oversized strings", () => {
+  const same = diffOutputStrings("[1,2]", "[1,2]");
+  assert.equal(same.hasDiff, false);
+  assert.deepEqual(same.actual, [{ text: "[1,2]", kind: "equal" }]);
+
+  const reverseDiff = diffOutputStrings(
+    '["o","h","l","l","e"]',
+    '["o","l","l","e","h"]',
+  );
+  assert.equal(reverseDiff.hasDiff, true);
+  assert.equal(
+    reverseDiff.actual.map((s) => s.text).join(""),
+    '["o","h","l","l","e"]',
+  );
+  assert.equal(
+    reverseDiff.expected.map((s) => s.text).join(""),
+    '["o","l","l","e","h"]',
+  );
+  assert.ok(reverseDiff.actual.some((s) => s.kind === "diff" && s.text.includes("h")));
+  assert.ok(
+    reverseDiff.expected.some((s) => s.kind === "diff" && s.text.includes("h")),
+  );
+
+  // Oversized unspaced strings fall back safely without excessive memory/time
+  const hugeA = "x".repeat(800) + "A" + "y".repeat(400);
+  const hugeB = "x".repeat(800) + "B" + "z".repeat(400);
+  const hugeDiff = diffOutputStrings(hugeA, hugeB);
+  assert.equal(hugeDiff.hasDiff, true);
+  assert.equal(hugeDiff.actual.map((s) => s.text).join(""), hugeA);
+  assert.equal(hugeDiff.expected.map((s) => s.text).join(""), hugeB);
+});
+
+test("JudgeResults renders per-case Stdout, pass/fail indicators, Diff toggle, and mismatch marks", () => {
+  const runJob: JudgeJob = {
+    id: "run-ui",
+    kind: "run",
+    state: "complete",
+    source: "class Solution { public void reverseString(char[] s) {} }",
+    seq: 2,
+    createdAt: 2000,
+    input: '["h","e","l","l","o"]\n["H","a","n","n","a","h"]',
+    summary: { verdict: "Wrong Answer" },
+    result: {
+      state: "SUCCESS",
+      status_code: 10,
+      status_msg: "Accepted",
+      correct_answer: false,
+      total_correct: 1,
+      total_testcases: 2,
+      code_answer: ['["o","h","l","l","e"]', '["h","a","n","n","a","H"]', ""],
+      expected_code_answer: [
+        '["o","l","l","e","h"]',
+        '["h","a","n","n","a","H"]',
+        "",
+      ],
+      std_output_list: ["i=0 j=4\ni=1 j=4\ni=2 j=3\n", "", ""],
+      compare_result: "01",
+    },
+  };
+  const html = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(JudgeResults, {
+        jobs: [runJob],
+        problem: {
+          ...demoProblem,
+          javaStarter: "class Solution { public void reverseString(char[] s) {} }",
+          exampleInputs: { raw: '["h","e","l","l","o"]' },
+        },
+      }),
+    ),
+  );
+  assert.match(html, />Stdout<\/span>/);
+  assert.match(html, /i=0 j=4/);
+  assert.match(html, /class="[^"]*case-status-fail/);
+  assert.match(html, /class="[^"]*case-status-pass/);
+  assert.match(html, /class="diff-toggle active"[^>]*>Diff<\/button>/);
+  assert.match(html, /<mark class="output-diff-actual">/);
+  assert.match(html, /<mark class="output-diff-expected">/);
 });

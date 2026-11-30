@@ -13,6 +13,7 @@ import { publicJavaHelp } from "@/lib/java-help";
 import { resolveBackgroundSettings } from "@/lib/agent-settings";
 import { readAgentSettings } from "@/lib/agent-settings-store";
 import { agent, scheduleBackgroundSolvingCheck } from "@/lib/agents";
+import { agentRunKey, cancelActiveRun } from "@/lib/agent-abort";
 
 function publicAttempt(a: Attempt) {
   const bg = resolveBackgroundSettings(readAgentSettings());
@@ -73,6 +74,7 @@ export async function POST(req: Request, ctx: Context) {
       a = store(id).append(id, body.events);
       scheduleBackgroundSolvingCheck(store(id), id);
     } else if (action === "complete") {
+      cancelActiveRun(agentRunKey(id));
       agent().interruptAttemptBackground(id);
       a = store(id).transition(
         id,

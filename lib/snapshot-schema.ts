@@ -109,6 +109,7 @@ const attempt = z
           .object({
             id,
             familiarity: z.enum(["new", "revisit", "solved"]),
+            intendedImplementation: text.optional(),
             spaceComplexity: text,
             timeComplexity: text,
             submittedAt: number,

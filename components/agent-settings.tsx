@@ -317,10 +317,10 @@ export default function AgentSettings({
                           className="settings-inline-link"
                           onClick={onOpenUsage}
                         >
-                          Settings → Diagnostics → Usage
+                          Agents → Usage
                         </Anchor>
                       ) : (
-                        "Settings → Diagnostics → Usage"
+                        "Agents → Usage"
                       )}{" "}
                       for full feature and stage breakdowns.
                     </Text>

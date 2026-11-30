@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { traceHash, traced, currentTrace } from "./agent-traces";
+import { throwIfAborted } from "./agent-abort";
 import type { Attempt } from "./types";
 import type { ResearchBundle } from "./research-types";
 import { timedEvidence, pauseMetadata } from "./assessment-time";
@@ -182,6 +183,7 @@ export async function reviewQuestions(
   choice?: { model: string; effort: string },
   options?: { notebook?: ReflectionNotebook },
 ): Promise<QuestionReview> {
+  throwIfAborted();
   const inventory = questionInventory(a);
   const { conversation, intake, optimizationDeferredAt, ...recording } =
     inventory;
@@ -294,6 +296,7 @@ export async function reviewQuestions(
         },
         nb ? { notebook: nb } : undefined,
       );
+      throwIfAborted();
       const plan = questionPlanSchema.parse(planResult.value);
       for (const q of plan.questions) questions.set(q.id, q);
       let pending = [...plan.questions.map((q) => q.id), ...plan.refreshIds];
@@ -317,6 +320,7 @@ export async function reviewQuestions(
         limitations = [...previous.limitations];
       } else {
         for (let round = 0; round < 2; round++) {
+        throwIfAborted();
         const candidates = new Map<
           string,
           { answer: QuestionAnswer; result: ReviewStageResult }
@@ -325,6 +329,7 @@ export async function reviewQuestions(
         for (let i = 0; i < pending.length; i += 4)
           groups.push(pending.slice(i, i + 4).map((id) => questions.get(id)!));
         for (let i = 0; i < groups.length; i += 2) {
+          throwIfAborted();
           const batch = groups.slice(i, i + 2);
           const branches = nb
             ? await Promise.all(
@@ -445,6 +450,7 @@ export async function reviewQuestions(
             await Promise.all(branches.map((b) => b.close()));
           }
         }
+        throwIfAborted();
         const judgeBranch = nb
           ? await nb.fork("question-judgment", `r${round + 1}-judge`)
           : undefined;

@@ -2,14 +2,13 @@
 import type { ReactNode } from "react";
 import { PageHeader, PageTabPanel, PageTabs } from "./ui";
 
-export type SettingsPage = "general" | "connections" | "data" | "diagnostics";
+export type SettingsPage = "general" | "connections" | "data";
 export const SETTINGS_PAGE_LABELS: Record<SettingsPage, string> = {
   general: "General",
   connections: "Connections",
   data: "Data & snapshots",
-  diagnostics: "Diagnostics",
 };
-const ORDER: SettingsPage[] = ["general", "connections", "data", "diagnostics"];
+const ORDER: SettingsPage[] = ["general", "connections", "data"];
 
 // Settings hub: one page title plus the second-level tab strip. Workspace
 // builds each nested page element (they need its state) and passes them in;

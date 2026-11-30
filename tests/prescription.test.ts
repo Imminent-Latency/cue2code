@@ -490,3 +490,123 @@ test("explicit revisit targets reach the planner after reflection completion and
     db.db.close();
   }
 });
+
+test("inspect_problem attaches supportAnalysis and persists planner supportCode onto prescription", async () => {
+  const db = new AttemptStore(":memory:");
+  const customStarter = `class Solution {
+    public CustomGridCell nextCell(CustomGridCell cell) {
+        return cell;
+    }
+}`;
+  const customProblem = {
+    ...problem,
+    title: "Custom Grid Problem",
+    titleSlug: "contains-duplicate",
+    javaStarter: customStarter,
+  };
+  let inspectedToolOut: any;
+  startPrescription(db, false, {
+    choice,
+    skipDrain: true,
+    run: async (input: any, tools, selectedChoice) => {
+      const pick = input.shortlist[0];
+      inspectedToolOut = await tools.handle("inspect_problem", { slug: pick.slug });
+      return {
+        value: {
+          slug: pick.slug,
+          reason:
+            "Practice structural reasoning with custom grid helper definitions preserved cleanly.",
+          kind: "new-challenge",
+          minutes: 15,
+          difficultyModifier: 0,
+          disguiseVerified: true,
+          supportCode: "class CustomGridCell { int r; int c; }",
+          evidenceIds: [],
+        },
+        ...selectedChoice,
+      };
+    },
+  });
+  const state = await drive(db, (_op, args) => ({
+    ...customProblem,
+    titleSlug: args?.slug ?? customProblem.titleSlug,
+  }));
+  assert.equal(state.job?.state, "complete", state.job?.error ?? "");
+  assert.deepEqual(inspectedToolOut.supportAnalysis.unresolvedTypes, [
+    "CustomGridCell",
+  ]);
+  assert.match(
+    state.prescription?.supportCode?.java ?? "",
+    /class CustomGridCell/,
+  );
+  db.db.close();
+});
+
+test("savedPrescription invalidates after launching/completing the prescribed attempt without falling back to skipped rows", async () => {
+  const db = new AttemptStore(":memory:");
+  startPrescription(db, false, { choice, skipDrain: true, run: validRun });
+  const first = await drive(db);
+  assert.equal(first.job?.state, "complete", first.job?.error ?? "");
+
+  startPrescription(db, true, { choice, skipDrain: true, run: validRun });
+  const second = await drive(db);
+  assert.equal(second.job?.state, "complete", second.job?.error ?? "");
+  const p = second.prescription!;
+  assert.equal(savedPrescription(db, choice)?.id, p.id);
+
+  const launchProblem =
+    p.slug === altProblem.titleSlug
+      ? altProblem
+      : { ...problem, titleSlug: p.slug, title: p.title };
+  const attempt = db.create(
+    launchProblem,
+    (p.minutes ?? 15) * 60_000,
+    false,
+    p.createdAt + 1000,
+    "java",
+    {
+      prescriptionId: p.id,
+      intent: p.intent,
+      difficultyScore: p.difficultyScore,
+      difficultyModifier: p.difficultyModifier,
+      standardMinutes: p.standardMinutes,
+      prescribedMinutes: p.minutes,
+      rated: true,
+    },
+  );
+  db.transition(attempt.id, "finish");
+  const finished = db.get(attempt.id);
+  finished.phase = "complete";
+  db.save(finished);
+
+  assert.equal(savedPrescription(db, choice), undefined);
+  db.db.close();
+});
+
+test("savedPrescription invalidates after a newer non-prescribed practice attempt but ignores demonstration attempts", async () => {
+  const db = new AttemptStore(":memory:");
+  startPrescription(db, false, { choice, skipDrain: true, run: validRun });
+  const status = await drive(db);
+  assert.equal(status.job?.state, "complete", status.job?.error ?? "");
+  const p = status.prescription!;
+  assert.equal(savedPrescription(db, choice)?.id, p.id);
+
+  db.create(
+    demoProblem,
+    15 * 60_000,
+    true,
+    p.createdAt + 1000,
+    "java",
+  );
+  assert.equal(savedPrescription(db, choice)?.id, p.id);
+
+  db.create(
+    { ...problem, titleSlug: "two-sum", title: "Two Sum" },
+    15 * 60_000,
+    false,
+    p.createdAt + 2000,
+    "java",
+  );
+  assert.equal(savedPrescription(db, choice), undefined);
+  db.db.close();
+});

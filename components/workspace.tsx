@@ -16,8 +16,10 @@ import { TestCases, JudgeResults } from "./test-workbench";
 import AssessmentMenu from "./assessment-menu";
 import ReflectionWorkspace from "./reflection-workspace";
 import AgentSettings from "./agent-settings";
-import AgentDiagnostics, { type DiagnosticsTab } from "./agent-diagnostics";
-import CoachMemory from "./coach-memory";
+import AgentsHub, {
+  AGENTS_TAB_LABELS,
+  type AgentsTab,
+} from "./agents-hub";
 import DataManagement from "./data-management";
 import { useProblemPrescription } from "./problem-prescription";
 import TodayView from "./today-view";
@@ -29,6 +31,7 @@ import SettingsView, {
   type SettingsPage,
 } from "./settings-view";
 import ReviewFlagButton from "./review-flag";
+import { OverlayToast, ToastStack } from "./overlay-toast";
 import ResearchSources from "./research-sources";
 import JavaHelpChat, { type RecordHelp } from "./java-help";
 import { useEditorChat } from "./use-editor-chat";
@@ -39,6 +42,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   BookOpen,
+  Bot,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -57,7 +61,6 @@ import {
   Target,
   Timer,
   TrendingUp,
-  X,
 } from "lucide-react";
 import { api, bridge, mergeJob, Recorder } from "@/lib/browser";
 import { clearProfileBrowserData } from "@/lib/browser-data";
@@ -101,22 +104,22 @@ const ProblemDescription = dynamic(() => import("./problem-description"), {
   ssr: false,
 });
 const CodeEditor = dynamic(() => import("./code-editor"), { ssr: false });
-// Top-level sections. Settings and Progress have nested sub-pages kept in
-// separate state (settingsPage / progressTab) so the last one is remembered.
-type View = "today" | "catalog" | "history" | "memory" | "settings" | "attempt";
+// Top-level sections. Settings, Agents, and Progress have nested sub-pages kept in
+// separate state (settingsPage / agentsTab / progressTab) so the last one is remembered.
+type View = "today" | "catalog" | "history" | "agents" | "settings" | "attempt";
 type Section = Exclude<View, "attempt">;
 const SECTION_LABELS: Record<Section, string> = {
   today: "Today",
   catalog: "Problem library",
   history: "Progress",
-  memory: "Coach memory",
+  agents: "Agents",
   settings: "Settings",
 };
 const PRIMARY_NAV = [
   { id: "today", label: "Today", icon: Compass },
   { id: "catalog", label: "Problem library", icon: BookOpen },
   { id: "history", label: "Progress", icon: TrendingUp },
-  { id: "memory", label: "Coach memory", icon: MessageCircle },
+  { id: "agents", label: "Agents", icon: Bot },
 ] as const;
 const duration = (ms: number) =>
   `${Math.floor(Math.max(0, ms) / 60000)
@@ -136,7 +139,7 @@ export default function Workspace() {
   const [view, setView] = useState<View>("today");
   const [settingsPage, setSettingsPage] = useState<SettingsPage>("general");
   const [progressTab, setProgressTab] = useState<ProgressTab>("overview");
-  const [diagnosticsTab, setDiagnosticsTab] = useState<DiagnosticsTab>();
+  const [agentsTab, setAgentsTab] = useState<AgentsTab>("agents");
   const [diagnosticId, setDiagnosticId] = useState<string>();
   const [reviewFlagId, setReviewFlagId] = useState<string>();
   const [deepLinked, setDeepLinked] = useState(false);
@@ -166,6 +169,7 @@ export default function Workspace() {
   const [cppStatus, setCppStatus] = useState("Not loaded");
   const [cppDetail, setCppDetail] = useState("C++26 · local clangd LSP");
   const [busy, setBusy] = useState("");
+  const [agentStopping, setAgentStopping] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [saveStatus, setSaveStatus] = useState("All changes saved");
@@ -189,7 +193,14 @@ export default function Workspace() {
   const pollBusy = useRef(false);
   const pausePending = useRef(0);
   const agentWork = useRef<
-    | { token: string; id: string; poll?: ReturnType<typeof setInterval> }
+    | {
+        token: string;
+        id: string;
+        action: "evaluate" | "coach" | "reflect" | "prepare";
+        messageId?: string;
+        controller: AbortController;
+        poll?: ReturnType<typeof setInterval>;
+      }
     | undefined
   >(undefined);
   const profiles: ProfilesPayloadDto | undefined = state?.profiles;
@@ -407,15 +418,15 @@ export default function Workspace() {
         if (flagId) {
           setDeepLinked(true);
           setReviewFlagId(flagId);
-          setSettingsPage("diagnostics");
-          setView("settings");
+          setAgentsTab("flags");
+          setView("agents");
           return;
         }
         if (traceId) {
           setDeepLinked(true);
           setDiagnosticId(traceId);
-          setSettingsPage("diagnostics");
-          setView("settings");
+          setAgentsTab("workflows");
+          setView("agents");
           return;
         }
         const profileId = data.profiles?.activeProfileId ?? "default";
@@ -718,11 +729,16 @@ export default function Workspace() {
   // `sub` opens a nested page; omitted, the section's last sub-page is kept.
   function navigate(next: "settings", sub?: SettingsPage): void;
   function navigate(next: "history", sub?: ProgressTab): void;
+  function navigate(next: "agents", sub?: AgentsTab): void;
   function navigate(next: View): void;
-  function navigate(next: View, sub?: SettingsPage | ProgressTab) {
+  function navigate(
+    next: View,
+    sub?: SettingsPage | ProgressTab | AgentsTab,
+  ) {
     if (next !== "attempt") void changePause("pause");
     if (next === "settings" && sub) setSettingsPage(sub as SettingsPage);
     if (next === "history" && sub) setProgressTab(sub as ProgressTab);
+    if (next === "agents" && sub) setAgentsTab(sub as AgentsTab);
     setView(next);
     setError("");
     setNotice("");
@@ -1083,7 +1099,14 @@ export default function Workspace() {
   ) => {
     if (!attempt) return false;
     const token = crypto.randomUUID();
-    agentWork.current = { token, id: attempt.id };
+    const controller = new AbortController();
+    agentWork.current = {
+      token,
+      id: attempt.id,
+      action,
+      messageId: message?.id,
+      controller,
+    };
     const isCurrent = () => agentWork.current?.token === token;
     setBusy(
       action !== "coach"
@@ -1100,11 +1123,18 @@ export default function Workspace() {
     agentWork.current.poll = poll;
     try {
       if (recorder.current) await recorder.current.flush();
+      if (!isCurrent() || controller.signal.aborted) return false;
       if (!attempt.sealed)
         await api("/api/attempts/" + attempt.id, { action: "seal" });
+      if (!isCurrent() || controller.signal.aborted) return false;
       try {
-        await api("/api/agent", { action, id: attempt.id, message });
+        await api(
+          "/api/agent",
+          { action, id: attempt.id, message },
+          { signal: controller.signal },
+        );
       } catch (firstErr) {
+        if (!isCurrent() || controller.signal.aborted) return false;
         const msg =
           firstErr instanceof Error ? firstErr.message : String(firstErr);
         if (
@@ -1117,9 +1147,29 @@ export default function Workspace() {
               ? "Coaching timed out — retrying automatically"
               : "Coach reply failed — retrying automatically",
           );
-          await new Promise((resolve) => setTimeout(resolve, 1500));
-          if (!isCurrent()) return false;
-          await api("/api/agent", { action, id: attempt.id, message });
+          await new Promise<void>((resolve) => {
+            if (controller.signal.aborted) {
+              resolve();
+              return;
+            }
+            const timer = setTimeout(() => {
+              controller.signal.removeEventListener("abort", onAbort);
+              resolve();
+            }, 1500);
+            const onAbort = () => {
+              clearTimeout(timer);
+              resolve();
+            };
+            controller.signal.addEventListener("abort", onAbort, {
+              once: true,
+            });
+          });
+          if (!isCurrent() || controller.signal.aborted) return false;
+          await api(
+            "/api/agent",
+            { action, id: attempt.id, message },
+            { signal: controller.signal },
+          );
         } else {
           throw firstErr;
         }
@@ -1130,7 +1180,7 @@ export default function Workspace() {
       }
       return true;
     } catch (e) {
-      if (isCurrent()) {
+      if (isCurrent() && !controller.signal.aborted) {
         showError(e);
         await refreshAttempt(isCurrent).catch(() => {});
       }
@@ -1143,12 +1193,54 @@ export default function Workspace() {
       }
     }
   };
+  const stopAgent = async (opts?: {
+    discardPending?: boolean;
+    scope?: "reflection" | "coaching";
+  }): Promise<
+    { stopped: boolean; discarded: { id: string; text: string } | null } | undefined
+  > => {
+    const targetId = agentWork.current?.id ?? attempt?.id;
+    if (!targetId || agentStopping) return undefined;
+    const work = agentWork.current;
+    const messageId = work?.messageId;
+    if (work) {
+      clearInterval(work.poll);
+      agentWork.current = undefined;
+      work.controller.abort();
+    }
+    setAgentStopping(true);
+    setBusy("Stopping");
+    setError("");
+    try {
+      const res = await api("/api/agent", {
+        action: "stop",
+        id: targetId,
+        discardPending: opts?.discardPending ?? true,
+        ...(messageId ? { messageId } : {}),
+        ...(opts?.scope ? { scope: opts.scope } : {}),
+      });
+      await refreshAttempt(() => true).catch(() => {});
+      await reload().catch(() => {});
+      return {
+        stopped: Boolean(res.stopped),
+        discarded: res.discarded ?? null,
+      };
+    } catch (e) {
+      showError(e);
+      await refreshAttempt(() => true).catch(() => {});
+      return undefined;
+    } finally {
+      setAgentStopping(false);
+      if (!agentWork.current) setBusy("");
+    }
+  };
   const mutation = async (body: unknown) => {
     if (!attempt) return;
     const { attempt: a } = await api("/api/attempts/" + attempt.id, body);
     const work = agentWork.current;
     if (a.phase === "complete" && work && work.id === a.id) {
       clearInterval(work.poll);
+      work.controller.abort();
       agentWork.current = undefined;
       setBusy("");
     }
@@ -1159,7 +1251,13 @@ export default function Workspace() {
     const work = agentWork.current;
     if (work) {
       clearInterval(work.poll);
+      work.controller.abort();
       agentWork.current = undefined;
+      void api("/api/agent", {
+        action: "stop",
+        id: work.id,
+        discardPending: false,
+      }).catch(() => {});
     }
     const r = recorder.current;
     if (r) {
@@ -1371,7 +1469,11 @@ export default function Workspace() {
             }}
           >
             <span className="session-status">
-              {live ? "In progress" : "Latest session"}
+              {live
+                ? "In progress"
+                : attempt.phase === "review"
+                  ? "Review in progress"
+                  : "Latest session"}
             </span>
             <strong>{attempt.problem.title}</strong>
             <span>
@@ -1382,10 +1484,15 @@ export default function Workspace() {
                     ? "Paused"
                     : duration(clockRemaining(attempt, now)) + " remaining"}
                 </>
-              ) : (
+              ) : attempt.phase === "review" ? (
                 <>
                   <History size={14} />
-                  Open review
+                  Resume review
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 size={14} />
+                  Completed · View review
                 </>
               )}
             </span>
@@ -1417,14 +1524,21 @@ export default function Workspace() {
                 {SECTION_LABELS.settings} <ChevronRight size={14} />
               </>
             )}
+            {view === "agents" && (
+              <>
+                {SECTION_LABELS.agents} <ChevronRight size={14} />
+              </>
+            )}
             <strong>
               {view === "settings"
                 ? SETTINGS_PAGE_LABELS[settingsPage]
-                : view !== "attempt"
-                  ? SECTION_LABELS[view]
-                  : attempt?.phase === "active"
-                    ? "Assessment"
-                    : "Your session"}
+                : view === "agents"
+                  ? AGENTS_TAB_LABELS[agentsTab]
+                  : view !== "attempt"
+                    ? SECTION_LABELS[view]
+                    : attempt?.phase === "active"
+                      ? "Assessment"
+                      : "Your session"}
             </strong>
           </div>
           <div className="top-status">
@@ -1478,31 +1592,37 @@ export default function Workspace() {
               </Button>
             </div>
           )}
-        {error && (
-          <div role="alert" className="banner error">
-            <span>{error}</span>
-            <Button aria-label="Dismiss error" onClick={() => setError("")}>
-              <X size={16} />
-            </Button>
-          </div>
-        )}
-        {notice && (
-          <div role="status" className="banner">
-            <CheckCircle2 size={17} />
-            <span>{notice}</span>
-            <Button
-              aria-label="Dismiss notification"
-              onClick={() => setNotice("")}
-            >
-              <X size={16} />
-            </Button>
-          </div>
-        )}
-        {busy && (
-          <div className="working" role="status">
-            <LoaderCircle className="spin" size={15} />
-            {busy}…
-          </div>
+        {(error || notice || busy) && (
+          <ToastStack>
+            {error && (
+              <OverlayToast
+                variant="error"
+                role="alert"
+                resetKey={error}
+                dismissLabel="Dismiss error"
+                onDismiss={() => setError("")}
+              >
+                {error}
+              </OverlayToast>
+            )}
+            {notice && (
+              <OverlayToast
+                variant="success"
+                role="status"
+                resetKey={notice}
+                dismissLabel="Dismiss notification"
+                onDismiss={() => setNotice("")}
+              >
+                {notice}
+              </OverlayToast>
+            )}
+            {busy && (
+              <div className="overlay-toast is-working" role="status">
+                <LoaderCircle className="spin" size={15} />
+                <div className="overlay-toast-body">{busy}…</div>
+              </div>
+            )}
+          </ToastStack>
         )}
         {view === "today" && (
           <TodayView
@@ -1564,7 +1684,19 @@ export default function Workspace() {
             onError={showError}
           />
         )}
-        {view === "memory" && <CoachMemory onOpen={open} />}
+        {view === "agents" && (
+          <AgentsHub
+            key={activeProfileId}
+            tab={agentsTab}
+            onTabChange={setAgentsTab}
+            profileName={activeProfile?.name}
+            initialTraceId={diagnosticId}
+            onSelectTrace={setDiagnosticId}
+            initialFlagId={reviewFlagId}
+            onOpenAttempt={open}
+            onConfigureModels={() => navigate("settings", "general")}
+          />
+        )}
         {view === "settings" && (
           <SettingsView
             page={settingsPage}
@@ -1575,10 +1707,7 @@ export default function Workspace() {
                   language={preferredLanguage}
                   profileName={activeProfile?.name}
                   onLanguageChange={saveProfileLanguage}
-                  onOpenUsage={() => {
-                    setDiagnosticsTab("usage");
-                    navigate("settings", "diagnostics");
-                  }}
+                  onOpenUsage={() => navigate("agents", "usage")}
                 />
               ),
               connections: (
@@ -1625,17 +1754,6 @@ export default function Workspace() {
                   beforeSnapshot={async () => {
                     await recorder.current?.flush();
                   }}
-                />
-              ),
-              diagnostics: (
-                <AgentDiagnostics
-                  key={activeProfileId}
-                  profileName={activeProfile?.name}
-                  initialId={diagnosticId}
-                  onSelect={setDiagnosticId}
-                  initialFlag={reviewFlagId}
-                  initialTab={diagnosticsTab}
-                  onTabChange={setDiagnosticsTab}
                 />
               ),
             }}
@@ -1692,8 +1810,10 @@ export default function Workspace() {
             <Review
               attempt={attempt}
               busy={!!busy}
+              stopping={agentStopping}
               onMutate={mutation}
               onAgent={runAgent}
+              onStopAgent={stopAgent}
               onError={showError}
               key={attempt.id}
               onHome={() => navigate("today")}
@@ -2099,6 +2219,10 @@ function Assessment({
                           <CodeEditor
                             value={source}
                             language={lang.id}
+                            supportContext={{
+                              initialSource: attempt.initialSource,
+                              supportCode: attempt.problem.supportCode?.[lang.id],
+                            }}
                             reviewTarget={{
                               attemptId: attempt.id,
                               source: "recording",
@@ -2320,18 +2444,27 @@ function Assessment({
 function Review({
   attempt: a,
   busy,
+  stopping,
   onMutate,
   onAgent,
+  onStopAgent,
   onError,
   onHome,
 }: {
   attempt: Attempt;
   busy: boolean;
+  stopping: boolean;
   onMutate: (b: unknown) => Promise<void>;
   onAgent: (
     a: "evaluate" | "coach" | "reflect" | "prepare",
     message?: CoachRequest,
   ) => Promise<boolean>;
+  onStopAgent: (opts?: {
+    discardPending?: boolean;
+    scope?: "reflection" | "coaching";
+  }) => Promise<
+    { stopped: boolean; discarded: { id: string; text: string } | null } | undefined
+  >;
   onError: (e: unknown) => void;
   onHome: () => void;
 }) {
@@ -2365,11 +2498,19 @@ function Review({
             Back to recording & review <ChevronRight size={15} />
           </Button>
         </div>
+        <details className="reflection-problem-disclosure">
+          <summary>
+            <BookOpen size={15} /> Problem statement · {a.problem.title}
+          </summary>
+          <ProblemDescription content={a.problem.content} />
+        </details>
         <FocusedLearning
           attempt={a}
           busy={busy}
+          stopping={stopping}
           onMutate={onMutate}
           onAgent={onAgent}
+          onStopAgent={onStopAgent}
           onError={onError}
           onHome={onHome}
           editor={a.followup?.feedback ? coachedChat : undefined}
@@ -2405,6 +2546,10 @@ function Review({
               <CodeEditor
                 value={coached}
                 language={reviewLang}
+                supportContext={{
+                  initialSource: a.initialSource,
+                  supportCode: a.problem.supportCode?.[reviewLang],
+                }}
                 reviewTarget={{ attemptId: a.id, source: "coached" }}
                 onContextChange={coachedChat.onChange}
                 onAskHelp={coachedChat.requestHelp}
@@ -2442,8 +2587,10 @@ function Review({
     <ReflectionWorkspace
       attempt={a}
       busy={busy}
+      stopping={stopping}
       onMutate={onMutate}
       onAgent={onAgent}
+      onStopAgent={onStopAgent}
       onError={onError}
       onHome={onHome}
       onLearn={() =>

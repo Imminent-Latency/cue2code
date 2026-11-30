@@ -71,27 +71,242 @@ export function splitTestCases(
     lines.slice(i * count, (i + 1) * count),
   );
 }
-export function resultCases(job: JudgeJob, params: Parameter[]) {
+export type RunResultCase = {
+  actual: string;
+  expected: string | undefined;
+  inputs: string[] | undefined;
+  stdout?: string;
+  passed?: boolean;
+};
+
+export function resultCases(
+  job: JudgeJob,
+  params: Parameter[],
+): RunResultCase[] {
   if (job.kind !== "run" || !Array.isArray(job.result?.code_answer)) return [];
   const actual = job.result.code_answer as unknown[];
   const expected = Array.isArray(job.result.expected_code_answer)
     ? job.result.expected_code_answer
     : [];
+  const stdOutputs = Array.isArray(job.result.std_output_list)
+    ? (job.result.std_output_list as unknown[])
+    : Array.isArray(job.result.code_output)
+      ? (job.result.code_output as unknown[])
+      : [];
+  const compareResult =
+    typeof job.result.compare_result === "string"
+      ? job.result.compare_result
+      : undefined;
   const count =
     typeof job.result.total_testcases === "number"
       ? job.result.total_testcases
       : actual.length;
   const inputs = splitTestCases(job.input ?? "", params.length);
-  return actual.slice(0, count).map((value, i) => ({
-    actual: typeof value === "string" ? value : JSON.stringify(value),
-    expected:
+  return actual.slice(0, count).map((value, i) => {
+    const actualStr = typeof value === "string" ? value : JSON.stringify(value);
+    const expectedStr =
       expected[i] === undefined
         ? undefined
         : typeof expected[i] === "string"
           ? (expected[i] as string)
-          : JSON.stringify(expected[i]),
-    inputs: inputs?.[i],
-  }));
+          : JSON.stringify(expected[i]);
+    const rawStdout = stdOutputs[i];
+    const stdoutStr =
+      rawStdout === undefined || rawStdout === null
+        ? ""
+        : typeof rawStdout === "string"
+          ? rawStdout
+          : JSON.stringify(rawStdout);
+    let passed: boolean | undefined;
+    if (
+      compareResult &&
+      i < compareResult.length &&
+      (compareResult[i] === "1" || compareResult[i] === "0")
+    ) {
+      passed = compareResult[i] === "1";
+    } else if (expectedStr !== undefined) {
+      passed = actualStr === expectedStr;
+    } else if (job.result?.correct_answer === true) {
+      passed = true;
+    }
+    return {
+      actual: actualStr,
+      expected: expectedStr,
+      inputs: inputs?.[i],
+      ...(stdoutStr.length > 0 ? { stdout: stdoutStr } : {}),
+      ...(passed !== undefined ? { passed } : {}),
+    };
+  });
+}
+
+export function extractFallbackStdout(job: JudgeJob): string | undefined {
+  const result = job.result;
+  if (!result) return undefined;
+  if (result.std_output !== undefined && result.std_output !== null) {
+    const text =
+      typeof result.std_output === "string"
+        ? result.std_output
+        : JSON.stringify(result.std_output, null, 2);
+    if (text.length > 0) return text;
+  }
+  if (!Array.isArray(result.std_output_list)) return undefined;
+  const entries = (result.std_output_list as unknown[])
+    .map((entry, idx) => ({
+      idx,
+      text:
+        entry === undefined || entry === null
+          ? ""
+          : typeof entry === "string"
+            ? entry
+            : JSON.stringify(entry, null, 2),
+    }))
+    .filter((entry) => entry.text.length > 0);
+  if (entries.length === 0) return undefined;
+  if (entries.length === 1) return entries[0].text;
+  return entries
+    .map((entry) => `Case ${entry.idx + 1}:\n${entry.text.replace(/\r?\n$/, "")}`)
+    .join("\n\n");
+}
+
+export type DiffSegment = {
+  text: string;
+  kind: "equal" | "diff";
+};
+
+export type OutputDiff = {
+  actual: DiffSegment[];
+  expected: DiffSegment[];
+  hasDiff: boolean;
+};
+
+const LCS_CELL_BUDGET = 250_000;
+
+function coalesceSegments(segments: DiffSegment[]): DiffSegment[] {
+  const out: DiffSegment[] = [];
+  for (const seg of segments) {
+    if (!seg.text) continue;
+    const prev = out.at(-1);
+    if (prev && prev.kind === seg.kind) prev.text += seg.text;
+    else out.push({ ...seg });
+  }
+  return out;
+}
+
+function lcsDiffSequences<T>(
+  a: readonly T[],
+  b: readonly T[],
+  toText: (item: T) => string,
+): { actual: DiffSegment[]; expected: DiffSegment[] } {
+  const m = a.length;
+  const n = b.length;
+  const cols = n + 1;
+  const dp = new Int32Array((m + 1) * cols);
+  for (let i = m - 1; i >= 0; i--) {
+    const rowOff = i * cols;
+    const nextRowOff = (i + 1) * cols;
+    for (let j = n - 1; j >= 0; j--) {
+      if (a[i] === b[j]) {
+        dp[rowOff + j] = dp[nextRowOff + j + 1] + 1;
+      } else {
+        const down = dp[nextRowOff + j];
+        const right = dp[rowOff + j + 1];
+        dp[rowOff + j] = down >= right ? down : right;
+      }
+    }
+  }
+  const actualSegs: DiffSegment[] = [];
+  const expectedSegs: DiffSegment[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (a[i] === b[j]) {
+      actualSegs.push({ text: toText(a[i]), kind: "equal" });
+      expectedSegs.push({ text: toText(b[j]), kind: "equal" });
+      i++;
+      j++;
+    } else if (dp[(i + 1) * cols + j] >= dp[i * cols + (j + 1)]) {
+      actualSegs.push({ text: toText(a[i]), kind: "diff" });
+      i++;
+    } else {
+      expectedSegs.push({ text: toText(b[j]), kind: "diff" });
+      j++;
+    }
+  }
+  while (i < m) {
+    actualSegs.push({ text: toText(a[i]), kind: "diff" });
+    i++;
+  }
+  while (j < n) {
+    expectedSegs.push({ text: toText(b[j]), kind: "diff" });
+    j++;
+  }
+  return { actual: actualSegs, expected: expectedSegs };
+}
+
+export function diffOutputStrings(
+  actual: string,
+  expected: string,
+): OutputDiff {
+  if (actual === expected) {
+    return {
+      actual: actual ? [{ text: actual, kind: "equal" }] : [],
+      expected: expected ? [{ text: expected, kind: "equal" }] : [],
+      hasDiff: false,
+    };
+  }
+  let prefix = 0;
+  const minLen = Math.min(actual.length, expected.length);
+  while (prefix < minLen && actual.charCodeAt(prefix) === expected.charCodeAt(prefix)) {
+    prefix++;
+  }
+  let suffix = 0;
+  while (
+    suffix < minLen - prefix &&
+    actual.charCodeAt(actual.length - 1 - suffix) ===
+      expected.charCodeAt(expected.length - 1 - suffix)
+  ) {
+    suffix++;
+  }
+  const prefixText = actual.slice(0, prefix);
+  const suffixText = suffix > 0 ? actual.slice(actual.length - suffix) : "";
+  const aMid = actual.slice(prefix, actual.length - suffix);
+  const bMid = expected.slice(prefix, expected.length - suffix);
+
+  let midActual: DiffSegment[];
+  let midExpected: DiffSegment[];
+  if (aMid.length * bMid.length <= LCS_CELL_BUDGET) {
+    const aChars = [...aMid];
+    const bChars = [...bMid];
+    const res = lcsDiffSequences(aChars, bChars, (c) => c);
+    midActual = res.actual;
+    midExpected = res.expected;
+  } else {
+    const tokenRe = /"[^"]*"|-?\d+(?:\.\d+)?|\s+|[^\s\w"]+|\w+/g;
+    const aTokens = aMid.match(tokenRe) ?? (aMid ? [aMid] : []);
+    const bTokens = bMid.match(tokenRe) ?? (bMid ? [bMid] : []);
+    if (aTokens.length * bTokens.length <= LCS_CELL_BUDGET) {
+      const res = lcsDiffSequences(aTokens, bTokens, (t) => t);
+      midActual = res.actual;
+      midExpected = res.expected;
+    } else {
+      midActual = aMid ? [{ text: aMid, kind: "diff" }] : [];
+      midExpected = bMid ? [{ text: bMid, kind: "diff" }] : [];
+    }
+  }
+
+  return {
+    actual: coalesceSegments([
+      ...(prefixText ? [{ text: prefixText, kind: "equal" as const }] : []),
+      ...midActual,
+      ...(suffixText ? [{ text: suffixText, kind: "equal" as const }] : []),
+    ]),
+    expected: coalesceSegments([
+      ...(prefixText ? [{ text: prefixText, kind: "equal" as const }] : []),
+      ...midExpected,
+      ...(suffixText ? [{ text: suffixText, kind: "equal" as const }] : []),
+    ]),
+    hasDiff: true,
+  };
 }
 
 // Only offer runnable input actually returned by the judge, never hidden or

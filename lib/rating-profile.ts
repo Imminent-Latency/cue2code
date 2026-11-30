@@ -16,7 +16,8 @@ import {
 import { getCatalogSyncStatus } from "./catalog-sync";
 
 export function buildRatingProfile(db: AttemptStore, now = Date.now()) {
-  const state = db.ratings.replayState();
+  const { state, trajectory: rawTrajectory } =
+    db.ratings.replayStateWithTrajectory();
   const day = dayFromTimestamp(now);
   const preferences = db.ratings.getPreferences();
   const onboarding = db.ratings.getOnboarding();
@@ -24,6 +25,50 @@ export function buildRatingProfile(db: AttemptStore, now = Date.now()) {
   const pendingJobs = jobs.filter((j) => j.status === "pending" || j.status === "running");
   const failedJobs = jobs.filter((j) => j.status === "failed");
   const history = db.history();
+  const attemptById = new Map(history.map((a) => [a.id, a]));
+  const trajectory = (() => {
+    if (!rawTrajectory.length) return [];
+    const points = [
+      {
+        index: 0,
+        attemptId: null as string | null,
+        label: "Start",
+        title: "Initial prior",
+        difficulty: null as string | null,
+        verdict: null as string | null,
+        domain: null as (typeof DOMAINS)[number] | null,
+        domainLabel: null as string | null,
+        createdAt: null as number | null,
+        globalMu: 1000,
+        globalSigma: 220,
+        deltaMu: 0,
+      },
+    ];
+    let prevMu = 1000;
+    rawTrajectory.forEach((step, idx) => {
+      const attempt = attemptById.get(step.attemptId);
+      const roundedMu = Math.round(step.globalMu);
+      const verdict =
+        attempt?.jobs.filter((j) => j.kind === "submit").at(-1)?.summary
+          ?.verdict ?? "Not submitted";
+      points.push({
+        index: idx + 1,
+        attemptId: step.attemptId,
+        label: `#${idx + 1}`,
+        title: attempt?.problem.title ?? "Graded session",
+        difficulty: attempt?.problem.difficulty ?? null,
+        verdict,
+        domain: step.primaryDomain,
+        domainLabel: DOMAIN_LABELS[step.primaryDomain],
+        createdAt: attempt?.createdAt ?? step.startedAt,
+        globalMu: roundedMu,
+        globalSigma: Math.round(step.globalSigma),
+        deltaMu: roundedMu - prevMu,
+      });
+      prevMu = roundedMu;
+    });
+    return points;
+  })();
   const gate = nextAssessmentGate(history);
   const deferredReflections = history
     .filter((a) => !a.demonstration && a.phase === "review" && a.reflection?.coachingDeferred)
@@ -103,6 +148,7 @@ export function buildRatingProfile(db: AttemptStore, now = Date.now()) {
     },
     domains,
     concepts,
+    trajectory,
     preferences,
     onboarding: {
       ...onboarding,

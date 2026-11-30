@@ -15,6 +15,7 @@ import { historySeed } from "./history-seed";
 import { browserSymbolsDisabled, requestJavaSymbol } from "./agent-symbols";
 import { candidateMoments } from "./recording";
 import { pauseMetadata, timedEvidence } from "./assessment-time";
+import { attemptCompletionSummary } from "./assessment-completion";
 import {
   AgentEvidence,
   evidenceAuditSchema,
@@ -124,6 +125,12 @@ import {
 } from "./solving-chunks";
 import type { AttemptStore } from "./store";
 import {
+  AgentInterruptedError,
+  currentAbortSignal,
+  isAgentInterruptedError,
+  throwIfAborted,
+} from "./agent-abort";
+import {
   AcpRuntimePool,
   isAcpModelId,
   parseAcpModelId,
@@ -154,6 +161,46 @@ class IdleStallError extends Error {
   ) {
     super(`Turn stalled with no activity for ${idleMs}ms.`);
   }
+}
+class RateLimitFallbackError extends Error {
+  readonly rateLimited = true;
+  constructor(
+    readonly detail: string,
+    readonly partialOutput: string,
+    readonly fallbackReason: "rate-limit-429" | "model-capacity" = "rate-limit-429",
+  ) {
+    super(`Model rate limited: ${detail}`);
+  }
+}
+function isCodexRateLimitNotification(
+  m: RpcResult,
+): { detail: string; reason: "rate-limit-429" | "model-capacity" } | undefined {
+  if (m.method !== "error") return undefined;
+  const err = m.params?.error;
+  if (!err || typeof err !== "object") return undefined;
+  const status =
+    err.codexErrorInfo?.responseStreamDisconnected?.httpStatusCode ??
+    err.codexErrorInfo?.httpConnectionFailed?.httpStatusCode ??
+    err.httpStatusCode;
+  const text = `${err.additionalDetails ?? ""} ${err.message ?? ""}`;
+  const isRateLimit =
+    status === 429 || /\b429\b|too many requests|rate.?limit/i.test(text);
+  const isCapacity = /at capacity|model is overloaded|try a different model/i.test(
+    text,
+  );
+  if (isRateLimit || isCapacity) {
+    return {
+      detail: String(
+        err.additionalDetails ||
+          err.message ||
+          (isCapacity
+            ? "Selected model is at capacity."
+            : "429 Too Many Requests"),
+      ),
+      reason: isRateLimit ? "rate-limit-429" : "model-capacity",
+    };
+  }
+  return undefined;
 }
 const INTERNAL_AUDIT_OMITTED_KEYS = [
   "askedQuestionIds",
@@ -287,6 +334,21 @@ export class AgentRuntime {
   midStreamIdleStallMs = 40000;
   activeStreamGraceMs = 30000;
   finalAuditAllowanceMs = 30000;
+  rateLimitCooldownMs = 180000;
+  private rateLimitedUntil = new Map<string, number>();
+  private markModelRateLimited(model: string) {
+    if (this.rateLimitCooldownMs > 0) {
+      this.rateLimitedUntil.set(model, Date.now() + this.rateLimitCooldownMs);
+    }
+  }
+  private isModelRateLimited(model: string): boolean {
+    const until = this.rateLimitedUntil.get(model) ?? 0;
+    if (until <= Date.now()) {
+      if (until > 0) this.rateLimitedUntil.delete(model);
+      return false;
+    }
+    return true;
+  }
   private codexStatusCache?: {
     at: number;
     signedIn: boolean;
@@ -841,6 +903,7 @@ export class AgentRuntime {
       timeoutMs?: number;
       inheritedSources?: ResearchSource[];
       language?: LanguageId;
+      signal?: AbortSignal;
       resumeFrom?: Pick<
         PendingReflectionDraft,
         "draft" | "issues" | "retrievedEvidence" | "sources"
@@ -860,9 +923,12 @@ export class AgentRuntime {
     retrievedEvidence?: ReturnType<AgentEvidence["bundle"]>;
   }> {
     const trace = currentTrace();
+    const signal = options?.signal ?? currentAbortSignal();
+    throwIfAborted(signal);
     const totalTimeoutMs = options?.timeoutMs ?? this.turnTimeoutMs ?? 180000;
     const deadline = Date.now() + totalTimeoutMs;
     const withSetupDeadline = async <T>(promise: Promise<T>): Promise<T> => {
+      throwIfAborted(signal);
       const remaining = deadline - Date.now();
       if (remaining <= 0) {
         throw new Error(
@@ -870,6 +936,7 @@ export class AgentRuntime {
         );
       }
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let onAbort: (() => void) | undefined;
       try {
         return await Promise.race([
           promise,
@@ -883,10 +950,16 @@ export class AgentRuntime {
                 ),
               remaining,
             );
+            if (signal) {
+              onAbort = () =>
+                reject(new AgentInterruptedError("Stopped by user.", true));
+              signal.addEventListener("abort", onAbort, { once: true });
+            }
           }),
         ]);
       } finally {
         clearTimeout(timer);
+        if (signal && onAbort) signal.removeEventListener("abort", onAbort);
       }
     };
     const configuredChoice = {
@@ -1170,6 +1243,7 @@ export class AgentRuntime {
       const executeAcpTurn = async (payload: unknown) => {
         const res = await acpSession.promptTurn(payload, {
           timeoutMs: Math.max(250, deadline - Date.now()),
+          signal,
           onPreemptRegister: options?.backgroundAttemptId
             ? (cancel) =>
                 this.backgroundInterrupts.set(
@@ -1187,6 +1261,7 @@ export class AgentRuntime {
       };
 
       try {
+        throwIfAborted(signal);
         const payload = learner
           ? { taskContext: input, learnerContext: learner.input() }
           : input;
@@ -1207,42 +1282,39 @@ export class AgentRuntime {
         const startPass = options?.resumeFrom ? 1 : 0;
         const finalPass = startPass + 1;
         for (let pass = startPass; pass <= finalPass; pass++) {
+          throwIfAborted(signal);
           let issues: AuditIssue[] = [];
           let validationStage = "evidence-audit";
           try {
             options?.validateOutput?.(value);
           } catch (error) {
             validationStage = "response-validation";
-            issues = [
-              {
-                kind: "invalid-response",
-                domain: "response",
-                sequences: [],
-                message:
-                  error instanceof Error ? error.message : String(error),
-              },
-            ];
+            issues.push({
+              kind: "invalid-response",
+              domain: "response",
+              sequences: [],
+              message:
+                error instanceof Error ? error.message : String(error),
+            });
           }
-          if (!issues.length)
-            try {
-              bundle = research?.finish(value);
-            } catch (error) {
-              issues = [
-                {
-                  kind: "invalid-evidence",
-                  domain: "technical",
-                  sequences: [],
-                  message:
-                    error instanceof Error ? error.message : String(error),
-                },
-              ];
-            }
+          try {
+            bundle = research?.finish(value);
+          } catch (error) {
+            issues.push({
+              kind: "invalid-evidence",
+              domain: "technical",
+              sequences: [],
+              message:
+                error instanceof Error ? error.message : String(error),
+            });
+          }
           if (
             research &&
             !options?.skipEvidenceAudit &&
             !issues.length &&
             Object.keys(value).some((key) => key !== "technicalClaims")
           ) {
+            throwIfAborted(signal);
             const auditRemaining = deadline - Date.now();
             const canUseFinalAuditAllowance =
               this.finalAuditAllowanceMs > 0 && totalTimeoutMs >= 30_000;
@@ -1269,7 +1341,7 @@ export class AgentRuntime {
               z.toJSONSchema(evidenceAuditSchema),
               undefined,
               choice,
-              { audit: true, timeoutMs: auditTimeoutMs },
+              { audit: true, timeoutMs: auditTimeoutMs, signal },
             );
             const checked = evidenceAuditSchema.parse(audit.value);
             trace?.event("audit.result", {
@@ -1302,6 +1374,7 @@ export class AgentRuntime {
             )
           )
             continue;
+          throwIfAborted(signal);
           options?.onAuditFailed?.({
             draft: value,
             issues,
@@ -1320,6 +1393,7 @@ export class AgentRuntime {
           }
           revised = true;
           research?.grantRecoveryAllowance(4);
+          throwIfAborted(signal);
           value = await executeAcpTurn({
             originalInput: payload,
             previousResponse: value,
@@ -1400,8 +1474,14 @@ export class AgentRuntime {
         schemaHash: traceHash(outputSchema),
         outputSchema,
       });
-      const response = await this.rpc("thread/start", threadParameters);
+      const response = await withSetupDeadline(
+        this.rpc("thread/start", threadParameters),
+      );
       const threadId: string = response.thread.id;
+      if (signal?.aborted) {
+        void this.rpc("thread/unsubscribe", { threadId }).catch(() => {});
+        throw new AgentInterruptedError("Stopped by user.", true);
+      }
       const model: string = response.model ?? threadChoice.model;
       trace?.update({ threadId, model, effort: threadChoice.effort });
       this.traceContexts ??= new Map();
@@ -1441,13 +1521,22 @@ export class AgentRuntime {
         this.referenceContexts?.delete(threadId);
         void this.rpc("thread/unsubscribe", { threadId }).catch(() => {});
       };
-      const executeTurn = (payload: unknown, allowIdleStall: boolean) => {
+      const executeTurn = (
+        payload: unknown,
+        allowIdleStall: boolean,
+        allowRateLimitFallback = false,
+      ) => {
+        if (signal?.aborted) {
+          return Promise.reject(
+            new AgentInterruptedError("Stopped by user.", true),
+          );
+        }
         const ordinal = ++turnNumber;
         trace?.event("turn.input", {
           ordinal,
           payload,
           effort: threadChoice.effort,
-          summary: "auto",
+          summary: "detailed",
           outputSchema,
         });
         let text = "";
@@ -1460,11 +1549,15 @@ export class AgentRuntime {
         return new Promise<any>((resolve, reject) => {
           let idleTimer: ReturnType<typeof setTimeout> | undefined;
           let hardTimer: ReturnType<typeof setTimeout>;
+          let onUserAbort: (() => void) | undefined;
           const cleanup = () => {
             clearTimeout(hardTimer);
             if (idleTimer) {
               clearTimeout(idleTimer);
               idleTimer = undefined;
+            }
+            if (signal && onUserAbort) {
+              signal.removeEventListener("abort", onUserAbort);
             }
             this.listeners.delete(listener);
             this.threadActivityHooks?.delete(threadId);
@@ -1483,6 +1576,23 @@ export class AgentRuntime {
             cleanup();
             reject(err);
           };
+          if (signal) {
+            onUserAbort = () => {
+              if (settled) return;
+              if (turnId)
+                void this.rpc("turn/interrupt", { threadId, turnId }).catch(
+                  () => {},
+                );
+              trace?.event("turn.interrupted", {
+                ordinal,
+                turnId,
+                reason: "user",
+                partialOutput: text,
+              });
+              finishReject(new AgentInterruptedError("Stopped by user.", true));
+            };
+            signal.addEventListener("abort", onUserAbort, { once: true });
+          }
           if (options?.backgroundAttemptId) {
             this.backgroundInterrupts.set(options.backgroundAttemptId, () => {
               if (settled) return;
@@ -1582,6 +1692,23 @@ export class AgentRuntime {
               return;
             }
             if (m.params?.threadId !== threadId) return;
+            if (allowRateLimitFallback) {
+              const rateLimited = isCodexRateLimitNotification(m);
+              if (rateLimited) {
+                if (turnId)
+                  void this.rpc("turn/interrupt", { threadId, turnId }).catch(
+                    () => {},
+                  );
+                finishReject(
+                  new RateLimitFallbackError(
+                    rateLimited.detail,
+                    text,
+                    rateLimited.reason,
+                  ),
+                );
+                return;
+              }
+            }
             if (
               m.method === "item/completed" &&
               m.params.item?.type === "webSearch"
@@ -1659,11 +1786,17 @@ export class AgentRuntime {
             threadId,
             input: [{ type: "text", text: JSON.stringify(payload) }],
             effort: threadChoice.effort,
-            summary: "auto",
+            summary: "detailed",
             outputSchema,
           })
             .then((r) => {
               turnId = r.turn.id;
+              if (settled && signal?.aborted) {
+                void this.rpc("turn/interrupt", { threadId, turnId }).catch(
+                  () => {},
+                );
+                return;
+              }
               trace?.event("turn.started", { ordinal, turnId });
             })
             .catch((e) => {
@@ -1674,16 +1807,37 @@ export class AgentRuntime {
       return { threadId, model, executeTurn, dispose };
     };
 
+    const cooledDownToSol = Boolean(
+      solFallback &&
+        choice.model !== solFallback.model &&
+        this.isModelRateLimited(choice.model),
+    );
+    if (cooledDownToSol && solFallback) {
+      trace?.event("model.fallback", {
+        from: choice.model,
+        to: solFallback.model,
+        effort: solFallback.effort,
+        reason: "rate-limit-cooldown",
+      });
+      activeChoice = solFallback;
+    }
     const attemptPlan: Array<{
       choice: AgentChoice;
       fallbackFrom?: string;
-    }> = [
-      { choice },
-      { choice },
-      ...(solFallback
-        ? [{ choice: solFallback, fallbackFrom: choice.model }]
-        : []),
-    ];
+    }> =
+      cooledDownToSol && solFallback
+        ? [{ choice: solFallback }, { choice: solFallback }]
+        : [
+            { choice },
+            { choice },
+            ...(solFallback
+              ? [{ choice: solFallback, fallbackFrom: choice.model }]
+              : []),
+          ];
+    let pendingFallbackReason:
+      | "idle-stall"
+      | "rate-limit-429"
+      | "model-capacity" = "idle-stall";
     let activeThread: Awaited<ReturnType<typeof startCodexThread>> | undefined;
     try {
       const payload = learner
@@ -1692,143 +1846,158 @@ export class AgentRuntime {
       let value: any;
       let turnSearched = false;
       let revised = Boolean(options?.resumeFrom);
-      if (options?.resumeFrom) {
-        ({ retrievedEvidence, research } = createAttemptState(14));
+      for (
+        let attemptIndex = 0;
+        attemptIndex < attemptPlan.length;
+        attemptIndex++
+      ) {
+        throwIfAborted(signal);
+        const fallbackMinHeadroom =
+          totalTimeoutMs >= 60_000
+            ? this.idleStallMs + 45_000
+            : this.idleStallMs;
+        if (
+          attemptIndex === 1 &&
+          solFallback &&
+          attemptPlan[attemptIndex]?.choice.model !== solFallback.model &&
+          this.idleStallMs > 0 &&
+          deadline - Date.now() <= fallbackMinHeadroom
+        ) {
+          attemptIndex = attemptPlan.length - 1;
+        }
+        const entry = attemptPlan[attemptIndex];
+        if (entry.fallbackFrom) {
+          trace?.event("model.fallback", {
+            from: entry.fallbackFrom,
+            to: entry.choice.model,
+            effort: entry.choice.effort,
+            reason: pendingFallbackReason,
+          });
+        }
+        activeChoice = entry.choice;
+        const attemptMaxCalls =
+          attemptIndex === 0
+            ? 14
+            : Math.min(14, Math.max(4, 18 - totalResearchCallsUsed));
+        ({ retrievedEvidence, research } = createAttemptState(attemptMaxCalls));
         activeThread = await startCodexThread(activeChoice, {
           retrievedEvidence,
           research,
         });
-        const turnRes = await activeThread.executeTurn(
-          {
-            originalInput: payload,
-            previousResponse: options.resumeFrom.draft,
-            task: "Revise your previous response to resolve these evidence issues. The supplied receipts are shared with the verifier. Reuse them; do not repeatedly fetch the same snapshots. Retrieve new recording or official technical evidence only if needed. Correct contradicted claims and qualify unsupported interpretations; do not treat missing evidence as learner inability. Return the complete corrected structured response.",
-            issues: options.resumeFrom.issues,
-            retrievedEvidence:
-              options.resumeFrom.retrievedEvidence ??
-              retrievedEvidence.bundle(),
-            unavailableEvidence: [],
-          },
-          false,
-        );
-        value = turnRes.value;
-        turnSearched = turnRes.searched;
-      } else {
-        for (
-          let attemptIndex = 0;
-          attemptIndex < attemptPlan.length;
-          attemptIndex++
-        ) {
-          const fallbackMinHeadroom =
-            totalTimeoutMs >= 60_000
-              ? this.idleStallMs + 45_000
-              : this.idleStallMs;
-          if (
-            attemptIndex === 1 &&
-            solFallback &&
-            this.idleStallMs > 0 &&
-            deadline - Date.now() <= fallbackMinHeadroom
-          ) {
-            attemptIndex = attemptPlan.length - 1;
-          }
-          const entry = attemptPlan[attemptIndex];
-          if (entry.fallbackFrom) {
-            trace?.event("model.fallback", {
-              from: entry.fallbackFrom,
-              to: entry.choice.model,
-              effort: entry.choice.effort,
-              reason: "idle-stall",
-            });
-          }
-          activeChoice = entry.choice;
-          const attemptMaxCalls =
-            attemptIndex === 0
-              ? 14
-              : Math.min(14, Math.max(4, 18 - totalResearchCallsUsed));
-          ({ retrievedEvidence, research } = createAttemptState(attemptMaxCalls));
-          activeThread = await startCodexThread(activeChoice, {
-            retrievedEvidence,
-            research,
-          });
-          const hasNextAttempt = attemptIndex < attemptPlan.length - 1;
-          try {
-            const turnRes = await activeThread.executeTurn(
-              payload,
-              hasNextAttempt,
-            );
-            value = turnRes.value;
-            turnSearched = turnRes.searched;
-            break;
-          } catch (err) {
-            if (!(err instanceof IdleStallError)) throw err;
-            totalResearchCallsUsed += research?.usedCalls ?? 0;
-            mergeVerifiedSources(research?.exportVerifiedSources());
-            const stalledThreadId = activeThread.threadId;
-            const stalledModel = activeThread.model;
-            activeThread.dispose();
-            activeThread = undefined;
-            if (!hasNextAttempt || Date.now() >= deadline) {
-              trace?.event("turn.timeout", {
-                ordinal: turnNumber,
-                partialOutput: err.partialOutput,
-              });
-              throw new Error(
-                "Coaching took too long. Your attempt is saved; you can retry.",
-              );
+        const turnPayload = options?.resumeFrom
+          ? {
+              originalInput: payload,
+              previousResponse: options.resumeFrom.draft,
+              task: "Revise your previous response to resolve these evidence issues. The supplied receipts are shared with the verifier. Reuse them; do not repeatedly fetch the same snapshots. Retrieve new recording or official technical evidence only if needed. Correct contradicted claims and qualify unsupported interpretations; do not treat missing evidence as learner inability. Return the complete corrected structured response.",
+              issues: options.resumeFrom.issues,
+              retrievedEvidence:
+                options.resumeFrom.retrievedEvidence ??
+                retrievedEvidence.bundle(),
+              unavailableEvidence: [],
             }
-            const jumpToSol =
-              attemptIndex === 0 &&
-              Boolean(solFallback) &&
-              this.idleStallMs > 0 &&
-              deadline - Date.now() <= fallbackMinHeadroom;
-            const nextAction =
-              jumpToSol || attemptPlan[attemptIndex + 1]?.fallbackFrom
-                ? "sol-fallback"
-                : "idle-retry";
-            trace?.event("turn.idle_stall", {
+          : payload;
+        const hasNextAttempt = attemptIndex < attemptPlan.length - 1;
+        const canRateLimitFallback = Boolean(
+          solFallback && activeChoice.model !== solFallback.model,
+        );
+        try {
+          const turnRes = await activeThread.executeTurn(
+            turnPayload,
+            hasNextAttempt,
+            canRateLimitFallback,
+          );
+          value = turnRes.value;
+          turnSearched = turnRes.searched;
+          break;
+        } catch (err) {
+          if (
+            !(err instanceof IdleStallError) &&
+            !(err instanceof RateLimitFallbackError)
+          )
+            throw err;
+          totalResearchCallsUsed += research?.usedCalls ?? 0;
+          mergeVerifiedSources(research?.exportVerifiedSources());
+          const stalledThreadId = activeThread.threadId;
+          const stalledModel = activeThread.model;
+          activeThread.dispose();
+          activeThread = undefined;
+          if (err instanceof RateLimitFallbackError) {
+            this.markModelRateLimited(stalledModel);
+            if (
+              solFallback &&
+              activeChoice.model !== solFallback.model &&
+              Date.now() < deadline
+            ) {
+              pendingFallbackReason = err.fallbackReason;
+              attemptIndex = attemptPlan.length - 2;
+              continue;
+            }
+            trace?.event("turn.timeout", {
               ordinal: turnNumber,
-              threadId: stalledThreadId,
-              model: stalledModel,
-              idleMs: err.idleMs,
-              attempt: attemptIndex + 1,
-              nextAction,
               partialOutput: err.partialOutput,
             });
+            throw new Error(
+              "Coaching took too long. Your attempt is saved; you can retry.",
+            );
           }
+          if (!hasNextAttempt || Date.now() >= deadline) {
+            trace?.event("turn.timeout", {
+              ordinal: turnNumber,
+              partialOutput: err.partialOutput,
+            });
+            throw new Error(
+              "Coaching took too long. Your attempt is saved; you can retry.",
+            );
+          }
+          const jumpToSol =
+            attemptIndex === 0 &&
+            Boolean(solFallback) &&
+            this.idleStallMs > 0 &&
+            deadline - Date.now() <= fallbackMinHeadroom;
+          pendingFallbackReason = "idle-stall";
+          const nextAction =
+            jumpToSol || attemptPlan[attemptIndex + 1]?.fallbackFrom
+              ? "sol-fallback"
+              : "idle-retry";
+          trace?.event("turn.idle_stall", {
+            ordinal: turnNumber,
+            threadId: stalledThreadId,
+            model: stalledModel,
+            idleMs: err.idleMs,
+            attempt: attemptIndex + 1,
+            nextAction,
+            partialOutput: err.partialOutput,
+          });
         }
       }
       let bundle: ResearchBundle | undefined;
       const startPass = options?.resumeFrom ? 1 : 0;
       const finalPass = startPass + 1;
       for (let pass = startPass; pass <= finalPass; pass++) {
+        throwIfAborted(signal);
         let issues: AuditIssue[] = [];
         let validationStage = "evidence-audit";
         try {
           options?.validateOutput?.(value);
         } catch (error) {
           validationStage = "response-validation";
-          issues = [
-            {
-              kind: "invalid-response",
-              domain: "response",
-              sequences: [],
-              message: error instanceof Error ? error.message : String(error),
-            },
-          ];
+          issues.push({
+            kind: "invalid-response",
+            domain: "response",
+            sequences: [],
+            message: error instanceof Error ? error.message : String(error),
+          });
         }
-        if (!issues.length)
-          try {
-            bundle = research?.finish(value);
-          } catch (error) {
-            issues = [
-              {
-                kind: "invalid-evidence",
-                domain: "technical",
-                sequences: [],
-                message: error instanceof Error ? error.message : String(error),
-              },
-            ];
-          }
+        try {
+          bundle = research?.finish(value);
+        } catch (error) {
+          issues.push({
+            kind: "invalid-evidence",
+            domain: "technical",
+            sequences: [],
+            message: error instanceof Error ? error.message : String(error),
+          });
+        }
         // Protocol-only checks have no learner-facing prose to audit.
         if (
           research &&
@@ -1836,6 +2005,7 @@ export class AgentRuntime {
           !issues.length &&
           Object.keys(value).some((key) => key !== "technicalClaims")
         ) {
+          throwIfAborted(signal);
           const auditRemaining = deadline - Date.now();
           const canUseFinalAuditAllowance =
             this.finalAuditAllowanceMs > 0 && totalTimeoutMs >= 30_000;
@@ -1862,7 +2032,7 @@ export class AgentRuntime {
             z.toJSONSchema(evidenceAuditSchema),
             undefined,
             activeChoice,
-            { audit: true, timeoutMs: auditTimeoutMs },
+            { audit: true, timeoutMs: auditTimeoutMs, signal },
           );
           const checked = evidenceAuditSchema.parse(audit.value);
           trace?.event("audit.result", {
@@ -1897,6 +2067,7 @@ export class AgentRuntime {
           )
         )
           continue;
+        throwIfAborted(signal);
         options?.onAuditFailed?.({
           draft: value,
           issues,
@@ -1915,62 +2086,117 @@ export class AgentRuntime {
         }
         revised = true;
         research?.grantRecoveryAllowance(4);
+        throwIfAborted(signal);
         const revisionPayload = {
           task: "Revise your previous response to resolve these evidence issues. The supplied receipts are shared with the verifier. Reuse them; do not repeatedly fetch the same snapshots. Retrieve new recording or official technical evidence only if needed. Correct contradicted claims and qualify unsupported interpretations; do not treat missing evidence as learner inability. Return the complete corrected structured response.",
           issues,
           retrievedEvidence: retrievedEvidence.bundle(),
           unavailableEvidence: supplied.unavailable,
         };
-        try {
-          const revRes = await activeThread!.executeTurn(revisionPayload, true);
-          value = revRes.value;
-          turnSearched = revRes.searched;
-        } catch (err) {
-          if (!(err instanceof IdleStallError)) throw err;
-          const stalledThreadId = activeThread!.threadId;
-          const stalledModel = activeThread!.model;
+        const canSwitchRevisionToSol = Boolean(
+          solFallback && activeChoice.model !== solFallback.model,
+        );
+        if (
+          canSwitchRevisionToSol &&
+          solFallback &&
+          this.isModelRateLimited(activeChoice.model)
+        ) {
           activeThread!.dispose();
           activeThread = undefined;
-          if (Date.now() >= deadline) {
-            trace?.event("turn.timeout", {
-              ordinal: turnNumber,
-              partialOutput: err.partialOutput,
-            });
-            throw new Error(
-              "Coaching took too long. Your attempt is saved; you can retry.",
-            );
-          }
-          const switchingToSol = Boolean(
-            solFallback && activeChoice.model !== solFallback.model,
-          );
-          trace?.event("turn.idle_stall", {
-            ordinal: turnNumber,
-            threadId: stalledThreadId,
-            model: stalledModel,
-            idleMs: err.idleMs,
-            attempt: 1,
-            nextAction: switchingToSol ? "sol-fallback" : "idle-retry",
-            partialOutput: err.partialOutput,
+          trace?.event("model.fallback", {
+            from: activeChoice.model,
+            to: solFallback.model,
+            effort: solFallback.effort,
+            reason: "rate-limit-cooldown",
           });
-          if (switchingToSol && solFallback) {
-            trace?.event("model.fallback", {
-              from: activeChoice.model,
-              to: solFallback.model,
-              effort: solFallback.effort,
-              reason: "idle-stall",
-            });
-            activeChoice = solFallback;
-          }
+          activeChoice = solFallback;
           activeThread = await startCodexThread(activeChoice, {
             retrievedEvidence,
             research,
           });
-          const fallbackRevRes = await activeThread.executeTurn(
-            { originalInput: payload, previousResponse: value, ...revisionPayload },
+          const cooledRevRes = await activeThread.executeTurn(
+            {
+              originalInput: payload,
+              previousResponse: value,
+              ...revisionPayload,
+            },
+            false,
             false,
           );
-          value = fallbackRevRes.value;
-          turnSearched = fallbackRevRes.searched;
+          value = cooledRevRes.value;
+          turnSearched = cooledRevRes.searched;
+        } else {
+          try {
+            const revRes = await activeThread!.executeTurn(
+              revisionPayload,
+              true,
+              canSwitchRevisionToSol,
+            );
+            value = revRes.value;
+            turnSearched = revRes.searched;
+          } catch (err) {
+            if (
+              !(err instanceof IdleStallError) &&
+              !(err instanceof RateLimitFallbackError)
+            )
+              throw err;
+            const stalledThreadId = activeThread!.threadId;
+            const stalledModel = activeThread!.model;
+            activeThread!.dispose();
+            activeThread = undefined;
+            if (Date.now() >= deadline) {
+              trace?.event("turn.timeout", {
+                ordinal: turnNumber,
+                partialOutput: err.partialOutput,
+              });
+              throw new Error(
+                "Coaching took too long. Your attempt is saved; you can retry.",
+              );
+            }
+            const switchingToSol = Boolean(
+              solFallback && activeChoice.model !== solFallback.model,
+            );
+            if (err instanceof RateLimitFallbackError) {
+              this.markModelRateLimited(stalledModel);
+            } else {
+              trace?.event("turn.idle_stall", {
+                ordinal: turnNumber,
+                threadId: stalledThreadId,
+                model: stalledModel,
+                idleMs: err.idleMs,
+                attempt: 1,
+                nextAction: switchingToSol ? "sol-fallback" : "idle-retry",
+                partialOutput: err.partialOutput,
+              });
+            }
+            if (switchingToSol && solFallback) {
+              trace?.event("model.fallback", {
+                from: activeChoice.model,
+                to: solFallback.model,
+                effort: solFallback.effort,
+                reason:
+                  err instanceof RateLimitFallbackError
+                    ? err.fallbackReason
+                    : "idle-stall",
+              });
+              activeChoice = solFallback;
+            }
+            activeThread = await startCodexThread(activeChoice, {
+              retrievedEvidence,
+              research,
+            });
+            const fallbackRevRes = await activeThread.executeTurn(
+              {
+                originalInput: payload,
+                previousResponse: value,
+                ...revisionPayload,
+              },
+              false,
+              false,
+            );
+            value = fallbackRevRes.value;
+            turnSearched = fallbackRevRes.searched;
+          }
         }
       }
       learner?.finish();
@@ -1999,6 +2225,7 @@ export class AgentRuntime {
     language: LanguageId = "java",
     timeoutMs?: number,
   ) {
+    throwIfAborted(currentAbortSignal());
     const cacheKey = `${language}:${tier}:${query.trim().toLowerCase().replace(/\s+/g, " ")}`;
     const cached = this.technicalSearchCache.get(cacheKey);
     if (cached && Date.now() - cached.at < 30 * 60_000) {
@@ -2200,22 +2427,28 @@ function createNotebookToolContext(
   };
 }
 
-function makeReviewStageRunner(
+export function makeReviewStageRunner(
   a: Attempt,
   choice: AgentChoice,
+  runtime: Pick<AgentRuntime, "run"> = agent(),
 ): import("./question-review-runner").ReviewStageRunner {
-  const inheritedSources = [
-    ...new Map(
-      [
-        ...(a.reflection?.questionReview?.sources ?? []),
-        ...(a.solvingChunks ?? []).flatMap((c) => c.sources ?? []),
-      ].map((s) => [`${s.url}:${s.digest}`, s]),
-    ).values(),
-  ];
+  const inheritedById = new Map<string, ResearchSource>();
+  const mergeStageSources = (sources?: ResearchSource[]) => {
+    for (const s of sources ?? []) {
+      if (s?.id && !inheritedById.has(s.id)) {
+        inheritedById.set(s.id, { ...s });
+      }
+    }
+  };
+  mergeStageSources(a.reflection?.questionReview?.sources);
+  mergeStageSources((a.solvingChunks ?? []).flatMap((c) => c.sources ?? []));
+
   return async (traceKind, policy, input, schema, validateOutput, stageOpts) => {
     const nb = stageOpts?.notebook;
     const stageInherited =
-      traceKind === "question-generation" ? undefined : inheritedSources;
+      traceKind === "question-generation"
+        ? undefined
+        : [...inheritedById.values()];
     let activeEvidence = new AgentEvidence(a);
     if (nb) {
       const nbTools = createNotebookToolContext(
@@ -2224,7 +2457,7 @@ function makeReviewStageRunner(
         stageOpts?.branchId,
         () => activeEvidence,
       );
-      const result = await agent().run(
+      const result = await runtime.run(
         "reflection coach",
         `${policy}\n\n${notebookPolicy}`,
         input,
@@ -2246,11 +2479,12 @@ function makeReviewStageRunner(
             : { extraTools: nbTools, omitReadEvidence: true }),
         },
       );
+      mergeStageSources(result.research?.sources);
       return { ...result, retrievedEvidence: activeEvidence.bundle() };
     }
 
     const evidence = new AgentEvidence(a);
-    const result = await agent().run(
+    const result = await runtime.run(
       "reflection coach",
       policy,
       input,
@@ -2288,6 +2522,7 @@ function makeReviewStageRunner(
           : {}),
       },
     );
+    mergeStageSources(result.research?.sources);
     return traceKind === "question-generation"
       ? { ...result, retrievedEvidence: evidence.bundle() }
       : result;
@@ -2329,8 +2564,10 @@ export async function prepareQuestionReview(
       choice,
       notebook ? { notebook } : undefined,
     );
+    throwIfAborted();
     saveReview?.(review);
     if (notebook) {
+      throwIfAborted();
       const cp = await notebook.checkpoint();
       if (notebookOpts?.useCache !== false) {
         cacheNotebookCheckpoint(cp);
@@ -2507,11 +2744,16 @@ export function buildReflectionConversationGuide(
   a: Attempt,
   helpLabel: string,
 ): string {
+  const completion = attemptCompletionSummary(a);
   const hasAssistantReply = (a.reflection?.messages ?? []).some(
     (m) => m.role === "assistant",
   );
   if (!hasAssistantReply) {
-    return `Opening turn: first decide whether the intake and other learner evidence already suffice. If an unexplained meaningful strategy transition remains, ask about the purpose of the original strategy or intended benefit of the replacement BEFORE debugging the final unfinished loop or checking its complexity. Use the earlier implementation and nearby ${helpLabel} questions to anchor ONE neutral intent question. This priority is conditional: never invent an intent question when the learner already explained enough.`;
+    const baseOpening = `Opening turn: first decide whether the intake and other learner evidence already suffice. If an unexplained meaningful strategy transition remains, ask about the purpose of the original strategy or intended benefit of the replacement BEFORE debugging the final unfinished loop or checking its complexity. Use the earlier implementation and nearby ${helpLabel} questions to anchor ONE neutral intent question. This priority is conditional: never invent an intent question when the learner already explained enough.`;
+    if (completion.incomplete && a.reflection?.intake?.intendedImplementation?.trim()) {
+      return `${baseOpening} Because this attempt ended without a passing submission, ground your opening reply in both initialReflection.intendedImplementation and the recorded code/verdict—never re-ask what they were trying to build, and invite learner self-diagnosis of the crux strategy flaw (Rung 1) or where the implementation breaks down (Rung 2) before spotlighting a single branch.`;
+    }
+    return baseOpening;
   }
   const prevChecks = latestReflection(a)?.checks;
   if (!prevChecks) {
@@ -2535,12 +2777,7 @@ export function buildReflectionConversationGuide(
   const unansweredTopics = openList.filter(
     (topic) => !openRevisits.some((r) => revisitCoversTopic(r, topic.key)),
   );
-  const hasAcceptedSubmit = a.jobs.some(
-    (j) =>
-      j.kind === "submit" &&
-      j.state === "complete" &&
-      j.summary?.verdict === "Accepted",
-  );
+  const hasAcceptedSubmit = completion.complete;
   const hasTleSubmit = a.jobs.some(
     (j) =>
       j.kind === "submit" &&
@@ -2563,8 +2800,9 @@ export function buildReflectionConversationGuide(
             "Because a working baseline timed out (Time Limit Exceeded), enter at Rung 1 (constraint-framed strategic question) guiding from their own intuition toward the asymptotic bottleneck and optimal pattern (e.g., what strategy works in better time without extra data structures) rather than micro-pruning an asymptotically slow loop or starting with tiny arithmetic traces.",
           ]
         : [
-            "For this non-TLE unsolved attempt, start at Rung 2 (invariant/subgoal focus) anchored on the learner's own attempt.",
+            "For this non-TLE unsolved attempt, start at Rung 2 (learner-led diagnosis / invariant focus) anchored on the learner's own attempt: when first turning to the implementation bugs, briefly reflect what their code is trying to do and its observed outcome, and invite them to spot where the issue(s) lie before narrowing to a single branch or edge case.",
           ]),
+      "Conversational transitions: when closing one topic and shifting to another (such as from initial setup to loop logic, or from loop fixes to their intake complexity estimate), briefly wrap up what was settled, signpost the topic shift naturally, and anchor it to their own code or earlier estimate rather than jumping abruptly to a cold question.",
       "Contingency & anti-loop: drop to a tiny concrete example (Rung 3) ONLY if the learner stalls or misses at Rung 1–2 or asks for a hint; after 1–2 correct micro-steps, fade back up to strategy synthesis (never remain at Rung 3 for more than 2 consecutive turns). On sticky misconceptions, use one concise contrasting-case refutation (Rung 4) instead of repeated guessing.",
       "Clean closure & de-escalation: if the learner's latest message resolves the remaining open check(s) with real learner evidence and transitions status to ready—or states the full strategy or signals impatience—stop micro-probing immediately, acknowledge concisely with at most one brief conceptual refinement if needed, and let them finish cleanly without appending another mandatory question.",
       "Never mark a check explained or inferred from a coach-supplied explanation, worked example, or bare learner agreement. If the learner has not independently demonstrated that bound or reasoning, keep that check open (or needs-practice), keep the revisit saved, and keep status=exploring.",
@@ -2731,6 +2969,7 @@ export async function reflect(
         choice,
         notebook ? { notebook } : undefined,
       ));
+    throwIfAborted();
     saveReview?.(questionReview);
     const withoutDrafts = (evaluation?: Evaluation) => {
       if (!evaluation) return undefined;
@@ -2761,6 +3000,7 @@ export async function reflect(
         source: a.exposureSource ?? "default",
       },
       jobs: compactJobsForPrompt(a.jobs),
+      attemptCompletion: attemptCompletionSummary(a),
       candidates: candidateMoments(a.events, a),
       timing: {
         basis:
@@ -2865,6 +3105,7 @@ export async function reflect(
     let notebookStats: NotebookStats | undefined;
     let notebookIpynb: ReturnType<ReflectionNotebook["toIpynb"]> | undefined;
     if (notebook) {
+      throwIfAborted();
       notebookCheckpoint = await notebook.checkpoint();
       notebookStats = structuredClone(notebook.stats);
       notebookIpynb = notebook.toIpynb();

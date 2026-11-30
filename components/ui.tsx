@@ -128,7 +128,7 @@ export type PageTab<T extends string> = {
   count?: number;
 };
 
-// The single second-level tab strip (Settings, Progress, Coach memory).
+// The single second-level tab strip (Settings, Progress, Agents).
 // Compose with <PageTabPanel value="…"> children; only the active panel mounts.
 export function PageTabs<T extends string>({
   tabs,

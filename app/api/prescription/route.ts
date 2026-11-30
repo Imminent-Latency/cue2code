@@ -12,6 +12,12 @@ import { activeProfileId, sandboxMode } from "@/lib/practice-storage.mjs";
 import { resolveProfileLanguage } from "@/lib/profiles";
 import { languageIdSchema, normalizeLanguage } from "@/lib/languages";
 import { domainIdSchema } from "@/lib/prescription-types";
+import {
+  cancelAndWait,
+  PRESCRIPTION_COACH_RUN_KEY,
+  registerActiveRun,
+  withAbortSignal,
+} from "@/lib/agent-abort";
 export const runtime = "nodejs";
 const overrideSchema = z
   .object({
@@ -49,6 +55,11 @@ const bodySchema = z.discriminatedUnion("action", [
       message: z.string().trim().min(1).max(2000),
       language: languageIdSchema.optional(),
       isPremium: z.boolean().default(false),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("stop-coach"),
     })
     .strict(),
   z
@@ -95,15 +106,27 @@ export async function POST(req: Request) {
           body.language ?? resolveProfileLanguage(db, activeProfileId()),
         ),
       );
-    if (body.action === "coach")
-      return json(
-        await coachPrescription(
-          db,
-          body.message,
-          body.language ?? resolveProfileLanguage(db, activeProfileId()),
-          body.isPremium,
-        ),
-      );
+    if (body.action === "stop-coach") {
+      const stopped = await cancelAndWait(PRESCRIPTION_COACH_RUN_KEY, 5000);
+      return json({ ok: true, stopped });
+    }
+    if (body.action === "coach") {
+      const activeRun = registerActiveRun(PRESCRIPTION_COACH_RUN_KEY);
+      try {
+        return json(
+          await withAbortSignal(activeRun.controller.signal, () =>
+            coachPrescription(
+              db,
+              body.message,
+              body.language ?? resolveProfileLanguage(db, activeProfileId()),
+              body.isPremium,
+            ),
+          ),
+        );
+      } finally {
+        activeRun.release();
+      }
+    }
     if (body.action === "reveal-spoiler") {
       revealPrescriptionSpoiler(db, body.prescriptionId);
       return json({ ok: true });

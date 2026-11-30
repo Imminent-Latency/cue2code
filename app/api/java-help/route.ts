@@ -2,11 +2,21 @@ import { traced } from "@/lib/agent-traces";
 import { z } from "zod";
 import { store } from "@/lib/store";
 import { answerJavaReference } from "@/lib/agents";
-import { askJavaHelp, deliverJavaHelp } from "@/lib/java-help-service";
+import {
+  askJavaHelp,
+  deliverJavaHelp,
+  markPendingJavaHelpStopped,
+} from "@/lib/java-help-service";
 import { publicJavaHelp } from "@/lib/java-help";
 import { failure, json, localRequest } from "@/lib/http";
 import { editorContextSchema } from "@/lib/editor-context";
 import { attemptLanguage } from "@/lib/languages";
+import {
+  cancelAndWait,
+  javaHelpRunKey,
+  registerActiveRun,
+  withAbortSignal,
+} from "@/lib/agent-abort";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 const shared = globalThis as typeof globalThis & {
@@ -24,19 +34,37 @@ export async function GET(req: Request) {
 }
 export async function POST(req: Request) {
   let locked = "";
+  let activeRun: ReturnType<typeof registerActiveRun> | undefined;
   try {
     localRequest(req);
     const body = z
-      .object({
-        action: z.enum(["ask", "deliver"]),
-        attemptId: z.string().uuid(),
-        id: z.string().uuid(),
-        seq: z.number().int().positive(),
-        question: z.string().trim().min(1).max(5000).optional(),
-        editor: editorContextSchema.optional(),
-      })
+      .discriminatedUnion("action", [
+        z.object({
+          action: z.enum(["ask", "deliver"]),
+          attemptId: z.string().uuid(),
+          id: z.string().uuid(),
+          seq: z.number().int().positive(),
+          question: z.string().trim().min(1).max(5000).optional(),
+          editor: editorContextSchema.optional(),
+        }),
+        z.object({
+          action: z.literal("stop"),
+          attemptId: z.string().uuid(),
+        }),
+      ])
       .parse(await req.json());
     localRequest(req);
+    if (body.action === "stop") {
+      const stopped = await cancelAndWait(javaHelpRunKey(body.attemptId), 5000);
+      if (!locks.has(body.attemptId)) {
+        markPendingJavaHelpStopped(store(body.attemptId), body.attemptId);
+      }
+      return json({
+        ok: true,
+        stopped,
+        help: publicJavaHelp(store(body.attemptId).get(body.attemptId)),
+      });
+    }
     if (body.action === "deliver")
       deliverJavaHelp(store(body.attemptId), body.attemptId, body.id, body.seq);
     else {
@@ -47,39 +75,42 @@ export async function POST(req: Request) {
         );
       locks.add(body.attemptId);
       locked = body.attemptId;
-      await traced(
-        {
-          role: "java help",
-          subjectId: body.id,
-          kind: "workflow",
-          attemptId: body.attemptId,
-          mode:
-            store(body.attemptId).memory.sandbox ||
-            store(body.attemptId).get(body.attemptId).demonstration
-              ? "test"
-              : "practice",
-        },
-        async (trace) => {
-          trace.event("workflow.input", body);
-          const attempt = store(body.attemptId).get(body.attemptId);
-          const lang = attemptLanguage(attempt);
-          await askJavaHelp(
-            store(body.attemptId),
-            body.attemptId,
-            {
-              id: body.id,
-              seq: body.seq,
-              question: body.question!,
-              editor: body.editor,
-            },
-            (question, history, editor) =>
-              answerJavaReference(question, history, editor, undefined, lang),
-          );
-          trace.event("workflow.saved", {
+      activeRun = registerActiveRun(javaHelpRunKey(body.attemptId));
+      await withAbortSignal(activeRun.controller.signal, () =>
+        traced(
+          {
+            role: "java help",
+            subjectId: body.id,
+            kind: "workflow",
             attemptId: body.attemptId,
-            messageId: body.id,
-          });
-        },
+            mode:
+              store(body.attemptId).memory.sandbox ||
+              store(body.attemptId).get(body.attemptId).demonstration
+                ? "test"
+                : "practice",
+          },
+          async (trace) => {
+            trace.event("workflow.input", body);
+            const attempt = store(body.attemptId).get(body.attemptId);
+            const lang = attemptLanguage(attempt);
+            await askJavaHelp(
+              store(body.attemptId),
+              body.attemptId,
+              {
+                id: body.id,
+                seq: body.seq,
+                question: body.question!,
+                editor: body.editor,
+              },
+              (question, history, editor) =>
+                answerJavaReference(question, history, editor, undefined, lang),
+            );
+            trace.event("workflow.saved", {
+              attemptId: body.attemptId,
+              messageId: body.id,
+            });
+          },
+        ),
       );
     }
     return json({
@@ -89,5 +120,6 @@ export async function POST(req: Request) {
     return failure(e);
   } finally {
     if (locked) locks.delete(locked);
+    activeRun?.release();
   }
 }

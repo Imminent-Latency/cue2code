@@ -76,6 +76,12 @@ export const prescriptionSchema = z.object({
   createdAt: z.number(),
   contextKey: z.string(),
   skippedSlugs: z.array(z.string()),
+  supportCode: z
+    .object({
+      java: z.string().max(20000).optional(),
+      cpp: z.string().max(20000).optional(),
+    })
+    .optional(),
 });
 export type Prescription = z.infer<typeof prescriptionSchema>;
 export type CatalogRequest = {

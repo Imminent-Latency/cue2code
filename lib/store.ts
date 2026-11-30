@@ -33,6 +33,7 @@ import {
   starterForLanguage,
   type LanguageId,
 } from "./languages";
+import { analyzeLeetCodeSupport } from "./leetcode-support";
 import type { LearningExit } from "./types";
 import type { Attempt, AttemptSummary, EvidenceEvent, Problem } from "./types";
 
@@ -216,6 +217,23 @@ export class AttemptStore {
       throw new Error(
         `This problem has no ${languageConfig(language).shortLabel} starter code.`,
       );
+    let enrichedProblem = problem;
+    if (!problem.supportCode?.[language]) {
+      const supportAnalysis = analyzeLeetCodeSupport(
+        starter,
+        language,
+        problem.content,
+      );
+      if (supportAnalysis.extractedCode.trim()) {
+        enrichedProblem = {
+          ...problem,
+          supportCode: {
+            ...problem.supportCode,
+            [language]: supportAnalysis.extractedCode.trim(),
+          },
+        };
+      }
+    }
     // Only explicit reflections establish prior familiarity. Merely opening or
     // attempting a problem (especially in a test session) must not establish it.
     const previous = demonstration
@@ -257,7 +275,7 @@ export class AttemptStore {
     const a: Attempt = {
       id: randomUUID(),
       language,
-      problem,
+      problem: enrichedProblem,
       budgetMs,
       createdAt: now,
       deadline: now + budgetMs,
@@ -511,6 +529,13 @@ export class AttemptStore {
     const now = Date.now();
     return this.records().map((row) => {
       const a = this.expire(row, now);
+      const continuationDates =
+        a.workSegments
+          ?.filter(
+            (s): s is Extract<typeof s, { kind: "continuation" }> =>
+              s.kind === "continuation",
+          )
+          .map((s) => s.date) ?? [];
       return {
         id: a.id,
         title: a.problem.title,
@@ -528,6 +553,7 @@ export class AttemptStore {
         gap: a.evaluations.at(-1)?.gaps[0]?.skill,
         demonstration: a.demonstration,
         language: attemptLanguage(a),
+        ...(continuationDates.length ? { continuationDates } : {}),
       };
     });
   }

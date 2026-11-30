@@ -24,6 +24,9 @@ export function useAgentSymbols(id: string | undefined, enabled: boolean) {
                   line: job.args.line - 1,
                   character: job.args.column - 1,
                 },
+                ...(job.supportContext
+                  ? { supportContext: job.supportContext }
+                  : {}),
               });
               if (!stopped)
                 await api("/api/agent/symbols", {

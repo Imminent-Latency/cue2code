@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { Sparkles, Send } from "lucide-react";
+import { useRef, useState } from "react";
+import { Sparkles, Send, Square } from "lucide-react";
 import { Button } from "./ui";
 import { api } from "@/lib/browser";
 import type { LanguageId } from "@/lib/languages";
@@ -25,23 +25,53 @@ export default function PrescriptionCoachDrawer({
   const [draft, setDraft] = useState("");
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const coachAbort = useRef<AbortController | undefined>(undefined);
+  const userStopped = useRef(false);
 
   const sendCoach = async () => {
     const text = draft.trim();
-    if (!text || busy) return;
+    if (!text || busy || stopping) return;
+    const controller = new AbortController();
+    coachAbort.current = controller;
+    userStopped.current = false;
     setBusy(true);
     try {
-      const res = await api("/api/prescription", {
-        action: "coach",
-        message: text,
-        language,
-        isPremium,
-      });
+      const res = await api(
+        "/api/prescription",
+        {
+          action: "coach",
+          message: text,
+          language,
+          isPremium,
+        },
+        { signal: controller.signal },
+      );
       setReply(res.reply ?? "");
       setDraft("");
       onCoachApplied(res);
+    } catch (e) {
+      if (!userStopped.current && !controller.signal.aborted) {
+        setReply(e instanceof Error ? e.message : "Adjustment failed.");
+      }
+    } finally {
+      if (coachAbort.current === controller) coachAbort.current = undefined;
+      setBusy(false);
+    }
+  };
+
+  const stopCoach = async () => {
+    if (stopping) return;
+    userStopped.current = true;
+    setStopping(true);
+    coachAbort.current?.abort();
+    try {
+      await api("/api/prescription", { action: "stop-coach" });
+    } catch {
+      /* Ignore transient stop errors; local state resets cleanly. */
     } finally {
       setBusy(false);
+      setStopping(false);
     }
   };
 
@@ -128,15 +158,27 @@ export default function PrescriptionCoachDrawer({
             }
           }}
           placeholder="e.g. Give me Graphs or DP under 20 minutes"
-          disabled={disabled || busy}
+          disabled={disabled || busy || stopping}
         />
-        <Button
-          className="button secondary compact"
-          disabled={disabled || busy || !draft.trim()}
-          onClick={() => void sendCoach()}
-        >
-          <Send size={14} /> {busy ? "Applying…" : "Apply"}
-        </Button>
+        {busy || stopping ? (
+          <Button
+            type="button"
+            className="button secondary compact stop-agent"
+            disabled={stopping}
+            onClick={() => void stopCoach()}
+          >
+            <Square size={12} fill="currentColor" />{" "}
+            {stopping ? "Stopping…" : "Stop"}
+          </Button>
+        ) : (
+          <Button
+            className="button secondary compact"
+            disabled={disabled || !draft.trim()}
+            onClick={() => void sendCoach()}
+          >
+            <Send size={14} /> Apply
+          </Button>
+        )}
       </div>
       {reply && <p className="small">{reply}</p>}
     </div>

@@ -122,7 +122,7 @@ test("runtime requests public reasoning summaries and ignores raw reasoning even
     if (method === "thread/start")
       return { thread: { id: "thread" }, model: "test" };
     if (method === "turn/start") {
-      assert.equal(p.summary, "auto");
+      assert.equal(p.summary, "detailed");
       queueMicrotask(() => {
         r.receive({
           method: "item/reasoning/textDelta",
@@ -235,4 +235,104 @@ test("live Java activity exposes progress but withholds details until the saved 
   );
   model.finish("succeeded");
   root.finish("succeeded");
+});
+test("turn lifecycle timing, run_notebook previews, liveReasoning fallback, and privacy stripping", () => {
+  const db = new TraceStore(":memory:"),
+    attemptId = randomUUID();
+  const root = db.start({ role: "reflect", kind: "workflow", attemptId });
+  const model = db.start({ role: "reflection coach", kind: "model" }, root);
+  const t0 = db.detail(model.id).run.startedAt;
+  model.event(
+    "turn.started",
+    { ordinal: 1, turnId: "t1" },
+  );
+  model.event("tool.started", {
+    callId: 10,
+    tool: "run_notebook",
+    arguments: {
+      code: "print(diff(1, 2))",
+      purpose: "Check why loop swapped twice",
+    },
+  });
+  model.event("tool.completed", {
+    callId: 10,
+    tool: "run_notebook",
+    durationMs: 4,
+    result: { success: true, contentItems: [{ type: "inputText", text: '{"ok":true}' }] },
+  });
+  // Without reasoning summary, liveReasoning falls back to the latest stage/tool preview
+  let live = readActivity(db, {
+    attemptId,
+    feature: "reflection",
+    details: true,
+  })!;
+  const nbStep = live.steps.find((s) => s.id.endsWith(":tool:10"))!;
+  assert.equal(nbStep.label, "Inspecting the recording");
+  assert.equal(nbStep.nested, true);
+  assert.equal(nbStep.preview, "Check why loop swapped twice");
+  assert.equal(live.liveReasoning?.source, "stage");
+  assert.equal(live.liveReasoning?.text, "Check why loop swapped twice");
+
+  // Privacy guard: details=false / allowDetails=false must strip preview & liveReasoning
+  const redacted = readActivity(
+    db,
+    { attemptId, feature: "reflection", details: true },
+    false,
+  )!;
+  assert.equal(redacted.liveReasoning, undefined);
+  assert.ok(redacted.steps.every((s) => s.preview === undefined));
+
+  // Streaming reasoning summary takes precedence for liveReasoning
+  model.event("reasoning.summary.delta", {
+    itemId: "r1",
+    summaryIndex: 0,
+    delta: "**Tracing loop bounds**\nLooking at indices",
+  });
+  live = readActivity(db, { attemptId, feature: "reflection", details: true })!;
+  assert.equal(live.liveReasoning?.source, "reasoning");
+  assert.equal(live.liveReasoning?.running, true);
+  assert.match(live.liveReasoning?.text ?? "", /Tracing loop bounds/);
+
+  model.event("turn.idle_stall", { ordinal: 1, idleMs: 40000 });
+  model.event("turn.started", { ordinal: 2, turnId: "t2" });
+  model.event("turn.completed", { ordinal: 2, turn: { status: "completed" } });
+  const audit = db.start({ role: "reflection coach", kind: "audit" }, model);
+  audit.finish("succeeded");
+  model.event("audit.result", {
+    traceId: audit.id,
+    ok: false,
+    issues: [{ kind: "unsupported-claim", message: "Verify loop exit condition" }],
+  });
+  model.event("validation.failed", {
+    stage: "evidence-audit",
+    issues: [{ kind: "unsupported-claim", message: "Verify loop exit condition" }],
+  });
+  model.event("turn.started", { ordinal: 3, turnId: "t3" });
+  model.event("turn.completed", { ordinal: 3, turn: { status: "completed" } });
+  model.finish("succeeded");
+  root.finish("succeeded");
+
+  const done = readActivity(db, {
+    attemptId,
+    feature: "reflection",
+    traceId: model.id,
+    details: true,
+  })!;
+  assert.equal(typeof done.serverNow, "number");
+  const draftStep = done.steps.find((s) => s.label === "Drafting the response")!;
+  assert.equal(draftStep.state, "interrupted");
+  assert.ok((draftStep.durationMs ?? -1) >= 0);
+  assert.match(draftStep.preview ?? "", /Stalled after 40s/);
+  assert.equal(draftStep.at, t0);
+
+  const retryStep = done.steps.find((s) => s.label === "Retrying response draft")!;
+  assert.equal(retryStep.state, "complete");
+  assert.ok((retryStep.durationMs ?? -1) >= 0);
+
+  const revisionSteps = done.steps.filter((s) => s.kind === "revision");
+  assert.equal(revisionSteps.length, 1);
+  assert.equal(revisionSteps[0].state, "complete");
+  assert.ok((revisionSteps[0].durationMs ?? -1) >= 0);
+  assert.match(revisionSteps[0].preview ?? "", /Verify loop exit condition/);
+  db.close();
 });

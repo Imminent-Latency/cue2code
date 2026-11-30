@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { replay } from "./recording";
 import { cppLsp } from "./cpp-lsp";
+import type { SupportContext } from "./leetcode-support";
 import type { Attempt } from "./types";
 import type { JavaSymbolEvidence } from "./research-types";
 export const symbolArgs = z.object({
@@ -15,6 +16,7 @@ export type SymbolJob = {
   attemptId: string;
   source: string;
   sourceHash: string;
+  supportContext?: SupportContext;
   args: z.infer<typeof symbolArgs>;
 };
 type Pending = {
@@ -108,8 +110,14 @@ export function requestJavaSymbol(
       () => rejectUnavailable(id, reject),
       initialTimeout,
     );
+    const lang = a.language ?? "java";
+    const supportCode = a.problem.supportCode?.[lang];
+    const supportContext: SupportContext = {
+      initialSource: a.initialSource,
+      ...(supportCode ? { supportCode } : {}),
+    };
     jobs.set(id, {
-      job: { id, attemptId: a.id, ...snapshot },
+      job: { id, attemptId: a.id, ...snapshot, supportContext },
       resolve,
       reject,
       timer,
@@ -192,10 +200,19 @@ export async function requestCppSymbol(
   input: unknown,
 ): Promise<JavaSymbolEvidence> {
   const snapshot = symbolSnapshot(a, input);
-  const result = await cppLsp().inspect(snapshot.source, {
-    line: snapshot.args.line - 1,
-    character: snapshot.args.column - 1,
-  });
+  const supportCode = a.problem.supportCode?.[a.language ?? "cpp"];
+  const supportContext: SupportContext = {
+    initialSource: a.initialSource,
+    ...(supportCode ? { supportCode } : {}),
+  };
+  const result = await cppLsp().inspect(
+    snapshot.source,
+    {
+      line: snapshot.args.line - 1,
+      character: snapshot.args.column - 1,
+    },
+    supportContext,
+  );
   const hasContent =
     Boolean((result?.hover as any)?.contents?.length) ||
     Boolean((result?.hover as any)?.contents?.value) ||

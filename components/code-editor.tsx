@@ -12,6 +12,7 @@ import type { Edit, EditorContextDraft } from "@/lib/types";
 import { javaSnippets } from "@/lib/java-snippets";
 import { cppSnippets, shouldOfferSnippets } from "@/lib/cpp-snippets";
 import { languageConfig, type LanguageId } from "@/lib/languages";
+import type { SupportContext } from "@/lib/leetcode-support";
 import { installSpelling } from "./editor-spelling";
 loader.config({ paths: { vs: "/monaco/vs" } });
 type Props = {
@@ -28,6 +29,7 @@ type Props = {
   onAskHelp?: (context: EditorContextDraft) => void;
   helpDisabled?: boolean;
   selectionResetKey?: number;
+  supportContext?: SupportContext;
   reviewTarget?: {
     attemptId: string;
     source: "recording" | "coached";
@@ -48,6 +50,7 @@ export default function CodeEditor({
   onAskHelp,
   helpDisabled = false,
   selectionResetKey,
+  supportContext,
   reviewTarget,
 }: Props) {
   const lang = languageConfig(language);
@@ -58,8 +61,11 @@ export default function CodeEditor({
   const captureFlag = useRef<(() => void) | undefined>(undefined);
   const chat = useRef({ onContextChange, onAskHelp, helpDisabled });
   chat.current = { onContextChange, onAskHelp, helpDisabled };
+  const supportRef = useRef(supportContext);
+  supportRef.current = supportContext;
   const refreshChat = useRef<(() => void) | undefined>(undefined);
   const refreshGlyph = useRef<(() => void) | undefined>(undefined);
+  const triggerDiagnostics = useRef<(() => void) | undefined>(undefined);
   const diagnosticCallback = useRef(onDiagnostics);
   diagnosticCallback.current = onDiagnostics;
   const retryDiagnostics = useRef<(() => void) | undefined>(undefined);
@@ -254,8 +260,14 @@ export default function CodeEditor({
     const isCpp = lang.id === "cpp";
     const markerOwner = isCpp ? "clangd" : "javacs";
     const diagLabel = isCpp ? "C++26" : "Java";
-    const requestEngine = (method: string, data: Record<string, unknown>) =>
-      isCpp ? cpp().request(method, data) : java().request(method, data);
+    const requestEngine = (method: string, data: Record<string, unknown>) => {
+      const withSupport = supportRef.current
+        ? { ...data, supportContext: supportRef.current }
+        : data;
+      return isCpp
+        ? cpp().request(method, withSupport)
+        : java().request(method, withSupport);
+    };
     let disposed = false;
     let checking = false;
     let checkAgain = false;
@@ -350,10 +362,12 @@ export default function CodeEditor({
         scheduleDiagnostics();
       }
     };
+    triggerDiagnostics.current = scheduleDiagnostics;
     disposables.push({
       dispose: () => {
         disposed = true;
         retryDiagnostics.current = undefined;
+        triggerDiagnostics.current = undefined;
         clearTimeout(diagnosticTimer);
       },
     });
@@ -432,7 +446,7 @@ export default function CodeEditor({
             );
             if (!markers.length) return empty;
             try {
-              const actions = await cpp().request("codeActions", {
+              const actions = await requestEngine("codeActions", {
                 text: source,
                 range: lspRange(selection),
                 diagnostics: markers.map((marker) => ({
@@ -487,7 +501,7 @@ export default function CodeEditor({
           );
           if (!unresolved.length) return empty;
           try {
-            const result = await java().request("codeActions", {
+            const result = await requestEngine("codeActions", {
               text: source,
               range: lspRange(selection),
               diagnostics: unresolved.map((marker) => ({
@@ -551,7 +565,7 @@ export default function CodeEditor({
             if (model !== editor.getModel()) return null;
             const version = model.getVersionId();
             try {
-              const res = await cpp().request("inspect", {
+              const res = await requestEngine("inspect", {
                 text: model.getValue(),
                 position: {
                   line: position.lineNumber - 1,
@@ -750,12 +764,12 @@ export default function CodeEditor({
             return { suggestions: snippets };
           try {
             const result = isCpp
-              ? await cpp().request("completion", {
+              ? await requestEngine("completion", {
                   text: model.getValue(),
                   position: { line: pos.lineNumber - 1, character: pos.column - 1 },
                 })
               : await javaCompletions(
-                  (method, data) => java().request(method, data),
+                  (method, data) => requestEngine(method, data),
                   model.getValue(),
                   { line: pos.lineNumber - 1, character: pos.column - 1 },
                   () =>
@@ -899,6 +913,9 @@ export default function CodeEditor({
   useEffect(() => {
     if (diagnosticsRetry) retryDiagnostics.current?.();
   }, [diagnosticsRetry]);
+  useEffect(() => {
+    triggerDiagnostics.current?.();
+  }, [supportContext?.initialSource, supportContext?.supportCode]);
   useEffect(() => {
     refreshGlyph.current?.();
   }, [helpDisabled]);

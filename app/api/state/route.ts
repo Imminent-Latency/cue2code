@@ -9,6 +9,7 @@ import { demoProblem } from "@/lib/demo";
 import { languageIdSchema } from "@/lib/languages";
 import { listProfiles, resolveProfileLanguage } from "@/lib/profiles";
 import { buildRatingProfile } from "@/lib/rating-profile";
+import { buildPracticeInsights } from "@/lib/practice-metrics";
 import {
   listSavedPrescriptionsById,
   prescriptionContextKeyForIntent,
@@ -38,6 +39,7 @@ export async function GET(req: Request) {
       importedHistory: practice.imported(),
       recommendation: recommend(history),
       ratings: buildRatingProfile(practice),
+      insights: buildPracticeInsights(history),
       skills: history.flatMap(
         (a) =>
           a.evaluations.at(-1)?.strengths.map((s) => ({
@@ -58,6 +60,9 @@ export async function GET(req: Request) {
             ]?.exercise.skill ?? a.problem.title,
           outcome: a.followup?.outcome,
           hasResponse: Boolean(a.followup),
+          hasReflectionResponse: Boolean(
+            a.reflection?.messages?.some((m) => m.role === "user"),
+          ),
           understanding: latestCoaching(a)?.understanding,
           reflectionStatus: latestReflection(a)?.status,
           reflectionCoveredChecks: latestReflection(a)?.checks
@@ -120,6 +125,7 @@ export async function POST(req: Request) {
     if (body.problem.locked)
       throw new Error("This problem is unavailable to your connected account.");
 
+    let problemToCreate = body.problem;
     let launchMeta: Parameters<typeof target.create>[5] | undefined;
     if (body.prescriptionId && !demonstration) {
       const savedById = listSavedPrescriptionsById(target);
@@ -148,6 +154,17 @@ export async function POST(req: Request) {
         resolution.mode === "prescribed" ||
         resolution.mode === "prescribed-stale-honored"
       ) {
+        const prescribedSupport = savedById.get(resolution.record.id)?.raw
+          .supportCode;
+        if (prescribedSupport) {
+          problemToCreate = {
+            ...body.problem,
+            supportCode: {
+              ...prescribedSupport,
+              ...body.problem.supportCode,
+            },
+          };
+        }
         const chosenMinutes = Math.round(body.budgetMs / 60_000);
         const prescribedMinutes = resolution.record.minutes ?? chosenMinutes;
         const rated = isManualTimeboxRated(prescribedMinutes, chosenMinutes);
@@ -169,7 +186,7 @@ export async function POST(req: Request) {
 
     return json({
       attempt: target.create(
-        body.problem,
+        problemToCreate,
         body.budgetMs,
         demonstration,
         undefined,

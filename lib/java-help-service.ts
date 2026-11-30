@@ -3,6 +3,7 @@ import type { Attempt, EditorChatContext } from "./types";
 import { sameEditorContext, validateEditorContext } from "./editor-context";
 import { languageConfig } from "./languages";
 import type { ReferenceAnswer } from "./java-help";
+import { isAgentInterruptedError, throwIfAborted } from "./agent-abort";
 function active(a: Attempt, now: number) {
   if (a.phase !== "active" || a.sealed || now >= a.deadline)
     throw new Error(
@@ -83,6 +84,7 @@ export async function askJavaHelp(
   if (!existing) a.javaHelp.push(help);
   db.save(a);
   try {
+    throwIfAborted();
     const response = await run(
       input.question,
       a.javaHelp
@@ -94,6 +96,7 @@ export async function askJavaHelp(
         })),
       editor,
     );
+    throwIfAborted();
     a = db.get(id);
     Object.assign(
       a.javaHelp!.find((h) => h.id === input.id)!,
@@ -107,12 +110,32 @@ export async function askJavaHelp(
       a.javaHelp!.find((h) => h.id === input.id)!,
       {
         state: "failed",
-        error: e instanceof Error ? e.message : "Reference lookup failed",
+        error: isAgentInterruptedError(e)
+          ? "Stopped by user."
+          : e instanceof Error
+            ? e.message
+            : "Reference lookup failed",
       },
     );
     db.save(a);
     throw e;
   }
+}
+
+export function markPendingJavaHelpStopped(db: AttemptStore, id: string) {
+  return db.transaction(() => {
+    const a = db.get(id);
+    let changed = false;
+    for (const h of a.javaHelp ?? []) {
+      if (h.state === "pending") {
+        h.state = "failed";
+        h.error = "Stopped by user.";
+        changed = true;
+      }
+    }
+    if (changed) db.save(a);
+    return a;
+  });
 }
 export function deliverJavaHelp(
   db: AttemptStore,

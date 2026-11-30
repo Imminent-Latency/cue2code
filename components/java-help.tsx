@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Button, Textarea } from "./ui";
-import { MessageCircle, Send, X } from "lucide-react";
+import { MessageCircle, Send, Square, X } from "lucide-react";
 import CoachText from "./coach-text";
 import ReviewFlagButton from "./review-flag";
 import AgentActivity from "./agent-activity";
@@ -82,7 +82,9 @@ export function JavaHelpLog({
                 : h.state === "pending"
                   ? `Looking up the ${cfg.profileLabel} reference…`
                   : h.state === "failed"
-                    ? "The lookup did not finish. Your question is saved."
+                    ? h.error === "Stopped by user."
+                      ? "Lookup stopped."
+                      : "The lookup did not finish. Your question is saved."
                     : "Reply ready to open."}
             </p>
           )}
@@ -119,7 +121,10 @@ export default function JavaHelpChat({
   const [entries, setEntries] = useState(initial);
   const [draft, setDraft] = useState("");
   const [working, setWorking] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [error, setError] = useState("");
+  const askAbort = useRef<AbortController | undefined>(undefined);
+  const userStopped = useRef(false);
   const [localRequest, setLocalRequest] = useState<{
     id: string;
     question: string;
@@ -203,7 +208,7 @@ export default function JavaHelpChat({
       remember(undefined);
   }, [entries, open, disabled]);
   const ask = async (retry?: JavaHelp) => {
-    if (working || !enabled.current) return;
+    if (working || stopping || !enabled.current) return;
     let request = retry
       ? {
           id: retry.id,
@@ -218,6 +223,9 @@ export default function JavaHelpChat({
           editor: undefined as JavaHelp["editor"],
         });
     if (!request.question) return;
+    const controller = new AbortController();
+    askAbort.current = controller;
+    userStopped.current = false;
     setWorking(true);
     setError("");
     remember(request);
@@ -236,21 +244,51 @@ export default function JavaHelpChat({
         };
         remember(request);
       }
-      if (!enabled.current) return;
-      const response = await api("/api/java-help", {
-        action: "ask",
-        attemptId,
-        ...request,
-      });
+      if (!enabled.current || controller.signal.aborted) return;
+      const response = await api(
+        "/api/java-help",
+        {
+          action: "ask",
+          attemptId,
+          ...request,
+        },
+        { signal: controller.signal },
+      );
       setEntries(response.help);
       setDraft("");
       editor.clear();
       remember(undefined);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      await refresh().catch(() => {});
+      if (!userStopped.current && !controller.signal.aborted) {
+        setError(e instanceof Error ? e.message : String(e));
+        await refresh().catch(() => {});
+      }
     } finally {
+      if (askAbort.current === controller) askAbort.current = undefined;
       setWorking(false);
+    }
+  };
+  const stop = async () => {
+    if (stopping) return;
+    const prevQuestion =
+      localRequest?.question ?? pending?.question ?? draft;
+    userStopped.current = true;
+    setStopping(true);
+    askAbort.current?.abort();
+    try {
+      const res = await api("/api/java-help", {
+        action: "stop",
+        attemptId,
+      });
+      setEntries(res.help);
+      remember(undefined);
+      setError("");
+      if (prevQuestion) setDraft(prevQuestion);
+      requestAnimationFrame(() => input.current?.focus());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setStopping(false);
     }
   };
   const pending = entries.findLast((h) => h.state === "pending");
@@ -290,12 +328,14 @@ export default function JavaHelpChat({
           </div>
         )}
         <JavaHelpLog attemptId={attemptId} entries={entries} language={cfg.id} />
-        {working && (
+        {(working || pending) && (
           <AgentActivity
             attemptId={attemptId}
             feature="java-help"
-            active
+            active={working}
             subjectId={localRequest?.id ?? pending?.id}
+            onStop={() => void stop()}
+            stopping={stopping}
           />
         )}
         <div ref={bottom} />
@@ -362,7 +402,12 @@ export default function JavaHelpChat({
           value={draft}
           maxLength={5000}
           disabled={
-            disabled || working || !!pending || !!localRequest || !!ready
+            disabled ||
+            working ||
+            stopping ||
+            !!pending ||
+            !!localRequest ||
+            !!ready
           }
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -377,21 +422,36 @@ export default function JavaHelpChat({
           }}
         />
         <div>
-          <span>Enter to send · Shift+Enter for a new line</span>
-          <Button
-            type="submit"
-            className="button primary"
-            disabled={
-              disabled ||
-              working ||
-              !draft.trim() ||
-              !!pending ||
-              !!localRequest ||
-              !!ready
-            }
-          >
-            <Send size={14} /> {working ? "Looking up…" : "Ask"}
-          </Button>
+          <span>
+            {working
+              ? "Looking up reference · Click Stop to interrupt"
+              : "Enter to send · Shift+Enter for a new line"}
+          </span>
+          {working || stopping ? (
+            <Button
+              type="button"
+              className="button secondary stop-agent"
+              disabled={stopping}
+              onClick={() => void stop()}
+            >
+              <Square size={12} fill="currentColor" />{" "}
+              {stopping ? "Stopping…" : "Stop"}
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              className="button primary"
+              disabled={
+                disabled ||
+                !draft.trim() ||
+                !!pending ||
+                !!localRequest ||
+                !!ready
+              }
+            >
+              <Send size={14} /> Ask
+            </Button>
+          )}
         </div>
       </form>
     </aside>

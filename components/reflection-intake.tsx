@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import {
+  Badge,
   Button,
   Group,
   Radio,
@@ -11,30 +12,38 @@ import {
 } from "@mantine/core";
 import { ArrowRight, Check, LoaderCircle } from "lucide-react";
 import type { Attempt } from "@/lib/types";
+import { attemptCompletionSummary } from "@/lib/assessment-completion";
 import {
   familiarityLabels,
-  reflectionIntakeSchema,
+  reflectionIntakeSchemaForAttempt,
 } from "@/lib/reflection-intake";
 
 export default function ReflectionIntakeForm({
   attempt,
   analyzing,
+  stopping = false,
   onSave,
   onRetry,
+  onStop,
   onError,
 }: {
   attempt: Attempt;
   analyzing: boolean;
+  stopping?: boolean;
   onSave: (body: unknown) => Promise<void>;
   onRetry: () => void;
+  onStop?: () => void;
   onError: (error: unknown) => void;
 }) {
   const [familiarity, setFamiliarity] = useState("");
+  const [intendedImplementation, setIntendedImplementation] = useState("");
   const [space, setSpace] = useState("");
   const [runtime, setRuntime] = useState("");
   const [requestId, setRequestId] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
+  const completion = attemptCompletionSummary(attempt);
+  const incomplete = completion.incomplete;
   const storageKey = `duo-reflection-intake-${attempt.id}`;
   useEffect(() => {
     let saved;
@@ -44,6 +53,11 @@ export default function ReflectionIntakeForm({
     setFamiliarity(
       ["new", "revisit", "solved"].includes(saved?.familiarity)
         ? saved.familiarity
+        : "",
+    );
+    setIntendedImplementation(
+      typeof saved?.intendedImplementation === "string"
+        ? saved.intendedImplementation
         : "",
     );
     setSpace(
@@ -60,6 +74,7 @@ export default function ReflectionIntakeForm({
   const answers = {
     id: requestId,
     familiarity,
+    ...(incomplete ? { intendedImplementation } : {}),
     spaceComplexity: space,
     timeComplexity: runtime,
   };
@@ -68,11 +83,33 @@ export default function ReflectionIntakeForm({
       try {
         localStorage.setItem(storageKey, JSON.stringify(answers));
       } catch {}
-  }, [loaded, requestId, familiarity, space, runtime, storageKey]);
-  const complete = loaded && reflectionIntakeSchema.safeParse(answers).success;
+  }, [
+    loaded,
+    requestId,
+    familiarity,
+    intendedImplementation,
+    space,
+    runtime,
+    storageKey,
+  ]);
+  const complete =
+    loaded && reflectionIntakeSchemaForAttempt(attempt).safeParse(answers).success;
   const hasFamiliarity =
     loaded && ["new", "revisit", "solved"].includes(familiarity);
   const prepared = attempt.reflection?.analysisReady;
+  const statusBadgeLabel = completion.hasPendingSubmit
+    ? "Checking submission…"
+    : completion.reason === "time-expired"
+      ? completion.latestSubmitVerdict
+        ? `Time ended · Last submit: ${completion.latestSubmitVerdict}`
+        : "Time ended · No passing submission"
+      : completion.reason === "finished-early"
+        ? completion.latestSubmitVerdict
+          ? `Ended early · Last submit: ${completion.latestSubmitVerdict}`
+          : "Ended early · No passing submission"
+        : completion.latestSubmitVerdict
+          ? `Incomplete · Last submit: ${completion.latestSubmitVerdict}`
+          : "Incomplete · No passing submission";
   const submitMode = async (mode: "continue" | "defer" | "skip-coaching") => {
     if (!complete || saving) return;
     setSaving(mode);
@@ -110,8 +147,15 @@ export default function ReflectionIntakeForm({
         <Title order={2} size="h3">
           Quick check-in
         </Title>
+        {incomplete && (
+          <Badge size="sm" variant="light" color="yellow" mt={6}>
+            {statusBadgeLabel}
+          </Badge>
+        )}
         <Text c="dimmed" size="sm" mt={4}>
-          Review your solution, then share three quick answers.
+          {incomplete
+            ? "No passing submission was recorded. Share what you were aiming to build plus your complexity estimates so your coach has context."
+            : "Review your solution, then share three quick answers."}
         </Text>
       </div>
       <form
@@ -140,9 +184,34 @@ export default function ReflectionIntakeForm({
                 ))}
               </Group>
             </Radio.Group>
+            {incomplete && (
+              <Textarea
+                label="2. How did you intend to implement your solution?"
+                description="Briefly describe the approach you were working toward, what remained to finish, or where you got stuck."
+                placeholder="Outline the data structures, steps, or edge cases you had in mind — or say “I wasn’t sure how to start.”"
+                required
+                autosize
+                minRows={3}
+                maxRows={8}
+                maxLength={5000}
+                value={intendedImplementation}
+                onChange={(e) =>
+                  setIntendedImplementation(e.currentTarget.value)
+                }
+                disabled={!!saving}
+              />
+            )}
             <Textarea
-              label="2. What is your solution’s runtime complexity?"
-              description="How running time grows as the input gets larger."
+              label={
+                incomplete
+                  ? "3. What is your intended solution’s runtime complexity?"
+                  : "2. What is your solution’s runtime complexity?"
+              }
+              description={
+                incomplete
+                  ? "How running time for your intended approach grows as the input gets larger."
+                  : "How running time grows as the input gets larger."
+              }
               placeholder="Use Big O or explain in your own words."
               required
               autosize
@@ -154,8 +223,16 @@ export default function ReflectionIntakeForm({
               disabled={!!saving}
             />
             <Textarea
-              label="3. What is your solution’s auxiliary space complexity?"
-              description="The extra memory your solution uses, beyond the input."
+              label={
+                incomplete
+                  ? "4. What is your intended solution’s auxiliary space complexity?"
+                  : "3. What is your solution’s auxiliary space complexity?"
+              }
+              description={
+                incomplete
+                  ? "The extra memory your intended approach uses, beyond the input."
+                  : "The extra memory your solution uses, beyond the input."
+              }
               placeholder="Use Big O or explain in your own words."
               required
               autosize
@@ -187,6 +264,17 @@ export default function ReflectionIntakeForm({
                 "Preparing your recording…"
               )}
             </Text>
+            {analyzing && !prepared && onStop && (
+              <Button
+                variant="subtle"
+                color="red"
+                size="compact-xs"
+                disabled={stopping}
+                onClick={onStop}
+              >
+                {stopping ? "Stopping…" : "Stop"}
+              </Button>
+            )}
             {!analyzing && !prepared && (
               <Button variant="subtle" size="compact-xs" onClick={onRetry}>
                 Retry analysis

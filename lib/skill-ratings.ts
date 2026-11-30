@@ -1505,9 +1505,21 @@ export type SkillRatingEventRow = {
     | ConceptEventPayload;
 };
 
+export type RatingTrajectoryStep = {
+  attemptId: string;
+  launchSeq: number;
+  day: number;
+  startedAt: number;
+  primaryDomain: DomainId;
+  globalMu: number;
+  globalSigma: number;
+  gradedCount: number;
+};
+
 export function replayRatingLedger(
   launches: PracticeLaunchRow[],
   events: SkillRatingEventRow[],
+  onRatedStep?: (step: RatingTrajectoryStep) => void,
 ): LearnerRatingState {
   const state = createInitialState();
   const sortedLaunches = [...launches].sort((a, b) => a.launchSeq - b.launchSeq);
@@ -1609,6 +1621,16 @@ export function replayRatingLedger(
           slotKind: launch.intent?.slotKind,
           targetedConceptSlug: launch.intent?.targetConceptSlug,
           statedComplexity: effective.statedComplexity,
+        });
+        onRatedStep?.({
+          attemptId: launch.attemptId,
+          launchSeq: launch.launchSeq,
+          day: launch.day,
+          startedAt: launch.startedAt ?? graded?.createdAt ?? launch.day * 86_400_000,
+          primaryDomain: effective.primaryDomain,
+          globalMu: state.globalMu,
+          globalSigma: state.globalSigma,
+          gradedCount: state.prescribedGradedCount,
         });
       } else if (effective.statedComplexity) {
         state.complexityCalibration.time[effective.statedComplexity.time] += 1;

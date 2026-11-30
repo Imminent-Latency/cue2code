@@ -1468,3 +1468,337 @@ test("HTTP transport config, mid-stream grace threshold, job compaction, and res
     db.close();
   }
 });
+
+test("429 error notification triggers immediate Sol fallback, cooldown on subsequent runs, and resumeFrom recovery", async () => {
+  const { z } = await import("zod");
+  const db = new TraceStore(":memory:");
+  try {
+    const r = new AgentRuntime(
+      () => ({ ...lowSettings("gpt-6.2-astra"), preset: "low" }),
+      db,
+    );
+    r.connect = async () => {};
+    r.status = async () => ({
+      signedIn: true,
+      plan: "test",
+      model: "gpt-6.2-astra",
+      provider: "test",
+    });
+    r.models = async () => [
+      { model: "gpt-6.2-astra", name: "Astra 6.2", efforts: ["low", "high"] },
+      { model: "gpt-6.2-sol", name: "Sol 6.2", efforts: ["low", "medium"] },
+    ];
+    r.idleStallMs = 5000;
+    r.midStreamIdleStallMs = 5000;
+    r.turnTimeoutMs = 15000;
+
+    const startedModels: string[] = [];
+    const interruptedThreads: string[] = [];
+    const turnInputs: any[] = [];
+    let serial = 0;
+    const threadModel = new Map<string, string>();
+    r.rpc = async (method, p: any) => {
+      if (method === "thread/start") {
+        const id = `rl-${++serial}`;
+        startedModels.push(p.model);
+        threadModel.set(id, p.model);
+        return { thread: { id }, model: p.model };
+      }
+      if (method === "turn/interrupt") {
+        interruptedThreads.push(p.threadId);
+        return {};
+      }
+      if (method === "turn/start") {
+        const turnId = `turn-${p.threadId}`;
+        turnInputs.push(JSON.parse(p.input[0].text));
+        const model = threadModel.get(p.threadId);
+        queueMicrotask(() => {
+          r.receive({
+            method: "turn/started",
+            params: { threadId: p.threadId, turn: { id: turnId } },
+          });
+          if (model === "gpt-6.2-astra") {
+            setImmediate(() => {
+              r.receive({
+                method: "error",
+                params: {
+                  threadId: p.threadId,
+                  turnId,
+                  willRetry: true,
+                  error: {
+                    message: "Reconnecting... 1/5",
+                    codexErrorInfo: {
+                      responseStreamDisconnected: { httpStatusCode: 429 },
+                    },
+                    additionalDetails: "exceeded retry limit, last status: 429 Too Many Requests",
+                  },
+                },
+              });
+            });
+          } else {
+            output(
+              r,
+              p.threadId,
+              JSON.stringify({ ok: true, modelUsed: model }),
+            );
+          }
+        });
+        return { turn: { id: turnId } };
+      }
+      return {};
+    };
+
+    const startedAt = Date.now();
+    const first = await traced(
+      { role: "reflection coach", mode: "test" },
+      () =>
+        r.run(
+          "reflection coach",
+          "Task",
+          { step: 1 },
+          {},
+          undefined,
+          { model: "gpt-6.2-astra", effort: "low" },
+          { audit: true },
+        ),
+      db,
+    );
+    assert.ok(
+      Date.now() - startedAt < 2000,
+      "Should fall back immediately on 429 instead of waiting for idleStallMs",
+    );
+    assert.deepEqual(startedModels, ["gpt-6.2-astra", "gpt-6.2-sol"]);
+    assert.deepEqual(interruptedThreads, ["rl-1"]);
+    assert.equal(first.model, "gpt-6.2-sol");
+    const firstFallback = db
+      .detail(first.traceId!)
+      .events.find((e) => e.kind === "model.fallback");
+    assert.equal((firstFallback?.data as any)?.reason, "rate-limit-429");
+
+    // Subsequent run starts directly on Sol during cooldown window
+    startedModels.length = 0;
+    const second = await traced(
+      { role: "reflection coach", mode: "test" },
+      () =>
+        r.run(
+          "reflection coach",
+          "Task",
+          { step: 2 },
+          {},
+          undefined,
+          { model: "gpt-6.2-astra", effort: "low" },
+          { audit: true },
+        ),
+      db,
+    );
+    assert.deepEqual(startedModels, ["gpt-6.2-sol"]);
+    assert.equal(second.model, "gpt-6.2-sol");
+    const secondFallback = db
+      .detail(second.traceId!)
+      .events.find((e) => e.kind === "model.fallback");
+    assert.equal((secondFallback?.data as any)?.reason, "rate-limit-cooldown");
+
+    // Reset cooldown via a fresh runtime and verify resumeFrom also recovers immediately on 429
+    const r2 = new AgentRuntime(
+      () => ({ ...lowSettings("gpt-6.2-astra"), preset: "low" }),
+      db,
+    );
+    r2.connect = r.connect;
+    r2.status = r.status;
+    r2.models = r.models;
+    r2.idleStallMs = 5000;
+    r2.turnTimeoutMs = 15000;
+    const r2Models: string[] = [];
+    const r2Inputs: any[] = [];
+    let r2Serial = 0;
+    const r2ThreadModel = new Map<string, string>();
+    r2.rpc = async (method, p: any) => {
+      if (method === "thread/start") {
+        const id = `res-${++r2Serial}`;
+        r2Models.push(p.model);
+        r2ThreadModel.set(id, p.model);
+        return { thread: { id }, model: p.model };
+      }
+      if (method === "turn/start") {
+        const turnId = `turn-${p.threadId}`;
+        const parsed = JSON.parse(p.input[0].text);
+        r2Inputs.push(parsed);
+        const model = r2ThreadModel.get(p.threadId);
+        queueMicrotask(() => {
+          r2.receive({
+            method: "turn/started",
+            params: { threadId: p.threadId, turn: { id: turnId } },
+          });
+          if (model === "gpt-6.2-astra") {
+            r2.receive({
+              method: "error",
+              params: {
+                threadId: p.threadId,
+                turnId,
+                error: {
+                  message: "429 Too Many Requests",
+                  codexErrorInfo: {
+                    responseStreamDisconnected: { httpStatusCode: 429 },
+                  },
+                },
+              },
+            });
+          } else {
+            output(
+              r2,
+              p.threadId,
+              JSON.stringify(
+                parsed.candidate
+                  ? { ok: true, issues: [] }
+                  : { message: "Recovered resume", technicalClaims: [] },
+              ),
+            );
+          }
+        });
+        return { turn: { id: turnId } };
+      }
+      return {};
+    };
+    const schema = z.toJSONSchema(z.object({ message: z.string() }));
+    const resumed = await r2.run(
+      "reflection coach",
+      "Task",
+      { learnerPrompt: "continue" },
+      schema,
+      { id: "att-rl", source: "", events: [], annotations: [] } as any,
+      { model: "gpt-6.2-astra", effort: "low" },
+      {
+        skipEvidenceAudit: true,
+        resumeFrom: {
+          draft: { message: "Old draft" },
+          issues: [
+            {
+              kind: "unsupported-interpretation",
+              domain: "learner",
+              message: "Change check to inferred.",
+              sequences: [],
+            },
+          ],
+          retrievedEvidence: { receipts: [] },
+          sources: [],
+        },
+      },
+    );
+    assert.deepEqual(r2Models, ["gpt-6.2-astra", "gpt-6.2-sol"]);
+    assert.equal(resumed.value.message, "Recovered resume");
+    assert.equal(r2Inputs.length, 2);
+    assert.deepEqual(r2Inputs[1].originalInput, { learnerPrompt: "continue" });
+    assert.deepEqual(r2Inputs[1].previousResponse, { message: "Old draft" });
+    assert.equal(r2Inputs[1].issues[0].kind, "unsupported-interpretation");
+
+    // Selected model at capacity (httpStatusCode: null) triggers immediate Sol fallback + cooldown
+    const r3 = new AgentRuntime(
+      () => ({ ...lowSettings("gpt-6.2-astra"), preset: "low" }),
+      db,
+    );
+    r3.connect = r.connect;
+    r3.status = r.status;
+    r3.models = r.models;
+    r3.idleStallMs = 5000;
+    r3.turnTimeoutMs = 15000;
+    r3.rateLimitCooldownMs = 60000;
+    const r3Models: string[] = [];
+    let r3Serial = 0;
+    const r3ThreadModel = new Map<string, string>();
+    r3.rpc = async (method, p: any) => {
+      if (method === "thread/start") {
+        const id = `cap-${++r3Serial}`;
+        r3Models.push(p.model);
+        r3ThreadModel.set(id, p.model);
+        return { thread: { id }, model: p.model };
+      }
+      if (method === "turn/start") {
+        const turnId = `turn-${p.threadId}`;
+        const model = r3ThreadModel.get(p.threadId);
+        queueMicrotask(() => {
+          r3.receive({
+            method: "turn/started",
+            params: { threadId: p.threadId, turn: { id: turnId } },
+          });
+          if (model === "gpt-6.2-astra") {
+            setImmediate(() => {
+              r3.receive({
+                method: "error",
+                params: {
+                  threadId: p.threadId,
+                  turnId,
+                  willRetry: true,
+                  error: {
+                    message: "Reconnecting... 1/5",
+                    codexErrorInfo: {
+                      responseStreamDisconnected: { httpStatusCode: null },
+                    },
+                    additionalDetails:
+                      "Selected model is at capacity. Please try a different model.",
+                  },
+                },
+              });
+            });
+          } else {
+            output(
+              r3,
+              p.threadId,
+              JSON.stringify({ ok: true, modelUsed: model }),
+            );
+          }
+        });
+        return { turn: { id: turnId } };
+      }
+      return {};
+    };
+    const capStartedAt = Date.now();
+    const capFirst = await traced(
+      { role: "reflection coach", mode: "test" },
+      () =>
+        r3.run(
+          "reflection coach",
+          "Task",
+          { step: "cap-1" },
+          {},
+          undefined,
+          { model: "gpt-6.2-astra", effort: "low" },
+          { audit: true },
+        ),
+      db,
+    );
+    assert.ok(Date.now() - capStartedAt < 2000);
+    assert.deepEqual(r3Models, ["gpt-6.2-astra", "gpt-6.2-sol"]);
+    assert.equal(capFirst.model, "gpt-6.2-sol");
+    const capFallback = db
+      .detail(capFirst.traceId!)
+      .events.find((e) => e.kind === "model.fallback");
+    assert.equal((capFallback?.data as any)?.reason, "model-capacity");
+
+    r3Models.length = 0;
+    const capSecond = await traced(
+      { role: "reflection coach", mode: "test" },
+      () =>
+        r3.run(
+          "reflection coach",
+          "Task",
+          { step: "cap-2" },
+          {},
+          undefined,
+          { model: "gpt-6.2-astra", effort: "low" },
+          { audit: true },
+        ),
+      db,
+    );
+    assert.deepEqual(r3Models, ["gpt-6.2-sol"]);
+    assert.equal(capSecond.model, "gpt-6.2-sol");
+    const capCooldownFallback = db
+      .detail(capSecond.traceId!)
+      .events.find((e) => e.kind === "model.fallback");
+    assert.equal(
+      (capCooldownFallback?.data as any)?.reason,
+      "rate-limit-cooldown",
+    );
+  } finally {
+    db.close();
+  }
+});

@@ -77,6 +77,10 @@ export type Problem = {
   topicTags?: { name: string; slug?: string }[];
   acRate?: number;
   locked?: boolean;
+  supportCode?: {
+    java?: string;
+    cpp?: string;
+  };
 };
 export type JudgeJob = {
   id: string;
@@ -208,6 +212,7 @@ export type ReflectionMessage = {
 export type ReflectionIntake = {
   id: string;
   familiarity: "new" | "revisit" | "solved";
+  intendedImplementation?: string;
   spaceComplexity: string;
   timeComplexity: string;
   submittedAt: number;
@@ -334,4 +339,5 @@ export type AttemptSummary = Pick<
   gap?: string;
   demonstration?: boolean;
   language?: LanguageId;
+  continuationDates?: string[];
 };

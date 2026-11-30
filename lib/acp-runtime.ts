@@ -7,6 +7,11 @@ import path from "node:path";
 import type { AgentTrace } from "./agent-traces";
 import { traceScope } from "./agent-traces";
 import type { AgentModel, AgentProviderId } from "./agent-settings";
+import {
+  AgentInterruptedError,
+  isAgentInterruptedError,
+  throwIfAborted,
+} from "./agent-abort";
 
 export const MAX_ACP_MESSAGE = 16 * 1024 * 1024;
 
@@ -991,6 +996,7 @@ export class AcpRuntimePool {
       payload: unknown,
       turnOpts: {
         timeoutMs: number;
+        signal?: AbortSignal;
         onPreemptRegister?: (cancel: () => void) => void;
         onPreemptCleanup?: () => void;
       },
@@ -1215,7 +1221,11 @@ export class AcpRuntimePool {
       timeoutMs: number,
       onPreemptRegister?: (cancel: () => void) => void,
       onPreemptCleanup?: () => void,
+      signal?: AbortSignal,
     ) => {
+      if (signal?.aborted) {
+        throw new AgentInterruptedError("Stopped by user.", true);
+      }
       const ordinal = ++turnCounter;
       const turn = createAcpTurn(promptText);
       const state = { ordinal, turn, searched: false };
@@ -1227,9 +1237,31 @@ export class AcpRuntimePool {
           let settled = false;
           const cleanup = () => {
             clearTimeout(timer);
+            signal?.removeEventListener("abort", onAbort);
             onPreemptCleanup?.();
             if (activeTurn === state) activeTurn = undefined;
           };
+          const onAbort = () => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            conn.notify("session/cancel", { sessionId });
+            finishAcpTurn(turn, "cancelled");
+            const partial = turn.entries
+              .filter((e) => e.type === "message")
+              .map((e) => e.text ?? "")
+              .join("");
+            options.trace?.event("turn.interrupted", {
+              ordinal,
+              turnId: sessionId,
+              reason: "user",
+              partialOutput: partial,
+            });
+            reject(new AgentInterruptedError("Stopped by user.", true));
+          };
+          if (signal) {
+            signal.addEventListener("abort", onAbort, { once: true });
+          }
           onPreemptRegister?.(() => {
             if (settled) return;
             settled = true;
@@ -1354,10 +1386,12 @@ export class AcpRuntimePool {
       payload: unknown,
       turnOpts: {
         timeoutMs: number;
+        signal?: AbortSignal;
         onPreemptRegister?: (cancel: () => void) => void;
         onPreemptCleanup?: () => void;
       },
     ) => {
+      throwIfAborted(turnOpts.signal);
       const promptBody = !supportsClientSystemPrompt
         ? `${structuredInstruction}\n\nINPUT:\n${JSON.stringify(payload)}`
         : JSON.stringify(payload);
@@ -1374,13 +1408,18 @@ export class AcpRuntimePool {
         turnOpts.timeoutMs,
         turnOpts.onPreemptRegister,
         turnOpts.onPreemptCleanup,
+        turnOpts.signal,
       );
       try {
         return {
           value: extractStructuredJson(first.text),
           searched: first.searched,
         };
-      } catch {
+      } catch (err) {
+        if (isAgentInterruptedError(err) || turnOpts.signal?.aborted) {
+          throw err;
+        }
+        throwIfAborted(turnOpts.signal);
         options.trace?.event("validation.failed", {
           stage: "json-initial",
           output: first.text,
@@ -1390,6 +1429,7 @@ export class AcpRuntimePool {
           Math.min(turnOpts.timeoutMs, 60000),
           turnOpts.onPreemptRegister,
           turnOpts.onPreemptCleanup,
+          turnOpts.signal,
         );
         try {
           return {

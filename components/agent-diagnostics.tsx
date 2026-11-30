@@ -1,16 +1,24 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Group, Modal, Select, Stack } from "@mantine/core";
-import { Download, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { Download, RefreshCw, ShieldCheck, Trash2, X } from "lucide-react";
 import ReviewFlags from "./review-flags";
 import ReviewFlagButton from "./review-flag";
 import UsageDiagnostics from "./usage-diagnostics";
+import { WorkflowTraceVisuals } from "./workflow-trace-visuals";
 import { SectionSwitch } from "./ui";
 import { api } from "@/lib/browser";
+import {
+  formatCompactTokens,
+  stageMeta,
+  workflowMeta,
+  WORKFLOW_DEFINITIONS,
+} from "@/lib/agent-workflow-graph";
 import type {
   TraceRun,
   TraceDetail,
   TraceEvent,
+  WorkflowFamilySummary,
 } from "@/lib/agent-trace-types";
 import QuestionReviewDetails from "./question-review-details";
 import { questionReviewSchema } from "@/lib/question-review";
@@ -19,6 +27,8 @@ type Listing = {
   runs: TraceRun[];
   total: number;
   roles: string[];
+  rootRoles?: string[];
+  familySummaries?: Record<string, WorkflowFamilySummary>;
   retentionDays: number | null;
   warning: string | null;
 };
@@ -85,7 +95,7 @@ export default function AgentDiagnostics({
         ]}
       />
       {tab === "runs" && (
-        <TraceDiagnostics
+        <WorkflowTracesView
           profileName={profileName}
           initialId={initialId}
           onSelect={onSelect}
@@ -96,19 +106,39 @@ export default function AgentDiagnostics({
     </div>
   );
 }
-function TraceDiagnostics({
+export function WorkflowTracesView({
   profileName,
   initialId,
   onSelect,
+  initialWorkflowFilter,
+  filterSyncKey,
 }: {
   profileName?: string;
   initialId?: string;
   onSelect?: (id: string) => void;
+  initialWorkflowFilter?: string[];
+  filterSyncKey?: number;
 }) {
   const [listing, setListing] = useState<Listing>();
   const [detail, setDetail] = useState<TraceDetail>();
   const [selected, setSelectedState] = useState(initialId ?? "");
-  useEffect(() => setSelectedState(initialId ?? ""), [initialId]);
+  const [viewMode, setViewMode] = useState<"workflows" | "all">("workflows");
+  const [workflowRoles, setWorkflowRoles] = useState<string[]>(
+    initialWorkflowFilter ?? [],
+  );
+  useEffect(() => {
+    setSelectedState(initialId ?? "");
+    if (initialId && (!filterSyncKey || filterSyncKey === 0)) {
+      setWorkflowRoles([]);
+    }
+  }, [initialId]);
+  useEffect(() => {
+    if (filterSyncKey && filterSyncKey > 0) {
+      setViewMode("workflows");
+      setWorkflowRoles(initialWorkflowFilter ?? []);
+      setOffset(0);
+    }
+  }, [filterSyncKey, initialWorkflowFilter]);
   function setSelected(id: string) {
     setSelectedState(id);
     onSelect?.(id);
@@ -129,11 +159,16 @@ function TraceDiagnostics({
   const [retention, setRetention] = useState<string | null>(null);
   const load = useCallback(async () => {
     const params = new URLSearchParams({ offset: String(offset) });
-    if (role) params.set("role", role);
+    if (viewMode === "workflows") {
+      params.set("roots", "1");
+      if (workflowRoles.length > 0) params.set("roles", workflowRoles.join(","));
+    } else if (role) {
+      params.set("role", role);
+    }
     if (status) params.set("status", status);
     if (mode) params.set("mode", mode);
     setListing(await api(`/api/diagnostics?${params}`));
-  }, [offset, role, status, mode]);
+  }, [offset, viewMode, workflowRoles, role, status, mode]);
   useEffect(() => {
     let live = true;
     const refresh = () => {
@@ -205,11 +240,26 @@ function TraceDiagnostics({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const activeFamily = detail?.family.some((r) => r.status === "running");
+  const workflowOptions = (() => {
+    const knownOrder = WORKFLOW_DEFINITIONS.map((d) => d.role);
+    const seen = new Set<string>(listing?.rootRoles ?? []);
+    const ordered: string[] = [];
+    for (const r of knownOrder) {
+      if (seen.has(r) || workflowRoles.includes(r)) {
+        ordered.push(r);
+        seen.delete(r);
+      }
+    }
+    for (const r of seen) ordered.push(r);
+    return ordered;
+  })();
+  const isMultiRoleFilter = viewMode === "workflows" && workflowRoles.length > 1;
   return (
     <section className="diagnostics-page diag-view">
       <p className="diag-view-lead">
-        Inspect what each agent received, the tools it used, and how its result
-        was checked{profileName ? ` for ${profileName}` : ""}.
+        Visualize multi-step workflow execution graphs, inspect tool calls, and
+        review verification audits
+        {profileName ? ` for ${profileName}` : ""}.
       </p>
       <div className="diagnostic-notice">
         <ShieldCheck size={16} aria-hidden="true" />
@@ -225,20 +275,83 @@ function TraceDiagnostics({
           {error || listing?.warning}
         </div>
       )}
-      <div className="diag-toolbar">
-        <div className="diag-filter-row" role="group" aria-label="Filter runs">
-          <Select
-            aria-label="Agent"
-            className="diag-filter diag-filter-wide"
-            value={role || null}
-            placeholder="All agents"
-            clearable
-            data={listing?.roles ?? []}
-            onChange={(v) => {
-              setRole(v ?? "");
+      {viewMode === "workflows" && (
+        <div
+          className="workflow-category-bar"
+          role="group"
+          aria-label="Filter workflows by category"
+        >
+          <button
+            type="button"
+            className={`workflow-pill${workflowRoles.length === 0 ? " is-active" : ""}`}
+            onClick={() => {
+              setWorkflowRoles([]);
               setOffset(0);
             }}
+          >
+            All workflows
+          </button>
+          {workflowOptions.map((wfRole) => {
+            const meta = workflowMeta(wfRole);
+            const active =
+              workflowRoles.length === 1 && workflowRoles[0] === wfRole;
+            return (
+              <button
+                type="button"
+                key={wfRole}
+                className={`workflow-pill${active ? " is-active" : ""}`}
+                onClick={() => {
+                  setWorkflowRoles(active ? [] : [wfRole]);
+                  setOffset(0);
+                }}
+              >
+                {meta.shortLabel}
+              </button>
+            );
+          })}
+          {isMultiRoleFilter && (
+            <button
+              type="button"
+              className="workflow-agent-chip"
+              onClick={() => {
+                setWorkflowRoles([]);
+                setOffset(0);
+              }}
+              title="Clear agent workflow filter"
+            >
+              Agent group ({workflowRoles.length}) <X size={12} />
+            </button>
+          )}
+        </div>
+      )}
+      <div className="diag-toolbar">
+        <div className="diag-filter-row" role="group" aria-label="Filter runs">
+          <SectionSwitch
+            aria-label="Trace list granularity"
+            value={viewMode}
+            onChange={(next) => {
+              setViewMode(next);
+              setOffset(0);
+            }}
+            data={[
+              { value: "workflows", label: "Workflows" },
+              { value: "all", label: "All runs" },
+            ]}
           />
+          {viewMode === "all" && (
+            <Select
+              aria-label="Agent"
+              className="diag-filter diag-filter-wide"
+              value={role || null}
+              placeholder="All agents"
+              clearable
+              data={listing?.roles ?? []}
+              onChange={(v) => {
+                setRole(v ?? "");
+                setOffset(0);
+              }}
+            />
+          )}
           <Select
             aria-label="Status"
             className="diag-filter"
@@ -290,38 +403,63 @@ function TraceDiagnostics({
         </div>
       </div>
       <div className="diagnostics-grid">
-        <aside className="diagnostic-list" aria-label="Agent runs">
+        <aside
+          className="diagnostic-list"
+          aria-label={viewMode === "workflows" ? "Workflows" : "Agent runs"}
+        >
           <p className="diagnostic-count">
-            {listing?.total ?? 0} runs · newest first
+            {listing?.total ?? 0}{" "}
+            {viewMode === "workflows" ? "workflows" : "runs"} · newest first
           </p>
           <div className="diagnostic-list-body">
             {!listing && <p className="diag-empty-line">Loading runs…</p>}
             {listing?.runs.length === 0 && (
               <p className="diag-empty-line">
-                No runs recorded yet. The next agent request will appear here.
+                No {viewMode === "workflows" ? "workflows" : "runs"} recorded
+                yet. The next agent request will appear here.
               </p>
             )}
-            {listing?.runs.map((r) => (
-              <button
-                type="button"
-                key={r.id}
-                className={`diagnostic-run ${selected === r.id ? "selected" : ""}`}
-                aria-current={selected === r.id ? "true" : undefined}
-                title={`${r.kind} · ${r.mode} · ${time(r.startedAt)}`}
-                onClick={() => setSelected(r.id)}
-              >
-                <span className="diagnostic-run-head">
-                  <strong>{r.role}</strong>
-                  <State run={r} size="xs" />
-                </span>
-                <small>
-                  {shortTime(r.startedAt)} · {elapsed(r)} ·{" "}
-                  {r.model ?? "Workflow"}
-                  {r.effort ? ` · ${r.effort}` : ""}
-                  {r.mode !== "practice" ? ` · ${r.mode}` : ""}
-                </small>
-              </button>
-            ))}
+            {listing?.runs.map((r) => {
+              const fam = listing.familySummaries?.[r.rootId];
+              const isSelectedRun =
+                selected === r.id ||
+                (viewMode === "workflows" && detail?.run.rootId === r.id);
+              const title =
+                viewMode === "workflows"
+                  ? workflowMeta(r.role).label
+                  : stageMeta(r).label;
+              const modelLabel =
+                r.model ?? fam?.models?.[0] ?? "Workflow";
+              return (
+                <button
+                  type="button"
+                  key={r.id}
+                  className={`diagnostic-run ${isSelectedRun ? "selected" : ""}`}
+                  aria-current={isSelectedRun ? "true" : undefined}
+                  title={`${r.role} · ${r.kind} · ${r.mode} · ${time(r.startedAt)}`}
+                  onClick={() => setSelected(r.id)}
+                >
+                  <span className="diagnostic-run-head">
+                    <strong>{title}</strong>
+                    <State run={r} size="xs" />
+                  </span>
+                  <small>
+                    {shortTime(r.startedAt)} · {elapsed(r)} · {modelLabel}
+                    {r.effort ? ` · ${r.effort}` : ""}
+                    {r.mode !== "practice" ? ` · ${r.mode}` : ""}
+                  </small>
+                  {fam && viewMode === "workflows" && (
+                    <small className="diagnostic-run-fam">
+                      {fam.runCount} {fam.runCount === 1 ? "step" : "steps"}
+                      {fam.totalTokens > 0
+                        ? ` · ${formatCompactTokens(fam.totalTokens)} tok`
+                        : ""}
+                      {fam.failedCount > 0 ? ` · ${fam.failedCount} issue` : ""}
+                    </small>
+                  )}
+                </button>
+              );
+            })}
           </div>
           {(offset > 0 || offset + 50 < (listing?.total ?? 0)) && (
             <Group justify="space-between" className="diagnostic-list-footer">
@@ -414,6 +552,11 @@ function TraceDiagnostics({
                   target={{ kind: "agent-run", traceId: detail.run.id }}
                 />
               </Group>
+              <WorkflowTraceVisuals
+                detail={detail}
+                selectedId={selected}
+                onSelect={setSelected}
+              />
               <h4 className="diag-detail-section">Related calls</h4>
               <div className="diagnostic-family">
                 {detail.family.map((r) => (

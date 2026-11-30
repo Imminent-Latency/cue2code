@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { throwIfAborted } from "./agent-abort";
 import {
   sameEditorContext,
   validateEditorContext,
@@ -41,6 +42,7 @@ export async function continueCoaching(
     );
   a.followup.messages ??= [];
   const sessionRevision = a.previousLearningExits?.length ?? 0;
+  throwIfAborted();
   if (message) {
     message = {
       ...message,
@@ -80,7 +82,9 @@ export async function continueCoaching(
       (m) => m.role === "assistant" && m.replyTo === replyTo,
     )
   ) {
+    throwIfAborted();
     const result = await deps.coach(a);
+    throwIfAborted();
     const understanding = validateUnderstanding(a, result);
     a = db.get(id);
     // Moving on is immediate, even while a model call is in flight.
@@ -104,11 +108,14 @@ export async function continueCoaching(
       understanding,
       research: result.research,
     });
+    throwIfAborted();
     db.save(a);
   }
   const revision = latestCoaching(a)?.id;
   if (deps.plan && readyToMoveOn(a) && a.followup!.plannedAfter !== revision) {
+    throwIfAborted();
     const next = await deps.plan(a, db.history());
+    throwIfAborted();
     a = db.get(id);
     if (
       a.phase !== "learn" ||
@@ -120,4 +127,34 @@ export async function continueCoaching(
     a.followup!.plannedAfter = revision;
     db.save(a);
   }
+}
+
+/** Remove an unanswered user focused-practice turn so the learner can edit and resend it cleanly. */
+export function discardPendingCoachingMessage(
+  db: AttemptStore,
+  id: string,
+  messageId?: string,
+): {
+  id: string;
+  text: string;
+  editor?: import("./types").EditorChatContext;
+} | null {
+  return db.transaction(() => {
+    const a = db.get(id);
+    if (a.phase !== "learn" || !a.followup?.messages?.length) return null;
+    const last = a.followup.messages.at(-1);
+    if (
+      !last ||
+      last.role !== "user" ||
+      (messageId && last.id !== messageId) ||
+      a.followup.messages.some(
+        (m) => m.role === "assistant" && m.replyTo === last.id,
+      )
+    ) {
+      return null;
+    }
+    a.followup.messages.pop();
+    db.save(a);
+    return { id: last.id, text: last.text, editor: last.editor };
+  });
 }

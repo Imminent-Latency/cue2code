@@ -197,9 +197,22 @@ test("reflection API prepares privately, requires intake before chat, and allows
     const answers = {
       id: crypto.randomUUID(),
       familiarity: "solved",
+      intendedImplementation: "Sort first, then compare adjacent elements.",
       spaceComplexity: "O(n)",
       timeComplexity: "O(n)",
     };
+    assert.equal(
+      (
+        await change(
+          request({
+            action: "reflection-intake",
+            answers: { ...answers, intendedImplementation: " " },
+          }),
+          ctx,
+        )
+      ).status,
+      400,
+    );
     assert.equal(
       (
         await change(

@@ -13,7 +13,13 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Button, Panel } from "./ui";
+import { DomainTridecagonChart } from "./domain-tridecagon";
+import {
+  RatingTrajectoryCard,
+  RecallAttentionSection,
+} from "./rating-trajectory";
 import { api } from "@/lib/browser";
+import type { RatingTrajectoryPoint } from "@/lib/practice-metrics";
 import {
   DOMAIN_LABELS,
   DOMAINS,
@@ -73,6 +79,7 @@ export type RatingsProfileDto = {
     lapses: number;
     probeCount: number;
   }>;
+  trajectory?: RatingTrajectoryPoint[];
   preferences: DirectorPreferences;
   onboarding: {
     startingTier: "foundations" | "interview-prep" | "experienced";
@@ -212,10 +219,12 @@ export function TodayRatingCard({
 
 export function ProgressSkillProfile({
   ratings,
+  onOpen,
   onRefresh,
   onError,
 }: {
   ratings: RatingsProfileDto;
+  onOpen?: (id: string) => void;
   onRefresh: () => Promise<void>;
   onError: (err: unknown) => void;
 }) {
@@ -229,6 +238,7 @@ export function ProgressSkillProfile({
     ratings.preferences.maxMinutes ?? "",
   );
   const [saving, setSaving] = useState(false);
+  const [activeDomainId, setActiveDomainId] = useState<DomainId | null>(null);
 
   const domainOptions = DOMAINS.map((id) => ({
     value: id,
@@ -331,6 +341,14 @@ export function ProgressSkillProfile({
         )}
       </div>
 
+      <RatingTrajectoryCard ratings={ratings} onOpen={onOpen} />
+
+      <DomainTridecagonChart
+        ratings={ratings}
+        activeDomainId={activeDomainId}
+        onActiveDomainChange={setActiveDomainId}
+      />
+
       <div className="skill-profile-grid">
         <Panel className="panel domain-ratings-panel">
           <div className="section-heading">
@@ -339,7 +357,12 @@ export function ProgressSkillProfile({
           </div>
           <div className="domain-ratings-table">
             {ratings.domains.map((d) => (
-              <div key={d.id} className="domain-rating-row">
+              <div
+                key={d.id}
+                className={`domain-rating-row${activeDomainId === d.id ? " is-highlighted" : ""}`}
+                onMouseEnter={() => setActiveDomainId(d.id)}
+                onMouseLeave={() => setActiveDomainId(null)}
+              >
                 <div className="domain-rating-name">
                   <strong>{d.label}</strong>
                   {d.rusty && <span className="pill warn">Rusty</span>}
@@ -412,6 +435,7 @@ export function ProgressSkillProfile({
       </div>
 
       <Panel className="panel concept-panel">
+        <RecallAttentionSection ratings={ratings} />
         <details className="concept-details">
           <summary>
             <h3>

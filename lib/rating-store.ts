@@ -22,6 +22,7 @@ import {
   type PrescriptionIntent,
   type RatingJobRow,
   type RatingLedgerSnapshot,
+  type RatingTrajectoryStep,
   type ReflectionRescuePayload,
   type SkillRatingEventRow,
 } from "./skill-ratings";
@@ -400,6 +401,19 @@ export class RatingStore {
 
   replayState(): LearnerRatingState {
     return replayRatingLedger(this.listLaunches(), this.listEvents());
+  }
+
+  replayStateWithTrajectory(): {
+    state: LearnerRatingState;
+    trajectory: RatingTrajectoryStep[];
+  } {
+    const trajectory: RatingTrajectoryStep[] = [];
+    const state = replayRatingLedger(
+      this.listLaunches(),
+      this.listEvents(),
+      (step) => trajectory.push(step),
+    );
+    return { state, trajectory };
   }
 
   appendReflectionRescue(
