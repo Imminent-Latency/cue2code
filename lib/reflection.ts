@@ -314,14 +314,509 @@ export function buildReflectionControlsState(args: {
   };
 }
 
-export function validateReflection(a: Attempt, result: ReflectionResult) {
-  const seqs = new Set([0, ...a.events.map((e) => e.seq)]);
-  const learners = new Map([
+export function buildAttemptLearnersMap(a: Attempt): Map<string, string> {
+  return new Map([
     ...(a.reflection?.messages ?? [])
       .filter((m) => m.role === "user")
       .map((m) => [m.id, m.text] as const),
     ...(a.javaHelp ?? []).map((h) => [h.id, h.question] as const),
   ]);
+}
+
+function isPlainRecord(v: unknown): v is Record<string, any> {
+  return Boolean(v) && typeof v === "object" && !Array.isArray(v);
+}
+
+function parseNonNegInt(v: unknown): number | null {
+  if (typeof v === "number") {
+    return Number.isInteger(v) && v >= 0 ? v : null;
+  }
+  if (typeof v === "string") {
+    const trimmed = v.trim();
+    if (/^\d+$/.test(trimmed)) {
+      const n = Number(trimmed);
+      return Number.isSafeInteger(n) && n >= 0 ? n : null;
+    }
+    return null;
+  }
+  if (isPlainRecord(v) && "seq" in v) {
+    return parseNonNegInt(v.seq);
+  }
+  return null;
+}
+
+function normalizeSeqArray(arr: unknown, maxLen: number): unknown {
+  if (arr === undefined || arr === null) return [];
+  if (!Array.isArray(arr)) return arr;
+  const out: number[] = [];
+  const seen = new Set<number>();
+  for (const item of arr) {
+    const n = parseNonNegInt(item);
+    if (n === null || seen.has(n)) continue;
+    seen.add(n);
+    out.push(n);
+    if (out.length >= maxLen) break;
+  }
+  return out;
+}
+
+function normalizeQuoteTypography(s: string): string {
+  return s
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function buildTextNormMap(text: string): {
+  norm: string;
+  startIdx: number[];
+  endIdx: number[];
+} {
+  let norm = "";
+  const startIdx: number[] = [];
+  const endIdx: number[] = [];
+  let prevSpace = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (/\s/.test(ch)) {
+      if (norm.length > 0 && !prevSpace) {
+        norm += " ";
+        startIdx.push(i);
+        endIdx.push(i + 1);
+        prevSpace = true;
+      } else if (prevSpace && endIdx.length > 0) {
+        endIdx[endIdx.length - 1] = i + 1;
+      }
+      continue;
+    }
+    prevSpace = false;
+    const mapped =
+      ch === "\u2018" || ch === "\u2019"
+        ? "'"
+        : ch === "\u201C" || ch === "\u201D"
+          ? '"'
+          : ch;
+    norm += mapped;
+    startIdx.push(i);
+    endIdx.push(i + 1);
+  }
+  if (norm.endsWith(" ")) {
+    norm = norm.slice(0, -1);
+    startIdx.pop();
+    endIdx.pop();
+  }
+  return { norm, startIdx, endIdx };
+}
+
+function resolveVerbatimSubstring(msgText: string, quote: string): string {
+  if (msgText.includes(quote)) return quote;
+  const trimmed = quote.trim();
+  if (!trimmed) return quote;
+
+  const map = buildTextNormMap(msgText);
+  if (!map.norm) return quote;
+
+  const hasEllipsis = trimmed.includes("...") || trimmed.includes("\u2026");
+  if (!hasEllipsis) {
+    const needle = normalizeQuoteTypography(trimmed);
+    if (!needle) return quote;
+    const pos = map.norm.indexOf(needle);
+    if (pos >= 0) {
+      const exact = msgText.slice(
+        map.startIdx[pos],
+        map.endIdx[pos + needle.length - 1],
+      );
+      if (exact.length > 0 && exact.length <= 3000) return exact;
+    }
+    return quote;
+  }
+
+  const segments = trimmed
+    .split(/\s*(?:\.\.\.|\u2026)\s*/)
+    .map(normalizeQuoteTypography)
+    .filter(Boolean);
+  const totalSegChars = segments.reduce((n, seg) => n + seg.length, 0);
+  if (
+    segments.length < 2 ||
+    segments.some((seg) => seg.length < 6) ||
+    totalSegChars < 16
+  ) {
+    return quote;
+  }
+
+  let cursor = 0;
+  let firstStart = -1;
+  let lastEnd = -1;
+  for (const seg of segments) {
+    const pos = map.norm.indexOf(seg, cursor);
+    if (pos < 0) return quote;
+    if (firstStart < 0) firstStart = map.startIdx[pos];
+    lastEnd = map.endIdx[pos + seg.length - 1];
+    cursor = pos + seg.length;
+  }
+  if (firstStart >= 0 && lastEnd > firstStart && lastEnd - firstStart <= 3000) {
+    return msgText.slice(firstStart, lastEnd);
+  }
+  return quote;
+}
+
+/**
+ * Coerces common LLM JSON-shape mistakes (nulls, omitted defaults, swapped or
+ * mode-mismatched replay ranges, ellipsis-abbreviated citations) without
+ * weakening `validateReflection`'s evidence-grounding invariants.
+ */
+export function normalizeReflectionOutput(a: Attempt, raw: unknown): unknown {
+  let candidate: unknown = raw;
+  if (typeof candidate === "string") {
+    try {
+      const parsed = JSON.parse(candidate.trim());
+      if (isPlainRecord(parsed)) candidate = parsed;
+    } catch {}
+  }
+  if (!isPlainRecord(candidate)) return raw;
+
+  const out: Record<string, any> = structuredClone(candidate);
+  const validSeqs = new Set([0, ...a.events.map((e) => e.seq)]);
+  const learnersMap = buildAttemptLearnersMap(a);
+  const learnerKeys = [...learnersMap.keys()];
+
+  const normalizeStringArray = (arr: unknown, maxLen: number): string[] => {
+    if (!Array.isArray(arr)) return [];
+    const items: string[] = [];
+    for (const item of arr) {
+      if (typeof item !== "string") continue;
+      const t = item.trim();
+      if (t) items.push(t);
+      if (items.length >= maxLen) break;
+    }
+    return items;
+  };
+
+  out.askedQuestionIds = normalizeStringArray(out.askedQuestionIds, 4);
+  out.surfacedQuestionIds = normalizeStringArray(out.surfacedQuestionIds, 12);
+  if (out.technicalClaims === undefined || out.technicalClaims === null) {
+    out.technicalClaims = [];
+  }
+
+  // Some smaller models duplicate or hoist evaluation subkeys at top level.
+  if (isPlainRecord(out.evaluation)) {
+    for (const k of [
+      "summary",
+      "strengths",
+      "gaps",
+      "moments",
+      "exercise",
+    ] as const) {
+      if (out.evaluation[k] === undefined && out[k] !== undefined) {
+        out.evaluation[k] = out[k];
+      }
+      if (k in out) delete out[k];
+    }
+  }
+
+  if (
+    typeof out.coachingSelectionNote !== "string" ||
+    !out.coachingSelectionNote.trim()
+  ) {
+    const evalSummary =
+      isPlainRecord(out.evaluation) &&
+      typeof out.evaluation.summary === "string" &&
+      out.evaluation.summary.trim()
+        ? out.evaluation.summary.trim()
+        : "Selected coaching focus from evaluation.";
+    out.coachingSelectionNote = evalSummary.slice(0, 390);
+  } else {
+    out.coachingSelectionNote = out.coachingSelectionNote.trim().slice(0, 400);
+  }
+
+  const normalizeFocus = (f: unknown): unknown => {
+    if (f === undefined || f === null) return null;
+    if (!isPlainRecord(f)) return f;
+    const copy: Record<string, any> = { ...f };
+    let startSeq = parseNonNegInt(copy.startSeq);
+    let endSeq = parseNonNegInt(copy.endSeq);
+    if (startSeq !== null && endSeq !== null && startSeq > endSeq) {
+      [startSeq, endSeq] = [endSeq, startSeq];
+    }
+    if (startSeq !== null) copy.startSeq = startSeq;
+    if (endSeq !== null) copy.endSeq = endSeq;
+
+    let pauseSeq =
+      copy.pauseSeq === undefined ? null : parseNonNegInt(copy.pauseSeq);
+    if (
+      pauseSeq !== null &&
+      startSeq !== null &&
+      endSeq !== null &&
+      (!validSeqs.has(pauseSeq) || pauseSeq < startSeq || pauseSeq > endSeq)
+    ) {
+      pauseSeq = null;
+    }
+    copy.pauseSeq = pauseSeq;
+
+    if (startSeq !== null && endSeq !== null) {
+      if (startSeq === endSeq) {
+        copy.mode = "snapshot";
+      } else if (
+        copy.mode === "snapshot" ||
+        !["range", "loop"].includes(copy.mode)
+      ) {
+        copy.mode = "range";
+      }
+    }
+
+    copy.label =
+      typeof copy.label === "string" && copy.label.trim()
+        ? copy.label.trim().slice(0, 160)
+        : "Recorded snapshot";
+    return copy;
+  };
+
+  const resolveMessageId = (rawId: unknown): string => {
+    if (typeof rawId !== "string") return "";
+    const id = rawId.trim();
+    if (learnersMap.has(id)) return id;
+    if (id.length >= 8) {
+      const matches = learnerKeys.filter((k) => k.startsWith(id));
+      if (matches.length === 1) return matches[0];
+    }
+    return id;
+  };
+
+  const normalizeCitations = (list: unknown, maxLen: number): unknown => {
+    if (list === undefined || list === null) return [];
+    if (!Array.isArray(list)) return list;
+    const outCits: any[] = [];
+    for (const entry of list) {
+      if (!isPlainRecord(entry)) {
+        outCits.push(entry);
+        continue;
+      }
+      const messageId = resolveMessageId(entry.messageId);
+      const quote =
+        typeof entry.quote === "string" ? entry.quote : String(entry.quote ?? "");
+      if (!messageId && !quote.trim()) continue;
+      const msgText = learnersMap.get(messageId);
+      const resolvedQuote =
+        msgText && quote.trim()
+          ? resolveVerbatimSubstring(msgText, quote)
+          : quote;
+      outCits.push({
+        messageId,
+        quote: resolvedQuote,
+      });
+      if (outCits.length >= maxLen) break;
+    }
+    return outCits;
+  };
+
+  out.focus = normalizeFocus(out.focus);
+
+  if (isPlainRecord(out.checks)) {
+    for (const key of ["approach", "timeComplexity", "spaceComplexity"] as const) {
+      const c = out.checks[key];
+      if (!isPlainRecord(c)) continue;
+      c.evidence = normalizeCitations(c.evidence, 6);
+      c.recordingEvidence = normalizeSeqArray(c.recordingEvidence, 8);
+      if (typeof c.assessment === "string") {
+        c.assessment = c.assessment.trim().slice(0, 800);
+      }
+      if (c.status === "explained" || c.status === "inferred") {
+        const uStr =
+          typeof c.uncertainty === "string" ? c.uncertainty.trim() : "";
+        if (
+          c.uncertainty === undefined ||
+          uStr === "" ||
+          /^(?:none|n\/a|null)$/i.test(uStr)
+        ) {
+          c.uncertainty = null;
+        }
+      } else if (c.status === "open") {
+        const uStr =
+          typeof c.uncertainty === "string" ? c.uncertainty.trim() : "";
+        if (!uStr) {
+          if (typeof c.assessment === "string" && c.assessment.trim()) {
+            c.uncertainty = c.assessment.trim().slice(0, 800);
+          }
+        } else {
+          c.uncertainty = uStr.slice(0, 800);
+        }
+      } else if (c.status === "needs-practice") {
+        if (c.uncertainty === undefined || c.uncertainty === "") {
+          c.uncertainty = null;
+        } else if (typeof c.uncertainty === "string") {
+          c.uncertainty = c.uncertainty.trim().slice(0, 800) || null;
+        }
+      }
+    }
+  }
+
+  if (isPlainRecord(out.evaluation)) {
+    const ev = out.evaluation;
+    if (typeof ev.summary === "string") {
+      ev.summary = ev.summary.trim().slice(0, 3000);
+    }
+    for (const [field, cap] of [
+      ["strengths", 3],
+      ["gaps", 2],
+    ] as const) {
+      if (ev[field] === undefined || ev[field] === null) {
+        ev[field] = [];
+      } else if (Array.isArray(ev[field])) {
+        ev[field] = ev[field].slice(0, cap).map((f: any) => {
+          if (!isPlainRecord(f)) return f;
+          return {
+            ...f,
+            evidence: normalizeSeqArray(f.evidence, 8),
+            learnerEvidence: normalizeCitations(f.learnerEvidence, 6),
+          };
+        });
+      }
+    }
+
+    if (ev.moments === undefined || ev.moments === null) {
+      ev.moments = [];
+    } else if (Array.isArray(ev.moments)) {
+      const normalizedMoments: any[] = [];
+      for (const m of ev.moments) {
+        if (!isPlainRecord(m)) continue;
+        const seq = parseNonNegInt(m.seq);
+        if (seq === null) continue;
+        let endSeq =
+          m.endSeq === undefined || m.endSeq === null
+            ? null
+            : parseNonNegInt(m.endSeq);
+        if (endSeq !== null && endSeq < seq) endSeq = null;
+        normalizedMoments.push({
+          ...m,
+          seq,
+          endSeq,
+          label: typeof m.label === "string" ? m.label : "",
+          observation: typeof m.observation === "string" ? m.observation : "",
+          interpretation:
+            typeof m.interpretation === "string" ? m.interpretation : "",
+          question: typeof m.question === "string" ? m.question : "",
+        });
+        if (normalizedMoments.length >= 5) break;
+      }
+      ev.moments = normalizedMoments;
+    }
+
+    if (!isPlainRecord(ev.exercise)) {
+      ev.exercise = { skill: "", title: "", prompt: "", rubric: "" };
+    } else {
+      ev.exercise = {
+        ...ev.exercise,
+        skill: typeof ev.exercise.skill === "string" ? ev.exercise.skill : "",
+        title: typeof ev.exercise.title === "string" ? ev.exercise.title : "",
+        prompt:
+          typeof ev.exercise.prompt === "string" ? ev.exercise.prompt : "",
+        rubric:
+          typeof ev.exercise.rubric === "string" ? ev.exercise.rubric : "",
+      };
+    }
+
+    if (isPlainRecord(ev.development)) {
+      const dev = ev.development;
+      dev.baselineCorrection = normalizeCitations(dev.baselineCorrection, 4);
+
+      if (dev.approaches === undefined || dev.approaches === null) {
+        dev.approaches = [];
+      } else if (Array.isArray(dev.approaches)) {
+        dev.approaches = dev.approaches.slice(0, 6).map((p: any) => {
+          if (!isPlainRecord(p)) return p;
+          const next: Record<string, any> = {
+            ...p,
+            focus: normalizeFocus(p.focus),
+            assistanceIds: normalizeStringArray(p.assistanceIds, 8),
+            learnerEvidence: normalizeCitations(p.learnerEvidence, 4),
+            label:
+              typeof p.label === "string" ? p.label.trim().slice(0, 120) : p.label,
+            observation:
+              typeof p.observation === "string"
+                ? p.observation.trim().slice(0, 900)
+                : p.observation,
+          };
+          if (isPlainRecord(next.intent)) {
+            const intentCopy = { ...next.intent };
+            intentCopy.evidence = normalizeCitations(intentCopy.evidence, 4);
+            intentCopy.statement =
+              typeof intentCopy.statement === "string" &&
+              intentCopy.statement.trim()
+                ? intentCopy.statement.trim().slice(0, 600)
+                : "Learner intent not yet stated.";
+            if (
+              (intentCopy.status === "confirmed" ||
+                intentCopy.status === "corrected") &&
+              Array.isArray(intentCopy.evidence) &&
+              intentCopy.evidence.length === 0
+            ) {
+              intentCopy.status = "hypothesis";
+            }
+            next.intent = intentCopy;
+          }
+          return next;
+        });
+      }
+
+      const approachIds = new Set<string>();
+      const approachByLower = new Map<string, string>();
+      if (Array.isArray(dev.approaches)) {
+        for (const p of dev.approaches) {
+          if (isPlainRecord(p) && typeof p.id === "string" && p.id) {
+            approachIds.add(p.id);
+            approachByLower.set(p.id.toLowerCase(), p.id);
+          }
+        }
+      }
+      const resolveApproachId = (id: unknown): string | null => {
+        if (typeof id !== "string" || !id.trim()) return null;
+        const trimmed = id.trim();
+        if (approachIds.has(trimmed)) return trimmed;
+        return approachByLower.get(trimmed.toLowerCase()) ?? null;
+      };
+
+      const resolvedBaseline = resolveApproachId(dev.baselineApproachId);
+      if (resolvedBaseline !== null || out.status !== "ready") {
+        dev.baselineApproachId = resolvedBaseline;
+      } else if (dev.baselineApproachId === undefined) {
+        dev.baselineApproachId = null;
+      }
+      dev.activeApproachId = resolveApproachId(dev.activeApproachId);
+      if (isPlainRecord(dev.optimization)) {
+        dev.optimization.approachId = resolveApproachId(
+          dev.optimization.approachId,
+        );
+      }
+
+      if (dev.revisits === undefined || dev.revisits === null) {
+        dev.revisits = [];
+      } else if (Array.isArray(dev.revisits)) {
+        dev.revisits = dev.revisits.slice(0, 6).map((r: any) => {
+          if (!isPlainRecord(r)) return r;
+          return {
+            ...r,
+            approachId: resolveApproachId(r.approachId),
+            skill:
+              typeof r.skill === "string" ? r.skill.trim().slice(0, 140) : r.skill,
+            reason:
+              typeof r.reason === "string"
+                ? r.reason.trim().slice(0, 900)
+                : r.reason,
+            evidence: normalizeSeqArray(r.evidence, 8),
+            learnerEvidence: normalizeCitations(r.learnerEvidence, 4),
+          };
+        });
+      }
+    }
+  }
+
+  return out;
+}
+
+export function validateReflection(a: Attempt, result: ReflectionResult) {
+  const seqs = new Set([0, ...a.events.map((e) => e.seq)]);
+  const learners = buildAttemptLearnersMap(a);
   const validateCitations = (citations: z.infer<typeof citation>[]) => {
     for (const c of citations)
       if (!learners.get(c.messageId)?.includes(c.quote))

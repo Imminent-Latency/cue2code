@@ -15,7 +15,7 @@ import {
 
 export const MAX_ACP_MESSAGE = 16 * 1024 * 1024;
 
-export type AcpProviderId = Exclude<AgentProviderId, "codex">;
+export type AcpProviderId = "claude-acp" | "codex-acp";
 
 export type AcpProviderStatus = {
   id: AgentProviderId;

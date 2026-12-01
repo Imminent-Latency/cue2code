@@ -28,6 +28,55 @@ export const evidenceAuditSchema = z
   });
 export type AuditIssue = z.infer<typeof auditIssueSchema>;
 
+/** Coerces omitted or wrapped fields in evidence-audit outputs before Zod parsing. */
+export function normalizeEvidenceAuditOutput(raw: unknown): unknown {
+  let candidate: unknown = raw;
+  if (typeof candidate === "string") {
+    try {
+      const parsed = JSON.parse(candidate.trim());
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        candidate = parsed;
+      }
+    } catch {}
+  }
+  if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+    return raw;
+  }
+  const out: Record<string, any> = structuredClone(candidate);
+  const rawIssues = out.issues === undefined || out.issues === null ? [] : out.issues;
+  if (Array.isArray(rawIssues)) {
+    out.issues = rawIssues.slice(0, 4).map((issue: any) => {
+      if (!issue || typeof issue !== "object" || Array.isArray(issue)) {
+        return issue;
+      }
+      const seqSrc = issue.sequences ?? [];
+      const sequences: number[] = [];
+      const seen = new Set<number>();
+      if (Array.isArray(seqSrc)) {
+        for (const item of seqSrc) {
+          let n: number | null = null;
+          if (typeof item === "number") n = Number.isInteger(item) ? item : null;
+          else if (typeof item === "string" && /^\d+$/.test(item.trim())) {
+            n = Number(item.trim());
+          } else if (item && typeof item === "object" && typeof item.seq === "number") {
+            n = Number.isInteger(item.seq) ? item.seq : null;
+          }
+          if (n !== null && n > 0 && !seen.has(n)) {
+            seen.add(n);
+            sequences.push(n);
+            if (sequences.length >= 8) break;
+          }
+        }
+      }
+      return { ...issue, sequences };
+    });
+  }
+  if (out.ok === undefined && Array.isArray(out.issues)) {
+    out.ok = out.issues.length === 0;
+  }
+  return out;
+}
+
 type Receipt = {
   id: string;
   tool: string;

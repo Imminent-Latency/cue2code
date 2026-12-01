@@ -1,5 +1,6 @@
 node_modules/
 .local/
+.envrc.local
 spikes/leetcode/results/
 spikes/java-browser/vendor/
 spikes/java-browser/build/

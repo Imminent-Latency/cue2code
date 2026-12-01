@@ -51,7 +51,7 @@ export const agentPresets = [
 ] as const;
 export const agentChoiceSchema = z
   .object({
-    model: z.string().trim().min(1).max(160),
+    model: z.string().trim().min(1).max(200),
     effort: z.string().trim().min(1).max(40),
   })
   .strict();
@@ -120,7 +120,8 @@ export type AgentSettings = z.infer<typeof agentSettingsSchema>;
 export type AgentProviderId =
   | "codex"
   | "claude-acp"
-  | "codex-acp";
+  | "codex-acp"
+  | "openai-compat";
 export type AgentModel = {
   model: string;
   name: string;
