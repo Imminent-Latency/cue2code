@@ -1,0 +1,763 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { z } from "zod";
+import { AgentInterruptedError } from "../lib/agent-abort";
+import { TraceStore } from "../lib/agent-traces";
+import { AgentRuntime } from "../lib/agents";
+import { lowSettings } from "../lib/agent-settings";
+import {
+  OpenAiCompatRuntime,
+  sanitizeJsonSchemaForOpenAi,
+  stripThinkTags,
+} from "../lib/openai-compat-runtime";
+import {
+  deleteOpenAiCompatProvider,
+  getOpenAiCompatProvider,
+  isOpenAiCompatModelId,
+  normalizeOpenAiCompatModelId,
+  parseOpenAiCompatModelId,
+  readOpenAiCompatProviders,
+  toPublicOpenAiCompatProvider,
+  upsertOpenAiCompatProvider,
+} from "../lib/openai-compat-store";
+import { demoProblem } from "../lib/demo";
+import type { Attempt } from "../lib/types";
+
+function withEnv(
+  patch: Record<string, string | undefined>,
+  fn: () => Promise<void> | void,
+) {
+  const saved: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(patch)) {
+    saved[k] = process.env[k];
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  const restore = () => {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  try {
+    const res = fn();
+    if (res && typeof (res as Promise<void>).then === "function") {
+      return (res as Promise<void>).finally(restore);
+    }
+    restore();
+    return res;
+  } catch (err) {
+    restore();
+    throw err;
+  }
+}
+
+async function withHttpServer(
+  handler: (
+    req: IncomingMessage,
+    bodyText: string,
+    res: ServerResponse,
+  ) => void | Promise<void>,
+  fn: (baseUrl: string) => Promise<void>,
+) {
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(Buffer.from(c));
+    await handler(req, Buffer.concat(chunks).toString("utf8"), res);
+  });
+  await new Promise<void>((resolve) =>
+    server.listen(0, "127.0.0.1", () => resolve()),
+  );
+  const addr = server.address();
+  assert.ok(addr && typeof addr === "object");
+  const baseUrl = `http://127.0.0.1:${addr.port}/v1`;
+  try {
+    await fn(baseUrl);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+function sampleAttempt(): Attempt {
+  return {
+    id: crypto.randomUUID(),
+    problem: { ...demoProblem, title: "Two Sum", titleSlug: "two-sum" },
+    createdAt: 1000,
+    budgetMs: 600_000,
+    deadline: 601_000,
+    phase: "review",
+    sealed: true,
+    initialSource: "class Solution {}",
+    source: "class Solution { int[] twoSum(int[] nums, int target) { return new int[]{}; } }",
+    version: 1,
+    lastSeq: 1,
+    pauses: [],
+    exposure: "new",
+    events: [
+      {
+        seq: 1,
+        at: 5000,
+        type: "edit",
+        edits: [{ offset: 15, length: 0, text: " int x = 1;" }],
+      },
+    ],
+    checkpoints: [
+      {
+        seq: 1,
+        source: "class Solution { int x = 1; }",
+      },
+    ],
+    jobs: [],
+    evaluations: [],
+    annotations: [],
+  };
+}
+
+test("model ID normalization and parsing preserves OpenRouter vendor paths and Ollama tags", () => {
+  assert.equal(
+    normalizeOpenAiCompatModelId("ollama/qwen3-coder:480b"),
+    "openai-compat/ollama-cloud/qwen3-coder:480b",
+  );
+  assert.equal(
+    normalizeOpenAiCompatModelId("openrouter/deepseek/deepseek-r1:free"),
+    "openai-compat/openrouter/deepseek/deepseek-r1:free",
+  );
+  assert.equal(normalizeOpenAiCompatModelId("gpt-6.2-sol"), "gpt-6.2-sol");
+  assert.equal(isOpenAiCompatModelId("claude-acp/sonnet"), false);
+  assert.equal(isOpenAiCompatModelId("gpt-6.2-sol"), false);
+
+  assert.deepEqual(
+    parseOpenAiCompatModelId("openrouter/anthropic/claude-sonnet-4.5"),
+    {
+      providerId: "openrouter",
+      rawModel: "anthropic/claude-sonnet-4.5",
+      canonicalId: "openai-compat/openrouter/anthropic/claude-sonnet-4.5",
+    },
+  );
+  assert.deepEqual(
+    parseOpenAiCompatModelId("openai-compat/custom/my/model:v1"),
+    {
+      providerId: "custom",
+      rawModel: "my/model:v1",
+      canonicalId: "openai-compat/custom/my/model:v1",
+    },
+  );
+});
+
+test("provider config store resolves env keys, persists 0o600 files, masks secrets, and rejects non-http URLs", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "duo-providers-"));
+  const file = path.join(dir, "providers.json");
+  try {
+    withEnv(
+      {
+        DUO_OPENAI_PROVIDERS_FILE: file,
+        OLLAMA_API_KEY: "ollama-secret-12345678",
+        OPENROUTER_API_KEY: undefined,
+      },
+      () => {
+        const initial = readOpenAiCompatProviders(file);
+        const ollama = initial.find((p) => p.id === "ollama-cloud");
+        assert.ok(ollama);
+        assert.equal(ollama.enabled, true);
+        assert.equal(ollama.apiKeySource, "env");
+        assert.equal(ollama.resolvedApiKey, "ollama-secret-12345678");
+        const pub = toPublicOpenAiCompatProvider(ollama);
+        assert.equal(pub.hasApiKey, true);
+        assert.equal(pub.apiKeyPreview, "••••5678");
+        assert.equal((pub as any).apiKey, undefined);
+        assert.equal((pub as any).resolvedApiKey, undefined);
+
+        const saved = upsertOpenAiCompatProvider(
+          {
+            id: "together",
+            name: "Together AI",
+            baseUrl: "https://api.together.xyz/v1/",
+            apiKey: "sk-together-abcdef99",
+            enabled: true,
+            models: ["Qwen/Qwen3-Coder"],
+          },
+          file,
+        );
+        assert.equal(saved.baseUrl, "https://api.together.xyz/v1");
+        assert.equal(saved.apiKeySource, "saved");
+        assert.equal(statSync(file).mode & 0o777, 0o600);
+
+        // Partial update without apiKey preserves the stored secret.
+        const updated = upsertOpenAiCompatProvider(
+          {
+            id: "together",
+            name: "Together Cloud",
+            baseUrl: "https://api.together.xyz/v1",
+            enabled: true,
+          },
+          file,
+        );
+        assert.equal(updated.resolvedApiKey, "sk-together-abcdef99");
+
+        // Explicit clear removes the stored secret.
+        const cleared = upsertOpenAiCompatProvider(
+          {
+            id: "together",
+            name: "Together Cloud",
+            baseUrl: "https://api.together.xyz/v1",
+            clearApiKey: true,
+            enabled: true,
+          },
+          file,
+        );
+        assert.equal(cleared.resolvedApiKey, undefined);
+
+        assert.throws(() =>
+          upsertOpenAiCompatProvider(
+            {
+              id: "bad",
+              name: "Bad",
+              baseUrl: "file:///etc/passwd",
+              enabled: true,
+            },
+            file,
+          ),
+        );
+
+        assert.equal(deleteOpenAiCompatProvider("together", file), true);
+        assert.equal(getOpenAiCompatProvider("together", file), undefined);
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sanitizeJsonSchemaForOpenAi and stripThinkTags clean schemas and reasoning blocks", () => {
+  const cleaned = sanitizeJsonSchemaForOpenAi({
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    type: "object",
+    properties: {
+      nested: {
+        $schema: "ignore-me",
+        type: "string",
+      },
+    },
+  });
+  assert.equal("$schema" in cleaned, false);
+  assert.equal("$schema" in cleaned.properties.nested, false);
+  assert.equal(
+    stripThinkTags("<think>thinking {bad json}</think>\n{\"ok\":true}"),
+    '{"ok":true}',
+  );
+});
+
+test("OpenAiCompatRuntime lists /models, falls back to /api/tags, executes tools, degrades params, and redacts secrets", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "duo-oai-rt-"));
+  const file = path.join(dir, "providers.json");
+  const secretKey = "sk-live-secret-token-9876";
+
+  try {
+    await withHttpServer(
+      async (req, bodyText, res) => {
+        if (req.url === "/v1/models") {
+          // Simulate Ollama server lacking /v1/models so /api/tags fallback is exercised
+          res.writeHead(404, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "not found" }));
+          return;
+        }
+        if (req.url === "/api/tags") {
+          assert.equal(req.headers.authorization, `Bearer ${secretKey}`);
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(
+            JSON.stringify({
+              models: [{ name: "qwen3-coder:480b", model: "qwen3-coder:480b" }],
+            }),
+          );
+          return;
+        }
+        if (req.url === "/v1/chat/completions") {
+          assert.equal(req.headers.authorization, `Bearer ${secretKey}`);
+          assert.equal(req.headers["http-referer"], "http://127.0.0.1:4318");
+          const body = JSON.parse(bodyText);
+          // Reject reasoning_effort once to test graceful parameter fallback
+          if ("reasoning_effort" in body) {
+            res.writeHead(400, { "Content-Type": "application/json" });
+            res.end(
+              JSON.stringify({
+                error: { message: "Unknown parameter: reasoning_effort" },
+              }),
+            );
+            return;
+          }
+          // Reject response_format json_schema on non-tool calls to test downgrade
+          if (body.response_format?.type === "json_schema") {
+            res.writeHead(400, { "Content-Type": "application/json" });
+            res.end(
+              JSON.stringify({
+                error: { message: "response_format json_schema unsupported" },
+              }),
+            );
+            return;
+          }
+
+          const hasToolResult = body.messages.some((m: any) => m.role === "tool");
+          if (!hasToolResult && body.tools?.length) {
+            // Verify $schema was stripped from tool parameters
+            assert.equal("$schema" in body.tools[0].function.parameters, false);
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(
+              JSON.stringify({
+                choices: [
+                  {
+                    message: {
+                      role: "assistant",
+                      content: null,
+                      tool_calls: [
+                        {
+                          id: "call_read_1",
+                          type: "function",
+                          function: {
+                            name: "read_evidence",
+                            arguments: JSON.stringify({ seq: 1 }),
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+                usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 },
+              }),
+            );
+            return;
+          }
+
+          // First final answer returns plain prose to trigger 1x format-repair turn
+          const hasRepairPrompt = body.messages.some(
+            (m: any) =>
+              m.role === "user" &&
+              typeof m.content === "string" &&
+              m.content.includes("was not valid JSON"),
+          );
+          if (!hasRepairPrompt) {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(
+              JSON.stringify({
+                choices: [
+                  {
+                    message: {
+                      role: "assistant",
+                      content: "Here is my rough draft without JSON.",
+                    },
+                  },
+                ],
+                usage: { prompt_tokens: 80, completion_tokens: 15, total_tokens: 95 },
+              }),
+            );
+            return;
+          }
+
+          // Final repaired JSON wrapped in <think> + fence
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    role: "assistant",
+                    content:
+                      "<think>Checked seq 1 edit {ok}</think>\n```json\n{\"summary\":\"Checked edit at seq 1.\",\"technicalClaims\":[]}\n```",
+                  },
+                },
+              ],
+              usage: {
+                prompt_tokens: 90,
+                completion_tokens: 25,
+                completion_tokens_details: { reasoning_tokens: 10 },
+                total_tokens: 115,
+              },
+            }),
+          );
+          return;
+        }
+        res.writeHead(404);
+        res.end();
+      },
+      async (baseUrl) => {
+        await withEnv(
+          {
+            DUO_OPENAI_PROVIDERS_FILE: file,
+            OLLAMA_CLOUD_BASE_URL: baseUrl,
+            OLLAMA_API_KEY: secretKey,
+          },
+          async () => {
+            upsertOpenAiCompatProvider(
+              {
+                id: "ollama-cloud",
+                name: "Ollama Cloud",
+                baseUrl,
+                apiKey: secretKey,
+                enabled: true,
+                headers: { "HTTP-Referer": "http://127.0.0.1:4318" },
+              },
+              file,
+            );
+
+            const rt = new OpenAiCompatRuntime();
+            const probe = await rt.testProvider("ollama-cloud");
+            assert.equal(probe.ok, true);
+            assert.deepEqual(probe.models, ["qwen3-coder:480b"]);
+
+            // Execute full AgentRuntime.run() through OpenAI-compatible transport WITHOUT Codex
+            const traceStore = new TraceStore(":memory:");
+            const attempt = sampleAttempt();
+            const runtime = new AgentRuntime(
+              () => lowSettings("ollama/qwen3-coder:480b"),
+              traceStore,
+            );
+
+            const schema = z.toJSONSchema(
+              z.object({
+                summary: z.string(),
+              }),
+            );
+            // Skip evidence audit on first check, then also verify audited flow below
+            const out = await runtime.run(
+              "evaluator",
+              "Inspect the attempt evidence and summarize it.",
+              { problem: attempt.problem.title },
+              schema,
+              attempt,
+              { model: "ollama/qwen3-coder:480b", effort: "low" },
+              { skipEvidenceAudit: true },
+            );
+
+            assert.equal(out.model, "openai-compat/ollama-cloud/qwen3-coder:480b");
+            assert.equal(out.value.summary, "Checked edit at seq 1.");
+            assert.ok(
+              (out.retrievedEvidence?.receipts ?? []).some(
+                (r) => r.tool === "read_evidence" && (r.input as any)?.seq === 1,
+              ),
+            );
+
+            const trace = traceStore.detail(out.traceId!);
+            assert.equal(
+              trace.events.some(
+                (e) =>
+                  e.kind === "tool.completed" &&
+                  (e.data as any)?.tool === "read_evidence",
+              ),
+              true,
+            );
+            assert.equal(
+              (trace.run.usage as any)?.totalTokens,
+              120 + 95 + 115,
+            );
+            assert.equal(
+              JSON.stringify(trace).includes(secretKey),
+              false,
+              "Secret API key must never appear in traces",
+            );
+          },
+        );
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("OpenAiCompatRuntime respects AbortSignal during HTTP requests", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "duo-oai-abort-"));
+  const file = path.join(dir, "providers.json");
+  try {
+    await withHttpServer(
+      async () => {
+        // Leave connection open until aborted by client
+      },
+      async (baseUrl) => {
+        await withEnv(
+          { DUO_OPENAI_PROVIDERS_FILE: file },
+          async () => {
+            upsertOpenAiCompatProvider(
+              {
+                id: "openrouter",
+                name: "OpenRouter",
+                baseUrl,
+                apiKey: "or-key-12345678",
+                enabled: true,
+              },
+              file,
+            );
+            const rt = new OpenAiCompatRuntime();
+            const session = await rt.openSession({
+              modelId: "openrouter/openai/gpt-4o-mini",
+              effort: "low",
+              baseInstructions: "Respond in JSON.",
+              outputSchema: { type: "object" },
+              dynamicTools: [],
+              handleTool: async () => ({ ok: true, data: {} }),
+            });
+            const controller = new AbortController();
+            setTimeout(() => controller.abort(), 40);
+            await assert.rejects(
+              () =>
+                session.promptTurn(
+                  { hello: "world" },
+                  { timeoutMs: 5000, signal: controller.signal },
+                ),
+              (err: unknown) => err instanceof AgentInterruptedError,
+            );
+          },
+        );
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("AgentRuntime.run executes validateOutput + evidence audit + revision loop on OpenAI-compat models", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "duo-oai-audit-"));
+  const file = path.join(dir, "providers.json");
+  let auditCalls = 0;
+
+  try {
+    await withHttpServer(
+      async (req, bodyText, res) => {
+        if (req.url !== "/v1/chat/completions") {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        const body = JSON.parse(bodyText);
+        const lastUser = String(body.messages?.at(-1)?.content ?? "");
+        const isAudit =
+          body.messages?.length === 2 && lastUser.includes('"candidateSchema"');
+
+        res.writeHead(200, { "Content-Type": "application/json" });
+        if (isAudit) {
+          auditCalls++;
+          if (auditCalls === 1) {
+            res.end(
+              JSON.stringify({
+                choices: [
+                  {
+                    message: {
+                      role: "assistant",
+                      content: JSON.stringify({
+                        ok: false,
+                        issues: [
+                          {
+                            kind: "contradicted-claim",
+                            domain: "recording",
+                            sequences: [1],
+                            message: "Correct the edit summary.",
+                          },
+                        ],
+                      }),
+                    },
+                  },
+                ],
+                usage: { prompt_tokens: 30, completion_tokens: 15, total_tokens: 45 },
+              }),
+            );
+            return;
+          }
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    role: "assistant",
+                    content: JSON.stringify({ ok: true, issues: [] }),
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 30, completion_tokens: 10, total_tokens: 40 },
+            }),
+          );
+          return;
+        }
+
+        if (lastUser.includes("Revise your previous response")) {
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    role: "assistant",
+                    content: JSON.stringify({
+                      summary: "Revised grounded summary.",
+                      technicalClaims: [],
+                    }),
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 60, completion_tokens: 20, total_tokens: 80 },
+            }),
+          );
+          return;
+        }
+
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  role: "assistant",
+                  content: JSON.stringify({
+                    summary: "Initial overclaimed draft.",
+                    technicalClaims: [],
+                  }),
+                },
+              },
+            ],
+            usage: { prompt_tokens: 50, completion_tokens: 15, total_tokens: 65 },
+          }),
+        );
+      },
+      async (baseUrl) => {
+        await withEnv(
+          { DUO_OPENAI_PROVIDERS_FILE: file },
+          async () => {
+            upsertOpenAiCompatProvider(
+              {
+                id: "ollama-cloud",
+                name: "Ollama Cloud",
+                baseUrl,
+                apiKey: "ollama-audit-key-1234",
+                enabled: true,
+              },
+              file,
+            );
+            const traceStore = new TraceStore(":memory:");
+            const attempt = sampleAttempt();
+            const runtime = new AgentRuntime(
+              () => lowSettings("ollama/gemma4:31b"),
+              traceStore,
+            );
+            const schema = z.toJSONSchema(z.object({ summary: z.string() }));
+            const out = await runtime.run(
+              "evaluator",
+              "Summarize the attempt.",
+              { problem: attempt.problem.title },
+              schema,
+              attempt,
+              { model: "ollama/gemma4:31b", effort: "low" },
+              {
+                validateOutput: (v) => {
+                  if (!v || typeof (v as any).summary !== "string") {
+                    throw new Error("Missing summary");
+                  }
+                },
+              },
+            );
+            assert.equal(out.value.summary, "Revised grounded summary.");
+            assert.deepEqual(out.research?.audit, { passes: 2, revised: true });
+            assert.equal(auditCalls, 2);
+          },
+        );
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("OpenAiCompatRuntime executes inline JSON tool call emitted in content and completes final output", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "duo-oai-inline-tool-"));
+  const file = path.join(dir, "providers.json");
+  let reqCount = 0;
+  const toolCalls: { name: string; args: unknown }[] = [];
+
+  try {
+    await withHttpServer(
+      async (req, bodyText, res) => {
+        assert.equal(req.url, "/v1/chat/completions");
+        reqCount++;
+        const body = JSON.parse(bodyText);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        if (reqCount === 1) {
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    role: "assistant",
+                    content: JSON.stringify({
+                      name: "run_notebook",
+                      args: { code: "print(1 + 1)" },
+                    }),
+                  },
+                },
+              ],
+              usage: { prompt_tokens: 40, completion_tokens: 15, total_tokens: 55 },
+            }),
+          );
+          return;
+        }
+        const lastMsg = body.messages[body.messages.length - 1];
+        assert.match(String(lastMsg.content), /Tool `run_notebook` result:/);
+        assert.match(String(lastMsg.content), /"output":2/);
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  role: "assistant",
+                  content: JSON.stringify({ ok: true, answer: 2 }),
+                },
+              },
+            ],
+            usage: { prompt_tokens: 70, completion_tokens: 12, total_tokens: 82 },
+          }),
+        );
+      },
+      async (baseUrl) => {
+        await withEnv({ DUO_OPENAI_PROVIDERS_FILE: file }, async () => {
+          upsertOpenAiCompatProvider(
+            {
+              id: "ollama-cloud",
+              name: "Ollama Cloud",
+              baseUrl,
+              apiKey: "sk-inline-tool-test",
+              enabled: true,
+            },
+            file,
+          );
+          const runtime = new OpenAiCompatRuntime();
+          const session = await runtime.openSession({
+            modelId: "ollama/inkling-2-small",
+            effort: "low",
+            baseInstructions: "Compute carefully.",
+            outputSchema: {
+              type: "object",
+              properties: { ok: { type: "boolean" }, answer: { type: "number" } },
+            },
+            dynamicTools: [
+              {
+                type: "function",
+                name: "run_notebook",
+                description: "Run code",
+                inputSchema: { type: "object", properties: { code: { type: "string" } } },
+              },
+            ],
+            handleTool: async (name: string, args: unknown) => {
+              toolCalls.push({ name, args });
+              return { ok: true, data: { output: 2 } };
+            },
+          });
+          const out = await session.promptTurn("What is 1+1?", {
+            timeoutMs: 10_000,
+          });
+          assert.deepEqual(out.value, { ok: true, answer: 2 });
+          assert.deepEqual(toolCalls, [
+            { name: "run_notebook", args: { code: "print(1 + 1)" } },
+          ]);
+        });
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

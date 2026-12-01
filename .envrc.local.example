@@ -1,0 +1,29 @@
+# Copy to `.envrc.local` at the repo root (shared across worktrees) or in this worktree.
+# NEVER commit `.envrc.local` — keep permissions at 0600 (`chmod 600 .envrc.local`).
+
+# --- API Keys for OpenAI-Compatible Providers ---
+# export OLLAMA_API_KEY="your-ollama-cloud-api-key"
+# export OPENROUTER_API_KEY="your-openrouter-api-key"
+
+# Optional: enable probing a local Ollama server at http://127.0.0.1:11434/v1
+# export OLLAMA_LOCAL_ENABLED="1"
+
+# Optional custom OpenAI-compatible endpoint
+# export OPENAI_COMPAT_PROVIDER_ID="together"
+# export OPENAI_COMPAT_NAME="Together AI"
+# export OPENAI_COMPAT_BASE_URL="https://api.together.xyz/v1"
+# export OPENAI_COMPAT_API_KEY="your-custom-key"
+# export OPENAI_COMPAT_MODELS="Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8"
+
+# --- Default Eval Harness Settings (CLI flags always override these) ---
+# export DUO_EVAL_MODE="opening"   # opening | checkpoint | rollout
+# export DUO_EVAL_MODELS="ollama/qwen3-coder:480b,ollama/deepseek-v3.1:671b,ollama/gemma4:31b"
+# export DUO_EVAL_JUDGE="agy/gemini-4-neon-low"
+# export DUO_EVAL_SIMULATOR="agy/gemini-4-carbon-low"
+# export DUO_EVAL_MAX_TURNS="8"
+# export DUO_EVAL_AUDITOR="self"
+# export DUO_EVAL_SUITE="curated"
+# export DUO_EVAL_EFFORT="low"
+# export DUO_EVAL_REVIEW_MODE="reuse"
+# export DUO_EVAL_NOTEBOOK="on"
+# export DUO_EVAL_TIMEOUT_MS="180000"
