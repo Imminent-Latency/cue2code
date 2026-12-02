@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { AgentEvidence } from "../lib/agent-evidence";
+import { withAbortSignal } from "../lib/agent-abort";
 import {
   cacheNotebookCheckpoint,
   clearNotebookCheckpointCache,
@@ -476,5 +477,55 @@ test("checkpoint cache keys by attempt+recordingHash and evicts LRU entries past
     assert.ok(getCachedNotebookCheckpoint("att-32", "h1"));
   } finally {
     clearNotebookCheckpointCache();
+  }
+});
+
+test("ReflectionNotebook: concurrent roots + forks (> maxProcesses) do not deadlock and respect AbortSignal", async () => {
+  const attempt = makeSyntheticAttempt();
+  const rootCount = 10;
+  const notebooks = await Promise.all(
+    Array.from({ length: rootCount }, (_, idx) =>
+      ReflectionNotebook.create(attempt, {
+        recordingHash: `conc-${idx}`,
+        backend: "native",
+      }),
+    ),
+  );
+  try {
+    const forkResults = await Promise.all(
+      notebooks.map(async (nb, idx) => {
+        await nb.executeCell(`x = ${idx}`, { stage: "question-generation" });
+        const [f1, f2] = await Promise.all([
+          nb.fork("question-analysis", `b1-${idx}`),
+          nb.fork("question-analysis", `b2-${idx}`),
+        ]);
+        try {
+          const [r1, r2] = await Promise.all([
+            f1.executeCell("x * 2", { stage: "question-analysis" }),
+            f2.executeCell("x * 3", { stage: "question-analysis" }),
+          ]);
+          return { r1: r1.result, r2: r2.result };
+        } finally {
+          await f1.close();
+          await f2.close();
+        }
+      }),
+    );
+    forkResults.forEach((res, idx) => {
+      assert.equal(res.r1, idx * 2);
+      assert.equal(res.r2, idx * 3);
+    });
+
+    const controller = new AbortController();
+    controller.abort();
+    await assert.rejects(
+      () =>
+        withAbortSignal(controller.signal, () =>
+          notebooks[0].executeCell("1 + 1", { stage: "aborted" }),
+        ),
+      /Stopped by user/,
+    );
+  } finally {
+    await Promise.all(notebooks.map((nb) => nb.close()));
   }
 });
