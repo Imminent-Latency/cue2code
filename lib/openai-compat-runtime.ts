@@ -18,9 +18,38 @@ import {
   type ResolvedOpenAiCompatProvider,
 } from "./openai-compat-store";
 
-const MAX_TOOL_ROUNDS = 16;
+const MAX_TOOL_ROUNDS = 24;
 const MODEL_CATALOG_TTL_MS = 60_000;
 const DEFAULT_OPENROUTER_CAP = 40;
+
+function isTrivialNotebookCode(rawCode: unknown): boolean {
+  if (typeof rawCode !== "string") return false;
+  const meaningful = rawCode
+    .split("\n")
+    .map((line) => line.replace(/#.*$/, "").trim())
+    .filter(Boolean);
+  if (meaningful.length === 0) return true;
+  return meaningful.every(
+    (line) =>
+      line === "pass" ||
+      line === "..." ||
+      /^print\(\s*["']ok["']\s*\)$/i.test(line),
+  );
+}
+
+function isNoOpToolCall(toolName: string, args: unknown): boolean {
+  if (toolName !== "run_notebook") return false;
+  if (!args || typeof args !== "object" || Array.isArray(args)) return false;
+  return isTrivialNotebookCode((args as Record<string, unknown>).code);
+}
+
+function stableToolSignature(name: string, args: unknown): string {
+  try {
+    return `${name}:${JSON.stringify(args ?? {})}`;
+  } catch {
+    return `${name}:${String(args)}`;
+  }
+}
 
 export function sanitizeJsonSchemaForOpenAi(schema: unknown): any {
   if (Array.isArray(schema)) {
@@ -784,7 +813,65 @@ export class OpenAiCompatRuntime {
         messages.push({ role: "user", content: userText });
 
         let repairUsed = false;
+        let toolsForcedOff = false;
+        let consecutiveNoOpRounds = 0;
+        let consecutiveSameToolErrors = 0;
+        let lastRoundCallSig = "";
+        let lastToolErrorSig = "";
         let round = 0;
+
+        const updateLoopBreaker = (
+          entries: Array<{
+            name: string;
+            args: unknown;
+            ok: boolean;
+            errorMsg?: string;
+          }>,
+        ): boolean => {
+          if (!entries.length) return false;
+          const roundSig = entries
+            .map((e) => stableToolSignature(e.name, e.args))
+            .join("|");
+          const allNoOp = entries.every((e) => isNoOpToolCall(e.name, e.args));
+          if (allNoOp || (roundSig && roundSig === lastRoundCallSig)) {
+            consecutiveNoOpRounds++;
+          } else {
+            consecutiveNoOpRounds = 0;
+          }
+          lastRoundCallSig = roundSig;
+
+          const allErrored = entries.every((e) => !e.ok);
+          if (allErrored) {
+            const errSig = entries
+              .map((e) => `${e.name}:${e.errorMsg ?? "err"}`)
+              .join("|");
+            consecutiveSameToolErrors =
+              errSig === lastToolErrorSig ? consecutiveSameToolErrors + 1 : 1;
+            lastToolErrorSig = errSig;
+          } else {
+            consecutiveSameToolErrors = 0;
+            lastToolErrorSig = "";
+          }
+
+          if (consecutiveNoOpRounds >= 2 || consecutiveSameToolErrors >= 3) {
+            const reason =
+              consecutiveNoOpRounds >= 2 ? "no-op-loop" : "repeated-error";
+            options.trace?.event("tool.stall_breaker", {
+              reason,
+              round,
+              consecutiveNoOpRounds,
+              consecutiveSameToolErrors,
+            });
+            toolsForcedOff = true;
+            messages.push({
+              role: "user",
+              content:
+                "Tool loop detected. Stop calling tools now and immediately return ONLY the final valid JSON object matching the required output schema based on the evidence already gathered.",
+            });
+            return true;
+          }
+          return false;
+        };
 
         while (true) {
           round++;
@@ -797,7 +884,7 @@ export class OpenAiCompatRuntime {
           let completion: any;
           try {
             completion = await callCompletions(
-              !repairUsed,
+              !repairUsed && !toolsForcedOff,
               deadline,
               controller.signal,
             );
@@ -829,7 +916,7 @@ export class OpenAiCompatRuntime {
           const toolCalls = Array.isArray(message.tool_calls)
             ? message.tool_calls
             : [];
-          if (toolCalls.length > 0 && !repairUsed) {
+          if (toolCalls.length > 0 && !repairUsed && !toolsForcedOff) {
             const normalizedCalls = toolCalls.map((tc: any, idx: number) => ({
               id:
                 typeof tc?.id === "string" && tc.id.trim()
@@ -850,6 +937,13 @@ export class OpenAiCompatRuntime {
               content: extractMessageText(message.content) || null,
               tool_calls: normalizedCalls,
             });
+
+            const roundEntries: Array<{
+              name: string;
+              args: unknown;
+              ok: boolean;
+              errorMsg?: string;
+            }> = [];
 
             for (const tc of normalizedCalls) {
               throwIfAborted(turnOpts.signal);
@@ -882,12 +976,22 @@ export class OpenAiCompatRuntime {
                 durationMs: Date.now() - startedAt,
               });
 
+              roundEntries.push({
+                name: toolName,
+                args: argError ? tc.function.arguments : parsedArgs,
+                ok: result.ok,
+                errorMsg: result.ok
+                  ? undefined
+                  : String((result.data as any)?.error ?? JSON.stringify(result.data)),
+              });
+
               messages.push({
                 role: "tool",
                 tool_call_id: tc.id,
                 content: JSON.stringify(result.data),
               });
             }
+            updateLoopBreaker(roundEntries);
             continue;
           }
 
@@ -913,6 +1017,7 @@ export class OpenAiCompatRuntime {
 
             if (
               !repairUsed &&
+              !toolsForcedOff &&
               toolsEnabled &&
               sanitizedTools.length > 0 &&
               value &&
@@ -961,6 +1066,16 @@ export class OpenAiCompatRuntime {
                 role: "user",
                 content: `Tool \`${toolName}\` result:\n${JSON.stringify(result.data)}\n\nContinue and return ONLY the final JSON object matching the required output schema when finished.`,
               });
+              updateLoopBreaker([
+                {
+                  name: toolName,
+                  args: argError ? rawArgs : parsedArgs,
+                  ok: result.ok,
+                  errorMsg: result.ok
+                    ? undefined
+                    : String((result.data as any)?.error ?? JSON.stringify(result.data)),
+                },
+              ]);
               continue;
             }
 

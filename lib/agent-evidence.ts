@@ -71,8 +71,12 @@ export function normalizeEvidenceAuditOutput(raw: unknown): unknown {
       return { ...issue, sequences };
     });
   }
-  if (out.ok === undefined && Array.isArray(out.issues)) {
-    out.ok = out.issues.length === 0;
+  if (Array.isArray(out.issues)) {
+    if (out.ok === undefined) {
+      out.ok = out.issues.length === 0;
+    } else if (out.issues.length > 0 && out.ok === true) {
+      out.ok = false;
+    }
   }
   return out;
 }

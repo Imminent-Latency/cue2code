@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { z, type ZodType } from "zod";
@@ -62,6 +63,10 @@ type ParsedArgs = {
   maxTurns: number;
   casesFile?: string;
   exportCases?: string;
+  manifestFile?: string;
+  exportManifest?: string;
+  repeats: number;
+  harness: "classic" | "sdk";
   reviewMode: "reuse" | "full";
   notebook: boolean;
   auditor: string;
@@ -212,6 +217,8 @@ function parseArgs(argv: string[]): ParsedArgs {
       `agy/${DEFAULT_AGY_SIMULATOR_MODEL}`,
     judge: envJudge,
     refreshPersonas: false,
+    repeats: Math.min(10, parseEnvPositiveInt("DUO_EVAL_REPEATS") ?? 1),
+    harness: "classic",
     concurrency: Math.min(6, parseEnvPositiveInt("DUO_EVAL_CONCURRENCY") ?? 1),
     timeoutMs:
       Number.isFinite(envTimeout) && envTimeout >= 1000
@@ -275,6 +282,19 @@ function parseArgs(argv: string[]): ParsedArgs {
       out.casesFile = arg.slice("--cases=".length).trim();
     } else if (arg.startsWith("--export-cases=")) {
       out.exportCases = arg.slice("--export-cases=".length).trim();
+    } else if (arg.startsWith("--manifest=")) {
+      out.manifestFile = arg.slice("--manifest=".length).trim();
+    } else if (arg.startsWith("--export-manifest=")) {
+      out.exportManifest = arg.slice("--export-manifest=".length).trim();
+    } else if (arg.startsWith("--repeats=")) {
+      const r = Number(arg.slice("--repeats=".length));
+      if (!Number.isInteger(r) || r < 1 || r > 10)
+        throw new Error(`Invalid --repeats (1..10): ${arg}`);
+      out.repeats = r;
+    } else if (arg.startsWith("--harness=")) {
+      const h = arg.slice("--harness=".length).trim();
+      if (h === "classic" || h === "sdk") out.harness = h;
+      else throw new Error(`Invalid --harness (classic|sdk): ${h}`);
     } else if (arg.startsWith("--review-mode=")) {
       const m = arg.slice("--review-mode=".length).trim();
       if (m === "reuse" || m === "full") out.reviewMode = m;
@@ -379,7 +399,11 @@ function loadRolloutScenarios(args: ParsedArgs): RolloutScenario[] {
   return scenarios;
 }
 
-function gitMeta(): { gitBranch?: string; gitCommit?: string } {
+function gitMeta(): {
+  gitBranch?: string;
+  gitCommit?: string;
+  codeFingerprint?: string;
+} {
   try {
     const gitBranch = execSync("git rev-parse --abbrev-ref HEAD", {
       encoding: "utf8",
@@ -389,10 +413,78 @@ function gitMeta(): { gitBranch?: string; gitCommit?: string } {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
-    return { gitBranch, gitCommit };
+    const status = execSync("git status --porcelain", {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const diff = execSync("git diff HEAD", {
+      encoding: "utf8",
+      maxBuffer: 16 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const untracked = execSync("git ls-files --others --exclude-standard", {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 100);
+    const hasher = createHash("sha256");
+    hasher.update(gitCommit + "\n");
+    hasher.update(status + "\n");
+    hasher.update(diff);
+    for (const rel of untracked) {
+      try {
+        hasher.update(`\n--UNTRACKED:${rel}\n`);
+        hasher.update(readFileSync(rel));
+      } catch {}
+    }
+    return { gitBranch, gitCommit, codeFingerprint: hasher.digest("hex") };
   } catch {
     return {};
   }
+}
+
+function computeManifestHash(payload: unknown): string {
+  return createHash("sha256")
+    .update(JSON.stringify(payload))
+    .digest("hex")
+    .slice(0, 16);
+}
+
+function stripQuestionReviewBanks(snapshot: {
+  reflection?: { questionReview?: unknown };
+  evaluations?: { questionReview?: unknown }[];
+}) {
+  if (snapshot.reflection) {
+    delete snapshot.reflection.questionReview;
+  }
+  if (Array.isArray(snapshot.evaluations)) {
+    for (const e of snapshot.evaluations) {
+      if (e && "questionReview" in e) {
+        delete e.questionReview;
+      }
+    }
+  }
+}
+
+function summarizeEditContext(attempt: {
+  events?: { seq?: number; t?: string; ts?: number }[];
+  jobs?: { kind?: string; seq?: number; summary?: { verdict?: string } }[];
+}) {
+  const edits = (attempt.events ?? []).filter(
+    (e) => e.t === "insert" || e.t === "replace" || e.t === "delete",
+  );
+  const submits = (attempt.jobs ?? [])
+    .filter((j) => j.kind === "submit" || j.kind === "run")
+    .slice(-5)
+    .map((j) => ({ kind: j.kind, seq: j.seq, verdict: j.summary?.verdict }));
+  return {
+    totalEvents: (attempt.events ?? []).length,
+    editEventCount: edits.length,
+    recentJobs: submits,
+  };
 }
 
 function timestampSlug(): string {
@@ -452,8 +544,52 @@ async function main() {
     return;
   }
 
-  const cases = args.mode === "rollout" ? [] : loadSingleTurnCases(args);
-  const scenarios = args.mode === "rollout" ? loadRolloutScenarios(args) : [];
+  if (args.harness === "sdk") {
+    throw new Error(
+      "--harness=sdk (Reflection Coach Python SDK pilot) is scheduled for Stage C after Stage A+B baselines complete.",
+    );
+  }
+
+  let cases: CoachingEvalCase[] = [];
+  let scenarios: RolloutScenario[] = [];
+  let manifestHash: string | undefined;
+
+  if (args.manifestFile) {
+    const raw = JSON.parse(readFileSync(path.resolve(args.manifestFile), "utf8"));
+    manifestHash =
+      typeof raw.manifestHash === "string"
+        ? raw.manifestHash
+        : computeManifestHash(raw.cases ?? raw.scenarios ?? raw);
+    if (args.mode === "rollout") {
+      scenarios = Array.isArray(raw.scenarios) ? raw.scenarios : [];
+    } else {
+      cases = Array.isArray(raw.cases) ? raw.cases : [];
+    }
+  } else {
+    cases = args.mode === "rollout" ? [] : loadSingleTurnCases(args);
+    scenarios = args.mode === "rollout" ? loadRolloutScenarios(args) : [];
+    manifestHash = computeManifestHash(
+      args.mode === "rollout" ? scenarios : cases,
+    );
+  }
+
+  if (args.exportManifest) {
+    const dest = path.resolve(args.exportManifest);
+    mkdirSync(path.dirname(dest), { recursive: true });
+    const payload = {
+      version: 1,
+      mode: args.mode,
+      policyVersion: reflectionPolicyVersion,
+      exportedAt: new Date().toISOString(),
+      manifestHash,
+      ...(args.mode === "rollout" ? { scenarios } : { cases }),
+    };
+    writeFileSync(dest, JSON.stringify(payload, null, 2) + "\n");
+    console.log(
+      `Exported locked manifest (${args.mode === "rollout" ? scenarios.length : cases.length} item(s), hash=${manifestHash}) to ${dest}`,
+    );
+    return;
+  }
 
   if (args.exportCases) {
     const exportList =
@@ -626,13 +762,40 @@ async function main() {
     const extractTraceMetrics = (rootId: string): EvalTraceMetrics => {
       const out = emptyTraceMetrics();
       out.rootId = rootId;
+      out.usageKnown = false;
+      const byRole: Record<
+        string,
+        {
+          durationMs: number;
+          inputTokens: number | null;
+          cachedInputTokens: number | null;
+          outputTokens: number | null;
+          reasoningTokens: number | null;
+          totalTokens: number | null;
+          toolCalls: number;
+        }
+      > = {};
       try {
         const fam = traces().detail(rootId).family;
         for (const r of fam) {
           if (r.kind === "workflow" || r.kind === "coaching-eval") continue;
           if (r.kind === "audit") out.auditPasses++;
+          const roleKey = r.kind === "audit" ? "audit" : "coach";
+          const roleBucket = (byRole[roleKey] ??= {
+            durationMs: 0,
+            inputTokens: null,
+            cachedInputTokens: null,
+            outputTokens: null,
+            reasoningTokens: null,
+            totalTokens: null,
+            toolCalls: 0,
+          });
+          if (typeof r.endedAt === "number" && typeof r.startedAt === "number") {
+            roleBucket.durationMs += Math.max(0, r.endedAt - r.startedAt);
+          }
           const u = r.usage as any;
           if (u && typeof u === "object") {
+            out.usageKnown = true;
             const rawInp = num(u.inputTokens ?? u.input_tokens);
             const cacheRead = num(
               u.cachedInputTokens ??
@@ -664,6 +827,13 @@ async function main() {
             out.outputTokens += outTok;
             out.reasoningTokens += reason;
             out.totalTokens += tot;
+            roleBucket.inputTokens = (roleBucket.inputTokens ?? 0) + inp;
+            roleBucket.cachedInputTokens =
+              (roleBucket.cachedInputTokens ?? 0) + cached;
+            roleBucket.outputTokens = (roleBucket.outputTokens ?? 0) + outTok;
+            roleBucket.reasoningTokens =
+              (roleBucket.reasoningTokens ?? 0) + reason;
+            roleBucket.totalTokens = (roleBucket.totalTokens ?? 0) + tot;
           }
           try {
             const events = traces().detail(r.id).events;
@@ -671,6 +841,7 @@ async function main() {
               const evData = ev.data as Record<string, any> | undefined;
               if (ev.kind === "tool.completed") {
                 out.toolCalls++;
+                roleBucket.toolCalls++;
                 const toolName = String(evData?.tool ?? "");
                 if (toolName === "run_notebook") out.notebookCalls++;
                 else if (toolName === "read_evidence") out.readEvidenceCalls++;
@@ -683,6 +854,7 @@ async function main() {
           } catch {}
         }
         if (out.auditPasses > 1) out.auditRevised = true;
+        if (Object.keys(byRole).length > 0) out.byRole = byRole;
       } catch {}
       return out;
     };
@@ -769,14 +941,12 @@ async function main() {
         }
       }
 
-      const results: RolloutRunResult[] = new Array(
-        scenarios.length * modelSpecs.length,
-      );
-      const totalRuns = scenarios.length * modelSpecs.length;
+      const totalRuns = scenarios.length * modelSpecs.length * args.repeats;
+      const results: RolloutRunResult[] = new Array(totalRuns);
       let completedCount = 0;
 
       console.log(
-        `\nRunning ${scenarios.length} scenario(s) × ${modelSpecs.length} model(s) = ${totalRuns} multi-turn rollout(s) (maxTurns=${args.maxTurns}, concurrency=${args.concurrency}, output -> ${runDir})\n`,
+        `\nRunning ${scenarios.length} scenario(s) × ${modelSpecs.length} model(s) × ${args.repeats} repeat(s) = ${totalRuns} multi-turn rollout(s) (maxTurns=${args.maxTurns}, concurrency=${args.concurrency}, output -> ${runDir})\n`,
       );
 
       let nextModelIdx = 0;
@@ -785,168 +955,191 @@ async function main() {
           const mIdx = nextModelIdx++;
           if (mIdx >= modelSpecs.length) return;
           const spec = modelSpecs[mIdx];
-          for (let sIdx = 0; sIdx < scenarios.length; sIdx++) {
-            const scenario = scenarios[sIdx];
-            const persona = personas[scenario.attemptId];
-            const rolloutRes = await runCoachingRollout({
-              scenario,
-              persona,
-              modelSpec: spec.rawSpec,
-              resolvedModel: spec.model,
-              effort: spec.effort,
-              maxTurns: args.maxTurns,
-              runCoachTurn: async (snapshot, ctx) => {
-                const controller = new AbortController();
-                const timer = setTimeout(
-                  () => controller.abort(),
-                  args.timeoutMs,
-                );
-                timer.unref?.();
-                const turnStarted = Date.now();
-                let rootTraceId: string | undefined;
-                try {
-                  const reviewToReuse =
-                    ctx.turn === 1
-                      ? args.reviewMode === "reuse"
-                        ? scenario.precomputedQuestionReview
-                        : undefined
-                      : ctx.activeQuestionReview;
-                  const refOut = await withAbortSignal(controller.signal, () =>
-                    traced(
-                      {
-                        role: "coaching-eval",
-                        kind: "workflow",
-                        attemptId: scenario.attemptId,
-                        mode: "test",
-                        model: spec.model,
-                        effort: spec.effort,
-                      },
-                      async (trace) => {
-                        rootTraceId = trace.id;
-                        return reflect(
-                          snapshot,
-                          { model: spec.model, effort: spec.effort },
-                          "conversation",
-                          undefined,
-                          undefined,
-                          {
-                            enabled: args.notebook,
-                            useCache: false,
-                          },
-                          undefined,
-                          {
-                            ...(reviewToReuse
-                              ? { precomputedQuestionReview: reviewToReuse }
-                              : {}),
-                            ...(skipAudit ? { skipEvidenceAudit: true } : {}),
-                            ...(auditChoice
-                              ? {
-                                  auditChoice: {
-                                    model: auditChoice.model,
-                                    effort: auditChoice.effort,
-                                  },
-                                }
-                              : {}),
-                          },
-                        );
-                      },
-                    ),
+          for (let rIdx = 0; rIdx < args.repeats; rIdx++) {
+            for (let sIdx = 0; sIdx < scenarios.length; sIdx++) {
+              const scenario = scenarios[sIdx];
+              const persona = personas[scenario.attemptId];
+              const rolloutRes = await runCoachingRollout({
+                scenario,
+                persona,
+                modelSpec: spec.rawSpec,
+                resolvedModel: spec.model,
+                effort: spec.effort,
+                maxTurns: args.maxTurns,
+                runCoachTurn: async (snapshot, ctx) => {
+                  const controller = new AbortController();
+                  const timer = setTimeout(
+                    () => controller.abort(),
+                    args.timeoutMs,
                   );
-                  return {
-                    result: refOut.result,
-                    model: refOut.model,
-                    effort: refOut.effort,
-                    research: refOut.research,
-                    durationMs: Date.now() - turnStarted,
-                    traceMetrics: rootTraceId
-                      ? extractTraceMetrics(rootTraceId)
-                      : emptyTraceMetrics(),
-                  };
-                } finally {
-                  clearTimeout(timer);
-                }
-              },
-              runSimulator: async (ctx) => {
-                const simStarted = Date.now();
-                const out = await runStructuredWithSpec({
-                  spec: args.simulator,
-                  roleLabel: "agy simulator",
-                  policy: learnerSimulatorPolicy,
-                  payload: {
-                    turn: ctx.turn,
-                    problem: {
-                      title: scenario.title,
-                      language: scenario.language,
-                      verdict: ctx.verdict,
-                    },
-                    learnerCode: ctx.learnerCode,
-                    persona: ctx.persona,
-                    discoveredSoFar: ctx.discoveredSoFar,
-                    conversation: ctx.conversation,
-                  },
-                  zodSchema: learnerSimulatorOutputSchema,
-                  timeoutMs: 90_000,
-                });
-                return {
-                  output: out.value,
-                  durationMs: Date.now() - simStarted,
-                };
-              },
-              ...(args.judge
-                ? {
-                    runSessionJudge: async (ctx) => {
-                      try {
-                        const out = await runStructuredWithSpec({
-                          spec: args.judge!,
-                          roleLabel: "agy session judge",
-                          policy: sessionJudgePolicy,
-                          payload: {
-                            problem: {
-                              title: ctx.scenario.title,
-                              difficulty:
-                                ctx.scenario.initialAttempt.problem.difficulty,
-                              language: ctx.scenario.language,
-                              verdict: ctx.scenario.verdictSummary,
+                  timer.unref?.();
+                  const turnStarted = Date.now();
+                  let rootTraceId: string | undefined;
+                  try {
+                    if (args.reviewMode === "full") {
+                      stripQuestionReviewBanks(snapshot);
+                    }
+                    const reviewToReuse =
+                      ctx.turn === 1
+                        ? args.reviewMode === "reuse"
+                          ? scenario.precomputedQuestionReview
+                          : undefined
+                        : args.reviewMode === "reuse"
+                          ? ctx.activeQuestionReview
+                          : undefined;
+                    const refOut = await withAbortSignal(controller.signal, () =>
+                      traced(
+                        {
+                          role: "coaching-eval",
+                          kind: "workflow",
+                          attemptId: scenario.attemptId,
+                          mode: "test",
+                          model: spec.model,
+                          effort: spec.effort,
+                        },
+                        async (trace) => {
+                          rootTraceId = trace.id;
+                          return reflect(
+                            snapshot,
+                            { model: spec.model, effort: spec.effort },
+                            "conversation",
+                            undefined,
+                            undefined,
+                            {
+                              enabled: args.notebook,
+                              useCache: false,
                             },
-                            learnerCode: ctx.scenario.initialAttempt.source,
-                            intake:
-                              ctx.scenario.initialAttempt.reflection?.intake ??
-                              null,
-                            persona: ctx.persona,
-                            stopReason: ctx.stopReason,
-                            turns: ctx.turns.map((t) => ({
-                              turn: t.turn,
-                              coachMessage: t.coachMessage,
-                              status: t.status,
-                              checks: t.checks,
-                              evaluationSummary: t.evaluationSummary,
-                              auditPass1: t.checksPassed.auditPass1,
-                              learnerReply: t.learnerReply,
-                              learnerAction: t.learnerAction,
-                              learnerInternalNote: t.learnerInternalNote,
-                            })),
-                            finalChecks: ctx.finalChecks ?? null,
-                          },
-                          zodSchema: sessionJudgeOutputSchema,
-                          timeoutMs: 90_000,
-                        });
-                        return out.value;
-                      } catch (judgeErr) {
-                        console.warn(
-                          `[judge error] ${scenario.scenarioId} | ${spec.rawSpec}: ${judgeErr instanceof Error ? judgeErr.message : String(judgeErr)}`,
-                        );
-                        return undefined;
-                      }
-                    },
+                            undefined,
+                            {
+                              ...(reviewToReuse
+                                ? { precomputedQuestionReview: reviewToReuse }
+                                : {}),
+                              ...(skipAudit ? { skipEvidenceAudit: true } : {}),
+                              ...(auditChoice
+                                ? {
+                                    auditChoice: {
+                                      model: auditChoice.model,
+                                      effort: auditChoice.effort,
+                                    },
+                                  }
+                                : {}),
+                            },
+                          );
+                        },
+                      ),
+                    );
+                    return {
+                      result: refOut.result,
+                      model: refOut.model,
+                      effort: refOut.effort,
+                      research: refOut.research,
+                      durationMs: Date.now() - turnStarted,
+                      traceMetrics: rootTraceId
+                        ? extractTraceMetrics(rootTraceId)
+                        : emptyTraceMetrics(),
+                    };
+                  } catch (err) {
+                    const attached =
+                      err instanceof Error
+                        ? err
+                        : new Error(String(err));
+                    Object.assign(attached, {
+                      durationMs: Date.now() - turnStarted,
+                      traceMetrics: rootTraceId
+                        ? extractTraceMetrics(rootTraceId)
+                        : emptyTraceMetrics(),
+                    });
+                    throw attached;
+                  } finally {
+                    clearTimeout(timer);
                   }
-                : {}),
-            });
+                },
+                runSimulator: async (ctx) => {
+                  const simStarted = Date.now();
+                  const out = await runStructuredWithSpec({
+                    spec: args.simulator,
+                    roleLabel: "agy simulator",
+                    policy: learnerSimulatorPolicy,
+                    payload: {
+                      turn: ctx.turn,
+                      problem: {
+                        title: scenario.title,
+                        language: scenario.language,
+                        verdict: ctx.verdict,
+                      },
+                      learnerCode: ctx.learnerCode,
+                      persona: ctx.persona,
+                      discoveredSoFar: ctx.discoveredSoFar,
+                      conversation: ctx.conversation,
+                    },
+                    zodSchema: learnerSimulatorOutputSchema,
+                    timeoutMs: 90_000,
+                  });
+                  return {
+                    output: out.value,
+                    durationMs: Date.now() - simStarted,
+                  };
+                },
+                ...(args.judge
+                  ? {
+                      runSessionJudge: async (ctx) => {
+                        try {
+                          const out = await runStructuredWithSpec({
+                            spec: args.judge!,
+                            roleLabel: "agy session judge",
+                            policy: sessionJudgePolicy,
+                            payload: {
+                              problem: {
+                                title: ctx.scenario.title,
+                                difficulty:
+                                  ctx.scenario.initialAttempt.problem.difficulty,
+                                language: ctx.scenario.language,
+                                verdict: ctx.scenario.verdictSummary,
+                              },
+                              learnerCode: ctx.scenario.initialAttempt.source,
+                              recordedEditSummary: summarizeEditContext(
+                                ctx.scenario.initialAttempt,
+                              ),
+                              intake:
+                                ctx.scenario.initialAttempt.reflection?.intake ??
+                                null,
+                              persona: ctx.persona,
+                              stopReason: ctx.stopReason,
+                              turns: ctx.turns.map((t) => ({
+                                turn: t.turn,
+                                coachMessage: t.coachMessage,
+                                status: t.status,
+                                checks: t.checks,
+                                evaluationSummary: t.evaluationSummary,
+                                auditPass1: t.checksPassed.auditPass1,
+                                learnerReply: t.learnerReply,
+                                learnerAction: t.learnerAction,
+                              })),
+                              finalChecks: ctx.finalChecks ?? null,
+                            },
+                            zodSchema: sessionJudgeOutputSchema,
+                            timeoutMs: 90_000,
+                          });
+                          return out.value;
+                        } catch (judgeErr) {
+                          console.warn(
+                            `[judge error] ${scenario.scenarioId} | ${spec.rawSpec}: ${judgeErr instanceof Error ? judgeErr.message : String(judgeErr)}`,
+                          );
+                          return undefined;
+                        }
+                      },
+                    }
+                  : {}),
+              });
+              if (args.repeats > 1) rolloutRes.repeatIndex = rIdx + 1;
 
-            results[sIdx * modelSpecs.length + mIdx] = rolloutRes;
-            const done = ++completedCount;
-            console.log(
-              `[${done}/${totalRuns}] ${rolloutRes.ok ? "DONE" : "FAIL"} ${scenario.scenarioId} | ${spec.rawSpec} | stop=${rolloutRes.stopReason} | turns=${rolloutRes.turnsCompleted}${rolloutRes.judge ? ` | judge=${rolloutRes.judge.overallScore}/5` : ""} | ${(rolloutRes.totalDurationMs / 1000).toFixed(1)}s | ${rolloutRes.totalTokens} tok${rolloutRes.error ? ` | ${rolloutRes.error}` : ""}`,
-            );
+              results[(rIdx * scenarios.length + sIdx) * modelSpecs.length + mIdx] =
+                rolloutRes;
+              const done = ++completedCount;
+              console.log(
+                `[${done}/${totalRuns}] ${rolloutRes.ok ? "DONE" : "FAIL"} ${scenario.scenarioId}${args.repeats > 1 ? `#${rIdx + 1}` : ""} | ${spec.rawSpec} | outcome=${rolloutRes.outcome} | turns=${rolloutRes.turnsCompleted}${rolloutRes.judge ? ` | judge=${rolloutRes.judge.overallScore}/5` : ""} | ${(rolloutRes.totalDurationMs / 1000).toFixed(1)}s | ${rolloutRes.totalTokens} tok${rolloutRes.error ? ` | ${rolloutRes.error}` : ""}`,
+              );
+            }
           }
         }
       };
@@ -963,6 +1156,7 @@ async function main() {
           generatedAt: new Date().toISOString(),
           mode: "rollout",
           policyVersion: reflectionPolicyVersion,
+          harness: args.harness,
           reviewMode: args.reviewMode,
           notebookEnabled: args.notebook,
           auditor: args.auditor,
@@ -972,6 +1166,10 @@ async function main() {
             : {}),
           maxTurns: args.maxTurns,
           suite: args.suite,
+          repeats: args.repeats,
+          ...(manifestHash ? { manifestHash } : {}),
+          costRatesNote:
+            "Observed tokens include failed turns/aborts; external API cost tables must account for input, cachedInput, cacheWrite, output separately.",
           ...gitMeta(),
         },
         summaries,
@@ -998,14 +1196,12 @@ async function main() {
     }
 
     // Single-turn modes: "opening" (Turn-1 initial coach eval pass) or "checkpoint"
-    const results: CoachingEvalCellResult[] = new Array(
-      cases.length * modelSpecs.length,
-    );
-    const totalRuns = cases.length * modelSpecs.length;
+    const totalRuns = cases.length * modelSpecs.length * args.repeats;
+    const results: CoachingEvalCellResult[] = new Array(totalRuns);
     let completedCount = 0;
 
     console.log(
-      `Running mode=${args.mode}: ${cases.length} case(s) × ${modelSpecs.length} model(s) = ${totalRuns} evals (concurrency=${args.concurrency}, output -> ${runDir})\n`,
+      `Running mode=${args.mode}: ${cases.length} case(s) × ${modelSpecs.length} model(s) × ${args.repeats} repeat(s) = ${totalRuns} evals (concurrency=${args.concurrency}, output -> ${runDir})\n`,
     );
 
     let nextSingleModelIdx = 0;
@@ -1014,66 +1210,106 @@ async function main() {
         const mIdx = nextSingleModelIdx++;
         if (mIdx >= modelSpecs.length) return;
         const spec = modelSpecs[mIdx];
-        for (let cIdx = 0; cIdx < cases.length; cIdx++) {
-          const evalCase = cases[cIdx];
-          const startedAt = Date.now();
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), args.timeoutMs);
-          timer.unref?.();
+        for (let rIdx = 0; rIdx < args.repeats; rIdx++) {
+          for (let cIdx = 0; cIdx < cases.length; cIdx++) {
+            const evalCase = cases[cIdx];
+            const resultIdx =
+              (rIdx * cases.length + cIdx) * modelSpecs.length + mIdx;
+            const startedAt = Date.now();
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), args.timeoutMs);
+            timer.unref?.();
 
-          let rootTraceId: string | undefined;
-          try {
-            const runRes = await withAbortSignal(controller.signal, () =>
-              traced(
-                {
-                  role: "coaching-eval",
-                  kind: "workflow",
-                  attemptId: evalCase.attempt.id,
-                  mode: "test",
-                  model: spec.model,
-                  effort: spec.effort,
-                },
-                async (trace) => {
-                  rootTraceId = trace.id;
-                  const snapshot = structuredClone(evalCase.attempt);
-                  return reflect(
-                    snapshot,
-                    { model: spec.model, effort: spec.effort },
-                    "conversation",
-                    undefined,
-                    undefined,
-                    {
-                      enabled: args.notebook,
-                      useCache: false,
-                    },
-                    undefined,
-                    {
-                      ...(args.reviewMode === "reuse" &&
-                      evalCase.precomputedQuestionReview
-                        ? {
-                            precomputedQuestionReview:
-                              evalCase.precomputedQuestionReview,
-                          }
-                        : {}),
-                      ...(skipAudit ? { skipEvidenceAudit: true } : {}),
-                      ...(auditChoice
-                        ? {
-                            auditChoice: {
-                              model: auditChoice.model,
-                              effort: auditChoice.effort,
-                            },
-                          }
-                        : {}),
-                    },
-                  );
-                },
-              ),
-            );
+            let rootTraceId: string | undefined;
+            let runRes: Awaited<ReturnType<typeof reflect>> | undefined;
+            let coachErr: unknown;
+            try {
+              runRes = await withAbortSignal(controller.signal, () =>
+                traced(
+                  {
+                    role: "coaching-eval",
+                    kind: "workflow",
+                    attemptId: evalCase.attempt.id,
+                    mode: "test",
+                    model: spec.model,
+                    effort: spec.effort,
+                  },
+                  async (trace) => {
+                    rootTraceId = trace.id;
+                    const snapshot = structuredClone(evalCase.attempt);
+                    if (args.reviewMode === "full") {
+                      stripQuestionReviewBanks(snapshot);
+                    }
+                    return reflect(
+                      snapshot,
+                      { model: spec.model, effort: spec.effort },
+                      "conversation",
+                      undefined,
+                      undefined,
+                      {
+                        enabled: args.notebook,
+                        useCache: false,
+                      },
+                      undefined,
+                      {
+                        ...(args.reviewMode === "reuse" &&
+                        evalCase.precomputedQuestionReview
+                          ? {
+                              precomputedQuestionReview:
+                                evalCase.precomputedQuestionReview,
+                            }
+                          : {}),
+                        ...(skipAudit ? { skipEvidenceAudit: true } : {}),
+                        ...(auditChoice
+                          ? {
+                              auditChoice: {
+                                model: auditChoice.model,
+                                effort: auditChoice.effort,
+                              },
+                            }
+                          : {}),
+                      },
+                    );
+                  },
+                ),
+              );
+            } catch (err) {
+              coachErr = err;
+            } finally {
+              // Decouple coach timeout from independent judge timer!
+              clearTimeout(timer);
+            }
 
             const durationMs = Date.now() - startedAt;
             const traceMetrics = rootTraceId
               ? extractTraceMetrics(rootTraceId)
               : emptyTraceMetrics();
+
+            if (!runRes) {
+              const errorMsg =
+                coachErr instanceof Error
+                  ? coachErr.message
+                  : String(coachErr ?? "Unknown error");
+              results[resultIdx] = {
+                caseId: evalCase.caseId,
+                modelSpec: spec.rawSpec,
+                resolvedModel: spec.model,
+                effort: spec.effort,
+                ...(args.repeats > 1 ? { repeatIndex: rIdx + 1 } : {}),
+                ok: false,
+                coachOk: false,
+                judgeOk: args.judge ? false : null,
+                error: errorMsg,
+                durationMs,
+                traceMetrics,
+              };
+              const done = ++completedCount;
+              console.log(
+                `[${done}/${totalRuns}] FAIL ${evalCase.caseId}${args.repeats > 1 ? `#${rIdx + 1}` : ""} | ${spec.rawSpec} | ${(durationMs / 1000).toFixed(1)}s | ${traceMetrics.totalTokens} tok | ${errorMsg}`,
+              );
+              continue;
+            }
+
             const checks = scoreCoachingEvalTurn(
               evalCase,
               runRes.result,
@@ -1081,7 +1317,15 @@ async function main() {
             );
 
             let judge: JudgeScore | undefined;
+            let judgeOk: boolean | null = args.judge ? false : null;
+            let judgeError: string | undefined;
             if (args.judge) {
+              const judgeController = new AbortController();
+              const judgeTimer = setTimeout(
+                () => judgeController.abort(),
+                90_000,
+              );
+              judgeTimer.unref?.();
               const activeJudgePolicy =
                 args.mode === "opening"
                   ? openingJudgePolicy
@@ -1094,6 +1338,7 @@ async function main() {
                   verdict: evalCase.verdictSummary,
                 },
                 learnerCode: evalCase.attempt.source,
+                recordedEditSummary: summarizeEditContext(evalCase.attempt),
                 intake: evalCase.attempt.reflection?.intake ?? null,
                 priorConversation: (
                   evalCase.attempt.reflection?.messages ?? []
@@ -1130,7 +1375,7 @@ async function main() {
                     payload: judgePayload,
                     schema: judgeSchema,
                     timeoutMs: 90_000,
-                    signal: controller.signal,
+                    signal: judgeController.signal,
                   });
                   judge = agyRes.score;
                 } else {
@@ -1146,30 +1391,34 @@ async function main() {
                       traceKind: "eval-judge",
                       disableResearch: true,
                       skipEvidenceAudit: true,
-                      timeoutMs: 60_000,
+                      timeoutMs: 90_000,
+                      signal: judgeController.signal,
                     },
                   );
                   judge = judgeOutputSchema.parse(judged.value);
                 }
-              } catch (judgeErr) {
-                if (
-                  judgeErr instanceof Error &&
-                  judgeErr.name === "AgentInterruptedError"
-                ) {
-                  throw judgeErr;
-                }
+                judgeOk = true;
+              } catch (err) {
+                judgeOk = false;
+                judgeError = err instanceof Error ? err.message : String(err);
                 console.warn(
-                  `[judge error] ${evalCase.caseId} | ${spec.rawSpec} (${args.judge}): ${judgeErr instanceof Error ? judgeErr.message : String(judgeErr)}`,
+                  `[judge error] ${evalCase.caseId} | ${spec.rawSpec} (${args.judge}): ${judgeError}`,
                 );
+              } finally {
+                clearTimeout(judgeTimer);
               }
             }
 
-            results[cIdx * modelSpecs.length + mIdx] = {
+            results[resultIdx] = {
               caseId: evalCase.caseId,
               modelSpec: spec.rawSpec,
               resolvedModel: runRes.model,
               effort: runRes.effort ?? spec.effort,
+              ...(args.repeats > 1 ? { repeatIndex: rIdx + 1 } : {}),
               ok: true,
+              coachOk: true,
+              judgeOk,
+              ...(judgeError ? { judgeError } : {}),
               durationMs,
               result: runRes.result,
               traceMetrics,
@@ -1179,30 +1428,8 @@ async function main() {
 
             const done = ++completedCount;
             console.log(
-              `[${done}/${totalRuns}] PASS ${evalCase.caseId} | ${spec.rawSpec} | status=${runRes.result.status} | score=${checks.deterministicScore}%${judge ? ` | judge=${judge.overallScore}/5` : ""} | ${(durationMs / 1000).toFixed(1)}s | ${traceMetrics.totalTokens} tok`,
+              `[${done}/${totalRuns}] PASS ${evalCase.caseId}${args.repeats > 1 ? `#${rIdx + 1}` : ""} | ${spec.rawSpec} | status=${runRes.result.status} | score=${checks.deterministicScore}%${judge ? ` | judge=${judge.overallScore}/5` : judgeError ? " | judge=ERR" : ""} | ${(durationMs / 1000).toFixed(1)}s | ${traceMetrics.totalTokens} tok`,
             );
-          } catch (err) {
-            const durationMs = Date.now() - startedAt;
-            const errorMsg = err instanceof Error ? err.message : String(err);
-            const traceMetrics = rootTraceId
-              ? extractTraceMetrics(rootTraceId)
-              : emptyTraceMetrics();
-            results[cIdx * modelSpecs.length + mIdx] = {
-              caseId: evalCase.caseId,
-              modelSpec: spec.rawSpec,
-              resolvedModel: spec.model,
-              effort: spec.effort,
-              ok: false,
-              error: errorMsg,
-              durationMs,
-              traceMetrics,
-            };
-            const done = ++completedCount;
-            console.log(
-              `[${done}/${totalRuns}] FAIL ${evalCase.caseId} | ${spec.rawSpec} | ${(durationMs / 1000).toFixed(1)}s | ${errorMsg}`,
-            );
-          } finally {
-            clearTimeout(timer);
           }
         }
       }
@@ -1219,6 +1446,7 @@ async function main() {
       meta: {
         generatedAt: new Date().toISOString(),
         policyVersion: reflectionPolicyVersion,
+        harness: args.harness,
         reviewMode: args.reviewMode,
         notebookEnabled: args.notebook,
         auditor: args.auditor,
@@ -1226,6 +1454,10 @@ async function main() {
           ? { judge: resolvedSpecLabel(args.judge, args.effort) }
           : {}),
         suite: `${args.mode}:${args.suite}`,
+        repeats: args.repeats,
+        ...(manifestHash ? { manifestHash } : {}),
+        costRatesNote:
+          "Observed tokens include failed turns/aborts; external API cost tables must account for input, cachedInput, cacheWrite, output separately.",
         ...gitMeta(),
       },
       summaries,

@@ -14,6 +14,51 @@ import {
 } from "./agent-abort";
 
 export const MAX_ACP_MESSAGE = 16 * 1024 * 1024;
+const MAX_ACP_STDERR_BYTES = 4096;
+
+/** Redact tokens/secrets before surfacing ACP stderr/error diagnostics. */
+export function redactAcpDiagnostic(text: string): string {
+  return text
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]")
+    .replace(/\b(?:sk|rk|pk)-[A-Za-z0-9._-]{8,}\b/g, "[REDACTED_KEY]")
+    .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, "[REDACTED_KEY]")
+    .replace(
+      /((?:api[_-]?key|token|secret|password|authorization)\s*[=:]\s*["']?)[^\s"',}]+/gi,
+      "$1[REDACTED]",
+    );
+}
+
+export function formatAcpJsonRpcError(
+  error: { code?: unknown; message?: unknown; data?: unknown },
+  stderrTail?: string,
+): Error & { code?: unknown; data?: unknown } {
+  const baseMsg =
+    typeof error.message === "string" && error.message.trim()
+      ? error.message.trim()
+      : "ACP error";
+  const parts = [
+    error.code !== undefined ? `${baseMsg} [code ${String(error.code)}]` : baseMsg,
+  ];
+  if (error.data !== undefined) {
+    let serialized = "";
+    try {
+      serialized =
+        typeof error.data === "string" ? error.data : JSON.stringify(error.data);
+    } catch {
+      serialized = String(error.data);
+    }
+    const cleanData = redactAcpDiagnostic(serialized).slice(0, 500);
+    if (cleanData) parts.push(`data=${cleanData}`);
+  }
+  const cleanStderr = stderrTail
+    ? redactAcpDiagnostic(stderrTail).trim().slice(-500)
+    : "";
+  if (cleanStderr) parts.push(`stderr=${cleanStderr}`);
+  return Object.assign(new Error(parts.join(" | ")), {
+    code: error.code,
+    data: error.data,
+  });
+}
 
 export type AcpProviderId = "claude-acp" | "codex-acp";
 
@@ -599,6 +644,7 @@ class AcpAdapterConnection {
     string,
     (params: Record<string, any>) => { outcome: string; optionId?: string }
   >();
+  private stderrTail = "";
   initResult?: Record<string, any>;
 
   constructor(
@@ -606,8 +652,25 @@ class AcpAdapterConnection {
     private readonly cwd: string,
   ) {}
 
+  getStderrTail(): string {
+    return this.stderrTail;
+  }
+
+  private appendStderr(chunk: Buffer | string) {
+    const clean = redactAcpDiagnostic(
+      typeof chunk === "string" ? chunk : chunk.toString("utf8"),
+    );
+    if (!clean) return;
+    const combined = this.stderrTail + clean;
+    this.stderrTail =
+      combined.length > MAX_ACP_STDERR_BYTES
+        ? combined.slice(-MAX_ACP_STDERR_BYTES)
+        : combined;
+  }
+
   async connect(): Promise<Record<string, any>> {
     if (this.ready) return this.ready;
+    this.stderrTail = "";
     this.ready = (async () => {
       mkdirSync(this.cwd, { recursive: true, mode: 0o700 });
       const child = spawn(
@@ -620,7 +683,7 @@ class AcpAdapterConnection {
         },
       );
       this.child = child;
-      child.stderr.on("data", () => {});
+      child.stderr.on("data", (chunk) => this.appendStderr(chunk));
       child.stdin.on("error", () => {});
       child.on("error", (err) =>
         this.fail(
@@ -697,7 +760,7 @@ class AcpAdapterConnection {
       if (!p) return;
       clearTimeout(p.timer);
       this.pending.delete(msg.id);
-      if (msg.error) p.reject(new Error(msg.error.message || "ACP error"));
+      if (msg.error) p.reject(formatAcpJsonRpcError(msg.error, this.stderrTail));
       else p.resolve(msg.result);
     }
   }
@@ -1097,7 +1160,26 @@ export class AcpRuntimePool {
       },
     };
 
-    const created = await conn.request("session/new", newSessionParams, 30000);
+    let created: any;
+    try {
+      created = await conn.request("session/new", newSessionParams, 30000);
+    } catch (err) {
+      const code = (err as any)?.code;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isTransientStartup =
+        code === -32603 ||
+        /-32603|internal error|not connected|exited|connection closed|timed out/i.test(
+          msg,
+        );
+      if (!isTransientStartup) throw err;
+      options.trace?.event("acp.session_new_retry", {
+        provider,
+        model: rawModel,
+        reason: msg,
+      });
+      await conn.connect();
+      created = await conn.request("session/new", newSessionParams, 30000);
+    }
     const sessionId = String(created.sessionId);
 
     const sessionConfigs: any[] = Array.isArray(created?.configOptions)

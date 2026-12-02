@@ -323,6 +323,25 @@ export function buildAttemptLearnersMap(a: Attempt): Map<string, string> {
   ]);
 }
 
+/**
+ * Maps short positional aliases (U1..Un for learner reflection messages, H1..Hn
+ * for timed reference help questions) to their full message UUIDs.
+ */
+export function buildAttemptLearnerAliases(a: Attempt): Map<string, string> {
+  const aliases = new Map<string, string>();
+  let uIdx = 0;
+  for (const m of a.reflection?.messages ?? []) {
+    if (m.role === "user") {
+      aliases.set(`U${++uIdx}`, m.id);
+    }
+  }
+  let hIdx = 0;
+  for (const h of a.javaHelp ?? []) {
+    aliases.set(`H${++hIdx}`, h.id);
+  }
+  return aliases;
+}
+
 function isPlainRecord(v: unknown): v is Record<string, any> {
   return Boolean(v) && typeof v === "object" && !Array.isArray(v);
 }
@@ -417,10 +436,18 @@ function resolveVerbatimSubstring(msgText: string, quote: string): string {
   const map = buildTextNormMap(msgText);
   if (!map.norm) return quote;
 
-  const hasEllipsis = trimmed.includes("...") || trimmed.includes("\u2026");
-  if (!hasEllipsis) {
-    const needle = normalizeQuoteTypography(trimmed);
+  const edgeStripped = trimmed
+    .replace(/^(?:\.\.\.|\u2026)+\s*/, "")
+    .replace(/\s*(?:\.\.\.|\u2026)+$/, "")
+    .trim();
+  if (!edgeStripped) return quote;
+
+  const hasInteriorEllipsis =
+    edgeStripped.includes("...") || edgeStripped.includes("\u2026");
+  if (!hasInteriorEllipsis) {
+    const needle = normalizeQuoteTypography(edgeStripped);
     if (!needle) return quote;
+    if (trimmed !== edgeStripped && needle.length < 6) return quote;
     const pos = map.norm.indexOf(needle);
     if (pos >= 0) {
       const exact = msgText.slice(
@@ -432,7 +459,7 @@ function resolveVerbatimSubstring(msgText: string, quote: string): string {
     return quote;
   }
 
-  const segments = trimmed
+  const segments = edgeStripped
     .split(/\s*(?:\.\.\.|\u2026)\s*/)
     .map(normalizeQuoteTypography)
     .filter(Boolean);
@@ -479,6 +506,7 @@ export function normalizeReflectionOutput(a: Attempt, raw: unknown): unknown {
   const out: Record<string, any> = structuredClone(candidate);
   const validSeqs = new Set([0, ...a.events.map((e) => e.seq)]);
   const learnersMap = buildAttemptLearnersMap(a);
+  const aliasesMap = buildAttemptLearnerAliases(a);
   const learnerKeys = [...learnersMap.keys()];
 
   const normalizeStringArray = (arr: unknown, maxLen: number): string[] => {
@@ -575,6 +603,8 @@ export function normalizeReflectionOutput(a: Attempt, raw: unknown): unknown {
   const resolveMessageId = (rawId: unknown): string => {
     if (typeof rawId !== "string") return "";
     const id = rawId.trim();
+    const fromAlias = aliasesMap.get(id) ?? aliasesMap.get(id.toUpperCase());
+    if (fromAlias && learnersMap.has(fromAlias)) return fromAlias;
     if (learnersMap.has(id)) return id;
     if (id.length >= 8) {
       const matches = learnerKeys.filter((k) => k.startsWith(id));
@@ -592,15 +622,32 @@ export function normalizeReflectionOutput(a: Attempt, raw: unknown): unknown {
         outCits.push(entry);
         continue;
       }
-      const messageId = resolveMessageId(entry.messageId);
+      let messageId = resolveMessageId(entry.messageId);
       const quote =
         typeof entry.quote === "string" ? entry.quote : String(entry.quote ?? "");
       if (!messageId && !quote.trim()) continue;
-      const msgText = learnersMap.get(messageId);
-      const resolvedQuote =
+      let msgText = learnersMap.get(messageId);
+      let resolvedQuote =
         msgText && quote.trim()
           ? resolveVerbatimSubstring(msgText, quote)
           : quote;
+
+      // Recover garbled UUIDs ONLY when quote (>= 8 chars) resolves uniquely to one learner message.
+      if (!msgText && quote.trim().length >= 8) {
+        const uniqueMatches: { id: string; quote: string }[] = [];
+        for (const [candId, candText] of learnersMap.entries()) {
+          const candQuote = resolveVerbatimSubstring(candText, quote);
+          if (candQuote && candText.includes(candQuote)) {
+            uniqueMatches.push({ id: candId, quote: candQuote });
+          }
+        }
+        if (uniqueMatches.length === 1) {
+          messageId = uniqueMatches[0].id;
+          resolvedQuote = uniqueMatches[0].quote;
+          msgText = learnersMap.get(messageId);
+        }
+      }
+
       outCits.push({
         messageId,
         quote: resolvedQuote,

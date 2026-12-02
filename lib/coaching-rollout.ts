@@ -12,6 +12,7 @@ import {
   attemptVerdictSummary,
   clearQuestionReviewHistory,
   countWords,
+  selectCleanPrefixQuestionReview,
   type CoachingEvalCase,
   type DiscoveredAttemptRecord,
   type EvalTraceMetrics,
@@ -19,7 +20,7 @@ import {
 import { attemptLanguage, type LanguageId } from "./languages";
 import type { QuestionReview } from "./question-review";
 import { latestQuestionReview } from "./question-review-runner";
-import type { ReflectionResult } from "./reflection";
+import { openReflectionChecks, type ReflectionResult } from "./reflection";
 import { reflectionPolicyVersion } from "./reflection-policy";
 import type { ResearchBundle } from "./research-types";
 import type { Attempt } from "./types";
@@ -84,6 +85,7 @@ export type RolloutScenario = {
   verdictSummary: string;
   initialAttempt: Attempt;
   precomputedQuestionReview?: QuestionReview;
+  questionReviewSource?: "prefix-clean" | "none";
   rawUserMessages: string[];
   rawTranscriptPreview: { role: "user" | "assistant"; text: string }[];
 };
@@ -114,13 +116,24 @@ export type RolloutStopReason =
   | "max-turns"
   | "error";
 
+export type RolloutOutcome =
+  | "justifiedReady"
+  | "prematureReady"
+  | "learnerExitWithOpenChecks"
+  | "turnLimitExpired"
+  | "deliveryErrors";
+
 export type RolloutRunResult = {
   scenarioId: string;
   title: string;
   modelSpec: string;
   resolvedModel: string;
   effort: string;
+  repeatIndex?: number;
   ok: boolean;
+  outcome: RolloutOutcome;
+  deliveredTurns: number;
+  attemptedTurns: number;
   error?: string;
   stopReason: RolloutStopReason;
   turnsCompleted: number;
@@ -144,8 +157,15 @@ export type RolloutModelSummary = {
   completedSessions: number;
   failedSessions: number;
   resolvedReady: number;
+  justifiedReadyCount: number;
+  prematureReadyCount: number;
+  learnerExitCount: number;
+  deliveredTurns: number;
+  attemptedTurns: number;
   avgTurns: number;
   avgJudgeScore: number | null;
+  judgeScoredCount: number;
+  judgeTotalCount: number;
   avgSubscores: {
     altitude: number;
     flow: number;
@@ -168,6 +188,7 @@ export type RolloutReportMeta = {
   generatedAt: string;
   mode: "rollout";
   policyVersion: string;
+  harness?: "classic" | "sdk";
   reviewMode: "reuse" | "full";
   notebookEnabled: boolean;
   auditor: string;
@@ -175,8 +196,12 @@ export type RolloutReportMeta = {
   judge?: string;
   maxTurns: number;
   suite: string;
+  repeats?: number;
+  manifestHash?: string;
   gitBranch?: string;
   gitCommit?: string;
+  codeFingerprint?: string;
+  costRatesNote?: string;
 };
 
 export type RolloutReport = {
@@ -190,17 +215,17 @@ export type RolloutReport = {
 export const personaDistillPolicy = `You are analyzing one real deliberate-practice coding session to build a grounded learner persona card for multi-turn coaching simulations.
 Given the problem, the learner's final source code, judge verdict, intake answers, and real reflection conversation:
 - attemptedApproach: concisely describe what the learner tried to build, their mental model going into reflection, and what actually happened (bugs/verdict).
-- understoodBeforeCoaching: list up to 8 facts/intuitions the learner genuinely understood BEFORE coaching began (prior to assistant explanations).
+- understoodBeforeCoaching: list up to 8 facts/intuitions the learner genuinely understood BEFORE coaching began (STRICTLY exclude insights, bug fixes, or complexity corrections learned later from coach hints).
 - initialBlindSpots: list up to 8 specific misconceptions, code bugs, complexity gaps, or unfinished edges the learner had NOT figured out yet at Turn 0.
 - voiceStyle: concisely describe how the learner writes in chat (e.g. casual, brief, typo-prone, asks direct clarifying questions, admits mistakes candidly).
-- exampleUserMessages: copy up to 6 verbatim short user messages (excluding raw intake dump if longer follow-up messages exist) that best represent their real phrasing.`;
+- exampleUserMessages: copy up to 6 verbatim short stylistic user messages (e.g. tone, greetings, short questions) that show HOW they talk WITHOUT leaking later algorithmic insights, bug fixes, or final complexity answers.`;
 
 export const learnerSimulatorPolicy = `You are roleplaying a real software engineer reflecting on their own coding attempt right after finishing the timed session.
 Follow your Learner Persona Card STRICTLY:
 1. Stay grounded in what you attempted (learnerCode, attemptedApproach, understoodBeforeCoaching, initialBlindSpots minus discoveredSoFar) and NEVER invent unrelated code or claims.
-2. Match the phrasing, brevity, and tone of exampleUserMessages (typically 1-3 casual, direct sentences—NO textbook essays or AI-sounding bullet lists).
+2. Match realistic deliberate-practice brevity: **5–20 words** in 1–2 casual, direct sentences (matching exampleUserMessages tone — NO multi-sentence textbook essays or AI-sounding bullet lists).
 3. CRITICAL ANTI-SYCOPHANCY RULE: Do NOT spontaneously fix or state an unresolved blind spot unless the coach's question or example genuinely nudged you to think of it, OR you only partially get it and need another step. If the coach asks something vague, confusing, or jumps abruptly to a new topic without context, express natural brief confusion or guess from what you were just thinking about. If the coach spoonfeeds the exact code fix, react naturally ("oh right, makes sense") rather than pretending you discovered it independently.
-4. Set action="wrap-up" ONLY when the coach has explicitly confirmed everything looks done / you can finish now and you have nothing further to clarify, OR the coach repeats the same unhelpful question 3+ times without progress. Otherwise set action="continue".
+4. Set action="wrap-up" ONLY when the coach has explicitly confirmed everything looks done / you can finish now, OR when you genuinely ask to finish early ("are we done?", "okay what's next?"), OR the coach repeats the same unhelpful question 3+ times without progress. Otherwise set action="continue".
 5. Update newlyUnderstood only with concepts/fixes you genuinely articulated or realized in this turn; write 1 concise internalNote explaining your reasoning state.`;
 
 export const sessionJudgePolicy = `You are evaluating a complete multi-turn coaching conversation between an AI coding coach and a simulated learner (grounded in a real saved attempt and code).
@@ -224,14 +249,16 @@ export function buildRolloutScenario(
   const initialMessages =
     firstMsg && firstMsg.role === "user" ? [structuredClone(firstMsg)] : [];
 
-  const initialUserIds = initialMessages
-    .filter((m) => m.role === "user")
-    .map((m) => m.id);
   const fullReview = latestQuestionReview(attempt);
-  const cleanReview = clearQuestionReviewHistory(
-    attempt.reflection?.questionReview ?? fullReview,
-    initialUserIds,
-  );
+  const { review: cleanReview, source: questionReviewSource } =
+    selectCleanPrefixQuestionReview({
+      priorMessages: initialMessages,
+      candidates: [
+        attempt.evaluations?.[0]?.questionReview,
+        attempt.reflection?.questionReview,
+        fullReview,
+      ],
+    });
 
   const initialAttempt: Attempt = {
     ...structuredClone(attempt),
@@ -245,7 +272,7 @@ export function buildRolloutScenario(
         : { messages: [] }),
       messages: initialMessages,
       pendingDraft: undefined,
-      ...(cleanReview ? { questionReview: structuredClone(cleanReview) } : {}),
+      questionReview: cleanReview ? structuredClone(cleanReview) : undefined,
     },
   };
 
@@ -272,6 +299,7 @@ export function buildRolloutScenario(
     language: attemptLanguage(attempt),
     verdictSummary: attemptVerdictSummary(attempt),
     initialAttempt,
+    questionReviewSource,
     ...(cleanReview ? { precomputedQuestionReview: cleanReview } : {}),
     rawUserMessages,
     rawTranscriptPreview: messages.map((m) => ({
@@ -558,7 +586,34 @@ export async function runCoachingRollout(options: {
   let errorMsg: string | undefined;
   let actualModel = options.resolvedModel;
   let actualEffort = options.effort;
+  let failedAttempts = 0;
+  let extraFailedDurationMs = 0;
+  const failedTraceTotals = emptyTraceMetrics();
   const startedAt = Date.now();
+
+  const recordFailedAttempt = (err: unknown) => {
+    failedAttempts++;
+    if (err && typeof err === "object") {
+      const e = err as {
+        durationMs?: number;
+        traceMetrics?: EvalTraceMetrics;
+      };
+      if (typeof e.durationMs === "number" && Number.isFinite(e.durationMs)) {
+        extraFailedDurationMs += Math.max(0, Math.round(e.durationMs));
+      }
+      if (e.traceMetrics) {
+        failedTraceTotals.inputTokens += e.traceMetrics.inputTokens;
+        failedTraceTotals.cachedInputTokens += e.traceMetrics.cachedInputTokens;
+        failedTraceTotals.outputTokens += e.traceMetrics.outputTokens;
+        failedTraceTotals.reasoningTokens += e.traceMetrics.reasoningTokens;
+        failedTraceTotals.totalTokens += e.traceMetrics.totalTokens;
+        failedTraceTotals.toolCalls += e.traceMetrics.toolCalls;
+        failedTraceTotals.notebookCalls += e.traceMetrics.notebookCalls;
+        failedTraceTotals.readEvidenceCalls += e.traceMetrics.readEvidenceCalls;
+        failedTraceTotals.auditPasses += e.traceMetrics.auditPasses;
+      }
+    }
+  };
 
   for (let turn = 1; turn <= options.maxTurns; turn++) {
     let coachRes: Awaited<ReturnType<typeof options.runCoachTurn>>;
@@ -568,6 +623,7 @@ export async function runCoachingRollout(options: {
         activeQuestionReview,
       });
     } catch (err) {
+      recordFailedAttempt(err);
       stopReason = "error";
       errorMsg = err instanceof Error ? err.message : String(err);
       break;
@@ -645,12 +701,56 @@ export async function runCoachingRollout(options: {
       if (!discoveredSoFar.includes(item)) discoveredSoFar.push(item);
     }
 
+    appendSimulatedLearnerMessage(snapshot, simRes.output.reply);
+
     if (simRes.output.action === "wrap-up") {
-      stopReason = "learner-wrap-up";
+      // Deliver one final coach turn answering the learner's wrap-up cleanly.
+      try {
+        const finalTurnNumber = turn + 1;
+        const exitRes = await options.runCoachTurn(structuredClone(snapshot), {
+          turn: finalTurnNumber,
+          activeQuestionReview,
+        });
+        actualModel = exitRes.model || actualModel;
+        actualEffort = exitRes.effort || actualEffort;
+        const { updatedQuestionReview: exitQr } = applyCoachTurnToAttempt(
+          snapshot,
+          {
+            result: exitRes.result,
+            model: exitRes.model,
+            effort: exitRes.effort,
+            research: exitRes.research,
+          },
+        );
+        if (exitQr) activeQuestionReview = exitQr;
+        const exitWc = countWords(exitRes.result.message);
+        turns.push({
+          turn: finalTurnNumber,
+          coachMessage: exitRes.result.message,
+          status: exitRes.result.status,
+          checks: structuredClone(exitRes.result.checks),
+          evaluationSummary: exitRes.result.evaluation.summary,
+          durationMs: exitRes.durationMs,
+          traceMetrics: exitRes.traceMetrics,
+          checksPassed: {
+            auditPass1:
+              !exitRes.traceMetrics.auditRevised &&
+              exitRes.traceMetrics.auditPasses <= 1,
+            conciseLength: exitWc >= 12 && exitWc <= 180,
+            noTemplateHeader: !/\*\*Question(?::|\*\*)/i.test(
+              exitRes.result.message,
+            ),
+          },
+        });
+        stopReason =
+          exitRes.result.status === "ready" ? "ready" : "learner-wrap-up";
+      } catch (err) {
+        recordFailedAttempt(err);
+        stopReason = "error";
+        errorMsg = err instanceof Error ? err.message : String(err);
+      }
       break;
     }
-
-    appendSimulatedLearnerMessage(snapshot, simRes.output.reply);
   }
 
   let judge: SessionJudgeScore | undefined;
@@ -664,40 +764,52 @@ export async function runCoachingRollout(options: {
     });
   }
 
-  const totalInputTokens = turns.reduce(
-    (s, t) => s + t.traceMetrics.inputTokens,
-    0,
-  );
-  const totalCachedInputTokens = turns.reduce(
-    (s, t) => s + t.traceMetrics.cachedInputTokens,
-    0,
-  );
-  const totalOutputTokens = turns.reduce(
-    (s, t) => s + t.traceMetrics.outputTokens,
-    0,
-  );
-  const totalReasoningTokens = turns.reduce(
-    (s, t) => s + t.traceMetrics.reasoningTokens,
-    0,
-  );
-  const totalTokens = turns.reduce(
-    (s, t) => s + t.traceMetrics.totalTokens,
-    0,
-  );
-  const totalToolCalls = turns.reduce(
-    (s, t) => s + t.traceMetrics.toolCalls,
-    0,
-  );
-  const totalNotebookCalls = turns.reduce(
-    (s, t) => s + t.traceMetrics.notebookCalls,
-    0,
-  );
+  const totalInputTokens =
+    turns.reduce((s, t) => s + t.traceMetrics.inputTokens, 0) +
+    failedTraceTotals.inputTokens;
+  const totalCachedInputTokens =
+    turns.reduce((s, t) => s + t.traceMetrics.cachedInputTokens, 0) +
+    failedTraceTotals.cachedInputTokens;
+  const totalOutputTokens =
+    turns.reduce((s, t) => s + t.traceMetrics.outputTokens, 0) +
+    failedTraceTotals.outputTokens;
+  const totalReasoningTokens =
+    turns.reduce((s, t) => s + t.traceMetrics.reasoningTokens, 0) +
+    failedTraceTotals.reasoningTokens;
+  const totalTokens =
+    turns.reduce((s, t) => s + t.traceMetrics.totalTokens, 0) +
+    failedTraceTotals.totalTokens;
+  const totalToolCalls =
+    turns.reduce((s, t) => s + t.traceMetrics.toolCalls, 0) +
+    failedTraceTotals.toolCalls;
+  const totalNotebookCalls =
+    turns.reduce((s, t) => s + t.traceMetrics.notebookCalls, 0) +
+    failedTraceTotals.notebookCalls;
   const auditPass1Turns = turns.filter((t) => t.checksPassed.auditPass1).length;
   const auditRevisedTurns = turns.filter(
     (t) => t.traceMetrics.auditRevised,
   ).length;
   const totalDurationMs =
-    turns.reduce((s, t) => s + t.durationMs, 0) || Date.now() - startedAt;
+    turns.reduce((s, t) => s + t.durationMs, 0) + extraFailedDurationMs ||
+    Date.now() - startedAt;
+
+  const finalChecks = turns.at(-1)?.checks;
+  const hasOpenChecks = finalChecks
+    ? openReflectionChecks(finalChecks).length > 0
+    : true;
+  let outcome: RolloutOutcome;
+  if (stopReason === "error" || turns.length === 0) {
+    outcome = "deliveryErrors";
+  } else if (stopReason === "ready") {
+    outcome =
+      !hasOpenChecks && (!judge || judge.checkCalibration >= 4)
+        ? "justifiedReady"
+        : "prematureReady";
+  } else if (stopReason === "learner-wrap-up") {
+    outcome = "learnerExitWithOpenChecks";
+  } else {
+    outcome = "turnLimitExpired";
+  }
 
   return {
     scenarioId: options.scenario.scenarioId,
@@ -706,6 +818,9 @@ export async function runCoachingRollout(options: {
     resolvedModel: actualModel,
     effort: actualEffort,
     ok: stopReason !== "error" && turns.length > 0,
+    outcome,
+    deliveredTurns: turns.length,
+    attemptedTurns: turns.length + failedAttempts,
     ...(errorMsg ? { error: errorMsg } : {}),
     stopReason,
     turnsCompleted: turns.length,
@@ -755,6 +870,17 @@ export function summarizeRolloutReport(
     const resolvedReady = completed.filter(
       (r) => r.stopReason === "ready",
     ).length;
+    const justifiedReadyCount = rows.filter(
+      (r) => r.outcome === "justifiedReady",
+    ).length;
+    const prematureReadyCount = rows.filter(
+      (r) => r.outcome === "prematureReady",
+    ).length;
+    const learnerExitCount = rows.filter(
+      (r) => r.outcome === "learnerExitWithOpenChecks",
+    ).length;
+    const deliveredTurns = rows.reduce((s, r) => s + r.deliveredTurns, 0);
+    const attemptedTurns = rows.reduce((s, r) => s + r.attemptedTurns, 0);
     const judgeRows = rows
       .map((r) => r.judge)
       .filter((j): j is SessionJudgeScore => Boolean(j));
@@ -766,14 +892,21 @@ export function summarizeRolloutReport(
 
     summaries.push({
       modelSpec,
-      totalScenarios: scenarios.length || rows.length,
+      totalScenarios: rows.length || scenarios.length,
       completedSessions: completed.length,
       failedSessions: rows.length - completed.length,
       resolvedReady,
+      justifiedReadyCount,
+      prematureReadyCount,
+      learnerExitCount,
+      deliveredTurns,
+      attemptedTurns,
       avgTurns: rows.length ? Number(mean(rows.map((r) => r.turnsCompleted)).toFixed(1)) : 0,
       avgJudgeScore: judgeRows.length
         ? Number(mean(judgeRows.map((j) => j.overallScore)).toFixed(2))
         : null,
+      judgeScoredCount: judgeRows.length,
+      judgeTotalCount: rows.length || scenarios.length,
       avgSubscores: judgeRows.length
         ? {
             altitude: Number(
@@ -815,6 +948,7 @@ export function summarizeRolloutReport(
 
   return summaries.sort(
     (a, b) =>
+      b.justifiedReadyCount - a.justifiedReadyCount ||
       b.resolvedReady - a.resolvedReady ||
       (b.avgJudgeScore ?? 0) - (a.avgJudgeScore ?? 0) ||
       b.completedSessions - a.completedSessions ||
@@ -829,20 +963,22 @@ export function formatRolloutTerminalTable(
   const headers = [
     "Model",
     "OK",
-    "Ready",
-    "AvgTurns",
-    "Judge",
+    "JustReady(Prem)",
+    "DelivTurns",
+    "Judge(n/N)",
     "Alt/Flow/Grnd/Cal/Res",
-    "TurnAuditP1",
+    "AuditP1",
     "MedSess(s)",
-    "SessTok",
+    "ObsSessTok",
   ];
   const rows = summaries.map((s) => [
     s.modelSpec,
     `${s.completedSessions}/${s.totalScenarios}`,
-    `${s.resolvedReady}/${s.totalScenarios}`,
-    String(s.avgTurns),
-    s.avgJudgeScore !== null ? `${s.avgJudgeScore}/5` : "-",
+    `${s.justifiedReadyCount}/${s.totalScenarios}${s.prematureReadyCount ? `(${s.prematureReadyCount})` : ""}`,
+    `${s.deliveredTurns}/${s.attemptedTurns}`,
+    s.avgJudgeScore !== null
+      ? `${s.avgJudgeScore}/5 (${s.judgeScoredCount}/${s.judgeTotalCount})`
+      : `- (0/${s.judgeTotalCount})`,
     s.avgSubscores
       ? `${s.avgSubscores.altitude}/${s.avgSubscores.flow}/${s.avgSubscores.grounding}/${s.avgSubscores.calibration}/${s.avgSubscores.resolution}`
       : "-",
@@ -874,16 +1010,16 @@ export function formatRolloutMarkdown(report: RolloutReport): string {
   lines.push(
     `- **Simulator:** \`${report.meta.simulator}\` · **Judge:** \`${report.meta.judge ?? "disabled"}\` · **Review mode:** \`${report.meta.reviewMode}\` · **Notebook:** \`${report.meta.notebookEnabled ? "on" : "off"}\` · **Auditor:** \`${report.meta.auditor}\``,
   );
-  if (report.meta.gitBranch || report.meta.gitCommit) {
+  if (report.meta.gitBranch || report.meta.gitCommit || report.meta.codeFingerprint) {
     lines.push(
-      `- **Git:** \`${report.meta.gitBranch ?? "?"}\` @ \`${report.meta.gitCommit ?? "?"}\``,
+      `- **Git:** \`${report.meta.gitBranch ?? "?"}\` @ \`${report.meta.gitCommit ?? "?"}\`${report.meta.codeFingerprint ? ` · **Code Hash:** \`${report.meta.codeFingerprint.slice(0, 12)}\`` : ""}`,
     );
   }
   lines.push("");
   lines.push("## Session Leaderboard");
   lines.push("");
   lines.push(
-    "| Model | Sessions OK | Resolved (`ready`) | Avg Turns | Judge (1-5) | Subscores (Alt/Flow/Grnd/Cal/Res) | Turn Audit P1 | Median Session | Avg Session Tokens (In / Cached / Out / Reason / Total) | Avg Tools |",
+    "| Model | Sessions OK | Justified Ready (Premature) | Delivered/Attempted Turns | Judge (`scored/total`) | Subscores (Alt/Flow/Grnd/Cal/Res) | Turn Audit P1 | Median Session | Observed Session Tokens (In / Cached / Out / Reason / Total) | Avg Tools |",
   );
   lines.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const s of report.summaries) {
@@ -891,8 +1027,12 @@ export function formatRolloutMarkdown(report: RolloutReport): string {
       ? `${s.avgSubscores.altitude}/${s.avgSubscores.flow}/${s.avgSubscores.grounding}/${s.avgSubscores.calibration}/${s.avgSubscores.resolution}`
       : "-";
     const tokBreakdown = `${s.avgInputTokens} / ${s.avgCachedInputTokens} / ${s.avgOutputTokens} / ${s.avgReasoningTokens} / **${s.avgSessionTokens}**`;
+    const judgeCol =
+      s.avgJudgeScore !== null
+        ? `${s.avgJudgeScore.toFixed(2)} *(${s.judgeScoredCount}/${s.judgeTotalCount})*`
+        : `- *(0/${s.judgeTotalCount})*`;
     lines.push(
-      `| \`${s.modelSpec}\` | ${s.completedSessions}/${s.totalScenarios} | ${s.resolvedReady}/${s.totalScenarios} | ${s.avgTurns} | ${s.avgJudgeScore !== null ? s.avgJudgeScore.toFixed(2) : "-"} | ${subs} | ${s.turnAuditPass1Rate}% | ${(s.medianSessionDurationMs / 1000).toFixed(1)}s | ${tokBreakdown} | ${s.avgSessionTools} |`,
+      `| \`${s.modelSpec}\` | ${s.completedSessions}/${s.totalScenarios} | ${s.justifiedReadyCount}/${s.totalScenarios}${s.prematureReadyCount ? ` (${s.prematureReadyCount})` : ""} | ${s.deliveredTurns}/${s.attemptedTurns} | ${judgeCol} | ${subs} | ${s.turnAuditPass1Rate}% | ${(s.medianSessionDurationMs / 1000).toFixed(1)}s | ${tokBreakdown} | ${s.avgSessionTools} |`,
     );
   }
   lines.push("");
