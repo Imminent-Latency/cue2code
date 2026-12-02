@@ -544,12 +544,6 @@ async function main() {
     return;
   }
 
-  if (args.harness === "sdk") {
-    throw new Error(
-      "--harness=sdk (Reflection Coach Python SDK pilot) is scheduled for Stage C after Stage A+B baselines complete.",
-    );
-  }
-
   let cases: CoachingEvalCase[] = [];
   let scenarios: RolloutScenario[] = [];
   let manifestHash: string | undefined;
@@ -1011,6 +1005,8 @@ async function main() {
                             },
                             undefined,
                             {
+                              harness: args.harness,
+                              timeoutMs: args.timeoutMs,
                               ...(reviewToReuse
                                 ? { precomputedQuestionReview: reviewToReuse }
                                 : {}),
@@ -1252,6 +1248,8 @@ async function main() {
                       },
                       undefined,
                       {
+                        harness: args.harness,
+                        timeoutMs: args.timeoutMs,
                         ...(args.reviewMode === "reuse" &&
                         evalCase.precomputedQuestionReview
                           ? {
