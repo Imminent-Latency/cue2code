@@ -202,3 +202,9 @@ The following items from v1 remain cleanly designed here and **strictly deferred
 | Fix Monty `feedRun` coroutine bug, host `AbortSignal` deadline vs `maxFeedDurationSecs`, worker pool release between cells | §3 (above — verified against `@pydantic/monty`) |
 | Fix `reflectionOutputSchema` stripping `technicalClaims`; check real prose; single shared end-to-end turn deadline | §§4.2, 5.1, 6 (above) |
 | Defer durable VFS (`user_version=5`); fix FK/collision/`synchronous=FULL`/`pendingDraft` specs; restrict timed-help inputs | §§5.3, 7 (above) |
+
+---
+
+## 9. Executed Stage-C Pilot Outcomes
+
+For the executed Stage-B Improved Classic vs. Stage-C Python SDK (`--harness=sdk`) results, paired statistical tests, and final Go/No-Go recommendation, see [`STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md`](./STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md).

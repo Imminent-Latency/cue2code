@@ -177,3 +177,9 @@ Real learner attempts in `practice.sqlite` / `diagnostics.sqlite` contain user s
    2. **Safety / Calibration Guard:** **Zero regression** in `prematureReady` rate and **zero increase** in missed material errors on labeled faulty cases.
    3. **Latency & Reliability:** `p95` time-to-approved-reply stays within interactive app budgets (`<= 180s`) and **no worse than matched Classic**, reporting timeout rates explicitly alongside successful-turn latency.
    4. **Cost Efficiency:** Acceptable total observed cost per verified resolution (counting failed turns, audits, and Phase-2 continuations).
+
+---
+
+## 8. Executed Stage-C Pilot Outcomes
+
+For the executed Stage-B Improved Classic vs. Stage-C Python SDK (`--harness=sdk`) results, paired statistical tests, failure taxonomy, and Go/No-Go recommendation, see [`STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md`](./STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md).
