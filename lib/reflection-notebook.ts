@@ -12,6 +12,11 @@ import {
 } from "@pydantic/monty";
 import { AgentEvidence } from "./agent-evidence";
 import {
+  AgentInterruptedError,
+  currentAbortSignal,
+  throwIfAborted,
+} from "./agent-abort";
+import {
   pauseAt,
   pauseMetadata,
   solvingTime,
@@ -173,13 +178,13 @@ async function getPool(backend: NotebookBackend): Promise<PoolLike> {
         const wasmMod = await import("@pydantic/monty/wasm");
         return (await wasmMod.Monty.create({
           minProcesses: 1,
-          maxProcesses: 4,
+          maxProcesses: 8,
           requestTimeout: 10,
         })) as unknown as PoolLike;
       }
       return await Monty.create({
         minProcesses: 1,
-        maxProcesses: 4,
+        maxProcesses: 8,
         requestTimeout: 10,
       });
     })().catch((err) => {
@@ -646,18 +651,61 @@ Sandbox rules & efficiency:
 - Supported stdlib: \`json\`, \`re\`, \`math\` (no filesystem, network, subprocesses, or \`difflib\` — use \`diff()\` instead).
 - Prefer 1–2 targeted Python cells that filter \`events\`, call \`search_edits()\` / \`diff()\` / \`replay()\`, store useful findings in Python variables, and \`print()\` only the concise summary you need.`;
 
+async function checkoutWithAbort(pool: PoolLike): Promise<MontySession> {
+  throwIfAborted();
+  const signal = currentAbortSignal();
+  const checkoutPromise = pool.checkout({ limits: { ...NOTEBOOK_LIMITS } });
+  if (!signal) {
+    return checkoutPromise;
+  }
+  return await new Promise<MontySession>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      void checkoutPromise.then(
+        (s) => s.close().catch(() => {}),
+        () => {},
+      );
+      reject(new AgentInterruptedError("Stopped by user.", true));
+    };
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+    checkoutPromise.then(
+      (session) => {
+        signal.removeEventListener("abort", onAbort);
+        if (settled) {
+          void session.close().catch(() => {});
+          return;
+        }
+        settled = true;
+        resolve(session);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        if (settled) return;
+        settled = true;
+        reject(err);
+      },
+    );
+  });
+}
+
 export class ReflectionNotebook {
   readonly backend: NotebookBackend;
   readonly attempt: Attempt;
   readonly recordingHash: string;
   private pool: PoolLike;
-  private session: MontySession;
   private lastGoodDump: Buffer | undefined;
   private cachedEvents?: ReturnType<typeof buildCompactEvents>;
   private cachedAssistance?: ReturnType<typeof buildCompactAssistance>;
   private cachedEditIndex?: IndexedEditEntry[];
   private cachedPauses?: ReturnType<typeof pauseMetadata>;
   private cachedConversation?: Array<{
+    alias: string;
     id: string;
     role: string;
     kind?: string;
@@ -677,7 +725,6 @@ export class ReflectionNotebook {
     attempt: Attempt;
     recordingHash: string;
     pool: PoolLike;
-    session: MontySession;
     lastGoodDump?: Buffer;
     cells: NotebookCell[];
     executionCount: number;
@@ -692,7 +739,6 @@ export class ReflectionNotebook {
     this.attempt = args.attempt;
     this.recordingHash = args.recordingHash;
     this.pool = args.pool;
-    this.session = args.session;
     this.lastGoodDump = args.lastGoodDump;
     this.cells = args.cells;
     this.executionCount = args.executionCount;
@@ -713,10 +759,10 @@ export class ReflectionNotebook {
       evidence?: AgentEvidence;
     },
   ): Promise<ReflectionNotebook> {
+    throwIfAborted();
     const backend: NotebookBackend = options?.backend ?? "native";
     const recordingHash = options?.recordingHash ?? "";
     const pool = await getPool(backend);
-    const session = await pool.checkout({ limits: { ...NOTEBOOK_LIMITS } });
 
     const cp = options?.checkpoint;
     const canRestore =
@@ -731,16 +777,21 @@ export class ReflectionNotebook {
     let executionCount = 0;
     let lastGoodDump: Buffer | undefined;
 
-    if (canRestore && cp?.sessionDump) {
-      const t0 = Date.now();
-      await session.loadSession(cp.sessionDump);
-      restoreMs = Date.now() - t0;
-      restoredFromCheckpoint = true;
-      cells = structuredClone(cp.cells);
-      executionCount = cp.executionCount;
-      lastGoodDump = Buffer.from(cp.sessionDump);
-    } else {
-      lastGoodDump = await session.dump();
+    const session = await checkoutWithAbort(pool);
+    try {
+      if (canRestore && cp?.sessionDump) {
+        const t0 = Date.now();
+        await session.loadSession(cp.sessionDump);
+        restoreMs = Date.now() - t0;
+        restoredFromCheckpoint = true;
+        cells = structuredClone(cp.cells);
+        executionCount = cp.executionCount;
+        lastGoodDump = Buffer.from(cp.sessionDump);
+      } else {
+        lastGoodDump = await session.dump();
+      }
+    } finally {
+      await session.close().catch(() => {});
     }
 
     return new ReflectionNotebook({
@@ -748,7 +799,6 @@ export class ReflectionNotebook {
       attempt,
       recordingHash,
       pool,
-      session,
       lastGoodDump,
       cells,
       executionCount,
@@ -786,15 +836,20 @@ export class ReflectionNotebook {
   }
 
   private getConversation() {
-    return (this.cachedConversation ??= (
-      this.attempt.reflection?.messages ?? []
-    ).map((m) => ({
-      id: m.id,
-      role: m.role,
-      ...(m.kind ? { kind: m.kind } : {}),
-      text: m.text,
-      createdAt: m.createdAt,
-    })));
+    if (this.cachedConversation) return this.cachedConversation;
+    let uIdx = 0;
+    let aIdx = 0;
+    this.cachedConversation = (this.attempt.reflection?.messages ?? []).map(
+      (m) => ({
+        alias: m.role === "user" ? `U${++uIdx}` : `A${++aIdx}`,
+        id: m.id,
+        role: m.role,
+        ...(m.kind ? { kind: m.kind } : {}),
+        text: m.text,
+        createdAt: m.createdAt,
+      }),
+    );
+    return this.cachedConversation;
   }
 
   private assertValidSeq(seq: unknown): number {
@@ -996,17 +1051,6 @@ export class ReflectionNotebook {
     };
   }
 
-  private async recoverWorkerFromDump(): Promise<void> {
-    try {
-      await this.session.close();
-    } catch {}
-    const fresh = await this.pool.checkout({ limits: { ...NOTEBOOK_LIMITS } });
-    if (this.lastGoodDump) {
-      await fresh.loadSession(this.lastGoodDump);
-    }
-    this.session = fresh;
-  }
-
   async executeCell(
     code: string,
     opts: {
@@ -1019,6 +1063,7 @@ export class ReflectionNotebook {
     if (this.closed) {
       throw new Error("ReflectionNotebook session is already closed.");
     }
+    throwIfAborted();
     const evidence =
       opts.evidence ?? this.sharedEvidence ?? new AgentEvidence(this.attempt);
     const cellId = randomUUID();
@@ -1032,15 +1077,19 @@ export class ReflectionNotebook {
     let error: { type: string; message: string } | undefined;
     let recovered = false;
 
+    const session = await checkoutWithAbort(this.pool);
     try {
+      if (this.lastGoodDump) {
+        await session.loadSession(this.lastGoodDump);
+      }
       rawResult = normalizeMontyValue(
-        await this.session.feedRun(code, {
+        await session.feedRun(code, {
           externalLookup,
           printCallback: collector,
         }),
       );
       // Update snapshot checkpoint on every clean cell so rollback is exact.
-      const dump = await this.session.dump();
+      const dump = await session.dump();
       this.lastGoodDump = dump;
       this.stats.dumpBytes = dump.length;
     } catch (err) {
@@ -1056,10 +1105,8 @@ export class ReflectionNotebook {
           type: "TimeoutOrMemoryLimit",
           message: errMsg || "Notebook cell exceeded time or memory limits.",
         };
-        try {
-          await this.recoverWorkerFromDump();
-          recovered = true;
-        } catch {}
+        // Worker session is closed in finally; lastGoodDump remains intact for next cell.
+        recovered = true;
       } else if (
         err instanceof MontySyntaxError ||
         err instanceof MontyRuntimeError ||
@@ -1075,6 +1122,8 @@ export class ReflectionNotebook {
           message: errMsg,
         };
       }
+    } finally {
+      await session.close().catch(() => {});
     }
 
     const durationMs = Date.now() - startedAt;
@@ -1145,14 +1194,21 @@ export class ReflectionNotebook {
   }
 
   async dumpState(): Promise<Buffer> {
+    if (this.lastGoodDump) {
+      return Buffer.from(this.lastGoodDump);
+    }
     if (this.closed) {
-      if (this.lastGoodDump) return Buffer.from(this.lastGoodDump);
       throw new Error("ReflectionNotebook session is closed.");
     }
-    const dump = await this.session.dump();
-    this.lastGoodDump = dump;
-    this.stats.dumpBytes = dump.length;
-    return dump;
+    const session = await checkoutWithAbort(this.pool);
+    try {
+      const dump = await session.dump();
+      this.lastGoodDump = dump;
+      this.stats.dumpBytes = dump.length;
+      return Buffer.from(dump);
+    } finally {
+      await session.close().catch(() => {});
+    }
   }
 
   async checkpoint(): Promise<NotebookCheckpoint> {
@@ -1171,22 +1227,17 @@ export class ReflectionNotebook {
   }
 
   async fork(
-    stage: string,
-    branchId: string,
+    _stage: string,
+    _branchId: string,
     evidence?: AgentEvidence,
   ): Promise<ReflectionNotebook> {
     const dump = await this.dumpState();
-    const session = await this.pool.checkout({
-      limits: { ...NOTEBOOK_LIMITS },
-    });
-    await session.loadSession(dump);
     this.stats.forkCount++;
     return new ReflectionNotebook({
       backend: this.backend,
       attempt: this.attempt,
       recordingHash: this.recordingHash,
       pool: this.pool,
-      session,
       lastGoodDump: Buffer.from(dump),
       cells: structuredClone(this.cells),
       executionCount: this.executionCount,
@@ -1307,10 +1358,6 @@ export class ReflectionNotebook {
   }
 
   async close(): Promise<void> {
-    if (this.closed) return;
     this.closed = true;
-    try {
-      await this.session.close();
-    } catch {}
   }
 }
