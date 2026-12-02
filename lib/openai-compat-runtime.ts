@@ -1116,4 +1116,165 @@ export class OpenAiCompatRuntime {
       dispose: () => {},
     };
   }
+
+  /**
+   * Plain-text multi-step REPL session for the Stage-C Python SDK pilot.
+   * Deliberately omits `tools`, `tool_choice`, and `response_format` so HTTP
+   * models emit pure fenced ```python``` blocks and plain Markdown prose.
+   */
+  async openTextReplSession(options: {
+    modelId: string;
+    effort: string;
+    baseInstructions: string;
+    trace?: AgentTrace;
+  }): Promise<{
+    sessionId: string;
+    resolvedModel: string;
+    sendMessage: (
+      userText: string,
+      turnOpts: { timeoutMs: number; signal?: AbortSignal },
+    ) => Promise<{ text: string; rawText: string; usage: TokenAccumulator }>;
+    dispose: () => void;
+  }> {
+    const parsed = parseOpenAiCompatModelId(options.modelId);
+    if (!parsed) {
+      throw new Error(
+        `Not an OpenAI-compatible model identifier: ${options.modelId}`,
+      );
+    }
+    const provider = assertProviderConfiguredForUse(
+      getOpenAiCompatProvider(parsed.providerId),
+      parsed.providerId,
+    );
+
+    const sessionId = `oai-repl-${randomUUID()}`;
+    const messages: Record<string, any>[] = [
+      { role: "system", content: options.baseInstructions },
+    ];
+    let includeReasoningEffort = ["low", "medium", "high"].includes(
+      options.effort,
+    );
+    let stepOrdinal = 0;
+    const totals: TokenAccumulator = {
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+      reasoningOutputTokens: 0,
+      totalTokens: 0,
+    };
+
+    const sendMessage = async (
+      userText: string,
+      turnOpts: { timeoutMs: number; signal?: AbortSignal },
+    ): Promise<{ text: string; rawText: string; usage: TokenAccumulator }> => {
+      throwIfAborted(turnOpts.signal);
+      const ordinal = ++stepOrdinal;
+      const deadline = Date.now() + turnOpts.timeoutMs;
+      options.trace?.event("turn.input", {
+        ordinal,
+        payload: userText.slice(0, 12_000),
+        effort: options.effort,
+      });
+      options.trace?.event("turn.started", { ordinal, turnId: sessionId });
+      messages.push({ role: "user", content: userText });
+
+      let transientRetries = 0;
+      let completion: any;
+      while (true) {
+        throwIfAborted(turnOpts.signal);
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
+          throw new Error(
+            "Coaching took too long. Your attempt is saved; you can retry.",
+          );
+        }
+        const body: Record<string, any> = {
+          model: parsed.rawModel,
+          messages,
+        };
+        if (includeReasoningEffort) {
+          body.reasoning_effort = options.effort;
+        }
+        const res = await fetchJsonWithTimeout(
+          `${provider.baseUrl}/chat/completions`,
+          {
+            method: "POST",
+            headers: buildHeaders(provider, {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            }),
+            body: JSON.stringify(body),
+          },
+          remaining,
+          turnOpts.signal,
+        );
+        if (res.ok) {
+          completion = JSON.parse(res.text);
+          break;
+        }
+        if (
+          (res.status === 400 || res.status === 422) &&
+          includeReasoningEffort
+        ) {
+          const lower = res.text.toLowerCase();
+          if (
+            lower.includes("reasoning_effort") ||
+            lower.includes("unknown parameter") ||
+            lower.includes("unrecognized")
+          ) {
+            includeReasoningEffort = false;
+            continue;
+          }
+        }
+        if (
+          [429, 502, 503, 504].includes(res.status) &&
+          transientRetries < 2
+        ) {
+          transientRetries++;
+          const waitMs = retryAfterMs(res.headers, 1500 * transientRetries);
+          if (Date.now() + waitMs < deadline) {
+            await waitWithSignal(waitMs, turnOpts.signal);
+            continue;
+          }
+        }
+        throw new Error(
+          `${provider.name} request failed (${sanitizeHttpErrorBody(res.status, res.text)})`,
+        );
+      }
+
+      if (completion?.usage) {
+        addUsage(totals, completion.usage);
+        options.trace?.event("usage.updated", {
+          turnId: sessionId,
+          tokenUsage: totals,
+        });
+        options.trace?.update({ usage: totals });
+      }
+      const msg = completion?.choices?.[0]?.message;
+      if (!msg || typeof msg !== "object") {
+        throw new Error(`${provider.name} returned no completion choice.`);
+      }
+      const rawText = extractMessageText(msg.content);
+      const text = stripThinkTags(rawText);
+      messages.push({ role: "assistant", content: rawText });
+      options.trace?.event("message.completed", {
+        ordinal,
+        turnId: sessionId,
+        text,
+      });
+      options.trace?.event("turn.completed", {
+        ordinal,
+        usage: totals,
+        textLength: text.length,
+      });
+      return { text, rawText, usage: { ...totals } };
+    };
+
+    return {
+      sessionId,
+      resolvedModel: parsed.canonicalId,
+      sendMessage,
+      dispose: () => {},
+    };
+  }
 }

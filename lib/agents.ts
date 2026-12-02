@@ -74,8 +74,11 @@ import {
   compactJobsForPrompt,
   implementationEvidence,
 } from "./implementation-evidence";
-import { latestDevelopment } from "./reflection-development";
-import { reflectionPolicyFor } from "./reflection-policy";
+import { latestDevelopment, type ReflectionDevelopment } from "./reflection-development";
+import {
+  reflectionPolicyFor,
+} from "./reflection-policy";
+import { runReflectionCoachSdk } from "./reflection-coach-sdk";
 import {
   resolveAgentChoice,
   validateAgentChoice,
@@ -904,6 +907,103 @@ export class AgentRuntime {
         const result = await this.runInternal(...args);
         trace.event("result", result);
         return { ...result, traceId: trace.id };
+      },
+      this.traceStore,
+    );
+  }
+
+  /** Eval-only Stage-C runner invoking the Python Coach SDK over OpenAI-compat HTTP REPL. */
+  async runReflectionCoachSdkTurn(params: {
+    attempt: Attempt;
+    choice: AgentChoice;
+    language: LanguageId;
+    coachInstructions: string;
+    coachInput: Record<string, any>;
+    allQuestionIds: string[];
+    verifiedQuestionIds: string[];
+    questionReview: any;
+    inheritedSources: ResearchSource[];
+    previousDevelopment: ReflectionDevelopment | undefined;
+    turnOutputSchema: z.ZodTypeAny;
+    rawOutputJsonSchema: unknown;
+    timeoutMs?: number;
+    skipEvidenceAudit?: boolean;
+    auditChoice?: Partial<AgentChoice>;
+    onAuditFailed?: (
+      checkpoint: Omit<PendingReflectionDraft, "replyTo" | "savedAt">,
+    ) => void;
+  }) {
+    const normalizedModel = normalizeOpenAiCompatModelId(params.choice.model);
+    if (!isOpenAiCompatModelId(normalizedModel)) {
+      throw new Error(
+        `SDK harness (--harness=sdk) only supports HTTP OpenAI-compatible models; got "${params.choice.model}".`,
+      );
+    }
+    const choice: AgentChoice = { ...params.choice, model: normalizedModel };
+    const auditChoice: AgentChoice = params.auditChoice
+      ? {
+          ...choice,
+          ...params.auditChoice,
+          model: normalizeOpenAiCompatModelId(
+            params.auditChoice.model ?? choice.model,
+          ),
+        }
+      : choice;
+    this.openaiCompat ??= new OpenAiCompatRuntime();
+    return traced(
+      {
+        role: "reflection coach",
+        kind: "model",
+        attemptId: params.attempt.id,
+        model: choice.model,
+        effort: choice.effort,
+        ...(params.attempt.demonstration ? { mode: "test" as const } : {}),
+      },
+      async (trace) => {
+        trace.event("request", {
+          harness: "sdk",
+          instructions: params.coachInstructions,
+          input: params.coachInput,
+          promptHash: traceHash(params.coachInstructions),
+        });
+        const out = await runReflectionCoachSdk({
+          attempt: params.attempt,
+          choice,
+          language: params.language,
+          coachInstructions: params.coachInstructions,
+          coachInput: params.coachInput,
+          allQuestionIds: params.allQuestionIds,
+          verifiedQuestionIds: params.verifiedQuestionIds,
+          questionReview: params.questionReview,
+          inheritedSources: params.inheritedSources,
+          previousDevelopment: params.previousDevelopment,
+          turnOutputSchema: params.turnOutputSchema,
+          rawOutputJsonSchema: params.rawOutputJsonSchema,
+          runtime: this.openaiCompat!,
+          auditChoice,
+          timeoutMs: params.timeoutMs ?? this.turnTimeoutMs ?? 180_000,
+          skipEvidenceAudit: params.skipEvidenceAudit,
+          onAuditFailed: params.onAuditFailed,
+          auditRunner: (auditOpts) =>
+            this.run(
+              "reflection coach",
+              auditOpts.policy,
+              auditOpts.payload,
+              auditOpts.schema,
+              params.attempt,
+              auditOpts.auditChoice,
+              {
+                audit: true,
+                timeoutMs: auditOpts.timeoutMs,
+                signal: auditOpts.signal,
+              },
+            ),
+          searchTechnicalFn: this.searchTechnical.bind(this),
+          finalAuditAllowanceMs: this.finalAuditAllowanceMs,
+          trace,
+        });
+        trace.event("result", out);
+        return out;
       },
       this.traceStore,
     );
@@ -3073,6 +3173,8 @@ export async function reflect(
     precomputedQuestionReview?: QuestionReview;
     skipEvidenceAudit?: boolean;
     auditChoice?: Partial<AgentChoice>;
+    harness?: "classic" | "sdk";
+    timeoutMs?: number;
   },
 ): Promise<{
   result: import("./reflection").ReflectionResult;
@@ -3210,52 +3312,79 @@ export async function reflect(
             .max(Math.min(12, verifiedQuestionIds.length))
         : z.array(z.string()).max(0),
     });
-    const { value, model, effort, research } = await agent().run(
-      "reflection coach",
-      coachInstructions,
-      coachInput,
-      z.toJSONSchema(turnOutputSchema),
-      a,
-      choice,
-      {
-        ...learnerOptions(a, "reflection coach", memory),
-        inheritedSources,
-        ...(a.reflection?.pendingDraft &&
-        Date.now() - a.reflection.pendingDraft.savedAt < 15 * 60_000
-          ? {
-              resumeFrom: {
-                draft: a.reflection.pendingDraft.draft,
-                issues: a.reflection.pendingDraft.issues,
-                retrievedEvidence: a.reflection.pendingDraft.retrievedEvidence,
-                sources: a.reflection.pendingDraft.sources,
+    const rawOutputJsonSchema = z.toJSONSchema(turnOutputSchema);
+    const { value, model, effort, research } =
+      evalOpts?.harness === "sdk"
+        ? await agent().runReflectionCoachSdkTurn({
+            attempt: a,
+            choice,
+            language: lang,
+            coachInstructions,
+            coachInput,
+            allQuestionIds,
+            verifiedQuestionIds,
+            questionReview,
+            inheritedSources,
+            previousDevelopment: baseInput.previousDevelopment,
+            turnOutputSchema,
+            rawOutputJsonSchema,
+            timeoutMs: evalOpts.timeoutMs,
+            skipEvidenceAudit: evalOpts.skipEvidenceAudit,
+            auditChoice: evalOpts.auditChoice,
+            onAuditFailed,
+          })
+        : await agent().run(
+            "reflection coach",
+            coachInstructions,
+            coachInput,
+            rawOutputJsonSchema,
+            a,
+            choice,
+            {
+              ...learnerOptions(a, "reflection coach", memory),
+              inheritedSources,
+              ...(evalOpts?.timeoutMs ? { timeoutMs: evalOpts.timeoutMs } : {}),
+              ...(a.reflection?.pendingDraft &&
+              Date.now() - a.reflection.pendingDraft.savedAt < 15 * 60_000
+                ? {
+                    resumeFrom: {
+                      draft: a.reflection.pendingDraft.draft,
+                      issues: a.reflection.pendingDraft.issues,
+                      retrievedEvidence:
+                        a.reflection.pendingDraft.retrievedEvidence,
+                      sources: a.reflection.pendingDraft.sources,
+                    },
+                  }
+                : {}),
+              ...(onAuditFailed ? { onAuditFailed } : {}),
+              ...(evalOpts?.skipEvidenceAudit
+                ? { skipEvidenceAudit: true }
+                : {}),
+              ...(evalOpts?.auditChoice
+                ? { auditChoice: evalOpts.auditChoice }
+                : {}),
+              ...(notebook
+                ? {
+                    extraTools: createNotebookToolContext(
+                      notebook,
+                      "reflection-coach",
+                      undefined,
+                      () => coachEvidence,
+                    ),
+                    omitReadEvidence: true,
+                    onEvidenceCreated: (ev: AgentEvidence) => {
+                      coachEvidence = ev;
+                      notebook.setEvidence(ev);
+                    },
+                  }
+                : {}),
+              normalizeOutput: (value) => normalizeReflectionOutput(a, value),
+              validateOutput: (value) => {
+                const out = reflectionOutputSchema.parse(value);
+                validateReflection(a, out);
               },
-            }
-          : {}),
-        ...(onAuditFailed ? { onAuditFailed } : {}),
-        ...(evalOpts?.skipEvidenceAudit ? { skipEvidenceAudit: true } : {}),
-        ...(evalOpts?.auditChoice ? { auditChoice: evalOpts.auditChoice } : {}),
-        ...(notebook
-          ? {
-              extraTools: createNotebookToolContext(
-                notebook,
-                "reflection-coach",
-                undefined,
-                () => coachEvidence,
-              ),
-              omitReadEvidence: true,
-              onEvidenceCreated: (ev: AgentEvidence) => {
-                coachEvidence = ev;
-                notebook.setEvidence(ev);
-              },
-            }
-          : {}),
-        normalizeOutput: (value) => normalizeReflectionOutput(a, value),
-        validateOutput: (value) => {
-          const out = reflectionOutputSchema.parse(value);
-          validateReflection(a, out);
-        },
-      },
-    );
+            },
+          );
     const result = reflectionResultSchema.parse(value);
     const tracked = sanitizeQuestionTrackingIds(result, questionReview);
     result.askedQuestionIds = tracked.askedQuestionIds;

@@ -428,7 +428,7 @@ function buildTextNormMap(text: string): {
   return { norm, startIdx, endIdx };
 }
 
-function resolveVerbatimSubstring(msgText: string, quote: string): string {
+export function resolveVerbatimSubstring(msgText: string, quote: string): string {
   if (msgText.includes(quote)) return quote;
   const trimmed = quote.trim();
   if (!trimmed) return quote;

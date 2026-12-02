@@ -82,7 +82,7 @@ export type CellExecutionResult = {
   receiptIds: string[];
 };
 
-const NOTEBOOK_LIMITS = {
+export const NOTEBOOK_LIMITS = {
   maxMemory: 64 * 1024 * 1024,
   maxFeedDurationSecs: 5,
   maxTurnDurationSecs: 2,
@@ -94,7 +94,7 @@ const MAX_STDOUT_CHARS = 14000;
 const MAX_RESULT_CHARS = 6000;
 const MAX_DIFF_CHARS = 12000;
 
-function resolvePythonArgs(
+export function resolvePythonArgs(
   rawArgs: unknown[],
   paramNames: string[],
 ): Record<string, unknown> {
@@ -170,7 +170,9 @@ export function clearNotebookCheckpointCache(): void {
   poolState.duoNotebookCheckpoints?.clear();
 }
 
-async function getPool(backend: NotebookBackend): Promise<PoolLike> {
+export async function getNotebookPool(
+  backend: NotebookBackend = "native",
+): Promise<PoolLike> {
   const pools = (poolState.duoNotebookPools ??= {});
   if (!pools[backend]) {
     pools[backend] = (async () => {
@@ -195,6 +197,8 @@ async function getPool(backend: NotebookBackend): Promise<PoolLike> {
   return pools[backend]!;
 }
 
+const getPool = getNotebookPool;
+
 export async function closeNotebookPools(): Promise<void> {
   const pools = poolState.duoNotebookPools;
   if (!pools) return;
@@ -213,7 +217,7 @@ export async function closeNotebookPools(): Promise<void> {
   );
 }
 
-function truncateText(text: string, maxChars: number): {
+export function truncateText(text: string, maxChars: number): {
   text: string;
   truncated: boolean;
 } {
@@ -226,7 +230,7 @@ function truncateText(text: string, maxChars: number): {
   };
 }
 
-function normalizeMontyValue(value: unknown, seen = new WeakSet<object>()): unknown {
+export function normalizeMontyValue(value: unknown, seen = new WeakSet<object>()): unknown {
   if (value === null || value === undefined) return value;
   if (typeof value === "bigint") {
     return Number.isSafeInteger(Number(value)) ? Number(value) : value.toString();
@@ -426,7 +430,7 @@ export function unifiedDiff(
   return lines.join("\n");
 }
 
-type IndexedEditEntry = {
+export type IndexedEditEntry = {
   seq: number;
   elapsedMs: number;
   duringPause: boolean;
@@ -437,7 +441,7 @@ type IndexedEditEntry = {
   removedText: string;
 };
 
-function buildEditIndex(attempt: Attempt): IndexedEditEntry[] {
+export function buildEditIndex(attempt: Attempt): IndexedEditEntry[] {
   const entries: IndexedEditEntry[] = [];
   let source = attempt.initialSource;
   const sorted = [...attempt.events].sort((x, y) => x.seq - y.seq);
@@ -472,7 +476,7 @@ function buildEditIndex(attempt: Attempt): IndexedEditEntry[] {
   return entries;
 }
 
-function buildCompactEvents(attempt: Attempt) {
+export function buildCompactEvents(attempt: Attempt) {
   return timedEvidence(attempt).map(({ edits, ...e }) => ({
     ...e,
     removed: edits?.reduce((s, c) => s + c.length, 0),
@@ -480,7 +484,7 @@ function buildCompactEvents(attempt: Attempt) {
   }));
 }
 
-function buildCompactAssistance(attempt: Attempt) {
+export function buildCompactAssistance(attempt: Attempt) {
   return referenceEvidence(attempt).map(({ research: _research, ...rest }) => ({
     ...rest,
   }));
@@ -651,7 +655,7 @@ Sandbox rules & efficiency:
 - Supported stdlib: \`json\`, \`re\`, \`math\` (no filesystem, network, subprocesses, or \`difflib\` — use \`diff()\` instead).
 - Prefer 1–2 targeted Python cells that filter \`events\`, call \`search_edits()\` / \`diff()\` / \`replay()\`, store useful findings in Python variables, and \`print()\` only the concise summary you need.`;
 
-async function checkoutWithAbort(pool: PoolLike): Promise<MontySession> {
+export async function checkoutNotebookSession(pool: PoolLike): Promise<MontySession> {
   throwIfAborted();
   const signal = currentAbortSignal();
   const checkoutPromise = pool.checkout({ limits: { ...NOTEBOOK_LIMITS } });
@@ -693,6 +697,8 @@ async function checkoutWithAbort(pool: PoolLike): Promise<MontySession> {
     );
   });
 }
+
+const checkoutWithAbort = checkoutNotebookSession;
 
 export class ReflectionNotebook {
   readonly backend: NotebookBackend;
