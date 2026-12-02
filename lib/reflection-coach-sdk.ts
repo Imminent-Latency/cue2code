@@ -34,7 +34,10 @@ import {
   unifiedDiff,
 } from "./reflection-notebook";
 import type { ResearchBundle, ResearchSource } from "./research-types";
-import type { ReflectionDevelopment } from "./reflection-development";
+import {
+  reflectionDevelopmentOutputSchema,
+  type ReflectionDevelopment,
+} from "./reflection-development";
 import type { Attempt, ReflectionCheck } from "./types";
 
 const MAX_PHASE1_CELLS = 24;
@@ -478,6 +481,12 @@ export class ReflectionDraftBuilder {
   private normalizeCheckCitations(evidenceRaw: unknown): Array<{ messageId: string; quote: string }> {
     if (!Array.isArray(evidenceRaw)) return [];
     return evidenceRaw.map((item) => {
+      if (typeof item === "number") {
+        throw makePythonError(
+          "ValueError",
+          `evidence expects cite(ref, quote) dicts, NOT integer seq numbers (${item}); pass integer seqs to recording_evidence=[...].`,
+        );
+      }
       if (Array.isArray(item) && item.length >= 2) {
         return this.cite(item[0], item[1]);
       }
@@ -497,6 +506,12 @@ export class ReflectionDraftBuilder {
     const seen = new Set<number>();
     const out: number[] = [];
     for (const raw of seqsRaw) {
+      if (raw && typeof raw === "object") {
+        throw makePythonError(
+          "ValueError",
+          "recording_evidence expects integer edit seq numbers (e.g. [last_seq]), NOT cite() dicts; pass cite() dicts to evidence=[...].",
+        );
+      }
       const n = Number(raw);
       if (!Number.isInteger(n) || n < 0 || n > this.attempt.lastSeq) {
         throw makePythonError(
@@ -532,7 +547,9 @@ export class ReflectionDraftBuilder {
     if (!assessment) {
       throw makePythonError("ValueError", "check assessment cannot be empty.");
     }
-    const evidence = this.normalizeCheckCitations(args.evidence);
+    const evidence = this.normalizeCheckCitations(
+      args.evidence ?? args.learner_evidence ?? args.learnerEvidence,
+    );
     const recordingEvidence = this.normalizeSeqList(
       args.recording_evidence ?? args.recordingEvidence ?? args.seqs ?? [],
     );
@@ -694,6 +711,12 @@ export class ReflectionDraftBuilder {
       const learnerEvidence = this.normalizeCheckCitations(
         rec.learnerEvidence ?? rec.learner_evidence ?? [],
       );
+      if (!evidence.length && !learnerEvidence.length) {
+        throw makePythonError(
+          "ValueError",
+          "Each strength/gap finding requires non-empty evidence=[seq, ...] (e.g. [last_seq]) or learner_evidence=[cite(...)].",
+        );
+      }
       return { skill, observation, evidence, learnerEvidence };
     }
     throw makePythonError(
@@ -800,30 +823,119 @@ export class ReflectionDraftBuilder {
     if (!devRaw || typeof devRaw !== "object" || Array.isArray(devRaw)) {
       throw makePythonError("ValueError", "set_development expects a dict.");
     }
-    this.state.evaluation.development = structuredClone(devRaw as ReflectionDevelopment);
+    const raw = devRaw as Record<string, any>;
+    const current = this.state.evaluation.development;
+    const merged: ReflectionDevelopment = {
+      approaches: Array.isArray(raw.approaches)
+        ? structuredClone(raw.approaches)
+        : structuredClone(current.approaches ?? []),
+      baselineApproachId:
+        raw.baselineApproachId !== undefined
+          ? raw.baselineApproachId
+          : raw.baseline_approach_id !== undefined
+            ? raw.baseline_approach_id
+            : current.baselineApproachId,
+      activeApproachId:
+        raw.activeApproachId !== undefined
+          ? raw.activeApproachId
+          : raw.active_approach_id !== undefined
+            ? raw.active_approach_id
+            : current.activeApproachId,
+      baselineCorrection: Array.isArray(raw.baselineCorrection)
+        ? structuredClone(raw.baselineCorrection)
+        : structuredClone(current.baselineCorrection ?? []),
+      optimization:
+        raw.optimization && typeof raw.optimization === "object"
+          ? structuredClone(raw.optimization)
+          : structuredClone(
+              current.optimization ?? { status: "not-discussed", approachId: null },
+            ),
+      revisits: Array.isArray(raw.revisits)
+        ? structuredClone(raw.revisits)
+        : structuredClone(current.revisits ?? []),
+    };
+    const parsed = reflectionDevelopmentOutputSchema.safeParse(merged);
+    if (!parsed.success) {
+      const msg = parsed.error.issues
+        .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
+        .join("; ");
+      throw makePythonError("ValueError", `Invalid development dict: ${msg}`);
+    }
+    this.state.evaluation.development = parsed.data;
     this.mutationCount++;
     return {
-      approaches: this.state.evaluation.development.approaches?.length ?? 0,
-      revisits: this.state.evaluation.development.revisits?.length ?? 0,
+      approaches: this.state.evaluation.development.approaches.length,
+      revisits: this.state.evaluation.development.revisits.length,
     };
   }
 
   addApproach(args: Record<string, any>) {
     this.assertUnlocked();
-    const id = String(args.id ?? "").trim();
+    const id = String(args.id ?? args.approach_id ?? args.approachId ?? "").trim();
     if (!id) throw makePythonError("ValueError", "approach id cannot be empty.");
+    const observation = String(
+      args.observation ?? args.description ?? args.summary ?? "",
+    ).trim();
+    if (!observation) {
+      throw makePythonError(
+        "ValueError",
+        "add_approach requires a non-empty observation describing the approach.",
+      );
+    }
+    const label = String(args.label ?? args.name ?? args.title ?? id).trim() || id;
+    const origin = (["recorded", "learner-proposed", "coach-introduced"].includes(String(args.origin))
+      ? String(args.origin)
+      : "recorded") as "recorded" | "learner-proposed" | "coach-introduced";
+
+    const rawFocusObj =
+      args.focus && typeof args.focus === "object" ? (args.focus as Record<string, any>) : null;
+    const explicitStart =
+      args.start_seq ?? args.startSeq ?? rawFocusObj?.startSeq ?? rawFocusObj?.start_seq;
+    const explicitEnd =
+      args.end_seq ?? args.endSeq ?? rawFocusObj?.endSeq ?? rawFocusObj?.end_seq;
+
+    let derivedSeqs: number[] = [];
+    if (explicitStart === undefined || explicitStart === null) {
+      const seqCand = args.recording_evidence ?? args.recordingEvidence ?? args.evidence;
+      if (Array.isArray(seqCand) && seqCand.length > 0 && seqCand.every((v) => typeof v === "number")) {
+        derivedSeqs = this.normalizeSeqList(seqCand);
+      }
+    }
+    const startSeqVal =
+      explicitStart !== undefined && explicitStart !== null
+        ? explicitStart
+        : derivedSeqs.length
+          ? Math.min(...derivedSeqs)
+          : 0;
+    const endSeqVal =
+      explicitEnd !== undefined && explicitEnd !== null
+        ? explicitEnd
+        : derivedSeqs.length
+          ? Math.max(...derivedSeqs)
+          : startSeqVal;
+
+    if (
+      origin === "recorded" &&
+      this.attempt.lastSeq > 0 &&
+      Number(startSeqVal) === 0 &&
+      Number(endSeqVal) === 0
+    ) {
+      throw makePythonError(
+        "ValueError",
+        "Recorded approach must anchor start_seq/end_seq to a non-zero edit seq where the implementation appears (e.g. start_seq=last_seq, end_seq=last_seq), not 0.",
+      );
+    }
+
     const focus = this.makeFocus({
-      start_seq: args.start_seq ?? args.startSeq ?? 0,
-      end_seq: args.end_seq ?? args.endSeq ?? args.start_seq ?? 0,
-      label: args.focus_label ?? args.label ?? "Approach window",
+      start_seq: startSeqVal,
+      end_seq: endSeqVal,
+      label: args.focus_label ?? rawFocusObj?.label ?? label ?? "Approach window",
     });
     const entry = {
       id,
-      label: String(args.label ?? id).trim(),
-      origin: (["recorded", "learner-proposed", "coach-introduced"].includes(String(args.origin))
-        ? String(args.origin)
-        : "recorded") as "recorded" | "learner-proposed" | "coach-introduced",
-      observation: String(args.observation ?? "").trim(),
+      label,
+      origin,
+      observation,
       focus,
       assistanceIds: Array.isArray(args.assistance_ids ?? args.assistanceIds)
         ? (args.assistance_ids ?? args.assistanceIds).map(String)
@@ -835,7 +947,7 @@ export class ReflectionDraftBuilder {
         status: (["confirmed", "corrected", "hypothesis", "unknown"].includes(String(args.intent_status))
           ? String(args.intent_status)
           : "hypothesis") as "confirmed" | "corrected" | "hypothesis" | "unknown",
-        statement: String(args.intent_statement ?? args.observation ?? "Recorded approach.").trim(),
+        statement: String(args.intent_statement ?? observation ?? "Recorded approach.").trim(),
         evidence: this.normalizeCheckCitations(args.intent_evidence ?? []),
       },
     };
@@ -862,8 +974,15 @@ export class ReflectionDraftBuilder {
 
   addRevisit(args: Record<string, any>) {
     this.assertUnlocked();
-    const id = String(args.id ?? "").trim();
+    const id = String(args.id ?? args.revisit_id ?? "").trim();
     if (!id) throw makePythonError("ValueError", "revisit id cannot be empty.");
+    const reason = String(args.reason ?? args.summary ?? args.description ?? "").trim();
+    if (!reason) {
+      throw makePythonError(
+        "ValueError",
+        "add_revisit requires a non-empty reason describing the future revisit target.",
+      );
+    }
     const kindRaw = String(args.kind ?? "optimization");
     const kind = (["correctness", "implementation", "independent-recall", "optimization"].includes(kindRaw)
       ? kindRaw
@@ -878,8 +997,8 @@ export class ReflectionDraftBuilder {
         args.approach_id === undefined || args.approach_id === null
           ? args.approachId ?? null
           : String(args.approach_id),
-      skill: String(args.skill ?? args.topic ?? "Optimization").trim(),
-      reason: String(args.reason ?? args.summary ?? "").trim(),
+      skill: String(args.skill ?? args.topic ?? "Optimization").trim() || "Optimization",
+      reason,
       kind,
       status,
       evidence: this.normalizeSeqList(
@@ -921,13 +1040,29 @@ export class ReflectionDraftBuilder {
 
   setOptimization(statusRaw: unknown, approachIdRaw: unknown = null) {
     this.assertUnlocked();
-    const status = String(statusRaw ?? "").trim() as ReflectionDevelopment["optimization"]["status"];
-    if (!["not-discussed", "deferred", "offered", "completed"].includes(status)) {
+    const rawStr =
+      statusRaw === null || statusRaw === undefined ? "" : String(statusRaw).trim().toLowerCase();
+    const mapped =
+      rawStr === "" || rawStr === "none"
+        ? "not-discussed"
+        : rawStr === "completed"
+          ? "demonstrated"
+          : rawStr;
+    const allowed = [
+      "not-discussed",
+      "offered",
+      "exploring",
+      "deferred",
+      "explained",
+      "demonstrated",
+    ];
+    if (!allowed.includes(mapped)) {
       throw makePythonError(
         "ValueError",
-        `Invalid optimization status "${status}".`,
+        `Invalid optimization status "${String(statusRaw)}"; expected one of ${allowed.join(", ")}.`,
       );
     }
+    const status = mapped as ReflectionDevelopment["optimization"]["status"];
     const approachId =
       approachIdRaw === undefined || approachIdRaw === null
         ? null
@@ -1073,6 +1208,31 @@ export class ReflectionDraftBuilder {
   }
 }
 
+const SDK_SIGNATURE_HELP: Record<string, string> = {
+  add_approach:
+    'add_approach(id="a1", label="...", origin="recorded", observation="...", start_seq=last_seq, end_seq=last_seq, learner_evidence=[], intent_status="hypothesis", intent_statement="...")',
+  set_check:
+    'set_check(topic="approach"|"timeComplexity"|"spaceComplexity", status="open"|"explained"|"inferred"|"needs-practice", assessment="...", evidence=[cite("U1","...")], recording_evidence=[last_seq], uncertainty="..."|None)',
+  add_revisit:
+    'add_revisit(id="r1", approach_id="a1", skill="...", reason="...", kind="correctness"|"implementation"|"independent-recall"|"optimization", status="open"|"resolved"|"dismissed", evidence=[last_seq], learner_evidence=[])',
+  set_evaluation:
+    'set_evaluation(summary="...", strengths=[{"skill":"...","observation":"...","evidence":[last_seq],"learnerEvidence":[]}], gaps=[...], moments=[{"seq":last_seq,"endSeq":None,"label":"...","observation":"...","interpretation":"...","question":"...","confidence":"high"}], exercise={"skill":"...","title":"...","prompt":"...","rubric":"..."})',
+  set_development:
+    "set_development(dev_dict) -> merges into current development; use add_approach / add_revisit / set_active_approach / set_optimization instead whenever possible.",
+  replay:
+    'replay(seq) -> dict {"seq", "eventType", "elapsedMs", "duringPause", "source"}. Use replay(seq)["source"] or code_lines(seq) for text.',
+};
+
+function getSdkHelpText(nameRaw: unknown): string {
+  const key = String(nameRaw ?? "").trim();
+  if (key && SDK_SIGNATURE_HELP[key]) {
+    return SDK_SIGNATURE_HELP[key]!;
+  }
+  return Object.entries(SDK_SIGNATURE_HELP)
+    .map(([k, v]) => `- ${k}: ${v}`)
+    .join("\n");
+}
+
 function buildSdkSystemInstructions(
   lang: LanguageId,
   coachInstructions: string,
@@ -1087,36 +1247,60 @@ function buildSdkSystemInstructions(
   return `${coachInstructions}
 
 === STAGE-C PYTHON SDK EXECUTION MODE ===
-Instead of JSON tool schemas, work in two phases:
+Do NOT call external tools (no \`run_notebook\` tool call) and do NOT output raw JSON schemas.
+Work in two phases using plain assistant messages:
 - **PHASE 1 (Python REPL):** Emit one or more \`\`\`python\`\`\` code blocks calling SDK functions below to inspect the recording, update assessments/development, and finish by calling \`commit_analysis()\`. Any prose outside \`\`\`python\`\`\` blocks in Phase 1 is ignored internal scratch notes.
 - **PHASE 2 (Markdown Reply):** ONLY after \`commit_analysis()\` returns \`{'ok': True, ...}\`, write the final 2–5 sentences of natural learner-facing Markdown prose matching your committed checks.
 
-Pre-loaded read-only variables:
-- \`problem\`, \`initial_source\`, \`final_source\`, \`last_seq\`, \`events\`, \`jobs\`, \`pauses\`, \`annotations\`, \`assistance\`, \`intake\`
-- \`messages\` (ordered list with \`alias\`: \`"U1"\`..\`"Un"\` for learner, \`"A1"\`..\`"An"\` for coach), \`question_review\`, \`previous_development\`, \`previous_checks\`, \`conversation_guide\`, \`attempt_completion\`
+Pre-loaded read-only variables (all dicts/lists/primitives, NOT objects with attributes):
+- \`problem\` (dict), \`initial_source\` (str), \`final_source\` (str), \`last_seq\` (int), \`events\` (list[dict]), \`jobs\` (list[dict]), \`pauses\`, \`annotations\`, \`assistance\` (list[dict]), \`intake\` (dict | None)
+- \`messages\` (list[dict] with keys \`alias\`, \`id\`, \`role\`, \`text\`), \`question_review\` (dict | None), \`previous_development\` (dict | None), \`previous_checks\` (dict | None), \`conversation_guide\`, \`attempt_completion\`
 
 Inspection & doc helpers:
-- \`replay(seq)\`, \`diff(from_seq, to_seq, context_lines=3)\`, \`search_edits(pattern, limit=20)\`, \`code_lines(seq, start=1, end=200)\`, \`read_evidence(seq)\`, \`read_assistance(id)\`
+- \`replay(seq)\` -> returns \`dict\` \`{"seq", "eventType", "elapsedMs", "duringPause", "source"}\` (use \`replay(seq)["source"]\` for text!)
+- \`diff(from_seq, to_seq, context_lines=3)\` -> returns unified diff \`str\`
+- \`search_edits(pattern, limit=20)\` -> returns list[dict] matching edit events
+- \`code_lines(seq, start_line=1, end_line=200)\` -> returns numbered source \`str\`
+- \`read_evidence(seq)\`, \`read_assistance(id)\`, \`sdk_help(name=None)\`
 - \`read_doc(target, section=None, version=None)\` (e.g. ${docHint}) -> returns doc excerpt + \`sourceId\`
 - \`read_stdlib_source(module, path, start_line=1, end_line=120, version=25)\`, \`list_sources()\`
 
-Grounded draft builders & commit:
-- \`cite(ref, quote)\`: \`ref\` can be \`"U1"\`, \`-1\` (latest user msg), \`"H1"\`, or UUID prefix. Must match verbatim substring of that learner message!
+Grounded draft builders & commit (no \`inspect\`, \`dir\`, or \`help\` — use \`sdk_help()\`):
+- \`cite(ref, quote)\`: \`ref\` is \`"U1"\`..\`"Un"\`, \`-1\` (latest user msg), \`"H1"\`, or UUID prefix. \`quote\` MUST be a verbatim substring of that learner message!
 - \`make_focus(start_seq, end_seq=None, label="...", mode=None, pause_seq=None)\`
 - \`set_check(topic, status, assessment, evidence=[], recording_evidence=[], uncertainty=None)\`
   - Topics: \`"approach"\`, \`"timeComplexity"\`, \`"spaceComplexity"\`
+  - \`evidence\` takes \`[cite(...)]\` learner quotes ONLY; \`recording_evidence\` takes integer edit \`seq\` numbers ONLY (e.g. \`[last_seq]\`).
   - Unchanged \`explained\`/\`inferred\` checks are ALREADY pre-seeded on follow-up turns!
   - ${isOpeningTurn ? "Opening turn: assign explained/inferred/open/needs-practice from intake/code/messages." : "Follow-up turn: upgrading a check to 'explained' MUST cite a new learner message after the last assistant turn, or call correct_prior_assessment(...) if fixing an earlier oversight."}
   - \`inferred\` requires non-empty \`recording_evidence\` with \`evidence=[]\` and \`uncertainty=None\`.
-- \`set_status("exploring"|"ready")\`, \`set_focus(make_focus(...) | None)\` (Note: \`set_status("ready")\` requires at least one baseline approach recorded via \`add_approach(...)\` or \`previous_development\`!)
-- \`set_selection(asked=[...], surfaced=[...], note="...")\` (Asked IDs: ${allQuestionIds.join(", ") || "none"}; Verified Surfaced IDs: ${verifiedQuestionIds.join(", ") || "none"})
-- \`set_evaluation(summary="...", strengths=[{"skill": "...", "observation": "...", "evidence": [last_seq], "learnerEvidence": []}], gaps=[...], moments=[{"seq": 0, "label": "...", "observation": "...", "interpretation": "...", "question": "...", "confidence": "high"}], exercise={"skill": "...", "title": "...", "prompt": "...", "rubric": "..."})\`, plus \`add_strength(skill, observation, evidence=[], learner_evidence=[])\` / \`add_gap(...)\`
-- Development helpers: \`set_development(dev)\`, \`add_approach(...)\`, \`set_active_approach(baseline_id, active_id)\`, \`add_revisit(...)\`, \`resolve_revisit(id, evidence, note)\`, \`set_optimization(status, approach_id=None)\`
-- \`add_tech_claim(claim, source_ids, basis="documented", use="explanation")\`: STRICTLY for external language/API facts backed by \`sourceId\` from \`read_doc()\`/\`list_sources()\`. Leave \`technicalClaims\` EMPTY for algorithm Big-O analysis or learner code behavior!
+- \`set_status(status="exploring"|"ready")\`, \`set_focus(focus=make_focus(...) | None)\` (\`status="ready"\` requires at least one baseline approach!)
+- \`set_selection(asked=[], surfaced=[], note="...")\` (Asked IDs: ${allQuestionIds.join(", ") || "none"}; Verified Surfaced IDs: ${verifiedQuestionIds.join(", ") || "none"})
+- \`set_evaluation(summary="...", strengths=[{"skill": "...", "observation": "...", "evidence": [last_seq], "learnerEvidence": []}], gaps=[...], moments=[{"seq": last_seq, "endSeq": None, "label": "...", "observation": "...", "interpretation": "...", "question": "...", "confidence": "high"}], exercise={"skill": "...", "title": "...", "prompt": "...", "rubric": "..."})\`
+  - Plus \`add_strength(skill, observation, evidence=[last_seq], learner_evidence=[])\` / \`add_gap(...)\`. Every strength/gap needs non-empty \`evidence\` (int seqs) or \`learner_evidence\`!
+- Development builders (prefer these over raw \`set_development\`):
+  - \`add_approach(id="a1", label="...", origin="recorded", observation="...", start_seq=last_seq, end_seq=last_seq, learner_evidence=[], intent_status="hypothesis", intent_statement="...")\` (Recorded approaches MUST pass a non-zero \`start_seq\`/\`end_seq\` where the implementation actually appears!)
+  - \`set_active_approach(baseline_id="a1", active_id="a1")\`
+  - \`add_revisit(id="r1", approach_id="a1", skill="...", reason="...", kind="correctness"|"implementation"|"independent-recall"|"optimization", status="open", evidence=[last_seq], learner_evidence=[])\`
+  - \`resolve_revisit(id, evidence=[cite(...)], resolution_note="...")\`
+  - \`set_optimization(status="not-discussed"|"offered"|"exploring"|"deferred"|"explained"|"demonstrated", approach_id=None)\`
+- \`add_tech_claim(claim="...", source_ids=[src_id], basis="documented", use="assessment")\`: Call \`list_sources()\` on opening turns; if your assessment or explanation relies on a Java/C++ stdlib API fact (e.g. \`Math.ceilDiv\`, \`PriorityQueue\`, \`HashMap\`, \`Arrays.sort\`) already in \`list_sources()\` or \`read_doc()\`, register it with \`add_tech_claim(claim, [source_id], basis="documented", use="assessment")\`. Leave \`technicalClaims\` empty for algorithm Big-O analysis or learner code behavior.
 - \`commit_analysis()\` -> validates & freezes committed draft. Returns \`{'ok': True, ...}\` or \`{'ok': False, 'errors': [...]}\`.
 
+Example Phase 1 commit pattern:
+\`\`\`python
+add_approach(id="a1", label="Binary search", origin="recorded", observation="Searches k with ceilDiv helper.", start_seq=last_seq, end_seq=last_seq)
+set_check("approach", "inferred", "Code implements binary search over eating speed.", recording_evidence=[last_seq])
+set_check("timeComplexity", "open", "Intake gives O(n log n) without defining n or log factor.", uncertainty="Define n and the search bound.")
+set_check("spaceComplexity", "inferred", "Only scalar loop variables allocated.", recording_evidence=[last_seq])
+set_focus(make_focus(last_seq, last_seq, "Final implementation"))
+set_evaluation(summary="Binary search draft with bound question.", strengths=[{"skill": "Binary Search", "observation": "Separates feasibility check.", "evidence": [last_seq], "learnerEvidence": []}], gaps=[], moments=[{"seq": last_seq, "label": "Final code", "observation": "Loops over piles.", "interpretation": "Linear per check.", "question": "What sets the search bounds?", "confidence": "high"}])
+set_status("exploring")
+print(commit_analysis())
+\`\`\`
+
 CRITICAL GROUNDING RULES:
-1. Verify exact sequence behavior via \`diff()\` / \`replay(seq)\` BEFORE writing observations in \`summary\`, \`moments\`, or \`development\`.
+1. Verify exact sequence behavior via \`diff()\` / \`replay(seq)["source"]\` BEFORE writing observations in \`summary\`, \`moments\`, or \`development\`.
 2. Keep existing valid \`previous_development\` approaches intact unless correcting an observed error; never cite unknown \`assistanceIds\` or assistant messages in \`cite()\`.`;
 }
 
@@ -1404,22 +1588,48 @@ export async function runReflectionCoachSdk(params: {
       const section = a.section === undefined || a.section === null ? null : String(a.section);
       if (lang === "cpp") {
         const mapped = resolveCppDocTarget(target, section);
-        const res = await research.handle("read_cpp_reference", {
-          ...mapped,
-          standard: "c++26",
-        });
-        return normalizeMontyValue(res);
+        try {
+          const res = await research.handle("read_cpp_reference", {
+            ...mapped,
+            standard: "c++26",
+          });
+          return normalizeMontyValue(res);
+        } catch (err) {
+          if (
+            err instanceof AgentInterruptedError ||
+            (err instanceof Error && err.name === "ValueError")
+          ) {
+            throw err;
+          }
+          return {
+            ok: false,
+            error: err instanceof Error ? err.message : String(err),
+          };
+        }
       }
       const mapped = resolveJavaDocTarget(target, section);
       const versionRaw = a.version === undefined || a.version === null ? 25 : Number(a.version);
       const version = [8, 11, 17, 21, 25].includes(versionRaw) ? versionRaw : 25;
-      const res = await research.handle("read_java_reference", {
-        version,
-        document: "api",
-        path: mapped.path,
-        section: mapped.section,
-      });
-      return normalizeMontyValue(res);
+      try {
+        const res = await research.handle("read_java_reference", {
+          version,
+          document: "api",
+          path: mapped.path,
+          section: mapped.section,
+        });
+        return normalizeMontyValue(res);
+      } catch (err) {
+        if (
+          err instanceof AgentInterruptedError ||
+          (err instanceof Error && err.name === "ValueError")
+        ) {
+          throw err;
+        }
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
     },
     read_stdlib_source: async (args, kwargs) => {
       const a = resolveArgsAndKwargs(args, kwargs, [
@@ -1429,25 +1639,42 @@ export async function runReflectionCoachSdk(params: {
         "end_line",
         "version",
       ]);
-      if (lang === "cpp") {
-        const res = await research.handle("read_cpp_source", {
-          library: String(a.module ?? "libcxx"),
+      try {
+        if (lang === "cpp") {
+          const res = await research.handle("read_cpp_source", {
+            library: String(a.module ?? "libcxx"),
+            path: String(a.path ?? ""),
+            startLine: Number(a.start_line ?? 1),
+            endLine: Number(a.end_line ?? 120),
+          });
+          return normalizeMontyValue(res);
+        }
+        const versionRaw = Number(a.version ?? 25);
+        const version = [8, 11, 17, 21, 25].includes(versionRaw) ? versionRaw : 25;
+        const res = await research.handle("read_java_source", {
+          version,
+          module: String(a.module ?? "java.base"),
           path: String(a.path ?? ""),
           startLine: Number(a.start_line ?? 1),
           endLine: Number(a.end_line ?? 120),
         });
         return normalizeMontyValue(res);
+      } catch (err) {
+        if (
+          err instanceof AgentInterruptedError ||
+          (err instanceof Error && err.name === "ValueError")
+        ) {
+          throw err;
+        }
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        };
       }
-      const versionRaw = Number(a.version ?? 25);
-      const version = [8, 11, 17, 21, 25].includes(versionRaw) ? versionRaw : 25;
-      const res = await research.handle("read_java_source", {
-        version,
-        module: String(a.module ?? "java.base"),
-        path: String(a.path ?? ""),
-        startLine: Number(a.start_line ?? 1),
-        endLine: Number(a.end_line ?? 120),
-      });
-      return normalizeMontyValue(res);
+    },
+    sdk_help: (args, kwargs) => {
+      const a = resolveArgsAndKwargs(args, kwargs, ["name"]);
+      return getSdkHelpText(a.name);
     },
     search_docs: () => ({ ok: false, reason: "unavailable" }),
     resolve_symbol: () => ({ ok: false, reason: "unavailable" }),
@@ -1641,8 +1868,10 @@ export async function runReflectionCoachSdk(params: {
           helperCalls++;
           const remainingMs = Math.max(250, deadline - Date.now());
           const hostTimeoutMs = Math.min(HOST_CALL_TIMEOUT_MS, remainingMs);
+          let hostVal: unknown;
+          let hostErrObj: Error | null = null;
           try {
-            const val = await Promise.race([
+            hostVal = await Promise.race([
               Promise.resolve(fn(fnSnap.args, fnSnap.kwargs)),
               new Promise<never>((_, reject) => {
                 const timer = setTimeout(
@@ -1652,7 +1881,6 @@ export async function runReflectionCoachSdk(params: {
                 timer.unref?.();
               }),
             ]);
-            snap = await fnSnap.resume(val);
           } catch (hostErr) {
             if (
               hostErr instanceof AgentInterruptedError ||
@@ -1660,13 +1888,17 @@ export async function runReflectionCoachSdk(params: {
             ) {
               throw hostErr;
             }
-            const errObj =
+            hostErrObj =
               hostErr instanceof Error
                 ? hostErr
                 : makePythonError("RuntimeError", String(hostErr));
-            helperErrors.push(`${fnName}:${errObj.message}`);
-            snap = await fnSnap.resumeError(errObj);
+            helperErrors.push(`${fnName}:${hostErrObj.message}`);
           }
+          // Resume OUTSIDE the host try/catch so Python exceptions later in the cell
+          // propagate to the cell rollback handler instead of re-resuming fnSnap.
+          snap = hostErrObj
+            ? await fnSnap.resumeError(hostErrObj)
+            : await fnSnap.resume(hostVal);
           continue;
         }
         break;
