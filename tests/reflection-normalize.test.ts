@@ -6,11 +6,13 @@ import {
 } from "../lib/agent-evidence";
 import { demoProblem } from "../lib/demo";
 import {
+  buildAttemptLearnerAliases,
   normalizeReflectionOutput,
   reflectionOutputSchema,
   reflectionResultSchema,
   validateReflection,
 } from "../lib/reflection";
+import { javaReferenceArgs } from "../lib/java-reference";
 import type { Attempt } from "../lib/types";
 
 const USER_MSG_1 = "11111111-aaaa-4bbb-8ccc-1234567890ab";
@@ -348,4 +350,93 @@ test("normalizeEvidenceAuditOutput fills missing sequences arrays", () => {
   };
   const parsed = evidenceAuditSchema.parse(normalizeEvidenceAuditOutput(raw));
   assert.deepEqual(parsed.issues[0].sequences, []);
+
+  // Issues present with ok: true -> coerced to ok: false
+  const coerced = evidenceAuditSchema.parse(
+    normalizeEvidenceAuditOutput({
+      ok: true,
+      issues: [
+        {
+          kind: "unsupported-interpretation",
+          domain: "learner",
+          message: "Claim lacks quote.",
+        },
+      ],
+    }),
+  );
+  assert.equal(coerced.ok, false);
+});
+
+test("Stage B aliases (U1/H1), edge ellipses, unique-message garbled UUID recovery, and Java version coercion", () => {
+  const attempt = makeAttempt();
+  attempt.javaHelp = [
+    {
+      id: "33333333-aaaa-4bbb-8ccc-1234567890ef",
+      question: "Does Arrays.sort use Dual-Pivot Quicksort here?",
+      kind: "reference",
+      answer: "Yes for primitives.",
+      requestSeq: 1,
+      askedAt: 4000,
+      state: "ready",
+    },
+  ];
+  const aliases = buildAttemptLearnerAliases(attempt);
+  assert.equal(aliases.get("U1"), USER_MSG_1);
+  assert.equal(aliases.get("U2"), USER_MSG_2);
+  assert.equal(aliases.get("H1"), "33333333-aaaa-4bbb-8ccc-1234567890ef");
+
+  const payload: any = makeValidPayload();
+  // U1 lowercase alias + leading & trailing ellipses
+  payload.checks.approach.evidence = [
+    {
+      messageId: "u1",
+      quote: "...candidate speeds because \u201cbigger speed\u201d takes fewer...",
+    },
+  ];
+  // Garbled UUID that matches UNIQUE USER_MSG_2 text
+  payload.checks.timeComplexity.evidence = [
+    {
+      messageId: "99999999-garbled-uuid",
+      quote: "O(n log k)",
+    },
+  ];
+  // H1 alias for javaHelp question
+  payload.checks.spaceComplexity.evidence = [
+    {
+      messageId: "H1",
+      quote: "Dual-Pivot Quicksort",
+    },
+  ];
+
+  const normalized = normalizeReflectionOutput(attempt, payload);
+  const parsed = reflectionOutputSchema.parse(normalized);
+  validateReflection(attempt, parsed);
+  assert.equal(parsed.checks.approach.evidence[0].messageId, USER_MSG_1);
+  assert.equal(parsed.checks.timeComplexity.evidence[0].messageId, USER_MSG_2);
+  assert.equal(
+    parsed.checks.spaceComplexity.evidence[0].messageId,
+    "33333333-aaaa-4bbb-8ccc-1234567890ef",
+  );
+
+  // Ambiguous short garbled quote (< 8 chars) or multi-match must NOT recover UUID
+  const badGarbled = makeValidPayload();
+  badGarbled.checks.approach.evidence = [
+    { messageId: "bad-uuid-1234", quote: "O(n)" },
+  ];
+  const badNorm = reflectionOutputSchema.parse(
+    normalizeReflectionOutput(attempt, badGarbled),
+  );
+  assert.throws(
+    () => validateReflection(attempt, badNorm),
+    /missing learner evidence/i,
+  );
+
+  // String version coercion in javaReferenceArgs
+  const refParsed = javaReferenceArgs.parse({
+    version: "21",
+    document: "api",
+    path: "java/util/Arrays.html",
+    section: null,
+  });
+  assert.equal(refParsed.version, 21);
 });

@@ -430,7 +430,9 @@ test("runCoachingRollout handles clean multi-turn convergence, early wrap-up, ma
   });
   assert.equal(wrapUpRun.ok, true);
   assert.equal(wrapUpRun.stopReason, "learner-wrap-up");
-  assert.equal(wrapUpRun.turnsCompleted, 1);
+  assert.equal(wrapUpRun.outcome, "learnerExitWithOpenChecks");
+  assert.equal(wrapUpRun.turnsCompleted, 2);
+  assert.equal(wrapUpRun.deliveredTurns, 2);
 
   // 3. Max turns cap
   const maxTurnRun = await runCoachingRollout({
@@ -524,4 +526,119 @@ test("runCoachingRollout handles clean multi-turn convergence, early wrap-up, ma
   assert.match(md, /# Multi-Turn Coaching Rollout Evaluation Report/);
   assert.match(md, /Simulated learner reply after turn 1/);
   assert.match(md, /HTTP 500 provider crash/);
+});
+
+test("runCoachingRollout preserves failed-turn spend/latency and distinguishes justifiedReady vs prematureReady", async () => {
+  const rec = makeRecord();
+  // End-of-session reflection.questionReview covering u2 must be rejected when e0 is removed
+  rec.attempt.evaluations = [];
+  rec.attempt.reflection!.questionReview!.throughMessageIds = ["u1", "u2"];
+  const leakedRejected = buildRolloutScenario(rec)!;
+  assert.equal(leakedRejected.questionReviewSource, "none");
+  assert.equal(leakedRejected.precomputedQuestionReview, undefined);
+
+  const scenario = buildRolloutScenario(makeRecord())!;
+  const persona = buildFallbackLearnerPersona(scenario);
+
+  // Premature ready caught by judge checkCalibration < 4
+  const premature = await runCoachingRollout({
+    scenario,
+    persona,
+    modelSpec: "ollama/rushed",
+    resolvedModel: "openai-compat/ollama-cloud/rushed",
+    effort: "low",
+    maxTurns: 3,
+    runCoachTurn: async () => ({
+      result: makeCoachResult("ready", "You are all set to move on."),
+      model: "openai-compat/ollama-cloud/rushed",
+      durationMs: 800,
+      traceMetrics: {
+        totalTokens: 100,
+        inputTokens: 80,
+        cachedInputTokens: 0,
+        outputTokens: 20,
+        reasoningTokens: 0,
+        toolCalls: 0,
+        notebookCalls: 0,
+        readEvidenceCalls: 0,
+        auditPasses: 1,
+        auditRevised: false,
+      },
+    }),
+    runSimulator: async () => {
+      throw new Error("Should not simulate after ready");
+    },
+    runSessionJudge: async () => ({
+      pedagogicalAltitude: 2,
+      conversationalFlow: 4,
+      evidenceGrounding: 3,
+      checkCalibration: 2,
+      resolutionQuality: 1,
+      overallScore: 2,
+      keyStrength: "Short reply",
+      keyFailure: "Prematurely ready",
+      rationale: "Learner never explained time complexity.",
+    }),
+  });
+  assert.equal(premature.outcome, "prematureReady");
+
+  // Failed turn preserves attached durationMs & tokens
+  const failedWithSpend = await runCoachingRollout({
+    scenario,
+    persona,
+    modelSpec: "ollama/timeout-turn2",
+    resolvedModel: "openai-compat/ollama-cloud/timeout-turn2",
+    effort: "low",
+    maxTurns: 3,
+    runCoachTurn: async (_snap, ctx) => {
+      if (ctx.turn === 1) {
+        return {
+          result: makeCoachResult("exploring", "What does your loop do?"),
+          model: "openai-compat/ollama-cloud/timeout-turn2",
+          durationMs: 1000,
+          traceMetrics: {
+            totalTokens: 400,
+            inputTokens: 300,
+            cachedInputTokens: 0,
+            outputTokens: 100,
+            reasoningTokens: 0,
+            toolCalls: 1,
+            notebookCalls: 1,
+            readEvidenceCalls: 0,
+            auditPasses: 1,
+            auditRevised: false,
+          },
+        };
+      }
+      throw Object.assign(new Error("Turn 2 timed out"), {
+        durationMs: 12_000,
+        traceMetrics: {
+          totalTokens: 5000,
+          inputTokens: 4500,
+          cachedInputTokens: 0,
+          outputTokens: 500,
+          reasoningTokens: 0,
+          toolCalls: 4,
+          notebookCalls: 4,
+          readEvidenceCalls: 0,
+          auditPasses: 0,
+          auditRevised: false,
+        },
+      });
+    },
+    runSimulator: async () => ({
+      output: {
+        reply: "Checks speed.",
+        action: "continue",
+        newlyUnderstood: [],
+        internalNote: "Concise",
+      },
+      durationMs: 200,
+    }),
+  });
+  assert.equal(failedWithSpend.outcome, "deliveryErrors");
+  assert.equal(failedWithSpend.deliveredTurns, 1);
+  assert.equal(failedWithSpend.attemptedTurns, 2);
+  assert.equal(failedWithSpend.totalTokens, 5400);
+  assert.equal(failedWithSpend.totalDurationMs, 13_000);
 });

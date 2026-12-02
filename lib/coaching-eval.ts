@@ -54,6 +54,7 @@ export type CoachingEvalCase = {
   learnerMessage: string;
   attempt: Attempt;
   precomputedQuestionReview?: QuestionReview;
+  questionReviewSource?: "prefix-clean" | "none";
   baseline: {
     text: string;
     status: "exploring" | "ready";
@@ -105,8 +106,19 @@ export const judgeOutputSchema = z.object({
   rationale: z.string().trim().min(1).max(600),
 });
 
+export type RoleTraceMetrics = {
+  durationMs: number;
+  inputTokens: number | null;
+  cachedInputTokens: number | null;
+  outputTokens: number | null;
+  reasoningTokens: number | null;
+  totalTokens: number | null;
+  toolCalls: number;
+};
+
 export type EvalTraceMetrics = {
   rootId?: string;
+  usageKnown?: boolean;
   totalTokens: number;
   inputTokens: number;
   cachedInputTokens: number;
@@ -117,6 +129,7 @@ export type EvalTraceMetrics = {
   readEvidenceCalls: number;
   auditPasses: number;
   auditRevised: boolean;
+  byRole?: Record<string, RoleTraceMetrics>;
 };
 
 export type CoachingEvalCellResult = {
@@ -124,7 +137,11 @@ export type CoachingEvalCellResult = {
   modelSpec: string;
   resolvedModel: string;
   effort: string;
+  repeatIndex?: number;
   ok: boolean;
+  coachOk?: boolean;
+  judgeOk?: boolean | null;
+  judgeError?: string;
   error?: string;
   durationMs: number;
   result?: ReflectionResult;
@@ -138,10 +155,16 @@ export type EvalModelSummary = {
   totalCases: number;
   completedCases: number;
   failedCases: number;
+  warmCases: number;
+  warmCompleted: number;
+  coldCases: number;
+  coldCompleted: number;
   auditPass1Rate: number;
   auditRevisionRate: number;
   avgDeterministicScore: number;
   avgJudgeScore: number | null;
+  judgeScoredCount: number;
+  judgeTotalCount: number;
   medianDurationMs: number;
   meanDurationMs: number;
   avgInputTokens: number;
@@ -149,6 +172,8 @@ export type EvalModelSummary = {
   avgOutputTokens: number;
   avgReasoningTokens: number;
   avgTotalTokens: number;
+  avgObservedTotalTokens: number;
+  avgObservedDurationMs: number;
   avgToolCalls: number;
   avgWordCount: number;
 };
@@ -156,13 +181,18 @@ export type EvalModelSummary = {
 export type CoachingEvalReportMeta = {
   generatedAt: string;
   policyVersion: string;
+  harness?: "classic" | "sdk";
   reviewMode: "reuse" | "full";
   notebookEnabled: boolean;
   auditor: string;
   judge?: string;
   suite: string;
+  repeats?: number;
+  manifestHash?: string;
   gitBranch?: string;
   gitCommit?: string;
+  codeFingerprint?: string;
+  costRatesNote?: string;
 };
 
 export type CoachingEvalReport = {
@@ -479,14 +509,50 @@ export function extractEvalCasesFromAttempt(
     const priorUserIds = priorMessages
       .filter((m) => m.role === "user")
       .map((m) => m.id);
-    const rawReviewForCase =
-      slicedEvaluations.findLast((e) => e.questionReview)?.questionReview ??
-      attempt.reflection?.questionReview ??
-      fullReview;
-    const reviewForCase = pruneQuestionReviewToMessages(
-      rawReviewForCase,
-      priorUserIds,
-    );
+    const priorAssistantIds = priorMessages
+      .filter((m) => m.role === "assistant")
+      .map((m) => m.id);
+
+    const { review: reviewForCase, source: questionReviewSource } =
+      selectCleanPrefixQuestionReview({
+        priorMessages,
+        candidates: [
+          evalForTurn?.questionReview,
+          ...slicedEvaluations
+            .slice()
+            .reverse()
+            .map((e) => e.questionReview),
+          attempt.reflection?.questionReview,
+          fullReview,
+        ],
+      });
+
+    const cleanEvaluations = structuredClone(slicedEvaluations).map((e) => {
+      if (!e.questionReview) return e;
+      const cleanedEvalReview = selectCleanPrefixQuestionReview({
+        priorMessages,
+        candidates: [e.questionReview],
+      }).review;
+      return {
+        ...e,
+        questionReview: cleanedEvalReview,
+      };
+    });
+
+    const sanitizedSnapshot: Attempt = {
+      ...snapshot,
+      evaluations: cleanEvaluations,
+      ...(snapshot.reflection
+        ? {
+            reflection: {
+              ...snapshot.reflection,
+              questionReview: reviewForCase
+                ? structuredClone(reviewForCase)
+                : undefined,
+            },
+          }
+        : {}),
+    };
 
     const matchedTrace = traces[turnNumber - 1];
     const baselineStatus = msg.status ?? "exploring";
@@ -504,7 +570,8 @@ export function extractEvalCasesFromAttempt(
       turnNumber,
       msgIndex: idx,
       learnerMessage,
-      attempt: snapshot,
+      attempt: sanitizedSnapshot,
+      questionReviewSource,
       ...(reviewForCase
         ? { precomputedQuestionReview: structuredClone(reviewForCase) }
         : {}),
@@ -606,6 +673,63 @@ export function pruneQuestionReviewToMessages(
   return copy;
 }
 
+export function sanitizePrefixQuestionReview(
+  review: QuestionReview | undefined,
+  allowedUserMessageIds: Iterable<string>,
+  allowedAssistantMessageIds: Iterable<string> = [],
+): QuestionReview | undefined {
+  const copy = pruneQuestionReviewToMessages(review, allowedUserMessageIds);
+  if (!copy) return undefined;
+  const allowedAssistant = new Set(allowedAssistantMessageIds);
+  delete copy.coachNote;
+  copy.turnAskedIds = [];
+  copy.turnSurfacedIds = [];
+  for (const entry of copy.questions) {
+    entry.askedMessageIds = (entry.askedMessageIds ?? []).filter((id) =>
+      allowedAssistant.has(id),
+    );
+    entry.surfacedMessageIds = (entry.surfacedMessageIds ?? []).filter((id) =>
+      allowedAssistant.has(id),
+    );
+  }
+  return copy;
+}
+
+/**
+ * Select a historical questionReview bank only if its UNPRUNED throughMessageIds
+ * are strictly contained within the sliced prefix messages, preventing future-turn
+ * answer/justification leakage.
+ */
+export function selectCleanPrefixQuestionReview(opts: {
+  priorMessages: { id: string; role: string }[];
+  candidates: (QuestionReview | undefined)[];
+}): { review?: QuestionReview; source: "prefix-clean" | "none" } {
+  const priorIds = new Set(opts.priorMessages.map((m) => m.id));
+  const priorUserIds = opts.priorMessages
+    .filter((m) => m.role === "user")
+    .map((m) => m.id);
+  const priorAssistantIds = opts.priorMessages
+    .filter((m) => m.role === "assistant")
+    .map((m) => m.id);
+
+  for (const cand of opts.candidates) {
+    if (!cand) continue;
+    const rawThrough = cand.throughMessageIds ?? [];
+    if (rawThrough.some((id) => !priorIds.has(id))) {
+      continue;
+    }
+    const clean = sanitizePrefixQuestionReview(
+      cand,
+      priorUserIds,
+      priorAssistantIds,
+    );
+    if (clean) {
+      return { review: clean, source: "prefix-clean" };
+    }
+  }
+  return { source: "none" };
+}
+
 export function clearQuestionReviewHistory(
   review?: QuestionReview,
   allowedMessageIds?: Iterable<string>,
@@ -615,6 +739,7 @@ export function clearQuestionReviewHistory(
     allowedMessageIds !== undefined
       ? pruneQuestionReviewToMessages(review, allowedMessageIds)!
       : structuredClone(review);
+  delete copy.coachNote;
   copy.turnAskedIds = [];
   copy.turnSurfacedIds = [];
   for (const entry of copy.questions) {
@@ -647,6 +772,9 @@ export function selectOpeningEvalCases(
         t1UserIds,
       );
     }
+    t1.questionReviewSource = t1.precomputedQuestionReview
+      ? "prefix-clean"
+      : "none";
     turnOneCases.push(t1);
   }
 
@@ -807,6 +935,7 @@ export function summarizeEvalReport(
   cases: CoachingEvalCase[],
   results: CoachingEvalCellResult[],
 ): EvalModelSummary[] {
+  const caseById = new Map(cases.map((c) => [c.caseId, c]));
   const byModel = new Map<string, CoachingEvalCellResult[]>();
   for (const r of results) {
     const arr = byModel.get(r.modelSpec) ?? [];
@@ -816,15 +945,25 @@ export function summarizeEvalReport(
 
   const summaries: EvalModelSummary[] = [];
   for (const [modelSpec, rows] of byModel.entries()) {
-    const okRows = rows.filter((r) => r.ok && r.checks);
+    const okRows = rows.filter((r) => (r.coachOk ?? r.ok) && r.checks);
+    const warmRows = rows.filter((r) =>
+      Boolean(caseById.get(r.caseId)?.precomputedQuestionReview),
+    );
+    const coldRows = rows.filter(
+      (r) => !caseById.get(r.caseId)?.precomputedQuestionReview,
+    );
     const judgeScores = okRows
       .map((r) => r.judge?.overallScore)
       .filter((s): s is number => typeof s === "number");
     summaries.push({
       modelSpec,
-      totalCases: cases.length || rows.length,
+      totalCases: rows.length || cases.length,
       completedCases: okRows.length,
       failedCases: rows.length - okRows.length,
+      warmCases: warmRows.length,
+      warmCompleted: warmRows.filter((r) => (r.coachOk ?? r.ok) && r.checks).length,
+      coldCases: coldRows.length,
+      coldCompleted: coldRows.filter((r) => (r.coachOk ?? r.ok) && r.checks).length,
       auditPass1Rate: okRows.length
         ? Math.round(
             (okRows.filter((r) => r.checks!.auditPass1).length /
@@ -847,6 +986,8 @@ export function summarizeEvalReport(
       avgJudgeScore: judgeScores.length
         ? Number(mean(judgeScores).toFixed(2))
         : null,
+      judgeScoredCount: judgeScores.length,
+      judgeTotalCount: rows.length || cases.length,
       medianDurationMs: median(okRows.map((r) => r.durationMs)),
       meanDurationMs: Math.round(mean(okRows.map((r) => r.durationMs))),
       avgInputTokens: Math.round(
@@ -864,6 +1005,10 @@ export function summarizeEvalReport(
       avgTotalTokens: Math.round(
         mean(okRows.map((r) => r.traceMetrics.totalTokens)),
       ),
+      avgObservedTotalTokens: Math.round(
+        mean(rows.map((r) => r.traceMetrics.totalTokens)),
+      ),
+      avgObservedDurationMs: Math.round(mean(rows.map((r) => r.durationMs))),
       avgToolCalls: Number(
         mean(okRows.map((r) => r.traceMetrics.toolCalls)).toFixed(1),
       ),
@@ -885,23 +1030,27 @@ export function summarizeEvalReport(
 export function formatEvalTerminalTable(summaries: EvalModelSummary[]): string {
   const headers = [
     "Model",
-    "OK",
+    "CoachOK",
+    "Warm/Cold",
     "AuditP1",
     "DetScore",
-    "Judge",
+    "Judge(n/N)",
     "Med(s)",
-    "Tokens",
+    "ObsTok",
     "Tools",
     "Words",
   ];
   const rows = summaries.map((s) => [
     s.modelSpec,
     `${s.completedCases}/${s.totalCases}`,
+    `${s.warmCompleted}/${s.warmCases} | ${s.coldCompleted}/${s.coldCases}`,
     `${s.auditPass1Rate}%`,
     `${s.avgDeterministicScore}%`,
-    s.avgJudgeScore !== null ? `${s.avgJudgeScore}/5` : "-",
+    s.avgJudgeScore !== null
+      ? `${s.avgJudgeScore}/5 (${s.judgeScoredCount}/${s.judgeTotalCount})`
+      : `- (0/${s.judgeTotalCount})`,
     (s.medianDurationMs / 1000).toFixed(1),
-    String(s.avgTotalTokens),
+    String(s.avgObservedTotalTokens),
     String(s.avgToolCalls),
     String(s.avgWordCount),
   ]);
@@ -932,24 +1081,28 @@ export function formatEvalMarkdown(report: CoachingEvalReport): string {
     `- **Suite:** \`${report.meta.suite}\` (${report.cases.length} checkpoints)`,
   );
   lines.push(
-    `- **Review mode:** \`${report.meta.reviewMode}\` · **Notebook:** \`${report.meta.notebookEnabled ? "on" : "off"}\` · **Auditor:** \`${report.meta.auditor}\`${report.meta.judge ? ` · **Judge:** \`${report.meta.judge}\`` : ""}`,
+    `- **Review mode:** \`${report.meta.reviewMode}\` · **Notebook:** \`${report.meta.notebookEnabled ? "on" : "off"}\` · **Auditor:** \`${report.meta.auditor}\`${report.meta.judge ? ` · **Judge:** \`${report.meta.judge}\`` : ""}${report.meta.repeats ? ` · **Repeats:** \`${report.meta.repeats}\`` : ""}`,
   );
-  if (report.meta.gitBranch || report.meta.gitCommit) {
+  if (report.meta.gitBranch || report.meta.gitCommit || report.meta.codeFingerprint) {
     lines.push(
-      `- **Git:** \`${report.meta.gitBranch ?? "?"}\` @ \`${report.meta.gitCommit ?? "?"}\``,
+      `- **Git:** \`${report.meta.gitBranch ?? "?"}\` @ \`${report.meta.gitCommit ?? "?"}\`${report.meta.codeFingerprint ? ` · **Code Hash:** \`${report.meta.codeFingerprint.slice(0, 12)}\`` : ""}`,
     );
   }
   lines.push("");
   lines.push("## Leaderboard");
   lines.push("");
   lines.push(
-    "| Model | Completed | Pass-1 Audit | Deterministic Score | Judge (1-5) | Median Latency | Avg Tokens (In / Cached / Out / Reason / Total) | Avg Tools | Avg Words |",
+    "| Model | Coach OK | Warm / Cold | Pass-1 Audit | Deterministic | Judge (`scored/total`) | Median OK Latency | Observed Tokens (OK Avg / All-Cell Avg) | Avg Tools | Avg Words |",
   );
-  lines.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+  lines.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const s of report.summaries) {
-    const tokBreakdown = `${s.avgInputTokens} / ${s.avgCachedInputTokens} / ${s.avgOutputTokens} / ${s.avgReasoningTokens} / **${s.avgTotalTokens}**`;
+    const tokCol = `${s.avgInputTokens}/${s.avgCachedInputTokens}/${s.avgOutputTokens}/${s.avgReasoningTokens} (**${s.avgTotalTokens}** OK · **${s.avgObservedTotalTokens}** obs)`;
+    const judgeCol =
+      s.avgJudgeScore !== null
+        ? `${s.avgJudgeScore.toFixed(2)} *(${s.judgeScoredCount}/${s.judgeTotalCount})*`
+        : `- *(0/${s.judgeTotalCount})*`;
     lines.push(
-      `| \`${s.modelSpec}\` | ${s.completedCases}/${s.totalCases}${s.failedCases ? ` (${s.failedCases} err)` : ""} | ${s.auditPass1Rate}% | ${s.avgDeterministicScore}% | ${s.avgJudgeScore !== null ? s.avgJudgeScore.toFixed(2) : "-"} | ${(s.medianDurationMs / 1000).toFixed(1)}s | ${tokBreakdown} | ${s.avgToolCalls} | ${s.avgWordCount} |`,
+      `| \`${s.modelSpec}\` | ${s.completedCases}/${s.totalCases}${s.failedCases ? ` (${s.failedCases} err)` : ""} | ${s.warmCompleted}/${s.warmCases} / ${s.coldCompleted}/${s.coldCases} | ${s.auditPass1Rate}% | ${s.avgDeterministicScore}% | ${judgeCol} | ${(s.medianDurationMs / 1000).toFixed(1)}s | ${tokCol} | ${s.avgToolCalls} | ${s.avgWordCount} |`,
     );
   }
   lines.push("");

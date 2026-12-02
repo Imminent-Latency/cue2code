@@ -1079,6 +1079,13 @@ export class AgentRuntime {
                 )
               : []),
             ...activeResearchTools.filter((t) => {
+              if (
+                usingOpenAiCompat &&
+                (t.name === "search_java_reference" ||
+                  t.name === "search_cpp_reference")
+              ) {
+                return false;
+              }
               if (t.name === "resolve_java_symbol")
                 return Boolean(
                   attempt &&
@@ -1330,12 +1337,17 @@ export class AgentRuntime {
             })
           : await executeAcpTurn(payload);
         let bundle: ResearchBundle | undefined;
-        const startPass = options?.resumeFrom ? 1 : 0;
-        const finalPass = startPass + 1;
-        for (let pass = startPass; pass <= finalPass; pass++) {
+        let localValidationRepairs = 0;
+        let auditRepairs = 0;
+        let missingSupplies = 0;
+        let auditPassesCompleted = 0;
+        const maxLocalValidationRepairs = 1;
+        const maxAuditRepairs = 1;
+        while (true) {
           throwIfAborted(signal);
           let issues: AuditIssue[] = [];
           let validationStage = "evidence-audit";
+          let auditRan = false;
           if (options?.normalizeOutput) {
             value = options.normalizeOutput(value);
           }
@@ -1403,36 +1415,64 @@ export class AgentRuntime {
             const checked = evidenceAuditSchema.parse(
               normalizeEvidenceAuditOutput(audit.value),
             );
+            auditRan = true;
+            auditPassesCompleted++;
             trace?.event("audit.result", {
-              pass: pass + 1,
+              pass: auditPassesCompleted,
               traceId: audit.traceId,
               ...checked,
             });
             if (!checked.ok) issues = checked.issues;
           }
           if (!issues.length) {
-            if (bundle) bundle.audit = { passes: pass + 1, revised };
+            if (bundle) {
+              bundle.audit = {
+                passes:
+                  (options?.resumeFrom ? 1 : 0) +
+                  localValidationRepairs +
+                  auditPassesCompleted,
+                revised,
+              };
+            }
             break;
           }
+          const attemptPass = !auditRan
+            ? localValidationRepairs + 1
+            : auditPassesCompleted || auditRepairs + 1;
           trace?.event("validation.failed", {
             stage: validationStage,
-            pass: pass + 1,
+            pass: attemptPass,
             issues,
           });
-          if (pass === finalPass) throw evidenceAuditError(issues);
-          const supplied = retrievedEvidence.supplyMissing(issues);
-          trace?.event("audit.evidence-supplied", supplied);
-          if (
-            supplied.supplied.length &&
-            !supplied.unavailable.length &&
-            issues.every(
-              (i) =>
-                i.kind === "missing-evidence" &&
-                i.domain === "recording" &&
-                i.sequences.length,
-            )
-          )
-            continue;
+          let unavailableEvidence: unknown[] = [];
+          if (!auditRan) {
+            if (localValidationRepairs >= maxLocalValidationRepairs) {
+              throw evidenceAuditError(issues);
+            }
+            localValidationRepairs++;
+          } else {
+            const supplied = retrievedEvidence.supplyMissing(issues);
+            trace?.event("audit.evidence-supplied", supplied);
+            unavailableEvidence = supplied.unavailable;
+            if (
+              missingSupplies < 2 &&
+              supplied.supplied.length &&
+              !supplied.unavailable.length &&
+              issues.every(
+                (i) =>
+                  i.kind === "missing-evidence" &&
+                  i.domain === "recording" &&
+                  i.sequences.length,
+              )
+            ) {
+              missingSupplies++;
+              continue;
+            }
+            if (auditRepairs >= maxAuditRepairs) {
+              throw evidenceAuditError(issues);
+            }
+            auditRepairs++;
+          }
           throwIfAborted(signal);
           options?.onAuditFailed?.({
             draft: value,
@@ -1459,7 +1499,7 @@ export class AgentRuntime {
             task: "Revise your previous response to resolve these evidence issues. The supplied receipts are shared with the verifier. Reuse them; do not repeatedly fetch the same snapshots. Retrieve new recording or official technical evidence only if needed. Correct contradicted claims and qualify unsupported interpretations; do not treat missing evidence as learner inability. Return the complete corrected structured response.",
             issues,
             retrievedEvidence: retrievedEvidence.bundle(),
-            unavailableEvidence: supplied.unavailable,
+            unavailableEvidence,
           });
         }
         learner?.finish();
@@ -2030,12 +2070,17 @@ export class AgentRuntime {
         }
       }
       let bundle: ResearchBundle | undefined;
-      const startPass = options?.resumeFrom ? 1 : 0;
-      const finalPass = startPass + 1;
-      for (let pass = startPass; pass <= finalPass; pass++) {
+      let localValidationRepairs = 0;
+      let auditRepairs = 0;
+      let missingSupplies = 0;
+      let auditPassesCompleted = 0;
+      const maxLocalValidationRepairs = 1;
+      const maxAuditRepairs = 1;
+      while (true) {
         throwIfAborted(signal);
         let issues: AuditIssue[] = [];
         let validationStage = "evidence-audit";
+        let auditRan = false;
         if (options?.normalizeOutput) {
           value = options.normalizeOutput(value);
         }
@@ -2102,38 +2147,66 @@ export class AgentRuntime {
           const checked = evidenceAuditSchema.parse(
             normalizeEvidenceAuditOutput(audit.value),
           );
+          auditRan = true;
+          auditPassesCompleted++;
           trace?.event("audit.result", {
-            pass: pass + 1,
+            pass: auditPassesCompleted,
             traceId: audit.traceId,
             ...checked,
           });
           if (!checked.ok) issues = checked.issues;
         }
         if (!issues.length) {
-          if (bundle) bundle.audit = { passes: pass + 1, revised };
+          if (bundle) {
+            bundle.audit = {
+              passes:
+                (options?.resumeFrom ? 1 : 0) +
+                localValidationRepairs +
+                auditPassesCompleted,
+              revised,
+            };
+          }
           break;
         }
+        const attemptPass = !auditRan
+          ? localValidationRepairs + 1
+          : auditPassesCompleted || auditRepairs + 1;
         trace?.event("validation.failed", {
           stage: validationStage,
-          pass: pass + 1,
+          pass: attemptPass,
           issues,
         });
-        if (pass === finalPass) throw evidenceAuditError(issues);
-        const supplied = retrievedEvidence.supplyMissing(issues);
-        trace?.event("audit.evidence-supplied", supplied);
-        // Missing snapshots are a harness task. Recheck the same candidate once
-        // with the receipts, rather than making the coach rewrite supported facts.
-        if (
-          supplied.supplied.length &&
-          !supplied.unavailable.length &&
-          issues.every(
-            (i) =>
-              i.kind === "missing-evidence" &&
-              i.domain === "recording" &&
-              i.sequences.length,
-          )
-        )
-          continue;
+        let unavailableEvidence: unknown[] = [];
+        if (!auditRan) {
+          if (localValidationRepairs >= maxLocalValidationRepairs) {
+            throw evidenceAuditError(issues);
+          }
+          localValidationRepairs++;
+        } else {
+          const supplied = retrievedEvidence.supplyMissing(issues);
+          trace?.event("audit.evidence-supplied", supplied);
+          unavailableEvidence = supplied.unavailable;
+          // Missing snapshots are a harness task. Recheck the same candidate once
+          // with the receipts, rather than making the coach rewrite supported facts.
+          if (
+            missingSupplies < 2 &&
+            supplied.supplied.length &&
+            !supplied.unavailable.length &&
+            issues.every(
+              (i) =>
+                i.kind === "missing-evidence" &&
+                i.domain === "recording" &&
+                i.sequences.length,
+            )
+          ) {
+            missingSupplies++;
+            continue;
+          }
+          if (auditRepairs >= maxAuditRepairs) {
+            throw evidenceAuditError(issues);
+          }
+          auditRepairs++;
+        }
         throwIfAborted(signal);
         options?.onAuditFailed?.({
           draft: value,
@@ -2158,7 +2231,7 @@ export class AgentRuntime {
           task: "Revise your previous response to resolve these evidence issues. The supplied receipts are shared with the verifier. Reuse them; do not repeatedly fetch the same snapshots. Retrieve new recording or official technical evidence only if needed. Correct contradicted claims and qualify unsupported interpretations; do not treat missing evidence as learner inability. Return the complete corrected structured response.",
           issues,
           retrievedEvidence: retrievedEvidence.bundle(),
-          unavailableEvidence: supplied.unavailable,
+          unavailableEvidence,
         };
         const canSwitchRevisionToSol = Boolean(
           solFallback && activeChoice.model !== solFallback.model,
@@ -3059,6 +3132,15 @@ export async function reflect(
     const lang = attemptLanguage(a);
     const cfg = languageConfig(lang);
     let coachEvidence: AgentEvidence | undefined;
+    let convUserIdx = 0;
+    let convAssistantIdx = 0;
+    const aliasedConversation = (a.reflection?.messages ?? []).map((m) => ({
+      ...m,
+      alias: m.role === "user" ? `U${++convUserIdx}` : `A${++convAssistantIdx}`,
+    }));
+    const withHelpAliases = <T extends Record<string, any>>(items: T[]) =>
+      items.map((item, idx) => ({ ...item, alias: `H${idx + 1}` }));
+
     const baseInput = {
       stage,
       questionReview: reviewed,
@@ -3086,13 +3168,19 @@ export async function reflect(
       preliminaryAnalysis: withoutDrafts(a.reflection?.analysis),
       initialReflection: a.reflection?.intake,
       optimizationDeferredAt: a.reflection?.optimizationDeferredAt,
-      conversation: a.reflection?.messages ?? [],
+      conversation: aliasedConversation,
       demonstration: a.demonstration ?? false,
     };
-    const coachInput = notebook
+    const notebookContext = notebook
+      ? compactNotebookContext(a, notebook)
+      : undefined;
+    const coachInput = notebookContext
       ? {
           ...baseInput,
-          ...compactNotebookContext(a, notebook),
+          ...notebookContext,
+          assistanceIndex: withHelpAliases(
+            notebookContext.assistanceIndex ?? [],
+          ),
         }
       : {
           ...baseInput,
@@ -3101,7 +3189,7 @@ export async function reflect(
             removed: edits?.reduce((sum, edit) => sum + edit.length, 0),
             inserted: edits?.reduce((sum, edit) => sum + edit.text.length, 0),
           })),
-          javaAssistance: referenceEvidence(a),
+          javaAssistance: withHelpAliases(referenceEvidence(a)),
         };
     const coachInstructions = notebook
       ? `${reflectionPolicyFor(lang)}\n${reviewedCoachingPolicy}\n\n${notebookPolicy}`

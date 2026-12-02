@@ -531,3 +531,242 @@ test("clearQuestionReviewHistory prunes future learner citations when allowedMes
   ]);
   assert.deepEqual(cleaned.questions[0].verdict.conflicting.learner, []);
 });
+
+test("prefix-invariance: mutating later messages, evaluations, exits, and post-response bank fields keeps Turn 1 byte-identical", () => {
+  const makeMultiTurnFixture = (mutated: boolean) => {
+    const base = makeKokoFixtureAttempt();
+    const u0Id = base.reflection!.messages[0].id;
+    const a1Id = base.reflection!.messages[1].id;
+    const u2Id = base.reflection!.messages[2].id;
+
+    const e0Bank = {
+      version: "question-evidence-1" as const,
+      revision: 2,
+      inputHash: "h1",
+      recordingHash: "r1",
+      throughMessageIds: [u0Id],
+      createdAt: 1_000_000,
+      model: "gpt-6.2-sol",
+      effort: "low",
+      coachNote: mutated ? "MUTATED NOTE FROM T1" : "Original coach note",
+      turnAskedIds: mutated ? ["q9"] : ["q1"],
+      turnSurfacedIds: mutated ? ["q9"] : ["q1"],
+      coverageComplete: true,
+      coverage: [],
+      limitations: [],
+      questions: [
+        {
+          question: {
+            id: "q1",
+            topic: "correctness" as const,
+            kind: "behavior" as const,
+            question: "What does midpt test?",
+            purpose: "Check binary search",
+            priority: "high" as const,
+            anchors: {
+              sequences: [1],
+              learner: [{ messageId: u0Id, quote: "binary search" }],
+              assistanceIds: [],
+              sourceUrls: [],
+            },
+          },
+          candidate: {
+            questionId: "q1",
+            classification: "observed" as const,
+            answer: "Candidate answer at T0",
+            justification: "Candidate just at T0",
+            supporting: {
+              sequences: [1],
+              learner: [{ messageId: u0Id, quote: "binary search" }],
+              assistanceIds: [],
+              sourceUrls: [],
+            },
+            conflicting: {
+              sequences: [],
+              learner: [],
+              assistanceIds: [],
+              sourceUrls: [],
+            },
+            alternatives: [],
+            uncertainty: null,
+          },
+          verdict: {
+            questionId: "q1",
+            classification: "observed" as const,
+            answer: "Verdict answer at T0",
+            justification: "Verdict just at T0",
+            supporting: {
+              sequences: [1],
+              learner: [{ messageId: u0Id, quote: "binary search" }],
+              assistanceIds: [],
+              sourceUrls: [],
+            },
+            conflicting: {
+              sequences: [],
+              learner: [],
+              assistanceIds: [],
+              sourceUrls: [],
+            },
+            alternatives: [],
+            uncertainty: null,
+            decision: "accept" as const,
+            disposition: "ask-user" as const,
+          },
+          updatedRevision: 2,
+          askedMessageIds: mutated ? ["later-reply-uuid"] : [a1Id],
+          surfacedMessageIds: mutated ? ["later-reply-uuid"] : [a1Id],
+        },
+      ],
+    };
+
+    const endOfSessionBank = structuredClone(e0Bank);
+    endOfSessionBank.throughMessageIds = [u0Id, a1Id, u2Id];
+    endOfSessionBank.questions[0].verdict.answer = mutated
+      ? "FUTURE LEAKED ANSWER O(n + m)"
+      : "End of session answer";
+
+    base.evaluations = [
+      {
+        summary: "T0 evaluation",
+        strengths: [],
+        gaps: [],
+        moments: [],
+        exercise: { skill: "s", title: "t", prompt: "p", rubric: "r" },
+        questionReview: e0Bank,
+        version: "v",
+        createdAt: 100,
+        evidenceThrough: 1,
+      },
+      {
+        summary: mutated ? "MUTATED LATER EVALUATION" : "T1 evaluation",
+        strengths: [],
+        gaps: [],
+        moments: [],
+        exercise: { skill: "s", title: "t", prompt: "p", rubric: "r" },
+        version: "v",
+        createdAt: 200,
+        evidenceThrough: 1,
+      },
+    ];
+    base.reflection!.questionReview = endOfSessionBank;
+
+    if (mutated) {
+      base.learningExit = { reason: "user-skipped", at: 9_999_999 } as any;
+      base.reflection!.messages[2].text = "COMPLETELY MUTATED FOLLOWUP MESSAGE";
+      base.reflection!.messages[1].text = "MUTATED ASSISTANT MESSAGE 1";
+    }
+    return base;
+  };
+
+  const t1Clean = selectOpeningEvalCases(
+    [{ profileId: "p1", profileName: "test", attempt: makeMultiTurnFixture(false), traces: [] }],
+    "all",
+  )[0];
+  const t1Mutated = selectOpeningEvalCases(
+    [{ profileId: "p1", profileName: "test", attempt: makeMultiTurnFixture(true), traces: [] }],
+    "all",
+  )[0];
+
+  assert.equal(t1Clean.questionReviewSource, "prefix-clean");
+  assert.equal(JSON.stringify(t1Clean.attempt), JSON.stringify(t1Mutated.attempt));
+  assert.equal(
+    JSON.stringify(t1Clean.precomputedQuestionReview),
+    JSON.stringify(t1Mutated.precomputedQuestionReview),
+  );
+  assert.equal(t1Clean.precomputedQuestionReview?.coachNote, undefined);
+  assert.deepEqual(t1Clean.precomputedQuestionReview?.turnAskedIds, []);
+  assert.deepEqual(
+    t1Clean.precomputedQuestionReview?.questions[0].askedMessageIds,
+    [],
+  );
+});
+
+test("summarizeEvalReport tracks warm/cold splits, decoupled coachOk vs judgeOk, and observed failed-turn tokens", () => {
+  const fixture = makeKokoFixtureAttempt();
+  const cases = extractEvalCasesFromAttempt({
+    profileId: "p1",
+    profileName: "test",
+    attempt: fixture,
+    traces: [],
+  }).slice(0, 2);
+  cases[0].precomputedQuestionReview = {
+    version: "question-evidence-1",
+    revision: 1,
+    inputHash: "h",
+    recordingHash: "r",
+    throughMessageIds: ["u1"],
+    createdAt: 1,
+    model: "m",
+    effort: "low",
+    coverageComplete: true,
+    coverage: [],
+    limitations: [],
+    questions: [],
+  };
+  delete cases[1].precomputedQuestionReview;
+
+  const goodRes = makeReflectionResult({});
+  const c0 = scoreCoachingEvalTurn(cases[0], goodRes, {
+    auditPasses: 1,
+    auditRevised: false,
+  });
+  const results: CoachingEvalCellResult[] = [
+    {
+      caseId: cases[0].caseId,
+      modelSpec: "m1",
+      resolvedModel: "m1",
+      effort: "low",
+      ok: true,
+      coachOk: true,
+      judgeOk: false,
+      judgeError: "Judge timed out",
+      durationMs: 1000,
+      result: goodRes,
+      checks: c0,
+      traceMetrics: {
+        totalTokens: 200,
+        inputTokens: 150,
+        cachedInputTokens: 0,
+        outputTokens: 50,
+        reasoningTokens: 0,
+        toolCalls: 1,
+        notebookCalls: 0,
+        readEvidenceCalls: 0,
+        auditPasses: 1,
+        auditRevised: false,
+      },
+    },
+    {
+      caseId: cases[1].caseId,
+      modelSpec: "m1",
+      resolvedModel: "m1",
+      effort: "low",
+      ok: false,
+      coachOk: false,
+      judgeOk: false,
+      error: "Provider 500",
+      durationMs: 5000,
+      traceMetrics: {
+        totalTokens: 800,
+        inputTokens: 700,
+        cachedInputTokens: 0,
+        outputTokens: 100,
+        reasoningTokens: 0,
+        toolCalls: 2,
+        notebookCalls: 0,
+        readEvidenceCalls: 0,
+        auditPasses: 0,
+        auditRevised: false,
+      },
+    },
+  ];
+  const [sum] = summarizeEvalReport(cases, results);
+  assert.equal(sum.completedCases, 1);
+  assert.equal(sum.warmCases, 1);
+  assert.equal(sum.warmCompleted, 1);
+  assert.equal(sum.coldCases, 1);
+  assert.equal(sum.coldCompleted, 0);
+  assert.equal(sum.judgeScoredCount, 0);
+  assert.equal(sum.judgeTotalCount, 2);
+  assert.equal(sum.avgObservedTotalTokens, 500);
+});

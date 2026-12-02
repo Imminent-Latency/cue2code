@@ -761,3 +761,164 @@ test("OpenAiCompatRuntime executes inline JSON tool call emitted in content and 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("OpenAiCompatRuntime breaks 2-round no-op loops and AgentRuntime separates local-validation vs audit-repair budgets", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "duo-oai-stall-"));
+  const file = path.join(dir, "providers.json");
+  let completionReqs = 0;
+  let sawToolsDisabled = false;
+  let sawSearchToolOnCompat = false;
+  let auditCalls = 0;
+
+  try {
+    await withHttpServer(
+      async (_req, bodyText, res) => {
+        completionReqs++;
+        const body = JSON.parse(bodyText);
+        if (Array.isArray(body.tools)) {
+          if (body.tools.some((t: any) => String(t?.function?.name).startsWith("search_"))) {
+            sawSearchToolOnCompat = true;
+          }
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+
+        // Audit calls always supply candidateSchema
+        if (bodyText.includes("candidateSchema")) {
+          auditCalls++;
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    role: "assistant",
+                    content:
+                      auditCalls === 1
+                        ? JSON.stringify({
+                            ok: false,
+                            issues: [
+                              {
+                                kind: "unsupported-interpretation",
+                                domain: "learner",
+                                message: "Qualify your claim.",
+                                sequences: [],
+                              },
+                            ],
+                          })
+                        : JSON.stringify({ ok: true, issues: [] }),
+                  },
+                },
+              ],
+            }),
+          );
+          return;
+        }
+
+        // Rounds 1 & 2: trivial no-op run_notebook("pass")
+        if (completionReqs <= 2) {
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    role: "assistant",
+                    tool_calls: [
+                      {
+                        id: `noop_${completionReqs}`,
+                        type: "function",
+                        function: {
+                          name: "run_notebook",
+                          arguments: JSON.stringify({ code: "pass" }),
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+          );
+          return;
+        }
+
+        // Round 3: tools MUST be forced off after 2 no-op rounds
+        if (completionReqs === 3) {
+          assert.equal(body.tools, undefined);
+          sawToolsDisabled = true;
+          // Emit invalid schema first to trigger 1 local validation repair
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    role: "assistant",
+                    content: JSON.stringify({ technicalClaims: [] }),
+                  },
+                },
+              ],
+            }),
+          );
+          return;
+        }
+
+        // Round 4: local validation repaired -> goes to audit #1 (fails), then Round 5 -> audit #2 (passes)
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  role: "assistant",
+                  content: JSON.stringify({
+                    summary: "Grounded summary",
+                    technicalClaims: [],
+                  }),
+                },
+              },
+            ],
+          }),
+        );
+      },
+      async (baseUrl) => {
+        await withEnv({ DUO_OPENAI_PROVIDERS_FILE: file }, async () => {
+          upsertOpenAiCompatProvider(
+            {
+              id: "ollama-cloud",
+              name: "Ollama Cloud",
+              baseUrl,
+              apiKey: "sk-stall-test",
+              enabled: true,
+            },
+            file,
+          );
+          const traceStore = new TraceStore(":memory:");
+          const attempt = sampleAttempt();
+          const runtime = new AgentRuntime(
+            () => lowSettings("ollama/gemma4:31b"),
+            traceStore,
+          );
+          const schema = z.toJSONSchema(z.object({ summary: z.string() }));
+          const out = await runtime.run(
+            "evaluator",
+            "Summarize with evidence.",
+            { problem: attempt.problem.title },
+            schema,
+            attempt,
+            { model: "ollama/gemma4:31b", effort: "low" },
+            {
+              validateOutput: (v) => {
+                if (!v || typeof (v as any).summary !== "string") {
+                  throw new Error("Missing summary field");
+                }
+              },
+            },
+          );
+          assert.equal(sawSearchToolOnCompat, false);
+          assert.equal(sawToolsDisabled, true);
+          assert.equal(out.value.summary, "Grounded summary");
+          assert.equal(auditCalls, 2);
+          assert.deepEqual(out.research?.audit, { passes: 3, revised: true });
+        });
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
