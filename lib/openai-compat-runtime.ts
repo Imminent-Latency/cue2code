@@ -1228,10 +1228,13 @@ export class OpenAiCompatRuntime {
         }
         if (
           [429, 502, 503, 504].includes(res.status) &&
-          transientRetries < 2
+          transientRetries < 3
         ) {
           transientRetries++;
-          const waitMs = retryAfterMs(res.headers, 1500 * transientRetries);
+          const waitMs = retryAfterMs(
+            res.headers,
+            2000 * 2 ** (transientRetries - 1),
+          );
           if (Date.now() + waitMs < deadline) {
             await waitWithSignal(waitMs, turnOpts.signal);
             continue;
@@ -1250,13 +1253,45 @@ export class OpenAiCompatRuntime {
         });
         options.trace?.update({ usage: totals });
       }
-      const msg = completion?.choices?.[0]?.message;
+      const choice = completion?.choices?.[0];
+      const msg = choice?.message;
       if (!msg || typeof msg !== "object") {
         throw new Error(`${provider.name} returned no completion choice.`);
       }
+      const finishReason =
+        typeof choice?.finish_reason === "string" ? choice.finish_reason : null;
+      const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
       const rawText = extractMessageText(msg.content);
-      const text = stripThinkTags(rawText);
-      messages.push({ role: "assistant", content: rawText });
+      let text = stripThinkTags(rawText);
+      // Defensive fallback if an upstream model emitted a run_notebook tool_call despite tools being omitted.
+      if (!text.trim() && toolCalls.length > 0) {
+        const synthesizedBlocks: string[] = [];
+        for (const tc of toolCalls) {
+          const argRaw = tc?.function?.arguments;
+          let codeStr = "";
+          if (typeof argRaw === "string") {
+            try {
+              const parsedArgs = JSON.parse(argRaw);
+              if (typeof parsedArgs?.code === "string" && parsedArgs.code.trim()) {
+                codeStr = parsedArgs.code.trim();
+              }
+            } catch {}
+          } else if (
+            argRaw &&
+            typeof argRaw === "object" &&
+            typeof (argRaw as any).code === "string"
+          ) {
+            codeStr = String((argRaw as any).code).trim();
+          }
+          if (codeStr) {
+            synthesizedBlocks.push(`\`\`\`python\n${codeStr}\n\`\`\``);
+          }
+        }
+        if (synthesizedBlocks.length > 0) {
+          text = synthesizedBlocks.join("\n\n");
+        }
+      }
+      messages.push({ role: "assistant", content: text || rawText });
       options.trace?.event("message.completed", {
         ordinal,
         turnId: sessionId,
@@ -1266,8 +1301,10 @@ export class OpenAiCompatRuntime {
         ordinal,
         usage: totals,
         textLength: text.length,
+        finishReason,
+        toolCallsCount: toolCalls.length,
       });
-      return { text, rawText, usage: { ...totals } };
+      return { text, rawText: text || rawText, usage: { ...totals } };
     };
 
     return {

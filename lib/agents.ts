@@ -3293,9 +3293,12 @@ export async function reflect(
           })),
           javaAssistance: withHelpAliases(referenceEvidence(a)),
         };
-    const coachInstructions = notebook
-      ? `${reflectionPolicyFor(lang)}\n${reviewedCoachingPolicy}\n\n${notebookPolicy}`
-      : `${reflectionPolicyFor(lang)}\n${reviewedCoachingPolicy}`;
+    const coachInstructions =
+      evalOpts?.harness === "sdk"
+        ? `${reflectionPolicyFor(lang)}\n${reviewedCoachingPolicy}`
+        : notebook
+          ? `${reflectionPolicyFor(lang)}\n${reviewedCoachingPolicy}\n\n${notebookPolicy}`
+          : `${reflectionPolicyFor(lang)}\n${reviewedCoachingPolicy}`;
     const allQuestionIds = questionReview.questions.map((q) => q.question.id);
     const verifiedQuestionIds = questionReview.questions
       .filter((q) => ["accept", "qualify"].includes(q.verdict.decision))

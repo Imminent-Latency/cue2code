@@ -270,6 +270,42 @@ test("ReflectionDraftBuilder enforces citations, follow-up transition rules, ato
   });
   builder.setStatus("ready");
   assert.equal(builder.commitAnalysis().ok, true);
+
+  // Ergonomic guards: recorded approach must anchor non-zero seq, finding needs evidence, setDevelopment merges safely
+  builder.reopenCommit();
+  assert.throws(
+    () =>
+      builder.addApproach({
+        id: "bs-0",
+        label: "Zero seq trap",
+        origin: "recorded",
+        observation: "Should fail without non-zero seq.",
+      }),
+    /non-zero edit seq/i,
+  );
+  builder.addApproach({
+    approach_id: "bs-alias",
+    name: "Aliased Binary Search",
+    description: "Uses kwarg aliases and integer evidence seq.",
+    origin: "recorded",
+    evidence: [1],
+  });
+  assert.throws(
+    () =>
+      builder.setEvaluation({
+        strengths: [{ skill: "Binary search", observation: "No evidence.", evidence: [] }],
+      }),
+    /requires non-empty evidence/i,
+  );
+  builder.setDevelopment({ baselineApproachId: "bs-alias" });
+  builder.addApproach({
+    id: "bs-alias-2",
+    label: "Follow-up",
+    observation: "Merges cleanly after partial set_development.",
+    start_seq: 1,
+    end_seq: 1,
+  });
+  assert.equal(builder.commitAnalysis().ok, true);
 });
 
 test("validateProseDelivery rejects Phase-2 python fences, worksheet headers, and questions when ready", () => {
@@ -317,15 +353,21 @@ test("runReflectionCoachSdk executes Monty cells, atomic rollback, except ValueE
 
         let replyText = "";
         if (turnNum === 1) {
-          // Uncaught error after mutating summary -> atomic rollback must wipe mutation
+          // Host call succeeds (replay(last_seq)) followed by Python AttributeError ->
+          // must report real Python traceback (NEVER "snapshot has already been resumed") & roll back!
           replyText = [
             "Checking code diff first:",
             "```python",
             'set_evaluation(summary="POISONED_UNCOMMITTED")',
-            'cite("U1", "missing phrase")',
+            "d = replay(last_seq)",
+            "print(d.splitlines())",
             "```",
           ].join("\n");
         } else if (turnNum === 2) {
+          // Verify turn 1 prompt got real Python error (not snapshot-already-resumed) & rolled back
+          const lastUserMsg = String(body.messages?.[body.messages.length - 1]?.content ?? "");
+          assert.doesNotMatch(lastUserMsg, /snapshot has already been resumed/i);
+          assert.match(lastUserMsg, /splitlines|AttributeError/i);
           // Verify POISONED_UNCOMMITTED rolled back, test except ValueError + multi-fence stopping on commit
           replyText = [
             "```python",
@@ -525,6 +567,73 @@ test("runReflectionCoachSdk stall detector aborts 2+ trivial no-op Python loops 
             }),
           /stalled/i,
         );
+      },
+    );
+  } finally {
+    if (prevEnv === undefined) delete process.env.DUO_OPENAI_PROVIDERS_FILE;
+    else process.env.DUO_OPENAI_PROVIDERS_FILE = prevEnv;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("openTextReplSession unwraps unexpected run_notebook tool_calls into fenced python when content is empty", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "duo-sdk-repl-tc-"));
+  const provFile = path.join(dir, "providers.json");
+  const prevEnv = process.env.DUO_OPENAI_PROVIDERS_FILE;
+  process.env.DUO_OPENAI_PROVIDERS_FILE = provFile;
+
+  try {
+    await withHttpServer(
+      (_req, _bodyText, res) => {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                finish_reason: "tool_calls",
+                message: {
+                  role: "assistant",
+                  content: "",
+                  tool_calls: [
+                    {
+                      id: "call_1",
+                      type: "function",
+                      function: {
+                        name: "run_notebook",
+                        arguments: JSON.stringify({ code: "print(2 + 2)" }),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+            usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+          }),
+        );
+      },
+      async (baseUrl) => {
+        upsertOpenAiCompatProvider(
+          {
+            id: "ollama-cloud",
+            name: "Ollama Cloud",
+            baseUrl,
+            apiKey: "sk-sdk-repl",
+            enabled: true,
+          },
+          provFile,
+        );
+        const runtime = new OpenAiCompatRuntime();
+        const repl = await runtime.openTextReplSession({
+          modelId: "openai-compat/ollama-cloud/beam",
+          effort: "low",
+          baseInstructions: "Test",
+        });
+        try {
+          const reply = await repl.sendMessage("PHASE 1", { timeoutMs: 5_000 });
+          assert.deepEqual(extractPythonFences(reply.text), ["print(2 + 2)"]);
+        } finally {
+          repl.dispose();
+        }
       },
     );
   } finally {
