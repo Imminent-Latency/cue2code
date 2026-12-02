@@ -20,6 +20,7 @@ import AgentsHub, {
   AGENTS_TAB_LABELS,
   type AgentsTab,
 } from "./agents-hub";
+import EvalsView from "./evals-view";
 import DataManagement from "./data-management";
 import { useProblemPrescription } from "./problem-prescription";
 import TodayView from "./today-view";
@@ -41,6 +42,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  BarChart3,
   BookOpen,
   Bot,
   Check,
@@ -106,13 +108,14 @@ const ProblemDescription = dynamic(() => import("./problem-description"), {
 const CodeEditor = dynamic(() => import("./code-editor"), { ssr: false });
 // Top-level sections. Settings, Agents, and Progress have nested sub-pages kept in
 // separate state (settingsPage / agentsTab / progressTab) so the last one is remembered.
-type View = "today" | "catalog" | "history" | "agents" | "settings" | "attempt";
+type View = "today" | "catalog" | "history" | "agents" | "evals" | "settings" | "attempt";
 type Section = Exclude<View, "attempt">;
 const SECTION_LABELS: Record<Section, string> = {
   today: "Today",
   catalog: "Problem library",
   history: "Progress",
   agents: "Agents",
+  evals: "Eval Suite",
   settings: "Settings",
 };
 const PRIMARY_NAV = [
@@ -120,6 +123,7 @@ const PRIMARY_NAV = [
   { id: "catalog", label: "Problem library", icon: BookOpen },
   { id: "history", label: "Progress", icon: TrendingUp },
   { id: "agents", label: "Agents", icon: Bot },
+  { id: "evals", label: "Eval Suite", icon: BarChart3 },
 ] as const;
 const duration = (ms: number) =>
   `${Math.floor(Math.max(0, ms) / 60000)
@@ -141,6 +145,8 @@ export default function Workspace() {
   const [progressTab, setProgressTab] = useState<ProgressTab>("overview");
   const [agentsTab, setAgentsTab] = useState<AgentsTab>("agents");
   const [diagnosticId, setDiagnosticId] = useState<string>();
+  const [evalRunId, setEvalRunId] = useState<string>();
+  const [evalTraceId, setEvalTraceId] = useState<string>();
   const [reviewFlagId, setReviewFlagId] = useState<string>();
   const [deepLinked, setDeepLinked] = useState(false);
   const [state, setState] = useState<any>();
@@ -404,9 +410,18 @@ export default function Workspace() {
     void reload()
       .then((data) => {
         const params = new URLSearchParams(window.location.search);
+        const viewParam = params.get("view");
         const attemptParam = params.get("attempt");
+        const runParam = params.get("run");
         const traceId = params.get("trace");
         const flagId = params.get("flag");
+        if (viewParam === "evals") {
+          setDeepLinked(true);
+          if (runParam) setEvalRunId(runParam);
+          if (traceId) setEvalTraceId(traceId);
+          setView("evals");
+          return;
+        }
         if (
           attemptParam &&
           data.attempts.some((a: AttemptSummary) => a.id === attemptParam)
@@ -1695,6 +1710,21 @@ export default function Workspace() {
             initialFlagId={reviewFlagId}
             onOpenAttempt={open}
             onConfigureModels={() => navigate("settings", "general")}
+          />
+        )}
+        {view === "evals" && (
+          <EvalsView
+            initialRunId={evalRunId}
+            initialTraceId={evalTraceId}
+            onSyncUrl={(runId, tId) => {
+              const url = new URL(window.location.href);
+              url.searchParams.set("view", "evals");
+              if (runId) url.searchParams.set("run", runId);
+              else url.searchParams.delete("run");
+              if (tId) url.searchParams.set("trace", tId);
+              else url.searchParams.delete("trace");
+              window.history.replaceState(null, "", url);
+            }}
           />
         )}
         {view === "settings" && (

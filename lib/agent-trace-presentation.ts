@@ -227,13 +227,27 @@ function summarizeEvent(kind: string, data: unknown): string | undefined {
         : undefined;
     case "tool.started": {
       const name = typeof data.tool === "string" ? data.tool : "tool";
-      const args = formatArgPreview(data.arguments);
+      const args = formatArgPreview(data.arguments ?? data.input);
       return `${name}(${args}) · in progress`;
     }
     case "tool.completed": {
       const name = typeof data.tool === "string" ? data.tool : "tool";
       const dur = formatDurationMs(data.durationMs);
-      return [name, dur, data.error ? "error" : ""].filter(Boolean).join(" · ");
+      const isErr = Boolean(data.error) || data.ok === false;
+      return [name, dur, isErr ? "error" : ""].filter(Boolean).join(" · ");
+    }
+    case "tool.stall_breaker":
+      return (
+        [
+          typeof data.reason === "string" ? data.reason : "stall breaker",
+          typeof data.round === "number" ? `round ${data.round}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") || undefined
+      );
+    case "audit.evidence-supplied": {
+      const count = Array.isArray(data.supplied) ? data.supplied.length : 0;
+      return `supplied ${count} seq${count === 1 ? "" : "s"}`;
     }
     case "tool.abandoned": {
       const name = typeof data.tool === "string" ? data.tool : "tool";
@@ -654,14 +668,16 @@ export function presentTraceDetail(detail: TraceDetail): TraceDetail {
         const { success, output } = abandoned
           ? { success: undefined, output: undefined }
           : unwrapToolResult(endData.result);
+        const rawArgs = e.data.arguments ?? e.data.input;
         const durationMs =
           typeof endData.durationMs === "number"
             ? endData.durationMs
             : Math.max(0, end.at - e.at);
-        const argPreview = formatArgPreview(e.data.arguments);
+        const argPreview = formatArgPreview(rawArgs);
+        const failed = Boolean(endData.error) || endData.ok === false || success === false;
         const statusLabel = abandoned
           ? "abandoned"
-          : endData.error || success === false
+          : failed
             ? "error"
             : "";
         const contiguous = end.seq === e.seq + 1;
@@ -684,9 +700,13 @@ export function presentTraceDetail(detail: TraceDetail): TraceDetail {
             tool: toolName,
             ...(e.data.callId !== undefined ? { callId: e.data.callId } : {}),
             durationMs,
-            ...(success !== undefined ? { success } : {}),
+            ...(success !== undefined
+              ? { success }
+              : endData.ok !== undefined
+                ? { success: Boolean(endData.ok) }
+                : {}),
             ...(abandoned ? { abandoned: true } : {}),
-            arguments: e.data.arguments,
+            arguments: rawArgs,
             ...(output !== undefined ? { output } : {}),
             ...(endData.error !== undefined ? { error: endData.error } : {}),
           },

@@ -573,6 +573,27 @@ test("UI trace presentation folds delta streams, pairs tools, unwraps JSON envel
     const inFlight = partialView.events.find((e) => e.kind === "tool.started");
     assert.ok(inFlight);
     assert.match(inFlight.summary ?? "", /inspect_problem.*in progress/);
+
+    // 3. SDK/HTTP tool.started using `input` and tool.completed with `ok: false` pairs cleanly.
+    const sdkRun = db.start({ role: "reflection coach", kind: "model", mode: "test" });
+    sdkRun.event("tool.started", {
+      callId: "sdk_cell_1",
+      tool: "run_notebook",
+      input: { code: "print(1 / 0)" },
+    });
+    sdkRun.event("tool.completed", {
+      callId: "sdk_cell_1",
+      tool: "run_notebook",
+      ok: false,
+      durationMs: 12,
+    });
+    sdkRun.finish("failed", "ZeroDivisionError");
+    const sdkView = presentTraceDetail(db.detail(sdkRun.id));
+    const pairedSdk = sdkView.events.find((e) => e.kind === "tool.call");
+    assert.ok(pairedSdk);
+    assert.equal((pairedSdk.data as any).arguments?.code, "print(1 / 0)");
+    assert.equal((pairedSdk.data as any).success, false);
+    assert.match(pairedSdk.summary ?? "", /error/);
   } finally {
     if (prevTraceDb === undefined) delete process.env.DUO_TRACE_DATABASE;
     else process.env.DUO_TRACE_DATABASE = prevTraceDb;
