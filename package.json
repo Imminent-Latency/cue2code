@@ -18,6 +18,10 @@
     "agent:smoke": "tsx tools/agent-smoke.ts",
     "acp:smoke": "tsx tools/acp-smoke.ts",
     "acp:workflow": "DUO_DATABASE=:memory: DUO_TRACE_DATABASE=.local/acp-workflow-eval.sqlite tsx tools/acp-workflow-eval.ts",
+    "eval:coaching": "tsx tools/coaching-model-eval.ts",
+    "eval:coaching:opening": "tsx tools/coaching-model-eval.ts --mode=opening",
+    "eval:coaching:checkpoint": "tsx tools/coaching-model-eval.ts --mode=checkpoint",
+    "eval:coaching:rollout": "tsx tools/coaching-model-eval.ts --mode=rollout",
     "dev:test": "node tools/prepare-app.mjs && node tools/practice-server.mjs test",
     "practice:backup": "node tools/practice-server.mjs backup",
     "practice:restore": "node tools/practice-server.mjs restore"

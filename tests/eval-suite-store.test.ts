@@ -1,0 +1,282 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { TraceStore } from "../lib/agent-traces";
+import {
+  assertSafeRunId,
+  compareEvalRuns,
+  computeExactMcNemarPValue,
+  getEvalRunDetail,
+  getEvalTraceDetail,
+  getRecommendation,
+  listEvalRuns,
+  listEvalTraces,
+  listRecommendations,
+} from "../lib/eval-suite-store";
+import { GET as EVALS_GET } from "../app/api/evals/route";
+import { GET as EVAL_TRACE_GET } from "../app/api/evals/trace/route";
+
+function seedFixtureEvalDir() {
+  const dir = mkdtempSync(path.join(tmpdir(), "duo-eval-suite-"));
+  const evalsDir = path.join(dir, "evals");
+  const docsDir = path.join(dir, "docs");
+  mkdirSync(evalsDir, { recursive: true });
+  mkdirSync(docsDir, { recursive: true });
+
+  writeFileSync(
+    path.join(docsDir, "STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md"),
+    "# Recommendation\n\n**NO-GO** globally; **CONDITIONAL GO** on active code HTTP models.\n",
+  );
+
+  // Create baseline & candidate run directories with report.json + traces.sqlite
+  const baseId = "stage-b-opening";
+  const candId = "stage-c-sdk-opening";
+  for (const runId of [baseId, candId]) {
+    mkdirSync(path.join(evalsDir, runId), { recursive: true });
+  }
+
+  // Create SQLite traces for candId (SDK run with Python cell, audit fail->pass, Phase 2 reply)
+  const candDbPath = path.join(evalsDir, candId, "traces.sqlite");
+  const store = new TraceStore(candDbPath);
+  const rootWorkflow = store.start({
+    role: "coaching-eval",
+    kind: "workflow",
+    attemptId: "attempt-1",
+    model: "openai-compat/ollama-cloud/nemotron-3-super",
+    effort: "low",
+    mode: "test",
+  });
+  const coachRun = store.start(
+    {
+      role: "reflection coach",
+      kind: "model",
+      attemptId: "attempt-1",
+      model: "openai-compat/ollama-cloud/nemotron-3-super",
+      effort: "low",
+      mode: "test",
+    },
+    rootWorkflow,
+  );
+  coachRun.event("request", { harness: "sdk", instructions: "Prompt..." });
+  coachRun.event("tool.started", {
+    callId: "sdk_cell_1",
+    tool: "run_notebook",
+    input: { code: "print(last_seq)\ncommit_analysis()" },
+  });
+  coachRun.event("tool.completed", {
+    callId: "sdk_cell_1",
+    tool: "run_notebook",
+    ok: true,
+    durationMs: 18,
+  });
+  coachRun.event("turn.input", {
+    ordinal: 2,
+    payload:
+      '[Cell 1/1 OK]\nstdout:\n42\nresult:\n{"ok":true,"status":"exploring"}\n\nDraft not yet committed.',
+  });
+  coachRun.event("audit.result", {
+    pass: 1,
+    ok: false,
+    issues: [
+      {
+        kind: "missing-evidence",
+        domain: "recording",
+        message: "Anchor to seq 42.",
+        sequences: [42],
+      },
+    ],
+  });
+  coachRun.event("audit.result", {
+    pass: 2,
+    ok: true,
+    issues: [],
+  });
+  coachRun.event("result", {
+    value: {
+      message: "Your helper rounds each pile cleanly. How did you pick the lower bound?",
+      status: "exploring",
+      checks: {
+        approach: { status: "open", assessment: "Binary search in code." },
+        timeComplexity: { status: "open", assessment: "Needs derivation." },
+        spaceComplexity: { status: "inferred", assessment: "O(1) scalar variables." },
+      },
+      evaluation: { summary: "Needs lower-bound explanation." },
+    },
+  });
+  coachRun.update({
+    usage: { totalTokens: 125000, inputTokens: 120000, outputTokens: 5000 },
+  });
+  coachRun.finish("succeeded");
+  rootWorkflow.finish("succeeded");
+  store.close();
+
+  const makeReport = (harness: "classic" | "sdk", passes: [boolean, boolean]) => ({
+    meta: {
+      mode: "opening",
+      harness,
+      auditor: "gpt-6.2-sol",
+      suite: "curated",
+      reviewMode: "reuse",
+      judge: { spec: "agy/gemini-4-neon-low" },
+    },
+    cases: [
+      {
+        caseId: "koko-t1",
+        label: "Koko Eating Bananas · T1",
+        title: "Koko Eating Bananas",
+        slug: "koko-eating-bananas",
+        language: "java",
+        turnNumber: 1,
+        verdictSummary: "Run: TLE",
+        baselineModel: "gpt-6.2-astra",
+        baselineStatus: "exploring",
+        hasPrecomputedReview: true,
+        learnerMessage: "Intended O(n log n)",
+        attemptId: "attempt-1",
+        attempt: { source: "class Solution {}", events: [{ seq: 1 }, { seq: 2 }] },
+      },
+      {
+        caseId: "stock-t1",
+        label: "Best Time Stock · T1",
+        title: "Best Time Stock",
+        slug: "best-time-stock",
+        language: "java",
+        turnNumber: 1,
+        verdictSummary: "Submitted: TLE",
+        baselineModel: "gpt-6-astra",
+        baselineStatus: "exploring",
+        hasPrecomputedReview: false,
+        learnerMessage: "Linear scan",
+        attemptId: "attempt-2",
+        attempt: { source: "class Solution {}", events: [{ seq: 1 }] },
+      },
+    ],
+    results: [
+      {
+        caseId: "koko-t1",
+        modelSpec: "ollama/nemotron-3-super",
+        resolvedModel: "openai-compat/ollama-cloud/nemotron-3-super",
+        effort: "low",
+        coachOk: passes[0],
+        judgeOk: passes[0],
+        ok: passes[0],
+        error: passes[0] ? null : "invalid JSON",
+        durationMs: 45_000,
+        traceMetrics: {
+          totalTokens: 125_000,
+          toolCalls: 1,
+          auditPasses: 2,
+          rootId: harness === "sdk" ? rootWorkflow.id : undefined,
+        },
+        judge: passes[0] ? { overallScore: 5, rationale: "Great!" } : null,
+      },
+      {
+        caseId: "stock-t1",
+        modelSpec: "ollama/nemotron-3-super",
+        resolvedModel: "openai-compat/ollama-cloud/nemotron-3-super",
+        effort: "low",
+        coachOk: passes[1],
+        judgeOk: false,
+        ok: false,
+        error: passes[1] ? null : "Coaching took too long.",
+        durationMs: 240_000,
+        traceMetrics: { totalTokens: 90_000, toolCalls: 0, auditPasses: 0 },
+      },
+    ],
+  });
+
+  writeFileSync(
+    path.join(evalsDir, baseId, "report.json"),
+    JSON.stringify(makeReport("classic", [false, false])),
+  );
+  writeFileSync(
+    path.join(evalsDir, candId, "report.json"),
+    JSON.stringify(makeReport("sdk", [true, false])),
+  );
+
+  return { dir, evalsDir, docsDir, baseId, candId, rootTraceId: rootWorkflow.id };
+}
+
+test("eval-suite-store discovers runs, rejects path traversal, computes McNemar, and parses SDK trace digests", async () => {
+  const { dir, evalsDir, docsDir, baseId, candId, rootTraceId } = seedFixtureEvalDir();
+  const prevEvals = process.env.DUO_EVALS_DIR;
+  const prevDocs = process.env.DUO_EVALS_DOCS_DIR;
+  process.env.DUO_EVALS_DIR = evalsDir;
+  process.env.DUO_EVALS_DOCS_DIR = docsDir;
+
+  try {
+    // 1. Path traversal guard
+    assert.throws(() => assertSafeRunId("../etc"), /Invalid eval run/);
+    assert.throws(() => assertSafeRunId("foo/bar"), /Invalid eval run/);
+
+    // 2. Listing & detail
+    const runs = listEvalRuns();
+    assert.equal(runs.length, 2);
+    const sdkRun = runs.find((r) => r.id === candId)!;
+    assert.equal(sdkRun.harness, "sdk");
+    assert.equal(sdkRun.warmOk, 1);
+    assert.equal(sdkRun.warmTotal, 1);
+    assert.equal(sdkRun.coldOk, 0);
+    assert.equal(sdkRun.coldTotal, 1);
+    assert.equal(sdkRun.hasTracesDb, true);
+
+    const detail = getEvalRunDetail(candId);
+    assert.equal(detail.cases.length, 2);
+    assert.equal((detail.cases[0] as any).attempt, undefined);
+    assert.equal(detail.failureTaxonomy.auditRecording, 1);
+
+    // 3. Exact McNemar p-value + paired comparison
+    assert.equal(Number(computeExactMcNemarPValue(19, 4).toFixed(4)), 0.0026);
+    assert.equal(Number(computeExactMcNemarPValue(19, 10).toFixed(4)), 0.136);
+    const cmp = compareEvalRuns(baseId, candId);
+    const warmStratum = cmp.strata.find((s) => s.id === "warm")!;
+    assert.equal(warmStratum.candidateWin, 1);
+    assert.equal(warmStratum.baselineWin, 0);
+    assert.equal(warmStratum.mcNemarPValue, 1.0);
+
+    // 4. Trace listing & SDK digest
+    const traceList = listEvalTraces(candId);
+    assert.equal(traceList.length, 1);
+    assert.equal(traceList[0]!.id, rootTraceId);
+    assert.equal(traceList[0]!.harness, "sdk");
+    assert.equal(traceList[0]!.auditPassed, true);
+
+    const traceDetail = getEvalTraceDetail(candId, rootTraceId);
+    assert.equal(traceDetail.digest.harness, "sdk");
+    const cellStep = traceDetail.digest.steps.find((s) => s.type === "python-cell");
+    assert.ok(cellStep && cellStep.type === "python-cell");
+    assert.equal(cellStep.stdout, "42");
+    assert.deepEqual(cellStep.result, { ok: true, status: "exploring" });
+    const audits = traceDetail.digest.steps.filter((s) => s.type === "audit");
+    assert.equal(audits.length, 2);
+    const reply = traceDetail.digest.steps.find((s) => s.type === "reply");
+    assert.ok(reply && reply.type === "reply");
+    assert.equal(reply.status, "exploring");
+
+    // 5. Recommendation docs & Next API routes
+    const docList = listRecommendations();
+    assert.equal(docList[0]!.exists, true);
+    const doc = getRecommendation("STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md");
+    assert.match(doc.content, /NO-GO/);
+
+    const req = (url: string, origin = "http://127.0.0.1:4318") =>
+      new Request(url, { headers: { host: "127.0.0.1:4318", origin } });
+    assert.equal((await EVALS_GET(req("http://127.0.0.1:4318/api/evals"))).status, 200);
+    assert.equal(
+      (await EVALS_GET(req("http://127.0.0.1:4318/api/evals", "https://evil.example"))).status,
+      400,
+    );
+    const apiTrace = await EVAL_TRACE_GET(
+      req(`http://127.0.0.1:4318/api/evals/trace?run=${candId}&id=${rootTraceId}`),
+    );
+    assert.equal(apiTrace.status, 200);
+  } finally {
+    if (prevEvals === undefined) delete process.env.DUO_EVALS_DIR;
+    else process.env.DUO_EVALS_DIR = prevEvals;
+    if (prevDocs === undefined) delete process.env.DUO_EVALS_DOCS_DIR;
+    else process.env.DUO_EVALS_DOCS_DIR = prevDocs;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

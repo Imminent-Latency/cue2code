@@ -174,7 +174,7 @@ export function redact(value: unknown): any {
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => [
         k,
-        /^(?:authorization|proxy-authorization|cookie|set-cookie|password|secret|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|credentials|LEETCODE_SESSION|csrftoken)$/i.test(
+        /^(?:authorization|proxy-authorization|x-api-key|cookie|set-cookie|password|secret|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|credentials|LEETCODE_SESSION|csrftoken)$/i.test(
           k,
         )
           ? "[REDACTED]"

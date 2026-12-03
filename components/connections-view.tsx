@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { BridgeConnection } from "@/lib/leetcode-bridge";
+import OpenAiProvidersCard from "./openai-providers-card";
 
 // Settings › Connections. Pure view: all state and side effects stay in Workspace.
 export type ConnectionsViewProps = {
@@ -137,9 +138,9 @@ export default function ConnectionsView({
             agentStatus.providers.length > 0 ? (
               agentStatus.providers.map((p: any) => (
                 <ConnectionLine
-                  key={p.id}
+                  key={`${p.id}:${p.name}`}
                   ok={!!p.signedIn}
-                  label={`${p.name} · ${p.signedIn ? "Connected" : "Sign-in needed"}`}
+                  label={`${p.name} · ${p.signedIn ? "Connected" : p.id === "openai-compat" ? "API key needed" : "Sign-in needed"}`}
                   detail={p.detail}
                 />
               ))
@@ -179,6 +180,7 @@ export default function ConnectionsView({
             </Button>
           </div>
         </Panel>
+        <OpenAiProvidersCard onProvidersChanged={onRefreshRuntimes} />
         <Panel className="panel connection-card">
           <span className="connection-icon" aria-hidden="true">
             <Code2 size={18} />
