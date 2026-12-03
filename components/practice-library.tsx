@@ -227,7 +227,7 @@ export default function PracticeLibrary({
               >
                 {showAll
                   ? "Show fewer sessions"
-                  : `Show all ${rows.length} sessions`}
+                  : `Show all ${rows.length} sessions (${rows.length - ROW_BATCH} more)`}
               </button>
             )}
             {!rows.length && (
@@ -349,7 +349,7 @@ function ImportPreview() {
             )}
             {!!r.existingEvidence && (
               <p className="small">
-                {r.existingEvidence} observations already in DuoLeetCode; reuse
+                {r.existingEvidence} observations already in Cue2Code; reuse
                 their evidence links.
               </p>
             )}

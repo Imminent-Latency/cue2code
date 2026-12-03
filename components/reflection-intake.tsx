@@ -290,7 +290,7 @@ export default function ReflectionIntakeForm({
           >
             Continue to reflection
           </Button>
-          <Group grow gap="xs">
+          <Group gap="xs" className="reflection-intake-secondary">
             <Button
               type="button"
               variant="light"
@@ -313,8 +313,8 @@ export default function ReflectionIntakeForm({
           <Button
             type="button"
             variant="subtle"
-            size="xs"
-            fullWidth
+            size="compact-sm"
+            className="reflection-intake-skip"
             disabled={!hasFamiliarity || !!saving}
             loading={saving === "skip-checkin"}
             onClick={() => void submitSkipCheckIn()}

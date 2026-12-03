@@ -69,10 +69,13 @@ export default function ProblemCatalog({
     connection.kind,
     connection.isSignedIn,
   ]);
+  const bannerShown = !connection.isSignedIn && connection.kind !== "checking";
+  // Nothing to search without a bridge: the banner is the whole page then.
+  const offline = !data && !loading && !connection.bridgeReachable;
   return (
     <div className="page-content">
       <PageHeader title="Problem library" />
-      {!connection.isSignedIn && connection.kind !== "checking" && (
+      {bannerShown && (
         <div className="banner error library-banner">
           <span className="library-banner-text">
             <strong>{connection.label}.</strong> {connection.detail}
@@ -109,34 +112,36 @@ export default function ProblemCatalog({
           </div>
         </div>
       )}
-      <div className="library-tools">
-        <TextInput
-          aria-label="Search problems"
-          value={search}
-          placeholder="Search problems by title…"
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setSkip(0);
-          }}
-        />
-        <Select
-          aria-label="Filter difficulty"
-          value={difficulty || "all"}
-          allowDeselect={false}
-          onChange={(value) => {
-            setDifficulty(value === "all" ? "" : (value ?? ""));
-            setSkip(0);
-          }}
-          data={[
-            { value: "all", label: "All difficulties" },
-            { value: "EASY", label: "Easy" },
-            { value: "MEDIUM", label: "Medium" },
-            { value: "HARD", label: "Hard" },
-          ]}
-        />
-      </div>
+      {!(offline && bannerShown) && (
+        <div className="library-tools">
+          <TextInput
+            aria-label="Search problems"
+            value={search}
+            placeholder="Search problems by title…"
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setSkip(0);
+            }}
+          />
+          <Select
+            aria-label="Filter difficulty"
+            value={difficulty || "all"}
+            allowDeselect={false}
+            onChange={(value) => {
+              setDifficulty(value === "all" ? "" : (value ?? ""));
+              setSkip(0);
+            }}
+            data={[
+              { value: "all", label: "All difficulties" },
+              { value: "EASY", label: "Easy" },
+              { value: "MEDIUM", label: "Medium" },
+              { value: "HARD", label: "Hard" },
+            ]}
+          />
+        </div>
+      )}
       {error && <div className="banner error library-banner">{error}</div>}
-      {!data && !loading && !connection.bridgeReachable && (
+      {offline && !bannerShown && (
         <Panel className="panel problem-list">
           <div className="empty-state">
             <BookOpen size={20} />

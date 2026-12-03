@@ -1,11 +1,10 @@
 "use client";
 import { Button, PageHeader, Panel } from "./ui";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import ProblemPrescription, {
   type useProblemPrescription,
 } from "./problem-prescription";
 import { TodayRatingCard, type RatingsProfileDto } from "./skill-profile";
-import { ConnectionLine } from "./connections-view";
 import type { BridgeConnection } from "@/lib/leetcode-bridge";
 import type { LanguageId } from "@/lib/languages";
 import type { Prescription } from "@/lib/prescription-types";
@@ -70,100 +69,66 @@ export default function TodayView({
           </div>
         }
       />
-      <div className="home-grid">
-        <ProblemPrescription
-          controller={prescription}
-          language={language}
-          isPremium={Boolean(connection?.isPremium)}
-          continuation={state?.recommendation}
-          gate={state?.ratings?.gate}
-          ready={
-            !!connection?.isSignedIn &&
-            !!agentStatus?.signedIn &&
-            !state?.sandboxMode
-          }
-          bridgeConnection={connection}
-          agentSignedIn={!!agentStatus?.signedIn}
-          disabled={busy}
-          onOpen={onOpen}
-          onChoose={onChoosePrescribed}
-          onBrowse={onBrowse}
-          onConnect={onManageConnections}
-          onBridgeAction={onBridgeAction}
-        />
-        <Panel className="panel setup-preview">
-          <div className="section-heading">
-            <h3>Connections</h3>
-            <Button className="text-button" onClick={onManageConnections}>
-              Manage connections <ArrowRight size={14} />
-            </Button>
-          </div>
-          <ConnectionLine
-            ok={connection.isSignedIn}
-            tone={
-              connection.isSignedIn
-                ? "ok"
-                : connection.bridgeReachable
-                  ? "warn"
-                  : "pending"
+      {/* Two independent columns so the side cards keep their own height when
+          the hero grows (evidence, coach drawer). Below 1100px they stack. */}
+      <div className="today-grid">
+        <div className="today-main">
+          <ProblemPrescription
+            controller={prescription}
+            language={language}
+            isPremium={Boolean(connection?.isPremium)}
+            continuation={state?.recommendation}
+            gate={state?.ratings?.gate}
+            ready={
+              !!connection?.isSignedIn &&
+              !!agentStatus?.signedIn &&
+              !state?.sandboxMode
             }
-            label={connection.label}
-            detail={connection.detail}
+            bridgeConnection={connection}
+            agentSignedIn={!!agentStatus?.signedIn}
+            disabled={busy}
+            onOpen={onOpen}
+            onChoose={onChoosePrescribed}
+            onBrowse={onBrowse}
+            onConnect={onManageConnections}
+            onBridgeAction={onBridgeAction}
           />
-          {!connection.isSignedIn && connection.externalUrl && (
-            <Button
-              className="text-button"
-              disabled={busy}
-              onClick={onBridgeAction}
-            >
-              {connection.actionLabel} <ArrowUpRight size={14} />
-            </Button>
+          {!state?.sandboxMode && state?.ratings && (
+            <TodayRatingCard
+              ratings={state.ratings as RatingsProfileDto}
+              onRetryDrain={onRetryDrain}
+              onOpenAttempt={onOpen}
+            />
           )}
-          <ConnectionLine
-            ok={!!agentStatus?.signedIn}
-            label="AI runtime"
-            detail={
-              agentStatus?.signedIn
-                ? `Connected (${agentStatus.provider || "Local AI"})`
-                : "Connect Codex or Claude"
-            }
-          />
-        </Panel>
-      </div>
-      <div className="bottom-grid">
-        {!state?.sandboxMode && state?.ratings && (
-          <TodayRatingCard
-            ratings={state.ratings as RatingsProfileDto}
-            onRetryDrain={onRetryDrain}
-            onOpenAttempt={onOpen}
-          />
-        )}
-        <Panel className="panel progress-preview">
-          <div className="section-heading">
-            <h3>Progress</h3>
-            <Button className="text-button" onClick={onViewProgress}>
-              View progress <ArrowUpRight size={14} />
-            </Button>
-          </div>
-          <div className="mini-stats">
-            <div>
-              <strong>{completedCount.toString().padStart(2, "0")}</strong>
-              <span>assessments finished</span>
+        </div>
+        <div className="today-side">
+          <Panel className="panel progress-preview">
+            <div className="section-heading">
+              <h3>Progress</h3>
+              <Button className="text-button" onClick={onViewProgress}>
+                View progress <ArrowUpRight size={14} />
+              </Button>
             </div>
-            <div>
-              <strong>
-                {(
-                  state?.followups.filter(
-                    (s: any) => s.hasResponse || s.hasReflectionResponse,
-                  ).length ?? 0
-                )
-                  .toString()
-                  .padStart(2, "0")}
-              </strong>
-              <span>reflections answered</span>
+            <div className="mini-stats">
+              <div>
+                <strong>{completedCount.toString().padStart(2, "0")}</strong>
+                <span>assessments finished</span>
+              </div>
+              <div>
+                <strong>
+                  {(
+                    state?.followups.filter(
+                      (s: any) => s.hasResponse || s.hasReflectionResponse,
+                    ).length ?? 0
+                  )
+                    .toString()
+                    .padStart(2, "0")}
+                </strong>
+                <span>reflections answered</span>
+              </div>
             </div>
-          </div>
-        </Panel>
+          </Panel>
+        </div>
       </div>
     </div>
   );

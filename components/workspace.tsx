@@ -33,6 +33,7 @@ import SettingsView, {
 import ReviewFlagButton from "./review-flag";
 import { OverlayToast, ToastStack } from "./overlay-toast";
 import ResearchSources from "./research-sources";
+import CoachText from "./coach-text";
 import JavaHelpChat, { type RecordHelp } from "./java-help";
 import { useEditorChat } from "./use-editor-chat";
 import FocusedLearning, { type CoachRequest } from "./focused-learning";
@@ -64,6 +65,15 @@ import {
 } from "lucide-react";
 import { api, bridge, mergeJob, Recorder } from "@/lib/browser";
 import { clearProfileBrowserData } from "@/lib/browser-data";
+import {
+  getConnectionAlert,
+  getConnectionPendingStatus,
+  getStartProblemBlocker,
+  readCachedAgentStatus,
+  readCachedBridgeConnection,
+  writeCachedAgentStatus,
+  writeCachedBridgeConnection,
+} from "@/lib/connection-alerts";
 import {
   CPP_MIN_BRIDGE_VERSION,
   initialBridgeState,
@@ -163,15 +173,16 @@ export default function Workspace() {
   const [agentStatus, setAgentStatus] = useState<any>();
   const [preferredLanguage, setPreferredLanguage] =
     useState<LanguageId>("java");
-  const warmedLanguage = useRef<LanguageId | undefined>(undefined);
   const [sessionLanguage, setSessionLanguage] = useState<LanguageId>("java");
-  const [javaStatus, setJavaStatus] = useState("Warming Java…");
+  const [javaStatus, setJavaStatus] = useState("Not loaded");
   const [cppStatus, setCppStatus] = useState("Not loaded");
   const [cppDetail, setCppDetail] = useState("C++26 · local clangd LSP");
+  const [statusHydrated, setStatusHydrated] = useState(false);
   const [busy, setBusy] = useState("");
   const [agentStopping, setAgentStopping] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [dismissedConnectionKey, setDismissedConnectionKey] = useState("");
   const [saveStatus, setSaveStatus] = useState("All changes saved");
   const [now, setNow] = useState(Date.now());
   const [selected, setSelected] = useState<Problem>();
@@ -230,17 +241,27 @@ export default function Workspace() {
     activeProfileId,
   );
   const catalogSyncBusy = useRef(false);
+  const applyConnection = useCallback((next: BridgeConnection) => {
+    connectionRef.current = next;
+    setConnection(next);
+    writeCachedBridgeConnection(next);
+  }, []);
+  const applyAgentStatus = useCallback((next: any) => {
+    setAgentStatus(next);
+    writeCachedAgentStatus(next);
+  }, []);
   const warmLanguage = useCallback((next: LanguageId) => {
-    if (warmedLanguage.current === next) return;
-    warmedLanguage.current = next;
-    if (next === "cpp")
-      void cpp()
-        .prepare()
-        .catch(() => {});
-    else
-      void java()
-        .prepare()
-        .catch(() => {});
+    if (next === "cpp") {
+      if (!cpp().ready)
+        void cpp()
+          .prepare()
+          .catch(() => {});
+    } else {
+      if (!java().ready)
+        void java()
+          .prepare()
+          .catch(() => {});
+    }
   }, []);
   const saveProfileLanguage = async (next: LanguageId) => {
     const res = await api("/api/profiles", {
@@ -249,7 +270,6 @@ export default function Workspace() {
     });
     const saved = normalizeLanguage(res.language ?? next);
     setPreferredLanguage(saved);
-    warmLanguage(saved);
     await reload();
   };
   const reload = useCallback(async () => {
@@ -259,10 +279,9 @@ export default function Workspace() {
     activeProfileIdRef.current = profileId;
     const serverLang = normalizeLanguage(data.defaultLanguage);
     setPreferredLanguage(serverLang);
-    warmLanguage(serverLang);
     setState(data);
     return data;
-  }, [warmLanguage]);
+  }, []);
   useEffect(() => {
     if (
       !connection.isSignedIn ||
@@ -381,14 +400,9 @@ export default function Workspace() {
       setAttempt(recovered);
       setSource(recovered.source);
       setView("attempt");
-      if (attemptLanguage(recovered) === "cpp")
-        void cpp()
-          .prepare()
-          .catch(() => {});
-      else
-        void java()
-          .prepare()
-          .catch(() => {});
+      if (["active", "paused"].includes(recovered.phase)) {
+        warmLanguage(attemptLanguage(recovered));
+      }
       localStorage.setItem(
         openAttemptKey(storageMode.current, activeProfileIdRef.current),
         id,
@@ -399,8 +413,17 @@ export default function Workspace() {
       opening.current = false;
       setBusy("");
     }
-  }, []);
+  }, [reload, warmLanguage]);
   useEffect(() => {
+    const cachedBridge = readCachedBridgeConnection();
+    if (cachedBridge) {
+      connectionRef.current = cachedBridge;
+      setConnection(cachedBridge);
+    }
+    const cachedAgent = readCachedAgentStatus();
+    if (cachedAgent) setAgentStatus(cachedAgent);
+    setStatusHydrated(true);
+
     void reload()
       .then((data) => {
         const params = new URLSearchParams(window.location.search);
@@ -441,12 +464,9 @@ export default function Workspace() {
       })
       .catch(showError);
     void api("/api/agent")
-      .then(setAgentStatus)
-      .catch(() => setAgentStatus({ signedIn: false }));
-    void runBridgeProbe().then((next) => {
-      connectionRef.current = next;
-      setConnection(next);
-    });
+      .then(applyAgentStatus)
+      .catch(() => applyAgentStatus({ signedIn: false }));
+    void runBridgeProbe().then(applyConnection);
     const engine = java();
     const cppEngine = cpp();
     const listener = () => setJavaStatus(engine.state);
@@ -789,8 +809,7 @@ export default function Workspace() {
         const hadPendingLogin = awaitingLeetCodeLogin.current;
         const hadPopup = Boolean(loginPopupRef.current);
         const next = await runBridgeProbe();
-        connectionRef.current = next;
-        setConnection(next);
+        applyConnection(next);
         if (next.kind === "ready") {
           closeLoginPopup();
           if (hadPopup) window.focus();
@@ -891,12 +910,12 @@ export default function Workspace() {
         // Fallback if the unpacked browser extension hasn't been reloaded to v0.1.6 yet.
         const popup = window.open(
           connection.externalUrl,
-          "duoleetcode-leetcode-signin",
+          "cue2code-leetcode-signin",
           popupWindowFeatures(window),
         );
         if (!popup) {
           setError(
-            "Your browser blocked the sign-in popup. Reload DuoLeetCode Local Bridge in chrome://extensions or allow popups for http://127.0.0.1:4318.",
+            "Your browser blocked the sign-in popup. Reload Cue2Code Local Bridge in chrome://extensions or allow popups for http://127.0.0.1:4318.",
           );
           return;
         }
@@ -905,7 +924,7 @@ export default function Workspace() {
         awaitingLeetCodeLogin.current = true;
         setError("");
         setNotice(
-          "Sign in to LeetCode in the popup window. Reload DuoLeetCode Local Bridge in chrome://extensions for automatic popup closing.",
+          "Sign in to LeetCode in the popup window. Reload Cue2Code Local Bridge in chrome://extensions for automatic popup closing.",
         );
         stopLoginWatchRef.current = watchLeetCodeLogin({
           popup,
@@ -921,11 +940,12 @@ export default function Workspace() {
   const choose = async (slug: string) => {
     setBusy("Preparing your problem");
     setError("");
+    setSessionLanguage(preferredLanguage);
+    warmLanguage(preferredLanguage);
     try {
       if (slug !== demoProblem.titleSlug) {
         const latest = await runBridgeProbe();
-        connectionRef.current = latest;
-        setConnection(latest);
+        applyConnection(latest);
         if (!latest.isSignedIn) {
           throw new Error(`${latest.label}. ${latest.detail}`);
         }
@@ -955,6 +975,20 @@ export default function Workspace() {
   };
   const start = async () => {
     if (!selected) return;
+    const blocker = getStartProblemBlocker({
+      sessionLanguage,
+      isDemo: selected.questionId === "demo",
+      connection: connectionRef.current,
+      agentStatus,
+      javaStatus: java().state,
+      cppStatus: cpp().state,
+      busy: false,
+      hasValidMinutes: minutes >= 1 && minutes <= 90,
+    });
+    if (blocker.blocked) {
+      if (!blocker.pending && blocker.reason) setError(blocker.reason);
+      return;
+    }
     setBusy("Starting assessment");
     try {
       if (sessionLanguage === "cpp") {
@@ -1036,7 +1070,7 @@ export default function Workspace() {
       }
       if (!isBridgeVersionAtLeast(pingVersion, CPP_MIN_BRIDGE_VERSION)) {
         setError(
-          `C++26 requires DuoLeetCode Local Bridge v${CPP_MIN_BRIDGE_VERSION}+ (loaded: ${pingVersion ? `v${pingVersion}` : "unknown"}). In chrome://extensions, remove the older DuoLeetCode Local Bridge and click "Load unpacked" on spikes/leetcode/extension from this branch, then retry.`,
+          `C++26 requires Cue2Code Local Bridge v${CPP_MIN_BRIDGE_VERSION}+ (loaded: ${pingVersion ? `v${pingVersion}` : "unknown"}). In chrome://extensions, remove the older Cue2Code Local Bridge and click "Load unpacked" on spikes/leetcode/extension from this branch, then retry.`,
         );
         return;
       }
@@ -1340,7 +1374,7 @@ export default function Workspace() {
     setBusy("Checking AI runtimes");
     try {
       const s = await api("/api/agent");
-      setAgentStatus(s);
+      applyAgentStatus(s);
       if (!s.codexSignedIn && !s.signedIn) {
         const login = await api("/api/agent", {
           action: "login",
@@ -1365,15 +1399,44 @@ export default function Workspace() {
       (a: AttemptSummary) => a.endedAt !== undefined && !a.demonstration,
     ) ?? [];
   const live = attempt && ["active", "paused"].includes(attempt.phase);
-  const topbarLanguage =
-    attempt && view === "attempt"
+  const activeLanguage = selected
+    ? sessionLanguage
+    : attempt && view === "attempt"
       ? attemptLanguage(attempt)
       : preferredLanguage;
-  const topbarEngineStatus = topbarLanguage === "cpp" ? cppStatus : javaStatus;
-  const topbarEngineReady =
-    topbarLanguage === "cpp"
-      ? cppStatus === "C++26 ready"
-      : javaStatus === "Java ready";
+  const connectionAlert = getConnectionAlert({
+    connection,
+    agentStatus,
+    language: activeLanguage,
+    javaStatus,
+    cppStatus,
+  });
+  const connectionPending = getConnectionPendingStatus({
+    connection,
+    agentStatus,
+    language: activeLanguage,
+    javaStatus,
+    cppStatus,
+  });
+  useEffect(() => {
+    if (
+      dismissedConnectionKey &&
+      (!connectionAlert || connectionAlert.key !== dismissedConnectionKey)
+    ) {
+      setDismissedConnectionKey("");
+    }
+  }, [connectionAlert, dismissedConnectionKey]);
+  const onConnectionsPage =
+    view === "settings" && settingsPage === "connections";
+  const showConnectionToast = Boolean(
+    statusHydrated &&
+      connectionAlert &&
+      dismissedConnectionKey !== connectionAlert.key &&
+      !onConnectionsPage,
+  );
+  const showConnectionPendingToast = Boolean(
+    statusHydrated && connectionPending && !onConnectionsPage,
+  );
   if (showOnboarding) {
     return (
       <WelcomeOnboarding
@@ -1391,7 +1454,7 @@ export default function Workspace() {
         busyText={busy}
         onDismissError={() => setError("")}
         onDismissNotice={() => setNotice("")}
-        onPreviewLanguage={warmLanguage}
+        onPreviewLanguage={() => {}}
         onBridgeAction={connect}
         onRecheckBridge={() => void checkBridge({ manual: true })}
         onRefreshAgent={refreshRuntimes}
@@ -1401,7 +1464,6 @@ export default function Workspace() {
         onDeleteProfile={handleDeleteProfile}
         onComplete={async (lang) => {
           setPreferredLanguage(lang);
-          warmLanguage(lang);
           await reload();
         }}
         onError={showError}
@@ -1418,13 +1480,13 @@ export default function Workspace() {
         <Button
           className="brand"
           onClick={() => navigate("today")}
-          aria-label="DuoLeetCode home"
+          aria-label="Cue2Code home"
         >
           <span className="brand-mark">
             <Code2 size={24} />
           </span>
           <span>
-            duoleet<span className="brand-light">code</span>
+            cue2<span className="brand-light">code</span>
           </span>
         </Button>
         <nav aria-label="Workspace">
@@ -1437,9 +1499,6 @@ export default function Workspace() {
               aria-label={label}
               title={label}
               leftSection={<Icon size={19} />}
-              rightSection={
-                id === "today" ? <span className="nav-dot" /> : undefined
-              }
               onClick={() => navigate(id)}
             />
           ))}
@@ -1457,6 +1516,7 @@ export default function Workspace() {
         {attempt && (
           <Button
             className="session-nav"
+            title={attempt.problem.title}
             onClick={() => {
               setView("attempt");
               localStorage.setItem(
@@ -1479,7 +1539,7 @@ export default function Workspace() {
             <span>
               {live ? (
                 <>
-                  <span className="pulse" />
+                  <Timer size={14} />
                   {attempt.phase === "paused"
                     ? "Paused"
                     : duration(clockRemaining(attempt, now)) + " remaining"}
@@ -1542,11 +1602,6 @@ export default function Workspace() {
             </strong>
           </div>
           <div className="top-status">
-            <span
-              className={topbarEngineReady ? "status-dot" : "status-dot amber"}
-            />
-            {topbarEngineStatus}
-            <span className="separator" />
             <span className="local-tag">
               {state?.sandboxMode ? "TEST MODE" : "LOCAL PRACTICE"}
             </span>
@@ -1578,7 +1633,7 @@ export default function Workspace() {
           ) && (
             <div role="alert" className="banner error">
               <span>
-                C++26 requires DuoLeetCode Local Bridge v
+                C++26 requires Cue2Code Local Bridge v
                 {CPP_MIN_BRIDGE_VERSION}+ (loaded:{" "}
                 {connection.version ? `v${connection.version}` : "unknown"}). In
                 chrome://extensions, remove the older extension and Load
@@ -1592,7 +1647,11 @@ export default function Workspace() {
               </Button>
             </div>
           )}
-        {(error || notice || busy) && (
+        {(error ||
+          notice ||
+          busy ||
+          showConnectionToast ||
+          showConnectionPendingToast) && (
           <ToastStack>
             {error && (
               <OverlayToast
@@ -1603,6 +1662,36 @@ export default function Workspace() {
                 onDismiss={() => setError("")}
               >
                 {error}
+              </OverlayToast>
+            )}
+            {showConnectionToast && connectionAlert && (
+              <OverlayToast
+                variant="error"
+                role="alert"
+                durationMs={null}
+                resetKey={connectionAlert.key}
+                dismissLabel="Dismiss connection notice"
+                onDismiss={() => setDismissedConnectionKey(connectionAlert.key)}
+              >
+                <span>{connectionAlert.message} </span>
+                <button
+                  type="button"
+                  className="overlay-toast-link"
+                  onClick={() => navigate("settings", "connections")}
+                >
+                  {connectionAlert.linkLabel}
+                </button>
+              </OverlayToast>
+            )}
+            {showConnectionPendingToast && connectionPending && (
+              <OverlayToast
+                variant="info"
+                role="status"
+                durationMs={null}
+                icon={<LoaderCircle className="spin" size={16} />}
+                resetKey={connectionPending.key}
+              >
+                {connectionPending.message}
               </OverlayToast>
             )}
             {notice && (
@@ -1853,13 +1942,19 @@ export default function Workspace() {
                   (a, b) => a - b,
                 )
               : [15, 25, 40];
-          const isWarming =
-            sessionLanguage === "cpp"
-              ? cppStatus === "Warming C++26…"
-              : javaStatus !== "Java ready";
           const cppUnavailable =
             sessionLanguage === "cpp" && cppStatus === "C++26 unavailable";
           const hasValidMinutes = minutes >= 1 && minutes <= 90;
+          const startBlocker = getStartProblemBlocker({
+            sessionLanguage,
+            isDemo,
+            connection,
+            agentStatus,
+            javaStatus,
+            cppStatus,
+            busy: !!busy,
+            hasValidMinutes,
+          });
 
           return (
             <Modal
@@ -1943,11 +2038,25 @@ export default function Workspace() {
                   {languageConfig(sessionLanguage).shortLabel} · {modeLabel}
                 </p>
               )}
-              {isWarming ? (
-                <p className="small prepare-status" role="status">
-                  <LoaderCircle className="spin" size={14} />{" "}
-                  {sessionLanguage === "cpp" ? cppStatus : javaStatus}
-                </p>
+              {startBlocker.blocked && startBlocker.reason ? (
+                startBlocker.pending ? (
+                  <p className="small prepare-status" role="status">
+                    <LoaderCircle className="spin" size={14} />{" "}
+                    {startBlocker.reason}
+                  </p>
+                ) : (
+                  <p className="small prepare-status error-text" role="alert">
+                    <span>{startBlocker.reason}</span>
+                    {startBlocker.canRetryEngine && (
+                      <Button
+                        className="button secondary compact"
+                        onClick={() => warmLanguage(sessionLanguage)}
+                      >
+                        Retry
+                      </Button>
+                    )}
+                  </p>
+                )
               ) : (
                 cppUnavailable && (
                   <p className="small prepare-status">
@@ -1974,7 +2083,7 @@ export default function Workspace() {
                 )}
                 <Button
                   className="button primary"
-                  disabled={!!busy || isWarming || !hasValidMinutes}
+                  disabled={startBlocker.blocked}
                   onClick={start}
                 >
                   Start assessment <ArrowRight size={17} />
@@ -2244,10 +2353,7 @@ function Assessment({
                           />
                         </div>
                         <div className="editor-status">
-                          <span>
-                            <span className="status-dot" />
-                            {saveStatus}
-                          </span>
+                          <span>{saveStatus}</span>
                           <span
                             className={diagnosticErrors ? "error-text" : ""}
                             role="status"
@@ -2523,7 +2629,7 @@ function Review({
         />
         <Panel className="panel learning-summary" id="learning-review">
           <h3>Assessment feedback: {a.problem.title}</h3>
-          <p>{evaluation?.summary}</p>
+          {evaluation?.summary && <CoachText>{evaluation.summary}</CoachText>}
           <Findings evaluation={evaluation} />
           <ResearchSources research={evaluation?.research} />
           {evaluation && (
@@ -2618,7 +2724,7 @@ function Findings({
             <CheckCircle2 size={17} />
             <div>
               <strong>{f.skill}</strong>
-              <p>{f.observation}</p>
+              <CoachText>{f.observation}</CoachText>
               {f.evidence.length > 0 && (
                 <small>
                   Evidence:{" "}
@@ -2643,7 +2749,7 @@ function Findings({
             <Target size={17} />
             <div>
               <strong>{f.skill}</strong>
-              <p>{f.observation}</p>
+              <CoachText>{f.observation}</CoachText>
               {f.evidence.length > 0 && (
                 <small>
                   Evidence:{" "}

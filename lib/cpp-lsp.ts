@@ -179,7 +179,7 @@ export class CppLspServer {
 
   private ensureTempWorkspace() {
     if (this.tempDir && existsSync(this.tempDir)) return;
-    this.tempDir = mkdtempSync(path.join(os.tmpdir(), "duoleetcode-clangd-"));
+    this.tempDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-clangd-"));
     const preamblePath = path.join(this.tempDir, "leetcode_preamble.hpp");
     this.solutionPath = path.join(this.tempDir, "solution.cpp");
     this.inspectPath = path.join(this.tempDir, "inspect.cpp");

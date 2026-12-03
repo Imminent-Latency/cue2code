@@ -282,7 +282,7 @@ export class ReviewFlags {
       traceCount,
     };
     const bundle: ReviewFlag["bundle"] = {
-      format: "duoleetcode-review-flag",
+      format: "cue2code-review-flag",
       version: 1,
       capturedAt: at,
       target,

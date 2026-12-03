@@ -1287,7 +1287,7 @@ export class ReflectionNotebook {
       nbformat_minor: 5,
       metadata: {
         kernelspec: {
-          display_name: "DuoLeetCode Monty Python",
+          display_name: "Cue2Code Monty Python",
           language: "python",
           name: "monty-python",
         },
@@ -1295,7 +1295,7 @@ export class ReflectionNotebook {
           name: "python",
           version: "3.12",
         },
-        duoleetcode: {
+        cue2code: {
           attemptId: this.attempt.id,
           backend: this.backend,
           recordingHash: this.recordingHash,

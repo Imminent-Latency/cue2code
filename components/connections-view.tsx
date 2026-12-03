@@ -1,9 +1,11 @@
 "use client";
 import { Button, Panel } from "./ui";
 import {
+  AlertTriangle,
   ArrowRight,
   ArrowUpRight,
   Check,
+  Clock3,
   Code2,
   FlaskConical,
   Link2,
@@ -77,7 +79,9 @@ export default function ConnectionsView({
           </div>
           <div className="connection-actions">
             <Button
-              className="button primary"
+              className={
+                connection.isSignedIn ? "button secondary" : "button primary"
+              }
               onClick={onBridgeAction}
               disabled={busy}
             >
@@ -109,7 +113,7 @@ export default function ConnectionsView({
           >
             <summary>Extension setup</summary>
             <p>
-              Load the existing “DuoLeetCode Local Bridge” unpacked extension
+              Load the existing “Cue2Code Local Bridge” unpacked extension
               from the project’s spikes/leetcode/extension folder, then open
               http://127.0.0.1:4318/ in a normal (non-incognito) tab of that
               browser. Once signed in to LeetCode, no open LeetCode tab is
@@ -292,7 +296,13 @@ export function ConnectionLine({
               : "connection-check pending"
         }
       >
-        {resolvedTone === "ok" ? <Check size={14} /> : <span />}
+        {resolvedTone === "ok" ? (
+          <Check size={14} />
+        ) : resolvedTone === "warn" ? (
+          <AlertTriangle size={13} />
+        ) : (
+          <Clock3 size={13} />
+        )}
       </span>
       <div>
         <strong>{label}</strong>

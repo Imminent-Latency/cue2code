@@ -12,7 +12,7 @@ function extension(op,args={}){
     chrome.runtime.sendMessage(extensionId,{protocol:1,op,args},response=>{
       clearTimeout(timeout);
       const error=chrome.runtime.lastError;
-      if(error)return reject(new Error('The DuoLeetCode extension is not available in this browser. Load the extension, then reconnect.'));
+      if(error)return reject(new Error('The Cue2Code extension is not available in this browser. Load the extension, then reconnect.'));
       if(!response?.ok)return reject(new Error(response?.error||'The extension could not complete the request'));
       resolve(response.data);
     });
@@ -21,7 +21,7 @@ function extension(op,args={}){
 function buttons(){
   for(const id of ['run','submit'])$(id).disabled=busy||!connected||!signedIn||!problem||problem.locked||!problem.javaStarter;
   for(const id of ['copy-code','copy-inputs'])$(id).disabled=!problem||problem.locked;
-  for(const id of ['fixture','connect','check-access','resume'])$(id).disabled=busy||(id==='check-access'&&!connected)||(id==='resume'&&(!connected||!localStorage.getItem('duoleetcode-last-job')));
+  for(const id of ['fixture','connect','check-access','resume'])$(id).disabled=busy||(id==='check-access'&&!connected)||(id==='resume'&&(!connected||!localStorage.getItem('cue2code-last-job')));
 }
 async function connect(){
   await extension('ping');connected=true;
@@ -79,7 +79,7 @@ async function execute(kind){
   if(busy)return;busy=true;buttons();
   const id=crypto.randomUUID(),source=$('code').value;
   try{
-    localStorage.setItem('duoleetcode-last-job',id);
+    localStorage.setItem('cue2code-last-job',id);
     const value=await extension('start',{kind,slug:problem.titleSlug,code:source,input:kind==='run'?$('inputs').value:undefined,idempotencyKey:id});
     await monitor(value);
   }catch(error){notice(error.message,true);}
@@ -108,11 +108,11 @@ $('export-evidence').onclick=async()=>{
   try{
     const evidence={recordedAt:new Date().toISOString(),transport:'extension-service-worker',access:accessReport,connection:connectionReport,judgeConnection:judgeReport,jobs:await extension('recent')};
     const url=URL.createObjectURL(new Blob([JSON.stringify(evidence,null,2)+'\n'],{type:'application/json'}));
-    const link=document.createElement('a');link.href=url;link.download='duoleetcode-extension-evidence.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const link=document.createElement('a');link.href=url;link.download='cue2code-extension-evidence.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     notice('Test evidence downloaded. It contains results and source hashes, with no login credentials.');
   }catch(e){notice(e.message,true);}
 };
-$('resume').onclick=async()=>{busy=true;buttons();try{await monitor(await extension('job',{id:localStorage.getItem('duoleetcode-last-job')}));}catch(e){notice(e.message,true);}finally{busy=false;buttons();}};
+$('resume').onclick=async()=>{busy=true;buttons();try{await monitor(await extension('job',{id:localStorage.getItem('cue2code-last-job')}));}catch(e){notice(e.message,true);}finally{busy=false;buttons();}};
 $('search-form').onsubmit=e=>{e.preventDefault();skip=0;list().catch(e=>notice(e.message,true));};
 $('difficulty').onchange=()=>{skip=0;list().catch(e=>notice(e.message,true));};
 $('previous').onclick=()=>{skip=Math.max(0,skip-limit);list().catch(e=>notice(e.message,true));};

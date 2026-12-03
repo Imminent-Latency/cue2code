@@ -1,4 +1,10 @@
 /* Mantine owns controls; legacy classes continue to own the workspace layout. */
+/* Badges are uppercase labels: xs (9px) and sm (10px) are raised to the 11px floor. */
+.mantine-Badge-root[data-size="xs"],
+.mantine-Badge-root[data-size="sm"] {
+  --badge-fz: 11px;
+  --badge-height: 18px;
+}
 .mantine-Button-root.button,
 .mantine-Button-root.text-button,
 .mantine-Button-root.workspace-toggle,
@@ -165,7 +171,7 @@
   width: 100%;
 }
 .result-heading .mantine-Select-root {
-  width: 185px;
+  width: 196px;
   flex-shrink: 0;
 }
 .assessment-toolbar .mantine-Button-root {
@@ -249,38 +255,32 @@
   background: var(--bg);
 }
 .reflection-toolbar {
-  min-height: 52px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-1) var(--space-4);
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }
-.reflection-toolbar > div:not(.reflection-toolbar-actions) {
+.reflection-title {
   display: flex;
   gap: var(--space-3);
   align-items: baseline;
   flex: 1 1 auto;
   min-width: 0;
 }
-.reflection-toolbar > div:not(.reflection-toolbar-actions) > strong {
+.reflection-title > strong {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.reflection-toolbar > div:not(.reflection-toolbar-actions) > span {
+.reflection-title > span {
   flex-shrink: 0;
   color: var(--muted);
   font-size: var(--type-caption);
   white-space: nowrap;
-}
-.reflection-toolbar-actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: var(--space-2);
-  margin-left: auto;
 }
 .reflection-workspace > .split-pane {
   flex: 1;
@@ -331,19 +331,8 @@
 .reflection-focus small {
   margin-left: auto;
   white-space: nowrap;
-}
-.reflection-observation {
-  padding: 10px 16px;
-  font-size: 12px;
-  max-height: 155px;
-  overflow: auto;
-  border-bottom: 1px solid var(--line);
-}
-.reflection-observation p {
-  margin: 0 0 6px;
-}
-.reflection-observation .coach-prose {
-  font-size: 12px;
+  font-size: var(--type-caption);
+  font-variant-numeric: tabular-nums;
 }
 .reflection-timeline {
   flex-shrink: 0;
@@ -351,13 +340,21 @@
   border-top: 1px solid var(--line);
   background: #151f24;
 }
-.reflection-transport {
+/* Transport controls sit on the timeline legend row: play + position lead,
+   range / loop / speed trail at the right edge. */
+.reflection-transport,
+.reflection-transport-end {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-bottom: var(--space-2);
   min-width: 0;
-  flex-wrap: wrap;
+}
+.reflection-transport {
+  margin-right: var(--space-2);
+}
+.reflection-transport-end {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 .reflection-transport strong {
   font-size: var(--type-caption);
@@ -381,7 +378,6 @@
   margin-right: var(--space-2);
 }
 .reflection-loop-tools {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--line);
@@ -409,50 +405,11 @@
 .reflection-loop-tools > .mantine-Button-root.text-button + .mantine-Button-root {
   border-left: 1px solid var(--line);
 }
-.reflection-transport .mantine-Button-root.toggle {
+.reflection-transport-end .mantine-Button-root.toggle {
   height: 30px;
   min-height: 30px;
   font-size: var(--type-caption);
   padding-inline: var(--space-3);
-  flex-shrink: 0;
-  margin-left: auto;
-}
-.reflection-loop-tools + .mantine-Button-root.toggle {
-  margin-left: 0;
-}
-.reflection-transport .mantine-Select-root {
-  flex-shrink: 0;
-}
-.reflection-range-label {
-  display: flex;
-  gap: var(--space-1) var(--space-2);
-  align-items: center;
-  padding: var(--space-1) 0 0;
-  font-size: var(--type-caption);
-  color: var(--muted);
-  flex-wrap: wrap;
-}
-.reflection-range-label > span {
-  margin-right: auto;
-  font-variant-numeric: tabular-nums;
-}
-.reflection-range-actions {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-.reflection-range-actions > .mantine-Button-root.text-button {
-  height: 24px;
-  min-height: 24px;
-  font-size: var(--type-caption);
-  padding-inline: var(--space-2);
-  border-radius: 0;
-  font-weight: 500;
-}
-.reflection-range-actions > .mantine-Button-root.text-button + .mantine-Button-root {
-  border-left: 1px solid var(--line);
 }
 .reflection-flags {
   display: flex;
@@ -550,8 +507,8 @@
   position: absolute;
   bottom: 2px;
   transform: translateX(-50%);
-  font-size: 9px;
-  line-height: 1.2;
+  font-size: var(--type-caption);
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
   color: #6c8089;
   pointer-events: none;
@@ -684,7 +641,7 @@
   background: #10181d;
   border: 1px solid rgba(142, 240, 197, 0.45);
   color: #dcf7ea;
-  font-size: 10px;
+  font-size: var(--type-caption);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -741,18 +698,18 @@
 }
 .timeline-window-lane {
   position: relative;
-  height: 22px;
+  height: 24px;
 }
 .timeline-window-bar {
   position: absolute;
   top: 2px;
-  height: 18px;
+  height: 20px;
   min-width: 12px;
   border-radius: 4px;
   border: 1px solid rgba(114, 213, 186, 0.45);
   background: rgba(45, 112, 96, 0.38);
   color: #d6f3e7;
-  font-size: 10px;
+  font-size: var(--type-caption);
   font-weight: 600;
   padding: 0 5px;
   display: inline-flex;
@@ -797,9 +754,6 @@
 .timeline-flag-lane {
   position: relative;
   height: 22px;
-}
-.timeline-flag-lane.two-rows {
-  height: 38px;
 }
 .timeline-flag-span {
   position: absolute;
@@ -1185,17 +1139,18 @@
   flex-direction: column;
   min-height: 0;
 }
-.reflection-tabs > .mantine-Tabs-list {
+.reflection-tabs-bar > .mantine-Tabs-list {
+  flex: 1 1 auto;
+  min-width: 0;
   padding: 0 var(--space-2);
-  flex-shrink: 0;
   flex-wrap: nowrap;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
 }
-.reflection-tabs > .mantine-Tabs-list > .mantine-Tabs-tab {
+.reflection-tabs-bar > .mantine-Tabs-list > .mantine-Tabs-tab {
   flex-shrink: 0;
-  padding: var(--space-2) var(--space-3);
+  padding: 0 var(--space-3);
   white-space: nowrap;
 }
 .reflection-conversation {
@@ -1262,11 +1217,11 @@
   border-radius: var(--radius-md);
 }
 .reflection-speaker {
-  font-size: 11px;
+  font-size: var(--type-caption);
   font-weight: 650;
   color: #a8c8b8;
   display: block;
-  margin-bottom: 7px;
+  margin-bottom: var(--space-1);
 }
 .reflection-message .coach-prose,
 .reflection-takeaways .coach-prose {
@@ -1294,8 +1249,8 @@
 }
 .reflection-composer > .small {
   display: block;
-  margin-bottom: 8px;
-  font-size: 11px;
+  margin-bottom: var(--space-1);
+  font-size: var(--type-caption);
 }
 .reflection-composer > div:last-child {
   display: flex;
@@ -1305,7 +1260,7 @@
   margin-top: 9px;
 }
 .reflection-composer small {
-  font-size: 10px;
+  font-size: var(--type-caption);
   color: var(--muted);
 }
 .reflection-composer textarea {
@@ -1346,29 +1301,18 @@
 }
 @media (max-width: 720px) {
   .reflection-toolbar {
-    padding: 8px;
-    gap: 5px;
-    flex-wrap: wrap;
+    padding: var(--space-1) var(--space-3);
+    gap: var(--space-2);
   }
-  .reflection-toolbar > div:not(.reflection-toolbar-actions) {
-    gap: 8px;
-    font-size: 13px;
-  }
-  .reflection-toolbar-actions .mantine-Button-root {
-    font-size: 11px;
-    padding: 0 8px;
+  .reflection-title {
+    gap: var(--space-2);
   }
   .reflection-editor-heading > span {
     display: none;
   }
-  .reflection-timeline {
-    padding: 6px 12px 10px;
-  }
-  .reflection-transport {
-    gap: 5px;
-  }
-  .reflection-range-label {
-    gap: 6px;
+  .reflection-transport,
+  .reflection-transport-end {
+    gap: var(--space-1);
   }
 }
 
@@ -1383,6 +1327,9 @@
 .reflection-intake-footer { flex-shrink: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
 .reflection-intake-footer [role="status"] { display: inline-flex; align-items: center; gap: 6px; }
 .reflection-intake-footer [role="status"] svg { flex-shrink: 0; }
+.reflection-intake-secondary > .mantine-Button-root { flex: 1 1 auto; }
+.reflection-intake-footer > .reflection-intake-skip { align-self: center; font-size: var(--type-caption); font-weight: 500; }
+.reflection-intake-footer > .reflection-intake-skip:disabled { background: transparent; }
 .reflection-familiarity summary {
   cursor: pointer;
   font-weight: 600;

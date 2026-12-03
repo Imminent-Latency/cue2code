@@ -270,7 +270,7 @@ const snapshotProfileSchema = z
   .strict();
 export const snapshotSchema = z
   .object({
-    format: z.literal("duoleetcode-snapshot"),
+    format: z.enum(["cue2code-snapshot", "duoleetcode-snapshot"]),
     version: z.literal(1),
     id: z.string().uuid(),
     name: z.string().trim().min(1).max(160),

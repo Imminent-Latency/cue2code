@@ -148,11 +148,11 @@ export default function FocusedLearning({
   return (
     <div className="learning-grid conversational-learning">
       <Panel className="panel exercise-card">
+        {/* The page heading already says "Focused practice"; keep the timing. */}
         <div className="card-topline">
-          <span className="pill mint">
-            <Target size={14} /> FOCUSED PRACTICE
+          <span className="text-muted">
+            <Target size={14} /> UNTIMED · ABOUT 2–5 MIN
           </span>
-          <span className="text-muted">UNTIMED · ABOUT 2–5 MIN</span>
         </div>
         <h2>{evaluation?.exercise.title ?? "Your learning session"}</h2>
         {evaluation && (

@@ -584,3 +584,45 @@ test("data API previews, blocks stale apply and stale tabs, preserves recovery s
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+
+test("parseSnapshot accepts both cue2code-snapshot and legacy duoleetcode-snapshot formats", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "cue2code-snap-compat-"));
+  const prevTrace = process.env.DUO_TRACE_DATABASE;
+  try {
+    process.env.DUO_TRACE_DATABASE = ":memory:";
+    const practice = new AttemptStore(path.join(dir, "practice.sqlite"));
+    const sandbox = new AttemptStore(path.join(dir, "sandbox.sqlite"), true);
+    const cueSnap = captureSnapshot(
+      practice,
+      sandbox,
+      { settings: null, browser: {}, pagesPreview: null },
+      "Cue2Code snap",
+    );
+    assert.equal(cueSnap.format, "cue2code-snapshot");
+    assert.equal(parseSnapshot(cueSnap).format, "cue2code-snapshot");
+
+    const { sha256: _ignored, ...cueData } = cueSnap;
+    const legacySnap = sealSnapshot({
+      ...cueData,
+      format: "duoleetcode-snapshot",
+    });
+    assert.equal(parseSnapshot(legacySnap).format, "duoleetcode-snapshot");
+
+    const exportedPractice = practice.exportLibrary();
+    assert.equal(exportedPractice.format, "cue2code-practice");
+    assert.equal(parseSnapshot(exportedPractice).format, "cue2code-snapshot");
+    assert.equal(
+      parseSnapshot({ ...exportedPractice, format: "duoleetcode-practice" })
+        .format,
+      "cue2code-snapshot",
+    );
+
+    practice.db.close();
+    sandbox.db.close();
+  } finally {
+    if (prevTrace === undefined) delete process.env.DUO_TRACE_DATABASE;
+    else process.env.DUO_TRACE_DATABASE = prevTrace;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -43,7 +43,7 @@ export function bridge<T = any>(
     if (!chrome?.runtime?.sendMessage) {
       reject(
         new Error(
-          "Open this app in the browser where DuoLeetCode Local Bridge is installed.",
+          "Open this app in the browser where Cue2Code Local Bridge is installed.",
         ),
       );
       return;

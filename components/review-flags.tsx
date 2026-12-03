@@ -73,7 +73,7 @@ export default function ReviewFlags({ initialId }: { initialId?: string }) {
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = `duoleetcode-review-${detail.id}.json`;
+    a.download = `cue2code-review-${detail.id}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -91,9 +91,8 @@ export default function ReviewFlags({ initialId }: { initialId?: string }) {
     captured?.prescription?.reason;
   return (
     <section className="diagnostics-page diag-view">
-      <div className="diag-view-header">
+      <div className="diag-toolbar">
         <div className="diag-view-intro">
-          <h3>Flagged for review</h3>
           <p>
             Your notes and captured context stay here until you revisit them.
             Copies of traces are kept even after normal diagnostic logs expire
@@ -134,7 +133,9 @@ export default function ReviewFlags({ initialId }: { initialId?: string }) {
           {error}
         </div>
       )}
-      <div className="diagnostics-grid">
+      <div
+        className={`diagnostics-grid${!flags.length && !selected ? " is-empty" : ""}`}
+      >
         <aside className="diagnostic-list" aria-label="Review flags">
           <p className="diagnostic-count">{total} flags</p>
           <div className="diagnostic-list-body">
@@ -150,6 +151,7 @@ export default function ReviewFlags({ initialId }: { initialId?: string }) {
                 className={`diagnostic-run ${selected === f.id ? "selected" : ""}`}
                 aria-current={selected === f.id ? "true" : undefined}
                 key={f.id}
+                title={`${f.title} · ${f.category} · ${f.mode} · ${new Date(f.createdAt).toLocaleString()}`}
                 onClick={() => setSelected(f.id)}
               >
                 <span className="diagnostic-run-head">
@@ -163,9 +165,14 @@ export default function ReviewFlags({ initialId }: { initialId?: string }) {
                     {f.status === "resolved" ? "Reviewed" : "Open"}
                   </Badge>
                 </span>
-                <small>
+                <small className="diagnostic-run-meta">
                   {f.category} · {f.mode} ·{" "}
-                  {new Date(f.createdAt).toLocaleString()}
+                  {new Date(f.createdAt).toLocaleString(undefined, {
+                    month: "short",
+                    day: "numeric",
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}
                 </small>
                 {f.note && (
                   <span className="review-flag-row-note">
@@ -196,87 +203,91 @@ export default function ReviewFlags({ initialId }: { initialId?: string }) {
             </Group>
           )}
         </aside>
-        <article className="diagnostic-detail">
-          {!detail ? (
-            <p className="diag-detail-empty">
-              {selected
-                ? "Loading flag…"
-                : "Select a flag to inspect its preserved context."}
-            </p>
-          ) : (
-            <>
-              <div className="diag-detail-head">
-                <h3>{detail.title}</h3>
-                <Badge
-                  size="sm"
-                  variant="light"
-                  className="diag-status"
-                  color={detail.status === "open" ? "yellow" : "teal"}
-                >
-                  {detail.status === "open" ? "Open" : "Reviewed"}
-                </Badge>
-              </div>
-              <p className="diag-detail-meta">
-                {detail.category} · {detail.mode} ·{" "}
-                {new Date(detail.createdAt).toLocaleString()}
+        {(flags.length > 0 || selected) && (
+          <article className="diagnostic-detail" aria-label="Flag details">
+            {!detail ? (
+              <p className="diag-detail-empty">
+                {selected
+                  ? "Loading flag…"
+                  : "Select a flag to inspect its preserved context."}
               </p>
-              <p className="review-flag-note">
-                {detail.note || "No note added."}
-              </p>
-              <p className="diag-detail-usage">{detail.bundle.traceNote}</p>
-              <Group gap="xs" className="diag-detail-actions">
-                <Button variant="default" size="xs" onClick={download}>
-                  Download review bundle
-                </Button>
-                <Button
-                  variant="light"
-                  size="xs"
-                  loading={busy}
-                  onClick={() => void update()}
-                >
-                  {detail.status === "open" ? "Mark reviewed" : "Reopen flag"}
-                </Button>
-              </Group>
-              {capturedText && (
-                <div className="review-captured-message">
-                  <h3>Flagged content</h3>
-                  <CoachText>{capturedText}</CoachText>
+            ) : (
+              <>
+                <div className="diag-detail-head">
+                  <h3>{detail.title}</h3>
+                  <Badge
+                    size="sm"
+                    variant="light"
+                    className="diag-status"
+                    color={detail.status === "open" ? "yellow" : "teal"}
+                  >
+                    {detail.status === "open" ? "Open" : "Reviewed"}
+                  </Badge>
                 </div>
-              )}
-              {captured?.visibleSource !== undefined && (
+                <p className="diag-detail-meta">
+                  {detail.category} · {detail.mode} ·{" "}
+                  {new Date(detail.createdAt).toLocaleString()}
+                </p>
+                <p className="review-flag-note">
+                  {detail.note || "No note added."}
+                </p>
+                <p className="diag-detail-usage">{detail.bundle.traceNote}</p>
+                <Group gap="xs" className="diag-detail-actions">
+                  <Button variant="default" size="xs" onClick={download}>
+                    Download review bundle
+                  </Button>
+                  <Button
+                    variant="light"
+                    size="xs"
+                    loading={busy}
+                    onClick={() => void update()}
+                  >
+                    {detail.status === "open" ? "Mark reviewed" : "Reopen flag"}
+                  </Button>
+                </Group>
+                {capturedText && (
+                  <div className="review-captured-message">
+                    <h3>Flagged content</h3>
+                    <CoachText>{capturedText}</CoachText>
+                  </div>
+                )}
+                {captured?.visibleSource !== undefined && (
+                  <details className="diagnostic-event">
+                    <summary>Captured solution</summary>
+                    <pre>{captured.visibleSource}</pre>
+                  </details>
+                )}
                 <details className="diagnostic-event">
-                  <summary>Captured solution</summary>
-                  <pre>{captured.visibleSource}</pre>
+                  <summary>Captured item, solution & conversation</summary>
+                  <pre>
+                    {JSON.stringify(
+                      {
+                        target: detail.bundle.target,
+                        context: detail.bundle.context,
+                      },
+                      null,
+                      2,
+                    )}
+                  </pre>
                 </details>
-              )}
-              <details className="diagnostic-event">
-                <summary>Captured item, solution & conversation</summary>
-                <pre>
-                  {JSON.stringify(
-                    {
-                      target: detail.bundle.target,
-                      context: detail.bundle.context,
-                    },
-                    null,
-                    2,
-                  )}
-                </pre>
-              </details>
-              <details className="diagnostic-event">
-                <summary>Agent settings at capture</summary>
-                <pre>
-                  {JSON.stringify(detail.bundle.settingsAtCapture, null, 2)}
-                </pre>
-              </details>
-              {detail.traceState === "captured" && (
                 <details className="diagnostic-event">
-                  <summary>Preserved traces · {detail.traceCount} runs</summary>
-                  <pre>{JSON.stringify(detail.bundle.traces, null, 2)}</pre>
+                  <summary>Agent settings at capture</summary>
+                  <pre>
+                    {JSON.stringify(detail.bundle.settingsAtCapture, null, 2)}
+                  </pre>
                 </details>
-              )}
-            </>
-          )}
-        </article>
+                {detail.traceState === "captured" && (
+                  <details className="diagnostic-event">
+                    <summary>
+                      Preserved traces · {detail.traceCount} runs
+                    </summary>
+                    <pre>{JSON.stringify(detail.bundle.traces, null, 2)}</pre>
+                  </details>
+                )}
+              </>
+            )}
+          </article>
+        )}
       </div>
     </section>
   );

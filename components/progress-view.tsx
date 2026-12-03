@@ -1,9 +1,13 @@
 "use client";
 import { useState } from "react";
 import { SegmentedControl } from "@mantine/core";
-import { PageHeader, PageTabPanel, PageTabs, Panel } from "./ui";
+import { PageHeader, PageTabPanel, PageTabs, Panel, SectionSwitch } from "./ui";
 import { ArrowUpRight, ChevronDown, Target } from "lucide-react";
-import { ProgressSkillProfile, type RatingsProfileDto } from "./skill-profile";
+import {
+  ProgressSkillProfile,
+  ProgressSkillSummary,
+  type RatingsProfileDto,
+} from "./skill-profile";
 import PracticeHeatmap from "./practice-heatmap";
 import { SessionInsightsGrid } from "./session-insights";
 import PracticeLibrary from "./practice-library";
@@ -14,13 +18,19 @@ import {
 } from "@/lib/practice-metrics";
 import type { AttemptSummary } from "@/lib/types";
 
-export type ProgressTab = "overview" | "sessions" | "evidence" | "earlier";
+// "evidence" is kept as a valid value for deep links; it now opens
+// Skills › Evidence instead of a separate tab.
+export type ProgressTab =
+  "overview" | "skills" | "sessions" | "evidence" | "earlier";
 export const PROGRESS_TAB_LABELS: Record<ProgressTab, string> = {
   overview: "Overview",
+  skills: "Skills",
   sessions: "Sessions",
   evidence: "Skill evidence",
   earlier: "Earlier practice",
 };
+type SkillsView = "ratings" | "recall" | "evidence";
+const EVIDENCE_BATCH = 8;
 
 const date = (ms: number) =>
   new Date(ms).toLocaleDateString(undefined, {
@@ -77,28 +87,38 @@ export default function ProgressView({
   const accepted = real.filter((a) => a.verdict === "Accepted");
   const days = buildPracticeHeatmap(real, state?.serverTime).totalActiveDays;
   const followups: any[] = state?.followups ?? [];
+  const ratings = state?.ratings as RatingsProfileDto | undefined;
   const activeProfileId: string = state?.profiles?.activeProfileId ?? "default";
   const activeProfileName: string | undefined = state?.profiles?.profiles?.find(
     (p: { id: string; name: string }) => p.id === activeProfileId,
   )?.name;
+  // Skills sub-view survives tab switches while Progress stays mounted.
+  const [skillsView, setSkillsView] = useState<SkillsView>(
+    tab === "evidence" ? "evidence" : "ratings",
+  );
+  const pageTab: ProgressTab = tab === "evidence" ? "skills" : tab;
+  const view: SkillsView = tab === "evidence" ? "evidence" : skillsView;
+  const [showAllEvidence, setShowAllEvidence] = useState(false);
+  const visibleEvidence = showAllEvidence
+    ? followups
+    : followups.slice(0, EVIDENCE_BATCH);
+  const refresh = async () => {
+    await onRefresh();
+  };
   return (
     <div className="page-content">
       <PageHeader title="Progress" />
       <PageTabs
         aria-label="Progress sections"
-        value={tab}
+        value={pageTab}
         onChange={onTabChange}
         tabs={[
           { value: "overview", label: PROGRESS_TAB_LABELS.overview },
+          { value: "skills", label: PROGRESS_TAB_LABELS.skills },
           {
             value: "sessions",
             label: PROGRESS_TAB_LABELS.sessions,
             count: attempts.length,
-          },
-          {
-            value: "evidence",
-            label: PROGRESS_TAB_LABELS.evidence,
-            count: state?.followups?.length ?? 0,
           },
           {
             value: "earlier",
@@ -140,16 +160,89 @@ export default function ProgressView({
               insights={state.insights as PracticeInsightsDto}
             />
           )}
-          {state?.ratings && (
-            <ProgressSkillProfile
-              ratings={state.ratings as RatingsProfileDto}
-              onOpen={onOpen}
-              onRefresh={async () => {
-                await onRefresh();
-              }}
-              onError={onError}
+          {ratings && (
+            <ProgressSkillSummary
+              ratings={ratings}
+              onViewSkills={() => onTabChange("skills")}
             />
           )}
+        </PageTabPanel>
+        <PageTabPanel value="skills">
+          <div className="progress-skills-toolbar">
+            <SectionSwitch
+              aria-label="Skills view"
+              value={view}
+              onChange={(next) => {
+                setSkillsView(next);
+                if (tab === "evidence") onTabChange("skills");
+              }}
+              data={[
+                { value: "ratings", label: "Ratings" },
+                { value: "recall", label: "Recall & retention" },
+                {
+                  value: "evidence",
+                  label: `Evidence (${followups.length})`,
+                },
+              ]}
+            />
+            {view === "evidence" && (
+              <p className="progress-intro">
+                Observations, not mastery scores.
+              </p>
+            )}
+          </div>
+          {view !== "evidence" &&
+            (ratings ? (
+              <ProgressSkillProfile
+                ratings={ratings}
+                view={view}
+                onOpen={onOpen}
+                onRefresh={refresh}
+                onError={onError}
+              />
+            ) : (
+              <Panel className="panel empty-skill">
+                <Target size={22} />
+                <p>Skill ratings are not available for this profile yet.</p>
+              </Panel>
+            ))}
+          {view === "evidence" &&
+            (followups.length ? (
+              <Panel className="panel evidence-list">
+                {visibleEvidence.map((s: any, i: number) => (
+                  <div className="evidence-row" key={i}>
+                    <div className="evidence-row-main">
+                      <h3>{s.skill}</h3>
+                      <p>{evidenceText(s)}</p>
+                    </div>
+                    <span className="pill mint">
+                      {s.hasResponse ? "FOCUSED RECALL" : "SESSION RECORD"}
+                    </span>
+                    <small>{date(s.date)} · One observation</small>
+                  </div>
+                ))}
+                {followups.length > EVIDENCE_BATCH && (
+                  <button
+                    type="button"
+                    className="earlier-show-all"
+                    onClick={() => setShowAllEvidence((v) => !v)}
+                  >
+                    {showAllEvidence
+                      ? "Show fewer"
+                      : `Show all ${followups.length} (${followups.length - EVIDENCE_BATCH} more)`}
+                  </button>
+                )}
+              </Panel>
+            ) : (
+              <Panel className="panel empty-skill">
+                <Target size={22} />
+                <p>
+                  Complete a focused follow-up to start building evidence of
+                  recall. Historical coaching notes will stay separate from
+                  newly observed performance.
+                </p>
+              </Panel>
+            ))}
         </PageTabPanel>
         <PageTabPanel value="sessions">
           <PracticeLibrary
@@ -159,34 +252,6 @@ export default function ProgressView({
             sandboxMode={Boolean(state?.sandboxMode)}
             onOpen={onOpen}
           />
-        </PageTabPanel>
-        <PageTabPanel value="evidence">
-          <p className="progress-intro">Observations, not mastery scores.</p>
-          {followups.length ? (
-            <Panel className="panel evidence-list">
-              {followups.map((s: any, i: number) => (
-                <div className="evidence-row" key={i}>
-                  <div className="evidence-row-main">
-                    <h3>{s.skill}</h3>
-                    <p>{evidenceText(s)}</p>
-                  </div>
-                  <span className="pill mint">
-                    {s.hasResponse ? "FOCUSED RECALL" : "SESSION RECORD"}
-                  </span>
-                  <small>{date(s.date)} · One observation</small>
-                </div>
-              ))}
-            </Panel>
-          ) : (
-            <Panel className="panel empty-skill">
-              <Target size={22} />
-              <p>
-                Complete a focused follow-up to start building evidence of
-                recall. Historical coaching notes will stay separate from newly
-                observed performance.
-              </p>
-            </Panel>
-          )}
         </PageTabPanel>
         <PageTabPanel value="earlier">
           <EarlierPractice items={state?.importedHistory ?? []} />

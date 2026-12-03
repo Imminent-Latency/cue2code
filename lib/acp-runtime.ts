@@ -542,16 +542,19 @@ export function choosePermissionOption(
 
   const matchesOurMcp = (raw: string) => {
     const normalized = raw
-      .replace(/^mcp_+duoleetcode_+/, "")
-      .replace(/^duoleetcode\s*[-./:]+\s*/, "")
+      .replace(/^mcp_+(?:cue2code|duoleetcode)_+/, "")
+      .replace(/^(?:cue2code|duoleetcode)\s*[-./:]+\s*/, "")
       .replace(/\s*\(MCP\)\s*$/i, "")
       .trim();
     return (
-      /^mcp_+duoleetcode_+/i.test(raw) ||
+      /^mcp_+(?:cue2code|duoleetcode)_+/i.test(raw) ||
+      raw.startsWith("cue2code.") ||
+      raw.startsWith("cue2code:") ||
+      raw.startsWith("cue2code/") ||
       raw.startsWith("duoleetcode.") ||
       raw.startsWith("duoleetcode:") ||
       raw.startsWith("duoleetcode/") ||
-      /^duoleetcode\s*-\s*/i.test(raw) ||
+      /^(?:cue2code|duoleetcode)\s*-\s*/i.test(raw) ||
       allowedToolNames.has(normalized)
     );
   };
@@ -647,7 +650,7 @@ class AcpAdapterConnection {
         "initialize",
         {
           protocolVersion: 1,
-          clientInfo: { name: "duoleetcode", version: "0.2.0" },
+          clientInfo: { name: "cue2code", version: "0.2.0" },
           clientCapabilities: {
             fs: { readTextFile: false, writeTextFile: false },
             terminal: false,
@@ -1027,7 +1030,7 @@ export class AcpRuntimePool {
       });
       mcpServers = [
         {
-          name: "duoleetcode",
+          name: "cue2code",
           command: process.execPath,
           args: [
             path.resolve(process.cwd(), "tools/acp-mcp-bridge.mjs"),
@@ -1074,7 +1077,7 @@ export class AcpRuntimePool {
                       : []),
                     ...(options.searchDomains ? ["WebSearch"] : []),
                     ...options.dynamicTools.map(
-                      (t) => `mcp__duoleetcode__${t.name}`,
+                      (t) => `mcp__cue2code__${t.name}`,
                     ),
                   ],
                   settings: {
@@ -1085,7 +1088,7 @@ export class AcpRuntimePool {
                           : []),
                         ...(options.searchDomains ? ["WebSearch"] : []),
                         ...options.dynamicTools.map(
-                          (t) => `mcp__duoleetcode__${t.name}`,
+                          (t) => `mcp__cue2code__${t.name}`,
                         ),
                       ],
                     },
