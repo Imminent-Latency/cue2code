@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { SegmentedControl } from "@mantine/core";
 import { Panel } from "./ui";
 import type { RatingsProfileDto } from "./skill-profile";
+import { useMeasuredWidth } from "./rating-trajectory";
 import type { DomainId } from "@/lib/skill-ratings";
 import {
   buildTridecagonGeometry,
@@ -11,6 +12,13 @@ import {
 } from "@/lib/practice-metrics";
 
 type LayoutMode = "overlay" | "split";
+
+// The radar draws in real pixels (viewBox = rendered width) so 12px labels
+// stay 12px. Side labels need ~LABEL_SPACE px; the radius takes the rest.
+const LABEL_SPACE = 112;
+const LABEL_OFFSET = 14;
+const VERTICAL_ROOM = 38;
+const MIN_RADIUS = 72;
 
 function DomainRadarSvg({
   domains,
@@ -34,12 +42,19 @@ function DomainRadarSvg({
   title?: string;
 }) {
   const isSplit = layoutMode === "split";
-  const width = isSplit ? 540 : 600;
-  const height = isSplit ? 420 : 440;
-  const cx = isSplit ? 270 : 300;
-  const cy = isSplit ? 210 : 220;
-  const radius = isSplit ? 124 : 148;
-  const labelRadius = isSplit ? 138 : 166;
+  const [stageRef, width] = useMeasuredWidth<HTMLDivElement>(
+    isSplit ? 420 : 520,
+  );
+  const radius = Math.round(
+    Math.max(
+      MIN_RADIUS,
+      Math.min(isSplit ? 130 : 150, (width - 2 * LABEL_SPACE) / 2 - LABEL_OFFSET),
+    ),
+  );
+  const labelRadius = radius + LABEL_OFFSET;
+  const height = 2 * radius + 2 * VERTICAL_ROOM;
+  const cx = Math.round(width / 2);
+  const cy = radius + VERTICAL_ROOM;
 
   const geometry = useMemo(
     () =>
@@ -59,6 +74,7 @@ function DomainRadarSvg({
 
   return (
     <div
+      ref={stageRef}
       className="domain-radar-stage"
       onMouseLeave={() => onActiveDomainChange(null)}
     >
@@ -66,6 +82,8 @@ function DomainRadarSvg({
       <svg
         className="domain-radar-svg"
         viewBox={`0 0 ${width} ${height}`}
+        width={width}
+        height={height}
         role="img"
         aria-label={title ? `${title} tridecagon chart` : "13 domain ratings tridecagon chart"}
       >
@@ -188,8 +206,8 @@ function DomainRadarSvg({
             spoke.labelY < cy - radius * 0.8
               ? -2
               : spoke.labelY > cy + radius * 0.8
-                ? 8
-                : 3;
+                ? 10
+                : 4;
           return (
             <text
               key={`lbl-${spoke.id}`}

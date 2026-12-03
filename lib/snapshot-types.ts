@@ -31,7 +31,7 @@ export type SnapshotProfile = {
   name: string;
 };
 export type SnapshotData = {
-  format: "duoleetcode-snapshot";
+  format: "cue2code-snapshot" | "duoleetcode-snapshot";
   version: 1;
   id: string;
   name: string;

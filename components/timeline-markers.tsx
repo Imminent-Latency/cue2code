@@ -2,11 +2,13 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import { Tooltip } from "@mantine/core";
 import {
@@ -39,6 +41,11 @@ import {
 import type { Attempt, ReplayFocus } from "@/lib/types";
 import CoachText from "./coach-text";
 import { Button } from "./ui";
+
+/** Flag pin layout: 18px pins, one 20px row each, at most three rows. */
+const FLAG_ROW_HEIGHT = 20;
+const FLAG_PIN_GAP = 22;
+const FLAG_MAX_ROWS = 3;
 
 const defaultFormatTime = (ms: number) =>
   `${Math.floor(Math.max(0, ms) / 60000)
@@ -209,7 +216,13 @@ export function TimelineOverlayTrack({
   onResetRange,
   onLoopWindow,
   formatTime = defaultFormatTime,
+  leading,
+  trailing,
 }: {
+  /** Optional controls placed before the legend on the header row. */
+  leading?: ReactNode;
+  /** Optional controls placed at the end of the header row (replaces the hint). */
+  trailing?: ReactNode;
   projection: TimelineProjection;
   playheadPct: number;
   playheadMs?: number;
@@ -502,6 +515,38 @@ export function TimelineOverlayTrack({
     interactive ||
     projection.windows.length > 0 ||
     projection.flags.length > 0;
+
+  // Pins are staggered by their rendered pixel distance, so clustered flags
+  // never overlap at narrow widths (the projection's 2-row hint is a % rule).
+  const [deckWidth, setDeckWidth] = useState(0);
+  useEffect(() => {
+    const el = deckRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) =>
+      setDeckWidth(entry.contentRect.width),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [showDeck]);
+  const flagRows = useMemo(() => {
+    if (!deckWidth) return projection.flags.map((f) => f.row as number);
+    const lastX: number[] = [];
+    return projection.flags.map((f) => {
+      const x = (f.leftPct / 100) * deckWidth;
+      let row = lastX.findIndex((px) => x - px >= FLAG_PIN_GAP);
+      if (row === -1)
+        row =
+          lastX.length < FLAG_MAX_ROWS
+            ? lastX.length
+            : lastX.indexOf(Math.min(...lastX));
+      lastX[row] = x;
+      return row;
+    });
+  }, [projection.flags, deckWidth]);
+  const flagRowCount = Math.max(1, ...flagRows.map((r) => r + 1));
+  const hint = interactive
+    ? "Drag to scrub · drag top brace to loop · click bar to inspect"
+    : "Hover to preview · click to inspect";
   const activeBadge =
     dragIndicator ??
     (hoverInfo && interactive
@@ -514,6 +559,7 @@ export function TimelineOverlayTrack({
       aria-label="Timeline markers and analysis windows"
     >
       <div className="timeline-overlay-header">
+        {leading}
         <span className="timeline-legend-item">
           <Flag size={11} />
           Flags ({projection.flags.length})
@@ -541,11 +587,7 @@ export function TimelineOverlayTrack({
             Approaches ({approachWindows.length})
           </span>
         )}
-        <span className="timeline-legend-hint">
-          {interactive
-            ? "Drag to scrub · drag top brace to loop · click bar to inspect"
-            : "Hover to preview · click to inspect"}
-        </span>
+        {trailing ?? <span className="timeline-legend-hint">{hint}</span>}
       </div>
 
       {showDeck && (
@@ -561,6 +603,7 @@ export function TimelineOverlayTrack({
             <div
               className="timeline-daw-ruler"
               aria-label="Timeline ruler and loop brace"
+              title={trailing ? hint : undefined}
             >
               {ticks.map((t) => (
                 <span
@@ -801,12 +844,14 @@ export function TimelineOverlayTrack({
 
             {projection.flags.length > 0 && (
               <div
-                className={`timeline-flag-lane ${projection.flags.some((f) => f.row === 1) ? "two-rows" : ""}`}
+                className="timeline-flag-lane"
+                style={{ height: flagRowCount * FLAG_ROW_HEIGHT + 2 }}
                 role="group"
                 aria-label="Flagged timeline markers"
               >
-                {projection.flags.map((f) => {
+                {projection.flags.map((f, index) => {
                   const active = selectedId === f.id;
+                  const rowTop = (flagRows[index] ?? 0) * FLAG_ROW_HEIGHT;
                   return (
                     <div key={f.id} className="timeline-flag-anchor">
                       {f.widthPct > 0.8 && (
@@ -815,7 +860,7 @@ export function TimelineOverlayTrack({
                           style={{
                             left: `${f.leftPct}%`,
                             width: `${f.widthPct}%`,
-                            top: f.row === 1 ? "26px" : "10px",
+                            top: `${rowTop + 10}px`,
                           }}
                           aria-hidden="true"
                         />
@@ -836,7 +881,7 @@ export function TimelineOverlayTrack({
                           className={`timeline-flag-pin ${f.kind} ${active ? "active" : ""}`}
                           style={{
                             left: `${f.leftPct}%`,
-                            top: f.row === 1 ? "18px" : "2px",
+                            top: `${rowTop + 2}px`,
                           }}
                           aria-pressed={active}
                           aria-label={`${f.label} at ${formatTime(f.startMs)}`}
@@ -1250,7 +1295,7 @@ export function TimelineInspectorCard({
         )}
 
         {item.linkedQuestions.length > 0 ? (
-          <details className="timeline-linked-verdicts" open>
+          <details className="timeline-linked-verdicts">
             <summary>
               Question &amp; evidence review verdicts at this span (
               {item.linkedQuestions.length})

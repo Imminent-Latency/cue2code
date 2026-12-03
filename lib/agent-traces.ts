@@ -597,7 +597,7 @@ export class TraceStore {
         )
         .all(...(root ? [root] : []));
       return {
-        format: "duoleetcode-agent-diagnostics",
+        format: "cue2code-agent-diagnostics",
         version: 1,
         exportedAt: Date.now(),
         ...(profile

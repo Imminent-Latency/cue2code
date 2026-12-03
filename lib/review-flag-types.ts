@@ -60,7 +60,7 @@ export type AttemptReviewFlag = ReviewFlagSummary & {
 };
 export type ReviewFlag = ReviewFlagSummary & {
   bundle: {
-    format: "duoleetcode-review-flag";
+    format: "cue2code-review-flag" | "duoleetcode-review-flag";
     version: 1;
     capturedAt: number;
     target: ReviewTarget;

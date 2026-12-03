@@ -53,7 +53,7 @@ async function main() {
                 type: "function",
                 name: "read_probe_token",
                 description:
-                  "Read the dynamic secretValue and multiplier from the DuoLeetCode host.",
+                  "Read the dynamic secretValue and multiplier from the Cue2Code host.",
                 inputSchema: {
                   type: "object",
                   properties: {},

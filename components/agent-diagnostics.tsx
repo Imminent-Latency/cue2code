@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Group, Modal, Select, Stack } from "@mantine/core";
-import { Download, RefreshCw, ShieldCheck, Trash2, X } from "lucide-react";
+import { Download, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import ReviewFlags from "./review-flags";
 import ReviewFlagButton from "./review-flag";
 import UsageDiagnostics from "./usage-diagnostics";
@@ -32,6 +32,8 @@ type Listing = {
   retentionDays: number | null;
   warning: string | null;
 };
+const EVENT_BATCH = 10;
+const AGENT_GROUP = "__agent-group";
 const time = (at: number) => new Date(at).toLocaleString();
 const shortTime = (at: number) =>
   new Date(at).toLocaleString(undefined, {
@@ -152,6 +154,8 @@ export function WorkflowTracesView({
   const [status, setStatus] = useState("");
   const [mode, setMode] = useState("");
   const [rawEvents, setRawEvents] = useState(false);
+  const [showAllEvents, setShowAllEvents] = useState(false);
+  useEffect(() => setShowAllEvents(false), [selected, rawEvents]);
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -161,7 +165,8 @@ export function WorkflowTracesView({
     const params = new URLSearchParams({ offset: String(offset) });
     if (viewMode === "workflows") {
       params.set("roots", "1");
-      if (workflowRoles.length > 0) params.set("roles", workflowRoles.join(","));
+      if (workflowRoles.length > 0)
+        params.set("roles", workflowRoles.join(","));
     } else if (role) {
       params.set("role", role);
     }
@@ -235,7 +240,7 @@ export function WorkflowTracesView({
     const suffix = slug && slug !== "default" ? `-${slug}` : "";
     const a = document.createElement("a");
     a.href = url;
-    a.download = `duoleetcode-agent-traces${suffix}-${id ?? new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `cue2code-agent-traces${suffix}-${id ?? new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -253,75 +258,18 @@ export function WorkflowTracesView({
     for (const r of seen) ordered.push(r);
     return ordered;
   })();
-  const isMultiRoleFilter = viewMode === "workflows" && workflowRoles.length > 1;
+  const noRuns = listing?.runs.length === 0 && !selected;
+  const isMultiRoleFilter =
+    viewMode === "workflows" && workflowRoles.length > 1;
+  const visibleEvents =
+    detail && !showAllEvents
+      ? detail.events.slice(0, EVENT_BATCH)
+      : (detail?.events ?? []);
   return (
     <section className="diagnostics-page diag-view">
-      <p className="diag-view-lead">
-        Visualize multi-step workflow execution graphs, inspect tool calls, and
-        review verification audits
-        {profileName ? ` for ${profileName}` : ""}.
-      </p>
-      <div className="diagnostic-notice">
-        <ShieldCheck size={16} aria-hidden="true" />
-        <p>
-          These logs include code and conversations. They are separate from your
-          practice history and snapshots. Authentication details and private
-          model reasoning are excluded. Earlier activity cannot be
-          reconstructed.
-        </p>
-      </div>
       {(error || listing?.warning) && (
         <div className="banner error" role="alert">
           {error || listing?.warning}
-        </div>
-      )}
-      {viewMode === "workflows" && (
-        <div
-          className="workflow-category-bar"
-          role="group"
-          aria-label="Filter workflows by category"
-        >
-          <button
-            type="button"
-            className={`workflow-pill${workflowRoles.length === 0 ? " is-active" : ""}`}
-            onClick={() => {
-              setWorkflowRoles([]);
-              setOffset(0);
-            }}
-          >
-            All workflows
-          </button>
-          {workflowOptions.map((wfRole) => {
-            const meta = workflowMeta(wfRole);
-            const active =
-              workflowRoles.length === 1 && workflowRoles[0] === wfRole;
-            return (
-              <button
-                type="button"
-                key={wfRole}
-                className={`workflow-pill${active ? " is-active" : ""}`}
-                onClick={() => {
-                  setWorkflowRoles(active ? [] : [wfRole]);
-                  setOffset(0);
-                }}
-              >
-                {meta.shortLabel}
-              </button>
-            );
-          })}
-          {isMultiRoleFilter && (
-            <button
-              type="button"
-              className="workflow-agent-chip"
-              onClick={() => {
-                setWorkflowRoles([]);
-                setOffset(0);
-              }}
-              title="Clear agent workflow filter"
-            >
-              Agent group ({workflowRoles.length}) <X size={12} />
-            </button>
-          )}
         </div>
       )}
       <div className="diag-toolbar">
@@ -338,6 +286,34 @@ export function WorkflowTracesView({
               { value: "all", label: "All runs" },
             ]}
           />
+          {viewMode === "workflows" && (
+            <Select
+              aria-label="Filter workflows by category"
+              className="diag-filter diag-filter-wide"
+              value={isMultiRoleFilter ? AGENT_GROUP : (workflowRoles[0] ?? "")}
+              allowDeselect={false}
+              data={[
+                { value: "", label: "All workflows" },
+                ...workflowOptions.map((wfRole) => ({
+                  value: wfRole,
+                  label: workflowMeta(wfRole).shortLabel,
+                })),
+                ...(isMultiRoleFilter
+                  ? [
+                      {
+                        value: AGENT_GROUP,
+                        label: `Agent group (${workflowRoles.length})`,
+                      },
+                    ]
+                  : []),
+              ]}
+              onChange={(v) => {
+                if (v === AGENT_GROUP) return;
+                setWorkflowRoles(v ? [v] : []);
+                setOffset(0);
+              }}
+            />
+          )}
           {viewMode === "all" && (
             <Select
               aria-label="Agent"
@@ -402,7 +378,7 @@ export function WorkflowTracesView({
           </Button>
         </div>
       </div>
-      <div className="diagnostics-grid">
+      <div className={`diagnostics-grid${noRuns ? " is-empty" : ""}`}>
         <aside
           className="diagnostic-list"
           aria-label={viewMode === "workflows" ? "Workflows" : "Agent runs"}
@@ -428,35 +404,38 @@ export function WorkflowTracesView({
                 viewMode === "workflows"
                   ? workflowMeta(r.role).label
                   : stageMeta(r).label;
-              const modelLabel =
-                r.model ?? fam?.models?.[0] ?? "Workflow";
+              const modelLabel = r.model ?? fam?.models?.[0] ?? "Workflow";
+              const famLabel =
+                fam && viewMode === "workflows"
+                  ? `${fam.runCount} ${fam.runCount === 1 ? "step" : "steps"}${
+                      fam.totalTokens > 0
+                        ? ` · ${formatCompactTokens(fam.totalTokens)} tok`
+                        : ""
+                    }${fam.failedCount > 0 ? ` · ${fam.failedCount} issue` : ""}`
+                  : "";
+              const modelDetail = `${modelLabel}${r.effort ? ` · ${r.effort}` : ""}${
+                r.mode !== "practice" ? ` · ${r.mode}` : ""
+              }`;
               return (
                 <button
                   type="button"
                   key={r.id}
                   className={`diagnostic-run ${isSelectedRun ? "selected" : ""}`}
                   aria-current={isSelectedRun ? "true" : undefined}
-                  title={`${r.role} · ${r.kind} · ${r.mode} · ${time(r.startedAt)}`}
+                  title={`${r.role} · ${r.kind} · ${r.mode} · ${time(r.startedAt)} · ${modelDetail}${famLabel ? ` · ${famLabel}` : ""}`}
                   onClick={() => setSelected(r.id)}
                 >
                   <span className="diagnostic-run-head">
                     <strong>{title}</strong>
                     <State run={r} size="xs" />
                   </span>
-                  <small>
-                    {shortTime(r.startedAt)} · {elapsed(r)} · {modelLabel}
-                    {r.effort ? ` · ${r.effort}` : ""}
-                    {r.mode !== "practice" ? ` · ${r.mode}` : ""}
+                  <small className="diagnostic-run-meta">
+                    {shortTime(r.startedAt)} · {elapsed(r)} ·{" "}
+                    {famLabel ? (
+                      <span className="diagnostic-run-fam">{famLabel} · </span>
+                    ) : null}
+                    {modelDetail}
                   </small>
-                  {fam && viewMode === "workflows" && (
-                    <small className="diagnostic-run-fam">
-                      {fam.runCount} {fam.runCount === 1 ? "step" : "steps"}
-                      {fam.totalTokens > 0
-                        ? ` · ${formatCompactTokens(fam.totalTokens)} tok`
-                        : ""}
-                      {fam.failedCount > 0 ? ` · ${fam.failedCount} issue` : ""}
-                    </small>
-                  )}
                 </button>
               );
             })}
@@ -482,175 +461,207 @@ export function WorkflowTracesView({
             </Group>
           )}
         </aside>
-        <article className="diagnostic-detail" aria-label="Run details">
-          {!detail ? (
-            <p className="diag-detail-empty">
-              {selected && !error
-                ? "Loading run…"
-                : "Select a run to inspect its inputs, events, and outcome."}
-            </p>
-          ) : (
-            <>
-              <div className="diag-detail-head">
-                <h3>{detail.run.role}</h3>
-                <State run={detail.run} />
-              </div>
-              <p className="diag-detail-meta">
-                {detail.run.kind} · {detail.run.mode} · {elapsed(detail.run)} ·{" "}
-                {time(detail.run.startedAt)}
-                <br />
-                {detail.run.model ?? "Application workflow"}
-                {detail.run.effort ? ` · ${detail.run.effort} effort` : ""}
+        {!noRuns && (
+          <article className="diagnostic-detail" aria-label="Run details">
+            {!detail ? (
+              <p className="diag-detail-empty">
+                {selected && !error
+                  ? "Loading run…"
+                  : "Select a run to inspect its inputs, events, and outcome."}
               </p>
-              <small className="diagnostic-id">
-                Run {detail.run.id}
-                {detail.run.attemptId
-                  ? ` · Attempt ${detail.run.attemptId}`
-                  : ""}
-                {detail.run.subjectId
-                  ? ` · Request ${detail.run.subjectId}`
-                  : ""}
-              </small>
-              {detail.run.error && (
-                <p className="diagnostic-error">{detail.run.error}</p>
-              )}
-              {detail.run.usage ? (
-                <p className="diag-detail-usage">
-                  {detail.run.usage.totalTokens.toLocaleString()} tokens ·{" "}
-                  {detail.run.usage.inputTokens.toLocaleString()} input ·{" "}
-                  {detail.run.usage.outputTokens.toLocaleString()} output.
-                  Latest cumulative total for this model run; child calls are
-                  separate.
+            ) : (
+              <>
+                <div className="diag-detail-head">
+                  <h3>{detail.run.role}</h3>
+                  <State run={detail.run} />
+                </div>
+                <p className="diag-detail-meta">
+                  {detail.run.kind} · {detail.run.mode} · {elapsed(detail.run)}{" "}
+                  · {time(detail.run.startedAt)}
+                  <br />
+                  {detail.run.model ?? "Application workflow"}
+                  {detail.run.effort ? ` · ${detail.run.effort} effort` : ""}
                 </p>
-              ) : (
-                <p className="diag-detail-usage">
-                  Token usage{" "}
-                  {detail.run.kind === "workflow"
-                    ? "is recorded on its model calls."
-                    : "was not reported by the runtime."}
-                </p>
-              )}
-              <Group gap="xs" className="diag-detail-actions">
-                <Button
-                  variant="default"
-                  size="xs"
-                  leftSection={<Download size={13} />}
-                  onClick={() => void action(() => download(detail.run.id))}
-                >
-                  Export run & related calls
-                </Button>
-                <Button
-                  color="red"
-                  variant="subtle"
-                  size="xs"
-                  disabled={activeFamily || busy}
-                  onClick={() => setConfirm("selected")}
-                >
-                  Clear this run family
-                </Button>
-                <ReviewFlagButton
-                  target={{ kind: "agent-run", traceId: detail.run.id }}
-                />
-              </Group>
-              <WorkflowTraceVisuals
-                detail={detail}
-                selectedId={selected}
-                onSelect={setSelected}
-              />
-              <h4 className="diag-detail-section">Related calls</h4>
-              <div className="diagnostic-family">
-                {detail.family.map((r) => (
+                <small className="diagnostic-id">
+                  Run {detail.run.id}
+                  {detail.run.attemptId
+                    ? ` · Attempt ${detail.run.attemptId}`
+                    : ""}
+                  {detail.run.subjectId
+                    ? ` · Request ${detail.run.subjectId}`
+                    : ""}
+                </small>
+                {detail.run.error && (
+                  <p className="diagnostic-error">{detail.run.error}</p>
+                )}
+                {detail.run.usage ? (
+                  <p className="diag-detail-usage">
+                    {detail.run.usage.totalTokens.toLocaleString()} tokens ·{" "}
+                    {detail.run.usage.inputTokens.toLocaleString()} input ·{" "}
+                    {detail.run.usage.outputTokens.toLocaleString()} output.
+                    Latest cumulative total for this model run; child calls are
+                    separate.
+                  </p>
+                ) : (
+                  <p className="diag-detail-usage">
+                    Token usage{" "}
+                    {detail.run.kind === "workflow"
+                      ? "is recorded on its model calls."
+                      : "was not reported by the runtime."}
+                  </p>
+                )}
+                <Group gap="xs" className="diag-detail-actions">
                   <Button
-                    key={r.id}
+                    variant="default"
                     size="xs"
-                    variant={r.id === selected ? "light" : "subtle"}
-                    onClick={() => setSelected(r.id)}
+                    leftSection={<Download size={13} />}
+                    onClick={() => void action(() => download(detail.run.id))}
                   >
-                    {r.parentId ? "↳ " : ""}
-                    {r.role} · {r.kind} · {r.status}
+                    Export run & related calls
                   </Button>
-                ))}
-              </div>
-              <div className="diagnostic-events-header">
-                <div>
-                  <h4>Recorded events</h4>
-                  {detail.rawEventCount !== undefined &&
-                    detail.view === "condensed" &&
-                    detail.rawEventCount > detail.events.length && (
+                  <Button
+                    color="red"
+                    variant="subtle"
+                    size="xs"
+                    disabled={activeFamily || busy}
+                    onClick={() => setConfirm("selected")}
+                  >
+                    Clear this run family
+                  </Button>
+                  <ReviewFlagButton
+                    target={{ kind: "agent-run", traceId: detail.run.id }}
+                  />
+                </Group>
+                <WorkflowTraceVisuals
+                  detail={detail}
+                  selectedId={selected}
+                  onSelect={setSelected}
+                />
+                <h4 className="diag-detail-section">Related calls</h4>
+                <div className="diagnostic-family">
+                  {detail.family.map((r) => (
+                    <Button
+                      key={r.id}
+                      size="xs"
+                      variant={r.id === selected ? "light" : "subtle"}
+                      onClick={() => setSelected(r.id)}
+                    >
+                      {r.parentId ? "↳ " : ""}
+                      {r.role} · {r.kind} · {r.status}
+                    </Button>
+                  ))}
+                </div>
+                <div className="diagnostic-events-header">
+                  <div>
+                    <h4>Recorded events</h4>
+                    {detail.rawEventCount !== undefined &&
+                      detail.view === "condensed" &&
+                      detail.rawEventCount > detail.events.length && (
+                        <small className="diagnostic-events-meta">
+                          Showing {detail.events.length} condensed items from{" "}
+                          {detail.rawEventCount.toLocaleString()} raw events
+                        </small>
+                      )}
+                    {detail.view === "raw" && (
                       <small className="diagnostic-events-meta">
-                        Showing {detail.events.length} condensed items from{" "}
-                        {detail.rawEventCount.toLocaleString()} raw events
+                        Showing all {detail.events.length.toLocaleString()} raw
+                        events
                       </small>
                     )}
-                  {detail.view === "raw" && (
-                    <small className="diagnostic-events-meta">
-                      Showing all {detail.events.length.toLocaleString()} raw
-                      events
-                    </small>
+                  </div>
+                  {(rawEvents ||
+                    (detail.rawEventCount ?? detail.events.length) >
+                      detail.events.length) && (
+                    <Button
+                      size="xs"
+                      variant="default"
+                      onClick={() => setRawEvents((v) => !v)}
+                    >
+                      {rawEvents
+                        ? "Condensed view"
+                        : `Raw events (${(detail.rawEventCount ?? detail.events.length).toLocaleString()})`}
+                    </Button>
                   )}
                 </div>
-                {(rawEvents ||
-                  (detail.rawEventCount ?? detail.events.length) >
-                    detail.events.length) && (
-                  <Button
-                    size="xs"
-                    variant="default"
-                    onClick={() => setRawEvents((v) => !v)}
-                  >
-                    {rawEvents
-                      ? "Condensed view"
-                      : `Raw events (${(detail.rawEventCount ?? detail.events.length).toLocaleString()})`}
-                  </Button>
-                )}
-              </div>
-              {detail.events
-                .filter((e) => e.kind === "questions.review")
-                .map((e) => {
-                  const parsed = questionReviewSchema.safeParse(e.data);
-                  return parsed.success ? (
-                    <QuestionReviewDetails key={e.seq} review={parsed.data} />
-                  ) : null;
-                })}
-              {detail.events.map((e) => (
-                <details
-                  className="diagnostic-event"
-                  key={`${e.seq}-${e.kind}`}
-                >
-                  <summary>
-                    <span className="diagnostic-event-title">
-                      <strong>
-                        {e.seqLabel ?? e.seq}. {e.kind}
-                      </strong>
-                      {e.summary && (
-                        <span className="diagnostic-event-summary">
-                          {e.summary}
+                {detail.events
+                  .filter((e) => e.kind === "questions.review")
+                  .map((e) => {
+                    const parsed = questionReviewSchema.safeParse(e.data);
+                    return parsed.success ? (
+                      <QuestionReviewDetails key={e.seq} review={parsed.data} />
+                    ) : null;
+                  })}
+                <div className="diagnostic-events">
+                  {visibleEvents.map((e) => (
+                    <details
+                      className="diagnostic-event"
+                      key={`${e.seq}-${e.kind}`}
+                    >
+                      <summary>
+                        <span className="diagnostic-event-title">
+                          <strong>
+                            {e.seqLabel ?? e.seq}. {e.kind}
+                          </strong>
+                          {e.summary && (
+                            <span className="diagnostic-event-summary">
+                              {e.summary}
+                            </span>
+                          )}
                         </span>
-                      )}
-                    </span>
-                    <small className="diagnostic-event-time">
-                      +{((e.at - detail.run.startedAt) / 1000).toFixed(2)}s
-                    </small>
-                  </summary>
-                  <DiagnosticEventBody event={e} raw={detail.view === "raw"} />
-                </details>
-              ))}
-            </>
-          )}
-        </article>
+                        <small className="diagnostic-event-time">
+                          +{((e.at - detail.run.startedAt) / 1000).toFixed(2)}s
+                        </small>
+                      </summary>
+                      <DiagnosticEventBody
+                        event={e}
+                        raw={detail.view === "raw"}
+                      />
+                    </details>
+                  ))}
+                  {detail.events.length > EVENT_BATCH && (
+                    <button
+                      type="button"
+                      className="earlier-show-all"
+                      aria-expanded={showAllEvents}
+                      onClick={() => setShowAllEvents((v) => !v)}
+                    >
+                      {showAllEvents
+                        ? "Show fewer"
+                        : `Show all ${detail.events.length.toLocaleString()} (${(detail.events.length - EVENT_BATCH).toLocaleString()} more)`}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </article>
+        )}
       </div>
       <div className="diagnostic-storage">
-        <div>
-          <h3>Log storage</h3>
+        <details className="diagnostic-storage-about">
+          <summary>
+            <ShieldCheck size={15} aria-hidden="true" />
+            About these logs
+          </summary>
+          <p>
+            These logs include code and conversations. They are separate from
+            your practice history and snapshots. Authentication details and
+            private model reasoning are excluded. Earlier activity cannot be
+            reconstructed.
+          </p>
           <p>
             Expired runs are removed as complete families. Running requests are
             preserved. Clearing logs does not change learning evidence,
             conversations, settings, or saved snapshots.
           </p>
-        </div>
-        <Group align="end" gap="sm" className="diagnostic-storage-controls">
+        </details>
+        <Group gap="xs" className="diagnostic-storage-controls">
+          <span className="diagnostic-storage-label" aria-hidden="true">
+            Keep completed logs
+          </span>
           <Select
-            label="Keep completed logs"
-            className="diag-filter diag-filter-wide"
+            aria-label="Keep completed logs"
+            size="xs"
+            className="diag-filter"
             value={listing ? String(listing.retentionDays ?? "forever") : null}
             data={[
               { value: "7", label: "7 days" },
@@ -665,8 +676,9 @@ export function WorkflowTracesView({
           />
           <Button
             color="red"
-            variant="light"
-            leftSection={<Trash2 size={15} />}
+            variant="subtle"
+            size="xs"
+            leftSection={<Trash2 size={14} />}
             disabled={busy}
             onClick={() => setConfirm("all")}
           >

@@ -281,6 +281,7 @@ export function JudgeResults({
         </strong>
         <Select
           aria-label="Result history"
+          size="xs"
           value={job.id}
           allowDeselect={false}
           onChange={(value) => {

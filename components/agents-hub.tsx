@@ -1,17 +1,19 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button } from "@mantine/core";
+import { Button } from "@mantine/core";
 import {
   Activity,
   Award,
   BookOpenCheck,
-  Brain,
   ChevronRight,
   Compass,
   SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
-import CoachMemory from "./coach-memory";
+import CoachMemory, {
+  COACH_MEMORY_SECTION_LABELS,
+  type CoachMemorySection,
+} from "./coach-memory";
 import { WorkflowTracesView } from "./agent-diagnostics";
 import UsageDiagnostics from "./usage-diagnostics";
 import ReviewFlags from "./review-flags";
@@ -91,9 +93,9 @@ export default function AgentsHub({
   onConfigureModels,
 }: AgentsHubProps) {
   const [selectedAgent, setSelectedAgent] = useState<AgentId>("coach");
-  const [coachSection, setCoachSection] = useState<"overview" | "memory">(
-    "overview",
-  );
+  const [coachSection, setCoachSection] = useState<
+    "overview" | CoachMemorySection
+  >("overview");
   const [agentSettings, setAgentSettings] = useState<AgentSettingsDto>();
   const [usageSummary, setUsageSummary] = useState<UsageSummary>();
   const [recentByAgent, setRecentByAgent] = useState<
@@ -167,11 +169,6 @@ export default function AgentsHub({
     <div className="page-content agents-hub-page">
       <PageHeader
         title="Agents"
-        description={
-          profileName
-            ? `Inspect your AI agents, Coach memory, workflow execution traces, and token usage for ${profileName}.`
-            : "Inspect your AI agents, Coach memory, workflow execution traces, and token usage."
-        }
         actions={
           <Button
             variant="default"
@@ -204,7 +201,8 @@ export default function AgentsHub({
               {AGENT_ROSTER.map((agent) => {
                 const Icon = AGENT_ICONS[agent.id];
                 const isSelected = selectedAgent === agent.id;
-                const choice = agentSettings?.features?.[agent.primaryFeatureId];
+                const choice =
+                  agentSettings?.features?.[agent.primaryFeatureId];
                 const stats = summarizeAgentUsage(thirtyDayWindow, agent.id);
                 return (
                   <div
@@ -228,33 +226,16 @@ export default function AgentsHub({
                       <div className="agent-card-title-group">
                         <h3>{agent.name}</h3>
                         <p>{agent.tagline}</p>
+                        <span
+                          className={`agent-card-model${choice ? "" : " is-baseline"}`}
+                        >
+                          {choice
+                            ? `${choice.model} · ${choice.effort}`
+                            : "Baseline"}
+                        </span>
                       </div>
                     </div>
-                    <div className="agent-card-meta">
-                      {choice ? (
-                        <Badge size="xs" variant="light" color="teal">
-                          {choice.model} · {choice.effort}
-                        </Badge>
-                      ) : (
-                        <Badge size="xs" variant="light" color="gray">
-                          Baseline
-                        </Badge>
-                      )}
-                      {agent.hasMemory && (
-                        <button
-                          type="button"
-                          className="agent-memory-shortcut"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedAgent("coach");
-                            setCoachSection("memory");
-                          }}
-                        >
-                          <Brain size={12} /> Memory
-                        </button>
-                      )}
-                    </div>
-                    <div className="agent-card-foot">
+                    <div className="agent-card-foot" title="Last 30 days">
                       <span>30d: {stats.calls} calls</span>
                       <span>
                         {stats.totalTokens > 0
@@ -273,137 +254,129 @@ export default function AgentsHub({
             >
               <div className="agent-detail-head">
                 <div className="agent-detail-title">
-                  <div className="agent-detail-title-row">
-                    <h3>{selectedDef.name}</h3>
+                  <h3>{selectedDef.name}</h3>
+                  <p>{selectedDef.description}</p>
+                  <ul
+                    className="agent-detail-meta"
+                    aria-label={`${selectedDef.name} configuration`}
+                  >
                     {selectedDef.featureIds.map((fid) => {
                       const f = agentFeatures.find((item) => item.id === fid);
                       const choice = agentSettings?.features?.[fid];
                       return (
-                        <Badge key={fid} size="sm" variant="light" color="gray">
-                          {f?.label ?? fid}
-                          {choice ? `: ${choice.model} (${choice.effort})` : ""}
-                        </Badge>
+                        <li key={fid}>
+                          <span className="agent-detail-meta-label">
+                            {f?.label ?? fid}
+                          </span>{" "}
+                          {choice
+                            ? `${choice.model} (${choice.effort})`
+                            : "Baseline"}
+                        </li>
                       );
                     })}
-                  </div>
-                  <p>{selectedDef.description}</p>
+                    {selectedAgent === "coach" &&
+                      (
+                        [
+                          ["Solving analysis", background.solvingAnalysis],
+                          ["Pre-intake review", background.preIntakeReview],
+                        ] as const
+                      ).map(([label, on]) => (
+                        <li key={label}>
+                          <span className="agent-detail-meta-label">
+                            {label}
+                          </span>{" "}
+                          <span className={on ? "is-on" : "is-off"}>
+                            {on ? "On" : "Off"}
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
                 </div>
-                <div className="agent-detail-actions">
-                  {selectedDef.hasMemory && (
-                    <Button
-                      size="xs"
-                      variant={
-                        coachSection === "memory" ? "filled" : "default"
-                      }
-                      color={coachSection === "memory" ? "teal" : undefined}
-                      leftSection={<Brain size={14} />}
-                      onClick={() =>
-                        setCoachSection((s) =>
-                          s === "memory" ? "overview" : "memory",
-                        )
-                      }
-                    >
-                      {coachSection === "memory"
-                        ? "Back to overview"
-                        : "Coach memory"}
-                    </Button>
-                  )}
-                  <Button
-                    size="xs"
-                    variant="default"
-                    leftSection={<Activity size={14} />}
-                    onClick={() => openWorkflowsForAgent(selectedAgent)}
-                  >
-                    Inspect workflows
-                  </Button>
-                </div>
+                <Button
+                  size="xs"
+                  variant="default"
+                  leftSection={<Activity size={14} />}
+                  onClick={() => openWorkflowsForAgent(selectedAgent)}
+                >
+                  Inspect workflows
+                </Button>
               </div>
 
               {selectedAgent === "coach" && (
-                <div className="agent-coach-switch-bar">
-                  <SectionSwitch
-                    aria-label="Coach sections"
-                    value={coachSection}
-                    onChange={setCoachSection}
-                    data={[
-                      { value: "overview", label: "Overview & workflows" },
-                      { value: "memory", label: "Memory" },
-                    ]}
-                  />
-                  {coachSection === "overview" && (
-                    <div className="agent-bg-pills">
-                      <Badge
-                        size="sm"
-                        variant="light"
-                        color={background.solvingAnalysis ? "teal" : "gray"}
-                      >
-                        Solving analysis:{" "}
-                        {background.solvingAnalysis ? "On" : "Off"}
-                      </Badge>
-                      <Badge
-                        size="sm"
-                        variant="light"
-                        color={background.preIntakeReview ? "teal" : "gray"}
-                      >
-                        Pre-intake review:{" "}
-                        {background.preIntakeReview ? "On" : "Off"}
-                      </Badge>
-                    </div>
-                  )}
-                </div>
+                <SectionSwitch
+                  aria-label="Coach sections"
+                  value={coachSection}
+                  onChange={setCoachSection}
+                  data={[
+                    { value: "overview", label: "Overview" },
+                    ...(["preferences", "evidence", "used"] as const).map(
+                      (v) => ({
+                        value: v,
+                        label: COACH_MEMORY_SECTION_LABELS[v],
+                      }),
+                    ),
+                  ]}
+                />
               )}
 
-              {selectedAgent === "coach" && coachSection === "memory" ? (
-                <CoachMemory onOpen={onOpenAttempt} embedded />
+              {selectedAgent === "coach" && coachSection !== "overview" ? (
+                <CoachMemory
+                  onOpen={onOpenAttempt}
+                  embedded
+                  section={coachSection}
+                />
               ) : (
                 <div className="agent-overview-body">
-                  <div className="agent-stats-strip">
-                    <div className="usage-stat">
-                      <span className="usage-stat-label">Calls (30d)</span>
-                      <strong className="usage-stat-value">
-                        {selectedStats.calls.toLocaleString()}
-                      </strong>
-                      <span className="usage-stat-detail">
-                        {selectedStats.successRate}% succeeded
-                        {selectedStats.failedCalls > 0
-                          ? ` · ${selectedStats.failedCalls} failed`
-                          : ""}
-                      </span>
+                  <div className="agent-overview-grid">
+                    <div className="agent-stats-strip">
+                      <div className="usage-stat">
+                        <span className="usage-stat-label">Calls (30d)</span>
+                        <strong className="usage-stat-value">
+                          {selectedStats.calls.toLocaleString()}
+                        </strong>
+                        <span className="usage-stat-detail">
+                          {selectedStats.successRate}% succeeded
+                          {selectedStats.failedCalls > 0
+                            ? ` · ${selectedStats.failedCalls} failed`
+                            : ""}
+                        </span>
+                      </div>
+                      <div className="usage-stat">
+                        <span className="usage-stat-label">Tokens (30d)</span>
+                        <strong className="usage-stat-value">
+                          {formatCompactTokens(selectedStats.totalTokens)}
+                        </strong>
+                        <span className="usage-stat-detail">
+                          {formatCompactTokens(selectedStats.inputTokens)} in ·{" "}
+                          {formatCompactTokens(selectedStats.outputTokens)} out
+                        </span>
+                      </div>
+                      <div className="usage-stat">
+                        <span className="usage-stat-label">
+                          Cache efficiency
+                        </span>
+                        <strong className="usage-stat-value">
+                          {selectedStats.cacheHitRate}%
+                        </strong>
+                        <span className="usage-stat-detail">
+                          {formatCompactTokens(selectedStats.cachedInputTokens)}{" "}
+                          cached input
+                        </span>
+                      </div>
+                      <div className="usage-stat">
+                        <span className="usage-stat-label">Avg latency</span>
+                        <strong className="usage-stat-value">
+                          {selectedStats.calls > 0
+                            ? formatDurationMs(selectedStats.avgDurationMs)
+                            : "-"}
+                        </strong>
+                        <span className="usage-stat-detail">
+                          {formatDurationMs(selectedStats.durationMs)} total
+                        </span>
+                      </div>
                     </div>
-                    <div className="usage-stat">
-                      <span className="usage-stat-label">Tokens (30d)</span>
-                      <strong className="usage-stat-value">
-                        {formatCompactTokens(selectedStats.totalTokens)}
-                      </strong>
-                      <span className="usage-stat-detail">
-                        {formatCompactTokens(selectedStats.inputTokens)} in ·{" "}
-                        {formatCompactTokens(selectedStats.outputTokens)} out
-                      </span>
-                    </div>
-                    <div className="usage-stat">
-                      <span className="usage-stat-label">Cache efficiency</span>
-                      <strong className="usage-stat-value">
-                        {selectedStats.cacheHitRate}%
-                      </strong>
-                      <span className="usage-stat-detail">
-                        {formatCompactTokens(selectedStats.cachedInputTokens)}{" "}
-                        cached input
-                      </span>
-                    </div>
-                    <div className="usage-stat">
-                      <span className="usage-stat-label">Avg latency</span>
-                      <strong className="usage-stat-value">
-                        {selectedStats.calls > 0
-                          ? formatDurationMs(selectedStats.avgDurationMs)
-                          : "-"}
-                      </strong>
-                      <span className="usage-stat-detail">
-                        {formatDurationMs(selectedStats.durationMs)} total
-                      </span>
-                    </div>
+                    <AgentBlueprintGraphic agentId={selectedAgent} />
                   </div>
-
-                  <AgentBlueprintGraphic agentId={selectedAgent} />
 
                   <div className="agent-recent-section">
                     <div className="agent-recent-head">
@@ -441,7 +414,7 @@ export default function AgentsHub({
                             >
                               <div className="agent-recent-main">
                                 <strong>{meta.label}</strong>
-                                <span>
+                                <span className="agent-recent-meta">
                                   {shortTime(run.startedAt)} ·{" "}
                                   {formatDurationMs(elapsedMs(run))}
                                   {fam
@@ -453,19 +426,11 @@ export default function AgentsHub({
                                 </span>
                               </div>
                               <div className="agent-recent-right">
-                                <Badge
-                                  size="xs"
-                                  variant="light"
-                                  color={
-                                    run.status === "succeeded"
-                                      ? "teal"
-                                      : run.status === "running"
-                                        ? "blue"
-                                        : "red"
-                                  }
+                                <span
+                                  className={`agent-run-status is-${run.status}`}
                                 >
                                   {run.status}
-                                </Badge>
+                                </span>
                                 <ChevronRight size={15} />
                               </div>
                             </button>

@@ -24,8 +24,8 @@ export async function GET(req: Request) {
       const profile = activeProfileRecord();
       const filename =
         profile.id === DEFAULT_PROFILE_ID && profile.name === "Default"
-          ? "duoleetcode-practice.json"
-          : `duoleetcode-practice-${profileFilenameSlug(profile.name)}.json`;
+          ? "cue2code-practice.json"
+          : `cue2code-practice-${profileFilenameSlug(profile.name)}.json`;
       return new Response(
         JSON.stringify(
           database().exportLibrary({ id: profile.id, name: profile.name }),

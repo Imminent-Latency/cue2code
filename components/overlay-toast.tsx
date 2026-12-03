@@ -5,7 +5,13 @@ import {
   type FocusEvent,
   type ReactNode,
 } from "react";
-import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Info,
+  X,
+} from "lucide-react";
 
 export const DEFAULT_TOAST_DURATION_MS = 15_000;
 export const TOAST_RING_RADIUS = 11.5;
@@ -35,28 +41,31 @@ export function OverlayToast({
   onDismiss,
   children,
 }: {
-  variant?: "success" | "error" | "info";
+  variant?: "success" | "error" | "warning" | "info";
   role?: "status" | "alert";
   icon?: ReactNode;
-  durationMs?: number;
+  durationMs?: number | null;
   resetKey?: string | number;
   dismissLabel?: string;
-  onDismiss: () => void;
+  onDismiss?: () => void;
   children: ReactNode;
 }) {
-  const resolvedRole = role ?? (variant === "error" ? "alert" : "status");
+  const autoDismiss =
+    typeof durationMs === "number" && durationMs > 0 && Boolean(onDismiss);
+  const resolvedRole =
+    role ?? (variant === "error" || variant === "warning" ? "alert" : "status");
   const ringRef = useRef<SVGCircleElement>(null);
-  const remainingRef = useRef(durationMs);
+  const remainingRef = useRef(typeof durationMs === "number" ? durationMs : 0);
   const pausedRef = useRef(false);
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
 
   useEffect(() => {
+    if (!autoDismiss || typeof durationMs !== "number") return;
     remainingRef.current = durationMs;
     if (ringRef.current) {
       ringRef.current.style.strokeDashoffset = "0";
     }
-    if (durationMs <= 0) return;
 
     let lastTs: number | null = null;
     let rafId = 0;
@@ -81,7 +90,7 @@ export function OverlayToast({
       }
 
       if (remainingRef.current <= 0) {
-        onDismissRef.current();
+        onDismissRef.current?.();
         return;
       }
       rafId = requestAnimationFrame(tick);
@@ -89,7 +98,7 @@ export function OverlayToast({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [durationMs, resetKey]);
+  }, [autoDismiss, durationMs, resetKey]);
 
   const handleBlur = (e: FocusEvent<HTMLDivElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
@@ -101,6 +110,8 @@ export function OverlayToast({
     icon ??
     (variant === "error" ? (
       <AlertCircle size={17} />
+    ) : variant === "warning" ? (
+      <AlertTriangle size={17} />
     ) : variant === "info" ? (
       <Info size={17} />
     ) : (
@@ -109,7 +120,7 @@ export function OverlayToast({
 
   return (
     <div
-      className={`overlay-toast is-${variant}`}
+      className={`overlay-toast is-${variant}${onDismiss ? "" : " is-undismissible"}`}
       role={resolvedRole}
       onMouseEnter={() => {
         pausedRef.current = true;
@@ -126,38 +137,46 @@ export function OverlayToast({
         {renderedIcon}
       </span>
       <div className="overlay-toast-body">{children}</div>
-      <button
-        type="button"
-        className="overlay-toast-dismiss"
-        aria-label={dismissLabel}
-        onClick={onDismiss}
-      >
-        <svg
-          className="overlay-toast-ring"
-          width="28"
-          height="28"
-          viewBox="0 0 28 28"
-          aria-hidden="true"
+      {onDismiss && (
+        <button
+          type="button"
+          className={
+            autoDismiss
+              ? "overlay-toast-dismiss"
+              : "overlay-toast-dismiss is-static"
+          }
+          aria-label={dismissLabel}
+          onClick={onDismiss}
         >
-          <circle
-            className="overlay-toast-ring-track"
-            cx="14"
-            cy="14"
-            r={TOAST_RING_RADIUS}
-          />
-          <circle
-            ref={ringRef}
-            className="overlay-toast-ring-progress"
-            cx="14"
-            cy="14"
-            r={TOAST_RING_RADIUS}
-            strokeDasharray={TOAST_RING_CIRCUMFERENCE}
-            strokeDashoffset={0}
-            transform="rotate(-90 14 14)"
-          />
-        </svg>
-        <X size={13} />
-      </button>
+          {autoDismiss && (
+            <svg
+              className="overlay-toast-ring"
+              width="28"
+              height="28"
+              viewBox="0 0 28 28"
+              aria-hidden="true"
+            >
+              <circle
+                className="overlay-toast-ring-track"
+                cx="14"
+                cy="14"
+                r={TOAST_RING_RADIUS}
+              />
+              <circle
+                ref={ringRef}
+                className="overlay-toast-ring-progress"
+                cx="14"
+                cy="14"
+                r={TOAST_RING_RADIUS}
+                strokeDasharray={TOAST_RING_CIRCUMFERENCE}
+                strokeDashoffset={0}
+                transform="rotate(-90 14 14)"
+              />
+            </svg>
+          )}
+          <X size={13} />
+        </button>
+      )}
     </div>
   );
 }

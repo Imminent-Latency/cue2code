@@ -82,8 +82,8 @@ export async function GET(req: Request) {
           (snapshot.profile.id === DEFAULT_PROFILE_ID &&
             snapshot.profile.name === "Default");
         const filename = isDefault
-          ? `duoleetcode-${snapshot.id}.json`
-          : `duoleetcode-${profileFilenameSlug(snapshot.profile!.name)}-${snapshot.id}.json`;
+          ? `cue2code-${snapshot.id}.json`
+          : `cue2code-${profileFilenameSlug(snapshot.profile!.name)}-${snapshot.id}.json`;
         return new Response(JSON.stringify(snapshot, null, 2), {
           headers: {
             "Content-Type": "application/json",

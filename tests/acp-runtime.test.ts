@@ -106,13 +106,22 @@ test("extractStructuredJson parses raw JSON, fenced json blocks, and framed JSON
   assert.throws(() => extractStructuredJson("no braces here"));
 });
 
-test("choosePermissionOption allows only registered DuoLeetCode MCP tools or scoped web search and rejects host tools", () => {
+test("choosePermissionOption allows only registered Cue2Code MCP tools or scoped web search and rejects host tools", () => {
   const allowed = new Set(["read_evidence", "read_java_reference"]);
   const options = [
     { optionId: "allow-1", kind: "allow_once" },
     { optionId: "reject-1", kind: "reject_once" },
   ];
 
+  assert.deepEqual(
+    choosePermissionOption(
+      { toolCall: { name: "mcp__cue2code__read_evidence" }, options },
+      allowed,
+      false,
+    ),
+    { outcome: "selected", optionId: "allow-1" },
+  );
+  // Legacy duoleetcode MCP prefix also remains accepted.
   assert.deepEqual(
     choosePermissionOption(
       { toolCall: { name: "mcp__duoleetcode__read_evidence" }, options },
@@ -125,8 +134,8 @@ test("choosePermissionOption allows only registered DuoLeetCode MCP tools or sco
     choosePermissionOption(
       {
         toolCall: {
-          title: "duoleetcode - read_evidence (MCP)",
-          _meta: { claudeCode: { toolName: "mcp__duoleetcode__read_evidence" } },
+          title: "cue2code - read_evidence (MCP)",
+          _meta: { claudeCode: { toolName: "mcp__cue2code__read_evidence" } },
         },
         options,
       },
@@ -264,7 +273,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   if (msg.method === "session/prompt") {
     activePromptId = msg.id;
     turnCount++;
-    // First attempt to request Bash permission — must be rejected by DuoLeetCode!
+    // First attempt to request Bash permission — must be rejected by Cue2Code!
     pendingBashId = "perm-bash-" + turnCount;
     send({
       id: pendingBashId,
@@ -283,7 +292,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   if (msg.id === pendingBashId && msg.result) {
     const bashDenied = msg.result.outcome?.optionId === "deny";
     const allowedTools = sessionParams?._meta?.claudeCode?.options?.allowedTools ?? [];
-    const claudeToolsOk = allowedTools.includes("mcp__duoleetcode__custom_lookup");
+    const claudeToolsOk = allowedTools.includes("mcp__cue2code__custom_lookup");
     const mcp = sessionParams.mcpServers?.[0];
     if (!mcp) {
       send({

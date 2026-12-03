@@ -185,19 +185,24 @@ export default function ProfileSwitcher({
 
         <Menu.Dropdown className="profile-menu-dropdown">
           <Menu.Label>Profiles</Menu.Label>
-          {list.map((p) => (
-            <Menu.Item
-              key={p.id}
-              disabled={busy || (switchingLocked && !p.isActive)}
-              onClick={() => void handleSwitch(p.id)}
-              rightSection={p.isActive ? <Check size={14} /> : undefined}
-            >
-              <div className="profile-menu-item">
-                <span>{p.name}</span>
-                <small>{profileMeta(p)}</small>
-              </div>
-            </Menu.Item>
-          ))}
+          <div className="profile-menu-list">
+            {list.map((p) => (
+              <Menu.Item
+                key={p.id}
+                disabled={busy || (switchingLocked && !p.isActive)}
+                onClick={() => void handleSwitch(p.id)}
+                rightSection={p.isActive ? <Check size={14} /> : undefined}
+                data-active-profile={p.isActive || undefined}
+                aria-current={p.isActive || undefined}
+                title={p.name}
+              >
+                <div className="profile-menu-item">
+                  <span>{p.name}</span>
+                  <small>{profileMeta(p)}</small>
+                </div>
+              </Menu.Item>
+            ))}
+          </div>
           <Menu.Divider />
           <Menu.Item
             leftSection={<Plus size={14} />}
@@ -268,8 +273,8 @@ export default function ProfileSwitcher({
         className="duo-prepare-modal"
       >
         <p className="modal-intro">
-          Each profile keeps its own practice sessions, skill ratings,
-          language, and coach memory on this device.
+          Each profile keeps its own practice sessions, skill ratings, language,
+          and coach memory on this device.
         </p>
         <div className="profile-manage-list">
           {list.map((p) => {
@@ -322,8 +327,10 @@ export default function ProfileSwitcher({
                   ) : (
                     <>
                       <div className="profile-manage-title">
-                        <strong>{p.name}</strong>
-                        {p.isActive && <span className="pill mint">Active</span>}
+                        <strong title={p.name}>{p.name}</strong>
+                        {p.isActive && (
+                          <span className="pill mint">Active</span>
+                        )}
                         {p.isDefault && <span className="pill">Default</span>}
                       </div>
                       <span className="small">{profileMeta(p)}</span>
@@ -335,7 +342,7 @@ export default function ProfileSwitcher({
                     {confirmingDelete ? (
                       <>
                         <Button
-                          className="button secondary compact"
+                          className="button secondary compact profile-delete-confirm"
                           disabled={busy}
                           onClick={() => void handleDelete(p.id)}
                         >

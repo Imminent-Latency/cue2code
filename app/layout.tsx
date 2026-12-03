@@ -5,7 +5,7 @@ import AppProvider from "@/components/app-provider";
 import "./globals.css";
 import "./mantine.css";
 export const metadata: Metadata = {
-  title: "DuoLeetCode · A little better, every session",
+  title: "Cue2Code · A little better, every session",
   description: "A focused loop for coding practice, evidence, and learning.",
 };
 export default function RootLayout({

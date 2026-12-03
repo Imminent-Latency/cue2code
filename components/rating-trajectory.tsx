@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Brain, TrendingUp } from "lucide-react";
 import { Button, Panel } from "./ui";
 import type { RatingsProfileDto } from "./skill-profile";
@@ -8,12 +8,31 @@ import {
   buildTrajectoryChartGeometry,
 } from "@/lib/practice-metrics";
 
-const CHART_WIDTH = 640;
-const CHART_HEIGHT = 170;
+// Charts draw in real pixels (viewBox width = rendered width) so SVG text
+// renders at its declared size at every viewport instead of scaling.
+const DEFAULT_CHART_WIDTH = 640;
+const CHART_HEIGHT = 184;
 const PAD_LEFT = 44;
-const PAD_RIGHT = 18;
-const PAD_TOP = 14;
-const PAD_BOTTOM = 24;
+const PAD_RIGHT = 14;
+const PAD_TOP = 12;
+const PAD_BOTTOM = 26;
+const MIN_X_LABEL_GAP = 40;
+
+export function useMeasuredWidth<T extends Element>(fallback: number) {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(fallback);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      const next = Math.round(entry.contentRect.width);
+      if (next > 0) setWidth(next);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
 
 export function RatingTrajectoryCard({
   ratings,
@@ -23,18 +42,26 @@ export function RatingTrajectoryCard({
   onOpen?: (id: string) => void;
 }) {
   const trajectory = ratings.trajectory ?? [];
+  const [wrapRef, chartWidth] = useMeasuredWidth<HTMLDivElement>(
+    DEFAULT_CHART_WIDTH,
+  );
   const geometry = useMemo(
     () =>
       buildTrajectoryChartGeometry(trajectory, {
-        width: CHART_WIDTH,
+        width: chartWidth,
         height: CHART_HEIGHT,
         padLeft: PAD_LEFT,
         padRight: PAD_RIGHT,
         padTop: PAD_TOP,
         padBottom: PAD_BOTTOM,
       }),
-    [trajectory],
+    [trajectory, chartWidth],
   );
+  const pointGap =
+    geometry.points.length > 1
+      ? (chartWidth - PAD_LEFT - PAD_RIGHT) / (geometry.points.length - 1)
+      : chartWidth;
+  const labelStep = Math.max(1, Math.ceil(MIN_X_LABEL_GAP / pointGap));
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const remaining = Math.max(
@@ -75,10 +102,15 @@ export function RatingTrajectoryCard({
         )}
       </div>
 
-      <div className={`trajectory-wrap${!ratings.revealed ? " is-locked" : ""}`}>
+      <div
+        ref={wrapRef}
+        className={`trajectory-wrap${!ratings.revealed ? " is-locked" : ""}`}
+      >
         <svg
           className="trajectory-svg"
-          viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+          viewBox={`0 0 ${chartWidth} ${CHART_HEIGHT}`}
+          width={chartWidth}
+          height={CHART_HEIGHT}
           role="img"
           aria-label="Global skill rating and sigma trajectory"
           onMouseLeave={() => setHoveredIdx(null)}
@@ -98,14 +130,14 @@ export function RatingTrajectoryCard({
                 <line
                   x1={PAD_LEFT}
                   y1={y}
-                  x2={CHART_WIDTH - PAD_RIGHT}
+                  x2={chartWidth - PAD_RIGHT}
                   y2={y}
                   className="trajectory-grid-line"
                 />
                 {ratings.revealed && (
                   <text
                     x={PAD_LEFT - 6}
-                    y={y + 3}
+                    y={y + 4}
                     textAnchor="end"
                     className="trajectory-axis-label"
                   >
@@ -122,7 +154,7 @@ export function RatingTrajectoryCard({
               <line
                 x1={PAD_LEFT}
                 y1={geometry.baselineY}
-                x2={CHART_WIDTH - PAD_RIGHT}
+                x2={chartWidth - PAD_RIGHT}
                 y2={geometry.baselineY}
                 className="trajectory-baseline"
               />
@@ -142,12 +174,12 @@ export function RatingTrajectoryCard({
               const isSession = mapped.point.attemptId !== null;
               return (
                 <g key={`${mapped.point.index}-${mapped.point.label}`}>
-                  {(idx === 0 ||
-                    idx === geometry.points.length - 1 ||
-                    geometry.points.length <= 10) && (
+                  {(idx === geometry.points.length - 1 ||
+                    (idx % labelStep === 0 &&
+                      geometry.points.length - 1 - idx >= labelStep)) && (
                     <text
                       x={mapped.x}
-                      y={CHART_HEIGHT - 6}
+                      y={CHART_HEIGHT - 7}
                       textAnchor="middle"
                       className="trajectory-axis-label"
                     >
@@ -316,7 +348,7 @@ export function RecallAttentionSection({
           {queue.attentionItems.map((item) => (
             <div key={item.slug} className="recall-row">
               <div className="recall-row-main">
-                <strong>{item.label}</strong>
+                <strong title={item.label}>{item.label}</strong>
                 <small>{item.domainLabel}</small>
               </div>
               <div className="recall-row-meta">
