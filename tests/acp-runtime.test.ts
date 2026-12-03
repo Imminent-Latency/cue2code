@@ -11,8 +11,10 @@ import {
   createAcpTurn,
   extractStructuredJson,
   finishAcpTurn,
+  formatAcpJsonRpcError,
   isAcpModelId,
   parseAcpModelId,
+  redactAcpDiagnostic,
 } from "../lib/acp-runtime";
 import { AgentRuntime } from "../lib/agents";
 import {
@@ -411,6 +413,125 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     assert.equal(out.value.bashDenied, true);
     assert.equal(out.value.claudeToolsOk, true);
     assert.deepEqual(out.value.toolResult, { echoedKey: "alpha", count: 42 });
+  } finally {
+    runtime.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("ACP stderr redaction, JSON-RPC error.data preservation, and 1x session/new retry", async () => {
+  const redacted = redactAcpDiagnostic(
+    "Authorization: Bearer abcdef.12345 sk-secretkey999 api_key=my_secret_val",
+  );
+  assert.doesNotMatch(redacted, /abcdef\.12345|sk-secretkey999|my_secret_val/);
+  const err = formatAcpJsonRpcError(
+    { code: -32603, message: "Internal error", data: { token: "sk-1234567890", detail: "spawn hiccup" } },
+    "stderr Bearer supersecret999 tail",
+  );
+  assert.equal(err.code, -32603);
+  assert.match(err.message, /\[code -32603\]/);
+  assert.match(err.message, /spawn hiccup/);
+  assert.doesNotMatch(err.message, /sk-1234567890|supersecret999/);
+
+  const tempDir = mkdtempSync(path.join(tmpdir(), "acp-retry-test-"));
+  const fixtureScript = path.join(tempDir, "fake-claude-retry.mjs");
+  writeFileSync(
+    fixtureScript,
+    `
+let buffer = "";
+let newCount = 0;
+function send(msg) { process.stdout.write(JSON.stringify(msg) + "\\n"); }
+process.stderr.write("boot Bearer hidden_tok_123 ready\\n");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk.toString("utf8");
+  while (true) {
+    const idx = buffer.indexOf("\\n");
+    if (idx < 0) break;
+    const line = buffer.slice(0, idx).trim();
+    buffer = buffer.slice(idx + 1);
+    if (!line) continue;
+    const msg = JSON.parse(line);
+    if (msg.method === "initialize") {
+      send({
+        jsonrpc: "2.0",
+        id: msg.id,
+        result: { protocolVersion: 1, agentCapabilities: { sessionCapabilities: { close: true } } },
+      });
+    } else if (msg.method === "session/new") {
+      newCount++;
+      // Call 1 = inspectProvider catalog check, Call 2 = startSession first attempt (-32603), Call 3 = retry succeeds!
+      if (newCount === 2) {
+        send({
+          jsonrpc: "2.0",
+          id: msg.id,
+          error: { code: -32603, message: "Internal error", data: { retryable: true } },
+        });
+      } else {
+        send({
+          jsonrpc: "2.0",
+          id: msg.id,
+          result: {
+            sessionId: "acp-retried-1",
+            configOptions: [
+              { id: "model", category: "model", options: [{ value: "claude-test", name: "Claude Test" }] },
+              { id: "thought_level", category: "thought_level", options: [{ value: "low", name: "Low" }] },
+            ],
+          },
+        });
+      }
+    } else if (msg.method === "session/set_config_option") {
+      send({ jsonrpc: "2.0", id: msg.id, result: {} });
+    } else if (msg.method === "session/close") {
+      send({ jsonrpc: "2.0", id: msg.id, result: {} });
+    } else if (msg.method === "session/prompt") {
+      send({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          sessionId: "acp-retried-1",
+          update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify({ ok: true, technicalClaims: [] }) } },
+        },
+      });
+      send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
+    }
+  }
+});
+`,
+  );
+
+  const pool = new AcpRuntimePool(path.join(tempDir, "ws"), (id) =>
+    id === "claude-acp"
+      ? {
+          id: "claude-acp",
+          label: "Fixture Retry ACP",
+          shortPrefix: "Fixture",
+          command: process.execPath,
+          args: [fixtureScript],
+        }
+      : null,
+  );
+  (pool as any).checkClaudeCliAuth = () => ({ signedIn: true, plan: "max" });
+  const runtime = new AgentRuntime(() => ({
+    ...lowSettings("claude-acp/claude-test"),
+    preset: "custom",
+  }));
+  runtime.acp = pool;
+  runtime.includeAcpModels = true;
+  runtime.connect = async () => {
+    throw new Error("no codex");
+  };
+
+  try {
+    const out = await runtime.run(
+      "reflection coach",
+      "Return ok.",
+      { test: true },
+      { type: "object", properties: { ok: { type: "boolean" } } },
+      undefined,
+      undefined,
+      { skipEvidenceAudit: true },
+    );
+    assert.deepEqual(out.value, { ok: true, technicalClaims: [] });
   } finally {
     runtime.close();
     rmSync(tempDir, { recursive: true, force: true });
