@@ -175,6 +175,20 @@ function collectRawSeqMentions(candidate: unknown): Array<{ seq: number; fieldPa
   return out;
 }
 
+export function hasAcceptedSubmission(attempt: Attempt): boolean {
+  return (attempt.jobs ?? []).some((job) => {
+    if (job.kind !== "submit") return false;
+    const verdict = String(
+      job.summary?.verdict ??
+        (job.result as Record<string, unknown> | undefined)?.status_msg ??
+        "",
+    )
+      .trim()
+      .toLowerCase();
+    return verdict === "accepted";
+  });
+}
+
 function normText(s: string): string {
   return s.replace(/\s+/g, " ").trim().toLowerCase();
 }
@@ -465,6 +479,29 @@ export function hydrateAndVerifyCandidate(params: {
         );
       }
     }
+  }
+
+  // 5b. Do not allow status="ready" with approach="inferred" on an unsolved attempt (no Accepted submit)
+  if (
+    c.status === "ready" &&
+    c.checks &&
+    typeof c.checks === "object" &&
+    c.checks.approach?.status === "inferred" &&
+    !hasAcceptedSubmission(attempt)
+  ) {
+    blockingIssues.push(
+      makeIssue({
+        severity: "blocking",
+        kind: "unsupported-interpretation",
+        domain: "learner",
+        fieldPath: "checks.approach",
+        sequences: [],
+        message:
+          'Cannot set status="ready" with checks.approach="inferred" on an unsolved attempt (no Accepted submission). Failing or incomplete code does not demonstrate approach mastery; the learner must diagnose the bug or explain the corrected approach in their own words.',
+        repairHint:
+          'Keep status="exploring" and checks.approach.status="open" (or "needs-practice") until the learner explains the bug/fix, or cite verbatim learner diagnosis quotes for "explained".',
+      }),
+    );
   }
 
   // 6. Verify any referenced assistanceIds exist in this attempt
