@@ -192,6 +192,52 @@ export function questionRecordingHash(a: Attempt) {
   });
 }
 
+function compactAssistanceForPrompt(
+  items: ReturnType<typeof referenceEvidence>,
+) {
+  return items.map(({ research: _research, ...rest }) => rest);
+}
+
+function compactStageEvidenceForJudge(stageEvidence: ReviewStageResult[]) {
+  const dedupedSources = new Map<
+    string,
+    {
+      id: string;
+      title: string;
+      url: string;
+      kind: string;
+      version: string;
+      excerpt: string;
+    }
+  >();
+  for (const stage of stageEvidence) {
+    for (const s of stage.research?.sources ?? []) {
+      if (!s?.url) continue;
+      const key = `${s.url}:${s.digest ?? ""}`;
+      if (!dedupedSources.has(key)) {
+        dedupedSources.set(key, {
+          id: s.id,
+          title: s.title,
+          url: s.url,
+          kind: s.kind,
+          version: s.version,
+          excerpt: (s.excerpt ?? "").slice(0, 600),
+        });
+      }
+    }
+  }
+  return {
+    verifiedSources: [...dedupedSources.values()],
+    stages: stageEvidence.map((r) => ({
+      traceId: r.traceId,
+      claims: r.research?.claims ?? [],
+      symbols: r.research?.symbols ?? [],
+      lookups: r.research?.lookups ?? [],
+      retrievedEvidence: r.retrievedEvidence,
+    })),
+  };
+}
+
 export async function reviewQuestions(
   a: Attempt,
   run: ReviewStageRunner,
@@ -249,6 +295,7 @@ export async function reviewQuestions(
         [...entries].map(([id, e]) => [id, e.question]),
       );
       const promptJobs = compactJobsForPrompt(inventory.jobs);
+      const promptAssistance = compactAssistanceForPrompt(inventory.javaAssistance);
       const recordingIndex = buildRecordingIndex(a);
       trace.event("question-review.index", {
         ...recordingIndex.summary,
@@ -279,7 +326,7 @@ export async function reviewQuestions(
             implementation: inventory.implementation,
             jobs: promptJobs,
             annotations: inventory.annotations,
-            javaAssistance: inventory.javaAssistance,
+            javaAssistance: promptAssistance,
             solvingChunks: inventory.solvingChunks,
             timing: inventory.timing,
             intake: inventory.intake,
@@ -385,13 +432,9 @@ export async function reviewQuestions(
                 const helpIds = new Set(
                   group.flatMap((q) => q.anchors.assistanceIds),
                 );
-                const focusedAssistance = inventory.javaAssistance
-                  .filter((h) => helpIds.has(h.id))
-                  .map((h) =>
-                    branch
-                      ? (({ research: _r, ...rest }) => rest)(h)
-                      : h,
-                  );
+                const focusedAssistance = promptAssistance.filter((h) =>
+                  helpIds.has(h.id),
+                );
                 const analystInventory = branch
                   ? {
                       ...compactNotebookContext(a, branch),
@@ -531,7 +574,7 @@ export async function reviewQuestions(
                 implementation: inventory.implementation,
                 jobs: promptJobs,
                 annotations: inventory.annotations,
-                javaAssistance: inventory.javaAssistance,
+                javaAssistance: promptAssistance,
                 solvingChunks: inventory.solvingChunks,
                 timing: inventory.timing,
                 intake: inventory.intake,
@@ -552,11 +595,7 @@ export async function reviewQuestions(
                 ({ question, verdict }) => ({ question, verdict }),
               ),
               coverage,
-              evidence: stageEvidence.map((r) => ({
-                traceId: r.traceId,
-                research: r.research,
-                retrievedEvidence: r.retrievedEvidence,
-              })),
+              evidence: compactStageEvidenceForJudge(stageEvidence),
               remainingQuestionBudget: 48 - questions.size,
               finalCoveragePass: round === 1,
             },
