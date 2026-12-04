@@ -4,6 +4,7 @@ import {
   type BridgeConnection,
   type BridgeStateKind,
 } from "./leetcode-bridge";
+import type { AocConnection } from "./aoc-bridge";
 import type { LanguageId } from "./languages";
 
 export const JAVA_ERROR_RE =
@@ -354,5 +355,38 @@ export function getConnectionPendingStatus({
     key: keys.join("|"),
     message: items.join(" · "),
     items,
+  };
+}
+
+export function getAocConnectionAlert(
+  aocConnection: AocConnection,
+): ConnectionAlert | null {
+  if (aocConnection.kind === "checking" || aocConnection.kind === "ready") {
+    return null;
+  }
+  const detail = aocConnection.detail ? ` ${aocConnection.detail}` : "";
+  return {
+    key: `aoc:${aocConnection.kind}:${aocConnection.version ?? ""}`,
+    message: `${aocConnection.label}.${detail}`,
+    linkLabel: "Fix in Settings → Connections",
+    target: "connections",
+    issues: [
+      {
+        id: `aoc:${aocConnection.kind}`,
+        label: aocConnection.label,
+        target: "connections",
+      },
+    ],
+  };
+}
+
+export function getAocConnectionPendingStatus(
+  aocConnection: AocConnection,
+): ConnectionPendingStatus | null {
+  if (aocConnection.kind !== "checking") return null;
+  return {
+    key: "aoc:checking",
+    message: "Checking Advent of Code connection…",
+    items: ["Checking Advent of Code connection…"],
   };
 }

@@ -107,6 +107,7 @@ export default function JavaHelpChat({
   onClose,
   editor,
   language = "java",
+  embedded = false,
 }: {
   attemptId: string;
   initial: JavaHelp[];
@@ -116,6 +117,7 @@ export default function JavaHelpChat({
   onClose: () => void;
   editor: EditorChatBinding;
   language?: LanguageId;
+  embedded?: boolean;
 }) {
   const cfg = languageConfig(language);
   const [entries, setEntries] = useState(initial);
@@ -297,17 +299,19 @@ export default function JavaHelpChat({
   const ready = entries.find((h) => h.state === "ready" && !h.deliveredAt);
   return (
     <aside className="java-help-chat" aria-label={`${cfg.shortLabel} reference chat`}>
-      <div className="reflection-chat-heading">
-        <MessageCircle size={17} />
-        <strong>{cfg.helpLabel}</strong>
-        <Button
-          className="icon-button"
-          aria-label={`Close ${cfg.helpLabel}`}
-          onClick={onClose}
-        >
-          <X size={16} />
-        </Button>
-      </div>
+      {!embedded && (
+        <div className="reflection-chat-heading">
+          <MessageCircle size={17} />
+          <strong>{cfg.helpLabel}</strong>
+          <Button
+            className="icon-button"
+            aria-label={`Close ${cfg.helpLabel}`}
+            onClick={onClose}
+          >
+            <X size={16} />
+          </Button>
+        </div>
+      )}
       <p className="java-help-note">
         API and syntax reference · Timer keeps running. Questions and delivered
         replies are saved with this attempt.

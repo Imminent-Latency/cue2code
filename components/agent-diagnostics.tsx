@@ -7,6 +7,7 @@ import ReviewFlagButton from "./review-flag";
 import UsageDiagnostics from "./usage-diagnostics";
 import { WorkflowTraceVisuals } from "./workflow-trace-visuals";
 import { SectionSwitch } from "./ui";
+import { useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import {
   formatCompactTokens,
@@ -265,13 +266,24 @@ export function WorkflowTracesView({
     detail && !showAllEvents
       ? detail.events.slice(0, EVENT_BATCH)
       : (detail?.events ?? []);
+  const diagAlertMessage = error || listing?.warning || "";
+  useManagedToast(
+    "agent-diag-error",
+    diagAlertMessage
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: diagAlertMessage,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss diagnostics error",
+          onDismiss: () => setError(""),
+          content: diagAlertMessage,
+        }
+      : null,
+  );
   return (
     <section className="diagnostics-page diag-view">
-      {(error || listing?.warning) && (
-        <div className="banner error" role="alert">
-          {error || listing?.warning}
-        </div>
-      )}
       <div className="diag-toolbar">
         <div className="diag-filter-row" role="group" aria-label="Filter runs">
           <SectionSwitch

@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { Button, Panel } from "./ui";
+import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { ConnectionLine } from "./connections-view";
 import ProfileSwitcher, { type ProfilesPayloadDto } from "./profile-switcher";
 import { api } from "@/lib/browser";
@@ -106,6 +107,51 @@ export default function WelcomeOnboarding({
   const [mutedDomains, setMutedDomains] = useState<DomainId[]>([]);
   const [maxMinutes, setMaxMinutes] = useState<number | undefined>(undefined);
   const [saving, setSaving] = useState<"finish" | "skip" | null>(null);
+
+  useManagedToast(
+    "onboarding-error",
+    error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          durationMs: null,
+          dismissible: Boolean(onDismissError),
+          dismissLabel: "Dismiss error",
+          onDismiss: onDismissError,
+          content: error,
+        }
+      : null,
+  );
+  useManagedToast(
+    "onboarding-notice",
+    notice
+      ? {
+          variant: "success",
+          role: "status",
+          contentKey: notice,
+          durationMs: DEFAULT_TOAST_DURATION_MS,
+          dismissible: Boolean(onDismissNotice),
+          dismissLabel: "Dismiss notification",
+          onDismiss: onDismissNotice,
+          content: notice,
+        }
+      : null,
+  );
+  useManagedToast(
+    "onboarding-busy",
+    busyText
+      ? {
+          variant: "working",
+          role: "status",
+          contentKey: busyText,
+          durationMs: null,
+          dismissible: false,
+          icon: <LoaderCircle className="spin" size={15} />,
+          content: `${busyText}…`,
+        }
+      : null,
+  );
 
   const tiers: StartingTier[] = [
     "foundations",
@@ -275,41 +321,6 @@ export default function WelcomeOnboarding({
           </Button>
         </div>
       </header>
-
-      {(error || notice || busyText) && (
-        <div className="onboarding-feedback">
-          {error && (
-            <div role="alert" className="banner error">
-              <span>{error}</span>
-              {onDismissError && (
-                <Button aria-label="Dismiss error" onClick={onDismissError}>
-                  <X size={16} />
-                </Button>
-              )}
-            </div>
-          )}
-          {notice && (
-            <div role="status" className="banner">
-              <CheckCircle2 size={17} />
-              <span>{notice}</span>
-              {onDismissNotice && (
-                <Button
-                  aria-label="Dismiss notification"
-                  onClick={onDismissNotice}
-                >
-                  <X size={16} />
-                </Button>
-              )}
-            </div>
-          )}
-          {busyText && (
-            <div className="working" role="status">
-              <LoaderCircle className="spin" size={15} />
-              {busyText}…
-            </div>
-          )}
-        </div>
-      )}
 
       <main className="onboarding-stage">
         <Panel className="panel onboarding-card">

@@ -2,9 +2,11 @@ import { z } from "zod";
 import { failure, json, localRequest } from "@/lib/http";
 import { languageIdSchema } from "@/lib/languages";
 import { aocDatabase } from "@/lib/aoc-store";
+import { defaultEntryPath } from "@/lib/aoc-project";
 import {
   probeAocToolchains,
   runAocBatch,
+  runAocTerminal,
   stopAocRun,
 } from "@/lib/aoc-runner";
 import { AOC_YEAR } from "@/lib/aoc-types";
@@ -27,8 +29,21 @@ const bodySchema = z.discriminatedUnion("action", [
     day: z.number().int().min(1).max(25),
     part: z.union([z.literal(1), z.literal(2)]),
     language: languageIdSchema,
-    source: z.string().max(500_000),
+    source: z.string().max(500_000).optional(),
+    files: z.record(z.string(), z.string().max(500_000)).optional(),
+    entryPath: z.string().max(180).optional(),
     targets: z.array(targetSchema).min(1).max(20),
+    timeoutMs: z.number().int().min(1000).max(60_000).optional(),
+    optimization: z.enum(["O2", "O0"]).optional(),
+  }),
+  z.object({
+    action: z.literal("run-terminal"),
+    runId: z.string().min(1).max(120),
+    day: z.number().int().min(1).max(25),
+    part: z.union([z.literal(1), z.literal(2)]),
+    language: languageIdSchema,
+    entryPath: z.string().min(1).max(180).optional(),
+    args: z.array(z.string().max(500)).max(32).optional(),
     timeoutMs: z.number().int().min(1000).max(60_000).optional(),
     optimization: z.enum(["O2", "O0"]).optional(),
   }),
@@ -56,13 +71,104 @@ export async function POST(req: Request) {
     }
 
     const store = aocDatabase();
-    store.saveCode(body.day, body.language, body.source, body.part, AOC_YEAR);
+
+    if (body.action === "run-terminal") {
+      const project = store.ensureProjectForDay(
+        body.day,
+        body.language,
+        AOC_YEAR,
+      );
+      const dayRecord = store.getDay(body.day, body.language, AOC_YEAR);
+      const entryPath =
+        body.entryPath ??
+        dayRecord.entryFiles?.[body.language] ??
+        defaultEntryPath(body.language, body.day);
+      store.setDayEntryFile(body.day, body.language, entryPath, AOC_YEAR);
+
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(controller) {
+          const send = (payload: unknown) => {
+            try {
+              controller.enqueue(
+                encoder.encode(JSON.stringify(payload) + "\n"),
+              );
+            } catch {
+              /* Ignore enqueue after stream closes. */
+            }
+          };
+
+          try {
+            const result = await runAocTerminal({
+              runId: body.runId,
+              day: body.day,
+              part: body.part,
+              language: body.language,
+              projectDir: project.rootDir,
+              entryPath,
+              args: body.args,
+              timeoutMs: body.timeoutMs,
+              optimization: body.optimization,
+              signal: req.signal,
+              onEvent: (event) => send(event),
+            });
+            const updatedDay = store.appendRuns(body.day, [result], AOC_YEAR);
+            send({ type: "done", result, day: updatedDay });
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            send({ type: "error", error: msg });
+          } finally {
+            try {
+              controller.close();
+            } catch {
+              /* Ignore duplicate closes. */
+            }
+          }
+        },
+      });
+
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/x-ndjson; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+        },
+      });
+    }
+
+    const resolvedEntry =
+      body.entryPath ??
+      (body.files ? defaultEntryPath(body.language, body.day) : undefined);
+
+    if (body.files && resolvedEntry) {
+      if (body.files[resolvedEntry] !== undefined) {
+        store.putProjectFile(
+          body.day,
+          body.language,
+          resolvedEntry,
+          body.files[resolvedEntry],
+          AOC_YEAR,
+        );
+      }
+      store.setDayEntryFile(body.day, body.language, resolvedEntry, AOC_YEAR);
+    }
+
+    const codeToSave =
+      (body.files && resolvedEntry ? body.files[resolvedEntry] : undefined) ??
+      body.source ??
+      "";
+    if (codeToSave || body.source !== undefined) {
+      store.saveCode(body.day, body.language, codeToSave, body.part, AOC_YEAR);
+    }
 
     const results = await runAocBatch({
       runId: body.runId,
       language: body.language,
       part: body.part,
-      source: body.source,
+      day: body.day,
+      source: body.source ?? codeToSave,
+      files: body.files,
+      entryPath: resolvedEntry,
       targets: body.targets,
       timeoutMs: body.timeoutMs,
       optimization: body.optimization,
@@ -74,7 +180,13 @@ export async function POST(req: Request) {
         ? store.appendRuns(body.day, results, AOC_YEAR)
         : store.getDay(body.day, body.language, AOC_YEAR);
 
-    return json({ results, day });
+    return json({
+      results,
+      day,
+      ...(body.files
+        ? { project: store.getProject(body.day, body.language, AOC_YEAR) }
+        : {}),
+    });
   } catch (e) {
     return failure(e);
   }

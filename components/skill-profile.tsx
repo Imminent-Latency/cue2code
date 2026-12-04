@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Button, Panel } from "./ui";
+import { useManagedToast } from "./overlay-toast";
 import { DomainTridecagonChart } from "./domain-tridecagon";
 import {
   RatingTrajectoryCard,
@@ -138,6 +139,45 @@ export function TodayRatingCard({
       ? `Syncing catalog (${ratings.catalogSync.catalogCount}/${ratings.catalogSync.totalNum})`
       : `${ratings.catalogSync.catalogCount} problems cached`;
 
+  useManagedToast(
+    "skill-rating-retry",
+    ratings.failedJobCount > 0
+      ? {
+          variant: "warning",
+          role: "status",
+          contentKey: `rating-retry:${ratings.failedJobCount}`,
+          renderKey: String(retrying),
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss rating retry notice",
+          content: (
+            <>
+              <span>
+                {ratings.failedJobCount} rating update
+                {ratings.failedJobCount > 1 ? "s" : ""} paused due to AI
+                timeout/outage.{" "}
+              </span>
+              <button
+                type="button"
+                className="overlay-toast-link"
+                disabled={retrying}
+                onClick={async () => {
+                  setRetrying(true);
+                  try {
+                    await onRetryDrain();
+                  } finally {
+                    setRetrying(false);
+                  }
+                }}
+              >
+                {retrying ? "Retrying…" : "Retry rating update"}
+              </button>
+            </>
+          ),
+        }
+      : null,
+  );
+
   return (
     <Panel className="panel rating-summary-card">
       <div className="section-heading">
@@ -177,30 +217,6 @@ export function TodayRatingCard({
             <strong>{ratings.complexityCalibration.space.formatted}</strong>
             <span>Space complexity accuracy</span>
           </div>
-        </div>
-      )}
-      {ratings.failedJobCount > 0 && (
-        <div className="rating-retry-banner">
-          <span className="small">
-            {ratings.failedJobCount} rating update
-            {ratings.failedJobCount > 1 ? "s" : ""} paused due to AI
-            timeout/outage.
-          </span>
-          <Button
-            className="text-button"
-            disabled={retrying}
-            onClick={async () => {
-              setRetrying(true);
-              try {
-                await onRetryDrain();
-              } finally {
-                setRetrying(false);
-              }
-            }}
-          >
-            <RefreshCw size={13} />{" "}
-            {retrying ? "Retrying…" : "Retry rating update"}
-          </Button>
         </div>
       )}
       {ratings.deferredReflections.length > 0 && (

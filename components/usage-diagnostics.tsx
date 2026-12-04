@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Select, Table } from "@mantine/core";
 import { RefreshCw } from "lucide-react";
 import { SectionSwitch } from "./ui";
+import { useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import {
   formatCompactTokens,
@@ -286,6 +287,23 @@ export default function UsageDiagnostics() {
   const current =
     summary?.windows.find((w) => w.windowKey === windowKey) ??
     summary?.windows[0];
+
+  useManagedToast(
+    "usage-diag-error",
+    error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss usage error",
+          onDismiss: () => setError(""),
+          content: error,
+        }
+      : null,
+  );
+
   const rows = current
     ? dimension === "feature"
       ? current.byFeature
@@ -338,12 +356,6 @@ export default function UsageDiagnostics() {
           </Button>
         </div>
       </div>
-
-      {error && (
-        <div className="banner error" role="alert">
-          {error}
-        </div>
-      )}
 
       {!current && !error && (
         <p className="diag-empty-line">

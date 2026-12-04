@@ -67,21 +67,20 @@ export function parseAocCalendar(html, year = AOC_YEAR) {
   while ((match = dayLinkRe.exec(html)) !== null) {
     const attrs = match[1] || '';
     const dayNum = Number.parseInt(match[2], 10);
-    const body = match[3] || '';
     if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > 25) continue;
     maxFoundDay = Math.max(maxFoundDay, dayNum);
 
+    // Advent of Code renders hidden calendar-mark-* spans on every unlocked day link;
+    // actual completion is indicated only by classes/aria-label on the <a> element itself.
     let stars = 0;
     if (
-      /calendar-verycomplete/i.test(attrs) ||
-      /two stars/i.test(attrs) ||
-      /calendar-mark-verycomplete/i.test(body)
+      /\bcalendar-verycomplete\b/i.test(attrs) ||
+      /\btwo stars\b/i.test(attrs)
     ) {
       stars = 2;
     } else if (
-      /calendar-complete/i.test(attrs) ||
-      /one star/i.test(attrs) ||
-      /calendar-mark-complete/i.test(body)
+      /\bcalendar-complete\b/i.test(attrs) ||
+      /\bone star\b/i.test(attrs)
     ) {
       stars = 1;
     }
@@ -115,7 +114,7 @@ export function parseAocCalendar(html, year = AOC_YEAR) {
   const nextUnlockDay = keyMatch ? Number.parseInt(keyMatch[1], 10) : undefined;
 
   const computedStars = days.reduce((sum, d) => sum + d.stars, 0);
-  const totalStars = user.isSignedIn ? (user.totalStars ?? computedStars) : computedStars;
+  const totalStars = user.isSignedIn ? (user.totalStars ?? computedStars) : 0;
 
   return {
     year,

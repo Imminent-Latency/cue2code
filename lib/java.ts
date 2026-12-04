@@ -104,17 +104,26 @@ export class JavaEngine {
   }
   async request(method: string, data: Record<string, unknown>) {
     await this.prepare();
-    const { supportContext, ...rest } = data as Record<string, unknown> & {
+    const { supportContext, filePath, workspaceFiles, ...rest } = data as Record<
+      string,
+      unknown
+    > & {
       supportContext?: SupportContext;
+      filePath?: string;
+      workspaceFiles?: Record<string, string>;
     };
-    const payload: Record<string, unknown> = { ...rest };
+    const payload: Record<string, unknown> = {
+      ...rest,
+      ...(filePath !== undefined ? { filePath } : {}),
+      ...(workspaceFiles !== undefined ? { workspaceFiles } : {}),
+    };
     let wrap: JavaWrapResult = {
       text: "",
       insertLine: 0,
       addedLines: 0,
       definedTypes: [],
     };
-    if (typeof payload.text === "string") {
+    if (typeof payload.text === "string" && supportContext) {
       wrap = wrapJavaForLsp(payload.text, supportContext);
       payload.text = wrap.text;
       if (method === "completion") {

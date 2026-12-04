@@ -5,7 +5,7 @@ import {
   type PopupHandle,
 } from "./leetcode-bridge";
 
-export const AOC_MIN_BRIDGE_VERSION = "0.1.9";
+export const AOC_MIN_BRIDGE_VERSION = "0.1.10";
 export const AOC_LOGIN_URL = "https://adventofcode.com/2026/auth/login";
 
 export type AocBridgeStateKind =
@@ -87,8 +87,7 @@ function classifyTransportFailure(
       bridgeReachable: false,
       isSignedIn: false,
       label: "Extension not detected",
-      detail:
-        "Load Cue2Code Local Bridge v0.1.9+ from spikes/leetcode/extension for AoC sign-in, puzzle inputs, and answer submission. Public descriptions and manual paste still work.",
+      detail: `Load Cue2Code Local Bridge v${AOC_MIN_BRIDGE_VERSION}+ from spikes/leetcode/extension for AoC sign-in, puzzle inputs, and answer submission. Public descriptions and manual paste still work.`,
       actionLabel: "Check browser extension",
       checkedAt: now,
     };

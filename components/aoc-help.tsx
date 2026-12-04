@@ -26,6 +26,7 @@ export default function AocHelpChat({
   onChange,
   onClose,
   editor,
+  embedded = false,
 }: {
   day: number;
   language: LanguageId;
@@ -34,6 +35,7 @@ export default function AocHelpChat({
   onChange: (entries: AocHelpEntry[]) => void;
   onClose: () => void;
   editor: EditorChatBinding;
+  embedded?: boolean;
 }) {
   const cfg = languageConfig(language);
   const [draft, setDraft] = useState("");
@@ -141,34 +143,49 @@ export default function AocHelpChat({
       className="java-help-chat"
       aria-label={`${cfg.shortLabel} reference chat`}
     >
-      <div className="reflection-chat-heading">
-        <MessageCircle size={17} />
-        <strong>{cfg.helpLabel}</strong>
-        <div className="aoc-help-heading-actions">
-          {entries.length > 0 && (
+      {!embedded && (
+        <div className="reflection-chat-heading">
+          <MessageCircle size={17} />
+          <strong>{cfg.helpLabel}</strong>
+          <div className="aoc-help-heading-actions">
+            {entries.length > 0 && (
+              <Button
+                className="icon-button"
+                aria-label="Clear reference thread"
+                title="Clear thread"
+                disabled={working || stopping}
+                onClick={() => void clear()}
+              >
+                <Trash2 size={14} />
+              </Button>
+            )}
             <Button
               className="icon-button"
-              aria-label="Clear reference thread"
-              title="Clear thread"
-              disabled={working || stopping}
-              onClick={() => void clear()}
+              aria-label={`Close ${cfg.helpLabel}`}
+              onClick={onClose}
             >
-              <Trash2 size={14} />
+              <X size={16} />
             </Button>
-          )}
-          <Button
-            className="icon-button"
-            aria-label={`Close ${cfg.helpLabel}`}
-            onClick={onClose}
-          >
-            <X size={16} />
-          </Button>
+          </div>
         </div>
+      )}
+      <div className="java-help-note">
+        <span>
+          {cfg.profileLabel} API & syntax reference · Untimed AoC workspace (no
+          coaching record or ratings).
+        </span>
+        {embedded && entries.length > 0 && (
+          <Button
+            className="button ghost compact"
+            aria-label="Clear reference thread"
+            title="Clear thread"
+            disabled={working || stopping}
+            onClick={() => void clear()}
+          >
+            <Trash2 size={12} /> Clear
+          </Button>
+        )}
       </div>
-      <p className="java-help-note">
-        {cfg.profileLabel} API & syntax reference · Untimed AoC workspace (no
-        coaching record or ratings).
-      </p>
       <div className="java-help-messages">
         {!entries.length && (
           <div className="reflection-empty">

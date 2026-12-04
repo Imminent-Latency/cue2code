@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import CoachText from "./coach-text";
 import { SectionSwitch } from "./ui";
+import { useManagedToast } from "./overlay-toast";
 import { WorkflowTraceVisuals } from "./workflow-trace-visuals";
 import { api } from "@/lib/browser";
 import { formatCompactTokens, formatDurationMs } from "@/lib/agent-workflow-graph";
@@ -417,6 +418,22 @@ export function EvalsTraceViewer({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  useManagedToast(
+    "evals-trace-error",
+    hasTracesDb && error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss eval trace error",
+          onDismiss: () => setError(""),
+          content: error,
+        }
+      : null,
+  );
+
   if (!hasTracesDb) {
     return (
       <div className="eval-empty-panel">
@@ -489,7 +506,6 @@ export function EvalsTraceViewer({
       </aside>
 
       <div className="eval-trace-main">
-        {error && <p className="eval-error-banner">{error}</p>}
         {!resp ? (
           <div className="eval-empty-panel">
             <p>{loadingDetail ? "Loading trace…" : "Select a trace from the list to inspect."}</p>

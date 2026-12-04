@@ -18,6 +18,11 @@ loader.config({ paths: { vs: "/monaco/vs" } });
 type Props = {
   value: string;
   language?: LanguageId;
+  filePath?: string;
+  workspaceFiles?: Record<string, string>;
+  workspaceRevision?: number;
+  monacoLanguage?: string;
+  disableLsp?: boolean;
   readOnly?: boolean;
   onEdit?: (value: string, edits: Edit[], origin: string) => void;
   diffFrom?: string;
@@ -39,6 +44,11 @@ type Props = {
 export default function CodeEditor({
   value,
   language = "java",
+  filePath,
+  workspaceFiles,
+  workspaceRevision,
+  monacoLanguage: customMonacoLanguage,
+  disableLsp = false,
   readOnly = false,
   onEdit,
   diffFrom,
@@ -54,7 +64,8 @@ export default function CodeEditor({
   reviewTarget,
 }: Props) {
   const lang = languageConfig(language);
-  const resolvedLabel = label ?? lang.filename;
+  const resolvedMonacoLanguage = customMonacoLanguage ?? lang.monacoLanguage;
+  const resolvedLabel = label ?? filePath ?? lang.filename;
   const flag = useReviewFlag();
   const flagRef = useRef({ flag, reviewTarget });
   flagRef.current = { flag, reviewTarget };
@@ -63,6 +74,8 @@ export default function CodeEditor({
   chat.current = { onContextChange, onAskHelp, helpDisabled };
   const supportRef = useRef(supportContext);
   supportRef.current = supportContext;
+  const workspaceRef = useRef({ filePath, workspaceFiles, disableLsp });
+  workspaceRef.current = { filePath, workspaceFiles, disableLsp };
   const refreshChat = useRef<(() => void) | undefined>(undefined);
   const refreshGlyph = useRef<(() => void) | undefined>(undefined);
   const triggerDiagnostics = useRef<(() => void) | undefined>(undefined);
@@ -77,8 +90,24 @@ export default function CodeEditor({
     | Monaco.editor.IStandaloneDiffEditor
     | undefined
   >(undefined);
-  const latest = useRef({ value, readOnly, diffFrom, revealLine, language: lang.id });
-  latest.current = { value, readOnly, diffFrom, revealLine, language: lang.id };
+  const latest = useRef({
+    value,
+    readOnly,
+    diffFrom,
+    revealLine,
+    language: lang.id,
+    filePath,
+    monacoLanguage: resolvedMonacoLanguage,
+  });
+  latest.current = {
+    value,
+    readOnly,
+    diffFrom,
+    revealLine,
+    language: lang.id,
+    filePath,
+    monacoLanguage: resolvedMonacoLanguage,
+  };
   const applying = useRef(false);
   const mountChat = (
     editor: Monaco.editor.IStandaloneCodeEditor,
@@ -261,12 +290,16 @@ export default function CodeEditor({
     const markerOwner = isCpp ? "clangd" : "javacs";
     const diagLabel = isCpp ? "C++26" : "Java";
     const requestEngine = (method: string, data: Record<string, unknown>) => {
-      const withSupport = supportRef.current
-        ? { ...data, supportContext: supportRef.current }
-        : data;
+      const ws = workspaceRef.current;
+      const withContext = {
+        ...data,
+        ...(supportRef.current ? { supportContext: supportRef.current } : {}),
+        ...(ws.filePath ? { filePath: ws.filePath } : {}),
+        ...(ws.workspaceFiles ? { workspaceFiles: ws.workspaceFiles } : {}),
+      };
       return isCpp
-        ? cpp().request(method, withSupport)
-        : java().request(method, withSupport);
+        ? cpp().request(method, withContext)
+        : java().request(method, withContext);
     };
     let disposed = false;
     let checking = false;
@@ -283,6 +316,11 @@ export default function CodeEditor({
           !diagnosticCallback.current)
       )
         return;
+      if (workspaceRef.current.disableLsp) {
+        monaco.editor.setModelMarkers(model, markerOwner, []);
+        diagnosticCallback.current?.(0, "Plain text");
+        return;
+      }
       if (checking) {
         checkAgain = true;
         return;
@@ -427,6 +465,7 @@ export default function CodeEditor({
         async provideCodeActions(model, selection, context, token) {
           const empty = { actions: [], dispose() {} };
           if (
+            workspaceRef.current.disableLsp ||
             model !== editor.getModel() ||
             editor.getOption(monaco.editor.EditorOption.readOnly)
           )
@@ -732,6 +771,7 @@ export default function CodeEditor({
           token: Monaco.CancellationToken,
         ) => {
           if (
+            workspaceRef.current.disableLsp ||
             model !== editor.getModel() ||
             editor.getOption(monaco.editor.EditorOption.readOnly)
           )
@@ -864,11 +904,11 @@ export default function CodeEditor({
       if (latest.current.diffFrom !== undefined) {
         const original = monaco.editor.createModel(
           latest.current.diffFrom,
-          lang.monacoLanguage,
+          latest.current.monacoLanguage,
         );
         const modified = monaco.editor.createModel(
           latest.current.value,
-          lang.monacoLanguage,
+          latest.current.monacoLanguage,
         );
         const editor = monaco.editor.createDiffEditor(container.current, {
           ...options,
@@ -884,7 +924,7 @@ export default function CodeEditor({
       } else {
         const model = monaco.editor.createModel(
           latest.current.value,
-          lang.monacoLanguage,
+          latest.current.monacoLanguage,
         );
         const editor = monaco.editor.create(container.current, {
           ...options,
@@ -909,13 +949,13 @@ export default function CodeEditor({
       current.current = undefined;
       for (const disposable of disposables) disposable.dispose();
     };
-  }, [diffFrom !== undefined, lang.id]);
+  }, [diffFrom !== undefined, lang.id, resolvedMonacoLanguage]);
   useEffect(() => {
     if (diagnosticsRetry) retryDiagnostics.current?.();
   }, [diagnosticsRetry]);
   useEffect(() => {
     triggerDiagnostics.current?.();
-  }, [supportContext?.initialSource, supportContext?.supportCode]);
+  }, [supportContext?.initialSource, supportContext?.supportCode, workspaceRevision, filePath]);
   useEffect(() => {
     refreshGlyph.current?.();
   }, [helpDisabled]);

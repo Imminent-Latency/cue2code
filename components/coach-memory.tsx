@@ -16,7 +16,7 @@ import {
 } from "@mantine/core";
 import { api } from "@/lib/browser";
 import { PageHeader, PageTabPanel, PageTabs } from "./ui";
-import { OverlayToast, ToastStack } from "./overlay-toast";
+import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import CoachText from "./coach-text";
 import type {
   CoachingMemory,
@@ -511,6 +511,52 @@ export default function CoachMemory({
       </div>
     ),
   };
+  useManagedToast(
+    "coach-memory-error",
+    error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss memory error",
+          onDismiss: () => setError(""),
+          content: (
+            <>
+              <span>Could not save or load memory: {error} </span>
+              <button
+                type="button"
+                className="overlay-toast-link"
+                onClick={() =>
+                  load()
+                    .then(() => setError(""))
+                    .catch((e) => setError(String(e)))
+                }
+              >
+                Refresh
+              </button>
+            </>
+          ),
+        }
+      : null,
+  );
+  useManagedToast(
+    "coach-memory-notice",
+    notice
+      ? {
+          variant: "success",
+          role: "status",
+          contentKey: notice,
+          durationMs: DEFAULT_TOAST_DURATION_MS,
+          dismissible: true,
+          dismissLabel: "Dismiss memory notice",
+          onDismiss: () => setNotice(""),
+          content: notice,
+        }
+      : null,
+  );
+
   return (
     <div
       className={
@@ -524,40 +570,6 @@ export default function CoachMemory({
         />
       )}
       <Stack gap="md">
-        {error && (
-          <Alert color="red" title="Could not save or load memory">
-            {error}
-            <Button
-              variant="subtle"
-              onClick={() =>
-                load()
-                  .then(() => setError(""))
-                  .catch((e) => setError(String(e)))
-              }
-            >
-              Refresh
-            </Button>
-          </Alert>
-        )}
-        {notice && (
-          <ToastStack>
-            <OverlayToast
-              variant="success"
-              role="status"
-              resetKey={notice}
-              dismissLabel="Dismiss memory notice"
-              onDismiss={() => setNotice("")}
-            >
-              {notice}
-            </OverlayToast>
-          </ToastStack>
-        )}
-        {data?.sandbox && (
-          <Alert color="yellow">
-            Test mode has its own memory. Real practice and personal preferences
-            are separate.
-          </Alert>
-        )}
         {embedded && section ? (
           panels[section]
         ) : (

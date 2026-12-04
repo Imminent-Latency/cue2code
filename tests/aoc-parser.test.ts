@@ -217,3 +217,43 @@ test("defaultAocCalendar unlocks days up to EST midnight", () => {
   assert.equal(dec4.days.filter((d) => d.unlocked).length, 4);
   assert.equal(dec4.nextUnlockDay, 5);
 });
+
+test("parseAocCalendar ignores hidden calendar-mark-* spans inside unsolved day links", () => {
+  const mkDay = (day: number, cls: string, aria: string) =>
+    `<a aria-label="${aria}" href="/2026/day/${day}" class="${cls}">art <span class="calendar-day"> ${day}</span> <span class="calendar-mark-complete">*</span><span class="calendar-mark-verycomplete">*</span></a>`;
+
+  // Signed-out page: all unlocked days contain hidden mark spans, totalStars must be 0.
+  const signedOutHtml = `
+    <pre class="calendar">
+      ${mkDay(1, "calendar-day1", "Day 1")}
+      ${mkDay(2, "calendar-day2", "Day 2")}
+      ${mkDay(3, "calendar-day3", "Day 3")}
+      ${mkDay(4, "calendar-day4", "Day 4")}
+      <span aria-hidden="true" class="calendar-day5">5</span>
+    </pre>
+  `;
+  const signedOutCal = parseAocCalendar(signedOutHtml, 2026);
+  assert.equal(signedOutCal.isSignedIn, false);
+  assert.equal(signedOutCal.totalStars, 0);
+  for (const d of signedOutCal.days) {
+    assert.equal(d.stars, 0);
+  }
+
+  // Signed-in 0* page + one-star / two-star days: only anchor class/aria marks completion.
+  const signedInHtml = `
+    <div class="user">liamstar97 <span class="star-count">3*</span></div>
+    <pre class="calendar">
+      ${mkDay(1, "calendar-day1 calendar-verycomplete", "Day 1, two stars")}
+      ${mkDay(2, "calendar-day2 calendar-complete", "Day 2, one star")}
+      ${mkDay(3, "calendar-day3", "Day 3")}
+      ${mkDay(4, "calendar-day4", "Day 4")}
+    </pre>
+  `;
+  const signedInCal = parseAocCalendar(signedInHtml, 2026);
+  assert.equal(signedInCal.isSignedIn, true);
+  assert.equal(signedInCal.totalStars, 3);
+  assert.equal(signedInCal.days[0].stars, 2);
+  assert.equal(signedInCal.days[1].stars, 1);
+  assert.equal(signedInCal.days[2].stars, 0);
+  assert.equal(signedInCal.days[3].stars, 0);
+});

@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import {
-  Alert,
   Badge,
   Button,
   Group,
@@ -14,6 +13,7 @@ import {
   TextInput,
 } from "@mantine/core";
 import { KeyRound, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import type { PublicOpenAiCompatProvider } from "@/lib/openai-compat-store";
 import { Panel } from "./ui";
@@ -213,6 +213,37 @@ export default function OpenAiProvidersCard({
 
   const readyCount = providers.filter((p) => p.enabled && p.hasApiKey).length;
 
+  useManagedToast(
+    "openai-providers-error",
+    error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss provider error",
+          onDismiss: () => setError(""),
+          content: error,
+        }
+      : null,
+  );
+  useManagedToast(
+    "openai-providers-notice",
+    notice
+      ? {
+          variant: "success",
+          role: "status",
+          contentKey: notice,
+          durationMs: DEFAULT_TOAST_DURATION_MS,
+          dismissible: true,
+          dismissLabel: "Dismiss provider notice",
+          onDismiss: () => setNotice(""),
+          content: notice,
+        }
+      : null,
+  );
+
   return (
     <Panel className="panel connection-card">
       <span className="connection-icon" aria-hidden="true">
@@ -243,12 +274,6 @@ export default function OpenAiProvidersCard({
       </div>
       <div className="connection-setup">
         <Stack gap="sm">
-          {error && <Alert color="red">{error}</Alert>}
-          {notice && (
-            <Text size="sm" c="teal">
-              {notice}
-            </Text>
-          )}
           {showCustomForm && (
             <Paper withBorder p="sm" radius="md">
               <Stack gap="xs">
