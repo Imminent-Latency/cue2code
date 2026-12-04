@@ -157,6 +157,11 @@ function StepCard({ step }: { step: EvalTraceStep }) {
                   <Badge size="xs" variant="outline" color="gray">
                     {iss.kind}
                   </Badge>
+                  {iss.fieldPath && (
+                    <Badge size="xs" variant="outline" color="blue">
+                      {iss.fieldPath}
+                    </Badge>
+                  )}
                   {iss.sequences.length > 0 && (
                     <span className="eval-seq-chips">
                       seq: {iss.sequences.join(", ")}
@@ -164,6 +169,9 @@ function StepCard({ step }: { step: EvalTraceStep }) {
                   )}
                 </div>
                 <p>{iss.message}</p>
+                {iss.repairHint && (
+                  <small className="eval-muted">Hint: {iss.repairHint}</small>
+                )}
               </div>
             ))}
           </div>
@@ -251,6 +259,113 @@ function StepCard({ step }: { step: EvalTraceStep }) {
               );
             })}
           </div>
+        )}
+      </div>
+    );
+  }
+
+  if (step.type === "stage-header") {
+    return (
+      <div className="eval-step-card is-stage-header">
+        <div className="eval-step-head">
+          <div className="eval-step-title">
+            <strong>{step.stage}</strong>
+            <Badge size="xs" variant="outline" color="gray">
+              {step.kind}
+            </Badge>
+            <StatusBadge status={step.status} />
+            {step.model && <span className="eval-step-seq">{step.model}</span>}
+          </div>
+          <span className="eval-step-dur">
+            {formatDurationMs(step.durationMs)} · {formatCompactTokens(step.totalTokens)}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (step.type === "hydrator") {
+    return (
+      <div className={`eval-step-card is-hydrator ${step.ok ? "is-pass" : "is-reject"}`}>
+        <div className="eval-step-head">
+          <div className="eval-step-title">
+            {step.ok ? <ShieldCheck size={16} /> : <ShieldAlert size={16} />}
+            <strong>Stage-A Hydrator Check</strong>
+            <Badge size="xs" variant="filled" color={step.ok ? "teal" : "red"}>
+              {step.ok ? "CLEAN" : `BLOCKED (${step.issueCount})`}
+            </Badge>
+            {typeof step.receiptCount === "number" && (
+              <span className="eval-step-seq">{step.receiptCount} receipts</span>
+            )}
+          </div>
+          <span className="eval-step-seq">#{step.seq}</span>
+        </div>
+        {step.issues.length > 0 && (
+          <div className="eval-audit-issues">
+            {step.issues.map((iss, idx) => (
+              <div key={idx} className="eval-audit-issue">
+                <div className="eval-audit-issue-meta">
+                  <Badge size="xs" variant="light" color="yellow">
+                    {iss.domain}
+                  </Badge>
+                  <Badge size="xs" variant="outline" color="gray">
+                    {iss.kind}
+                  </Badge>
+                  {iss.sequences.length > 0 && (
+                    <span className="eval-seq-chips">
+                      seq: {iss.sequences.join(", ")}
+                    </span>
+                  )}
+                </div>
+                <p>{iss.message}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (step.type === "question-summary") {
+    return (
+      <div className="eval-step-card is-question-summary">
+        <div className="eval-step-head">
+          <div className="eval-step-title">
+            <CheckCircle2 size={15} />
+            <strong>
+              {step.kind === "coverage"
+                ? "Question Review · Coverage Check"
+                : "Question Review · Final Receipt"}
+            </strong>
+            {typeof step.questionCount === "number" && (
+              <Badge size="xs" variant="light" color="blue">
+                {step.questionCount} questions
+              </Badge>
+            )}
+            {typeof step.topicCoverageCount === "number" && (
+              <Badge
+                size="xs"
+                variant="light"
+                color={step.topicCoverageCount >= 8 ? "teal" : "yellow"}
+              >
+                {step.topicCoverageCount}/8 topics
+              </Badge>
+            )}
+            {typeof step.coverageComplete === "boolean" && (
+              <Badge
+                size="xs"
+                variant="filled"
+                color={step.coverageComplete ? "teal" : "yellow"}
+              >
+                {step.coverageComplete ? "complete" : "incomplete"}
+              </Badge>
+            )}
+          </div>
+          <span className="eval-step-seq">#{step.seq}</span>
+        </div>
+        {step.summary && <p className="eval-reply-summary">{step.summary}</p>}
+        {step.missingTopics && step.missingTopics.length > 0 && (
+          <p className="eval-muted">Missing: {step.missingTopics.join(", ")}</p>
         )}
       </div>
     );

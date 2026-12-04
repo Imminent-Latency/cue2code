@@ -36,6 +36,91 @@ export type EvalAuditorMetrics = {
   goalpostFailures: number;
 };
 
+export type EvalAuditorIssueView = {
+  id?: string;
+  severity?: string;
+  kind: string;
+  domain: string;
+  fieldPath?: string;
+  message: string;
+  sequences: number[];
+  repairHint?: string;
+  source?: string;
+};
+
+export type EvalAuditorCellDetail = {
+  bucket: string;
+  mutationTag: string;
+  expectedOk: boolean;
+  predictedOk: boolean;
+  correct: boolean;
+  stageCaught: string;
+  toolRounds: number;
+  blockingCount: number;
+  advisoryCount: number;
+  goalpostDowngradedCount: number;
+  blockingIssues: EvalAuditorIssueView[];
+  advisoryIssues: EvalAuditorIssueView[];
+};
+
+export type EvalQuestionReviewCellDetail = {
+  questionCount: number;
+  topicCoverageCount: number;
+  coverageComplete: boolean;
+  worthSharingCount: number;
+  askUserCount: number;
+  resolvedInternallyCount: number;
+  sourceCount: number;
+  milestoneTotal: number;
+  milestoneAnchored: number;
+  milestoneRecall: number | null;
+  sanitizedCount: number;
+  lateReceiptCrash: boolean;
+};
+
+export type EvalLeaderboardMode =
+  | "auditor"
+  | "question-review"
+  | "opening"
+  | "checkpoint"
+  | "rollout";
+
+export type EvalLeaderboardModelRow = EvalModelAggregate & {
+  harness: EvalHarness;
+  sourceRunIds: string[];
+  latestRunId: string;
+  latestMtimeMs: number;
+  auditorGatesPassed?: number;
+  auditorGatesTotal?: number;
+  qrGatesPassed?: number;
+  qrGatesTotal?: number;
+};
+
+export type EvalLeaderboardView = {
+  mode: EvalLeaderboardMode;
+  preset: string;
+  title: string;
+  description: string;
+  includedRunIds: string[];
+  totalCases: number;
+  models: EvalLeaderboardModelRow[];
+};
+
+export type EvalHumanLabel = {
+  key: string;
+  verdict: "pass" | "fail";
+  note?: string;
+  updatedAt: string;
+};
+
+export type EvalHumanLabelSummary = {
+  labeledCount: number;
+  passCount: number;
+  failCount: number;
+  agreementRate: number | null;
+  cohensKappa: number | null;
+};
+
 export type EvalFailureTaxonomy = {
   auditRecording: number;
   auditTechnical: number;
@@ -183,6 +268,8 @@ export type EvalCellView = {
     cleanClosure?: boolean | null;
   };
   judge: Record<string, any> | null;
+  auditorDetail?: EvalAuditorCellDetail;
+  questionReviewDetail?: EvalQuestionReviewCellDetail;
 };
 
 export type EvalRolloutTurnView = {
@@ -234,6 +321,8 @@ export type EvalRunDetail = {
   scenarios: EvalScenarioMeta[];
   cells: EvalCellView[];
   rollouts: EvalRolloutView[];
+  humanLabels?: Record<string, EvalHumanLabel>;
+  humanLabelSummary?: EvalHumanLabelSummary;
 };
 
 export type EvalPairedCell = {
@@ -379,8 +468,10 @@ export type EvalTraceStep =
       issues: Array<{
         kind: string;
         domain: string;
+        fieldPath?: string;
         message: string;
         sequences: number[];
+        repairHint?: string;
       }>;
     }
   | {
@@ -407,6 +498,40 @@ export type EvalTraceStep =
   | {
       type: "error";
       message: string;
+    }
+  | {
+      type: "stage-header";
+      stage: string;
+      kind: string;
+      model: string;
+      status: string;
+      durationMs: number;
+      totalTokens: number;
+    }
+  | {
+      type: "hydrator";
+      seq: number;
+      ok: boolean;
+      issueCount: number;
+      receiptCount?: number;
+      issues: Array<{
+        kind: string;
+        domain: string;
+        fieldPath?: string;
+        message: string;
+        sequences: number[];
+        repairHint?: string;
+      }>;
+    }
+  | {
+      type: "question-summary";
+      seq: number;
+      kind: "coverage" | "review";
+      questionCount?: number;
+      topicCoverageCount?: number;
+      coverageComplete?: boolean;
+      missingTopics?: string[];
+      summary?: string;
     };
 
 export type EvalTraceDigest = {
