@@ -438,6 +438,30 @@ export function normalizeAnswerInPlace(
     );
   }
 
+  const sup = ans.supporting;
+  const supCount =
+    (Array.isArray(sup?.sequences) ? sup.sequences.length : 0) +
+    (Array.isArray(sup?.learner) ? sup.learner.length : 0) +
+    (Array.isArray(sup?.assistanceIds) ? sup.assistanceIds.length : 0) +
+    (Array.isArray(sup?.sourceUrls) ? sup.sourceUrls.length : 0);
+  if (
+    (ans.classification === "observed" ||
+      ans.classification === "supported-inference") &&
+    supCount === 0
+  ) {
+    const prose = `${String(ans.answer ?? "")} ${String(ans.justification ?? "")}`;
+    const referencesFinalCode =
+      qKind !== "intent" &&
+      (/\bfinal\s+(?:source|code|solution)\b/i.test(prose) || /`[^`]{2,}`/.test(prose));
+    if (referencesFinalCode && sup && Array.isArray(sup.sequences)) {
+      sup.sequences.push(0);
+      notes.push(`${label}: anchored final-source observation to seq 0.`);
+    } else {
+      ans.classification = "unresolved";
+      notes.push(`${label}: downgraded empty-supporting observed/inferred answer to unresolved.`);
+    }
+  }
+
   if (
     (ans.classification === "plausible" || ans.classification === "unresolved") &&
     (!ans.uncertainty || !String(ans.uncertainty).trim())
@@ -462,6 +486,23 @@ export function normalizeJudgmentVerdictInPlace(
 ): string[] {
   const notes = normalizeAnswerInPlace(v, qKind);
   const label = String(v.questionId ?? "verdict");
+
+  const sup = v.supporting;
+  const supCount =
+    (Array.isArray(sup?.sequences) ? sup.sequences.length : 0) +
+    (Array.isArray(sup?.learner) ? sup.learner.length : 0) +
+    (Array.isArray(sup?.assistanceIds) ? sup.assistanceIds.length : 0) +
+    (Array.isArray(sup?.sourceUrls) ? sup.sourceUrls.length : 0);
+  if (
+    v.classification === "unresolved" &&
+    supCount === 0 &&
+    v.decision === "accept"
+  ) {
+    v.decision = "needs-evidence";
+    v.disposition = "deferred";
+    v.coachingRole = "background";
+    notes.push(`${label}: demoted unresolved empty-supporting accept verdict to needs-evidence.`);
+  }
 
   if (qKind === "technical" && v.missingEvidence === "learner") {
     v.missingEvidence = v.decision === "needs-evidence" ? "technical" : "none";
