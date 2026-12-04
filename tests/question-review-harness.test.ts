@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { extractStructuredJson } from "../lib/acp-runtime";
 import { AgentEvidence } from "../lib/agent-evidence";
 import { makeReviewStageRunner } from "../lib/agents";
 import { demoProblem } from "../lib/demo";
@@ -667,6 +668,12 @@ test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuesti
   assert.deepEqual(cov[0]!.questionIds, ["q7-correctness-final", "q8-complexity-final"]);
   assert.deepEqual(cov[1]!.questionIds, ["q8-complexity-final"]);
 
+  // Invalid backslash escape repair (e.g. LaTeX math in JSON)
+  const parsedLatex = extractStructuredJson(
+    '{"answer":"Costs \\(O(n \\log n)\\) time\\nwith \\"quotes\\""}',
+  );
+  assert.equal(parsedLatex.answer, 'Costs \\(O(n \\log n)\\) time\nwith "quotes"');
+
   const judgeRuntime = {
     run: async (
       _role: any,
@@ -697,7 +704,7 @@ test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuesti
             },
           },
         ],
-        coverageComplete: false,
+        coverageComplete: true,
         limitations: [],
       };
       return { value: options.normalizeOutput(raw, []), threadId: "t-j", model: "test" };
@@ -708,4 +715,5 @@ test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuesti
   assert.equal(judgeOut.missingQuestions[0].anchors.learner[0].messageId, "help-1");
   assert.deepEqual(judgeOut.missingQuestions[0].anchors.assistanceIds, ["help-1"]);
   assert.deepEqual(judgeOut.missingQuestions[0].anchors.sourceUrls, []);
+  assert.equal(judgeOut.coverageComplete, false);
 });

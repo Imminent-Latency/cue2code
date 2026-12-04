@@ -2680,6 +2680,13 @@ export function makeReviewStageRunner(
           }
         }
         normalizeCoverageQuestionIds(obj.coverage, knownIds);
+        if (
+          obj.coverageComplete === true &&
+          ((Array.isArray(obj.missingQuestions) && obj.missingQuestions.length > 0) ||
+            (Array.isArray(obj.refreshIds) && obj.refreshIds.length > 0))
+        ) {
+          obj.coverageComplete = false;
+        }
       }
       return obj;
     };

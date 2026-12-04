@@ -592,5 +592,13 @@ export function sanitizeStageJudgment(
     }
   }
 
+  if (
+    cloned.coverageComplete &&
+    (cloned.missingQuestions.length > 0 || cloned.refreshIds.length > 0)
+  ) {
+    cloned.coverageComplete = false;
+    notes.push("Aligned coverageComplete=false with pending missingQuestions/refreshIds.");
+  }
+
   return { judgment: cloned, notes };
 }
