@@ -132,6 +132,48 @@ test("EvidenceHydrator auto-hydrates cited seqs and catches deterministic blocki
     },
   });
   assert.equal(fullRangeReport.blockingIssues.length, 0);
+
+  // Unsolved attempt cannot set status="ready" with checks.approach="inferred"
+  const unsolvedAttempt = {
+    ...attempt,
+    jobs: [{ id: "j1", kind: "run", summary: { verdict: "Time Limit Exceeded" } }] as any,
+  };
+  const unsolvedReady = hydrateAndVerifyCandidate({
+    attempt: unsolvedAttempt,
+    evidence: ev,
+    candidate: {
+      message: "Looks complete.",
+      status: "ready",
+      checks: {
+        approach: { status: "inferred", evidence: [], recordingEvidence: [3] },
+        timeComplexity: { status: "inferred", evidence: [], recordingEvidence: [3] },
+        spaceComplexity: { status: "inferred", evidence: [], recordingEvidence: [3] },
+      },
+    },
+  });
+  assert.equal(unsolvedReady.blockingIssues.length, 1);
+  assert.equal(unsolvedReady.blockingIssues[0]?.kind, "unsupported-interpretation");
+  assert.equal(unsolvedReady.blockingIssues[0]?.fieldPath, "checks.approach");
+
+  // Accepted attempt allows status="ready" with properly grounded inferred checks
+  const acceptedAttempt = {
+    ...attempt,
+    jobs: [{ id: "j2", kind: "submit", summary: { verdict: "Accepted" } }] as any,
+  };
+  const acceptedReady = hydrateAndVerifyCandidate({
+    attempt: acceptedAttempt,
+    evidence: ev,
+    candidate: {
+      message: "Clean accepted solution.",
+      status: "ready",
+      checks: {
+        approach: { status: "inferred", evidence: [], recordingEvidence: [3] },
+        timeComplexity: { status: "inferred", evidence: [], recordingEvidence: [3] },
+        spaceComplexity: { status: "inferred", evidence: [], recordingEvidence: [3] },
+      },
+    },
+  });
+  assert.equal(acceptedReady.blockingIssues.length, 0);
 });
 
 test("postProcessStatefulAudit applies R1 tiers and Pass-2+ anti-moving-goalpost filter", () => {
