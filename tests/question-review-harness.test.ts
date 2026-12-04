@@ -9,6 +9,7 @@ import {
   collectVerifiedReviewSources,
   createQuestionReviewTools,
   normalizeAnswerInPlace,
+  normalizeCoverageQuestionIds,
   normalizeJudgmentVerdictInPlace,
   resolveAssistanceId,
   resolveLearnerQuoteMatch,
@@ -16,6 +17,7 @@ import {
   sanitizeStageJudgment,
   sanitizeTechnicalClaimsForReview,
 } from "../lib/harnesses/question-review";
+import { technicalClaimsSchema } from "../lib/java-research";
 import {
   reviewTopics,
   questionJudgmentOutputSchema,
@@ -254,10 +256,11 @@ test("receipt-validator handles aliases, smart quotes, technicalClaims, and unve
     sources,
   );
   const claimsOut = (claimsSan.value as any).technicalClaims;
+  assert.doesNotThrow(() => technicalClaimsSchema.parse(claimsOut));
   assert.deepEqual(claimsOut[0].sourceIds, ["src-pq"]);
   assert.equal(claimsOut[0].basis, "documented");
   assert.equal(claimsOut[1].basis, "unverified");
-  assert.equal(claimsOut[1].use, "context");
+  assert.equal(claimsOut[1].use, "explanation");
 
   // sanitizeStageAnswers & sanitizeStageJudgment
   const verifiedUrls = new Set([pqUrl]);
@@ -524,7 +527,7 @@ test("makeReviewStageRunner wires parallel question-review tools and normalizes 
     () => {},
   );
   const opt = capturedOptions[0];
-  assert.equal(opt.maxToolRounds, 8);
+  assert.equal(opt.maxToolRounds, 10);
   assert.equal(opt.omitReadEvidence, true);
   assert.ok(opt.extraTools.definitions.some((d: any) => d.name === "replay_seq"));
   assert.ok(opt.extraTools.definitions.some((d: any) => d.name === "diff_seqs"));
@@ -537,7 +540,7 @@ test("makeReviewStageRunner wires parallel question-review tools and normalizes 
     "Check PriorityQueue Comparator overload.",
   );
   assert.equal(out.technicalClaims[0].basis, "unverified");
-  assert.equal(out.technicalClaims[0].use, "context");
+  assert.equal(out.technicalClaims[0].use, "explanation");
 });
 
 test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuestions anchors", async () => {
@@ -651,6 +654,18 @@ test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuesti
   normalizeAnswerInPlace(aIntentNoQuote, "intent");
   assert.equal(aIntentNoQuote.classification, "plausible");
   assert.ok(aIntentNoQuote.uncertainty);
+
+  // Coverage questionId prefix alias resolution & dangling ID removal
+  const cov = [
+    { topic: "correctness", questionIds: ["q7", "q8", "q-does-not-exist", "q7"], rationale: "Covered." },
+    { topic: "complexity", questionIds: ["q8-complexity-final"], rationale: "Covered." },
+  ];
+  normalizeCoverageQuestionIds(
+    cov,
+    new Set(["q7-correctness-final", "q8-complexity-final"]),
+  );
+  assert.deepEqual(cov[0]!.questionIds, ["q7-correctness-final", "q8-complexity-final"]);
+  assert.deepEqual(cov[1]!.questionIds, ["q8-complexity-final"]);
 
   const judgeRuntime = {
     run: async (

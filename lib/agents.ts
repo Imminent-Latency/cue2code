@@ -112,6 +112,7 @@ import {
   collectVerifiedReviewSources,
   createQuestionReviewTools,
   normalizeAnswerInPlace,
+  normalizeCoverageQuestionIds,
   normalizeJudgmentVerdictInPlace,
   resolveAssistanceId,
   resolveLearnerQuoteMatch,
@@ -2551,11 +2552,25 @@ export function makeReviewStageRunner(
     let activeEvidence = new AgentEvidence(a);
 
     const questionKinds = new Map<string, string>();
+    const prevIds = new Set<string>();
     const rawQuestions = (input as Record<string, any> | null | undefined)?.questions;
     if (Array.isArray(rawQuestions)) {
       for (const q of rawQuestions) {
-        if (q && typeof q === "object" && typeof q.id === "string" && typeof q.kind === "string") {
-          questionKinds.set(q.id, q.kind);
+        if (q && typeof q === "object" && typeof q.id === "string") {
+          prevIds.add(q.id);
+          if (typeof q.kind === "string") {
+            questionKinds.set(q.id, q.kind);
+          }
+        }
+      }
+    }
+    const rawPrevQuestions =
+      (input as Record<string, any> | null | undefined)?.previous?.questions ??
+      (input as Record<string, any> | null | undefined)?.previousReviewed?.questions;
+    if (Array.isArray(rawPrevQuestions)) {
+      for (const q of rawPrevQuestions) {
+        if (q && typeof q === "object" && typeof q.id === "string") {
+          prevIds.add(q.id);
         }
       }
     }
@@ -2600,13 +2615,18 @@ export function makeReviewStageRunner(
       if (traceKind === "question-generation") {
         if (!val || typeof val !== "object" || Array.isArray(val)) return val;
         const cloned = structuredClone(val) as Record<string, any>;
+        const knownIds = new Set<string>(prevIds);
         if (Array.isArray(cloned.questions)) {
           for (const q of cloned.questions) {
             if (q && typeof q === "object") {
+              if (typeof q.id === "string" && q.id.trim()) {
+                knownIds.add(q.id.trim());
+              }
               fixRefs(q.anchors, true);
             }
           }
         }
+        normalizeCoverageQuestionIds(cloned.coverage, knownIds);
         return cloned;
       }
 
@@ -2647,15 +2667,19 @@ export function makeReviewStageRunner(
           }
         }
       }
-      if (
-        traceKind === "question-judgment" &&
-        Array.isArray(obj.missingQuestions)
-      ) {
-        for (const q of obj.missingQuestions) {
-          if (q && typeof q === "object") {
-            fixRefs(q.anchors, true);
+      if (traceKind === "question-judgment") {
+        const knownIds = new Set<string>(prevIds);
+        if (Array.isArray(obj.missingQuestions)) {
+          for (const q of obj.missingQuestions) {
+            if (q && typeof q === "object") {
+              if (typeof q.id === "string" && q.id.trim()) {
+                knownIds.add(q.id.trim());
+              }
+              fixRefs(q.anchors, true);
+            }
           }
         }
+        normalizeCoverageQuestionIds(obj.coverage, knownIds);
       }
       return obj;
     };

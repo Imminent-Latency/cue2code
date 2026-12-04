@@ -145,8 +145,13 @@ function validateCoverage(
     [...reviewTopics],
     "Coverage",
   );
-  if (coverage.some((c) => c.questionIds.some((id) => !ids.has(id))))
-    throw Error("Coverage refers to a missing question.");
+  const badIds = [
+    ...new Set(
+      coverage.flatMap((c) => c.questionIds.filter((id) => !ids.has(id))),
+    ),
+  ];
+  if (badIds.length > 0)
+    throw Error(`Coverage refers to a missing question (${badIds.join(", ")}).`);
 }
 export function questionInventory(a: Attempt) {
   return {

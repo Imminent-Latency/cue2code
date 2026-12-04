@@ -217,7 +217,7 @@ export function sanitizeTechnicalClaimsForReview(
   const notes: string[] = [];
   const cloned = structuredClone(obj) as Record<string, any>;
 
-  cloned.technicalClaims = cloned.technicalClaims.map((rawClaim: any) => {
+  cloned.technicalClaims = cloned.technicalClaims.slice(0, 12).map((rawClaim: any) => {
     if (!rawClaim || typeof rawClaim !== "object") return rawClaim;
     const claim = { ...rawClaim };
     const rawIds: string[] = Array.isArray(claim.sourceIds)
@@ -235,7 +235,7 @@ export function sanitizeTechnicalClaimsForReview(
         notes.push(`Removed unknown technicalClaim sourceId "${sid}".`);
       }
     }
-    claim.sourceIds = [...new Set(resolvedIds)];
+    claim.sourceIds = [...new Set(resolvedIds)].slice(0, 8);
 
     if (
       claim.basis === "documented" &&
@@ -258,13 +258,67 @@ export function sanitizeTechnicalClaimsForReview(
       (claim.basis === "unverified" ||
         !resolvedSources.some((s) => s.kind !== "secondary"))
     ) {
-      claim.use = "context";
-      notes.push("Demoted unverified/secondary assessment technicalClaim to context.");
+      claim.use = "explanation";
+      notes.push("Demoted unverified/secondary assessment technicalClaim to explanation.");
     }
     return claim;
   });
 
   return { value: cloned, notes };
+}
+
+/**
+ * Resolves case-insensitive / short prefix aliases (e.g. "q7" -> "q7-correctness-final")
+ * in `coverage[].questionIds` when unique, and drops dangling nonexistent IDs.
+ */
+export function normalizeCoverageQuestionIds(
+  coverage: unknown,
+  knownIds: Set<string>,
+): void {
+  if (!Array.isArray(coverage)) return;
+  const knownList = [...knownIds];
+  const lowerToCanonical = new Map<string, string>();
+  for (const id of knownList) {
+    lowerToCanonical.set(id.toLowerCase(), id);
+  }
+
+  for (const entry of coverage) {
+    if (!entry || typeof entry !== "object" || !Array.isArray((entry as any).questionIds)) {
+      continue;
+    }
+    const rawIds = (entry as any).questionIds as unknown[];
+    const normalized: string[] = [];
+    const seen = new Set<string>();
+    const push = (id: string) => {
+      if (!seen.has(id)) {
+        seen.add(id);
+        normalized.push(id);
+      }
+    };
+
+    for (const raw of rawIds) {
+      const qid = String(raw ?? "").trim();
+      if (!qid) continue;
+      if (knownIds.has(qid)) {
+        push(qid);
+        continue;
+      }
+      const lower = qid.toLowerCase();
+      const ciHit = lowerToCanonical.get(lower);
+      if (ciHit) {
+        push(ciHit);
+        continue;
+      }
+      const prefixMatches = knownList.filter((id) => {
+        const l = id.toLowerCase();
+        return l.startsWith(`${lower}-`) || l.startsWith(`${lower}_`);
+      });
+      if (prefixMatches.length === 1) {
+        push(prefixMatches[0]!);
+      }
+    }
+    (entry as any).questionIds = normalized;
+  }
 }
 
 function refsEvidenceCount(r: QuestionRefs): number {

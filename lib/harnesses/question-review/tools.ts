@@ -6,8 +6,8 @@ import { compactJobsForPrompt } from "../../implementation-evidence";
 import { replay } from "../../recording";
 import type { Attempt } from "../../types";
 
-export const QUESTION_GEN_MAX_ROUNDS = 6;
-export const QUESTION_STAGE_MAX_ROUNDS = 8;
+export const QUESTION_GEN_MAX_ROUNDS = 8;
+export const QUESTION_STAGE_MAX_ROUNDS = 10;
 
 export const questionReviewToolDefinitions: DynamicToolSpec[] = [
   {
