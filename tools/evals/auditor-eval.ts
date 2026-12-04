@@ -5,6 +5,7 @@ import { withAbortSignal } from "../../lib/agent-abort";
 import { AgentEvidence } from "../../lib/agent-evidence";
 import { discoverLocalEvalAttempts } from "../../lib/coaching-eval";
 import {
+  compactAuditPayload,
   evidenceAuditPolicyV2,
   evidenceAuditV2ModelSchema,
   hydrateAndVerifyCandidate,
@@ -382,7 +383,7 @@ export async function runAuditorEval(params: {
               const auditOut = await agent().run(
                 "reflection coach",
                 evidenceAuditPolicyV2,
-                {
+                compactAuditPayload({
                   candidate: fix.candidate,
                   candidateSchema: fix.candidateSchema,
                   evidence: fix.evidence,
@@ -396,7 +397,7 @@ export async function runAuditorEval(params: {
                         changedFields: fix.priorContext.changedFields,
                       }
                     : {}),
-                },
+                }),
                 schemaJson,
                 attempt,
                 { model: spec.model, effort: spec.effort },

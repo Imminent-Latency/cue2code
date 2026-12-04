@@ -3,6 +3,7 @@ import { after, test } from "node:test";
 import { AgentEvidence } from "../lib/agent-evidence";
 import { demoProblem } from "../lib/demo";
 import {
+  compactAuditPayload,
   hydrateAndVerifyCandidate,
   postProcessStatefulAudit,
   runAuditorTraceMath,
@@ -309,4 +310,49 @@ test("runAuditorTraceMath evaluates pure Python trace checks and reports syntax 
   const errRes = await runAuditorTraceMath("def broken(:");
   assert.equal(errRes.ok, false);
   assert.ok(errRes.error);
+});
+
+test("compactAuditPayload shrinks bloated schemas, questionReview, and unused excerpts by >60%", () => {
+  const bigSchema = { type: "object", padding: "x".repeat(20_000) };
+  const bloated = {
+    candidate: {
+      message: "Looks solid.",
+      status: "exploring",
+      technicalClaims: [{ claim: "PriorityQueue poll", sourceIds: ["src-1"] }],
+    },
+    candidateSchema: bigSchema,
+    evidence: {
+      sources: [
+        { id: "src-1", title: "PriorityQueue", url: "https://docs.oracle.com/pq", kind: "official-docs", excerpt: "Keep this excerpt" },
+        { id: "src-unused", title: "HashMap", url: "https://docs.oracle.com/hm", kind: "official-docs", excerpt: "y".repeat(8_000) },
+      ],
+    },
+    source: "class Solution {}",
+    context: {
+      stage: "conversation",
+      conversation: [{ id: "u-1", role: "user", text: "O(n)" }],
+      jobs: [{ kind: "submit", status: "Accepted" }],
+      questionReview: { huge: "z".repeat(15_000) },
+      solvingChunksSummary: { huge: "q".repeat(5_000) },
+      source: "class Solution {}",
+      problem: { title: "Two Sum", difficulty: "Easy", description: "d".repeat(4_000) },
+      javaAssistance: [{ id: "h1", question: "q", answer: "a", research: { sources: [{ excerpt: "r".repeat(5_000) }] } }],
+    },
+    retrievedEvidence: { receipts: [{ id: "r1", tool: "read_evidence", input: { seq: 1 }, result: {} }] },
+  };
+
+  const rawBytes = JSON.stringify(bloated).length;
+  const compacted = compactAuditPayload(bloated);
+  const compactBytes = JSON.stringify(compacted).length;
+
+  assert.ok(compactBytes < rawBytes * 0.4, `Expected >60% shrinkage, got ${compactBytes}/${rawBytes}`);
+  assert.deepEqual(compacted.retrievedEvidence, bloated.retrievedEvidence);
+  assert.ok((compacted as any).candidateSchema?.properties);
+  assert.equal(JSON.stringify((compacted as any).candidateSchema).length < 256, true);
+  assert.ok((compacted as any).candidateEnums);
+  assert.equal((compacted.evidence as any).sources[0].excerpt, "Keep this excerpt");
+  assert.equal((compacted.evidence as any).sources[1].excerpt, undefined);
+  assert.equal((compacted.context as any).questionReview, undefined);
+  assert.equal((compacted.context as any).jobs[0].status, "Accepted");
+  assert.equal((compacted.context as any).javaAssistance[0].research, undefined);
 });

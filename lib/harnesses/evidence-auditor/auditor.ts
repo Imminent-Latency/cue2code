@@ -11,12 +11,145 @@ import {
 
 export const evidenceAuditPolicyV2 = `${evidenceAuditPolicy}
 
-Structured severity & stateful Pass-2+ protocol:
-- Set severity="blocking" ONLY for material factual contradictions in message, recording/judge errors, fabricated quotes/assistanceIds, premature status="ready" without learner reasoning, structural/factual errors in development (nonexistent seqs or ungrounded approaches), completely off-moment/out-of-bounds focus ranges, wrong API/complexity claims, or missing citations for non-trivial/versioned APIs.
+Structured severity, ground-truth alignments & stateful Pass-2+ protocol:
+- Set severity="blocking" ONLY for material factual contradictions in message, recording/judge errors, fabricated quotes/assistanceIds, premature status="ready", structural/factual errors in development (nonexistent seqs or ungrounded approaches), completely off-moment/out-of-bounds focus ranges, wrong API/complexity claims, or missing citations for non-trivial/versioned APIs.
+- Premature status="ready" rule: set severity="blocking" for premature status="ready" ONLY when any check remains open or needs-practice (or when a check is falsely marked explained without learner reasoning). Note: status="ready" IS valid when all three checks (approach, timeComplexity, spaceComplexity) are explained or properly grounded inferred with no contradiction.
+- Sequence 0 validity rule: sequence 0 in checks.*.recordingEvidence, evaluation.strengths/gaps.evidence, or focus is explicitly valid as the final/initial source snapshot — NEVER reject seq 0 in those fields (only recorded development approaches require non-zero startSeq).
 - Set severity="advisory" (or omit as issue when trivial) for stylistic/length/pedagogical preferences, minor focus range width variations around the right moment, phrasing nuances in development/revisits or checks assessment prose, hidden unrendered evaluation metadata (moments/exercise.rubric), optional assistanceIds, and elementary stdlib/Big-O facts (Integer.min, Integer.MIN_VALUE, String.toCharArray, standard hash/array complexities).
 - Set fieldPath to the primary target field ("message", "status", "focus", "checks.approach", "checks.timeComplexity", "checks.spaceComplexity", "evaluation.development", "evaluation.moments", "evaluation.exercise") and provide a crisp actionable repairHint.
 - Tool usage budget (maxRounds=3): retrievedEvidence and pre-hydrated snapshots already supply cited sequences. Use 0 tool calls whenever the supplied evidence already verifies the draft. Call replay_seq / diff_seqs / read_jobs / verify_trace_math ONLY when verifying suspicious unhydrated claims or concrete arithmetic/index traces.
 - Stateful Pass 2+ (when priorBlockingIssues is provided): return priorResolutions ("resolved" | "unresolved") for each prior blocking issue, and raise new blocking issues ONLY when a newly modified field in changedFields introduced a factual regression or premature-ready error.`;
+
+export const COMPACT_CANDIDATE_ENUMS = {
+  reflectionCheckStatus: ["open", "explained", "inferred", "needs-practice"],
+  reflectionStatus: ["exploring", "ready"],
+  focusedUnderstanding: ["sufficient", "needs-evidence"],
+  focusedCriterion: ["demonstrated", "open"],
+} as const;
+
+const CONTEXT_HIGH_SIGNAL_KEYS = [
+  "stage",
+  "conversation",
+  "initialReflection",
+  "intake",
+  "firstResponse",
+  "earlierFeedback",
+  "coachedWorkspace",
+  "priorFamiliarity",
+  "attemptCompletion",
+  "jobs",
+  "previousDevelopment",
+  "conversationGuide",
+  "reflection",
+  "assessmentContext",
+  "demonstration",
+] as const;
+
+/**
+ * Shrinks Stage-B audit input (~70% reduction on reflection turns) by replacing 20KB raw JSON schemas
+ * with compact enum rules, keeping full doc excerpts only for cited technicalClaims, and stripping
+ * duplicated source/events/questionReview bulk from context (the Auditor has replay_seq/diff_seqs/read_jobs).
+ */
+export function compactAuditPayload(params: {
+  candidate: Record<string, unknown>;
+  candidateSchema?: unknown;
+  evidence?: unknown;
+  source?: string;
+  context?: unknown;
+  retrievedEvidence: unknown;
+  priorBlockingIssues?: unknown;
+  changedFields?: string[];
+}): Record<string, unknown> {
+  const usedSourceIds = new Set<string>();
+  const rawClaims = (params.candidate as Record<string, any>)?.technicalClaims;
+  if (Array.isArray(rawClaims)) {
+    for (const c of rawClaims) {
+      if (Array.isArray(c?.sourceIds)) {
+        for (const id of c.sourceIds) {
+          if (typeof id === "string") usedSourceIds.add(id);
+        }
+      }
+    }
+  }
+
+  let compactEvidence = params.evidence;
+  if (params.evidence && typeof params.evidence === "object" && !Array.isArray(params.evidence)) {
+    const evObj = params.evidence as Record<string, any>;
+    if (Array.isArray(evObj.sources)) {
+      compactEvidence = {
+        ...evObj,
+        sources: evObj.sources.map((s: any) =>
+          s && typeof s === "object" && !usedSourceIds.has(String(s.id ?? ""))
+            ? { id: s.id, title: s.title, url: s.url, kind: s.kind }
+            : s,
+        ),
+      };
+    }
+  }
+
+  let compactContext = params.context;
+  if (params.context && typeof params.context === "object" && !Array.isArray(params.context)) {
+    const ctx = params.context as Record<string, any>;
+    const outCtx: Record<string, unknown> = {};
+    for (const k of CONTEXT_HIGH_SIGNAL_KEYS) {
+      if (ctx[k] !== undefined) outCtx[k] = ctx[k];
+    }
+    if (ctx.problem && typeof ctx.problem === "object") {
+      const p = ctx.problem as Record<string, any>;
+      outCtx.problem = {
+        ...(p.title ? { title: p.title } : {}),
+        ...(p.difficulty ? { difficulty: p.difficulty } : {}),
+        ...(typeof p.description === "string"
+          ? { description: p.description.slice(0, 1200) }
+          : {}),
+      };
+    }
+    if (Array.isArray(ctx.javaAssistance)) {
+      outCtx.javaAssistance = ctx.javaAssistance.map((h: any) =>
+        h && typeof h === "object"
+          ? (({ research: _ignored, ...rest }) => rest)(h)
+          : h,
+      );
+    }
+    compactContext = Object.keys(outCtx).length > 0 ? outCtx : params.context;
+  }
+
+  let compactCandidateSchema: unknown = {
+    type: "object",
+    properties: {},
+  };
+  if (
+    params.candidateSchema &&
+    typeof params.candidateSchema === "object" &&
+    !Array.isArray(params.candidateSchema)
+  ) {
+    const rawProps = (params.candidateSchema as Record<string, any>).properties;
+    const slimProps =
+      rawProps && typeof rawProps === "object" && !Array.isArray(rawProps)
+        ? Object.fromEntries(Object.keys(rawProps).map((k) => [k, {}]))
+        : {};
+    compactCandidateSchema = {
+      type: "object",
+      properties: slimProps,
+    };
+  }
+
+  return {
+    candidate: params.candidate,
+    candidateSchema: compactCandidateSchema,
+    candidateEnums: COMPACT_CANDIDATE_ENUMS,
+    evidence: compactEvidence,
+    source: params.source,
+    context: compactContext,
+    retrievedEvidence: params.retrievedEvidence,
+    ...(params.priorBlockingIssues !== undefined
+      ? {
+          priorBlockingIssues: params.priorBlockingIssues,
+          changedFields: params.changedFields ?? [],
+        }
+      : {}),
+  };
+}
 
 const UNRENDERED_DEBRIEF_FIELDS = new Set([
   "evaluation.moments",
