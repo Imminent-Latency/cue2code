@@ -8,6 +8,8 @@ import {
   buildRecordingIndex,
   collectVerifiedReviewSources,
   createQuestionReviewTools,
+  normalizeAnswerInPlace,
+  normalizeJudgmentVerdictInPlace,
   resolveAssistanceId,
   resolveLearnerQuoteMatch,
   sanitizeStageAnswers,
@@ -222,11 +224,11 @@ test("receipt-validator handles aliases, smart quotes, technicalClaims, and unve
   // Learner quotes: U1, H1, smart quotes & whitespace normalization allowed; assistant/answer rejected
   assert.deepEqual(
     resolveLearnerQuoteMatch(attempt, "U1", 'with "Math.max" tracking'),
-    { matched: true, canonicalId: "u-msg-1" },
+    { matched: true, canonicalId: "u-msg-1", canonicalQuote: 'with "Math.max" tracking' },
   );
   assert.deepEqual(
     resolveLearnerQuoteMatch(attempt, "H1", "order ties"),
-    { matched: true, canonicalId: "help-1" },
+    { matched: true, canonicalId: "help-1", canonicalQuote: "order ties" },
   );
   assert.equal(
     resolveLearnerQuoteMatch(attempt, "help-1", "By natural order").matched,
@@ -582,6 +584,73 @@ test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuesti
   assert.equal(genOut.questions[0].anchors.learner[1].messageId, "help-1");
   assert.deepEqual(genOut.questions[0].anchors.assistanceIds, ["help-1"]);
   assert.deepEqual(genOut.questions[0].anchors.sourceUrls, []);
+
+  // Typo snapping on near-verbatim help question + rejecting fabricated quotes/answers
+  const typoAttempt = makeBaseAttempt();
+  typoAttempt.javaHelp!.push({
+    id: "help-typo",
+    question: "why are my java checks unabailable?",
+    answer: "Please share the exact unavailable error message.",
+  } as any);
+  const typoSnap = resolveLearnerQuoteMatch(
+    typoAttempt,
+    "help-typo",
+    "why are my java checks unavailable?",
+  );
+  assert.equal(typoSnap.matched, true);
+  assert.equal(typoSnap.canonicalId, "help-typo");
+  assert.equal(typoSnap.canonicalQuote, "why are my java checks unabailable?");
+  assert.equal(
+    resolveLearnerQuoteMatch(
+      typoAttempt,
+      "help-typo",
+      "Please share the exact unavailable error message.",
+    ).matched,
+    false,
+  );
+  assert.equal(
+    resolveLearnerQuoteMatch(
+      typoAttempt,
+      "help-typo",
+      "something completely fabricated about sorting arrays",
+    ).matched,
+    false,
+  );
+
+  // Stage-3 verdict & Stage-2 intent normalization helpers
+  const vAcceptMissingLearner: Record<string, any> = {
+    questionId: "q6",
+    classification: "supported-inference",
+    decision: "accept",
+    missingEvidence: "learner",
+    disposition: "resolved-internally",
+    coachingRole: "background",
+  };
+  normalizeJudgmentVerdictInPlace(vAcceptMissingLearner, "understanding");
+  assert.equal(vAcceptMissingLearner.decision, "qualify");
+
+  const vAskUserTech: Record<string, any> = {
+    questionId: "q2",
+    classification: "unresolved",
+    decision: "needs-evidence",
+    missingEvidence: "technical",
+    disposition: "ask-user",
+    coachingRole: "blocking-question",
+  };
+  normalizeJudgmentVerdictInPlace(vAskUserTech, "technical");
+  assert.equal(vAskUserTech.disposition, "deferred");
+  assert.equal(vAskUserTech.coachingRole, "background");
+
+  const aIntentNoQuote: Record<string, any> = {
+    questionId: "q3",
+    classification: "observed",
+    supporting: { sequences: [1], learner: [], assistanceIds: [], sourceUrls: [] },
+    alternatives: ["Learner may have reconsidered heap complexity."],
+    uncertainty: null,
+  };
+  normalizeAnswerInPlace(aIntentNoQuote, "intent");
+  assert.equal(aIntentNoQuote.classification, "plausible");
+  assert.ok(aIntentNoQuote.uncertainty);
 
   const judgeRuntime = {
     run: async (

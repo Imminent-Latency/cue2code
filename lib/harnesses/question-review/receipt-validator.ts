@@ -22,6 +22,55 @@ function normQuote(s: string): string {
     .trim();
 }
 
+function boundedLevenshtein(a: string, b: string, maxDist = 2): number {
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > maxDist) return maxDist + 1;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const curr = new Array<number>(n + 1).fill(maxDist + 1);
+    curr[0] = i;
+    const jStart = Math.max(1, i - maxDist);
+    const jEnd = Math.min(n, i + maxDist);
+    let rowMin = curr[0];
+    for (let j = jStart; j <= jEnd; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      const val = Math.min(
+        prev[j]! + 1,
+        curr[j - 1]! + 1,
+        prev[j - 1]! + cost,
+      );
+      curr[j] = val;
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return maxDist + 1;
+    prev = curr;
+  }
+  return prev[n]!;
+}
+
+function matchTextWithSnap(rawText: string, rawQuote: string): string | null {
+  const normT = normQuote(rawText);
+  const normQ = normQuote(rawQuote);
+  if (!normT || !normQ) return null;
+  if (normT.includes(normQ)) {
+    return rawQuote;
+  }
+  const lowerT = normT.toLowerCase();
+  const lowerQ = normQ.toLowerCase();
+  const ciIdx = lowerT.indexOf(lowerQ);
+  if (ciIdx !== -1) {
+    return normT.slice(ciIdx, ciIdx + normQ.length);
+  }
+  if (normQ.length >= 10 && normT.length <= Math.max(normQ.length + 12, 160)) {
+    const dist = boundedLevenshtein(lowerT, lowerQ, 2);
+    if (dist <= 2 && dist / Math.max(normT.length, normQ.length) <= 0.12) {
+      return normT;
+    }
+  }
+  return null;
+}
+
 /**
  * Collects deduplicated verified ResearchSources across prior Question Review state,
  * pre-completed solvingChunks, prior delivered/attached Java/C++ help lookups, and stage research.
@@ -97,7 +146,7 @@ export function resolveLearnerQuoteMatch(
   attempt: Attempt,
   messageId: string,
   quote: string,
-): { matched: boolean; canonicalId?: string } {
+): { matched: boolean; canonicalId?: string; canonicalQuote?: string } {
   const cleanId = messageId.trim();
   const cleanQuote = normQuote(quote);
   if (!cleanId || !cleanQuote) return { matched: false };
@@ -110,8 +159,9 @@ export function resolveLearnerQuoteMatch(
   });
   const helpHit = helpAliasMap.get(cleanId);
   if (helpHit) {
-    if (normQuote(helpHit.question).includes(cleanQuote)) {
-      return { matched: true, canonicalId: helpHit.id };
+    const snapped = matchTextWithSnap(helpHit.question, quote);
+    if (snapped !== null) {
+      return { matched: true, canonicalId: helpHit.id, canonicalQuote: snapped };
     }
     return { matched: false };
   }
@@ -135,8 +185,11 @@ export function resolveLearnerQuoteMatch(
   const aliases = buildAttemptLearnerAliases(attempt);
   const canonicalId = aliases.get(cleanId) ?? cleanId;
   const learnerText = learnersMap.get(canonicalId);
-  if (learnerText !== undefined && normQuote(learnerText).includes(cleanQuote)) {
-    return { matched: true, canonicalId };
+  if (learnerText !== undefined) {
+    const snapped = matchTextWithSnap(learnerText, quote);
+    if (snapped !== null) {
+      return { matched: true, canonicalId, canonicalQuote: snapped };
+    }
   }
 
   return { matched: false };
@@ -232,9 +285,12 @@ function sanitizeRefsInPlace(
 ) {
   refs.learner = refs.learner.map((c) => {
     const res = resolveLearnerQuoteMatch(attempt, c.messageId, c.quote);
-    return res.matched && res.canonicalId
-      ? { ...c, messageId: res.canonicalId }
-      : c;
+    if (!res.matched) return c;
+    return {
+      ...c,
+      ...(res.canonicalId ? { messageId: res.canonicalId } : {}),
+      ...(res.canonicalQuote !== undefined ? { quote: res.canonicalQuote } : {}),
+    };
   });
   refs.assistanceIds = [
     ...new Set(
@@ -253,6 +309,149 @@ function sanitizeRefsInPlace(
 }
 
 /**
+ * Deterministically normalizes a Stage-2 QuestionAnswer item against state-machine invariants.
+ */
+export function normalizeAnswerInPlace(
+  ans: Record<string, any>,
+  qKind?: string,
+): string[] {
+  const notes: string[] = [];
+  const label = String(ans.questionId ?? "answer");
+
+  if (
+    qKind === "intent" &&
+    ans.classification === "observed" &&
+    !(Array.isArray(ans.supporting?.learner) && ans.supporting.learner.length > 0)
+  ) {
+    ans.classification = "plausible";
+    notes.push(
+      `${label}: demoted observed intent answer without learner quote to plausible.`,
+    );
+  }
+
+  if (
+    (ans.classification === "plausible" || ans.classification === "unresolved") &&
+    (!ans.uncertainty || !String(ans.uncertainty).trim())
+  ) {
+    ans.uncertainty =
+      (Array.isArray(ans.alternatives) && ans.alternatives[0]) ||
+      "Further evidence is needed to confirm this interpretation.";
+    notes.push(`${label}: populated missing provisional uncertainty.`);
+  }
+
+  return notes;
+}
+
+/**
+ * Deterministically repairs self-contradictory Stage-3 verdict state transitions
+ * (`decision`, `missingEvidence`, `disposition`, `coachingRole`, and intent observation rules)
+ * without fabricating evidence.
+ */
+export function normalizeJudgmentVerdictInPlace(
+  v: Record<string, any>,
+  qKind?: string,
+): string[] {
+  const notes = normalizeAnswerInPlace(v, qKind);
+  const label = String(v.questionId ?? "verdict");
+
+  if (qKind === "technical" && v.missingEvidence === "learner") {
+    v.missingEvidence = v.decision === "needs-evidence" ? "technical" : "none";
+    notes.push(`${label}: remapped technical missingEvidence=learner -> ${v.missingEvidence}.`);
+  }
+
+  if (v.decision === "accept" && v.missingEvidence !== "none") {
+    if (
+      v.disposition === "resolved-internally" &&
+      v.missingEvidence === "learner" &&
+      qKind !== "technical"
+    ) {
+      v.decision = "qualify";
+      notes.push(`${label}: demoted accept with missingEvidence=learner to qualify.`);
+    } else if (v.disposition === "resolved-internally") {
+      v.missingEvidence = "none";
+      notes.push(`${label}: cleared missingEvidence to none on accepted resolved-internally verdict.`);
+    } else {
+      v.decision = "qualify";
+      notes.push(`${label}: demoted accept with missingEvidence=${v.missingEvidence} to qualify.`);
+    }
+  }
+
+  if (v.decision === "needs-evidence" && v.missingEvidence === "none") {
+    v.missingEvidence =
+      v.disposition === "ask-user"
+        ? "learner"
+        : qKind === "technical"
+          ? "technical"
+          : "recording";
+    notes.push(`${label}: populated missingEvidence=${v.missingEvidence} for needs-evidence verdict.`);
+  }
+
+  if (
+    v.disposition === "ask-user" &&
+    (qKind === "technical" ||
+      v.missingEvidence === "recording" ||
+      v.missingEvidence === "technical")
+  ) {
+    v.disposition = "deferred";
+    v.coachingRole = "background";
+    notes.push(`${label}: converted invalid ask-user disposition to deferred/background.`);
+  }
+
+  if (
+    (v.decision === "reject" || v.decision === "needs-evidence") &&
+    v.disposition === "resolved-internally"
+  ) {
+    v.disposition = "deferred";
+    v.coachingRole = "background";
+    notes.push(`${label}: converted ${v.decision} resolved-internally verdict to deferred/background.`);
+  }
+
+  if (v.disposition === "superseded") {
+    if (v.coachingRole !== "superseded") {
+      v.coachingRole = "superseded";
+      notes.push(`${label}: aligned coachingRole=superseded with disposition.`);
+    }
+  } else {
+    if (v.coachingRole === "superseded") {
+      v.coachingRole = "background";
+      notes.push(`${label}: cleared stale coachingRole=superseded.`);
+    }
+    if (v.disposition === "deferred") {
+      if (v.coachingRole !== "background") {
+        v.coachingRole = "background";
+        notes.push(`${label}: aligned deferred coachingRole=background.`);
+      }
+    } else if (v.disposition === "resolved-internally") {
+      if (
+        v.coachingRole !== "worth-sharing" &&
+        v.coachingRole !== "background"
+      ) {
+        v.coachingRole = "background";
+        notes.push(`${label}: aligned resolved-internally coachingRole=background.`);
+      }
+      if (
+        v.coachingRole === "worth-sharing" &&
+        v.decision !== "accept" &&
+        v.decision !== "qualify"
+      ) {
+        v.coachingRole = "background";
+        notes.push(`${label}: downgraded unverified worth-sharing to background.`);
+      }
+    } else if (v.disposition === "ask-user") {
+      if (
+        v.coachingRole !== "blocking-question" &&
+        v.coachingRole !== "context-question"
+      ) {
+        v.coachingRole = "context-question";
+        notes.push(`${label}: aligned ask-user coachingRole=context-question.`);
+      }
+    }
+  }
+
+  return notes;
+}
+
+/**
  * Normalizes Stage-2 candidate answers against verified receipts and fills missing
  * provisional `uncertainty` instead of crashing after 120s of multi-stage work.
  */
@@ -260,6 +459,7 @@ export function sanitizeStageAnswers(
   attempt: Attempt,
   answers: QuestionAnswer[],
   verifiedUrls: Set<string>,
+  questionKinds?: Map<string, string>,
 ): { answers: QuestionAnswer[]; notes: string[] } {
   const cloned = structuredClone(answers);
   const notes: string[] = [];
@@ -267,16 +467,9 @@ export function sanitizeStageAnswers(
   for (const ans of cloned) {
     sanitizeRefsInPlace(attempt, ans.supporting, verifiedUrls, ans.questionId, notes);
     sanitizeRefsInPlace(attempt, ans.conflicting, verifiedUrls, ans.questionId, notes);
-
-    if (
-      (ans.classification === "plausible" || ans.classification === "unresolved") &&
-      !ans.uncertainty
-    ) {
-      ans.uncertainty =
-        ans.alternatives[0] ??
-        "Further evidence is needed to confirm this interpretation.";
-      notes.push(`${ans.questionId}: populated missing provisional uncertainty.`);
-    }
+    notes.push(
+      ...normalizeAnswerInPlace(ans as Record<string, any>, questionKinds?.get(ans.questionId)),
+    );
 
     if (
       (ans.classification === "observed" ||
@@ -303,6 +496,7 @@ export function sanitizeStageJudgment(
   attempt: Attempt,
   judgment: QuestionJudgmentOutput,
   verifiedUrls: Set<string>,
+  questionKinds?: Map<string, string>,
 ): { judgment: QuestionJudgmentOutput; notes: string[] } {
   const cloned = structuredClone(judgment);
   const notes: string[] = [];
@@ -310,16 +504,9 @@ export function sanitizeStageJudgment(
   for (const v of cloned.verdicts) {
     sanitizeRefsInPlace(attempt, v.supporting, verifiedUrls, v.questionId, notes);
     sanitizeRefsInPlace(attempt, v.conflicting, verifiedUrls, v.questionId, notes);
-
-    if (
-      (v.classification === "plausible" || v.classification === "unresolved") &&
-      !v.uncertainty
-    ) {
-      v.uncertainty =
-        v.alternatives[0] ??
-        "Further evidence is needed to confirm this interpretation.";
-      notes.push(`${v.questionId}: populated missing provisional uncertainty.`);
-    }
+    notes.push(
+      ...normalizeJudgmentVerdictInPlace(v as Record<string, any>, questionKinds?.get(v.questionId)),
+    );
 
     if (
       (v.classification === "observed" ||

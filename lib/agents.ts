@@ -111,6 +111,8 @@ import {
   QUESTION_STAGE_MAX_ROUNDS,
   collectVerifiedReviewSources,
   createQuestionReviewTools,
+  normalizeAnswerInPlace,
+  normalizeJudgmentVerdictInPlace,
   resolveAssistanceId,
   resolveLearnerQuoteMatch,
   sanitizeTechnicalClaimsForReview,
@@ -2548,6 +2550,16 @@ export function makeReviewStageRunner(
         : QUESTION_STAGE_MAX_ROUNDS;
     let activeEvidence = new AgentEvidence(a);
 
+    const questionKinds = new Map<string, string>();
+    const rawQuestions = (input as Record<string, any> | null | undefined)?.questions;
+    if (Array.isArray(rawQuestions)) {
+      for (const q of rawQuestions) {
+        if (q && typeof q === "object" && typeof q.id === "string" && typeof q.kind === "string") {
+          questionKinds.set(q.id, q.kind);
+        }
+      }
+    }
+
     const normalizeReviewStageOutput = (
       val: unknown,
       verifiedSources?: ResearchSource[],
@@ -2562,9 +2574,12 @@ export function makeReviewStageRunner(
               String(c.messageId ?? ""),
               String(c.quote ?? ""),
             );
-            return res.matched && res.canonicalId
-              ? { ...c, messageId: res.canonicalId }
-              : c;
+            if (!res.matched) return c;
+            return {
+              ...c,
+              ...(res.canonicalId ? { messageId: res.canonicalId } : {}),
+              ...(res.canonicalQuote !== undefined ? { quote: res.canonicalQuote } : {}),
+            };
           });
         }
         if (Array.isArray(refs.assistanceIds)) {
@@ -2621,14 +2636,14 @@ export function makeReviewStageRunner(
           if (!item || typeof item !== "object") continue;
           fixRefs(item.supporting);
           fixRefs(item.conflicting);
-          if (
-            (item.classification === "plausible" ||
-              item.classification === "unresolved") &&
-            (!item.uncertainty || !String(item.uncertainty).trim())
-          ) {
-            item.uncertainty =
-              (Array.isArray(item.alternatives) && item.alternatives[0]) ||
-              "Further evidence is needed to confirm this interpretation.";
+          const qKind =
+            typeof item.questionId === "string"
+              ? questionKinds.get(item.questionId)
+              : undefined;
+          if (traceKind === "question-judgment") {
+            normalizeJudgmentVerdictInPlace(item, qKind);
+          } else {
+            normalizeAnswerInPlace(item, qKind);
           }
         }
       }
