@@ -78,7 +78,7 @@ export default function AgentSettings({
     void load();
   }, []);
   const custom = settings?.preset === "custom";
-  const groupedModels = (() => {
+  const buildGroupedModels = (forAuditor: boolean) => {
     const groups = new Map<string, { value: string; label: string }[]>();
     for (const m of models) {
       const groupName = m.providerLabel ?? "Connected runtime";
@@ -88,13 +88,18 @@ export default function AgentSettings({
         groups.set(groupName, items);
       }
       const hint = modelHints[m.model];
+      const hintLabel = forAuditor
+        ? (hint?.auditorSummaryText ?? hint?.summaryText)
+        : hint?.summaryText;
       items.push({
         value: m.model,
-        label: hint ? `${m.name} (${hint.summaryText})` : m.name,
+        label: hintLabel ? `${m.name} (${hintLabel})` : m.name,
       });
     }
     return [...groups.entries()].map(([group, items]) => ({ group, items }));
-  })();
+  };
+  const groupedModels = buildGroupedModels(false);
+  const groupedAuditorModels = buildGroupedModels(true);
   const teamProfiles = availableTeamProfiles(models);
   const matchesProfile = (profile: AgentTeamProfile) =>
     settings?.preset === "custom" &&
@@ -424,6 +429,13 @@ export default function AgentSettings({
                   const selectedModel = models.find(
                     (m) => m.model === choice.model,
                   );
+                  const hint = modelHints[choice.model];
+                  const hintText =
+                    feature.id === "auditor"
+                      ? (hint?.auditorSummaryText ?? hint?.summaryText)
+                      : hint?.summaryText;
+                  const selectGroups =
+                    feature.id === "auditor" ? groupedAuditorModels : groupedModels;
                   return (
                     <div key={feature.id} className="feature-row">
                       <div className="feature-row-text">
@@ -433,9 +445,9 @@ export default function AgentSettings({
                         <Text className="settings-caption">
                           {feature.description}
                         </Text>
-                        {modelHints[choice.model] && (
+                        {hintText && (
                           <Text className="settings-caption">
-                            {`Eval benchmark: ${modelHints[choice.model]!.summaryText}`}
+                            {`Eval benchmark: ${hintText}`}
                           </Text>
                         )}
                       </div>
@@ -454,7 +466,7 @@ export default function AgentSettings({
                           },
                         }}
                         data={[
-                          ...groupedModels,
+                          ...selectGroups,
                           ...(!selectedModel
                             ? [
                                 {

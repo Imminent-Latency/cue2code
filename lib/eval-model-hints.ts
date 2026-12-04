@@ -19,29 +19,45 @@ function addAliasKeys(
   map: Record<string, EvalModelHint>,
   modelSpec: string,
   hint: EvalModelHint,
+  resolvedModel?: string,
 ) {
-  map[modelSpec] = hint;
-  // Normalize `ollama/...` <-> `openai-compat/ollama/...` aliases so catalog lookups match.
-  if (modelSpec.startsWith("ollama/")) {
-    map[`openai-compat/${modelSpec}`] = hint;
-  } else if (modelSpec.startsWith("openai-compat/")) {
-    map[modelSpec.slice("openai-compat/".length)] = hint;
+  const keys = new Set<string>();
+  const push = (spec?: string) => {
+    const clean = spec?.trim();
+    if (!clean) return;
+    keys.add(clean);
+    // Normalize `ollama/...` <-> `openai-compat/...` aliases so catalog lookups match.
+    if (clean.startsWith("ollama/")) {
+      const rest = clean.slice("ollama/".length);
+      keys.add(`openai-compat/${clean}`);
+      keys.add(`openai-compat/ollama-cloud/${rest}`);
+    } else if (clean.startsWith("openai-compat/ollama-cloud/")) {
+      const rest = clean.slice("openai-compat/ollama-cloud/".length);
+      keys.add(`ollama/${rest}`);
+      keys.add(`openai-compat/ollama/${rest}`);
+    } else if (clean.startsWith("openai-compat/")) {
+      keys.add(clean.slice("openai-compat/".length));
+    }
+  };
+  push(modelSpec);
+  push(resolvedModel);
+  for (const key of keys) {
+    map[key] = hint;
   }
 }
 
+type EvalRunList = ReturnType<typeof listEvalRuns>;
+type EvalRunDetailResult = ReturnType<typeof getEvalRunDetail>;
+
 /**
- * Aggregates latest local eval performance metrics (quality, latency, token cost)
- * per model ID for display inside the Agent Settings UI picker.
+ * Pure aggregation helper combining latest single-turn reflection hints with
+ * newest full `--mode=auditor` benchmark metrics (>= 20 items).
  */
-export function collectEvalModelHints(): Record<string, EvalModelHint> {
+export function aggregateEvalModelHints(
+  runs: EvalRunList,
+  loadDetail: (runId: string) => EvalRunDetailResult,
+): Record<string, EvalModelHint> {
   const hints: Record<string, EvalModelHint> = {};
-  let runs: ReturnType<typeof listEvalRuns> = [];
-  try {
-    runs = listEvalRuns();
-  } catch {
-    return hints;
-  }
-  // Prefer single-turn reflection benchmarks ordered newest first.
   const singleTurnRuns = runs
     .filter((r) => r.mode === "opening" || r.mode === "checkpoint")
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
@@ -49,6 +65,7 @@ export function collectEvalModelHints(): Record<string, EvalModelHint> {
   const acc = new Map<
     string,
     {
+      resolvedModel?: string;
       warmOk: number;
       warmTotal: number;
       durations: number[];
@@ -61,13 +78,14 @@ export function collectEvalModelHints(): Record<string, EvalModelHint> {
   for (const runSummary of singleTurnRuns.slice(0, 4)) {
     let detail;
     try {
-      detail = getEvalRunDetail(runSummary.id);
+      detail = loadDetail(runSummary.id);
     } catch {
       continue;
     }
     for (const ms of detail.modelSummaries) {
       if (ms.warmTotal <= 0 && ms.totalCases <= 0) continue;
       const cur = acc.get(ms.modelSpec) ?? {
+        resolvedModel: ms.resolvedModel,
         warmOk: 0,
         warmTotal: 0,
         durations: [],
@@ -75,6 +93,7 @@ export function collectEvalModelHints(): Record<string, EvalModelHint> {
         auditRates: [],
         sourceRunLabel: runSummary.label,
       };
+      if (!cur.resolvedModel && ms.resolvedModel) cur.resolvedModel = ms.resolvedModel;
       cur.warmOk += ms.warmOk;
       cur.warmTotal += ms.warmTotal;
       if (ms.medianDurationMs > 0) cur.durations.push(ms.medianDurationMs);
@@ -116,18 +135,102 @@ export function collectEvalModelHints(): Record<string, EvalModelHint> {
     if (tokStr) parts.push(tokStr);
 
     if (parts.length === 0) continue;
-    addAliasKeys(hints, model, {
+    addAliasKeys(
+      hints,
       model,
-      warmOk: stat.warmOk,
-      warmTotal: stat.warmTotal,
-      approvalRate,
-      medianDurationMs,
-      tokensPerApproved,
-      auditPass1Rate,
-      sourceRunLabel: stat.sourceRunLabel,
-      summaryText: parts.join(" · "),
-    });
+      {
+        model,
+        warmOk: stat.warmOk,
+        warmTotal: stat.warmTotal,
+        approvalRate,
+        medianDurationMs,
+        tokensPerApproved,
+        auditPass1Rate,
+        sourceRunLabel: stat.sourceRunLabel,
+        summaryText: parts.join(" · "),
+      },
+      stat.resolvedModel,
+    );
+  }
+
+  const auditorRuns = runs
+    .filter((r) => r.mode === "auditor" && r.totalItems >= 20)
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const seenAuditorModels = new Set<string>();
+
+  for (const runSummary of auditorRuns) {
+    let detail;
+    try {
+      detail = loadDetail(runSummary.id);
+    } catch {
+      continue;
+    }
+    for (const ms of detail.modelSummaries) {
+      const am = ms.auditorMetrics;
+      if (!am) continue;
+      if (seenAuditorModels.has(ms.modelSpec)) continue;
+      seenAuditorModels.add(ms.modelSpec);
+
+      const parts: string[] = [];
+      if (am.blockingRecall !== null) {
+        parts.push(`Recall ${Math.round(am.blockingRecall)}%`);
+      }
+      if (am.falsePositiveRate !== null) {
+        parts.push(`FPR ${am.falsePositiveRate}%`);
+      }
+      const durStr = formatDurationSec(ms.medianDurationMs);
+      if (durStr) parts.push(durStr);
+      if (ms.totalCases > 0 && ms.totalObservedTokens > 0) {
+        parts.push(
+          `${Math.round(ms.totalObservedTokens / ms.totalCases / 1000)}K tok/chk`,
+        );
+      }
+      if (parts.length === 0) continue;
+
+      const auditorSummaryText = parts.join(" · ");
+      const existing =
+        hints[ms.modelSpec] ??
+        (ms.resolvedModel ? hints[ms.resolvedModel] : undefined);
+      const merged: EvalModelHint = existing
+        ? {
+            ...existing,
+            auditorSummaryText,
+            auditorRecall: am.blockingRecall,
+            auditorFpr: am.falsePositiveRate,
+            auditorP50Ms: ms.medianDurationMs,
+          }
+        : {
+            model: ms.modelSpec,
+            warmOk: 0,
+            warmTotal: 0,
+            approvalRate: null,
+            medianDurationMs: ms.medianDurationMs,
+            tokensPerApproved: null,
+            auditPass1Rate: null,
+            sourceRunLabel: runSummary.label,
+            summaryText: auditorSummaryText,
+            auditorSummaryText,
+            auditorRecall: am.blockingRecall,
+            auditorFpr: am.falsePositiveRate,
+            auditorP50Ms: ms.medianDurationMs,
+          };
+      addAliasKeys(hints, ms.modelSpec, merged, ms.resolvedModel);
+    }
   }
 
   return hints;
+}
+
+/**
+ * Aggregates latest local eval performance metrics (quality, latency, token cost)
+ * per model ID for display inside the Agent Settings UI picker.
+ */
+export function collectEvalModelHints(): Record<string, EvalModelHint> {
+  let runs: EvalRunList = [];
+  try {
+    runs = listEvalRuns();
+  } catch {
+    return {};
+  }
+  return aggregateEvalModelHints(runs, getEvalRunDetail);
 }

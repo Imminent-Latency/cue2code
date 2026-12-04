@@ -23,6 +23,10 @@ import {
 } from "../lib/agent-settings-store";
 import { agent, AgentRuntime } from "../lib/agents";
 import { GET, POST } from "../app/api/agent/settings/route";
+import {
+  aggregateEvalModelHints,
+  collectEvalModelHints,
+} from "../lib/eval-model-hints";
 
 test("Low is platform-wide; custom edits are per feature and cannot leak into a preset", () => {
   const s = lowSettings("baseline");
@@ -417,5 +421,223 @@ test("auditor feature slot, Team Profiles, configurable Custom fallback, and set
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("aggregateEvalModelHints merges newest full auditor metrics under resolved aliases", () => {
+  type EvalRuns = Parameters<typeof aggregateEvalModelHints>[0];
+  type DetailFn = Parameters<typeof aggregateEvalModelHints>[1];
+  type EvalDetail = ReturnType<DetailFn>;
+
+  const baseModelSummary = {
+    effort: "low",
+    coachOkCount: 0,
+    coldTotal: 0,
+    coldOk: 0,
+    auditPass1Count: 0,
+    avgDeterministicScore: null,
+    avgJudgeScore: null,
+    judgeScoredCount: 0,
+    p95DurationMs: 6500,
+    timeouts: 0,
+    provider5xx: 0,
+    justifiedReadyCount: 0,
+    prematureReadyCount: 0,
+    learnerExitCount: 0,
+    deliveryErrorCount: 0,
+    deliveredTurns: 0,
+    attemptedTurns: 0,
+  };
+
+  const runs = [
+    {
+      id: "opening-run",
+      label: "opening-run",
+      mode: "opening",
+      harness: "classic",
+      auditor: "gpt-6.2-sol",
+      suite: "opening:curated",
+      reviewMode: "reuse",
+      judgeSpec: "agy/gemini-4-neon-low",
+      createdAt: null,
+      mtimeMs: 1000,
+      hasTracesDb: true,
+      totalItems: 5,
+      models: ["ollama/beam"],
+      modelCount: 1,
+    },
+    {
+      id: "aud-smoke",
+      label: "aud-smoke",
+      mode: "auditor",
+      harness: "classic",
+      auditor: "ollama/beam",
+      suite: "auditor-golden",
+      reviewMode: "reuse",
+      judgeSpec: "none",
+      createdAt: null,
+      mtimeMs: 9000,
+      hasTracesDb: true,
+      totalItems: 1,
+      models: ["ollama/beam"],
+      modelCount: 1,
+    },
+    {
+      id: "aud-old",
+      label: "aud-old",
+      mode: "auditor",
+      harness: "classic",
+      auditor: "ollama/beam",
+      suite: "auditor-golden",
+      reviewMode: "reuse",
+      judgeSpec: "none",
+      createdAt: null,
+      mtimeMs: 2000,
+      hasTracesDb: true,
+      totalItems: 60,
+      models: ["ollama/beam"],
+      modelCount: 1,
+    },
+    {
+      id: "aud-new",
+      label: "aud-new",
+      mode: "auditor",
+      harness: "classic",
+      auditor: "ollama/beam",
+      suite: "auditor-golden",
+      reviewMode: "reuse",
+      judgeSpec: "none",
+      createdAt: null,
+      mtimeMs: 5000,
+      hasTracesDb: true,
+      totalItems: 60,
+      models: ["ollama/beam"],
+      modelCount: 1,
+    },
+  ] as unknown as EvalRuns;
+
+  const details: Record<string, EvalDetail> = {
+    "opening-run": {
+      modelSummaries: [
+        {
+          ...baseModelSummary,
+          modelSpec: "ollama/beam",
+          resolvedModel: "openai-compat/ollama-cloud/beam",
+          totalCases: 4,
+          warmTotal: 4,
+          warmOk: 3,
+          auditPass1Rate: 0.75,
+          medianDurationMs: 28300,
+          totalObservedTokens: 120000,
+          tokensPerApproved: 40000,
+        },
+      ],
+    } as unknown as EvalDetail,
+    "aud-smoke": {
+      modelSummaries: [
+        {
+          ...baseModelSummary,
+          modelSpec: "ollama/beam",
+          resolvedModel: "openai-compat/ollama-cloud/beam",
+          totalCases: 1,
+          warmTotal: 1,
+          warmOk: 1,
+          auditPass1Rate: null,
+          medianDurationMs: 99900,
+          totalObservedTokens: 1000,
+          tokensPerApproved: null,
+          auditorMetrics: {
+            blockingRecall: 50,
+            falsePositiveRate: 50,
+            movingGoalpostRate: 0,
+            avgCleanToolRounds: 0,
+            hydratorCatches: 0,
+            tp: 0,
+            fp: 0,
+            tn: 1,
+            fn: 0,
+            goalpostTotal: 0,
+            goalpostFailures: 0,
+          },
+        },
+      ],
+    } as unknown as EvalDetail,
+    "aud-old": {
+      modelSummaries: [
+        {
+          ...baseModelSummary,
+          modelSpec: "ollama/beam",
+          resolvedModel: "openai-compat/ollama-cloud/beam",
+          totalCases: 60,
+          warmTotal: 36,
+          warmOk: 34,
+          auditPass1Rate: null,
+          medianDurationMs: 8000,
+          totalObservedTokens: 1200000,
+          tokensPerApproved: null,
+          auditorMetrics: {
+            blockingRecall: 92,
+            falsePositiveRate: 5.6,
+            movingGoalpostRate: 0,
+            avgCleanToolRounds: 0,
+            hydratorCatches: 8,
+            tp: 22,
+            fp: 2,
+            tn: 34,
+            fn: 2,
+            goalpostTotal: 12,
+            goalpostFailures: 0,
+          },
+        },
+      ],
+    } as unknown as EvalDetail,
+    "aud-new": {
+      modelSummaries: [
+        {
+          ...baseModelSummary,
+          modelSpec: "ollama/beam",
+          resolvedModel: "openai-compat/ollama-cloud/beam",
+          totalCases: 60,
+          warmTotal: 36,
+          warmOk: 36,
+          auditPass1Rate: null,
+          medianDurationMs: 3696,
+          totalObservedTokens: 1055403,
+          tokensPerApproved: null,
+          auditorMetrics: {
+            blockingRecall: 100,
+            falsePositiveRate: 0,
+            movingGoalpostRate: 0,
+            avgCleanToolRounds: 0.08,
+            hydratorCatches: 8,
+            tp: 24,
+            fp: 0,
+            tn: 36,
+            fn: 0,
+            goalpostTotal: 12,
+            goalpostFailures: 0,
+          },
+        },
+      ],
+    } as unknown as EvalDetail,
+  };
+
+  const hints = aggregateEvalModelHints(runs, (id) => details[id]!);
+  const beam = hints["ollama/beam"];
+  assert.ok(beam);
+  assert.equal(beam.summaryText, "Warm 75% (3/4) · 28.3s p50 · 40K tok/ok");
+  assert.equal(
+    beam.auditorSummaryText,
+    "Recall 100% · FPR 0% · 3.7s p50 · 18K tok/chk",
+  );
+  assert.equal(beam.auditorRecall, 100);
+  assert.equal(beam.auditorFpr, 0);
+  assert.equal(beam.auditorP50Ms, 3696);
+  assert.deepEqual(hints["openai-compat/ollama-cloud/beam"], beam);
+  assert.deepEqual(hints["openai-compat/ollama/beam"], beam);
+
+  const liveHints = collectEvalModelHints();
+  if (liveHints["ollama/beam"]?.auditorSummaryText) {
+    assert.ok(liveHints["ollama/beam"].auditorSummaryText.includes("Recall"));
   }
 });
