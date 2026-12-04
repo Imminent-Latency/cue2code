@@ -2634,8 +2634,15 @@ export function makeReviewStageRunner(
         ...inheritedById.values(),
         ...(verifiedSources ?? []),
       ]);
+      const valWithClaims =
+        val &&
+        typeof val === "object" &&
+        !Array.isArray(val) &&
+        !Array.isArray((val as Record<string, unknown>).technicalClaims)
+          ? { ...(val as Record<string, unknown>), technicalClaims: [] }
+          : val;
       const { value: sanitized } = sanitizeTechnicalClaimsForReview(
-        val,
+        valWithClaims,
         merged,
       );
       if (

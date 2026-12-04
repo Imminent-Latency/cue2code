@@ -659,6 +659,7 @@ test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuesti
   const vAcceptMissingLearner: Record<string, any> = {
     questionId: "q6",
     classification: "supported-inference",
+    supporting: { sequences: [1185], learner: [], assistanceIds: [], sourceUrls: [] },
     decision: "accept",
     missingEvidence: "learner",
     disposition: "resolved-internally",
@@ -767,6 +768,74 @@ test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuesti
     false,
   );
   assert.equal(resolveAssistanceId(uuidAttempt, typoHelpUuid), realHelpUuid);
+
+  // normalizeReviewStageOutput defaults undefined technicalClaims to []
+  const missingClaimsRuntime = {
+    run: async (
+      _role: any,
+      _policy: any,
+      _input: any,
+      _schema: any,
+      _attempt: any,
+      _choice: any,
+      options: any,
+    ) => {
+      const raw = {
+        answers: [
+          {
+            questionId: "q-pq",
+            classification: "observed",
+            answer: "The final source uses `magMap.put(c, 1)`.",
+            justification: "Observed in the final source.",
+            supporting: { sequences: [0], learner: [], assistanceIds: [], sourceUrls: [] },
+            conflicting: { sequences: [], learner: [], assistanceIds: [], sourceUrls: [] },
+            alternatives: [],
+            uncertainty: null,
+          },
+        ],
+      };
+      return { value: options.normalizeOutput(raw, []), threadId: "t-mc", model: "test" };
+    },
+  };
+  const missingClaimsRunner = makeReviewStageRunner(
+    attempt,
+    { model: "test", effort: "low" },
+    missingClaimsRuntime as any,
+  );
+  const missingClaimsOut = (
+    await missingClaimsRunner("question-analysis", "policy", {}, {}, () => {})
+  ).value as any;
+  assert.doesNotThrow(() => technicalClaimsSchema.parse(missingClaimsOut.technicalClaims));
+  assert.deepEqual(missingClaimsOut.technicalClaims, []);
+
+  // normalizeAnswerInPlace anchors final-source code observations to seq 0, and demotes ungrounded non-code claims
+  const finalCodeAns: Record<string, any> = {
+    questionId: "q-code-seq0",
+    classification: "observed",
+    answer: "Checks character counts using `magMap.put(currRansomChar, count)`.",
+    justification: "The final source decrements character frequencies in the second loop.",
+    supporting: { sequences: [], learner: [], assistanceIds: [], sourceUrls: [] },
+    conflicting: { sequences: [], learner: [], assistanceIds: [], sourceUrls: [] },
+    alternatives: [],
+    uncertainty: null,
+  };
+  normalizeAnswerInPlace(finalCodeAns, "understanding");
+  assert.equal(finalCodeAns.classification, "observed");
+  assert.deepEqual(finalCodeAns.supporting.sequences, [0]);
+
+  const emptyNonCodeAns: Record<string, any> = {
+    questionId: "q-noncode-empty",
+    classification: "supported-inference",
+    answer: "Learner wanted faster runtime.",
+    justification: "Inferred without explicit citation.",
+    supporting: { sequences: [], learner: [], assistanceIds: [], sourceUrls: [] },
+    conflicting: { sequences: [], learner: [], assistanceIds: [], sourceUrls: [] },
+    alternatives: [],
+    uncertainty: null,
+  };
+  normalizeAnswerInPlace(emptyNonCodeAns, "intent");
+  assert.equal(emptyNonCodeAns.classification, "unresolved");
+  assert.ok(emptyNonCodeAns.uncertainty);
 
   const judgeRuntime = {
     run: async (

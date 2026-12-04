@@ -817,7 +817,8 @@ export class OpenAiCompatRuntime {
           typeof payload === "string" ? payload : JSON.stringify(payload);
         messages.push({ role: "user", content: userText });
 
-        let repairUsed = false;
+        let jsonRepairs = 0;
+        const maxJsonRepairs = 2;
         let toolsForcedOff = false;
         let consecutiveNoOpRounds = 0;
         let consecutiveSameToolErrors = 0;
@@ -885,7 +886,7 @@ export class OpenAiCompatRuntime {
 
         while (true) {
           round++;
-          if (round > effectiveMaxRounds + 2) {
+          if (round > effectiveMaxRounds + 3) {
             throw new Error(
               `${provider.name} exceeded ${effectiveMaxRounds} tool rounds without returning a final response.`,
             );
@@ -894,7 +895,7 @@ export class OpenAiCompatRuntime {
           let completion: any;
           try {
             completion = await callCompletions(
-              !repairUsed && !toolsForcedOff && roundGuard.hasRemainingRound(),
+              jsonRepairs === 0 && !toolsForcedOff && roundGuard.hasRemainingRound(),
               deadline,
               controller.signal,
             );
@@ -926,7 +927,7 @@ export class OpenAiCompatRuntime {
           const toolCalls = Array.isArray(message.tool_calls)
             ? message.tool_calls
             : [];
-          if (toolCalls.length > 0 && !repairUsed && !toolsForcedOff) {
+          if (toolCalls.length > 0 && jsonRepairs === 0 && !toolsForcedOff) {
             roundGuard.startNextRound(provider.name);
             const normalizedCalls = toolCalls.map((tc: any, idx: number) => ({
               id:
@@ -1011,7 +1012,7 @@ export class OpenAiCompatRuntime {
             }
 
             if (
-              !repairUsed &&
+              jsonRepairs === 0 &&
               !toolsForcedOff &&
               toolsEnabled &&
               sanitizedTools.length > 0 &&
@@ -1082,17 +1083,27 @@ export class OpenAiCompatRuntime {
             });
             return { value, searched: false };
           } catch (parseErr) {
-            if (!repairUsed) {
-              repairUsed = true;
+            const errMsg =
+              parseErr instanceof Error ? parseErr.message : String(parseErr);
+            if (jsonRepairs < maxJsonRepairs) {
+              jsonRepairs++;
+              toolsForcedOff = true;
+              const posMatch = /position\s+(\d+)/i.exec(errMsg);
+              const snippet = posMatch
+                ? cleanedText.slice(
+                    Math.max(0, Number(posMatch[1]) - 60),
+                    Math.min(cleanedText.length, Number(posMatch[1]) + 60),
+                  )
+                : "";
               messages.push({
                 role: "user",
                 content:
-                  "Your previous response was not valid JSON matching the required schema. Reply with ONLY the complete valid JSON object matching the schema—no markdown fences, no commentary.",
+                  `Your previous response was not valid JSON (${errMsg}${snippet ? ` near ${JSON.stringify(snippet)}` : ""}). Fix the JSON syntax error and reply with ONLY the complete valid JSON object matching the required schema—no markdown fences, no commentary.`,
               });
               continue;
             }
             throw new Error(
-              `${provider.name} returned invalid JSON: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`,
+              `${provider.name} returned invalid JSON: ${errMsg}`,
             );
           }
         }
