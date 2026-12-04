@@ -236,6 +236,18 @@ function summarizeEvent(kind: string, data: unknown): string | undefined {
       const isErr = Boolean(data.error) || data.ok === false;
       return [name, dur, isErr ? "error" : ""].filter(Boolean).join(" · ");
     }
+    case "tool.batch.started": {
+      const round = typeof data.round === "number" ? `round ${data.round}` : "";
+      const count = typeof data.count === "number" ? `${data.count} calls` : "";
+      const pCount =
+        typeof data.parallelCount === "number" ? `${data.parallelCount} parallel` : "";
+      const sCount =
+        typeof data.serialCount === "number" && data.serialCount > 0
+          ? `${data.serialCount} serial`
+          : "";
+      const detail = [pCount, sCount].filter(Boolean).join(", ");
+      return [round, count, detail ? `(${detail})` : ""].filter(Boolean).join(" · ") || undefined;
+    }
     case "tool.stall_breaker":
       return (
         [
@@ -245,6 +257,21 @@ function summarizeEvent(kind: string, data: unknown): string | undefined {
           .filter(Boolean)
           .join(" · ") || undefined
       );
+    case "audit.hydrator": {
+      const hydratedCount = Array.isArray(data.hydratedSeqs)
+        ? data.hydratedSeqs.length
+        : 0;
+      const detBlocks =
+        typeof data.blockingCount === "number" ? data.blockingCount : 0;
+      const dur = formatDurationMs(data.durationMs);
+      return [
+        `hydrated ${hydratedCount} seq${hydratedCount === 1 ? "" : "s"}`,
+        detBlocks > 0 ? `${detBlocks} det block` : "clean",
+        dur,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
     case "audit.evidence-supplied": {
       const count = Array.isArray(data.supplied) ? data.supplied.length : 0;
       return `supplied ${count} seq${count === 1 ? "" : "s"}`;
@@ -307,9 +334,21 @@ function summarizeEvent(kind: string, data: unknown): string | undefined {
       );
     case "audit.result": {
       const issueCount = Array.isArray(data.issues) ? data.issues.length : 0;
+      const blockingCount =
+        typeof data.blockingCount === "number" ? data.blockingCount : issueCount;
+      const advisoryCount =
+        typeof data.advisoryCount === "number" ? data.advisoryCount : 0;
+      const downgraded =
+        typeof data.goalpostDowngradedCount === "number"
+          ? data.goalpostDowngradedCount
+          : 0;
       return [
         typeof data.pass === "number" ? `Pass ${data.pass}` : "",
-        data.ok ? "ok" : `${issueCount} issue${issueCount === 1 ? "" : "s"}`,
+        data.ok
+          ? "ok"
+          : `${blockingCount} blocking${blockingCount === 1 ? "" : ""}`,
+        advisoryCount > 0 ? `${advisoryCount} advisory` : "",
+        downgraded > 0 ? `${downgraded} goalpost-filtered` : "",
       ]
         .filter(Boolean)
         .join(" · ");

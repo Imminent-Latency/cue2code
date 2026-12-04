@@ -76,7 +76,12 @@ function harness(
     if (method === "thread/start") {
       const id = `thread-${++serial}`;
       configs.push(p);
-      if (!p.dynamicTools.length) auditThreads.add(id);
+      if (
+        !p.dynamicTools.length ||
+        String(p.baseInstructions ?? "").includes("Audit the candidate")
+      ) {
+        auditThreads.add(id);
+      }
       return { thread: { id }, model: p.model };
     }
     if (method === "turn/start") {
@@ -409,5 +414,22 @@ test("reflection output validation repairs inconsistent fields before audit and 
     } finally {
       h.db.close();
     }
+  }
+});
+
+test("attempt-backed auditor thread receives scoped read-only tools", async () => {
+  const h = harness(attempt(), [[364]], () => ({ ok: true, issues: [] }));
+  try {
+    await h.run();
+    const auditConfig = h.configs.find((c) =>
+      String(c.baseInstructions ?? "").includes("Audit the candidate"),
+    );
+    assert.ok(auditConfig);
+    assert.deepEqual(
+      auditConfig.dynamicTools.map((t: any) => t.name),
+      ["replay_seq", "diff_seqs", "read_jobs", "verify_trace_math"],
+    );
+  } finally {
+    h.db.close();
   }
 });

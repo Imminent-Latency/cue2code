@@ -18,12 +18,16 @@ import { pauseMetadata, timedEvidence } from "./assessment-time";
 import { attemptCompletionSummary } from "./assessment-completion";
 import {
   AgentEvidence,
-  evidenceAuditSchema,
-  evidenceAuditPolicy,
-  evidenceAuditError,
-  normalizeEvidenceAuditOutput,
   type AuditIssue,
 } from "./agent-evidence";
+import {
+  AUDITOR_MAX_ROUNDS,
+  createAuditorTools,
+  evidenceAuditPolicyV2,
+  evidenceAuditV2ModelSchema,
+  runEvidenceAuditRepairLoop,
+  type PriorAuditContext,
+} from "./harnesses/evidence-auditor";
 import {
   coachingResultSchema,
   FIRST_RESPONSE,
@@ -81,6 +85,7 @@ import {
 import { runReflectionCoachSdk } from "./reflection-coach-sdk";
 import {
   resolveAgentChoice,
+  resolveAuditorChoice,
   validateAgentChoice,
   type AgentChoice,
   type AgentModel,
@@ -940,15 +945,14 @@ export class AgentRuntime {
       );
     }
     const choice: AgentChoice = { ...params.choice, model: normalizedModel };
-    const auditChoice: AgentChoice = params.auditChoice
-      ? {
-          ...choice,
-          ...params.auditChoice,
-          model: normalizeOpenAiCompatModelId(
-            params.auditChoice.model ?? choice.model,
-          ),
-        }
-      : choice;
+    const currentSettings = this.settings?.() ?? readAgentSettings();
+    const auditChoice = resolveAuditorChoice(
+      currentSettings,
+      choice,
+      baselineAgentModel(),
+      params.auditChoice,
+    );
+    auditChoice.model = normalizeOpenAiCompatModelId(auditChoice.model);
     this.openaiCompat ??= new OpenAiCompatRuntime();
     return traced(
       {
@@ -1093,9 +1097,10 @@ export class AgentRuntime {
         if (signal && onAbort) signal.removeEventListener("abort", onAbort);
       }
     };
+    const runtimeSettings = this.settings?.() ?? readAgentSettings();
     const configuredChoice = {
       ...resolveAgentChoice(
-        this.settings?.() ?? readAgentSettings(),
+        runtimeSettings,
         role,
         baselineAgentModel(),
       ),
@@ -1162,12 +1167,18 @@ export class AgentRuntime {
       !options?.audit &&
       !options?.tools &&
       role !== "connection check";
+    const auditToolsContext =
+      options?.audit && attempt && !options?.tools
+        ? createAuditorTools(attempt, new AgentEvidence(attempt))
+        : undefined;
+    const effectiveTools: RuntimeToolContext | undefined =
+      options?.tools ?? auditToolsContext;
     const learner =
       researchActive && canUseLearnerContext(role, attempt)
         ? options?.learner
         : undefined;
     const dynamicTools =
-      options?.tools?.definitions ??
+      effectiveTools?.definitions ??
       (researchActive
         ? [
             ...(options?.extraTools?.definitions ?? []),
@@ -1293,11 +1304,11 @@ export class AgentRuntime {
         toolName: string,
         toolArgs: unknown,
       ): Promise<{ ok: boolean; data: unknown }> => {
-        if (options?.tools?.definitions.some((t) => t.name === toolName)) {
+        if (effectiveTools?.definitions.some((t) => t.name === toolName)) {
           try {
             return {
               ok: true,
-              data: await options.tools.handle(toolName, toolArgs),
+              data: await effectiveTools.handle(toolName, toolArgs),
             };
           } catch (e) {
             return { ok: false, data: { error: String(e) } };
@@ -1382,18 +1393,29 @@ export class AgentRuntime {
         outputSchema,
       });
 
-      const sessionRuntime = usingAcp ? this.acp : this.openaiCompat;
       const acpSession = await withSetupDeadline(
-        sessionRuntime.openSession({
-          modelId: choice.model,
-          effort: choice.effort,
-          baseInstructions,
-          outputSchema,
-          dynamicTools: dynamicTools as any,
-          handleTool: handleAcpTool,
-          searchDomains: options?.searchDomains,
-          trace,
-        }),
+        usingOpenAiCompat
+          ? this.openaiCompat!.openSession({
+              modelId: choice.model,
+              effort: choice.effort,
+              baseInstructions,
+              outputSchema,
+              dynamicTools: dynamicTools as any,
+              handleTool: handleAcpTool,
+              searchDomains: options?.searchDomains,
+              ...(options?.audit ? { maxToolRounds: AUDITOR_MAX_ROUNDS } : {}),
+              trace,
+            })
+          : this.acp!.openSession({
+              modelId: choice.model,
+              effort: choice.effort,
+              baseInstructions,
+              outputSchema,
+              dynamicTools: dynamicTools as any,
+              handleTool: handleAcpTool,
+              searchDomains: options?.searchDomains,
+              trace,
+            }),
       );
       const threadId = acpSession.sessionId;
       trace?.update({ threadId, model: acpSession.resolvedModel });
@@ -1423,7 +1445,6 @@ export class AgentRuntime {
         const payload = learner
           ? { taskContext: input, learnerContext: learner.input() }
           : input;
-        let revised = Boolean(options?.resumeFrom);
         let value = options?.resumeFrom
           ? await executeAcpTurn({
               originalInput: payload,
@@ -1436,172 +1457,77 @@ export class AgentRuntime {
               unavailableEvidence: [],
             })
           : await executeAcpTurn(payload);
-        let bundle: ResearchBundle | undefined;
-        let localValidationRepairs = 0;
-        let auditRepairs = 0;
-        let missingSupplies = 0;
-        let auditPassesCompleted = 0;
-        const maxLocalValidationRepairs = 1;
-        const maxAuditRepairs = 1;
-        while (true) {
-          throwIfAborted(signal);
-          let issues: AuditIssue[] = [];
-          let validationStage = "evidence-audit";
-          let auditRan = false;
-          if (options?.normalizeOutput) {
-            value = options.normalizeOutput(value);
-          }
-          try {
-            options?.validateOutput?.(value);
-          } catch (error) {
-            validationStage = "response-validation";
-            issues.push({
-              kind: "invalid-response",
-              domain: "response",
-              sequences: [],
-              message:
-                error instanceof Error ? error.message : String(error),
-            });
-          }
-          try {
-            bundle = research?.finish(value);
-          } catch (error) {
-            issues.push({
-              kind: "invalid-evidence",
-              domain: "technical",
-              sequences: [],
-              message:
-                error instanceof Error ? error.message : String(error),
-            });
-          }
-          if (
-            research &&
-            !options?.skipEvidenceAudit &&
-            !issues.length &&
-            Object.keys(value).some((key) => key !== "technicalClaims")
-          ) {
-            throwIfAborted(signal);
-            const auditRemaining = deadline - Date.now();
-            const canUseFinalAuditAllowance =
-              this.finalAuditAllowanceMs > 0 && totalTimeoutMs >= 30_000;
-            if (auditRemaining <= 0 && !canUseFinalAuditAllowance) {
-              throw new Error(
-                "Coaching took too long. Your attempt is saved; you can retry.",
-              );
-            }
-            const auditTimeoutMs = canUseFinalAuditAllowance
-              ? Math.max(auditRemaining, this.finalAuditAllowanceMs)
-              : Math.max(250, auditRemaining);
-            const stripped = stripInternalAuditFields(value, outputSchema);
-            const auditChoice = options?.auditChoice
-              ? { ...choice, ...options.auditChoice }
-              : choice;
+        const loopResult = await runEvidenceAuditRepairLoop({
+          initialDraft: value,
+          resumeFrom: options?.resumeFrom,
+          attempt,
+          retrievedEvidence,
+          context: payload,
+          skipEvidenceAudit: options?.skipEvidenceAudit,
+          hasResearch: Boolean(research),
+          deadline,
+          totalTimeoutMs,
+          finalAuditAllowanceMs: this.finalAuditAllowanceMs,
+          signal,
+          trace,
+          modelName: acpSession.resolvedModel,
+          effort: choice.effort,
+          exportVerifiedSources: () => [
+            ...verifiedSources,
+            ...(research?.exportVerifiedSources() ?? []),
+          ],
+          grantRecoveryAllowance: (extra = 4) =>
+            research?.grantRecoveryAllowance(extra),
+          normalizeOutput: options?.normalizeOutput,
+          validateOutput: options?.validateOutput,
+          finishResearch: (draft) => research?.finish(draft),
+          stripForAudit: (draft) => stripInternalAuditFields(draft, outputSchema),
+          invokeAuditor: async (auditParams) => {
+            const auditChoice = resolveAuditorChoice(
+              runtimeSettings,
+              choice,
+              baselineAgentModel(),
+              options?.auditChoice,
+            );
             const audit = await this.run(
               role,
-              evidenceAuditPolicy,
+              evidenceAuditPolicyV2,
               {
-                candidate: stripped.candidate,
-                candidateSchema: stripped.candidateSchema,
-                evidence: bundle,
-                source: attempt?.source,
-                context: payload,
-                retrievedEvidence: retrievedEvidence.bundle(),
+                candidate: auditParams.candidate,
+                candidateSchema: auditParams.candidateSchema,
+                evidence: auditParams.evidence,
+                source: auditParams.source,
+                context: auditParams.context,
+                retrievedEvidence: auditParams.retrievedEvidence,
+                ...(auditParams.priorContext
+                  ? {
+                      priorBlockingIssues:
+                        auditParams.priorContext.previousBlockingIssues,
+                      changedFields: auditParams.priorContext.changedFields,
+                    }
+                  : {}),
               },
-              z.toJSONSchema(evidenceAuditSchema),
-              undefined,
+              z.toJSONSchema(evidenceAuditV2ModelSchema),
+              attempt,
               auditChoice,
-              { audit: true, timeoutMs: auditTimeoutMs, signal },
+              { audit: true, timeoutMs: auditParams.timeoutMs, signal },
             );
-            const checked = evidenceAuditSchema.parse(
-              normalizeEvidenceAuditOutput(audit.value),
-            );
-            auditRan = true;
-            auditPassesCompleted++;
-            trace?.event("audit.result", {
-              pass: auditPassesCompleted,
-              traceId: audit.traceId,
-              ...checked,
+            return { value: audit.value, traceId: audit.traceId };
+          },
+          invokeRepair: async (repairParams) => {
+            return await executeAcpTurn({
+              originalInput: payload,
+              previousResponse: repairParams.draft,
+              task: "Revise your previous response to resolve these evidence issues. The supplied receipts are shared with the verifier. Reuse them; do not repeatedly fetch the same snapshots. Retrieve new recording or official technical evidence only if needed. Correct contradicted claims and qualify unsupported interpretations; do not treat missing evidence as learner inability. Return the complete corrected structured response.",
+              issues: repairParams.issues,
+              retrievedEvidence: repairParams.retrievedEvidence,
+              unavailableEvidence: repairParams.unavailableEvidence,
             });
-            if (!checked.ok) issues = checked.issues;
-          }
-          if (!issues.length) {
-            if (bundle) {
-              bundle.audit = {
-                passes:
-                  (options?.resumeFrom ? 1 : 0) +
-                  localValidationRepairs +
-                  auditPassesCompleted,
-                revised,
-              };
-            }
-            break;
-          }
-          const attemptPass = !auditRan
-            ? localValidationRepairs + 1
-            : auditPassesCompleted || auditRepairs + 1;
-          trace?.event("validation.failed", {
-            stage: validationStage,
-            pass: attemptPass,
-            issues,
-          });
-          let unavailableEvidence: unknown[] = [];
-          if (!auditRan) {
-            if (localValidationRepairs >= maxLocalValidationRepairs) {
-              throw evidenceAuditError(issues);
-            }
-            localValidationRepairs++;
-          } else {
-            const supplied = retrievedEvidence.supplyMissing(issues);
-            trace?.event("audit.evidence-supplied", supplied);
-            unavailableEvidence = supplied.unavailable;
-            if (
-              missingSupplies < 2 &&
-              supplied.supplied.length &&
-              !supplied.unavailable.length &&
-              issues.every(
-                (i) =>
-                  i.kind === "missing-evidence" &&
-                  i.domain === "recording" &&
-                  i.sequences.length,
-              )
-            ) {
-              missingSupplies++;
-              continue;
-            }
-            if (auditRepairs >= maxAuditRepairs) {
-              throw evidenceAuditError(issues);
-            }
-            auditRepairs++;
-          }
-          throwIfAborted(signal);
-          options?.onAuditFailed?.({
-            draft: value,
-            issues,
-            retrievedEvidence: retrievedEvidence.bundle(),
-            sources: [
-              ...verifiedSources,
-              ...(research?.exportVerifiedSources() ?? []),
-            ],
-            model: acpSession.resolvedModel,
-            effort: choice.effort,
-          });
-          if (Date.now() >= deadline) {
-            throw new Error(
-              "Coaching took too long. Your attempt is saved; you can retry.",
-            );
-          }
-          revised = true;
-          research?.grantRecoveryAllowance(4);
-          throwIfAborted(signal);
-          value = await executeAcpTurn({
-            originalInput: payload,
-            previousResponse: value,
-            task: "Revise your previous response to resolve these evidence issues. The supplied receipts are shared with the verifier. Reuse them; do not repeatedly fetch the same snapshots. Retrieve new recording or official technical evidence only if needed. Correct contradicted claims and qualify unsupported interpretations; do not treat missing evidence as learner inability. Return the complete corrected structured response.",
-            issues,
-            retrievedEvidence: retrievedEvidence.bundle(),
-            unavailableEvidence,
-          });
-        }
+          },
+          onAuditFailed: options?.onAuditFailed,
+        });
+        value = loopResult.value;
+        const bundle = loopResult.bundle;
         learner?.finish();
         if (bundle && trace) bundle.traceId = trace.id;
         return {
@@ -1620,16 +1546,16 @@ export class AgentRuntime {
     }
 
     const mergedTools: RuntimeToolContext | undefined =
-      options?.tools || options?.extraTools
+      effectiveTools || options?.extraTools
         ? {
             definitions: [
-              ...(options.tools?.definitions ?? []),
-              ...(options.extraTools?.definitions ?? []),
+              ...(effectiveTools?.definitions ?? []),
+              ...(options?.extraTools?.definitions ?? []),
             ],
             handle: async (name, toolInput) => {
-              if (options.tools?.definitions.some((t) => t.name === name))
-                return options.tools.handle(name, toolInput);
-              if (options.extraTools?.definitions.some((t) => t.name === name))
+              if (effectiveTools?.definitions.some((t) => t.name === name))
+                return effectiveTools.handle(name, toolInput);
+              if (options?.extraTools?.definitions.some((t) => t.name === name))
                 return options.extraTools.handle(name, toolInput);
               throw new Error(`Unavailable tool: ${name}`);
             },
@@ -2169,211 +2095,111 @@ export class AgentRuntime {
           });
         }
       }
-      let bundle: ResearchBundle | undefined;
-      let localValidationRepairs = 0;
-      let auditRepairs = 0;
-      let missingSupplies = 0;
-      let auditPassesCompleted = 0;
-      const maxLocalValidationRepairs = 1;
-      const maxAuditRepairs = 1;
-      while (true) {
-        throwIfAborted(signal);
-        let issues: AuditIssue[] = [];
-        let validationStage = "evidence-audit";
-        let auditRan = false;
-        if (options?.normalizeOutput) {
-          value = options.normalizeOutput(value);
-        }
-        try {
-          options?.validateOutput?.(value);
-        } catch (error) {
-          validationStage = "response-validation";
-          issues.push({
-            kind: "invalid-response",
-            domain: "response",
-            sequences: [],
-            message: error instanceof Error ? error.message : String(error),
-          });
-        }
-        try {
-          bundle = research?.finish(value);
-        } catch (error) {
-          issues.push({
-            kind: "invalid-evidence",
-            domain: "technical",
-            sequences: [],
-            message: error instanceof Error ? error.message : String(error),
-          });
-        }
-        // Protocol-only checks have no learner-facing prose to audit.
-        if (
-          research &&
-          !options?.skipEvidenceAudit &&
-          !issues.length &&
-          Object.keys(value).some((key) => key !== "technicalClaims")
-        ) {
-          throwIfAborted(signal);
-          const auditRemaining = deadline - Date.now();
-          const canUseFinalAuditAllowance =
-            this.finalAuditAllowanceMs > 0 && totalTimeoutMs >= 30_000;
-          if (auditRemaining <= 0 && !canUseFinalAuditAllowance) {
-            throw new Error(
-              "Coaching took too long. Your attempt is saved; you can retry.",
-            );
-          }
-          const auditTimeoutMs = canUseFinalAuditAllowance
-            ? Math.max(auditRemaining, this.finalAuditAllowanceMs)
-            : Math.max(250, auditRemaining);
-          const stripped = stripInternalAuditFields(value, outputSchema);
-          const auditChoice = options?.auditChoice
-            ? { ...activeChoice, ...options.auditChoice }
-            : activeChoice;
+      const codexLoopResult = await runEvidenceAuditRepairLoop({
+        initialDraft: value,
+        resumeFrom: options?.resumeFrom,
+        attempt,
+        retrievedEvidence,
+        context: payload,
+        skipEvidenceAudit: options?.skipEvidenceAudit,
+        hasResearch: Boolean(research),
+        deadline,
+        totalTimeoutMs,
+        finalAuditAllowanceMs: this.finalAuditAllowanceMs,
+        signal,
+        trace,
+        modelName: activeThread!.model,
+        effort: activeChoice.effort,
+        exportVerifiedSources: () => [
+          ...verifiedSources,
+          ...(research?.exportVerifiedSources() ?? []),
+        ],
+        grantRecoveryAllowance: (extra = 4) =>
+          research?.grantRecoveryAllowance(extra),
+        normalizeOutput: options?.normalizeOutput,
+        validateOutput: options?.validateOutput,
+        finishResearch: (draft) => research?.finish(draft),
+        stripForAudit: (draft) => stripInternalAuditFields(draft, outputSchema),
+        invokeAuditor: async (auditParams) => {
+          const auditChoice = resolveAuditorChoice(
+            runtimeSettings,
+            activeChoice,
+            baselineAgentModel(),
+            options?.auditChoice,
+          );
           const audit = await this.run(
             role,
-            evidenceAuditPolicy,
+            evidenceAuditPolicyV2,
             {
-              candidate: stripped.candidate,
-              candidateSchema: stripped.candidateSchema,
-              evidence: bundle,
-              source: attempt?.source,
-              context: payload,
-              retrievedEvidence: retrievedEvidence.bundle(),
+              candidate: auditParams.candidate,
+              candidateSchema: auditParams.candidateSchema,
+              evidence: auditParams.evidence,
+              source: auditParams.source,
+              context: auditParams.context,
+              retrievedEvidence: auditParams.retrievedEvidence,
+              ...(auditParams.priorContext
+                ? {
+                    priorBlockingIssues:
+                      auditParams.priorContext.previousBlockingIssues,
+                    changedFields: auditParams.priorContext.changedFields,
+                  }
+                : {}),
             },
-            z.toJSONSchema(evidenceAuditSchema),
-            undefined,
+            z.toJSONSchema(evidenceAuditV2ModelSchema),
+            attempt,
             auditChoice,
-            { audit: true, timeoutMs: auditTimeoutMs, signal },
+            { audit: true, timeoutMs: auditParams.timeoutMs, signal },
           );
-          const checked = evidenceAuditSchema.parse(
-            normalizeEvidenceAuditOutput(audit.value),
+          return { value: audit.value, traceId: audit.traceId };
+        },
+        invokeRepair: async (repairParams) => {
+          const revisionPayload = {
+            task: "Revise your previous response to resolve these evidence issues. The supplied receipts are shared with the verifier. Reuse them; do not repeatedly fetch the same snapshots. Retrieve new recording or official technical evidence only if needed. Correct contradicted claims and qualify unsupported interpretations; do not treat missing evidence as learner inability. Return the complete corrected structured response.",
+            issues: repairParams.issues,
+            retrievedEvidence: repairParams.retrievedEvidence,
+            unavailableEvidence: repairParams.unavailableEvidence,
+          };
+          const canSwitchRevisionToSol = Boolean(
+            solFallback && activeChoice.model !== solFallback.model,
           );
-          auditRan = true;
-          auditPassesCompleted++;
-          trace?.event("audit.result", {
-            pass: auditPassesCompleted,
-            traceId: audit.traceId,
-            ...checked,
-          });
-          if (!checked.ok) issues = checked.issues;
-        }
-        if (!issues.length) {
-          if (bundle) {
-            bundle.audit = {
-              passes:
-                (options?.resumeFrom ? 1 : 0) +
-                localValidationRepairs +
-                auditPassesCompleted,
-              revised,
-            };
-          }
-          break;
-        }
-        const attemptPass = !auditRan
-          ? localValidationRepairs + 1
-          : auditPassesCompleted || auditRepairs + 1;
-        trace?.event("validation.failed", {
-          stage: validationStage,
-          pass: attemptPass,
-          issues,
-        });
-        let unavailableEvidence: unknown[] = [];
-        if (!auditRan) {
-          if (localValidationRepairs >= maxLocalValidationRepairs) {
-            throw evidenceAuditError(issues);
-          }
-          localValidationRepairs++;
-        } else {
-          const supplied = retrievedEvidence.supplyMissing(issues);
-          trace?.event("audit.evidence-supplied", supplied);
-          unavailableEvidence = supplied.unavailable;
-          // Missing snapshots are a harness task. Recheck the same candidate once
-          // with the receipts, rather than making the coach rewrite supported facts.
           if (
-            missingSupplies < 2 &&
-            supplied.supplied.length &&
-            !supplied.unavailable.length &&
-            issues.every(
-              (i) =>
-                i.kind === "missing-evidence" &&
-                i.domain === "recording" &&
-                i.sequences.length,
-            )
+            canSwitchRevisionToSol &&
+            solFallback &&
+            this.isModelRateLimited(activeChoice.model)
           ) {
-            missingSupplies++;
-            continue;
+            activeThread!.dispose();
+            activeThread = undefined;
+            trace?.event("model.fallback", {
+              from: activeChoice.model,
+              to: solFallback.model,
+              effort: solFallback.effort,
+              reason: "rate-limit-cooldown",
+            });
+            activeChoice = solFallback;
+            activeThread = await startCodexThread(activeChoice, {
+              retrievedEvidence,
+              research,
+            });
+            const cooledRevRes = await activeThread.executeTurn(
+              {
+                originalInput: payload,
+                previousResponse: repairParams.draft,
+                ...revisionPayload,
+              },
+              false,
+              false,
+            );
+            turnSearched = cooledRevRes.searched;
+            return cooledRevRes.value;
           }
-          if (auditRepairs >= maxAuditRepairs) {
-            throw evidenceAuditError(issues);
-          }
-          auditRepairs++;
-        }
-        throwIfAborted(signal);
-        options?.onAuditFailed?.({
-          draft: value,
-          issues,
-          retrievedEvidence: retrievedEvidence.bundle(),
-          sources: [
-            ...verifiedSources,
-            ...(research?.exportVerifiedSources() ?? []),
-          ],
-          model: activeThread!.model,
-          effort: activeChoice.effort,
-        });
-        if (Date.now() >= deadline) {
-          throw new Error(
-            "Coaching took too long. Your attempt is saved; you can retry.",
-          );
-        }
-        revised = true;
-        research?.grantRecoveryAllowance(4);
-        throwIfAborted(signal);
-        const revisionPayload = {
-          task: "Revise your previous response to resolve these evidence issues. The supplied receipts are shared with the verifier. Reuse them; do not repeatedly fetch the same snapshots. Retrieve new recording or official technical evidence only if needed. Correct contradicted claims and qualify unsupported interpretations; do not treat missing evidence as learner inability. Return the complete corrected structured response.",
-          issues,
-          retrievedEvidence: retrievedEvidence.bundle(),
-          unavailableEvidence,
-        };
-        const canSwitchRevisionToSol = Boolean(
-          solFallback && activeChoice.model !== solFallback.model,
-        );
-        if (
-          canSwitchRevisionToSol &&
-          solFallback &&
-          this.isModelRateLimited(activeChoice.model)
-        ) {
-          activeThread!.dispose();
-          activeThread = undefined;
-          trace?.event("model.fallback", {
-            from: activeChoice.model,
-            to: solFallback.model,
-            effort: solFallback.effort,
-            reason: "rate-limit-cooldown",
-          });
-          activeChoice = solFallback;
-          activeThread = await startCodexThread(activeChoice, {
-            retrievedEvidence,
-            research,
-          });
-          const cooledRevRes = await activeThread.executeTurn(
-            {
-              originalInput: payload,
-              previousResponse: value,
-              ...revisionPayload,
-            },
-            false,
-            false,
-          );
-          value = cooledRevRes.value;
-          turnSearched = cooledRevRes.searched;
-        } else {
           try {
             const revRes = await activeThread!.executeTurn(
               revisionPayload,
               true,
               canSwitchRevisionToSol,
             );
-            value = revRes.value;
             turnSearched = revRes.searched;
+            return revRes.value;
           } catch (err) {
             if (
               !(err instanceof IdleStallError) &&
@@ -2428,17 +2254,20 @@ export class AgentRuntime {
             const fallbackRevRes = await activeThread.executeTurn(
               {
                 originalInput: payload,
-                previousResponse: value,
+                previousResponse: repairParams.draft,
                 ...revisionPayload,
               },
               false,
               false,
             );
-            value = fallbackRevRes.value;
             turnSearched = fallbackRevRes.searched;
+            return fallbackRevRes.value;
           }
-        }
-      }
+        },
+        onAuditFailed: options?.onAuditFailed,
+      });
+      value = codexLoopResult.value;
+      const bundle = codexLoopResult.bundle;
       learner?.finish();
       if (bundle && trace) bundle.traceId = trace.id;
       return {
