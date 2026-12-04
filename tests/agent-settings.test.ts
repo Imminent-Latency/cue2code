@@ -404,6 +404,8 @@ test("auditor feature slot, Team Profiles, configurable Custom fallback, and set
     // 5. GET /api/agent/settings exposes modelHints cleanly (stubbing live CLI discovery)
     const runtime = agent();
     const origModels = runtime.models;
+    const prevEvalsDir = process.env.DUO_EVALS_DIR;
+    process.env.DUO_EVALS_DIR = path.join(dir, "evals");
     runtime.models = async () => [
       { model: "gpt-6.2-sol", name: "Sol", efforts: ["low"] },
     ];
@@ -418,6 +420,8 @@ test("auditor feature slot, Team Profiles, configurable Custom fallback, and set
       assert.equal(typeof body.modelHints, "object");
     } finally {
       runtime.models = origModels;
+      if (prevEvalsDir === undefined) delete process.env.DUO_EVALS_DIR;
+      else process.env.DUO_EVALS_DIR = prevEvalsDir;
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

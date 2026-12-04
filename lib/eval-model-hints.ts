@@ -1,5 +1,5 @@
 import type { EvalModelHint } from "./agent-settings";
-import { getEvalRunDetail, listEvalRuns } from "./eval-suite-store";
+import { getEvalRunDetail, getEvalsRootDir, listEvalRuns } from "./eval-suite-store";
 
 function formatCompactTokens(tokens: number | null | undefined): string | null {
   if (tokens === null || tokens === undefined || !Number.isFinite(tokens) || tokens <= 0) {
@@ -238,11 +238,13 @@ export function collectEvalModelHints(): Record<string, EvalModelHint> {
   } catch {
     return {};
   }
-  const sig = runs.map((r) => `${r.id}:${r.mtimeMs}`).join("|");
+  const sig = `${getEvalsRootDir()}::${runs.map((r) => `${r.id}:${r.mtimeMs}`).join("|")}`;
   if (cachedHints && cachedHints.sig === sig) {
     return cachedHints.value;
   }
-  const value = aggregateEvalModelHints(runs, getEvalRunDetail);
+  const value = aggregateEvalModelHints(runs, (id) =>
+    getEvalRunDetail(id, undefined, { skipTraces: true }),
+  );
   cachedHints = { sig, value };
   return value;
 }

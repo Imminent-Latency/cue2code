@@ -563,6 +563,115 @@ function summarizeModelRows(
   return out;
 }
 
+function summarizeEvalRunRaw(
+  runId: string,
+  raw: any,
+  mtimeMs: number,
+  hasTracesDb: boolean,
+): EvalRunSummary {
+  const mode = detectRunMode(raw);
+  const harness = detectHarness(raw, runId);
+  const results = Array.isArray(raw.results) ? raw.results : [];
+  const caseLookup = new Map<string, any>(
+    (Array.isArray(raw.cases) ? raw.cases : []).map((c: any) => [c.caseId, c]),
+  );
+
+  let coachOkCount = 0;
+  let warmTotal = 0;
+  let warmOk = 0;
+  let coldTotal = 0;
+  let coldOk = 0;
+  let justifiedReadyCount = 0;
+  let prematureReadyCount = 0;
+  let deliveredTurns = 0;
+  let attemptedTurns = 0;
+  let totalObservedTokens = 0;
+  const durs: number[] = [];
+  const judgeScores: number[] = [];
+  const modelSet = new Set<string>();
+
+  for (const r of results) {
+    if (r.modelSpec) modelSet.add(String(r.modelSpec));
+    if (typeof r.judge?.overallScore === "number") {
+      judgeScores.push(r.judge.overallScore);
+    }
+    if (mode === "rollout") {
+      if (r.ok) {
+        coachOkCount++;
+        if (r.totalDurationMs) durs.push(Number(r.totalDurationMs));
+      }
+      warmTotal++;
+      if (r.outcome === "justifiedReady") {
+        warmOk++;
+        justifiedReadyCount++;
+      } else if (r.outcome === "prematureReady") {
+        prematureReadyCount++;
+      }
+      deliveredTurns += Number(r.deliveredTurns ?? 0);
+      attemptedTurns += Number(r.attemptedTurns ?? 0);
+      totalObservedTokens += Number(r.totalTokens ?? 0);
+    } else {
+      const passed = isCoachPassed(r);
+      const cold = isColdCase(caseLookup.get(r.caseId), r.caseId);
+      if (cold) {
+        coldTotal++;
+        if (passed) coldOk++;
+      } else {
+        warmTotal++;
+        if (passed) warmOk++;
+      }
+      if (passed) {
+        coachOkCount++;
+        if (r.durationMs) durs.push(Number(r.durationMs));
+      }
+      deliveredTurns += passed ? 1 : 0;
+      attemptedTurns += 1;
+      totalObservedTokens += Number(r.traceMetrics?.totalTokens ?? 0);
+    }
+  }
+
+  const denom = mode === "rollout" ? justifiedReadyCount : coachOkCount;
+  return {
+    id: runId,
+    label: runId,
+    mode,
+    harness,
+    auditor: String(raw.meta?.auditor ?? "unknown"),
+    suite: String(raw.meta?.suite ?? "curated"),
+    reviewMode: String(raw.meta?.reviewMode ?? "reuse"),
+    judgeSpec: String(raw.meta?.judge?.spec ?? raw.meta?.judge ?? "unknown"),
+    createdAt: raw.meta?.generatedAt ?? raw.meta?.createdAt ?? null,
+    mtimeMs,
+    hasTracesDb,
+    totalItems: results.length,
+    coachOkCount,
+    warmTotal,
+    warmOk,
+    coldTotal,
+    coldOk,
+    justifiedReadyCount,
+    prematureReadyCount,
+    deliveredTurns,
+    attemptedTurns,
+    medianDurationMs: percentileMs(durs, 0.5),
+    p95DurationMs: percentileMs(durs, 0.95),
+    totalObservedTokens,
+    tokensPerApproved: denom > 0 ? Math.round(totalObservedTokens / denom) : null,
+    avgJudgeScore: judgeScores.length
+      ? Number((judgeScores.reduce((a, b) => a + b, 0) / judgeScores.length).toFixed(2))
+      : null,
+    judgeScoredCount: judgeScores.length,
+    models: [...modelSet],
+    modelCount: modelSet.size,
+    ...(mode === "auditor"
+      ? { auditorMetrics: computeAuditorMetricsFromRows(results, caseLookup) }
+      : {}),
+    ...(mode === "question-review"
+      ? { questionReviewMetrics: computeQuestionReviewMetricsFromRows(results) }
+      : {}),
+  };
+}
+
 export function listEvalRuns(): EvalRunSummary[] {
   const root = getEvalsRootDir();
   if (!existsSync(root)) return [];
@@ -575,108 +684,8 @@ export function listEvalRuns(): EvalRunSummary[] {
     try {
       const stat = statSync(reportPath);
       const raw = JSON.parse(readFileSync(reportPath, "utf8"));
-      const mode = detectRunMode(raw);
-      const harness = detectHarness(raw, ent.name);
       const hasTracesDb = existsSync(path.join(root, ent.name, "traces.sqlite"));
-      const results = Array.isArray(raw.results) ? raw.results : [];
-      const caseLookup = new Map<string, any>(
-        (Array.isArray(raw.cases) ? raw.cases : []).map((c: any) => [c.caseId, c]),
-      );
-
-      let coachOkCount = 0;
-      let warmTotal = 0;
-      let warmOk = 0;
-      let coldTotal = 0;
-      let coldOk = 0;
-      let justifiedReadyCount = 0;
-      let prematureReadyCount = 0;
-      let deliveredTurns = 0;
-      let attemptedTurns = 0;
-      let totalObservedTokens = 0;
-      const durs: number[] = [];
-      const judgeScores: number[] = [];
-      const modelSet = new Set<string>();
-
-      for (const r of results) {
-        if (r.modelSpec) modelSet.add(String(r.modelSpec));
-        if (typeof r.judge?.overallScore === "number") {
-          judgeScores.push(r.judge.overallScore);
-        }
-        if (mode === "rollout") {
-          if (r.ok) {
-            coachOkCount++;
-            if (r.totalDurationMs) durs.push(Number(r.totalDurationMs));
-          }
-          warmTotal++;
-          if (r.outcome === "justifiedReady") {
-            warmOk++;
-            justifiedReadyCount++;
-          } else if (r.outcome === "prematureReady") {
-            prematureReadyCount++;
-          }
-          deliveredTurns += Number(r.deliveredTurns ?? 0);
-          attemptedTurns += Number(r.attemptedTurns ?? 0);
-          totalObservedTokens += Number(r.totalTokens ?? 0);
-        } else {
-          const passed = isCoachPassed(r);
-          const cold = isColdCase(caseLookup.get(r.caseId), r.caseId);
-          if (cold) {
-            coldTotal++;
-            if (passed) coldOk++;
-          } else {
-            warmTotal++;
-            if (passed) warmOk++;
-          }
-          if (passed) {
-            coachOkCount++;
-            if (r.durationMs) durs.push(Number(r.durationMs));
-          }
-          deliveredTurns += passed ? 1 : 0;
-          attemptedTurns += 1;
-          totalObservedTokens += Number(r.traceMetrics?.totalTokens ?? 0);
-        }
-      }
-
-      const denom = mode === "rollout" ? justifiedReadyCount : coachOkCount;
-      summaries.push({
-        id: ent.name,
-        label: ent.name,
-        mode,
-        harness,
-        auditor: String(raw.meta?.auditor ?? "unknown"),
-        suite: String(raw.meta?.suite ?? "curated"),
-        reviewMode: String(raw.meta?.reviewMode ?? "reuse"),
-        judgeSpec: String(raw.meta?.judge?.spec ?? raw.meta?.judge ?? "unknown"),
-        createdAt: raw.meta?.generatedAt ?? raw.meta?.createdAt ?? null,
-        mtimeMs: stat.mtimeMs,
-        hasTracesDb,
-        totalItems: results.length,
-        coachOkCount,
-        warmTotal,
-        warmOk,
-        coldTotal,
-        coldOk,
-        justifiedReadyCount,
-        prematureReadyCount,
-        deliveredTurns,
-        attemptedTurns,
-        medianDurationMs: percentileMs(durs, 0.5),
-        p95DurationMs: percentileMs(durs, 0.95),
-        totalObservedTokens,
-        tokensPerApproved: denom > 0 ? Math.round(totalObservedTokens / denom) : null,
-        avgJudgeScore: judgeScores.length
-          ? Number((judgeScores.reduce((a, b) => a + b, 0) / judgeScores.length).toFixed(2))
-          : null,
-        judgeScoredCount: judgeScores.length,
-        models: [...modelSet],
-        modelCount: modelSet.size,
-        ...(mode === "auditor"
-          ? { auditorMetrics: computeAuditorMetricsFromRows(results, caseLookup) }
-          : {}),
-        ...(mode === "question-review"
-          ? { questionReviewMetrics: computeQuestionReviewMetricsFromRows(results) }
-          : {}),
-      });
+      summaries.push(summarizeEvalRunRaw(ent.name, raw, stat.mtimeMs, hasTracesDb));
     } catch {
       /* Ignore unreadable or partial directories. */
     }
@@ -687,17 +696,18 @@ export function listEvalRuns(): EvalRunSummary[] {
 export function getEvalRunDetail(
   runId: string,
   allowedModels?: Set<string>,
+  options?: { skipTraces?: boolean },
 ): EvalRunDetail {
   const safeId = assertSafeRunId(runId);
   const raw = tryReadReportJson(safeId);
   if (!raw) {
     throw new Error(`Eval run "${safeId}" not found.`);
   }
-  const summary =
-    listEvalRuns().find((r) => r.id === safeId) ??
-    (() => {
-      throw new Error(`Eval run summary missing for "${safeId}".`);
-    })();
+  const root = getEvalsRootDir();
+  const reportPath = path.join(root, safeId, "report.json");
+  const stat = statSync(reportPath);
+  const hasTracesDb = existsSync(path.join(root, safeId, "traces.sqlite"));
+  const summary = summarizeEvalRunRaw(safeId, raw, stat.mtimeMs, hasTracesDb);
   const mode = summary.mode;
   const rawCases = Array.isArray(raw.cases) ? raw.cases : [];
   const rawScenarios = Array.isArray(raw.scenarios) ? raw.scenarios : [];
@@ -746,7 +756,7 @@ export function getEvalRunDetail(
 
   let dbForFailedTurns: DatabaseSync | null = null;
   let rolloutRoots: any[] = [];
-  if (mode === "rollout") {
+  if (mode === "rollout" && !options?.skipTraces) {
     try {
       dbForFailedTurns = openTracesDbReadOnly(safeId);
       if (dbForFailedTurns) {
@@ -896,8 +906,9 @@ export function getEvalRunDetail(
         });
 
   const modelSummaries = summarizeModelRows(filteredResults, mode, caseLookup);
-  const failureTaxonomy =
-    extractTaxonomyFromTraces(safeId, allowedModels) ?? emptyTaxonomy();
+  const failureTaxonomy = options?.skipTraces
+    ? emptyTaxonomy()
+    : (extractTaxonomyFromTraces(safeId, allowedModels) ?? emptyTaxonomy());
 
   return {
     summary,

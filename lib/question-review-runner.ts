@@ -73,15 +73,24 @@ export function validateQuestionRefs(
   urls?: Set<string>,
 ) {
   const seqs = new Set([0, ...a.events.map((e) => e.seq)]);
-  if (refs.sequences.some((s) => !seqs.has(s)))
-    throw Error("Question review cited an unknown recorded event.");
+  const badSeq = refs.sequences.find((s) => !seqs.has(s));
+  if (badSeq !== undefined)
+    throw Error(`Question review cited an unknown recorded event (seq=${badSeq}).`);
   for (const c of refs.learner)
     if (!resolveLearnerQuoteMatch(a, c.messageId, c.quote).matched)
-      throw Error("Question review cited missing or non-learner evidence.");
-  if (refs.assistanceIds.some((id) => !resolveAssistanceId(a, id)))
-    throw Error("Question review cited unknown assistance.");
-  if (urls && refs.sourceUrls.some((url) => !urls.has(url)))
-    throw Error("Question review cited a source without a retrieval receipt.");
+      throw Error(
+        `Question review cited missing or non-learner evidence (messageId=${c.messageId}, quote="${c.quote.slice(0, 60)}").`,
+      );
+  const badHelp = refs.assistanceIds.find((id) => !resolveAssistanceId(a, id));
+  if (badHelp !== undefined)
+    throw Error(`Question review cited unknown assistance (id=${badHelp}).`);
+  if (urls) {
+    const badUrl = refs.sourceUrls.find((url) => !urls.has(url));
+    if (badUrl !== undefined)
+      throw Error(
+        `Question review cited a source without a retrieval receipt (url=${badUrl}).`,
+      );
+  }
 }
 function hasEvidence(r: QuestionRefs) {
   return (
@@ -447,7 +456,15 @@ export async function reviewQuestions(
                   previous,
                   result.research?.sources ?? [],
                 );
-                const sanitized = sanitizeStageAnswers(a, parsed.answers, urls);
+                const questionKinds = new Map(
+                  [...questions].map(([id, q]) => [id, q.kind]),
+                );
+                const sanitized = sanitizeStageAnswers(
+                  a,
+                  parsed.answers,
+                  urls,
+                  questionKinds,
+                );
                 if (sanitized.notes.length > 0) {
                   trace.event("question-review.sanitized", {
                     stage: "question-analysis",
@@ -582,25 +599,25 @@ export async function reviewQuestions(
                   v.disposition === "resolved-internally"
                 )
                   throw Error(
-                    "An unverified answer cannot be resolved internally.",
+                    `An unverified answer cannot be resolved internally (questionId=${v.questionId}).`,
                   );
                 if (
                   v.decision === "needs-evidence" &&
                   v.missingEvidence === "none"
                 )
                   throw Error(
-                    "A needs-evidence verdict must identify the missing evidence.",
+                    `A needs-evidence verdict must identify the missing evidence (questionId=${v.questionId}).`,
                   );
                 if (v.decision === "accept" && v.missingEvidence !== "none")
                   throw Error(
-                    "An accepted verdict cannot report blocking missing evidence.",
+                    `An accepted verdict cannot report blocking missing evidence (questionId=${v.questionId}).`,
                   );
                 if (
                   q.kind === "technical" &&
                   v.missingEvidence === "learner"
                 )
                   throw Error(
-                    "Technical questions cannot depend on unstated learner evidence.",
+                    `Technical questions cannot depend on unstated learner evidence (questionId=${v.questionId}).`,
                   );
                 if (
                   v.disposition === "ask-user" &&
@@ -609,21 +626,21 @@ export async function reviewQuestions(
                     v.missingEvidence === "technical")
                 )
                   throw Error(
-                    "Research recording and technical uncertainty; do not ask the learner to settle it.",
+                    `Research recording and technical uncertainty; do not ask the learner to settle it (questionId=${v.questionId}).`,
                   );
                 if (
                   (v.disposition === "superseded") !==
                   (v.coachingRole === "superseded")
                 )
                   throw Error(
-                    "coachingRole=superseded must match disposition=superseded.",
+                    `coachingRole=superseded must match disposition=superseded (questionId=${v.questionId}).`,
                   );
                 if (
                   v.disposition === "resolved-internally" &&
                   !["worth-sharing", "background"].includes(v.coachingRole)
                 )
                   throw Error(
-                    "Resolved internal findings must use coachingRole worth-sharing or background.",
+                    `Resolved internal findings must use coachingRole worth-sharing or background (questionId=${v.questionId}).`,
                   );
                 if (
                   v.coachingRole === "worth-sharing" &&
@@ -631,7 +648,7 @@ export async function reviewQuestions(
                     !["accept", "qualify"].includes(v.decision))
                 )
                   throw Error(
-                    "Only verified resolved-internally findings can be marked worth-sharing.",
+                    `Only verified resolved-internally findings can be marked worth-sharing (questionId=${v.questionId}).`,
                   );
                 if (
                   v.disposition === "ask-user" &&
@@ -640,7 +657,7 @@ export async function reviewQuestions(
                   )
                 )
                   throw Error(
-                    "ask-user verdicts must use coachingRole blocking-question or context-question.",
+                    `ask-user verdicts must use coachingRole blocking-question or context-question (questionId=${v.questionId}).`,
                   );
                 if (
                   ["blocking-question", "context-question"].includes(
@@ -649,14 +666,14 @@ export async function reviewQuestions(
                   v.disposition !== "ask-user"
                 )
                   throw Error(
-                    "blocking-question and context-question require disposition=ask-user.",
+                    `blocking-question and context-question require disposition=ask-user (questionId=${v.questionId}).`,
                   );
                 if (
                   v.disposition === "deferred" &&
                   v.coachingRole !== "background"
                 )
                   throw Error(
-                    "Deferred verdicts must use coachingRole=background.",
+                    `Deferred verdicts must use coachingRole=background (questionId=${v.questionId}).`,
                   );
               }
             },
@@ -675,7 +692,15 @@ export async function reviewQuestions(
           previous,
           stageEvidence.flatMap((r) => r.research?.sources ?? []),
         );
-        const sanitizedJudgment = sanitizeStageJudgment(a, rawJudgment, urls);
+        const questionKinds = new Map(
+          [...questions].map(([id, q]) => [id, q.kind]),
+        );
+        const sanitizedJudgment = sanitizeStageJudgment(
+          a,
+          rawJudgment,
+          urls,
+          questionKinds,
+        );
         if (sanitizedJudgment.notes.length > 0) {
           trace.event("question-review.sanitized", {
             stage: "question-judgment",
