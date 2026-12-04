@@ -1,0 +1,45 @@
+import { z } from "zod";
+import { deleteHumanLabel, saveHumanLabel } from "@/lib/eval-suite-store";
+import { failure, json, localRequest } from "@/lib/http";
+
+export const runtime = "nodejs";
+
+export async function POST(req: Request) {
+  try {
+    localRequest(req);
+    const body = z
+      .object({
+        runId: z.string().min(1).max(120),
+        key: z.string().min(1).max(240),
+        verdict: z.enum(["pass", "fail"]),
+        note: z.string().max(600).optional(),
+      })
+      .parse(await req.json());
+
+    return json(
+      saveHumanLabel(body.runId, {
+        key: body.key,
+        verdict: body.verdict,
+        note: body.note,
+      }),
+    );
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    localRequest(req);
+    const body = z
+      .object({
+        runId: z.string().min(1).max(120),
+        key: z.string().min(1).max(240),
+      })
+      .parse(await req.json());
+
+    return json(deleteHumanLabel(body.runId, body.key));
+  } catch (e) {
+    return failure(e);
+  }
+}

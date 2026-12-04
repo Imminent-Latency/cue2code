@@ -1,8 +1,12 @@
 "use client";
 import { useState } from "react";
+import { Badge, Button } from "@mantine/core";
 import type {
   EvalComparisonView,
   EvalFailureTaxonomy,
+  EvalHarness,
+  EvalLeaderboardMode,
+  EvalMode,
   EvalModelAggregate,
 } from "@/lib/eval-suite-types";
 
@@ -19,63 +23,96 @@ function fmtPct(num: number, den: number): number {
   return Math.round((1000 * num) / den) / 10;
 }
 
-function fmtTokens(tok: number | null): string {
+function fmtTokens(tok: number | null | undefined): string {
   if (tok === null || tok === undefined) return "—";
   if (tok >= 1_000_000) return `${(tok / 1_000_000).toFixed(2)}M`;
   if (tok >= 1_000) return `${Math.round(tok / 1_000)}k`;
   return String(tok);
 }
 
+function shortCompareTag(label: string, fallback: string): string {
+  if (/classic|stage-b/i.test(label)) return "Cls";
+  if (/sdk|stage-c/i.test(label)) return "SDK";
+  return fallback;
+}
+
+function pickModeNumerator(
+  m: EvalModelAggregate,
+  mode?: EvalMode,
+): { ok: number; total: number } {
+  if (mode === "auditor" || mode === "question-review") {
+    return { ok: m.coachOkCount, total: m.totalCases };
+  }
+  if (mode === "rollout") {
+    return { ok: m.justifiedReadyCount, total: m.totalCases };
+  }
+  if (m.warmTotal > 0) {
+    return { ok: m.warmOk, total: m.warmTotal };
+  }
+  return { ok: m.coachOkCount, total: m.totalCases };
+}
+
 export function ModelPassRateChart({
   models,
+  mode,
   comparison,
   selectedModel,
   onSelectModel,
 }: {
   models: EvalModelAggregate[];
+  mode?: EvalMode;
   comparison?: EvalComparisonView | null;
   selectedModel?: string;
   onSelectModel?: (modelSpec: string) => void;
 }) {
+  const effectiveMode = comparison?.mode ?? mode;
   const isCompare = Boolean(comparison);
+  const hasWarm = isCompare
+    ? comparison!.perModel.some((p) => p.candidateModels.warmTotal > 0 || p.baselineModels.warmTotal > 0)
+    : models.some((m) => m.warmTotal > 0);
+
   const rows = isCompare
     ? [...comparison!.perModel]
         .map((p) => {
-          const bTotal = p.baselineModels.warmTotal || p.baselineModels.totalCases;
-          const bOk = p.baselineModels.warmTotal
-            ? p.baselineModels.warmOk
-            : p.baselineModels.coachOkCount;
-          const cTotal = p.candidateModels.warmTotal || p.candidateModels.totalCases;
-          const cOk = p.candidateModels.warmTotal
-            ? p.candidateModels.warmOk
-            : p.candidateModels.coachOkCount;
+          const b = pickModeNumerator(p.baselineModels, effectiveMode);
+          const c = pickModeNumerator(p.candidateModels, effectiveMode);
           return {
             modelSpec: p.modelSpec,
-            bOk,
-            bTotal,
-            bPct: fmtPct(bOk, bTotal),
-            cOk,
-            cTotal,
-            cPct: fmtPct(cOk, cTotal),
-            deltaPp: fmtPct(cOk, cTotal) - fmtPct(bOk, bTotal),
+            bOk: b.ok,
+            bTotal: b.total,
+            bPct: fmtPct(b.ok, b.total),
+            cOk: c.ok,
+            cTotal: c.total,
+            cPct: fmtPct(c.ok, c.total),
+            deltaPp: fmtPct(c.ok, c.total) - fmtPct(b.ok, b.total),
             judge: p.candidateModels.avgJudgeScore,
+            extraTag: "",
           };
         })
         .sort((a, b) => b.cPct - a.cPct || b.bPct - a.bPct)
     : [...models]
         .map((m) => {
-          const total = m.warmTotal || m.totalCases;
-          const ok = m.warmTotal ? m.warmOk : m.coachOkCount;
+          const c = pickModeNumerator(m, effectiveMode);
+          let extraTag = m.avgJudgeScore !== null ? ` · J:${m.avgJudgeScore}` : "";
+          if (effectiveMode === "auditor" && m.auditorMetrics) {
+            extraTag = ` · R:${m.auditorMetrics.blockingRecall ?? 0}% FP:${m.auditorMetrics.falsePositiveRate ?? 0}%`;
+          } else if (effectiveMode === "question-review" && m.questionReviewMetrics) {
+            extraTag =
+              m.questionReviewMetrics.avgMilestoneRecall !== null
+                ? ` · M:${m.questionReviewMetrics.avgMilestoneRecall}%`
+                : "";
+          }
           return {
             modelSpec: m.modelSpec,
             bOk: 0,
             bTotal: 0,
             bPct: 0,
-            cOk: ok,
-            cTotal: total,
-            cPct: fmtPct(ok, total),
+            cOk: c.ok,
+            cTotal: c.total,
+            cPct: fmtPct(c.ok, c.total),
             deltaPp: 0,
             judge: m.avgJudgeScore,
+            extraTag,
           };
         })
         .sort((a, b) => b.cPct - a.cPct);
@@ -83,21 +120,47 @@ export function ModelPassRateChart({
   const rowH = isCompare ? 42 : 34;
   const padTop = 26;
   const padLeft = 178;
-  const padRight = 148;
-  const chartW = 720;
+  const padRight = effectiveMode === "auditor" ? 185 : 155;
+  const chartW = 740;
   const barW = chartW - padLeft - padRight;
   const svgH = padTop + rows.length * rowH + 22;
+
+  const chartTitle = isCompare
+    ? effectiveMode === "rollout"
+      ? "Paired justified-ready rollout rate"
+      : effectiveMode === "auditor"
+        ? "Paired auditor classification accuracy"
+        : hasWarm
+          ? "Paired warm delivery rate by model"
+          : "Paired pass rate by model"
+    : effectiveMode === "auditor"
+      ? "Auditor classification accuracy"
+      : effectiveMode === "question-review"
+        ? "Cold-start Question Review completion"
+        : effectiveMode === "rollout"
+          ? "Justified-ready rollout rate"
+          : !hasWarm && models.length > 0
+            ? "Cold-start delivery rate"
+            : "Audit-approved delivery rate";
+
+  const chartSub = isCompare
+    ? `${comparison!.baselineLabel} vs ${comparison!.candidateLabel} (click any bar to filter)`
+    : effectiveMode === "auditor"
+      ? "Accuracy across golden fixtures · R = blocking recall · FP = false positive rate"
+      : effectiveMode === "question-review"
+        ? "Cold completion rate · M = milestone recall (click any bar to filter)"
+        : effectiveMode === "rollout"
+          ? "Share of multi-turn scenarios reaching justifiedReady (click any bar to filter)"
+          : !hasWarm && models.length > 0
+            ? "Share of cold-start cases passing strict evidence audit (click any bar to filter)"
+            : "Share of warm cases passing strict evidence audit (click any bar to filter)";
 
   return (
     <section className="eval-chart-card">
       <div className="eval-chart-head">
         <div>
-          <h4>{isCompare ? "Paired warm delivery rate by model" : "Audit-approved delivery rate"}</h4>
-          <p>
-            {isCompare
-              ? `${comparison!.baselineLabel} vs ${comparison!.candidateLabel} (click any bar to filter)`
-              : "Share of warm cases passing strict evidence audit (click any bar to filter)"}
-          </p>
+          <h4>{chartTitle}</h4>
+          <p>{chartSub}</p>
         </div>
         {isCompare && (
           <div className="eval-legend">
@@ -229,7 +292,7 @@ export function ModelPassRateChart({
                         className="eval-bar-value"
                       >
                         {r.cOk}/{r.cTotal} ({r.cPct}%)
-                        {r.judge !== null ? ` · J:${r.judge}` : ""}
+                        {r.extraTag}
                       </text>
                     </>
                   )}
@@ -245,9 +308,11 @@ export function ModelPassRateChart({
 
 export function LatencyVsTokensScatter({
   models,
+  mode,
   comparison,
 }: {
   models: EvalModelAggregate[];
+  mode?: EvalMode;
   comparison?: EvalComparisonView | null;
 }) {
   const [hovered, setHovered] = useState<{
@@ -258,6 +323,8 @@ export function LatencyVsTokensScatter({
     ok: string;
   } | null>(null);
 
+  const effectiveMode = comparison?.mode ?? mode;
+  const isAuditor = effectiveMode === "auditor";
   const isCompare = Boolean(comparison);
   const points: Array<{
     key: string;
@@ -319,18 +386,31 @@ export function LatencyVsTokensScatter({
   const iw = w - pl - pr;
   const ih = h - pt - pb;
 
-  const maxSec = Math.max(195, ...points.map((p) => p.sec * 1.15));
-  const maxTok = Math.max(1_000_000, ...points.map((p) => p.tokPerOk * 1.15));
+  const gateSec = isAuditor ? 6 : 180;
+  const maxSec = isAuditor
+    ? Math.max(12, ...points.map((p) => p.sec * 1.2))
+    : Math.max(195, ...points.map((p) => p.sec * 1.15));
+  const rawMaxTok = Math.max(0, ...points.map((p) => p.tokPerOk * 1.18));
+  const maxTok = isAuditor
+    ? Math.max(50_000, rawMaxTok)
+    : Math.max(200_000, rawMaxTok);
   const toX = (s: number) => pl + (s / maxSec) * iw;
   const toY = (t: number) => pt + ih - (t / maxTok) * ih;
-  const budgetX = toX(180);
+  const budgetX = toX(gateSec);
+  const xTicks = isAuditor
+    ? [0, 0.25, 0.5, 0.75, 1].map((f) => Number((f * maxSec).toFixed(0)))
+    : [0, 60, 120, 180];
 
   return (
     <section className="eval-chart-card">
       <div className="eval-chart-head">
         <div>
           <h4>Median approved latency vs. tokens / delivery</h4>
-          <p>Lower-left is faster and cheaper; dashed vertical rule marks the 180s app budget</p>
+          <p>
+            {isAuditor
+              ? "Lower-left is faster and cheaper; dashed vertical rule marks the 6s auditor gate"
+              : "Lower-left is faster and cheaper; dashed vertical rule marks the 180s app budget"}
+          </p>
         </div>
         {hovered && (
           <div className="eval-hover-pill">
@@ -363,7 +443,7 @@ export function LatencyVsTokensScatter({
                 </g>
               );
             })}
-            {[0, 60, 120, 180].map((s) => (
+            {xTicks.map((s) => (
               <g key={s}>
                 <line x1={toX(s)} y1={pt} x2={toX(s)} y2={pt + ih} className="eval-grid-line" />
                 <text x={toX(s)} y={h - 12} textAnchor="middle" className="eval-axis-tick">
@@ -378,8 +458,13 @@ export function LatencyVsTokensScatter({
               y2={pt + ih}
               className="eval-budget-line"
             />
-            <text x={budgetX - 4} y={pt + 12} textAnchor="end" className="eval-budget-label">
-              180s budget
+            <text
+              x={budgetX + (isAuditor ? 4 : -4)}
+              y={pt + 12}
+              textAnchor={isAuditor ? "start" : "end"}
+              className="eval-budget-label"
+            >
+              {isAuditor ? "6s gate" : "180s budget"}
             </text>
 
             {isCompare &&
@@ -574,10 +659,12 @@ export function RolloutOutcomeChart({
   models: EvalModelAggregate[];
   comparison?: EvalComparisonView | null;
 }) {
+  const bTag = comparison ? shortCompareTag(comparison.baselineLabel, "Base") : "Base";
+  const cTag = comparison ? shortCompareTag(comparison.candidateLabel, "Cand") : "Cand";
   const rows = comparison
     ? comparison.perModel.flatMap((p) => [
-        { label: `${shortModelName(p.modelSpec)} · Cls`, data: p.baselineModels },
-        { label: `${shortModelName(p.modelSpec)} · SDK`, data: p.candidateModels },
+        { label: `${shortModelName(p.modelSpec)} · ${bTag}`, data: p.baselineModels },
+        { label: `${shortModelName(p.modelSpec)} · ${cTag}`, data: p.candidateModels },
       ])
     : models.map((m) => ({ label: shortModelName(m.modelSpec), data: m }));
 
@@ -652,6 +739,274 @@ export function RolloutOutcomeChart({
             );
           })}
         </svg>
+      </div>
+    </section>
+  );
+}
+
+export type ScorecardRow = EvalModelAggregate & {
+  harness?: EvalHarness;
+  sourceRunIds?: string[];
+  latestRunId?: string;
+  auditorGatesPassed?: number;
+  auditorGatesTotal?: number;
+  qrGatesPassed?: number;
+  qrGatesTotal?: number;
+};
+
+export function ModeScorecardTable({
+  mode,
+  rows,
+  selectedModel,
+  onSelectModel,
+  onOpenRun,
+}: {
+  mode: EvalLeaderboardMode;
+  rows: ScorecardRow[];
+  selectedModel?: string;
+  onSelectModel?: (modelSpec: string) => void;
+  onOpenRun?: (runId: string) => void;
+}) {
+  if (!rows.length) {
+    return (
+      <section className="eval-chart-card">
+        <p className="eval-empty-chart">No model scorecard rows available for this view.</p>
+      </section>
+    );
+  }
+
+  const mixedHarness = new Set(rows.map((r) => r.harness).filter(Boolean)).size > 1;
+  const showSourceRun = Boolean(onOpenRun && rows.some((r) => r.latestRunId));
+
+  return (
+    <section className="eval-chart-card">
+      <div className="eval-scorecard-scroll">
+        <table className="eval-scorecard-table">
+          <thead>
+            <tr>
+              <th>Model</th>
+              {mixedHarness && <th>Harness</th>}
+              {mode === "auditor" && (
+                <>
+                  <th>Gates</th>
+                  <th>Accuracy</th>
+                  <th>Recall (&ge;95%)</th>
+                  <th>FPR (&le;5%)</th>
+                  <th>Goalpost (&le;2%)</th>
+                  <th>Clean Rnds (&le;0.5)</th>
+                  <th>Hydrator</th>
+                  <th>p50 (&le;6s)</th>
+                  <th>Tok/Case</th>
+                </>
+              )}
+              {mode === "question-review" && (
+                <>
+                  <th>Gates</th>
+                  <th>Complete (&ge;95%)</th>
+                  <th>Crashes (=0)</th>
+                  <th>Milestone Recall</th>
+                  <th>8/8 Topics</th>
+                  <th>Avg Qs</th>
+                  <th>Share / Ask</th>
+                  <th>Sanitized</th>
+                  <th>p50</th>
+                  <th>Tok/Run</th>
+                </>
+              )}
+              {mode === "rollout" && (
+                <>
+                  <th>Justified Ready</th>
+                  <th>Premature</th>
+                  <th>Turns Deliv</th>
+                  <th>Audit P1</th>
+                  <th>Judge</th>
+                  <th>p50</th>
+                  <th>Tok/JR</th>
+                </>
+              )}
+              {(mode === "opening" || mode === "checkpoint") && (
+                <>
+                  <th>Pass Rate</th>
+                  <th>Warm / Cold</th>
+                  <th>Audit P1</th>
+                  <th>Det Score</th>
+                  <th>Judge</th>
+                  <th>p50</th>
+                  <th>Tok/OK</th>
+                </>
+              )}
+              {showSourceRun && <th>Source</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, idx) => {
+              const isSelected = selectedModel === r.modelSpec;
+              const passPct = fmtPct(r.coachOkCount, r.totalCases);
+              const am = r.auditorMetrics;
+              const qm = r.questionReviewMetrics;
+              const audGates =
+                r.auditorGatesPassed ??
+                (am
+                  ? Number((am.blockingRecall ?? 0) >= 95) +
+                    Number((am.falsePositiveRate ?? 100) <= 5) +
+                    Number((am.movingGoalpostRate ?? 100) <= 2) +
+                    Number((am.avgCleanToolRounds ?? 99) <= 0.5) +
+                    Number(r.medianDurationMs > 0 && r.medianDurationMs <= 6000)
+                  : 0);
+              const qrGates =
+                r.qrGatesPassed ??
+                (qm
+                  ? Number((qm.coldCompletionRate ?? 0) >= 95) +
+                    Number(qm.lateReceiptCrashes === 0)
+                  : 0);
+
+              return (
+                <tr
+                  key={`${r.modelSpec}-${r.harness ?? "single"}-${idx}`}
+                  className={isSelected ? "is-selected" : undefined}
+                >
+                  <td>
+                    <button
+                      type="button"
+                      className="eval-model-link"
+                      onClick={() => onSelectModel?.(isSelected ? "" : r.modelSpec)}
+                    >
+                      <strong>{shortModelName(r.modelSpec)}</strong>
+                    </button>
+                  </td>
+                  {mixedHarness && (
+                    <td>
+                      <Badge size="xs" variant="light" color={r.harness === "sdk" ? "teal" : "blue"}>
+                        {r.harness === "sdk" ? "SDK" : "Classic"}
+                      </Badge>
+                    </td>
+                  )}
+
+                  {mode === "auditor" && am && (
+                    <>
+                      <td>
+                        <Badge
+                          size="xs"
+                          variant="filled"
+                          color={audGates === 5 ? "teal" : audGates >= 4 ? "yellow" : "red"}
+                        >
+                          {audGates}/5
+                        </Badge>
+                      </td>
+                      <td>
+                        {r.coachOkCount}/{r.totalCases} ({passPct}%)
+                      </td>
+                      <td className={(am.blockingRecall ?? 0) >= 95 ? "is-mint" : "is-red"}>
+                        {am.blockingRecall ?? 0}%
+                      </td>
+                      <td className={(am.falsePositiveRate ?? 100) <= 5 ? "is-mint" : "is-red"}>
+                        {am.falsePositiveRate ?? 0}%
+                      </td>
+                      <td className={(am.movingGoalpostRate ?? 100) <= 2 ? "is-mint" : "is-red"}>
+                        {am.movingGoalpostRate ?? 0}%
+                      </td>
+                      <td className={(am.avgCleanToolRounds ?? 99) <= 0.5 ? "is-mint" : "is-red"}>
+                        {am.avgCleanToolRounds ?? 0}
+                      </td>
+                      <td>{am.hydratorCatches}</td>
+                      <td
+                        className={
+                          r.medianDurationMs > 0 && r.medianDurationMs <= 6000
+                            ? "is-mint"
+                            : "is-red"
+                        }
+                      >
+                        {(r.medianDurationMs / 1000).toFixed(1)}s
+                      </td>
+                      <td>{fmtTokens(r.tokensPerApproved)}</td>
+                    </>
+                  )}
+
+                  {mode === "question-review" && qm && (
+                    <>
+                      <td>
+                        <Badge
+                          size="xs"
+                          variant="filled"
+                          color={qrGates === 2 ? "teal" : qrGates === 1 ? "yellow" : "red"}
+                        >
+                          {qrGates}/2
+                        </Badge>
+                      </td>
+                      <td className={(qm.coldCompletionRate ?? 0) >= 95 ? "is-mint" : "is-red"}>
+                        {r.coachOkCount}/{r.totalCases} ({qm.coldCompletionRate ?? 0}%)
+                      </td>
+                      <td className={qm.lateReceiptCrashes === 0 ? "is-mint" : "is-red"}>
+                        {qm.lateReceiptCrashes}
+                      </td>
+                      <td>{qm.avgMilestoneRecall !== null ? `${qm.avgMilestoneRecall}%` : "—"}</td>
+                      <td>{qm.topicCoverageRate !== null ? `${qm.topicCoverageRate}%` : "—"}</td>
+                      <td>{qm.avgQuestions ?? "—"}</td>
+                      <td>
+                        {qm.avgWorthSharing ?? 0} / {qm.avgAskUser ?? 0}
+                      </td>
+                      <td>{qm.sanitizedRuns}r ({qm.totalSanitizationNotes})</td>
+                      <td>{(r.medianDurationMs / 1000).toFixed(1)}s</td>
+                      <td>{fmtTokens(r.tokensPerApproved)}</td>
+                    </>
+                  )}
+
+                  {mode === "rollout" && (
+                    <>
+                      <td>
+                        {r.justifiedReadyCount}/{r.totalCases} (
+                        {fmtPct(r.justifiedReadyCount, r.totalCases)}%)
+                      </td>
+                      <td className={r.prematureReadyCount > 0 ? "is-red" : "is-mint"}>
+                        {r.prematureReadyCount}
+                      </td>
+                      <td>
+                        {r.deliveredTurns}/{r.attemptedTurns}
+                      </td>
+                      <td>{r.auditPass1Rate !== null ? `${r.auditPass1Rate}%` : "—"}</td>
+                      <td>{r.avgJudgeScore !== null ? `${r.avgJudgeScore}/5` : "—"}</td>
+                      <td>{(r.medianDurationMs / 1000).toFixed(1)}s</td>
+                      <td>{fmtTokens(r.tokensPerApproved)}</td>
+                    </>
+                  )}
+
+                  {(mode === "opening" || mode === "checkpoint") && (
+                    <>
+                      <td>
+                        {r.coachOkCount}/{r.totalCases} ({passPct}%)
+                      </td>
+                      <td>
+                        {r.warmOk}/{r.warmTotal} · {r.coldOk}/{r.coldTotal}
+                      </td>
+                      <td>{r.auditPass1Rate !== null ? `${r.auditPass1Rate}%` : "—"}</td>
+                      <td>{r.avgDeterministicScore !== null ? `${r.avgDeterministicScore}%` : "—"}</td>
+                      <td>{r.avgJudgeScore !== null ? `${r.avgJudgeScore}/5` : "—"}</td>
+                      <td>{(r.medianDurationMs / 1000).toFixed(1)}s</td>
+                      <td>{fmtTokens(r.tokensPerApproved)}</td>
+                    </>
+                  )}
+
+                  {showSourceRun && (
+                    <td>
+                      {r.latestRunId && (
+                        <Button
+                          size="compact-xs"
+                          variant="subtle"
+                          onClick={() => onOpenRun?.(r.latestRunId!)}
+                        >
+                          {r.latestRunId}
+                          {(r.sourceRunIds?.length ?? 0) > 1
+                            ? ` (+${r.sourceRunIds!.length - 1})`
+                            : ""}
+                        </Button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </section>
   );

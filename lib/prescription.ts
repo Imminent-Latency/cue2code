@@ -968,7 +968,7 @@ Do NOT spoil the problem's exact technique if targetFacet === "selection" across
     z.toJSONSchema(coachSteeringSchema),
     undefined,
     choice,
-    { language },
+    { language, disableResearch: true, skipEvidenceAudit: true },
   );
   throwIfAborted();
 

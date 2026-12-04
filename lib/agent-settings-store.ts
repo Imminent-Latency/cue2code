@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   agentSettingsSchema,
   lowSettings,
+  normalizeAuditorFallbackPolicy,
   normalizeBackgroundSettings,
   normalizeDefaultLanguage,
   type AgentSettings,
@@ -17,16 +18,20 @@ function withNormalizedPreferences(
   base: AgentSettings,
   background?: AgentSettings["background"],
   defaultLanguage?: AgentSettings["defaultLanguage"],
+  auditorFallback?: AgentSettings["auditorFallback"],
 ): AgentSettings {
   const normalizedBg = normalizeBackgroundSettings(background);
   const normalizedLang = normalizeDefaultLanguage(defaultLanguage);
+  const normalizedFallback = normalizeAuditorFallbackPolicy(auditorFallback);
   const {
     background: _ignoredBg,
     defaultLanguage: _ignoredLang,
+    auditorFallback: _ignoredFallback,
     ...rest
   } = base;
   return {
     ...rest,
+    ...(normalizedFallback ? { auditorFallback: normalizedFallback } : {}),
     ...(normalizedBg ? { background: normalizedBg } : {}),
     ...(normalizedLang ? { defaultLanguage: normalizedLang } : {}),
   };
@@ -37,18 +42,31 @@ export function readAgentSettings(
 ): AgentSettings {
   try {
     const raw = JSON.parse(readFileSync(file, "utf8"));
-    // Older saved Custom configurations gain the new feature at the Low baseline.
+    // Older saved Custom configurations gain new features gracefully.
     if (
       raw?.version === 1 &&
       raw.features &&
       raw.features.reference === undefined
     )
       raw.features.reference = lowSettings(model).features.reference;
+    if (
+      raw?.version === 1 &&
+      raw.features &&
+      raw.features.auditor === undefined
+    ) {
+      raw.features.auditor =
+        raw.auditorFallback === "baseline"
+          ? lowSettings(model).features.auditor
+          : structuredClone(
+              raw.features.reflection ?? lowSettings(model).features.auditor,
+            );
+    }
     const saved = agentSettingsSchema.parse(raw);
     return withNormalizedPreferences(
       saved.preset === "low" ? lowSettings(model) : saved,
       saved.background,
       saved.defaultLanguage,
+      saved.preset === "custom" ? saved.auditorFallback : undefined,
     );
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT")
@@ -68,6 +86,7 @@ export function saveAgentSettings(
     parsed.preset === "low" ? lowSettings(model) : parsed,
     parsed.background,
     parsed.defaultLanguage,
+    parsed.preset === "custom" ? parsed.auditorFallback : undefined,
   );
   mkdirSync(path.dirname(file), { recursive: true });
   const temporary = file + "." + crypto.randomUUID() + ".tmp";

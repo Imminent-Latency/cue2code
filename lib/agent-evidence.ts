@@ -93,7 +93,10 @@ type Receipt = {
 export class AgentEvidence {
   private receipts = new Map<string, Receipt>();
   private recording = new Map<number, ReturnType<AgentEvidence["snapshot"]>>();
-  constructor(private readonly attempt?: Attempt) {}
+  constructor(
+    private readonly attempt?: Attempt,
+    private readonly maxSnapshots = 256,
+  ) {}
 
   capture(tool: string, input: unknown, result: unknown) {
     const id = createHash("sha256")
@@ -139,7 +142,7 @@ export class AgentEvidence {
   read(seq: number) {
     let result = this.recording.get(seq);
     if (!result) {
-      if (this.recording.size >= 32)
+      if (this.recording.size >= this.maxSnapshots)
         throw new Error(
           "Recording lookup limit reached. Use the evidence already retrieved.",
         );
@@ -148,6 +151,29 @@ export class AgentEvidence {
     }
     const receiptId = this.capture("read_evidence", { seq }, result);
     return { receiptId, ...result };
+  }
+
+  hasSequence(seq: number) {
+    return this.recording.has(seq);
+  }
+
+  hydrateSequences(seqs: number[]) {
+    const hydrated: number[] = [];
+    const unavailable: { seq: number; reason: string }[] = [];
+    for (const seq of seqs) {
+      if (!Number.isInteger(seq) || seq <= 0) continue;
+      if (this.recording.has(seq)) continue;
+      try {
+        this.read(seq);
+        hydrated.push(seq);
+      } catch (error) {
+        unavailable.push({
+          seq,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    return { hydrated, unavailable };
   }
 
   supplyMissing(issues: AuditIssue[]) {

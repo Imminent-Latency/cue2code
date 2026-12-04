@@ -11,6 +11,7 @@ import {
   readAgentSettings,
   saveAgentSettings,
 } from "@/lib/agent-settings-store";
+import { collectEvalModelHints } from "@/lib/eval-model-hints";
 import { failure, json, localRequest } from "@/lib/http";
 export const runtime = "nodejs";
 export async function GET(req: Request) {
@@ -20,6 +21,7 @@ export async function GET(req: Request) {
       settings: readAgentSettings(),
       baseline: lowSettings(baselineAgentModel()),
       models: await agent().models(),
+      modelHints: collectEvalModelHints(),
     });
   } catch (e) {
     return failure(e);

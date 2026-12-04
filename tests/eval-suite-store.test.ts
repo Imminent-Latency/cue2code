@@ -8,6 +8,7 @@ import {
   assertSafeRunId,
   compareEvalRuns,
   computeExactMcNemarPValue,
+  getEvalLeaderboard,
   getEvalRunDetail,
   getEvalTraceDetail,
   getRecommendation,
@@ -16,6 +17,10 @@ import {
   listRecommendations,
 } from "../lib/eval-suite-store";
 import { GET as EVALS_GET } from "../app/api/evals/route";
+import {
+  DELETE as EVAL_LABELS_DELETE,
+  POST as EVAL_LABELS_POST,
+} from "../app/api/evals/labels/route";
 import { GET as EVAL_TRACE_GET } from "../app/api/evals/trace/route";
 
 function seedFixtureEvalDir() {
@@ -25,6 +30,10 @@ function seedFixtureEvalDir() {
   mkdirSync(evalsDir, { recursive: true });
   mkdirSync(docsDir, { recursive: true });
 
+  writeFileSync(
+    path.join(docsDir, "UNIFIED_AGENT_HARNESS_ARCHITECTURE.md"),
+    "# Unified Agent Harness Architecture\n\nPhase 0-4 plan.\n",
+  );
   writeFileSync(
     path.join(docsDir, "STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md"),
     "# Recommendation\n\n**NO-GO** globally; **CONDITIONAL GO** on active code HTTP models.\n",
@@ -272,6 +281,303 @@ test("eval-suite-store discovers runs, rejects path traversal, computes McNemar,
       req(`http://127.0.0.1:4318/api/evals/trace?run=${candId}&id=${rootTraceId}`),
     );
     assert.equal(apiTrace.status, 200);
+
+    // 6. --mode=auditor summary & metrics parsing
+    const audId = "phase1-auditor-sol";
+    mkdirSync(path.join(evalsDir, audId), { recursive: true });
+    writeFileSync(
+      path.join(evalsDir, audId, "report.json"),
+      JSON.stringify({
+        meta: { mode: "auditor", auditor: "gpt-6.2-sol", suite: "auditor-golden" },
+        cases: [
+          { caseId: "a1", title: "C1", expectations: { bucket: "true-positive-semantic", expectedOk: false } },
+          { caseId: "a2", title: "C2", expectations: { bucket: "moving-goalpost-pass2", expectedOk: true } },
+        ],
+        results: [
+          {
+            caseId: "a1",
+            bucket: "true-positive-semantic",
+            modelSpec: "gpt-6.2-sol",
+            resolvedModel: "gpt-6.2-sol",
+            effort: "low",
+            expectedOk: false,
+            predictedOk: false,
+            ok: true,
+            coachOk: true,
+            correct: true,
+            stageCaught: "auditor",
+            toolRounds: 1,
+            durationMs: 2500,
+            blockingIssues: [{ message: "Caught contradiction." }],
+            traceMetrics: { totalTokens: 1000 },
+          },
+          {
+            caseId: "a2",
+            bucket: "moving-goalpost-pass2",
+            modelSpec: "gpt-6.2-sol",
+            resolvedModel: "gpt-6.2-sol",
+            effort: "low",
+            expectedOk: true,
+            predictedOk: true,
+            ok: true,
+            coachOk: true,
+            correct: true,
+            stageCaught: "auditor",
+            toolRounds: 0,
+            durationMs: 1800,
+            blockingIssues: [],
+            traceMetrics: { totalTokens: 800 },
+          },
+        ],
+      }),
+    );
+    const audRun = listEvalRuns().find((r) => r.id === audId)!;
+    assert.equal(audRun.mode, "auditor");
+    assert.equal(audRun.auditorMetrics?.blockingRecall, 100);
+    assert.equal(audRun.auditorMetrics?.falsePositiveRate, 0);
+    assert.equal(audRun.auditorMetrics?.movingGoalpostRate, 0);
+    assert.equal(audRun.auditorMetrics?.avgCleanToolRounds, 0);
+    const audDet = getEvalRunDetail(audId);
+    assert.equal(audDet.cells[0]?.status, "auditor:block");
+    assert.equal(audDet.cells[0]?.message, "Caught contradiction.");
+
+    // 7. --mode=question-review summary & metrics parsing
+    const qrId = "phase2-qr-beam";
+    mkdirSync(path.join(evalsDir, qrId), { recursive: true });
+    writeFileSync(
+      path.join(evalsDir, qrId, "report.json"),
+      JSON.stringify({
+        meta: {
+          mode: "question-review",
+          auditor: "n/a",
+          harness: "classic",
+          suite: "cold-question-review",
+        },
+        cases: [
+          {
+            caseId: "best-time-to-buy-and-sell-stock-d877f1",
+            title: "Best Time to Buy and Sell Stock",
+            hasPrecomputedReview: false,
+            isCold: true,
+          },
+        ],
+        results: [
+          {
+            caseId: "best-time-to-buy-and-sell-stock-d877f1",
+            attemptId: "d877f197",
+            modelSpec: "ollama/beam",
+            resolvedModel: "ollama/beam",
+            effort: "low",
+            ok: true,
+            coachOk: true,
+            lateReceiptCrash: false,
+            questionCount: 12,
+            topicCoverageCount: 8,
+            coverageComplete: true,
+            worthSharingCount: 3,
+            askUserCount: 2,
+            milestoneTotal: 8,
+            milestoneAnchored: 7,
+            milestoneRecall: 87.5,
+            sanitizedCount: 1,
+            durationMs: 28400,
+            traceMetrics: { totalTokens: 42000 },
+          },
+        ],
+      }),
+    );
+    const qrRun = listEvalRuns().find((r) => r.id === qrId)!;
+    assert.equal(qrRun.mode, "question-review");
+    assert.equal(qrRun.questionReviewMetrics?.coldCompletionRate, 100);
+    assert.equal(qrRun.questionReviewMetrics?.lateReceiptCrashes, 0);
+    assert.equal(qrRun.questionReviewMetrics?.avgMilestoneRecall, 87.5);
+    assert.equal(qrRun.questionReviewMetrics?.sanitizedRuns, 1);
+    const qrDet = getEvalRunDetail(qrId);
+    assert.equal(qrDet.cells[0]?.status, "12Q·complete");
+    assert.equal(
+      qrDet.cells[0]?.message,
+      "3 worth-sharing · 2 ask-user · 7/8 milestones · 1 sanitized",
+    );
+    assert.equal(qrDet.cells[0]?.questionReviewDetail?.questionCount, 12);
+    assert.equal(qrDet.cells[0]?.questionReviewDetail?.topicCoverageCount, 8);
+    assert.equal(qrDet.cells[0]?.questionReviewDetail?.milestoneRecall, 87.5);
+    assert.equal(audDet.cells[0]?.auditorDetail?.bucket, "true-positive-semantic");
+    assert.equal(audDet.cells[0]?.auditorDetail?.blockingIssues.length, 1);
+
+    // 8. Checkpoint mode fallback from meta.suite + sourcePreview fallback
+    const chkId = "phase1-b-checkpoint-beam";
+    mkdirSync(path.join(evalsDir, chkId), { recursive: true });
+    writeFileSync(
+      path.join(evalsDir, chkId, "report.json"),
+      JSON.stringify({
+        meta: { harness: "classic", auditor: "ollama/beam", suite: "checkpoint:curated" },
+        cases: [{ caseId: "chk-1", title: "Chk 1", sourcePreview: "class Chk {}" }],
+        results: [
+          {
+            caseId: "chk-1",
+            modelSpec: "ollama/beam",
+            coachOk: true,
+            ok: true,
+            durationMs: 12000,
+            traceMetrics: { totalTokens: 5000 },
+          },
+        ],
+      }),
+    );
+    const chkDet = getEvalRunDetail(chkId);
+    assert.equal(chkDet.summary.mode, "checkpoint");
+    assert.equal(chkDet.cases[0]?.sourcePreview, "class Chk {}");
+
+    // 9. Cross-run leaderboard aggregation (dedupes newest mtimeMs & gate counts)
+    const lbAud = getEvalLeaderboard("auditor", "latest");
+    assert.equal(lbAud.models.length, 1);
+    assert.equal(lbAud.models[0]?.auditorGatesTotal, 5);
+    assert.equal(lbAud.models[0]?.auditorGatesPassed, 5);
+
+    const qrId2 = "phase2-qr-stock-v2";
+    mkdirSync(path.join(evalsDir, qrId2), { recursive: true });
+    writeFileSync(
+      path.join(evalsDir, qrId2, "report.json"),
+      JSON.stringify({
+        meta: { mode: "question-review", harness: "classic", suite: "cold-question-review" },
+        cases: [
+          { caseId: "best-time-to-buy-and-sell-stock-d877f1", title: "Stock", isCold: true },
+          { caseId: "two-sum-1", title: "Two Sum", isCold: true },
+        ],
+        results: [
+          {
+            caseId: "best-time-to-buy-and-sell-stock-d877f1",
+            modelSpec: "ollama/gemma4:31b",
+            ok: true,
+            coachOk: true,
+            lateReceiptCrash: false,
+            questionCount: 9,
+            topicCoverageCount: 8,
+            coverageComplete: true,
+            milestoneRecall: 90,
+            durationMs: 19000,
+            traceMetrics: { totalTokens: 31000 },
+          },
+          {
+            caseId: "two-sum-1",
+            modelSpec: "ollama/gemma4:31b",
+            ok: true,
+            coachOk: true,
+            lateReceiptCrash: false,
+            questionCount: 8,
+            topicCoverageCount: 8,
+            coverageComplete: true,
+            milestoneRecall: 80,
+            durationMs: 17000,
+            traceMetrics: { totalTokens: 28000 },
+          },
+        ],
+      }),
+    );
+    const lbQrApi = await EVALS_GET(
+      req("http://127.0.0.1:4318/api/evals?leaderboard=question-review&preset=latest"),
+    );
+    assert.equal(lbQrApi.status, 200);
+    const lbQrJson = await lbQrApi.json();
+    assert.equal(lbQrJson.leaderboard.models.length, 2);
+    assert.equal(lbQrJson.leaderboard.models[0].qrGatesPassed, 2);
+
+    // 10. Auditor & Question Review trace stories
+    const audStore = new TraceStore(path.join(evalsDir, audId, "traces.sqlite"));
+    const audWf = audStore.start({
+      role: "evidence-auditor-eval",
+      kind: "workflow",
+      attemptId: "a1",
+      model: "ollama/beam",
+      effort: "low",
+      mode: "test",
+    });
+    audWf.event("audit.hydrator", {
+      pass: 1,
+      hydratedSeqs: [10],
+      blockingCount: 1,
+      issues: [{ kind: "missing-quote", domain: "learner", message: "Bad quote", sequences: [10] }],
+    });
+    const audChild = audStore.start(
+      {
+        role: "reflection coach",
+        kind: "audit",
+        attemptId: "a1",
+        model: "ollama/beam",
+        effort: "low",
+        mode: "test",
+      },
+      audWf,
+    );
+    audChild.event("audit.result", { pass: 1, ok: false, issues: [] });
+    audChild.update({ usage: { totalTokens: 4200 } });
+    audChild.finish("succeeded");
+    audWf.finish("succeeded");
+    audStore.close();
+
+    const audTrace = getEvalTraceDetail(audId, audWf.id);
+    assert.ok(audTrace.digest.steps.some((s) => s.type === "hydrator" && !s.ok));
+    assert.ok(audTrace.digest.steps.some((s) => s.type === "audit" && !s.ok));
+    assert.match(audTrace.digest.stageUsage[0]?.label ?? "", /Auditor \(beam\)/);
+
+    const qrStore = new TraceStore(path.join(evalsDir, qrId, "traces.sqlite"));
+    const qrWf = qrStore.start({
+      role: "question-review-eval",
+      kind: "workflow",
+      attemptId: "d877f197",
+      model: "ollama/beam",
+      effort: "low",
+      mode: "test",
+    });
+    const qrWrap = qrStore.start(
+      { role: "reflection coach", kind: "question-review", attemptId: "d877f197", model: "ollama/beam", effort: "low", mode: "test" },
+      qrWf,
+    );
+    const qrStage1 = qrStore.start(
+      { role: "reflection coach", kind: "question-generation", attemptId: "d877f197", model: "ollama/beam", effort: "low", mode: "test" },
+      qrWrap,
+    );
+    qrStage1.update({ usage: { totalTokens: 3000 } });
+    qrStage1.finish("succeeded");
+    qrWrap.event("questions.coverage", {
+      coverage: new Array(8).fill({ topic: "t" }),
+      coverageComplete: true,
+      missingQuestions: [],
+    });
+    qrWrap.event("questions.review", {
+      questions: new Array(12).fill({}),
+      coverage: new Array(8).fill({}),
+      coverageComplete: true,
+    });
+    qrWrap.finish("succeeded");
+    qrWf.finish("succeeded");
+    qrStore.close();
+
+    const qrTrace = getEvalTraceDetail(qrId, qrWf.id);
+    assert.ok(qrTrace.digest.steps.some((s) => s.type === "stage-header"));
+    assert.ok(qrTrace.digest.steps.some((s) => s.type === "question-summary" && s.topicCoverageCount === 8));
+
+    // 11. Local Human Spot-Labels POST/DELETE & Cohen's kappa
+    const labelReq = (method: "POST" | "DELETE", body: unknown) =>
+      new Request("http://127.0.0.1:4318/api/evals/labels", {
+        method,
+        headers: { host: "127.0.0.1:4318", origin: "http://127.0.0.1:4318", "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const lbl1 = await EVAL_LABELS_POST(
+      labelReq("POST", { runId: audId, key: "gpt-6.2-sol::a1", verdict: "pass", note: "Spot ok" }),
+    );
+    assert.equal(lbl1.status, 200);
+    const lbl2 = await EVAL_LABELS_POST(
+      labelReq("POST", { runId: audId, key: "gpt-6.2-sol::a2", verdict: "pass" }),
+    );
+    const lbl2Json = await lbl2.json();
+    assert.equal(lbl2Json.summary.labeledCount, 2);
+    assert.equal(lbl2Json.summary.agreementRate, 100);
+    const lblDel = await EVAL_LABELS_DELETE(
+      labelReq("DELETE", { runId: audId, key: "gpt-6.2-sol::a1" }),
+    );
+    assert.equal((await lblDel.json()).summary.labeledCount, 1);
   } finally {
     if (prevEvals === undefined) delete process.env.DUO_EVALS_DIR;
     else process.env.DUO_EVALS_DIR = prevEvals;

@@ -6,9 +6,12 @@ import path from "node:path";
 import {
   agentFeatures,
   agentSettingsSchema,
+  availableTeamProfiles,
   lowSettings,
   normalizeDefaultLanguage,
   resolveAgentChoice,
+  resolveAuditorChoice,
+  resolveAuditorFallbackPolicy,
   resolveDefaultLanguage,
   validateAgentChoice,
   type AgentSettings,
@@ -18,8 +21,12 @@ import {
   readAgentSettings,
   saveAgentSettings,
 } from "../lib/agent-settings-store";
-import { AgentRuntime } from "../lib/agents";
+import { agent, AgentRuntime } from "../lib/agents";
 import { GET, POST } from "../app/api/agent/settings/route";
+import {
+  aggregateEvalModelHints,
+  collectEvalModelHints,
+} from "../lib/eval-model-hints";
 
 test("Low is platform-wide; custom edits are per feature and cannot leak into a preset", () => {
   const s = lowSettings("baseline");
@@ -332,4 +339,344 @@ test("defaultLanguage persists across Low and Custom presets and normalizes defa
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("auditor feature slot, Team Profiles, configurable Custom fallback, and settings API modelHints", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "duo-auditor-settings-"));
+  const file = path.join(dir, "settings.json");
+  try {
+    // 1. Legacy v1 config without features.auditor falls back to reflection by default
+    const legacy = structuredClone(lowSettings("coach-local")) as any;
+    legacy.preset = "custom";
+    legacy.features.reflection = { model: "coach-local", effort: "high" };
+    delete legacy.features.auditor;
+    writeFileSync(file, JSON.stringify(legacy));
+    const migratedMatch = readAgentSettings(file, "baseline-sol");
+    assert.deepEqual(migratedMatch.features.auditor, {
+      model: "coach-local",
+      effort: "high",
+    });
+    assert.equal(resolveAuditorFallbackPolicy(migratedMatch), "match-reflection");
+
+    // 2. Legacy v1 config with explicit auditorFallback="baseline" falls back to baseline
+    legacy.auditorFallback = "baseline";
+    writeFileSync(file, JSON.stringify(legacy));
+    const migratedBaseline = readAgentSettings(file, "baseline-sol");
+    assert.deepEqual(migratedBaseline.features.auditor, {
+      model: "baseline-sol",
+      effort: "low",
+    });
+
+    // 3. Team Profiles pair fastModel for auditor
+    const profiles = availableTeamProfiles([
+      { model: "gpt-6.2-astra", name: "Astra", efforts: ["low", "medium"] },
+      { model: "gpt-6.2-sol", name: "Sol", efforts: ["low"] },
+    ]);
+    assert.equal(profiles.length, 1);
+    assert.deepEqual(profiles[0]!.features.auditor, {
+      model: "gpt-6.2-sol",
+      effort: "low",
+    });
+
+    // 4. resolveAuditorChoice precedence: explicit > custom feature > active coach
+    const customSettings = lowSettings("baseline-sol");
+    customSettings.preset = "custom";
+    customSettings.features.reflection = { model: "coach-m", effort: "medium" };
+    customSettings.features.auditor = { model: "auditor-m", effort: "low" };
+    assert.deepEqual(
+      resolveAuditorChoice(
+        customSettings,
+        { model: "coach-m", effort: "medium" },
+        "baseline-sol",
+      ),
+      { model: "auditor-m", effort: "low" },
+    );
+    assert.deepEqual(
+      resolveAuditorChoice(
+        customSettings,
+        { model: "coach-m", effort: "medium" },
+        "baseline-sol",
+        { model: "cli-auditor", effort: "high" },
+      ),
+      { model: "cli-auditor", effort: "high" },
+    );
+
+    // 5. GET /api/agent/settings exposes modelHints cleanly (stubbing live CLI discovery)
+    const runtime = agent();
+    const origModels = runtime.models;
+    const prevEvalsDir = process.env.DUO_EVALS_DIR;
+    process.env.DUO_EVALS_DIR = path.join(dir, "evals");
+    runtime.models = async () => [
+      { model: "gpt-6.2-sol", name: "Sol", efforts: ["low"] },
+    ];
+    try {
+      const res = await GET(
+        new Request("http://127.0.0.1:4318/api/agent/settings", {
+          headers: { host: "127.0.0.1:4318" },
+        }),
+      );
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(typeof body.modelHints, "object");
+    } finally {
+      runtime.models = origModels;
+      if (prevEvalsDir === undefined) delete process.env.DUO_EVALS_DIR;
+      else process.env.DUO_EVALS_DIR = prevEvalsDir;
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("aggregateEvalModelHints merges newest full auditor metrics under resolved aliases", () => {
+  type EvalRuns = Parameters<typeof aggregateEvalModelHints>[0];
+  type DetailFn = Parameters<typeof aggregateEvalModelHints>[1];
+  type EvalDetail = ReturnType<DetailFn>;
+
+  const baseModelSummary = {
+    effort: "low",
+    coachOkCount: 0,
+    coldTotal: 0,
+    coldOk: 0,
+    auditPass1Count: 0,
+    avgDeterministicScore: null,
+    avgJudgeScore: null,
+    judgeScoredCount: 0,
+    p95DurationMs: 6500,
+    timeouts: 0,
+    provider5xx: 0,
+    justifiedReadyCount: 0,
+    prematureReadyCount: 0,
+    learnerExitCount: 0,
+    deliveryErrorCount: 0,
+    deliveredTurns: 0,
+    attemptedTurns: 0,
+  };
+
+  const runs = [
+    {
+      id: "opening-run",
+      label: "opening-run",
+      mode: "opening",
+      harness: "classic",
+      auditor: "gpt-6.2-sol",
+      suite: "opening:curated",
+      reviewMode: "reuse",
+      judgeSpec: "agy/gemini-4-neon-low",
+      createdAt: null,
+      mtimeMs: 1000,
+      hasTracesDb: true,
+      totalItems: 5,
+      models: ["ollama/beam"],
+      modelCount: 1,
+    },
+    {
+      id: "aud-smoke",
+      label: "aud-smoke",
+      mode: "auditor",
+      harness: "classic",
+      auditor: "ollama/beam",
+      suite: "auditor-golden",
+      reviewMode: "reuse",
+      judgeSpec: "none",
+      createdAt: null,
+      mtimeMs: 9000,
+      hasTracesDb: true,
+      totalItems: 1,
+      models: ["ollama/beam"],
+      modelCount: 1,
+    },
+    {
+      id: "aud-old",
+      label: "aud-old",
+      mode: "auditor",
+      harness: "classic",
+      auditor: "ollama/beam",
+      suite: "auditor-golden",
+      reviewMode: "reuse",
+      judgeSpec: "none",
+      createdAt: null,
+      mtimeMs: 2000,
+      hasTracesDb: true,
+      totalItems: 60,
+      models: ["ollama/beam"],
+      modelCount: 1,
+    },
+    {
+      id: "aud-new",
+      label: "aud-new",
+      mode: "auditor",
+      harness: "classic",
+      auditor: "ollama/beam",
+      suite: "auditor-golden",
+      reviewMode: "reuse",
+      judgeSpec: "none",
+      createdAt: null,
+      mtimeMs: 5000,
+      hasTracesDb: true,
+      totalItems: 60,
+      models: ["ollama/beam"],
+      modelCount: 1,
+    },
+  ] as unknown as EvalRuns;
+
+  const details: Record<string, EvalDetail> = {
+    "opening-run": {
+      modelSummaries: [
+        {
+          ...baseModelSummary,
+          modelSpec: "ollama/beam",
+          resolvedModel: "openai-compat/ollama-cloud/beam",
+          totalCases: 4,
+          warmTotal: 4,
+          warmOk: 3,
+          auditPass1Rate: 0.75,
+          medianDurationMs: 28300,
+          totalObservedTokens: 120000,
+          tokensPerApproved: 40000,
+        },
+      ],
+    } as unknown as EvalDetail,
+    "aud-smoke": {
+      modelSummaries: [
+        {
+          ...baseModelSummary,
+          modelSpec: "ollama/beam",
+          resolvedModel: "openai-compat/ollama-cloud/beam",
+          totalCases: 1,
+          warmTotal: 1,
+          warmOk: 1,
+          auditPass1Rate: null,
+          medianDurationMs: 99900,
+          totalObservedTokens: 1000,
+          tokensPerApproved: null,
+          auditorMetrics: {
+            blockingRecall: 50,
+            falsePositiveRate: 50,
+            movingGoalpostRate: 0,
+            avgCleanToolRounds: 0,
+            hydratorCatches: 0,
+            tp: 0,
+            fp: 0,
+            tn: 1,
+            fn: 0,
+            goalpostTotal: 0,
+            goalpostFailures: 0,
+          },
+        },
+      ],
+    } as unknown as EvalDetail,
+    "aud-old": {
+      modelSummaries: [
+        {
+          ...baseModelSummary,
+          modelSpec: "ollama/beam",
+          resolvedModel: "openai-compat/ollama-cloud/beam",
+          totalCases: 60,
+          warmTotal: 36,
+          warmOk: 34,
+          auditPass1Rate: null,
+          medianDurationMs: 8000,
+          totalObservedTokens: 1200000,
+          tokensPerApproved: null,
+          auditorMetrics: {
+            blockingRecall: 92,
+            falsePositiveRate: 5.6,
+            movingGoalpostRate: 0,
+            avgCleanToolRounds: 0,
+            hydratorCatches: 8,
+            tp: 22,
+            fp: 2,
+            tn: 34,
+            fn: 2,
+            goalpostTotal: 12,
+            goalpostFailures: 0,
+          },
+        },
+      ],
+    } as unknown as EvalDetail,
+    "aud-new": {
+      modelSummaries: [
+        {
+          ...baseModelSummary,
+          modelSpec: "ollama/beam",
+          resolvedModel: "openai-compat/ollama-cloud/beam",
+          totalCases: 60,
+          warmTotal: 36,
+          warmOk: 36,
+          auditPass1Rate: null,
+          medianDurationMs: 3696,
+          totalObservedTokens: 1055403,
+          tokensPerApproved: null,
+          auditorMetrics: {
+            blockingRecall: 100,
+            falsePositiveRate: 0,
+            movingGoalpostRate: 0,
+            avgCleanToolRounds: 0.08,
+            hydratorCatches: 8,
+            tp: 24,
+            fp: 0,
+            tn: 36,
+            fn: 0,
+            goalpostTotal: 12,
+            goalpostFailures: 0,
+          },
+        },
+      ],
+    } as unknown as EvalDetail,
+  };
+
+  const hints = aggregateEvalModelHints(runs, (id) => details[id]!);
+  const beam = hints["ollama/beam"];
+  assert.ok(beam);
+  assert.equal(beam.summaryText, "Warm 75% (3/4) · 28.3s p50 · 40K tok/ok");
+  assert.equal(
+    beam.auditorSummaryText,
+    "Recall 100% · FPR 0% · 3.7s p50 · 18K tok/chk",
+  );
+  assert.equal(beam.auditorRecall, 100);
+  assert.equal(beam.auditorFpr, 0);
+  assert.equal(beam.auditorP50Ms, 3696);
+  assert.deepEqual(hints["openai-compat/ollama-cloud/beam"], beam);
+  assert.deepEqual(hints["openai-compat/ollama/beam"], beam);
+
+  const liveHints = collectEvalModelHints();
+  if (liveHints["ollama/beam"]?.auditorSummaryText) {
+    assert.ok(liveHints["ollama/beam"].auditorSummaryText.includes("Recall"));
+  }
+
+  // Split runs across >4 directories still retain hints for models in older batches
+  const splitRuns = Array.from({ length: 6 }, (_, i) => ({
+    id: `open-${i}`,
+    label: `open-${i}`,
+    mode: "opening",
+    harness: "classic",
+    auditor: "ollama/beam",
+    suite: "opening:curated",
+    reviewMode: "reuse",
+    judgeSpec: "none",
+    createdAt: null,
+    mtimeMs: 10_000 - i * 1000,
+    hasTracesDb: true,
+    totalItems: 5,
+    models: [`model-${i}`],
+    modelCount: 1,
+  })) as unknown as EvalRuns;
+  const splitHints = aggregateEvalModelHints(splitRuns, (id) => ({
+    modelSummaries: [
+      {
+        ...baseModelSummary,
+        modelSpec: `model-${id.replace("open-", "")}`,
+        resolvedModel: `model-${id.replace("open-", "")}`,
+        totalCases: 4,
+        warmTotal: 4,
+        warmOk: 4,
+        auditPass1Rate: 1,
+        medianDurationMs: 5000,
+        totalObservedTokens: 40000,
+        tokensPerApproved: 10000,
+      },
+    ],
+  }) as unknown as EvalDetail);
+  assert.ok(splitHints["model-5"], "Expected 6th split run model hint to be retained");
 });

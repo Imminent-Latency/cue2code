@@ -21,6 +21,13 @@ export const agentFeatures = [
     description: "Discuss your attempt and explore the recording.",
   },
   {
+    id: "auditor",
+    role: "evidence auditor",
+    label: "Evidence verification",
+    description:
+      "Independently verify reflection and coaching claims against recording receipts.",
+  },
+  {
     id: "evaluation",
     role: "evaluator",
     label: "Assessment feedback",
@@ -99,6 +106,21 @@ export function normalizeDefaultLanguage(
 ): LanguageId | undefined {
   return !language || language === DEFAULT_LANGUAGE ? undefined : language;
 }
+export const auditorFallbackPolicySchema = z.enum([
+  "match-reflection",
+  "baseline",
+]);
+export type AuditorFallbackPolicy = z.infer<typeof auditorFallbackPolicySchema>;
+export function resolveAuditorFallbackPolicy(
+  settings?: { auditorFallback?: AuditorFallbackPolicy } | null,
+): AuditorFallbackPolicy {
+  return settings?.auditorFallback ?? "match-reflection";
+}
+export function normalizeAuditorFallbackPolicy(
+  policy?: AuditorFallbackPolicy,
+): AuditorFallbackPolicy | undefined {
+  return !policy || policy === "match-reflection" ? undefined : policy;
+}
 export const agentSettingsSchema = z
   .object({
     version: z.literal(1),
@@ -107,11 +129,13 @@ export const agentSettingsSchema = z
       .object({
         reference: agentChoiceSchema,
         reflection: agentChoiceSchema,
+        auditor: agentChoiceSchema,
         evaluation: agentChoiceSchema,
         coaching: agentChoiceSchema,
         planning: agentChoiceSchema,
       })
       .strict(),
+    auditorFallback: auditorFallbackPolicySchema.optional(),
     background: backgroundSettingsSchema.optional(),
     defaultLanguage: languageIdSchema.optional(),
   })
@@ -129,6 +153,21 @@ export type AgentModel = {
   provider?: AgentProviderId;
   providerLabel?: string;
 };
+export type EvalModelHint = {
+  model: string;
+  warmOk: number;
+  warmTotal: number;
+  approvalRate: number | null;
+  medianDurationMs: number;
+  tokensPerApproved: number | null;
+  auditPass1Rate: number | null;
+  sourceRunLabel: string;
+  summaryText: string;
+  auditorSummaryText?: string;
+  auditorRecall?: number | null;
+  auditorFpr?: number | null;
+  auditorP50Ms?: number;
+};
 export function lowSettings(model: string): AgentSettings {
   return {
     version: 1,
@@ -136,6 +175,7 @@ export function lowSettings(model: string): AgentSettings {
     features: {
       reference: { model, effort: "low" },
       reflection: { model, effort: "low" },
+      auditor: { model, effort: "low" },
       evaluation: { model, effort: "low" },
       coaching: { model, effort: "low" },
       planning: { model, effort: "low" },
@@ -152,6 +192,26 @@ export function resolveAgentChoice(
   return settings.preset === "custom" && feature
     ? { ...settings.features[feature.id] }
     : { model: baselineModel, effort: "low" };
+}
+export function resolveAuditorChoice(
+  settings: AgentSettings,
+  coachChoice: AgentChoice,
+  baselineModel: string,
+  explicitOverride?: Partial<AgentChoice>,
+): AgentChoice {
+  if (explicitOverride) {
+    return { ...coachChoice, ...explicitOverride };
+  }
+  if (settings.preset === "custom") {
+    if (settings.features.auditor) {
+      return { ...settings.features.auditor };
+    }
+    return resolveAuditorFallbackPolicy(settings) === "baseline"
+      ? { model: baselineModel, effort: "low" }
+      : { ...coachChoice };
+  }
+  // Keep Low preset / unit-test runtime fixture overrides scoped to active coach choice.
+  return { ...coachChoice };
 }
 export function validateAgentChoice(choice: AgentChoice, models: AgentModel[]) {
   const model = models.find((m) => m.model === choice.model);
@@ -211,7 +271,7 @@ export function availableTeamProfiles(models: AgentModel[]): AgentTeamProfile[] 
       label: "OpenAI Team (Low)",
       provider: "Codex · ChatGPT",
       philosophy:
-        "Astra for reflection, evaluation & coaching · Sol for reference help & next-problem planning",
+        "Astra for reflection, evaluation & coaching · Sol for auditor verification, reference help & next-problem planning",
       deepCandidates: ["gpt-6.2-astra", "gpt-6-astra"],
       fastCandidates: ["gpt-6.2-sol", "gpt-6.1-sol"],
     },
@@ -220,7 +280,7 @@ export function availableTeamProfiles(models: AgentModel[]): AgentTeamProfile[] 
       label: "Claude Team (Low)",
       provider: "Claude SDK · ACP",
       philosophy:
-        "Opus 5.5 for reflection, evaluation & coaching · Sonnet 5.5 for reference help & next-problem planning",
+        "Opus 5.5 for reflection, evaluation & coaching · Sonnet 5.5 for auditor verification, reference help & next-problem planning",
       deepCandidates: ["claude-acp/opus", "claude-acp/fable", "claude-acp/claude-opus-5"],
       fastCandidates: ["claude-acp/sonnet", "claude-acp/haiku", "claude-acp/claude-sonnet-5"],
     },
@@ -243,6 +303,7 @@ export function availableTeamProfiles(models: AgentModel[]): AgentTeamProfile[] 
       features: {
         reference: { ...fast },
         reflection: { ...deep },
+        auditor: { ...fast },
         evaluation: { ...deep },
         coaching: { ...deep },
         planning: { ...fast },

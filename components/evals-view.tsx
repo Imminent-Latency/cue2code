@@ -1,12 +1,17 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Badge, Button, Checkbox, Select } from "@mantine/core";
+import { Badge, Button, Checkbox, Select, TextInput } from "@mantine/core";
 import {
   ArrowRight,
+  CheckCircle2,
   FileText,
+  Layers,
   RefreshCw,
+  Search,
   ShieldAlert,
   Sparkles,
+  Trophy,
+  XCircle,
 } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -14,6 +19,7 @@ import CoachText from "./coach-text";
 import {
   FailureTaxonomyChart,
   LatencyVsTokensScatter,
+  ModeScorecardTable,
   ModelPassRateChart,
   RolloutOutcomeChart,
 } from "./evals-charts";
@@ -25,6 +31,10 @@ import { formatCompactTokens, formatDurationMs } from "@/lib/agent-workflow-grap
 import type {
   EvalCellView,
   EvalComparisonView,
+  EvalHumanLabel,
+  EvalHumanLabelSummary,
+  EvalLeaderboardMode,
+  EvalLeaderboardView,
   EvalPairedCell,
   EvalPairedRollout,
   EvalRecommendationDoc,
@@ -33,26 +43,137 @@ import type {
   EvalRunSummary,
 } from "@/lib/eval-suite-types";
 
-export type EvalsTab = "overview" | "matrix" | "traces" | "recommendation";
+export type EvalsTab = "catalog" | "overview" | "matrix" | "traces" | "docs";
 
 const DEFAULT_OUTAGED_EXCLUSIONS = ["ollama/beam", "ollama/gpt-oss:20b"];
 
-function verdictColor(verdict: EvalPairedCell["verdict"] | EvalPairedRollout["verdict"]): string {
+const MODE_LABELS: Record<EvalLeaderboardMode, string> = {
+  auditor: "Auditor",
+  "question-review": "Question Review",
+  opening: "Opening",
+  checkpoint: "Checkpoint",
+  rollout: "Rollout",
+};
+
+const MODE_COLORS: Record<EvalLeaderboardMode, string> = {
+  auditor: "violet",
+  "question-review": "cyan",
+  opening: "teal",
+  checkpoint: "blue",
+  rollout: "orange",
+};
+
+const MODE_ORDER: EvalLeaderboardMode[] = [
+  "auditor",
+  "question-review",
+  "opening",
+  "checkpoint",
+  "rollout",
+];
+
+const LEADERBOARD_PRESETS: Record<
+  EvalLeaderboardMode,
+  Array<{ value: string; label: string }>
+> = {
+  auditor: [
+    { value: "auditor-60", label: "All 12 Models (60-Fixture)" },
+    { value: "latest", label: "All Auditor Runs" },
+  ],
+  "question-review": [
+    { value: "qr-all8", label: "All 8 Cold Attempts (Top 4)" },
+    { value: "qr-stock", label: "Cold Stock (All 12)" },
+    { value: "latest", label: "All Non-Smoke QR" },
+  ],
+  opening: [
+    { value: "p1-classic-beam", label: "Phase 1 Classic (beam)" },
+    { value: "p1-sdk-beam", label: "Phase 1 SDK (beam)" },
+    { value: "p2-cold-opening", label: "Phase 2 Cold" },
+    { value: "stage-b-sol", label: "Stage B Classic (sol)" },
+    { value: "stage-c-sol", label: "Stage C SDK (sol)" },
+    { value: "latest", label: "All Opening Runs" },
+  ],
+  checkpoint: [
+    { value: "p1-classic-beam", label: "Phase 1 Classic (beam)" },
+    { value: "p1-sdk-beam", label: "Phase 1 SDK (beam)" },
+    { value: "stage-b-sol", label: "Stage B Classic (sol)" },
+    { value: "stage-c-sol", label: "Stage C SDK (sol)" },
+    { value: "latest", label: "All Checkpoint Runs" },
+  ],
+  rollout: [
+    { value: "p1-classic-beam", label: "Phase 1 Classic (beam)" },
+    { value: "p1-sdk-beam", label: "Phase 1 SDK (beam)" },
+    { value: "stage-b-sol", label: "Stage B Classic (sol)" },
+    { value: "stage-c-sol", label: "Stage C SDK (sol)" },
+    { value: "latest", label: "All Rollout Runs" },
+  ],
+};
+
+function compareNames(comparison?: EvalComparisonView | null) {
+  const isStageBVsC =
+    comparison?.title?.includes("Stage-B") && comparison?.title?.includes("Stage-C");
+  return {
+    candWin: isStageBVsC ? "SDK Win" : "Candidate Win",
+    baseWin: isStageBVsC ? "Classic Win" : "Baseline Win",
+    candWins: isStageBVsC ? "SDK Wins" : "Candidate Wins",
+    baseWins: isStageBVsC ? "Classic Wins" : "Baseline Wins",
+    candShort: isStageBVsC ? "SDK" : "Cand",
+    baseShort: isStageBVsC ? "Cls" : "Base",
+  };
+}
+
+function verdictColor(
+  verdict: EvalPairedCell["verdict"] | EvalPairedRollout["verdict"],
+): string {
   if (verdict === "candidate-win") return "teal";
   if (verdict === "both-pass") return "blue";
   if (verdict === "baseline-win") return "yellow";
   return "red";
 }
 
-function verdictLabel(verdict: EvalPairedCell["verdict"] | EvalPairedRollout["verdict"]): string {
-  if (verdict === "candidate-win") return "SDK Win";
+function verdictLabel(
+  verdict: EvalPairedCell["verdict"] | EvalPairedRollout["verdict"],
+  comparison?: EvalComparisonView | null,
+): string {
+  const names = compareNames(comparison);
+  if (verdict === "candidate-win") return names.candWin;
   if (verdict === "both-pass") return "Both Pass";
-  if (verdict === "baseline-win") return "Classic Win";
+  if (verdict === "baseline-win") return names.baseWin;
   return "Both Fail";
 }
 
 function shortModel(m: string): string {
-  return m.replace(/^ollama\//, "").replace(":1017", "");
+  return m
+    .replace(/^ollama\//, "")
+    .replace(/^claude-acp\//, "")
+    .replace(/^openai-compat\/ollama-cloud\//, "")
+    .replace(":1017", "");
+}
+
+function auditorTag(c: EvalCellView): { code: string; pass: boolean; cls: string } {
+  const d = c.auditorDetail;
+  if (!d) {
+    return {
+      code: c.coachOk ? "PASS" : "FAIL",
+      pass: c.coachOk,
+      cls: c.coachOk ? "is-pass" : "is-fail",
+    };
+  }
+  if (!d.expectedOk) {
+    if (!d.predictedOk && d.stageCaught !== "error") {
+      return { code: "TP", pass: true, cls: "is-pass" };
+    }
+    return { code: "FN", pass: false, cls: "is-fail" };
+  }
+  if (d.predictedOk && d.stageCaught !== "error") {
+    return { code: "TN", pass: true, cls: "is-pass" };
+  }
+  return { code: "FP", pass: false, cls: "is-fail" };
+}
+
+function formatRunDate(r: EvalRunSummary): string {
+  const raw = r.createdAt ? new Date(r.createdAt) : new Date(r.mtimeMs);
+  if (Number.isNaN(raw.getTime())) return "—";
+  return raw.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
 function JudgeBars({ judge }: { judge: Record<string, any> }) {
@@ -63,7 +184,17 @@ function JudgeBars({ judge }: { judge: Record<string, any> }) {
     <div className="eval-judge-card">
       <div className="eval-judge-head">
         <strong>LLM Judge Score</strong>
-        <Badge size="sm" variant="filled" color={judge.overallScore >= 4 ? "teal" : judge.overallScore >= 3 ? "yellow" : "red"}>
+        <Badge
+          size="sm"
+          variant="filled"
+          color={
+            judge.overallScore >= 4
+              ? "teal"
+              : judge.overallScore >= 3
+                ? "yellow"
+                : "red"
+          }
+        >
           {judge.overallScore}/5
         </Badge>
       </div>
@@ -96,6 +227,113 @@ function JudgeBars({ judge }: { judge: Record<string, any> }) {
   );
 }
 
+function HumanLabelBar({
+  runId,
+  labelKey,
+  existing,
+  onSaved,
+}: {
+  runId: string;
+  labelKey: string;
+  existing?: EvalHumanLabel;
+  onSaved: (
+    labels: Record<string, EvalHumanLabel>,
+    summary: EvalHumanLabelSummary,
+  ) => void;
+}) {
+  const [verdict, setVerdict] = useState<"pass" | "fail">(existing?.verdict ?? "pass");
+  const [note, setNote] = useState(existing?.note ?? "");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setVerdict(existing?.verdict ?? "pass");
+    setNote(existing?.note ?? "");
+  }, [labelKey, existing?.verdict, existing?.note]);
+
+  async function submit(nextVerdict: "pass" | "fail") {
+    setBusy(true);
+    setVerdict(nextVerdict);
+    try {
+      const data = await api("/api/evals/labels", {
+        method: "POST",
+        body: JSON.stringify({ runId, key: labelKey, verdict: nextVerdict, note }),
+      });
+      onSaved(data.labels ?? {}, data.summary);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function clear() {
+    setBusy(true);
+    try {
+      const data = await api("/api/evals/labels", {
+        method: "DELETE",
+        body: JSON.stringify({ runId, key: labelKey }),
+      });
+      setNote("");
+      onSaved(data.labels ?? {}, data.summary);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="eval-human-label-box">
+      <div className="eval-human-label-head">
+        <strong>Human Spot-Label (Local)</strong>
+        {existing && (
+          <Badge size="xs" variant="light" color={existing.verdict === "pass" ? "teal" : "red"}>
+            Saved: {existing.verdict.toUpperCase()}
+          </Badge>
+        )}
+      </div>
+      <div className="eval-human-label-row">
+        <Button
+          size="xs"
+          variant={existing?.verdict === "pass" ? "filled" : "light"}
+          color="teal"
+          leftSection={<CheckCircle2 size={13} />}
+          disabled={busy}
+          onClick={() => void submit("pass")}
+        >
+          Pass
+        </Button>
+        <Button
+          size="xs"
+          variant={existing?.verdict === "fail" ? "filled" : "light"}
+          color="red"
+          leftSection={<XCircle size={13} />}
+          disabled={busy}
+          onClick={() => void submit("fail")}
+        >
+          Fail
+        </Button>
+        <TextInput
+          size="xs"
+          placeholder="Optional calibration note…"
+          value={note}
+          onChange={(e) => setNote(e.currentTarget.value)}
+          className="eval-human-note-input"
+        />
+        <Button
+          size="xs"
+          variant="default"
+          disabled={busy}
+          onClick={() => void submit(verdict)}
+        >
+          Save
+        </Button>
+        {existing && (
+          <Button size="xs" variant="subtle" color="gray" disabled={busy} onClick={() => void clear()}>
+            Clear
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function EvalsView({
   initialRunId,
   initialTraceId,
@@ -105,14 +343,32 @@ export default function EvalsView({
   initialTraceId?: string;
   onSyncUrl?: (runId?: string, traceId?: string) => void;
 }) {
-  const [tab, setTab] = useState<EvalsTab>(initialTraceId ? "traces" : "overview");
+  const [tab, setTab] = useState<EvalsTab>(
+    initialTraceId ? "traces" : initialRunId ? "overview" : "catalog",
+  );
   const [runs, setRuns] = useState<EvalRunSummary[]>([]);
-  const [docs, setDocs] = useState<Array<{ filename: string; title: string; exists: boolean }>>([]);
+  const [docs, setDocs] = useState<Array<{ filename: string; title: string; exists: boolean }>>(
+    [],
+  );
   const [activeDocName, setActiveDocName] = useState(
-    "STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md",
+    "UNIFIED_AGENT_HARNESS_ARCHITECTURE.md",
   );
   const [activeDoc, setActiveDoc] = useState<EvalRecommendationDoc | null>(null);
 
+  // Catalog & Cross-Run Leaderboards
+  const [leaderboardMode, setLeaderboardMode] = useState<EvalLeaderboardMode>("auditor");
+  const [leaderboardPreset, setLeaderboardPreset] = useState<string>("auditor-60");
+  const [leaderboard, setLeaderboard] = useState<EvalLeaderboardView | null>(null);
+  const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
+  const [browserModeFilter, setBrowserModeFilter] = useState<"all" | EvalLeaderboardMode>(
+    "all",
+  );
+  const [browserHarnessFilter, setBrowserHarnessFilter] = useState<"all" | "classic" | "sdk">(
+    "all",
+  );
+  const [browserSearch, setBrowserSearch] = useState("");
+
+  // Single-run & Paired comparison state
   const [compareMode, setCompareMode] = useState(false);
   const [comparePreset, setComparePreset] = useState<"stage-b-vs-c" | "custom">(
     "stage-b-vs-c",
@@ -126,11 +382,24 @@ export default function EvalsView({
   const [runDetail, setRunDetail] = useState<EvalRunDetail | null>(null);
   const [comparison, setComparison] = useState<EvalComparisonView | null>(null);
   const [modelFilter, setModelFilter] = useState("");
-  const [matrixFilter, setMatrixFilter] = useState<"all" | "pass" | "fail" | "sdk-win" | "cls-win">("all");
+  const [matrixFilter, setMatrixFilter] = useState<
+    "all" | "pass" | "fail" | "sdk-win" | "cls-win"
+  >("all");
+  const [auditorBucketFilter, setAuditorBucketFilter] = useState<
+    | "all"
+    | "true-positive-semantic"
+    | "true-negative-clean"
+    | "true-negative-fp-trap"
+    | "moving-goalpost-pass2"
+    | "misses"
+  >("all");
+  const [fixtureSearch, setFixtureSearch] = useState("");
   const [selectedCell, setSelectedCell] = useState<EvalCellView | null>(null);
   const [selectedRollout, setSelectedRollout] = useState<EvalRolloutView | null>(null);
   const [selectedPairCell, setSelectedPairCell] = useState<EvalPairedCell | null>(null);
-  const [selectedPairRollout, setSelectedPairRollout] = useState<EvalPairedRollout | null>(null);
+  const [selectedPairRollout, setSelectedPairRollout] = useState<EvalPairedRollout | null>(
+    null,
+  );
 
   const [traceViewerRunId, setTraceViewerRunId] = useState("");
   const [traceViewerTraceId, setTraceViewerTraceId] = useState<string | null>(
@@ -156,16 +425,18 @@ export default function EvalsView({
     try {
       const data = await api("/api/evals");
       const list: EvalRunSummary[] = data.runs ?? [];
+      const docList: Array<{ filename: string; title: string; exists: boolean }> =
+        data.docs ?? [];
       setRuns(list);
-      setDocs(data.docs ?? []);
+      setDocs(docList);
+      setActiveDocName((prev) => {
+        if (docList.some((d) => d.filename === prev && d.exists)) return prev;
+        return docList.find((d) => d.exists)?.filename ?? prev;
+      });
       setSelectedRunId((prev) => {
         if (initialRunId && list.some((r) => r.id === initialRunId)) return initialRunId;
         if (prev && list.some((r) => r.id === prev)) return prev;
-        return (
-          list.find((r) => r.id === "stage-c-sdk-opening")?.id ??
-          list[0]?.id ??
-          ""
-        );
+        return list[0]?.id ?? "";
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -182,15 +453,39 @@ export default function EvalsView({
     onSyncUrl?.(selectedRunId, traceViewerTraceId ?? undefined);
   }, [selectedRunId, traceViewerRunId, traceViewerTraceId, onSyncUrl]);
 
+  // Fetch leaderboard when Catalog tab is open
+  useEffect(() => {
+    if (tab !== "catalog") return;
+    let live = true;
+    setLoadingLeaderboard(true);
+    const qs = leaderboardPreset
+      ? `&preset=${encodeURIComponent(leaderboardPreset)}`
+      : "";
+    void api(`/api/evals?leaderboard=${encodeURIComponent(leaderboardMode)}${qs}`)
+      .then((d) => {
+        if (live) setLeaderboard(d.leaderboard ?? null);
+      })
+      .catch((e) => {
+        if (live) setError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        if (live) setLoadingLeaderboard(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [tab, leaderboardMode, leaderboardPreset, runs.length]);
+
   // Fetch active single run or paired comparison
   useEffect(() => {
     let live = true;
     setLoading(true);
     setError("");
     if (compareMode) {
-      const excludeParam = excludeOutaged
-        ? `&exclude=${encodeURIComponent(DEFAULT_OUTAGED_EXCLUSIONS.join(","))}`
-        : "";
+      const excludeParam =
+        excludeOutaged && comparePreset === "stage-b-vs-c"
+          ? `&exclude=${encodeURIComponent(DEFAULT_OUTAGED_EXCLUSIONS.join(","))}`
+          : "";
       const url =
         comparePreset === "stage-b-vs-c" && hasStageBAndC
           ? `/api/evals?preset=stage-b-vs-c${excludeParam}`
@@ -248,7 +543,7 @@ export default function EvalsView({
   ]);
 
   useEffect(() => {
-    if (tab !== "recommendation") return;
+    if (tab !== "docs") return;
     let live = true;
     void api(`/api/evals?doc=${encodeURIComponent(activeDocName)}`)
       .then((d) => {
@@ -262,21 +557,57 @@ export default function EvalsView({
     };
   }, [tab, activeDocName]);
 
-  function openTrace(runId: string, traceId: string) {
+  function openTrace(runId: string, traceId: string | null) {
     setTraceViewerRunId(runId);
     setTraceViewerTraceId(traceId);
     setTab("traces");
-    onSyncUrl?.(runId, traceId);
+    onSyncUrl?.(runId, traceId ?? undefined);
   }
 
-  const runOptions = useMemo(
-    () =>
-      runs.map((r) => ({
-        value: r.id,
-        label: `${r.id} (${r.mode} · ${r.harness === "sdk" ? "SDK" : "Classic"})`,
-      })),
-    [runs],
-  );
+  function openRun(runId: string, nextTab: EvalsTab = "overview", filterModel?: string) {
+    setCompareMode(false);
+    setSelectedRunId(runId);
+    setTraceViewerTraceId(null);
+    if (filterModel !== undefined) setModelFilter(filterModel);
+    setTab(nextTab);
+  }
+
+  const groupedRunOptions = useMemo(() => {
+    return MODE_ORDER.map((m) => ({
+      group: MODE_LABELS[m],
+      items: runs
+        .filter((r) => r.mode === m)
+        .map((r) => ({
+          value: r.id,
+          label: `${r.id} · ${r.harness === "sdk" ? "SDK" : "Classic"} · ${r.modelCount}m`,
+        })),
+    })).filter((g) => g.items.length > 0);
+  }, [runs]);
+
+  const groupedTraceRunOptions = useMemo(() => {
+    return MODE_ORDER.map((m) => ({
+      group: MODE_LABELS[m],
+      items: runs
+        .filter((r) => r.hasTracesDb && r.mode === m)
+        .map((r) => ({
+          value: r.id,
+          label: `${r.id} · ${r.harness === "sdk" ? "SDK" : "Classic"} · ${r.modelCount}m`,
+        })),
+    })).filter((g) => g.items.length > 0);
+  }, [runs]);
+
+  const browserRuns = useMemo(() => {
+    const q = browserSearch.trim().toLowerCase();
+    return runs.filter((r) => {
+      if (browserModeFilter !== "all" && r.mode !== browserModeFilter) return false;
+      if (browserHarnessFilter !== "all" && r.harness !== browserHarnessFilter) return false;
+      if (q) {
+        const hay = `${r.id} ${r.mode} ${r.harness} ${r.auditor} ${r.suite} ${r.models.join(" ")}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [runs, browserModeFilter, browserHarnessFilter, browserSearch]);
 
   const summary = runDetail?.summary;
   const caseMap = useMemo(
@@ -295,10 +626,35 @@ export default function EvalsView({
     return modelFilter ? list.filter((m) => m === modelFilter) : list;
   }, [compareMode, comparison, runDetail, modelFilter]);
 
+  const filteredAuditorCases = useMemo(() => {
+    if (!runDetail || runDetail.summary.mode !== "auditor") return [];
+    const q = fixtureSearch.trim().toLowerCase();
+    return runDetail.cases.filter((c) => {
+      const bucket = String(c.expectations?.bucket ?? "");
+      if (auditorBucketFilter === "misses") {
+        const modelCells = runDetail.cells.filter(
+          (cell) =>
+            cell.caseId === c.caseId &&
+            (!modelFilter || cell.modelSpec === modelFilter),
+        );
+        if (!modelCells.some((cell) => !cell.coachOk)) return false;
+      } else if (auditorBucketFilter !== "all" && bucket !== auditorBucketFilter) {
+        return false;
+      }
+      if (q) {
+        const hay = `${c.caseId} ${c.title} ${c.label} ${bucket} ${String(c.expectations?.mutationTag ?? "")}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [runDetail, auditorBucketFilter, fixtureSearch, modelFilter]);
+
   const activeTraceRun = useMemo(
     () => runs.find((r) => r.id === (traceViewerRunId || selectedRunId)) ?? summary,
     [runs, traceViewerRunId, selectedRunId, summary],
   );
+
+  const cmpLabels = compareNames(comparison);
 
   useManagedToast(
     "evals-view-error",
@@ -320,13 +676,19 @@ export default function EvalsView({
     <div className="page-content evals-page">
       <PageHeader
         title="Eval Suite"
-        description="Inspect paired benchmark results, latency/token trade-offs, failure taxonomies, and raw Coach/Auditor traces."
+        description="Browse cross-run leaderboards, inspect single/paired benchmark results across all 5 harnesses, spot-label outputs, and inspect traces."
         actions={
           <div className="eval-header-actions">
             <SectionSwitch
               aria-label="Eval view mode"
               value={compareMode ? "compare" : "single"}
-              onChange={(v) => setCompareMode(v === "compare")}
+              onChange={(v) => {
+                const nextCompare = v === "compare";
+                setCompareMode(nextCompare);
+                if (tab === "catalog" || tab === "docs") {
+                  setTab("overview");
+                }
+              }}
               data={[
                 { value: "single", label: "Single run" },
                 { value: "compare", label: "Compare (Paired)" },
@@ -335,10 +697,13 @@ export default function EvalsView({
             {!compareMode ? (
               <Select
                 size="xs"
+                searchable
+                maxDropdownHeight={360}
+                nothingFoundMessage="No matching runs"
                 className="eval-run-select"
                 aria-label="Select eval run"
                 value={selectedRunId || null}
-                data={runOptions}
+                data={groupedRunOptions}
                 onChange={(v) => {
                   if (v) {
                     setSelectedRunId(v);
@@ -363,25 +728,33 @@ export default function EvalsView({
                   <>
                     <Select
                       size="xs"
+                      searchable
+                      maxDropdownHeight={360}
+                      nothingFoundMessage="No matching runs"
                       value={baselineRunId}
-                      data={runOptions}
+                      data={groupedRunOptions}
                       onChange={(v) => v && setBaselineRunId(v)}
                     />
                     <span className="eval-muted">vs</span>
                     <Select
                       size="xs"
+                      searchable
+                      maxDropdownHeight={360}
+                      nothingFoundMessage="No matching runs"
                       value={candidateRunId}
-                      data={runOptions}
+                      data={groupedRunOptions}
                       onChange={(v) => v && setCandidateRunId(v)}
                     />
                   </>
                 )}
-                <Checkbox
-                  size="xs"
-                  label="Excl. beam & gpt-oss:20b (503)"
-                  checked={excludeOutaged}
-                  onChange={(e) => setExcludeOutaged(e.currentTarget.checked)}
-                />
+                {comparePreset === "stage-b-vs-c" && hasStageBAndC && (
+                  <Checkbox
+                    size="xs"
+                    label="Excl. beam & gpt-oss:20b (503)"
+                    checked={excludeOutaged}
+                    onChange={(e) => setExcludeOutaged(e.currentTarget.checked)}
+                  />
+                )}
               </div>
             )}
             <Button
@@ -402,6 +775,7 @@ export default function EvalsView({
         value={tab}
         onChange={(next) => setTab(next)}
         tabs={[
+          { value: "catalog", label: "Catalog & Leaderboards", count: runs.length },
           { value: "overview", label: "Overview" },
           {
             value: "matrix",
@@ -412,15 +786,255 @@ export default function EvalsView({
               : summary?.totalItems,
           },
           { value: "traces", label: "Trace Inspector" },
-          { value: "recommendation", label: "Recommendation" },
+          { value: "docs", label: "Docs & Architecture" },
         ]}
       >
+        {/* TAB 1: CATALOG & LEADERBOARDS */}
+        <PageTabPanel value="catalog">
+          <div className="eval-overview-stack">
+            <section className="eval-catalog-card">
+              <div className="eval-catalog-head">
+                <div>
+                  <div className="eval-catalog-title">
+                    <Trophy size={16} />
+                    <h3>{leaderboard?.title ?? "Cross-Run Model Leaderboard"}</h3>
+                  </div>
+                  <p className="eval-muted">
+                    {leaderboard?.description ??
+                      "Aggregates newest results per model across split benchmark batches."}
+                  </p>
+                </div>
+                <div className="eval-catalog-controls">
+                  <SectionSwitch
+                    aria-label="Leaderboard mode"
+                    value={leaderboardMode}
+                    onChange={(next) => {
+                      setLeaderboardMode(next);
+                      setLeaderboardPreset(LEADERBOARD_PRESETS[next][0]!.value);
+                    }}
+                    data={MODE_ORDER.map((m) => ({
+                      value: m,
+                      label: MODE_LABELS[m],
+                    }))}
+                  />
+                  <div className="eval-preset-pills">
+                    {LEADERBOARD_PRESETS[leaderboardMode].map((p) => (
+                      <Button
+                        key={p.value}
+                        size="compact-xs"
+                        variant={leaderboardPreset === p.value ? "filled" : "default"}
+                        onClick={() => setLeaderboardPreset(p.value)}
+                      >
+                        {p.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {loadingLeaderboard ? (
+                <p className="eval-muted">Aggregating leaderboard…</p>
+              ) : (
+                <>
+                  <ModeScorecardTable
+                    mode={leaderboardMode}
+                    rows={leaderboard?.models ?? []}
+                    selectedModel={modelFilter}
+                    onSelectModel={(m) => setModelFilter(m)}
+                    onOpenRun={(runId) => openRun(runId, "overview")}
+                  />
+                  {leaderboard && leaderboard.includedRunIds.length > 0 && (
+                    <div className="eval-source-chips">
+                      <span className="eval-muted">
+                        Merged {leaderboard.includedRunIds.length} run(s) ·{" "}
+                        {leaderboard.totalCases} unique case(s):
+                      </span>
+                      {leaderboard.includedRunIds.map((id) => (
+                        <Button
+                          key={id}
+                          size="compact-xs"
+                          variant={selectedRunId === id ? "light" : "default"}
+                          onClick={() => openRun(id, "overview")}
+                        >
+                          {id}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+
+            <section className="eval-catalog-card">
+              <div className="eval-catalog-head">
+                <div>
+                  <div className="eval-catalog-title">
+                    <Layers size={16} />
+                    <h3>All Eval Runs ({browserRuns.length})</h3>
+                  </div>
+                  <p className="eval-muted">
+                    Sorted newest first across `.local/evals/`. Click a run to open its Overview, Matrix, or Traces.
+                  </p>
+                </div>
+                <div className="eval-browser-filters">
+                  <SectionSwitch
+                    aria-label="Filter runs by mode"
+                    value={browserModeFilter}
+                    onChange={setBrowserModeFilter}
+                    data={[
+                      { value: "all", label: "All Modes" },
+                      ...MODE_ORDER.map((m) => ({
+                        value: m,
+                        label: MODE_LABELS[m],
+                      })),
+                    ]}
+                  />
+                  <SectionSwitch
+                    aria-label="Filter runs by harness"
+                    value={browserHarnessFilter}
+                    onChange={setBrowserHarnessFilter}
+                    data={[
+                      { value: "all", label: "All Harnesses" },
+                      { value: "classic", label: "Classic" },
+                      { value: "sdk", label: "SDK" },
+                    ]}
+                  />
+                  <TextInput
+                    size="xs"
+                    placeholder="Search run id, model, auditor…"
+                    leftSection={<Search size={13} />}
+                    value={browserSearch}
+                    onChange={(e) => setBrowserSearch(e.currentTarget.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="eval-scorecard-scroll">
+                <table className="eval-scorecard-table">
+                  <thead>
+                    <tr>
+                      <th>Run ID</th>
+                      <th>Mode</th>
+                      <th>Harness</th>
+                      <th>Auditor</th>
+                      <th>Models</th>
+                      <th>Result</th>
+                      <th>p50</th>
+                      <th>Tok/OK</th>
+                      <th>Date</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {browserRuns.map((r) => {
+                      const pct = r.totalItems
+                        ? Math.round((100 * r.coachOkCount) / r.totalItems)
+                        : 0;
+                      return (
+                        <tr
+                          key={r.id}
+                          className={selectedRunId === r.id ? "is-selected" : undefined}
+                        >
+                          <td>
+                            <button
+                              type="button"
+                              className="eval-model-link"
+                              onClick={() => openRun(r.id, "overview")}
+                            >
+                              <strong>{r.id}</strong>
+                            </button>
+                          </td>
+                          <td>
+                            <Badge size="xs" variant="light" color={MODE_COLORS[r.mode]}>
+                              {MODE_LABELS[r.mode]}
+                            </Badge>
+                          </td>
+                          <td>
+                            <Badge
+                              size="xs"
+                              variant="outline"
+                              color={r.harness === "sdk" ? "teal" : "blue"}
+                            >
+                              {r.harness === "sdk" ? "SDK" : "Classic"}
+                            </Badge>
+                          </td>
+                          <td className="eval-muted">{shortModel(r.auditor)}</td>
+                          <td>{r.modelCount}m</td>
+                          <td>
+                            {r.coachOkCount}/{r.totalItems} ({pct}%)
+                            {r.mode === "auditor" && r.auditorMetrics && (
+                              <span className="eval-muted">
+                                {" "}
+                                · R:{r.auditorMetrics.blockingRecall ?? 0}% FP:
+                                {r.auditorMetrics.falsePositiveRate ?? 0}%
+                              </span>
+                            )}
+                            {r.mode === "question-review" && r.questionReviewMetrics && (
+                              <span className="eval-muted">
+                                {" "}
+                                · M:{r.questionReviewMetrics.avgMilestoneRecall ?? "—"}%
+                              </span>
+                            )}
+                            {r.mode === "rollout" && (
+                              <span className="eval-muted">
+                                {" "}
+                                · JR:{r.justifiedReadyCount}
+                              </span>
+                            )}
+                          </td>
+                          <td>{(r.medianDurationMs / 1000).toFixed(1)}s</td>
+                          <td>{formatCompactTokens(r.tokensPerApproved ?? 0)}</td>
+                          <td className="eval-muted">{formatRunDate(r)}</td>
+                          <td>
+                            <div className="eval-row-actions">
+                              <Button
+                                size="compact-xs"
+                                variant="light"
+                                onClick={() => openRun(r.id, "overview")}
+                              >
+                                Overview
+                              </Button>
+                              <Button
+                                size="compact-xs"
+                                variant="default"
+                                onClick={() => openRun(r.id, "matrix")}
+                              >
+                                Matrix
+                              </Button>
+                              {r.hasTracesDb && (
+                                <Button
+                                  size="compact-xs"
+                                  variant="subtle"
+                                  onClick={() => openTrace(r.id, null)}
+                                >
+                                  Traces
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </PageTabPanel>
+
+        {/* TAB 2: OVERVIEW */}
         <PageTabPanel value="overview">
           {!compareMode && runDetail && summary && (
             <div className="eval-overview-stack">
               <div className="eval-kpi-strip">
                 <div className="eval-kpi-card">
-                  <span>Coach Pass Rate</span>
+                  <span>
+                    {summary.mode === "auditor"
+                      ? "Classification Accuracy"
+                      : summary.mode === "question-review"
+                        ? "Cold-Start Completion"
+                        : "Coach Pass Rate"}
+                  </span>
                   <strong>
                     {summary.coachOkCount}/{summary.totalItems} (
                     {summary.totalItems
@@ -429,9 +1043,13 @@ export default function EvalsView({
                     %)
                   </strong>
                   <small>
-                    {summary.mode === "rollout"
-                      ? `Justified ready: ${summary.justifiedReadyCount} · Premature: ${summary.prematureReadyCount}`
-                      : `Warm ${summary.warmOk}/${summary.warmTotal} · Cold ${summary.coldOk}/${summary.coldTotal}`}
+                    {summary.mode === "auditor" && summary.auditorMetrics
+                      ? `Recall ${summary.auditorMetrics.blockingRecall ?? 0}% · FPR ${summary.auditorMetrics.falsePositiveRate ?? 0}% · Goalpost ${summary.auditorMetrics.movingGoalpostRate ?? 0}%`
+                      : summary.mode === "question-review" && summary.questionReviewMetrics
+                        ? `Receipt crashes: ${summary.questionReviewMetrics.lateReceiptCrashes} · Sanitized runs: ${summary.questionReviewMetrics.sanitizedRuns}`
+                        : summary.mode === "rollout"
+                          ? `Justified ready: ${summary.justifiedReadyCount} · Premature: ${summary.prematureReadyCount}`
+                          : `Warm ${summary.warmOk}/${summary.warmTotal} · Cold ${summary.coldOk}/${summary.coldTotal}`}
                   </small>
                 </div>
                 <div className="eval-kpi-card">
@@ -467,13 +1085,106 @@ export default function EvalsView({
                 </div>
               </div>
 
+              {summary.mode === "auditor" && summary.auditorMetrics && (
+                <div className="eval-kpi-strip">
+                  <div
+                    className={`eval-kpi-card ${(summary.auditorMetrics.blockingRecall ?? 0) >= 95 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Blocking Recall (Gate &ge; 95%)</span>
+                    <strong>{summary.auditorMetrics.blockingRecall ?? 0}%</strong>
+                    <small>
+                      TP {summary.auditorMetrics.tp} / FN {summary.auditorMetrics.fn} · Hydrator{" "}
+                      {summary.auditorMetrics.hydratorCatches}
+                    </small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${(summary.auditorMetrics.falsePositiveRate ?? 100) <= 5 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>False Positive Rate (Gate &le; 5%)</span>
+                    <strong>{summary.auditorMetrics.falsePositiveRate ?? 0}%</strong>
+                    <small>
+                      FP {summary.auditorMetrics.fp} / TN {summary.auditorMetrics.tn}
+                    </small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${(summary.auditorMetrics.movingGoalpostRate ?? 100) <= 2 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Moving-Goalpost Rate (Gate &le; 2%)</span>
+                    <strong>{summary.auditorMetrics.movingGoalpostRate ?? 0}%</strong>
+                    <small>
+                      {summary.auditorMetrics.goalpostFailures}/
+                      {summary.auditorMetrics.goalpostTotal} Pass-2 pairs
+                    </small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${(summary.auditorMetrics.avgCleanToolRounds ?? 99) <= 0.5 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Clean Draft Tool Rounds (Gate &le; 0.5)</span>
+                    <strong>{summary.auditorMetrics.avgCleanToolRounds ?? 0}</strong>
+                    <small>Avg LLM tool batches on clean drafts</small>
+                  </div>
+                </div>
+              )}
+
+              {summary.mode === "question-review" && summary.questionReviewMetrics && (
+                <div className="eval-kpi-strip">
+                  <div
+                    className={`eval-kpi-card ${(summary.questionReviewMetrics.coldCompletionRate ?? 0) >= 95 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Cold Completion (Gate &ge; 95%)</span>
+                    <strong>{summary.questionReviewMetrics.coldCompletionRate ?? 0}%</strong>
+                    <small>
+                      {summary.coachOkCount}/{summary.totalItems} cold attempts succeeded
+                    </small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${summary.questionReviewMetrics.lateReceiptCrashes === 0 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Late Receipt Crashes (Gate = 0)</span>
+                    <strong>{summary.questionReviewMetrics.lateReceiptCrashes}</strong>
+                    <small>
+                      {summary.questionReviewMetrics.sanitizedRuns} run(s) auto-sanitized (
+                      {summary.questionReviewMetrics.totalSanitizationNotes} notes)
+                    </small>
+                  </div>
+                  <div className="eval-kpi-card">
+                    <span>Milestone Recall</span>
+                    <strong>
+                      {summary.questionReviewMetrics.avgMilestoneRecall !== null
+                        ? `${summary.questionReviewMetrics.avgMilestoneRecall}%`
+                        : "—"}
+                    </strong>
+                    <small>RecordingIndex jobs, detours &amp; help anchored</small>
+                  </div>
+                  <div className="eval-kpi-card">
+                    <span>Coverage &amp; Depth</span>
+                    <strong>{summary.questionReviewMetrics.avgQuestions ?? 0}Q</strong>
+                    <small>
+                      8/8 topics: {summary.questionReviewMetrics.topicCoverageRate ?? 0}% ·
+                      worth-sharing: {summary.questionReviewMetrics.avgWorthSharing ?? 0}
+                    </small>
+                  </div>
+                </div>
+              )}
+
+              <ModeScorecardTable
+                mode={summary.mode}
+                rows={runDetail.modelSummaries}
+                selectedModel={modelFilter}
+                onSelectModel={(m) => setModelFilter(m)}
+              />
+
               <div className="eval-charts-grid">
                 <ModelPassRateChart
                   models={runDetail.modelSummaries}
+                  mode={summary.mode}
                   selectedModel={modelFilter}
                   onSelectModel={(m) => setModelFilter(m)}
                 />
-                <LatencyVsTokensScatter models={runDetail.modelSummaries} />
+                <LatencyVsTokensScatter
+                  models={runDetail.modelSummaries}
+                  mode={summary.mode}
+                />
               </div>
 
               <div className="eval-charts-grid">
@@ -507,8 +1218,8 @@ export default function EvalsView({
                         </em>
                       </strong>
                       <small>
-                        +{st.candidateWin} SDK / -{st.baselineWin} Cls · McNemar p=
-                        {st.mcNemarPValue.toFixed(4)}
+                        +{st.candidateWin} {cmpLabels.candShort} / -{st.baselineWin}{" "}
+                        {cmpLabels.baseShort} · McNemar p={st.mcNemarPValue.toFixed(4)}
                       </small>
                     </div>
                   );
@@ -538,27 +1249,54 @@ export default function EvalsView({
           )}
         </PageTabPanel>
 
+        {/* TAB 3: RESULTS MATRIX */}
         <PageTabPanel value="matrix">
           <div className="eval-matrix-toolbar">
-            <SectionSwitch
-              aria-label="Filter matrix cells"
-              value={matrixFilter}
-              onChange={setMatrixFilter}
-              data={
-                compareMode
-                  ? [
-                      { value: "all", label: "All" },
-                      { value: "sdk-win", label: "SDK Wins" },
-                      { value: "cls-win", label: "Classic Wins" },
-                      { value: "fail", label: "Both Fail" },
-                    ]
-                  : [
-                      { value: "all", label: "All" },
-                      { value: "pass", label: "Passed" },
-                      { value: "fail", label: "Failed" },
-                    ]
-              }
-            />
+            {!compareMode && summary?.mode === "auditor" ? (
+              <>
+                <SectionSwitch
+                  aria-label="Filter auditor fixtures"
+                  value={auditorBucketFilter}
+                  onChange={setAuditorBucketFilter}
+                  data={[
+                    { value: "all", label: "All Buckets" },
+                    { value: "true-positive-semantic", label: "TP Semantic" },
+                    { value: "true-negative-clean", label: "TN Clean" },
+                    { value: "true-negative-fp-trap", label: "FP Trap" },
+                    { value: "moving-goalpost-pass2", label: "Goalpost" },
+                    { value: "misses", label: "Misses Only" },
+                  ]}
+                />
+                <TextInput
+                  size="xs"
+                  placeholder="Filter fixture or mutation…"
+                  leftSection={<Search size={13} />}
+                  value={fixtureSearch}
+                  onChange={(e) => setFixtureSearch(e.currentTarget.value)}
+                />
+              </>
+            ) : (
+              <SectionSwitch
+                aria-label="Filter matrix cells"
+                value={matrixFilter}
+                onChange={setMatrixFilter}
+                data={
+                  compareMode
+                    ? [
+                        { value: "all", label: "All" },
+                        { value: "sdk-win", label: cmpLabels.candWins },
+                        { value: "cls-win", label: cmpLabels.baseWins },
+                        { value: "fail", label: "Both Fail" },
+                      ]
+                    : [
+                        { value: "all", label: "All" },
+                        { value: "pass", label: "Passed" },
+                        { value: "fail", label: "Failed" },
+                      ]
+                }
+              />
+            )}
+
             {modelFilter && (
               <Button
                 size="xs"
@@ -568,61 +1306,163 @@ export default function EvalsView({
                 Clear model filter ({shortModel(modelFilter)})
               </Button>
             )}
+
+            {!compareMode &&
+              runDetail?.humanLabelSummary &&
+              runDetail.humanLabelSummary.labeledCount > 0 && (
+                <Badge size="sm" variant="light" color="teal">
+                  Labeled {runDetail.humanLabelSummary.labeledCount} · Agree{" "}
+                  {runDetail.humanLabelSummary.agreementRate ?? "—"}%
+                  {runDetail.humanLabelSummary.cohensKappa !== null
+                    ? ` · κ=${runDetail.humanLabelSummary.cohensKappa}`
+                    : ""}
+                </Badge>
+              )}
           </div>
 
           <div className="eval-matrix-split">
             <div className="eval-matrix-scroll">
-              {/* Single-run Single-Turn Matrix */}
-              {!compareMode && runDetail && runDetail.summary.mode !== "rollout" && (
+              {/* Auditor Transposed Matrix: Fixture Rows × Model Columns */}
+              {!compareMode && runDetail && runDetail.summary.mode === "auditor" && (
                 <table className="eval-matrix-table">
                   <thead>
                     <tr>
-                      <th>Model</th>
-                      {runDetail.cases.map((c) => (
-                        <th key={c.caseId} title={c.label}>
-                          <span>{c.title.slice(0, 18)}</span>
-                          <small>
-                            {c.isCold ? "COLD" : `t${c.turnNumber}`}
-                          </small>
+                      <th>Fixture ({filteredAuditorCases.length})</th>
+                      <th>Expected</th>
+                      {filteredModelsForMatrix.map((modelSpec) => (
+                        <th key={modelSpec} title={modelSpec}>
+                          <span>{shortModel(modelSpec)}</span>
                         </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredModelsForMatrix.map((modelSpec) => (
-                      <tr key={modelSpec}>
-                        <td className="eval-matrix-model">{shortModel(modelSpec)}</td>
-                        {runDetail.cases.map((c) => {
-                          const cell = runDetail.cells.find(
-                            (x) => x.modelSpec === modelSpec && x.caseId === c.caseId,
-                          );
-                          if (!cell) return <td key={c.caseId}>—</td>;
-                          const hidden =
-                            (matrixFilter === "pass" && !cell.coachOk) ||
-                            (matrixFilter === "fail" && cell.coachOk);
-                          return (
-                            <td key={c.caseId}>
-                              <button
-                                type="button"
-                                className={`eval-cell-btn ${cell.coachOk ? "is-pass" : "is-fail"}${selectedCell?.id === cell.id ? " is-selected" : ""}${hidden ? " is-dim" : ""}`}
-                                onClick={() => setSelectedCell(cell)}
-                              >
-                                <strong>{cell.coachOk ? "PASS" : "FAIL"}</strong>
-                                <small>
-                                  {(cell.durationMs / 1000).toFixed(0)}s
-                                  {cell.judge?.overallScore
-                                    ? ` · ${cell.judge.overallScore}/5`
-                                    : ""}
-                                </small>
-                              </button>
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
+                    {filteredAuditorCases.map((c) => {
+                      const bucket = String(c.expectations?.bucket ?? "");
+                      const mutation = String(c.expectations?.mutationTag ?? "");
+                      const expectedOk =
+                        typeof c.expectations?.expectedOk === "boolean"
+                          ? c.expectations.expectedOk
+                          : true;
+                      return (
+                        <tr key={c.caseId}>
+                          <td className="eval-matrix-model eval-auditor-case-col">
+                            <strong>{c.caseId}</strong>
+                            <small className="eval-muted">
+                              {c.title} · {bucket}
+                              {mutation ? ` (${mutation})` : ""}
+                            </small>
+                          </td>
+                          <td>
+                            <Badge
+                              size="xs"
+                              variant="light"
+                              color={expectedOk ? "teal" : "orange"}
+                            >
+                              {expectedOk ? "OK" : "BLOCK"}
+                            </Badge>
+                          </td>
+                          {filteredModelsForMatrix.map((modelSpec) => {
+                            const cell = runDetail.cells.find(
+                              (x) => x.modelSpec === modelSpec && x.caseId === c.caseId,
+                            );
+                            if (!cell) return <td key={modelSpec}>—</td>;
+                            const tag = auditorTag(cell);
+                            const isHydrator =
+                              cell.auditorDetail?.stageCaught === "hydrator";
+                            const hasLabel = Boolean(
+                              runDetail.humanLabels?.[
+                                `${cell.modelSpec}::${cell.caseId}`
+                              ],
+                            );
+                            return (
+                              <td key={modelSpec}>
+                                <button
+                                  type="button"
+                                  className={`eval-cell-btn ${tag.cls}${selectedCell?.id === cell.id ? " is-selected" : ""}`}
+                                  onClick={() => setSelectedCell(cell)}
+                                >
+                                  <strong>
+                                    {tag.code} {tag.pass ? "✓" : "✗"}
+                                    {isHydrator ? " ·H" : ""}
+                                    {hasLabel ? " ★" : ""}
+                                  </strong>
+                                  <small>{(cell.durationMs / 1000).toFixed(1)}s</small>
+                                </button>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}
+
+              {/* Standard Single-run Single-Turn & Question Review Matrix */}
+              {!compareMode &&
+                runDetail &&
+                runDetail.summary.mode !== "rollout" &&
+                runDetail.summary.mode !== "auditor" && (
+                  <table className="eval-matrix-table">
+                    <thead>
+                      <tr>
+                        <th>Model</th>
+                        {runDetail.cases.map((c) => (
+                          <th key={c.caseId} title={c.label}>
+                            <span>{c.title.slice(0, 18)}</span>
+                            <small>{c.isCold ? "COLD" : `t${c.turnNumber}`}</small>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredModelsForMatrix.map((modelSpec) => (
+                        <tr key={modelSpec}>
+                          <td className="eval-matrix-model">{shortModel(modelSpec)}</td>
+                          {runDetail.cases.map((c) => {
+                            const cell = runDetail.cells.find(
+                              (x) => x.modelSpec === modelSpec && x.caseId === c.caseId,
+                            );
+                            if (!cell) return <td key={c.caseId}>—</td>;
+                            const hidden =
+                              (matrixFilter === "pass" && !cell.coachOk) ||
+                              (matrixFilter === "fail" && cell.coachOk);
+                            const qr = cell.questionReviewDetail;
+                            const hasLabel = Boolean(
+                              runDetail.humanLabels?.[
+                                `${cell.modelSpec}::${cell.caseId}`
+                              ],
+                            );
+                            return (
+                              <td key={c.caseId}>
+                                <button
+                                  type="button"
+                                  className={`eval-cell-btn ${cell.coachOk ? "is-pass" : "is-fail"}${selectedCell?.id === cell.id ? " is-selected" : ""}${hidden ? " is-dim" : ""}`}
+                                  onClick={() => setSelectedCell(cell)}
+                                >
+                                  <strong>
+                                    {cell.coachOk ? "PASS" : "FAIL"}
+                                    {hasLabel ? " ★" : ""}
+                                  </strong>
+                                  <small>
+                                    {qr
+                                      ? `${qr.questionCount}Q · ${qr.milestoneRecall ?? 0}%M · ${(cell.durationMs / 1000).toFixed(0)}s`
+                                      : `${(cell.durationMs / 1000).toFixed(0)}s${
+                                          cell.judge?.overallScore
+                                            ? ` · ${cell.judge.overallScore}/5`
+                                            : ""
+                                        }`}
+                                  </small>
+                                </button>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
 
               {/* Single-run Rollout Matrix */}
               {!compareMode && runDetail && runDetail.summary.mode === "rollout" && (
@@ -653,6 +1493,11 @@ export default function EvalsView({
                               : roll.outcome === "prematureReady"
                                 ? "is-warn"
                                 : "is-fail";
+                          const hasLabel = Boolean(
+                            runDetail.humanLabels?.[
+                              `${roll.modelSpec}::${roll.scenarioId}`
+                            ],
+                          );
                           return (
                             <td key={s.scenarioId}>
                               <button
@@ -666,6 +1511,7 @@ export default function EvalsView({
                                     : roll.outcome === "prematureReady"
                                       ? "PREMATURE"
                                       : `${roll.deliveredTurns}/${roll.attemptedTurns}t`}
+                                  {hasLabel ? " ★" : ""}
                                 </strong>
                                 <small>
                                   {(roll.totalDurationMs / 1000).toFixed(0)}s
@@ -736,7 +1582,7 @@ export default function EvalsView({
                                   setSelectedPairRollout(null);
                                 }}
                               >
-                                <strong>{verdictLabel(p.verdict)}</strong>
+                                <strong>{verdictLabel(p.verdict, comparison)}</strong>
                                 <small>
                                   {p.baseline.coachOk ? "✓" : "✗"} →{" "}
                                   {p.candidate.coachOk ? "✓" : "✗"}
@@ -764,7 +1610,7 @@ export default function EvalsView({
                                   <strong>
                                     {p.baseline.deliveredTurns}→{p.candidate.deliveredTurns}t
                                   </strong>
-                                  <small>{verdictLabel(p.verdict)}</small>
+                                  <small>{verdictLabel(p.verdict, comparison)}</small>
                                 </button>
                               </td>
                             );
@@ -779,7 +1625,7 @@ export default function EvalsView({
 
             {/* Right-hand detail drawer */}
             <aside className="eval-matrix-inspector">
-              {selectedCell && !compareMode && (
+              {selectedCell && !compareMode && runDetail && (
                 <div className="eval-inspector-card">
                   <div className="eval-inspector-head">
                     <div>
@@ -788,7 +1634,15 @@ export default function EvalsView({
                         color={selectedCell.coachOk ? "teal" : "red"}
                         variant="filled"
                       >
-                        {selectedCell.coachOk ? "Coach Approved" : "Coach Failed"}
+                        {summary?.mode === "auditor"
+                          ? `${auditorTag(selectedCell).code} ${auditorTag(selectedCell).pass ? "Match" : "Mismatch"}`
+                          : summary?.mode === "question-review"
+                            ? selectedCell.coachOk
+                              ? "Cold QR Passed"
+                              : "Cold QR Failed"
+                            : selectedCell.coachOk
+                              ? "Coach Approved"
+                              : "Coach Failed"}
                       </Badge>
                       <h4>
                         {caseMap.get(selectedCell.caseId)?.label ?? selectedCell.caseId}
@@ -811,14 +1665,156 @@ export default function EvalsView({
                     <span>Duration: {(selectedCell.durationMs / 1000).toFixed(1)}s</span>
                     <span>Tokens: {selectedCell.totalTokens.toLocaleString()}</span>
                     <span>Tools/Cells: {selectedCell.toolCalls}</span>
-                    <span>Audit passes: {selectedCell.auditPasses}</span>
+                    {summary?.mode !== "question-review" && (
+                      <span>Audit passes: {selectedCell.auditPasses}</span>
+                    )}
                   </div>
+
+                  {/* Structured Auditor Detail */}
+                  {selectedCell.auditorDetail && (
+                    <div className="eval-prompt-box">
+                      <strong>Auditor Classification Breakdown</strong>
+                      <div className="eval-metrics-grid">
+                        <div>
+                          <span>Bucket</span>
+                          <strong>{selectedCell.auditorDetail.bucket || "—"}</strong>
+                        </div>
+                        <div>
+                          <span>Mutation</span>
+                          <strong>{selectedCell.auditorDetail.mutationTag || "—"}</strong>
+                        </div>
+                        <div>
+                          <span>Expected / Predicted</span>
+                          <strong>
+                            {selectedCell.auditorDetail.expectedOk ? "OK" : "BLOCK"} →{" "}
+                            {selectedCell.auditorDetail.predictedOk ? "OK" : "BLOCK"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Stage / Rounds / Downgrades</span>
+                          <strong>
+                            {selectedCell.auditorDetail.stageCaught} ·{" "}
+                            {selectedCell.auditorDetail.toolRounds}r ·{" "}
+                            {selectedCell.auditorDetail.goalpostDowngradedCount} dg
+                          </strong>
+                        </div>
+                      </div>
+                      {selectedCell.auditorDetail.blockingIssues.length > 0 && (
+                        <div className="eval-audit-issues">
+                          {selectedCell.auditorDetail.blockingIssues.map((iss, idx) => (
+                            <div key={idx} className="eval-audit-issue">
+                              <div className="eval-audit-issue-meta">
+                                <Badge size="xs" variant="filled" color="red">
+                                  blocking
+                                </Badge>
+                                <Badge size="xs" variant="light" color="yellow">
+                                  {iss.domain}
+                                </Badge>
+                                <Badge size="xs" variant="outline" color="gray">
+                                  {iss.kind}
+                                </Badge>
+                                {iss.fieldPath && (
+                                  <Badge size="xs" variant="outline" color="blue">
+                                    {iss.fieldPath}
+                                  </Badge>
+                                )}
+                                {iss.sequences.length > 0 && (
+                                  <span className="eval-seq-chips">
+                                    seq: {iss.sequences.join(", ")}
+                                  </span>
+                                )}
+                              </div>
+                              <p>{iss.message}</p>
+                              {iss.repairHint && (
+                                <small className="eval-muted">Hint: {iss.repairHint}</small>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {selectedCell.auditorDetail.advisoryIssues.length > 0 && (
+                        <div className="eval-audit-issues">
+                          {selectedCell.auditorDetail.advisoryIssues.map((iss, idx) => (
+                            <div key={idx} className="eval-audit-issue">
+                              <div className="eval-audit-issue-meta">
+                                <Badge size="xs" variant="light" color="gray">
+                                  advisory · {iss.domain} · {iss.kind}
+                                </Badge>
+                              </div>
+                              <p>{iss.message}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Structured Question Review Detail */}
+                  {selectedCell.questionReviewDetail && (
+                    <div className="eval-prompt-box">
+                      <strong>Question Review Metrics</strong>
+                      <div className="eval-metrics-grid">
+                        <div>
+                          <span>Questions</span>
+                          <strong>{selectedCell.questionReviewDetail.questionCount}</strong>
+                        </div>
+                        <div>
+                          <span>Topics Covered</span>
+                          <strong>
+                            {selectedCell.questionReviewDetail.topicCoverageCount}/8 (
+                            {selectedCell.questionReviewDetail.coverageComplete
+                              ? "complete"
+                              : "incomplete"}
+                            )
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Milestone Recall</span>
+                          <strong>
+                            {selectedCell.questionReviewDetail.milestoneAnchored}/
+                            {selectedCell.questionReviewDetail.milestoneTotal} (
+                            {selectedCell.questionReviewDetail.milestoneRecall ?? "—"}%)
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Worth Sharing / Ask User</span>
+                          <strong>
+                            {selectedCell.questionReviewDetail.worthSharingCount} /{" "}
+                            {selectedCell.questionReviewDetail.askUserCount}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Resolved / Sources</span>
+                          <strong>
+                            {selectedCell.questionReviewDetail.resolvedInternallyCount} /{" "}
+                            {selectedCell.questionReviewDetail.sourceCount}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Sanitized / Receipt Crash</span>
+                          <strong>
+                            {selectedCell.questionReviewDetail.sanitizedCount} notes ·{" "}
+                            {selectedCell.questionReviewDetail.lateReceiptCrash ? "CRASH" : "0"}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {caseMap.get(selectedCell.caseId)?.learnerMessage && (
                     <div className="eval-prompt-box">
-                      <strong>Learner Input</strong>
+                      <strong>Learner Input / Summary</strong>
                       <pre>{caseMap.get(selectedCell.caseId)!.learnerMessage}</pre>
                     </div>
+                  )}
+
+                  {caseMap.get(selectedCell.caseId)?.sourcePreview && (
+                    <details className="eval-source-details">
+                      <summary>Source Code Preview ({caseMap.get(selectedCell.caseId)!.language})</summary>
+                      <pre className="eval-code-block">
+                        {caseMap.get(selectedCell.caseId)!.sourcePreview}
+                      </pre>
+                    </details>
                   )}
 
                   {selectedCell.error && (
@@ -828,18 +1824,37 @@ export default function EvalsView({
                     </div>
                   )}
 
-                  {selectedCell.message && (
+                  {selectedCell.message && !selectedCell.auditorDetail && (
                     <div className="eval-reply-body">
-                      <strong>Coach Reply ({selectedCell.status})</strong>
+                      <strong>
+                        {selectedCell.questionReviewDetail
+                          ? `Question Review Output (${selectedCell.status})`
+                          : `Coach Reply (${selectedCell.status})`}
+                      </strong>
                       <CoachText>{selectedCell.message}</CoachText>
                     </div>
                   )}
 
                   {selectedCell.judge && <JudgeBars judge={selectedCell.judge} />}
+
+                  <HumanLabelBar
+                    runId={runDetail.summary.id}
+                    labelKey={`${selectedCell.modelSpec}::${selectedCell.caseId}`}
+                    existing={
+                      runDetail.humanLabels?.[
+                        `${selectedCell.modelSpec}::${selectedCell.caseId}`
+                      ]
+                    }
+                    onSaved={(humanLabels, humanLabelSummary) =>
+                      setRunDetail((prev) =>
+                        prev ? { ...prev, humanLabels, humanLabelSummary } : prev,
+                      )
+                    }
+                  />
                 </div>
               )}
 
-              {selectedRollout && !compareMode && (
+              {selectedRollout && !compareMode && runDetail && (
                 <div className="eval-inspector-card">
                   <div className="eval-inspector-head">
                     <div>
@@ -921,6 +1936,21 @@ export default function EvalsView({
                   </div>
 
                   {selectedRollout.judge && <JudgeBars judge={selectedRollout.judge} />}
+
+                  <HumanLabelBar
+                    runId={runDetail.summary.id}
+                    labelKey={`${selectedRollout.modelSpec}::${selectedRollout.scenarioId}`}
+                    existing={
+                      runDetail.humanLabels?.[
+                        `${selectedRollout.modelSpec}::${selectedRollout.scenarioId}`
+                      ]
+                    }
+                    onSaved={(humanLabels, humanLabelSummary) =>
+                      setRunDetail((prev) =>
+                        prev ? { ...prev, humanLabels, humanLabelSummary } : prev,
+                      )
+                    }
+                  />
                 </div>
               )}
 
@@ -929,7 +1959,7 @@ export default function EvalsView({
                   <div className="eval-inspector-head">
                     <div>
                       <Badge color={verdictColor(selectedPairCell.verdict)}>
-                        {verdictLabel(selectedPairCell.verdict)}
+                        {verdictLabel(selectedPairCell.verdict, comparison)}
                       </Badge>
                       <h4>{selectedPairCell.caseLabel}</h4>
                       <small>{selectedPairCell.modelSpec}</small>
@@ -972,7 +2002,7 @@ export default function EvalsView({
                             )
                           }
                         >
-                          Open Classic Trace →
+                          Open {cmpLabels.baseShort} Trace →
                         </Button>
                       )}
                     </div>
@@ -1012,7 +2042,7 @@ export default function EvalsView({
                             )
                           }
                         >
-                          Open SDK Trace →
+                          Open {cmpLabels.candShort} Trace →
                         </Button>
                       )}
                     </div>
@@ -1025,7 +2055,7 @@ export default function EvalsView({
                   <div className="eval-inspector-head">
                     <div>
                       <Badge color={verdictColor(selectedPairRollout.verdict)}>
-                        {verdictLabel(selectedPairRollout.verdict)}
+                        {verdictLabel(selectedPairRollout.verdict, comparison)}
                       </Badge>
                       <h4>{selectedPairRollout.title}</h4>
                       <small>{selectedPairRollout.modelSpec}</small>
@@ -1034,7 +2064,7 @@ export default function EvalsView({
                   <div className="eval-pair-columns">
                     {[
                       {
-                        label: comparison?.baselineLabel ?? "Classic",
+                        label: comparison?.baselineLabel ?? "Baseline",
                         roll: selectedPairRollout.baseline,
                         runId:
                           comparePreset === "stage-b-vs-c"
@@ -1042,7 +2072,7 @@ export default function EvalsView({
                             : baselineRunId,
                       },
                       {
-                        label: comparison?.candidateLabel ?? "SDK",
+                        label: comparison?.candidateLabel ?? "Candidate",
                         roll: selectedPairRollout.candidate,
                         runId:
                           comparePreset === "stage-b-vs-c"
@@ -1104,23 +2134,25 @@ export default function EvalsView({
                 !selectedPairRollout && (
                   <div className="eval-empty-panel">
                     <Sparkles size={18} />
-                    <p>Click any cell in the matrix to inspect its reply, judge rubric, and trace.</p>
+                    <p>Click any cell in the matrix to inspect its output, metrics, and trace.</p>
                   </div>
                 )}
             </aside>
           </div>
         </PageTabPanel>
 
+        {/* TAB 4: TRACE INSPECTOR */}
         <PageTabPanel value="traces">
           <div className="eval-trace-toolbar">
             <Select
               size="xs"
+              searchable
+              maxDropdownHeight={360}
+              nothingFoundMessage="No matching trace runs"
               label="Trace DB Run"
               className="eval-run-select"
               value={activeTraceRun?.id ?? null}
-              data={runs
-                .filter((r) => r.hasTracesDb)
-                .map((r) => ({ value: r.id, label: `${r.id} (${r.harness})` }))}
+              data={groupedTraceRunOptions}
               onChange={(v) => {
                 if (v) {
                   setTraceViewerRunId(v);
@@ -1138,27 +2170,30 @@ export default function EvalsView({
           )}
         </PageTabPanel>
 
-        <PageTabPanel value="recommendation">
+        {/* TAB 5: DOCS & ARCHITECTURE */}
+        <PageTabPanel value="docs">
           <div className="eval-rec-shell">
-            <div className="eval-verdict-banner">
-              <div className="eval-verdict-icon">
-                <ShieldAlert size={20} />
-              </div>
-              <div>
-                <div className="eval-verdict-pills">
-                  <Badge color="red" variant="filled">
-                    NO-GO globally
-                  </Badge>
-                  <Badge color="teal" variant="light">
-                    CONDITIONAL GO (active code/reasoning HTTP subset · p = 0.0026)
-                  </Badge>
+            {activeDocName === "STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md" && (
+              <div className="eval-verdict-banner">
+                <div className="eval-verdict-icon">
+                  <ShieldAlert size={20} />
                 </div>
-                <h3>Stage-C Python SDK Recommendation</h3>
-                <p>
-                  Keep Improved Classic as default; use Stage-C SDK only as a model-routed opt-in after tightening <code>prematureReady</code> calibration and reviewing <code>gpt-6.2-sol</code> audit critiques.
-                </p>
+                <div>
+                  <div className="eval-verdict-pills">
+                    <Badge color="red" variant="filled">
+                      NO-GO globally
+                    </Badge>
+                    <Badge color="teal" variant="light">
+                      CONDITIONAL GO (active code/reasoning HTTP subset · p = 0.0026)
+                    </Badge>
+                  </div>
+                  <h3>Stage-C Python SDK Recommendation (Historical Pilot)</h3>
+                  <p>
+                    Historical Stage-C pilot verdict before Phase 1–2 harness upgrades; see <code>UNIFIED_AGENT_HARNESS_ARCHITECTURE.md</code> for the active multi-harness roadmap.
+                  </p>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="eval-doc-switcher">
               {docs
@@ -1181,7 +2216,7 @@ export default function EvalsView({
                 <Markdown remarkPlugins={[remarkGfm]}>{activeDoc.content}</Markdown>
               </article>
             ) : (
-              <p className="eval-muted">Loading recommendation document…</p>
+              <p className="eval-muted">Loading document…</p>
             )}
           </div>
         </PageTabPanel>
