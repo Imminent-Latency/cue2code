@@ -25,6 +25,7 @@ import DataManagement from "./data-management";
 import { useProblemPrescription } from "./problem-prescription";
 import TodayView from "./today-view";
 import ProblemCatalog from "./problem-catalog";
+import AocView from "./aoc-view";
 import ProgressView, { type ProgressTab } from "./progress-view";
 import ConnectionsView from "./connections-view";
 import SettingsView, {
@@ -61,6 +62,7 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Snowflake,
   Target,
   Timer,
   TrendingUp,
@@ -87,6 +89,12 @@ import {
   type BridgeConnection,
   type PopupHandle,
 } from "@/lib/leetcode-bridge";
+import {
+  initialAocConnection,
+  probeAocBridge,
+  watchAocLogin,
+  type AocConnection,
+} from "@/lib/aoc-bridge";
 import { java } from "@/lib/java";
 import { cpp } from "@/lib/cpp";
 import {
@@ -118,11 +126,12 @@ const ProblemDescription = dynamic(() => import("./problem-description"), {
 const CodeEditor = dynamic(() => import("./code-editor"), { ssr: false });
 // Top-level sections. Settings, Agents, and Progress have nested sub-pages kept in
 // separate state (settingsPage / agentsTab / progressTab) so the last one is remembered.
-type View = "today" | "catalog" | "history" | "agents" | "evals" | "settings" | "attempt";
+type View = "today" | "catalog" | "aoc" | "history" | "agents" | "evals" | "settings" | "attempt";
 type Section = Exclude<View, "attempt">;
 const SECTION_LABELS: Record<Section, string> = {
   today: "Today",
   catalog: "Problem library",
+  aoc: "Advent of Code",
   history: "Progress",
   agents: "Agents",
   evals: "Eval Suite",
@@ -131,6 +140,7 @@ const SECTION_LABELS: Record<Section, string> = {
 const PRIMARY_NAV = [
   { id: "today", label: "Today", icon: Compass },
   { id: "catalog", label: "Problem library", icon: BookOpen },
+  { id: "aoc", label: "Advent of Code", icon: Snowflake },
   { id: "history", label: "Progress", icon: TrendingUp },
   { id: "agents", label: "Agents", icon: Bot },
   { id: "evals", label: "Eval Suite", icon: BarChart3 },
@@ -176,6 +186,18 @@ export default function Workspace() {
     undefined,
   );
   const lastAutoBridgeCheckAt = useRef(0);
+  const [aocConnection, setAocConnection] = useState<AocConnection>(() =>
+    initialAocConnection(),
+  );
+  const [aocDayOpen, setAocDayOpen] = useState(false);
+  const aocConnectionRef = useRef<AocConnection>(aocConnection);
+  aocConnectionRef.current = aocConnection;
+  const aocProbeInFlight = useRef<Promise<AocConnection> | undefined>(
+    undefined,
+  );
+  const awaitingAocLogin = useRef(false);
+  const aocLoginPopupRef = useRef<PopupHandle | null>(null);
+  const stopAocLoginWatchRef = useRef<(() => void) | undefined>(undefined);
   const [agentStatus, setAgentStatus] = useState<any>();
   const [preferredLanguage, setPreferredLanguage] =
     useState<LanguageId>("java");
@@ -502,6 +524,7 @@ export default function Workspace() {
       engine.listeners.delete(listener);
       cppEngine.listeners.delete(cppListener);
       stopLoginWatchRef.current?.();
+      stopAocLoginWatchRef.current?.();
       releaseLock.current?.();
     };
   }, [reload, open]);
@@ -771,6 +794,7 @@ export default function Workspace() {
     sub?: SettingsPage | ProgressTab | AgentsTab,
   ) {
     if (next !== "attempt") void changePause("pause");
+    if (next !== "aoc") setAocDayOpen(false);
     if (next === "settings" && sub) setSettingsPage(sub as SettingsPage);
     if (next === "history" && sub) setProgressTab(sub as ProgressTab);
     if (next === "agents" && sub) setAgentsTab(sub as AgentsTab);
@@ -951,6 +975,137 @@ export default function Workspace() {
       }
     }
     void checkBridge({ manual: true });
+  };
+  const closeAocLoginPopup = useCallback(() => {
+    stopAocLoginWatchRef.current?.();
+    stopAocLoginWatchRef.current = undefined;
+    awaitingAocLogin.current = false;
+    void bridge("closeAuthWindow").catch(() => {});
+    const popup = aocLoginPopupRef.current;
+    aocLoginPopupRef.current = null;
+    if (popup) {
+      try {
+        popup.close();
+      } catch {
+        /* Cross-origin opener policy may block close after third-party OAuth redirects. */
+      }
+    }
+  }, []);
+  const runAocProbe = useCallback(() => {
+    if (!aocProbeInFlight.current) {
+      aocProbeInFlight.current = probeAocBridge().finally(() => {
+        aocProbeInFlight.current = undefined;
+      });
+    }
+    return aocProbeInFlight.current;
+  }, []);
+  const checkAocBridge = useCallback(
+    async (options: { manual?: boolean } = {}) => {
+      if (options.manual) {
+        setBusy("Checking Advent of Code bridge");
+        setError("");
+        setNotice("");
+      }
+      try {
+        const prev = aocConnectionRef.current;
+        const hadPendingLogin = awaitingAocLogin.current;
+        const hadPopup = Boolean(aocLoginPopupRef.current);
+        const next = await runAocProbe();
+        setAocConnection(next);
+        if (next.kind === "ready") {
+          closeAocLoginPopup();
+          if (hadPopup) window.focus();
+          if (
+            options.manual ||
+            hadPendingLogin ||
+            (prev.kind !== "checking" && !prev.isSignedIn)
+          ) {
+            setError("");
+            setNotice(
+              `Connected to Advent of Code as ${next.username || "Adventurer"}.`,
+            );
+          }
+          return next;
+        }
+        if (options.manual) {
+          setError(`${next.label}. ${next.detail}`);
+        }
+        return next;
+      } finally {
+        if (options.manual) setBusy("");
+      }
+    },
+    [closeAocLoginPopup, runAocProbe],
+  );
+  useEffect(() => {
+    if (view === "aoc" || (view === "settings" && settingsPage === "connections")) {
+      void runAocProbe().then(setAocConnection);
+    }
+  }, [view, settingsPage, runAocProbe]);
+  useEffect(() => {
+    const onFocusAoc = () => {
+      if (
+        document.hidden ||
+        (view !== "aoc" && !(view === "settings" && settingsPage === "connections"))
+      )
+        return;
+      if (awaitingAocLogin.current || !aocConnectionRef.current.isSignedIn) {
+        void checkAocBridge();
+      }
+    };
+    window.addEventListener("focus", onFocusAoc);
+    document.addEventListener("visibilitychange", onFocusAoc);
+    return () => {
+      window.removeEventListener("focus", onFocusAoc);
+      document.removeEventListener("visibilitychange", onFocusAoc);
+    };
+  }, [view, settingsPage, checkAocBridge]);
+  const connectAoc = async () => {
+    if (aocConnection.kind === "signed-out" && aocConnection.externalUrl) {
+      stopAocLoginWatchRef.current?.();
+      const bounds = popupWindowBounds(window);
+      try {
+        await bridge("openAuthWindow", { mode: "aoc-login", ...bounds });
+        aocLoginPopupRef.current = null;
+        awaitingAocLogin.current = true;
+        setError("");
+        setNotice(
+          "Sign in to Advent of Code in the popup window. It will close automatically once signed in.",
+        );
+        stopAocLoginWatchRef.current = watchAocLogin({
+          popup: null,
+          check: () => checkAocBridge(),
+          shouldStop: () =>
+            ["active", "paused"].includes(active.current?.phase ?? ""),
+        });
+        return;
+      } catch {
+        const popup = window.open(
+          aocConnection.externalUrl,
+          "cue2code-aoc-signin",
+          popupWindowFeatures(window),
+        );
+        if (!popup) {
+          setError(
+            "Your browser blocked the sign-in popup. Allow popups for http://127.0.0.1:4318 or sign in on adventofcode.com.",
+          );
+          return;
+        }
+        popup.focus?.();
+        aocLoginPopupRef.current = popup;
+        awaitingAocLogin.current = true;
+        setError("");
+        setNotice("Sign in to Advent of Code in the popup window.");
+        stopAocLoginWatchRef.current = watchAocLogin({
+          popup,
+          check: () => checkAocBridge(),
+          shouldStop: () =>
+            ["active", "paused"].includes(active.current?.phase ?? ""),
+        });
+        return;
+      }
+    }
+    void checkAocBridge({ manual: true });
   };
   const choose = async (slug: string) => {
     setBusy("Preparing your problem");
@@ -1330,6 +1485,7 @@ export default function Workspace() {
     setDeepLinked(false);
     setDiagnosticId(undefined);
     setReviewFlagId(undefined);
+    setAocDayOpen(false);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
       if (url.searchParams.has("trace") || url.searchParams.has("flag")) {
@@ -1488,7 +1644,10 @@ export default function Workspace() {
   return (
     <div
       className={
-        "app-shell" + (view === "attempt" && attempt ? " assessment-shell" : "")
+        "app-shell" +
+        ((view === "attempt" && attempt) || (view === "aoc" && aocDayOpen)
+          ? " assessment-shell"
+          : "")
       }
     >
       <aside className="sidebar">
@@ -1589,7 +1748,11 @@ export default function Workspace() {
         </div>
       </aside>
       <main
-        className={view === "attempt" ? "app-main main-session" : "app-main"}
+        className={
+          view === "attempt" || (view === "aoc" && aocDayOpen)
+            ? "app-main main-session"
+            : "app-main"
+        }
       >
         <header className="topbar">
           <div className="breadcrumb">
@@ -1778,6 +1941,16 @@ export default function Workspace() {
             onRecheck={() => void checkBridge({ manual: true })}
           />
         )}
+        {view === "aoc" && (
+          <AocView
+            key={activeProfileId}
+            connection={aocConnection}
+            onBridgeAction={connectAoc}
+            onRecheckBridge={() => void checkAocBridge({ manual: true })}
+            onOpenConnections={() => navigate("settings", "connections")}
+            onActiveDayChange={setAocDayOpen}
+          />
+        )}
         {view === "history" && (
           <ProgressView
             state={state}
@@ -1832,6 +2005,7 @@ export default function Workspace() {
               connections: (
                 <ConnectionsView
                   connection={connection}
+                  aocConnection={aocConnection}
                   agentStatus={agentStatus}
                   busy={!!busy}
                   javaStatus={javaStatus}
@@ -1839,6 +2013,8 @@ export default function Workspace() {
                   cppDetail={cppDetail}
                   onBridgeAction={connect}
                   onRecheckBridge={() => void checkBridge({ manual: true })}
+                  onAocBridgeAction={connectAoc}
+                  onRecheckAocBridge={() => void checkAocBridge({ manual: true })}
                   onRefreshRuntimes={refreshRuntimes}
                   onChooseModels={() => navigate("settings", "general")}
                   onWarmJava={() => {

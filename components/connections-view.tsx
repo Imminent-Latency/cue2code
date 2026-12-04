@@ -10,14 +10,17 @@ import {
   FlaskConical,
   Link2,
   RotateCcw,
+  Snowflake,
   Sparkles,
 } from "lucide-react";
 import type { BridgeConnection } from "@/lib/leetcode-bridge";
+import type { AocConnection } from "@/lib/aoc-bridge";
 import OpenAiProvidersCard from "./openai-providers-card";
 
 // Settings › Connections. Pure view: all state and side effects stay in Workspace.
 export type ConnectionsViewProps = {
   connection: BridgeConnection;
+  aocConnection?: AocConnection;
   agentStatus: any;
   busy: boolean;
   javaStatus: string;
@@ -25,6 +28,8 @@ export type ConnectionsViewProps = {
   cppDetail: string;
   onBridgeAction: () => void;
   onRecheckBridge: () => void;
+  onAocBridgeAction?: () => void;
+  onRecheckAocBridge?: () => void;
   onRefreshRuntimes: () => void;
   onChooseModels: () => void;
   onWarmJava: () => void;
@@ -34,6 +39,7 @@ export type ConnectionsViewProps = {
 
 export default function ConnectionsView({
   connection,
+  aocConnection,
   agentStatus,
   busy,
   javaStatus,
@@ -41,6 +47,8 @@ export default function ConnectionsView({
   cppDetail,
   onBridgeAction,
   onRecheckBridge,
+  onAocBridgeAction,
+  onRecheckAocBridge,
   onRefreshRuntimes,
   onChooseModels,
   onWarmJava,
@@ -122,6 +130,63 @@ export default function ConnectionsView({
             </p>
           </details>
         </Panel>
+        {aocConnection && (
+          <Panel className="panel connection-card">
+            <span className="connection-icon" aria-hidden="true">
+              <Snowflake size={18} />
+            </span>
+            <div className="connection-main">
+              <h2>Advent of Code 2026</h2>
+              <p>
+                Fetches puzzle descriptions, personal inputs, and submits answers
+                through your browser while running Java 25 and C++26 locally.
+              </p>
+            </div>
+            <div className="connection-status">
+              <ConnectionLine
+                ok={aocConnection.isSignedIn}
+                tone={
+                  aocConnection.isSignedIn
+                    ? "ok"
+                    : aocConnection.bridgeReachable
+                      ? "warn"
+                      : "pending"
+                }
+                label={aocConnection.label}
+                detail={aocConnection.detail}
+              />
+            </div>
+            <div className="connection-actions">
+              {onAocBridgeAction && (
+                <Button
+                  className={
+                    aocConnection.isSignedIn
+                      ? "button secondary"
+                      : "button primary"
+                  }
+                  onClick={onAocBridgeAction}
+                  disabled={busy}
+                >
+                  {aocConnection.actionLabel}
+                  {aocConnection.externalUrl ? (
+                    <ArrowUpRight size={16} />
+                  ) : (
+                    <ArrowRight size={16} />
+                  )}
+                </Button>
+              )}
+              {aocConnection.externalUrl && onRecheckAocBridge && (
+                <Button
+                  className="button secondary"
+                  onClick={onRecheckAocBridge}
+                  disabled={busy}
+                >
+                  Check status <RotateCcw size={15} />
+                </Button>
+              )}
+            </div>
+          </Panel>
+        )}
         <Panel className="panel connection-card">
           <span className="connection-icon" aria-hidden="true">
             <Sparkles size={18} />

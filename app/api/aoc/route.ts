@@ -1,0 +1,259 @@
+import { z } from "zod";
+import { failure, httpError, json, localRequest } from "@/lib/http";
+import { languageIdSchema } from "@/lib/languages";
+import { activeProfileId } from "@/lib/practice-storage.mjs";
+import { resolveProfileLanguage } from "@/lib/profiles";
+import { database } from "@/lib/store";
+import { aocDatabase } from "@/lib/aoc-store";
+import { probeAocToolchains } from "@/lib/aoc-runner";
+import { fetchPublicAocCalendar, fetchPublicAocDay } from "@/lib/aoc-public";
+import { AOC_YEAR } from "@/lib/aoc-types";
+
+export const runtime = "nodejs";
+
+const daySchema = z.number().int().min(1).max(25);
+
+const exampleSchema = z.object({
+  id: z.string().min(1).max(80),
+  label: z.string().min(1).max(120),
+  input: z.string().max(200_000),
+  expectedPart1: z.string().max(500).optional(),
+  expectedPart2: z.string().max(500).optional(),
+});
+
+const calendarSchema = z.object({
+  year: z.literal(AOC_YEAR),
+  isSignedIn: z.boolean(),
+  username: z.string().max(200).optional(),
+  totalStars: z.number().int().min(0).max(50),
+  totalDays: z.number().int().min(1).max(25),
+  days: z
+    .array(
+      z.object({
+        day: daySchema,
+        unlocked: z.boolean(),
+        stars: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+      }),
+    )
+    .max(25),
+  nextUnlockDay: daySchema.optional(),
+  nextUnlockEtaSeconds: z.number().int().nonnegative().optional(),
+  fetchedAt: z.number().nonnegative(),
+});
+
+const fetchedDaySchema = z.object({
+  year: z.literal(AOC_YEAR).optional(),
+  day: daySchema,
+  title: z.string().min(1).max(300),
+  part1Html: z.string().max(500_000),
+  part2Html: z.string().max(500_000).optional(),
+  stars: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
+  solvedAnswers: z
+    .object({
+      part1: z.string().max(500).optional(),
+      part2: z.string().max(500).optional(),
+    })
+    .optional(),
+  examples: z.array(exampleSchema).max(20).optional(),
+  fetchedAt: z.number().nonnegative().optional(),
+});
+
+const submissionSchema = z.object({
+  id: z.string().min(1).max(120).optional(),
+  part: z.union([z.literal(1), z.literal(2)]),
+  answer: z.string().min(1).max(500),
+  verdict: z.enum([
+    "correct",
+    "wrong",
+    "too-low",
+    "too-high",
+    "rate-limited",
+    "already-solved",
+    "unknown",
+  ]),
+  message: z.string().max(5000),
+  waitSeconds: z.number().int().nonnegative().optional(),
+  submittedAt: z.number().nonnegative().optional(),
+});
+
+const postSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("save-calendar"),
+    calendar: calendarSchema,
+  }),
+  z.object({
+    action: z.literal("fetch-public-calendar"),
+    force: z.boolean().optional(),
+  }),
+  z.object({
+    action: z.literal("save-day"),
+    payload: fetchedDaySchema,
+    sourceMode: z.enum(["bridge", "public"]).default("bridge"),
+  }),
+  z.object({
+    action: z.literal("fetch-public-day"),
+    day: daySchema,
+    force: z.boolean().optional(),
+  }),
+  z.object({
+    action: z.literal("save-input"),
+    day: daySchema,
+    input: z.string().max(2_000_000),
+    source: z.enum(["bridge", "manual"]).default("manual"),
+  }),
+  z.object({
+    action: z.literal("save-code"),
+    day: daySchema,
+    language: languageIdSchema,
+    source: z.string().max(500_000),
+    activePart: z.union([z.literal(1), z.literal(2)]).optional(),
+  }),
+  z.object({
+    action: z.literal("reset-code"),
+    day: daySchema,
+    language: languageIdSchema,
+  }),
+  z.object({
+    action: z.literal("save-examples"),
+    day: daySchema,
+    examples: z.array(exampleSchema).max(20),
+  }),
+  z.object({
+    action: z.literal("record-submission"),
+    day: daySchema,
+    submission: submissionSchema,
+  }),
+]);
+
+function defaultLang() {
+  try {
+    return resolveProfileLanguage(database(), activeProfileId());
+  } catch {
+    return "java" as const;
+  }
+}
+
+export async function GET(req: Request) {
+  try {
+    localRequest(req);
+    const store = aocDatabase();
+    return json({
+      year: AOC_YEAR,
+      calendar: store.getCalendar(AOC_YEAR),
+      days: store.listDaySummaries(AOC_YEAR),
+      toolchain: probeAocToolchains(),
+    });
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    localRequest(req);
+    const body = postSchema.parse(await req.json());
+    localRequest(req);
+    const store = aocDatabase();
+
+    if (body.action === "save-calendar") {
+      const calendar = store.saveCalendar(body.calendar);
+      return json({ calendar, days: store.listDaySummaries(AOC_YEAR) });
+    }
+
+    if (body.action === "fetch-public-calendar") {
+      const existing = store.getCalendar(AOC_YEAR);
+      if (
+        !body.force &&
+        existing.fetchedAt > 0 &&
+        Date.now() - existing.fetchedAt < 60_000
+      ) {
+        return json({
+          calendar: existing,
+          days: store.listDaySummaries(AOC_YEAR),
+          cached: true,
+        });
+      }
+      const fetched = await fetchPublicAocCalendar();
+      const calendar = store.saveCalendar(fetched);
+      return json({
+        calendar,
+        days: store.listDaySummaries(AOC_YEAR),
+        cached: false,
+      });
+    }
+
+    if (body.action === "save-day") {
+      const day = store.saveFetchedDay(
+        body.payload,
+        body.sourceMode,
+        defaultLang(),
+      );
+      return json({ day, days: store.listDaySummaries(AOC_YEAR) });
+    }
+
+    if (body.action === "fetch-public-day") {
+      const existing = store.getDay(body.day, defaultLang(), AOC_YEAR);
+      if (
+        !body.force &&
+        existing.part1Html &&
+        existing.fetchedAt &&
+        Date.now() - existing.fetchedAt < 60_000
+      ) {
+        return json({ day: existing, cached: true });
+      }
+      const fetched = await fetchPublicAocDay(body.day);
+      if (!fetched.part1Html) {
+        throw httpError("Could not parse puzzle description for this day.", 502);
+      }
+      const day = store.saveFetchedDay(fetched, "public", defaultLang());
+      return json({ day, cached: false });
+    }
+
+    if (body.action === "save-input") {
+      const day = store.saveInput(body.day, body.input, body.source, AOC_YEAR);
+      return json({ day });
+    }
+
+    if (body.action === "save-code") {
+      const day = store.saveCode(
+        body.day,
+        body.language,
+        body.source,
+        body.activePart,
+        AOC_YEAR,
+      );
+      return json({ day });
+    }
+
+    if (body.action === "reset-code") {
+      const day = store.resetCode(body.day, body.language, AOC_YEAR);
+      return json({ day });
+    }
+
+    if (body.action === "save-examples") {
+      const day = store.saveExamples(body.day, body.examples, AOC_YEAR);
+      return json({ day });
+    }
+
+    if (body.action === "record-submission") {
+      const day = store.recordSubmission(
+        body.day,
+        {
+          id: body.submission.id || crypto.randomUUID(),
+          part: body.submission.part,
+          answer: body.submission.answer,
+          verdict: body.submission.verdict,
+          message: body.submission.message,
+          waitSeconds: body.submission.waitSeconds,
+          submittedAt: body.submission.submittedAt ?? Date.now(),
+        },
+        AOC_YEAR,
+      );
+      return json({ day, days: store.listDaySummaries(AOC_YEAR) });
+    }
+
+    throw httpError("Unsupported AoC action.", 400);
+  } catch (e) {
+    return failure(e);
+  }
+}
