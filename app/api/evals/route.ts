@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   compareEvalRuns,
   compareStageBVsStageC,
+  getEvalLeaderboard,
   getEvalRunDetail,
   getRecommendation,
   listEvalRuns,
@@ -19,7 +20,10 @@ export async function GET(req: Request) {
         run: z.string().min(1).max(120).optional(),
         baseline: z.string().min(1).max(120).optional(),
         candidate: z.string().min(1).max(120).optional(),
-        preset: z.literal("stage-b-vs-c").optional(),
+        leaderboard: z
+          .enum(["auditor", "question-review", "opening", "checkpoint", "rollout"])
+          .optional(),
+        preset: z.string().min(1).max(60).optional(),
         exclude: z.string().max(400).optional(),
         doc: z.string().min(1).max(120).optional(),
       })
@@ -37,6 +41,11 @@ export async function GET(req: Request) {
       return json({
         doc: getRecommendation(q.doc),
         docs: listRecommendations(),
+      });
+    }
+    if (q.leaderboard) {
+      return json({
+        leaderboard: getEvalLeaderboard(q.leaderboard, q.preset),
       });
     }
     if (q.preset === "stage-b-vs-c") {

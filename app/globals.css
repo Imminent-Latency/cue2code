@@ -9588,3 +9588,197 @@ section.library-record > .section-switch {
 .is-red {
   color: #ff9fa2;
 }
+
+/* Extended Eval Suite UI: Catalog, Scorecards, Gate KPIs, Auditor & QR details, Spot-Labels */
+.eval-catalog-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.eval-catalog-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.eval-catalog-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.eval-catalog-title h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.eval-catalog-head p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+}
+.eval-catalog-controls,
+.eval-browser-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.eval-preset-pills,
+.eval-source-chips,
+.eval-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.eval-scorecard-scroll {
+  overflow-x: auto;
+}
+.eval-scorecard-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.eval-scorecard-table th,
+.eval-scorecard-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.eval-scorecard-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.eval-scorecard-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+.eval-scorecard-table tbody tr.is-selected {
+  background: rgba(93, 211, 158, 0.09);
+}
+.eval-model-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.eval-model-link:hover {
+  color: var(--mint);
+}
+.eval-kpi-card.is-gate-pass {
+  border-color: rgba(93, 211, 158, 0.45);
+}
+.eval-kpi-card.is-gate-fail {
+  border-color: rgba(229, 107, 111, 0.5);
+}
+.eval-auditor-case-col {
+  min-width: 240px;
+  max-width: 340px;
+  white-space: normal;
+}
+.eval-auditor-case-col strong,
+.eval-auditor-case-col small {
+  display: block;
+}
+.eval-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.eval-metrics-grid > div {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.eval-metrics-grid span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.eval-metrics-grid strong {
+  font-size: 12.5px;
+}
+.eval-source-details {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.eval-source-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.eval-source-details[open] summary {
+  margin-bottom: 8px;
+}
+.eval-human-label-box {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.eval-human-label-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+}
+.eval-human-label-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.eval-human-note-input {
+  flex: 1 1 180px;
+}
+.eval-stage-seg.is-questionGeneration {
+  background: #48bfe3;
+}
+.eval-stage-seg.is-questionAnalysis {
+  background: #5e60ce;
+}
+.eval-stage-seg.is-questionJudgment {
+  background: var(--mint);
+}
+.eval-dot-mini.is-questionGeneration {
+  background: #48bfe3;
+}
+.eval-dot-mini.is-questionAnalysis {
+  background: #5e60ce;
+}
+.eval-dot-mini.is-questionJudgment {
+  background: var(--mint);
+}
+.eval-step-card.is-stage-header {
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 3px solid #63a4ff;
+  padding: 9px 12px;
+}
+.eval-step-card.is-hydrator.is-pass {
+  border-left: 3px solid var(--mint);
+}
+.eval-step-card.is-hydrator.is-reject {
+  border-left: 3px solid #e56b6f;
+}
+.eval-step-card.is-question-summary {
+  border-left: 3px solid #48bfe3;
+}
