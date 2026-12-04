@@ -1,6 +1,12 @@
 import { CollectString, FunctionSnapshot, FutureSnapshot, MontyComplete, NameLookupSnapshot } from "@pydantic/monty";
 import { z } from "zod";
-import { AgentEvidence, type AuditIssue, evidenceAuditError, evidenceAuditPolicy, evidenceAuditSchema, normalizeEvidenceAuditOutput } from "./agent-evidence";
+import { AgentEvidence, type AuditIssue } from "./agent-evidence";
+import {
+  evidenceAuditPolicyV2,
+  evidenceAuditV2ModelSchema,
+  hydrateAndVerifyCandidate,
+  runEvidenceAuditRepairLoop,
+} from "./harnesses/evidence-auditor";
 import { AgentInterruptedError, currentAbortSignal, throwIfAborted } from "./agent-abort";
 import type { AgentChoice } from "./agent-settings";
 import type { AgentTrace } from "./agent-traces";
@@ -1163,6 +1169,12 @@ export class ReflectionDraftBuilder {
     };
   }
 
+  getWorkingDraft(): Record<string, any> {
+    return this.assembleCandidate(
+      "PENDING_PROSE_PLACEHOLDER: Natural reply will be generated in Phase 2.",
+    );
+  }
+
   validateCandidate(candidateRaw: Record<string, any>): {
     parsed: any;
     bundle?: ResearchBundle;
@@ -1219,6 +1231,8 @@ const SDK_SIGNATURE_HELP: Record<string, string> = {
     'set_evaluation(summary="...", strengths=[{"skill":"...","observation":"...","evidence":[last_seq],"learnerEvidence":[]}], gaps=[...], moments=[{"seq":last_seq,"endSeq":None,"label":"...","observation":"...","interpretation":"...","question":"...","confidence":"high"}], exercise={"skill":"...","title":"...","prompt":"...","rubric":"..."})',
   set_development:
     "set_development(dev_dict) -> merges into current development; use add_approach / add_revisit / set_active_approach / set_optimization instead whenever possible.",
+  check_draft:
+    "check_draft() -> runs deterministic zero-LLM EvidenceHydrator checks on your working draft and returns {'ok', 'blocking', 'advisory_count', 'hydrated_seqs'} before commit_analysis().",
   replay:
     'replay(seq) -> dict {"seq", "eventType", "elapsedMs", "duringPause", "source"}. Use replay(seq)["source"] or code_lines(seq) for text.',
 };
@@ -1285,6 +1299,7 @@ Grounded draft builders & commit (no \`inspect\`, \`dir\`, or \`help\` — use \
   - \`resolve_revisit(id, evidence=[cite(...)], resolution_note="...")\`
   - \`set_optimization(status="not-discussed"|"offered"|"exploring"|"deferred"|"explained"|"demonstrated", approach_id=None)\`
 - \`add_tech_claim(claim="...", source_ids=[src_id], basis="documented", use="assessment")\`: Call \`list_sources()\` on opening turns; if your assessment or explanation relies on a Java/C++ stdlib API fact (e.g. \`Math.ceilDiv\`, \`PriorityQueue\`, \`HashMap\`, \`Arrays.sort\`) already in \`list_sources()\` or \`read_doc()\`, register it with \`add_tech_claim(claim, [source_id], basis="documented", use="assessment")\`. Leave \`technicalClaims\` empty for algorithm Big-O analysis or learner code behavior.
+- \`check_draft()\` -> deterministic pre-flight check (\`0\` LLM cost) returning \`{'ok', 'blocking', 'advisory_count', 'hydrated_seqs'}\` so you can catch bad sequences/quotes before \`commit_analysis()\`.
 - \`commit_analysis()\` -> validates & freezes committed draft. Returns \`{'ok': True, ...}\` or \`{'ok': False, 'errors': [...]}\`.
 
 Example Phase 1 commit pattern:
@@ -1805,6 +1820,24 @@ export async function runReflectionCoachSdk(params: {
     },
     clear_tech_claims: () => normalizeMontyValue(builder.clearTechClaims()),
     draft_summary: () => normalizeMontyValue(builder.draftSummary()),
+    check_draft: () => {
+      const report = hydrateAndVerifyCandidate({
+        candidate: builder.getWorkingDraft(),
+        attempt: params.attempt,
+        evidence: retrievedEvidence,
+        context: params.coachInput,
+      });
+      return normalizeMontyValue({
+        ok: report.blockingIssues.length === 0,
+        blocking: report.blockingIssues.map((i) => ({
+          field: i.fieldPath,
+          message: i.message,
+          hint: i.repairHint,
+        })),
+        advisory_count: report.advisoryIssues.length,
+        hydrated_seqs: report.hydratedSeqs,
+      });
+    },
     commit_analysis: () => normalizeMontyValue(builder.commitAnalysis()),
   };
 
@@ -2115,29 +2148,14 @@ Write ONLY your learner-facing reply as 2–5 natural ${cfg.shortLabel}/Markdown
 
   try {
     await runPhase1Loop(initialPrompt);
-    let { parsed: value, bundle } = await generateValidProse();
-    let revised = false;
-    let auditRepairs = 0;
-    let missingSupplies = 0;
-    let auditPassesCompleted = 0;
-    const maxAuditRepairs = 2;
+    const initial = await generateValidProse();
+    let currentBundle = initial.bundle;
 
-    while (!params.skipEvidenceAudit && research) {
-      throwIfAborted(signal);
-      const auditRemaining = deadline - Date.now();
-      const canUseFinalAllowance =
-        params.finalAuditAllowanceMs > 0 && params.timeoutMs >= 30_000;
-      if (auditRemaining <= 0 && !canUseFinalAllowance) {
-        throw new Error(
-          "Coaching took too long. Your attempt is saved; you can retry.",
-        );
-      }
-      const auditTimeoutMs = canUseFinalAllowance
-        ? Math.max(auditRemaining, params.finalAuditAllowanceMs)
-        : Math.max(250, auditRemaining);
-
-      // Strip internal tracking IDs identically to classic runner
-      const cleanCandidate = { ...value };
+    const stripSdkDraft = (draft: unknown) => {
+      const cleanCandidate =
+        draft && typeof draft === "object" && !Array.isArray(draft)
+          ? { ...(draft as Record<string, unknown>) }
+          : {};
       delete cleanCandidate.askedQuestionIds;
       delete cleanCandidate.surfacedQuestionIds;
       delete cleanCandidate.coachingSelectionNote;
@@ -2145,7 +2163,9 @@ Write ONLY your learner-facing reply as 2–5 natural ${cfg.shortLabel}/Markdown
         augmentedCandidateJsonSchema &&
         typeof augmentedCandidateJsonSchema === "object"
           ? (() => {
-              const s = structuredClone(augmentedCandidateJsonSchema) as Record<string, any>;
+              const s = structuredClone(
+                augmentedCandidateJsonSchema,
+              ) as Record<string, any>;
               if (s.properties) {
                 delete s.properties.askedQuestionIds;
                 delete s.properties.surfacedQuestionIds;
@@ -2154,106 +2174,109 @@ Write ONLY your learner-facing reply as 2–5 natural ${cfg.shortLabel}/Markdown
               if (Array.isArray(s.required)) {
                 s.required = s.required.filter(
                   (k: string) =>
-                    !["askedQuestionIds", "surfacedQuestionIds", "coachingSelectionNote"].includes(k),
+                    ![
+                      "askedQuestionIds",
+                      "surfacedQuestionIds",
+                      "coachingSelectionNote",
+                    ].includes(k),
                 );
               }
               return s;
             })()
           : augmentedCandidateJsonSchema;
+      return { candidate: cleanCandidate, candidateSchema: cleanSchema };
+    };
 
-      const auditOut = await params.auditRunner({
-        policy: evidenceAuditPolicy,
-        payload: {
-          candidate: cleanCandidate,
-          candidateSchema: cleanSchema,
-          evidence: bundle,
-          source: params.attempt.source,
-          context: params.coachInput,
-          retrievedEvidence: retrievedEvidence.bundle(),
-        },
-        schema: z.toJSONSchema(evidenceAuditSchema),
-        auditChoice: params.auditChoice,
-        timeoutMs: auditTimeoutMs,
-        signal,
-      });
-      const checked = evidenceAuditSchema.parse(
-        normalizeEvidenceAuditOutput(auditOut.value),
-      );
-      auditPassesCompleted++;
-      params.trace?.event("audit.result", {
-        pass: auditPassesCompleted,
-        traceId: auditOut.traceId,
-        ...checked,
-      });
-      if (checked.ok) {
-        break;
-      }
-      const issues = checked.issues;
-      params.trace?.event("validation.failed", {
-        stage: "evidence-audit",
-        pass: auditPassesCompleted,
-        issues,
-      });
-
-      const supplied = retrievedEvidence.supplyMissing(issues);
-      params.trace?.event("audit.evidence-supplied", supplied);
-      if (
-        missingSupplies < 2 &&
-        supplied.supplied.length &&
-        !supplied.unavailable.length &&
-        issues.every(
-          (i) =>
-            i.kind === "missing-evidence" &&
-            i.domain === "recording" &&
-            i.sequences.length,
-        )
-      ) {
-        missingSupplies++;
-        continue;
-      }
-
-      if (auditRepairs >= maxAuditRepairs) {
-        throw evidenceAuditError(issues);
-      }
-      auditRepairs++;
-      params.onAuditFailed?.({
-        draft: value,
-        issues,
-        retrievedEvidence: retrievedEvidence.bundle(),
-        sources: [...verifiedSources, ...research.exportVerifiedSources()],
-        model: repl.resolvedModel,
-        effort: params.choice.effort,
-      });
-
-      if (Date.now() >= deadline) {
-        throw new Error(
-          "Coaching took too long. Your attempt is saved; you can retry.",
-        );
-      }
-      revised = true;
-      research.grantRecoveryAllowance(4);
-      builder.reopenCommit();
-
-      const repairPrompt = `Evidence audit rejected your previous committed draft & reply. Resolve EVERY issue below in a \`\`\`python\`\`\` block (call \`replay(seq)\` / \`read_evidence(seq)\` / \`read_doc(...)\` if needed, patch checks/evaluation/development/technicalClaims, and call \`commit_analysis()\`), then after commit rewrite your prose in Phase 2.
-Audit issues:
-${JSON.stringify(issues, null, 2)}
-Newly supplied recording receipts:
-${JSON.stringify(supplied.supplied, null, 2)}
+    const loopResult = await runEvidenceAuditRepairLoop({
+      initialDraft: initial.parsed,
+      attempt: params.attempt,
+      retrievedEvidence,
+      context: params.coachInput,
+      skipEvidenceAudit: params.skipEvidenceAudit,
+      hasResearch: Boolean(research),
+      deadline,
+      totalTimeoutMs: params.timeoutMs,
+      finalAuditAllowanceMs: params.finalAuditAllowanceMs,
+      signal,
+      trace: params.trace,
+      modelName: repl.resolvedModel,
+      effort: params.choice.effort,
+      exportVerifiedSources: () => [
+        ...verifiedSources,
+        ...(research?.exportVerifiedSources() ?? []),
+      ],
+      grantRecoveryAllowance: (extra = 4) =>
+        research?.grantRecoveryAllowance(extra),
+      finishResearch: (draft) => {
+        const fin = research?.finish(draft);
+        currentBundle = fin ?? currentBundle;
+        return fin;
+      },
+      stripForAudit: stripSdkDraft,
+      invokeAuditor: async (auditParams) => {
+        const auditOut = await params.auditRunner({
+          policy: evidenceAuditPolicyV2,
+          payload: {
+            candidate: auditParams.candidate,
+            candidateSchema: auditParams.candidateSchema,
+            evidence: auditParams.evidence,
+            source: auditParams.source,
+            context: auditParams.context,
+            retrievedEvidence: auditParams.retrievedEvidence,
+            ...(auditParams.priorContext
+              ? {
+                  priorBlockingIssues:
+                    auditParams.priorContext.previousBlockingIssues,
+                  changedFields: auditParams.priorContext.changedFields,
+                }
+              : {}),
+          },
+          schema: z.toJSONSchema(evidenceAuditV2ModelSchema),
+          auditChoice: params.auditChoice,
+          timeoutMs: auditParams.timeoutMs,
+          signal,
+        });
+        return { value: auditOut.value, traceId: auditOut.traceId };
+      },
+      invokeRepair: async (repairParams) => {
+        builder.reopenCommit();
+        const repairPrompt = `Evidence audit (${repairParams.stage}) rejected your previous committed draft & reply. Resolve EVERY blocking issue below in a \`\`\`python\`\`\` block (call \`replay(seq)\` / \`read_evidence(seq)\` / \`read_doc(...)\` / \`check_draft()\` if needed, patch checks/evaluation/development/technicalClaims, and call \`commit_analysis()\`), then after commit rewrite your prose in Phase 2.
+Blocking issues:
+${JSON.stringify(
+  repairParams.blockingIssues.map((i) => ({
+    field: i.fieldPath,
+    kind: i.kind,
+    domain: i.domain,
+    message: i.message,
+    hint: i.repairHint,
+    sequences: i.sequences,
+  })),
+  null,
+  2,
+)}
 Unavailable sequences:
-${JSON.stringify(supplied.unavailable, null, 2)}`;
+${JSON.stringify(repairParams.unavailableEvidence, null, 2)}`;
+        await runPhase1Loop(repairPrompt);
+        const repaired = await generateValidProse();
+        currentBundle = repaired.bundle ?? currentBundle;
+        return repaired.parsed;
+      },
+      onAuditFailed: params.onAuditFailed as any,
+    });
 
-      await runPhase1Loop(repairPrompt);
-      ({ parsed: value, bundle } = await generateValidProse());
-    }
-
-    if (bundle) {
-      bundle.audit = { passes: auditPassesCompleted, revised };
+    const value = loopResult.value;
+    const finalBundle = loopResult.bundle ?? currentBundle;
+    if (finalBundle) {
+      finalBundle.audit = {
+        passes: loopResult.auditPasses,
+        revised: loopResult.revised,
+      };
     }
     return {
       value,
       model: repl.resolvedModel,
       effort: params.choice.effort,
-      research: bundle,
+      research: finalBundle,
       retrievedEvidence: retrievedEvidence.bundle(),
     };
   } finally {

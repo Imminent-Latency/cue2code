@@ -6,9 +6,12 @@ import path from "node:path";
 import {
   agentFeatures,
   agentSettingsSchema,
+  availableTeamProfiles,
   lowSettings,
   normalizeDefaultLanguage,
   resolveAgentChoice,
+  resolveAuditorChoice,
+  resolveAuditorFallbackPolicy,
   resolveDefaultLanguage,
   validateAgentChoice,
   type AgentSettings,
@@ -18,7 +21,7 @@ import {
   readAgentSettings,
   saveAgentSettings,
 } from "../lib/agent-settings-store";
-import { AgentRuntime } from "../lib/agents";
+import { agent, AgentRuntime } from "../lib/agents";
 import { GET, POST } from "../app/api/agent/settings/route";
 
 test("Low is platform-wide; custom edits are per feature and cannot leak into a preset", () => {
@@ -329,6 +332,89 @@ test("defaultLanguage persists across Low and Custom presets and normalizes defa
         defaultLanguage: "python",
       }),
     );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("auditor feature slot, Team Profiles, configurable Custom fallback, and settings API modelHints", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "duo-auditor-settings-"));
+  const file = path.join(dir, "settings.json");
+  try {
+    // 1. Legacy v1 config without features.auditor falls back to reflection by default
+    const legacy = structuredClone(lowSettings("coach-local")) as any;
+    legacy.preset = "custom";
+    legacy.features.reflection = { model: "coach-local", effort: "high" };
+    delete legacy.features.auditor;
+    writeFileSync(file, JSON.stringify(legacy));
+    const migratedMatch = readAgentSettings(file, "baseline-sol");
+    assert.deepEqual(migratedMatch.features.auditor, {
+      model: "coach-local",
+      effort: "high",
+    });
+    assert.equal(resolveAuditorFallbackPolicy(migratedMatch), "match-reflection");
+
+    // 2. Legacy v1 config with explicit auditorFallback="baseline" falls back to baseline
+    legacy.auditorFallback = "baseline";
+    writeFileSync(file, JSON.stringify(legacy));
+    const migratedBaseline = readAgentSettings(file, "baseline-sol");
+    assert.deepEqual(migratedBaseline.features.auditor, {
+      model: "baseline-sol",
+      effort: "low",
+    });
+
+    // 3. Team Profiles pair fastModel for auditor
+    const profiles = availableTeamProfiles([
+      { model: "gpt-6.2-astra", name: "Astra", efforts: ["low", "medium"] },
+      { model: "gpt-6.2-sol", name: "Sol", efforts: ["low"] },
+    ]);
+    assert.equal(profiles.length, 1);
+    assert.deepEqual(profiles[0]!.features.auditor, {
+      model: "gpt-6.2-sol",
+      effort: "low",
+    });
+
+    // 4. resolveAuditorChoice precedence: explicit > custom feature > active coach
+    const customSettings = lowSettings("baseline-sol");
+    customSettings.preset = "custom";
+    customSettings.features.reflection = { model: "coach-m", effort: "medium" };
+    customSettings.features.auditor = { model: "auditor-m", effort: "low" };
+    assert.deepEqual(
+      resolveAuditorChoice(
+        customSettings,
+        { model: "coach-m", effort: "medium" },
+        "baseline-sol",
+      ),
+      { model: "auditor-m", effort: "low" },
+    );
+    assert.deepEqual(
+      resolveAuditorChoice(
+        customSettings,
+        { model: "coach-m", effort: "medium" },
+        "baseline-sol",
+        { model: "cli-auditor", effort: "high" },
+      ),
+      { model: "cli-auditor", effort: "high" },
+    );
+
+    // 5. GET /api/agent/settings exposes modelHints cleanly (stubbing live CLI discovery)
+    const runtime = agent();
+    const origModels = runtime.models;
+    runtime.models = async () => [
+      { model: "gpt-6.2-sol", name: "Sol", efforts: ["low"] },
+    ];
+    try {
+      const res = await GET(
+        new Request("http://127.0.0.1:4318/api/agent/settings", {
+          headers: { host: "127.0.0.1:4318" },
+        }),
+      );
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(typeof body.modelHints, "object");
+    } finally {
+      runtime.models = origModels;
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

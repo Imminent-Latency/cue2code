@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { AgentTrace } from "./agent-traces";
 import type { AgentModel } from "./agent-settings";
+import { dispatchToolBatch } from "./harness/dispatcher";
+import { RoundBudgetGuard } from "./harness/round-guard";
+import type { ToolExecutionMode } from "./harness/types";
 import {
   extractStructuredJson,
   type AcpProviderStatus,
@@ -580,6 +583,8 @@ export class OpenAiCompatRuntime {
       args: unknown,
     ) => Promise<{ ok: boolean; data: unknown }>;
     searchDomains?: string[];
+    maxToolRounds?: number;
+    toolExecutionModes?: Record<string, ToolExecutionMode>;
     trace?: AgentTrace;
   }): Promise<{
     sessionId: string;
@@ -818,6 +823,11 @@ export class OpenAiCompatRuntime {
         let consecutiveSameToolErrors = 0;
         let lastRoundCallSig = "";
         let lastToolErrorSig = "";
+        const effectiveMaxRounds = options.maxToolRounds ?? MAX_TOOL_ROUNDS;
+        const roundGuard = new RoundBudgetGuard({
+          maxRounds: effectiveMaxRounds,
+          deadlineMs: deadline,
+        });
         let round = 0;
 
         const updateLoopBreaker = (
@@ -875,16 +885,16 @@ export class OpenAiCompatRuntime {
 
         while (true) {
           round++;
-          if (round > MAX_TOOL_ROUNDS) {
+          if (round > effectiveMaxRounds) {
             throw new Error(
-              `${provider.name} exceeded ${MAX_TOOL_ROUNDS} tool rounds without returning a final response.`,
+              `${provider.name} exceeded ${effectiveMaxRounds} tool rounds without returning a final response.`,
             );
           }
 
           let completion: any;
           try {
             completion = await callCompletions(
-              !repairUsed && !toolsForcedOff,
+              !repairUsed && !toolsForcedOff && roundGuard.hasRemainingRound(),
               deadline,
               controller.signal,
             );
@@ -917,6 +927,7 @@ export class OpenAiCompatRuntime {
             ? message.tool_calls
             : [];
           if (toolCalls.length > 0 && !repairUsed && !toolsForcedOff) {
+            roundGuard.startNextRound(provider.name);
             const normalizedCalls = toolCalls.map((tc: any, idx: number) => ({
               id:
                 typeof tc?.id === "string" && tc.id.trim()
@@ -938,57 +949,33 @@ export class OpenAiCompatRuntime {
               tool_calls: normalizedCalls,
             });
 
-            const roundEntries: Array<{
-              name: string;
-              args: unknown;
-              ok: boolean;
-              errorMsg?: string;
-            }> = [];
+            const dispatched = await dispatchToolBatch({
+              calls: normalizedCalls.map((tc: any) => ({
+                id: tc.id,
+                name: tc.function.name,
+                rawArguments: tc.function.arguments,
+              })),
+              round,
+              handleTool: options.handleTool,
+              modeOverrides: options.toolExecutionModes,
+              signal: turnOpts.signal,
+              trace: options.trace,
+            });
 
-            for (const tc of normalizedCalls) {
-              throwIfAborted(turnOpts.signal);
-              const toolName = tc.function.name;
-              let parsedArgs: unknown = {};
-              let argError: string | undefined;
-              if (tc.function.arguments?.trim()) {
-                try {
-                  parsedArgs = JSON.parse(tc.function.arguments);
-                } catch (e) {
-                  argError = `Invalid JSON arguments for ${toolName}: ${String(e)}`;
-                }
-              }
+            const roundEntries = dispatched.entries.map((e) => ({
+              name: e.toolName,
+              args: e.parsedArgs,
+              ok: e.ok,
+              errorMsg: e.ok
+                ? undefined
+                : String((e.data as any)?.error ?? e.serializedContent),
+            }));
 
-              const startedAt = Date.now();
-              options.trace?.event("tool.started", {
-                callId: tc.id,
-                tool: toolName,
-                input: argError ? tc.function.arguments : parsedArgs,
-              });
-
-              const result = argError
-                ? { ok: false, data: { error: argError } }
-                : await options.handleTool(toolName, parsedArgs);
-
-              options.trace?.event("tool.completed", {
-                callId: tc.id,
-                tool: toolName,
-                ok: result.ok,
-                durationMs: Date.now() - startedAt,
-              });
-
-              roundEntries.push({
-                name: toolName,
-                args: argError ? tc.function.arguments : parsedArgs,
-                ok: result.ok,
-                errorMsg: result.ok
-                  ? undefined
-                  : String((result.data as any)?.error ?? JSON.stringify(result.data)),
-              });
-
+            for (const entry of dispatched.entries) {
               messages.push({
                 role: "tool",
-                tool_call_id: tc.id,
-                content: JSON.stringify(result.data),
+                tool_call_id: entry.callId,
+                content: entry.serializedContent,
               });
             }
             updateLoopBreaker(roundEntries);
