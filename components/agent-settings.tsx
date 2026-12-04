@@ -19,12 +19,15 @@ import {
   agentFeatures,
   agentPresets,
   availableTeamProfiles,
+  normalizeAuditorFallbackPolicy,
   normalizeBackgroundSettings,
   normalizeDefaultLanguage,
+  resolveAuditorFallbackPolicy,
   resolveBackgroundSettings,
   type AgentModel,
   type AgentSettings as Settings,
   type AgentTeamProfile,
+  type EvalModelHint,
 } from "@/lib/agent-settings";
 import type { LanguageId } from "@/lib/languages";
 import type { UsageSummary } from "@/lib/agent-trace-types";
@@ -44,6 +47,7 @@ export default function AgentSettings({
   const [baseline, setBaseline] = useState<Settings>();
   const [saved, setSaved] = useState("");
   const [models, setModels] = useState<AgentModel[]>([]);
+  const [modelHints, setModelHints] = useState<Record<string, EvalModelHint>>({});
   const [usage, setUsage] = useState<UsageSummary>();
   const [busy, setBusy] = useState(false);
   const [langBusy, setLangBusy] = useState(false);
@@ -62,6 +66,7 @@ export default function AgentSettings({
       setBaseline(data.baseline);
       setSaved(JSON.stringify(data.settings));
       setModels(data.models);
+      setModelHints(data.modelHints ?? {});
       if (usageData) setUsage(usageData);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -73,7 +78,7 @@ export default function AgentSettings({
     void load();
   }, []);
   const custom = settings?.preset === "custom";
-  const groupedModels = (() => {
+  const buildGroupedModels = (forAuditor: boolean) => {
     const groups = new Map<string, { value: string; label: string }[]>();
     for (const m of models) {
       const groupName = m.providerLabel ?? "Connected runtime";
@@ -82,10 +87,19 @@ export default function AgentSettings({
         items = [];
         groups.set(groupName, items);
       }
-      items.push({ value: m.model, label: m.name });
+      const hint = modelHints[m.model];
+      const hintLabel = forAuditor
+        ? (hint?.auditorSummaryText ?? hint?.summaryText)
+        : hint?.summaryText;
+      items.push({
+        value: m.model,
+        label: hintLabel ? `${m.name} (${hintLabel})` : m.name,
+      });
     }
     return [...groups.entries()].map(([group, items]) => ({ group, items }));
-  })();
+  };
+  const groupedModels = buildGroupedModels(false);
+  const groupedAuditorModels = buildGroupedModels(true);
   const teamProfiles = availableTeamProfiles(models);
   const matchesProfile = (profile: AgentTeamProfile) =>
     settings?.preset === "custom" &&
@@ -428,6 +442,13 @@ export default function AgentSettings({
                   const selectedModel = models.find(
                     (m) => m.model === choice.model,
                   );
+                  const hint = modelHints[choice.model];
+                  const hintText =
+                    feature.id === "auditor"
+                      ? (hint?.auditorSummaryText ?? hint?.summaryText)
+                      : hint?.summaryText;
+                  const selectGroups =
+                    feature.id === "auditor" ? groupedAuditorModels : groupedModels;
                   return (
                     <div key={feature.id} className="feature-row">
                       <div className="feature-row-text">
@@ -437,6 +458,11 @@ export default function AgentSettings({
                         <Text className="settings-caption">
                           {feature.description}
                         </Text>
+                        {hintText && (
+                          <Text className="settings-caption">
+                            {`Eval benchmark: ${hintText}`}
+                          </Text>
+                        )}
                       </div>
                       <Select
                         aria-label={`${feature.label} model`}
@@ -453,7 +479,7 @@ export default function AgentSettings({
                           },
                         }}
                         data={[
-                          ...groupedModels,
+                          ...selectGroups,
                           ...(!selectedModel
                             ? [
                                 {
@@ -519,6 +545,51 @@ export default function AgentSettings({
                     </div>
                   );
                 })}
+                {custom && (
+                  <div className="feature-row">
+                    <div className="feature-row-text">
+                      <Title order={4} className="feature-row-title">
+                        Auditor fallback policy
+                      </Title>
+                      <Text className="settings-caption">
+                        Fallback if a custom configuration omits an explicit
+                        evidence verification model.
+                      </Text>
+                    </div>
+                    <Select
+                      aria-label="Auditor fallback policy"
+                      value={resolveAuditorFallbackPolicy(settings)}
+                      disabled={busy}
+                      allowDeselect={false}
+                      comboboxProps={{
+                        classNames: { dropdown: "settings-dropdown" },
+                      }}
+                      data={[
+                        {
+                          value: "match-reflection",
+                          label: "Match reflection model (default)",
+                        },
+                        {
+                          value: "baseline",
+                          label: "Platform baseline model",
+                        },
+                      ]}
+                      onChange={(v) => {
+                        if (v !== "match-reflection" && v !== "baseline") {
+                          return;
+                        }
+                        setNotice("");
+                        const nextFallback = normalizeAuditorFallbackPolicy(v);
+                        const { auditorFallback: _ignored, ...rest } = settings;
+                        setSettings({
+                          ...rest,
+                          ...(nextFallback ? { auditorFallback: nextFallback } : {}),
+                        });
+                      }}
+                    />
+                    <span />
+                  </div>
+                )}
               </div>
             </Paper>
             {/* Sticky save bar only while there is something to say: unsaved

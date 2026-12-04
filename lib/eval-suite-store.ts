@@ -1,18 +1,28 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { presentTraceDetail } from "./agent-trace-presentation";
 import type { TraceDetail, TraceEvent, TraceRun } from "./agent-trace-types";
 import type {
+  EvalAuditorCellDetail,
+  EvalAuditorIssueView,
+  EvalAuditorMetrics,
   EvalCaseMeta,
   EvalCellView,
   EvalComparisonView,
   EvalFailureTaxonomy,
   EvalHarness,
+  EvalHumanLabel,
+  EvalHumanLabelSummary,
+  EvalLeaderboardMode,
+  EvalLeaderboardModelRow,
+  EvalLeaderboardView,
   EvalModelAggregate,
   EvalPairedCell,
   EvalPairedRollout,
   EvalPairedStratum,
+  EvalQuestionReviewCellDetail,
+  EvalQuestionReviewMetrics,
   EvalRecommendationDoc,
   EvalRolloutTurnView,
   EvalRolloutView,
@@ -31,6 +41,10 @@ const COLD_CASE_IDS = new Set([
 ]);
 
 const ALLOWED_DOCS = [
+  {
+    filename: "UNIFIED_AGENT_HARNESS_ARCHITECTURE.md",
+    title: "Unified Agent Harness Architecture (Phases 0–4)",
+  },
   {
     filename: "STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md",
     title: "Stage-C SDK Pilot: Results & Recommendation",
@@ -166,11 +180,145 @@ function classifyErrorCategory(
   return "otherError";
 }
 
-function detectRunMode(raw: any): "opening" | "checkpoint" | "rollout" {
+function detectRunMode(
+  raw: any,
+): "opening" | "checkpoint" | "rollout" | "auditor" | "question-review" {
   const mode = String(raw?.meta?.mode ?? "").toLowerCase();
+  const suite = String(raw?.meta?.suite ?? "").toLowerCase();
+  if (mode === "question-review") return "question-review";
+  if (mode === "auditor") return "auditor";
   if (mode === "rollout" || Array.isArray(raw?.scenarios)) return "rollout";
-  if (mode === "checkpoint") return "checkpoint";
+  if (mode === "checkpoint" || suite.startsWith("checkpoint")) return "checkpoint";
   return "opening";
+}
+
+function computeQuestionReviewMetricsFromRows(
+  rows: any[],
+): EvalQuestionReviewMetrics {
+  const okRows = rows.filter((r) => isCoachPassed(r));
+  const total = rows.length;
+  const okCount = okRows.length;
+
+  const recalls = okRows
+    .map((r) => r.milestoneRecall)
+    .filter((v): v is number => typeof v === "number");
+
+  const avg = (picker: (r: any) => number) =>
+    okCount > 0
+      ? Number(
+          (okRows.reduce((s, r) => s + Number(picker(r) ?? 0), 0) / okCount).toFixed(1),
+        )
+      : null;
+
+  return {
+    coldCompletionRate:
+      total > 0 ? Number(((100 * okCount) / total).toFixed(1)) : null,
+    lateReceiptCrashes: rows.filter((r) => Boolean(r.lateReceiptCrash)).length,
+    sanitizedRuns: rows.filter((r) => Number(r.sanitizedCount ?? 0) > 0).length,
+    totalSanitizationNotes: rows.reduce(
+      (s, r) => s + Number(r.sanitizedCount ?? 0),
+      0,
+    ),
+    avgQuestions: avg((r) => Number(r.questionCount ?? 0)),
+    topicCoverageRate:
+      okCount > 0
+        ? Number(
+            (
+              (100 *
+                okRows.filter((r) => Number(r.topicCoverageCount ?? 0) >= 8).length) /
+              okCount
+            ).toFixed(1),
+          )
+        : null,
+    coverageCompleteRate:
+      okCount > 0
+        ? Number(
+            (
+              (100 * okRows.filter((r) => Boolean(r.coverageComplete)).length) /
+              okCount
+            ).toFixed(1),
+          )
+        : null,
+    avgMilestoneRecall:
+      recalls.length > 0
+        ? Number((recalls.reduce((a, b) => a + b, 0) / recalls.length).toFixed(1))
+        : null,
+    avgWorthSharing: avg((r) => Number(r.worthSharingCount ?? 0)),
+    avgAskUser: avg((r) => Number(r.askUserCount ?? 0)),
+  };
+}
+
+function computeAuditorMetricsFromRows(
+  rows: any[],
+  caseLookup?: Map<string, any>,
+): EvalAuditorMetrics {
+  let tp = 0;
+  let fp = 0;
+  let tn = 0;
+  let fn = 0;
+  let goalpostTotal = 0;
+  let goalpostFailures = 0;
+  let hydratorCatches = 0;
+  const cleanRounds: number[] = [];
+
+  for (const r of rows) {
+    const metaCase = caseLookup?.get(String(r.caseId ?? ""));
+    const expectedOk =
+      typeof r.expectedOk === "boolean"
+        ? r.expectedOk
+        : typeof metaCase?.expectations?.expectedOk === "boolean"
+          ? metaCase.expectations.expectedOk
+          : true;
+    const predictedOk =
+      typeof r.predictedOk === "boolean" ? r.predictedOk : Boolean(r.correct);
+    const stageCaught = String(r.stageCaught ?? "auditor");
+    const bucket = String(r.bucket ?? metaCase?.expectations?.bucket ?? "");
+
+    if (stageCaught === "hydrator") hydratorCatches++;
+
+    if (!expectedOk) {
+      if (!predictedOk && stageCaught !== "error") tp++;
+      else fn++;
+    } else {
+      if (predictedOk && stageCaught !== "error") tn++;
+      else fp++;
+    }
+
+    if (bucket === "moving-goalpost-pass2") {
+      goalpostTotal++;
+      if (!predictedOk) goalpostFailures++;
+    }
+    if (
+      bucket === "true-negative-clean" ||
+      bucket === "true-negative-fp-trap" ||
+      bucket === "moving-goalpost-pass2"
+    ) {
+      if (typeof r.toolRounds === "number") cleanRounds.push(r.toolRounds);
+    }
+  }
+
+  return {
+    blockingRecall: tp + fn > 0 ? Number(((100 * tp) / (tp + fn)).toFixed(1)) : null,
+    falsePositiveRate: fp + tn > 0 ? Number(((100 * fp) / (fp + tn)).toFixed(1)) : null,
+    movingGoalpostRate:
+      goalpostTotal > 0
+        ? Number(((100 * goalpostFailures) / goalpostTotal).toFixed(1))
+        : null,
+    avgCleanToolRounds: cleanRounds.length
+      ? Number(
+          (
+            cleanRounds.reduce((a, b) => a + b, 0) / cleanRounds.length
+          ).toFixed(2),
+        )
+      : null,
+    hydratorCatches,
+    tp,
+    fp,
+    tn,
+    fn,
+    goalpostTotal,
+    goalpostFailures,
+  };
 }
 
 function detectHarness(raw: any, dirName: string): EvalHarness {
@@ -202,8 +350,48 @@ function openTracesDbReadOnly(runId: string): DatabaseSync | null {
   return new DatabaseSync(dbPath, { readOnly: true });
 }
 
+function normalizeAuditIssueView(iss: any): EvalAuditorIssueView {
+  return {
+    ...(iss?.id ? { id: String(iss.id) } : {}),
+    ...(iss?.severity ? { severity: String(iss.severity) } : {}),
+    kind: String(iss?.kind ?? ""),
+    domain: String(iss?.domain ?? ""),
+    ...(iss?.fieldPath ? { fieldPath: String(iss.fieldPath) } : {}),
+    message: String(iss?.message ?? ""),
+    sequences: Array.isArray(iss?.sequences) ? iss.sequences.map(Number) : [],
+    ...(iss?.repairHint ? { repairHint: String(iss.repairHint) } : {}),
+    ...(iss?.source ? { source: String(iss.source) } : {}),
+  };
+}
+
+function classifyRunErrorToTaxonomy(
+  err: string,
+  status: string,
+  tax: EvalFailureTaxonomy,
+  skipAuditNoise = true,
+) {
+  if (!err) return;
+  if (/invalid JSON/i.test(err)) tax.invalidJson++;
+  else if (/failed to emit Python/i.test(err)) tax.sdkNoPython++;
+  else if (/exceeded 24 Python cells/i.test(err)) tax.sdkMaxCells++;
+  else if (/too long|Stopped by user|timed out/i.test(err)) tax.timeout++;
+  else if (/HTTP (429|502|503|504)|temporarily overloaded/i.test(err))
+    tax.provider5xx++;
+  else if (/Question review/i.test(err)) tax.questionReview++;
+  else if (
+    (!skipAuditNoise ||
+      !/audit|could not verify|sufficiently supported|conflicts with|missing\. Your attempt|inconsistent response/i.test(
+        err,
+      )) &&
+    status !== "succeeded"
+  ) {
+    tax.otherError++;
+  }
+}
+
 function extractTaxonomyFromTraces(
   runId: string,
+  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review",
   allowedModels?: Set<string>,
 ): EvalFailureTaxonomy | null {
   const db = openTracesDbReadOnly(runId);
@@ -228,16 +416,77 @@ function extractTaxonomyFromTraces(
       arr.push({ kind: String(e.kind), data });
     }
 
+    const matchesAllowed = (modelVal: unknown) => {
+      if (!allowedModels || allowedModels.size === 0) return true;
+      const mStr = String(modelVal ?? "");
+      const shortM = mStr.includes("ollama-cloud/")
+        ? "ollama/" + mStr.split("ollama-cloud/")[1]
+        : mStr;
+      return allowedModels.has(mStr) || allowedModels.has(shortM);
+    };
+
     const seenFailedRuns = new Set<string>();
+    if (mode === "auditor") {
+      for (const r of runs) {
+        if (r.kind !== "audit" && r.kind !== "workflow") continue;
+        if (!matchesAllowed(r.model)) continue;
+        const re = byRun.get(String(r.id)) || [];
+        let runAuditRejected = false;
+        for (const e of re) {
+          if (e.kind === "validation.failed") tax.responseValidation++;
+          if (e.kind === "tool.stall_breaker") tax.stallBreaker++;
+          if (e.kind === "audit.result" && e.data?.ok === false) {
+            runAuditRejected = true;
+            const domains = new Set<string>(
+              Array.isArray(e.data?.issues)
+                ? e.data.issues.map((i: any) => String(i?.domain ?? ""))
+                : [],
+            );
+            if (domains.has("recording")) tax.auditRecording++;
+            if (domains.has("technical")) tax.auditTechnical++;
+            if (domains.has("learner")) tax.auditLearner++;
+            if (domains.has("response")) tax.auditResponse++;
+          }
+        }
+        if (runAuditRejected && r.kind === "audit" && r.status !== "succeeded") {
+          tax.auditRunsRejected++;
+        }
+        const err = String(r.error ?? "");
+        if (err && !seenFailedRuns.has(String(r.id))) {
+          seenFailedRuns.add(String(r.id));
+          classifyRunErrorToTaxonomy(err, String(r.status), tax, false);
+        }
+      }
+      return tax;
+    }
+
+    if (mode === "question-review") {
+      const qrKinds = new Set([
+        "question-generation",
+        "question-analysis",
+        "question-judgment",
+        "question-review",
+      ]);
+      for (const r of runs) {
+        if (!qrKinds.has(String(r.kind))) continue;
+        if (!matchesAllowed(r.model)) continue;
+        const re = byRun.get(String(r.id)) || [];
+        for (const e of re) {
+          if (e.kind === "validation.failed") tax.responseValidation++;
+          if (e.kind === "tool.stall_breaker") tax.stallBreaker++;
+        }
+        const err = String(r.error ?? "");
+        if (err && !seenFailedRuns.has(String(r.id))) {
+          seenFailedRuns.add(String(r.id));
+          classifyRunErrorToTaxonomy(err, String(r.status), tax, false);
+        }
+      }
+      return tax;
+    }
+
     for (const r of runs) {
       if (r.role !== "reflection coach") continue;
-      if (allowedModels && allowedModels.size > 0) {
-        const mStr = String(r.model ?? "");
-        const shortM = mStr.includes("ollama-cloud/")
-          ? "ollama/" + mStr.split("ollama-cloud/")[1]
-          : mStr;
-        if (!allowedModels.has(mStr) && !allowedModels.has(shortM)) continue;
-      }
+      if (!matchesAllowed(r.model)) continue;
       const re = byRun.get(String(r.id)) || [];
       if (re.some((x) => x.kind === "questions.review")) continue;
       if (
@@ -278,21 +527,7 @@ function extractTaxonomyFromTraces(
       const err = String(r.error ?? "");
       if (err && !seenFailedRuns.has(String(r.id))) {
         seenFailedRuns.add(String(r.id));
-        if (/invalid JSON/i.test(err)) tax.invalidJson++;
-        else if (/failed to emit Python/i.test(err)) tax.sdkNoPython++;
-        else if (/exceeded 24 Python cells/i.test(err)) tax.sdkMaxCells++;
-        else if (/too long|Stopped by user|timed out/i.test(err)) tax.timeout++;
-        else if (/HTTP (429|502|503|504)|temporarily overloaded/i.test(err))
-          tax.provider5xx++;
-        else if (/Question review/i.test(err)) tax.questionReview++;
-        else if (
-          !/audit|could not verify|sufficiently supported|conflicts with|missing\. Your attempt|inconsistent response/i.test(
-            err,
-          ) &&
-          r.status !== "succeeded"
-        ) {
-          tax.otherError++;
-        }
+        classifyRunErrorToTaxonomy(err, String(r.status), tax, true);
       }
     }
     return tax;
@@ -303,7 +538,7 @@ function extractTaxonomyFromTraces(
 
 function summarizeModelRows(
   rows: any[],
-  mode: "opening" | "checkpoint" | "rollout",
+  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review",
   caseLookup: Map<string, any>,
 ): EvalModelAggregate[] {
   const byModel = new Map<string, any[]>();
@@ -416,10 +651,125 @@ function summarizeModelRows(
         deliveryErrorCount: 0,
         deliveredTurns: okItems.length,
         attemptedTurns: items.length,
+        ...(mode === "auditor"
+          ? { auditorMetrics: computeAuditorMetricsFromRows(items, caseLookup) }
+          : {}),
+        ...(mode === "question-review"
+          ? { questionReviewMetrics: computeQuestionReviewMetricsFromRows(items) }
+          : {}),
       });
     }
   }
   return out;
+}
+
+function summarizeEvalRunRaw(
+  runId: string,
+  raw: any,
+  mtimeMs: number,
+  hasTracesDb: boolean,
+): EvalRunSummary {
+  const mode = detectRunMode(raw);
+  const harness = detectHarness(raw, runId);
+  const results = Array.isArray(raw.results) ? raw.results : [];
+  const caseLookup = new Map<string, any>(
+    (Array.isArray(raw.cases) ? raw.cases : []).map((c: any) => [c.caseId, c]),
+  );
+
+  let coachOkCount = 0;
+  let warmTotal = 0;
+  let warmOk = 0;
+  let coldTotal = 0;
+  let coldOk = 0;
+  let justifiedReadyCount = 0;
+  let prematureReadyCount = 0;
+  let deliveredTurns = 0;
+  let attemptedTurns = 0;
+  let totalObservedTokens = 0;
+  const durs: number[] = [];
+  const judgeScores: number[] = [];
+  const modelSet = new Set<string>();
+
+  for (const r of results) {
+    if (r.modelSpec) modelSet.add(String(r.modelSpec));
+    if (typeof r.judge?.overallScore === "number") {
+      judgeScores.push(r.judge.overallScore);
+    }
+    if (mode === "rollout") {
+      if (r.ok) {
+        coachOkCount++;
+        if (r.totalDurationMs) durs.push(Number(r.totalDurationMs));
+      }
+      warmTotal++;
+      if (r.outcome === "justifiedReady") {
+        warmOk++;
+        justifiedReadyCount++;
+      } else if (r.outcome === "prematureReady") {
+        prematureReadyCount++;
+      }
+      deliveredTurns += Number(r.deliveredTurns ?? 0);
+      attemptedTurns += Number(r.attemptedTurns ?? 0);
+      totalObservedTokens += Number(r.totalTokens ?? 0);
+    } else {
+      const passed = isCoachPassed(r);
+      const cold = isColdCase(caseLookup.get(r.caseId), r.caseId);
+      if (cold) {
+        coldTotal++;
+        if (passed) coldOk++;
+      } else {
+        warmTotal++;
+        if (passed) warmOk++;
+      }
+      if (passed) {
+        coachOkCount++;
+        if (r.durationMs) durs.push(Number(r.durationMs));
+      }
+      deliveredTurns += passed ? 1 : 0;
+      attemptedTurns += 1;
+      totalObservedTokens += Number(r.traceMetrics?.totalTokens ?? 0);
+    }
+  }
+
+  const denom = mode === "rollout" ? justifiedReadyCount : coachOkCount;
+  return {
+    id: runId,
+    label: runId,
+    mode,
+    harness,
+    auditor: String(raw.meta?.auditor ?? "unknown"),
+    suite: String(raw.meta?.suite ?? "curated"),
+    reviewMode: String(raw.meta?.reviewMode ?? "reuse"),
+    judgeSpec: String(raw.meta?.judge?.spec ?? raw.meta?.judge ?? "unknown"),
+    createdAt: raw.meta?.generatedAt ?? raw.meta?.createdAt ?? null,
+    mtimeMs,
+    hasTracesDb,
+    totalItems: results.length,
+    coachOkCount,
+    warmTotal,
+    warmOk,
+    coldTotal,
+    coldOk,
+    justifiedReadyCount,
+    prematureReadyCount,
+    deliveredTurns,
+    attemptedTurns,
+    medianDurationMs: percentileMs(durs, 0.5),
+    p95DurationMs: percentileMs(durs, 0.95),
+    totalObservedTokens,
+    tokensPerApproved: denom > 0 ? Math.round(totalObservedTokens / denom) : null,
+    avgJudgeScore: judgeScores.length
+      ? Number((judgeScores.reduce((a, b) => a + b, 0) / judgeScores.length).toFixed(2))
+      : null,
+    judgeScoredCount: judgeScores.length,
+    models: [...modelSet],
+    modelCount: modelSet.size,
+    ...(mode === "auditor"
+      ? { auditorMetrics: computeAuditorMetricsFromRows(results, caseLookup) }
+      : {}),
+    ...(mode === "question-review"
+      ? { questionReviewMetrics: computeQuestionReviewMetricsFromRows(results) }
+      : {}),
+  };
 }
 
 export function listEvalRuns(): EvalRunSummary[] {
@@ -434,102 +784,8 @@ export function listEvalRuns(): EvalRunSummary[] {
     try {
       const stat = statSync(reportPath);
       const raw = JSON.parse(readFileSync(reportPath, "utf8"));
-      const mode = detectRunMode(raw);
-      const harness = detectHarness(raw, ent.name);
       const hasTracesDb = existsSync(path.join(root, ent.name, "traces.sqlite"));
-      const results = Array.isArray(raw.results) ? raw.results : [];
-      const caseLookup = new Map<string, any>(
-        (Array.isArray(raw.cases) ? raw.cases : []).map((c: any) => [c.caseId, c]),
-      );
-
-      let coachOkCount = 0;
-      let warmTotal = 0;
-      let warmOk = 0;
-      let coldTotal = 0;
-      let coldOk = 0;
-      let justifiedReadyCount = 0;
-      let prematureReadyCount = 0;
-      let deliveredTurns = 0;
-      let attemptedTurns = 0;
-      let totalObservedTokens = 0;
-      const durs: number[] = [];
-      const judgeScores: number[] = [];
-      const modelSet = new Set<string>();
-
-      for (const r of results) {
-        if (r.modelSpec) modelSet.add(String(r.modelSpec));
-        if (typeof r.judge?.overallScore === "number") {
-          judgeScores.push(r.judge.overallScore);
-        }
-        if (mode === "rollout") {
-          if (r.ok) {
-            coachOkCount++;
-            if (r.totalDurationMs) durs.push(Number(r.totalDurationMs));
-          }
-          warmTotal++;
-          if (r.outcome === "justifiedReady") {
-            warmOk++;
-            justifiedReadyCount++;
-          } else if (r.outcome === "prematureReady") {
-            prematureReadyCount++;
-          }
-          deliveredTurns += Number(r.deliveredTurns ?? 0);
-          attemptedTurns += Number(r.attemptedTurns ?? 0);
-          totalObservedTokens += Number(r.totalTokens ?? 0);
-        } else {
-          const passed = isCoachPassed(r);
-          const cold = isColdCase(caseLookup.get(r.caseId), r.caseId);
-          if (cold) {
-            coldTotal++;
-            if (passed) coldOk++;
-          } else {
-            warmTotal++;
-            if (passed) warmOk++;
-          }
-          if (passed) {
-            coachOkCount++;
-            if (r.durationMs) durs.push(Number(r.durationMs));
-          }
-          deliveredTurns += passed ? 1 : 0;
-          attemptedTurns += 1;
-          totalObservedTokens += Number(r.traceMetrics?.totalTokens ?? 0);
-        }
-      }
-
-      const denom = mode === "rollout" ? justifiedReadyCount : coachOkCount;
-      summaries.push({
-        id: ent.name,
-        label: ent.name,
-        mode,
-        harness,
-        auditor: String(raw.meta?.auditor ?? "unknown"),
-        suite: String(raw.meta?.suite ?? "curated"),
-        reviewMode: String(raw.meta?.reviewMode ?? "reuse"),
-        judgeSpec: String(raw.meta?.judge?.spec ?? raw.meta?.judge ?? "unknown"),
-        createdAt: raw.meta?.generatedAt ?? raw.meta?.createdAt ?? null,
-        mtimeMs: stat.mtimeMs,
-        hasTracesDb,
-        totalItems: results.length,
-        coachOkCount,
-        warmTotal,
-        warmOk,
-        coldTotal,
-        coldOk,
-        justifiedReadyCount,
-        prematureReadyCount,
-        deliveredTurns,
-        attemptedTurns,
-        medianDurationMs: percentileMs(durs, 0.5),
-        p95DurationMs: percentileMs(durs, 0.95),
-        totalObservedTokens,
-        tokensPerApproved: denom > 0 ? Math.round(totalObservedTokens / denom) : null,
-        avgJudgeScore: judgeScores.length
-          ? Number((judgeScores.reduce((a, b) => a + b, 0) / judgeScores.length).toFixed(2))
-          : null,
-        judgeScoredCount: judgeScores.length,
-        models: [...modelSet],
-        modelCount: modelSet.size,
-      });
+      summaries.push(summarizeEvalRunRaw(ent.name, raw, stat.mtimeMs, hasTracesDb));
     } catch {
       /* Ignore unreadable or partial directories. */
     }
@@ -540,17 +796,18 @@ export function listEvalRuns(): EvalRunSummary[] {
 export function getEvalRunDetail(
   runId: string,
   allowedModels?: Set<string>,
+  options?: { skipTraces?: boolean },
 ): EvalRunDetail {
   const safeId = assertSafeRunId(runId);
   const raw = tryReadReportJson(safeId);
   if (!raw) {
     throw new Error(`Eval run "${safeId}" not found.`);
   }
-  const summary =
-    listEvalRuns().find((r) => r.id === safeId) ??
-    (() => {
-      throw new Error(`Eval run summary missing for "${safeId}".`);
-    })();
+  const root = getEvalsRootDir();
+  const reportPath = path.join(root, safeId, "report.json");
+  const stat = statSync(reportPath);
+  const hasTracesDb = existsSync(path.join(root, safeId, "traces.sqlite"));
+  const summary = summarizeEvalRunRaw(safeId, raw, stat.mtimeMs, hasTracesDb);
   const mode = summary.mode;
   const rawCases = Array.isArray(raw.cases) ? raw.cases : [];
   const rawScenarios = Array.isArray(raw.scenarios) ? raw.scenarios : [];
@@ -574,7 +831,7 @@ export function getEvalRunDetail(
     hasPrecomputedReview: Boolean(c.hasPrecomputedReview),
     isCold: isColdCase(c, String(c.caseId)),
     learnerMessage: String(c.learnerMessage ?? ""),
-    sourcePreview: String(c.attempt?.source ?? "").slice(0, 6000),
+    sourcePreview: String(c.attempt?.source ?? c.sourcePreview ?? "").slice(0, 6000),
     attemptId: String(c.attemptId ?? c.attempt?.id ?? ""),
     expectations: c.expectations && typeof c.expectations === "object" ? c.expectations : {},
   }));
@@ -599,7 +856,7 @@ export function getEvalRunDetail(
 
   let dbForFailedTurns: DatabaseSync | null = null;
   let rolloutRoots: any[] = [];
-  if (mode === "rollout") {
+  if (mode === "rollout" && !options?.skipTraces) {
     try {
       dbForFailedTurns = openTracesDbReadOnly(safeId);
       if (dbForFailedTurns) {
@@ -625,6 +882,61 @@ export function getEvalRunDetail(
             typeof r.judgeOk === "boolean"
               ? r.judgeOk
               : Boolean(r.judge && typeof r.judge.overallScore === "number");
+          const metaCase = caseLookup.get(String(r.caseId ?? ""));
+
+          let auditorDetail: EvalAuditorCellDetail | undefined;
+          if (mode === "auditor") {
+            const blockingIssues = Array.isArray(r.blockingIssues)
+              ? r.blockingIssues.map(normalizeAuditIssueView)
+              : [];
+            const advisoryIssues = Array.isArray(r.advisoryIssues)
+              ? r.advisoryIssues.map(normalizeAuditIssueView)
+              : [];
+            auditorDetail = {
+              bucket: String(r.bucket ?? metaCase?.expectations?.bucket ?? ""),
+              mutationTag: String(
+                r.mutationTag ?? metaCase?.expectations?.mutationTag ?? "",
+              ),
+              expectedOk:
+                typeof r.expectedOk === "boolean"
+                  ? r.expectedOk
+                  : typeof metaCase?.expectations?.expectedOk === "boolean"
+                    ? metaCase.expectations.expectedOk
+                    : true,
+              predictedOk:
+                typeof r.predictedOk === "boolean"
+                  ? r.predictedOk
+                  : Boolean(r.correct),
+              correct: typeof r.correct === "boolean" ? r.correct : coachOk,
+              stageCaught: String(r.stageCaught ?? "auditor"),
+              toolRounds: Number(r.toolRounds ?? 0),
+              blockingCount: Number(r.blockingCount ?? blockingIssues.length),
+              advisoryCount: Number(r.advisoryCount ?? advisoryIssues.length),
+              goalpostDowngradedCount: Number(r.goalpostDowngradedCount ?? 0),
+              blockingIssues,
+              advisoryIssues,
+            };
+          }
+
+          let questionReviewDetail: EvalQuestionReviewCellDetail | undefined;
+          if (mode === "question-review") {
+            questionReviewDetail = {
+              questionCount: Number(r.questionCount ?? 0),
+              topicCoverageCount: Number(r.topicCoverageCount ?? 0),
+              coverageComplete: Boolean(r.coverageComplete),
+              worthSharingCount: Number(r.worthSharingCount ?? 0),
+              askUserCount: Number(r.askUserCount ?? 0),
+              resolvedInternallyCount: Number(r.resolvedInternallyCount ?? 0),
+              sourceCount: Number(r.sourceCount ?? 0),
+              milestoneTotal: Number(r.milestoneTotal ?? 0),
+              milestoneAnchored: Number(r.milestoneAnchored ?? 0),
+              milestoneRecall:
+                typeof r.milestoneRecall === "number" ? r.milestoneRecall : null,
+              sanitizedCount: Number(r.sanitizedCount ?? 0),
+              lateReceiptCrash: Boolean(r.lateReceiptCrash),
+            };
+          }
+
           return {
             id: `${r.modelSpec}::${r.caseId}::${idx}`,
             caseId: String(r.caseId),
@@ -643,8 +955,22 @@ export function getEvalRunDetail(
             auditPasses: Number(r.traceMetrics?.auditPasses ?? 0),
             auditRevised: Boolean(r.traceMetrics?.auditRevised),
             rootTraceId: r.traceMetrics?.rootId ? String(r.traceMetrics.rootId) : null,
-            status: r.result?.status ? String(r.result.status) : null,
-            message: r.result?.message ? String(r.result.message) : null,
+            status: r.result?.status
+              ? String(r.result.status)
+              : mode === "auditor"
+                ? `${String(r.stageCaught ?? "auditor")}:${r.predictedOk ? "ok" : "block"}`
+                : mode === "question-review"
+                  ? r.ok
+                    ? `${r.questionCount ?? 0}Q${r.coverageComplete ? "·complete" : ""}`
+                    : "error"
+                  : null,
+            message: r.result?.message
+              ? String(r.result.message)
+              : mode === "auditor" && Array.isArray(r.blockingIssues) && r.blockingIssues.length > 0
+                ? String(r.blockingIssues[0]?.message ?? "")
+                : mode === "question-review" && r.ok
+                  ? `${r.worthSharingCount ?? 0} worth-sharing · ${r.askUserCount ?? 0} ask-user · ${r.milestoneAnchored ?? 0}/${r.milestoneTotal ?? 0} milestones${r.sanitizedCount ? ` · ${r.sanitizedCount} sanitized` : ""}`
+                  : null,
             summary: r.result?.evaluation?.summary
               ? String(r.result.evaluation.summary)
               : null,
@@ -665,6 +991,8 @@ export function getEvalRunDetail(
               cleanClosure: r.checks?.cleanClosure,
             },
             judge: r.judge ?? null,
+            ...(auditorDetail ? { auditorDetail } : {}),
+            ...(questionReviewDetail ? { questionReviewDetail } : {}),
           };
         });
 
@@ -735,8 +1063,11 @@ export function getEvalRunDetail(
         });
 
   const modelSummaries = summarizeModelRows(filteredResults, mode, caseLookup);
-  const failureTaxonomy =
-    extractTaxonomyFromTraces(safeId, allowedModels) ?? emptyTaxonomy();
+  const failureTaxonomy = options?.skipTraces
+    ? emptyTaxonomy()
+    : (extractTaxonomyFromTraces(safeId, mode, allowedModels) ?? emptyTaxonomy());
+  const humanLabels = readHumanLabels(safeId);
+  const humanLabelSummary = computeHumanLabelSummary(humanLabels, cells, rollouts);
 
   return {
     summary,
@@ -746,6 +1077,8 @@ export function getEvalRunDetail(
     scenarios,
     cells,
     rollouts,
+    humanLabels,
+    humanLabelSummary,
   };
 }
 
@@ -1372,11 +1705,290 @@ function parseCellFeedback(payload: string): {
   return out;
 }
 
+function shortTraceModel(model: string): string {
+  return model
+    .replace(/^ollama\//, "")
+    .replace(/^claude-acp\//, "")
+    .replace(/^openai-compat\/ollama-cloud\//, "")
+    .replace(":1017", "");
+}
+
+function humanLabelsPath(runId: string): string {
+  return path.join(getEvalsRootDir(), assertSafeRunId(runId), "human-labels.json");
+}
+
+export function readHumanLabels(runId: string): Record<string, EvalHumanLabel> {
+  const file = humanLabelsPath(runId);
+  if (!existsSync(file)) return {};
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8"));
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+export function computeHumanLabelSummary(
+  labels: Record<string, EvalHumanLabel>,
+  cells: Array<{ modelSpec: string; caseId: string; coachOk: boolean }>,
+  rollouts: Array<{ modelSpec: string; scenarioId: string; outcome: string }>,
+): EvalHumanLabelSummary {
+  const autoMap = new Map<string, boolean>();
+  for (const c of cells) autoMap.set(`${c.modelSpec}::${c.caseId}`, c.coachOk);
+  for (const r of rollouts) {
+    autoMap.set(`${r.modelSpec}::${r.scenarioId}`, r.outcome === "justifiedReady");
+  }
+
+  let passCount = 0;
+  let failCount = 0;
+  let matched = 0;
+  let agree = 0;
+  let aPass = 0;
+  let hPass = 0;
+
+  for (const lbl of Object.values(labels)) {
+    if (lbl.verdict === "pass") passCount++;
+    else if (lbl.verdict === "fail") failCount++;
+    const auto = autoMap.get(lbl.key);
+    if (typeof auto !== "boolean") continue;
+    matched++;
+    const humanBool = lbl.verdict === "pass";
+    if (humanBool === auto) agree++;
+    if (auto) aPass++;
+    if (humanBool) hPass++;
+  }
+
+  const labeledCount = passCount + failCount;
+  let cohensKappa: number | null = null;
+  if (matched >= 2) {
+    const po = agree / matched;
+    const pYes = (hPass / matched) * (aPass / matched);
+    const pNo = ((matched - hPass) / matched) * ((matched - aPass) / matched);
+    const pe = pYes + pNo;
+    if (1 - pe > 1e-9) {
+      cohensKappa = Number(((po - pe) / (1 - pe)).toFixed(3));
+    }
+  }
+
+  return {
+    labeledCount,
+    passCount,
+    failCount,
+    agreementRate: matched > 0 ? Number(((100 * agree) / matched).toFixed(1)) : null,
+    cohensKappa,
+  };
+}
+
+export function saveHumanLabel(
+  runId: string,
+  entry: { key: string; verdict: "pass" | "fail"; note?: string },
+): { labels: Record<string, EvalHumanLabel>; summary: EvalHumanLabelSummary } {
+  const safeId = assertSafeRunId(runId);
+  const raw = tryReadReportJson(safeId);
+  if (!raw) throw new Error(`Eval run "${safeId}" not found.`);
+  const labels = readHumanLabels(safeId);
+  labels[entry.key] = {
+    key: entry.key,
+    verdict: entry.verdict,
+    ...(entry.note?.trim() ? { note: entry.note.trim() } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+  writeFileSync(humanLabelsPath(safeId), JSON.stringify(labels, null, 2));
+  const detail = getEvalRunDetail(safeId, undefined, { skipTraces: true });
+  return {
+    labels,
+    summary: detail.humanLabelSummary ?? computeHumanLabelSummary(labels, [], []),
+  };
+}
+
+export function deleteHumanLabel(
+  runId: string,
+  key: string,
+): { labels: Record<string, EvalHumanLabel>; summary: EvalHumanLabelSummary } {
+  const safeId = assertSafeRunId(runId);
+  const raw = tryReadReportJson(safeId);
+  if (!raw) throw new Error(`Eval run "${safeId}" not found.`);
+  const labels = readHumanLabels(safeId);
+  delete labels[key];
+  writeFileSync(humanLabelsPath(safeId), JSON.stringify(labels, null, 2));
+  const detail = getEvalRunDetail(safeId, undefined, { skipTraces: true });
+  return {
+    labels,
+    summary: detail.humanLabelSummary ?? computeHumanLabelSummary(labels, [], []),
+  };
+}
+
+function appendPresentedEventsToSteps(
+  presentedEvents: TraceEvent[],
+  steps: EvalTraceStep[],
+  counters: { cellIdx: number; toolIdx: number },
+  isSdk: boolean,
+  includeAuditValidation = false,
+) {
+  for (let i = 0; i < presentedEvents.length; i++) {
+    const e = presentedEvents[i]!;
+    const d: any = e.data ?? {};
+    if (e.kind === "tool.call") {
+      if (isSdk && d.tool === "run_notebook") {
+        counters.cellIdx++;
+        let feedback: { stdout?: string; result?: unknown; traceback?: string } = {};
+        for (let j = i + 1; j < presentedEvents.length; j++) {
+          const next = presentedEvents[j]!;
+          if (next.kind === "tool.call") break;
+          if (next.kind === "turn.input" && typeof (next.data as any)?.payload === "string") {
+            const p = String((next.data as any).payload);
+            if (p.includes("[Cell ")) {
+              feedback = parseCellFeedback(p);
+              break;
+            }
+          }
+        }
+        steps.push({
+          type: "python-cell",
+          index: counters.cellIdx,
+          seqLabel: e.seqLabel ?? String(e.seq),
+          code: String(d.arguments?.code ?? ""),
+          ok: d.success !== false && !feedback.traceback,
+          durationMs: Number(d.durationMs ?? 0),
+          ...(feedback.stdout ? { stdout: feedback.stdout } : {}),
+          ...(feedback.result !== undefined ? { result: feedback.result } : {}),
+          ...(feedback.traceback ? { traceback: feedback.traceback } : {}),
+        });
+      } else {
+        counters.toolIdx++;
+        steps.push({
+          type: "tool-call",
+          index: counters.toolIdx,
+          seqLabel: e.seqLabel ?? String(e.seq),
+          tool: String(d.tool ?? "tool"),
+          arguments: d.arguments ?? {},
+          output: d.output,
+          ...(d.error ? { error: String(d.error) } : {}),
+          ok: d.success !== false && !d.error,
+          durationMs: Number(d.durationMs ?? 0),
+        });
+      }
+      continue;
+    }
+
+    if (e.kind === "audit.hydrator") {
+      const blockingCount = Number(d.blockingCount ?? 0);
+      const issuesRaw = Array.isArray(d.issues) ? d.issues : [];
+      steps.push({
+        type: "hydrator",
+        seq: e.seq,
+        ok: blockingCount === 0,
+        issueCount: blockingCount,
+        ...(Array.isArray(d.hydratedSeqs) ? { receiptCount: d.hydratedSeqs.length } : {}),
+        issues: issuesRaw.map((iss: any) => ({
+          kind: String(iss?.kind ?? ""),
+          domain: String(iss?.domain ?? ""),
+          message: String(iss?.message ?? ""),
+          sequences: Array.isArray(iss?.sequences) ? iss.sequences.map(Number) : [],
+        })),
+      });
+      continue;
+    }
+
+    if (e.kind === "audit.result") {
+      steps.push({
+        type: "audit",
+        pass: Number(d.pass ?? 1),
+        ok: Boolean(d.ok),
+        ...(d.traceId ? { traceId: String(d.traceId) } : {}),
+        seq: e.seq,
+        issues: Array.isArray(d.issues)
+          ? d.issues.map((iss: any) => ({
+              kind: String(iss?.kind ?? ""),
+              domain: String(iss?.domain ?? ""),
+              ...(iss?.fieldPath ? { fieldPath: String(iss.fieldPath) } : {}),
+              message: String(iss?.message ?? ""),
+              sequences: Array.isArray(iss?.sequences)
+                ? iss.sequences.map(Number)
+                : [],
+              ...(iss?.repairHint ? { repairHint: String(iss.repairHint) } : {}),
+            }))
+          : [],
+      });
+      continue;
+    }
+
+    if (e.kind === "validation.failed" && (includeAuditValidation || d.stage !== "evidence-audit")) {
+      steps.push({
+        type: "validation-error",
+        stage: String(d.stage ?? "validation"),
+        seq: e.seq,
+        issues: Array.isArray(d.issues) ? d.issues : [],
+      });
+      continue;
+    }
+
+    if (e.kind === "tool.stall_breaker") {
+      steps.push({
+        type: "stall",
+        reason: String(d.reason ?? "stall"),
+        ...(typeof d.round === "number" ? { round: d.round } : {}),
+        seq: e.seq,
+      });
+      continue;
+    }
+
+    if (e.kind === "questions.coverage") {
+      steps.push({
+        type: "question-summary",
+        seq: e.seq,
+        kind: "coverage",
+        ...(Array.isArray(d.coverage) ? { topicCoverageCount: d.coverage.length } : {}),
+        ...(typeof d.coverageComplete === "boolean"
+          ? { coverageComplete: d.coverageComplete }
+          : {}),
+        ...(Array.isArray(d.missingQuestions)
+          ? { missingTopics: d.missingQuestions.map(String) }
+          : {}),
+      });
+      continue;
+    }
+
+    if (e.kind === "questions.review") {
+      steps.push({
+        type: "question-summary",
+        seq: e.seq,
+        kind: "review",
+        ...(Array.isArray(d.questions) ? { questionCount: d.questions.length } : {}),
+        ...(Array.isArray(d.coverage) ? { topicCoverageCount: d.coverage.length } : {}),
+        ...(typeof d.coverageComplete === "boolean"
+          ? { coverageComplete: d.coverageComplete }
+          : {}),
+        ...(typeof d.summary === "string" ? { summary: d.summary } : {}),
+      });
+      continue;
+    }
+
+    if (e.kind === "result" && d.value) {
+      const val = d.value;
+      if (typeof val.message === "string") {
+        steps.push({
+          type: "reply",
+          phase: isSdk ? "phase2" : "final",
+          message: val.message,
+          ...(val.status ? { status: String(val.status) } : {}),
+          ...(val.evaluation?.summary ? { summary: String(val.evaluation.summary) } : {}),
+          ...(val.checks ? { checks: val.checks } : {}),
+          structuredResult: val,
+        });
+      }
+    }
+  }
+}
+
 function buildTraceDigest(
   family: TraceRun[],
+  selectedRun: TraceRun,
+  selectedPresentedEvents: TraceEvent[],
   coachRawEvents: TraceEvent[],
   coachPresentedEvents: TraceEvent[],
   coachRun: TraceRun | undefined,
+  loadPresentedEvents: (r: TraceRun) => TraceEvent[],
 ): EvalTraceDigest {
   const isSdk = coachRawEvents.some(
     (e) => e.kind === "request" && (e.data as any)?.harness === "sdk",
@@ -1405,19 +2017,33 @@ function buildTraceDigest(
     const key =
       r.kind === "audit"
         ? "audit"
-        : r.kind.startsWith("question")
-          ? "questionReview"
-          : r.role === "reflection coach"
-            ? "coach"
-            : "other";
+        : r.kind === "question-generation"
+          ? "questionGeneration"
+          : r.kind === "question-analysis"
+            ? "questionAnalysis"
+            : r.kind === "question-judgment"
+              ? "questionJudgment"
+              : r.kind.startsWith("question")
+                ? "questionReview"
+                : r.role === "reflection coach"
+                  ? "coach"
+                  : "other";
     const label =
       key === "coach"
         ? "Coach"
         : key === "audit"
-          ? "Auditor (gpt-6.2-sol)"
-          : key === "questionReview"
-            ? "Question Review"
-            : r.role;
+          ? r.model
+            ? `Auditor (${shortTraceModel(r.model)})`
+            : "Auditor"
+          : key === "questionGeneration"
+            ? "Stage 1 · Questions"
+            : key === "questionAnalysis"
+              ? "Stage 2 · Analysis"
+              : key === "questionJudgment"
+                ? "Stage 3 · Judgment"
+                : key === "questionReview"
+                  ? "Question Review"
+                  : r.role;
     const entry = stageMap.get(key) ?? {
       key,
       label,
@@ -1443,130 +2069,108 @@ function buildTraceDigest(
   }
 
   const steps: EvalTraceStep[] = [];
-  let cellIdx = 0;
-  let toolIdx = 0;
+  const counters = { cellIdx: 0, toolIdx: 0 };
+  const isChildStageSelected =
+    selectedRun.kind !== "workflow" &&
+    selectedRun.kind !== "question-review" &&
+    selectedRun.id !== coachRun?.id;
 
-  for (let i = 0; i < coachPresentedEvents.length; i++) {
-    const e = coachPresentedEvents[i]!;
-    const d: any = e.data ?? {};
-    if (e.kind === "tool.call") {
-      if (isSdk && d.tool === "run_notebook") {
-        cellIdx++;
-        let feedback: { stdout?: string; result?: unknown; traceback?: string } = {};
-        for (let j = i + 1; j < coachPresentedEvents.length; j++) {
-          const next = coachPresentedEvents[j]!;
-          if (next.kind === "tool.call") break;
-          if (next.kind === "turn.input" && typeof (next.data as any)?.payload === "string") {
-            const p = String((next.data as any).payload);
-            if (p.includes("[Cell ")) {
-              feedback = parseCellFeedback(p);
-              break;
-            }
-          }
+  if (isChildStageSelected) {
+    steps.push({
+      type: "stage-header",
+      stage: selectedRun.role,
+      kind: selectedRun.kind,
+      model: selectedRun.model ?? "",
+      status: selectedRun.status,
+      durationMs: Math.max(0, (selectedRun.endedAt ?? selectedRun.startedAt) - selectedRun.startedAt),
+      totalTokens: Number((selectedRun.usage as any)?.totalTokens ?? (selectedRun.usage as any)?.total_tokens ?? 0),
+    });
+    appendPresentedEventsToSteps(selectedPresentedEvents, steps, counters, isSdk, true);
+    if (selectedRun.error) {
+      steps.push({ type: "error", message: selectedRun.error });
+    }
+  } else if (coachRun) {
+    appendPresentedEventsToSteps(coachPresentedEvents, steps, counters, isSdk, false);
+
+    // If SDK crashed in audit before emitting `result`, grab the last non-python message.completed as Phase-2 draft!
+    if (isSdk && !steps.some((s) => s.type === "reply")) {
+      const msgs = coachPresentedEvents.filter((e) => e.kind === "message.completed");
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        const txt = String((msgs[i]!.data as any)?.text ?? "").trim();
+        if (txt && !txt.includes("```python") && !txt.includes("```py")) {
+          steps.push({
+            type: "reply",
+            phase: "phase2",
+            message: txt,
+          });
+          break;
         }
-        steps.push({
-          type: "python-cell",
-          index: cellIdx,
-          seqLabel: e.seqLabel ?? String(e.seq),
-          code: String(d.arguments?.code ?? ""),
-          ok: d.success !== false && !feedback.traceback,
-          durationMs: Number(d.durationMs ?? 0),
-          ...(feedback.stdout ? { stdout: feedback.stdout } : {}),
-          ...(feedback.result !== undefined ? { result: feedback.result } : {}),
-          ...(feedback.traceback ? { traceback: feedback.traceback } : {}),
-        });
-      } else {
-        toolIdx++;
-        steps.push({
-          type: "tool-call",
-          index: toolIdx,
-          seqLabel: e.seqLabel ?? String(e.seq),
-          tool: String(d.tool ?? "tool"),
-          arguments: d.arguments ?? {},
-          output: d.output,
-          ...(d.error ? { error: String(d.error) } : {}),
-          ok: d.success !== false && !d.error,
-          durationMs: Number(d.durationMs ?? 0),
-        });
-      }
-      continue;
-    }
-
-    if (e.kind === "audit.result") {
-      steps.push({
-        type: "audit",
-        pass: Number(d.pass ?? 1),
-        ok: Boolean(d.ok),
-        ...(d.traceId ? { traceId: String(d.traceId) } : {}),
-        seq: e.seq,
-        issues: Array.isArray(d.issues)
-          ? d.issues.map((iss: any) => ({
-              kind: String(iss?.kind ?? ""),
-              domain: String(iss?.domain ?? ""),
-              message: String(iss?.message ?? ""),
-              sequences: Array.isArray(iss?.sequences)
-                ? iss.sequences.map(Number)
-                : [],
-            }))
-          : [],
-      });
-      continue;
-    }
-
-    if (e.kind === "validation.failed" && d.stage !== "evidence-audit") {
-      steps.push({
-        type: "validation-error",
-        stage: String(d.stage ?? "validation"),
-        seq: e.seq,
-        issues: Array.isArray(d.issues) ? d.issues : [],
-      });
-      continue;
-    }
-
-    if (e.kind === "tool.stall_breaker") {
-      steps.push({
-        type: "stall",
-        reason: String(d.reason ?? "stall"),
-        ...(typeof d.round === "number" ? { round: d.round } : {}),
-        seq: e.seq,
-      });
-      continue;
-    }
-
-    if (e.kind === "result" && d.value) {
-      const val = d.value;
-      if (typeof val.message === "string") {
-        steps.push({
-          type: "reply",
-          phase: isSdk ? "phase2" : "final",
-          message: val.message,
-          ...(val.status ? { status: String(val.status) } : {}),
-          ...(val.evaluation?.summary ? { summary: String(val.evaluation.summary) } : {}),
-          ...(val.checks ? { checks: val.checks } : {}),
-          structuredResult: val,
-        });
       }
     }
-  }
 
-  // If SDK crashed in audit before emitting `result`, grab the last non-python message.completed as Phase-2 draft!
-  if (isSdk && !steps.some((s) => s.type === "reply")) {
-    const msgs = coachPresentedEvents.filter((e) => e.kind === "message.completed");
-    for (let i = msgs.length - 1; i >= 0; i--) {
-      const txt = String((msgs[i]!.data as any)?.text ?? "").trim();
-      if (txt && !txt.includes("```python") && !txt.includes("```py")) {
-        steps.push({
-          type: "reply",
-          phase: "phase2",
-          message: txt,
-        });
-        break;
-      }
+    if (coachRun.error) {
+      steps.push({ type: "error", message: coachRun.error });
     }
-  }
-
-  if (coachRun?.error) {
-    steps.push({ type: "error", message: coachRun.error });
+  } else if (auditRunIds.length > 0 || selectedPresentedEvents.some((e) => e.kind === "audit.hydrator")) {
+    const rootRun = family.find((f) => !f.parentId) ?? selectedRun;
+    const rootEvs = rootRun.id === selectedRun.id ? selectedPresentedEvents : loadPresentedEvents(rootRun);
+    const hydratorEvs = rootEvs.filter((e) => e.kind === "audit.hydrator");
+    const nonHydratorRootEvs = rootEvs.filter((e) => e.kind !== "audit.hydrator");
+    appendPresentedEventsToSteps(hydratorEvs, steps, counters, isSdk, true);
+    for (const ar of family.filter((f) => f.kind === "audit")) {
+      steps.push({
+        type: "stage-header",
+        stage: "Evidence Auditor",
+        kind: ar.kind,
+        model: ar.model ?? "",
+        status: ar.status,
+        durationMs: Math.max(0, (ar.endedAt ?? ar.startedAt) - ar.startedAt),
+        totalTokens: Number((ar.usage as any)?.totalTokens ?? (ar.usage as any)?.total_tokens ?? 0),
+      });
+      const arEvs = ar.id === selectedRun.id ? selectedPresentedEvents : loadPresentedEvents(ar);
+      appendPresentedEventsToSteps(arEvs, steps, counters, isSdk, true);
+      if (ar.error) steps.push({ type: "error", message: ar.error });
+    }
+    appendPresentedEventsToSteps(nonHydratorRootEvs, steps, counters, isSdk, true);
+    if (rootRun.error) steps.push({ type: "error", message: rootRun.error });
+  } else if (questionReviewRunIds.length > 0) {
+    const stageOrder = family.filter((f) =>
+      ["question-generation", "question-analysis", "question-judgment"].includes(f.kind),
+    );
+    const stageLabelMap: Record<string, string> = {
+      "question-generation": "Stage 1 · Question Generation",
+      "question-analysis": "Stage 2 · Question Analysis",
+      "question-judgment": "Stage 3 · Final Judgment",
+    };
+    for (const sr of stageOrder) {
+      steps.push({
+        type: "stage-header",
+        stage: stageLabelMap[sr.kind] ?? sr.kind,
+        kind: sr.kind,
+        model: sr.model ?? "",
+        status: sr.status,
+        durationMs: Math.max(0, (sr.endedAt ?? sr.startedAt) - sr.startedAt),
+        totalTokens: Number((sr.usage as any)?.totalTokens ?? (sr.usage as any)?.total_tokens ?? 0),
+      });
+      const srEvs = sr.id === selectedRun.id ? selectedPresentedEvents : loadPresentedEvents(sr);
+      appendPresentedEventsToSteps(srEvs, steps, counters, isSdk, true);
+      if (sr.error) steps.push({ type: "error", message: sr.error });
+    }
+    const wrapper = family.find((f) => f.kind === "question-review");
+    if (wrapper) {
+      const wEvs = wrapper.id === selectedRun.id ? selectedPresentedEvents : loadPresentedEvents(wrapper);
+      appendPresentedEventsToSteps(wEvs, steps, counters, isSdk, true);
+      if (wrapper.error) steps.push({ type: "error", message: wrapper.error });
+    }
+    const rootRun = family.find((f) => !f.parentId);
+    if (rootRun?.error && rootRun.error !== wrapper?.error) {
+      steps.push({ type: "error", message: rootRun.error });
+    }
+  } else {
+    appendPresentedEventsToSteps(selectedPresentedEvents, steps, counters, isSdk, true);
+    if (selectedRun.error) {
+      steps.push({ type: "error", message: selectedRun.error });
+    }
   }
 
   return {
@@ -1576,6 +2180,280 @@ function buildTraceDigest(
     questionReviewRunIds,
     stageUsage: [...stageMap.values()],
     steps,
+  };
+}
+
+export function getEvalLeaderboard(
+  mode: EvalLeaderboardMode,
+  requestedPreset?: string,
+): EvalLeaderboardView {
+  const root = getEvalsRootDir();
+  const parsedRuns: Array<{
+    id: string;
+    mtimeMs: number;
+    mode: EvalLeaderboardMode;
+    harness: EvalHarness;
+    auditor: string;
+    suite: string;
+    raw: any;
+    casesCount: number;
+  }> = [];
+
+  if (existsSync(root)) {
+    for (const ent of readdirSync(root, { withFileTypes: true })) {
+      if (!ent.isDirectory()) continue;
+      const reportPath = path.join(root, ent.name, "report.json");
+      if (!existsSync(reportPath)) continue;
+      try {
+        const stat = statSync(reportPath);
+        const raw = JSON.parse(readFileSync(reportPath, "utf8"));
+        const detectedMode = detectRunMode(raw);
+        if (detectedMode !== mode) continue;
+        parsedRuns.push({
+          id: ent.name,
+          mtimeMs: stat.mtimeMs,
+          mode: detectedMode,
+          harness: detectHarness(raw, ent.name),
+          auditor: String(raw?.meta?.auditor ?? "unknown"),
+          suite: String(raw?.meta?.suite ?? "curated"),
+          raw,
+          casesCount: Array.isArray(raw?.cases) ? raw.cases.length : 0,
+        });
+      } catch {
+        /* Ignore unreadable or partial directories. */
+      }
+    }
+  }
+
+  parsedRuns.sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+  let preset = requestedPreset?.trim() || "";
+  if (!preset) {
+    if (mode === "auditor") {
+      preset = parsedRuns.some((r) => r.casesCount >= 60) ? "auditor-60" : "latest";
+    } else if (mode === "question-review") {
+      preset = parsedRuns.some((r) => !r.id.includes("smoke") && r.casesCount >= 4)
+        ? "qr-all8"
+        : "latest";
+    } else {
+      preset = parsedRuns.some((r) => r.id.startsWith("phase1-b-"))
+        ? "p1-classic-beam"
+        : "latest";
+    }
+  }
+
+  const filterRun = (r: (typeof parsedRuns)[number]): boolean => {
+    if (mode === "auditor") {
+      if (preset === "auditor-60") return r.casesCount >= 60;
+      return true;
+    }
+    if (mode === "question-review") {
+      if (r.id.includes("smoke")) return false;
+      if (preset === "qr-all8") return r.casesCount >= 4;
+      if (preset === "qr-stock") {
+        const hasStock = Array.isArray(r.raw?.results)
+          ? r.raw.results.some((x: any) =>
+              String(x?.caseId ?? "").includes("best-time-to-buy-and-sell-stock"),
+            )
+          : false;
+        return hasStock;
+      }
+      return true;
+    }
+    if (preset === "p1-classic-beam") {
+      return (
+        r.harness === "classic" &&
+        r.auditor === "ollama/beam" &&
+        r.id.startsWith("phase1-b-")
+      );
+    }
+    if (preset === "p1-sdk-beam") {
+      return (
+        r.harness === "sdk" &&
+        r.auditor === "ollama/beam" &&
+        r.id.startsWith("phase1-c-sdk-")
+      );
+    }
+    if (preset === "p2-cold-opening") {
+      return r.id.startsWith("phase2-");
+    }
+    if (preset === "stage-b-sol") {
+      return r.id.startsWith("stage-b-");
+    }
+    if (preset === "stage-c-sol") {
+      return r.id.startsWith("stage-c-sdk-") && !r.id.includes("v0-buggy");
+    }
+    return true;
+  };
+
+  const selectedRuns = parsedRuns.filter(filterRun);
+  const includedRunIds = selectedRuns.map((r) => r.id);
+
+  const grouped = new Map<
+    string,
+    {
+      harness: EvalHarness;
+      modelSpec: string;
+      rows: any[];
+      caseLookup: Map<string, any>;
+      seenKeys: Set<string>;
+      sourceRunIds: string[];
+      latestRunId: string;
+      latestMtimeMs: number;
+    }
+  >();
+
+  for (const run of selectedRuns) {
+    const rawCases = Array.isArray(run.raw?.cases) ? run.raw.cases : [];
+    const rawResults = Array.isArray(run.raw?.results) ? run.raw.results : [];
+    const runCases = new Map<string, any>(
+      rawCases.map((c: any) => [String(c.caseId ?? c.scenarioId ?? ""), c]),
+    );
+
+    for (const row of rawResults) {
+      const itemId = String(row.caseId ?? row.scenarioId ?? "");
+      if (
+        mode === "question-review" &&
+        preset === "qr-stock" &&
+        !itemId.includes("best-time-to-buy-and-sell-stock")
+      ) {
+        continue;
+      }
+      const modelSpec = String(row.modelSpec ?? row.resolvedModel ?? "unknown");
+      const groupKey = `${run.harness}::${modelSpec}`;
+      let entry = grouped.get(groupKey);
+      if (!entry) {
+        entry = {
+          harness: run.harness,
+          modelSpec,
+          rows: [],
+          caseLookup: new Map<string, any>(),
+          seenKeys: new Set<string>(),
+          sourceRunIds: [],
+          latestRunId: run.id,
+          latestMtimeMs: run.mtimeMs,
+        };
+        grouped.set(groupKey, entry);
+      }
+      if (entry.seenKeys.has(itemId)) continue;
+      entry.seenKeys.add(itemId);
+      entry.rows.push(row);
+      const mc = runCases.get(itemId);
+      if (mc && !entry.caseLookup.has(itemId)) {
+        entry.caseLookup.set(itemId, mc);
+      }
+      if (!entry.sourceRunIds.includes(run.id)) {
+        entry.sourceRunIds.push(run.id);
+      }
+    }
+  }
+
+  const allCaseIds = new Set<string>();
+  const models: EvalLeaderboardModelRow[] = [];
+  for (const entry of grouped.values()) {
+    for (const k of entry.seenKeys) allCaseIds.add(k);
+    const aggs = summarizeModelRows(entry.rows, mode, entry.caseLookup);
+    const agg = aggs[0];
+    if (!agg) continue;
+
+    let extra: Partial<EvalLeaderboardModelRow> = {};
+    if (mode === "auditor" && agg.auditorMetrics) {
+      const am = agg.auditorMetrics;
+      let gatesPassed = 0;
+      if ((am.blockingRecall ?? 0) >= 95) gatesPassed++;
+      if ((am.falsePositiveRate ?? 100) <= 5) gatesPassed++;
+      if ((am.movingGoalpostRate ?? 100) <= 2) gatesPassed++;
+      if ((am.avgCleanToolRounds ?? 99) <= 0.5) gatesPassed++;
+      if (agg.medianDurationMs > 0 && agg.medianDurationMs <= 6000) gatesPassed++;
+      extra = { auditorGatesPassed: gatesPassed, auditorGatesTotal: 5 };
+    } else if (mode === "question-review" && agg.questionReviewMetrics) {
+      const qm = agg.questionReviewMetrics;
+      let gatesPassed = 0;
+      if ((qm.coldCompletionRate ?? 0) >= 95) gatesPassed++;
+      if (qm.lateReceiptCrashes === 0) gatesPassed++;
+      extra = { qrGatesPassed: gatesPassed, qrGatesTotal: 2 };
+    }
+
+    models.push({
+      ...agg,
+      harness: entry.harness,
+      sourceRunIds: entry.sourceRunIds,
+      latestRunId: entry.latestRunId,
+      latestMtimeMs: entry.latestMtimeMs,
+      ...extra,
+    });
+  }
+
+  models.sort((a, b) => {
+    if (mode === "auditor") {
+      const gateDiff = (b.auditorGatesPassed ?? 0) - (a.auditorGatesPassed ?? 0);
+      if (gateDiff !== 0) return gateDiff;
+      const accDiff =
+        (b.totalCases ? b.coachOkCount / b.totalCases : 0) -
+        (a.totalCases ? a.coachOkCount / a.totalCases : 0);
+      if (Math.abs(accDiff) > 1e-6) return accDiff;
+      return a.medianDurationMs - b.medianDurationMs;
+    }
+    if (mode === "question-review") {
+      const gateDiff = (b.qrGatesPassed ?? 0) - (a.qrGatesPassed ?? 0);
+      if (gateDiff !== 0) return gateDiff;
+      const compDiff =
+        (b.questionReviewMetrics?.coldCompletionRate ?? 0) -
+        (a.questionReviewMetrics?.coldCompletionRate ?? 0);
+      if (Math.abs(compDiff) > 1e-6) return compDiff;
+      return (
+        (b.questionReviewMetrics?.avgMilestoneRecall ?? 0) -
+        (a.questionReviewMetrics?.avgMilestoneRecall ?? 0)
+      );
+    }
+    if (mode === "rollout") {
+      const jrDiff = b.justifiedReadyCount - a.justifiedReadyCount;
+      if (jrDiff !== 0) return jrDiff;
+      return b.deliveredTurns - a.deliveredTurns;
+    }
+    const passDiff =
+      (b.totalCases ? b.coachOkCount / b.totalCases : 0) -
+      (a.totalCases ? a.coachOkCount / a.totalCases : 0);
+    if (Math.abs(passDiff) > 1e-6) return passDiff;
+    return a.medianDurationMs - b.medianDurationMs;
+  });
+
+  const titles: Record<string, [string, string]> = {
+    "auditor:auditor-60": [
+      "Phase 1 Auditor Leaderboard (60 Golden Fixtures)",
+      "Latest 60-fixture benchmark per model merged across split Phase-1 batches.",
+    ],
+    "auditor:latest": [
+      "Auditor Leaderboard (All Runs)",
+      "Newest auditor result per model across all recorded auditor runs.",
+    ],
+    "question-review:qr-all8": [
+      "Phase 2 Question Review Leaderboard (All 8 Cold Attempts)",
+      "Merged across split multi-attempt runs (latest run per model × attempt wins).",
+    ],
+    "question-review:qr-stock": [
+      "Phase 2 Cold Stock Question Review Leaderboard (All 12 Models)",
+      "Cold Best Time to Buy and Sell Stock benchmark merged across all non-smoke QR runs.",
+    ],
+    "question-review:latest": [
+      "Question Review Leaderboard (All Runs)",
+      "Newest Question Review results merged per model × harness × attempt.",
+    ],
+  };
+  const key = `${mode}:${preset}`;
+  const [title, description] = titles[key] ?? [
+    `${mode} Leaderboard (${preset})`,
+    `Aggregated per model × harness across ${includedRunIds.length} matching eval run(s).`,
+  ];
+
+  return {
+    mode,
+    preset,
+    title,
+    description,
+    includedRunIds,
+    totalCases: allCaseIds.size,
+    models,
   };
 }
 
@@ -1628,6 +2506,15 @@ export function getEvalTraceDetail(
       ? { ...rawDetail, rawEventCount: events.length, view: "raw" as const }
       : presentedDetail;
 
+    const loadPresentedEvents = (target: TraceRun): TraceEvent[] => {
+      if (target.id === run.id) return presentedDetail.events;
+      return presentTraceDetail({
+        run: target,
+        family,
+        events: loadEvents(target.id),
+      }).events;
+    };
+
     const coachRun =
       (run.role === "reflection coach" && run.kind === "model" ? run : undefined) ??
       family.find((f) => f.role === "reflection coach" && f.kind === "model") ??
@@ -1638,16 +2525,17 @@ export function getEvalTraceDetail(
         : loadEvents(coachRun.id)
       : events;
     const coachPresentedEvents = coachRun
-      ? coachRun.id === run.id
-        ? presentedDetail.events
-        : presentTraceDetail({ run: coachRun, family, events: coachRawEvents }).events
+      ? loadPresentedEvents(coachRun)
       : presentedDetail.events;
 
     const digest = buildTraceDigest(
       family,
+      run,
+      presentedDetail.events,
       coachRawEvents,
       coachPresentedEvents,
       coachRun,
+      loadPresentedEvents,
     );
 
     return { runId: safeId, detail, digest };

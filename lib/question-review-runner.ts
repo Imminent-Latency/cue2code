@@ -31,6 +31,15 @@ import {
   compactNotebookContext,
   type ReflectionNotebook,
 } from "./reflection-notebook";
+import {
+  buildRecordingIndex,
+  collectVerifiedReviewSources,
+  collectVerifiedReviewUrls,
+  resolveAssistanceId,
+  resolveLearnerQuoteMatch,
+  sanitizeStageAnswers,
+  sanitizeStageJudgment,
+} from "./harnesses/question-review";
 
 export type ReviewStage =
   "question-generation" | "question-analysis" | "question-judgment";
@@ -64,23 +73,24 @@ export function validateQuestionRefs(
   urls?: Set<string>,
 ) {
   const seqs = new Set([0, ...a.events.map((e) => e.seq)]);
-  if (refs.sequences.some((s) => !seqs.has(s)))
-    throw Error("Question review cited an unknown recorded event.");
+  const badSeq = refs.sequences.find((s) => !seqs.has(s));
+  if (badSeq !== undefined)
+    throw Error(`Question review cited an unknown recorded event (seq=${badSeq}).`);
   for (const c of refs.learner)
-    if (
-      !a.reflection?.messages.some(
-        (m) =>
-          m.role === "user" && m.id === c.messageId && m.text.includes(c.quote),
-      ) &&
-      !a.javaHelp?.some(
-        (h) => h.id === c.messageId && h.question.includes(c.quote),
-      )
-    )
-      throw Error("Question review cited missing or non-learner evidence.");
-  if (refs.assistanceIds.some((id) => !a.javaHelp?.some((h) => h.id === id)))
-    throw Error("Question review cited unknown assistance.");
-  if (urls && refs.sourceUrls.some((url) => !urls.has(url)))
-    throw Error("Question review cited a source without a retrieval receipt.");
+    if (!resolveLearnerQuoteMatch(a, c.messageId, c.quote).matched)
+      throw Error(
+        `Question review cited missing or non-learner evidence (messageId=${c.messageId}, quote="${c.quote.slice(0, 60)}").`,
+      );
+  const badHelp = refs.assistanceIds.find((id) => !resolveAssistanceId(a, id));
+  if (badHelp !== undefined)
+    throw Error(`Question review cited unknown assistance (id=${badHelp}).`);
+  if (urls) {
+    const badUrl = refs.sourceUrls.find((url) => !urls.has(url));
+    if (badUrl !== undefined)
+      throw Error(
+        `Question review cited a source without a retrieval receipt (url=${badUrl}).`,
+      );
+  }
 }
 function hasEvidence(r: QuestionRefs) {
   return (
@@ -135,8 +145,13 @@ function validateCoverage(
     [...reviewTopics],
     "Coverage",
   );
-  if (coverage.some((c) => c.questionIds.some((id) => !ids.has(id))))
-    throw Error("Coverage refers to a missing question.");
+  const badIds = [
+    ...new Set(
+      coverage.flatMap((c) => c.questionIds.filter((id) => !ids.has(id))),
+    ),
+  ];
+  if (badIds.length > 0)
+    throw Error(`Coverage refers to a missing question (${badIds.join(", ")}).`);
 }
 export function questionInventory(a: Attempt) {
   return {
@@ -175,6 +190,52 @@ export function questionRecordingHash(a: Attempt) {
       questionJudgePolicy,
     ],
   });
+}
+
+function compactAssistanceForPrompt(
+  items: ReturnType<typeof referenceEvidence>,
+) {
+  return items.map(({ research: _research, ...rest }) => rest);
+}
+
+function compactStageEvidenceForJudge(stageEvidence: ReviewStageResult[]) {
+  const dedupedSources = new Map<
+    string,
+    {
+      id: string;
+      title: string;
+      url: string;
+      kind: string;
+      version: string;
+      excerpt: string;
+    }
+  >();
+  for (const stage of stageEvidence) {
+    for (const s of stage.research?.sources ?? []) {
+      if (!s?.url) continue;
+      const key = `${s.url}:${s.digest ?? ""}`;
+      if (!dedupedSources.has(key)) {
+        dedupedSources.set(key, {
+          id: s.id,
+          title: s.title,
+          url: s.url,
+          kind: s.kind,
+          version: s.version,
+          excerpt: (s.excerpt ?? "").slice(0, 600),
+        });
+      }
+    }
+  }
+  return {
+    verifiedSources: [...dedupedSources.values()],
+    stages: stageEvidence.map((r) => ({
+      traceId: r.traceId,
+      claims: r.research?.claims ?? [],
+      symbols: r.research?.symbols ?? [],
+      lookups: r.research?.lookups ?? [],
+      retrievedEvidence: r.retrievedEvidence,
+    })),
+  };
 }
 
 export async function reviewQuestions(
@@ -234,6 +295,13 @@ export async function reviewQuestions(
         [...entries].map(([id, e]) => [id, e.question]),
       );
       const promptJobs = compactJobsForPrompt(inventory.jobs);
+      const promptAssistance = compactAssistanceForPrompt(inventory.javaAssistance);
+      const recordingIndex = buildRecordingIndex(a);
+      trace.event("question-review.index", {
+        ...recordingIndex.summary,
+        milestones: recordingIndex.structuralMilestones.length,
+        phases: recordingIndex.timelinePhases.length,
+      });
       const nb = options?.notebook;
       const genInventory = nb
         ? {
@@ -247,9 +315,24 @@ export async function reviewQuestions(
             intake: inventory.intake,
             conversation: inventory.conversation,
             optimizationDeferredAt: inventory.optimizationDeferredAt,
+            recordingIndex,
             ...compactNotebookContext(a, nb),
           }
-        : { ...inventory, jobs: promptJobs };
+        : {
+            problem: inventory.problem,
+            finalSource: inventory.finalSource,
+            lastSeq: inventory.lastSeq,
+            recordingIndex,
+            implementation: inventory.implementation,
+            jobs: promptJobs,
+            annotations: inventory.annotations,
+            javaAssistance: promptAssistance,
+            solvingChunks: inventory.solvingChunks,
+            timing: inventory.timing,
+            intake: inventory.intake,
+            conversation: inventory.conversation,
+            optimizationDeferredAt: inventory.optimizationDeferredAt,
+          };
       const newMessages = conversation.filter(
         (m) => !previous?.throughMessageIds.includes(m.id),
       );
@@ -328,9 +411,9 @@ export async function reviewQuestions(
         const groups: ReviewQuestion[][] = [];
         for (let i = 0; i < pending.length; i += 4)
           groups.push(pending.slice(i, i + 4).map((id) => questions.get(id)!));
-        for (let i = 0; i < groups.length; i += 2) {
+        for (let i = 0; i < groups.length; i += 3) {
           throwIfAborted();
-          const batch = groups.slice(i, i + 2);
+          const batch = groups.slice(i, i + 3);
           const branches = nb
             ? await Promise.all(
                 batch.map((_, offset) =>
@@ -349,16 +432,13 @@ export async function reviewQuestions(
                 const helpIds = new Set(
                   group.flatMap((q) => q.anchors.assistanceIds),
                 );
-                const focusedAssistance = inventory.javaAssistance
-                  .filter((h) => helpIds.has(h.id))
-                  .map((h) =>
-                    branch
-                      ? (({ research: _r, ...rest }) => rest)(h)
-                      : h,
-                  );
+                const focusedAssistance = promptAssistance.filter((h) =>
+                  helpIds.has(h.id),
+                );
                 const analystInventory = branch
                   ? {
                       ...compactNotebookContext(a, branch),
+                      recordingIndex,
                       jobs: promptJobs,
                       timing: inventory.timing,
                       assistanceLinks: inventory.implementation.assistanceLinks,
@@ -369,7 +449,7 @@ export async function reviewQuestions(
                         inventory.implementation.checkpoints.map((p) => p.seq),
                     }
                   : {
-                      events: inventory.events,
+                      recordingIndex,
                       jobs: promptJobs,
                       timing: inventory.timing,
                       assistanceLinks: inventory.implementation.assistanceLinks,
@@ -419,20 +499,35 @@ export async function reviewQuestions(
                     : undefined,
                 );
                 const parsed = questionAnswersSchema.parse(result.value);
-                const urls = new Set([
-                  ...(a.solvingChunks ?? []).flatMap(
-                    (c) => c.sources?.map((s) => s.url) ?? [],
-                  ),
-                  ...(result.research?.sources.map((s) => s.url) ?? []),
-                ]);
-                for (const answer of parsed.answers)
+                const urls = collectVerifiedReviewUrls(
+                  a,
+                  previous,
+                  result.research?.sources ?? [],
+                );
+                const questionKinds = new Map(
+                  [...questions].map(([id, q]) => [id, q.kind]),
+                );
+                const sanitized = sanitizeStageAnswers(
+                  a,
+                  parsed.answers,
+                  urls,
+                  questionKinds,
+                );
+                if (sanitized.notes.length > 0) {
+                  trace.event("question-review.sanitized", {
+                    stage: "question-analysis",
+                    round: round + 1,
+                    notes: sanitized.notes,
+                  });
+                }
+                for (const answer of sanitized.answers)
                   validateQuestionAnswer(
                     a,
                     questions.get(answer.questionId)!,
                     answer,
                     urls,
                   );
-                return { parsed, result };
+                return { parsed: { answers: sanitized.answers }, result };
               }),
             );
             for (const branch of branches) nb?.mergeBranch(branch);
@@ -468,9 +563,24 @@ export async function reviewQuestions(
                 intake: inventory.intake,
                 conversation: inventory.conversation,
                 optimizationDeferredAt: inventory.optimizationDeferredAt,
+                recordingIndex,
                 ...compactNotebookContext(a, judgeBranch),
               }
-            : { ...inventory, jobs: promptJobs };
+            : {
+                problem: inventory.problem,
+                finalSource: inventory.finalSource,
+                lastSeq: inventory.lastSeq,
+                recordingIndex,
+                implementation: inventory.implementation,
+                jobs: promptJobs,
+                annotations: inventory.annotations,
+                javaAssistance: promptAssistance,
+                solvingChunks: inventory.solvingChunks,
+                timing: inventory.timing,
+                intake: inventory.intake,
+                conversation: inventory.conversation,
+                optimizationDeferredAt: inventory.optimizationDeferredAt,
+              };
           judged = await run(
             "question-judgment",
             questionJudgePolicy,
@@ -485,11 +595,7 @@ export async function reviewQuestions(
                 ({ question, verdict }) => ({ question, verdict }),
               ),
               coverage,
-              evidence: stageEvidence.map((r) => ({
-                traceId: r.traceId,
-                research: r.research,
-                retrievedEvidence: r.retrievedEvidence,
-              })),
+              evidence: compactStageEvidenceForJudge(stageEvidence),
               remainingQuestionBudget: 48 - questions.size,
               finalCoveragePass: round === 1,
             },
@@ -537,25 +643,25 @@ export async function reviewQuestions(
                   v.disposition === "resolved-internally"
                 )
                   throw Error(
-                    "An unverified answer cannot be resolved internally.",
+                    `An unverified answer cannot be resolved internally (questionId=${v.questionId}).`,
                   );
                 if (
                   v.decision === "needs-evidence" &&
                   v.missingEvidence === "none"
                 )
                   throw Error(
-                    "A needs-evidence verdict must identify the missing evidence.",
+                    `A needs-evidence verdict must identify the missing evidence (questionId=${v.questionId}).`,
                   );
                 if (v.decision === "accept" && v.missingEvidence !== "none")
                   throw Error(
-                    "An accepted verdict cannot report blocking missing evidence.",
+                    `An accepted verdict cannot report blocking missing evidence (questionId=${v.questionId}).`,
                   );
                 if (
                   q.kind === "technical" &&
                   v.missingEvidence === "learner"
                 )
                   throw Error(
-                    "Technical questions cannot depend on unstated learner evidence.",
+                    `Technical questions cannot depend on unstated learner evidence (questionId=${v.questionId}).`,
                   );
                 if (
                   v.disposition === "ask-user" &&
@@ -564,21 +670,21 @@ export async function reviewQuestions(
                     v.missingEvidence === "technical")
                 )
                   throw Error(
-                    "Research recording and technical uncertainty; do not ask the learner to settle it.",
+                    `Research recording and technical uncertainty; do not ask the learner to settle it (questionId=${v.questionId}).`,
                   );
                 if (
                   (v.disposition === "superseded") !==
                   (v.coachingRole === "superseded")
                 )
                   throw Error(
-                    "coachingRole=superseded must match disposition=superseded.",
+                    `coachingRole=superseded must match disposition=superseded (questionId=${v.questionId}).`,
                   );
                 if (
                   v.disposition === "resolved-internally" &&
                   !["worth-sharing", "background"].includes(v.coachingRole)
                 )
                   throw Error(
-                    "Resolved internal findings must use coachingRole worth-sharing or background.",
+                    `Resolved internal findings must use coachingRole worth-sharing or background (questionId=${v.questionId}).`,
                   );
                 if (
                   v.coachingRole === "worth-sharing" &&
@@ -586,7 +692,7 @@ export async function reviewQuestions(
                     !["accept", "qualify"].includes(v.decision))
                 )
                   throw Error(
-                    "Only verified resolved-internally findings can be marked worth-sharing.",
+                    `Only verified resolved-internally findings can be marked worth-sharing (questionId=${v.questionId}).`,
                   );
                 if (
                   v.disposition === "ask-user" &&
@@ -595,7 +701,7 @@ export async function reviewQuestions(
                   )
                 )
                   throw Error(
-                    "ask-user verdicts must use coachingRole blocking-question or context-question.",
+                    `ask-user verdicts must use coachingRole blocking-question or context-question (questionId=${v.questionId}).`,
                   );
                 if (
                   ["blocking-question", "context-question"].includes(
@@ -604,14 +710,14 @@ export async function reviewQuestions(
                   v.disposition !== "ask-user"
                 )
                   throw Error(
-                    "blocking-question and context-question require disposition=ask-user.",
+                    `blocking-question and context-question require disposition=ask-user (questionId=${v.questionId}).`,
                   );
                 if (
                   v.disposition === "deferred" &&
                   v.coachingRole !== "background"
                 )
                   throw Error(
-                    "Deferred verdicts must use coachingRole=background.",
+                    `Deferred verdicts must use coachingRole=background (questionId=${v.questionId}).`,
                   );
               }
             },
@@ -624,15 +730,29 @@ export async function reviewQuestions(
           await judgeBranch?.close();
         }
         stageEvidence.push(judged);
-        const judgment = questionJudgmentOutputSchema.parse(judged.value);
-        const urls = new Set([
-          ...(a.solvingChunks ?? []).flatMap(
-            (c) => c.sources?.map((s) => s.url) ?? [],
-          ),
-          ...stageEvidence.flatMap(
-            (r) => r.research?.sources.map((s) => s.url) ?? [],
-          ),
-        ]);
+        const rawJudgment = questionJudgmentOutputSchema.parse(judged.value);
+        const urls = collectVerifiedReviewUrls(
+          a,
+          previous,
+          stageEvidence.flatMap((r) => r.research?.sources ?? []),
+        );
+        const questionKinds = new Map(
+          [...questions].map(([id, q]) => [id, q.kind]),
+        );
+        const sanitizedJudgment = sanitizeStageJudgment(
+          a,
+          rawJudgment,
+          urls,
+          questionKinds,
+        );
+        if (sanitizedJudgment.notes.length > 0) {
+          trace.event("question-review.sanitized", {
+            stage: "question-judgment",
+            round: round + 1,
+            notes: sanitizedJudgment.notes,
+          });
+        }
+        const judgment = sanitizedJudgment.judgment;
         for (const verdict of judgment.verdicts) {
           const question = questions.get(verdict.questionId)!;
           validateQuestionAnswer(a, question, verdict, urls);
@@ -743,15 +863,11 @@ export async function reviewQuestions(
           ? { requestedModel: choice.model, requestedEffort: choice.effort }
           : {}),
         traceId: trace.id,
-        sources: [
-          ...new Map(
-            [
-              ...(previous?.sources ?? []),
-              ...(a.solvingChunks ?? []).flatMap((c) => c.sources ?? []),
-              ...stageEvidence.flatMap((r) => r.research?.sources ?? []),
-            ].map((s) => [`${s.url}:${s.digest}`, s]),
-          ).values(),
-        ],
+        sources: collectVerifiedReviewSources(
+          a,
+          previous,
+          stageEvidence.flatMap((r) => r.research?.sources ?? []),
+        ),
         coverageComplete,
         coverage,
         limitations,

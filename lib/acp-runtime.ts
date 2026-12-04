@@ -265,23 +265,68 @@ export function finishAcpTurn(
   }
 }
 
+function repairInvalidJsonEscapes(text: string): string {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (!inString) {
+      if (ch === '"') inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === '"') {
+      inString = false;
+      out += ch;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < text.length) {
+      const next = text[i + 1]!;
+      const validUnicode =
+        next === "u" && /^[0-9a-fA-F]{4}$/.test(text.slice(i + 2, i + 6));
+      if ('"\\/bfnrt'.includes(next) || validUnicode) {
+        out += ch + next;
+      } else {
+        out += "\\\\" + next;
+      }
+      i++;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function tryParseJson(
+  candidate: string,
+): { ok: true; value: any } | { ok: false; err: unknown } {
+  try {
+    return { ok: true, value: JSON.parse(candidate) };
+  } catch (firstErr) {
+    const repaired = repairInvalidJsonEscapes(candidate);
+    if (repaired !== candidate) {
+      try {
+        return { ok: true, value: JSON.parse(repaired) };
+      } catch {}
+    }
+    return { ok: false, err: firstErr };
+  }
+}
+
 export function extractStructuredJson(raw: string): any {
   const trimmed = raw.trim();
   if (!trimmed) throw new Error("Empty model response");
-  try {
-    return JSON.parse(trimmed);
-  } catch {}
+  const direct = tryParseJson(trimmed);
+  if (direct.ok) return direct.value;
   const fenced = /^```(?:json)?\s*\r?\n([\s\S]*?)\r?\n```\s*$/i.exec(trimmed);
   if (fenced) {
-    try {
-      return JSON.parse(fenced[1].trim());
-    } catch {}
+    const parsedFence = tryParseJson(fenced[1].trim());
+    if (parsedFence.ok) return parsedFence.value;
   }
   const anyFence = /```(?:json)?\s*\r?\n([\s\S]*?)\r?\n```/i.exec(trimmed);
   if (anyFence) {
-    try {
-      return JSON.parse(anyFence[1].trim());
-    } catch {}
+    const parsedAnyFence = tryParseJson(anyFence[1].trim());
+    if (parsedAnyFence.ok) return parsedAnyFence.value;
   }
   // Balanced top-level JSON object scan in case a model adds brief framing prose.
   const firstBrace = trimmed.indexOf("{");
@@ -303,7 +348,9 @@ export function extractStructuredJson(raw: string): any {
         depth--;
         if (depth === 0) {
           const candidate = trimmed.slice(firstBrace, i + 1);
-          return JSON.parse(candidate);
+          const parsedCandidate = tryParseJson(candidate);
+          if (parsedCandidate.ok) return parsedCandidate.value;
+          throw parsedCandidate.err;
         }
       }
     }
