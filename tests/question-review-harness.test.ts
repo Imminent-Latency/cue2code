@@ -674,6 +674,66 @@ test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuesti
   );
   assert.equal(parsedLatex.answer, 'Costs \\(O(n \\log n)\\) time\nwith "quotes"');
 
+  // 1-char UUID typo recovery on >=20-char learner/help IDs while strictly blocking assistant/answer quotes
+  const uuidAttempt = makeBaseAttempt();
+  const realUserId = "12962fe4-6bbb-4fe8-8407-72890165ba22";
+  const typoUserId = "12962fe4-6bbb-4fe7-8407-72890165ba22";
+  const realHelpUuid = "5b236ed9-b3bb-490d-8b44-6f39a25d0c29";
+  const typoHelpUuid = "5b236ed9-b3bb-490c-8b44-6f39a25d0c29";
+  uuidAttempt.reflection = {
+    messages: [
+      {
+        id: realUserId,
+        role: "user",
+        kind: "intake",
+        text: "Prior familiarity: New to me\n\nAuxiliary space complexity:\nO(nlogn)",
+        createdAt: 1000,
+      },
+      {
+        id: "a1b2c3d4-e5f6-4789-abcd-ef0123456789",
+        role: "assistant",
+        text: "Let us trace that complexity carefully together.",
+        createdAt: 2000,
+      },
+    ],
+  };
+  uuidAttempt.javaHelp = [
+    {
+      id: realHelpUuid,
+      question: "what is the runtime of heapify?",
+      answer: "Building a heap bottom-up runs in linear time.",
+    } as any,
+  ];
+  assert.deepEqual(
+    resolveLearnerQuoteMatch(
+      uuidAttempt,
+      typoUserId,
+      "Auxiliary space complexity:\nO(nlogn)",
+    ),
+    {
+      matched: true,
+      canonicalId: realUserId,
+      canonicalQuote: "Auxiliary space complexity:\nO(nlogn)",
+    },
+  );
+  assert.equal(
+    resolveLearnerQuoteMatch(
+      uuidAttempt,
+      typoHelpUuid,
+      "Building a heap bottom-up runs in linear time.",
+    ).matched,
+    false,
+  );
+  assert.equal(
+    resolveLearnerQuoteMatch(
+      uuidAttempt,
+      "a1b2c3d4-e5f6-4788-abcd-ef0123456789",
+      "Let us trace that complexity carefully together.",
+    ).matched,
+    false,
+  );
+  assert.equal(resolveAssistanceId(uuidAttempt, typoHelpUuid), realHelpUuid);
+
   const judgeRuntime = {
     run: async (
       _role: any,

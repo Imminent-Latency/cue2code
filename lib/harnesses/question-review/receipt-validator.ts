@@ -134,6 +134,15 @@ export function resolveAssistanceId(
       return item.id;
     }
   }
+  if (clean.length >= 20) {
+    const cleanLower = clean.toLowerCase();
+    const matches = helpItems.filter(
+      (item) => boundedLevenshtein(item.id.toLowerCase(), cleanLower, 2) <= 2,
+    );
+    if (matches.length === 1) {
+      return matches[0]!.id;
+    }
+  }
   return undefined;
 }
 
@@ -189,6 +198,52 @@ export function resolveLearnerQuoteMatch(
     const snapped = matchTextWithSnap(learnerText, quote);
     if (snapped !== null) {
       return { matched: true, canonicalId, canonicalQuote: snapped };
+    }
+    return { matched: false };
+  }
+
+  // UUID-typo recovery for known learner IDs (min length 20 chars)
+  if (cleanId.length >= 20) {
+    const cleanLower = cleanId.toLowerCase();
+    const idMatches = [...learnersMap.entries()].filter(
+      ([id]) => boundedLevenshtein(id.toLowerCase(), cleanLower, 2) <= 2,
+    );
+    if (idMatches.length === 1) {
+      const [matchedId, matchedText] = idMatches[0]!;
+      const snapped = matchTextWithSnap(matchedText, quote);
+      if (snapped !== null) {
+        return { matched: true, canonicalId: matchedId, canonicalQuote: snapped };
+      }
+    }
+  }
+
+  // Unique exact/normalized quote fallback (strictly rejecting assistant/help-answer matches)
+  if (cleanQuote.length >= 10) {
+    const lowerCleanQuote = cleanQuote.toLowerCase();
+    const matchesAssistantOrAnswer =
+      messages.some(
+        (m) =>
+          m.role === "assistant" &&
+          normQuote(m.text).toLowerCase().includes(lowerCleanQuote),
+      ) ||
+      helpItems.some((h) =>
+        normQuote(h.answer ?? "").toLowerCase().includes(lowerCleanQuote),
+      );
+    if (!matchesAssistantOrAnswer) {
+      const quoteMatches: Array<{ id: string; quote: string }> = [];
+      for (const [id, text] of learnersMap.entries()) {
+        const snapped = matchTextWithSnap(text, quote);
+        if (snapped !== null) {
+          quoteMatches.push({ id, quote: snapped });
+        }
+      }
+      if (quoteMatches.length === 1) {
+        return {
+          matched: true,
+          canonicalId: quoteMatches[0]!.id,
+          canonicalQuote: quoteMatches[0]!.quote,
+        };
+      }
     }
   }
 
