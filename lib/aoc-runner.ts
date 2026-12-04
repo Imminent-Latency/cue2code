@@ -1,11 +1,14 @@
 import {
   execFileSync,
   spawn,
-  type ChildProcessWithoutNullStreams,
 } from "node:child_process";
 import {
+  closeSync,
   existsSync,
+  lstatSync,
+  mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -13,8 +16,15 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import type { LanguageId } from "./languages";
 import { CPP_PREAMBLE } from "./cpp-lsp";
+import {
+  defaultEntryPath,
+  inferJavaMainClass,
+  normalizeProjectPath,
+  selectCppCompileSources,
+} from "./aoc-project";
 import type {
   AocCppToolchainInfo,
   AocJavaToolchainInfo,
@@ -38,7 +48,10 @@ export type AocRunBatchRequest = {
   runId: string;
   language: LanguageId;
   part: 1 | 2;
-  source: string;
+  day?: number;
+  source?: string;
+  files?: Record<string, string>;
+  entryPath?: string;
   targets: AocRunTarget[];
   timeoutMs?: number;
   optimization?: "O2" | "O0";
@@ -239,7 +252,10 @@ export function probeAocToolchains(): AocToolchainStatus {
   };
 }
 
-function killProcessGroup(proc: ChildProcessWithoutNullStreams) {
+function killProcessGroup(proc: {
+  pid?: number;
+  kill: (signal?: NodeJS.Signals) => boolean;
+}) {
   const pid = proc.pid;
   if (pid && process.platform !== "win32") {
     try {
@@ -274,9 +290,13 @@ function runProcess(
   opts: {
     cwd: string;
     stdinText?: string;
+    stdinFilePath?: string;
+    env?: Record<string, string | undefined>;
     timeoutMs: number;
     runEntry: ActiveRunController;
     signal?: AbortSignal;
+    onStdout?: (chunk: string) => void;
+    onStderr?: (chunk: string) => void;
   },
 ): Promise<ExecOutput> {
   return new Promise((resolve, reject) => {
@@ -296,14 +316,41 @@ function runProcess(
     }
 
     const startedAt = performance.now();
-    const proc = spawn(/* turbopackIgnore: true */ command, args, {
-      cwd: opts.cwd,
-      detached: process.platform !== "win32",
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    let openedFd: number | undefined;
+    let proc;
+    try {
+      if (opts.stdinFilePath) {
+        openedFd = openSync(opts.stdinFilePath, "r");
+      }
+      proc = spawn(/* turbopackIgnore: true */ command, args, {
+        cwd: opts.cwd,
+        env: opts.env ? { ...process.env, ...opts.env } : process.env,
+        detached: process.platform !== "win32",
+        stdio: [
+          openedFd !== undefined ? openedFd : "pipe",
+          "pipe",
+          "pipe",
+        ],
+      });
+    } catch (err) {
+      if (openedFd !== undefined) {
+        try {
+          closeSync(openedFd);
+        } catch {}
+      }
+      reject(err);
+      return;
+    }
+    if (openedFd !== undefined) {
+      try {
+        closeSync(openedFd);
+      } catch {}
+    }
 
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
+    const stdoutDecoder = new StringDecoder("utf8");
+    const stderrDecoder = new StringDecoder("utf8");
     let stdoutBytes = 0;
     let stderrBytes = 0;
     let stdoutTruncated = false;
@@ -332,22 +379,30 @@ function runProcess(
     }, opts.timeoutMs);
     timer.unref?.();
 
-    proc.stdout.on("data", (chunk: Buffer) => {
+    proc.stdout?.on("data", (chunk: Buffer) => {
       if (stdoutBytes < MAX_OUTPUT_BYTES) {
         const slice = chunk.subarray(0, MAX_OUTPUT_BYTES - stdoutBytes);
         stdoutChunks.push(slice);
         stdoutBytes += slice.length;
+        if (slice.length > 0 && opts.onStdout) {
+          const text = stdoutDecoder.write(slice);
+          if (text) opts.onStdout(text);
+        }
         if (slice.length < chunk.length) stdoutTruncated = true;
       } else {
         stdoutTruncated = true;
       }
     });
 
-    proc.stderr.on("data", (chunk: Buffer) => {
+    proc.stderr?.on("data", (chunk: Buffer) => {
       if (stderrBytes < MAX_OUTPUT_BYTES) {
         const slice = chunk.subarray(0, MAX_OUTPUT_BYTES - stderrBytes);
         stderrChunks.push(slice);
         stderrBytes += slice.length;
+        if (slice.length > 0 && opts.onStderr) {
+          const text = stderrDecoder.write(slice);
+          if (text) opts.onStderr(text);
+        }
         if (slice.length < chunk.length) stderrTruncated = true;
       } else {
         stderrTruncated = true;
@@ -367,6 +422,10 @@ function runProcess(
       settled = true;
       clearTimeout(timer);
       opts.signal?.removeEventListener("abort", onAbortSignal);
+      const tailOut = stdoutDecoder.end();
+      if (tailOut && opts.onStdout) opts.onStdout(tailOut);
+      const tailErr = stderrDecoder.end();
+      if (tailErr && opts.onStderr) opts.onStderr(tailErr);
       resolve({
         code,
         signal,
@@ -380,10 +439,12 @@ function runProcess(
       });
     });
 
-    if (opts.stdinText !== undefined) {
-      proc.stdin.write(opts.stdinText, "utf8");
+    if (openedFd === undefined && proc.stdin) {
+      if (opts.stdinText !== undefined) {
+        proc.stdin.write(opts.stdinText, "utf8");
+      }
+      proc.stdin.end();
     }
-    proc.stdin.end();
   });
 }
 
@@ -415,6 +476,24 @@ function stripJavaCommentsAndStrings(src: string): string {
     .replace(/"(?:\\.|[^"\\])*"/g, '""');
 }
 
+function materializeFiles(
+  tempDir: string,
+  rawFiles: Record<string, string>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [rawPath, content] of Object.entries(rawFiles)) {
+    const norm = normalizeProjectPath(rawPath);
+    const dest = path.resolve(tempDir, norm);
+    if (dest !== tempDir && !dest.startsWith(tempDir + path.sep)) {
+      throw new Error(`Unsafe project file path: ${rawPath}`);
+    }
+    mkdirSync(path.dirname(dest), { recursive: true });
+    writeFileSync(dest, content, "utf8");
+    out[norm] = content;
+  }
+  return out;
+}
+
 function generateJavaRunnerSource(): string {
   return `import java.io.*;
 import java.lang.reflect.*;
@@ -433,99 +512,122 @@ public class AocRunner {
     }
 
     public static void main(String[] args) throws Exception {
-        String partMethod = args[0];
-        Path inputPath = Path.of(args[1]);
-        Path answerPath = Path.of(args[2]);
-        Path metricsPath = Path.of(args[3]);
+        String entryClassName = args[0];
+        String partMethod = args[1];
+        Path inputPath = Path.of(args[2]);
+        Path answerPath = Path.of(args[3]);
+        Path metricsPath = Path.of(args[4]);
 
-        String input = Files.readString(inputPath, StandardCharsets.UTF_8);
+        Class<?> entryClass = Class.forName(entryClassName);
 
-        Method method = null;
-        boolean acceptsInput = true;
-        for (Class<?> paramType : new Class<?>[] { String.class, CharSequence.class, Object.class }) {
+        // Prefer standard main(String[] args) / Java 25 main() so multi-file freeform solutions run naturally.
+        Method mainMethod = null;
+        boolean mainTakesArgs = false;
+        try {
+            mainMethod = entryClass.getDeclaredMethod("main", String[].class);
+            mainTakesArgs = true;
+        } catch (NoSuchMethodException ignored) {
             try {
-                method = Solution.class.getDeclaredMethod(partMethod, paramType);
-                break;
-            } catch (NoSuchMethodException ignored) {}
-        }
-        if (method == null) {
-            try {
-                method = Solution.class.getDeclaredMethod(partMethod);
-                acceptsInput = false;
-            } catch (NoSuchMethodException ignored) {}
+                mainMethod = entryClass.getDeclaredMethod("main");
+                mainTakesArgs = false;
+            } catch (NoSuchMethodException ignored2) {}
         }
 
-        if (method != null) {
-            method.setAccessible(true);
+        if (mainMethod != null) {
+            mainMethod.setAccessible(true);
             Object instance = null;
-            if (!Modifier.isStatic(method.getModifiers())) {
-                Constructor<Solution> ctor = Solution.class.getDeclaredConstructor();
+            if (!Modifier.isStatic(mainMethod.getModifiers())) {
+                Constructor<?> ctor = entryClass.getDeclaredConstructor();
                 ctor.setAccessible(true);
                 instance = ctor.newInstance();
             }
+
+            String inputText = Files.readString(inputPath, StandardCharsets.UTF_8);
+            PrintStream origOut = System.out;
+            InputStream origIn = System.in;
+            ByteArrayOutputStream captured = new ByteArrayOutputStream();
+            PrintStream tee = new PrintStream(new OutputStream() {
+                @Override public void write(int b) throws IOException {
+                    origOut.write(b);
+                    captured.write(b);
+                }
+                @Override public void write(byte[] b, int off, int len) throws IOException {
+                    origOut.write(b, off, len);
+                    captured.write(b, off, len);
+                }
+                @Override public void flush() throws IOException {
+                    origOut.flush();
+                }
+            }, true, StandardCharsets.UTF_8);
+            System.setOut(tee);
+            System.setIn(new ByteArrayInputStream(inputText.getBytes(StandardCharsets.UTF_8)));
+
             long t0 = System.nanoTime();
-            Object result;
             try {
-                result = acceptsInput ? method.invoke(instance, input) : method.invoke(instance);
+                if (mainTakesArgs) {
+                    mainMethod.invoke(instance, (Object) new String[] { inputPath.toString() });
+                } else {
+                    mainMethod.invoke(instance);
+                }
             } catch (InvocationTargetException ite) {
                 Throwable cause = ite.getCause() != null ? ite.getCause() : ite;
                 cause.printStackTrace(System.err);
                 System.exit(2);
                 return;
+            } finally {
+                tee.flush();
+                System.setOut(origOut);
+                System.setIn(origIn);
             }
             long elapsedMs = Math.max(0L, Math.round((System.nanoTime() - t0) / 1_000_000.0));
-            String answer = Objects.toString(result, "").trim();
+            String answer = extractLastLine(captured.toString(StandardCharsets.UTF_8));
             Files.writeString(answerPath, answer, StandardCharsets.UTF_8);
             Files.writeString(metricsPath, "{\\"runMs\\":" + elapsedMs + "}", StandardCharsets.UTF_8);
             return;
         }
 
-        // Fallback: support standalone Solution.main(String[] args) reading stdin.
-        Method mainMethod = null;
-        try {
-            mainMethod = Solution.class.getDeclaredMethod("main", String[].class);
-        } catch (NoSuchMethodException ignored) {}
-        if (mainMethod == null) {
-            System.err.println("Solution must define " + partMethod + "(String input) or main(String[] args).");
+        // Backward-compatible part1(String) / part2(String) entry point.
+        Method method = null;
+        boolean acceptsInput = true;
+        for (Class<?> paramType : new Class<?>[] { String.class, CharSequence.class, Object.class }) {
+            try {
+                method = entryClass.getDeclaredMethod(partMethod, paramType);
+                break;
+            } catch (NoSuchMethodException ignored) {}
+        }
+        if (method == null) {
+            try {
+                method = entryClass.getDeclaredMethod(partMethod);
+                acceptsInput = false;
+            } catch (NoSuchMethodException ignored) {}
+        }
+
+        if (method == null) {
+            System.err.println(entryClassName + " must define main(String[] args) or " + partMethod + "(String input).");
             System.exit(3);
             return;
         }
 
-        mainMethod.setAccessible(true);
-        PrintStream origOut = System.out;
-        InputStream origIn = System.in;
-        ByteArrayOutputStream captured = new ByteArrayOutputStream();
-        PrintStream tee = new PrintStream(new OutputStream() {
-            @Override public void write(int b) throws IOException {
-                origOut.write(b);
-                captured.write(b);
-            }
-            @Override public void write(byte[] b, int off, int len) throws IOException {
-                origOut.write(b, off, len);
-                captured.write(b, off, len);
-            }
-            @Override public void flush() throws IOException {
-                origOut.flush();
-            }
-        }, true, StandardCharsets.UTF_8);
-        System.setOut(tee);
-        System.setIn(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)));
-
+        String input = Files.readString(inputPath, StandardCharsets.UTF_8);
+        method.setAccessible(true);
+        Object instance = null;
+        if (!Modifier.isStatic(method.getModifiers())) {
+            Constructor<?> ctor = entryClass.getDeclaredConstructor();
+            ctor.setAccessible(true);
+            instance = ctor.newInstance();
+        }
         long t0 = System.nanoTime();
+        Object result;
         try {
-            mainMethod.invoke(null, (Object) new String[0]);
+            result = acceptsInput ? method.invoke(instance, input) : method.invoke(instance);
         } catch (InvocationTargetException ite) {
             Throwable cause = ite.getCause() != null ? ite.getCause() : ite;
             cause.printStackTrace(System.err);
             System.exit(2);
             return;
-        } finally {
-            tee.flush();
-            System.setOut(origOut);
-            System.setIn(origIn);
         }
         long elapsedMs = Math.max(0L, Math.round((System.nanoTime() - t0) / 1_000_000.0));
-        String answer = extractLastLine(captured.toString(StandardCharsets.UTF_8));
+        String answer = Objects.toString(result, "").trim();
         Files.writeString(answerPath, answer, StandardCharsets.UTF_8);
         Files.writeString(metricsPath, "{\\"runMs\\":" + elapsedMs + "}", StandardCharsets.UTF_8);
     }
@@ -533,7 +635,11 @@ public class AocRunner {
 `;
 }
 
-function generateCppRunnerSource(part: 1 | 2, hasSolutionClass: boolean): string {
+function generateCppRunnerSource(
+  part: 1 | 2,
+  hasSolutionClass: boolean,
+  entryIncludePath = "solution.cpp",
+): string {
   const fnName = part === 1 ? "part1" : "part2";
   const solveSection = hasSolutionClass
     ? `template <typename S>
@@ -562,7 +668,7 @@ inline std::string invoke_solve(const std::string& input) {
     : `inline std::string invoke_solve(const std::string& input) {
     return format_answer(${fnName}(input));
 }`;
-  return `#include "solution.cpp"
+  return `#include "${entryIncludePath}"
 #include <algorithm>
 #include <chrono>
 #include <fstream>
@@ -688,42 +794,86 @@ async function runJavaBatch(
     );
   }
 
-  const withoutComments = stripJavaCommentsAndStrings(req.source);
-  if (/\bpackage\s+[A-Za-z_][\w.]*\s*;/.test(withoutComments)) {
-    return req.targets.map((t) =>
-      makeCompileErrorResult(
-        t,
-        req.part,
-        "java",
-        "Remove the `package` declaration from Solution.java so the local AoC runner can compile it.",
-        0,
-      ),
-    );
+  const rawFiles: Record<string, string> | undefined = req.files;
+  let entryPath = req.entryPath
+    ? normalizeProjectPath(req.entryPath)
+    : rawFiles
+      ? defaultEntryPath("java", req.day ?? 1)
+      : "Solution.java";
+
+  if (!rawFiles) {
+    const withoutComments = stripJavaCommentsAndStrings(req.source ?? "");
+    if (/\bpackage\s+[A-Za-z_][\w.]*\s*;/.test(withoutComments)) {
+      return req.targets.map((t) =>
+        makeCompileErrorResult(
+          t,
+          req.part,
+          "java",
+          "Remove the `package` declaration from Solution.java or use the project tree.",
+          0,
+        ),
+      );
+    }
   }
 
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-aoc-java-"));
   const timeoutMs = clampTimeout(req.timeoutMs);
   const partMethod = req.part === 1 ? "part1" : "part2";
+  const runEnv: Record<string, string> = {
+    AOC_PART: String(req.part),
+    ...(req.day !== undefined ? { AOC_DAY: String(req.day) } : {}),
+  };
 
   try {
-    writeFileSync(path.join(tempDir, "Solution.java"), req.source, "utf8");
+    const fileMap = materializeFiles(
+      tempDir,
+      rawFiles ?? { [entryPath]: req.source ?? "" },
+    );
+    const entrySource = fileMap[entryPath];
+    if (entrySource === undefined) {
+      return req.targets.map((t) =>
+        makeCompileErrorResult(
+          t,
+          req.part,
+          "java",
+          `Entry file "${entryPath}" was not found in the project.`,
+          0,
+        ),
+      );
+    }
+
+    const javaFiles = Object.keys(fileMap).filter((p) =>
+      p.toLowerCase().endsWith(".java"),
+    );
+    if (!javaFiles.includes(entryPath)) {
+      return req.targets.map((t) =>
+        makeCompileErrorResult(
+          t,
+          req.part,
+          "java",
+          `Entry file "${entryPath}" must be a .java file.`,
+          0,
+        ),
+      );
+    }
+
+    const classesDir = path.join(tempDir, "_classes");
+    mkdirSync(classesDir, { recursive: true });
     writeFileSync(
       path.join(tempDir, "AocRunner.java"),
       generateJavaRunnerSource(),
       "utf8",
     );
 
-    const javacArgs = javaTool.isJava25
-      ? [
-          "--enable-preview",
-          "--release",
-          "25",
-          "-encoding",
-          "UTF-8",
-          "Solution.java",
-          "AocRunner.java",
-        ]
-      : ["-encoding", "UTF-8", "Solution.java", "AocRunner.java"];
+    const javacArgs = [
+      ...(javaTool.isJava25 ? ["--enable-preview", "--release", "25"] : []),
+      "-encoding",
+      "UTF-8",
+      "-d",
+      classesDir,
+      ...javaFiles,
+      "AocRunner.java",
+    ];
 
     const compileOut = await runProcess(javaTool.javacBin, javacArgs, {
       cwd: tempDir,
@@ -746,7 +896,7 @@ async function runJavaBatch(
 
     if (compileOut.timedOut || compileOut.code !== 0) {
       const msg = compileOut.timedOut
-        ? "javac timed out compiling Solution.java."
+        ? `javac timed out compiling ${entryPath}.`
         : stripTempDir(
             (compileOut.stderr || compileOut.stdout || "Compilation failed.").trim(),
             tempDir,
@@ -762,12 +912,13 @@ async function runJavaBatch(
       );
     }
 
+    const entryClass = inferJavaMainClass(entryPath, entrySource);
     const results: AocRunResult[] = [];
     for (let i = 0; i < req.targets.length; i++) {
       const target = req.targets[i];
       if (runEntry.aborted || req.signal?.aborted) break;
 
-      const inputFile = path.join(tempDir, `input-${i}.txt`);
+      const inputFile = path.join(tempDir, "input.txt");
       const answerFile = path.join(tempDir, `answer-${i}.txt`);
       const metricsFile = path.join(tempDir, `metrics-${i}.json`);
       writeFileSync(inputFile, target.input, "utf8");
@@ -776,16 +927,18 @@ async function runJavaBatch(
         ...(javaTool.isJava25 ? ["--enable-preview"] : []),
         "-Xmx1024m",
         "-cp",
-        tempDir,
+        classesDir,
         "AocRunner",
+        entryClass,
         partMethod,
-        inputFile,
+        "input.txt",
         answerFile,
         metricsFile,
       ];
 
       const execOut = await runProcess(javaTool.javaBin, javaArgs, {
         cwd: tempDir,
+        env: runEnv,
         timeoutMs,
         runEntry,
         signal: req.signal,
@@ -916,26 +1069,61 @@ async function runCppBatch(
     );
   }
 
+  const rawFiles: Record<string, string> | undefined = req.files;
+  const entryPath = req.entryPath
+    ? normalizeProjectPath(req.entryPath)
+    : rawFiles
+      ? defaultEntryPath("cpp", req.day ?? 1)
+      : "solution.cpp";
+
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-aoc-cpp-"));
   const timeoutMs = clampTimeout(req.timeoutMs);
   const optFlag = req.optimization === "O0" ? "-O0" : "-O2";
-  const standaloneMain = hasCppMain(req.source);
+  const runEnv: Record<string, string> = {
+    AOC_PART: String(req.part),
+    ...(req.day !== undefined ? { AOC_DAY: String(req.day) } : {}),
+  };
 
   try {
+    const fileMap = materializeFiles(
+      tempDir,
+      rawFiles ?? { [entryPath]: req.source ?? "" },
+    );
+    const entrySource = fileMap[entryPath];
+    if (entrySource === undefined) {
+      return req.targets.map((t) =>
+        makeCompileErrorResult(
+          t,
+          req.part,
+          "cpp",
+          `Entry file "${entryPath}" was not found in the project.`,
+          0,
+        ),
+      );
+    }
+
+    const standaloneMain = hasCppMain(entrySource);
     const preamblePath = path.join(tempDir, "aoc_preamble.hpp");
-    const solutionPath = path.join(tempDir, "solution.cpp");
     const binaryPath = path.join(tempDir, "aoc_runner");
     writeFileSync(preamblePath, CPP_PREAMBLE, "utf8");
-    writeFileSync(solutionPath, req.source, "utf8");
 
-    let compileTargetFile = solutionPath;
+    const cppSources = selectCppCompileSources(entryPath, fileMap);
+    let compileTargets = cppSources;
     if (!standaloneMain) {
-      compileTargetFile = path.join(tempDir, "aoc_runner.cpp");
+      const runnerFile = "aoc_runner.cpp";
       writeFileSync(
-        compileTargetFile,
-        generateCppRunnerSource(req.part, hasCppSolutionClass(req.source)),
+        path.join(tempDir, runnerFile),
+        generateCppRunnerSource(
+          req.part,
+          hasCppSolutionClass(entrySource),
+          entryPath,
+        ),
         "utf8",
       );
+      compileTargets = [
+        runnerFile,
+        ...cppSources.filter((s) => s !== entryPath),
+      ];
     }
 
     const compileArgs = [
@@ -944,9 +1132,11 @@ async function runCppBatch(
       "-Wall",
       "-Wextra",
       "-Wno-unused-parameter",
+      "-I",
+      tempDir,
       "-include",
       preamblePath,
-      compileTargetFile,
+      ...compileTargets,
       "-o",
       binaryPath,
     ];
@@ -993,19 +1183,18 @@ async function runCppBatch(
       const target = req.targets[i];
       if (runEntry.aborted || req.signal?.aborted) break;
 
-      const inputFile = path.join(tempDir, `input-${i}.txt`);
+      const inputFile = path.join(tempDir, "input.txt");
       const answerFile = path.join(tempDir, `answer-${i}.txt`);
       const metricsFile = path.join(tempDir, `metrics-${i}.json`);
-      if (!standaloneMain) {
-        writeFileSync(inputFile, target.input, "utf8");
-      }
+      writeFileSync(inputFile, target.input, "utf8");
 
       const execOut = await runProcess(
         binaryPath,
-        standaloneMain ? [] : [inputFile, answerFile, metricsFile],
+        standaloneMain ? ["input.txt"] : [inputFile, answerFile, metricsFile],
         {
           cwd: tempDir,
           stdinText: standaloneMain ? target.input : undefined,
+          env: runEnv,
           timeoutMs,
           runEntry,
           signal: req.signal,
@@ -1128,6 +1317,566 @@ async function runCppBatch(
       rmSync(tempDir, { recursive: true, force: true });
     } catch {
       /* Ignore temp cleanup failures. */
+    }
+  }
+}
+
+export type AocTerminalStreamEvent =
+  | {
+      type: "status";
+      phase: "compiling" | "running";
+      command?: string;
+      compileMs?: number;
+    }
+  | { type: "stdout"; chunk: string }
+  | { type: "stderr"; chunk: string };
+
+export type AocTerminalRunRequest = {
+  runId: string;
+  day: number;
+  part: 1 | 2;
+  language: LanguageId;
+  projectDir: string;
+  entryPath: string;
+  args?: string[];
+  timeoutMs?: number;
+  optimization?: "O2" | "O0";
+  signal?: AbortSignal;
+  onEvent?: (event: AocTerminalStreamEvent) => void;
+};
+
+const TERMINAL_SKIP_DIRS = new Set([".git", ".cue2code", "node_modules"]);
+
+function listProjectRelativeFiles(projectDir: string, prefix = ""): string[] {
+  const dir = prefix ? path.join(projectDir, prefix) : projectDir;
+  let entries: string[];
+  try {
+    entries = readdirSync(dir).sort((a, b) => a.localeCompare(b));
+  } catch {
+    return [];
+  }
+  const out: string[] = [];
+  for (const name of entries) {
+    if (name === ".DS_Store" || TERMINAL_SKIP_DIRS.has(name)) continue;
+    const rel = prefix ? `${prefix}/${name}` : name;
+    const abs = path.join(dir, name);
+    let stat;
+    try {
+      stat = lstatSync(abs);
+    } catch {
+      continue;
+    }
+    if (stat.isSymbolicLink()) continue;
+    if (stat.isDirectory()) {
+      out.push(...listProjectRelativeFiles(projectDir, rel));
+    } else if (stat.isFile()) {
+      out.push(rel);
+    }
+  }
+  return out;
+}
+
+function resolveTerminalStdinFile(
+  projectDir: string,
+  args: string[],
+): string | undefined {
+  const root = path.resolve(projectDir);
+  const candidateArg = args[0];
+  if (candidateArg) {
+    const resolved = path.resolve(root, candidateArg);
+    if (
+      resolved.startsWith(root + path.sep) &&
+      existsSync(resolved) &&
+      lstatSync(resolved).isFile()
+    ) {
+      return resolved;
+    }
+  }
+  const defaultInput = path.join(root, "input.txt");
+  if (existsSync(defaultInput) && lstatSync(defaultInput).isFile()) {
+    return defaultInput;
+  }
+  return undefined;
+}
+
+async function runJavaTerminal(
+  req: AocTerminalRunRequest,
+  runEntry: ActiveRunController,
+): Promise<AocRunResult> {
+  const javaTool = findJavaToolchain();
+  const entryPath = normalizeProjectPath(req.entryPath);
+  const args = req.args ?? [];
+  if (!javaTool.available) {
+    return {
+      id: crypto.randomUUID(),
+      targetKind: "terminal",
+      targetLabel: entryPath,
+      part: req.part,
+      language: "java",
+      status: "compile-error",
+      command: `java ${entryPath}`,
+      args,
+      entryPath,
+      stdout: "",
+      stderr: "",
+      compileError: javaTool.detail,
+      compileMs: 0,
+      ranAt: Date.now(),
+    };
+  }
+
+  const projectDir = path.resolve(req.projectDir);
+  const allFiles = listProjectRelativeFiles(projectDir);
+  const javaFiles = allFiles.filter((p) => p.toLowerCase().endsWith(".java"));
+  const entryAbs = path.resolve(projectDir, entryPath);
+
+  if (!entryPath.toLowerCase().endsWith(".java")) {
+    return {
+      id: crypto.randomUUID(),
+      targetKind: "terminal",
+      targetLabel: entryPath,
+      part: req.part,
+      language: "java",
+      status: "compile-error",
+      command: `java ${entryPath}`,
+      args,
+      entryPath,
+      stdout: "",
+      stderr: "",
+      compileError: `Entry file "${entryPath}" must be a .java file.`,
+      compileMs: 0,
+      ranAt: Date.now(),
+    };
+  }
+
+  if (!existsSync(entryAbs) || !lstatSync(entryAbs).isFile()) {
+    return {
+      id: crypto.randomUUID(),
+      targetKind: "terminal",
+      targetLabel: entryPath,
+      part: req.part,
+      language: "java",
+      status: "compile-error",
+      command: `java ${entryPath}`,
+      args,
+      entryPath,
+      stdout: "",
+      stderr: "",
+      compileError: `Entry file "${entryPath}" was not found in the workspace.`,
+      compileMs: 0,
+      ranAt: Date.now(),
+    };
+  }
+
+  const entrySource = readFileSync(entryAbs, "utf8");
+  const entryClass = inferJavaMainClass(entryPath, entrySource);
+  const command = `java ${entryClass}${args.length > 0 ? " " + args.join(" ") : ""}`;
+  const buildDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-aoc-build-"));
+  const timeoutMs = clampTimeout(req.timeoutMs);
+  const runEnv: Record<string, string> = {
+    AOC_PART: String(req.part),
+    AOC_DAY: String(req.day),
+  };
+
+  try {
+    req.onEvent?.({ type: "status", phase: "compiling", command });
+    const srcRoot = existsSync(path.join(projectDir, "src"))
+      ? `src${path.delimiter}.`
+      : ".";
+    const javacArgs = [
+      ...(javaTool.isJava25 ? ["--enable-preview", "--release", "25"] : []),
+      "-encoding",
+      "UTF-8",
+      "-d",
+      buildDir,
+      "-sourcepath",
+      srcRoot,
+      ...javaFiles,
+    ];
+
+    const compileOut = await runProcess(javaTool.javacBin, javacArgs, {
+      cwd: projectDir,
+      timeoutMs: COMPILE_TIMEOUT_MS,
+      runEntry,
+      signal: req.signal,
+    });
+
+    if (compileOut.aborted) {
+      return {
+        id: crypto.randomUUID(),
+        targetKind: "terminal",
+        targetLabel: entryPath,
+        part: req.part,
+        language: "java",
+        status: "compile-error",
+        command,
+        args,
+        entryPath,
+        exitCode: compileOut.code,
+        stdout: "",
+        stderr: "",
+        compileError: "Compilation stopped by user.",
+        compileMs: compileOut.elapsedMs,
+        ranAt: Date.now(),
+      };
+    }
+
+    if (compileOut.timedOut || compileOut.code !== 0) {
+      const msg = compileOut.timedOut
+        ? `javac timed out compiling ${entryPath}.`
+        : stripTempDir(
+            (
+              compileOut.stderr ||
+              compileOut.stdout ||
+              "Compilation failed."
+            ).trim(),
+            projectDir,
+          );
+      return {
+        id: crypto.randomUUID(),
+        targetKind: "terminal",
+        targetLabel: entryPath,
+        part: req.part,
+        language: "java",
+        status: "compile-error",
+        command,
+        args,
+        entryPath,
+        exitCode: compileOut.code,
+        stdout: "",
+        stderr: "",
+        compileError: msg,
+        compileMs: compileOut.elapsedMs,
+        ranAt: Date.now(),
+      };
+    }
+
+    req.onEvent?.({
+      type: "status",
+      phase: "running",
+      command,
+      compileMs: compileOut.elapsedMs,
+    });
+
+    const stdinFile = resolveTerminalStdinFile(projectDir, args);
+    const javaArgs = [
+      ...(javaTool.isJava25 ? ["--enable-preview"] : []),
+      "-Xmx1024m",
+      "-cp",
+      buildDir,
+      entryClass,
+      ...args,
+    ];
+
+    const execOut = await runProcess(javaTool.javaBin, javaArgs, {
+      cwd: projectDir,
+      env: runEnv,
+      stdinFilePath: stdinFile,
+      timeoutMs,
+      runEntry,
+      signal: req.signal,
+      onStdout: (chunk) => req.onEvent?.({ type: "stdout", chunk }),
+      onStderr: (chunk) => req.onEvent?.({ type: "stderr", chunk }),
+    });
+
+    const cleanStderr = stripTempDir(execOut.stderr, buildDir).trim();
+    const status = execOut.timedOut
+      ? "timeout"
+      : execOut.aborted || execOut.code !== 0
+        ? "runtime-error"
+        : "ok";
+    const answer =
+      status === "ok" ? (lastNonEmptyLine(execOut.stdout) ?? "") : undefined;
+
+    return {
+      id: crypto.randomUUID(),
+      targetKind: "terminal",
+      targetLabel: entryPath,
+      part: req.part,
+      language: "java",
+      status,
+      command,
+      args,
+      entryPath,
+      exitCode: execOut.code,
+      ...(answer !== undefined ? { answer } : {}),
+      stdout: execOut.stdout,
+      stderr: execOut.aborted
+        ? "Execution stopped by user."
+        : execOut.timedOut
+          ? cleanStderr || `Execution timed out after ${timeoutMs / 1000}s.`
+          : cleanStderr ||
+            (status === "runtime-error"
+              ? `Java exited with code ${execOut.code}.`
+              : ""),
+      compileMs: compileOut.elapsedMs,
+      runMs: execOut.elapsedMs,
+      stdoutTruncated: execOut.stdoutTruncated,
+      stderrTruncated: execOut.stderrTruncated,
+      ranAt: Date.now(),
+    };
+  } finally {
+    try {
+      rmSync(buildDir, { recursive: true, force: true });
+    } catch {
+      /* Ignore temp cleanup failures. */
+    }
+  }
+}
+
+async function runCppTerminal(
+  req: AocTerminalRunRequest,
+  runEntry: ActiveRunController,
+): Promise<AocRunResult> {
+  const cppTool = findCppToolchain();
+  const entryPath = normalizeProjectPath(req.entryPath);
+  const args = req.args ?? [];
+  const baseBin = path.basename(entryPath, path.extname(entryPath)) || "main";
+  const command = `./${baseBin}${args.length > 0 ? " " + args.join(" ") : ""}`;
+
+  if (!cppTool.available) {
+    return {
+      id: crypto.randomUUID(),
+      targetKind: "terminal",
+      targetLabel: entryPath,
+      part: req.part,
+      language: "cpp",
+      status: "compile-error",
+      command,
+      args,
+      entryPath,
+      stdout: "",
+      stderr: "",
+      compileError: cppTool.detail,
+      compileMs: 0,
+      ranAt: Date.now(),
+    };
+  }
+
+  const projectDir = path.resolve(req.projectDir);
+  const entryAbs = path.resolve(projectDir, entryPath);
+  if (!existsSync(entryAbs) || !lstatSync(entryAbs).isFile()) {
+    return {
+      id: crypto.randomUUID(),
+      targetKind: "terminal",
+      targetLabel: entryPath,
+      part: req.part,
+      language: "cpp",
+      status: "compile-error",
+      command,
+      args,
+      entryPath,
+      stdout: "",
+      stderr: "",
+      compileError: `Entry file "${entryPath}" was not found in the workspace.`,
+      compileMs: 0,
+      ranAt: Date.now(),
+    };
+  }
+
+  const lowerEntry = entryPath.toLowerCase();
+  if (
+    !lowerEntry.endsWith(".cpp") &&
+    !lowerEntry.endsWith(".cc") &&
+    !lowerEntry.endsWith(".cxx")
+  ) {
+    return {
+      id: crypto.randomUUID(),
+      targetKind: "terminal",
+      targetLabel: entryPath,
+      part: req.part,
+      language: "cpp",
+      status: "compile-error",
+      command,
+      args,
+      entryPath,
+      stdout: "",
+      stderr: "",
+      compileError: `Entry file "${entryPath}" must be a .cpp, .cc, or .cxx source file.`,
+      compileMs: 0,
+      ranAt: Date.now(),
+    };
+  }
+
+  const allFiles = listProjectRelativeFiles(projectDir);
+  const cppFileMap: Record<string, string> = {};
+  for (const rel of allFiles) {
+    const l = rel.toLowerCase();
+    if (l.endsWith(".cpp") || l.endsWith(".cc") || l.endsWith(".cxx")) {
+      cppFileMap[rel] = readFileSync(path.join(projectDir, rel), "utf8");
+    }
+  }
+  const cppSources = selectCppCompileSources(entryPath, cppFileMap);
+
+  const buildDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-aoc-build-"));
+  const binaryPath = path.join(buildDir, baseBin);
+  const timeoutMs = clampTimeout(req.timeoutMs);
+  const optFlag = req.optimization === "O0" ? "-O0" : "-O2";
+  const runEnv: Record<string, string> = {
+    AOC_PART: String(req.part),
+    AOC_DAY: String(req.day),
+  };
+
+  try {
+    req.onEvent?.({ type: "status", phase: "compiling", command });
+    const includeArgs = [
+      "-I",
+      projectDir,
+      ...(existsSync(path.join(projectDir, "src"))
+        ? ["-I", path.join(projectDir, "src")]
+        : []),
+    ];
+    const compileArgs = [
+      "-std=c++26",
+      optFlag,
+      "-Wall",
+      "-Wextra",
+      "-Wno-unused-parameter",
+      ...includeArgs,
+      ...cppSources,
+      "-o",
+      binaryPath,
+    ];
+
+    const compileOut = await runProcess(cppTool.cxxBin, compileArgs, {
+      cwd: projectDir,
+      timeoutMs: COMPILE_TIMEOUT_MS,
+      runEntry,
+      signal: req.signal,
+    });
+
+    if (compileOut.aborted) {
+      return {
+        id: crypto.randomUUID(),
+        targetKind: "terminal",
+        targetLabel: entryPath,
+        part: req.part,
+        language: "cpp",
+        status: "compile-error",
+        command,
+        args,
+        entryPath,
+        exitCode: compileOut.code,
+        stdout: "",
+        stderr: "",
+        compileError: "Compilation stopped by user.",
+        compileMs: compileOut.elapsedMs,
+        ranAt: Date.now(),
+      };
+    }
+
+    if (compileOut.timedOut || compileOut.code !== 0) {
+      const msg = compileOut.timedOut
+        ? "C++ compiler timed out."
+        : stripTempDir(
+            (
+              compileOut.stderr ||
+              compileOut.stdout ||
+              "Compilation failed."
+            ).trim(),
+            projectDir,
+          );
+      return {
+        id: crypto.randomUUID(),
+        targetKind: "terminal",
+        targetLabel: entryPath,
+        part: req.part,
+        language: "cpp",
+        status: "compile-error",
+        command,
+        args,
+        entryPath,
+        exitCode: compileOut.code,
+        stdout: "",
+        stderr: "",
+        compileError: msg,
+        compileMs: compileOut.elapsedMs,
+        ranAt: Date.now(),
+      };
+    }
+
+    req.onEvent?.({
+      type: "status",
+      phase: "running",
+      command,
+      compileMs: compileOut.elapsedMs,
+    });
+
+    const stdinFile = resolveTerminalStdinFile(projectDir, args);
+    const execOut = await runProcess(binaryPath, args, {
+      cwd: projectDir,
+      env: runEnv,
+      stdinFilePath: stdinFile,
+      timeoutMs,
+      runEntry,
+      signal: req.signal,
+      onStdout: (chunk) => req.onEvent?.({ type: "stdout", chunk }),
+      onStderr: (chunk) => req.onEvent?.({ type: "stderr", chunk }),
+    });
+
+    const cleanStderr = stripTempDir(execOut.stderr, buildDir).trim();
+    const sigMsg = execOut.signal ? `Terminated by ${execOut.signal}` : "";
+    const status = execOut.timedOut
+      ? "timeout"
+      : execOut.aborted || execOut.code !== 0
+        ? "runtime-error"
+        : "ok";
+    const answer =
+      status === "ok" ? (lastNonEmptyLine(execOut.stdout) ?? "") : undefined;
+
+    return {
+      id: crypto.randomUUID(),
+      targetKind: "terminal",
+      targetLabel: entryPath,
+      part: req.part,
+      language: "cpp",
+      status,
+      command,
+      args,
+      entryPath,
+      exitCode: execOut.code,
+      ...(answer !== undefined ? { answer } : {}),
+      stdout: execOut.stdout,
+      stderr: execOut.aborted
+        ? "Execution stopped by user."
+        : execOut.timedOut
+          ? cleanStderr || `Execution timed out after ${timeoutMs / 1000}s.`
+          : cleanStderr ||
+            sigMsg ||
+            (status === "runtime-error"
+              ? `Executable exited with code ${execOut.code}.`
+              : ""),
+      compileMs: compileOut.elapsedMs,
+      runMs: execOut.elapsedMs,
+      stdoutTruncated: execOut.stdoutTruncated,
+      stderrTruncated: execOut.stderrTruncated,
+      ranAt: Date.now(),
+    };
+  } finally {
+    try {
+      rmSync(buildDir, { recursive: true, force: true });
+    } catch {
+      /* Ignore temp cleanup failures. */
+    }
+  }
+}
+
+export async function runAocTerminal(
+  req: AocTerminalRunRequest,
+): Promise<AocRunResult> {
+  const entry: ActiveRunController = {
+    aborted: false,
+    kill: () => {},
+  };
+  activeRuns.set(req.runId, entry);
+  try {
+    if (req.language === "cpp") {
+      return await runCppTerminal(req, entry);
+    }
+    return await runJavaTerminal(req, entry);
+  } finally {
+    if (activeRuns.get(req.runId) === entry) {
+      activeRuns.delete(req.runId);
     }
   }
 }

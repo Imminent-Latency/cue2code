@@ -1,6 +1,9 @@
 import type { LanguageId } from "./languages";
 import type { EditorChatContext } from "./types";
 import type { ResearchBundle } from "./research-types";
+import { dayStarterFile, type AocProjectSnapshot } from "./aoc-project";
+
+export type { AocProjectSnapshot } from "./aoc-project";
 
 export const AOC_YEAR = 2026;
 export const AOC_DEFAULT_DAYS = 12;
@@ -39,12 +42,16 @@ export type AocRunStatus =
 
 export type AocRunResult = {
   id: string;
-  targetKind: "example" | "puzzle";
+  targetKind: "example" | "puzzle" | "terminal";
   targetId?: string;
   targetLabel: string;
   part: 1 | 2;
   language: LanguageId;
   status: AocRunStatus;
+  command?: string;
+  args?: string[];
+  entryPath?: string;
+  exitCode?: number | null;
   answer?: string;
   expected?: string;
   matched?: boolean;
@@ -110,6 +117,7 @@ export type AocDayRecord = {
   fetchedAt?: number;
   activeLanguage: LanguageId;
   activePart: 1 | 2;
+  entryFiles?: { java?: string; cpp?: string };
   sources: { java: string; cpp: string };
   runs: AocRunResult[];
   submissions: AocSubmission[];
@@ -163,34 +171,8 @@ export type AocSubmissionGuardrails = {
   blockReason?: string;
 };
 
-export function aocStarterSource(language: LanguageId, _day: number): string {
-  if (language === "cpp") {
-    return `class Solution {
-public:
-    string part1(string_view input) {
-        return "";
-    }
-
-    string part2(string_view input) {
-        return "";
-    }
-};
-`;
-  }
-  return `import java.util.*;
-
-public class Solution {
-    public Object part1(String input) {
-        String[] lines = input.stripTrailing().split("\\\\R");
-        return "";
-    }
-
-    public Object part2(String input) {
-        String[] lines = input.stripTrailing().split("\\\\R");
-        return "";
-    }
-}
-`;
+export function aocStarterSource(language: LanguageId, day = 1): string {
+  return dayStarterFile(language, day).content;
 }
 
 export function defaultAocCalendar(now = Date.now()): AocCalendar {

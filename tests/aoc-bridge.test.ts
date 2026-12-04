@@ -15,23 +15,23 @@ test("initialAocConnection starts in checking state", () => {
   assert.equal(c.checkedAt, 1000);
 });
 
-test("probeAocBridge detects outdated v0.1.8 extension, permissions missing, signed-out, and ready states", async () => {
+test("probeAocBridge detects outdated v0.1.9 extension, permissions missing, signed-out, and ready states", async () => {
   const outdated = await probeAocBridge(async (op) => {
-    if (op === "ping") return { version: "0.1.8", aocPermission: true };
+    if (op === "ping") return { version: "0.1.9", aocPermission: true };
     throw new Error("Should not call " + op);
   }, 100);
   assert.equal(outdated.kind, "extension-outdated");
-  assert.match(outdated.label, /v0\.1\.8/);
+  assert.match(outdated.label, /v0\.1\.9/);
   assert.match(outdated.detail, new RegExp(AOC_MIN_BRIDGE_VERSION));
 
   const noPerm = await probeAocBridge(async (op) => {
-    if (op === "ping") return { version: "0.1.9", aocPermission: false };
+    if (op === "ping") return { version: "0.1.10", aocPermission: false };
     throw new Error("Should not call " + op);
   }, 200);
   assert.equal(noPerm.kind, "permissions-missing");
 
   const signedOut = await probeAocBridge(async (op) => {
-    if (op === "ping") return { version: "0.1.9", aocPermission: true };
+    if (op === "ping") return { version: "0.1.10", aocPermission: true };
     if (op === "aocStatus") return { isSignedIn: false, loginUrl: AOC_LOGIN_URL };
     throw new Error("Unexpected " + op);
   }, 300);
@@ -40,7 +40,7 @@ test("probeAocBridge detects outdated v0.1.8 extension, permissions missing, sig
   assert.equal(signedOut.actionLabel, "Sign in to AoC");
 
   const ready = await probeAocBridge(async (op) => {
-    if (op === "ping") return { version: "0.1.9", aocPermission: true, hasAocSessionCookie: true };
+    if (op === "ping") return { version: "0.1.10", aocPermission: true, hasAocSessionCookie: true };
     if (op === "aocStatus") return { isSignedIn: true, username: "elf", stars: 6 };
     throw new Error("Unexpected " + op);
   }, 400);

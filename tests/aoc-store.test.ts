@@ -12,8 +12,8 @@ test("AocStore persists calendar, merges fetched day updates without overwriting
   const initial = store.getDay(1, "cpp");
   assert.equal(initial.day, 1);
   assert.equal(initial.activeLanguage, "cpp");
-  assert.match(initial.sources.java, /public class Solution/);
-  assert.match(initial.sources.cpp, /class Solution/);
+  assert.match(initial.sources.java, /public class Main/);
+  assert.match(initial.sources.cpp, /int main/);
 
   store.saveCode(1, "java", "public class Solution { /* my java code */ }");
   store.saveInput(1, "  leading\ninput\n", "bridge");
@@ -95,4 +95,75 @@ test("AoC database is completely isolated from AttemptStore, prescriptions, and 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("AocStore sanitizes impossible cached or saved calendar stars while keeping valid counts", () => {
+  const store = new AocStore(":memory:");
+
+  // Simulate poisoned row cached before the parser fix (totalStars 0 but days have 2 stars).
+  store.db
+    .prepare("INSERT INTO aoc_meta(key, value) VALUES(?, ?)")
+    .run(
+      "calendar:2026",
+      JSON.stringify({
+        year: 2026,
+        isSignedIn: true,
+        username: "liamstar97",
+        totalStars: 0,
+        totalDays: 12,
+        days: [
+          { day: 1, unlocked: true, stars: 2 },
+          { day: 2, unlocked: true, stars: 2 },
+          { day: 3, unlocked: true, stars: 2 },
+          { day: 4, unlocked: true, stars: 2 },
+        ],
+        fetchedAt: Date.now(),
+      }),
+    );
+
+  const sanitizedOnRead = store.getCalendar(2026);
+  assert.equal(sanitizedOnRead.totalStars, 0);
+  assert.deepEqual(
+    sanitizedOnRead.days.map((d) => d.stars),
+    [0, 0, 0, 0],
+  );
+
+  // saveCalendar strips stars when signed-out even if an older payload sends non-zero stars.
+  const signedOutSaved = store.saveCalendar({
+    year: 2026,
+    isSignedIn: false,
+    totalStars: 4,
+    totalDays: 12,
+    days: [
+      { day: 1, unlocked: true, stars: 2 },
+      { day: 2, unlocked: true, stars: 2 },
+    ],
+    fetchedAt: Date.now(),
+  });
+  assert.equal(signedOutSaved.totalStars, 0);
+  assert.deepEqual(
+    signedOutSaved.days.map((d) => d.stars),
+    [0, 0],
+  );
+
+  // Valid signed-in stars (dayStarsSum <= totalStars) are preserved intact.
+  const validSaved = store.saveCalendar({
+    year: 2026,
+    isSignedIn: true,
+    username: "liamstar97",
+    totalStars: 3,
+    totalDays: 12,
+    days: [
+      { day: 1, unlocked: true, stars: 2 },
+      { day: 2, unlocked: true, stars: 1 },
+      { day: 3, unlocked: true, stars: 0 },
+    ],
+    fetchedAt: Date.now(),
+  });
+  assert.equal(validSaved.totalStars, 3);
+  assert.deepEqual(
+    validSaved.days.map((d) => d.stars),
+    [2, 1, 0],
+  );
+  store.db.close();
 });

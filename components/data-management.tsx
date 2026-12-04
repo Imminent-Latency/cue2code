@@ -19,6 +19,7 @@ import {
   Title,
 } from "@mantine/core";
 import { Archive, Download, Upload, RotateCcw, Trash2 } from "lucide-react";
+import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import { captureBrowserData, finishDataChange } from "@/lib/browser-data";
 import {
@@ -200,6 +201,36 @@ export default function DataManagement({
       setDeleteConfirmation("");
     });
   };
+  useManagedToast(
+    "data-mgmt-error",
+    !inspect && error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss data error",
+          onDismiss: () => setError(""),
+          content: `Could not complete this action: ${error}`,
+        }
+      : null,
+  );
+  useManagedToast(
+    "data-mgmt-notice",
+    !inspect && notice
+      ? {
+          variant: "success",
+          role: "status",
+          contentKey: notice,
+          durationMs: DEFAULT_TOAST_DURATION_MS,
+          dismissible: true,
+          dismissLabel: "Dismiss data notice",
+          onDismiss: () => setNotice(""),
+          content: notice,
+        }
+      : null,
+  );
   if (inspect)
     return (
       <div className="settings-subpage">
@@ -220,12 +251,6 @@ export default function DataManagement({
         {profileName ? ` for ${profileName}` : ""}.
       </p>
       <Stack gap="md">
-        {error && (
-          <Alert color="red" title="Could not complete this action">
-            {error}
-          </Alert>
-        )}
-        {notice && <Alert color="teal">{notice}</Alert>}
         <Paper withBorder className="settings-card">
           <div className="settings-card-heading">
             <Title order={3} className="settings-section-title">

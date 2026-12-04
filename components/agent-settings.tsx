@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
 import {
-  Alert,
   Anchor,
   Badge,
   Button,
@@ -14,6 +13,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
+import { useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import {
   agentFeatures,
@@ -146,6 +146,34 @@ export default function AgentSettings({
       setLangBusy(false);
     }
   };
+  useManagedToast(
+    "agent-settings-error",
+    error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          renderKey: String(busy),
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss settings error",
+          onDismiss: () => setError(""),
+          content: (
+            <>
+              <span>Settings unavailable: {error} </span>
+              <button
+                type="button"
+                className="overlay-toast-link"
+                disabled={busy}
+                onClick={() => void load()}
+              >
+                Retry
+              </button>
+            </>
+          ),
+        }
+      : null,
+  );
   return (
     <div className="settings-subpage general-settings">
       <p className="subpage-description">
@@ -153,14 +181,6 @@ export default function AgentSettings({
         control over each feature.
       </p>
       <Stack gap="md">
-        {error && (
-          <Alert color="red" title="Settings unavailable">
-            {error}
-            <Button ml="md" variant="subtle" onClick={load} disabled={busy}>
-              Retry
-            </Button>
-          </Alert>
-        )}
         <Paper withBorder className="settings-card settings-rows">
           <div className="settings-row">
             <div className="settings-row-text">

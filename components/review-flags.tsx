@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Group, Select } from "@mantine/core";
 import CoachText from "./coach-text";
+import { useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import type { ReviewFlag, ReviewFlagSummary } from "@/lib/review-flag-types";
 export default function ReviewFlags({ initialId }: { initialId?: string }) {
@@ -89,6 +90,21 @@ export default function ReviewFlags({ initialId }: { initialId?: string }) {
     captured?.selectedItem?.answer ??
     captured?.selectedItem?.summary ??
     captured?.prescription?.reason;
+  useManagedToast(
+    "review-flags-error",
+    error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss review flags error",
+          onDismiss: () => setError(""),
+          content: error,
+        }
+      : null,
+  );
   return (
     <section className="diagnostics-page diag-view">
       <div className="diag-toolbar">
@@ -128,11 +144,6 @@ export default function ReviewFlags({ initialId }: { initialId?: string }) {
           </Button>
         </div>
       </div>
-      {error && (
-        <div className="banner error" role="alert">
-          {error}
-        </div>
-      )}
       <div
         className={`diagnostics-grid${!flags.length && !selected ? " is-empty" : ""}`}
       >

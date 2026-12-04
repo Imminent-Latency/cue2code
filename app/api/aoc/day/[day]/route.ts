@@ -24,12 +24,19 @@ export async function GET(
     } catch {
       defaultLang = "java";
     }
-    const day = aocDatabase().getDay(dayNum, defaultLang, AOC_YEAR);
+    const store = aocDatabase();
+    const day = store.getDay(dayNum, defaultLang, AOC_YEAR);
+    const javaProject = store.ensureProjectForDay(dayNum, "java", AOC_YEAR);
+    const cppProject = store.ensureProjectForDay(dayNum, "cpp", AOC_YEAR);
     return json({
       day,
       starters: {
         java: aocStarterSource("java", dayNum),
         cpp: aocStarterSource("cpp", dayNum),
+      },
+      projects: {
+        java: javaProject,
+        cpp: cppProject,
       },
     });
   } catch (e) {

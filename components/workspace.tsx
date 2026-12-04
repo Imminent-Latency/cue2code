@@ -1,6 +1,6 @@
 "use client";
 import { Button, Panel, TextInput, Textarea } from "./ui";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   Badge,
@@ -11,7 +11,13 @@ import {
   SegmentedControl,
   Tabs,
 } from "@mantine/core";
-import { SplitPane } from "./split-pane";
+import {
+  EditorSurface,
+  WorkbenchShell,
+  resolveWorkbenchFeatures,
+  useWorkbenchLayout,
+  type WorkbenchWindowDef,
+} from "./workbench";
 import { TestCases, JudgeResults } from "./test-workbench";
 import AssessmentMenu from "./assessment-menu";
 import ReflectionWorkspace from "./reflection-workspace";
@@ -33,7 +39,7 @@ import SettingsView, {
   type SettingsPage,
 } from "./settings-view";
 import ReviewFlagButton from "./review-flag";
-import { OverlayToast, ToastStack } from "./overlay-toast";
+import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import ResearchSources from "./research-sources";
 import CoachText from "./coach-text";
 import JavaHelpChat, { type RecordHelp } from "./java-help";
@@ -70,6 +76,8 @@ import {
 import { api, bridge, mergeJob, Recorder } from "@/lib/browser";
 import { clearProfileBrowserData } from "@/lib/browser-data";
 import {
+  getAocConnectionAlert,
+  getAocConnectionPendingStatus,
   getConnectionAlert,
   getConnectionPendingStatus,
   getStartProblemBlocker,
@@ -162,6 +170,11 @@ const openAttemptKey = (mode: "practice" | "test", profileId = "default") =>
 export default function Workspace() {
   const [view, setView] = useState<View>("today");
   const [settingsPage, setSettingsPage] = useState<SettingsPage>("general");
+  const viewRef = useRef<View>("today");
+  viewRef.current = view;
+  const onConnectionsPageRef = useRef(false);
+  onConnectionsPageRef.current =
+    view === "settings" && settingsPage === "connections";
   const [progressTab, setProgressTab] = useState<ProgressTab>("overview");
   const [agentsTab, setAgentsTab] = useState<AgentsTab>("agents");
   const [diagnosticId, setDiagnosticId] = useState<string>();
@@ -210,7 +223,8 @@ export default function Workspace() {
   const [agentStopping, setAgentStopping] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [dismissedConnectionKey, setDismissedConnectionKey] = useState("");
+  const [connectionReshowSeq, setConnectionReshowSeq] = useState(0);
+  const [aocConnectionReshowSeq, setAocConnectionReshowSeq] = useState(0);
   const [saveStatus, setSaveStatus] = useState("All changes saved");
   const [now, setNow] = useState(Date.now());
   const [selected, setSelected] = useState<Problem>();
@@ -871,7 +885,11 @@ export default function Workspace() {
           );
         }
         if (options.manual) {
-          setError(`${next.label}. ${next.detail}`);
+          if (!onConnectionsPageRef.current) {
+            setConnectionReshowSeq((s) => s + 1);
+          } else {
+            setError(`${next.label}. ${next.detail}`);
+          }
         }
         return next;
       } finally {
@@ -1028,7 +1046,11 @@ export default function Workspace() {
           return next;
         }
         if (options.manual) {
-          setError(`${next.label}. ${next.detail}`);
+          if (viewRef.current === "aoc" && !onConnectionsPageRef.current) {
+            setAocConnectionReshowSeq((s) => s + 1);
+          } else {
+            setError(`${next.label}. ${next.detail}`);
+          }
         }
         return next;
       } finally {
@@ -1589,24 +1611,245 @@ export default function Workspace() {
     javaStatus,
     cppStatus,
   });
-  useEffect(() => {
-    if (
-      dismissedConnectionKey &&
-      (!connectionAlert || connectionAlert.key !== dismissedConnectionKey)
-    ) {
-      setDismissedConnectionKey("");
-    }
-  }, [connectionAlert, dismissedConnectionKey]);
+  const aocConnectionAlert = getAocConnectionAlert(aocConnection);
+  const aocConnectionPending = getAocConnectionPendingStatus(aocConnection);
   const onConnectionsPage =
     view === "settings" && settingsPage === "connections";
   const showConnectionToast = Boolean(
-    statusHydrated &&
-      connectionAlert &&
-      dismissedConnectionKey !== connectionAlert.key &&
-      !onConnectionsPage,
+    statusHydrated && connectionAlert && !onConnectionsPage,
   );
   const showConnectionPendingToast = Boolean(
     statusHydrated && connectionPending && !onConnectionsPage,
+  );
+  const showAocConnectionToast = Boolean(
+    statusHydrated && view === "aoc" && !onConnectionsPage && aocConnectionAlert,
+  );
+  const showAocConnectionPendingToast = Boolean(
+    statusHydrated &&
+      view === "aoc" &&
+      !onConnectionsPage &&
+      aocConnectionPending,
+  );
+  const showCppBridgeToast = Boolean(
+    view === "attempt" &&
+      live &&
+      attempt &&
+      attemptLanguage(attempt) === "cpp" &&
+      connection.bridgeReachable &&
+      !isBridgeVersionAtLeast(connection.version, CPP_MIN_BRIDGE_VERSION),
+  );
+
+  useManagedToast(
+    "workspace-error",
+    !showOnboarding && error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss error",
+          onDismiss: () => setError(""),
+          content: error,
+        }
+      : null,
+  );
+  useManagedToast(
+    "workspace-connection",
+    !showOnboarding && showConnectionToast && connectionAlert
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: `${connectionAlert.key}:${connectionReshowSeq}`,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss connection notice",
+          content: (
+            <>
+              <span>{connectionAlert.message} </span>
+              <button
+                type="button"
+                className="overlay-toast-link"
+                onClick={() => navigate("settings", "connections")}
+              >
+                {connectionAlert.linkLabel}
+              </button>
+            </>
+          ),
+        }
+      : null,
+  );
+  useManagedToast(
+    "aoc-connection-alert",
+    !showOnboarding && showAocConnectionToast && aocConnectionAlert
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: `${aocConnectionAlert.key}:${aocConnectionReshowSeq}`,
+          renderKey: `${aocConnection.kind}:${aocConnection.actionLabel}`,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss Advent of Code connection notice",
+          content: (
+            <>
+              <span>{aocConnectionAlert.message} </span>
+              {aocConnection.kind !== "extension-missing" && (
+                <>
+                  <button
+                    type="button"
+                    className="overlay-toast-link"
+                    onClick={() => void connectAoc()}
+                  >
+                    {aocConnection.actionLabel}
+                  </button>
+                  <span> · </span>
+                </>
+              )}
+              <button
+                type="button"
+                className="overlay-toast-link"
+                onClick={() => navigate("settings", "connections")}
+              >
+                {aocConnectionAlert.linkLabel}
+              </button>
+            </>
+          ),
+        }
+      : null,
+  );
+  useManagedToast(
+    "workspace-cpp-bridge",
+    !showOnboarding && showCppBridgeToast
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: `cpp-bridge:${connection.version ?? "unknown"}`,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss C++26 bridge warning",
+          content: (
+            <>
+              <span>
+                C++26 requires Cue2Code Local Bridge v{CPP_MIN_BRIDGE_VERSION}+
+                (loaded: {connection.version ? `v${connection.version}` : "unknown"}).
+                Reload unpacked from spikes/leetcode/extension.{" "}
+              </span>
+              <button
+                type="button"
+                className="overlay-toast-link"
+                onClick={() => void checkBridge({ manual: true })}
+              >
+                Re-check bridge
+              </button>
+              <span> · </span>
+              <button
+                type="button"
+                className="overlay-toast-link"
+                onClick={() => navigate("settings", "connections")}
+              >
+                Fix in Settings → Connections
+              </button>
+            </>
+          ),
+        }
+      : null,
+  );
+  useManagedToast(
+    "workspace-other-tab",
+    !showOnboarding && otherTab && attempt
+      ? {
+          variant: "warning",
+          role: "alert",
+          contentKey: `other-tab:${attempt.id}`,
+          durationMs: null,
+          dismissible: false,
+          content: (
+            <>
+              <span>
+                This attempt is open in another tab. Close that tab to edit here.{" "}
+              </span>
+              <button
+                type="button"
+                className="overlay-toast-link"
+                onClick={() => void open(attempt.id)}
+              >
+                Check editing access
+              </button>
+            </>
+          ),
+        }
+      : null,
+  );
+  useManagedToast(
+    "workspace-sandbox",
+    !showOnboarding && state?.sandboxMode
+      ? {
+          variant: "warning",
+          role: "status",
+          contentKey: "sandbox-mode",
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss test mode notice",
+          content: "Test mode · Your real practice library is not connected.",
+        }
+      : null,
+  );
+  useManagedToast(
+    "workspace-connection-pending",
+    !showOnboarding && showConnectionPendingToast && connectionPending
+      ? {
+          variant: "info",
+          role: "status",
+          contentKey: connectionPending.key,
+          durationMs: null,
+          dismissible: false,
+          icon: <LoaderCircle className="spin" size={16} />,
+          content: connectionPending.message,
+        }
+      : null,
+  );
+  useManagedToast(
+    "aoc-connection-pending",
+    !showOnboarding && showAocConnectionPendingToast && aocConnectionPending
+      ? {
+          variant: "info",
+          role: "status",
+          contentKey: aocConnectionPending.key,
+          durationMs: null,
+          dismissible: false,
+          icon: <LoaderCircle className="spin" size={16} />,
+          content: aocConnectionPending.message,
+        }
+      : null,
+  );
+  useManagedToast(
+    "workspace-busy",
+    !showOnboarding && busy
+      ? {
+          variant: "working",
+          role: "status",
+          contentKey: busy,
+          durationMs: null,
+          dismissible: false,
+          icon: <LoaderCircle className="spin" size={15} />,
+          content: `${busy}…`,
+        }
+      : null,
+  );
+  useManagedToast(
+    "workspace-notice",
+    !showOnboarding && notice
+      ? {
+          variant: "success",
+          role: "status",
+          contentKey: notice,
+          durationMs: DEFAULT_TOAST_DURATION_MS,
+          dismissible: true,
+          dismissLabel: "Dismiss notification",
+          onDismiss: () => setNotice(""),
+          content: notice,
+        }
+      : null,
   );
   if (showOnboarding) {
     return (
@@ -1785,112 +2028,6 @@ export default function Workspace() {
             </span>
           </div>
         </header>
-        {state?.sandboxMode && (
-          <div className="banner">
-            Test mode · Your real practice library is not connected.
-          </div>
-        )}
-        {otherTab && attempt && (
-          <div className="banner">
-            <span>
-              This attempt is open in another tab. Close that tab to edit here.
-            </span>
-            <Button onClick={() => open(attempt.id)}>
-              Check editing access
-            </Button>
-          </div>
-        )}
-        {view === "attempt" &&
-          live &&
-          attempt &&
-          attemptLanguage(attempt) === "cpp" &&
-          connection.bridgeReachable &&
-          !isBridgeVersionAtLeast(
-            connection.version,
-            CPP_MIN_BRIDGE_VERSION,
-          ) && (
-            <div role="alert" className="banner error">
-              <span>
-                C++26 requires Cue2Code Local Bridge v
-                {CPP_MIN_BRIDGE_VERSION}+ (loaded:{" "}
-                {connection.version ? `v${connection.version}` : "unknown"}). In
-                chrome://extensions, remove the older extension and Load
-                unpacked from spikes/leetcode/extension on this branch.
-              </span>
-              <Button
-                className="button secondary compact"
-                onClick={() => void checkBridge({ manual: true })}
-              >
-                Re-check bridge
-              </Button>
-            </div>
-          )}
-        {(error ||
-          notice ||
-          busy ||
-          showConnectionToast ||
-          showConnectionPendingToast) && (
-          <ToastStack>
-            {error && (
-              <OverlayToast
-                variant="error"
-                role="alert"
-                resetKey={error}
-                dismissLabel="Dismiss error"
-                onDismiss={() => setError("")}
-              >
-                {error}
-              </OverlayToast>
-            )}
-            {showConnectionToast && connectionAlert && (
-              <OverlayToast
-                variant="error"
-                role="alert"
-                durationMs={null}
-                resetKey={connectionAlert.key}
-                dismissLabel="Dismiss connection notice"
-                onDismiss={() => setDismissedConnectionKey(connectionAlert.key)}
-              >
-                <span>{connectionAlert.message} </span>
-                <button
-                  type="button"
-                  className="overlay-toast-link"
-                  onClick={() => navigate("settings", "connections")}
-                >
-                  {connectionAlert.linkLabel}
-                </button>
-              </OverlayToast>
-            )}
-            {showConnectionPendingToast && connectionPending && (
-              <OverlayToast
-                variant="info"
-                role="status"
-                durationMs={null}
-                icon={<LoaderCircle className="spin" size={16} />}
-                resetKey={connectionPending.key}
-              >
-                {connectionPending.message}
-              </OverlayToast>
-            )}
-            {notice && (
-              <OverlayToast
-                variant="success"
-                role="status"
-                resetKey={notice}
-                dismissLabel="Dismiss notification"
-                onDismiss={() => setNotice("")}
-              >
-                {notice}
-              </OverlayToast>
-            )}
-            {busy && (
-              <div className="overlay-toast is-working" role="status">
-                <LoaderCircle className="spin" size={15} />
-                <div className="overlay-toast-body">{busy}…</div>
-              </div>
-            )}
-          </ToastStack>
-        )}
         {view === "today" && (
           <TodayView
             now={now}
@@ -2339,10 +2476,18 @@ function Assessment({
   const [tab, setTab] = useState<"tests" | "results">("tests");
   const [assistance, setAssistance] = useState("");
   const [showAssistance, setShowAssistance] = useState(false);
-  const [referenceOpen, setReferenceOpen] = useState(false);
   const chatEditor = useEditorChat(source, lang.id);
-  const [problemHidden, setProblemHidden] = useState(false);
-  const [testsHidden, setTestsHidden] = useState(false);
+  const features = useMemo(() => resolveWorkbenchFeatures("leetcode"), []);
+  const layoutController = useWorkbenchLayout({
+    storageKey: "cue2code-wb-layout-v1:leetcode",
+    features,
+    windows: [
+      { id: "problem", defaultZone: "left" },
+      { id: "tests", defaultZone: "bottom" },
+      { id: "help", defaultZone: "right", defaultCollapsed: true },
+    ],
+    initialCollapsed: { left: false, right: true, bottom: false },
+  });
   const [diagnosticStatus, setDiagnosticStatus] = useState(
     `Checking ${lang.shortLabel}…`,
   );
@@ -2357,356 +2502,310 @@ function Assessment({
   const pending = attempt.jobs.some(
     (j) => j.state === "sending" || j.state === "judging",
   );
-  return (
-    <div className="assessment-content">
-      <div
-        className="assessment-workbench"
-        inert={paused || undefined}
-        aria-hidden={paused || undefined}
+
+  const toolbar = (
+    <header className="assessment-toolbar">
+      <Button
+        className="workspace-home"
+        onClick={onHome}
+        aria-label="Back to Today"
+        title={
+          paused
+            ? "Back to Today · assessment remains paused"
+            : "Back to Today · the timer keeps running"
+        }
+        disabled={busy}
       >
-        <header className="assessment-toolbar">
+        <Code2 size={20} />
+      </Button>
+      <div className="workspace-problem-title">
+        <h1 title={attempt.problem.title}>{attempt.problem.title}</h1>
+        <span className="difficulty">{attempt.problem.difficulty}</span>
+        {attempt.demonstration && (
+          <span className="workspace-demo">TEST SESSION</span>
+        )}
+      </div>
+      <div
+        className={"workspace-timer" + (remaining < 60000 ? " urgent" : "")}
+        aria-label={paused ? "Assessment paused" : "Time remaining"}
+      >
+        <Clock3 size={15} />
+        <strong>{duration(remaining)}</strong>
+        <Button
+          onClick={onPause}
+          disabled={busy || remaining <= 0}
+          aria-label={paused ? "Resume assessment" : "Pause assessment"}
+          title={paused ? "Resume" : "Pause"}
+        >
+          {paused ? <Play size={15} /> : <Pause size={15} />}
+        </Button>
+      </div>
+      <div className="workspace-judge-actions">
+        <Button
+          className="button secondary"
+          disabled={
+            paused ||
+            busy ||
+            judgeBusy ||
+            pending ||
+            !validInput ||
+            remaining <= 0 ||
+            attempt.problem.questionId === "demo"
+          }
+          onClick={() => {
+            setTab("results");
+            layoutController.openWindow("tests");
+            onJudge("run", input);
+          }}
+        >
+          <Play size={14} />
+          <span>Run tests</span>
+        </Button>
+        <div className="workspace-submit-group">
           <Button
-            className="workspace-home"
-            onClick={onHome}
-            aria-label="Back to Today"
-            title={
-              paused
-                ? "Back to Today · assessment remains paused"
-                : "Back to Today · the timer keeps running"
+            className="button primary"
+            title="Submit to the full judge suite. An accepted submission ends the assessment."
+            disabled={
+              paused ||
+              busy ||
+              judgeBusy ||
+              pending ||
+              remaining <= 0 ||
+              attempt.problem.questionId === "demo"
             }
-            disabled={busy}
+            onClick={() => {
+              setTab("results");
+              layoutController.openWindow("tests");
+              onJudge("submit", input);
+            }}
           >
-            <Code2 size={20} />
+            <ArrowUpRight size={14} />
+            {pending || judgeBusy ? "Judging…" : "Submit"}
           </Button>
-          <div className="workspace-problem-title">
-            <h1 title={attempt.problem.title}>{attempt.problem.title}</h1>
-            <span className="difficulty">{attempt.problem.difficulty}</span>
-            {attempt.demonstration && (
-              <span className="workspace-demo">TEST SESSION</span>
+          <AssessmentMenu
+            disabled={busy || remaining <= 0}
+            assistanceDisabled={paused || busy || remaining <= 0}
+            onFinish={onFinish}
+            onAssistance={() => setShowAssistance(!showAssistance)}
+          />
+        </div>
+      </div>
+    </header>
+  );
+
+  const center = (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        minHeight: 0,
+      }}
+    >
+      <EditorSurface
+        multiFileTabs={features.multiFileTabs}
+        singleFileLabel={lang.filename}
+        headerControls={<span className="wb-meta-tag">{lang.badge}</span>}
+        editor={
+          <CodeEditor
+            value={source}
+            language={lang.id}
+            supportContext={{
+              initialSource: attempt.initialSource,
+              supportCode: attempt.problem.supportCode?.[lang.id],
+            }}
+            reviewTarget={{
+              attemptId: attempt.id,
+              source: "recording",
+            }}
+            onEdit={onEdit}
+            onContextChange={chatEditor.onChange}
+            onAskHelp={(context) => {
+              chatEditor.requestHelp(context);
+              layoutController.openWindow("help");
+            }}
+            helpDisabled={paused || busy || remaining <= 0}
+            diagnosticsRetry={diagnosticsRetry}
+            onDiagnostics={(count, status, detail) => {
+              setDiagnosticErrors(count);
+              setDiagnosticStatus(status);
+              setDiagnosticDetail(detail ?? "");
+            }}
+            readOnly={paused || busy || remaining <= 0}
+          />
+        }
+        saveStatus={saveStatus}
+        diagnosticErrors={diagnosticErrors}
+        diagnosticStatus={diagnosticStatus}
+        diagnosticDetail={diagnosticDetail}
+        retryLabel={
+          diagnosticStatus === "Java checks unavailable" ||
+          diagnosticStatus === "C++26 checks unavailable"
+            ? `Retry ${lang.shortLabel} checks`
+            : undefined
+        }
+        onRetryDiagnostics={() => setDiagnosticsRetry((value) => value + 1)}
+        statusMeta="Tab accepts suggestions · 4 spaces"
+      />
+      {showAssistance && (
+        <div className="assistance-box">
+          <label className="field-label" htmlFor="assistance">
+            What help did you use?
+          </label>
+          <TextInput
+            id="assistance"
+            value={assistance}
+            onChange={(e) => setAssistance(e.target.value)}
+            placeholder={lang.outsideHelpExample}
+          />
+          <Button
+            className="button secondary"
+            disabled={!assistance.trim() || paused || remaining <= 0 || busy}
+            onClick={async () => {
+              await onAssistance(assistance);
+              setAssistance("");
+              setShowAssistance(false);
+            }}
+          >
+            Save context
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+
+  const windows: WorkbenchWindowDef[] = [
+    {
+      id: "problem",
+      title: "Problem",
+      icon: <BookOpen size={14} />,
+      defaultZone: "left",
+      headerActions: (
+        <span className="wb-meta-tag">
+          {attempt.problem.questionId === "demo" ? "LOCAL EXERCISE" : "LEETCODE"}
+        </span>
+      ),
+      render: () => <ProblemDescription content={attempt.problem.content} />,
+    },
+    {
+      id: "tests",
+      title: "Tests",
+      icon: <FlaskConical size={14} />,
+      defaultZone: "bottom",
+      badge: attempt.jobs.length > 0 ? attempt.jobs.length : undefined,
+      disabled: !features.judgeTests,
+      render: () => (
+        <div className="test-area">
+          <Tabs
+            id={workbenchId}
+            className="duo-test-tabs"
+            value={tab}
+            onChange={(value) => setTab(value as "tests" | "results")}
+          >
+            <Tabs.List aria-label="Test workbench">
+              <Tabs.Tab value="tests">Test cases</Tabs.Tab>
+              <Tabs.Tab
+                value="results"
+                rightSection={
+                  attempt.jobs.length > 0 ? (
+                    <Badge size="xs" variant="light">
+                      {attempt.jobs.length}
+                    </Badge>
+                  ) : undefined
+                }
+              >
+                Results
+              </Tabs.Tab>
+              <span className="judge-label">LeetCode judge</span>
+            </Tabs.List>
+          </Tabs>
+          <div
+            className="test-scroll"
+            role="tabpanel"
+            id={`${workbenchId}-panel-${tab}`}
+            aria-labelledby={`${workbenchId}-tab-${tab}`}
+          >
+            {tab === "tests" ? (
+              <>
+                {testCaseNotice && (
+                  <p className="test-case-notice small" role="status">
+                    {testCaseNotice}
+                  </p>
+                )}
+                <TestCases
+                  problem={attempt.problem}
+                  value={input}
+                  onChange={(value) => {
+                    setInput(value);
+                    setTestCaseNotice("");
+                  }}
+                  readOnly={paused || busy || remaining <= 0}
+                  initialSelected={selectedTestCase}
+                />
+              </>
+            ) : (
+              <JudgeResults
+                jobs={attempt.jobs}
+                problem={attempt.problem}
+                testInput={input}
+                testInputReadOnly={paused || busy || remaining <= 0}
+                onAddTestCase={(nextInput, index, existing) => {
+                  setInput(nextInput);
+                  setSelectedTestCase(index);
+                  setTestCaseNotice(
+                    existing
+                      ? "This input is already in your test cases."
+                      : "Failing case added. Run tests will include it with your other cases.",
+                  );
+                  setTab("tests");
+                  layoutController.openWindow("tests");
+                }}
+              />
             )}
           </div>
-          <div className="workspace-panel-actions">
-            <Button
-              className={"workspace-toggle" + (problemHidden ? "" : " active")}
-              onClick={() => setProblemHidden(!problemHidden)}
-              aria-label={problemHidden ? "Show problem" : "Hide problem"}
-              title={problemHidden ? "Show problem" : "Hide problem"}
-              aria-pressed={!problemHidden}
-            >
-              <BookOpen size={16} />
-              <span>Problem</span>
-            </Button>
-            <Button
-              className={"workspace-toggle" + (testsHidden ? "" : " active")}
-              onClick={() => setTestsHidden(!testsHidden)}
-              aria-label={testsHidden ? "Show tests" : "Hide tests"}
-              title={testsHidden ? "Show tests" : "Hide tests"}
-              aria-pressed={!testsHidden}
-            >
-              <FlaskConical size={16} />
-              <span>Tests</span>
-            </Button>
-            <Button
-              className={"workspace-toggle" + (referenceOpen ? " active" : "")}
-              onClick={() => {
-                if (!referenceOpen && chatEditor.current)
-                  chatEditor.requestHelp(chatEditor.current);
-                setReferenceOpen(!referenceOpen);
-              }}
-              title={`${lang.helpLabel} · ⌘⇧H / Ctrl+Shift+H in the editor`}
-              aria-pressed={referenceOpen}
-              aria-label={
-                referenceOpen
-                  ? `Hide ${lang.helpLabel}`
-                  : `Show ${lang.helpLabel}`
-              }
-            >
-              <MessageCircle size={16} />
-              <span>{lang.helpLabel}</span>
-            </Button>
-          </div>
-          <div
-            className={"workspace-timer" + (remaining < 60000 ? " urgent" : "")}
-            aria-label={paused ? "Assessment paused" : "Time remaining"}
-          >
-            <Clock3 size={15} />
-            <strong>{duration(remaining)}</strong>
-            <Button
-              onClick={onPause}
-              disabled={busy || remaining <= 0}
-              aria-label={paused ? "Resume assessment" : "Pause assessment"}
-              title={paused ? "Resume" : "Pause"}
-            >
-              {paused ? <Play size={15} /> : <Pause size={15} />}
-            </Button>
-          </div>
-          <div className="workspace-judge-actions">
-            <Button
-              className="button secondary"
-              disabled={
-                paused ||
-                busy ||
-                judgeBusy ||
-                pending ||
-                !validInput ||
-                remaining <= 0 ||
-                attempt.problem.questionId === "demo"
-              }
-              onClick={() => {
-                setTab("results");
-                setTestsHidden(false);
-                onJudge("run", input);
-              }}
-            >
-              <Play size={14} />
-              <span>Run tests</span>
-            </Button>
-            <div className="workspace-submit-group">
-              <Button
-                className="button primary"
-                title="Submit to the full judge suite. An accepted submission ends the assessment."
-                disabled={
-                  paused ||
-                  busy ||
-                  judgeBusy ||
-                  pending ||
-                  remaining <= 0 ||
-                  attempt.problem.questionId === "demo"
-                }
-                onClick={() => {
-                  setTab("results");
-                  setTestsHidden(false);
-                  onJudge("submit", input);
-                }}
-              >
-                <ArrowUpRight size={14} />
-                {pending || judgeBusy ? "Judging…" : "Submit"}
-              </Button>
-              <AssessmentMenu
-                disabled={busy || remaining <= 0}
-                assistanceDisabled={paused || busy || remaining <= 0}
-                onFinish={onFinish}
-                onAssistance={() => setShowAssistance(!showAssistance)}
-              />
-            </div>
-          </div>
-        </header>
-        <SplitPane
-          label={`Resize workspace and ${lang.helpLabel}`}
-          storageKey="duo-java-help-width"
-          initial={73}
-          secondHidden={!referenceOpen}
-          first={
-            <SplitPane
-              label="Resize problem and editor"
-              storageKey="duo-problem-width"
-              firstHidden={problemHidden}
-              first={
-                <Panel className="problem-pane">
-                  <div className="pane-title">
-                    <BookOpen size={16} /> Problem{" "}
-                    <span>
-                      {attempt.problem.questionId === "demo"
-                        ? "LOCAL EXERCISE"
-                        : "LEETCODE"}
-                    </span>
-                  </div>
-                  <ProblemDescription content={attempt.problem.content} />
-                </Panel>
-              }
-              second={
-                <Panel className="coding-pane">
-                  <div className="pane-title">
-                    <span className="file-tab">
-                      <Code2 size={16} /> {lang.filename}
-                    </span>
-                    <span>{lang.badge}</span>
-                  </div>
-                  <SplitPane
-                    label="Resize editor and tests"
-                    direction="vertical"
-                    storageKey="duo-editor-height-page"
-                    initial={68}
-                    secondHidden={testsHidden}
-                    first={
-                      <div className="editor-section">
-                        <div className="editor-area">
-                          <CodeEditor
-                            value={source}
-                            language={lang.id}
-                            supportContext={{
-                              initialSource: attempt.initialSource,
-                              supportCode: attempt.problem.supportCode?.[lang.id],
-                            }}
-                            reviewTarget={{
-                              attemptId: attempt.id,
-                              source: "recording",
-                            }}
-                            onEdit={onEdit}
-                            onContextChange={chatEditor.onChange}
-                            onAskHelp={(context) => {
-                              chatEditor.requestHelp(context);
-                              setReferenceOpen(true);
-                            }}
-                            helpDisabled={paused || busy || remaining <= 0}
-                            diagnosticsRetry={diagnosticsRetry}
-                            onDiagnostics={(count, status, detail) => {
-                              setDiagnosticErrors(count);
-                              setDiagnosticStatus(status);
-                              setDiagnosticDetail(detail ?? "");
-                            }}
-                            readOnly={paused || busy || remaining <= 0}
-                          />
-                        </div>
-                        <div className="editor-status">
-                          <span>{saveStatus}</span>
-                          <span
-                            className={diagnosticErrors ? "error-text" : ""}
-                            role="status"
-                          >
-                            <span title={diagnosticDetail || undefined}>
-                              {diagnosticStatus}
-                            </span>
-                            {(diagnosticStatus === "Java checks unavailable" ||
-                              diagnosticStatus ===
-                                "C++26 checks unavailable") && (
-                              <Button
-                                className="button ghost compact"
-                                onClick={() =>
-                                  setDiagnosticsRetry((value) => value + 1)
-                                }
-                              >
-                                Retry {lang.shortLabel} checks
-                              </Button>
-                            )}
-                          </span>
-                          <span>Tab accepts suggestions · 4 spaces</span>
-                        </div>
-                      </div>
-                    }
-                    second={
-                      <div className="test-area">
-                        <Tabs
-                          id={workbenchId}
-                          className="duo-test-tabs"
-                          value={tab}
-                          onChange={(value) =>
-                            setTab(value as "tests" | "results")
-                          }
-                        >
-                          <Tabs.List aria-label="Test workbench">
-                            <Tabs.Tab value="tests">Test cases</Tabs.Tab>
-                            <Tabs.Tab
-                              value="results"
-                              rightSection={
-                                attempt.jobs.length > 0 ? (
-                                  <Badge size="xs" variant="light">
-                                    {attempt.jobs.length}
-                                  </Badge>
-                                ) : undefined
-                              }
-                            >
-                              Results
-                            </Tabs.Tab>
-                            <span className="judge-label">LeetCode judge</span>
-                          </Tabs.List>
-                        </Tabs>
-                        <div
-                          className="test-scroll"
-                          role="tabpanel"
-                          id={`${workbenchId}-panel-${tab}`}
-                          aria-labelledby={`${workbenchId}-tab-${tab}`}
-                        >
-                          {tab === "tests" ? (
-                            <>
-                              {testCaseNotice && (
-                                <p
-                                  className="test-case-notice small"
-                                  role="status"
-                                >
-                                  {testCaseNotice}
-                                </p>
-                              )}
-                              <TestCases
-                                problem={attempt.problem}
-                                value={input}
-                                onChange={(value) => {
-                                  setInput(value);
-                                  setTestCaseNotice("");
-                                }}
-                                readOnly={paused || busy || remaining <= 0}
-                                initialSelected={selectedTestCase}
-                              />
-                            </>
-                          ) : (
-                            <JudgeResults
-                              jobs={attempt.jobs}
-                              problem={attempt.problem}
-                              testInput={input}
-                              testInputReadOnly={
-                                paused || busy || remaining <= 0
-                              }
-                              onAddTestCase={(nextInput, index, existing) => {
-                                setInput(nextInput);
-                                setSelectedTestCase(index);
-                                setTestCaseNotice(
-                                  existing
-                                    ? "This input is already in your test cases."
-                                    : "Failing case added. Run tests will include it with your other cases.",
-                                );
-                                setTab("tests");
-                                setTestsHidden(false);
-                              }}
-                            />
-                          )}
-                        </div>
-                      </div>
-                    }
-                  />
-                  {showAssistance && (
-                    <div className="assistance-box">
-                      <label className="field-label" htmlFor="assistance">
-                        What help did you use?
-                      </label>
-                      <TextInput
-                        id="assistance"
-                        value={assistance}
-                        onChange={(e) => setAssistance(e.target.value)}
-                        placeholder={lang.outsideHelpExample}
-                      />
-                      <Button
-                        className="button secondary"
-                        disabled={
-                          !assistance.trim() || paused || remaining <= 0 || busy
-                        }
-                        onClick={async () => {
-                          await onAssistance(assistance);
-                          setAssistance("");
-                          setShowAssistance(false);
-                        }}
-                      >
-                        Save context
-                      </Button>
-                    </div>
-                  )}
-                </Panel>
-              }
-            />
-          }
-          second={
-            <JavaHelpChat
-              attemptId={attempt.id}
-              initial={attempt.javaHelp ?? []}
-              language={lang.id}
-              open={referenceOpen}
-              disabled={paused || busy || remaining <= 0}
-              onRecord={onRecordHelp}
-              onClose={() => setReferenceOpen(false)}
-              editor={chatEditor}
-            />
-          }
+        </div>
+      ),
+    },
+    {
+      id: "help",
+      title: lang.helpLabel,
+      icon: <MessageCircle size={14} />,
+      defaultZone: "right",
+      defaultCollapsed: true,
+      disabled: !features.helpChat,
+      render: ({ close }) => (
+        <JavaHelpChat
+          attemptId={attempt.id}
+          initial={attempt.javaHelp ?? []}
+          language={lang.id}
+          open={layoutController.isWindowOpen("help")}
+          disabled={paused || busy || remaining <= 0}
+          onRecord={onRecordHelp}
+          onClose={close}
+          editor={chatEditor}
+          embedded
         />
-      </div>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <WorkbenchShell
+        inert={paused}
+        ariaHidden={paused}
+        toolbar={toolbar}
+        center={center}
+        windows={windows}
+        features={features}
+        layoutController={layoutController}
+        splitStorageKeys={{
+          left: "duo-problem-width",
+          right: "duo-java-help-width",
+          bottom: "duo-editor-height-page",
+        }}
+        splitInitials={{ left: 35, right: 73, bottom: 68 }}
+      />
       <Modal
         opened={paused}
         onClose={() => {}}
@@ -2749,7 +2848,7 @@ function Assessment({
           </span>
         </div>
       </Modal>
-    </div>
+    </>
   );
 }
 

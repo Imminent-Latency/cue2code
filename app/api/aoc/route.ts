@@ -123,6 +123,51 @@ const postSchema = z.discriminatedUnion("action", [
     day: daySchema,
     submission: submissionSchema,
   }),
+  z.object({
+    action: z.literal("fs-write"),
+    language: languageIdSchema,
+    path: z.string().min(1).max(180),
+    content: z.string().max(2_000_000),
+    day: daySchema.default(1),
+    activePart: z.union([z.literal(1), z.literal(2)]).optional(),
+  }),
+  z.object({
+    action: z.literal("fs-create-file"),
+    language: languageIdSchema,
+    path: z.string().min(1).max(180),
+    content: z.string().max(2_000_000).optional(),
+    day: daySchema.default(1),
+  }),
+  z.object({
+    action: z.literal("fs-create-folder"),
+    language: languageIdSchema,
+    path: z.string().min(1).max(180),
+    day: daySchema.default(1),
+  }),
+  z.object({
+    action: z.literal("fs-rename"),
+    language: languageIdSchema,
+    oldPath: z.string().min(1).max(180),
+    newPath: z.string().min(1).max(180),
+    day: daySchema.default(1),
+  }),
+  z.object({
+    action: z.literal("fs-delete"),
+    language: languageIdSchema,
+    path: z.string().min(1).max(180),
+    day: daySchema.default(1),
+  }),
+  z.object({
+    action: z.literal("fs-reset-day"),
+    day: daySchema,
+    language: languageIdSchema,
+  }),
+  z.object({
+    action: z.literal("set-entry-file"),
+    day: daySchema,
+    language: languageIdSchema,
+    entryPath: z.string().min(1).max(180),
+  }),
 ]);
 
 function defaultLang() {
@@ -211,7 +256,13 @@ export async function POST(req: Request) {
 
     if (body.action === "save-input") {
       const day = store.saveInput(body.day, body.input, body.source, AOC_YEAR);
-      return json({ day });
+      return json({
+        day,
+        projects: {
+          java: store.getProject(body.day, "java", AOC_YEAR),
+          cpp: store.getProject(body.day, "cpp", AOC_YEAR),
+        },
+      });
     }
 
     if (body.action === "save-code") {
@@ -247,6 +298,94 @@ export async function POST(req: Request) {
           waitSeconds: body.submission.waitSeconds,
           submittedAt: body.submission.submittedAt ?? Date.now(),
         },
+        AOC_YEAR,
+      );
+      return json({ day, days: store.listDaySummaries(AOC_YEAR) });
+    }
+
+    if (body.action === "fs-write") {
+      const project = store.putProjectFile(
+        body.day,
+        body.language,
+        body.path,
+        body.content,
+        AOC_YEAR,
+      );
+      const day =
+        body.path.trim() === "input.txt"
+          ? store.getDay(body.day, body.language, AOC_YEAR)
+          : store.saveCode(
+              body.day,
+              body.language,
+              body.content,
+              body.activePart,
+              AOC_YEAR,
+            );
+      return json({
+        project,
+        day,
+        days: store.listDaySummaries(AOC_YEAR),
+      });
+    }
+
+    if (body.action === "fs-create-file") {
+      const project = store.createProjectFile(
+        body.day,
+        body.language,
+        body.path,
+        body.content,
+        AOC_YEAR,
+      );
+      return json({ project, days: store.listDaySummaries(AOC_YEAR) });
+    }
+
+    if (body.action === "fs-create-folder") {
+      const project = store.createProjectFolder(
+        body.day,
+        body.language,
+        body.path,
+        AOC_YEAR,
+      );
+      return json({ project, days: store.listDaySummaries(AOC_YEAR) });
+    }
+
+    if (body.action === "fs-rename") {
+      const project = store.renameProjectPath(
+        body.day,
+        body.language,
+        body.oldPath,
+        body.newPath,
+        AOC_YEAR,
+      );
+      const day = store.getDay(body.day, defaultLang(), AOC_YEAR);
+      return json({
+        project,
+        day,
+        days: store.listDaySummaries(AOC_YEAR),
+      });
+    }
+
+    if (body.action === "fs-delete") {
+      const project = store.deleteProjectPath(
+        body.day,
+        body.language,
+        body.path,
+        AOC_YEAR,
+      );
+      return json({ project, days: store.listDaySummaries(AOC_YEAR) });
+    }
+
+    if (body.action === "fs-reset-day") {
+      const project = store.resetDayStarter(body.day, body.language, AOC_YEAR);
+      const day = store.getDay(body.day, body.language, AOC_YEAR);
+      return json({ project, day, days: store.listDaySummaries(AOC_YEAR) });
+    }
+
+    if (body.action === "set-entry-file") {
+      const day = store.setDayEntryFile(
+        body.day,
+        body.language,
+        body.entryPath,
         AOC_YEAR,
       );
       return json({ day, days: store.listDaySummaries(AOC_YEAR) });

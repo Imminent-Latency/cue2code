@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Cue2Code Local Bridge",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Use your existing LeetCode and Advent of Code sessions from Cue2Code without opening tabs or exporting login cookies.",
   "minimum_chrome_version": "120",
   "incognito": "not_allowed",

@@ -7,10 +7,14 @@ import {
   DEFAULT_TOAST_DURATION_MS,
   OverlayToast,
   TOAST_RING_CIRCUMFERENCE,
+  ToastDeck,
   ToastStack,
   toastRingDashOffset,
+  type ToastDeckItem,
 } from "../components/overlay-toast";
 import {
+  getAocConnectionAlert,
+  getAocConnectionPendingStatus,
   getConnectionAlert,
   getConnectionPendingStatus,
   getStartProblemBlocker,
@@ -20,7 +24,15 @@ import {
   writeCachedAgentStatus,
   writeCachedBridgeConnection,
 } from "../lib/connection-alerts";
+import {
+  resolveToastPriority,
+  sortToastQueue,
+  stepToastIndex,
+  visibleCollapsedSlice,
+  type ToastQueueItem,
+} from "../lib/toast-queue";
 import { initialBridgeState, type BridgeConnection } from "../lib/leetcode-bridge";
+import { initialAocConnection, type AocConnection } from "../lib/aoc-bridge";
 
 test("toastRingDashOffset depletes smoothly from 0 to circumference with 15s default duration", () => {
   assert.equal(DEFAULT_TOAST_DURATION_MS, 15_000);
@@ -74,23 +86,67 @@ test("OverlayToast renders floating status/alert variants with circular progress
   assert.match(errorHtml, /Request failed\./);
 });
 
-test("workspace wires error, notice, startup, and persistent connection error into floating ToastStack overlays", () => {
+test("workspace wires unified ToastProvider and replaces all inline banners with persistent managed toasts", () => {
+  const pageSource = readFileSync("app/page.tsx", "utf8");
+  assert.match(pageSource, /<ToastProvider>/);
+
   const wsSource = readFileSync("components/workspace.tsx", "utf8");
-  assert.match(wsSource, /<ToastStack>/);
-  assert.match(wsSource, /<OverlayToast[\s\S]*variant="error"/);
-  assert.match(wsSource, /<OverlayToast[\s\S]*variant="success"/);
+  assert.match(wsSource, /useManagedToast\(\s*"workspace-error"/);
   assert.match(
     wsSource,
-    /showConnectionToast && connectionAlert[\s\S]*variant="error"[\s\S]*durationMs=\{null\}/,
+    /useManagedToast\(\s*"workspace-connection"[\s\S]*variant:\s*"error"[\s\S]*durationMs:\s*null/,
   );
   assert.match(
     wsSource,
-    /showConnectionPendingToast && connectionPending[\s\S]*variant="info"[\s\S]*durationMs=\{null\}/,
+    /useManagedToast\(\s*"aoc-connection-alert"[\s\S]*variant:\s*"error"[\s\S]*durationMs:\s*null/,
   );
+  assert.match(
+    wsSource,
+    /useManagedToast\(\s*"workspace-cpp-bridge"[\s\S]*variant:\s*"error"[\s\S]*durationMs:\s*null/,
+  );
+  assert.match(
+    wsSource,
+    /useManagedToast\(\s*"workspace-other-tab"[\s\S]*variant:\s*"warning"[\s\S]*durationMs:\s*null/,
+  );
+  assert.match(
+    wsSource,
+    /useManagedToast\(\s*"workspace-sandbox"[\s\S]*variant:\s*"warning"[\s\S]*durationMs:\s*null/,
+  );
+  assert.match(
+    wsSource,
+    /useManagedToast\(\s*"workspace-connection-pending"[\s\S]*variant:\s*"info"[\s\S]*durationMs:\s*null/,
+  );
+  assert.match(
+    wsSource,
+    /useManagedToast\(\s*"aoc-connection-pending"[\s\S]*variant:\s*"info"[\s\S]*durationMs:\s*null/,
+  );
+  assert.match(wsSource, /useManagedToast\(\s*"workspace-notice"[\s\S]*variant:\s*"success"/);
   assert.doesNotMatch(
     wsSource,
     /className="status-dot|className="nav-dot|className="pulse"/,
   );
+  assert.doesNotMatch(wsSource, /className="banner/);
+
+  // Ensure inline connection/error/status banners are removed across migrated components.
+  for (const file of [
+    "components/aoc-workbench.tsx",
+    "components/aoc-view.tsx",
+    "components/problem-catalog.tsx",
+    "components/welcome-onboarding.tsx",
+    "components/usage-diagnostics.tsx",
+    "components/agent-diagnostics.tsx",
+    "components/review-flags.tsx",
+    "components/evals-view.tsx",
+    "components/evals-trace-viewer.tsx",
+    "components/skill-profile.tsx",
+  ]) {
+    const src = readFileSync(file, "utf8");
+    assert.doesNotMatch(
+      src,
+      /className="(?:banner(?:\s+[^"]*)?|aoc-bridge-callout|aoc-status-strip|aoc-workbench-alerts|eval-error-banner|rating-retry-banner|onboarding-feedback)"/,
+      `Expected no inline banner element in ${file}`,
+    );
+  }
 });
 
 test("OverlayToast renders persistent warning and undismissible startup info variants without auto-dismiss ring", () => {
@@ -443,4 +499,171 @@ test("getStartProblemBlocker blocks until connections and active language engine
   const wsSource = readFileSync("components/workspace.tsx", "utf8");
   assert.match(wsSource, /useState\("Not loaded"\)/);
   assert.doesNotMatch(wsSource, /setPreferredLanguage\(serverLang\);\s*warmLanguage/);
+});
+
+test("sortToastQueue orders by highest priority first, then most recent first", () => {
+  const mk = (
+    id: string,
+    variant: ToastQueueItem["variant"],
+    updatedAt: number,
+    seq: number,
+  ): ToastQueueItem => ({
+    id,
+    variant,
+    priority: resolveToastPriority(variant),
+    contentKey: id,
+    updatedAt,
+    seq,
+    dismissible: true,
+    durationMs: null,
+  });
+
+  const sorted = sortToastQueue([
+    mk("ok-new", "success", 5000, 10),
+    mk("err-old", "error", 1000, 1),
+    mk("warn-mid", "warning", 3000, 3),
+    mk("err-new", "error", 4000, 5),
+    mk("info-1", "info", 6000, 12),
+    mk("work-1", "working", 2000, 2),
+  ]);
+
+  assert.deepEqual(
+    sorted.map((i) => i.id),
+    ["err-new", "err-old", "warn-mid", "work-1", "info-1", "ok-new"],
+  );
+
+  // Equal priority + equal timestamp resolves newest seq first.
+  const tied = sortToastQueue([
+    mk("a", "warning", 2000, 4),
+    mk("b", "warning", 2000, 9),
+  ]);
+  assert.deepEqual(
+    tied.map((i) => i.id),
+    ["b", "a"],
+  );
+});
+
+test("stepToastIndex and visibleCollapsedSlice clamp bounds and slice stacked deck depth", () => {
+  assert.equal(stepToastIndex(0, -1, 4), 0);
+  assert.equal(stepToastIndex(0, 1, 4), 1);
+  assert.equal(stepToastIndex(3, 1, 4), 3);
+  assert.equal(stepToastIndex(2, -1, 1), 0);
+
+  const items = ["t0", "t1", "t2", "t3"];
+  assert.deepEqual(visibleCollapsedSlice(items, 0, 3), [
+    { item: "t0", index: 0, depth: 0 },
+    { item: "t1", index: 1, depth: 1 },
+    { item: "t2", index: 2, depth: 2 },
+  ]);
+  assert.deepEqual(visibleCollapsedSlice(items, 2, 3), [
+    { item: "t2", index: 2, depth: 0 },
+    { item: "t3", index: 3, depth: 1 },
+  ]);
+});
+
+test("ToastDeck renders single, collapsed scrollable stack, and expanded notification list modes", () => {
+  const mkItem = (
+    id: string,
+    variant: ToastDeckItem["variant"],
+    updatedAt: number,
+    seq: number,
+    text: string,
+  ): ToastDeckItem => ({
+    id,
+    variant,
+    priority: resolveToastPriority(variant),
+    contentKey: text,
+    updatedAt,
+    seq,
+    dismissible: true,
+    durationMs: null,
+    content: text,
+  });
+
+  const three = [
+    mkItem("ok", "success", 3000, 3, "Saved progress"),
+    mkItem("err1", "error", 1000, 1, "Older error"),
+    mkItem("err2", "error", 2000, 2, "Newest error"),
+  ];
+
+  const singleHtml = renderToStaticMarkup(
+    createElement(ToastDeck, {
+      items: [three[2]],
+      expanded: false,
+      activeIndex: 0,
+      onExpandedChange: () => {},
+      onActiveIndexChange: () => {},
+      onDismissItem: () => {},
+    }),
+  );
+  assert.doesNotMatch(singleHtml, /toast-deck-bar/);
+  assert.match(singleHtml, /Newest error/);
+
+  const collapsedHtml = renderToStaticMarkup(
+    createElement(ToastDeck, {
+      items: three,
+      expanded: false,
+      activeIndex: 0,
+      onExpandedChange: () => {},
+      onActiveIndexChange: () => {},
+      onDismissItem: () => {},
+      onDismissAll: () => {},
+    }),
+  );
+  assert.match(collapsedHtml, /toast-deck is-collapsed/);
+  assert.match(collapsedHtml, /data-depth="0"[\s\S]*Newest error/);
+  assert.match(collapsedHtml, /data-depth="1"[\s\S]*Older error/);
+  assert.match(collapsedHtml, /data-depth="2"[\s\S]*Saved progress/);
+  assert.match(collapsedHtml, /1 \/ 3/);
+  assert.match(collapsedHtml, /Expand all \(3\)/);
+
+  const expandedHtml = renderToStaticMarkup(
+    createElement(ToastDeck, {
+      items: three,
+      expanded: true,
+      activeIndex: 0,
+      onExpandedChange: () => {},
+      onActiveIndexChange: () => {},
+      onDismissItem: () => {},
+      onDismissAll: () => {},
+    }),
+  );
+  assert.match(expandedHtml, /toast-deck is-expanded/);
+  assert.match(expandedHtml, /toast-expanded-list/);
+  assert.match(expandedHtml, /3 notifications/);
+  assert.match(expandedHtml, /Dismiss all/);
+  assert.match(expandedHtml, /Collapse/);
+  const posErr2 = expandedHtml.indexOf("Newest error");
+  const posErr1 = expandedHtml.indexOf("Older error");
+  const posOk = expandedHtml.indexOf("Saved progress");
+  assert.ok(posErr2 >= 0 && posErr1 > posErr2 && posOk > posErr1);
+});
+
+test("getAocConnectionAlert and getAocConnectionPendingStatus map AoC bridge states cleanly", () => {
+  const base = initialAocConnection(1000);
+  assert.equal(getAocConnectionAlert(base), null);
+  assert.match(getAocConnectionPendingStatus(base)?.message ?? "", /Advent of Code/);
+
+  const ready: AocConnection = {
+    ...base,
+    kind: "ready",
+    bridgeReachable: true,
+    isSignedIn: true,
+    username: "elf",
+  };
+  assert.equal(getAocConnectionAlert(ready), null);
+  assert.equal(getAocConnectionPendingStatus(ready), null);
+
+  const outdated: AocConnection = {
+    ...base,
+    kind: "extension-outdated",
+    bridgeReachable: true,
+    version: "0.1.9",
+    label: "Reload extension for AoC (v0.1.9 loaded)",
+    detail: "Advent of Code requires Cue2Code Local Bridge v0.1.10+.",
+  };
+  const alert = getAocConnectionAlert(outdated);
+  assert.ok(alert);
+  assert.match(alert.message, /Reload extension for AoC/);
+  assert.equal(alert.linkLabel, "Fix in Settings → Connections");
 });

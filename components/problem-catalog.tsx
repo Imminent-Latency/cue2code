@@ -1,5 +1,6 @@
 "use client";
 import { Button, PageHeader, Panel, TextInput } from "./ui";
+import { useManagedToast } from "./overlay-toast";
 import { useEffect, useState } from "react";
 import { Select } from "@mantine/core";
 import {
@@ -69,83 +70,96 @@ export default function ProblemCatalog({
     connection.kind,
     connection.isSignedIn,
   ]);
-  const bannerShown = !connection.isSignedIn && connection.kind !== "checking";
-  // Nothing to search without a bridge: the banner is the whole page then.
+  const showConnectionActions =
+    !connection.isSignedIn && connection.kind !== "checking";
   const offline = !data && !loading && !connection.bridgeReachable;
+
+  useManagedToast(
+    "problem-catalog-error",
+    error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss catalog error",
+          onDismiss: () => setError(""),
+          content: error,
+        }
+      : null,
+  );
+
   return (
     <div className="page-content">
       <PageHeader title="Problem library" />
-      {bannerShown && (
-        <div className="banner error library-banner">
-          <span className="library-banner-text">
-            <strong>{connection.label}.</strong> {connection.detail}
-          </span>
-          <div className="connection-actions library-banner-actions">
-            <Button
-              className="button primary"
-              disabled={disabled}
-              onClick={onBridgeAction}
-            >
-              {connection.actionLabel}
-              {connection.externalUrl ? (
-                <ArrowUpRight size={14} />
-              ) : (
-                <ArrowRight size={14} />
-              )}
-            </Button>
-            {connection.externalUrl && (
-              <Button
-                className="button secondary"
-                disabled={disabled}
-                onClick={onRecheck}
-              >
-                Check status
-              </Button>
-            )}
-            <Button
-              className="button secondary"
-              disabled={disabled}
-              onClick={() => onChoose(demoProblem.titleSlug)}
-            >
-              Try local exercise
-            </Button>
-          </div>
-        </div>
-      )}
-      {!(offline && bannerShown) && (
-        <div className="library-tools">
-          <TextInput
-            aria-label="Search problems"
-            value={search}
-            placeholder="Search problems by title…"
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setSkip(0);
-            }}
-          />
-          <Select
-            aria-label="Filter difficulty"
-            value={difficulty || "all"}
-            allowDeselect={false}
-            onChange={(value) => {
-              setDifficulty(value === "all" ? "" : (value ?? ""));
-              setSkip(0);
-            }}
-            data={[
-              { value: "all", label: "All difficulties" },
-              { value: "EASY", label: "Easy" },
-              { value: "MEDIUM", label: "Medium" },
-              { value: "HARD", label: "Hard" },
-            ]}
-          />
-        </div>
-      )}
-      {error && <div className="banner error library-banner">{error}</div>}
-      {offline && !bannerShown && (
+      <div className="library-tools">
+        <TextInput
+          aria-label="Search problems"
+          value={search}
+          placeholder="Search problems by title…"
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setSkip(0);
+          }}
+        />
+        <Select
+          aria-label="Filter difficulty"
+          value={difficulty || "all"}
+          allowDeselect={false}
+          onChange={(value) => {
+            setDifficulty(value === "all" ? "" : (value ?? ""));
+            setSkip(0);
+          }}
+          data={[
+            { value: "all", label: "All difficulties" },
+            { value: "EASY", label: "Easy" },
+            { value: "MEDIUM", label: "Medium" },
+            { value: "HARD", label: "Hard" },
+          ]}
+        />
+      </div>
+      {offline && (
         <Panel className="panel problem-list">
           <div className="empty-state">
             <BookOpen size={20} />
-            Connect the browser bridge to browse problems.
+            <span>
+              {showConnectionActions
+                ? `${connection.label}. ${connection.detail}`
+                : "Connect the browser bridge to browse problems."}
+            </span>
+            {showConnectionActions && (
+              <div className="connection-actions library-banner-actions">
+                <Button
+                  className="button primary"
+                  disabled={disabled}
+                  onClick={onBridgeAction}
+                >
+                  {connection.actionLabel}
+                  {connection.externalUrl ? (
+                    <ArrowUpRight size={14} />
+                  ) : (
+                    <ArrowRight size={14} />
+                  )}
+                </Button>
+                {connection.externalUrl && (
+                  <Button
+                    className="button secondary"
+                    disabled={disabled}
+                    onClick={onRecheck}
+                  >
+                    Check status
+                  </Button>
+                )}
+                <Button
+                  className="button secondary"
+                  disabled={disabled}
+                  onClick={() => onChoose(demoProblem.titleSlug)}
+                >
+                  Try local exercise
+                </Button>
+              </div>
+            )}
           </div>
         </Panel>
       )}

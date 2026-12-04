@@ -18,7 +18,8 @@ import {
   Sparkles,
   Star,
 } from "lucide-react";
-import { Button, PageHeader, Panel } from "./ui";
+import { Button, PageHeader } from "./ui";
+import { useManagedToast } from "./overlay-toast";
 import AocWorkbench from "./aoc-workbench";
 import { api, bridge } from "@/lib/browser";
 import type { AocConnection } from "@/lib/aoc-bridge";
@@ -28,6 +29,7 @@ import {
   type AocCalendar,
   type AocDayRecord,
   type AocDaySummary,
+  type AocProjectSnapshot,
   type AocToolchainStatus,
 } from "@/lib/aoc-types";
 
@@ -65,6 +67,7 @@ export default function AocView({
   const [activeDay, setActiveDay] = useState<{
     record: AocDayRecord;
     starters: { java: string; cpp: string };
+    projects: { java: AocProjectSnapshot; cpp: AocProjectSnapshot };
   } | null>(null);
   const [error, setError] = useState("");
   const [tickNow, setTickNow] = useState(Date.now());
@@ -138,7 +141,11 @@ export default function AocView({
     setError("");
     try {
       const data = await api(`/api/aoc/day/${dayNum}`);
-      setActiveDay({ record: data.day, starters: data.starters });
+      setActiveDay({
+        record: data.day,
+        starters: data.starters,
+        projects: data.projects,
+      });
       onActiveDayChange(true);
     } catch (e) {
       setError(errorText(e));
@@ -156,11 +163,28 @@ export default function AocView({
     }
   }, []);
 
+  useManagedToast(
+    "aoc-view-error",
+    !activeDay && error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss AoC error",
+          onDismiss: () => setError(""),
+          content: error,
+        }
+      : null,
+  );
+
   if (activeDay) {
     return (
       <AocWorkbench
         initialDay={activeDay.record}
         starters={activeDay.starters}
+        initialProjects={activeDay.projects}
         connection={connection}
         toolchain={toolchain}
         onBack={() => {
@@ -247,67 +271,6 @@ export default function AocView({
           </div>
         }
       />
-
-      {error && (
-        <div role="alert" className="banner error aoc-banner">
-          <span>{error}</span>
-          <Button className="text-button" onClick={() => setError("")}>
-            Dismiss
-          </Button>
-        </div>
-      )}
-
-      <Panel className="panel aoc-status-strip">
-        <div className="aoc-status-left">
-          <Snowflake size={18} className="aoc-snowflake-icon" />
-          <div>
-            <strong>
-              {connection.kind === "ready"
-                ? connection.label
-                : "Public mode · Sign in for personal puzzle inputs & star submission"}
-            </strong>
-            <p className="small">
-              {connection.kind === "ready"
-                ? connection.detail
-                : connection.detail}
-            </p>
-          </div>
-        </div>
-        <div className="aoc-status-right">
-          <div className="aoc-toolchain-chips">
-            <Badge
-              variant="light"
-              color={toolchain?.java.available ? "mint" : "gray"}
-            >
-              {toolchain?.java.available
-                ? `Java ${toolchain.java.major ?? ""} Local`
-                : "Java unavailable"}
-            </Badge>
-            <Badge
-              variant="light"
-              color={toolchain?.cpp.available ? "mint" : "gray"}
-            >
-              {toolchain?.cpp.available ? "C++26 Local" : "C++26 unavailable"}
-            </Badge>
-          </div>
-          {connection.kind !== "ready" && (
-            <div className="aoc-inline-actions">
-              <Button
-                className="button ghost compact"
-                onClick={onRecheckBridge}
-              >
-                <RotateCcw size={13} /> Check bridge
-              </Button>
-              <Button
-                className="button ghost compact"
-                onClick={onOpenConnections}
-              >
-                Connections
-              </Button>
-            </div>
-          )}
-        </div>
-      </Panel>
 
       <div className="aoc-meta-row">
         <span className="small">
