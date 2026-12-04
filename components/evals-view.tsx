@@ -405,7 +405,9 @@ export default function EvalsView({
             <div className="eval-overview-stack">
               <div className="eval-kpi-strip">
                 <div className="eval-kpi-card">
-                  <span>Coach Pass Rate</span>
+                  <span>
+                    {summary.mode === "auditor" ? "Classification Accuracy" : "Coach Pass Rate"}
+                  </span>
                   <strong>
                     {summary.coachOkCount}/{summary.totalItems} (
                     {summary.totalItems
@@ -414,9 +416,11 @@ export default function EvalsView({
                     %)
                   </strong>
                   <small>
-                    {summary.mode === "rollout"
-                      ? `Justified ready: ${summary.justifiedReadyCount} · Premature: ${summary.prematureReadyCount}`
-                      : `Warm ${summary.warmOk}/${summary.warmTotal} · Cold ${summary.coldOk}/${summary.coldTotal}`}
+                    {summary.mode === "auditor" && summary.auditorMetrics
+                      ? `Recall ${summary.auditorMetrics.blockingRecall ?? 0}% · FPR ${summary.auditorMetrics.falsePositiveRate ?? 0}% · Goalpost ${summary.auditorMetrics.movingGoalpostRate ?? 0}%`
+                      : summary.mode === "rollout"
+                        ? `Justified ready: ${summary.justifiedReadyCount} · Premature: ${summary.prematureReadyCount}`
+                        : `Warm ${summary.warmOk}/${summary.warmTotal} · Cold ${summary.coldOk}/${summary.coldTotal}`}
                   </small>
                 </div>
                 <div className="eval-kpi-card">
@@ -451,6 +455,39 @@ export default function EvalsView({
                   </small>
                 </div>
               </div>
+
+              {summary.mode === "auditor" && summary.auditorMetrics && (
+                <div className="eval-kpi-strip">
+                  <div className="eval-kpi-card">
+                    <span>Blocking Recall (Gate &ge; 95%)</span>
+                    <strong>{summary.auditorMetrics.blockingRecall ?? 0}%</strong>
+                    <small>
+                      TP {summary.auditorMetrics.tp} / FN {summary.auditorMetrics.fn} · Hydrator{" "}
+                      {summary.auditorMetrics.hydratorCatches}
+                    </small>
+                  </div>
+                  <div className="eval-kpi-card">
+                    <span>False Positive Rate (Gate &le; 5%)</span>
+                    <strong>{summary.auditorMetrics.falsePositiveRate ?? 0}%</strong>
+                    <small>
+                      FP {summary.auditorMetrics.fp} / TN {summary.auditorMetrics.tn}
+                    </small>
+                  </div>
+                  <div className="eval-kpi-card">
+                    <span>Moving-Goalpost Rate (Gate &le; 2%)</span>
+                    <strong>{summary.auditorMetrics.movingGoalpostRate ?? 0}%</strong>
+                    <small>
+                      {summary.auditorMetrics.goalpostFailures}/
+                      {summary.auditorMetrics.goalpostTotal} Pass-2 pairs
+                    </small>
+                  </div>
+                  <div className="eval-kpi-card">
+                    <span>Clean Draft Tool Rounds (Gate &le; 0.5)</span>
+                    <strong>{summary.auditorMetrics.avgCleanToolRounds ?? 0}</strong>
+                    <small>Avg LLM tool batches on clean drafts</small>
+                  </div>
+                </div>
+              )}
 
               <div className="eval-charts-grid">
                 <ModelPassRateChart

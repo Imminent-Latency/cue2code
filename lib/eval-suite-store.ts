@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { presentTraceDetail } from "./agent-trace-presentation";
 import type { TraceDetail, TraceEvent, TraceRun } from "./agent-trace-types";
 import type {
+  EvalAuditorMetrics,
   EvalCaseMeta,
   EvalCellView,
   EvalComparisonView,
@@ -166,11 +167,85 @@ function classifyErrorCategory(
   return "otherError";
 }
 
-function detectRunMode(raw: any): "opening" | "checkpoint" | "rollout" {
+function detectRunMode(raw: any): "opening" | "checkpoint" | "rollout" | "auditor" {
   const mode = String(raw?.meta?.mode ?? "").toLowerCase();
+  if (mode === "auditor") return "auditor";
   if (mode === "rollout" || Array.isArray(raw?.scenarios)) return "rollout";
   if (mode === "checkpoint") return "checkpoint";
   return "opening";
+}
+
+function computeAuditorMetricsFromRows(
+  rows: any[],
+  caseLookup?: Map<string, any>,
+): EvalAuditorMetrics {
+  let tp = 0;
+  let fp = 0;
+  let tn = 0;
+  let fn = 0;
+  let goalpostTotal = 0;
+  let goalpostFailures = 0;
+  let hydratorCatches = 0;
+  const cleanRounds: number[] = [];
+
+  for (const r of rows) {
+    const metaCase = caseLookup?.get(String(r.caseId ?? ""));
+    const expectedOk =
+      typeof r.expectedOk === "boolean"
+        ? r.expectedOk
+        : typeof metaCase?.expectations?.expectedOk === "boolean"
+          ? metaCase.expectations.expectedOk
+          : true;
+    const predictedOk =
+      typeof r.predictedOk === "boolean" ? r.predictedOk : Boolean(r.correct);
+    const stageCaught = String(r.stageCaught ?? "auditor");
+    const bucket = String(r.bucket ?? metaCase?.expectations?.bucket ?? "");
+
+    if (stageCaught === "hydrator") hydratorCatches++;
+
+    if (!expectedOk) {
+      if (!predictedOk && stageCaught !== "error") tp++;
+      else fn++;
+    } else {
+      if (predictedOk && stageCaught !== "error") tn++;
+      else fp++;
+    }
+
+    if (bucket === "moving-goalpost-pass2") {
+      goalpostTotal++;
+      if (!predictedOk) goalpostFailures++;
+    }
+    if (
+      bucket === "true-negative-clean" ||
+      bucket === "true-negative-fp-trap" ||
+      bucket === "moving-goalpost-pass2"
+    ) {
+      if (typeof r.toolRounds === "number") cleanRounds.push(r.toolRounds);
+    }
+  }
+
+  return {
+    blockingRecall: tp + fn > 0 ? Number(((100 * tp) / (tp + fn)).toFixed(1)) : null,
+    falsePositiveRate: fp + tn > 0 ? Number(((100 * fp) / (fp + tn)).toFixed(1)) : null,
+    movingGoalpostRate:
+      goalpostTotal > 0
+        ? Number(((100 * goalpostFailures) / goalpostTotal).toFixed(1))
+        : null,
+    avgCleanToolRounds: cleanRounds.length
+      ? Number(
+          (
+            cleanRounds.reduce((a, b) => a + b, 0) / cleanRounds.length
+          ).toFixed(2),
+        )
+      : null,
+    hydratorCatches,
+    tp,
+    fp,
+    tn,
+    fn,
+    goalpostTotal,
+    goalpostFailures,
+  };
 }
 
 function detectHarness(raw: any, dirName: string): EvalHarness {
@@ -303,7 +378,7 @@ function extractTaxonomyFromTraces(
 
 function summarizeModelRows(
   rows: any[],
-  mode: "opening" | "checkpoint" | "rollout",
+  mode: "opening" | "checkpoint" | "rollout" | "auditor",
   caseLookup: Map<string, any>,
 ): EvalModelAggregate[] {
   const byModel = new Map<string, any[]>();
@@ -416,6 +491,9 @@ function summarizeModelRows(
         deliveryErrorCount: 0,
         deliveredTurns: okItems.length,
         attemptedTurns: items.length,
+        ...(mode === "auditor"
+          ? { auditorMetrics: computeAuditorMetricsFromRows(items, caseLookup) }
+          : {}),
       });
     }
   }
@@ -529,6 +607,9 @@ export function listEvalRuns(): EvalRunSummary[] {
         judgeScoredCount: judgeScores.length,
         models: [...modelSet],
         modelCount: modelSet.size,
+        ...(mode === "auditor"
+          ? { auditorMetrics: computeAuditorMetricsFromRows(results, caseLookup) }
+          : {}),
       });
     } catch {
       /* Ignore unreadable or partial directories. */
@@ -643,8 +724,16 @@ export function getEvalRunDetail(
             auditPasses: Number(r.traceMetrics?.auditPasses ?? 0),
             auditRevised: Boolean(r.traceMetrics?.auditRevised),
             rootTraceId: r.traceMetrics?.rootId ? String(r.traceMetrics.rootId) : null,
-            status: r.result?.status ? String(r.result.status) : null,
-            message: r.result?.message ? String(r.result.message) : null,
+            status: r.result?.status
+              ? String(r.result.status)
+              : mode === "auditor"
+                ? `${String(r.stageCaught ?? "auditor")}:${r.predictedOk ? "ok" : "block"}`
+                : null,
+            message: r.result?.message
+              ? String(r.result.message)
+              : mode === "auditor" && Array.isArray(r.blockingIssues) && r.blockingIssues.length > 0
+                ? String(r.blockingIssues[0]?.message ?? "")
+                : null,
             summary: r.result?.evaluation?.summary
               ? String(r.result.evaluation.summary)
               : null,

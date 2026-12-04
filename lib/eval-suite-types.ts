@@ -1,7 +1,21 @@
 import type { TraceDetail } from "./agent-trace-types";
 
-export type EvalMode = "opening" | "checkpoint" | "rollout" | "suite";
+export type EvalMode = "opening" | "checkpoint" | "rollout" | "auditor" | "suite";
 export type EvalHarness = "sdk" | "classic";
+
+export type EvalAuditorMetrics = {
+  blockingRecall: number | null;
+  falsePositiveRate: number | null;
+  movingGoalpostRate: number | null;
+  avgCleanToolRounds: number | null;
+  hydratorCatches: number;
+  tp: number;
+  fp: number;
+  tn: number;
+  fn: number;
+  goalpostTotal: number;
+  goalpostFailures: number;
+};
 
 export type EvalFailureTaxonomy = {
   auditRecording: number;
@@ -48,12 +62,13 @@ export type EvalModelAggregate = {
   deliveryErrorCount: number;
   deliveredTurns: number;
   attemptedTurns: number;
+  auditorMetrics?: EvalAuditorMetrics;
 };
 
 export type EvalRunSummary = {
   id: string;
   label: string;
-  mode: "opening" | "checkpoint" | "rollout";
+  mode: "opening" | "checkpoint" | "rollout" | "auditor";
   harness: EvalHarness;
   auditor: string;
   suite: string;
@@ -80,6 +95,7 @@ export type EvalRunSummary = {
   judgeScoredCount: number;
   models: string[];
   modelCount: number;
+  auditorMetrics?: EvalAuditorMetrics;
 };
 
 export type EvalCaseMeta = {
