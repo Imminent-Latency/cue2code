@@ -1,4 +1,5 @@
 const ruleId=1;
+const aocRuleId=2;
 export function judgeHeaderRule(endpoint,extensionId){
   const match=/^\/problems\/([a-z0-9-]+)\/(interpret_solution|submit)\/$/.exec(endpoint);
   if(!match||!/^[a-p]{32}$/.test(extensionId))throw new Error('Unsupported judge header scope');
@@ -10,6 +11,22 @@ export function judgeHeaderRule(endpoint,extensionId){
     ]},
     condition:{
       urlFilter:`|https://leetcode.com${endpoint}|`,
+      initiatorDomains:[extensionId],requestMethods:['post'],resourceTypes:['xmlhttprequest']
+    }
+  };
+}
+
+export function aocHeaderRule(endpoint,extensionId){
+  const match=/^\/2026\/day\/([1-9]|1\d|2[0-5])\/answer$/.exec(endpoint);
+  if(!match||!/^[a-p]{32}$/.test(extensionId))throw new Error('Unsupported AoC header scope');
+  return {
+    id:aocRuleId,priority:1,
+    action:{type:'modifyHeaders',requestHeaders:[
+      {header:'Origin',operation:'set',value:'https://adventofcode.com'},
+      {header:'Referer',operation:'set',value:`https://adventofcode.com/2026/day/${match[1]}`}
+    ]},
+    condition:{
+      urlFilter:`|https://adventofcode.com${endpoint}|`,
       initiatorDomains:[extensionId],requestMethods:['post'],resourceTypes:['xmlhttprequest']
     }
   };
@@ -32,6 +49,21 @@ export class JudgeHeaders{
       finally{
         // A cleanup failure must never hide an already received remote judge ID.
         try{await this.netRequest.updateSessionRules({removeRuleIds:[ruleId]});this.cleanupFailed=false;}
+        catch{this.cleanupFailed=true;}
+      }
+    };
+    const result=this.queue.then(execute,execute);
+    this.queue=result.catch(()=>{});
+    return result;
+  }
+  runAoc(endpoint,method,send){
+    if(method!=='POST'||!/^\/2026\/day\/([1-9]|1\d|2[0-5])\/answer$/.test(endpoint))return send();
+    const execute=async()=>{
+      const rule=aocHeaderRule(endpoint,this.extensionId);
+      await this.netRequest.updateSessionRules({removeRuleIds:[aocRuleId],addRules:[rule]});
+      try{return await send();}
+      finally{
+        try{await this.netRequest.updateSessionRules({removeRuleIds:[aocRuleId]});this.cleanupFailed=false;}
         catch{this.cleanupFailed=true;}
       }
     };

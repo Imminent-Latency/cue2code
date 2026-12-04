@@ -1,0 +1,1156 @@
+import {
+  execFileSync,
+  spawn,
+  type ChildProcessWithoutNullStreams,
+} from "node:child_process";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { LanguageId } from "./languages";
+import { CPP_PREAMBLE } from "./cpp-lsp";
+import type {
+  AocCppToolchainInfo,
+  AocJavaToolchainInfo,
+  AocRunResult,
+  AocToolchainStatus,
+} from "./aoc-types";
+
+const MAX_OUTPUT_BYTES = 256 * 1024;
+const DEFAULT_TIMEOUT_MS = 15_000;
+const COMPILE_TIMEOUT_MS = 30_000;
+
+export type AocRunTarget = {
+  kind: "example" | "puzzle";
+  id?: string;
+  label: string;
+  input: string;
+  expected?: string;
+};
+
+export type AocRunBatchRequest = {
+  runId: string;
+  language: LanguageId;
+  part: 1 | 2;
+  source: string;
+  targets: AocRunTarget[];
+  timeoutMs?: number;
+  optimization?: "O2" | "O0";
+  signal?: AbortSignal;
+};
+
+type ActiveRunController = {
+  aborted: boolean;
+  kill: () => void;
+};
+
+const sharedRunner = globalThis as typeof globalThis & {
+  duoAocActiveRuns?: Map<string, ActiveRunController>;
+};
+
+const activeRuns = (sharedRunner.duoAocActiveRuns ??= new Map<
+  string,
+  ActiveRunController
+>());
+
+export function stopAocRun(runId: string): boolean {
+  const entry = activeRuns.get(runId);
+  if (!entry) return false;
+  entry.aborted = true;
+  entry.kill();
+  return true;
+}
+
+function parseJavaMajor(versionOut: string): { version?: string; major?: number } {
+  const m = /(?:javac|java)\s+([0-9]+(?:\.[0-9._+-]+)?)/i.exec(versionOut);
+  if (!m) return {};
+  const ver = m[1];
+  const parts = ver.split(".");
+  const first = Number.parseInt(parts[0], 10);
+  const major =
+    first === 1 && parts[1] ? Number.parseInt(parts[1], 10) : first;
+  return {
+    version: ver,
+    major: Number.isFinite(major) ? major : undefined,
+  };
+}
+
+function tryJavac(javacBin: string): { version?: string; major?: number } | null {
+  try {
+    const out = execFileSync(/* turbopackIgnore: true */ javacBin, ["-version"], {
+      encoding: "utf8",
+      timeout: 5000,
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+    const parsed = parseJavaMajor(out);
+    return parsed.major ? parsed : { version: out || "javac" };
+  } catch {
+    return null;
+  }
+}
+
+export function findJavaToolchain(): AocJavaToolchainInfo {
+  const candidates: string[] = [];
+  const pushHome = (home?: string | null) => {
+    const trimmed = home?.trim();
+    if (!trimmed) return;
+    candidates.push(path.join(trimmed, "bin", "javac"));
+  };
+
+  pushHome(process.env.DUO_JAVA_HOME);
+  pushHome(process.env.JAVA_HOME);
+
+  // Scan SDKMAN candidates first for JDK 25+ since PATH may default to an older JDK.
+  const sdkmanDir = path.join(os.homedir(), ".sdkman", "candidates", "java");
+  if (existsSync(/* turbopackIgnore: true */ sdkmanDir)) {
+    try {
+      const dirs = readdirSync(/* turbopackIgnore: true */ sdkmanDir, {
+        withFileTypes: true,
+      })
+        .filter((d) => d.isDirectory() && d.name !== "current")
+        .map((d) => d.name)
+        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+      for (const name of dirs) {
+        candidates.push(path.join(sdkmanDir, name, "bin", "javac"));
+      }
+    } catch {
+      /* Ignore unreadable SDKMAN dir. */
+    }
+  }
+
+  if (process.platform === "darwin") {
+    try {
+      const home25 = execFileSync(
+        /* turbopackIgnore: true */ "/usr/libexec/java_home",
+        ["-v", "25"],
+        { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] },
+      ).trim();
+      pushHome(home25);
+    } catch {
+      /* No JDK 25 registered via java_home. */
+    }
+  }
+
+  candidates.push(
+    "/opt/homebrew/opt/openjdk@25/bin/javac",
+    "/opt/homebrew/opt/openjdk/bin/javac",
+    "/usr/local/opt/openjdk/bin/javac",
+    "javac",
+  );
+
+  const seen = new Set<string>();
+  let bestFallback: AocJavaToolchainInfo | undefined;
+
+  for (const javacBin of candidates) {
+    if (seen.has(javacBin)) continue;
+    seen.add(javacBin);
+    if (path.isAbsolute(javacBin) && !existsSync(/* turbopackIgnore: true */ javacBin)) {
+      continue;
+    }
+    const probe = tryJavac(javacBin);
+    if (!probe) continue;
+    const javaBin =
+      javacBin === "javac"
+        ? "java"
+        : path.join(path.dirname(javacBin), "java");
+    if (path.isAbsolute(javaBin) && !existsSync(/* turbopackIgnore: true */ javaBin)) {
+      continue;
+    }
+    const major = probe.major;
+    const isJava25 = typeof major === "number" && major >= 25;
+    const info: AocJavaToolchainInfo = {
+      available: true,
+      javacBin,
+      javaBin,
+      version: probe.version,
+      major,
+      isJava25,
+      detail: `JDK ${probe.version ?? major ?? "unknown"}${isJava25 ? " (--enable-preview --release 25)" : ""}`,
+    };
+    if (isJava25) return info;
+    if (!bestFallback) bestFallback = info;
+  }
+
+  if (bestFallback) return bestFallback;
+
+  return {
+    available: false,
+    javacBin: "javac",
+    javaBin: "java",
+    isJava25: false,
+    detail: "No local JDK (javac/java) found on PATH or in ~/.sdkman.",
+  };
+}
+
+export function findCppToolchain(): AocCppToolchainInfo {
+  const candidates = [
+    process.env.DUO_CXX_BIN?.trim(),
+    "/opt/homebrew/opt/llvm/bin/clang++",
+    "/usr/local/opt/llvm/bin/clang++",
+    "/usr/bin/clang++",
+    "clang++",
+    "g++",
+  ].filter((c): c is string => Boolean(c));
+
+  const seen = new Set<string>();
+  for (const cxxBin of candidates) {
+    if (seen.has(cxxBin)) continue;
+    seen.add(cxxBin);
+    if (path.isAbsolute(cxxBin) && !existsSync(/* turbopackIgnore: true */ cxxBin)) {
+      continue;
+    }
+    try {
+      const out = execFileSync(/* turbopackIgnore: true */ cxxBin, ["--version"], {
+        encoding: "utf8",
+        timeout: 5000,
+        stdio: ["ignore", "pipe", "pipe"],
+      }).trim();
+      const firstLine = out.split(/\r?\n/)[0]?.trim() || cxxBin;
+      return {
+        available: true,
+        cxxBin,
+        version: firstLine,
+        standard: "c++26",
+        detail: `${firstLine} · -std=c++26`,
+      };
+    } catch {
+      /* Try next compiler candidate. */
+    }
+  }
+
+  return {
+    available: false,
+    cxxBin: "clang++",
+    standard: "c++26",
+    detail: "No local C++ compiler (clang++/g++) found.",
+  };
+}
+
+export function probeAocToolchains(): AocToolchainStatus {
+  return {
+    java: findJavaToolchain(),
+    cpp: findCppToolchain(),
+  };
+}
+
+function killProcessGroup(proc: ChildProcessWithoutNullStreams) {
+  const pid = proc.pid;
+  if (pid && process.platform !== "win32") {
+    try {
+      process.kill(-pid, "SIGKILL");
+      return;
+    } catch {
+      /* Fall back to direct kill if process group already exited. */
+    }
+  }
+  try {
+    proc.kill("SIGKILL");
+  } catch {
+    /* Process already exited. */
+  }
+}
+
+type ExecOutput = {
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  stdout: string;
+  stderr: string;
+  stdoutTruncated: boolean;
+  stderrTruncated: boolean;
+  timedOut: boolean;
+  aborted: boolean;
+  elapsedMs: number;
+};
+
+function runProcess(
+  command: string,
+  args: string[],
+  opts: {
+    cwd: string;
+    stdinText?: string;
+    timeoutMs: number;
+    runEntry: ActiveRunController;
+    signal?: AbortSignal;
+  },
+): Promise<ExecOutput> {
+  return new Promise((resolve, reject) => {
+    if (opts.runEntry.aborted || opts.signal?.aborted) {
+      resolve({
+        code: null,
+        signal: "SIGKILL",
+        stdout: "",
+        stderr: "Run stopped by user.",
+        stdoutTruncated: false,
+        stderrTruncated: false,
+        timedOut: false,
+        aborted: true,
+        elapsedMs: 0,
+      });
+      return;
+    }
+
+    const startedAt = performance.now();
+    const proc = spawn(/* turbopackIgnore: true */ command, args, {
+      cwd: opts.cwd,
+      detached: process.platform !== "win32",
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
+    let stdoutTruncated = false;
+    let stderrTruncated = false;
+    let timedOut = false;
+    let aborted = false;
+    let settled = false;
+
+    const prevKill = opts.runEntry.kill;
+    opts.runEntry.kill = () => {
+      aborted = true;
+      killProcessGroup(proc);
+      prevKill();
+    };
+
+    const onAbortSignal = () => {
+      aborted = true;
+      opts.runEntry.aborted = true;
+      killProcessGroup(proc);
+    };
+    opts.signal?.addEventListener("abort", onAbortSignal, { once: true });
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killProcessGroup(proc);
+    }, opts.timeoutMs);
+    timer.unref?.();
+
+    proc.stdout.on("data", (chunk: Buffer) => {
+      if (stdoutBytes < MAX_OUTPUT_BYTES) {
+        const slice = chunk.subarray(0, MAX_OUTPUT_BYTES - stdoutBytes);
+        stdoutChunks.push(slice);
+        stdoutBytes += slice.length;
+        if (slice.length < chunk.length) stdoutTruncated = true;
+      } else {
+        stdoutTruncated = true;
+      }
+    });
+
+    proc.stderr.on("data", (chunk: Buffer) => {
+      if (stderrBytes < MAX_OUTPUT_BYTES) {
+        const slice = chunk.subarray(0, MAX_OUTPUT_BYTES - stderrBytes);
+        stderrChunks.push(slice);
+        stderrBytes += slice.length;
+        if (slice.length < chunk.length) stderrTruncated = true;
+      } else {
+        stderrTruncated = true;
+      }
+    });
+
+    proc.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      opts.signal?.removeEventListener("abort", onAbortSignal);
+      reject(err);
+    });
+
+    proc.on("close", (code, signal) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      opts.signal?.removeEventListener("abort", onAbortSignal);
+      resolve({
+        code,
+        signal,
+        stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+        stderr: Buffer.concat(stderrChunks).toString("utf8"),
+        stdoutTruncated,
+        stderrTruncated,
+        timedOut,
+        aborted: aborted || opts.runEntry.aborted,
+        elapsedMs: Math.max(0, Math.round(performance.now() - startedAt)),
+      });
+    });
+
+    if (opts.stdinText !== undefined) {
+      proc.stdin.write(opts.stdinText, "utf8");
+    }
+    proc.stdin.end();
+  });
+}
+
+function stripTempDir(text: string, tempDir: string): string {
+  const escaped = tempDir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text
+    .replace(new RegExp(escaped + "[/\\\\]?", "g"), "")
+    .replace(/\.\/solution\.cpp:/g, "solution.cpp:");
+}
+
+function lastNonEmptyLine(text: string): string | undefined {
+  const lines = text.split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const trimmed = lines[i].trim();
+    if (trimmed.length > 0) return trimmed;
+  }
+  return undefined;
+}
+
+function clampTimeout(ms?: number): number {
+  if (typeof ms !== "number" || !Number.isFinite(ms)) return DEFAULT_TIMEOUT_MS;
+  return Math.min(60_000, Math.max(1000, Math.round(ms)));
+}
+
+function stripJavaCommentsAndStrings(src: string): string {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/\/\/[^\n]*/g, " ")
+    .replace(/"(?:\\.|[^"\\])*"/g, '""');
+}
+
+function generateJavaRunnerSource(): string {
+  return `import java.io.*;
+import java.lang.reflect.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+
+public class AocRunner {
+    private static String extractLastLine(String text) {
+        String[] lines = text.split("\\\\R");
+        for (int i = lines.length - 1; i >= 0; i--) {
+            String t = lines[i].trim();
+            if (!t.isEmpty()) return t;
+        }
+        return "";
+    }
+
+    public static void main(String[] args) throws Exception {
+        String partMethod = args[0];
+        Path inputPath = Path.of(args[1]);
+        Path answerPath = Path.of(args[2]);
+        Path metricsPath = Path.of(args[3]);
+
+        String input = Files.readString(inputPath, StandardCharsets.UTF_8);
+
+        Method method = null;
+        boolean acceptsInput = true;
+        for (Class<?> paramType : new Class<?>[] { String.class, CharSequence.class, Object.class }) {
+            try {
+                method = Solution.class.getDeclaredMethod(partMethod, paramType);
+                break;
+            } catch (NoSuchMethodException ignored) {}
+        }
+        if (method == null) {
+            try {
+                method = Solution.class.getDeclaredMethod(partMethod);
+                acceptsInput = false;
+            } catch (NoSuchMethodException ignored) {}
+        }
+
+        if (method != null) {
+            method.setAccessible(true);
+            Object instance = null;
+            if (!Modifier.isStatic(method.getModifiers())) {
+                Constructor<Solution> ctor = Solution.class.getDeclaredConstructor();
+                ctor.setAccessible(true);
+                instance = ctor.newInstance();
+            }
+            long t0 = System.nanoTime();
+            Object result;
+            try {
+                result = acceptsInput ? method.invoke(instance, input) : method.invoke(instance);
+            } catch (InvocationTargetException ite) {
+                Throwable cause = ite.getCause() != null ? ite.getCause() : ite;
+                cause.printStackTrace(System.err);
+                System.exit(2);
+                return;
+            }
+            long elapsedMs = Math.max(0L, Math.round((System.nanoTime() - t0) / 1_000_000.0));
+            String answer = Objects.toString(result, "").trim();
+            Files.writeString(answerPath, answer, StandardCharsets.UTF_8);
+            Files.writeString(metricsPath, "{\\"runMs\\":" + elapsedMs + "}", StandardCharsets.UTF_8);
+            return;
+        }
+
+        // Fallback: support standalone Solution.main(String[] args) reading stdin.
+        Method mainMethod = null;
+        try {
+            mainMethod = Solution.class.getDeclaredMethod("main", String[].class);
+        } catch (NoSuchMethodException ignored) {}
+        if (mainMethod == null) {
+            System.err.println("Solution must define " + partMethod + "(String input) or main(String[] args).");
+            System.exit(3);
+            return;
+        }
+
+        mainMethod.setAccessible(true);
+        PrintStream origOut = System.out;
+        InputStream origIn = System.in;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        PrintStream tee = new PrintStream(new OutputStream() {
+            @Override public void write(int b) throws IOException {
+                origOut.write(b);
+                captured.write(b);
+            }
+            @Override public void write(byte[] b, int off, int len) throws IOException {
+                origOut.write(b, off, len);
+                captured.write(b, off, len);
+            }
+            @Override public void flush() throws IOException {
+                origOut.flush();
+            }
+        }, true, StandardCharsets.UTF_8);
+        System.setOut(tee);
+        System.setIn(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)));
+
+        long t0 = System.nanoTime();
+        try {
+            mainMethod.invoke(null, (Object) new String[0]);
+        } catch (InvocationTargetException ite) {
+            Throwable cause = ite.getCause() != null ? ite.getCause() : ite;
+            cause.printStackTrace(System.err);
+            System.exit(2);
+            return;
+        } finally {
+            tee.flush();
+            System.setOut(origOut);
+            System.setIn(origIn);
+        }
+        long elapsedMs = Math.max(0L, Math.round((System.nanoTime() - t0) / 1_000_000.0));
+        String answer = extractLastLine(captured.toString(StandardCharsets.UTF_8));
+        Files.writeString(answerPath, answer, StandardCharsets.UTF_8);
+        Files.writeString(metricsPath, "{\\"runMs\\":" + elapsedMs + "}", StandardCharsets.UTF_8);
+    }
+}
+`;
+}
+
+function generateCppRunnerSource(part: 1 | 2, hasSolutionClass: boolean): string {
+  const fnName = part === 1 ? "part1" : "part2";
+  const solveSection = hasSolutionClass
+    ? `template <typename S>
+concept has_member_solve = requires(S s, const std::string& in) {
+    s.${fnName}(in);
+};
+
+template <typename S>
+concept has_member_solve_noarg = requires(S s) {
+    s.${fnName}();
+};
+
+template <typename S = Solution>
+inline std::string invoke_solve(const std::string& input) {
+    if constexpr (has_member_solve<S>) {
+        S s;
+        return format_answer(s.${fnName}(input));
+    } else if constexpr (has_member_solve_noarg<S>) {
+        S s;
+        return format_answer(s.${fnName}());
+    } else {
+        static_assert(has_member_solve<S>, "Solution must define ${fnName}(string_view input) or ${fnName}(const string& input).");
+        return "";
+    }
+}`
+    : `inline std::string invoke_solve(const std::string& input) {
+    return format_answer(${fnName}(input));
+}`;
+  return `#include "solution.cpp"
+#include <algorithm>
+#include <chrono>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <type_traits>
+
+namespace aoc_harness {
+
+inline std::string trim_copy(std::string s) {
+    size_t a = 0;
+    while (a < s.size() && (s[a] == ' ' || s[a] == '\\t' || s[a] == '\\r' || s[a] == '\\n')) ++a;
+    size_t b = s.size();
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\\t' || s[b - 1] == '\\r' || s[b - 1] == '\\n')) --b;
+    return s.substr(a, b - a);
+}
+
+template <typename T>
+std::string format_answer(T&& val) {
+    using D = std::decay_t<T>;
+    if constexpr (std::is_same_v<D, std::string>) {
+        return trim_copy(val);
+    } else if constexpr (std::is_same_v<D, std::string_view>) {
+        return trim_copy(std::string(val));
+    } else if constexpr (std::is_same_v<D, const char*> || std::is_same_v<D, char*>) {
+        return val ? trim_copy(std::string(val)) : std::string();
+    } else if constexpr (std::is_same_v<D, bool>) {
+        return val ? "true" : "false";
+    } else if constexpr (std::is_same_v<D, __int128>) {
+        if (val == 0) return "0";
+        bool neg = val < 0;
+        unsigned __int128 u = neg ? -static_cast<unsigned __int128>(val) : static_cast<unsigned __int128>(val);
+        std::string s;
+        while (u > 0) { s.push_back(static_cast<char>('0' + (u % 10))); u /= 10; }
+        if (neg) s.push_back('-');
+        std::reverse(s.begin(), s.end());
+        return s;
+    } else if constexpr (std::is_same_v<D, unsigned __int128>) {
+        if (val == 0) return "0";
+        unsigned __int128 u = val;
+        std::string s;
+        while (u > 0) { s.push_back(static_cast<char>('0' + (u % 10))); u /= 10; }
+        std::reverse(s.begin(), s.end());
+        return s;
+    } else {
+        std::ostringstream oss;
+        oss << val;
+        return trim_copy(oss.str());
+    }
+}
+
+${solveSection}
+
+} // namespace aoc_harness
+
+int main(int argc, char** argv) {
+    std::ifstream ifs(argv[1], std::ios::binary);
+    std::ostringstream buf;
+    buf << ifs.rdbuf();
+    std::string input = buf.str();
+
+    auto t0 = std::chrono::steady_clock::now();
+    std::string answer = aoc_harness::invoke_solve(input);
+    auto t1 = std::chrono::steady_clock::now();
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+
+    std::ofstream ans_out(argv[2], std::ios::binary);
+    ans_out << answer;
+    std::ofstream met_out(argv[3], std::ios::binary);
+    met_out << "{\\"runMs\\":" << ms << "}";
+    return 0;
+}
+`;
+}
+
+function stripCppComments(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/\/\/[^\n]*/g, " ");
+}
+
+function hasCppMain(source: string): boolean {
+  return /\b(?:int|auto)\s+main\s*\(/.test(stripCppComments(source));
+}
+
+function hasCppSolutionClass(source: string): boolean {
+  return /\b(?:class|struct)\s+Solution\b/.test(stripCppComments(source));
+}
+
+function makeCompileErrorResult(
+  target: AocRunTarget,
+  part: 1 | 2,
+  language: LanguageId,
+  compileError: string,
+  compileMs: number,
+): AocRunResult {
+  return {
+    id: crypto.randomUUID(),
+    targetKind: target.kind,
+    targetId: target.id,
+    targetLabel: target.label,
+    part,
+    language,
+    status: "compile-error",
+    expected: target.expected,
+    stdout: "",
+    stderr: "",
+    compileError,
+    compileMs,
+    ranAt: Date.now(),
+  };
+}
+
+async function runJavaBatch(
+  req: AocRunBatchRequest,
+  runEntry: ActiveRunController,
+): Promise<AocRunResult[]> {
+  const javaTool = findJavaToolchain();
+  if (!javaTool.available) {
+    return req.targets.map((t) =>
+      makeCompileErrorResult(t, req.part, "java", javaTool.detail, 0),
+    );
+  }
+
+  const withoutComments = stripJavaCommentsAndStrings(req.source);
+  if (/\bpackage\s+[A-Za-z_][\w.]*\s*;/.test(withoutComments)) {
+    return req.targets.map((t) =>
+      makeCompileErrorResult(
+        t,
+        req.part,
+        "java",
+        "Remove the `package` declaration from Solution.java so the local AoC runner can compile it.",
+        0,
+      ),
+    );
+  }
+
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-aoc-java-"));
+  const timeoutMs = clampTimeout(req.timeoutMs);
+  const partMethod = req.part === 1 ? "part1" : "part2";
+
+  try {
+    writeFileSync(path.join(tempDir, "Solution.java"), req.source, "utf8");
+    writeFileSync(
+      path.join(tempDir, "AocRunner.java"),
+      generateJavaRunnerSource(),
+      "utf8",
+    );
+
+    const javacArgs = javaTool.isJava25
+      ? [
+          "--enable-preview",
+          "--release",
+          "25",
+          "-encoding",
+          "UTF-8",
+          "Solution.java",
+          "AocRunner.java",
+        ]
+      : ["-encoding", "UTF-8", "Solution.java", "AocRunner.java"];
+
+    const compileOut = await runProcess(javaTool.javacBin, javacArgs, {
+      cwd: tempDir,
+      timeoutMs: COMPILE_TIMEOUT_MS,
+      runEntry,
+      signal: req.signal,
+    });
+
+    if (compileOut.aborted) {
+      return req.targets.map((t) =>
+        makeCompileErrorResult(
+          t,
+          req.part,
+          "java",
+          "Compilation stopped by user.",
+          compileOut.elapsedMs,
+        ),
+      );
+    }
+
+    if (compileOut.timedOut || compileOut.code !== 0) {
+      const msg = compileOut.timedOut
+        ? "javac timed out compiling Solution.java."
+        : stripTempDir(
+            (compileOut.stderr || compileOut.stdout || "Compilation failed.").trim(),
+            tempDir,
+          );
+      return req.targets.map((t) =>
+        makeCompileErrorResult(
+          t,
+          req.part,
+          "java",
+          msg,
+          compileOut.elapsedMs,
+        ),
+      );
+    }
+
+    const results: AocRunResult[] = [];
+    for (let i = 0; i < req.targets.length; i++) {
+      const target = req.targets[i];
+      if (runEntry.aborted || req.signal?.aborted) break;
+
+      const inputFile = path.join(tempDir, `input-${i}.txt`);
+      const answerFile = path.join(tempDir, `answer-${i}.txt`);
+      const metricsFile = path.join(tempDir, `metrics-${i}.json`);
+      writeFileSync(inputFile, target.input, "utf8");
+
+      const javaArgs = [
+        ...(javaTool.isJava25 ? ["--enable-preview"] : []),
+        "-Xmx1024m",
+        "-cp",
+        tempDir,
+        "AocRunner",
+        partMethod,
+        inputFile,
+        answerFile,
+        metricsFile,
+      ];
+
+      const execOut = await runProcess(javaTool.javaBin, javaArgs, {
+        cwd: tempDir,
+        timeoutMs,
+        runEntry,
+        signal: req.signal,
+      });
+
+      const cleanStderr = stripTempDir(execOut.stderr, tempDir).trim();
+      if (execOut.timedOut) {
+        results.push({
+          id: crypto.randomUUID(),
+          targetKind: target.kind,
+          targetId: target.id,
+          targetLabel: target.label,
+          part: req.part,
+          language: "java",
+          status: "timeout",
+          expected: target.expected,
+          stdout: execOut.stdout,
+          stderr:
+            cleanStderr || `Execution timed out after ${timeoutMs / 1000}s.`,
+          compileMs: compileOut.elapsedMs,
+          runMs: execOut.elapsedMs,
+          stdoutTruncated: execOut.stdoutTruncated,
+          stderrTruncated: execOut.stderrTruncated,
+          ranAt: Date.now(),
+        });
+        continue;
+      }
+
+      if (execOut.aborted) {
+        results.push({
+          id: crypto.randomUUID(),
+          targetKind: target.kind,
+          targetId: target.id,
+          targetLabel: target.label,
+          part: req.part,
+          language: "java",
+          status: "runtime-error",
+          expected: target.expected,
+          stdout: execOut.stdout,
+          stderr: "Execution stopped by user.",
+          compileMs: compileOut.elapsedMs,
+          runMs: execOut.elapsedMs,
+          stdoutTruncated: execOut.stdoutTruncated,
+          stderrTruncated: execOut.stderrTruncated,
+          ranAt: Date.now(),
+        });
+        continue;
+      }
+
+      if (execOut.code !== 0) {
+        results.push({
+          id: crypto.randomUUID(),
+          targetKind: target.kind,
+          targetId: target.id,
+          targetLabel: target.label,
+          part: req.part,
+          language: "java",
+          status: "runtime-error",
+          expected: target.expected,
+          stdout: execOut.stdout,
+          stderr: cleanStderr || `Java exited with code ${execOut.code}.`,
+          compileMs: compileOut.elapsedMs,
+          runMs: execOut.elapsedMs,
+          stdoutTruncated: execOut.stdoutTruncated,
+          stderrTruncated: execOut.stderrTruncated,
+          ranAt: Date.now(),
+        });
+        continue;
+      }
+
+      const answer = existsSync(answerFile)
+        ? readFileSync(answerFile, "utf8").trim()
+        : "";
+      let runMs = execOut.elapsedMs;
+      if (existsSync(metricsFile)) {
+        try {
+          const metrics = JSON.parse(readFileSync(metricsFile, "utf8")) as {
+            runMs?: number;
+          };
+          if (typeof metrics.runMs === "number") runMs = metrics.runMs;
+        } catch {
+          /* Keep process elapsedMs. */
+        }
+      }
+
+      const expected = target.expected?.trim();
+      const matched =
+        expected && expected.length > 0 ? answer === expected : undefined;
+
+      results.push({
+        id: crypto.randomUUID(),
+        targetKind: target.kind,
+        targetId: target.id,
+        targetLabel: target.label,
+        part: req.part,
+        language: "java",
+        status: "ok",
+        answer,
+        ...(expected ? { expected, matched } : {}),
+        stdout: execOut.stdout,
+        stderr: cleanStderr,
+        compileMs: compileOut.elapsedMs,
+        runMs,
+        stdoutTruncated: execOut.stdoutTruncated,
+        stderrTruncated: execOut.stderrTruncated,
+        ranAt: Date.now(),
+      });
+    }
+
+    return results;
+  } finally {
+    try {
+      rmSync(tempDir, { recursive: true, force: true });
+    } catch {
+      /* Ignore temp cleanup failures. */
+    }
+  }
+}
+
+async function runCppBatch(
+  req: AocRunBatchRequest,
+  runEntry: ActiveRunController,
+): Promise<AocRunResult[]> {
+  const cppTool = findCppToolchain();
+  if (!cppTool.available) {
+    return req.targets.map((t) =>
+      makeCompileErrorResult(t, req.part, "cpp", cppTool.detail, 0),
+    );
+  }
+
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-aoc-cpp-"));
+  const timeoutMs = clampTimeout(req.timeoutMs);
+  const optFlag = req.optimization === "O0" ? "-O0" : "-O2";
+  const standaloneMain = hasCppMain(req.source);
+
+  try {
+    const preamblePath = path.join(tempDir, "aoc_preamble.hpp");
+    const solutionPath = path.join(tempDir, "solution.cpp");
+    const binaryPath = path.join(tempDir, "aoc_runner");
+    writeFileSync(preamblePath, CPP_PREAMBLE, "utf8");
+    writeFileSync(solutionPath, req.source, "utf8");
+
+    let compileTargetFile = solutionPath;
+    if (!standaloneMain) {
+      compileTargetFile = path.join(tempDir, "aoc_runner.cpp");
+      writeFileSync(
+        compileTargetFile,
+        generateCppRunnerSource(req.part, hasCppSolutionClass(req.source)),
+        "utf8",
+      );
+    }
+
+    const compileArgs = [
+      "-std=c++26",
+      optFlag,
+      "-Wall",
+      "-Wextra",
+      "-Wno-unused-parameter",
+      "-include",
+      preamblePath,
+      compileTargetFile,
+      "-o",
+      binaryPath,
+    ];
+
+    const compileOut = await runProcess(cppTool.cxxBin, compileArgs, {
+      cwd: tempDir,
+      timeoutMs: COMPILE_TIMEOUT_MS,
+      runEntry,
+      signal: req.signal,
+    });
+
+    if (compileOut.aborted) {
+      return req.targets.map((t) =>
+        makeCompileErrorResult(
+          t,
+          req.part,
+          "cpp",
+          "Compilation stopped by user.",
+          compileOut.elapsedMs,
+        ),
+      );
+    }
+
+    if (compileOut.timedOut || compileOut.code !== 0) {
+      const msg = compileOut.timedOut
+        ? "C++ compiler timed out."
+        : stripTempDir(
+            (compileOut.stderr || compileOut.stdout || "Compilation failed.").trim(),
+            tempDir,
+          );
+      return req.targets.map((t) =>
+        makeCompileErrorResult(
+          t,
+          req.part,
+          "cpp",
+          msg,
+          compileOut.elapsedMs,
+        ),
+      );
+    }
+
+    const results: AocRunResult[] = [];
+    for (let i = 0; i < req.targets.length; i++) {
+      const target = req.targets[i];
+      if (runEntry.aborted || req.signal?.aborted) break;
+
+      const inputFile = path.join(tempDir, `input-${i}.txt`);
+      const answerFile = path.join(tempDir, `answer-${i}.txt`);
+      const metricsFile = path.join(tempDir, `metrics-${i}.json`);
+      if (!standaloneMain) {
+        writeFileSync(inputFile, target.input, "utf8");
+      }
+
+      const execOut = await runProcess(
+        binaryPath,
+        standaloneMain ? [] : [inputFile, answerFile, metricsFile],
+        {
+          cwd: tempDir,
+          stdinText: standaloneMain ? target.input : undefined,
+          timeoutMs,
+          runEntry,
+          signal: req.signal,
+        },
+      );
+
+      const cleanStderr = stripTempDir(execOut.stderr, tempDir).trim();
+      if (execOut.timedOut) {
+        results.push({
+          id: crypto.randomUUID(),
+          targetKind: target.kind,
+          targetId: target.id,
+          targetLabel: target.label,
+          part: req.part,
+          language: "cpp",
+          status: "timeout",
+          expected: target.expected,
+          stdout: execOut.stdout,
+          stderr:
+            cleanStderr || `Execution timed out after ${timeoutMs / 1000}s.`,
+          compileMs: compileOut.elapsedMs,
+          runMs: execOut.elapsedMs,
+          stdoutTruncated: execOut.stdoutTruncated,
+          stderrTruncated: execOut.stderrTruncated,
+          ranAt: Date.now(),
+        });
+        continue;
+      }
+
+      if (execOut.aborted) {
+        results.push({
+          id: crypto.randomUUID(),
+          targetKind: target.kind,
+          targetId: target.id,
+          targetLabel: target.label,
+          part: req.part,
+          language: "cpp",
+          status: "runtime-error",
+          expected: target.expected,
+          stdout: execOut.stdout,
+          stderr: "Execution stopped by user.",
+          compileMs: compileOut.elapsedMs,
+          runMs: execOut.elapsedMs,
+          stdoutTruncated: execOut.stdoutTruncated,
+          stderrTruncated: execOut.stderrTruncated,
+          ranAt: Date.now(),
+        });
+        continue;
+      }
+
+      if (execOut.code !== 0) {
+        const sigMsg = execOut.signal ? `Terminated by ${execOut.signal}` : "";
+        results.push({
+          id: crypto.randomUUID(),
+          targetKind: target.kind,
+          targetId: target.id,
+          targetLabel: target.label,
+          part: req.part,
+          language: "cpp",
+          status: "runtime-error",
+          expected: target.expected,
+          stdout: execOut.stdout,
+          stderr:
+            cleanStderr ||
+            sigMsg ||
+            `Executable exited with code ${execOut.code}.`,
+          compileMs: compileOut.elapsedMs,
+          runMs: execOut.elapsedMs,
+          stdoutTruncated: execOut.stdoutTruncated,
+          stderrTruncated: execOut.stderrTruncated,
+          ranAt: Date.now(),
+        });
+        continue;
+      }
+
+      const answer = standaloneMain
+        ? (lastNonEmptyLine(execOut.stdout) ?? "")
+        : existsSync(answerFile)
+          ? readFileSync(answerFile, "utf8").trim()
+          : "";
+      let runMs = execOut.elapsedMs;
+      if (!standaloneMain && existsSync(metricsFile)) {
+        try {
+          const metrics = JSON.parse(readFileSync(metricsFile, "utf8")) as {
+            runMs?: number;
+          };
+          if (typeof metrics.runMs === "number") runMs = metrics.runMs;
+        } catch {
+          /* Keep process elapsedMs. */
+        }
+      }
+
+      const expected = target.expected?.trim();
+      const matched =
+        expected && expected.length > 0 ? answer === expected : undefined;
+
+      results.push({
+        id: crypto.randomUUID(),
+        targetKind: target.kind,
+        targetId: target.id,
+        targetLabel: target.label,
+        part: req.part,
+        language: "cpp",
+        status: "ok",
+        answer,
+        ...(expected ? { expected, matched } : {}),
+        stdout: execOut.stdout,
+        stderr: cleanStderr,
+        compileMs: compileOut.elapsedMs,
+        runMs,
+        stdoutTruncated: execOut.stdoutTruncated,
+        stderrTruncated: execOut.stderrTruncated,
+        ranAt: Date.now(),
+      });
+    }
+
+    return results;
+  } finally {
+    try {
+      rmSync(tempDir, { recursive: true, force: true });
+    } catch {
+      /* Ignore temp cleanup failures. */
+    }
+  }
+}
+
+export async function runAocBatch(
+  req: AocRunBatchRequest,
+): Promise<AocRunResult[]> {
+  if (!req.targets.length) {
+    throw new Error("Select at least one example or puzzle input to run.");
+  }
+  const entry: ActiveRunController = {
+    aborted: false,
+    kill: () => {},
+  };
+  activeRuns.set(req.runId, entry);
+  try {
+    if (req.language === "cpp") {
+      return await runCppBatch(req, entry);
+    }
+    return await runJavaBatch(req, entry);
+  } finally {
+    if (activeRuns.get(req.runId) === entry) {
+      activeRuns.delete(req.runId);
+    }
+  }
+}
