@@ -879,4 +879,101 @@ test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuesti
   assert.deepEqual(judgeOut.missingQuestions[0].anchors.assistanceIds, ["help-1"]);
   assert.deepEqual(judgeOut.missingQuestions[0].anchors.sourceUrls, []);
   assert.equal(judgeOut.coverageComplete, false);
+
+  // Omitted Stage-1 anchor/refreshIds arrays default cleanly; bare string learner refs & bogus assistanceIds sanitize cleanly
+  const omittedGenRuntime = {
+    run: async (
+      _role: any,
+      _policy: any,
+      _input: any,
+      _schema: any,
+      _attempt: any,
+      _choice: any,
+      options: any,
+    ) => {
+      const raw = {
+        questions: [
+          {
+            id: "q-omitted",
+            topic: "correctness",
+            kind: "technical",
+            question: "Does it check bounds?",
+            purpose: "Confirm bounds.",
+            priority: "high",
+            anchors: { sequences: [3], learner: [] },
+          },
+        ],
+        coverage: [],
+      };
+      return { value: options.normalizeOutput(raw, []), threadId: "t-om", model: "test" };
+    },
+  };
+  const omittedGenOut = (
+    await makeReviewStageRunner(attempt, { model: "test", effort: "low" }, omittedGenRuntime as any)(
+      "question-generation",
+      "policy",
+      {},
+      {},
+      () => {},
+    )
+  ).value as any;
+  assert.deepEqual(omittedGenOut.refreshIds, []);
+  assert.deepEqual(omittedGenOut.questions[0].anchors.assistanceIds, []);
+  assert.deepEqual(omittedGenOut.questions[0].anchors.sourceUrls, []);
+
+  const bareAndBadHelpRuntime = {
+    run: async (
+      _role: any,
+      _policy: any,
+      _input: any,
+      _schema: any,
+      _attempt: any,
+      _choice: any,
+      options: any,
+    ) => {
+      const raw = {
+        answers: [
+          {
+            questionId: "q-pq",
+            classification: "observed",
+            answer: "Used PriorityQueue and single pass scan.",
+            justification: "Confirmed by learner quote and H1.",
+            supporting: {
+              sequences: [2],
+              learner: [
+                'I used single pass linear scan with "Math.max" tracking.',
+                "not a real quote anywhere in the session",
+              ],
+              assistanceIds: ["H1", "rb3bf5cd3"],
+              sourceUrls: [],
+            },
+            conflicting: {},
+          },
+        ],
+      };
+      return { value: options.normalizeOutput(raw, []), threadId: "t-bh", model: "test" };
+    },
+  };
+  const bareOut = (
+    await makeReviewStageRunner(attempt, { model: "test", effort: "low" }, bareAndBadHelpRuntime as any)(
+      "question-analysis",
+      "policy",
+      {},
+      {},
+      () => {},
+    )
+  ).value as any;
+  assert.deepEqual(bareOut.answers[0].supporting.learner, [
+    {
+      messageId: "u-msg-1",
+      quote: 'I used single pass linear scan with "Math.max" tracking.',
+    },
+  ]);
+  assert.deepEqual(bareOut.answers[0].supporting.assistanceIds, ["help-1"]);
+  assert.deepEqual(bareOut.answers[0].conflicting, {
+    sequences: [],
+    learner: [],
+    assistanceIds: [],
+    sourceUrls: [],
+  });
 });

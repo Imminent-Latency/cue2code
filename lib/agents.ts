@@ -2581,40 +2581,68 @@ export function makeReviewStageRunner(
     ) => {
       const fixRefs = (refs: any, clearSourceUrls = false) => {
         if (!refs || typeof refs !== "object") return;
-        if (Array.isArray(refs.learner)) {
-          refs.learner = refs.learner.map((c: any) => {
-            if (!c || typeof c !== "object") return c;
+        refs.sequences = Array.isArray(refs.sequences) ? refs.sequences : [];
+        if (!Array.isArray(refs.learner)) {
+          refs.learner = [];
+        } else {
+          const normalizedLearner: any[] = [];
+          for (const c of refs.learner) {
+            if (typeof c === "string") {
+              const res = resolveLearnerQuoteMatch(a, "__bare__", c);
+              if (
+                res.matched &&
+                res.canonicalId &&
+                res.canonicalQuote !== undefined
+              ) {
+                normalizedLearner.push({
+                  messageId: res.canonicalId,
+                  quote: res.canonicalQuote,
+                });
+              }
+              continue;
+            }
+            if (!c || typeof c !== "object") continue;
             const res = resolveLearnerQuoteMatch(
               a,
               String(c.messageId ?? ""),
               String(c.quote ?? ""),
             );
-            if (!res.matched) return c;
-            return {
-              ...c,
-              ...(res.canonicalId ? { messageId: res.canonicalId } : {}),
-              ...(res.canonicalQuote !== undefined ? { quote: res.canonicalQuote } : {}),
-            };
-          });
+            normalizedLearner.push(
+              res.matched
+                ? {
+                    ...c,
+                    ...(res.canonicalId ? { messageId: res.canonicalId } : {}),
+                    ...(res.canonicalQuote !== undefined
+                      ? { quote: res.canonicalQuote }
+                      : {}),
+                  }
+                : c,
+            );
+          }
+          refs.learner = normalizedLearner;
         }
-        if (Array.isArray(refs.assistanceIds)) {
+        if (!Array.isArray(refs.assistanceIds)) {
+          refs.assistanceIds = [];
+        } else {
           refs.assistanceIds = [
             ...new Set(
-              refs.assistanceIds.map((id: unknown) => {
-                const s = String(id ?? "");
-                return resolveAssistanceId(a, s) ?? s;
-              }),
+              refs.assistanceIds
+                .map((id: unknown) => resolveAssistanceId(a, String(id ?? "")))
+                .filter((id: string | undefined): id is string => Boolean(id)),
             ),
           ];
         }
-        if (clearSourceUrls && Array.isArray(refs.sourceUrls)) {
-          refs.sourceUrls = [];
-        }
+        refs.sourceUrls = clearSourceUrls
+          ? []
+          : Array.isArray(refs.sourceUrls)
+            ? refs.sourceUrls
+            : [];
       };
 
       if (traceKind === "question-generation") {
         if (!val || typeof val !== "object" || Array.isArray(val)) return val;
         const cloned = structuredClone(val) as Record<string, any>;
+        if (!Array.isArray(cloned.refreshIds)) cloned.refreshIds = [];
         const knownIds = new Set<string>(prevIds);
         if (Array.isArray(cloned.questions)) {
           for (const q of cloned.questions) {
@@ -2622,6 +2650,7 @@ export function makeReviewStageRunner(
               if (typeof q.id === "string" && q.id.trim()) {
                 knownIds.add(q.id.trim());
               }
+              if (!q.anchors || typeof q.anchors !== "object") q.anchors = {};
               fixRefs(q.anchors, true);
             }
           }
@@ -2661,6 +2690,14 @@ export function makeReviewStageRunner(
       if (items) {
         for (const item of items) {
           if (!item || typeof item !== "object") continue;
+          if (!item.supporting || typeof item.supporting !== "object") {
+            item.supporting = {};
+          }
+          if (!item.conflicting || typeof item.conflicting !== "object") {
+            item.conflicting = {};
+          }
+          if (!Array.isArray(item.alternatives)) item.alternatives = [];
+          if (item.uncertainty === undefined) item.uncertainty = null;
           fixRefs(item.supporting);
           fixRefs(item.conflicting);
           const qKind =
@@ -2675,15 +2712,17 @@ export function makeReviewStageRunner(
         }
       }
       if (traceKind === "question-judgment") {
+        if (!Array.isArray(obj.refreshIds)) obj.refreshIds = [];
+        if (!Array.isArray(obj.missingQuestions)) obj.missingQuestions = [];
+        if (!Array.isArray(obj.limitations)) obj.limitations = [];
         const knownIds = new Set<string>(prevIds);
-        if (Array.isArray(obj.missingQuestions)) {
-          for (const q of obj.missingQuestions) {
-            if (q && typeof q === "object") {
-              if (typeof q.id === "string" && q.id.trim()) {
-                knownIds.add(q.id.trim());
-              }
-              fixRefs(q.anchors, true);
+        for (const q of obj.missingQuestions) {
+          if (q && typeof q === "object") {
+            if (typeof q.id === "string" && q.id.trim()) {
+              knownIds.add(q.id.trim());
             }
+            if (!q.anchors || typeof q.anchors !== "object") q.anchors = {};
+            fixRefs(q.anchors, true);
           }
         }
         normalizeCoverageQuestionIds(obj.coverage, knownIds);
