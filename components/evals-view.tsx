@@ -406,7 +406,11 @@ export default function EvalsView({
               <div className="eval-kpi-strip">
                 <div className="eval-kpi-card">
                   <span>
-                    {summary.mode === "auditor" ? "Classification Accuracy" : "Coach Pass Rate"}
+                    {summary.mode === "auditor"
+                      ? "Classification Accuracy"
+                      : summary.mode === "question-review"
+                        ? "Cold-Start Completion"
+                        : "Coach Pass Rate"}
                   </span>
                   <strong>
                     {summary.coachOkCount}/{summary.totalItems} (
@@ -418,9 +422,11 @@ export default function EvalsView({
                   <small>
                     {summary.mode === "auditor" && summary.auditorMetrics
                       ? `Recall ${summary.auditorMetrics.blockingRecall ?? 0}% · FPR ${summary.auditorMetrics.falsePositiveRate ?? 0}% · Goalpost ${summary.auditorMetrics.movingGoalpostRate ?? 0}%`
-                      : summary.mode === "rollout"
-                        ? `Justified ready: ${summary.justifiedReadyCount} · Premature: ${summary.prematureReadyCount}`
-                        : `Warm ${summary.warmOk}/${summary.warmTotal} · Cold ${summary.coldOk}/${summary.coldTotal}`}
+                      : summary.mode === "question-review" && summary.questionReviewMetrics
+                        ? `Receipt crashes: ${summary.questionReviewMetrics.lateReceiptCrashes} · Sanitized runs: ${summary.questionReviewMetrics.sanitizedRuns}`
+                        : summary.mode === "rollout"
+                          ? `Justified ready: ${summary.justifiedReadyCount} · Premature: ${summary.prematureReadyCount}`
+                          : `Warm ${summary.warmOk}/${summary.warmTotal} · Cold ${summary.coldOk}/${summary.coldTotal}`}
                   </small>
                 </div>
                 <div className="eval-kpi-card">
@@ -485,6 +491,43 @@ export default function EvalsView({
                     <span>Clean Draft Tool Rounds (Gate &le; 0.5)</span>
                     <strong>{summary.auditorMetrics.avgCleanToolRounds ?? 0}</strong>
                     <small>Avg LLM tool batches on clean drafts</small>
+                  </div>
+                </div>
+              )}
+
+              {summary.mode === "question-review" && summary.questionReviewMetrics && (
+                <div className="eval-kpi-strip">
+                  <div className="eval-kpi-card">
+                    <span>Cold Completion (Gate &ge; 95%)</span>
+                    <strong>{summary.questionReviewMetrics.coldCompletionRate ?? 0}%</strong>
+                    <small>
+                      {summary.coachOkCount}/{summary.totalItems} cold attempts succeeded
+                    </small>
+                  </div>
+                  <div className="eval-kpi-card">
+                    <span>Late Receipt Crashes (Gate = 0)</span>
+                    <strong>{summary.questionReviewMetrics.lateReceiptCrashes}</strong>
+                    <small>
+                      {summary.questionReviewMetrics.sanitizedRuns} run(s) auto-sanitized (
+                      {summary.questionReviewMetrics.totalSanitizationNotes} notes)
+                    </small>
+                  </div>
+                  <div className="eval-kpi-card">
+                    <span>Milestone Recall</span>
+                    <strong>
+                      {summary.questionReviewMetrics.avgMilestoneRecall !== null
+                        ? `${summary.questionReviewMetrics.avgMilestoneRecall}%`
+                        : "—"}
+                    </strong>
+                    <small>RecordingIndex jobs, detours &amp; help anchored</small>
+                  </div>
+                  <div className="eval-kpi-card">
+                    <span>Coverage &amp; Depth</span>
+                    <strong>{summary.questionReviewMetrics.avgQuestions ?? 0}Q</strong>
+                    <small>
+                      8/8 topics: {summary.questionReviewMetrics.topicCoverageRate ?? 0}% ·
+                      worth-sharing: {summary.questionReviewMetrics.avgWorthSharing ?? 0}
+                    </small>
                   </div>
                 </div>
               )}
