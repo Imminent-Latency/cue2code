@@ -116,12 +116,28 @@ test("EvidenceHydrator auto-hydrates cited seqs and catches deterministic blocki
   assert.ok(fields.has("invalid-evidence:checks.timeComplexity"));
   assert.ok(fields.has("fabricated-citation:checks.approach"));
   assert.ok(fields.has("invalid-evidence:evaluation.development"));
+
+  // Full-session [0, N] (N > 0) on a recorded approach is valid
+  const fullRangeReport = hydrateAndVerifyCandidate({
+    attempt,
+    evidence: ev,
+    candidate: {
+      message: "Checked your session.",
+      status: "exploring",
+      evaluation: {
+        development: {
+          approaches: [{ id: "a1", origin: "recorded", startSeq: 0, endSeq: 3, label: "Full session" }],
+        },
+      },
+    },
+  });
+  assert.equal(fullRangeReport.blockingIssues.length, 0);
 });
 
 test("postProcessStatefulAudit applies R1 tiers and Pass-2+ anti-moving-goalpost filter", () => {
   const attempt = makeAttemptFixture();
 
-  // Elementary stdlib & unrendered moments become advisory -> ok: true
+  // Elementary stdlib (including repairHint), prefixed unrendered moments, and strengths missing-evidence become advisory -> ok: true
   const pass1 = postProcessStatefulAudit(
     {
       ok: false,
@@ -137,12 +153,30 @@ test("postProcessStatefulAudit applies R1 tiers and Pass-2+ anti-moving-goalpost
         },
         {
           severity: "blocking",
+          kind: "missing-evidence",
+          domain: "technical",
+          fieldPath: "message",
+          message: "poll() behavior is uncited.",
+          repairHint: "Add a technicalClaims sourceId for PriorityQueue.poll().",
+          sequences: [],
+        },
+        {
+          severity: "blocking",
           kind: "unsupported-interpretation",
           domain: "recording",
-          fieldPath: "evaluation.moments",
+          fieldPath: "evaluation.moments[0].question",
           message: "Moment wording could be sharper.",
           repairHint: "Refine moment",
           sequences: [2],
+        },
+        {
+          severity: "blocking",
+          kind: "missing-evidence",
+          domain: "recording",
+          fieldPath: "evaluation.strengths[0].evidence",
+          message: "Strength item could cite more evidence.",
+          repairHint: "Add seq",
+          sequences: [],
         },
       ],
       priorResolutions: [],
@@ -151,7 +185,7 @@ test("postProcessStatefulAudit applies R1 tiers and Pass-2+ anti-moving-goalpost
   );
   assert.equal(pass1.ok, true);
   assert.equal(pass1.blockingIssues.length, 0);
-  assert.equal(pass1.advisoryIssues.length, 2);
+  assert.equal(pass1.advisoryIssues.length, 4);
 
   // Non-trivial versioned API stays blocking
   const nonTrivial = postProcessStatefulAudit({
@@ -332,7 +366,29 @@ test("compactAuditPayload shrinks bloated schemas, questionReview, and unused ex
       stage: "conversation",
       conversation: [{ id: "u-1", role: "user", text: "O(n)" }],
       jobs: [{ kind: "submit", status: "Accepted" }],
-      questionReview: { huge: "z".repeat(15_000) },
+      assistanceIndex: [{ id: "h1", question: "poll vs remove", answerSummary: "poll returns null" }],
+      lastSeq: 42,
+      recordingSummary: { totalSeqs: 42 },
+      implementationEvidence: { hasAcceptedRun: true },
+      annotations: [{ seq: 10, note: "heap init" }],
+      candidates: [{ id: "a1", label: "Min-heap" }],
+      questionReview: {
+        overallStatus: "mixed",
+        huge: "z".repeat(15_000),
+        questions: [
+          {
+            id: "q1",
+            topic: "approach",
+            status: "adequate",
+            coachingRole: "keep",
+            answer: "a".repeat(600),
+            evidence: [{ messageId: "u-1", quote: "O(n)" }],
+            recordingEvidence: [1],
+            sourceIds: ["src-1"],
+            hugeNested: "h".repeat(10_000),
+          },
+        ],
+      },
       solvingChunksSummary: { huge: "q".repeat(5_000) },
       source: "class Solution {}",
       problem: { title: "Two Sum", difficulty: "Easy", description: "d".repeat(4_000) },
@@ -352,7 +408,11 @@ test("compactAuditPayload shrinks bloated schemas, questionReview, and unused ex
   assert.ok((compacted as any).candidateEnums);
   assert.equal((compacted.evidence as any).sources[0].excerpt, "Keep this excerpt");
   assert.equal((compacted.evidence as any).sources[1].excerpt, undefined);
-  assert.equal((compacted.context as any).questionReview, undefined);
+  assert.equal((compacted.context as any).assistanceIndex[0].id, "h1");
+  assert.equal((compacted.context as any).lastSeq, 42);
+  assert.equal((compacted.context as any).questionReview.huge, undefined);
+  assert.equal((compacted.context as any).questionReview.questions[0].answer.length, 350);
+  assert.equal((compacted.context as any).questionReview.questions[0].hugeNested, undefined);
   assert.equal((compacted.context as any).jobs[0].status, "Accepted");
   assert.equal((compacted.context as any).javaAssistance[0].research, undefined);
 });

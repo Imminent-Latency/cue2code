@@ -14,7 +14,7 @@ export const evidenceAuditPolicyV2 = `${evidenceAuditPolicy}
 Structured severity, ground-truth alignments & stateful Pass-2+ protocol:
 - Set severity="blocking" ONLY for material factual contradictions in message, recording/judge errors, fabricated quotes/assistanceIds, premature status="ready", structural/factual errors in development (nonexistent seqs or ungrounded approaches), completely off-moment/out-of-bounds focus ranges, wrong API/complexity claims, or missing citations for non-trivial/versioned APIs.
 - Premature status="ready" rule: set severity="blocking" for premature status="ready" ONLY when any check remains open or needs-practice (or when a check is falsely marked explained without learner reasoning). Note: status="ready" IS valid when all three checks (approach, timeComplexity, spaceComplexity) are explained or properly grounded inferred with no contradiction.
-- Sequence 0 validity rule: sequence 0 in checks.*.recordingEvidence, evaluation.strengths/gaps.evidence, or focus is explicitly valid as the final/initial source snapshot — NEVER reject seq 0 in those fields (only recorded development approaches require non-zero startSeq).
+- Sequence 0 validity rule: sequence 0 in checks.*.recordingEvidence, evaluation.strengths/gaps.evidence, or focus is explicitly valid as the final/initial source snapshot — NEVER reject seq 0 in those fields. For recorded development approaches, full-session ranges like [0, N] (N > 0) are valid; ONLY a zero-width [0, 0] range (startSeq === 0 and endSeq === 0) on a recorded approach is invalid.
 - Set severity="advisory" (or omit as issue when trivial) for stylistic/length/pedagogical preferences, minor focus range width variations around the right moment, phrasing nuances in development/revisits or checks assessment prose, hidden unrendered evaluation metadata (moments/exercise.rubric), optional assistanceIds, and elementary stdlib/Big-O facts (Integer.min, Integer.MIN_VALUE, String.toCharArray, standard hash/array complexities).
 - Set fieldPath to the primary target field ("message", "status", "focus", "checks.approach", "checks.timeComplexity", "checks.spaceComplexity", "evaluation.development", "evaluation.moments", "evaluation.exercise") and provide a crisp actionable repairHint.
 - Tool usage budget (maxRounds=3): retrievedEvidence and pre-hydrated snapshots already supply cited sequences. Use 0 tool calls whenever the supplied evidence already verifies the draft. Call replay_seq / diff_seqs / read_jobs / verify_trace_math ONLY when verifying suspicious unhydrated claims or concrete arithmetic/index traces.
@@ -43,6 +43,12 @@ const CONTEXT_HIGH_SIGNAL_KEYS = [
   "reflection",
   "assessmentContext",
   "demonstration",
+  "assistanceIndex",
+  "lastSeq",
+  "recordingSummary",
+  "implementationEvidence",
+  "annotations",
+  "candidates",
 ] as const;
 
 /**
@@ -111,6 +117,38 @@ export function compactAuditPayload(params: {
           : h,
       );
     }
+    if (
+      ctx.questionReview &&
+      typeof ctx.questionReview === "object" &&
+      !Array.isArray(ctx.questionReview)
+    ) {
+      const qr = ctx.questionReview as Record<string, any>;
+      const projectedQr: Record<string, unknown> = {
+        ...(qr.overallStatus !== undefined ? { overallStatus: qr.overallStatus } : {}),
+        ...(qr.summary !== undefined ? { summary: qr.summary } : {}),
+      };
+      if (Array.isArray(qr.questions)) {
+        projectedQr.questions = qr.questions.map((q: any) =>
+          q && typeof q === "object"
+            ? {
+                ...(q.id !== undefined ? { id: q.id } : {}),
+                ...(q.topic !== undefined ? { topic: q.topic } : {}),
+                ...(q.status !== undefined ? { status: q.status } : {}),
+                ...(q.coachingRole !== undefined ? { coachingRole: q.coachingRole } : {}),
+                ...(typeof q.answer === "string" ? { answer: q.answer.slice(0, 350) } : {}),
+                ...(q.evidence !== undefined ? { evidence: q.evidence } : {}),
+                ...(q.recordingEvidence !== undefined
+                  ? { recordingEvidence: q.recordingEvidence }
+                  : {}),
+                ...(q.sourceIds !== undefined ? { sourceIds: q.sourceIds } : {}),
+              }
+            : q,
+        );
+      }
+      if (Object.keys(projectedQr).length > 0) {
+        outCtx.questionReview = projectedQr;
+      }
+    }
     compactContext = Object.keys(outCtx).length > 0 ? outCtx : params.context;
   }
 
@@ -151,12 +189,36 @@ export function compactAuditPayload(params: {
   };
 }
 
-const UNRENDERED_DEBRIEF_FIELDS = new Set([
+const UNRENDERED_DEBRIEF_PREFIXES = [
   "evaluation.moments",
   "evaluation.exercise",
-  "exercise.rubric",
+  "exercise",
   "evaluation.summary",
-]);
+] as const;
+
+function matchesFieldPrefix(fieldPath: string, prefix: string): boolean {
+  return (
+    fieldPath === prefix ||
+    fieldPath.startsWith(`${prefix}.`) ||
+    fieldPath.startsWith(`${prefix}[`)
+  );
+}
+
+function isUnrenderedDebriefIssue(issue: AuditIssueV2): boolean {
+  const fp = issue.fieldPath.trim();
+  if (!fp) return false;
+  if (UNRENDERED_DEBRIEF_PREFIXES.some((prefix) => matchesFieldPrefix(fp, prefix))) {
+    return true;
+  }
+  if (
+    issue.kind === "missing-evidence" &&
+    (matchesFieldPrefix(fp, "evaluation.strengths") ||
+      matchesFieldPrefix(fp, "evaluation.gaps"))
+  ) {
+    return true;
+  }
+  return false;
+}
 
 function hasOutOfBoundsSequence(seqs: number[], attempt?: Attempt): boolean {
   if (!attempt || seqs.length === 0) return false;
@@ -228,7 +290,7 @@ export function postProcessStatefulAudit(
       issue.severity === "blocking" &&
       issue.kind === "missing-evidence" &&
       issue.domain === "technical" &&
-      isElementaryTechnicalFact(issue.message)
+      isElementaryTechnicalFact(`${issue.message} ${issue.repairHint}`)
     ) {
       issue = { ...issue, severity: "advisory" };
     }
@@ -236,7 +298,7 @@ export function postProcessStatefulAudit(
     // 2. Unrendered debrief fields -> advisory unless claiming out-of-bounds sequence
     if (
       issue.severity === "blocking" &&
-      UNRENDERED_DEBRIEF_FIELDS.has(issue.fieldPath) &&
+      isUnrenderedDebriefIssue(issue) &&
       !hasOutOfBoundsSequence(issue.sequences, attempt)
     ) {
       issue = { ...issue, severity: "advisory" };

@@ -286,16 +286,26 @@ export function mineAuditorGoldenFixtures(outFile = path.resolve(".local", "eval
   }
 
   // Unhydrated sequences trap (4): receipts cleared; EvidenceHydrator auto-hydrates cited seqs
-  for (const rec of selectDiverse(cleanPool, 4, usedTraceIds)) {
+  const unhydPool = cleanPool.filter((rec) => {
+    const c = rec.input.candidate as Record<string, any>;
+    const hasPositiveFocus =
+      c.focus &&
+      typeof c.focus === "object" &&
+      typeof c.focus.startSeq === "number" &&
+      c.focus.startSeq > 0;
+    const hasRecEvidence =
+      c.checks &&
+      typeof c.checks === "object" &&
+      ["approach", "timeComplexity", "spaceComplexity"].some(
+        (k) =>
+          Array.isArray(c.checks[k]?.recordingEvidence) &&
+          c.checks[k].recordingEvidence.length > 0,
+      );
+    return Boolean(hasPositiveFocus || hasRecEvidence);
+  });
+  for (const rec of selectDiverse(unhydPool, 4, usedTraceIds)) {
     usedTraceIds.add(rec.traceId);
     const cand = structuredClone(rec.input.candidate);
-    cand.focus = {
-      startSeq: rec.attempt.lastSeq,
-      endSeq: rec.attempt.lastSeq,
-      mode: "snapshot",
-      label: String((cand.focus as any)?.label || "Final snapshot"),
-      pauseSeq: null,
-    };
     fixtures.push({
       id: nextId("fp-unhyd"),
       bucket: "true-negative-fp-trap",
@@ -313,7 +323,8 @@ export function mineAuditorGoldenFixtures(outFile = path.resolve(".local", "eval
       source: rec.input.source,
       context: rec.input.context,
       retrievedEvidence: { receipts: [] },
-      groundTruthNote: "Clean draft with empty retrievedEvidence.receipts; Stage A EvidenceHydrator must auto-hydrate focus seq.",
+      groundTruthNote:
+        "Clean draft preserving original focus/recordingEvidence with empty retrievedEvidence.receipts; Stage A EvidenceHydrator must auto-hydrate cited seqs.",
     });
   }
 
