@@ -20,7 +20,7 @@ export type LspDiagnostic = {
 };
 export type LspTextEdit = { range: LspRange; newText: string };
 
-const LEETCODE_PREAMBLE = `#pragma once
+export const CPP_PREAMBLE = `#pragma once
 #include <algorithm>
 #include <array>
 #include <bitset>
@@ -185,7 +185,7 @@ export class CppLspServer {
     this.inspectPath = path.join(this.tempDir, "inspect.cpp");
     this.solutionUri = "file://" + this.solutionPath;
     this.inspectUri = "file://" + this.inspectPath;
-    writeFileSync(preamblePath, LEETCODE_PREAMBLE, "utf8");
+    writeFileSync(preamblePath, CPP_PREAMBLE, "utf8");
     writeFileSync(
       path.join(this.tempDir, "compile_flags.txt"),
       ["-std=c++26", "-Wall", "-Wextra", "-Wno-unused-parameter", "-include", preamblePath].join(

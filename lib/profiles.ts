@@ -24,6 +24,7 @@ import {
   writeProfileRegistry,
 } from "./practice-storage.mjs";
 import { closeProfileTraceStores } from "./agent-traces";
+import { closeProfileAocStores } from "./aoc-store";
 import { shouldShowWelcomePicker } from "./skill-ratings";
 import { AttemptStore, closeProfileStores, database } from "./store";
 
@@ -322,6 +323,7 @@ export function createProfile(rawName: string): ProfilesPayload & {
     writeRegistry(registry);
     closeProfileStores(id);
     closeProfileTraceStores(id);
+    closeProfileAocStores(id);
     rmSync(profileDir(id), { recursive: true, force: true });
     throw error;
   } finally {
@@ -399,6 +401,7 @@ export function deleteProfile(profileId: string): ProfilesPayload {
   });
   closeProfileStores(profileId);
   closeProfileTraceStores(profileId);
+  closeProfileAocStores(profileId);
   rmSync(profileDir(profileId), { recursive: true, force: true });
   rmSync(backupDir(profileId), { recursive: true, force: true });
   return listProfiles();
