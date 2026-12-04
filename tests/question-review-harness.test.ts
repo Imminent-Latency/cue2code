@@ -358,17 +358,42 @@ test("reviewQuestions preserves javaHelp sources and survives an unretrieved cit
   }));
 
   let sawRecordingIndex = false;
+  let stage1CompactedAssistance = false;
+  let stage3EvidenceDeduped = false;
   const runner: ReviewStageRunner = async (stage, _policy, input: any) => {
     if (stage === "question-generation") {
       sawRecordingIndex = Boolean(input.inventory?.recordingIndex);
+      const j0 = input.inventory?.javaAssistance?.[0];
+      stage1CompactedAssistance = Boolean(
+        j0 &&
+          Array.isArray(j0.sources) &&
+          typeof j0.answer === "string" &&
+          j0.research === undefined,
+      );
       return {
         model: "test",
+        research: {
+          query: "pq",
+          lookups: [],
+          sources: attempt.javaHelp![0]!.research!.sources,
+          claims: [],
+          symbols: [],
+          runtime: { editorJava: 25, executionJava: null },
+        },
         value: { questions: [q1, q2], refreshIds: [], coverage },
       };
     }
     if (stage === "question-analysis") {
       return {
         model: "test",
+        research: {
+          query: "pq-dup",
+          lookups: [],
+          sources: attempt.javaHelp![0]!.research!.sources,
+          claims: [],
+          symbols: [],
+          runtime: { editorJava: 25, executionJava: null },
+        },
         value: {
           answers: [
             {
@@ -405,6 +430,13 @@ test("reviewQuestions preserves javaHelp sources and survives an unretrieved cit
         },
       };
     }
+    const verifiedSources = input.evidence?.verifiedSources ?? [];
+    const uniqueUrls = new Set(verifiedSources.map((s: any) => s.url));
+    stage3EvidenceDeduped =
+      Array.isArray(input.evidence?.stages) &&
+      verifiedSources.length === 1 &&
+      uniqueUrls.size === 1 &&
+      uniqueUrls.has(pqUrl);
     return {
       model: "test",
       value: {
@@ -459,6 +491,8 @@ test("reviewQuestions preserves javaHelp sources and survives an unretrieved cit
 
   const review = await reviewQuestions(attempt, runner);
   assert.equal(sawRecordingIndex, true);
+  assert.equal(stage1CompactedAssistance, true);
+  assert.equal(stage3EvidenceDeduped, true);
   assert.ok((review.sources ?? []).some((s) => s.url === pqUrl));
   const pqEntry = review.questions.find((e) => e.question.id === "q-pq")!;
   assert.equal(pqEntry.verdict.decision, "accept");
