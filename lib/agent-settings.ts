@@ -163,6 +163,10 @@ export type EvalModelHint = {
   auditPass1Rate: number | null;
   sourceRunLabel: string;
   summaryText: string;
+  auditorSummaryText?: string;
+  auditorRecall?: number | null;
+  auditorFpr?: number | null;
+  auditorP50Ms?: number;
 };
 export function lowSettings(model: string): AgentSettings {
   return {
