@@ -885,7 +885,7 @@ export class OpenAiCompatRuntime {
 
         while (true) {
           round++;
-          if (round > effectiveMaxRounds) {
+          if (round > effectiveMaxRounds + 2) {
             throw new Error(
               `${provider.name} exceeded ${effectiveMaxRounds} tool rounds without returning a final response.`,
             );
@@ -979,6 +979,14 @@ export class OpenAiCompatRuntime {
               });
             }
             updateLoopBreaker(roundEntries);
+            if (!toolsForcedOff && !roundGuard.hasRemainingRound()) {
+              toolsForcedOff = true;
+              messages.push({
+                role: "user",
+                content:
+                  "Tool budget reached. Stop calling tools now and immediately return ONLY the final valid JSON object matching the required output schema based on the evidence already gathered.",
+              });
+            }
             continue;
           }
 
