@@ -640,4 +640,39 @@ test("aggregateEvalModelHints merges newest full auditor metrics under resolved 
   if (liveHints["ollama/beam"]?.auditorSummaryText) {
     assert.ok(liveHints["ollama/beam"].auditorSummaryText.includes("Recall"));
   }
+
+  // Split runs across >4 directories still retain hints for models in older batches
+  const splitRuns = Array.from({ length: 6 }, (_, i) => ({
+    id: `open-${i}`,
+    label: `open-${i}`,
+    mode: "opening",
+    harness: "classic",
+    auditor: "ollama/beam",
+    suite: "opening:curated",
+    reviewMode: "reuse",
+    judgeSpec: "none",
+    createdAt: null,
+    mtimeMs: 10_000 - i * 1000,
+    hasTracesDb: true,
+    totalItems: 5,
+    models: [`model-${i}`],
+    modelCount: 1,
+  })) as unknown as EvalRuns;
+  const splitHints = aggregateEvalModelHints(splitRuns, (id) => ({
+    modelSummaries: [
+      {
+        ...baseModelSummary,
+        modelSpec: `model-${id.replace("open-", "")}`,
+        resolvedModel: `model-${id.replace("open-", "")}`,
+        totalCases: 4,
+        warmTotal: 4,
+        warmOk: 4,
+        auditPass1Rate: 1,
+        medianDurationMs: 5000,
+        totalObservedTokens: 40000,
+        tokensPerApproved: 10000,
+      },
+    ],
+  }) as unknown as EvalDetail);
+  assert.ok(splitHints["model-5"], "Expected 6th split run model hint to be retained");
 });
