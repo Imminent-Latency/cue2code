@@ -74,8 +74,9 @@ export function aggregateEvalModelHints(
       sourceRunLabel: string;
     }
   >();
+  const seenModelModes = new Set<string>();
 
-  for (const runSummary of singleTurnRuns.slice(0, 4)) {
+  for (const runSummary of singleTurnRuns.slice(0, 10)) {
     let detail;
     try {
       detail = loadDetail(runSummary.id);
@@ -84,6 +85,9 @@ export function aggregateEvalModelHints(
     }
     for (const ms of detail.modelSummaries) {
       if (ms.warmTotal <= 0 && ms.totalCases <= 0) continue;
+      const modeKey = `${ms.modelSpec}::${runSummary.mode}`;
+      if (seenModelModes.has(modeKey)) continue;
+      seenModelModes.add(modeKey);
       const cur = acc.get(ms.modelSpec) ?? {
         resolvedModel: ms.resolvedModel,
         warmOk: 0,
@@ -158,7 +162,7 @@ export function aggregateEvalModelHints(
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
   const seenAuditorModels = new Set<string>();
 
-  for (const runSummary of auditorRuns) {
+  for (const runSummary of auditorRuns.slice(0, 6)) {
     let detail;
     try {
       detail = loadDetail(runSummary.id);
@@ -221,6 +225,8 @@ export function aggregateEvalModelHints(
   return hints;
 }
 
+let cachedHints: { sig: string; value: Record<string, EvalModelHint> } | null = null;
+
 /**
  * Aggregates latest local eval performance metrics (quality, latency, token cost)
  * per model ID for display inside the Agent Settings UI picker.
@@ -232,5 +238,11 @@ export function collectEvalModelHints(): Record<string, EvalModelHint> {
   } catch {
     return {};
   }
-  return aggregateEvalModelHints(runs, getEvalRunDetail);
+  const sig = runs.map((r) => `${r.id}:${r.mtimeMs}`).join("|");
+  if (cachedHints && cachedHints.sig === sig) {
+    return cachedHints.value;
+  }
+  const value = aggregateEvalModelHints(runs, getEvalRunDetail);
+  cachedHints = { sig, value };
+  return value;
 }

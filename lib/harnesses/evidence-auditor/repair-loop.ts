@@ -61,7 +61,10 @@ export type EvidenceAuditRepairLoopParams = {
   maxAuditRepairs?: number;
   exportVerifiedSources: () => ResearchSource[];
   grantRecoveryAllowance: (extra?: number) => void;
-  normalizeOutput?: (value: unknown) => unknown;
+  normalizeOutput?: (
+    value: unknown,
+    verifiedSources?: ResearchSource[],
+  ) => unknown;
   validateOutput?: (value: unknown) => void;
   finishResearch: (value: unknown) => ResearchBundle | undefined;
   stripForAudit: (value: unknown) => {
@@ -162,7 +165,7 @@ export async function runEvidenceAuditRepairLoop(
     let auditRan = false;
 
     if (params.normalizeOutput) {
-      value = params.normalizeOutput(value);
+      value = params.normalizeOutput(value, params.exportVerifiedSources());
     }
     try {
       params.validateOutput?.(value);

@@ -107,6 +107,15 @@ import {
   reviewQuestions,
 } from "./question-review-runner";
 import {
+  QUESTION_GEN_MAX_ROUNDS,
+  QUESTION_STAGE_MAX_ROUNDS,
+  collectVerifiedReviewSources,
+  createQuestionReviewTools,
+  resolveAssistanceId,
+  resolveLearnerQuoteMatch,
+  sanitizeTechnicalClaimsForReview,
+} from "./harnesses/question-review";
+import {
   cacheNotebookCheckpoint,
   closeNotebookPools,
   compactNotebookContext,
@@ -1027,8 +1036,12 @@ export class AgentRuntime {
       tools?: RuntimeToolContext;
       extraTools?: RuntimeToolContext;
       omitReadEvidence?: boolean;
+      maxToolRounds?: number;
       onEvidenceCreated?: (evidence: AgentEvidence) => void;
-      normalizeOutput?: (value: unknown) => unknown;
+      normalizeOutput?: (
+        value: unknown,
+        verifiedSources?: ResearchSource[],
+      ) => unknown;
       validateOutput?: (value: unknown) => void;
       traceKind?: string;
       disableResearch?: boolean;
@@ -1404,7 +1417,11 @@ export class AgentRuntime {
               dynamicTools: dynamicTools as any,
               handleTool: handleAcpTool,
               searchDomains: options?.searchDomains,
-              ...(options?.audit ? { maxToolRounds: AUDITOR_MAX_ROUNDS } : {}),
+              ...(options?.maxToolRounds
+                ? { maxToolRounds: options.maxToolRounds }
+                : options?.audit
+                  ? { maxToolRounds: AUDITOR_MAX_ROUNDS }
+                  : {}),
               trace,
             })
           : this.acp!.openSession({
@@ -2513,6 +2530,11 @@ export function makeReviewStageRunner(
   };
   mergeStageSources(a.reflection?.questionReview?.sources);
   mergeStageSources((a.solvingChunks ?? []).flatMap((c) => c.sources ?? []));
+  mergeStageSources(
+    (a.javaHelp ?? []).flatMap((h) =>
+      h.deliveredAt ? (h.research?.sources ?? []) : [],
+    ),
+  );
 
   return async (traceKind, policy, input, schema, validateOutput, stageOpts) => {
     const nb = stageOpts?.notebook;
@@ -2520,7 +2542,109 @@ export function makeReviewStageRunner(
       traceKind === "question-generation"
         ? undefined
         : [...inheritedById.values()];
+    const maxToolRounds =
+      traceKind === "question-generation"
+        ? QUESTION_GEN_MAX_ROUNDS
+        : QUESTION_STAGE_MAX_ROUNDS;
     let activeEvidence = new AgentEvidence(a);
+
+    const normalizeReviewStageOutput = (
+      val: unknown,
+      verifiedSources?: ResearchSource[],
+    ) => {
+      const fixRefs = (refs: any, clearSourceUrls = false) => {
+        if (!refs || typeof refs !== "object") return;
+        if (Array.isArray(refs.learner)) {
+          refs.learner = refs.learner.map((c: any) => {
+            if (!c || typeof c !== "object") return c;
+            const res = resolveLearnerQuoteMatch(
+              a,
+              String(c.messageId ?? ""),
+              String(c.quote ?? ""),
+            );
+            return res.matched && res.canonicalId
+              ? { ...c, messageId: res.canonicalId }
+              : c;
+          });
+        }
+        if (Array.isArray(refs.assistanceIds)) {
+          refs.assistanceIds = [
+            ...new Set(
+              refs.assistanceIds.map((id: unknown) => {
+                const s = String(id ?? "");
+                return resolveAssistanceId(a, s) ?? s;
+              }),
+            ),
+          ];
+        }
+        if (clearSourceUrls && Array.isArray(refs.sourceUrls)) {
+          refs.sourceUrls = [];
+        }
+      };
+
+      if (traceKind === "question-generation") {
+        if (!val || typeof val !== "object" || Array.isArray(val)) return val;
+        const cloned = structuredClone(val) as Record<string, any>;
+        if (Array.isArray(cloned.questions)) {
+          for (const q of cloned.questions) {
+            if (q && typeof q === "object") {
+              fixRefs(q.anchors, true);
+            }
+          }
+        }
+        return cloned;
+      }
+
+      const merged = collectVerifiedReviewSources(a, undefined, [
+        ...inheritedById.values(),
+        ...(verifiedSources ?? []),
+      ]);
+      const { value: sanitized } = sanitizeTechnicalClaimsForReview(
+        val,
+        merged,
+      );
+      if (
+        !sanitized ||
+        typeof sanitized !== "object" ||
+        Array.isArray(sanitized)
+      ) {
+        return sanitized;
+      }
+      const obj = sanitized as Record<string, any>;
+      const items = Array.isArray(obj.answers)
+        ? obj.answers
+        : Array.isArray(obj.verdicts)
+          ? obj.verdicts
+          : null;
+      if (items) {
+        for (const item of items) {
+          if (!item || typeof item !== "object") continue;
+          fixRefs(item.supporting);
+          fixRefs(item.conflicting);
+          if (
+            (item.classification === "plausible" ||
+              item.classification === "unresolved") &&
+            (!item.uncertainty || !String(item.uncertainty).trim())
+          ) {
+            item.uncertainty =
+              (Array.isArray(item.alternatives) && item.alternatives[0]) ||
+              "Further evidence is needed to confirm this interpretation.";
+          }
+        }
+      }
+      if (
+        traceKind === "question-judgment" &&
+        Array.isArray(obj.missingQuestions)
+      ) {
+        for (const q of obj.missingQuestions) {
+          if (q && typeof q === "object") {
+            fixRefs(q.anchors, true);
+          }
+        }
+      }
+      return obj;
+    };
+
     if (nb) {
       const nbTools = createNotebookToolContext(
         nb,
@@ -2539,7 +2663,9 @@ export function makeReviewStageRunner(
           traceKind,
           skipEvidenceAudit: true,
           timeoutMs: 300000,
+          maxToolRounds,
           inheritedSources: stageInherited,
+          normalizeOutput: normalizeReviewStageOutput,
           validateOutput,
           onEvidenceCreated: (ev) => {
             activeEvidence = ev;
@@ -2554,7 +2680,7 @@ export function makeReviewStageRunner(
       return { ...result, retrievedEvidence: activeEvidence.bundle() };
     }
 
-    const evidence = new AgentEvidence(a);
+    const qrTools = createQuestionReviewTools(a, () => activeEvidence);
     const result = await runtime.run(
       "reflection coach",
       policy,
@@ -2566,37 +2692,20 @@ export function makeReviewStageRunner(
         traceKind,
         skipEvidenceAudit: true,
         timeoutMs: 300000,
+        maxToolRounds,
         inheritedSources: stageInherited,
+        normalizeOutput: normalizeReviewStageOutput,
         validateOutput,
+        onEvidenceCreated: (ev) => {
+          activeEvidence = ev;
+        },
         ...(traceKind === "question-generation"
-          ? {
-              tools: {
-                definitions: [
-                  {
-                    type: "function" as const,
-                    name: "read_evidence",
-                    description:
-                      "Read any saved event and its before/after source to locate useful questions. At most 32 distinct sequences.",
-                    inputSchema: z.toJSONSchema(
-                      z.object({ seq: z.number().int().positive() }),
-                    ),
-                  },
-                ],
-                handle: async (_name: string, input: unknown) =>
-                  evidence.read(
-                    z
-                      .object({ seq: z.number().int().positive() })
-                      .parse(input).seq,
-                  ),
-              },
-            }
-          : {}),
+          ? { tools: qrTools }
+          : { extraTools: qrTools, omitReadEvidence: true }),
       },
     );
     mergeStageSources(result.research?.sources);
-    return traceKind === "question-generation"
-      ? { ...result, retrievedEvidence: evidence.bundle() }
-      : result;
+    return { ...result, retrievedEvidence: activeEvidence.bundle() };
   };
 }
 

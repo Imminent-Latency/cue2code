@@ -31,6 +31,15 @@ import {
   compactNotebookContext,
   type ReflectionNotebook,
 } from "./reflection-notebook";
+import {
+  buildRecordingIndex,
+  collectVerifiedReviewSources,
+  collectVerifiedReviewUrls,
+  resolveAssistanceId,
+  resolveLearnerQuoteMatch,
+  sanitizeStageAnswers,
+  sanitizeStageJudgment,
+} from "./harnesses/question-review";
 
 export type ReviewStage =
   "question-generation" | "question-analysis" | "question-judgment";
@@ -67,17 +76,9 @@ export function validateQuestionRefs(
   if (refs.sequences.some((s) => !seqs.has(s)))
     throw Error("Question review cited an unknown recorded event.");
   for (const c of refs.learner)
-    if (
-      !a.reflection?.messages.some(
-        (m) =>
-          m.role === "user" && m.id === c.messageId && m.text.includes(c.quote),
-      ) &&
-      !a.javaHelp?.some(
-        (h) => h.id === c.messageId && h.question.includes(c.quote),
-      )
-    )
+    if (!resolveLearnerQuoteMatch(a, c.messageId, c.quote).matched)
       throw Error("Question review cited missing or non-learner evidence.");
-  if (refs.assistanceIds.some((id) => !a.javaHelp?.some((h) => h.id === id)))
+  if (refs.assistanceIds.some((id) => !resolveAssistanceId(a, id)))
     throw Error("Question review cited unknown assistance.");
   if (urls && refs.sourceUrls.some((url) => !urls.has(url)))
     throw Error("Question review cited a source without a retrieval receipt.");
@@ -234,6 +235,12 @@ export async function reviewQuestions(
         [...entries].map(([id, e]) => [id, e.question]),
       );
       const promptJobs = compactJobsForPrompt(inventory.jobs);
+      const recordingIndex = buildRecordingIndex(a);
+      trace.event("question-review.index", {
+        ...recordingIndex.summary,
+        milestones: recordingIndex.structuralMilestones.length,
+        phases: recordingIndex.timelinePhases.length,
+      });
       const nb = options?.notebook;
       const genInventory = nb
         ? {
@@ -247,9 +254,24 @@ export async function reviewQuestions(
             intake: inventory.intake,
             conversation: inventory.conversation,
             optimizationDeferredAt: inventory.optimizationDeferredAt,
+            recordingIndex,
             ...compactNotebookContext(a, nb),
           }
-        : { ...inventory, jobs: promptJobs };
+        : {
+            problem: inventory.problem,
+            finalSource: inventory.finalSource,
+            lastSeq: inventory.lastSeq,
+            recordingIndex,
+            implementation: inventory.implementation,
+            jobs: promptJobs,
+            annotations: inventory.annotations,
+            javaAssistance: inventory.javaAssistance,
+            solvingChunks: inventory.solvingChunks,
+            timing: inventory.timing,
+            intake: inventory.intake,
+            conversation: inventory.conversation,
+            optimizationDeferredAt: inventory.optimizationDeferredAt,
+          };
       const newMessages = conversation.filter(
         (m) => !previous?.throughMessageIds.includes(m.id),
       );
@@ -328,9 +350,9 @@ export async function reviewQuestions(
         const groups: ReviewQuestion[][] = [];
         for (let i = 0; i < pending.length; i += 4)
           groups.push(pending.slice(i, i + 4).map((id) => questions.get(id)!));
-        for (let i = 0; i < groups.length; i += 2) {
+        for (let i = 0; i < groups.length; i += 3) {
           throwIfAborted();
-          const batch = groups.slice(i, i + 2);
+          const batch = groups.slice(i, i + 3);
           const branches = nb
             ? await Promise.all(
                 batch.map((_, offset) =>
@@ -359,6 +381,7 @@ export async function reviewQuestions(
                 const analystInventory = branch
                   ? {
                       ...compactNotebookContext(a, branch),
+                      recordingIndex,
                       jobs: promptJobs,
                       timing: inventory.timing,
                       assistanceLinks: inventory.implementation.assistanceLinks,
@@ -369,7 +392,7 @@ export async function reviewQuestions(
                         inventory.implementation.checkpoints.map((p) => p.seq),
                     }
                   : {
-                      events: inventory.events,
+                      recordingIndex,
                       jobs: promptJobs,
                       timing: inventory.timing,
                       assistanceLinks: inventory.implementation.assistanceLinks,
@@ -419,20 +442,27 @@ export async function reviewQuestions(
                     : undefined,
                 );
                 const parsed = questionAnswersSchema.parse(result.value);
-                const urls = new Set([
-                  ...(a.solvingChunks ?? []).flatMap(
-                    (c) => c.sources?.map((s) => s.url) ?? [],
-                  ),
-                  ...(result.research?.sources.map((s) => s.url) ?? []),
-                ]);
-                for (const answer of parsed.answers)
+                const urls = collectVerifiedReviewUrls(
+                  a,
+                  previous,
+                  result.research?.sources ?? [],
+                );
+                const sanitized = sanitizeStageAnswers(a, parsed.answers, urls);
+                if (sanitized.notes.length > 0) {
+                  trace.event("question-review.sanitized", {
+                    stage: "question-analysis",
+                    round: round + 1,
+                    notes: sanitized.notes,
+                  });
+                }
+                for (const answer of sanitized.answers)
                   validateQuestionAnswer(
                     a,
                     questions.get(answer.questionId)!,
                     answer,
                     urls,
                   );
-                return { parsed, result };
+                return { parsed: { answers: sanitized.answers }, result };
               }),
             );
             for (const branch of branches) nb?.mergeBranch(branch);
@@ -468,9 +498,24 @@ export async function reviewQuestions(
                 intake: inventory.intake,
                 conversation: inventory.conversation,
                 optimizationDeferredAt: inventory.optimizationDeferredAt,
+                recordingIndex,
                 ...compactNotebookContext(a, judgeBranch),
               }
-            : { ...inventory, jobs: promptJobs };
+            : {
+                problem: inventory.problem,
+                finalSource: inventory.finalSource,
+                lastSeq: inventory.lastSeq,
+                recordingIndex,
+                implementation: inventory.implementation,
+                jobs: promptJobs,
+                annotations: inventory.annotations,
+                javaAssistance: inventory.javaAssistance,
+                solvingChunks: inventory.solvingChunks,
+                timing: inventory.timing,
+                intake: inventory.intake,
+                conversation: inventory.conversation,
+                optimizationDeferredAt: inventory.optimizationDeferredAt,
+              };
           judged = await run(
             "question-judgment",
             questionJudgePolicy,
@@ -624,15 +669,21 @@ export async function reviewQuestions(
           await judgeBranch?.close();
         }
         stageEvidence.push(judged);
-        const judgment = questionJudgmentOutputSchema.parse(judged.value);
-        const urls = new Set([
-          ...(a.solvingChunks ?? []).flatMap(
-            (c) => c.sources?.map((s) => s.url) ?? [],
-          ),
-          ...stageEvidence.flatMap(
-            (r) => r.research?.sources.map((s) => s.url) ?? [],
-          ),
-        ]);
+        const rawJudgment = questionJudgmentOutputSchema.parse(judged.value);
+        const urls = collectVerifiedReviewUrls(
+          a,
+          previous,
+          stageEvidence.flatMap((r) => r.research?.sources ?? []),
+        );
+        const sanitizedJudgment = sanitizeStageJudgment(a, rawJudgment, urls);
+        if (sanitizedJudgment.notes.length > 0) {
+          trace.event("question-review.sanitized", {
+            stage: "question-judgment",
+            round: round + 1,
+            notes: sanitizedJudgment.notes,
+          });
+        }
+        const judgment = sanitizedJudgment.judgment;
         for (const verdict of judgment.verdicts) {
           const question = questions.get(verdict.questionId)!;
           validateQuestionAnswer(a, question, verdict, urls);
@@ -743,15 +794,11 @@ export async function reviewQuestions(
           ? { requestedModel: choice.model, requestedEffort: choice.effort }
           : {}),
         traceId: trace.id,
-        sources: [
-          ...new Map(
-            [
-              ...(previous?.sources ?? []),
-              ...(a.solvingChunks ?? []).flatMap((c) => c.sources ?? []),
-              ...stageEvidence.flatMap((r) => r.research?.sources ?? []),
-            ].map((s) => [`${s.url}:${s.digest}`, s]),
-          ).values(),
-        ],
+        sources: collectVerifiedReviewSources(
+          a,
+          previous,
+          stageEvidence.flatMap((r) => r.research?.sources ?? []),
+        ),
         coverageComplete,
         coverage,
         limitations,

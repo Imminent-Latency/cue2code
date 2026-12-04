@@ -1,0 +1,627 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { AgentEvidence } from "../lib/agent-evidence";
+import { makeReviewStageRunner } from "../lib/agents";
+import { demoProblem } from "../lib/demo";
+import { classifyToolExecutionMode } from "../lib/harness/types";
+import {
+  buildRecordingIndex,
+  collectVerifiedReviewSources,
+  createQuestionReviewTools,
+  resolveAssistanceId,
+  resolveLearnerQuoteMatch,
+  sanitizeStageAnswers,
+  sanitizeStageJudgment,
+  sanitizeTechnicalClaimsForReview,
+} from "../lib/harnesses/question-review";
+import {
+  reviewTopics,
+  questionJudgmentOutputSchema,
+  type QuestionAnswer,
+  type ReviewQuestion,
+} from "../lib/question-review";
+import { reviewQuestions, type ReviewStageRunner } from "../lib/question-review-runner";
+import { AttemptStore } from "../lib/store";
+import type { Attempt } from "../lib/types";
+import type { z } from "zod";
+
+function makeBaseAttempt(): Attempt {
+  const db = new AttemptStore(":memory:");
+  const base = db.create(demoProblem, 1_500_000, true, 1000);
+  db.db.close();
+  const initialSource = "class Solution {\n  int solve(int[] a) {\n    return 0;\n  }\n}";
+  const midSource =
+    "import java.util.*;\nclass Solution {\n  int solve(int[] a) {\n    Arrays.sort(a);\n    Map<Integer,Integer> m = new HashMap<>();\n    return a.length;\n  }\n}";
+  const finalSource =
+    "class Solution {\n  int solve(int[] a) {\n    int best = Integer.MIN_VALUE;\n    for (int x : a) best = Math.max(best, x);\n    return best;\n  }\n}";
+
+  return {
+    ...base,
+    id: "qr-harness-attempt",
+    lastSeq: 3,
+    initialSource,
+    source: finalSource,
+    events: [
+      {
+        seq: 1,
+        at: 5_000,
+        type: "edit",
+        edits: [{ offset: 0, length: initialSource.length, text: midSource }],
+      } as any,
+      {
+        seq: 2,
+        at: 18_000,
+        type: "run",
+        jobId: "job-run-1",
+      } as any,
+      {
+        seq: 3,
+        at: 40_000,
+        type: "edit",
+        edits: [{ offset: 0, length: midSource.length, text: finalSource }],
+      } as any,
+    ],
+    checkpoints: [{ seq: 0, source: initialSource }],
+    jobs: [
+      {
+        id: "job-run-1",
+        kind: "run",
+        state: "completed",
+        seq: 2,
+        createdAt: 18_000,
+        source: midSource,
+        summary: { verdict: "Wrong Answer" },
+        result: { status_msg: "Wrong Answer", total_correct: 1, total_testcases: 3 },
+      } as any,
+    ],
+    javaHelp: [
+      {
+        id: "help-1",
+        question: "How does PriorityQueue order ties?",
+        answer: "By natural order or Comparator.",
+        askedAt: 25_000,
+        deliveredAt: 26_000,
+        requestSeq: 2,
+        responseSeq: 2,
+        sources: [
+          "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/PriorityQueue.html",
+        ],
+        research: {
+          query: "PriorityQueue natural order",
+          lookups: [],
+          sources: [
+            {
+              id: "src-pq",
+              title: "PriorityQueue (Java SE 25)",
+              url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/PriorityQueue.html",
+              kind: "official-docs",
+              version: "Java 25",
+              retrievedAt: 26_000,
+              excerpt: "Orders elements according to their natural ordering or Comparator.",
+              digest: "pq-digest",
+            },
+          ],
+        },
+      } as any,
+    ],
+    reflection: {
+      messages: [
+        {
+          id: "u-msg-1",
+          role: "user",
+          kind: "intake",
+          text: "I used single pass linear scan with “Math.max” tracking.",
+          createdAt: 50_000,
+        },
+        {
+          id: "a-msg-1",
+          role: "assistant",
+          text: "Good pivot away from sorting.",
+          createdAt: 55_000,
+        },
+      ],
+    },
+  } as Attempt;
+}
+
+test("buildRecordingIndex detects detours, jobs, javaHelp sources, and stays <50ms on 1200+ events", () => {
+  const attempt = makeBaseAttempt();
+  const idx = buildRecordingIndex(attempt);
+
+  assert.equal(idx.summary.lastSeq, 3);
+  assert.equal(idx.summary.jobCount, 1);
+  assert.equal(idx.summary.assistanceCount, 1);
+  assert.equal(idx.summary.hasAcceptedSubmit, false);
+  assert.equal(idx.jobMilestones[0]?.verdict, "Wrong Answer");
+  assert.equal(idx.verifiedCatalog.availableSources.length, 1);
+  assert.equal(
+    idx.verifiedCatalog.availableSources[0]?.url,
+    "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/PriorityQueue.html",
+  );
+  assert.ok(
+    idx.structuralMilestones.some(
+      (m) =>
+        m.kind === "detour" &&
+        m.removedConstructs.includes("Arrays.sort") &&
+        m.removedConstructs.includes("HashMap"),
+    ),
+    "Expected detour milestone detecting abandoned Arrays.sort / HashMap",
+  );
+  assert.ok(idx.timelinePhases.length >= 1);
+
+  // Latency budget check on synthetic 1,200-event attempt
+  const big = makeBaseAttempt();
+  const events: any[] = [];
+  let seq = 1;
+  const src0 = "class Solution { int x = 0; }";
+  big.initialSource = src0;
+  big.source = "class Solution { int x = 1; }";
+  big.checkpoints = [{ seq: 0, source: src0 }];
+  events.push({
+    seq: seq++,
+    at: 2_000,
+    type: "edit",
+    edits: [{ offset: 25, length: 1, text: "1" }],
+  });
+  for (let i = 0; i < 1200; i++) {
+    events.push({
+      seq: seq++,
+      at: 3_000 + i * 20,
+      type: "edit",
+      edits: [{ offset: 25, length: 1, text: "1" }],
+    });
+  }
+  big.events = events;
+  big.lastSeq = events.length;
+
+  const t0 = performance.now();
+  const bigIdx = buildRecordingIndex(big);
+  const elapsed = performance.now() - t0;
+  assert.equal(bigIdx.summary.lastSeq, 1201);
+  assert.ok(elapsed < 50, `Expected buildRecordingIndex <50ms, got ${elapsed.toFixed(1)}ms`);
+});
+
+test("createQuestionReviewTools provides parallel read-only tools and captures receipts", async () => {
+  const attempt = makeBaseAttempt();
+  const ev = new AgentEvidence(attempt);
+  const tools = createQuestionReviewTools(attempt, ev);
+
+  for (const spec of tools.definitions) {
+    assert.equal(classifyToolExecutionMode(spec.name), "read-only-parallel");
+  }
+
+  const replayed = (await tools.handle("replay_seq", { seqs: [1, 3] })) as any;
+  assert.equal(replayed.snapshots.length, 2);
+  assert.ok(replayed.snapshots[0].code.includes("Arrays.sort"));
+
+  const diffed = (await tools.handle("diff_seqs", {
+    pairs: [{ from: 1, to: 3 }],
+  })) as any;
+  assert.equal(diffed.diffs.length, 1);
+  assert.ok(diffed.diffs[0].diff.includes("Arrays.sort(a);"));
+  assert.ok(diffed.diffs[0].diff.includes("Integer.MIN_VALUE"));
+
+  const searched = (await tools.handle("search_edits", { query: "HashMap" })) as any;
+  assert.equal(searched.matches.length, 1);
+  assert.equal(searched.matches[0].seq, 1);
+
+  const jobs = (await tools.handle("read_jobs", { kind: "all" })) as any;
+  assert.equal(jobs.jobs.length, 1);
+  assert.equal(jobs.jobs[0].summary.verdict, "Wrong Answer");
+
+  const single = (await tools.handle("read_evidence", { seq: 0 })) as any;
+  assert.equal(single.seq, 0);
+  assert.ok(ev.bundle().receipts.length >= 4);
+});
+
+test("receipt-validator handles aliases, smart quotes, technicalClaims, and unverified URLs safely", () => {
+  const attempt = makeBaseAttempt();
+  const sources = collectVerifiedReviewSources(attempt);
+  assert.equal(sources.length, 1);
+
+  // Learner quotes: U1, H1, smart quotes & whitespace normalization allowed; assistant/answer rejected
+  assert.deepEqual(
+    resolveLearnerQuoteMatch(attempt, "U1", 'with "Math.max" tracking'),
+    { matched: true, canonicalId: "u-msg-1" },
+  );
+  assert.deepEqual(
+    resolveLearnerQuoteMatch(attempt, "H1", "order ties"),
+    { matched: true, canonicalId: "help-1" },
+  );
+  assert.equal(
+    resolveLearnerQuoteMatch(attempt, "help-1", "By natural order").matched,
+    false,
+  );
+  assert.equal(
+    resolveLearnerQuoteMatch(attempt, "A1", "Good pivot").matched,
+    false,
+  );
+  assert.equal(resolveAssistanceId(attempt, "H1"), "help-1");
+  assert.equal(resolveAssistanceId(attempt, "help-1"), "help-1");
+  assert.equal(resolveAssistanceId(attempt, "H99"), undefined);
+
+  // sanitizeTechnicalClaimsForReview: resolves URL-as-ID, strips unknown, demotes unverified
+  const pqUrl = sources[0]!.url;
+  const claimsSan = sanitizeTechnicalClaimsForReview(
+    {
+      technicalClaims: [
+        { claim: "PQ order", basis: "documented", sourceIds: [pqUrl], use: "assessment" },
+        { claim: "Unknown API", basis: "documented", sourceIds: ["invented-id"], use: "assessment" },
+      ],
+    },
+    sources,
+  );
+  const claimsOut = (claimsSan.value as any).technicalClaims;
+  assert.deepEqual(claimsOut[0].sourceIds, ["src-pq"]);
+  assert.equal(claimsOut[0].basis, "documented");
+  assert.equal(claimsOut[1].basis, "unverified");
+  assert.equal(claimsOut[1].use, "context");
+
+  // sanitizeStageAnswers & sanitizeStageJudgment
+  const verifiedUrls = new Set([pqUrl]);
+  const ansIn: QuestionAnswer[] = [
+    {
+      questionId: "q-doc",
+      classification: "observed",
+      answer: "Uses PriorityQueue.",
+      justification: "Cite docs.",
+      supporting: {
+        sequences: [],
+        learner: [{ messageId: "U1", quote: '"Math.max" tracking' }],
+        assistanceIds: [],
+        sourceUrls: [pqUrl, "https://docs.oracle.com/invented"],
+      },
+      conflicting: { sequences: [], learner: [], assistanceIds: [], sourceUrls: [] },
+      alternatives: [],
+      uncertainty: null,
+    },
+    {
+      questionId: "q-only-bad",
+      classification: "observed",
+      answer: "Hallucinated source.",
+      justification: "Invented.",
+      supporting: {
+        sequences: [],
+        learner: [],
+        assistanceIds: [],
+        sourceUrls: ["https://docs.oracle.com/invented"],
+      },
+      conflicting: { sequences: [], learner: [], assistanceIds: [], sourceUrls: [] },
+      alternatives: [],
+      uncertainty: null,
+    },
+  ];
+  const ansSan = sanitizeStageAnswers(attempt, ansIn, verifiedUrls);
+  assert.deepEqual(ansSan.answers[0]!.supporting.sourceUrls, [pqUrl]);
+  assert.equal(ansSan.answers[0]!.supporting.learner[0]!.messageId, "u-msg-1");
+  assert.equal(ansSan.answers[1]!.classification, "unresolved");
+  assert.ok(ansSan.answers[1]!.uncertainty);
+
+  const judgIn: z.infer<typeof questionJudgmentOutputSchema> = {
+    refreshIds: [],
+    verdicts: [
+      {
+        ...ansIn[1]!,
+        decision: "accept",
+        missingEvidence: "none",
+        coachingRole: "worth-sharing",
+        disposition: "resolved-internally",
+      },
+    ],
+    coverage: reviewTopics.map((topic) => ({
+      topic,
+      questionIds: ["q-only-bad"],
+      rationale: "Covered.",
+    })),
+    missingQuestions: [],
+    coverageComplete: true,
+    limitations: [],
+  };
+  const judgSan = sanitizeStageJudgment(attempt, judgIn, verifiedUrls);
+  assert.equal(judgSan.judgment.verdicts[0]!.decision, "needs-evidence");
+  assert.equal(judgSan.judgment.verdicts[0]!.coachingRole, "background");
+  assert.equal(judgSan.judgment.verdicts[0]!.disposition, "deferred");
+});
+
+test("reviewQuestions preserves javaHelp sources and survives an unretrieved citation in Stage 2/3", async () => {
+  const attempt = makeBaseAttempt();
+  const pqUrl = attempt.javaHelp![0]!.research!.sources[0]!.url;
+
+  const q1: ReviewQuestion = {
+    id: "q-pq",
+    topic: "assistance",
+    kind: "technical",
+    question: "How does PriorityQueue order ties?",
+    purpose: "Check tie-breaking behavior.",
+    priority: "high",
+    anchors: { sequences: [2], learner: [], assistanceIds: ["help-1"], sourceUrls: [] },
+  };
+  const q2: ReviewQuestion = {
+    id: "q-inv",
+    topic: "complexity",
+    kind: "technical",
+    question: "Does Integer.max guarantee branchless execution?",
+    purpose: "Avoid citing unretrieved secondary claims.",
+    priority: "low",
+    anchors: { sequences: [3], learner: [], assistanceIds: [], sourceUrls: [] },
+  };
+  const coverage = reviewTopics.map((topic) => ({
+    topic,
+    questionIds: ["q-pq", "q-inv"],
+    rationale: "Covered all topics.",
+  }));
+
+  let sawRecordingIndex = false;
+  const runner: ReviewStageRunner = async (stage, _policy, input: any) => {
+    if (stage === "question-generation") {
+      sawRecordingIndex = Boolean(input.inventory?.recordingIndex);
+      return {
+        model: "test",
+        value: { questions: [q1, q2], refreshIds: [], coverage },
+      };
+    }
+    if (stage === "question-analysis") {
+      return {
+        model: "test",
+        value: {
+          answers: [
+            {
+              questionId: "q-pq",
+              classification: "observed",
+              answer: "Uses PriorityQueue natural order or Comparator.",
+              justification: "From javaHelp source.",
+              supporting: {
+                sequences: [2],
+                learner: [],
+                assistanceIds: ["help-1"],
+                sourceUrls: [pqUrl, "https://docs.oracle.com/invented-extra"],
+              },
+              conflicting: { sequences: [], learner: [], assistanceIds: [], sourceUrls: [] },
+              alternatives: [],
+              uncertainty: null,
+            },
+            {
+              questionId: "q-inv",
+              classification: "observed",
+              answer: "Claims branchless max.",
+              justification: "Invented source.",
+              supporting: {
+                sequences: [],
+                learner: [],
+                assistanceIds: [],
+                sourceUrls: ["https://docs.oracle.com/invented-only"],
+              },
+              conflicting: { sequences: [], learner: [], assistanceIds: [], sourceUrls: [] },
+              alternatives: [],
+              uncertainty: null,
+            },
+          ],
+        },
+      };
+    }
+    return {
+      model: "test",
+      value: {
+        refreshIds: [],
+        verdicts: [
+          {
+            questionId: "q-pq",
+            classification: "observed",
+            answer: "Uses PriorityQueue natural order or Comparator.",
+            justification: "Verified by javaHelp official docs.",
+            supporting: {
+              sequences: [2],
+              learner: [],
+              assistanceIds: ["help-1"],
+              sourceUrls: [pqUrl],
+            },
+            conflicting: { sequences: [], learner: [], assistanceIds: [], sourceUrls: [] },
+            alternatives: [],
+            uncertainty: null,
+            decision: "accept",
+            missingEvidence: "none",
+            coachingRole: "worth-sharing",
+            disposition: "resolved-internally",
+          },
+          {
+            questionId: "q-inv",
+            classification: "observed",
+            answer: "Claims branchless max.",
+            justification: "Unretrieved URL only.",
+            supporting: {
+              sequences: [],
+              learner: [],
+              assistanceIds: [],
+              sourceUrls: ["https://docs.oracle.com/invented-only"],
+            },
+            conflicting: { sequences: [], learner: [], assistanceIds: [], sourceUrls: [] },
+            alternatives: [],
+            uncertainty: null,
+            decision: "accept",
+            missingEvidence: "none",
+            coachingRole: "worth-sharing",
+            disposition: "resolved-internally",
+          },
+        ],
+        coverage,
+        missingQuestions: [],
+        coverageComplete: true,
+        limitations: [],
+      },
+    };
+  };
+
+  const review = await reviewQuestions(attempt, runner);
+  assert.equal(sawRecordingIndex, true);
+  assert.ok((review.sources ?? []).some((s) => s.url === pqUrl));
+  const pqEntry = review.questions.find((e) => e.question.id === "q-pq")!;
+  assert.equal(pqEntry.verdict.decision, "accept");
+  assert.deepEqual(pqEntry.candidate.supporting.sourceUrls, [pqUrl]);
+  const invEntry = review.questions.find((e) => e.question.id === "q-inv")!;
+  assert.equal(invEntry.verdict.decision, "needs-evidence");
+  assert.equal(invEntry.verdict.coachingRole, "background");
+  assert.equal(invEntry.verdict.disposition, "deferred");
+});
+
+test("makeReviewStageRunner wires parallel question-review tools and normalizes technicalClaims", async () => {
+  const attempt = makeBaseAttempt();
+  const capturedOptions: any[] = [];
+  const fakeRuntime = {
+    run: async (
+      _role: any,
+      _policy: any,
+      _input: any,
+      _schema: any,
+      _attempt: any,
+      _choice: any,
+      options: any,
+    ) => {
+      capturedOptions.push(options);
+      const raw = {
+        answers: [
+          {
+            questionId: "q-pq",
+            classification: "unresolved",
+            answer: "Needs check.",
+            justification: "Missing uncertainty normalized automatically.",
+            supporting: {
+              sequences: [2],
+              learner: [{ messageId: "U1", quote: 'with "Math.max" tracking' }],
+              assistanceIds: [],
+              sourceUrls: [],
+            },
+            conflicting: { sequences: [], learner: [], assistanceIds: [], sourceUrls: [] },
+            alternatives: ["Check PriorityQueue Comparator overload."],
+            uncertainty: null,
+          },
+        ],
+        technicalClaims: [
+          {
+            claim: "Unretrieved",
+            basis: "documented",
+            sourceIds: ["missing-id"],
+            use: "assessment",
+          },
+        ],
+      };
+      const normalized = options.normalizeOutput(raw, []);
+      return { value: normalized, threadId: "t1", model: "test" };
+    },
+  };
+
+  const runner = makeReviewStageRunner(
+    attempt,
+    { model: "test", effort: "low" },
+    fakeRuntime as any,
+  );
+  const res = await runner(
+    "question-analysis",
+    "policy",
+    {},
+    {},
+    () => {},
+  );
+  const opt = capturedOptions[0];
+  assert.equal(opt.maxToolRounds, 8);
+  assert.equal(opt.omitReadEvidence, true);
+  assert.ok(opt.extraTools.definitions.some((d: any) => d.name === "replay_seq"));
+  assert.ok(opt.extraTools.definitions.some((d: any) => d.name === "diff_seqs"));
+  assert.ok(opt.extraTools.definitions.some((d: any) => d.name === "search_edits"));
+  assert.ok(opt.extraTools.definitions.some((d: any) => d.name === "read_jobs"));
+  const out = res.value as any;
+  assert.equal(out.answers[0].supporting.learner[0].messageId, "u-msg-1");
+  assert.equal(
+    out.answers[0].uncertainty,
+    "Check PriorityQueue Comparator overload.",
+  );
+  assert.equal(out.technicalClaims[0].basis, "unverified");
+  assert.equal(out.technicalClaims[0].use, "context");
+});
+
+test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuestions anchors", async () => {
+  const attempt = makeBaseAttempt();
+  const genRuntime = {
+    run: async (
+      _role: any,
+      _policy: any,
+      _input: any,
+      _schema: any,
+      _attempt: any,
+      _choice: any,
+      options: any,
+    ) => {
+      const raw = {
+        questions: [
+          {
+            id: "q-gen-1",
+            topic: "assistance",
+            kind: "technical",
+            question: "Did PriorityQueue ordering matter?",
+            purpose: "Check help anchor.",
+            priority: "high",
+            anchors: {
+              sequences: [2],
+              learner: [
+                { messageId: "U1", quote: 'with "Math.max" tracking' },
+                { messageId: "H1", quote: "order ties" },
+              ],
+              assistanceIds: ["H1", "H1"],
+              sourceUrls: ["https://docs.oracle.com/should-be-cleared"],
+            },
+          },
+        ],
+        refreshIds: [],
+        coverage: [],
+      };
+      return { value: options.normalizeOutput(raw, []), threadId: "t-gen", model: "test" };
+    },
+  };
+  const genRunner = makeReviewStageRunner(attempt, { model: "test", effort: "low" }, genRuntime as any);
+  const genOut = (await genRunner("question-generation", "policy", {}, {}, () => {})).value as any;
+  assert.equal(genOut.questions[0].anchors.learner[0].messageId, "u-msg-1");
+  assert.equal(genOut.questions[0].anchors.learner[1].messageId, "help-1");
+  assert.deepEqual(genOut.questions[0].anchors.assistanceIds, ["help-1"]);
+  assert.deepEqual(genOut.questions[0].anchors.sourceUrls, []);
+
+  const judgeRuntime = {
+    run: async (
+      _role: any,
+      _policy: any,
+      _input: any,
+      _schema: any,
+      _attempt: any,
+      _choice: any,
+      options: any,
+    ) => {
+      const raw = {
+        refreshIds: [],
+        verdicts: [],
+        coverage: [],
+        missingQuestions: [
+          {
+            id: "q-miss-1",
+            topic: "assistance",
+            kind: "learner",
+            question: "Why ask H1?",
+            purpose: "Resolve alias.",
+            priority: "low",
+            anchors: {
+              sequences: [],
+              learner: [{ messageId: "H1", quote: "order ties" }],
+              assistanceIds: ["H1"],
+              sourceUrls: ["https://docs.oracle.com/cleared"],
+            },
+          },
+        ],
+        coverageComplete: false,
+        limitations: [],
+      };
+      return { value: options.normalizeOutput(raw, []), threadId: "t-j", model: "test" };
+    },
+  };
+  const judgeRunner = makeReviewStageRunner(attempt, { model: "test", effort: "low" }, judgeRuntime as any);
+  const judgeOut = (await judgeRunner("question-judgment", "policy", {}, {}, () => {})).value as any;
+  assert.equal(judgeOut.missingQuestions[0].anchors.learner[0].messageId, "help-1");
+  assert.deepEqual(judgeOut.missingQuestions[0].anchors.assistanceIds, ["help-1"]);
+  assert.deepEqual(judgeOut.missingQuestions[0].anchors.sourceUrls, []);
+});
