@@ -62,6 +62,33 @@ function matchTextWithSnap(rawText: string, rawQuote: string): string | null {
   if (ciIdx !== -1) {
     return normT.slice(ciIdx, ciIdx + normQ.length);
   }
+  if (/(?:…|\.\.\.)/.test(normQ)) {
+    const parts = lowerQ
+      .split(/\s*(?:…|\.\.\.)\s*/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length >= 2 && parts.every((p) => p.length >= 6)) {
+      let cursor = 0;
+      let firstIdx = -1;
+      let lastEndIdx = 0;
+      let allMatched = true;
+      for (const part of parts) {
+        const idx = lowerT.indexOf(part, cursor);
+        if (idx === -1) {
+          allMatched = false;
+          break;
+        }
+        if (firstIdx === -1) firstIdx = idx;
+        cursor = idx + part.length;
+        lastEndIdx = cursor;
+      }
+      if (allMatched && firstIdx >= 0) {
+        return lastEndIdx - firstIdx <= 280
+          ? normT.slice(firstIdx, lastEndIdx)
+          : normT.slice(firstIdx, firstIdx + parts[0]!.length);
+      }
+    }
+  }
   if (normQ.length >= 10 && normT.length <= Math.max(normQ.length + 12, 160)) {
     const dist = boundedLevenshtein(lowerT, lowerQ, 2);
     if (dist <= 2 && dist / Math.max(normT.length, normQ.length) <= 0.12) {

@@ -721,7 +721,7 @@ test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuesti
         id: realUserId,
         role: "user",
         kind: "intake",
-        text: "Prior familiarity: New to me\n\nAuxiliary space complexity:\nO(nlogn)",
+        text: "Prior familiarity: New to me\n\nAuxiliary space complexity:\nO(nlogn)\n\nRuntime complexity:\nO(n)",
         createdAt: 1000,
       },
       {
@@ -768,6 +768,29 @@ test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuesti
     false,
   );
   assert.equal(resolveAssistanceId(uuidAttempt, typoHelpUuid), realHelpUuid);
+
+  // Ordered ellipsis learner quote snapping & fabricated segment rejection
+  assert.deepEqual(
+    resolveLearnerQuoteMatch(
+      uuidAttempt,
+      realUserId,
+      "Prior familiarity: New to me … Runtime complexity: O(n)",
+    ),
+    {
+      matched: true,
+      canonicalId: realUserId,
+      canonicalQuote:
+        "Prior familiarity: New to me Auxiliary space complexity: O(nlogn) Runtime complexity: O(n)",
+    },
+  );
+  assert.equal(
+    resolveLearnerQuoteMatch(
+      uuidAttempt,
+      realUserId,
+      "Prior familiarity: New to me … invented claim",
+    ).matched,
+    false,
+  );
 
   // normalizeReviewStageOutput defaults undefined technicalClaims to []
   const missingClaimsRuntime = {
