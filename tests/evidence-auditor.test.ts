@@ -178,6 +178,17 @@ test("postProcessStatefulAudit applies R1 tiers and Pass-2+ anti-moving-goalpost
           repairHint: "Add seq",
           sequences: [],
         },
+        {
+          severity: "blocking",
+          kind: "missing-evidence",
+          domain: "technical",
+          fieldPath: "checks.timeComplexity",
+          message:
+            "The O(n log n) analysis relies on the operation costs of Java’s PriorityQueue, but technicalClaims is empty even though the relevant documentation was supplied.",
+          repairHint:
+            "Add a technicalClaims entry linking to the supplied Java 25 PriorityQueue documentation (r00cb2d79) for logarithmic add and poll and constant-time peek.",
+          sequences: [],
+        },
       ],
       priorResolutions: [],
     },
@@ -185,7 +196,7 @@ test("postProcessStatefulAudit applies R1 tiers and Pass-2+ anti-moving-goalpost
   );
   assert.equal(pass1.ok, true);
   assert.equal(pass1.blockingIssues.length, 0);
-  assert.equal(pass1.advisoryIssues.length, 4);
+  assert.equal(pass1.advisoryIssues.length, 5);
 
   // Non-trivial versioned API stays blocking
   const nonTrivial = postProcessStatefulAudit({

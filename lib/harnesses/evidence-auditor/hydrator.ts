@@ -34,13 +34,22 @@ const NON_TRIVIAL_VERSIONED_PATTERNS = [
   /\boverload\b|\bsignature\b|\bthrows?\s+\w+exception\b/i,
 ];
 
+const DOC_TITLE_VERSION_NOISE =
+  /\b(?:supplied\s+)?(?:java|jdk)\s*2\d\s+(?:[\w.$]+\s+)?doc(?:umentation|s)?\b/gi;
+
+export function isNonTrivialVersionedApi(text: string): boolean {
+  if (!text.trim()) return false;
+  const stripped = text.replace(DOC_TITLE_VERSION_NOISE, "");
+  return NON_TRIVIAL_VERSIONED_PATTERNS.some((p) => p.test(stripped));
+}
+
 /**
  * Returns true if the message describes an elementary stdlib API or standard Big-O fact
  * that should NOT trigger a missing-evidence citation block unless factually wrong.
  */
 export function isElementaryTechnicalFact(text: string): boolean {
   if (!text.trim()) return false;
-  if (NON_TRIVIAL_VERSIONED_PATTERNS.some((p) => p.test(text))) {
+  if (isNonTrivialVersionedApi(text)) {
     return false;
   }
   return ELEMENTARY_STDLIB_PATTERNS.some((p) => p.test(text));
