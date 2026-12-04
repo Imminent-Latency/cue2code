@@ -49,7 +49,9 @@ import {
   runAgyStructuredPrompt,
 } from "../lib/agy-judge";
 
-type EvalMode = "opening" | "checkpoint" | "rollout";
+import { runAuditorEval } from "./evals/auditor-eval";
+
+type EvalMode = "opening" | "checkpoint" | "rollout" | "auditor";
 
 type ParsedArgs = {
   mode: EvalMode;
@@ -175,7 +177,9 @@ function parseEnvPositiveInt(name: string): number | undefined {
 
 function parseModeValue(raw: string): EvalMode {
   const m = raw.trim().toLowerCase();
-  if (m === "opening" || m === "checkpoint" || m === "rollout") return m;
+  if (m === "opening" || m === "checkpoint" || m === "rollout" || m === "auditor") {
+    return m;
+  }
   throw new Error(`Invalid --mode: ${raw}`);
 }
 
@@ -560,7 +564,10 @@ async function main() {
       cases = Array.isArray(raw.cases) ? raw.cases : [];
     }
   } else {
-    cases = args.mode === "rollout" ? [] : loadSingleTurnCases(args);
+    cases =
+      args.mode === "rollout" || args.mode === "auditor"
+        ? []
+        : loadSingleTurnCases(args);
     scenarios = args.mode === "rollout" ? loadRolloutScenarios(args) : [];
     manifestHash = computeManifestHash(
       args.mode === "rollout" ? scenarios : cases,
@@ -659,7 +666,7 @@ async function main() {
         "No matching rollout scenarios found. Check --suite / --profile / --attempt.",
       );
     }
-    if (args.mode !== "rollout" && !cases.length) {
+    if (args.mode !== "rollout" && args.mode !== "auditor" && !cases.length) {
       throw new Error(
         "No matching evaluation cases found. Check --suite / --profile / --attempt / --turns.",
       );
@@ -900,6 +907,20 @@ async function main() {
       args.auditor !== "self" && args.auditor !== "off"
         ? parseModelSpec(args.auditor, args.effort)
         : undefined;
+
+    if (args.mode === "auditor") {
+      await runAuditorEval({
+        modelSpecs,
+        casesFile: args.casesFile,
+        maxCases: args.maxCases,
+        attemptFilter: args.attempt,
+        concurrency: args.concurrency,
+        timeoutMs: args.timeoutMs,
+        runDir: runDir!,
+        gitMeta: gitMeta(),
+      });
+      return;
+    }
 
     if (args.mode === "rollout") {
       const personas: Record<string, LearnerPersona> = {};

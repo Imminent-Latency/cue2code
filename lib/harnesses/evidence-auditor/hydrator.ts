@@ -191,21 +191,27 @@ function buildLearnerMessageIndex(attempt: Attempt, context?: unknown): {
     }
   }
 
-  // Include intake reflections if present
-  const intake = attempt.reflection as Record<string, any> | undefined;
-  if (intake) {
+  // Include intake reflections if present (`attempt.reflection.intake` and flat fields)
+  const refObj = attempt.reflection as Record<string, any> | undefined;
+  const intakeObj = (attempt.reflection?.intake ?? refObj) as Record<string, any> | undefined;
+  if (intakeObj) {
     const intakeParts = [
-      intake.approach,
-      intake.timeComplexity,
-      intake.spaceComplexity,
-      intake.understanding,
-      intake.notes,
-      intake.answer,
+      intakeObj.intendedImplementation,
+      intakeObj.approach,
+      intakeObj.timeComplexity,
+      intakeObj.spaceComplexity,
+      intakeObj.understanding,
+      intakeObj.notes,
+      intakeObj.answer,
+      intakeObj.familiarity,
     ].filter((v): v is string => typeof v === "string" && v.trim().length > 0);
     if (intakeParts.length > 0) {
       const combined = intakeParts.join("\n");
       learnerById.set("intake", combined);
       learnerById.set("first-response", combined);
+      if (typeof intakeObj.id === "string") {
+        learnerById.set(intakeObj.id, combined);
+      }
     }
   }
   if (attempt.followup?.answer?.trim()) {

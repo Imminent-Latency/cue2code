@@ -272,6 +272,65 @@ test("eval-suite-store discovers runs, rejects path traversal, computes McNemar,
       req(`http://127.0.0.1:4318/api/evals/trace?run=${candId}&id=${rootTraceId}`),
     );
     assert.equal(apiTrace.status, 200);
+
+    // 6. --mode=auditor summary & metrics parsing
+    const audId = "phase1-auditor-sol";
+    mkdirSync(path.join(evalsDir, audId), { recursive: true });
+    writeFileSync(
+      path.join(evalsDir, audId, "report.json"),
+      JSON.stringify({
+        meta: { mode: "auditor", auditor: "gpt-6.2-sol", suite: "auditor-golden" },
+        cases: [
+          { caseId: "a1", title: "C1", expectations: { bucket: "true-positive-semantic", expectedOk: false } },
+          { caseId: "a2", title: "C2", expectations: { bucket: "moving-goalpost-pass2", expectedOk: true } },
+        ],
+        results: [
+          {
+            caseId: "a1",
+            bucket: "true-positive-semantic",
+            modelSpec: "gpt-6.2-sol",
+            resolvedModel: "gpt-6.2-sol",
+            effort: "low",
+            expectedOk: false,
+            predictedOk: false,
+            ok: true,
+            coachOk: true,
+            correct: true,
+            stageCaught: "auditor",
+            toolRounds: 1,
+            durationMs: 2500,
+            blockingIssues: [{ message: "Caught contradiction." }],
+            traceMetrics: { totalTokens: 1000 },
+          },
+          {
+            caseId: "a2",
+            bucket: "moving-goalpost-pass2",
+            modelSpec: "gpt-6.2-sol",
+            resolvedModel: "gpt-6.2-sol",
+            effort: "low",
+            expectedOk: true,
+            predictedOk: true,
+            ok: true,
+            coachOk: true,
+            correct: true,
+            stageCaught: "auditor",
+            toolRounds: 0,
+            durationMs: 1800,
+            blockingIssues: [],
+            traceMetrics: { totalTokens: 800 },
+          },
+        ],
+      }),
+    );
+    const audRun = listEvalRuns().find((r) => r.id === audId)!;
+    assert.equal(audRun.mode, "auditor");
+    assert.equal(audRun.auditorMetrics?.blockingRecall, 100);
+    assert.equal(audRun.auditorMetrics?.falsePositiveRate, 0);
+    assert.equal(audRun.auditorMetrics?.movingGoalpostRate, 0);
+    assert.equal(audRun.auditorMetrics?.avgCleanToolRounds, 0);
+    const audDet = getEvalRunDetail(audId);
+    assert.equal(audDet.cells[0]?.status, "auditor:block");
+    assert.equal(audDet.cells[0]?.message, "Caught contradiction.");
   } finally {
     if (prevEvals === undefined) delete process.env.DUO_EVALS_DIR;
     else process.env.DUO_EVALS_DIR = prevEvals;
