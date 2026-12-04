@@ -336,7 +336,17 @@ export function hydrateAndVerifyCandidate(params: {
     for (const app of dev.approaches) {
       if (!app || typeof app !== "object") continue;
       const isRecorded = app.origin === "recorded" || app.source === "recorded";
-      if (isRecorded && app.startSeq === 0 && attempt.lastSeq > 0) {
+      const isZeroWidthApproach =
+        app.startSeq === 0 &&
+        (app.endSeq === 0 || app.endSeq === undefined || app.endSeq === null);
+      const isZeroWidthFocus =
+        app.focus &&
+        typeof app.focus === "object" &&
+        app.focus.startSeq === 0 &&
+        (app.focus.endSeq === 0 ||
+          app.focus.endSeq === undefined ||
+          app.focus.endSeq === null);
+      if (isRecorded && (isZeroWidthApproach || isZeroWidthFocus) && attempt.lastSeq > 0) {
         blockingIssues.push(
           makeIssue({
             severity: "blocking",
@@ -344,8 +354,8 @@ export function hydrateAndVerifyCandidate(params: {
             domain: "recording",
             fieldPath: "evaluation.development",
             sequences: [],
-            message: `Recorded approach "${app.label ?? app.id ?? "unnamed"}" cites startSeq=0 instead of actual recorded edit sequences.`,
-            repairHint: `Set non-zero startSeq/endSeq matching recorded edits for "${app.label ?? "approach"}".`,
+            message: `Recorded approach "${app.label ?? app.id ?? "unnamed"}" cites [0, 0] instead of actual recorded edit sequences.`,
+            repairHint: `Set non-zero recorded sequences matching edits for "${app.label ?? "approach"}".`,
           }),
         );
       }
