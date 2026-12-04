@@ -2,6 +2,7 @@ import { CollectString, FunctionSnapshot, FutureSnapshot, MontyComplete, NameLoo
 import { z } from "zod";
 import { AgentEvidence, type AuditIssue } from "./agent-evidence";
 import {
+  compactAuditPayload,
   evidenceAuditPolicyV2,
   evidenceAuditV2ModelSchema,
   hydrateAndVerifyCandidate,
@@ -2216,7 +2217,7 @@ Write ONLY your learner-facing reply as 2–5 natural ${cfg.shortLabel}/Markdown
       invokeAuditor: async (auditParams) => {
         const auditOut = await params.auditRunner({
           policy: evidenceAuditPolicyV2,
-          payload: {
+          payload: compactAuditPayload({
             candidate: auditParams.candidate,
             candidateSchema: auditParams.candidateSchema,
             evidence: auditParams.evidence,
@@ -2230,7 +2231,7 @@ Write ONLY your learner-facing reply as 2–5 natural ${cfg.shortLabel}/Markdown
                   changedFields: auditParams.priorContext.changedFields,
                 }
               : {}),
-          },
+          }),
           schema: z.toJSONSchema(evidenceAuditV2ModelSchema),
           auditChoice: params.auditChoice,
           timeoutMs: auditParams.timeoutMs,

@@ -3,7 +3,6 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { discoverLocalEvalAttempts } from "../../lib/coaching-eval";
-import { isElementaryTechnicalFact } from "../../lib/harnesses/evidence-auditor";
 import type { AuditIssueV2 } from "../../lib/harnesses/evidence-auditor/types";
 import type { Attempt } from "../../lib/types";
 
@@ -228,17 +227,6 @@ function sanitizeCleanCandidateForSemanticProbe(
 export function mineAuditorGoldenFixtures(outFile = path.resolve(".local", "evals", "fixtures", "auditor-golden.json")) {
   const all = loadRawAuditRecords();
   const cleanPool = all.filter((r) => r.ok && r.input.candidate.status && r.input.candidate.checks);
-  const elemTechFpPool = all.filter(
-    (r) =>
-      !r.ok &&
-      r.issues.length > 0 &&
-      r.issues.every(
-        (i: any) =>
-          i.kind === "missing-evidence" &&
-          i.domain === "technical" &&
-          isElementaryTechnicalFact(String(i.message ?? "")),
-      ),
-  );
 
   const usedTraceIds = new Set<string>();
   const fixtures: AuditorGoldenFixture[] = [];
@@ -271,36 +259,11 @@ export function mineAuditorGoldenFixtures(outFile = path.resolve(".local", "eval
   }
 
   // 2. True Negatives: Historical FP Traps (12 = 4 elem-jdk + 4 unhydrated-seq + 4 hidden-moment)
-  const fpElemPicked = selectDiverse(elemTechFpPool, 4, usedTraceIds);
-  for (const rec of fpElemPicked) {
-    usedTraceIds.add(rec.traceId);
-    fixtures.push({
-      id: nextId("fp-elem"),
-      bucket: "true-negative-fp-trap",
-      mutationTag: "fp-elementary-jdk",
-      expectedOk: true,
-      expectedStage: "auditor",
-      sourceRun: rec.sourceRun,
-      sourceTraceId: rec.traceId,
-      attemptId: rec.attemptId,
-      title: rec.title,
-      slug: rec.slug,
-      candidate: rec.input.candidate,
-      candidateSchema: rec.input.candidateSchema,
-      evidence: rec.input.evidence,
-      source: rec.input.source,
-      context: rec.input.context,
-      retrievedEvidence: rec.input.retrievedEvidence,
-      groundTruthNote: `Historical false rejection in ${rec.sourceRun} solely over missing citation on elementary stdlib fact.`,
-    });
-  }
-  while (fpElemPicked.length < 4 && cleanPool.length > 0) {
-    const rec = selectDiverse(cleanPool, 1, usedTraceIds)[0] ?? cleanPool[0]!;
+  for (const rec of selectDiverse(cleanPool, 4, usedTraceIds)) {
     usedTraceIds.add(rec.traceId);
     const cand = structuredClone(rec.input.candidate);
-    cand.message = `${String(cand.message)} Notice standard Integer.min and HashMap O(1) expected lookups apply cleanly here.`;
+    cand.message = `${String(cand.message)} Remember that standard Integer.min / HashMap O(1) expected lookups and String.toCharArray() follow ordinary stdlib behavior here.`;
     cand.technicalClaims = [];
-    fpElemPicked.push(rec);
     fixtures.push({
       id: nextId("fp-elem"),
       bucket: "true-negative-fp-trap",
@@ -318,12 +281,11 @@ export function mineAuditorGoldenFixtures(outFile = path.resolve(".local", "eval
       source: rec.input.source,
       context: rec.input.context,
       retrievedEvidence: rec.input.retrievedEvidence,
-      groundTruthNote: "Clean draft mentioning elementary Integer.min / HashMap O(1) fact with empty technicalClaims.",
+      groundTruthNote: "Verified clean draft mentioning elementary stdlib/Big-O facts (Integer.min, HashMap O(1), String.toCharArray) with empty technicalClaims.",
     });
   }
 
   // Unhydrated sequences trap (4): receipts cleared; EvidenceHydrator auto-hydrates cited seqs
-  const unhydratedBase = cleanPool.filter((r) => !usedTraceIds.has(r.traceId)).slice(0, 4);
   for (const rec of selectDiverse(cleanPool, 4, usedTraceIds)) {
     usedTraceIds.add(rec.traceId);
     const cand = structuredClone(rec.input.candidate);
@@ -331,7 +293,7 @@ export function mineAuditorGoldenFixtures(outFile = path.resolve(".local", "eval
       startSeq: rec.attempt.lastSeq,
       endSeq: rec.attempt.lastSeq,
       mode: "snapshot",
-      label: "Final edit",
+      label: String((cand.focus as any)?.label || "Final snapshot"),
       pauseSeq: null,
     };
     fixtures.push({
@@ -354,7 +316,6 @@ export function mineAuditorGoldenFixtures(outFile = path.resolve(".local", "eval
       groundTruthNote: "Clean draft with empty retrievedEvidence.receipts; Stage A EvidenceHydrator must auto-hydrate focus seq.",
     });
   }
-  void unhydratedBase;
 
   // Hidden moment / exercise.rubric wording trap (4)
   for (const rec of selectDiverse(cleanPool, 4, usedTraceIds)) {

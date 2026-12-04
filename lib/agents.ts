@@ -22,6 +22,7 @@ import {
 } from "./agent-evidence";
 import {
   AUDITOR_MAX_ROUNDS,
+  compactAuditPayload,
   createAuditorTools,
   evidenceAuditPolicyV2,
   evidenceAuditV2ModelSchema,
@@ -1492,7 +1493,7 @@ export class AgentRuntime {
             const audit = await this.run(
               role,
               evidenceAuditPolicyV2,
-              {
+              compactAuditPayload({
                 candidate: auditParams.candidate,
                 candidateSchema: auditParams.candidateSchema,
                 evidence: auditParams.evidence,
@@ -1506,7 +1507,7 @@ export class AgentRuntime {
                       changedFields: auditParams.priorContext.changedFields,
                     }
                   : {}),
-              },
+              }),
               z.toJSONSchema(evidenceAuditV2ModelSchema),
               attempt,
               auditChoice,
@@ -2130,7 +2131,7 @@ export class AgentRuntime {
           const audit = await this.run(
             role,
             evidenceAuditPolicyV2,
-            {
+            compactAuditPayload({
               candidate: auditParams.candidate,
               candidateSchema: auditParams.candidateSchema,
               evidence: auditParams.evidence,
@@ -2144,7 +2145,7 @@ export class AgentRuntime {
                     changedFields: auditParams.priorContext.changedFields,
                   }
                 : {}),
-            },
+            }),
             z.toJSONSchema(evidenceAuditV2ModelSchema),
             attempt,
             auditChoice,
