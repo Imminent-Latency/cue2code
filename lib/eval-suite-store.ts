@@ -14,6 +14,7 @@ import type {
   EvalPairedCell,
   EvalPairedRollout,
   EvalPairedStratum,
+  EvalQuestionReviewMetrics,
   EvalRecommendationDoc,
   EvalRolloutTurnView,
   EvalRolloutView,
@@ -167,12 +168,71 @@ function classifyErrorCategory(
   return "otherError";
 }
 
-function detectRunMode(raw: any): "opening" | "checkpoint" | "rollout" | "auditor" {
+function detectRunMode(
+  raw: any,
+): "opening" | "checkpoint" | "rollout" | "auditor" | "question-review" {
   const mode = String(raw?.meta?.mode ?? "").toLowerCase();
+  if (mode === "question-review") return "question-review";
   if (mode === "auditor") return "auditor";
   if (mode === "rollout" || Array.isArray(raw?.scenarios)) return "rollout";
   if (mode === "checkpoint") return "checkpoint";
   return "opening";
+}
+
+function computeQuestionReviewMetricsFromRows(
+  rows: any[],
+): EvalQuestionReviewMetrics {
+  const okRows = rows.filter((r) => isCoachPassed(r));
+  const total = rows.length;
+  const okCount = okRows.length;
+
+  const recalls = okRows
+    .map((r) => r.milestoneRecall)
+    .filter((v): v is number => typeof v === "number");
+
+  const avg = (picker: (r: any) => number) =>
+    okCount > 0
+      ? Number(
+          (okRows.reduce((s, r) => s + Number(picker(r) ?? 0), 0) / okCount).toFixed(1),
+        )
+      : null;
+
+  return {
+    coldCompletionRate:
+      total > 0 ? Number(((100 * okCount) / total).toFixed(1)) : null,
+    lateReceiptCrashes: rows.filter((r) => Boolean(r.lateReceiptCrash)).length,
+    sanitizedRuns: rows.filter((r) => Number(r.sanitizedCount ?? 0) > 0).length,
+    totalSanitizationNotes: rows.reduce(
+      (s, r) => s + Number(r.sanitizedCount ?? 0),
+      0,
+    ),
+    avgQuestions: avg((r) => Number(r.questionCount ?? 0)),
+    topicCoverageRate:
+      okCount > 0
+        ? Number(
+            (
+              (100 *
+                okRows.filter((r) => Number(r.topicCoverageCount ?? 0) >= 8).length) /
+              okCount
+            ).toFixed(1),
+          )
+        : null,
+    coverageCompleteRate:
+      okCount > 0
+        ? Number(
+            (
+              (100 * okRows.filter((r) => Boolean(r.coverageComplete)).length) /
+              okCount
+            ).toFixed(1),
+          )
+        : null,
+    avgMilestoneRecall:
+      recalls.length > 0
+        ? Number((recalls.reduce((a, b) => a + b, 0) / recalls.length).toFixed(1))
+        : null,
+    avgWorthSharing: avg((r) => Number(r.worthSharingCount ?? 0)),
+    avgAskUser: avg((r) => Number(r.askUserCount ?? 0)),
+  };
 }
 
 function computeAuditorMetricsFromRows(
@@ -378,7 +438,7 @@ function extractTaxonomyFromTraces(
 
 function summarizeModelRows(
   rows: any[],
-  mode: "opening" | "checkpoint" | "rollout" | "auditor",
+  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review",
   caseLookup: Map<string, any>,
 ): EvalModelAggregate[] {
   const byModel = new Map<string, any[]>();
@@ -493,6 +553,9 @@ function summarizeModelRows(
         attemptedTurns: items.length,
         ...(mode === "auditor"
           ? { auditorMetrics: computeAuditorMetricsFromRows(items, caseLookup) }
+          : {}),
+        ...(mode === "question-review"
+          ? { questionReviewMetrics: computeQuestionReviewMetricsFromRows(items) }
           : {}),
       });
     }
@@ -609,6 +672,9 @@ export function listEvalRuns(): EvalRunSummary[] {
         modelCount: modelSet.size,
         ...(mode === "auditor"
           ? { auditorMetrics: computeAuditorMetricsFromRows(results, caseLookup) }
+          : {}),
+        ...(mode === "question-review"
+          ? { questionReviewMetrics: computeQuestionReviewMetricsFromRows(results) }
           : {}),
       });
     } catch {
@@ -728,12 +794,18 @@ export function getEvalRunDetail(
               ? String(r.result.status)
               : mode === "auditor"
                 ? `${String(r.stageCaught ?? "auditor")}:${r.predictedOk ? "ok" : "block"}`
-                : null,
+                : mode === "question-review"
+                  ? r.ok
+                    ? `${r.questionCount ?? 0}Q${r.coverageComplete ? "·complete" : ""}`
+                    : "error"
+                  : null,
             message: r.result?.message
               ? String(r.result.message)
               : mode === "auditor" && Array.isArray(r.blockingIssues) && r.blockingIssues.length > 0
                 ? String(r.blockingIssues[0]?.message ?? "")
-                : null,
+                : mode === "question-review" && r.ok
+                  ? `${r.worthSharingCount ?? 0} worth-sharing · ${r.askUserCount ?? 0} ask-user · ${r.milestoneAnchored ?? 0}/${r.milestoneTotal ?? 0} milestones${r.sanitizedCount ? ` · ${r.sanitizedCount} sanitized` : ""}`
+                  : null,
             summary: r.result?.evaluation?.summary
               ? String(r.result.evaluation.summary)
               : null,

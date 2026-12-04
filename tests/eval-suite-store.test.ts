@@ -331,6 +331,64 @@ test("eval-suite-store discovers runs, rejects path traversal, computes McNemar,
     const audDet = getEvalRunDetail(audId);
     assert.equal(audDet.cells[0]?.status, "auditor:block");
     assert.equal(audDet.cells[0]?.message, "Caught contradiction.");
+
+    // 7. --mode=question-review summary & metrics parsing
+    const qrId = "phase2-qr-beam";
+    mkdirSync(path.join(evalsDir, qrId), { recursive: true });
+    writeFileSync(
+      path.join(evalsDir, qrId, "report.json"),
+      JSON.stringify({
+        meta: {
+          mode: "question-review",
+          auditor: "n/a",
+          harness: "classic",
+          suite: "cold-question-review",
+        },
+        cases: [
+          {
+            caseId: "best-time-to-buy-and-sell-stock-d877f1",
+            title: "Best Time to Buy and Sell Stock",
+            hasPrecomputedReview: false,
+            isCold: true,
+          },
+        ],
+        results: [
+          {
+            caseId: "best-time-to-buy-and-sell-stock-d877f1",
+            attemptId: "d877f197",
+            modelSpec: "ollama/beam",
+            resolvedModel: "ollama/beam",
+            effort: "low",
+            ok: true,
+            coachOk: true,
+            lateReceiptCrash: false,
+            questionCount: 12,
+            topicCoverageCount: 8,
+            coverageComplete: true,
+            worthSharingCount: 3,
+            askUserCount: 2,
+            milestoneTotal: 8,
+            milestoneAnchored: 7,
+            milestoneRecall: 87.5,
+            sanitizedCount: 1,
+            durationMs: 28400,
+            traceMetrics: { totalTokens: 42000 },
+          },
+        ],
+      }),
+    );
+    const qrRun = listEvalRuns().find((r) => r.id === qrId)!;
+    assert.equal(qrRun.mode, "question-review");
+    assert.equal(qrRun.questionReviewMetrics?.coldCompletionRate, 100);
+    assert.equal(qrRun.questionReviewMetrics?.lateReceiptCrashes, 0);
+    assert.equal(qrRun.questionReviewMetrics?.avgMilestoneRecall, 87.5);
+    assert.equal(qrRun.questionReviewMetrics?.sanitizedRuns, 1);
+    const qrDet = getEvalRunDetail(qrId);
+    assert.equal(qrDet.cells[0]?.status, "12Q·complete");
+    assert.equal(
+      qrDet.cells[0]?.message,
+      "3 worth-sharing · 2 ask-user · 7/8 milestones · 1 sanitized",
+    );
   } finally {
     if (prevEvals === undefined) delete process.env.DUO_EVALS_DIR;
     else process.env.DUO_EVALS_DIR = prevEvals;

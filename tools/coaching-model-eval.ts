@@ -50,8 +50,9 @@ import {
 } from "../lib/agy-judge";
 
 import { runAuditorEval } from "./evals/auditor-eval";
+import { runQuestionReviewEval } from "./evals/question-review-eval";
 
-type EvalMode = "opening" | "checkpoint" | "rollout" | "auditor";
+type EvalMode = "opening" | "checkpoint" | "rollout" | "auditor" | "question-review";
 
 type ParsedArgs = {
   mode: EvalMode;
@@ -97,6 +98,8 @@ Modes:
   --mode=opening             Single-turn initial coach evaluation pass right after intake (default)
   --mode=checkpoint          Single-turn historical mid-conversation checkpoint replay
   --mode=rollout             Multi-turn dynamic rollout with a trace-grounded learner simulator
+  --mode=auditor             Golden forensic fixture benchmark for EvidenceAuditor
+  --mode=question-review     Cold-start 3-stage Question Review benchmark on local attempts
 
 Discovery & Inspection (no LLM calls):
   --list                     List discovered local attempts and checkpoints (read-only)
@@ -177,6 +180,9 @@ function parseEnvPositiveInt(name: string): number | undefined {
 
 function parseModeValue(raw: string): EvalMode {
   const m = raw.trim().toLowerCase();
+  if (m === "qr" || m === "question-review") {
+    return "question-review";
+  }
   if (m === "opening" || m === "checkpoint" || m === "rollout" || m === "auditor") {
     return m;
   }
@@ -565,7 +571,9 @@ async function main() {
     }
   } else {
     cases =
-      args.mode === "rollout" || args.mode === "auditor"
+      args.mode === "rollout" ||
+      args.mode === "auditor" ||
+      args.mode === "question-review"
         ? []
         : loadSingleTurnCases(args);
     scenarios = args.mode === "rollout" ? loadRolloutScenarios(args) : [];
@@ -666,7 +674,12 @@ async function main() {
         "No matching rollout scenarios found. Check --suite / --profile / --attempt.",
       );
     }
-    if (args.mode !== "rollout" && args.mode !== "auditor" && !cases.length) {
+    if (
+      args.mode !== "rollout" &&
+      args.mode !== "auditor" &&
+      args.mode !== "question-review" &&
+      !cases.length
+    ) {
       throw new Error(
         "No matching evaluation cases found. Check --suite / --profile / --attempt / --turns.",
       );
@@ -736,7 +749,30 @@ async function main() {
                     realUserMessages: s.rawUserMessages.length,
                   })),
                 }
-              : {
+              : args.mode === "question-review"
+                ? {
+                    coldAttempts: discoverLocalEvalAttempts({ profile: args.profile })
+                      .filter((r) => {
+                        if (!args.attempt) return true;
+                        const q = args.attempt.toLowerCase();
+                        return (
+                          r.attempt.problem.titleSlug.toLowerCase().includes(q) ||
+                          r.attempt.id.toLowerCase().startsWith(q) ||
+                          r.attempt.problem.title.toLowerCase().includes(q)
+                        );
+                      })
+                      .slice(0, args.maxCases ?? Number.MAX_SAFE_INTEGER)
+                      .map((r) => ({
+                        attemptId: r.attempt.id,
+                        slug: r.attempt.problem.titleSlug,
+                        title: r.attempt.problem.title,
+                        language: r.attempt.language ?? "java",
+                        events: r.attempt.events.length,
+                        jobs: r.attempt.jobs.length,
+                        javaHelp: r.attempt.javaHelp?.length ?? 0,
+                      })),
+                  }
+                : {
                   cases: cases.map((c) => ({
                     caseId: c.caseId,
                     title: c.title,
@@ -914,6 +950,21 @@ async function main() {
         casesFile: args.casesFile,
         maxCases: args.maxCases,
         attemptFilter: args.attempt,
+        concurrency: args.concurrency,
+        timeoutMs: args.timeoutMs,
+        runDir: runDir!,
+        gitMeta: gitMeta(),
+      });
+      return;
+    }
+
+    if (args.mode === "question-review") {
+      await runQuestionReviewEval({
+        modelSpecs,
+        attemptFilter: args.attempt,
+        profileFilter: args.profile,
+        maxCases: args.maxCases,
+        notebook: args.notebook,
         concurrency: args.concurrency,
         timeoutMs: args.timeoutMs,
         runDir: runDir!,

@@ -1,7 +1,26 @@
 import type { TraceDetail } from "./agent-trace-types";
 
-export type EvalMode = "opening" | "checkpoint" | "rollout" | "auditor" | "suite";
+export type EvalMode =
+  | "opening"
+  | "checkpoint"
+  | "rollout"
+  | "auditor"
+  | "question-review"
+  | "suite";
 export type EvalHarness = "sdk" | "classic";
+
+export type EvalQuestionReviewMetrics = {
+  coldCompletionRate: number | null;
+  lateReceiptCrashes: number;
+  sanitizedRuns: number;
+  totalSanitizationNotes: number;
+  avgQuestions: number | null;
+  topicCoverageRate: number | null;
+  coverageCompleteRate: number | null;
+  avgMilestoneRecall: number | null;
+  avgWorthSharing: number | null;
+  avgAskUser: number | null;
+};
 
 export type EvalAuditorMetrics = {
   blockingRecall: number | null;
@@ -63,12 +82,13 @@ export type EvalModelAggregate = {
   deliveredTurns: number;
   attemptedTurns: number;
   auditorMetrics?: EvalAuditorMetrics;
+  questionReviewMetrics?: EvalQuestionReviewMetrics;
 };
 
 export type EvalRunSummary = {
   id: string;
   label: string;
-  mode: "opening" | "checkpoint" | "rollout" | "auditor";
+  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review";
   harness: EvalHarness;
   auditor: string;
   suite: string;
@@ -96,6 +116,7 @@ export type EvalRunSummary = {
   models: string[];
   modelCount: number;
   auditorMetrics?: EvalAuditorMetrics;
+  questionReviewMetrics?: EvalQuestionReviewMetrics;
 };
 
 export type EvalCaseMeta = {
