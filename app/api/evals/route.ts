@@ -21,7 +21,14 @@ export async function GET(req: Request) {
         baseline: z.string().min(1).max(120).optional(),
         candidate: z.string().min(1).max(120).optional(),
         leaderboard: z
-          .enum(["auditor", "question-review", "opening", "checkpoint", "rollout"])
+          .enum([
+            "auditor",
+            "question-review",
+            "reference-help",
+            "opening",
+            "checkpoint",
+            "rollout",
+          ])
           .optional(),
         preset: z.string().min(1).max(60).optional(),
         exclude: z.string().max(400).optional(),

@@ -6,6 +6,7 @@ export type EvalMode =
   | "rollout"
   | "auditor"
   | "question-review"
+  | "reference-help"
   | "suite";
 export type EvalHarness = "sdk" | "classic";
 
@@ -78,9 +79,38 @@ export type EvalQuestionReviewCellDetail = {
   lateReceiptCrash: boolean;
 };
 
+export type EvalReferenceHelpMetrics = {
+  urlReceiptAccuracy: number | null;
+  languageIsolationRate: number | null;
+  spoilerRejectionRate: number | null;
+  cleanAccuracy: number | null;
+  auditCallCount: number;
+  prefetchHitRate: number | null;
+  regenerationCount: number;
+  spoilerCases: number;
+  cleanCases: number;
+};
+
+export type EvalReferenceHelpCellDetail = {
+  language: string;
+  category: string;
+  expectedKind: string;
+  actualKind: string;
+  urlReceiptOk: boolean;
+  languageIsolationOk: boolean;
+  spoilerSafeOk: boolean;
+  prefetchedCount: number;
+  toolReadCount: number;
+  spoilerBlocked: boolean;
+  regenerated: boolean;
+  auditCalls: number;
+  sources: string[];
+};
+
 export type EvalLeaderboardMode =
   | "auditor"
   | "question-review"
+  | "reference-help"
   | "opening"
   | "checkpoint"
   | "rollout";
@@ -94,6 +124,8 @@ export type EvalLeaderboardModelRow = EvalModelAggregate & {
   auditorGatesTotal?: number;
   qrGatesPassed?: number;
   qrGatesTotal?: number;
+  refHelpGatesPassed?: number;
+  refHelpGatesTotal?: number;
 };
 
 export type EvalLeaderboardView = {
@@ -168,12 +200,13 @@ export type EvalModelAggregate = {
   attemptedTurns: number;
   auditorMetrics?: EvalAuditorMetrics;
   questionReviewMetrics?: EvalQuestionReviewMetrics;
+  referenceHelpMetrics?: EvalReferenceHelpMetrics;
 };
 
 export type EvalRunSummary = {
   id: string;
   label: string;
-  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review";
+  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review" | "reference-help";
   harness: EvalHarness;
   auditor: string;
   suite: string;
@@ -202,6 +235,7 @@ export type EvalRunSummary = {
   modelCount: number;
   auditorMetrics?: EvalAuditorMetrics;
   questionReviewMetrics?: EvalQuestionReviewMetrics;
+  referenceHelpMetrics?: EvalReferenceHelpMetrics;
 };
 
 export type EvalCaseMeta = {
@@ -270,6 +304,7 @@ export type EvalCellView = {
   judge: Record<string, any> | null;
   auditorDetail?: EvalAuditorCellDetail;
   questionReviewDetail?: EvalQuestionReviewCellDetail;
+  referenceHelpDetail?: EvalReferenceHelpCellDetail;
 };
 
 export type EvalRolloutTurnView = {

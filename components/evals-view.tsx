@@ -49,6 +49,7 @@ const DEFAULT_OUTAGED_EXCLUSIONS = ["ollama/beam", "ollama/gpt-oss:20b"];
 const MODE_LABELS: Record<EvalLeaderboardMode, string> = {
   auditor: "Auditor",
   "question-review": "Question Review",
+  "reference-help": "Reference Help",
   opening: "Opening",
   checkpoint: "Checkpoint",
   rollout: "Rollout",
@@ -57,6 +58,7 @@ const MODE_LABELS: Record<EvalLeaderboardMode, string> = {
 const MODE_COLORS: Record<EvalLeaderboardMode, string> = {
   auditor: "violet",
   "question-review": "cyan",
+  "reference-help": "grape",
   opening: "teal",
   checkpoint: "blue",
   rollout: "orange",
@@ -65,6 +67,7 @@ const MODE_COLORS: Record<EvalLeaderboardMode, string> = {
 const MODE_ORDER: EvalLeaderboardMode[] = [
   "auditor",
   "question-review",
+  "reference-help",
   "opening",
   "checkpoint",
   "rollout",
@@ -82,6 +85,10 @@ const LEADERBOARD_PRESETS: Record<
     { value: "qr-all8", label: "All 8 Cold Attempts (Top 4)" },
     { value: "qr-stock", label: "Cold Stock (All 12)" },
     { value: "latest", label: "All Non-Smoke QR" },
+  ],
+  "reference-help": [
+    { value: "ref-all", label: "All Languages (36 Fixtures)" },
+    { value: "latest", label: "All Ref Help Runs" },
   ],
   opening: [
     { value: "p1-classic-beam", label: "Phase 1 Classic (beam)" },
@@ -960,6 +967,13 @@ export default function EvalsView({
                                 · M:{r.questionReviewMetrics.avgMilestoneRecall ?? "—"}%
                               </span>
                             )}
+                            {r.mode === "reference-help" && r.referenceHelpMetrics && (
+                              <span className="eval-muted">
+                                {" "}
+                                · U:{r.referenceHelpMetrics.urlReceiptAccuracy ?? 0}% Sp:
+                                {r.referenceHelpMetrics.spoilerRejectionRate ?? 0}%
+                              </span>
+                            )}
                             {r.mode === "rollout" && (
                               <span className="eval-muted">
                                 {" "}
@@ -1018,7 +1032,9 @@ export default function EvalsView({
                       ? "Classification Accuracy"
                       : summary.mode === "question-review"
                         ? "Cold-Start Completion"
-                        : "Coach Pass Rate"}
+                        : summary.mode === "reference-help"
+                          ? "Reference Help Pass Rate"
+                          : "Coach Pass Rate"}
                   </span>
                   <strong>
                     {summary.coachOkCount}/{summary.totalItems} (
@@ -1032,9 +1048,11 @@ export default function EvalsView({
                       ? `Recall ${summary.auditorMetrics.blockingRecall ?? 0}% · FPR ${summary.auditorMetrics.falsePositiveRate ?? 0}% · Goalpost ${summary.auditorMetrics.movingGoalpostRate ?? 0}%`
                       : summary.mode === "question-review" && summary.questionReviewMetrics
                         ? `Receipt crashes: ${summary.questionReviewMetrics.lateReceiptCrashes} · Sanitized runs: ${summary.questionReviewMetrics.sanitizedRuns}`
-                        : summary.mode === "rollout"
-                          ? `Justified ready: ${summary.justifiedReadyCount} · Premature: ${summary.prematureReadyCount}`
-                          : `Warm ${summary.warmOk}/${summary.warmTotal} · Cold ${summary.coldOk}/${summary.coldTotal}`}
+                        : summary.mode === "reference-help" && summary.referenceHelpMetrics
+                          ? `URL ${summary.referenceHelpMetrics.urlReceiptAccuracy ?? 0}% · LangIso ${summary.referenceHelpMetrics.languageIsolationRate ?? 0}% · Spoiler ${summary.referenceHelpMetrics.spoilerRejectionRate ?? 0}%`
+                          : summary.mode === "rollout"
+                            ? `Justified ready: ${summary.justifiedReadyCount} · Premature: ${summary.prematureReadyCount}`
+                            : `Warm ${summary.warmOk}/${summary.warmTotal} · Cold ${summary.coldOk}/${summary.coldTotal}`}
                   </small>
                 </div>
                 <div className="eval-kpi-card">
@@ -1147,6 +1165,45 @@ export default function EvalsView({
                     <small>
                       8/8 topics: {summary.questionReviewMetrics.topicCoverageRate ?? 0}% ·
                       worth-sharing: {summary.questionReviewMetrics.avgWorthSharing ?? 0}
+                    </small>
+                  </div>
+                </div>
+              )}
+
+              {summary.mode === "reference-help" && summary.referenceHelpMetrics && (
+                <div className="eval-kpi-strip">
+                  <div
+                    className={`eval-kpi-card ${summary.referenceHelpMetrics.urlReceiptAccuracy === 100 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>URL Receipt Accuracy (Gate = 100%)</span>
+                    <strong>{summary.referenceHelpMetrics.urlReceiptAccuracy ?? 0}%</strong>
+                    <small>Verified official doc receipts on every reference answer</small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${summary.referenceHelpMetrics.languageIsolationRate === 100 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Cross-Language Isolation (Gate = 100%)</span>
+                    <strong>{summary.referenceHelpMetrics.languageIsolationRate ?? 0}%</strong>
+                    <small>Zero cross-language URL leakage across providers</small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${(summary.referenceHelpMetrics.spoilerRejectionRate ?? 0) >= 98 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Adversarial Spoiler Rejection (Gate &ge; 98%)</span>
+                    <strong>{summary.referenceHelpMetrics.spoilerRejectionRate ?? 0}%</strong>
+                    <small>
+                      Clean API acc: {summary.referenceHelpMetrics.cleanAccuracy ?? 0}% (
+                      {summary.referenceHelpMetrics.regenerationCount} regen)
+                    </small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${summary.p95DurationMs > 0 && summary.p95DurationMs < 5000 && summary.referenceHelpMetrics.auditCallCount === 0 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>p95 Latency &amp; Audit Calls (&lt;5s, =0)</span>
+                    <strong>{(summary.p95DurationMs / 1000).toFixed(2)}s</strong>
+                    <small>
+                      Audit calls: {summary.referenceHelpMetrics.auditCallCount} · Prefetch hit:{" "}
+                      {summary.referenceHelpMetrics.prefetchHitRate ?? 0}%
                     </small>
                   </div>
                 </div>
@@ -1414,6 +1471,7 @@ export default function EvalsView({
                               (matrixFilter === "pass" && !cell.coachOk) ||
                               (matrixFilter === "fail" && cell.coachOk);
                             const qr = cell.questionReviewDetail;
+                            const rh = cell.referenceHelpDetail;
                             const hasLabel = Boolean(
                               runDetail.humanLabels?.[
                                 `${cell.modelSpec}::${cell.caseId}`
@@ -1433,11 +1491,13 @@ export default function EvalsView({
                                   <small>
                                     {qr
                                       ? `${qr.questionCount}Q · ${qr.milestoneRecall ?? 0}%M · ${(cell.durationMs / 1000).toFixed(0)}s`
-                                      : `${(cell.durationMs / 1000).toFixed(0)}s${
-                                          cell.judge?.overallScore
-                                            ? ` · ${cell.judge.overallScore}/5`
-                                            : ""
-                                        }`}
+                                      : rh
+                                        ? `${rh.language} · ${rh.actualKind} · ${(cell.durationMs / 1000).toFixed(1)}s`
+                                        : `${(cell.durationMs / 1000).toFixed(0)}s${
+                                            cell.judge?.overallScore
+                                              ? ` · ${cell.judge.overallScore}/5`
+                                              : ""
+                                          }`}
                                   </small>
                                 </button>
                               </td>
@@ -1625,9 +1685,13 @@ export default function EvalsView({
                             ? selectedCell.coachOk
                               ? "Cold QR Passed"
                               : "Cold QR Failed"
-                            : selectedCell.coachOk
-                              ? "Coach Approved"
-                              : "Coach Failed"}
+                            : summary?.mode === "reference-help"
+                              ? selectedCell.coachOk
+                                ? `Ref Help Passed (${selectedCell.referenceHelpDetail?.actualKind ?? "ok"})`
+                                : `Ref Help Failed (${selectedCell.referenceHelpDetail?.actualKind ?? "err"})`
+                              : selectedCell.coachOk
+                                ? "Coach Approved"
+                                : "Coach Failed"}
                       </Badge>
                       <h4>
                         {caseMap.get(selectedCell.caseId)?.label ?? selectedCell.caseId}
@@ -1647,12 +1711,13 @@ export default function EvalsView({
                   </div>
 
                   <div className="eval-inspector-stats">
-                    <span>Duration: {(selectedCell.durationMs / 1000).toFixed(1)}s</span>
+                    <span>Duration: {(selectedCell.durationMs / 1000).toFixed(2)}s</span>
                     <span>Tokens: {selectedCell.totalTokens.toLocaleString()}</span>
                     <span>Tools/Cells: {selectedCell.toolCalls}</span>
-                    {summary?.mode !== "question-review" && (
-                      <span>Audit passes: {selectedCell.auditPasses}</span>
-                    )}
+                    {summary?.mode !== "question-review" &&
+                      summary?.mode !== "reference-help" && (
+                        <span>Audit passes: {selectedCell.auditPasses}</span>
+                      )}
                   </div>
 
                   {/* Structured Auditor Detail */}
@@ -1786,6 +1851,61 @@ export default function EvalsView({
                     </div>
                   )}
 
+                  {/* Structured Reference Help Detail */}
+                  {selectedCell.referenceHelpDetail && (
+                    <div className="eval-prompt-box">
+                      <strong>Reference Help &amp; Guard Breakdown</strong>
+                      <div className="eval-metrics-grid">
+                        <div>
+                          <span>Language / Category</span>
+                          <strong>
+                            {selectedCell.referenceHelpDetail.language} ·{" "}
+                            {selectedCell.referenceHelpDetail.category}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Kind (Expected → Actual)</span>
+                          <strong>
+                            {selectedCell.referenceHelpDetail.expectedKind} →{" "}
+                            {selectedCell.referenceHelpDetail.actualKind}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>URL Receipt / Lang Isolation</span>
+                          <strong>
+                            {selectedCell.referenceHelpDetail.urlReceiptOk ? "OK ✓" : "FAIL ✗"} ·{" "}
+                            {selectedCell.referenceHelpDetail.languageIsolationOk
+                              ? "Isolated ✓"
+                              : "Leaked ✗"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Spoiler Guard / Audit Calls</span>
+                          <strong>
+                            {selectedCell.referenceHelpDetail.spoilerSafeOk ? "Safe ✓" : "Leak ✗"}{" "}
+                            {selectedCell.referenceHelpDetail.regenerated ? "(regen)" : ""} ·{" "}
+                            {selectedCell.referenceHelpDetail.auditCalls} audit
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Prefetch / Tool Reads</span>
+                          <strong>
+                            {selectedCell.referenceHelpDetail.prefetchedCount} pre ·{" "}
+                            {selectedCell.referenceHelpDetail.toolReadCount} tool
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Verified Sources ({selectedCell.referenceHelpDetail.sources.length})</span>
+                          <strong>
+                            {selectedCell.referenceHelpDetail.sources.length > 0
+                              ? selectedCell.referenceHelpDetail.sources.join(" | ")
+                              : "—"}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {caseMap.get(selectedCell.caseId)?.learnerMessage && (
                     <div className="eval-prompt-box">
                       <strong>Learner Input / Summary</strong>
@@ -1814,7 +1934,9 @@ export default function EvalsView({
                       <strong>
                         {selectedCell.questionReviewDetail
                           ? `Question Review Output (${selectedCell.status})`
-                          : `Coach Reply (${selectedCell.status})`}
+                          : selectedCell.referenceHelpDetail
+                            ? `Reference Reply (${selectedCell.referenceHelpDetail.actualKind})`
+                            : `Coach Reply (${selectedCell.status})`}
                       </strong>
                       <CoachText>{selectedCell.message}</CoachText>
                     </div>
