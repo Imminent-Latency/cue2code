@@ -10,6 +10,8 @@ import type {
   EvalCaseMeta,
   EvalCellView,
   EvalComparisonView,
+  EvalDebriefCellDetail,
+  EvalDebriefMetrics,
   EvalFailureTaxonomy,
   EvalHarness,
   EvalHumanLabel,
@@ -184,15 +186,47 @@ function classifyErrorCategory(
 
 function detectRunMode(
   raw: any,
-): "opening" | "checkpoint" | "rollout" | "auditor" | "question-review" | "reference-help" {
+): "opening" | "checkpoint" | "rollout" | "auditor" | "question-review" | "reference-help" | "debrief" {
   const mode = String(raw?.meta?.mode ?? "").toLowerCase();
   const suite = String(raw?.meta?.suite ?? "").toLowerCase();
+  if (mode === "debrief" || suite.startsWith("debrief")) return "debrief";
   if (mode === "reference-help" || suite.startsWith("reference-help")) return "reference-help";
   if (mode === "question-review") return "question-review";
   if (mode === "auditor") return "auditor";
   if (mode === "rollout" || Array.isArray(raw?.scenarios)) return "rollout";
   if (mode === "checkpoint" || suite.startsWith("checkpoint")) return "checkpoint";
   return "opening";
+}
+
+function computeDebriefMetricsFromRows(rows: any[]): EvalDebriefMetrics {
+  const total = rows.length;
+  return {
+    groundingAccuracy: total
+      ? Number(((100 * rows.filter((r) => Boolean(r.groundingOk)).length) / total).toFixed(1))
+      : null,
+    exerciseQualityRate: total
+      ? Number(((100 * rows.filter((r) => Boolean(r.exerciseOk)).length) / total).toFixed(1))
+      : null,
+    policyCleanRate: total
+      ? Number(((100 * rows.filter((r) => Boolean(r.policyCleanOk)).length) / total).toFixed(1))
+      : null,
+    auditCallCount: rows.reduce((s, r) => s + Number(r.auditCalls ?? 0), 0),
+    avgStrengths: total
+      ? Number(
+          (rows.reduce((s, r) => s + Number(r.strengthCount ?? 0), 0) / total).toFixed(2),
+        )
+      : null,
+    avgGaps: total
+      ? Number(
+          (rows.reduce((s, r) => s + Number(r.gapCount ?? 0), 0) / total).toFixed(2),
+        )
+      : null,
+    avgMoments: total
+      ? Number(
+          (rows.reduce((s, r) => s + Number(r.momentCount ?? 0), 0) / total).toFixed(2),
+        )
+      : null,
+  };
 }
 
 function computeReferenceHelpMetricsFromRows(
@@ -426,7 +460,7 @@ function classifyRunErrorToTaxonomy(
 
 function extractTaxonomyFromTraces(
   runId: string,
-  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review" | "reference-help",
+  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review" | "reference-help" | "debrief",
   allowedModels?: Set<string>,
 ): EvalFailureTaxonomy | null {
   const db = openTracesDbReadOnly(runId);
@@ -537,6 +571,24 @@ function extractTaxonomyFromTraces(
       return tax;
     }
 
+    if (mode === "debrief") {
+      for (const r of runs) {
+        if (r.role !== "evaluator" && r.kind !== "evaluation-reply") continue;
+        if (!matchesAllowed(r.model)) continue;
+        const re = byRun.get(String(r.id)) || [];
+        for (const e of re) {
+          if (e.kind === "validation.failed") tax.responseValidation++;
+          if (e.kind === "tool.stall_breaker") tax.stallBreaker++;
+        }
+        const err = String(r.error ?? "");
+        if (err && !seenFailedRuns.has(String(r.id))) {
+          seenFailedRuns.add(String(r.id));
+          classifyRunErrorToTaxonomy(err, String(r.status), tax, false);
+        }
+      }
+      return tax;
+    }
+
     for (const r of runs) {
       if (r.role !== "reflection coach") continue;
       if (!matchesAllowed(r.model)) continue;
@@ -591,7 +643,7 @@ function extractTaxonomyFromTraces(
 
 function summarizeModelRows(
   rows: any[],
-  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review" | "reference-help",
+  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review" | "reference-help" | "debrief",
   caseLookup: Map<string, any>,
 ): EvalModelAggregate[] {
   const byModel = new Map<string, any[]>();
@@ -713,6 +765,9 @@ function summarizeModelRows(
         ...(mode === "reference-help"
           ? { referenceHelpMetrics: computeReferenceHelpMetricsFromRows(items) }
           : {}),
+        ...(mode === "debrief"
+          ? { debriefMetrics: computeDebriefMetricsFromRows(items) }
+          : {}),
       });
     }
   }
@@ -827,6 +882,9 @@ function summarizeEvalRunRaw(
       : {}),
     ...(mode === "reference-help"
       ? { referenceHelpMetrics: computeReferenceHelpMetricsFromRows(results) }
+      : {}),
+    ...(mode === "debrief"
+      ? { debriefMetrics: computeDebriefMetricsFromRows(results) }
       : {}),
   };
 }
@@ -1015,6 +1073,24 @@ export function getEvalRunDetail(
             };
           }
 
+          let debriefDetail: EvalDebriefCellDetail | undefined;
+          if (mode === "debrief") {
+            debriefDetail = {
+              language: String(r.language ?? metaCase?.language ?? "java"),
+              scenarioKind: String(r.scenarioKind ?? metaCase?.expectations?.scenarioKind ?? "accepted"),
+              groundingOk: Boolean(r.groundingOk),
+              exerciseOk: Boolean(r.exerciseOk),
+              policyCleanOk: Boolean(r.policyCleanOk),
+              auditCalls: Number(r.auditCalls ?? 0),
+              strengthCount: Number(r.strengthCount ?? 0),
+              gapCount: Number(r.gapCount ?? 0),
+              momentCount: Number(r.momentCount ?? 0),
+              exerciseSkill: String(r.exerciseSkill ?? ""),
+              exerciseTitle: String(r.exerciseTitle ?? ""),
+              summary: String(r.summary ?? ""),
+            };
+          }
+
           return {
             id: `${r.modelSpec}::${r.caseId}::${idx}`,
             caseId: String(r.caseId),
@@ -1043,19 +1119,27 @@ export function getEvalRunDetail(
                     : "error"
                   : mode === "reference-help"
                     ? String(r.actualKind ?? (r.ok ? "reference" : "error"))
-                    : null,
+                    : mode === "debrief"
+                      ? r.ok
+                        ? `${r.strengthCount ?? 0}S/${r.gapCount ?? 0}G/${r.momentCount ?? 0}M`
+                        : "error"
+                      : null,
             message: r.result?.message
               ? String(r.result.message)
               : typeof r.answer === "string"
                 ? String(r.answer)
-                : mode === "auditor" && Array.isArray(r.blockingIssues) && r.blockingIssues.length > 0
-                  ? String(r.blockingIssues[0]?.message ?? "")
-                  : mode === "question-review" && r.ok
-                    ? `${r.worthSharingCount ?? 0} worth-sharing · ${r.askUserCount ?? 0} ask-user · ${r.milestoneAnchored ?? 0}/${r.milestoneTotal ?? 0} milestones${r.sanitizedCount ? ` · ${r.sanitizedCount} sanitized` : ""}`
-                    : null,
+                : mode === "debrief" && r.summary
+                  ? String(r.summary)
+                  : mode === "auditor" && Array.isArray(r.blockingIssues) && r.blockingIssues.length > 0
+                    ? String(r.blockingIssues[0]?.message ?? "")
+                    : mode === "question-review" && r.ok
+                      ? `${r.worthSharingCount ?? 0} worth-sharing · ${r.askUserCount ?? 0} ask-user · ${r.milestoneAnchored ?? 0}/${r.milestoneTotal ?? 0} milestones${r.sanitizedCount ? ` · ${r.sanitizedCount} sanitized` : ""}`
+                      : null,
             summary: r.result?.evaluation?.summary
               ? String(r.result.evaluation.summary)
-              : null,
+              : typeof r.summary === "string"
+                ? String(r.summary)
+                : null,
             checks: r.result?.checks ?? null,
             deterministicScore:
               typeof r.checks?.deterministicScore === "number"
@@ -1076,6 +1160,7 @@ export function getEvalRunDetail(
             ...(auditorDetail ? { auditorDetail } : {}),
             ...(questionReviewDetail ? { questionReviewDetail } : {}),
             ...(referenceHelpDetail ? { referenceHelpDetail } : {}),
+            ...(debriefDetail ? { debriefDetail } : {}),
           };
         });
 
@@ -2067,6 +2152,15 @@ function appendPresentedEventsToSteps(
           ...(val.kind ? { status: String(val.kind) } : {}),
           structuredResult: val,
         });
+      } else if (typeof val.summary === "string") {
+        steps.push({
+          type: "reply",
+          phase: "final",
+          message: val.summary,
+          status: "debrief",
+          summary: val.summary,
+          structuredResult: val,
+        });
       }
     }
   }
@@ -2110,7 +2204,9 @@ function buildTraceDigest(
         ? "audit"
         : r.kind === "reference-help" || r.role === "java reference"
           ? "referenceHelp"
-          : r.kind === "question-generation"
+          : r.kind === "evaluation-reply" || r.role === "evaluator"
+            ? "debrief"
+            : r.kind === "question-generation"
             ? "questionGeneration"
             : r.kind === "question-analysis"
               ? "questionAnalysis"
@@ -2126,7 +2222,9 @@ function buildTraceDigest(
         ? "Coach"
         : key === "referenceHelp"
           ? "Reference Help"
-          : key === "audit"
+          : key === "debrief"
+            ? "Debrief Synthesizer"
+            : key === "audit"
             ? r.model
               ? `Auditor (${shortTraceModel(r.model)})`
               : "Auditor"
@@ -2334,6 +2432,10 @@ export function getEvalLeaderboard(
       preset = parsedRuns.some((r) => !r.id.includes("smoke") && r.casesCount >= 20)
         ? "ref-all"
         : "latest";
+    } else if (mode === "debrief") {
+      preset = parsedRuns.some((r) => !r.id.includes("smoke") && r.casesCount >= 8)
+        ? "debrief-all"
+        : "latest";
     } else {
       preset = parsedRuns.some((r) => r.id.startsWith("phase1-b-"))
         ? "p1-classic-beam"
@@ -2361,6 +2463,10 @@ export function getEvalLeaderboard(
     }
     if (mode === "reference-help") {
       if (preset === "ref-all") return !r.id.includes("smoke") && r.casesCount >= 20;
+      return true;
+    }
+    if (mode === "debrief") {
+      if (preset === "debrief-all") return !r.id.includes("smoke") && r.casesCount >= 8;
       return true;
     }
     if (preset === "p1-classic-beam") {
@@ -2484,6 +2590,15 @@ export function getEvalLeaderboard(
       if (rm.auditCallCount === 0) gatesPassed++;
       if (agg.p95DurationMs > 0 && agg.p95DurationMs < 5000) gatesPassed++;
       extra = { refHelpGatesPassed: gatesPassed, refHelpGatesTotal: 5 };
+    } else if (mode === "debrief" && agg.debriefMetrics) {
+      const dm = agg.debriefMetrics;
+      let gatesPassed = 0;
+      if (dm.groundingAccuracy === 100) gatesPassed++;
+      if (dm.exerciseQualityRate === 100) gatesPassed++;
+      if ((dm.policyCleanRate ?? 0) >= 95) gatesPassed++;
+      if (dm.auditCallCount === 0) gatesPassed++;
+      if (agg.p95DurationMs > 0 && agg.p95DurationMs < 15_000) gatesPassed++;
+      extra = { debriefGatesPassed: gatesPassed, debriefGatesTotal: 5 };
     }
 
     models.push({
@@ -2520,6 +2635,15 @@ export function getEvalLeaderboard(
     }
     if (mode === "reference-help") {
       const gateDiff = (b.refHelpGatesPassed ?? 0) - (a.refHelpGatesPassed ?? 0);
+      if (gateDiff !== 0) return gateDiff;
+      const passDiff =
+        (b.totalCases ? b.coachOkCount / b.totalCases : 0) -
+        (a.totalCases ? a.coachOkCount / a.totalCases : 0);
+      if (Math.abs(passDiff) > 1e-6) return passDiff;
+      return a.p95DurationMs - b.p95DurationMs;
+    }
+    if (mode === "debrief") {
+      const gateDiff = (b.debriefGatesPassed ?? 0) - (a.debriefGatesPassed ?? 0);
       if (gateDiff !== 0) return gateDiff;
       const passDiff =
         (b.totalCases ? b.coachOkCount / b.totalCases : 0) -
@@ -2567,6 +2691,14 @@ export function getEvalLeaderboard(
     "reference-help:latest": [
       "Reference Help Leaderboard (All Runs)",
       "Newest Reference Help results merged per model × fixture.",
+    ],
+    "debrief:debrief-all": [
+      "Phase 4 Debrief Synthesizer Leaderboard (12 Fixtures)",
+      "Merged across Debrief Synthesizer benchmark runs (grounding, exercise/rubric separation, policy & <15s p95).",
+    ],
+    "debrief:latest": [
+      "Debrief Synthesizer Leaderboard (All Runs)",
+      "Newest Debrief Synthesizer results merged per model × fixture.",
     ],
   };
   const key = `${mode}:${preset}`;

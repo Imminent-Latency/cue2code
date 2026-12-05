@@ -9762,6 +9762,9 @@ section.library-record > .section-switch {
 .eval-stage-seg.is-referenceHelp {
   background: #b197fc;
 }
+.eval-stage-seg.is-debrief {
+  background: #748ffc;
+}
 .eval-dot-mini.is-questionGeneration {
   background: #48bfe3;
 }
@@ -9773,6 +9776,9 @@ section.library-record > .section-switch {
 }
 .eval-dot-mini.is-referenceHelp {
   background: #b197fc;
+}
+.eval-dot-mini.is-debrief {
+  background: #748ffc;
 }
 .eval-step-card.is-stage-header {
   background: rgba(255, 255, 255, 0.03);

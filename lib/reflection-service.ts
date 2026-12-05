@@ -1,13 +1,13 @@
 import { reflectionPolicyVersion } from "./reflection-policy";
 import { randomUUID } from "node:crypto";
-import { currentAbortSignal, throwIfAborted } from "./agent-abort";
+import { currentAbortSignal, isAgentInterruptedError, throwIfAborted, withAbortSignal } from "./agent-abort";
 import {
   sameEditorContext,
   validateEditorContext,
   editorContextSchema,
 } from "./editor-context";
 import type { AttemptStore } from "./store";
-import type { Attempt, PendingReflectionDraft, ReplayFocus } from "./types";
+import type { Attempt, Evaluation, PendingReflectionDraft, ReplayFocus } from "./types";
 import type { QuestionReview } from "./question-review";
 import {
   reflectionIntakeSchemaForAttempt,
@@ -15,6 +15,8 @@ import {
 } from "./reflection-intake";
 import { kickoffBackgroundRatingDrain } from "./rating-worker";
 import {
+  isDebriefReady,
+  latestReflection,
   pendingReflection,
   validateReflection,
   validateReplayFocus,
@@ -393,6 +395,9 @@ export async function continueReflection(
     a.reflection!.questionReview = structuredClone(
       result.evaluation.questionReview,
     );
+  const hasInlineDebrief = Boolean(
+    result.evaluation.summary?.trim() || result.evaluation.exercise?.prompt?.trim(),
+  );
   a.evaluations.push({
     ...result.evaluation,
     model,
@@ -402,6 +407,8 @@ export async function continueReflection(
     createdAt: Date.now(),
     evidenceThrough: a.lastSeq,
     exposureRevision,
+    debriefStatus: hasInlineDebrief ? "ready" : "pending",
+    ...(hasInlineDebrief ? { debriefSynthesizedAt: Date.now() } : {}),
   });
   a.reflection!.messages.push({
     id: responseId,
@@ -469,4 +476,171 @@ export function discardPendingReflectionMessage(
       focus: last.focus,
     };
   });
+}
+
+export type DebriefRunner = (a: Attempt) => Promise<Evaluation>;
+
+type BackgroundDebriefEntry = {
+  controller: AbortController;
+  promise: Promise<Evaluation | null>;
+};
+
+const globalDebrief = globalThis as typeof globalThis & {
+  duoBackgroundDebriefs?: Map<string, BackgroundDebriefEntry>;
+};
+const backgroundDebriefs = (globalDebrief.duoBackgroundDebriefs ??= new Map());
+
+export function shouldWarmupDebrief(a: Attempt): boolean {
+  const lastEval = a.evaluations.at(-1);
+  if (!lastEval) return false;
+  if (isDebriefReady(lastEval)) return false;
+  if (lastEval.debriefStatus === "failed") return false;
+  const lastTurn = latestReflection(a);
+  if (!lastTurn) return false;
+  if (lastTurn.status === "ready") return true;
+  if (!lastTurn.checks) return false;
+  const coveredCount = Object.values(lastTurn.checks).filter((c) =>
+    ["explained", "inferred"].includes(c.status),
+  ).length;
+  return coveredCount >= 2;
+}
+
+export function cancelBackgroundDebrief(id: string): boolean {
+  const entry = backgroundDebriefs.get(id);
+  if (!entry) return false;
+  entry.controller.abort();
+  backgroundDebriefs.delete(id);
+  return true;
+}
+
+export async function waitForInFlightDebrief(id: string): Promise<void> {
+  const entry = backgroundDebriefs.get(id);
+  if (!entry) return;
+  try {
+    await entry.promise;
+  } catch {
+    // Callers inspect attempt evaluation status / rerun explicitly if failed.
+  }
+}
+
+export function scheduleBackgroundDebrief(
+  db: AttemptStore,
+  id: string,
+  runDebrief: DebriefRunner,
+): void {
+  if (backgroundDebriefs.has(id)) return;
+  const controller = new AbortController();
+  const promise = withAbortSignal(controller.signal, () =>
+    synthesizeAttemptDebrief(db, id, runDebrief),
+  )
+    .catch((err) => {
+      if (isAgentInterruptedError(err)) return null;
+      return null;
+    })
+    .finally(() => {
+      const active = backgroundDebriefs.get(id);
+      if (active?.controller === controller) {
+        backgroundDebriefs.delete(id);
+      }
+    });
+  backgroundDebriefs.set(id, { controller, promise });
+}
+
+export async function synthesizeAttemptDebrief(
+  db: AttemptStore,
+  id: string,
+  runDebrief: DebriefRunner,
+): Promise<Evaluation | null> {
+  let a = db.get(id);
+  if (!["review", "learn", "complete"].includes(a.phase) || !a.sealed) {
+    throw new Error("Finish and save the assessment before synthesizing debrief.");
+  }
+  const session = a.previousLearningExits?.length ?? 0;
+  const messageCount = a.reflection?.messages.length ?? 0;
+
+  if (a.evaluations.length > 0) {
+    const lastIdx = a.evaluations.length - 1;
+    a.evaluations[lastIdx] = {
+      ...a.evaluations[lastIdx]!,
+      debriefStatus: "pending",
+      debriefError: undefined,
+    };
+    db.save(a);
+  }
+
+  throwIfAborted();
+  let synthesized: Evaluation;
+  try {
+    synthesized = await runDebrief(a);
+  } catch (err) {
+    if (!isAgentInterruptedError(err)) {
+      try {
+        const latest = db.get(id);
+        if (
+          latest.evaluations.length > 0 &&
+          (latest.previousLearningExits?.length ?? 0) === session &&
+          (latest.reflection?.messages.length ?? 0) === messageCount
+        ) {
+          const lastIdx = latest.evaluations.length - 1;
+          latest.evaluations[lastIdx] = {
+            ...latest.evaluations[lastIdx]!,
+            debriefStatus: "failed",
+            debriefError: err instanceof Error ? err.message : String(err),
+          };
+          db.save(latest);
+        }
+      } catch {
+        // Ignore secondary persistence failure when reporting primary error.
+      }
+    }
+    throw err;
+  }
+
+  throwIfAborted();
+  a = db.get(id);
+  if (
+    (a.previousLearningExits?.length ?? 0) !== session ||
+    (a.reflection?.messages.length ?? 0) !== messageCount
+  ) {
+    return null;
+  }
+
+  const now = synthesized.debriefSynthesizedAt ?? Date.now();
+  if (a.evaluations.length > 0) {
+    const lastIdx = a.evaluations.length - 1;
+    const prev = a.evaluations[lastIdx]!;
+    const merged: Evaluation = {
+      ...prev,
+      summary: synthesized.summary,
+      strengths: synthesized.strengths,
+      gaps: synthesized.gaps,
+      moments: synthesized.moments,
+      exercise: synthesized.exercise,
+      debriefStatus: "ready",
+      debriefError: undefined,
+      debriefSynthesizedAt: now,
+      debriefModel: synthesized.debriefModel ?? synthesized.model,
+      debriefEffort: synthesized.debriefEffort ?? synthesized.effort,
+      ...(synthesized.research && !prev.research
+        ? { research: synthesized.research }
+        : {}),
+      ...(synthesized.questionReview && !prev.questionReview
+        ? { questionReview: synthesized.questionReview }
+        : {}),
+    };
+    a.evaluations[lastIdx] = merged;
+    db.save(a);
+    return merged;
+  }
+
+  const created: Evaluation = {
+    ...synthesized,
+    debriefStatus: "ready",
+    debriefSynthesizedAt: now,
+    debriefModel: synthesized.debriefModel ?? synthesized.model,
+    debriefEffort: synthesized.debriefEffort ?? synthesized.effort,
+  };
+  a.evaluations.push(created);
+  db.save(a);
+  return created;
 }

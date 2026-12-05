@@ -46,6 +46,7 @@ import {
   buildReflectionControlsState,
   focusTimes,
   coachReplayState,
+  isDebriefReady,
   replayPauseSequence,
   latestReflection,
   pendingReflection,
@@ -143,6 +144,24 @@ export default function ReflectionWorkspace({
   const evaluation = last
     ? a.evaluations[last.evaluationRevision ?? a.evaluations.length - 1]
     : undefined;
+  const debriefReady = isDebriefReady(evaluation);
+  const autoDebriefRef = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (
+      tab === "takeaways" &&
+      ready &&
+      !busy &&
+      !waitingJudge &&
+      !closed &&
+      evaluation &&
+      !debriefReady &&
+      evaluation.debriefStatus !== "failed" &&
+      autoDebriefRef.current !== evaluation.createdAt
+    ) {
+      autoDebriefRef.current = evaluation.createdAt;
+      void onAgent("evaluate");
+    }
+  }, [tab, ready, busy, waitingJudge, closed, evaluation, debriefReady, onAgent]);
   const controls = buildReflectionControlsState({
     last,
     evaluation,
@@ -1194,10 +1213,51 @@ export default function ReflectionWorkspace({
                 <Tabs.Panel value="takeaways" className="reflection-takeaways">
                   {evaluation ? (
                     <>
-                      <CoachText sources={evaluation.research?.sources}>
-                        {evaluation.summary}
-                      </CoachText>
-                      <ResearchSources research={evaluation.research} />
+                      {debriefReady ? (
+                        <>
+                          <CoachText sources={evaluation.research?.sources}>
+                            {evaluation.summary}
+                          </CoachText>
+                          <ResearchSources research={evaluation.research} />
+                        </>
+                      ) : (
+                        <div className="reflection-takeaway">
+                          {busy ? (
+                            <p>Synthesizing takeaways from your reflection…</p>
+                          ) : evaluation.debriefStatus === "failed" ? (
+                            <>
+                              <strong>Could not synthesize takeaways yet</strong>
+                              <p className="small">
+                                {evaluation.debriefError ??
+                                  "The debrief generator hit an issue. Your reflection history is saved."}
+                              </p>
+                              {!waitingJudge && !closed && (
+                                <Button
+                                  className="button secondary"
+                                  onClick={() => void onAgent("evaluate")}
+                                >
+                                  Retry takeaways
+                                </Button>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              <p className="small">
+                                Takeaways and your practice exercise will
+                                synthesize automatically once reflection wraps up.
+                              </p>
+                              {!waitingJudge && !closed && (
+                                <Button
+                                  className="button secondary"
+                                  onClick={() => void onAgent("evaluate")}
+                                >
+                                  Generate takeaways now
+                                </Button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
                       <ReviewFlagButton
                         target={{
                           kind: "evaluation",
@@ -1225,24 +1285,28 @@ export default function ReflectionWorkspace({
                           input.current?.focus();
                         }}
                       />
-                      <h3>What you demonstrated</h3>
-                      {evaluation.strengths.map((f, i) => (
-                        <div key={i} className="reflection-takeaway">
-                          <strong>{f.skill}</strong>
-                          <CoachText>{f.observation}</CoachText>
-                        </div>
-                      ))}
-                      <h3>
-                        {evaluation.gaps.length
-                          ? "Worth practicing"
-                          : "No learning gap established"}
-                      </h3>
-                      {evaluation.gaps.map((f, i) => (
-                        <div key={i} className="reflection-takeaway">
-                          <strong>{f.skill}</strong>
-                          <CoachText>{f.observation}</CoachText>
-                        </div>
-                      ))}
+                      {debriefReady && (
+                        <>
+                          <h3>What you demonstrated</h3>
+                          {evaluation.strengths.map((f, i) => (
+                            <div key={i} className="reflection-takeaway">
+                              <strong>{f.skill}</strong>
+                              <CoachText>{f.observation}</CoachText>
+                            </div>
+                          ))}
+                          <h3>
+                            {evaluation.gaps.length
+                              ? "Worth practicing"
+                              : "No learning gap established"}
+                          </h3>
+                          {evaluation.gaps.map((f, i) => (
+                            <div key={i} className="reflection-takeaway">
+                              <strong>{f.skill}</strong>
+                              <CoachText>{f.observation}</CoachText>
+                            </div>
+                          ))}
+                        </>
+                      )}
                       {controls.takeawaysStillToDiscuss.length > 0 && (
                         <>
                           <h3>Still to discuss</h3>

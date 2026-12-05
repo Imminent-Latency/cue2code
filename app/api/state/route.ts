@@ -42,7 +42,10 @@ export async function GET(req: Request) {
       insights: buildPracticeInsights(history),
       skills: history.flatMap(
         (a) =>
-          a.evaluations.at(-1)?.strengths.map((s) => ({
+          (
+            a.evaluations.findLast((ev) => Boolean(ev.strengths?.length)) ??
+            a.evaluations.at(-1)
+          )?.strengths.map((s) => ({
             ...s,
             attemptId: a.id,
             date: a.createdAt,
@@ -55,9 +58,12 @@ export async function GET(req: Request) {
         .filter((a) => a.followup?.outcome || a.learningExit)
         .map((a) => ({
           skill:
-            a.evaluations[
-              a.followup?.evaluationRevision ?? a.evaluations.length - 1
-            ]?.exercise.skill ?? a.problem.title,
+            (
+              (a.followup?.evaluationRevision !== undefined
+                ? a.evaluations[a.followup.evaluationRevision]
+                : a.evaluations.findLast((ev) => Boolean(ev.exercise?.skill?.trim()))) ??
+              a.evaluations.at(-1)
+            )?.exercise?.skill || a.problem.title,
           outcome: a.followup?.outcome,
           hasResponse: Boolean(a.followup),
           hasReflectionResponse: Boolean(

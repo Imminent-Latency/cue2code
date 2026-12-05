@@ -7,6 +7,7 @@ export type EvalMode =
   | "auditor"
   | "question-review"
   | "reference-help"
+  | "debrief"
   | "suite";
 export type EvalHarness = "sdk" | "classic";
 
@@ -107,10 +108,36 @@ export type EvalReferenceHelpCellDetail = {
   sources: string[];
 };
 
+export type EvalDebriefMetrics = {
+  groundingAccuracy: number | null;
+  exerciseQualityRate: number | null;
+  policyCleanRate: number | null;
+  auditCallCount: number;
+  avgStrengths: number | null;
+  avgGaps: number | null;
+  avgMoments: number | null;
+};
+
+export type EvalDebriefCellDetail = {
+  language: string;
+  scenarioKind: string;
+  groundingOk: boolean;
+  exerciseOk: boolean;
+  policyCleanOk: boolean;
+  auditCalls: number;
+  strengthCount: number;
+  gapCount: number;
+  momentCount: number;
+  exerciseSkill: string;
+  exerciseTitle: string;
+  summary: string;
+};
+
 export type EvalLeaderboardMode =
   | "auditor"
   | "question-review"
   | "reference-help"
+  | "debrief"
   | "opening"
   | "checkpoint"
   | "rollout";
@@ -126,6 +153,8 @@ export type EvalLeaderboardModelRow = EvalModelAggregate & {
   qrGatesTotal?: number;
   refHelpGatesPassed?: number;
   refHelpGatesTotal?: number;
+  debriefGatesPassed?: number;
+  debriefGatesTotal?: number;
 };
 
 export type EvalLeaderboardView = {
@@ -201,12 +230,13 @@ export type EvalModelAggregate = {
   auditorMetrics?: EvalAuditorMetrics;
   questionReviewMetrics?: EvalQuestionReviewMetrics;
   referenceHelpMetrics?: EvalReferenceHelpMetrics;
+  debriefMetrics?: EvalDebriefMetrics;
 };
 
 export type EvalRunSummary = {
   id: string;
   label: string;
-  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review" | "reference-help";
+  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review" | "reference-help" | "debrief";
   harness: EvalHarness;
   auditor: string;
   suite: string;
@@ -236,6 +266,7 @@ export type EvalRunSummary = {
   auditorMetrics?: EvalAuditorMetrics;
   questionReviewMetrics?: EvalQuestionReviewMetrics;
   referenceHelpMetrics?: EvalReferenceHelpMetrics;
+  debriefMetrics?: EvalDebriefMetrics;
 };
 
 export type EvalCaseMeta = {
@@ -305,6 +336,7 @@ export type EvalCellView = {
   auditorDetail?: EvalAuditorCellDetail;
   questionReviewDetail?: EvalQuestionReviewCellDetail;
   referenceHelpDetail?: EvalReferenceHelpCellDetail;
+  debriefDetail?: EvalDebriefCellDetail;
 };
 
 export type EvalRolloutTurnView = {

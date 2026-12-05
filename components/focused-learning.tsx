@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { Attempt, ReplayFocus } from "@/lib/types";
 import { latestCoaching, pendingCoaching, readyToMoveOn } from "@/lib/coaching";
+import { isDebriefReady } from "@/lib/reflection";
 import CoachText from "./coach-text";
 import ReviewFlagButton from "./review-flag";
 import AgentActivity from "./agent-activity";
@@ -70,7 +71,17 @@ export default function FocusedLearning({
   }, [editor?.focusRequest]);
   const followup = a.followup;
   const evaluation =
-    a.evaluations[followup?.evaluationRevision ?? a.evaluations.length - 1];
+    (followup?.evaluationRevision !== undefined
+      ? a.evaluations[followup.evaluationRevision]
+      : a.evaluations.findLast((ev) => Boolean(ev.exercise?.prompt?.trim()))) ??
+    a.evaluations.at(-1);
+  const hasExercise = Boolean(
+    evaluation &&
+      isDebriefReady(evaluation) &&
+      evaluation.exercise?.prompt?.trim(),
+  );
+  const debriefTriggerKey = `${a.id}:${a.evaluations.length}:${evaluation?.createdAt ?? 0}`;
+  const debriefTriggered = useRef<string | undefined>(undefined);
   const messages = followup?.messages ?? [];
   const lastCoach = latestCoaching(a);
   const understanding = lastCoach?.understanding;
@@ -78,6 +89,18 @@ export default function FocusedLearning({
   const sufficient = readyToMoveOn(a);
   const closed = a.phase === "complete";
   const started = Boolean(followup?.feedback || lastCoach);
+  useEffect(() => {
+    if (
+      !hasExercise &&
+      !closed &&
+      !busy &&
+      evaluation?.debriefStatus !== "failed" &&
+      debriefTriggered.current !== debriefTriggerKey
+    ) {
+      debriefTriggered.current = debriefTriggerKey;
+      void onAgent("evaluate");
+    }
+  }, [hasExercise, closed, busy, evaluation?.debriefStatus, debriefTriggerKey, onAgent]);
   useEffect(() => {
     if (
       draftRequest.current &&
@@ -154,9 +177,33 @@ export default function FocusedLearning({
           </span>
           <span className="text-muted">UNTIMED · ABOUT 2–5 MIN</span>
         </div>
-        <h2>{evaluation?.exercise.title ?? "Your learning session"}</h2>
-        {evaluation && (
-          <CoachText prompt>{evaluation.exercise.prompt}</CoachText>
+        <h2>
+          {hasExercise
+            ? evaluation!.exercise.title
+            : "Preparing your learning session"}
+        </h2>
+        {hasExercise ? (
+          <CoachText prompt>{evaluation!.exercise.prompt}</CoachText>
+        ) : evaluation?.debriefStatus === "failed" ? (
+          <div className="reflection-takeaway">
+            <p className="small">
+              {evaluation.debriefError ??
+                "Could not prepare the focused exercise right now."}
+            </p>
+            {!closed && !busy && (
+              <Button
+                className="button secondary"
+                onClick={() => void onAgent("evaluate")}
+              >
+                Retry exercise
+              </Button>
+            )}
+          </div>
+        ) : (
+          <p className="small" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <LoaderCircle size={15} className="spin" />
+            Preparing your focused practice exercise from the reflection…
+          </p>
         )}
         {!followup ? (
           closed ? (
@@ -182,7 +229,7 @@ export default function FocusedLearning({
               </p>
               <Button
                 className="button primary"
-                disabled={busy || saving || !answer.trim() || !evaluation}
+                disabled={busy || saving || !answer.trim() || !hasExercise}
                 onClick={() =>
                   void safe(async () => {
                     await onMutate({ action: "answer", answer });
@@ -537,9 +584,12 @@ export default function FocusedLearning({
         )}
         <Panel className="panel">
           <span className="stat-label">Focus skill</span>
-          <h3>{evaluation?.exercise.skill}</h3>
+          <h3>
+            {evaluation?.exercise?.skill?.trim() ||
+              (hasExercise ? a.problem.title : "Synthesizing focus skill…")}
+          </h3>
           <p>
-            {evaluation?.gaps[0]?.observation ??
+            {evaluation?.gaps?.[0]?.observation ??
               "Reinforce a skill from this assessment with a smaller, focused question."}
           </p>
         </Panel>
