@@ -648,7 +648,10 @@ export async function runCoachingRollout(options: {
       coachMessage: coachRes.result.message,
       status: coachRes.result.status,
       checks: structuredClone(coachRes.result.checks),
-      evaluationSummary: coachRes.result.evaluation.summary,
+      evaluationSummary:
+        coachRes.result.evaluation.summary ||
+        coachRes.result.coachingSelectionNote ||
+        "",
       durationMs: coachRes.durationMs,
       traceMetrics: coachRes.traceMetrics,
       checksPassed: {
@@ -729,7 +732,10 @@ export async function runCoachingRollout(options: {
           coachMessage: exitRes.result.message,
           status: exitRes.result.status,
           checks: structuredClone(exitRes.result.checks),
-          evaluationSummary: exitRes.result.evaluation.summary,
+          evaluationSummary:
+            exitRes.result.evaluation.summary ||
+            exitRes.result.coachingSelectionNote ||
+            "",
           durationMs: exitRes.durationMs,
           traceMetrics: exitRes.traceMetrics,
           checksPassed: {

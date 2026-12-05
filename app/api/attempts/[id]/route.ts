@@ -6,6 +6,7 @@ import { eventSchema, jobSchema } from "@/lib/validation";
 import { candidateMoments, replay } from "@/lib/recording";
 import type { Attempt } from "@/lib/types";
 import {
+  cancelBackgroundDebrief,
   saveReflectionIntake,
   skipReflectionCheckIn,
 } from "@/lib/reflection-service";
@@ -75,6 +76,7 @@ export async function POST(req: Request, ctx: Context) {
       scheduleBackgroundSolvingCheck(store(id), id);
     } else if (action === "complete") {
       cancelActiveRun(agentRunKey(id));
+      cancelBackgroundDebrief(id);
       agent().interruptAttemptBackground(id);
       a = store(id).transition(
         id,
@@ -161,7 +163,9 @@ export async function POST(req: Request, ctx: Context) {
       a.annotations.push({
         ...note,
         interpretation: (
-          a.evaluations.at(-1)?.moments ?? candidateMoments(a.events, a)
+          a.evaluations.at(-1)?.moments?.length
+            ? a.evaluations.at(-1)!.moments
+            : candidateMoments(a.events, a)
         ).find((m) => m.seq === note.seq)?.interpretation,
         evaluationRevision: a.evaluations.length - 1,
         id: randomUUID(),
@@ -170,14 +174,17 @@ export async function POST(req: Request, ctx: Context) {
       store(id).save(a);
     } else if (action === "answer") {
       a = store(id).get(id);
-      if (a.phase !== "learn" || !a.evaluations.length)
+      const evalRevision = a.evaluations.findLastIndex((e) =>
+        Boolean(e.exercise?.prompt?.trim()),
+      );
+      if (a.phase !== "learn" || evalRevision < 0)
         throw new Error("Open the follow-up exercise first.");
       if (a.followup)
         throw new Error("Your first response has already been preserved.");
       const answer = z.string().trim().min(1).max(20000).parse(raw.answer);
       a.followup = {
         answer,
-        evaluationRevision: a.evaluations.length - 1,
+        evaluationRevision: evalRevision,
         answeredAt: Date.now(),
       };
       store(id).save(a);

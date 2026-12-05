@@ -36,7 +36,7 @@ CHECKS, READINESS & TAKEAWAYS
 - Check fields: explained requires a literal learner quote; inferred requires recordingEvidence (0 = final) with uncertainty=null, evidence=[] (never stretch unrelated quotes); open names material uncertainty; needs-practice cites a real misconception. Keep statuses unchanged unless new learner evidence confirms or contradicts that topic.
 - Examples & aliases: bare intake bound alone ("O(n log n)") -> inferred (with recordingEvidence) or open, NOT explained; reasoned intake ("O(n log M) because binary search over max pile M * O(n) check") -> explained citing U1; bare "oh right, makes sense" after coach explanation -> NEVER explained. Short aliases (U1..Un, H1) are valid in evidence[].messageId.
 - Set status=ready when all three checks are explained/inferred with no contradiction; preserve ready unless contradicted.
-- Use read_evidence before flagging transitions. Set focus to snapshot, range/loop (pauseSeq on clearest state; 0 = initial, lastSeq = final), or null. Return evaluation: strengths (<=3), gaps (<=2 real bugs/misconceptions, NEVER silence), moments (<=5), provisional 2–5 min exercise.
+- Use read_evidence before flagging transitions. Set focus to snapshot, range/loop (pauseSeq on clearest state; 0 = initial, lastSeq = final), or null. Maintain evaluation.development (approaches, revisits, optimization) cleanly; takeaways, moments, and the follow-up exercise are synthesized separately after reflection.
 
 NATURAL PROSE STYLE
 - Write 2–5 crisp Markdown sentences (inline code for identifiers, fenced ${cfg.fence}/tables only when helpful).

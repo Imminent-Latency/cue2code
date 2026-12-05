@@ -769,7 +769,18 @@ test("7. POST /api/java-help stop mid-flight cancels lookup, marks failed cleanl
 
   const runtime = agent();
   const originalRun = runtime.run;
+  const originalFetch = globalThis.fetch;
   try {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.startsWith("https://docs.oracle.com/")) {
+        return new Response(
+          "<main><h1>Map / HashMap</h1><p>getOrDefault returns the value or defaultValue.</p></main>",
+          { status: 200, headers: { "content-type": "text/html" } },
+        );
+      }
+      return originalFetch(input, init);
+    }) as typeof fetch;
     let entered!: () => void;
     const enteredPromise = new Promise<void>((res) => {
       entered = res;
@@ -848,6 +859,7 @@ test("7. POST /api/java-help stop mid-flight cancels lookup, marks failed cleanl
     const body2 = await ask2.json();
     assert.equal(body2.help[1].state, "ready");
   } finally {
+    globalThis.fetch = originalFetch;
     runtime.run = originalRun;
   }
 });

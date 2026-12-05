@@ -39,7 +39,7 @@ export type ResearchRuntime =
       executionProfile?: string | null;
     }
   | {
-      language: "cpp";
+      language: string;
       editorProfile: string;
       executionProfile: string | null;
     };

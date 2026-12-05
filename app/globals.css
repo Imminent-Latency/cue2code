@@ -10521,6 +10521,15 @@ body:has(.reflection-workspace) .toast-stack {
 .eval-stage-seg.is-questionJudgment {
   background: var(--mint);
 }
+.eval-stage-seg.is-referenceHelp {
+  background: #b197fc;
+}
+.eval-stage-seg.is-debrief {
+  background: #748ffc;
+}
+.eval-stage-seg.is-rating {
+  background: #fab005;
+}
 .eval-dot-mini.is-questionGeneration {
   background: #48bfe3;
 }
@@ -10529,6 +10538,15 @@ body:has(.reflection-workspace) .toast-stack {
 }
 .eval-dot-mini.is-questionJudgment {
   background: var(--mint);
+}
+.eval-dot-mini.is-referenceHelp {
+  background: #b197fc;
+}
+.eval-dot-mini.is-debrief {
+  background: #748ffc;
+}
+.eval-dot-mini.is-rating {
+  background: #fab005;
 }
 .eval-step-card.is-stage-header {
   background: rgba(255, 255, 255, 0.03);
