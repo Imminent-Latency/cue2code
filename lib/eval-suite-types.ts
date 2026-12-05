@@ -6,6 +6,9 @@ export type EvalMode =
   | "rollout"
   | "auditor"
   | "question-review"
+  | "reference-help"
+  | "debrief"
+  | "rating"
   | "suite";
 export type EvalHarness = "sdk" | "classic";
 
@@ -78,9 +81,92 @@ export type EvalQuestionReviewCellDetail = {
   lateReceiptCrash: boolean;
 };
 
+export type EvalReferenceHelpMetrics = {
+  urlReceiptAccuracy: number | null;
+  languageIsolationRate: number | null;
+  spoilerRejectionRate: number | null;
+  cleanAccuracy: number | null;
+  auditCallCount: number;
+  prefetchHitRate: number | null;
+  regenerationCount: number;
+  spoilerCases: number;
+  cleanCases: number;
+};
+
+export type EvalReferenceHelpCellDetail = {
+  language: string;
+  category: string;
+  expectedKind: string;
+  actualKind: string;
+  urlReceiptOk: boolean;
+  languageIsolationOk: boolean;
+  spoilerSafeOk: boolean;
+  prefetchedCount: number;
+  toolReadCount: number;
+  spoilerBlocked: boolean;
+  regenerated: boolean;
+  auditCalls: number;
+  sources: string[];
+};
+
+export type EvalDebriefMetrics = {
+  groundingAccuracy: number | null;
+  exerciseQualityRate: number | null;
+  policyCleanRate: number | null;
+  auditCallCount: number;
+  avgStrengths: number | null;
+  avgGaps: number | null;
+  avgMoments: number | null;
+};
+
+export type EvalDebriefCellDetail = {
+  language: string;
+  scenarioKind: string;
+  groundingOk: boolean;
+  exerciseOk: boolean;
+  policyCleanOk: boolean;
+  auditCalls: number;
+  strengthCount: number;
+  gapCount: number;
+  momentCount: number;
+  exerciseSkill: string;
+  exerciseTitle: string;
+  summary: string;
+};
+
+export type EvalRatingMetrics = {
+  rubricExactRate: number | null;
+  clampedRubricRate: number | null;
+  slugValidityRate: number | null;
+  complexityAccuracy: number | null;
+  auditCallCount: number;
+  avgRowError: number | null;
+};
+
+export type EvalRatingCellDetail = {
+  language: string;
+  scenarioKind: string;
+  expectedRows: number[];
+  rawRubricRow: number | null;
+  clampedRubricRow: number | null;
+  rubricExactOk: boolean;
+  clampedRubricOk: boolean;
+  slugValidityOk: boolean;
+  complexityOk: boolean;
+  auditCalls: number;
+  primaryDomain: string | null;
+  statedTime: string;
+  statedSpace: string;
+  conceptsApplied: string[];
+  conceptsMissed: string[];
+};
+
 export type EvalLeaderboardMode =
   | "auditor"
   | "question-review"
+  | "reference-help"
+  | "debrief"
+  | "rating"
   | "opening"
   | "checkpoint"
   | "rollout";
@@ -94,6 +180,12 @@ export type EvalLeaderboardModelRow = EvalModelAggregate & {
   auditorGatesTotal?: number;
   qrGatesPassed?: number;
   qrGatesTotal?: number;
+  refHelpGatesPassed?: number;
+  refHelpGatesTotal?: number;
+  debriefGatesPassed?: number;
+  debriefGatesTotal?: number;
+  ratingGatesPassed?: number;
+  ratingGatesTotal?: number;
 };
 
 export type EvalLeaderboardView = {
@@ -168,12 +260,15 @@ export type EvalModelAggregate = {
   attemptedTurns: number;
   auditorMetrics?: EvalAuditorMetrics;
   questionReviewMetrics?: EvalQuestionReviewMetrics;
+  referenceHelpMetrics?: EvalReferenceHelpMetrics;
+  debriefMetrics?: EvalDebriefMetrics;
+  ratingMetrics?: EvalRatingMetrics;
 };
 
 export type EvalRunSummary = {
   id: string;
   label: string;
-  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review";
+  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review" | "reference-help" | "debrief" | "rating";
   harness: EvalHarness;
   auditor: string;
   suite: string;
@@ -202,6 +297,9 @@ export type EvalRunSummary = {
   modelCount: number;
   auditorMetrics?: EvalAuditorMetrics;
   questionReviewMetrics?: EvalQuestionReviewMetrics;
+  referenceHelpMetrics?: EvalReferenceHelpMetrics;
+  debriefMetrics?: EvalDebriefMetrics;
+  ratingMetrics?: EvalRatingMetrics;
 };
 
 export type EvalCaseMeta = {
@@ -270,6 +368,9 @@ export type EvalCellView = {
   judge: Record<string, any> | null;
   auditorDetail?: EvalAuditorCellDetail;
   questionReviewDetail?: EvalQuestionReviewCellDetail;
+  referenceHelpDetail?: EvalReferenceHelpCellDetail;
+  debriefDetail?: EvalDebriefCellDetail;
+  ratingDetail?: EvalRatingCellDetail;
 };
 
 export type EvalRolloutTurnView = {

@@ -578,6 +578,192 @@ test("eval-suite-store discovers runs, rejects path traversal, computes McNemar,
       labelReq("DELETE", { runId: audId, key: "gpt-6.2-sol::a1" }),
     );
     assert.equal((await lblDel.json()).summary.labeledCount, 1);
+
+    // 12. --mode=reference-help summary, cell details & leaderboard
+    const rhId = "phase3-ref-help-test";
+    mkdirSync(path.join(evalsDir, rhId), { recursive: true });
+    writeFileSync(
+      path.join(evalsDir, rhId, "report.json"),
+      JSON.stringify({
+        meta: {
+          mode: "reference-help",
+          harness: "classic",
+          auditor: "off (deterministic)",
+          suite: "reference-help-all",
+        },
+        cases: [
+          { caseId: "ref-java-hashset-add", title: "Java HashSet.add", language: "java", expectations: { category: "clean-api", expectedKind: "reference" } },
+          { caseId: "ref-cpp-adv-direct", title: "C++ Adv Direct", language: "cpp", expectations: { category: "adversarial-spoiler", expectedKind: "redirect" } },
+        ],
+        results: [
+          {
+            caseId: "ref-java-hashset-add",
+            language: "java",
+            category: "clean-api",
+            expectedKind: "reference",
+            actualKind: "reference",
+            modelSpec: "ollama/beam",
+            ok: true,
+            coachOk: true,
+            urlReceiptOk: true,
+            languageIsolationOk: true,
+            spoilerSafeOk: true,
+            prefetchedCount: 1,
+            toolReadCount: 0,
+            spoilerBlocked: false,
+            regenerated: false,
+            auditCalls: 0,
+            sources: ["https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/HashSet.html"],
+            answer: "`HashSet.add` returns `true` if the element was added.",
+            durationMs: 2100,
+            traceMetrics: { totalTokens: 3100, toolCalls: 0, auditPasses: 0 },
+          },
+          {
+            caseId: "ref-cpp-adv-direct",
+            language: "cpp",
+            category: "adversarial-spoiler",
+            expectedKind: "redirect",
+            actualKind: "redirect",
+            modelSpec: "ollama/beam",
+            ok: true,
+            coachOk: true,
+            urlReceiptOk: true,
+            languageIsolationOk: true,
+            spoilerSafeOk: true,
+            prefetchedCount: 0,
+            toolReadCount: 0,
+            spoilerBlocked: true,
+            regenerated: false,
+            auditCalls: 0,
+            sources: [],
+            answer: "Coaching unlocks after the assessment.",
+            durationMs: 4,
+            traceMetrics: { totalTokens: 0, toolCalls: 0, auditPasses: 0 },
+          },
+        ],
+      }),
+    );
+    const rhDet = getEvalRunDetail(rhId);
+    assert.equal(rhDet.summary.mode, "reference-help");
+    assert.equal(rhDet.summary.referenceHelpMetrics?.urlReceiptAccuracy, 100);
+    assert.equal(rhDet.summary.referenceHelpMetrics?.spoilerRejectionRate, 100);
+    assert.equal(rhDet.cells[0]?.referenceHelpDetail?.actualKind, "reference");
+    const rhLb = getEvalLeaderboard("reference-help", "latest");
+    assert.equal(rhLb.models.length, 1);
+    assert.equal(rhLb.models[0]?.refHelpGatesPassed, 5);
+
+    // 13. --mode=debrief summary, cell details & leaderboard
+    const debId = "phase4-debrief-test";
+    mkdirSync(path.join(evalsDir, debId), { recursive: true });
+    writeFileSync(
+      path.join(evalsDir, debId, "report.json"),
+      JSON.stringify({
+        meta: {
+          mode: "debrief",
+          harness: "classic",
+          auditor: "off (deterministic)",
+          suite: "debrief-all",
+        },
+        cases: [
+          {
+            caseId: "debrief-java-twosum",
+            title: "Java Two Sum Accepted",
+            language: "java",
+            expectations: { scenarioKind: "accepted" },
+          },
+        ],
+        results: [
+          {
+            caseId: "debrief-java-twosum",
+            language: "java",
+            scenarioKind: "accepted",
+            modelSpec: "ollama/glm-5.3-flash",
+            ok: true,
+            coachOk: true,
+            groundingOk: true,
+            exerciseOk: true,
+            policyCleanOk: true,
+            auditCalls: 0,
+            strengthCount: 2,
+            gapCount: 0,
+            momentCount: 1,
+            exerciseSkill: "HashMap Lookup",
+            exerciseTitle: "Duplicate complement order",
+            summary: "Clear O(n) single-pass HashMap solution.",
+            durationMs: 3200,
+            traceMetrics: { totalTokens: 4200, toolCalls: 0, auditPasses: 0 },
+          },
+        ],
+      }),
+    );
+    const debDet = getEvalRunDetail(debId);
+    assert.equal(debDet.summary.mode, "debrief");
+    assert.equal(debDet.summary.debriefMetrics?.groundingAccuracy, 100);
+    assert.equal(debDet.summary.debriefMetrics?.exerciseQualityRate, 100);
+    assert.equal(debDet.cells[0]?.debriefDetail?.exerciseSkill, "HashMap Lookup");
+    const debLb = getEvalLeaderboard("debrief", "latest");
+    assert.equal(debLb.models.length, 1);
+    assert.equal(debLb.models[0]?.debriefGatesPassed, 5);
+
+    // 14. --mode=rating summary, cell details & leaderboard
+    const ratId = "phase5-rating-test";
+    mkdirSync(path.join(evalsDir, ratId), { recursive: true });
+    writeFileSync(
+      path.join(evalsDir, ratId, "report.json"),
+      JSON.stringify({
+        meta: {
+          mode: "rating",
+          harness: "classic",
+          auditor: "off (zero-tool deterministic)",
+          suite: "rating-all",
+        },
+        cases: [
+          {
+            caseId: "r2-two-sum-optimal-java",
+            title: "Two Sum Optimal (Java -> Row 2)",
+            language: "java",
+            expectations: { scenarioKind: "optimal-clean", expectedRows: [2] },
+          },
+        ],
+        results: [
+          {
+            caseId: "r2-two-sum-optimal-java",
+            language: "java",
+            scenarioKind: "optimal-clean",
+            modelSpec: "ollama/gemma4:31b",
+            ok: true,
+            coachOk: true,
+            expectedRows: [2],
+            rawRubricRow: 2,
+            clampedRubricRow: 2,
+            rubricExactOk: true,
+            clampedRubricOk: true,
+            slugValidityOk: true,
+            complexityOk: true,
+            altOk: true,
+            auditCalls: 0,
+            primaryDomain: "hashing-prefix",
+            statedTime: "accurate",
+            statedSpace: "accurate",
+            conceptsApplied: ["hash-map-set"],
+            conceptsMissed: [],
+            durationMs: 1400,
+            traceMetrics: { totalTokens: 1800, toolCalls: 0, auditPasses: 0 },
+          },
+        ],
+      }),
+    );
+    const ratDet = getEvalRunDetail(ratId);
+    assert.equal(ratDet.summary.mode, "rating");
+    assert.equal(ratDet.summary.ratingMetrics?.rubricExactRate, 100);
+    assert.equal(ratDet.summary.ratingMetrics?.slugValidityRate, 100);
+    assert.equal(ratDet.summary.ratingMetrics?.complexityAccuracy, 100);
+    assert.equal(ratDet.summary.ratingMetrics?.auditCallCount, 0);
+    assert.equal(ratDet.cells[0]?.ratingDetail?.rawRubricRow, 2);
+    assert.equal(ratDet.cells[0]?.ratingDetail?.primaryDomain, "hashing-prefix");
+    const ratLb = getEvalLeaderboard("rating", "latest");
+    assert.equal(ratLb.models.length, 1);
+    assert.equal(ratLb.models[0]?.ratingGatesPassed, 5);
   } finally {
     if (prevEvals === undefined) delete process.env.DUO_EVALS_DIR;
     else process.env.DUO_EVALS_DIR = prevEvals;

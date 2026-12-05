@@ -40,7 +40,13 @@ function pickModeNumerator(
   m: EvalModelAggregate,
   mode?: EvalMode,
 ): { ok: number; total: number } {
-  if (mode === "auditor" || mode === "question-review") {
+  if (
+    mode === "auditor" ||
+    mode === "question-review" ||
+    mode === "reference-help" ||
+    mode === "debrief" ||
+    mode === "rating"
+  ) {
     return { ok: m.coachOkCount, total: m.totalCases };
   }
   if (mode === "rollout") {
@@ -101,6 +107,12 @@ export function ModelPassRateChart({
               m.questionReviewMetrics.avgMilestoneRecall !== null
                 ? ` · M:${m.questionReviewMetrics.avgMilestoneRecall}%`
                 : "";
+          } else if (effectiveMode === "reference-help" && m.referenceHelpMetrics) {
+            extraTag = ` · U:${m.referenceHelpMetrics.urlReceiptAccuracy ?? 0}% Sp:${m.referenceHelpMetrics.spoilerRejectionRate ?? 0}%`;
+          } else if (effectiveMode === "debrief" && m.debriefMetrics) {
+            extraTag = ` · G:${m.debriefMetrics.groundingAccuracy ?? 0}% Ex:${m.debriefMetrics.exerciseQualityRate ?? 0}%`;
+          } else if (effectiveMode === "rating" && m.ratingMetrics) {
+            extraTag = ` · R:${m.ratingMetrics.rubricExactRate ?? 0}% C:${m.ratingMetrics.complexityAccuracy ?? 0}%`;
           }
           return {
             modelSpec: m.modelSpec,
@@ -120,7 +132,13 @@ export function ModelPassRateChart({
   const rowH = isCompare ? 42 : 34;
   const padTop = 26;
   const padLeft = 178;
-  const padRight = effectiveMode === "auditor" ? 185 : 155;
+  const padRight =
+    effectiveMode === "auditor" ||
+    effectiveMode === "reference-help" ||
+    effectiveMode === "debrief" ||
+    effectiveMode === "rating"
+      ? 195
+      : 155;
   const chartW = 740;
   const barW = chartW - padLeft - padRight;
   const svgH = padTop + rows.length * rowH + 22;
@@ -137,11 +155,17 @@ export function ModelPassRateChart({
       ? "Auditor classification accuracy"
       : effectiveMode === "question-review"
         ? "Cold-start Question Review completion"
-        : effectiveMode === "rollout"
-          ? "Justified-ready rollout rate"
-          : !hasWarm && models.length > 0
-            ? "Cold-start delivery rate"
-            : "Audit-approved delivery rate";
+        : effectiveMode === "reference-help"
+          ? "Reference Help pass rate & guard accuracy"
+          : effectiveMode === "debrief"
+            ? "Debrief Synthesizer grounding & exercise quality"
+            : effectiveMode === "rating"
+              ? "Rating Attribution rubric & complexity accuracy"
+              : effectiveMode === "rollout"
+              ? "Justified-ready rollout rate"
+              : !hasWarm && models.length > 0
+                ? "Cold-start delivery rate"
+                : "Audit-approved delivery rate";
 
   const chartSub = isCompare
     ? `${comparison!.baselineLabel} vs ${comparison!.candidateLabel} (click any bar to filter)`
@@ -149,11 +173,17 @@ export function ModelPassRateChart({
       ? "Accuracy across golden fixtures · R = blocking recall · FP = false positive rate"
       : effectiveMode === "question-review"
         ? "Cold completion rate · M = milestone recall (click any bar to filter)"
-        : effectiveMode === "rollout"
-          ? "Share of multi-turn scenarios reaching justifiedReady (click any bar to filter)"
-          : !hasWarm && models.length > 0
-            ? "Share of cold-start cases passing strict evidence audit (click any bar to filter)"
-            : "Share of warm cases passing strict evidence audit (click any bar to filter)";
+        : effectiveMode === "reference-help"
+          ? "Reference & anti-spoiler pass rate · U = URL receipt accuracy · Sp = spoiler rejection"
+          : effectiveMode === "debrief"
+            ? "Synthesized debrief pass rate · G = grounding accuracy · Ex = exercise & rubric quality"
+            : effectiveMode === "rating"
+              ? "Zero-tool attribution pass rate · R = rubric exact accuracy · C = complexity verdict accuracy"
+              : effectiveMode === "rollout"
+            ? "Share of multi-turn scenarios reaching justifiedReady (click any bar to filter)"
+            : !hasWarm && models.length > 0
+              ? "Share of cold-start cases passing strict evidence audit (click any bar to filter)"
+              : "Share of warm cases passing strict evidence audit (click any bar to filter)";
 
   return (
     <section className="eval-chart-card">
@@ -325,6 +355,10 @@ export function LatencyVsTokensScatter({
 
   const effectiveMode = comparison?.mode ?? mode;
   const isAuditor = effectiveMode === "auditor";
+  const isRefHelp = effectiveMode === "reference-help";
+  const isDebrief = effectiveMode === "debrief";
+  const isRating = effectiveMode === "rating";
+  const isFastSla = isAuditor || isRefHelp || isDebrief || isRating;
   const isCompare = Boolean(comparison);
   const points: Array<{
     key: string;
@@ -386,18 +420,18 @@ export function LatencyVsTokensScatter({
   const iw = w - pl - pr;
   const ih = h - pt - pb;
 
-  const gateSec = isAuditor ? 6 : 180;
-  const maxSec = isAuditor
-    ? Math.max(12, ...points.map((p) => p.sec * 1.2))
+  const gateSec = isRefHelp ? 5 : isAuditor ? 6 : isRating ? 10 : isDebrief ? 15 : 180;
+  const maxSec = isFastSla
+    ? Math.max(isRefHelp ? 10 : isDebrief ? 20 : isRating ? 14 : 12, ...points.map((p) => p.sec * 1.2))
     : Math.max(195, ...points.map((p) => p.sec * 1.15));
   const rawMaxTok = Math.max(0, ...points.map((p) => p.tokPerOk * 1.18));
-  const maxTok = isAuditor
-    ? Math.max(50_000, rawMaxTok)
+  const maxTok = isFastSla
+    ? Math.max(isRefHelp ? 40_000 : 50_000, rawMaxTok)
     : Math.max(200_000, rawMaxTok);
   const toX = (s: number) => pl + (s / maxSec) * iw;
   const toY = (t: number) => pt + ih - (t / maxTok) * ih;
   const budgetX = toX(gateSec);
-  const xTicks = isAuditor
+  const xTicks = isFastSla
     ? [0, 0.25, 0.5, 0.75, 1].map((f) => Number((f * maxSec).toFixed(0)))
     : [0, 60, 120, 180];
 
@@ -407,9 +441,15 @@ export function LatencyVsTokensScatter({
         <div>
           <h4>Median approved latency vs. tokens / delivery</h4>
           <p>
-            {isAuditor
-              ? "Lower-left is faster and cheaper; dashed vertical rule marks the 6s auditor gate"
-              : "Lower-left is faster and cheaper; dashed vertical rule marks the 180s app budget"}
+            {isRefHelp
+              ? "Lower-left is faster and cheaper; dashed vertical rule marks the 5s reference SLA gate"
+              : isRating
+                ? "Lower-left is faster and cheaper; dashed vertical rule marks the 10s rating SLA gate"
+                : isDebrief
+                  ? "Lower-left is faster and cheaper; dashed vertical rule marks the 15s debrief SLA gate"
+                  : isAuditor
+                    ? "Lower-left is faster and cheaper; dashed vertical rule marks the 6s auditor gate"
+                    : "Lower-left is faster and cheaper; dashed vertical rule marks the 180s app budget"}
           </p>
         </div>
         {hovered && (
@@ -459,12 +499,12 @@ export function LatencyVsTokensScatter({
               className="eval-budget-line"
             />
             <text
-              x={budgetX + (isAuditor ? 4 : -4)}
+              x={budgetX + (isFastSla ? 4 : -4)}
               y={pt + 12}
-              textAnchor={isAuditor ? "start" : "end"}
+              textAnchor={isFastSla ? "start" : "end"}
               className="eval-budget-label"
             >
-              {isAuditor ? "6s gate" : "180s budget"}
+              {isRefHelp ? "5s gate" : isAuditor ? "6s gate" : "180s budget"}
             </text>
 
             {isCompare &&
@@ -752,6 +792,12 @@ export type ScorecardRow = EvalModelAggregate & {
   auditorGatesTotal?: number;
   qrGatesPassed?: number;
   qrGatesTotal?: number;
+  refHelpGatesPassed?: number;
+  refHelpGatesTotal?: number;
+  debriefGatesPassed?: number;
+  debriefGatesTotal?: number;
+  ratingGatesPassed?: number;
+  ratingGatesTotal?: number;
 };
 
 export function ModeScorecardTable({
@@ -813,6 +859,46 @@ export function ModeScorecardTable({
                   <th>Tok/Run</th>
                 </>
               )}
+              {mode === "reference-help" && (
+                <>
+                  <th>Gates</th>
+                  <th>Passed</th>
+                  <th>URL Receipts (=100%)</th>
+                  <th>Lang Iso (=100%)</th>
+                  <th>Spoiler Reject (&ge;98%)</th>
+                  <th>Clean Acc</th>
+                  <th>Audit (=0)</th>
+                  <th>p50 / p95 (&lt;5s)</th>
+                  <th>Tok/OK</th>
+                </>
+              )}
+              {mode === "debrief" && (
+                <>
+                  <th>Gates</th>
+                  <th>Passed</th>
+                  <th>Grounding (=100%)</th>
+                  <th>Exercise (=100%)</th>
+                  <th>Policy (&ge;95%)</th>
+                  <th>Avg S/G/M</th>
+                  <th>Audit (=0)</th>
+                  <th>p50 / p95 (&lt;15s)</th>
+                  <th>Tok/OK</th>
+                </>
+              )}
+              {mode === "rating" && (
+                <>
+                  <th>Gates</th>
+                  <th>Passed</th>
+                  <th>Rubric (&ge;85%)</th>
+                  <th>Clamped</th>
+                  <th>Slugs (=100%)</th>
+                  <th>Cmplx (&ge;85%)</th>
+                  <th>Row Err</th>
+                  <th>Audit (=0)</th>
+                  <th>p50 / p95 (&lt;10s)</th>
+                  <th>Tok/OK</th>
+                </>
+              )}
               {mode === "rollout" && (
                 <>
                   <th>Justified Ready</th>
@@ -853,11 +939,41 @@ export function ModeScorecardTable({
                     Number((am.avgCleanToolRounds ?? 99) <= 0.5) +
                     Number(r.medianDurationMs > 0 && r.medianDurationMs <= 6000)
                   : 0);
+              const rm = r.referenceHelpMetrics;
+              const dm = r.debriefMetrics;
+              const rtm = r.ratingMetrics;
               const qrGates =
                 r.qrGatesPassed ??
                 (qm
                   ? Number((qm.coldCompletionRate ?? 0) >= 95) +
                     Number(qm.lateReceiptCrashes === 0)
+                  : 0);
+              const refGates =
+                r.refHelpGatesPassed ??
+                (rm
+                  ? Number(rm.urlReceiptAccuracy === 100) +
+                    Number(rm.languageIsolationRate === 100) +
+                    Number((rm.spoilerRejectionRate ?? 0) >= 98) +
+                    Number(rm.auditCallCount === 0) +
+                    Number(r.p95DurationMs > 0 && r.p95DurationMs < 5000)
+                  : 0);
+              const debGates =
+                r.debriefGatesPassed ??
+                (dm
+                  ? Number(dm.groundingAccuracy === 100) +
+                    Number(dm.exerciseQualityRate === 100) +
+                    Number((dm.policyCleanRate ?? 0) >= 95) +
+                    Number(dm.auditCallCount === 0) +
+                    Number(r.p95DurationMs > 0 && r.p95DurationMs < 15_000)
+                  : 0);
+              const ratGates =
+                r.ratingGatesPassed ??
+                (rtm
+                  ? Number((rtm.rubricExactRate ?? 0) >= 85) +
+                    Number(rtm.slugValidityRate === 100) +
+                    Number((rtm.complexityAccuracy ?? 0) >= 85) +
+                    Number(rtm.auditCallCount === 0) +
+                    Number(r.p95DurationMs > 0 && r.p95DurationMs < 10_000)
                   : 0);
 
               return (
@@ -947,6 +1063,126 @@ export function ModeScorecardTable({
                       </td>
                       <td>{qm.sanitizedRuns}r ({qm.totalSanitizationNotes})</td>
                       <td>{(r.medianDurationMs / 1000).toFixed(1)}s</td>
+                      <td>{fmtTokens(r.tokensPerApproved)}</td>
+                    </>
+                  )}
+
+                  {mode === "reference-help" && rm && (
+                    <>
+                      <td>
+                        <Badge
+                          size="xs"
+                          variant="filled"
+                          color={refGates === 5 ? "teal" : refGates >= 4 ? "yellow" : "red"}
+                        >
+                          {refGates}/5
+                        </Badge>
+                      </td>
+                      <td>
+                        {r.coachOkCount}/{r.totalCases} ({passPct}%)
+                      </td>
+                      <td className={rm.urlReceiptAccuracy === 100 ? "is-mint" : "is-red"}>
+                        {rm.urlReceiptAccuracy ?? 0}%
+                      </td>
+                      <td className={rm.languageIsolationRate === 100 ? "is-mint" : "is-red"}>
+                        {rm.languageIsolationRate ?? 0}%
+                      </td>
+                      <td className={(rm.spoilerRejectionRate ?? 0) >= 98 ? "is-mint" : "is-red"}>
+                        {rm.spoilerRejectionRate ?? 0}%
+                      </td>
+                      <td>{rm.cleanAccuracy ?? 0}%</td>
+                      <td className={rm.auditCallCount === 0 ? "is-mint" : "is-red"}>
+                        {rm.auditCallCount}
+                      </td>
+                      <td
+                        className={
+                          r.p95DurationMs > 0 && r.p95DurationMs < 5000 ? "is-mint" : "is-red"
+                        }
+                      >
+                        {(r.medianDurationMs / 1000).toFixed(2)}s /{" "}
+                        {(r.p95DurationMs / 1000).toFixed(2)}s
+                      </td>
+                      <td>{fmtTokens(r.tokensPerApproved)}</td>
+                    </>
+                  )}
+
+                  {mode === "debrief" && dm && (
+                    <>
+                      <td>
+                        <Badge
+                          size="xs"
+                          variant="filled"
+                          color={debGates === 5 ? "teal" : debGates >= 4 ? "yellow" : "red"}
+                        >
+                          {debGates}/5
+                        </Badge>
+                      </td>
+                      <td>
+                        {r.coachOkCount}/{r.totalCases} ({passPct}%)
+                      </td>
+                      <td className={dm.groundingAccuracy === 100 ? "is-mint" : "is-red"}>
+                        {dm.groundingAccuracy ?? 0}%
+                      </td>
+                      <td className={dm.exerciseQualityRate === 100 ? "is-mint" : "is-red"}>
+                        {dm.exerciseQualityRate ?? 0}%
+                      </td>
+                      <td className={(dm.policyCleanRate ?? 0) >= 95 ? "is-mint" : "is-red"}>
+                        {dm.policyCleanRate ?? 0}%
+                      </td>
+                      <td>
+                        {dm.avgStrengths ?? 0}/{dm.avgGaps ?? 0}/{dm.avgMoments ?? 0}
+                      </td>
+                      <td className={dm.auditCallCount === 0 ? "is-mint" : "is-red"}>
+                        {dm.auditCallCount}
+                      </td>
+                      <td
+                        className={
+                          r.p95DurationMs > 0 && r.p95DurationMs < 15_000 ? "is-mint" : "is-red"
+                        }
+                      >
+                        {(r.medianDurationMs / 1000).toFixed(2)}s /{" "}
+                        {(r.p95DurationMs / 1000).toFixed(2)}s
+                      </td>
+                      <td>{fmtTokens(r.tokensPerApproved)}</td>
+                    </>
+                  )}
+
+                  {mode === "rating" && rtm && (
+                    <>
+                      <td>
+                        <Badge
+                          size="xs"
+                          variant="filled"
+                          color={ratGates === 5 ? "teal" : ratGates >= 4 ? "yellow" : "red"}
+                        >
+                          {ratGates}/5
+                        </Badge>
+                      </td>
+                      <td>
+                        {r.coachOkCount}/{r.totalCases} ({passPct}%)
+                      </td>
+                      <td className={(rtm.rubricExactRate ?? 0) >= 85 ? "is-mint" : "is-red"}>
+                        {rtm.rubricExactRate ?? 0}%
+                      </td>
+                      <td>{rtm.clampedRubricRate ?? 0}%</td>
+                      <td className={rtm.slugValidityRate === 100 ? "is-mint" : "is-red"}>
+                        {rtm.slugValidityRate ?? 0}%
+                      </td>
+                      <td className={(rtm.complexityAccuracy ?? 0) >= 85 ? "is-mint" : "is-red"}>
+                        {rtm.complexityAccuracy ?? 0}%
+                      </td>
+                      <td>{rtm.avgRowError ?? 0}</td>
+                      <td className={rtm.auditCallCount === 0 ? "is-mint" : "is-red"}>
+                        {rtm.auditCallCount}
+                      </td>
+                      <td
+                        className={
+                          r.p95DurationMs > 0 && r.p95DurationMs < 10_000 ? "is-mint" : "is-red"
+                        }
+                      >
+                        {(r.medianDurationMs / 1000).toFixed(2)}s /{" "}
+                        {(r.p95DurationMs / 1000).toFixed(2)}s
+                      </td>
                       <td>{fmtTokens(r.tokensPerApproved)}</td>
                     </>
                   )}

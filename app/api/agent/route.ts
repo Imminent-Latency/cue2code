@@ -7,14 +7,19 @@ import {
   reflect,
 } from "@/lib/agents";
 import {
+  cancelBackgroundDebrief,
   continueReflection,
   discardPendingReflectionMessage,
   prepareReflectionReview,
+  scheduleBackgroundDebrief,
+  shouldWarmupDebrief,
+  synthesizeAttemptDebrief,
+  waitForInFlightDebrief,
 } from "@/lib/reflection-service";
 import { resolveBackgroundSettings } from "@/lib/agent-settings";
 import { readAgentSettings } from "@/lib/agent-settings-store";
 import { needsReflectionIntake } from "@/lib/reflection-intake";
-import { replayFocusSchema } from "@/lib/reflection";
+import { isDebriefReady, replayFocusSchema } from "@/lib/reflection";
 import {
   continueCoaching,
   discardPendingCoachingMessage,
@@ -52,19 +57,20 @@ export async function POST(req: Request) {
     localRequest(req);
     const body = z
       .object({
-        action: z.enum(["login", "evaluate", "coach", "reflect", "prepare", "stop"]),
+        action: z.enum(["login", "evaluate", "debrief", "coach", "reflect", "prepare", "stop"]),
         id: z.string().uuid().optional(),
         discardPending: z.boolean().optional(),
         messageId: z.string().uuid().optional(),
         scope: z.enum(["reflection", "coaching"]).optional(),
-        message: z
-          .object({
-            id: z.string().uuid(),
-            text: z.string().trim().min(1).max(20000),
-            focus: replayFocusSchema.optional(),
-            editor: editorContextSchema.optional(),
-          })
-          .optional(),
+        message:
+          z
+            .object({
+              id: z.string().uuid(),
+              text: z.string().trim().min(1).max(20000),
+              focus: replayFocusSchema.optional(),
+              editor: editorContextSchema.optional(),
+            })
+            .optional(),
       })
       .parse(await req.json());
     localRequest(req);
@@ -72,6 +78,7 @@ export async function POST(req: Request) {
     if (!body.id) throw new Error("Choose an attempt first.");
     if (body.action === "stop") {
       const stopped = await cancelAndWait(agentRunKey(body.id), 5000);
+      cancelBackgroundDebrief(body.id);
       agent().interruptAttemptBackground(body.id);
       let discarded: unknown = null;
       if (body.discardPending !== false && !locks.has(body.id)) {
@@ -145,6 +152,7 @@ export async function POST(req: Request) {
                 throw new Error(
                   "The coach is still preparing your recording. Your answers are saved.",
                 );
+              cancelBackgroundDebrief(body.id!);
               await continueReflection(
                 store(body.id!),
                 body.id!,
@@ -160,19 +168,32 @@ export async function POST(req: Request) {
                   ),
                 body.message,
               );
+              const updatedAttempt = store(body.id!).get(body.id!);
+              if (shouldWarmupDebrief(updatedAttempt)) {
+                scheduleBackgroundDebrief(
+                  store(body.id!),
+                  body.id!,
+                  (attempt) => evaluate(attempt, store(body.id!).memory),
+                );
+              }
             }
-          } else if (body.action === "evaluate") {
+          } else if (body.action === "evaluate" || body.action === "debrief") {
             if (
               a.jobs.some((j) => j.state === "judging" || j.state === "sending")
             )
               throw new Error(
                 "Wait for the pending judge result before generating feedback.",
               );
-            const evaluation = await evaluate(a, store(body.id!).memory);
+            await waitForInFlightDebrief(body.id!);
             throwIfAborted();
-            a = store(body.id!).get(body.id!);
-            a.evaluations.push(evaluation);
-            store(body.id!).save(a);
+            const current = store(body.id!).get(body.id!);
+            if (!isDebriefReady(current.evaluations.at(-1))) {
+              await synthesizeAttemptDebrief(
+                store(body.id!),
+                body.id!,
+                (attempt) => evaluate(attempt, store(body.id!).memory),
+              );
+            }
           } else {
             await continueCoaching(
               store(body.id!),

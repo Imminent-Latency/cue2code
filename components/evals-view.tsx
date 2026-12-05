@@ -50,6 +50,9 @@ const DEFAULT_OUTAGED_EXCLUSIONS = ["ollama/beam", "ollama/gpt-oss:20b"];
 const MODE_LABELS: Record<EvalLeaderboardMode, string> = {
   auditor: "Auditor",
   "question-review": "Question Review",
+  "reference-help": "Reference Help",
+  debrief: "Debrief Synthesizer",
+  rating: "Rating Attribution",
   opening: "Opening",
   checkpoint: "Checkpoint",
   rollout: "Rollout",
@@ -58,6 +61,9 @@ const MODE_LABELS: Record<EvalLeaderboardMode, string> = {
 const MODE_COLORS: Record<EvalLeaderboardMode, string> = {
   auditor: "violet",
   "question-review": "cyan",
+  "reference-help": "grape",
+  debrief: "indigo",
+  rating: "yellow",
   opening: "teal",
   checkpoint: "blue",
   rollout: "orange",
@@ -66,6 +72,9 @@ const MODE_COLORS: Record<EvalLeaderboardMode, string> = {
 const MODE_ORDER: EvalLeaderboardMode[] = [
   "auditor",
   "question-review",
+  "reference-help",
+  "debrief",
+  "rating",
   "opening",
   "checkpoint",
   "rollout",
@@ -83,6 +92,18 @@ const LEADERBOARD_PRESETS: Record<
     { value: "qr-all8", label: "All 8 Cold Attempts (Top 4)" },
     { value: "qr-stock", label: "Cold Stock (All 12)" },
     { value: "latest", label: "All Non-Smoke QR" },
+  ],
+  "reference-help": [
+    { value: "ref-all", label: "All Languages (36 Fixtures)" },
+    { value: "latest", label: "All Ref Help Runs" },
+  ],
+  debrief: [
+    { value: "debrief-all", label: "All Fixtures (12)" },
+    { value: "latest", label: "All Debrief Runs" },
+  ],
+  rating: [
+    { value: "rating-all", label: "All Fixtures (14)" },
+    { value: "latest", label: "All Rating Runs" },
   ],
   opening: [
     { value: "p1-classic-beam", label: "Phase 1 Classic (beam)" },
@@ -975,6 +996,27 @@ export default function EvalsView({
                                 · M:{r.questionReviewMetrics.avgMilestoneRecall ?? "—"}%
                               </span>
                             )}
+                            {r.mode === "reference-help" && r.referenceHelpMetrics && (
+                              <span className="eval-muted">
+                                {" "}
+                                · U:{r.referenceHelpMetrics.urlReceiptAccuracy ?? 0}% Sp:
+                                {r.referenceHelpMetrics.spoilerRejectionRate ?? 0}%
+                              </span>
+                            )}
+                            {r.mode === "debrief" && r.debriefMetrics && (
+                              <span className="eval-muted">
+                                {" "}
+                                · G:{r.debriefMetrics.groundingAccuracy ?? 0}% Ex:
+                                {r.debriefMetrics.exerciseQualityRate ?? 0}%
+                              </span>
+                            )}
+                            {r.mode === "rating" && r.ratingMetrics && (
+                              <span className="eval-muted">
+                                {" "}
+                                · R:{r.ratingMetrics.rubricExactRate ?? 0}% C:
+                                {r.ratingMetrics.complexityAccuracy ?? 0}%
+                              </span>
+                            )}
                             {r.mode === "rollout" && (
                               <span className="eval-muted">
                                 {" "}
@@ -1033,7 +1075,13 @@ export default function EvalsView({
                       ? "Classification Accuracy"
                       : summary.mode === "question-review"
                         ? "Cold-Start Completion"
-                        : "Coach Pass Rate"}
+                        : summary.mode === "reference-help"
+                          ? "Reference Help Pass Rate"
+                          : summary.mode === "debrief"
+                            ? "Debrief Pass Rate"
+                            : summary.mode === "rating"
+                              ? "Rating Attribution Pass Rate"
+                              : "Coach Pass Rate"}
                   </span>
                   <strong>
                     {summary.coachOkCount}/{summary.totalItems} (
@@ -1047,9 +1095,15 @@ export default function EvalsView({
                       ? `Recall ${summary.auditorMetrics.blockingRecall ?? 0}% · FPR ${summary.auditorMetrics.falsePositiveRate ?? 0}% · Goalpost ${summary.auditorMetrics.movingGoalpostRate ?? 0}%`
                       : summary.mode === "question-review" && summary.questionReviewMetrics
                         ? `Receipt crashes: ${summary.questionReviewMetrics.lateReceiptCrashes} · Sanitized runs: ${summary.questionReviewMetrics.sanitizedRuns}`
-                        : summary.mode === "rollout"
-                          ? `Justified ready: ${summary.justifiedReadyCount} · Premature: ${summary.prematureReadyCount}`
-                          : `Warm ${summary.warmOk}/${summary.warmTotal} · Cold ${summary.coldOk}/${summary.coldTotal}`}
+                        : summary.mode === "reference-help" && summary.referenceHelpMetrics
+                          ? `URL ${summary.referenceHelpMetrics.urlReceiptAccuracy ?? 0}% · LangIso ${summary.referenceHelpMetrics.languageIsolationRate ?? 0}% · Spoiler ${summary.referenceHelpMetrics.spoilerRejectionRate ?? 0}%`
+                          : summary.mode === "debrief" && summary.debriefMetrics
+                            ? `Grounding ${summary.debriefMetrics.groundingAccuracy ?? 0}% · Exercise ${summary.debriefMetrics.exerciseQualityRate ?? 0}% · Policy ${summary.debriefMetrics.policyCleanRate ?? 0}%`
+                            : summary.mode === "rating" && summary.ratingMetrics
+                              ? `Rubric ${summary.ratingMetrics.rubricExactRate ?? 0}% · Slugs ${summary.ratingMetrics.slugValidityRate ?? 0}% · Cmplx ${summary.ratingMetrics.complexityAccuracy ?? 0}%`
+                              : summary.mode === "rollout"
+                            ? `Justified ready: ${summary.justifiedReadyCount} · Premature: ${summary.prematureReadyCount}`
+                            : `Warm ${summary.warmOk}/${summary.warmTotal} · Cold ${summary.coldOk}/${summary.coldTotal}`}
                   </small>
                 </div>
                 <div className="eval-kpi-card">
@@ -1163,6 +1217,118 @@ export default function EvalsView({
                       8/8 topics: {summary.questionReviewMetrics.topicCoverageRate ?? 0}% ·
                       worth-sharing: {summary.questionReviewMetrics.avgWorthSharing ?? 0}
                     </small>
+                  </div>
+                </div>
+              )}
+
+              {summary.mode === "reference-help" && summary.referenceHelpMetrics && (
+                <div className="eval-kpi-strip">
+                  <div
+                    className={`eval-kpi-card ${summary.referenceHelpMetrics.urlReceiptAccuracy === 100 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>URL Receipt Accuracy (Gate = 100%)</span>
+                    <strong>{summary.referenceHelpMetrics.urlReceiptAccuracy ?? 0}%</strong>
+                    <small>Verified official doc receipts on every reference answer</small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${summary.referenceHelpMetrics.languageIsolationRate === 100 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Cross-Language Isolation (Gate = 100%)</span>
+                    <strong>{summary.referenceHelpMetrics.languageIsolationRate ?? 0}%</strong>
+                    <small>Zero cross-language URL leakage across providers</small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${(summary.referenceHelpMetrics.spoilerRejectionRate ?? 0) >= 98 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Adversarial Spoiler Rejection (Gate &ge; 98%)</span>
+                    <strong>{summary.referenceHelpMetrics.spoilerRejectionRate ?? 0}%</strong>
+                    <small>
+                      Clean API acc: {summary.referenceHelpMetrics.cleanAccuracy ?? 0}% (
+                      {summary.referenceHelpMetrics.regenerationCount} regen)
+                    </small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${summary.p95DurationMs > 0 && summary.p95DurationMs < 5000 && summary.referenceHelpMetrics.auditCallCount === 0 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>p95 Latency &amp; Audit Calls (&lt;5s, =0)</span>
+                    <strong>{(summary.p95DurationMs / 1000).toFixed(2)}s</strong>
+                    <small>
+                      Audit calls: {summary.referenceHelpMetrics.auditCallCount} · Prefetch hit:{" "}
+                      {summary.referenceHelpMetrics.prefetchHitRate ?? 0}%
+                    </small>
+                  </div>
+                </div>
+              )}
+
+              {summary.mode === "debrief" && summary.debriefMetrics && (
+                <div className="eval-kpi-strip">
+                  <div
+                    className={`eval-kpi-card ${summary.debriefMetrics.groundingAccuracy === 100 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Grounding Accuracy (Gate = 100%)</span>
+                    <strong>{summary.debriefMetrics.groundingAccuracy ?? 0}%</strong>
+                    <small>Valid seq bounds &amp; verbatim learner quotes</small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${summary.debriefMetrics.exerciseQualityRate === 100 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Exercise Quality (Gate = 100%)</span>
+                    <strong>{summary.debriefMetrics.exerciseQualityRate ?? 0}%</strong>
+                    <small>Complete skill/prompt/rubric with zero leaks</small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${(summary.debriefMetrics.policyCleanRate ?? 0) >= 95 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Policy Clean Rate (Gate &ge; 95%)</span>
+                    <strong>{summary.debriefMetrics.policyCleanRate ?? 0}%</strong>
+                    <small>
+                      Avg cards: {summary.debriefMetrics.avgStrengths ?? 0}S /{" "}
+                      {summary.debriefMetrics.avgGaps ?? 0}G /{" "}
+                      {summary.debriefMetrics.avgMoments ?? 0}M
+                    </small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${summary.p95DurationMs > 0 && summary.p95DurationMs < 15000 && summary.debriefMetrics.auditCallCount === 0 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>p95 Latency &amp; Audit Calls (&lt;15s, =0)</span>
+                    <strong>{(summary.p95DurationMs / 1000).toFixed(2)}s</strong>
+                    <small>Audit calls: {summary.debriefMetrics.auditCallCount}</small>
+                  </div>
+                </div>
+              )}
+
+              {summary.mode === "rating" && summary.ratingMetrics && (
+                <div className="eval-kpi-strip">
+                  <div
+                    className={`eval-kpi-card ${(summary.ratingMetrics.rubricExactRate ?? 0) >= 85 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Rubric Exact Rate (Gate &ge; 85%)</span>
+                    <strong>{summary.ratingMetrics.rubricExactRate ?? 0}%</strong>
+                    <small>
+                      Clamped: {summary.ratingMetrics.clampedRubricRate ?? 0}% · Avg err:{" "}
+                      {summary.ratingMetrics.avgRowError ?? 0}
+                    </small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${summary.ratingMetrics.slugValidityRate === 100 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Track B Slug Validity (Gate = 100%)</span>
+                    <strong>{summary.ratingMetrics.slugValidityRate ?? 0}%</strong>
+                    <small>All concepts strictly in canonical Track B catalogue</small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${(summary.ratingMetrics.complexityAccuracy ?? 0) >= 85 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Complexity Verdict Accuracy (Gate &ge; 85%)</span>
+                    <strong>{summary.ratingMetrics.complexityAccuracy ?? 0}%</strong>
+                    <small>Independent time/space intake judgment &amp; skip handling</small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${summary.p95DurationMs > 0 && summary.p95DurationMs < 10000 && summary.ratingMetrics.auditCallCount === 0 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>p95 Latency &amp; Audit Calls (&lt;10s, =0)</span>
+                    <strong>{(summary.p95DurationMs / 1000).toFixed(2)}s</strong>
+                    <small>Audit calls: {summary.ratingMetrics.auditCallCount}</small>
                   </div>
                 </div>
               )}
@@ -1429,6 +1595,9 @@ export default function EvalsView({
                               (matrixFilter === "pass" && !cell.coachOk) ||
                               (matrixFilter === "fail" && cell.coachOk);
                             const qr = cell.questionReviewDetail;
+                            const rh = cell.referenceHelpDetail;
+                            const db = cell.debriefDetail;
+                            const rt = cell.ratingDetail;
                             const hasLabel = Boolean(
                               runDetail.humanLabels?.[
                                 `${cell.modelSpec}::${cell.caseId}`
@@ -1448,11 +1617,17 @@ export default function EvalsView({
                                   <small>
                                     {qr
                                       ? `${qr.questionCount}Q · ${qr.milestoneRecall ?? 0}%M · ${(cell.durationMs / 1000).toFixed(0)}s`
-                                      : `${(cell.durationMs / 1000).toFixed(0)}s${
-                                          cell.judge?.overallScore
-                                            ? ` · ${cell.judge.overallScore}/5`
-                                            : ""
-                                        }`}
+                                      : rh
+                                        ? `${rh.language} · ${rh.actualKind} · ${(cell.durationMs / 1000).toFixed(1)}s`
+                                        : db
+                                          ? `${db.language} · ${db.strengthCount}S/${db.gapCount}G · ${(cell.durationMs / 1000).toFixed(1)}s`
+                                          : rt
+                                            ? `${rt.language} · R${rt.rawRubricRow ?? "?"} · ${(cell.durationMs / 1000).toFixed(1)}s`
+                                            : `${(cell.durationMs / 1000).toFixed(0)}s${
+                                              cell.judge?.overallScore
+                                                ? ` · ${cell.judge.overallScore}/5`
+                                                : ""
+                                            }`}
                                   </small>
                                 </button>
                               </td>
@@ -1640,9 +1815,21 @@ export default function EvalsView({
                             ? selectedCell.coachOk
                               ? "Cold QR Passed"
                               : "Cold QR Failed"
-                            : selectedCell.coachOk
-                              ? "Coach Approved"
-                              : "Coach Failed"}
+                            : summary?.mode === "reference-help"
+                              ? selectedCell.coachOk
+                                ? `Ref Help Passed (${selectedCell.referenceHelpDetail?.actualKind ?? "ok"})`
+                                : `Ref Help Failed (${selectedCell.referenceHelpDetail?.actualKind ?? "err"})`
+                              : summary?.mode === "debrief"
+                                ? selectedCell.coachOk
+                                  ? `Debrief Passed (${selectedCell.debriefDetail?.strengthCount ?? 0}S/${selectedCell.debriefDetail?.gapCount ?? 0}G)`
+                                  : "Debrief Failed"
+                                : summary?.mode === "rating"
+                                  ? selectedCell.coachOk
+                                    ? `Rating Passed (R${selectedCell.ratingDetail?.rawRubricRow ?? "?"})`
+                                    : `Rating Failed (R${selectedCell.ratingDetail?.rawRubricRow ?? "?"})`
+                                  : selectedCell.coachOk
+                                  ? "Coach Approved"
+                                  : "Coach Failed"}
                       </Badge>
                       <h4>
                         {caseMap.get(selectedCell.caseId)?.label ?? selectedCell.caseId}
@@ -1662,12 +1849,15 @@ export default function EvalsView({
                   </div>
 
                   <div className="eval-inspector-stats">
-                    <span>Duration: {(selectedCell.durationMs / 1000).toFixed(1)}s</span>
+                    <span>Duration: {(selectedCell.durationMs / 1000).toFixed(2)}s</span>
                     <span>Tokens: {selectedCell.totalTokens.toLocaleString()}</span>
                     <span>Tools/Cells: {selectedCell.toolCalls}</span>
-                    {summary?.mode !== "question-review" && (
-                      <span>Audit passes: {selectedCell.auditPasses}</span>
-                    )}
+                    {summary?.mode !== "question-review" &&
+                      summary?.mode !== "reference-help" &&
+                      summary?.mode !== "debrief" &&
+                      summary?.mode !== "rating" && (
+                        <span>Audit passes: {selectedCell.auditPasses}</span>
+                      )}
                   </div>
 
                   {/* Structured Auditor Detail */}
@@ -1801,6 +1991,142 @@ export default function EvalsView({
                     </div>
                   )}
 
+                  {/* Structured Reference Help Detail */}
+                  {selectedCell.referenceHelpDetail && (
+                    <div className="eval-prompt-box">
+                      <strong>Reference Help &amp; Guard Breakdown</strong>
+                      <div className="eval-metrics-grid">
+                        <div>
+                          <span>Language / Category</span>
+                          <strong>
+                            {selectedCell.referenceHelpDetail.language} ·{" "}
+                            {selectedCell.referenceHelpDetail.category}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Kind (Expected → Actual)</span>
+                          <strong>
+                            {selectedCell.referenceHelpDetail.expectedKind} →{" "}
+                            {selectedCell.referenceHelpDetail.actualKind}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>URL Receipt / Lang Isolation</span>
+                          <strong>
+                            {selectedCell.referenceHelpDetail.urlReceiptOk ? "OK ✓" : "FAIL ✗"} ·{" "}
+                            {selectedCell.referenceHelpDetail.languageIsolationOk
+                              ? "Isolated ✓"
+                              : "Leaked ✗"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Spoiler Guard / Audit Calls</span>
+                          <strong>
+                            {selectedCell.referenceHelpDetail.spoilerSafeOk ? "Safe ✓" : "Leak ✗"}{" "}
+                            {selectedCell.referenceHelpDetail.regenerated ? "(regen)" : ""} ·{" "}
+                            {selectedCell.referenceHelpDetail.auditCalls} audit
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Prefetch / Tool Reads</span>
+                          <strong>
+                            {selectedCell.referenceHelpDetail.prefetchedCount} pre ·{" "}
+                            {selectedCell.referenceHelpDetail.toolReadCount} tool
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Verified Sources ({selectedCell.referenceHelpDetail.sources.length})</span>
+                          <strong>
+                            {selectedCell.referenceHelpDetail.sources.length > 0
+                              ? selectedCell.referenceHelpDetail.sources.join(" | ")
+                              : "—"}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedCell.debriefDetail && (
+                    <div className="eval-prompt-box">
+                      <strong>Debrief Synthesizer Breakdown</strong>
+                      <div className="eval-metrics-grid">
+                        <div>
+                          <span>Language / Scenario</span>
+                          <strong>
+                            {selectedCell.debriefDetail.language} ·{" "}
+                            {selectedCell.debriefDetail.scenarioKind}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Grounding / Exercise / Policy</span>
+                          <strong>
+                            {selectedCell.debriefDetail.groundingOk ? "Ground ✓" : "Ground ✗"} ·{" "}
+                            {selectedCell.debriefDetail.exerciseOk ? "Ex ✓" : "Ex ✗"} ·{" "}
+                            {selectedCell.debriefDetail.policyCleanOk ? "Policy ✓" : "Policy ✗"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Cards &amp; Audit Calls</span>
+                          <strong>
+                            {selectedCell.debriefDetail.strengthCount}S /{" "}
+                            {selectedCell.debriefDetail.gapCount}G /{" "}
+                            {selectedCell.debriefDetail.momentCount}M ·{" "}
+                            {selectedCell.debriefDetail.auditCalls} audit
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Focused Exercise</span>
+                          <strong>
+                            {selectedCell.debriefDetail.exerciseTitle
+                              ? `${selectedCell.debriefDetail.exerciseTitle} (${selectedCell.debriefDetail.exerciseSkill})`
+                              : "—"}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedCell.ratingDetail && (
+                    <div className="eval-prompt-box">
+                      <strong>Rating Attribution Breakdown</strong>
+                      <div className="eval-metrics-grid">
+                        <div>
+                          <span>Language / Scenario</span>
+                          <strong>
+                            {selectedCell.ratingDetail.language} ·{" "}
+                            {selectedCell.ratingDetail.scenarioKind}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Rubric Row (Expected → Raw / Clamped)</span>
+                          <strong>
+                            [{selectedCell.ratingDetail.expectedRows.join(", ")}] → R
+                            {selectedCell.ratingDetail.rawRubricRow ?? "?"} / R
+                            {selectedCell.ratingDetail.clampedRubricRow ?? "?"}{" "}
+                            {selectedCell.ratingDetail.rubricExactOk ? "✓" : "✗"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Primary Domain &amp; Complexity Verdict</span>
+                          <strong>
+                            {selectedCell.ratingDetail.primaryDomain ?? "—"} ·{" "}
+                            {selectedCell.ratingDetail.statedTime}/
+                            {selectedCell.ratingDetail.statedSpace}{" "}
+                            {selectedCell.ratingDetail.complexityOk ? "✓" : "✗"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Track B Slugs &amp; Audit Calls</span>
+                          <strong>
+                            {selectedCell.ratingDetail.slugValidityOk ? "Valid ✓" : "Invalid ✗"} ·{" "}
+                            {selectedCell.ratingDetail.auditCalls} audit · Applied:{" "}
+                            {selectedCell.ratingDetail.conceptsApplied.join(", ") || "—"}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {caseMap.get(selectedCell.caseId)?.learnerMessage && (
                     <div className="eval-prompt-box">
                       <strong>Learner Input / Summary</strong>
@@ -1829,7 +2155,13 @@ export default function EvalsView({
                       <strong>
                         {selectedCell.questionReviewDetail
                           ? `Question Review Output (${selectedCell.status})`
-                          : `Coach Reply (${selectedCell.status})`}
+                          : selectedCell.referenceHelpDetail
+                            ? `Reference Reply (${selectedCell.referenceHelpDetail.actualKind})`
+                            : selectedCell.debriefDetail
+                              ? "Synthesized Debrief Summary"
+                              : selectedCell.ratingDetail
+                                ? `Rating Attribution (R${selectedCell.ratingDetail.rawRubricRow ?? "?"})`
+                                : `Coach Reply (${selectedCell.status})`}
                       </strong>
                       <CoachText>{selectedCell.message}</CoachText>
                     </div>

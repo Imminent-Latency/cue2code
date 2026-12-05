@@ -550,7 +550,10 @@ export class AttemptStore {
           a.jobs.filter((j) => j.kind === "submit").at(-1)?.summary?.verdict ??
           "Not submitted",
         events: a.lastSeq,
-        gap: a.evaluations.at(-1)?.gaps[0]?.skill,
+        gap: (
+          a.evaluations.findLast((ev) => Boolean(ev.gaps?.length)) ??
+          a.evaluations.at(-1)
+        )?.gaps[0]?.skill,
         demonstration: a.demonstration,
         language: attemptLanguage(a),
         ...(continuationDates.length ? { continuationDates } : {}),
