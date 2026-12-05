@@ -43,7 +43,8 @@ function pickModeNumerator(
   if (
     mode === "auditor" ||
     mode === "question-review" ||
-    mode === "reference-help"
+    mode === "reference-help" ||
+    mode === "debrief"
   ) {
     return { ok: m.coachOkCount, total: m.totalCases };
   }
@@ -107,6 +108,8 @@ export function ModelPassRateChart({
                 : "";
           } else if (effectiveMode === "reference-help" && m.referenceHelpMetrics) {
             extraTag = ` · U:${m.referenceHelpMetrics.urlReceiptAccuracy ?? 0}% Sp:${m.referenceHelpMetrics.spoilerRejectionRate ?? 0}%`;
+          } else if (effectiveMode === "debrief" && m.debriefMetrics) {
+            extraTag = ` · G:${m.debriefMetrics.groundingAccuracy ?? 0}% Ex:${m.debriefMetrics.exerciseQualityRate ?? 0}%`;
           }
           return {
             modelSpec: m.modelSpec,
@@ -126,7 +129,12 @@ export function ModelPassRateChart({
   const rowH = isCompare ? 42 : 34;
   const padTop = 26;
   const padLeft = 178;
-  const padRight = effectiveMode === "auditor" || effectiveMode === "reference-help" ? 195 : 155;
+  const padRight =
+    effectiveMode === "auditor" ||
+    effectiveMode === "reference-help" ||
+    effectiveMode === "debrief"
+      ? 195
+      : 155;
   const chartW = 740;
   const barW = chartW - padLeft - padRight;
   const svgH = padTop + rows.length * rowH + 22;
@@ -145,7 +153,9 @@ export function ModelPassRateChart({
         ? "Cold-start Question Review completion"
         : effectiveMode === "reference-help"
           ? "Reference Help pass rate & guard accuracy"
-          : effectiveMode === "rollout"
+          : effectiveMode === "debrief"
+            ? "Debrief Synthesizer grounding & exercise quality"
+            : effectiveMode === "rollout"
             ? "Justified-ready rollout rate"
             : !hasWarm && models.length > 0
               ? "Cold-start delivery rate"
@@ -159,7 +169,9 @@ export function ModelPassRateChart({
         ? "Cold completion rate · M = milestone recall (click any bar to filter)"
         : effectiveMode === "reference-help"
           ? "Reference & anti-spoiler pass rate · U = URL receipt accuracy · Sp = spoiler rejection"
-          : effectiveMode === "rollout"
+          : effectiveMode === "debrief"
+            ? "Synthesized debrief pass rate · G = grounding accuracy · Ex = exercise & rubric quality"
+            : effectiveMode === "rollout"
             ? "Share of multi-turn scenarios reaching justifiedReady (click any bar to filter)"
             : !hasWarm && models.length > 0
               ? "Share of cold-start cases passing strict evidence audit (click any bar to filter)"
@@ -336,7 +348,8 @@ export function LatencyVsTokensScatter({
   const effectiveMode = comparison?.mode ?? mode;
   const isAuditor = effectiveMode === "auditor";
   const isRefHelp = effectiveMode === "reference-help";
-  const isFastSla = isAuditor || isRefHelp;
+  const isDebrief = effectiveMode === "debrief";
+  const isFastSla = isAuditor || isRefHelp || isDebrief;
   const isCompare = Boolean(comparison);
   const points: Array<{
     key: string;
@@ -398,9 +411,9 @@ export function LatencyVsTokensScatter({
   const iw = w - pl - pr;
   const ih = h - pt - pb;
 
-  const gateSec = isRefHelp ? 5 : isAuditor ? 6 : 180;
+  const gateSec = isRefHelp ? 5 : isAuditor ? 6 : isDebrief ? 15 : 180;
   const maxSec = isFastSla
-    ? Math.max(isRefHelp ? 10 : 12, ...points.map((p) => p.sec * 1.2))
+    ? Math.max(isRefHelp ? 10 : isDebrief ? 20 : 12, ...points.map((p) => p.sec * 1.2))
     : Math.max(195, ...points.map((p) => p.sec * 1.15));
   const rawMaxTok = Math.max(0, ...points.map((p) => p.tokPerOk * 1.18));
   const maxTok = isFastSla
@@ -421,9 +434,11 @@ export function LatencyVsTokensScatter({
           <p>
             {isRefHelp
               ? "Lower-left is faster and cheaper; dashed vertical rule marks the 5s reference SLA gate"
-              : isAuditor
-                ? "Lower-left is faster and cheaper; dashed vertical rule marks the 6s auditor gate"
-                : "Lower-left is faster and cheaper; dashed vertical rule marks the 180s app budget"}
+              : isDebrief
+                ? "Lower-left is faster and cheaper; dashed vertical rule marks the 15s debrief SLA gate"
+                : isAuditor
+                  ? "Lower-left is faster and cheaper; dashed vertical rule marks the 6s auditor gate"
+                  : "Lower-left is faster and cheaper; dashed vertical rule marks the 180s app budget"}
           </p>
         </div>
         {hovered && (
@@ -768,6 +783,8 @@ export type ScorecardRow = EvalModelAggregate & {
   qrGatesTotal?: number;
   refHelpGatesPassed?: number;
   refHelpGatesTotal?: number;
+  debriefGatesPassed?: number;
+  debriefGatesTotal?: number;
 };
 
 export function ModeScorecardTable({
@@ -842,6 +859,19 @@ export function ModeScorecardTable({
                   <th>Tok/OK</th>
                 </>
               )}
+              {mode === "debrief" && (
+                <>
+                  <th>Gates</th>
+                  <th>Passed</th>
+                  <th>Grounding (=100%)</th>
+                  <th>Exercise (=100%)</th>
+                  <th>Policy (&ge;95%)</th>
+                  <th>Avg S/G/M</th>
+                  <th>Audit (=0)</th>
+                  <th>p50 / p95 (&lt;15s)</th>
+                  <th>Tok/OK</th>
+                </>
+              )}
               {mode === "rollout" && (
                 <>
                   <th>Justified Ready</th>
@@ -883,6 +913,7 @@ export function ModeScorecardTable({
                     Number(r.medianDurationMs > 0 && r.medianDurationMs <= 6000)
                   : 0);
               const rm = r.referenceHelpMetrics;
+              const dm = r.debriefMetrics;
               const qrGates =
                 r.qrGatesPassed ??
                 (qm
@@ -897,6 +928,15 @@ export function ModeScorecardTable({
                     Number((rm.spoilerRejectionRate ?? 0) >= 98) +
                     Number(rm.auditCallCount === 0) +
                     Number(r.p95DurationMs > 0 && r.p95DurationMs < 5000)
+                  : 0);
+              const debGates =
+                r.debriefGatesPassed ??
+                (dm
+                  ? Number(dm.groundingAccuracy === 100) +
+                    Number(dm.exerciseQualityRate === 100) +
+                    Number((dm.policyCleanRate ?? 0) >= 95) +
+                    Number(dm.auditCallCount === 0) +
+                    Number(r.p95DurationMs > 0 && r.p95DurationMs < 15_000)
                   : 0);
 
               return (
@@ -1020,6 +1060,47 @@ export function ModeScorecardTable({
                       <td
                         className={
                           r.p95DurationMs > 0 && r.p95DurationMs < 5000 ? "is-mint" : "is-red"
+                        }
+                      >
+                        {(r.medianDurationMs / 1000).toFixed(2)}s /{" "}
+                        {(r.p95DurationMs / 1000).toFixed(2)}s
+                      </td>
+                      <td>{fmtTokens(r.tokensPerApproved)}</td>
+                    </>
+                  )}
+
+                  {mode === "debrief" && dm && (
+                    <>
+                      <td>
+                        <Badge
+                          size="xs"
+                          variant="filled"
+                          color={debGates === 5 ? "teal" : debGates >= 4 ? "yellow" : "red"}
+                        >
+                          {debGates}/5
+                        </Badge>
+                      </td>
+                      <td>
+                        {r.coachOkCount}/{r.totalCases} ({passPct}%)
+                      </td>
+                      <td className={dm.groundingAccuracy === 100 ? "is-mint" : "is-red"}>
+                        {dm.groundingAccuracy ?? 0}%
+                      </td>
+                      <td className={dm.exerciseQualityRate === 100 ? "is-mint" : "is-red"}>
+                        {dm.exerciseQualityRate ?? 0}%
+                      </td>
+                      <td className={(dm.policyCleanRate ?? 0) >= 95 ? "is-mint" : "is-red"}>
+                        {dm.policyCleanRate ?? 0}%
+                      </td>
+                      <td>
+                        {dm.avgStrengths ?? 0}/{dm.avgGaps ?? 0}/{dm.avgMoments ?? 0}
+                      </td>
+                      <td className={dm.auditCallCount === 0 ? "is-mint" : "is-red"}>
+                        {dm.auditCallCount}
+                      </td>
+                      <td
+                        className={
+                          r.p95DurationMs > 0 && r.p95DurationMs < 15_000 ? "is-mint" : "is-red"
                         }
                       >
                         {(r.medianDurationMs / 1000).toFixed(2)}s /{" "}

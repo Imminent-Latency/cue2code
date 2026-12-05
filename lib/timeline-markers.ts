@@ -396,9 +396,11 @@ export function buildTimelineProjection(
   // 2. Flagged items: coach/heuristic moments + Java help + user ReviewFlags + annotations
   const rawFlags: Omit<TimelineFlagItem, "row">[] = [];
 
-  const hasEvaluatedMoments = Boolean(evaluation?.moments);
+  const hasEvaluatedMoments = Boolean(evaluation?.moments?.length);
   const baseMoments =
-    evaluation?.moments ?? candidateMoments(attempt.events, attempt);
+    evaluation?.moments?.length
+      ? evaluation.moments
+      : candidateMoments(attempt.events, attempt);
   const seenMoments = new Set<string>();
   baseMoments.forEach((m, index) => {
     const dedupKey = `${m.seq}:${m.endSeq ?? m.seq}:${m.label}`;

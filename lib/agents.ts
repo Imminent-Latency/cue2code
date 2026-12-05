@@ -46,6 +46,14 @@ import {
   validateReflection,
 } from "./reflection";
 import { answerReferenceHelp } from "./harnesses/reference-help";
+import { synthesizeDebrief } from "./harnesses/debrief-synthesizer";
+import {
+  attachTurnQuestionReview,
+  buildReflectionTurnPolicy,
+  buildReflectionTurnSchema,
+  sanitizeQuestionTrackingIds,
+} from "./harnesses/reflection-turn";
+export { sanitizeQuestionTrackingIds };
 import { readJavaReference } from "./java-reference";
 import { readCppReference } from "./cpp-reference";
 import {
@@ -2374,34 +2382,6 @@ export function agent() {
   return runtime;
 }
 
-const finding = z.object({
-  skill: z.string(),
-  observation: z.string(),
-  evidence: z.array(z.number().int()),
-});
-const evaluationSchema = z.object({
-  summary: z.string(),
-  strengths: z.array(finding).max(3),
-  gaps: z.array(finding).max(2),
-  moments: z
-    .array(
-      z.object({
-        seq: z.number().int(),
-        label: z.string(),
-        observation: z.string(),
-        interpretation: z.string(),
-        question: z.string(),
-        confidence: z.enum(["low", "medium", "high"]),
-      }),
-    )
-    .max(3),
-  exercise: z.object({
-    skill: z.string(),
-    title: z.string(),
-    prompt: z.string(),
-    rubric: z.string(),
-  }),
-});
 function learnerOptions(a: Attempt, role: AgentRole, memory?: LearnerMemory) {
   return memory && canUseLearnerContext(role, a) && !memory.sandbox
     ? { learner: new LearnerContext(memory, role, a) }
@@ -2412,70 +2392,42 @@ export async function evaluate(
   memory?: LearnerMemory,
   override?: Partial<AgentChoice>,
 ): Promise<Evaluation> {
-  const candidates = candidateMoments(a.events, a);
-  const context = {
-    problem: a.problem,
-    source: a.source,
-    budgetMs: a.budgetMs,
-    exposure: a.exposure,
-    exposureSource: a.exposureSource ?? "legacy-unspecified",
-    exposureMeaning:
-      "new is a working default, not proof of no previous exposure. Only reported or remembered familiarity establishes that the learner has seen or solved this problem before; neither establishes mastery.",
-    events: timedEvidence(a).map(({ edits, ...e }) => ({
-      ...e,
-      removed: edits?.reduce((s, c) => s + c.length, 0),
-      inserted: edits?.reduce((s, c) => s + c.text.length, 0),
-    })),
-    jobs: compactJobsForPrompt(a.jobs),
-    annotations: a.annotations,
-    javaAssistance: referenceEvidence(a),
-    reflection: a.reflection,
-    candidates,
-    timing: {
-      basis:
-        "Active solving milliseconds; pauses excluded. Paused activity is context, never inactivity or skill evidence.",
-      pauses: pauseMetadata(a),
-    },
-  };
-  const cfg = languageConfig(a.language);
-  const { value, model, research } = await agent().run(
-    "evaluator",
-    `Write a concise evidence-based debrief. javaAssistance distinguishes questions asked from reference answers actually delivered; do not count undelivered answers as help received or a syntax/API lookup alone as a deficit. Do not treat assistant explanations as learner knowledge. Identify at most 2 demonstrated gaps and at most 3 strengths. Missing explanations about intent, trade-offs, or complexity are clarification questions in moments, NEVER gaps. Use reflection answers and corrections when available. Cite existing event sequence numbers for each finding; 0 means the final source snapshot. Distinguish correctness from independence and demonstrated knowledge from uncertainty. Do not count elapsed time or failed judge outcomes as proof of an underlying skill deficit. For up to 3 worthwhile moments, inspect read_evidence, report observable facts separately from hypotheses, and ask a neutral clarification. Incorporate user corrections. Choose ONE small 2–5 minute ${cfg.shortLabel} recall or reasoning exercise addressing a gap, without giving its answer in the prompt. Format the prompt in readable Markdown: a short setup, inline code for ${cfg.shortLabel} and arrays, fenced ${cfg.fence} blocks when appropriate, and a separate short question or numbered steps. Do not put everything in one paragraph. Keep the rubric separate. The rubric should define 1–4 essential conceptual goals and accept equivalent reasoning, including a general invariant or causal explanation instead of repetitive example traces. Do not grade compliance with wording or redundant steps. Do not expose the rubric or answer in the prompt.`,
-    context,
-    z.toJSONSchema(evaluationSchema),
-    a,
-    override,
-    {
-      ...learnerOptions(a, "evaluator", memory),
-      validateOutput: (v) => {
-        const p = evaluationSchema.parse(v);
-        const valid = new Set([0, ...a.events.map((e) => e.seq)]);
-        for (const f of [...p.strengths, ...p.gaps])
-          if (f.evidence.some((e) => !valid.has(e)))
-            throw new Error("Cited missing evidence sequence.");
-        if (p.moments.some((m) => !valid.has(m.seq)))
-          throw new Error("Cited missing moment sequence.");
-      },
-    },
-  );
-  const parsed = evaluationSchema.parse(value);
-  const valid = new Set([0, ...a.events.map((e) => e.seq)]);
-  for (const f of [...parsed.strengths, ...parsed.gaps])
-    if (f.evidence.some((e) => !valid.has(e)))
-      throw new Error(
-        "The evaluator cited missing evidence. Retry the review.",
+  return synthesizeDebrief(a, {
+    executeTurn: async ({
+      instructions,
+      context,
+      outputSchema,
+      attempt,
+      timeoutMs,
+      normalizeOutput,
+      validateOutput,
+    }) => {
+      const res = await agent().run(
+        "evaluator",
+        instructions,
+        context,
+        outputSchema,
+        attempt,
+        override,
+        {
+          ...learnerOptions(attempt, "evaluator", memory),
+          disableResearch: true,
+          skipEvidenceAudit: true,
+          maxToolRounds: 2,
+          ...(timeoutMs ? { timeoutMs } : {}),
+          normalizeOutput,
+          validateOutput,
+          traceKind: "evaluation-reply",
+        },
       );
-  if (parsed.moments.some((m) => !valid.has(m.seq)))
-    throw new Error("The evaluator cited a missing moment.");
-  return {
-    ...parsed,
-    model,
-    research,
-    version: "concept-evidence-2",
-    createdAt: Date.now(),
-    evidenceThrough: a.lastSeq,
-    exposureRevision: a.exposureUpdatedAt ?? 0,
-  };
+      return {
+        value: res.value,
+        model: res.model,
+        effort: res.effort,
+        research: res.research,
+      };
+    },
+  });
 }
 export type ReflectionNotebookOptions = {
   enabled?: boolean;
@@ -3090,50 +3042,6 @@ export function buildReflectionConversationGuide(
   ].join(" ");
 }
 
-export function sanitizeQuestionTrackingIds(
-  ids: { askedQuestionIds?: string[]; surfacedQuestionIds?: string[] },
-  questionReview: QuestionReview,
-) {
-  const byId = new Map(
-    questionReview.questions.map((q) => [q.question.id, q]),
-  );
-  const cleanAsked: string[] = [];
-  const droppedAsked: string[] = [];
-  const seenAsked = new Set<string>();
-  for (const id of ids.askedQuestionIds ?? []) {
-    if (!byId.has(id) || seenAsked.has(id)) {
-      droppedAsked.push(id);
-      continue;
-    }
-    seenAsked.add(id);
-    if (cleanAsked.length < 4) cleanAsked.push(id);
-    else droppedAsked.push(id);
-  }
-  const cleanSurfaced: string[] = [];
-  const droppedSurfaced: string[] = [];
-  const seenSurfaced = new Set<string>();
-  for (const id of ids.surfacedQuestionIds ?? []) {
-    const entry = byId.get(id);
-    if (
-      !entry ||
-      seenSurfaced.has(id) ||
-      !["accept", "qualify"].includes(entry.verdict.decision)
-    ) {
-      droppedSurfaced.push(id);
-      continue;
-    }
-    seenSurfaced.add(id);
-    if (cleanSurfaced.length < 12) cleanSurfaced.push(id);
-    else droppedSurfaced.push(id);
-  }
-  return {
-    askedQuestionIds: cleanAsked,
-    surfacedQuestionIds: cleanSurfaced,
-    droppedAsked,
-    droppedSurfaced,
-  };
-}
-
 const META_REFLECTION_PATTERNS = [
   /^(?:are we done|we done|am i done|done\??|finished\??)[\s?.!]*$/i,
   /^(?:can (?:we|i) (?:finish|move on|stop)|is there anything else)[\s?.!]*$/i,
@@ -3317,28 +3225,14 @@ export async function reflect(
           })),
           javaAssistance: withHelpAliases(referenceEvidence(a)),
         };
-    const coachInstructions =
-      evalOpts?.harness === "sdk"
-        ? `${reflectionPolicyFor(lang)}\n${reviewedCoachingPolicy}`
-        : notebook
-          ? `${reflectionPolicyFor(lang)}\n${reviewedCoachingPolicy}\n\n${notebookPolicy}`
-          : `${reflectionPolicyFor(lang)}\n${reviewedCoachingPolicy}`;
-    const allQuestionIds = questionReview.questions.map((q) => q.question.id);
-    const verifiedQuestionIds = questionReview.questions
-      .filter((q) => ["accept", "qualify"].includes(q.verdict.decision))
-      .map((q) => q.question.id);
-    const turnOutputSchema = reflectionOutputSchema.extend({
-      askedQuestionIds: allQuestionIds.length
-        ? z
-            .array(z.enum(allQuestionIds as [string, ...string[]]))
-            .max(Math.min(4, allQuestionIds.length))
-        : z.array(z.string()).max(0),
-      surfacedQuestionIds: verifiedQuestionIds.length
-        ? z
-            .array(z.enum(verifiedQuestionIds as [string, ...string[]]))
-            .max(Math.min(12, verifiedQuestionIds.length))
-        : z.array(z.string()).max(0),
+    const coachInstructions = buildReflectionTurnPolicy(lang, {
+      reviewedCoachingPolicy,
+      notebookPolicy,
+      useSdk: evalOpts?.harness === "sdk",
+      useNotebook: Boolean(notebook),
     });
+    const { allQuestionIds, verifiedQuestionIds, turnOutputSchema } =
+      buildReflectionTurnSchema(questionReview);
     const rawOutputJsonSchema = z.toJSONSchema(turnOutputSchema);
     const { value, model, effort, research } =
       evalOpts?.harness === "sdk"
@@ -3412,16 +3306,10 @@ export async function reflect(
               },
             },
           );
-    const result = reflectionResultSchema.parse(value);
-    const tracked = sanitizeQuestionTrackingIds(result, questionReview);
-    result.askedQuestionIds = tracked.askedQuestionIds;
-    result.surfacedQuestionIds = tracked.surfacedQuestionIds;
-    result.evaluation.questionReview = {
-      ...structuredClone(questionReview),
-      coachNote: result.coachingSelectionNote,
-      turnAskedIds: tracked.askedQuestionIds,
-      turnSurfacedIds: tracked.surfacedQuestionIds.slice(0, 6),
-    };
+    const result = attachTurnQuestionReview(
+      reflectionResultSchema.parse(value),
+      questionReview,
+    );
     let notebookCheckpoint: NotebookCheckpoint | undefined;
     let notebookStats: NotebookStats | undefined;
     let notebookIpynb: ReturnType<ReflectionNotebook["toIpynb"]> | undefined;
@@ -3455,7 +3343,10 @@ export async function coach(
 ) {
   const cfg = languageConfig(a.language);
   const e =
-    a.evaluations[a.followup?.evaluationRevision ?? a.evaluations.length - 1]!;
+    (a.followup?.evaluationRevision !== undefined
+      ? a.evaluations[a.followup.evaluationRevision]
+      : a.evaluations.findLast((ev) => Boolean(ev.exercise?.prompt?.trim()))) ??
+    a.evaluations.at(-1)!;
   const { value, research } = await agent().run(
     "coach",
     `You are a conversational ${cfg.shortLabel} coach after an independent assessment. Respond to the latest learner message, including questions or disagreement with earlier feedback. Preserve the distinction between first-response evidence and understanding demonstrated after coaching.

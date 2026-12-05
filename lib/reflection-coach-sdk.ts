@@ -1165,7 +1165,9 @@ export class ReflectionDraftBuilder {
       status: this.state.status,
       focus: this.state.focus ? structuredClone(this.state.focus) : null,
       checks: structuredClone(this.state.checks),
-      evaluation: structuredClone(this.state.evaluation),
+      evaluation: {
+        development: structuredClone(this.state.evaluation.development),
+      },
       technicalClaims: structuredClone(this.state.technicalClaims),
     };
   }
@@ -1291,8 +1293,7 @@ Grounded draft builders & commit (no \`inspect\`, \`dir\`, or \`help\` — use \
   - \`inferred\` requires non-empty \`recording_evidence\` with \`evidence=[]\` and \`uncertainty=None\`.
 - \`set_status(status="exploring"|"ready")\`, \`set_focus(focus=make_focus(...) | None)\` (\`status="ready"\` requires at least one baseline approach!)
 - \`set_selection(asked=[], surfaced=[], note="...")\` (Asked IDs: ${allQuestionIds.join(", ") || "none"}; Verified Surfaced IDs: ${verifiedQuestionIds.join(", ") || "none"})
-- \`set_evaluation(summary="...", strengths=[{"skill": "...", "observation": "...", "evidence": [last_seq], "learnerEvidence": []}], gaps=[...], moments=[{"seq": last_seq, "endSeq": None, "label": "...", "observation": "...", "interpretation": "...", "question": "...", "confidence": "high"}], exercise={"skill": "...", "title": "...", "prompt": "...", "rubric": "..."})\`
-  - Plus \`add_strength(skill, observation, evidence=[last_seq], learner_evidence=[])\` / \`add_gap(...)\`. Every strength/gap needs non-empty \`evidence\` (int seqs) or \`learner_evidence\`!
+  - (Takeaways \`summary\`/\`strengths\`/\`gaps\`/\`moments\`/\`exercise\` are synthesized separately after reflection; you do NOT need to call \`set_evaluation\`, though it remains a harmless no-op compat helper.)
 - Development builders (prefer these over raw \`set_development\`):
   - \`add_approach(id="a1", label="...", origin="recorded", observation="...", start_seq=last_seq, end_seq=last_seq, learner_evidence=[], intent_status="hypothesis", intent_statement="...")\` (Recorded approaches MUST pass a non-zero \`start_seq\`/\`end_seq\` where the implementation actually appears!)
   - \`set_active_approach(baseline_id="a1", active_id="a1")\`
@@ -1310,13 +1311,13 @@ set_check("approach", "inferred", "Code implements binary search over eating spe
 set_check("timeComplexity", "open", "Intake gives O(n log n) without defining n or log factor.", uncertainty="Define n and the search bound.")
 set_check("spaceComplexity", "inferred", "Only scalar loop variables allocated.", recording_evidence=[last_seq])
 set_focus(make_focus(last_seq, last_seq, "Final implementation"))
-set_evaluation(summary="Binary search draft with bound question.", strengths=[{"skill": "Binary Search", "observation": "Separates feasibility check.", "evidence": [last_seq], "learnerEvidence": []}], gaps=[], moments=[{"seq": last_seq, "label": "Final code", "observation": "Loops over piles.", "interpretation": "Linear per check.", "question": "What sets the search bounds?", "confidence": "high"}])
+set_selection(asked=[], surfaced=[], note="Probe binary search upper bound and complexity basis.")
 set_status("exploring")
 print(commit_analysis())
 \`\`\`
 
 CRITICAL GROUNDING RULES:
-1. Verify exact sequence behavior via \`diff()\` / \`replay(seq)["source"]\` BEFORE writing observations in \`summary\`, \`moments\`, or \`development\`.
+1. Verify exact sequence behavior via \`diff()\` / \`replay(seq)["source"]\` BEFORE writing observations in \`development\` or checks.
 2. Keep existing valid \`previous_development\` approaches intact unless correcting an observed error; never cite unknown \`assistanceIds\` or assistant messages in \`cite()\`.`;
 }
 
@@ -2119,7 +2120,7 @@ export async function runReflectionCoachSdk(params: {
     const checksSummary = (["approach", "timeComplexity", "spaceComplexity"] as const)
       .map((k) => `${k}=${committed.checks[k].status}`)
       .join(", ");
-    let phase2Prompt = `PHASE 2: Your analysis is committed (status=${status}, checks: ${checksSummary}, summary: ${committed.evaluation.summary}).
+    let phase2Prompt = `PHASE 2: Your analysis is committed (status=${status}, checks: ${checksSummary}, note: ${committed.coachingSelectionNote || "grounded reflection"}).
 Write ONLY your learner-facing reply as 2–5 natural ${cfg.shortLabel}/Markdown sentences (no Python code blocks, no '**Question:**' headers${status === "ready" ? ", and NO closing question since status='ready'" : ""}).`;
 
     let lastProseError = "";

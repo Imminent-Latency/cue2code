@@ -242,21 +242,26 @@ test("ReflectionDraftBuilder enforces citations, follow-up transition rules, ato
     ],
     gaps: ["Minor boundary check on low/high initialization."],
   });
-  builder.addStrength({
+  const sRes = builder.addStrength({
     skill: "Code structure",
     observation: "Clean helper loop.",
     evidence: [1],
   });
-  builder.addGap({
+  assert.equal(sRes.count, 3);
+  const gRes = builder.addGap({
     skill: "Edge cases",
     observation: "Check single-pile case.",
     evidence: [1],
   });
+  assert.equal(gRes.count, 2);
 
   const okCommit = builder.commitAnalysis();
   assert.equal(okCommit.ok, true);
-  assert.equal(builder.getCommittedDraft()?.evaluation.strengths.length, 3);
-  assert.equal(builder.getCommittedDraft()?.evaluation.gaps.length, 2);
+  assert.equal("strengths" in (builder.getCommittedDraft()?.evaluation ?? {}), false);
+  assert.equal("gaps" in (builder.getCommittedDraft()?.evaluation ?? {}), false);
+  assert.equal("summary" in (builder.getCommittedDraft()?.evaluation ?? {}), false);
+  assert.equal("moments" in (builder.getCommittedDraft()?.evaluation ?? {}), false);
+  assert.equal("exercise" in (builder.getCommittedDraft()?.evaluation ?? {}), false);
   // Post-commit lock rejects further mutators until reopenCommit
   assert.throws(() => builder.setStatus("ready"), /locked/);
   builder.reopenCommit();
@@ -403,6 +408,7 @@ test("runReflectionCoachSdk executes Monty cells, atomic rollback, except ValueE
           // Audit repair Phase 1 patch + re-commit
           replyText = [
             "```python",
+            'set_selection(asked=[], surfaced=[], note="Grounded focus after audit repair.")',
             'set_evaluation(summary="Grounded summary after audit repair.", strengths=["Binary search structure."], gaps=[], moments=[])',
             "print(commit_analysis())",
             "```",
@@ -498,7 +504,8 @@ test("runReflectionCoachSdk executes Monty cells, atomic rollback, except ValueE
         assert.equal(requests.length, 6);
         assert.equal(auditCalls, 2);
         assert.deepEqual(out.research?.audit, { passes: 2, revised: true });
-        assert.equal(out.value.evaluation.summary, "Grounded summary after audit repair.");
+        assert.equal(out.value.coachingSelectionNote, "Grounded focus after audit repair.");
+        assert.equal("summary" in out.value.evaluation, false);
         assert.match(out.value.message, /how many speed values will it test\?/);
       },
     );

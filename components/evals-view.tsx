@@ -50,6 +50,7 @@ const MODE_LABELS: Record<EvalLeaderboardMode, string> = {
   auditor: "Auditor",
   "question-review": "Question Review",
   "reference-help": "Reference Help",
+  debrief: "Debrief Synthesizer",
   opening: "Opening",
   checkpoint: "Checkpoint",
   rollout: "Rollout",
@@ -59,6 +60,7 @@ const MODE_COLORS: Record<EvalLeaderboardMode, string> = {
   auditor: "violet",
   "question-review": "cyan",
   "reference-help": "grape",
+  debrief: "indigo",
   opening: "teal",
   checkpoint: "blue",
   rollout: "orange",
@@ -68,6 +70,7 @@ const MODE_ORDER: EvalLeaderboardMode[] = [
   "auditor",
   "question-review",
   "reference-help",
+  "debrief",
   "opening",
   "checkpoint",
   "rollout",
@@ -89,6 +92,10 @@ const LEADERBOARD_PRESETS: Record<
   "reference-help": [
     { value: "ref-all", label: "All Languages (36 Fixtures)" },
     { value: "latest", label: "All Ref Help Runs" },
+  ],
+  debrief: [
+    { value: "debrief-all", label: "All Fixtures (12)" },
+    { value: "latest", label: "All Debrief Runs" },
   ],
   opening: [
     { value: "p1-classic-beam", label: "Phase 1 Classic (beam)" },
@@ -974,6 +981,13 @@ export default function EvalsView({
                                 {r.referenceHelpMetrics.spoilerRejectionRate ?? 0}%
                               </span>
                             )}
+                            {r.mode === "debrief" && r.debriefMetrics && (
+                              <span className="eval-muted">
+                                {" "}
+                                · G:{r.debriefMetrics.groundingAccuracy ?? 0}% Ex:
+                                {r.debriefMetrics.exerciseQualityRate ?? 0}%
+                              </span>
+                            )}
                             {r.mode === "rollout" && (
                               <span className="eval-muted">
                                 {" "}
@@ -1034,7 +1048,9 @@ export default function EvalsView({
                         ? "Cold-Start Completion"
                         : summary.mode === "reference-help"
                           ? "Reference Help Pass Rate"
-                          : "Coach Pass Rate"}
+                          : summary.mode === "debrief"
+                            ? "Debrief Pass Rate"
+                            : "Coach Pass Rate"}
                   </span>
                   <strong>
                     {summary.coachOkCount}/{summary.totalItems} (
@@ -1050,7 +1066,9 @@ export default function EvalsView({
                         ? `Receipt crashes: ${summary.questionReviewMetrics.lateReceiptCrashes} · Sanitized runs: ${summary.questionReviewMetrics.sanitizedRuns}`
                         : summary.mode === "reference-help" && summary.referenceHelpMetrics
                           ? `URL ${summary.referenceHelpMetrics.urlReceiptAccuracy ?? 0}% · LangIso ${summary.referenceHelpMetrics.languageIsolationRate ?? 0}% · Spoiler ${summary.referenceHelpMetrics.spoilerRejectionRate ?? 0}%`
-                          : summary.mode === "rollout"
+                          : summary.mode === "debrief" && summary.debriefMetrics
+                            ? `Grounding ${summary.debriefMetrics.groundingAccuracy ?? 0}% · Exercise ${summary.debriefMetrics.exerciseQualityRate ?? 0}% · Policy ${summary.debriefMetrics.policyCleanRate ?? 0}%`
+                            : summary.mode === "rollout"
                             ? `Justified ready: ${summary.justifiedReadyCount} · Premature: ${summary.prematureReadyCount}`
                             : `Warm ${summary.warmOk}/${summary.warmTotal} · Cold ${summary.coldOk}/${summary.coldTotal}`}
                   </small>
@@ -1205,6 +1223,43 @@ export default function EvalsView({
                       Audit calls: {summary.referenceHelpMetrics.auditCallCount} · Prefetch hit:{" "}
                       {summary.referenceHelpMetrics.prefetchHitRate ?? 0}%
                     </small>
+                  </div>
+                </div>
+              )}
+
+              {summary.mode === "debrief" && summary.debriefMetrics && (
+                <div className="eval-kpi-strip">
+                  <div
+                    className={`eval-kpi-card ${summary.debriefMetrics.groundingAccuracy === 100 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Grounding Accuracy (Gate = 100%)</span>
+                    <strong>{summary.debriefMetrics.groundingAccuracy ?? 0}%</strong>
+                    <small>Valid seq bounds &amp; verbatim learner quotes</small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${summary.debriefMetrics.exerciseQualityRate === 100 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Exercise Quality (Gate = 100%)</span>
+                    <strong>{summary.debriefMetrics.exerciseQualityRate ?? 0}%</strong>
+                    <small>Complete skill/prompt/rubric with zero leaks</small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${(summary.debriefMetrics.policyCleanRate ?? 0) >= 95 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>Policy Clean Rate (Gate &ge; 95%)</span>
+                    <strong>{summary.debriefMetrics.policyCleanRate ?? 0}%</strong>
+                    <small>
+                      Avg cards: {summary.debriefMetrics.avgStrengths ?? 0}S /{" "}
+                      {summary.debriefMetrics.avgGaps ?? 0}G /{" "}
+                      {summary.debriefMetrics.avgMoments ?? 0}M
+                    </small>
+                  </div>
+                  <div
+                    className={`eval-kpi-card ${summary.p95DurationMs > 0 && summary.p95DurationMs < 15000 && summary.debriefMetrics.auditCallCount === 0 ? "is-gate-pass" : "is-gate-fail"}`}
+                  >
+                    <span>p95 Latency &amp; Audit Calls (&lt;15s, =0)</span>
+                    <strong>{(summary.p95DurationMs / 1000).toFixed(2)}s</strong>
+                    <small>Audit calls: {summary.debriefMetrics.auditCallCount}</small>
                   </div>
                 </div>
               )}
@@ -1472,6 +1527,7 @@ export default function EvalsView({
                               (matrixFilter === "fail" && cell.coachOk);
                             const qr = cell.questionReviewDetail;
                             const rh = cell.referenceHelpDetail;
+                            const db = cell.debriefDetail;
                             const hasLabel = Boolean(
                               runDetail.humanLabels?.[
                                 `${cell.modelSpec}::${cell.caseId}`
@@ -1493,11 +1549,13 @@ export default function EvalsView({
                                       ? `${qr.questionCount}Q · ${qr.milestoneRecall ?? 0}%M · ${(cell.durationMs / 1000).toFixed(0)}s`
                                       : rh
                                         ? `${rh.language} · ${rh.actualKind} · ${(cell.durationMs / 1000).toFixed(1)}s`
-                                        : `${(cell.durationMs / 1000).toFixed(0)}s${
-                                            cell.judge?.overallScore
-                                              ? ` · ${cell.judge.overallScore}/5`
-                                              : ""
-                                          }`}
+                                        : db
+                                          ? `${db.language} · ${db.strengthCount}S/${db.gapCount}G · ${(cell.durationMs / 1000).toFixed(1)}s`
+                                          : `${(cell.durationMs / 1000).toFixed(0)}s${
+                                              cell.judge?.overallScore
+                                                ? ` · ${cell.judge.overallScore}/5`
+                                                : ""
+                                            }`}
                                   </small>
                                 </button>
                               </td>
@@ -1689,9 +1747,13 @@ export default function EvalsView({
                               ? selectedCell.coachOk
                                 ? `Ref Help Passed (${selectedCell.referenceHelpDetail?.actualKind ?? "ok"})`
                                 : `Ref Help Failed (${selectedCell.referenceHelpDetail?.actualKind ?? "err"})`
-                              : selectedCell.coachOk
-                                ? "Coach Approved"
-                                : "Coach Failed"}
+                              : summary?.mode === "debrief"
+                                ? selectedCell.coachOk
+                                  ? `Debrief Passed (${selectedCell.debriefDetail?.strengthCount ?? 0}S/${selectedCell.debriefDetail?.gapCount ?? 0}G)`
+                                  : "Debrief Failed"
+                                : selectedCell.coachOk
+                                  ? "Coach Approved"
+                                  : "Coach Failed"}
                       </Badge>
                       <h4>
                         {caseMap.get(selectedCell.caseId)?.label ?? selectedCell.caseId}
@@ -1715,7 +1777,8 @@ export default function EvalsView({
                     <span>Tokens: {selectedCell.totalTokens.toLocaleString()}</span>
                     <span>Tools/Cells: {selectedCell.toolCalls}</span>
                     {summary?.mode !== "question-review" &&
-                      summary?.mode !== "reference-help" && (
+                      summary?.mode !== "reference-help" &&
+                      summary?.mode !== "debrief" && (
                         <span>Audit passes: {selectedCell.auditPasses}</span>
                       )}
                   </div>
@@ -1906,6 +1969,46 @@ export default function EvalsView({
                     </div>
                   )}
 
+                  {selectedCell.debriefDetail && (
+                    <div className="eval-prompt-box">
+                      <strong>Debrief Synthesizer Breakdown</strong>
+                      <div className="eval-metrics-grid">
+                        <div>
+                          <span>Language / Scenario</span>
+                          <strong>
+                            {selectedCell.debriefDetail.language} ·{" "}
+                            {selectedCell.debriefDetail.scenarioKind}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Grounding / Exercise / Policy</span>
+                          <strong>
+                            {selectedCell.debriefDetail.groundingOk ? "Ground ✓" : "Ground ✗"} ·{" "}
+                            {selectedCell.debriefDetail.exerciseOk ? "Ex ✓" : "Ex ✗"} ·{" "}
+                            {selectedCell.debriefDetail.policyCleanOk ? "Policy ✓" : "Policy ✗"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Cards &amp; Audit Calls</span>
+                          <strong>
+                            {selectedCell.debriefDetail.strengthCount}S /{" "}
+                            {selectedCell.debriefDetail.gapCount}G /{" "}
+                            {selectedCell.debriefDetail.momentCount}M ·{" "}
+                            {selectedCell.debriefDetail.auditCalls} audit
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Focused Exercise</span>
+                          <strong>
+                            {selectedCell.debriefDetail.exerciseTitle
+                              ? `${selectedCell.debriefDetail.exerciseTitle} (${selectedCell.debriefDetail.exerciseSkill})`
+                              : "—"}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {caseMap.get(selectedCell.caseId)?.learnerMessage && (
                     <div className="eval-prompt-box">
                       <strong>Learner Input / Summary</strong>
@@ -1936,7 +2039,9 @@ export default function EvalsView({
                           ? `Question Review Output (${selectedCell.status})`
                           : selectedCell.referenceHelpDetail
                             ? `Reference Reply (${selectedCell.referenceHelpDetail.actualKind})`
-                            : `Coach Reply (${selectedCell.status})`}
+                            : selectedCell.debriefDetail
+                              ? "Synthesized Debrief Summary"
+                              : `Coach Reply (${selectedCell.status})`}
                       </strong>
                       <CoachText>{selectedCell.message}</CoachText>
                     </div>

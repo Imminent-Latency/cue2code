@@ -147,14 +147,32 @@ export async function prefetchReferenceDocs(
     candidates.map(async (cand) => {
       try {
         const readPromise = provider.readDoc(cand.fetchArgs);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let onAbort: (() => void) | undefined;
         const timeoutPromise = new Promise<never>((_, reject) => {
-          const timer = setTimeout(
+          timer = setTimeout(
             () => reject(new Error(`Prefetch timed out (${perDocTimeoutMs}ms)`)),
             perDocTimeoutMs,
           );
           timer.unref?.();
+          if (options?.signal) {
+            onAbort = () => reject(new Error("Prefetch aborted"));
+            if (options.signal.aborted) {
+              onAbort();
+            } else {
+              options.signal.addEventListener("abort", onAbort, { once: true });
+            }
+          }
         });
-        const res = await Promise.race([readPromise, timeoutPromise]);
+        let res;
+        try {
+          res = await Promise.race([readPromise, timeoutPromise]);
+        } finally {
+          if (timer) clearTimeout(timer);
+          if (onAbort && options?.signal) {
+            options.signal.removeEventListener("abort", onAbort);
+          }
+        }
         if (!provider.isAllowedUrl(res.url)) {
           lookups.push({
             tool: `prefetch:${provider.toolName}`,

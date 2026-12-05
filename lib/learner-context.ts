@@ -72,7 +72,8 @@ export class LearnerContext {
     this.profile = memory.profile(scope);
     const topics = [
       attempt.problem.title,
-      attempt.evaluations.at(-1)?.exercise.skill ?? "",
+      attempt.evaluations.findLast((ev) => Boolean(ev.exercise?.skill?.trim()))
+        ?.exercise.skill ?? "",
       ...(attempt.problem.topicTags ?? []).map((t) =>
         typeof t === "string" ? t : t.name,
       ),

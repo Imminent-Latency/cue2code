@@ -193,9 +193,11 @@ export function evidenceFromAttempt(a: Attempt): SkillEvidence[] {
     }
   if (a.followup) {
     const exercise =
-      a.evaluations[a.followup.evaluationRevision ?? a.evaluations.length - 1]
-        ?.exercise;
-    const skill = exercise?.skill ?? "Focused practice";
+      (a.followup.evaluationRevision !== undefined
+        ? a.evaluations[a.followup.evaluationRevision]
+        : a.evaluations.findLast((ev) => Boolean(ev.exercise?.skill?.trim())))?.exercise ??
+      a.evaluations.at(-1)?.exercise;
+    const skill = exercise?.skill?.trim() || "Focused practice";
     records.push({
       id: `${a.id}:first-response:${a.followup.outcome ?? "unassessed"}`,
       skillId: skillIdentity(skill),

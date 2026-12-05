@@ -128,6 +128,11 @@ export type Evaluation = {
   createdAt: number;
   evidenceThrough: number;
   exposureRevision?: number;
+  debriefStatus?: "pending" | "ready" | "failed";
+  debriefError?: string;
+  debriefSynthesizedAt?: number;
+  debriefModel?: string;
+  debriefEffort?: string;
 };
 export type Annotation = {
   id: string;

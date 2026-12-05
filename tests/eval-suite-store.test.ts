@@ -651,6 +651,59 @@ test("eval-suite-store discovers runs, rejects path traversal, computes McNemar,
     const rhLb = getEvalLeaderboard("reference-help", "latest");
     assert.equal(rhLb.models.length, 1);
     assert.equal(rhLb.models[0]?.refHelpGatesPassed, 5);
+
+    // 13. --mode=debrief summary, cell details & leaderboard
+    const debId = "phase4-debrief-test";
+    mkdirSync(path.join(evalsDir, debId), { recursive: true });
+    writeFileSync(
+      path.join(evalsDir, debId, "report.json"),
+      JSON.stringify({
+        meta: {
+          mode: "debrief",
+          harness: "classic",
+          auditor: "off (deterministic)",
+          suite: "debrief-all",
+        },
+        cases: [
+          {
+            caseId: "debrief-java-twosum",
+            title: "Java Two Sum Accepted",
+            language: "java",
+            expectations: { scenarioKind: "accepted" },
+          },
+        ],
+        results: [
+          {
+            caseId: "debrief-java-twosum",
+            language: "java",
+            scenarioKind: "accepted",
+            modelSpec: "ollama/glm-5.3-flash",
+            ok: true,
+            coachOk: true,
+            groundingOk: true,
+            exerciseOk: true,
+            policyCleanOk: true,
+            auditCalls: 0,
+            strengthCount: 2,
+            gapCount: 0,
+            momentCount: 1,
+            exerciseSkill: "HashMap Lookup",
+            exerciseTitle: "Duplicate complement order",
+            summary: "Clear O(n) single-pass HashMap solution.",
+            durationMs: 3200,
+            traceMetrics: { totalTokens: 4200, toolCalls: 0, auditPasses: 0 },
+          },
+        ],
+      }),
+    );
+    const debDet = getEvalRunDetail(debId);
+    assert.equal(debDet.summary.mode, "debrief");
+    assert.equal(debDet.summary.debriefMetrics?.groundingAccuracy, 100);
+    assert.equal(debDet.summary.debriefMetrics?.exerciseQualityRate, 100);
+    assert.equal(debDet.cells[0]?.debriefDetail?.exerciseSkill, "HashMap Lookup");
+    const debLb = getEvalLeaderboard("debrief", "latest");
+    assert.equal(debLb.models.length, 1);
+    assert.equal(debLb.models[0]?.debriefGatesPassed, 5);
   } finally {
     if (prevEvals === undefined) delete process.env.DUO_EVALS_DIR;
     else process.env.DUO_EVALS_DIR = prevEvals;

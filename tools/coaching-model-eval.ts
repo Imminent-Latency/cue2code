@@ -50,6 +50,7 @@ import {
 } from "../lib/agy-judge";
 
 import { runAuditorEval } from "./evals/auditor-eval";
+import { runDebriefEval } from "./evals/debrief-eval";
 import { runQuestionReviewEval } from "./evals/question-review-eval";
 import { runReferenceHelpEval } from "./evals/reference-help-eval";
 
@@ -59,7 +60,8 @@ type EvalMode =
   | "rollout"
   | "auditor"
   | "question-review"
-  | "reference-help";
+  | "reference-help"
+  | "debrief";
 
 type ParsedArgs = {
   mode: EvalMode;
@@ -109,6 +111,7 @@ Modes:
   --mode=auditor             Golden forensic fixture benchmark for EvidenceAuditor
   --mode=question-review     Cold-start 3-stage Question Review benchmark on local attempts
   --mode=reference-help      Language-agnostic reference lookup, URL receipt & anti-spoiler eval (--lang=all|java|cpp)
+  --mode=debrief             Post-reflection Debrief Synthesizer eval (grounding, exercise/rubric separation & policy)
 
 Discovery & Inspection (no LLM calls):
   --list                     List discovered local attempts and checkpoints (read-only)
@@ -194,6 +197,9 @@ function parseModeValue(raw: string): EvalMode {
   }
   if (m === "ref" || m === "reference" || m === "reference-help") {
     return "reference-help";
+  }
+  if (m === "debrief" || m === "eval" || m === "evaluate") {
+    return "debrief";
   }
   if (m === "opening" || m === "checkpoint" || m === "rollout" || m === "auditor") {
     return m;
@@ -588,7 +594,8 @@ async function main() {
       args.mode === "rollout" ||
       args.mode === "auditor" ||
       args.mode === "question-review" ||
-      args.mode === "reference-help"
+      args.mode === "reference-help" ||
+      args.mode === "debrief"
         ? []
         : loadSingleTurnCases(args);
     scenarios = args.mode === "rollout" ? loadRolloutScenarios(args) : [];
@@ -694,6 +701,7 @@ async function main() {
       args.mode !== "auditor" &&
       args.mode !== "question-review" &&
       args.mode !== "reference-help" &&
+      args.mode !== "debrief" &&
       !cases.length
     ) {
       throw new Error(
@@ -991,6 +999,19 @@ async function main() {
 
     if (args.mode === "reference-help") {
       await runReferenceHelpEval({
+        modelSpecs,
+        languageFilter: args.lang,
+        maxCases: args.maxCases,
+        concurrency: args.concurrency,
+        timeoutMs: args.timeoutMs,
+        runDir: runDir!,
+        gitMeta: gitMeta(),
+      });
+      return;
+    }
+
+    if (args.mode === "debrief") {
+      await runDebriefEval({
         modelSpecs,
         languageFilter: args.lang,
         maxCases: args.maxCases,

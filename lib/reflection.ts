@@ -10,8 +10,14 @@ import { questionReviewSchema } from "./question-review";
 import {
   latestDevelopment,
   reflectionDevelopmentSchema,
-  reflectionDevelopmentOutputSchema,
 } from "./reflection-development";
+import {
+  isDebriefReady,
+  reflectionTurnEvaluationOutputSchema,
+  type ReflectionTurnOutput,
+} from "./harnesses/reflection-turn/schema";
+
+export { isDebriefReady };
 
 const citation = z.object({
   messageId: z.string(),
@@ -52,9 +58,9 @@ export const reflectionResultSchema = z.object({
   evaluation: z.object({
     questionReview: questionReviewSchema.optional(),
     development: reflectionDevelopmentSchema.optional(),
-    summary: z.string().min(1).max(3000),
-    strengths: z.array(finding).max(3),
-    gaps: z.array(finding).max(2),
+    summary: z.string().max(3000).default(""),
+    strengths: z.array(finding).max(3).default([]),
+    gaps: z.array(finding).max(2).default([]),
     moments: z
       .array(
         z.object({
@@ -67,13 +73,16 @@ export const reflectionResultSchema = z.object({
           confidence: z.enum(["low", "medium", "high"]),
         }),
       )
-      .max(5),
-    exercise: z.object({
-      skill: z.string(),
-      title: z.string(),
-      prompt: z.string(),
-      rubric: z.string(),
-    }),
+      .max(5)
+      .default([]),
+    exercise: z
+      .object({
+        skill: z.string(),
+        title: z.string(),
+        prompt: z.string(),
+        rubric: z.string(),
+      })
+      .default({ skill: "", title: "", prompt: "", rubric: "" }),
   }),
 });
 export type ReflectionResult = z.infer<typeof reflectionResultSchema>;
@@ -106,11 +115,7 @@ export const reflectionOutputSchema = reflectionResultSchema.extend({
   askedQuestionIds: z.array(z.string()).max(4),
   surfacedQuestionIds: z.array(z.string()).max(12),
   coachingSelectionNote: z.string().trim().min(1).max(400),
-  evaluation: reflectionResultSchema.shape.evaluation
-    .omit({ questionReview: true })
-    .extend({
-      development: reflectionDevelopmentOutputSchema,
-    }),
+  evaluation: reflectionTurnEvaluationOutputSchema,
   checks: z.object({
     approach: outputCheck,
     timeComplexity: outputCheck,
@@ -707,60 +712,66 @@ export function normalizeReflectionOutput(a: Attempt, raw: unknown): unknown {
       ["strengths", 3],
       ["gaps", 2],
     ] as const) {
-      if (ev[field] === undefined || ev[field] === null) {
-        ev[field] = [];
-      } else if (Array.isArray(ev[field])) {
-        ev[field] = ev[field].slice(0, cap).map((f: any) => {
-          if (!isPlainRecord(f)) return f;
-          return {
-            ...f,
-            evidence: normalizeSeqArray(f.evidence, 8),
-            learnerEvidence: normalizeCitations(f.learnerEvidence, 6),
-          };
-        });
+      if (field in ev) {
+        if (ev[field] === undefined || ev[field] === null) {
+          ev[field] = [];
+        } else if (Array.isArray(ev[field])) {
+          ev[field] = ev[field].slice(0, cap).map((f: any) => {
+            if (!isPlainRecord(f)) return f;
+            return {
+              ...f,
+              evidence: normalizeSeqArray(f.evidence, 8),
+              learnerEvidence: normalizeCitations(f.learnerEvidence, 6),
+            };
+          });
+        }
       }
     }
 
-    if (ev.moments === undefined || ev.moments === null) {
-      ev.moments = [];
-    } else if (Array.isArray(ev.moments)) {
-      const normalizedMoments: any[] = [];
-      for (const m of ev.moments) {
-        if (!isPlainRecord(m)) continue;
-        const seq = parseNonNegInt(m.seq);
-        if (seq === null) continue;
-        let endSeq =
-          m.endSeq === undefined || m.endSeq === null
-            ? null
-            : parseNonNegInt(m.endSeq);
-        if (endSeq !== null && endSeq < seq) endSeq = null;
-        normalizedMoments.push({
-          ...m,
-          seq,
-          endSeq,
-          label: typeof m.label === "string" ? m.label : "",
-          observation: typeof m.observation === "string" ? m.observation : "",
-          interpretation:
-            typeof m.interpretation === "string" ? m.interpretation : "",
-          question: typeof m.question === "string" ? m.question : "",
-        });
-        if (normalizedMoments.length >= 5) break;
+    if ("moments" in ev) {
+      if (ev.moments === undefined || ev.moments === null) {
+        ev.moments = [];
+      } else if (Array.isArray(ev.moments)) {
+        const normalizedMoments: any[] = [];
+        for (const m of ev.moments) {
+          if (!isPlainRecord(m)) continue;
+          const seq = parseNonNegInt(m.seq);
+          if (seq === null) continue;
+          let endSeq =
+            m.endSeq === undefined || m.endSeq === null
+              ? null
+              : parseNonNegInt(m.endSeq);
+          if (endSeq !== null && endSeq < seq) endSeq = null;
+          normalizedMoments.push({
+            ...m,
+            seq,
+            endSeq,
+            label: typeof m.label === "string" ? m.label : "",
+            observation: typeof m.observation === "string" ? m.observation : "",
+            interpretation:
+              typeof m.interpretation === "string" ? m.interpretation : "",
+            question: typeof m.question === "string" ? m.question : "",
+          });
+          if (normalizedMoments.length >= 5) break;
+        }
+        ev.moments = normalizedMoments;
       }
-      ev.moments = normalizedMoments;
     }
 
-    if (!isPlainRecord(ev.exercise)) {
-      ev.exercise = { skill: "", title: "", prompt: "", rubric: "" };
-    } else {
-      ev.exercise = {
-        ...ev.exercise,
-        skill: typeof ev.exercise.skill === "string" ? ev.exercise.skill : "",
-        title: typeof ev.exercise.title === "string" ? ev.exercise.title : "",
-        prompt:
-          typeof ev.exercise.prompt === "string" ? ev.exercise.prompt : "",
-        rubric:
-          typeof ev.exercise.rubric === "string" ? ev.exercise.rubric : "",
-      };
+    if ("exercise" in ev) {
+      if (!isPlainRecord(ev.exercise)) {
+        ev.exercise = { skill: "", title: "", prompt: "", rubric: "" };
+      } else {
+        ev.exercise = {
+          ...ev.exercise,
+          skill: typeof ev.exercise.skill === "string" ? ev.exercise.skill : "",
+          title: typeof ev.exercise.title === "string" ? ev.exercise.title : "",
+          prompt:
+            typeof ev.exercise.prompt === "string" ? ev.exercise.prompt : "",
+          rubric:
+            typeof ev.exercise.rubric === "string" ? ev.exercise.rubric : "",
+        };
+      }
     }
 
     if (isPlainRecord(ev.development)) {
@@ -861,7 +872,9 @@ export function normalizeReflectionOutput(a: Attempt, raw: unknown): unknown {
   return out;
 }
 
-export function validateReflection(a: Attempt, result: ReflectionResult) {
+export function validateReflection<
+  T extends ReflectionResult | ReflectionTurnOutput,
+>(a: Attempt, result: T): T {
   const seqs = new Set([0, ...a.events.map((e) => e.seq)]);
   const learners = buildAttemptLearnersMap(a);
   const validateCitations = (citations: z.infer<typeof citation>[]) => {
@@ -978,13 +991,14 @@ export function validateReflection(a: Attempt, result: ReflectionResult) {
         );
     }
   }
-  for (const m of result.evaluation.moments)
+  const evalObj = result.evaluation as Partial<ReflectionResult["evaluation"]>;
+  for (const m of evalObj.moments ?? [])
     if (
       !seqs.has(m.seq) ||
       (m.endSeq !== null && (!seqs.has(m.endSeq) || m.endSeq < m.seq))
     )
       throw new Error("The coach flagged an unknown recording moment.");
-  for (const f of [...result.evaluation.strengths, ...result.evaluation.gaps]) {
+  for (const f of [...(evalObj.strengths ?? []), ...(evalObj.gaps ?? [])]) {
     if (!f.evidence.length && !f.learnerEvidence.length)
       throw new Error("A takeaway is missing evidence.");
     if (f.evidence.some((seq) => !seqs.has(seq)))

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { z } from "zod";
 import {
   evidenceAuditSchema,
   normalizeEvidenceAuditOutput,
@@ -278,6 +279,8 @@ test("normalizeReflectionOutput fixes common LLM JSON quirks without weakening v
   const normalized = normalizeReflectionOutput(attempt, JSON.stringify(raw));
   const parsed = reflectionOutputSchema.parse(normalized);
   validateReflection(attempt, parsed);
+  const fullLegacyParsed = reflectionResultSchema.parse(normalized);
+  validateReflection(attempt, fullLegacyParsed);
 
   assert.deepEqual(parsed.focus, {
     startSeq: 5,
@@ -303,10 +306,10 @@ test("normalizeReflectionOutput fixes common LLM JSON quirks without weakening v
   );
   assert.equal(parsed.checks.timeComplexity.uncertainty, null);
   assert.deepEqual(parsed.checks.timeComplexity.recordingEvidence, [12]);
-  assert.equal(parsed.evaluation.moments.length, 1);
-  assert.equal(parsed.evaluation.moments[0].question, "");
-  assert.equal(parsed.evaluation.moments[0].endSeq, null);
-  assert.deepEqual(parsed.evaluation.exercise, {
+  assert.equal(fullLegacyParsed.evaluation.moments.length, 1);
+  assert.equal(fullLegacyParsed.evaluation.moments[0].question, "");
+  assert.equal(fullLegacyParsed.evaluation.moments[0].endSeq, null);
+  assert.deepEqual(fullLegacyParsed.evaluation.exercise, {
     skill: "",
     title: "",
     prompt: "",
@@ -439,4 +442,8 @@ test("Stage B aliases (U1/H1), edge ellipses, unique-message garbled UUID recove
     section: null,
   });
   assert.equal(refParsed.version, 21);
+
+  // Slim Phase-4 reflectionOutputSchema JSON schema strips deferred debrief fields
+  const slimJson = z.toJSONSchema(reflectionOutputSchema) as any;
+  assert.deepEqual(Object.keys(slimJson.properties.evaluation.properties), ["development"]);
 });
