@@ -1,12 +1,80 @@
 import { z } from "zod";
 import { editorContextSchema } from "./editor-context";
 export const reviewCategories = [
+  "UI / Layout",
+  "AI / Coach response",
+  "Editor issue",
+  "Judge / Runner",
   "Incorrect information",
   "Unnecessary question",
   "Poor recommendation",
-  "Editor issue",
+  "Performance / Freeze",
   "Other",
 ] as const;
+
+export const pageReportTargetSchema = z.object({
+  kind: z.literal("page-report"),
+  url: z.string().max(2000),
+  pageTitle: z.string().max(500).optional(),
+  viewport: z.object({
+    width: z.number().int().positive().max(20000),
+    height: z.number().int().positive().max(20000),
+  }),
+  capturedAt: z.number().int().nonnegative(),
+  selectedElement: z
+    .object({
+      label: z.string().max(300),
+      selector: z.string().max(500),
+      tagName: z.string().max(60),
+      rect: z.object({
+        x: z.number(),
+        y: z.number(),
+        width: z.number(),
+        height: z.number(),
+      }),
+      textSnippet: z.string().max(1000).optional(),
+      semantic: z
+        .object({
+          region: z.string().max(120).optional(),
+          label: z.string().max(300).optional(),
+          attemptId: z.string().max(120).optional(),
+          messageId: z.string().max(200).optional(),
+          traceId: z.string().max(120).optional(),
+          prescriptionId: z.string().max(120).optional(),
+          aocDay: z.number().int().min(1).max(25).optional(),
+          filePath: z.string().max(500).optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+  codeSnapshot: z
+    .object({
+      source: z.string().max(2_000_000),
+      language: z.string().max(40).optional(),
+      filePath: z.string().max(500).optional(),
+      cursorLine: z.number().int().positive().optional(),
+      cursorColumn: z.number().int().positive().optional(),
+      selectionText: z.string().max(50_000).optional(),
+    })
+    .optional(),
+  pageContext: z
+    .object({
+      view: z.string().max(120).optional(),
+      attemptId: z.string().max(120).optional(),
+      messageId: z.string().max(200).optional(),
+      traceId: z.string().max(120).optional(),
+      prescriptionId: z.string().max(120).optional(),
+      aocDay: z.number().int().min(1).max(25).optional(),
+      problemTitle: z.string().max(500).optional(),
+      recentErrors: z.array(z.string().max(1000)).max(12).optional(),
+    })
+    .optional(),
+  screenshotDataUrl: z.string().max(6_000_000).optional(),
+  screenshotNote: z.string().max(500).optional(),
+});
+
+export type PageReportTarget = z.infer<typeof pageReportTargetSchema>;
+
 export const reviewTargetSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.enum(["reflection", "coaching", "java-help"]),
@@ -29,6 +97,7 @@ export const reviewTargetSchema = z.discriminatedUnion("kind", [
     source: z.string().max(2_000_000),
     editor: editorContextSchema,
   }),
+  pageReportTargetSchema,
 ]);
 export type ReviewTarget = z.infer<typeof reviewTargetSchema>;
 export const reviewFlagInputSchema = z.object({
@@ -50,6 +119,8 @@ export type ReviewFlagSummary = {
   attemptId?: string;
   traceState: "captured" | "unavailable" | "none";
   traceCount: number;
+  hasScreenshot?: boolean;
+  selectedLabel?: string;
 };
 export type AttemptReviewFlag = ReviewFlagSummary & {
   messageId?: string;

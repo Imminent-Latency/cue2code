@@ -1,12 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import {
   Check,
   ChevronDown,
   ChevronRight,
   Code2,
   Copy,
+  CornerLeftUp,
   Edit2,
   FilePlus,
   FileText,
@@ -18,9 +28,31 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { buildFileTree, type FileTreeNode } from "@/lib/file-tree";
+import {
+  buildFileTree,
+  computeMovedPath,
+  parentFolderPath,
+  type FileTreeNode,
+} from "@/lib/file-tree";
 
 const CODE_FILE_EXT_RE = /\.(java|cpp|cc|cxx|hpp|hh|hxx|h|ts|tsx|js|jsx|py)$/i;
+const DRAG_MIME = "application/x-cue2code-tree-node";
+
+type DragPayload = {
+  path: string;
+  kind: "file" | "folder";
+};
+
+type ContextMenuTarget =
+  | { kind: "file"; path: string; name: string }
+  | { kind: "folder"; path: string; name: string }
+  | { kind: "root" };
+
+type ContextMenuState = {
+  x: number;
+  y: number;
+  target: ContextMenuTarget;
+};
 
 export function FileExplorer({
   files,
@@ -77,11 +109,90 @@ export function FileExplorer({
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copiedPath, setCopiedPath] = useState(false);
+  const [dragging, setDragging] = useState<DragPayload | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+
+  const draggingRef = useRef<DragPayload | null>(null);
+  const hoverExpandTimerRef = useRef<{
+    folder: string;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
 
   const canCreateFile = !readOnly && Boolean(onCreateFile);
   const canCreateFolder = !readOnly && Boolean(onCreateFolder);
   const canRename = !readOnly && Boolean(onRenamePath);
   const canDelete = !readOnly && Boolean(onDeletePath);
+
+  const cancelFolderHoverExpand = () => {
+    if (hoverExpandTimerRef.current) {
+      clearTimeout(hoverExpandTimerRef.current.timer);
+      hoverExpandTimerRef.current = null;
+    }
+  };
+
+  const clearDragState = () => {
+    cancelFolderHoverExpand();
+    draggingRef.current = null;
+    setDragging(null);
+    setDropTarget(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      cancelFolderHoverExpand();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const closeMenu = () => setContextMenu(null);
+    const onMouseDown = (e: MouseEvent) => {
+      if (
+        contextMenuRef.current &&
+        e.target instanceof Node &&
+        contextMenuRef.current.contains(e.target)
+      ) {
+        return;
+      }
+      closeMenu();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        closeMenu();
+      }
+    };
+    window.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("blur", closeMenu);
+    return () => {
+      window.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("blur", closeMenu);
+    };
+  }, [contextMenu]);
+
+  const remapExpandedPrefix = (oldPath: string, newPath: string) => {
+    setExpanded((prev) => {
+      let changed = false;
+      const next = new Set<string>();
+      for (const p of prev) {
+        if (p === oldPath) {
+          next.add(newPath);
+          changed = true;
+        } else if (p.startsWith(`${oldPath}/`)) {
+          next.add(newPath + p.slice(oldPath.length));
+          changed = true;
+        } else {
+          next.add(p);
+        }
+      }
+      return changed ? next : prev;
+    });
+  };
 
   const expandAncestors = (targetPath: string, includeSelf: boolean) => {
     const parts = targetPath.split("/").filter(Boolean);
@@ -173,12 +284,103 @@ export function FileExplorer({
     try {
       const ok = await onRenamePath(renamingPath, nextPath);
       if (ok) {
+        remapExpandedPrefix(renamingPath, nextPath);
         expandAncestors(nextPath, false);
         setRenamingPath(null);
         setRenameValue("");
       }
     } finally {
       setBusy(false);
+    }
+  };
+
+  const movePathToFolder = async (
+    sourcePath: string,
+    targetFolder: string,
+    sourceIsFolder: boolean,
+  ): Promise<boolean> => {
+    if (!canRename || !onRenamePath || busy) return false;
+    const nextPath = computeMovedPath(sourcePath, targetFolder, sourceIsFolder);
+    if (!nextPath) return false;
+    setBusy(true);
+    try {
+      const ok = await onRenamePath(sourcePath, nextPath);
+      if (ok) {
+        if (sourceIsFolder) {
+          remapExpandedPrefix(sourcePath, nextPath);
+        }
+        if (targetFolder) {
+          expandAncestors(targetFolder, true);
+        }
+      }
+      return ok;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resolveDragPayload = (e: DragEvent): DragPayload | null => {
+    if (draggingRef.current) return draggingRef.current;
+    try {
+      const raw = e.dataTransfer?.getData(DRAG_MIME);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as unknown;
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        "path" in parsed &&
+        "kind" in parsed &&
+        typeof (parsed as DragPayload).path === "string" &&
+        ((parsed as DragPayload).kind === "file" ||
+          (parsed as DragPayload).kind === "folder")
+      ) {
+        return parsed as DragPayload;
+      }
+    } catch {
+      /* Ignore unreadable drag payload. */
+    }
+    return null;
+  };
+
+  const scheduleFolderHoverExpand = (folderPath: string) => {
+    if (expanded.has(folderPath)) {
+      cancelFolderHoverExpand();
+      return;
+    }
+    if (hoverExpandTimerRef.current?.folder === folderPath) {
+      return;
+    }
+    cancelFolderHoverExpand();
+    const timer = setTimeout(() => {
+      hoverExpandTimerRef.current = null;
+      setExpanded((prev) => {
+        if (prev.has(folderPath)) return prev;
+        const next = new Set(prev);
+        next.add(folderPath);
+        return next;
+      });
+    }, 550);
+    hoverExpandTimerRef.current = { folder: folderPath, timer };
+  };
+
+  const openContextMenu = (
+    e: ReactMouseEvent,
+    target: ContextMenuTarget,
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1200;
+    const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+    const x = Math.max(8, Math.min(e.clientX, vw - 220));
+    const y = Math.max(8, Math.min(e.clientY, vh - 280));
+    setContextMenu({ x, y, target });
+  };
+
+  const copyRelativePath = async (relPath: string) => {
+    try {
+      await navigator.clipboard?.writeText(relPath);
+    } catch {
+      /* Ignore clipboard errors. */
     }
   };
 
@@ -253,14 +455,79 @@ export function FileExplorer({
       const isSourceRoot = node.path === "src";
       const isRenaming = renamingPath === node.path;
       const isConfirmingDel = confirmDelete === node.path;
+      const isDraggingNode = dragging?.path === node.path;
+      const isDropTarget = dropTarget === node.path;
+      const canDragRow = canRename && !isRenaming && !busy;
 
       return (
         <div key={node.path} className="aoc-tree-folder-group">
           <div
             className={
-              "aoc-tree-row folder" + (isSourceRoot ? " is-source-root" : "")
+              "aoc-tree-row folder" +
+              (isSourceRoot ? " is-source-root" : "") +
+              (isDraggingNode ? " is-dragging" : "") +
+              (isDropTarget ? " is-drop-target" : "") +
+              (isConfirmingDel ? " is-confirming-delete" : "")
             }
+            data-node-path={node.path}
+            data-node-kind="folder"
+            draggable={canDragRow || undefined}
             style={{ paddingLeft: `${depth * 14 + 8}px` }}
+            onDragStart={(e) => {
+              if (!canDragRow) return;
+              const payload: DragPayload = { path: node.path, kind: "folder" };
+              draggingRef.current = payload;
+              setDragging(payload);
+              setContextMenu(null);
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData(DRAG_MIME, JSON.stringify(payload));
+              e.dataTransfer.setData("text/plain", node.path);
+            }}
+            onDragEnd={() => clearDragState()}
+            onDragOver={(e) => {
+              if (!canRename) return;
+              e.stopPropagation();
+              const payload = resolveDragPayload(e);
+              if (
+                payload &&
+                computeMovedPath(
+                  payload.path,
+                  node.path,
+                  payload.kind === "folder",
+                )
+              ) {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                setDropTarget(node.path);
+                scheduleFolderHoverExpand(node.path);
+              } else {
+                cancelFolderHoverExpand();
+                if (dropTarget === node.path) {
+                  setDropTarget(null);
+                }
+              }
+            }}
+            onDrop={(e) => {
+              if (!canRename) return;
+              e.preventDefault();
+              e.stopPropagation();
+              const payload = resolveDragPayload(e);
+              clearDragState();
+              if (payload) {
+                void movePathToFolder(
+                  payload.path,
+                  node.path,
+                  payload.kind === "folder",
+                );
+              }
+            }}
+            onContextMenu={(e) =>
+              openContextMenu(e, {
+                kind: "folder",
+                path: node.path,
+                name: node.name,
+              })
+            }
           >
             {isRenaming ? (
               <div className="aoc-tree-inline-rename">
@@ -419,12 +686,75 @@ export function FileExplorer({
     const isRenaming = renamingPath === node.path;
     const isConfirmingDel = confirmDelete === node.path;
     const isCode = CODE_FILE_EXT_RE.test(node.name);
+    const isDraggingNode = dragging?.path === node.path;
+    const canDragRow = canRename && !isRenaming && !busy;
 
     return (
       <div
         key={node.path}
-        className={"aoc-tree-row file" + (isSelected ? " active" : "")}
+        className={
+          "aoc-tree-row file" +
+          (isSelected ? " active" : "") +
+          (isDraggingNode ? " is-dragging" : "") +
+          (isConfirmingDel ? " is-confirming-delete" : "")
+        }
+        data-node-path={node.path}
+        data-node-kind="file"
+        draggable={canDragRow || undefined}
         style={{ paddingLeft: `${depth * 14 + 22}px` }}
+        onDragStart={(e) => {
+          if (!canDragRow) return;
+          const payload: DragPayload = { path: node.path, kind: "file" };
+          draggingRef.current = payload;
+          setDragging(payload);
+          setContextMenu(null);
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData(DRAG_MIME, JSON.stringify(payload));
+          e.dataTransfer.setData("text/plain", node.path);
+        }}
+        onDragEnd={() => clearDragState()}
+        onDragOver={(e) => {
+          if (!canRename) return;
+          e.stopPropagation();
+          cancelFolderHoverExpand();
+          const payload = resolveDragPayload(e);
+          const targetFolder = parentFolderPath(node.path);
+          if (
+            payload &&
+            computeMovedPath(
+              payload.path,
+              targetFolder,
+              payload.kind === "folder",
+            )
+          ) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            setDropTarget(targetFolder);
+          } else {
+            setDropTarget(null);
+          }
+        }}
+        onDrop={(e) => {
+          if (!canRename) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const payload = resolveDragPayload(e);
+          clearDragState();
+          if (payload) {
+            void movePathToFolder(
+              payload.path,
+              parentFolderPath(node.path),
+              payload.kind === "folder",
+            );
+          }
+        }}
+        onContextMenu={(e) =>
+          openContextMenu(e, {
+            kind: "file",
+            path: node.path,
+            name: node.name,
+          })
+        }
       >
         {isRenaming ? (
           <div className="aoc-tree-inline-rename">
@@ -552,11 +882,325 @@ export function FileExplorer({
     );
   };
 
+  const handleRootDragOver = (e: DragEvent) => {
+    if (!canRename) return;
+    const payload = resolveDragPayload(e);
+    if (payload && computeMovedPath(payload.path, "", payload.kind === "folder")) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      cancelFolderHoverExpand();
+      setDropTarget("");
+    }
+  };
+
+  const handleRootDrop = (e: DragEvent) => {
+    if (!canRename) return;
+    e.preventDefault();
+    const payload = resolveDragPayload(e);
+    clearDragState();
+    if (payload) {
+      void movePathToFolder(payload.path, "", payload.kind === "folder");
+    }
+  };
+
+  const renderContextMenu = () => {
+    if (!contextMenu || typeof document === "undefined") return null;
+    const { x, y, target } = contextMenu;
+    const closeAnd = (fn: () => void) => {
+      setContextMenu(null);
+      fn();
+    };
+
+    const items: ReactNode[] = [];
+    if (target.kind === "file") {
+      const isRunnable = runnableSet?.has(target.path) ?? false;
+      const isEntry =
+        activeEntryPath !== undefined && target.path === activeEntryPath;
+      items.push(
+        <button
+          key="open"
+          type="button"
+          role="menuitem"
+          className="aoc-tree-context-item"
+          onClick={() => closeAnd(() => onSelectFile(target.path))}
+        >
+          <FileText size={13} />
+          <span>Open</span>
+        </button>,
+      );
+      if (isRunnable && !isEntry && onSetEntryFile) {
+        items.push(
+          <button
+            key="entry"
+            type="button"
+            role="menuitem"
+            className="aoc-tree-context-item"
+            onClick={() => closeAnd(() => onSetEntryFile(target.path))}
+          >
+            <Play size={13} />
+            <span>Set as Run entry</span>
+          </button>,
+        );
+      }
+      if (canRename || target.path) {
+        items.push(<div key="sep-1" className="aoc-tree-context-sep" />);
+      }
+      if (canRename) {
+        items.push(
+          <button
+            key="rename"
+            type="button"
+            role="menuitem"
+            className="aoc-tree-context-item"
+            onClick={() =>
+              closeAnd(() => {
+                setConfirmDelete(null);
+                setCreating(null);
+                setRenamingPath(target.path);
+                setRenameValue(target.name);
+              })
+            }
+          >
+            <Edit2 size={13} />
+            <span>Rename</span>
+          </button>,
+        );
+        if (target.path.includes("/")) {
+          items.push(
+            <button
+              key="move-root"
+              type="button"
+              role="menuitem"
+              className="aoc-tree-context-item"
+              onClick={() =>
+                closeAnd(() => void movePathToFolder(target.path, "", false))
+              }
+            >
+              <CornerLeftUp size={13} />
+              <span>Move to project root</span>
+            </button>,
+          );
+        }
+      }
+      items.push(
+        <button
+          key="copy-path"
+          type="button"
+          role="menuitem"
+          className="aoc-tree-context-item"
+          onClick={() => closeAnd(() => void copyRelativePath(target.path))}
+        >
+          <Copy size={13} />
+          <span>Copy relative path</span>
+        </button>,
+      );
+      if (canDelete) {
+        items.push(
+          <div key="sep-2" className="aoc-tree-context-sep" />,
+          <button
+            key="delete"
+            type="button"
+            role="menuitem"
+            className="aoc-tree-context-item danger"
+            onClick={() =>
+              closeAnd(() => {
+                expandAncestors(target.path, false);
+                setConfirmDelete(target.path);
+              })
+            }
+          >
+            <Trash2 size={13} />
+            <span>Delete</span>
+          </button>,
+        );
+      }
+    } else if (target.kind === "folder") {
+      const isOpen = expanded.has(target.path);
+      if (canCreateFile) {
+        items.push(
+          <button
+            key="new-file"
+            type="button"
+            role="menuitem"
+            className="aoc-tree-context-item"
+            onClick={() => closeAnd(() => startCreate("file", target.path))}
+          >
+            <FilePlus size={13} />
+            <span>New file…</span>
+          </button>,
+        );
+      }
+      if (canCreateFolder) {
+        items.push(
+          <button
+            key="new-folder"
+            type="button"
+            role="menuitem"
+            className="aoc-tree-context-item"
+            onClick={() => closeAnd(() => startCreate("folder", target.path))}
+          >
+            <FolderPlus size={13} />
+            <span>New folder…</span>
+          </button>,
+        );
+      }
+      items.push(
+        <button
+          key="toggle"
+          type="button"
+          role="menuitem"
+          className="aoc-tree-context-item"
+          onClick={() => closeAnd(() => toggleFolder(target.path))}
+        >
+          {isOpen ? <Folder size={13} /> : <FolderOpen size={13} />}
+          <span>{isOpen ? "Collapse folder" : "Expand folder"}</span>
+        </button>,
+        <div key="sep-1" className="aoc-tree-context-sep" />,
+      );
+      if (canRename) {
+        items.push(
+          <button
+            key="rename"
+            type="button"
+            role="menuitem"
+            className="aoc-tree-context-item"
+            onClick={() =>
+              closeAnd(() => {
+                setConfirmDelete(null);
+                setCreating(null);
+                setRenamingPath(target.path);
+                setRenameValue(target.name);
+              })
+            }
+          >
+            <Edit2 size={13} />
+            <span>Rename</span>
+          </button>,
+        );
+        if (target.path.includes("/")) {
+          items.push(
+            <button
+              key="move-root"
+              type="button"
+              role="menuitem"
+              className="aoc-tree-context-item"
+              onClick={() =>
+                closeAnd(() => void movePathToFolder(target.path, "", true))
+              }
+            >
+              <CornerLeftUp size={13} />
+              <span>Move to project root</span>
+            </button>,
+          );
+        }
+      }
+      items.push(
+        <button
+          key="copy-path"
+          type="button"
+          role="menuitem"
+          className="aoc-tree-context-item"
+          onClick={() => closeAnd(() => void copyRelativePath(target.path))}
+        >
+          <Copy size={13} />
+          <span>Copy relative path</span>
+        </button>,
+      );
+      if (canDelete) {
+        items.push(
+          <div key="sep-2" className="aoc-tree-context-sep" />,
+          <button
+            key="delete"
+            type="button"
+            role="menuitem"
+            className="aoc-tree-context-item danger"
+            onClick={() =>
+              closeAnd(() => {
+                expandAncestors(target.path, false);
+                setConfirmDelete(target.path);
+              })
+            }
+          >
+            <Trash2 size={13} />
+            <span>Delete folder</span>
+          </button>,
+        );
+      }
+    } else {
+      if (canCreateFile) {
+        items.push(
+          <button
+            key="new-file"
+            type="button"
+            role="menuitem"
+            className="aoc-tree-context-item"
+            onClick={() => closeAnd(() => startCreate("file", ""))}
+          >
+            <FilePlus size={13} />
+            <span>New file…</span>
+          </button>,
+        );
+      }
+      if (canCreateFolder) {
+        items.push(
+          <button
+            key="new-folder"
+            type="button"
+            role="menuitem"
+            className="aoc-tree-context-item"
+            onClick={() => closeAnd(() => startCreate("folder", ""))}
+          >
+            <FolderPlus size={13} />
+            <span>New folder…</span>
+          </button>,
+        );
+      }
+      if (onRefreshFiles) {
+        if (items.length > 0) {
+          items.push(<div key="sep-1" className="aoc-tree-context-sep" />);
+        }
+        items.push(
+          <button
+            key="refresh"
+            type="button"
+            role="menuitem"
+            className="aoc-tree-context-item"
+            onClick={() => closeAnd(() => onRefreshFiles())}
+          >
+            <RefreshCw size={13} />
+            <span>Reload from disk</span>
+          </button>,
+        );
+      }
+    }
+
+    if (items.length === 0) return null;
+
+    return createPortal(
+      <div
+        ref={contextMenuRef}
+        className="aoc-tree-context-menu"
+        role="menu"
+        aria-label="File explorer actions"
+        style={{ left: `${x}px`, top: `${y}px` }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        {items}
+      </div>,
+      document.body,
+    );
+  };
+
   const displayLabel = rootLabel ?? rootDir;
 
   return (
     <aside className="aoc-file-explorer" aria-label={ariaLabel}>
-      <div className="aoc-file-explorer-head">
+      <div
+        className="aoc-file-explorer-head"
+        onDragOver={handleRootDragOver}
+        onDrop={handleRootDrop}
+        onContextMenu={(e) => openContextMenu(e, { kind: "root" })}
+      >
         <span title={rootDir}>{title}</span>
         <div className="aoc-tree-head-actions">
           {canCreateFile && (
@@ -594,7 +1238,33 @@ export function FileExplorer({
           )}
         </div>
       </div>
-      <div className="aoc-file-tree-scroll" role="tree">
+      <div
+        className={
+          "aoc-file-tree-scroll" +
+          (dropTarget === "" ? " is-root-drop-target" : "")
+        }
+        role="tree"
+        onDragOver={handleRootDragOver}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            cancelFolderHoverExpand();
+            setDropTarget(null);
+          }
+        }}
+        onDrop={handleRootDrop}
+        onContextMenu={(e) => openContextMenu(e, { kind: "root" })}
+      >
+        {canRename && dragging && dragging.path.includes("/") && (
+          <div
+            className={
+              "aoc-tree-root-drop-hint" +
+              (dropTarget === "" ? " is-active" : "")
+            }
+          >
+            <CornerLeftUp size={12} />
+            <span>Drop here to move to project root</span>
+          </div>
+        )}
         {renderInlineCreate("", 0)}
         {tree.map((node) => renderNode(node, 0))}
       </div>
@@ -614,6 +1284,7 @@ export function FileExplorer({
           {footerActions}
         </div>
       )}
+      {renderContextMenu()}
     </aside>
   );
 }

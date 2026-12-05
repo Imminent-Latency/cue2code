@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "./ui";
 import { PromptbookPanel } from "./chat";
 import CoachText from "./coach-text";
-import ReviewFlagButton from "./review-flag";
+import { AiFeedbackPrompt, useAiFeedbackLookup } from "./feedback";
 import AgentActivity from "./agent-activity";
 import ResearchSources from "./research-sources";
 import { api } from "@/lib/browser";
@@ -37,6 +37,10 @@ export function JavaHelpLog({
   showThreadTags?: boolean;
 }) {
   const cfg = languageConfig(language);
+  const { ensureAttempt } = useAiFeedbackLookup();
+  useEffect(() => {
+    if (attemptId) ensureAttempt(attemptId);
+  }, [ensureAttempt, attemptId]);
   const threads = showThreadTags ? derivePromptbookThreads(entries) : [];
   const threadIndexById =
     threads.length > 1
@@ -49,7 +53,15 @@ export function JavaHelpLog({
           normalizePromptbookThreadId(h.threadId),
         );
         return (
-        <article className="java-help-exchange" key={h.id}>
+        <article
+          className="java-help-exchange"
+          key={h.id}
+          data-report-region="reference-help"
+          data-report-label="Promptbook lookup"
+          data-report-attempt-id={attemptId}
+          data-report-message-id={h.id}
+          data-report-trace-id={h.research?.traceId}
+        >
           <span className="reflection-speaker">
             You · {cfg.profileLabel} reference
             {threadNum ? ` · Chat ${threadNum}` : ""}
@@ -72,8 +84,13 @@ export function JavaHelpLog({
                     traceId={h.research?.traceId}
                     subjectId={h.id}
                   />
-                  <ReviewFlagButton
-                    target={{ kind: "java-help", attemptId, messageId: h.id }}
+                  <AiFeedbackPrompt
+                    variant="inline"
+                    target={{
+                      kind: "reference-help",
+                      attemptId,
+                      messageId: h.id,
+                    }}
                   />
                 </>
               )}

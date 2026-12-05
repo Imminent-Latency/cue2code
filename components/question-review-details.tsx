@@ -1,4 +1,5 @@
 import type { QuestionReview } from "@/lib/question-review";
+import { traceRouteHref } from "@/lib/routes";
 import CoachText from "./coach-text";
 import { citationUrl } from "./research-sources";
 
@@ -166,13 +167,13 @@ export default function QuestionReviewDetails({
             </details>
             <p>
               {analystTraceId && (
-                <a href={`?trace=${encodeURIComponent(analystTraceId)}`}>
+                <a href={traceRouteHref(analystTraceId)}>
                   Analyst trace
                 </a>
               )}
               {analystTraceId && judgeTraceId ? " · " : ""}
               {judgeTraceId && (
-                <a href={`?trace=${encodeURIComponent(judgeTraceId)}`}>
+                <a href={traceRouteHref(judgeTraceId)}>
                   Judge trace
                 </a>
               )}

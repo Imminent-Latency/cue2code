@@ -8,12 +8,26 @@ export async function GET(req: Request) {
     const q = z
       .object({
         id: z.string().uuid().optional(),
+        screenshot: z.string().uuid().optional(),
         attemptId: z.string().uuid().optional(),
         status: z.enum(["open", "resolved"]).optional(),
         offset: z.coerce.number().int().min(0).max(1000000).default(0),
       })
       .parse(Object.fromEntries(new URL(req.url).searchParams));
     const flags = new ReviewFlags();
+    if (q.screenshot) {
+      const img = flags.getScreenshot(q.screenshot);
+      if (!img) {
+        return json({ error: "Screenshot not found." }, 404);
+      }
+      return new Response(new Uint8Array(img.bytes), {
+        status: 200,
+        headers: {
+          "Content-Type": img.mime,
+          "Cache-Control": "private, max-age=3600",
+        },
+      });
+    }
     return json(
       q.id
         ? flags.get(q.id)
@@ -29,7 +43,6 @@ export async function POST(req: Request) {
   try {
     localRequest(req);
     const body = await req.json();
-    localRequest(req);
     const flags = new ReviewFlags();
     if (body.action === "status") {
       const d = z

@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { Sparkles, Send, Square } from "lucide-react";
 import { Button } from "./ui";
+import { AiFeedbackPrompt } from "./feedback";
 import { api } from "@/lib/browser";
 import type { LanguageId } from "@/lib/languages";
 import type { PrescriptionOverrideInput } from "@/lib/skill-ratings";
@@ -24,6 +25,11 @@ export default function PrescriptionCoachDrawer({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [reply, setReply] = useState("");
+  const [lastExchange, setLastExchange] = useState<{
+    id: string;
+    message: string;
+    reply: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
   const coachAbort = useRef<AbortController | undefined>(undefined);
@@ -47,7 +53,13 @@ export default function PrescriptionCoachDrawer({
         },
         { signal: controller.signal },
       );
-      setReply(res.reply ?? "");
+      const nextReply = String(res.reply ?? "");
+      setReply(nextReply);
+      setLastExchange(
+        nextReply
+          ? { id: crypto.randomUUID(), message: text, reply: nextReply }
+          : null,
+      );
       setDraft("");
       onCoachApplied(res);
     } catch (e) {
@@ -180,7 +192,28 @@ export default function PrescriptionCoachDrawer({
           </Button>
         )}
       </div>
-      {reply && <p className="small">{reply}</p>}
+      {reply && (
+        <div
+          className="prescription-coach-reply"
+          data-report-region="prescription"
+          data-report-label="Recommendation adjustment reply"
+        >
+          <p className="small">{reply}</p>
+          {lastExchange && (
+            <AiFeedbackPrompt
+              variant="inline"
+              target={{
+                kind: "prescription-coach",
+                interactionId: lastExchange.id,
+                message: lastExchange.message,
+                reply: lastExchange.reply,
+                ...(currentSlug ? { slug: currentSlug } : {}),
+                language,
+              }}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

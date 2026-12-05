@@ -1,0 +1,321 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Badge, Button, Group, Select } from "@mantine/core";
+import { Download, RefreshCw } from "lucide-react";
+import CoachText from "../coach-text";
+import { useManagedToast } from "../overlay-toast";
+import { StatTile } from "../ui";
+import { api } from "@/lib/browser";
+import {
+  FEEDBACK_KIND_LABELS,
+  FEEDBACK_SENTIMENT_META,
+  feedbackInteractionKinds,
+  feedbackSentiments,
+  type AiFeedbackRecord,
+  type AiFeedbackSummary,
+  type FeedbackInteractionKind,
+  type FeedbackSentiment,
+} from "@/lib/ai-feedback-types";
+
+export default function AiFeedbackView() {
+  const [items, setItems] = useState<AiFeedbackSummary[]>([]);
+  const [total, setTotal] = useState(0);
+  const [countsBySentiment, setCountsBySentiment] = useState<
+    Record<FeedbackSentiment, number>
+  >({ great: 0, good: 0, mixed: 0, poor: 0 });
+  const [kindFilter, setKindFilter] = useState("");
+  const [sentimentFilter, setSentimentFilter] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [selectedId, setSelectedId] = useState("");
+  const [detail, setDetail] = useState<AiFeedbackRecord>();
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    const qs = new URLSearchParams({ offset: String(offset) });
+    if (kindFilter) qs.set("kind", kindFilter);
+    if (sentimentFilter) qs.set("sentiment", sentimentFilter);
+    const data = await api(`/api/feedback?${qs.toString()}`);
+    setItems(data.items ?? []);
+    setTotal(data.total ?? 0);
+    if (data.countsBySentiment) setCountsBySentiment(data.countsBySentiment);
+  }, [offset, kindFilter, sentimentFilter]);
+
+  useEffect(() => {
+    const refresh = () => {
+      void load().catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    };
+    refresh();
+    window.addEventListener("cue2code-ai-feedback-changed", refresh);
+    return () =>
+      window.removeEventListener("cue2code-ai-feedback-changed", refresh);
+  }, [load]);
+
+  useEffect(() => {
+    let live = true;
+    setDetail(undefined);
+    if (!selectedId) return;
+    void api(`/api/feedback?id=${encodeURIComponent(selectedId)}`)
+      .then((d) => {
+        if (live) setDetail(d as AiFeedbackRecord);
+      })
+      .catch((e) => {
+        if (live) setError(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      live = false;
+    };
+  }, [selectedId]);
+
+  useManagedToast(
+    "ai-feedback-error",
+    error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss feedback error",
+          onDismiss: () => setError(""),
+          content: error,
+        }
+      : null,
+  );
+
+  const exportUrl = (() => {
+    const qs = new URLSearchParams({ format: "jsonl" });
+    if (kindFilter) qs.set("kind", kindFilter);
+    if (sentimentFilter) qs.set("sentiment", sentimentFilter);
+    return `/api/feedback?${qs.toString()}`;
+  })();
+
+  const ctx = detail?.bundle.context as
+    | {
+        selectedMessage?: { text?: string };
+        entry?: { question?: string; answer?: string };
+        prescription?: { reason?: string; title?: string };
+        coachReply?: string;
+        userMessage?: string;
+        evaluation?: { summary?: string };
+        followup?: { answer?: string; feedback?: string };
+      }
+    | undefined;
+
+  const previewText =
+    ctx?.selectedMessage?.text ??
+    ctx?.entry?.answer ??
+    ctx?.coachReply ??
+    ctx?.prescription?.reason ??
+    ctx?.evaluation?.summary ??
+    ctx?.followup?.feedback;
+
+  const positiveCount = countsBySentiment.great + countsBySentiment.good;
+  const negativeCount = countsBySentiment.mixed + countsBySentiment.poor;
+
+  return (
+    <section className="diagnostics-page diag-view">
+      <div className="ai-feedback-stats-row">
+        <StatTile asCard label="Very helpful" value={countsBySentiment.great} />
+        <StatTile asCard label="Mostly helpful" value={countsBySentiment.good} />
+        <StatTile asCard label="Needs work" value={countsBySentiment.mixed} />
+        <StatTile asCard label="Not helpful" value={countsBySentiment.poor} />
+        <StatTile
+          asCard
+          label="Positive rate"
+          value={
+            positiveCount + negativeCount > 0
+              ? `${Math.round((positiveCount / (positiveCount + negativeCount)) * 100)}%`
+              : "—"
+          }
+        />
+      </div>
+
+      <div className="diag-toolbar">
+        <div className="diag-view-intro">
+          <p>
+            Human sentiment ratings and written explanations across coaching,
+            reflection, Promptbook lookups, and problem recommendations.
+          </p>
+        </div>
+        <div className="diag-filters">
+          <Select
+            aria-label="Filter by interaction type"
+            className="diag-filter"
+            value={kindFilter}
+            allowDeselect={false}
+            data={[
+              { value: "", label: "All interactions" },
+              ...feedbackInteractionKinds.map((k) => ({
+                value: k,
+                label: FEEDBACK_KIND_LABELS[k],
+              })),
+            ]}
+            onChange={(v) => {
+              setKindFilter(v ?? "");
+              setOffset(0);
+            }}
+          />
+          <Select
+            aria-label="Filter by sentiment"
+            className="diag-filter"
+            value={sentimentFilter}
+            allowDeselect={false}
+            data={[
+              { value: "", label: "All ratings" },
+              ...feedbackSentiments.map((s) => ({
+                value: s,
+                label: FEEDBACK_SENTIMENT_META[s].label,
+              })),
+            ]}
+            onChange={(v) => {
+              setSentimentFilter(v ?? "");
+              setOffset(0);
+            }}
+          />
+          <Button
+            component="a"
+            href={exportUrl}
+            download="cue2code-ai-feedback.jsonl"
+            variant="default"
+            leftSection={<Download size={14} />}
+          >
+            Export JSONL
+          </Button>
+          <Button
+            variant="default"
+            leftSection={<RefreshCw size={14} />}
+            onClick={() => void load()}
+          >
+            Refresh
+          </Button>
+        </div>
+      </div>
+
+      <div
+        className={`diagnostics-grid${!items.length && !selectedId ? " is-empty" : ""}`}
+      >
+        <aside className="diagnostic-list" aria-label="AI feedback entries">
+          <p className="diagnostic-count">{total} ratings</p>
+          <div className="diagnostic-list-body">
+            {!items.length && (
+              <p className="diag-empty-line">
+                Rate any coach reply, Promptbook lookup, or end-of-session check
+                to build your human feedback dataset.
+              </p>
+            )}
+            {items.map((item) => {
+              const meta = FEEDBACK_SENTIMENT_META[item.sentiment];
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`diagnostic-run ${selectedId === item.id ? "selected" : ""}`}
+                  aria-current={selectedId === item.id ? "true" : undefined}
+                  onClick={() => setSelectedId(item.id)}
+                >
+                  <span className="diagnostic-run-head">
+                    <strong>{item.title}</strong>
+                    <Badge
+                      size="xs"
+                      variant="light"
+                      className="diag-status"
+                      color={meta.polarity === "positive" ? "teal" : "orange"}
+                    >
+                      {meta.shortLabel}
+                    </Badge>
+                  </span>
+                  <small className="diagnostic-run-meta">
+                    {FEEDBACK_KIND_LABELS[item.kind as FeedbackInteractionKind]} ·{" "}
+                    {item.mode} ·{" "}
+                    {new Date(item.updatedAt).toLocaleString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </small>
+                  {item.note && (
+                    <span className="review-flag-row-note">
+                      {item.note.slice(0, 120)}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {(offset > 0 || offset + 50 < total) && (
+            <Group justify="space-between" className="diagnostic-list-footer">
+              <Button
+                variant="subtle"
+                size="xs"
+                disabled={!offset}
+                onClick={() => setOffset(Math.max(0, offset - 50))}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="subtle"
+                size="xs"
+                disabled={offset + 50 >= total}
+                onClick={() => setOffset(offset + 50)}
+              >
+                Next
+              </Button>
+            </Group>
+          )}
+        </aside>
+
+        {(items.length > 0 || selectedId) && (
+          <article className="diagnostic-detail" aria-label="Feedback details">
+            {!detail ? (
+              <p className="diag-detail-empty">
+                {selectedId
+                  ? "Loading feedback…"
+                  : "Select a rating to inspect its context and trace."}
+              </p>
+            ) : (
+              <>
+                <div className="diag-detail-head">
+                  <h3>{detail.title}</h3>
+                  <Badge
+                    size="sm"
+                    variant="light"
+                    color={
+                      detail.polarity === "positive" ? "teal" : "orange"
+                    }
+                  >
+                    {FEEDBACK_SENTIMENT_META[detail.sentiment].label} (
+                    {detail.score}/4)
+                  </Badge>
+                </div>
+                <p className="diag-detail-meta">
+                  {FEEDBACK_KIND_LABELS[detail.kind]} · {detail.mode}
+                  {detail.model ? ` · ${detail.model}` : ""}
+                  {detail.effort ? ` (${detail.effort})` : ""} ·{" "}
+                  {new Date(detail.updatedAt).toLocaleString()}
+                </p>
+                <p className="review-flag-note">
+                  {detail.note || "No written explanation added."}
+                </p>
+                <p className="diag-detail-usage">{detail.bundle.traceNote}</p>
+                {previewText && (
+                  <div className="review-captured-message">
+                    <h4>AI output</h4>
+                    <CoachText>{previewText}</CoachText>
+                  </div>
+                )}
+                <details className="diagnostic-event">
+                  <summary>Inspect captured eval context JSON</summary>
+                  <pre className="diagnostic-json">
+                    {JSON.stringify(detail.bundle, null, 2)}
+                  </pre>
+                </details>
+              </>
+            )}
+          </article>
+        )}
+      </div>
+    </section>
+  );
+}

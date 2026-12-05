@@ -15,7 +15,12 @@ import type { Attempt, ReplayFocus } from "@/lib/types";
 import { latestCoaching, pendingCoaching, readyToMoveOn } from "@/lib/coaching";
 import { isDebriefReady } from "@/lib/reflection";
 import CoachText from "./coach-text";
-import ReviewFlagButton from "./review-flag";
+import {
+  AiFeedbackPrompt,
+  SessionFeedbackModal,
+  useAiFeedbackLookup,
+} from "./feedback";
+import { useRegisterReportContext } from "./report-problem";
 import AgentActivity from "./agent-activity";
 import ResearchSources from "./research-sources";
 import type { EditorChatBinding } from "./use-editor-chat";
@@ -61,6 +66,16 @@ export default function FocusedLearning({
   const [answer, setAnswer] = useState("");
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
+  const { itemsByKey, ensureAttempt } = useAiFeedbackLookup();
+  useEffect(() => {
+    ensureAttempt(a.id);
+  }, [ensureAttempt, a.id]);
+  useRegisterReportContext(`focused-learning:${a.id}`, () => ({
+    view: "focused-learning",
+    attemptId: a.id,
+    problemTitle: a.problem.title,
+  }));
   const draftRequest = useRef<CoachRequest | undefined>(undefined);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -89,6 +104,7 @@ export default function FocusedLearning({
   const sufficient = readyToMoveOn(a);
   const closed = a.phase === "complete";
   const started = Boolean(followup?.feedback || lastCoach);
+  const hasRatedSession = Boolean(itemsByKey[`coaching-session:${a.id}`]);
   useEffect(() => {
     if (
       !hasExercise &&
@@ -120,7 +136,7 @@ export default function FocusedLearning({
       setSaving(false);
     }
   };
-  const moveOn = () =>
+  const completeAndExit = () =>
     safe(async () => {
       if (!closed)
         await onMutate({
@@ -129,6 +145,13 @@ export default function FocusedLearning({
         });
       onHome();
     });
+  const moveOn = () => {
+    if (started && !closed && !hasRatedSession) {
+      setFeedbackModalOpen(true);
+      return;
+    }
+    completeAndExit();
+  };
   const send = async () => {
     if (!draft.trim() || busy || saving || pending || closed) return;
     setSaving(true);
@@ -258,9 +281,10 @@ export default function FocusedLearning({
                     {followup.feedback}
                   </CoachText>
                   <ResearchSources research={followup.research} />
-                  <ReviewFlagButton
+                  <AiFeedbackPrompt
+                    variant="inline"
                     target={{
-                      kind: "coaching",
+                      kind: "coaching-message",
                       attemptId: a.id,
                       messageId: "legacy-feedback",
                     }}
@@ -294,6 +318,15 @@ export default function FocusedLearning({
                     className={`coach-message ${m.role}`}
                     key={m.id}
                     id={`message-${m.id}`}
+                    data-report-region={
+                      m.role === "assistant" ? "coaching-message" : undefined
+                    }
+                    data-report-label={
+                      m.role === "assistant" ? "Coach reply" : undefined
+                    }
+                    data-report-attempt-id={a.id}
+                    data-report-message-id={m.id}
+                    data-report-trace-id={m.research?.traceId}
                   >
                     <span className="message-author">
                       {m.role === "assistant" ? (
@@ -315,9 +348,10 @@ export default function FocusedLearning({
                           feature="coaching"
                           traceId={m.research?.traceId}
                         />
-                        <ReviewFlagButton
+                        <AiFeedbackPrompt
+                          variant="inline"
                           target={{
-                            kind: "coaching",
+                            kind: "coaching-message",
                             attemptId: a.id,
                             messageId: m.id,
                           }}
@@ -549,6 +583,13 @@ export default function FocusedLearning({
             </Button>
           </Panel>
         )}
+        {started && (sufficient || closed) && (
+          <AiFeedbackPrompt
+            variant="session"
+            prompt="How did the coach perform?"
+            target={{ kind: "coaching-session", attemptId: a.id }}
+          />
+        )}
         <Panel className="panel">
           <span className="stat-label">Focus skill</span>
           <h3>
@@ -561,6 +602,22 @@ export default function FocusedLearning({
           </p>
         </Panel>
       </aside>
+      <SessionFeedbackModal
+        opened={feedbackModalOpen}
+        title="Before you wrap up"
+        prompt="How did the coach perform?"
+        target={{ kind: "coaching-session", attemptId: a.id }}
+        confirmLabel="Save & move on"
+        skipLabel="Skip & move on"
+        onComplete={() => {
+          setFeedbackModalOpen(false);
+          completeAndExit();
+        }}
+        onSkip={() => {
+          setFeedbackModalOpen(false);
+          completeAndExit();
+        }}
+      />
     </div>
   );
 }

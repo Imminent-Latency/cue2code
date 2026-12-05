@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Group, Modal, Select, Stack } from "@mantine/core";
 import { Download, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import ReviewFlags from "./review-flags";
-import ReviewFlagButton from "./review-flag";
 import UsageDiagnostics from "./usage-diagnostics";
 import { WorkflowTraceVisuals } from "./workflow-trace-visuals";
 import { SectionSwitch } from "./ui";
@@ -145,11 +144,6 @@ export function WorkflowTracesView({
   function setSelected(id: string) {
     setSelectedState(id);
     onSelect?.(id);
-    const url = new URL(window.location.href);
-    if (id) url.searchParams.set("trace", id);
-    else url.searchParams.delete("trace");
-    url.searchParams.delete("flag");
-    window.history.replaceState(null, "", url);
   }
   const [role, setRole] = useState("");
   const [status, setStatus] = useState("");
@@ -474,7 +468,14 @@ export function WorkflowTracesView({
           )}
         </aside>
         {!noRuns && (
-          <article className="diagnostic-detail" aria-label="Run details">
+          <article
+            className="diagnostic-detail"
+            aria-label="Run details"
+            data-report-region="agent-run"
+            data-report-label={detail ? `Agent run: ${detail.run.role}` : "Agent run details"}
+            data-report-trace-id={detail?.run.id}
+            data-report-attempt-id={detail?.run.attemptId ?? undefined}
+          >
             {!detail ? (
               <p className="diag-detail-empty">
                 {selected && !error
@@ -540,9 +541,6 @@ export function WorkflowTracesView({
                   >
                     Clear this run family
                   </Button>
-                  <ReviewFlagButton
-                    target={{ kind: "agent-run", traceId: detail.run.id }}
-                  />
                 </Group>
                 <WorkflowTraceVisuals
                   detail={detail}

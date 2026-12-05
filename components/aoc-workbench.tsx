@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Button, ConfirmButton, EmptyState, TextInput } from "./ui";
 import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
+import { useRegisterReportContext } from "./report-problem";
 import {
   EditorSurface,
   TerminalPane,
@@ -243,6 +244,16 @@ export default function AocWorkbench({
       ? activeFiles[language]
       : activeEntryPath;
   const currentSource = activeProject.files[activeFile] ?? "";
+  useRegisterReportContext("aoc-workbench", () => ({
+    view: "aoc-day",
+    aocDay: day.day,
+    problemTitle: `Day ${day.day}: ${day.title}`,
+    codeSnapshot: {
+      source: currentSource,
+      language,
+      filePath: activeFile,
+    },
+  }));
   const runnableEntries = useMemo(
     () => listRunnableEntries(language, activeProject.files, day.day),
     [language, activeProject.files, day.day],
@@ -1494,61 +1505,6 @@ export default function AocWorkbench({
               </Button>
             ) : undefined
           }
-          bottomSlot={
-            <div className="aoc-submit-bar">
-              {!terminalCleared &&
-                selectedRun?.status === "ok" &&
-                selectedRun.answer && (
-                  <button
-                    type="button"
-                    className="aoc-use-last-line"
-                    onClick={() => setCustomAnswer(selectedRun.answer ?? "")}
-                  >
-                    Use last line:{" "}
-                    <code>
-                      {selectedRun.answer.length > 48
-                        ? `${selectedRun.answer.slice(0, 48)}…`
-                        : selectedRun.answer}
-                    </code>
-                  </button>
-                )}
-              <div className="aoc-submit-inputs">
-                <TextInput
-                  aria-label={`Submit Part ${activePart} answer`}
-                  placeholder={`Enter Part ${activePart} answer to submit to adventofcode.com…`}
-                  value={customAnswer}
-                  onChange={(e) => setCustomAnswer(e.target.value)}
-                />
-                <Button
-                  className="button secondary"
-                  disabled={
-                    submitBusy ||
-                    connection.kind !== "ready" ||
-                    !guardrails.canSubmit
-                  }
-                  onClick={() => void handleSubmitAnswer(activeAnswerCandidate)}
-                >
-                  <Send size={13} />
-                  {submitBusy ? "Submitting…" : `Submit Part ${activePart}`}
-                </Button>
-              </div>
-              {(guardrails.blockReason ||
-                guardrails.minExclusive !== undefined ||
-                guardrails.maxExclusive !== undefined) && (
-                <p className="small aoc-guardrail-note">
-                  {guardrails.blockReason && (
-                    <span className="error-text">{guardrails.blockReason} </span>
-                  )}
-                  {guardrails.minExclusive !== undefined && (
-                    <span>Known &gt; {guardrails.minExclusive} </span>
-                  )}
-                  {guardrails.maxExclusive !== undefined && (
-                    <span>Known &lt; {guardrails.maxExclusive}</span>
-                  )}
-                </p>
-              )}
-            </div>
-          }
         />
       ),
     },
@@ -1560,6 +1516,70 @@ export default function AocWorkbench({
       badge: day.submissions.length > 0 ? day.submissions.length : undefined,
       render: () => (
         <div className="aoc-submissions-pane">
+          <div className="aoc-submit-bar">
+            {!terminalCleared &&
+              selectedRun?.status === "ok" &&
+              selectedRun.answer && (
+                <button
+                  type="button"
+                  className="aoc-use-last-line"
+                  onClick={() => setCustomAnswer(selectedRun.answer ?? "")}
+                >
+                  Use last line:{" "}
+                  <code>
+                    {selectedRun.answer.length > 48
+                      ? `${selectedRun.answer.slice(0, 48)}…`
+                      : selectedRun.answer}
+                  </code>
+                </button>
+              )}
+            <div className="aoc-submit-inputs">
+              <TextInput
+                aria-label={`Submit Part ${activePart} answer`}
+                placeholder={`Enter Part ${activePart} answer to submit to adventofcode.com…`}
+                value={customAnswer}
+                onChange={(e) => setCustomAnswer(e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    !submitBusy &&
+                    connection.kind === "ready" &&
+                    guardrails.canSubmit
+                  ) {
+                    e.preventDefault();
+                    void handleSubmitAnswer(activeAnswerCandidate);
+                  }
+                }}
+              />
+              <Button
+                className="button secondary"
+                disabled={
+                  submitBusy ||
+                  connection.kind !== "ready" ||
+                  !guardrails.canSubmit
+                }
+                onClick={() => void handleSubmitAnswer(activeAnswerCandidate)}
+              >
+                <Send size={13} />
+                {submitBusy ? "Submitting…" : `Submit Part ${activePart}`}
+              </Button>
+            </div>
+            {(guardrails.blockReason ||
+              guardrails.minExclusive !== undefined ||
+              guardrails.maxExclusive !== undefined) && (
+              <p className="small aoc-guardrail-note">
+                {guardrails.blockReason && (
+                  <span className="error-text">{guardrails.blockReason} </span>
+                )}
+                {guardrails.minExclusive !== undefined && (
+                  <span>Known &gt; {guardrails.minExclusive} </span>
+                )}
+                {guardrails.maxExclusive !== undefined && (
+                  <span>Known &lt; {guardrails.maxExclusive}</span>
+                )}
+              </p>
+            )}
+          </div>
           {day.submissions.length === 0 ? (
             <EmptyState
               variant="results"
