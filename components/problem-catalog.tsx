@@ -1,5 +1,5 @@
 "use client";
-import { Button, PageHeader, Panel, TextInput } from "./ui";
+import { Button, EmptyState, PageHeader, Panel, TextInput } from "./ui";
 import { useManagedToast } from "./overlay-toast";
 import { useEffect, useState } from "react";
 import { Select } from "@mantine/core";
@@ -121,46 +121,49 @@ export default function ProblemCatalog({
       </div>
       {offline && (
         <Panel className="panel problem-list">
-          <div className="empty-state">
-            <BookOpen size={20} />
+          <EmptyState
+            icon={<BookOpen size={20} />}
+            action={
+              showConnectionActions && (
+                <div className="connection-actions library-banner-actions">
+                  <Button
+                    className="button primary"
+                    disabled={disabled}
+                    onClick={onBridgeAction}
+                  >
+                    {connection.actionLabel}
+                    {connection.externalUrl ? (
+                      <ArrowUpRight size={14} />
+                    ) : (
+                      <ArrowRight size={14} />
+                    )}
+                  </Button>
+                  {connection.externalUrl && (
+                    <Button
+                      className="button secondary"
+                      disabled={disabled}
+                      onClick={onRecheck}
+                    >
+                      Check status
+                    </Button>
+                  )}
+                  <Button
+                    className="button secondary"
+                    disabled={disabled}
+                    onClick={() => onChoose(demoProblem.titleSlug)}
+                  >
+                    Try local exercise
+                  </Button>
+                </div>
+              )
+            }
+          >
             <span>
               {showConnectionActions
                 ? `${connection.label}. ${connection.detail}`
                 : "Connect the browser bridge to browse problems."}
             </span>
-            {showConnectionActions && (
-              <div className="connection-actions library-banner-actions">
-                <Button
-                  className="button primary"
-                  disabled={disabled}
-                  onClick={onBridgeAction}
-                >
-                  {connection.actionLabel}
-                  {connection.externalUrl ? (
-                    <ArrowUpRight size={14} />
-                  ) : (
-                    <ArrowRight size={14} />
-                  )}
-                </Button>
-                {connection.externalUrl && (
-                  <Button
-                    className="button secondary"
-                    disabled={disabled}
-                    onClick={onRecheck}
-                  >
-                    Check status
-                  </Button>
-                )}
-                <Button
-                  className="button secondary"
-                  disabled={disabled}
-                  onClick={() => onChoose(demoProblem.titleSlug)}
-                >
-                  Try local exercise
-                </Button>
-              </div>
-            )}
-          </div>
+          </EmptyState>
         </Panel>
       )}
       {(data || loading) && (
@@ -194,15 +197,12 @@ export default function ProblemCatalog({
             </Button>
           ))}
           {loading && (
-            <div className="empty-state">
-              <LoaderCircle className="spin" size={20} />
+            <EmptyState icon={<LoaderCircle className="spin" size={20} />}>
               Loading problems…
-            </div>
+            </EmptyState>
           )}
           {!loading && data?.questions?.length === 0 && (
-            <div className="empty-state">
-              No problems matched. Try another search.
-            </div>
+            <EmptyState>No problems matched. Try another search.</EmptyState>
           )}
         </Panel>
       )}

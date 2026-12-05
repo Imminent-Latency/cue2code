@@ -7,6 +7,13 @@ export {
   type WorkbenchLayoutController,
 } from "./use-workbench-layout";
 export { EditorSurface } from "./editor-surface";
+export { FileExplorer } from "./file-explorer";
+export {
+  TerminalPane,
+  type TerminalLiveRun,
+  type TerminalRunRecord,
+} from "./terminal-pane";
+export { WorkbenchToolbar } from "./workbench-toolbar";
 export {
   DOCK_ZONES,
   WORKBENCH_PRESETS,

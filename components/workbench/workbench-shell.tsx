@@ -440,15 +440,20 @@ export function WorkbenchShell({
                     firstHidden={leftHidden}
                     first={renderDockPane("left", leftWindows)}
                     second={
-                      <SplitPane
-                        label="Resize editor and bottom pane"
-                        direction="vertical"
-                        storageKey={splitStorageKeys.bottom}
-                        initial={splitInitials?.bottom ?? 64}
-                        secondHidden={bottomHidden}
-                        first={center}
-                        second={renderDockPane("bottom", bottomWindows)}
-                      />
+                      <div className="wb-center-column">
+                        <div className="wb-center-stack">
+                          <SplitPane
+                            label="Resize editor and bottom pane"
+                            direction="vertical"
+                            storageKey={splitStorageKeys.bottom}
+                            initial={splitInitials?.bottom ?? 64}
+                            secondHidden={bottomHidden}
+                            first={center}
+                            second={renderDockPane("bottom", bottomWindows)}
+                          />
+                        </div>
+                        {renderRail("bottom", bottomWindows)}
+                      </div>
                     }
                   />
                 }
@@ -457,7 +462,6 @@ export function WorkbenchShell({
             </div>
             {renderRail("right", rightWindows)}
           </div>
-          {renderRail("bottom", bottomWindows)}
         </div>
       </div>
     </div>

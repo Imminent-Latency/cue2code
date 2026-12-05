@@ -68,7 +68,7 @@ export function ApproachContext({ attempt, development, onFocus }: Props) {
                   h.responseSeq && h.responseSeq > h.requestSeq
                     ? "range"
                     : "snapshot",
-                label: "Java reference question",
+                label: "Promptbook lookup",
                 pauseSeq: h.requestSeq,
               })
             }

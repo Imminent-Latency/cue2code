@@ -1,0 +1,279 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { MantineProvider } from "@mantine/core";
+import { ConfirmButton, EmptyState, StatTile } from "../components/ui";
+import {
+  EditorSurface,
+  FileExplorer,
+  TerminalPane,
+  WorkbenchToolbar,
+} from "../components/workbench";
+import { ChatComposer, PromptbookPanel } from "../components/chat";
+import type { EditorChatBinding } from "../components/use-editor-chat";
+
+function render(node: ReturnType<typeof createElement>): string {
+  return renderToStaticMarkup(createElement(MantineProvider, null, node));
+}
+
+const mockEditorBinding: EditorChatBinding = {
+  current: undefined,
+  selection: undefined,
+  onChange: () => {},
+  attach: () => {},
+  clear: () => {},
+  requestHelp: () => {},
+  focusRequest: 0,
+  context: () => ({
+    file: "Solution.java",
+    cursor: { line: 1, column: 1, lineText: "" },
+  }),
+};
+
+test("core UI primitives EmptyState, StatTile, and ConfirmButton render expected semantics", () => {
+  const defaultEmpty = render(
+    createElement(EmptyState, {
+      title: "Nothing here yet",
+      description: "Create an item to begin.",
+    }),
+  );
+  assert.match(defaultEmpty, /class="empty-state"/);
+  assert.match(defaultEmpty, /<h3>Nothing here yet<\/h3>/);
+
+  const resultsEmpty = render(
+    createElement(EmptyState, {
+      variant: "results",
+      title: "No runs yet",
+      description: "Run code to see output.",
+    }),
+  );
+  assert.match(resultsEmpty, /class="results-empty"/);
+  assert.match(resultsEmpty, /<strong>No runs yet<\/strong>/);
+
+  const statHtml = render(
+    createElement(StatTile, {
+      asCard: true,
+      label: "Accepted",
+      value: 14,
+      detail: createElement("small", null, "last 30d"),
+    }),
+  );
+  assert.match(statHtml, /class="stat-label">Accepted<\/span>/);
+  assert.match(statHtml, /<strong>14<\/strong>/);
+  assert.match(statHtml, /last 30d/);
+
+  const confirmHtml = render(
+    createElement(ConfirmButton, {
+      label: "Reset",
+      confirmLabel: "Confirm reset",
+      onConfirm: () => {},
+    }),
+  );
+  assert.match(confirmHtml, /> Reset<\/span>|Reset/);
+});
+
+test("WorkbenchToolbar, FileExplorer, and TerminalPane render modular IDE surfaces", () => {
+  const toolbarHtml = render(
+    createElement(WorkbenchToolbar, {
+      leading: createElement("button", { type: "button" }, "Back"),
+      title: "Day 1: Dusty Shed",
+      badges: createElement("span", { className: "aoc-stars" }, "★"),
+      center: createElement("span", null, "Part 1"),
+      actions: createElement("button", { type: "button" }, "Run"),
+    }),
+  );
+  assert.match(toolbarHtml, /class="assessment-toolbar"/);
+  assert.match(toolbarHtml, /class="workspace-problem-title"/);
+  assert.match(toolbarHtml, /<h1>Day 1: Dusty Shed<\/h1>/);
+  assert.match(toolbarHtml, /class="workspace-judge-actions"/);
+
+  const explorerHtml = render(
+    createElement(FileExplorer, {
+      files: {
+        "src/Main.java": "public class Main {}",
+        "input.txt": "42\n",
+      },
+      folders: ["src", "src/utils"],
+      activeFile: "src/Main.java",
+      activeEntryPath: "src/Main.java",
+      runnableSet: new Set(["src/Main.java"]),
+      rootDir: "/tmp/day01/java",
+      rootLabel: "day01/java",
+      ariaLabel: "Project Files",
+      onSelectFile: () => {},
+      onCreateFile: async () => true,
+      onCreateFolder: async () => true,
+      footerActions: createElement("span", null, "Custom footer"),
+    }),
+  );
+  assert.match(explorerHtml, /class="aoc-file-explorer"/);
+  assert.match(explorerHtml, /day01\/java/);
+  assert.match(explorerHtml, /Custom footer/);
+  assert.match(explorerHtml, /New file/);
+  assert.doesNotMatch(explorerHtml, /▶|aoc-entry-tag/);
+
+  const surfaceHtml = render(
+    createElement(EditorSurface, {
+      multiFileTabs: true,
+      openTabs: ["src/Main.java", "input.txt"],
+      activeFile: "src/Main.java",
+      activeEntryPath: "src/Main.java",
+      onSelectTab: () => {},
+      onCloseTab: () => {},
+      editor: createElement("div", null, "editor"),
+      saveStatus: "Saved",
+      diagnosticErrors: 0,
+      diagnosticStatus: "Java checks ready",
+      statusMeta: "src/Main.java",
+    }),
+  );
+  assert.match(surfaceHtml, /class="aoc-open-tab active"/);
+  assert.doesNotMatch(surfaceHtml, /▶|aoc-entry-tag/);
+
+  const liveTermHtml = render(
+    createElement(TerminalPane, {
+      busy: true,
+      liveRun: {
+        phase: "running",
+        command: "java src/Main.java",
+        stdout: "hello world\n",
+        stderr: "",
+      },
+      runs: [],
+      compileLabel: "Compiling Java…",
+      onRun: () => {},
+      onStop: () => {},
+      onClear: () => {},
+      onSelectRun: () => {},
+    }),
+  );
+  assert.match(liveTermHtml, /\$ java src\/Main\.java/);
+  assert.match(liveTermHtml, /hello world/);
+  assert.match(liveTermHtml, /Running…/);
+
+  const errTermHtml = render(
+    createElement(TerminalPane, {
+      runs: [
+        {
+          id: "r1",
+          status: "compile-error",
+          command: "java src/Main.java",
+          compileError: "Main.java:2: ';' expected",
+          stdout: "",
+          stderr: "",
+          compileMs: 120,
+        },
+      ],
+      selectedRunId: "r1",
+      bottomSlot: createElement("div", { className: "aoc-submit-bar" }, "Submit"),
+      onRun: () => {},
+      onStop: () => {},
+      onClear: () => {},
+      onSelectRun: () => {},
+    }),
+  );
+  assert.match(errTermHtml, /Main\.java:2: &#x27;;&#x27; expected/);
+  assert.match(errTermHtml, /\[compile failed in 120 ms\]/);
+  assert.match(errTermHtml, /class="aoc-submit-bar"/);
+});
+
+test("ChatComposer and PromptbookPanel render shared chat and multi-thread surfaces", () => {
+  const composerHtml = render(
+    createElement(ChatComposer, {
+      id: "coach-msg",
+      label: "Your reply",
+      value: "I used BFS",
+      placeholder: "Write a reply…",
+      onChange: () => {},
+      onSubmit: () => {},
+      hintVariant: "small",
+      hint: "Enter to send",
+    }),
+  );
+  assert.match(composerHtml, /class="reflection-composer"/);
+  assert.match(composerHtml, /<label for="coach-msg">Your reply<\/label>/);
+  assert.match(composerHtml, /I used BFS/);
+
+  const customActionComposer = render(
+    createElement(ChatComposer, {
+      value: "",
+      placeholder: "Write…",
+      onChange: () => {},
+      onSubmit: () => {},
+      actionSlot: createElement("button", { type: "button" }, "Move on"),
+    }),
+  );
+  assert.match(customActionComposer, /Move on/);
+
+  const pbHtml = render(
+    createElement(PromptbookPanel, {
+      language: "java",
+      embedded: true,
+      onClose: () => {},
+      threads: [
+        {
+          id: "t1",
+          index: 1,
+          label: "HashSet add",
+          count: 1,
+          createdAt: 100,
+          updatedAt: 100,
+          isDraft: false,
+        },
+        {
+          id: "t2",
+          index: 2,
+          label: "New chat",
+          count: 0,
+          createdAt: 0,
+          updatedAt: 0,
+          isDraft: true,
+        },
+      ],
+      activeThreadId: "t2",
+      onSelectThread: () => {},
+      onNewChat: () => {},
+      hasVisibleMessages: false,
+      messages: null,
+      draft: "",
+      onDraftChange: () => {},
+      onAsk: () => {},
+      onStop: () => {},
+      editor: mockEditorBinding,
+      barActions: createElement("button", { type: "button" }, "Clear"),
+    }),
+  );
+  assert.match(pbHtml, /aria-label="Promptbook"/);
+  assert.match(pbHtml, /aria-label="Promptbook chat"/);
+  assert.match(pbHtml, /New chat/);
+  assert.match(pbHtml, /Clear/);
+});
+
+test("platform workbenches and chat wrappers delegate to modular UI primitives", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const read = (rel: string) => readFileSync(path.join(root, rel), "utf8");
+
+  assert.match(read("components/aoc-workbench.tsx"), /<WorkbenchToolbar/);
+  assert.match(read("components/aoc-workbench.tsx"), /<TerminalPane/);
+  assert.match(read("components/aoc-workbench.tsx"), /<ConfirmButton/);
+  assert.match(read("components/workspace.tsx"), /<WorkbenchToolbar/);
+  assert.match(read("components/aoc-file-tree.tsx"), /<FileExplorer/);
+  assert.match(read("components/aoc-help.tsx"), /<PromptbookPanel/);
+  assert.match(read("components/java-help.tsx"), /<PromptbookPanel/);
+  assert.match(read("components/focused-learning.tsx"), /<ChatComposer/);
+  assert.match(read("components/reflection-workspace.tsx"), /<ChatComposer/);
+
+  // No raw Unicode ▶ runnable markers remain; CodeEditor wires IntelliJ-style gutter icons.
+  assert.doesNotMatch(read("components/workbench/file-explorer.tsx"), /▶|aoc-entry-tag/);
+  assert.doesNotMatch(read("components/workbench/editor-surface.tsx"), /▶|aoc-entry-tag/);
+  assert.doesNotMatch(read("components/aoc-workbench.tsx"), /▶/);
+  assert.match(read("components/code-editor.tsx"), /findRunnableGutterLines/);
+  assert.match(read("components/code-editor.tsx"), /editor-run-glyph/);
+  assert.match(read("components/code-editor.tsx"), /GlyphMarginLane\.Left/);
+  assert.match(read("components/aoc-workbench.tsx"), /onRunFile=/);
+  assert.match(read("components/aoc-workbench.tsx"), /runBusy=\{runBusy\}/);
+});

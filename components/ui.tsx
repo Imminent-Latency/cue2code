@@ -10,10 +10,11 @@ import {
   TextInput as MantineTextInput,
   UnstyledButton,
 } from "@mantine/core";
-import type {
-  ComponentPropsWithRef,
-  ComponentPropsWithoutRef,
-  ReactNode,
+import {
+  useState,
+  type ComponentPropsWithRef,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
 } from "react";
 
 // Preserve the app's action callbacks and layout hooks while standardizing its
@@ -211,5 +212,139 @@ export function SectionSwitch<T extends string>({
       onChange={(next) => onChange(next as T)}
       data={data}
     />
+  );
+}
+
+export function EmptyState({
+  variant = "default",
+  icon,
+  title,
+  description,
+  action,
+  className = "",
+  children,
+}: {
+  variant?: "default" | "results";
+  icon?: ReactNode;
+  title?: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const baseClass = variant === "results" ? "results-empty" : "empty-state";
+  const TitleTag = variant === "results" ? "strong" : "h3";
+  return (
+    <div className={className ? `${baseClass} ${className}` : baseClass}>
+      {icon}
+      {title !== undefined && title !== null && <TitleTag>{title}</TitleTag>}
+      {description !== undefined && description !== null && (
+        <p>{description}</p>
+      )}
+      {children}
+      {action}
+    </div>
+  );
+}
+
+export function StatTile({
+  label,
+  value,
+  detail,
+  className = "",
+  asCard = false,
+}: {
+  label: ReactNode;
+  value: ReactNode;
+  detail?: ReactNode;
+  className?: string;
+  asCard?: boolean;
+}) {
+  const body = (
+    <>
+      <span className="stat-label">{label}</span>
+      {typeof value === "string" || typeof value === "number" ? (
+        <strong>{value}</strong>
+      ) : (
+        value
+      )}
+      {detail}
+    </>
+  );
+  if (asCard) {
+    return (
+      <Panel className={className ? `panel ${className}` : "panel"}>
+        {body}
+      </Panel>
+    );
+  }
+  return <div className={className || undefined}>{body}</div>;
+}
+
+export function ConfirmButton({
+  label,
+  confirmLabel = "Confirm",
+  cancelLabel = "Cancel",
+  icon,
+  disabled,
+  title,
+  className = "button ghost compact",
+  confirmClassName = "button secondary compact",
+  containerClassName = "aoc-reset-confirm",
+  onConfirm,
+}: {
+  label: ReactNode;
+  confirmLabel?: ReactNode;
+  cancelLabel?: ReactNode;
+  icon?: ReactNode;
+  disabled?: boolean;
+  title?: string;
+  className?: string;
+  confirmClassName?: string;
+  containerClassName?: string;
+  onConfirm: () => void | Promise<void>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  if (confirming) {
+    return (
+      <span className={containerClassName}>
+        <Button
+          className={confirmClassName}
+          disabled={busy || disabled}
+          onClick={async () => {
+            if (busy) return;
+            setBusy(true);
+            try {
+              await onConfirm();
+            } finally {
+              setBusy(false);
+              setConfirming(false);
+            }
+          }}
+        >
+          {confirmLabel}
+        </Button>
+        <Button
+          className="text-button"
+          disabled={busy}
+          onClick={() => setConfirming(false)}
+        >
+          {cancelLabel}
+        </Button>
+      </span>
+    );
+  }
+
+  return (
+    <Button
+      className={className}
+      disabled={disabled}
+      onClick={() => setConfirming(true)}
+      title={title}
+    >
+      {icon} {label}
+    </Button>
   );
 }

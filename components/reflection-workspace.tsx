@@ -16,7 +16,8 @@ import {
   Sparkles,
   Square,
 } from "lucide-react";
-import { Button, Textarea } from "./ui";
+import { Button } from "./ui";
+import { ChatComposer } from "./chat";
 import { SplitPane } from "./split-pane";
 import CoachText from "./coach-text";
 import ReviewFlagButton from "./review-flag";
@@ -26,7 +27,7 @@ import { JavaHelpLog } from "./java-help";
 import { ApproachContext, DevelopmentSummary } from "./reflection-development";
 import QuestionReviewDetails from "./question-review-details";
 import { useEditorChat } from "./use-editor-chat";
-import { ChatCodeContext, SavedCodeContext } from "./chat-code-context";
+import { SavedCodeContext } from "./chat-code-context";
 import {
   TimelineInspectorCard,
   TimelineOverlayTrack,
@@ -1094,53 +1095,37 @@ export default function ReflectionWorkspace({
                       </Button>
                     </div>
                   ) : (
-                    <form
+                    <ChatComposer
                       className="reflection-composer"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void send();
+                      label={
+                        <span className="small">
+                          Looking at {time(playhead)} · Your answer or a question
+                        </span>
+                      }
+                      textareaRef={input}
+                      ariaLabel="Message the reflection coach"
+                      value={draft}
+                      onChange={setDraft}
+                      onSubmit={() => void send()}
+                      placeholder="Explain your thinking, correct an interpretation, or ask a question…"
+                      disabled={busy || sending || stopping || !!pending}
+                      rows={3}
+                      maxLength={20000}
+                      editor={chatEditor}
+                      onAttachEditor={() => {
+                        setPlaying(false);
+                        chatEditor.attach();
                       }}
-                    >
-                      <span className="small">
-                        Looking at {time(playhead)} · Your answer or a question
-                      </span>
-                      <ChatCodeContext
-                        current={chatEditor.current}
-                        selection={chatEditor.selection}
-                        onAttach={() => {
-                          setPlaying(false);
-                          chatEditor.attach();
-                        }}
-                        onRemove={chatEditor.clear}
-                      />
-                      <Textarea
-                        ref={input}
-                        aria-label="Message the reflection coach"
-                        value={draft}
-                        onChange={(e) => setDraft(e.target.value)}
-                        placeholder="Explain your thinking, correct an interpretation, or ask a question…"
-                        disabled={busy || sending || stopping || !!pending}
-                        rows={3}
-                        onKeyDown={(e) => {
-                          if (
-                            e.key === "Enter" &&
-                            !e.shiftKey &&
-                            !e.nativeEvent.isComposing
-                          ) {
-                            e.preventDefault();
-                            void send();
-                          }
-                        }}
-                      />
-                      <div>
-                        <small>
-                          {busy
-                            ? "Coach is working · Click Stop to interrupt"
-                            : hasDraft
-                              ? "Enter to send · Shift+Enter for a new line"
-                              : "Type to reply, or click Move on"}
-                        </small>
-                        {busy || stopping ? (
+                      hintVariant="small"
+                      hint={
+                        busy
+                          ? "Coach is working · Click Stop to interrupt"
+                          : hasDraft
+                            ? "Enter to send · Shift+Enter for a new line"
+                            : "Type to reply, or click Move on"
+                      }
+                      actionSlot={
+                        busy || stopping ? (
                           <Button
                             className="button secondary stop-agent"
                             type="button"
@@ -1170,9 +1155,9 @@ export default function ReflectionWorkspace({
                             {movingOn ? "Moving on…" : "Move on"}{" "}
                             <ArrowRight size={15} />
                           </Button>
-                        )}
-                      </div>
-                    </form>
+                        )
+                      }
+                    />
                   )}
                 </Tabs.Panel>
                 <Tabs.Panel value="java-help" className="reflection-takeaways">
@@ -1191,7 +1176,7 @@ export default function ReflectionWorkspace({
                           startSeq: h.requestSeq,
                           endSeq: h.responseSeq ?? h.requestSeq,
                           mode: h.responseSeq ? "range" : "snapshot",
-                          label: `${lang.shortLabel} reference lookup`,
+                          label: "Promptbook lookup",
                         },
                         false,
                       )

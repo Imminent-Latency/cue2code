@@ -1,22 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Button, Textarea } from "./ui";
-import {
-  LoaderCircle,
-  MessageCircle,
-  Send,
-  Square,
-  Trash2,
-  X,
-} from "lucide-react";
+import { LoaderCircle, Trash2 } from "lucide-react";
+import { Button } from "./ui";
+import { PromptbookPanel } from "./chat";
 import CoachText from "./coach-text";
 import ResearchSources from "./research-sources";
 import { api } from "@/lib/browser";
 import { languageConfig, type LanguageId } from "@/lib/languages";
+import {
+  DEFAULT_PROMPTBOOK_THREAD_ID,
+  PROMPTBOOK_NAME,
+  derivePromptbookThreads,
+  normalizePromptbookThreadId,
+} from "@/lib/promptbook";
 import type { AocHelpEntry } from "@/lib/aoc-types";
 import type { EditorChatBinding } from "./use-editor-chat";
-import { ChatCodeContext, SavedCodeContext } from "./chat-code-context";
+import { SavedCodeContext } from "./chat-code-context";
 
 export default function AocHelpChat({
   day,
@@ -27,6 +27,10 @@ export default function AocHelpChat({
   onClose,
   editor,
   embedded = false,
+  part,
+  activeFile,
+  entryPath,
+  sessionId,
 }: {
   day: number;
   language: LanguageId;
@@ -36,31 +40,65 @@ export default function AocHelpChat({
   onClose: () => void;
   editor: EditorChatBinding;
   embedded?: boolean;
+  part?: 1 | 2;
+  activeFile?: string;
+  entryPath?: string;
+  sessionId?: string;
 }) {
   const cfg = languageConfig(language);
+  const [draftThreadIds, setDraftThreadIds] = useState<string[]>([]);
+  const [activeThreadId, setActiveThreadId] = useState<string>(
+    DEFAULT_PROMPTBOOK_THREAD_ID,
+  );
   const [draft, setDraft] = useState("");
   const [working, setWorking] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState("");
   const askAbort = useRef<AbortController | undefined>(undefined);
   const userStopped = useRef(false);
-  const bottom = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    setDraftThreadIds([]);
+    const latest = derivePromptbookThreads(entries)
+      .slice()
+      .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    setActiveThreadId(latest?.id ?? DEFAULT_PROMPTBOOK_THREAD_ID);
+    setError("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [day]);
+
+  const threads = derivePromptbookThreads(entries, draftThreadIds);
+  const pending = entries.findLast((h) => h.state === "pending");
+  const resolvedThreadId = pending
+    ? normalizePromptbookThreadId(pending.threadId)
+    : threads.some((t) => t.id === activeThreadId)
+      ? activeThreadId
+      : (threads.at(-1)?.id ?? DEFAULT_PROMPTBOOK_THREAD_ID);
+  const visibleEntries = entries.filter(
+    (h) => normalizePromptbookThreadId(h.threadId) === resolvedThreadId,
+  );
 
   useEffect(() => {
     if (open) input.current?.focus();
   }, [open, editor.focusRequest]);
 
-  useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "nearest" });
-  }, [entries.length, entries.at(-1)?.state]);
-
-  const pending = entries.findLast((h) => h.state === "pending");
+  const startNewChat = () => {
+    if (working || stopping || !!pending || visibleEntries.length === 0) return;
+    const nextId = crypto.randomUUID();
+    setDraftThreadIds((prev) =>
+      prev.includes(nextId) ? prev : [...prev, nextId],
+    );
+    setActiveThreadId(nextId);
+    setDraft("");
+    setError("");
+  };
 
   const ask = async () => {
     const q = draft.trim();
     if (!q || working || stopping || pending) return;
     const id = crypto.randomUUID();
+    const threadId = resolvedThreadId;
     const controller = new AbortController();
     askAbort.current = controller;
     userStopped.current = false;
@@ -73,11 +111,16 @@ export default function AocHelpChat({
         ...entries,
         {
           id,
+          threadId,
           language: cfg.id,
           question: q,
           askedAt: Date.now(),
           state: "pending",
           editor: editorCtx,
+          ...(part ? { part } : {}),
+          ...(activeFile ? { activeFile } : {}),
+          ...(entryPath ? { entryPath } : {}),
+          ...(sessionId ? { sessionId } : {}),
         },
       ]);
       const res = await api(
@@ -86,11 +129,24 @@ export default function AocHelpChat({
           action: "ask",
           day,
           id,
+          threadId,
           language: cfg.id,
           question: q,
           editor: editorCtx,
+          ...(part ? { part } : {}),
+          ...(activeFile ? { activeFile } : {}),
+          ...(entryPath ? { entryPath } : {}),
+          ...(sessionId ? { sessionId } : {}),
         },
         { signal: controller.signal },
+      );
+      setDraftThreadIds((prev) =>
+        prev.filter(
+          (tid) =>
+            !(res.help as AocHelpEntry[]).some(
+              (h) => normalizePromptbookThreadId(h.threadId) === tid,
+            ),
+        ),
       );
       onChange(res.help);
       setDraft("");
@@ -128,10 +184,20 @@ export default function AocHelpChat({
   };
 
   const clear = async () => {
-    if (working || stopping) return;
+    if (working || stopping || !!pending) return;
     try {
-      const res = await api("/api/aoc/help", { action: "clear", day });
+      const res = await api("/api/aoc/help", {
+        action: "clear",
+        day,
+        threadId: resolvedThreadId,
+        ...(sessionId ? { sessionId } : {}),
+      });
+      setDraftThreadIds((prev) => prev.filter((id) => id !== resolvedThreadId));
       onChange(res.help);
+      const remainingThreads = derivePromptbookThreads(res.help);
+      setActiveThreadId(
+        remainingThreads.at(-1)?.id ?? DEFAULT_PROMPTBOOK_THREAD_ID,
+      );
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -139,169 +205,88 @@ export default function AocHelpChat({
   };
 
   return (
-    <aside
-      className="java-help-chat"
-      aria-label={`${cfg.shortLabel} reference chat`}
-    >
-      {!embedded && (
-        <div className="reflection-chat-heading">
-          <MessageCircle size={17} />
-          <strong>{cfg.helpLabel}</strong>
-          <div className="aoc-help-heading-actions">
-            {entries.length > 0 && (
-              <Button
-                className="icon-button"
-                aria-label="Clear reference thread"
-                title="Clear thread"
-                disabled={working || stopping}
-                onClick={() => void clear()}
-              >
-                <Trash2 size={14} />
-              </Button>
-            )}
-            <Button
-              className="icon-button"
-              aria-label={`Close ${cfg.helpLabel}`}
-              onClick={onClose}
-            >
-              <X size={16} />
-            </Button>
-          </div>
-        </div>
-      )}
-      <div className="java-help-note">
-        <span>
-          {cfg.profileLabel} API & syntax reference · Untimed AoC workspace (no
-          coaching record or ratings).
-        </span>
-        {embedded && entries.length > 0 && (
+    <PromptbookPanel
+      language={language}
+      embedded={embedded}
+      onClose={onClose}
+      threads={threads}
+      activeThreadId={resolvedThreadId}
+      onSelectThread={(v) => {
+        setActiveThreadId(v);
+        setError("");
+      }}
+      onNewChat={startNewChat}
+      newChatDisabled={
+        working || stopping || !!pending || visibleEntries.length === 0
+      }
+      threadSwitchDisabled={working || stopping || !!pending}
+      barActions={
+        visibleEntries.length > 0 ? (
           <Button
             className="button ghost compact"
-            aria-label="Clear reference thread"
-            title="Clear thread"
-            disabled={working || stopping}
+            aria-label="Clear chat"
+            title="Clear current chat (history remains archived)"
+            disabled={working || stopping || !!pending}
             onClick={() => void clear()}
           >
             <Trash2 size={12} /> Clear
           </Button>
-        )}
-      </div>
-      <div className="java-help-messages">
-        {!entries.length && (
-          <div className="reflection-empty">
-            <p>
-              Ask about a {cfg.profileLabel}{" "}
-              {cfg.id === "cpp"
-                ? "API, header, syntax rule, or compiler message."
-                : "API, import, syntax rule, or compiler message."}
-            </p>
-            <small>
-              Try “{cfg.examplePrompt}” Your cursor line and any attached
-              selection are included.
-            </small>
-          </div>
-        )}
-        {entries.map((h) => {
-          const entryCfg = languageConfig(h.language);
-          return (
-            <article className="java-help-exchange" key={h.id}>
-              <span className="reflection-speaker">
-                You · {entryCfg.profileLabel} reference
-              </span>
-              <CoachText>{h.question}</CoachText>
-              <SavedCodeContext context={h.editor} />
-              {h.answer ? (
-                <>
-                  <span className="reflection-speaker">
-                    {entryCfg.helpLabel}
-                    {h.kind === "redirect" ? " · Reference boundary" : ""}
-                  </span>
-                  <CoachText sources={h.research?.sources}>{h.answer}</CoachText>
-                  <ResearchSources research={h.research} />
-                </>
-              ) : (
-                <p className="small aoc-help-state">
-                  {h.state === "pending" ? (
-                    <>
-                      <LoaderCircle size={13} className="spin" /> Looking up the{" "}
-                      {entryCfg.profileLabel} reference…
-                    </>
-                  ) : h.error === "Stopped by user." ? (
-                    "Lookup stopped."
-                  ) : (
-                    h.error || "The lookup did not finish."
-                  )}
-                </p>
-              )}
-            </article>
-          );
-        })}
-        <div ref={bottom} />
-        {error && (
-          <p role="alert" className="error-text">
-            {error}
-          </p>
-        )}
-      </div>
-      <form
-        className="reflection-composer"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void ask();
-        }}
-      >
-        <ChatCodeContext
-          current={editor.current}
-          selection={editor.selection}
-          onAttach={() => editor.attach()}
-          onRemove={editor.clear}
-        />
-        <Textarea
-          ref={input}
-          aria-label={`Ask about ${cfg.shortLabel}`}
-          placeholder={`Ask about ${cfg.profileLabel} APIs or syntax…`}
-          value={draft}
-          maxLength={5000}
-          disabled={working || stopping || !!pending}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault();
-              void ask();
-            }
-          }}
-        />
-        <div>
-          <span>
-            {working
-              ? "Looking up reference · Click Stop to interrupt"
-              : "Enter to send · Shift+Enter for a new line"}
-          </span>
-          {working || stopping ? (
-            <Button
-              type="button"
-              className="button secondary stop-agent"
-              disabled={stopping}
-              onClick={() => void stop()}
-            >
-              <Square size={12} fill="currentColor" />{" "}
-              {stopping ? "Stopping…" : "Stop"}
-            </Button>
-          ) : (
-            <Button
-              type="submit"
-              className="button primary"
-              disabled={!draft.trim() || !!pending}
-            >
-              <Send size={14} /> Ask
-            </Button>
-          )}
-        </div>
-      </form>
-    </aside>
+        ) : undefined
+      }
+      note={
+        <span>
+          {cfg.profileLabel} API & syntax reference · Untimed AoC workspace (no
+          coaching record or ratings).
+        </span>
+      }
+      hasVisibleMessages={visibleEntries.length > 0}
+      scrollKey={`${resolvedThreadId}:${visibleEntries.length}:${visibleEntries.at(-1)?.state ?? ""}`}
+      error={error}
+      draft={draft}
+      onDraftChange={setDraft}
+      onAsk={() => void ask()}
+      onStop={() => void stop()}
+      working={working}
+      stopping={stopping}
+      inputDisabled={working || stopping || !!pending}
+      submitDisabled={!draft.trim() || !!pending}
+      editor={editor}
+      textareaRef={input}
+      messages={visibleEntries.map((h) => {
+        const entryCfg = languageConfig(h.language);
+        return (
+          <article className="java-help-exchange" key={h.id}>
+            <span className="reflection-speaker">
+              You · {entryCfg.profileLabel} reference
+            </span>
+            <CoachText>{h.question}</CoachText>
+            <SavedCodeContext context={h.editor} />
+            {h.answer ? (
+              <>
+                <span className="reflection-speaker">
+                  {PROMPTBOOK_NAME}
+                  {h.kind === "redirect" ? " · Reference boundary" : ""}
+                </span>
+                <CoachText sources={h.research?.sources}>{h.answer}</CoachText>
+                <ResearchSources research={h.research} />
+              </>
+            ) : (
+              <p className="small aoc-help-state">
+                {h.state === "pending" ? (
+                  <>
+                    <LoaderCircle size={13} className="spin" /> Looking up the{" "}
+                    {entryCfg.profileLabel} reference…
+                  </>
+                ) : h.error === "Stopped by user." ? (
+                  "Lookup stopped."
+                ) : (
+                  h.error || "The lookup did not finish."
+                )}
+              </p>
+            )}
+          </article>
+        );
+      })}
+    />
   );
 }

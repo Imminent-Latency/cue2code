@@ -18,7 +18,7 @@ import {
   Sparkles,
   Star,
 } from "lucide-react";
-import { Button, PageHeader } from "./ui";
+import { Button, EmptyState, PageHeader } from "./ui";
 import { useManagedToast } from "./overlay-toast";
 import AocWorkbench from "./aoc-workbench";
 import { api, bridge } from "@/lib/browser";
@@ -293,10 +293,9 @@ export default function AocView({
       </div>
 
       {loading ? (
-        <div className="empty-state">
-          <LoaderCircle className="spin" size={20} /> Loading Advent of Code
-          2026…
-        </div>
+        <EmptyState icon={<LoaderCircle className="spin" size={20} />}>
+          Loading Advent of Code 2026…
+        </EmptyState>
       ) : (
         <div className="aoc-calendar-grid">
           {calendar.days.map((d) => {

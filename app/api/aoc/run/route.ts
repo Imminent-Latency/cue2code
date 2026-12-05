@@ -35,6 +35,8 @@ const bodySchema = z.discriminatedUnion("action", [
     targets: z.array(targetSchema).min(1).max(20),
     timeoutMs: z.number().int().min(1000).max(60_000).optional(),
     optimization: z.enum(["O2", "O0"]).optional(),
+    sessionId: z.string().min(1).max(120).optional(),
+    activeFile: z.string().min(1).max(180).optional(),
   }),
   z.object({
     action: z.literal("run-terminal"),
@@ -46,6 +48,8 @@ const bodySchema = z.discriminatedUnion("action", [
     args: z.array(z.string().max(500)).max(32).optional(),
     timeoutMs: z.number().int().min(1000).max(60_000).optional(),
     optimization: z.enum(["O2", "O0"]).optional(),
+    sessionId: z.string().min(1).max(120).optional(),
+    activeFile: z.string().min(1).max(180).optional(),
   }),
   z.object({
     action: z.literal("stop"),
@@ -112,8 +116,13 @@ export async function POST(req: Request) {
               signal: req.signal,
               onEvent: (event) => send(event),
             });
-            const updatedDay = store.appendRuns(body.day, [result], AOC_YEAR);
-            send({ type: "done", result, day: updatedDay });
+            const updatedDay = store.appendRuns(body.day, [result], AOC_YEAR, {
+              sessionId: body.sessionId,
+              activeFile: body.activeFile,
+              language: body.language,
+            });
+            const enrichedResult = updatedDay.runs.at(-1) ?? result;
+            send({ type: "done", result: enrichedResult, day: updatedDay });
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             send({ type: "error", error: msg });
@@ -177,11 +186,16 @@ export async function POST(req: Request) {
 
     const day =
       results.length > 0
-        ? store.appendRuns(body.day, results, AOC_YEAR)
+        ? store.appendRuns(body.day, results, AOC_YEAR, {
+            sessionId: body.sessionId,
+            activeFile: body.activeFile,
+            language: body.language,
+          })
         : store.getDay(body.day, body.language, AOC_YEAR);
 
     return json({
-      results,
+      results:
+        results.length > 0 ? day.runs.slice(-results.length) : results,
       day,
       ...(body.files
         ? { project: store.getProject(body.day, body.language, AOC_YEAR) }

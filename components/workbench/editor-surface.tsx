@@ -9,7 +9,7 @@ export function EditorSurface({
   singleFileLabel,
   openTabs = [],
   activeFile,
-  activeEntryPath,
+  activeEntryPath: _activeEntryPath,
   onSelectTab,
   onCloseTab,
   headerControls,
@@ -66,11 +66,6 @@ export function EditorSurface({
                   >
                     <Code2 size={13} />
                     <span>{labelName}</span>
-                    {tabPath === activeEntryPath && (
-                      <span className="aoc-entry-tag" title="Run target">
-                        ▶
-                      </span>
-                    )}
                   </button>
                   {openTabs.length > 1 && onCloseTab && (
                     <button

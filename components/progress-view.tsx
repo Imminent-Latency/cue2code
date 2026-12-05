@@ -1,7 +1,14 @@
 "use client";
 import { useState } from "react";
 import { SegmentedControl } from "@mantine/core";
-import { PageHeader, PageTabPanel, PageTabs, Panel, SectionSwitch } from "./ui";
+import {
+  PageHeader,
+  PageTabPanel,
+  PageTabs,
+  Panel,
+  SectionSwitch,
+  StatTile,
+} from "./ui";
 import { ArrowUpRight, ChevronDown, Target } from "lucide-react";
 import {
   ProgressSkillProfile,
@@ -129,26 +136,18 @@ export default function ProgressView({
       >
         <PageTabPanel value="overview">
           <div className="stats-grid">
-            <Panel className="panel">
-              <span className="stat-label">Assessments</span>
-              <strong>{real.length}</strong>
-            </Panel>
-            <Panel className="panel">
-              <span className="stat-label">Accepted</span>
-              <strong>{accepted.length}</strong>
-            </Panel>
-            <Panel className="panel">
-              <span className="stat-label">Days practiced</span>
-              <strong>{days}</strong>
-            </Panel>
-            <Panel className="panel">
-              <span className="stat-label">Reflections</span>
-              <strong>
-                {state?.followups.filter(
+            <StatTile asCard label="Assessments" value={real.length} />
+            <StatTile asCard label="Accepted" value={accepted.length} />
+            <StatTile asCard label="Days practiced" value={days} />
+            <StatTile
+              asCard
+              label="Reflections"
+              value={
+                state?.followups.filter(
                   (s: any) => s.hasResponse || s.hasReflectionResponse,
-                ).length ?? 0}
-              </strong>
-            </Panel>
+                ).length ?? 0
+              }
+            />
           </div>
           <PracticeHeatmap
             attempts={attempts}

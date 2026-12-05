@@ -1,16 +1,22 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Button, Textarea } from "./ui";
-import { MessageCircle, Send, Square, X } from "lucide-react";
+import { Button } from "./ui";
+import { PromptbookPanel } from "./chat";
 import CoachText from "./coach-text";
 import ReviewFlagButton from "./review-flag";
 import AgentActivity from "./agent-activity";
 import ResearchSources from "./research-sources";
 import { api } from "@/lib/browser";
 import { languageConfig, type LanguageId } from "@/lib/languages";
+import {
+  DEFAULT_PROMPTBOOK_THREAD_ID,
+  PROMPTBOOK_NAME,
+  derivePromptbookThreads,
+  normalizePromptbookThreadId,
+} from "@/lib/promptbook";
 import type { JavaHelp, EvidenceEvent } from "@/lib/types";
 import type { EditorChatBinding } from "./use-editor-chat";
-import { ChatCodeContext, SavedCodeContext } from "./chat-code-context";
+import { SavedCodeContext } from "./chat-code-context";
 export type RecordHelp = (
   id: string,
   stage: "request" | "response",
@@ -22,26 +28,38 @@ export function JavaHelpLog({
   entries,
   onJump,
   language = "java",
+  showThreadTags = Boolean(onJump),
 }: {
   attemptId?: string;
   entries: JavaHelp[];
   onJump?: (h: JavaHelp) => void;
   language?: LanguageId;
+  showThreadTags?: boolean;
 }) {
   const cfg = languageConfig(language);
+  const threads = showThreadTags ? derivePromptbookThreads(entries) : [];
+  const threadIndexById =
+    threads.length > 1
+      ? new Map(threads.map((t) => [t.id, t.index]))
+      : undefined;
   return (
     <>
-      {entries.map((h) => (
+      {entries.map((h) => {
+        const threadNum = threadIndexById?.get(
+          normalizePromptbookThreadId(h.threadId),
+        );
+        return (
         <article className="java-help-exchange" key={h.id}>
           <span className="reflection-speaker">
             You · {cfg.profileLabel} reference
+            {threadNum ? ` · Chat ${threadNum}` : ""}
           </span>
           <CoachText>{h.question}</CoachText>
           <SavedCodeContext context={h.editor} />
           {h.answer ? (
             <>
               <span className="reflection-speaker">
-                {cfg.helpLabel}
+                {PROMPTBOOK_NAME}
                 {h.kind === "redirect" ? " · Coaching deferred" : ""}
               </span>
               <CoachText sources={h.research?.sources}>{h.answer}</CoachText>
@@ -94,7 +112,8 @@ export function JavaHelpLog({
             </Button>
           )}
         </article>
-      ))}
+        );
+      })}
     </>
   );
 }
@@ -121,6 +140,13 @@ export default function JavaHelpChat({
 }) {
   const cfg = languageConfig(language);
   const [entries, setEntries] = useState(initial);
+  const [draftThreadIds, setDraftThreadIds] = useState<string[]>([]);
+  const [activeThreadId, setActiveThreadId] = useState<string>(() => {
+    const latest = derivePromptbookThreads(initial)
+      .slice()
+      .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    return latest?.id ?? DEFAULT_PROMPTBOOK_THREAD_ID;
+  });
   const [draft, setDraft] = useState("");
   const [working, setWorking] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -129,6 +155,7 @@ export default function JavaHelpChat({
   const userStopped = useRef(false);
   const [localRequest, setLocalRequest] = useState<{
     id: string;
+    threadId?: string;
     question: string;
     seq?: number;
     editor?: JavaHelp["editor"];
@@ -139,6 +166,40 @@ export default function JavaHelpChat({
   enabled.current = open && !disabled;
   const bottom = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    setDraftThreadIds([]);
+    const latest = derivePromptbookThreads(initial)
+      .slice()
+      .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    setActiveThreadId(latest?.id ?? DEFAULT_PROMPTBOOK_THREAD_ID);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attemptId]);
+
+  const threads = derivePromptbookThreads(entries, draftThreadIds);
+  const pending = entries.findLast((h) => h.state === "pending");
+  const ready = entries.find((h) => h.state === "ready" && !h.deliveredAt);
+  const inFlightEntry = pending ?? ready;
+  const pinnedThreadId = inFlightEntry
+    ? normalizePromptbookThreadId(inFlightEntry.threadId)
+    : localRequest
+      ? normalizePromptbookThreadId(localRequest.threadId)
+      : undefined;
+  const resolvedThreadId =
+    pinnedThreadId && threads.some((t) => t.id === pinnedThreadId)
+      ? pinnedThreadId
+      : threads.some((t) => t.id === activeThreadId)
+        ? activeThreadId
+        : (threads.at(-1)?.id ?? DEFAULT_PROMPTBOOK_THREAD_ID);
+  const visibleEntries = entries.filter(
+    (h) => normalizePromptbookThreadId(h.threadId) === resolvedThreadId,
+  );
+  const failed =
+    visibleEntries.at(-1)?.state === "failed"
+      ? visibleEntries.at(-1)
+      : undefined;
+  const busyThreadSwitch =
+    working || stopping || !!pending || !!localRequest || !!ready;
+
   useEffect(() => {
     if (open) input.current?.focus();
   }, [open, editor.focusRequest]);
@@ -169,7 +230,7 @@ export default function JavaHelpChat({
   }, [open, attemptId]);
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "nearest" });
-  }, [entries.length, entries.at(-1)?.deliveredAt]);
+  }, [visibleEntries.length, visibleEntries.at(-1)?.deliveredAt, resolvedThreadId]);
   const showReply = async (h: JavaHelp) => {
     if (!enabled.current || delivery.current) return;
     delivery.current = true;
@@ -209,22 +270,39 @@ export default function JavaHelpChat({
     )
       remember(undefined);
   }, [entries, open, disabled]);
+  const startNewChat = () => {
+    if (disabled || busyThreadSwitch || visibleEntries.length === 0) return;
+    const nextId = crypto.randomUUID();
+    setDraftThreadIds((prev) =>
+      prev.includes(nextId) ? prev : [...prev, nextId],
+    );
+    setActiveThreadId(nextId);
+    setDraft("");
+    setError("");
+  };
+
   const ask = async (retry?: JavaHelp) => {
     if (working || stopping || !enabled.current) return;
     let request = retry
       ? {
           id: retry.id,
+          threadId: normalizePromptbookThreadId(retry.threadId),
           question: retry.question,
           seq: retry.requestSeq,
           editor: retry.editor,
         }
       : (localRequest ?? {
           id: crypto.randomUUID(),
+          threadId: resolvedThreadId,
           question: draft.trim(),
           seq: undefined,
           editor: undefined as JavaHelp["editor"],
         });
     if (!request.question) return;
+    const targetThreadId = normalizePromptbookThreadId(
+      request.threadId ?? resolvedThreadId,
+    );
+    request = { ...request, threadId: targetThreadId };
     const controller = new AbortController();
     askAbort.current = controller;
     userStopped.current = false;
@@ -255,6 +333,14 @@ export default function JavaHelpChat({
           ...request,
         },
         { signal: controller.signal },
+      );
+      setDraftThreadIds((prev) =>
+        prev.filter(
+          (tid) =>
+            !(response.help as JavaHelp[]).some(
+              (h) => normalizePromptbookThreadId(h.threadId) === tid,
+            ),
+        ),
       );
       setEntries(response.help);
       setDraft("");
@@ -293,171 +379,98 @@ export default function JavaHelpChat({
       setStopping(false);
     }
   };
-  const pending = entries.findLast((h) => h.state === "pending");
-  const failed =
-    entries.at(-1)?.state === "failed" ? entries.at(-1) : undefined;
-  const ready = entries.find((h) => h.state === "ready" && !h.deliveredAt);
+
+  const blocked =
+    disabled || working || stopping || !!pending || !!localRequest || !!ready;
+
   return (
-    <aside className="java-help-chat" aria-label={`${cfg.shortLabel} reference chat`}>
-      {!embedded && (
-        <div className="reflection-chat-heading">
-          <MessageCircle size={17} />
-          <strong>{cfg.helpLabel}</strong>
-          <Button
-            className="icon-button"
-            aria-label={`Close ${cfg.helpLabel}`}
-            onClick={onClose}
-          >
-            <X size={16} />
-          </Button>
-        </div>
-      )}
-      <p className="java-help-note">
-        API and syntax reference · Timer keeps running. Questions and delivered
-        replies are saved with this attempt.
-      </p>
-      <div className="java-help-messages">
-        {!entries.length && (
-          <div className="reflection-empty">
-            <p>
-              Ask about a {cfg.profileLabel}{" "}
-              {cfg.id === "cpp"
-                ? "API, header, syntax rule, or compiler message."
-                : "API, import, syntax rule, or compiler message."}
-            </p>
-            <small>
-              Try “{cfg.examplePrompt}” Your cursor line and any attached
-              selection are included.
-            </small>
-          </div>
-        )}
-        <JavaHelpLog attemptId={attemptId} entries={entries} language={cfg.id} />
-        {(working || pending) && (
-          <AgentActivity
-            attemptId={attemptId}
-            feature="java-help"
-            active={working}
-            subjectId={localRequest?.id ?? pending?.id}
-            onStop={() => void stop()}
-            stopping={stopping}
-          />
-        )}
-        <div ref={bottom} />
-        {error && (
-          <p role="alert" className="error-text">
-            {error}
-          </p>
-        )}
-        {ready && (
-          <Button
-            className="button secondary"
-            disabled={disabled}
-            onClick={() => void showReply(ready)}
-          >
-            Open reply
-          </Button>
-        )}
-        {(pending || failed || localRequest) && !working && (
-          <Button
-            className="button secondary"
-            disabled={disabled}
-            onClick={() =>
-              void ask(pending ?? (localRequest ? undefined : failed))
-            }
-          >
-            Retry saved question
-          </Button>
-        )}
-        {localRequest && !working && !pending && !ready && (
-          <Button
-            className="text-button"
-            disabled={disabled}
-            onClick={() => {
-              remember(undefined);
-              setDraft("");
-              setError("");
-            }}
-          >
-            Ask a different question
-          </Button>
-        )}
-      </div>
-      <form
-        className="reflection-composer"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void ask();
-        }}
-      >
-        <ChatCodeContext
-          current={editor.current}
-          selection={editor.selection}
-          onAttach={() => editor.attach()}
-          onRemove={editor.clear}
+    <PromptbookPanel
+      language={cfg.id}
+      embedded={embedded}
+      onClose={onClose}
+      threads={threads}
+      activeThreadId={resolvedThreadId}
+      onSelectThread={(v) => {
+        setActiveThreadId(v);
+        setError("");
+      }}
+      onNewChat={startNewChat}
+      newChatDisabled={disabled || busyThreadSwitch || visibleEntries.length === 0}
+      threadSwitchDisabled={busyThreadSwitch}
+      note="Timer keeps running · All Promptbook chats are saved with this attempt."
+      hasVisibleMessages={visibleEntries.length > 0}
+      scrollKey={`${resolvedThreadId}:${visibleEntries.length}:${visibleEntries.at(-1)?.deliveredAt ?? ""}`}
+      error={error}
+      draft={draft}
+      onDraftChange={setDraft}
+      onAsk={() => void ask()}
+      onStop={() => void stop()}
+      working={working}
+      stopping={stopping}
+      inputDisabled={blocked}
+      submitDisabled={blocked || !draft.trim()}
+      placeholder={
+        disabled
+          ? "Resume the timer to ask a question"
+          : `Ask about ${cfg.profileLabel} APIs or syntax…`
+      }
+      editor={editor}
+      textareaRef={input}
+      messages={
+        <JavaHelpLog
+          attemptId={attemptId}
+          entries={visibleEntries}
+          language={cfg.id}
+          showThreadTags={false}
         />
-        <Textarea
-          ref={input}
-          aria-label={`Ask about ${cfg.shortLabel}`}
-          placeholder={
-            disabled
-              ? "Resume the timer to ask a question"
-              : `Ask about ${cfg.profileLabel} APIs or syntax…`
-          }
-          value={draft}
-          maxLength={5000}
-          disabled={
-            disabled ||
-            working ||
-            stopping ||
-            !!pending ||
-            !!localRequest ||
-            !!ready
-          }
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault();
-              void ask();
-            }
-          }}
-        />
-        <div>
-          <span>
-            {working
-              ? "Looking up reference · Click Stop to interrupt"
-              : "Enter to send · Shift+Enter for a new line"}
-          </span>
-          {working || stopping ? (
+      }
+      afterMessages={
+        <>
+          {(working || pending) && (
+            <AgentActivity
+              attemptId={attemptId}
+              feature="java-help"
+              active={working}
+              subjectId={localRequest?.id ?? pending?.id}
+              onStop={() => void stop()}
+              stopping={stopping}
+            />
+          )}
+          {ready && (
             <Button
-              type="button"
-              className="button secondary stop-agent"
-              disabled={stopping}
-              onClick={() => void stop()}
+              className="button secondary"
+              disabled={disabled}
+              onClick={() => void showReply(ready)}
             >
-              <Square size={12} fill="currentColor" />{" "}
-              {stopping ? "Stopping…" : "Stop"}
-            </Button>
-          ) : (
-            <Button
-              type="submit"
-              className="button primary"
-              disabled={
-                disabled ||
-                !draft.trim() ||
-                !!pending ||
-                !!localRequest ||
-                !!ready
-              }
-            >
-              <Send size={14} /> Ask
+              Open reply
             </Button>
           )}
-        </div>
-      </form>
-    </aside>
+          {(pending || failed || localRequest) && !working && (
+            <Button
+              className="button secondary"
+              disabled={disabled}
+              onClick={() =>
+                void ask(pending ?? (localRequest ? undefined : failed))
+              }
+            >
+              Retry saved question
+            </Button>
+          )}
+          {localRequest && !working && !pending && !ready && (
+            <Button
+              className="text-button"
+              disabled={disabled}
+              onClick={() => {
+                remember(undefined);
+                setDraft("");
+                setError("");
+              }}
+            >
+              Ask a different question
+            </Button>
+          )}
+        </>
+      }
+    />
   );
 }

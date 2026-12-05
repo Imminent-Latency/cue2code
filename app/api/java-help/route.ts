@@ -43,6 +43,7 @@ export async function POST(req: Request) {
           action: z.enum(["ask", "deliver"]),
           attemptId: z.string().uuid(),
           id: z.string().uuid(),
+          threadId: z.string().min(1).max(120).optional(),
           seq: z.number().int().positive(),
           question: z.string().trim().min(1).max(5000).optional(),
           editor: editorContextSchema.optional(),
@@ -68,10 +69,10 @@ export async function POST(req: Request) {
     if (body.action === "deliver")
       deliverJavaHelp(store(body.attemptId), body.attemptId, body.id, body.seq);
     else {
-      if (!body.question) throw new Error("Enter a Java question.");
+      if (!body.question) throw new Error("Enter a question for Promptbook.");
       if (locks.has(body.attemptId))
         throw new Error(
-          "A Java reference reply is already running. Your question is saved.",
+          "A Promptbook reply is already running. Your question is saved.",
         );
       locks.add(body.attemptId);
       locked = body.attemptId;
@@ -98,6 +99,7 @@ export async function POST(req: Request) {
               body.attemptId,
               {
                 id: body.id,
+                threadId: body.threadId,
                 seq: body.seq,
                 question: body.question!,
                 editor: body.editor,

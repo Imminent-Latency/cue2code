@@ -14,6 +14,7 @@ import {
 import {
   EditorSurface,
   WorkbenchShell,
+  WorkbenchToolbar,
   resolveWorkbenchFeatures,
   useWorkbenchLayout,
   type WorkbenchWindowDef,
@@ -51,6 +52,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   BarChart3,
+  BookMarked,
   BookOpen,
   Bot,
   Check,
@@ -61,7 +63,6 @@ import {
   Compass,
   FlaskConical,
   History,
-  MessageCircle,
   LoaderCircle,
   Pause,
   Play,
@@ -2222,7 +2223,7 @@ export default function Workspace() {
                   r.now() >= r.attempt.deadline
                 )
                   throw new Error(
-                    "Resume the assessment timer to use Java help.",
+                    "Resume the assessment timer to use Promptbook.",
                   );
                 const event =
                   r.events.find(
@@ -2504,93 +2505,102 @@ function Assessment({
   );
 
   const toolbar = (
-    <header className="assessment-toolbar">
-      <Button
-        className="workspace-home"
-        onClick={onHome}
-        aria-label="Back to Today"
-        title={
-          paused
-            ? "Back to Today · assessment remains paused"
-            : "Back to Today · the timer keeps running"
-        }
-        disabled={busy}
-      >
-        <Code2 size={20} />
-      </Button>
-      <div className="workspace-problem-title">
-        <h1 title={attempt.problem.title}>{attempt.problem.title}</h1>
-        <span className="difficulty">{attempt.problem.difficulty}</span>
-        {attempt.demonstration && (
-          <span className="workspace-demo">TEST SESSION</span>
-        )}
-      </div>
-      <div
-        className={"workspace-timer" + (remaining < 60000 ? " urgent" : "")}
-        aria-label={paused ? "Assessment paused" : "Time remaining"}
-      >
-        <Clock3 size={15} />
-        <strong>{duration(remaining)}</strong>
+    <WorkbenchToolbar
+      leading={
         <Button
-          onClick={onPause}
-          disabled={busy || remaining <= 0}
-          aria-label={paused ? "Resume assessment" : "Pause assessment"}
-          title={paused ? "Resume" : "Pause"}
-        >
-          {paused ? <Play size={15} /> : <Pause size={15} />}
-        </Button>
-      </div>
-      <div className="workspace-judge-actions">
-        <Button
-          className="button secondary"
-          disabled={
-            paused ||
-            busy ||
-            judgeBusy ||
-            pending ||
-            !validInput ||
-            remaining <= 0 ||
-            attempt.problem.questionId === "demo"
+          className="workspace-home"
+          onClick={onHome}
+          aria-label="Back to Today"
+          title={
+            paused
+              ? "Back to Today · assessment remains paused"
+              : "Back to Today · the timer keeps running"
           }
-          onClick={() => {
-            setTab("results");
-            layoutController.openWindow("tests");
-            onJudge("run", input);
-          }}
+          disabled={busy}
         >
-          <Play size={14} />
-          <span>Run tests</span>
+          <Code2 size={20} />
         </Button>
-        <div className="workspace-submit-group">
+      }
+      title={attempt.problem.title}
+      titleTooltip={attempt.problem.title}
+      badges={
+        <>
+          <span className="difficulty">{attempt.problem.difficulty}</span>
+          {attempt.demonstration && (
+            <span className="workspace-demo">TEST SESSION</span>
+          )}
+        </>
+      }
+      center={
+        <div
+          className={"workspace-timer" + (remaining < 60000 ? " urgent" : "")}
+          aria-label={paused ? "Assessment paused" : "Time remaining"}
+        >
+          <Clock3 size={15} />
+          <strong>{duration(remaining)}</strong>
           <Button
-            className="button primary"
-            title="Submit to the full judge suite. An accepted submission ends the assessment."
+            onClick={onPause}
+            disabled={busy || remaining <= 0}
+            aria-label={paused ? "Resume assessment" : "Pause assessment"}
+            title={paused ? "Resume" : "Pause"}
+          >
+            {paused ? <Play size={15} /> : <Pause size={15} />}
+          </Button>
+        </div>
+      }
+      actions={
+        <>
+          <Button
+            className="button secondary"
             disabled={
               paused ||
               busy ||
               judgeBusy ||
               pending ||
+              !validInput ||
               remaining <= 0 ||
               attempt.problem.questionId === "demo"
             }
             onClick={() => {
               setTab("results");
               layoutController.openWindow("tests");
-              onJudge("submit", input);
+              onJudge("run", input);
             }}
           >
-            <ArrowUpRight size={14} />
-            {pending || judgeBusy ? "Judging…" : "Submit"}
+            <Play size={14} />
+            <span>Run tests</span>
           </Button>
-          <AssessmentMenu
-            disabled={busy || remaining <= 0}
-            assistanceDisabled={paused || busy || remaining <= 0}
-            onFinish={onFinish}
-            onAssistance={() => setShowAssistance(!showAssistance)}
-          />
-        </div>
-      </div>
-    </header>
+          <div className="workspace-submit-group">
+            <Button
+              className="button primary"
+              title="Submit to the full judge suite. An accepted submission ends the assessment."
+              disabled={
+                paused ||
+                busy ||
+                judgeBusy ||
+                pending ||
+                remaining <= 0 ||
+                attempt.problem.questionId === "demo"
+              }
+              onClick={() => {
+                setTab("results");
+                layoutController.openWindow("tests");
+                onJudge("submit", input);
+              }}
+            >
+              <ArrowUpRight size={14} />
+              {pending || judgeBusy ? "Judging…" : "Submit"}
+            </Button>
+            <AssessmentMenu
+              disabled={busy || remaining <= 0}
+              assistanceDisabled={paused || busy || remaining <= 0}
+              onFinish={onFinish}
+              onAssistance={() => setShowAssistance(!showAssistance)}
+            />
+          </div>
+        </>
+      }
+    />
   );
 
   const center = (
@@ -2769,7 +2779,7 @@ function Assessment({
     {
       id: "help",
       title: lang.helpLabel,
-      icon: <MessageCircle size={14} />,
+      icon: <BookMarked size={14} />,
       defaultZone: "right",
       defaultCollapsed: true,
       disabled: !features.helpChat,
