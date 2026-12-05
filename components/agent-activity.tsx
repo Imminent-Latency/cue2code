@@ -11,6 +11,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { api } from "@/lib/browser";
+import { traceRouteHref } from "@/lib/routes";
 import type {
   AgentActivityData,
   AgentActivityStep,
@@ -294,7 +295,7 @@ export default function AgentActivity({
           {data && !(feature === "java-help" && data.detailsHidden) && (
             <a
               className="agent-trace-link"
-              href={`/?trace=${data.traceId}`}
+              href={traceRouteHref(data.traceId)}
               target="_blank"
               rel="noopener noreferrer"
             >

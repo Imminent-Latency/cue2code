@@ -20,7 +20,15 @@ import { Button } from "./ui";
 import { ChatComposer } from "./chat";
 import { SplitPane } from "./split-pane";
 import CoachText from "./coach-text";
-import ReviewFlagButton from "./review-flag";
+import {
+  AiFeedbackPrompt,
+  SessionFeedbackModal,
+  useAiFeedbackLookup,
+} from "./feedback";
+import {
+  ReportProblemButton,
+  useRegisterReportContext,
+} from "./report-problem";
 import AgentActivity from "./agent-activity";
 import ResearchSources from "./research-sources";
 import { JavaHelpLog } from "./java-help";
@@ -188,6 +196,22 @@ export default function ReflectionWorkspace({
   const lang = languageConfig(a.language);
   const code = useMemo(() => replay(a, seq), [a, seq]);
   const chatEditor = useEditorChat(code, lang.id);
+  const [sessionFeedbackModalOpen, setSessionFeedbackModalOpen] =
+    useState(false);
+  const { itemsByKey: feedbackByKey, ensureAttempt } = useAiFeedbackLookup();
+  useEffect(() => {
+    ensureAttempt(a.id);
+  }, [ensureAttempt, a.id]);
+  useRegisterReportContext(`reflection:${a.id}`, () => ({
+    view: "reflection",
+    attemptId: a.id,
+    problemTitle: a.problem.title,
+    codeSnapshot: {
+      source: code,
+      language: lang.id,
+      filePath: lang.filename,
+    },
+  }));
   useEffect(() => {
     if (chatEditor.focusRequest) input.current?.focus();
   }, [chatEditor.focusRequest]);
@@ -201,7 +225,13 @@ export default function ReflectionWorkspace({
         .length
     : undefined;
   const safe = (fn: () => Promise<void>) => void fn().catch(onError);
-  const handleMoveOn = () =>
+  const hasReflectionReply = messages.some(
+    (m) => m.role === "assistant" && m.kind !== "intake",
+  );
+  const hasRatedReflectionSession = Boolean(
+    feedbackByKey[`reflection-session:${a.id}`],
+  );
+  const completeAndExitReflection = () =>
     safe(async () => {
       if (movingOn) return;
       setMovingOn(true);
@@ -213,6 +243,13 @@ export default function ReflectionWorkspace({
         setMovingOn(false);
       }
     });
+  const handleMoveOn = () => {
+    if (hasReflectionReply && !closed && !hasRatedReflectionSession) {
+      setSessionFeedbackModalOpen(true);
+      return;
+    }
+    completeAndExitReflection();
+  };
   const handleStop = async (discardPending = true) => {
     const res = await onStopAgent?.({ discardPending, scope: "reflection" });
     if (res?.discarded?.text) {
@@ -414,6 +451,9 @@ export default function ReflectionWorkspace({
             {intakeActive ? "Initial reflection" : "Reflection"}
             {a.demonstration ? " · Demonstration" : ""}
           </span>
+        </div>
+        <div className="reflection-toolbar-report">
+          <ReportProblemButton compact />
         </div>
       </header>
       <SplitPane
@@ -868,6 +908,19 @@ export default function ReflectionWorkspace({
                         <article
                           className={"reflection-message " + m.role}
                           key={m.id}
+                          data-report-region={
+                            m.role === "assistant"
+                              ? "reflection-message"
+                              : undefined
+                          }
+                          data-report-label={
+                            m.role === "assistant"
+                              ? "Reflection coach reply"
+                              : undefined
+                          }
+                          data-report-attempt-id={a.id}
+                          data-report-message-id={m.id}
+                          data-report-trace-id={m.research?.traceId}
                         >
                           <span className="reflection-speaker">
                             {m.role === "user" ? "You" : "Coach"}
@@ -922,9 +975,10 @@ export default function ReflectionWorkspace({
                                 feature="reflection"
                                 traceId={m.research?.traceId}
                               />
-                              <ReviewFlagButton
+                              <AiFeedbackPrompt
+                                variant="inline"
                                 target={{
-                                  kind: "reflection",
+                                  kind: "reflection-message",
                                   attemptId: a.id,
                                   messageId: m.id,
                                 }}
@@ -1096,6 +1150,16 @@ export default function ReflectionWorkspace({
                           </div>
                         </div>
                       )}
+                    {(ready || closed) && hasReflectionReply && (
+                      <AiFeedbackPrompt
+                        variant="session"
+                        prompt="How did the coach perform?"
+                        target={{
+                          kind: "reflection-session",
+                          attemptId: a.id,
+                        }}
+                      />
+                    )}
                     <div ref={bottom} />
                   </div>
                   {closed ? (
@@ -1250,13 +1314,17 @@ export default function ReflectionWorkspace({
                           )}
                         </div>
                       )}
-                      <ReviewFlagButton
-                        target={{
-                          kind: "evaluation",
-                          attemptId: a.id,
-                          createdAt: evaluation.createdAt,
-                        }}
-                      />
+                      {debriefReady && (
+                        <AiFeedbackPrompt
+                          variant="inline"
+                          prompt="Were these takeaways helpful?"
+                          target={{
+                            kind: "debrief-evaluation",
+                            attemptId: a.id,
+                            createdAt: evaluation.createdAt,
+                          }}
+                        />
+                      )}
                       {evaluation.questionReview && (
                         <details className="diagnostic-event">
                           <summary>
@@ -1324,6 +1392,22 @@ export default function ReflectionWorkspace({
             </aside>
           )
         }
+      />
+      <SessionFeedbackModal
+        opened={sessionFeedbackModalOpen}
+        title="Reflection feedback"
+        prompt="How did the coach perform?"
+        target={{ kind: "reflection-session", attemptId: a.id }}
+        confirmLabel="Save & move on"
+        skipLabel="Skip & move on"
+        onComplete={() => {
+          setSessionFeedbackModalOpen(false);
+          completeAndExitReflection();
+        }}
+        onSkip={() => {
+          setSessionFeedbackModalOpen(false);
+          completeAndExitReflection();
+        }}
       />
     </section>
   );

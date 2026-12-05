@@ -4,11 +4,21 @@ import { Badge, Button, Group, Select } from "@mantine/core";
 import CoachText from "./coach-text";
 import { useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
+import { computeHighlightPercentBox } from "@/lib/page-inspector";
 import type { ReviewFlag, ReviewFlagSummary } from "@/lib/review-flag-types";
-export default function ReviewFlags({ initialId }: { initialId?: string }) {
+export default function ReviewFlags({
+  initialId,
+  onSelect,
+}: {
+  initialId?: string;
+  onSelect?: (id: string) => void;
+}) {
   const [flags, setFlags] = useState<ReviewFlagSummary[]>([]),
     [total, setTotal] = useState(0),
     [selected, setSelected] = useState(initialId ?? "");
+  useEffect(() => {
+    setSelected(initialId ?? "");
+  }, [initialId]);
   const [detail, setDetail] = useState<ReviewFlag>(),
     [status, setStatus] = useState(""),
     [offset, setOffset] = useState(0),
@@ -83,13 +93,32 @@ export default function ReviewFlags({ initialId }: { initialId?: string }) {
         visibleSource?: string;
         selectedItem?: { text?: string; answer?: string; summary?: string };
         prescription?: { reason: string };
+        url?: string;
+        viewport?: { width: number; height: number };
+        selectedElement?: {
+          label: string;
+          selector: string;
+          rect: { x: number; y: number; width: number; height: number };
+          textSnippet?: string;
+        };
       }
     | undefined;
+  const pageTarget =
+    detail?.bundle.target.kind === "page-report"
+      ? detail.bundle.target
+      : undefined;
+  const reportElement = pageTarget?.selectedElement ?? captured?.selectedElement;
+  const reportViewport = pageTarget?.viewport ?? captured?.viewport;
+  const highlightBox =
+    reportElement && reportViewport
+      ? computeHighlightPercentBox(reportElement.rect, reportViewport)
+      : null;
   const capturedText =
     captured?.selectedItem?.text ??
     captured?.selectedItem?.answer ??
     captured?.selectedItem?.summary ??
-    captured?.prescription?.reason;
+    captured?.prescription?.reason ??
+    reportElement?.textSnippet;
   useManagedToast(
     "review-flags-error",
     error
@@ -125,7 +154,7 @@ export default function ReviewFlags({ initialId }: { initialId?: string }) {
             aria-label="Show"
             className="diag-filter"
             data={[
-              { value: "", label: "All flags" },
+              { value: "", label: "All reports" },
               { value: "open", label: "Open" },
               { value: "resolved", label: "Reviewed" },
             ]}
@@ -140,20 +169,20 @@ export default function ReviewFlags({ initialId }: { initialId?: string }) {
             variant="default"
             onClick={() => void load().catch((e) => setError(e.message))}
           >
-            Refresh flags
+            Refresh reports
           </Button>
         </div>
       </div>
       <div
         className={`diagnostics-grid${!flags.length && !selected ? " is-empty" : ""}`}
       >
-        <aside className="diagnostic-list" aria-label="Review flags">
-          <p className="diagnostic-count">{total} flags</p>
+        <aside className="diagnostic-list" aria-label="Problem reports">
+          <p className="diagnostic-count">{total} reports</p>
           <div className="diagnostic-list-body">
             {!flags.length && (
               <p className="diag-empty-line">
-                Use “Flag for review” beside a reply or recommendation, or in
-                the editor.
+                Use “Report a problem” at the top of any page to capture a
+                snapshot and highlight an area.
               </p>
             )}
             {flags.map((f) => (
@@ -163,7 +192,10 @@ export default function ReviewFlags({ initialId }: { initialId?: string }) {
                 aria-current={selected === f.id ? "true" : undefined}
                 key={f.id}
                 title={`${f.title} · ${f.category} · ${f.mode} · ${new Date(f.createdAt).toLocaleString()}`}
-                onClick={() => setSelected(f.id)}
+                onClick={() => {
+                  setSelected(f.id);
+                  onSelect?.(f.id);
+                }}
               >
                 <span className="diagnostic-run-head">
                   <strong>{f.title}</strong>
@@ -242,6 +274,32 @@ export default function ReviewFlags({ initialId }: { initialId?: string }) {
                 <p className="review-flag-note">
                   {detail.note || "No note added."}
                 </p>
+                {detail.hasScreenshot && (
+                  <div className="report-screenshot-frame detail">
+                    <img
+                      src={`/api/review-flags?screenshot=${encodeURIComponent(detail.id)}`}
+                      alt="Captured page screenshot"
+                      className="report-screenshot-img"
+                    />
+                    {highlightBox && (
+                      <div
+                        className="report-screenshot-box"
+                        style={{
+                          left: `${highlightBox.leftPct}%`,
+                          top: `${highlightBox.topPct}%`,
+                          width: `${highlightBox.widthPct}%`,
+                          height: `${highlightBox.heightPct}%`,
+                        }}
+                      />
+                    )}
+                  </div>
+                )}
+                {reportElement && (
+                  <p className="diag-detail-meta">
+                    Selected area: <strong>{reportElement.label}</strong> (
+                    <code>{reportElement.selector}</code>)
+                  </p>
+                )}
                 <p className="diag-detail-usage">{detail.bundle.traceNote}</p>
                 <Group gap="xs" className="diag-detail-actions">
                   <Button variant="default" size="xs" onClick={download}>

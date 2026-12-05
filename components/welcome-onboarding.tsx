@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { Button, Panel } from "./ui";
+import { ReportProblemButton } from "./report-problem";
 import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { ConnectionLine } from "./connections-view";
 import ProfileSwitcher, { type ProfilesPayloadDto } from "./profile-switcher";
@@ -302,6 +303,7 @@ export default function WelcomeOnboarding({
         </nav>
 
         <div className="onboarding-topbar-actions">
+          <ReportProblemButton compact />
           <ProfileSwitcher
             profiles={profiles}
             variant="pill"

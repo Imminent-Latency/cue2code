@@ -356,16 +356,21 @@ function HumanLabelBar({
 }
 
 export default function EvalsView({
+  routeTab,
   initialRunId,
   initialTraceId,
-  onSyncUrl,
+  onRouteChange,
 }: {
+  routeTab?: EvalsTab;
   initialRunId?: string;
   initialTraceId?: string;
-  onSyncUrl?: (runId?: string, traceId?: string) => void;
+  onRouteChange?: (
+    next: { tab: EvalsTab; runId?: string; traceId?: string },
+    mode?: "push" | "replace",
+  ) => void;
 }) {
   const [tab, setTab] = useState<EvalsTab>(
-    initialTraceId ? "traces" : initialRunId ? "overview" : "catalog",
+    routeTab ?? (initialTraceId ? "traces" : initialRunId ? "overview" : "catalog"),
   );
   const [runs, setRuns] = useState<EvalRunSummary[]>([]);
   const [docs, setDocs] = useState<Array<{ filename: string; title: string; exists: boolean }>>(
@@ -469,10 +474,26 @@ export default function EvalsView({
   }, [loadRuns]);
 
   useEffect(() => {
+    if (routeTab) {
+      setTab(routeTab);
+    }
+  }, [routeTab]);
+
+  useEffect(() => {
+    if (initialRunId) {
+      setSelectedRunId(initialRunId);
+      setTraceViewerRunId(initialRunId);
+    }
+  }, [initialRunId]);
+
+  useEffect(() => {
+    setTraceViewerTraceId(initialTraceId ?? null);
+  }, [initialTraceId]);
+
+  useEffect(() => {
     if (!selectedRunId) return;
     if (!traceViewerRunId) setTraceViewerRunId(selectedRunId);
-    onSyncUrl?.(selectedRunId, traceViewerTraceId ?? undefined);
-  }, [selectedRunId, traceViewerRunId, traceViewerTraceId, onSyncUrl]);
+  }, [selectedRunId, traceViewerRunId]);
 
   // Fetch leaderboard when Catalog tab is open
   useEffect(() => {
@@ -578,11 +599,47 @@ export default function EvalsView({
     };
   }, [tab, activeDocName]);
 
+  function syncEvalsRoute(
+    nextTab: EvalsTab,
+    nextRunId?: string,
+    nextTraceId?: string | null,
+    mode: "push" | "replace" = "push",
+  ) {
+    if (nextTab === "catalog" || nextTab === "docs") {
+      onRouteChange?.({ tab: nextTab }, mode);
+      return;
+    }
+    if (nextTab === "traces") {
+      onRouteChange?.(
+        {
+          tab: "traces",
+          runId: nextRunId || undefined,
+          traceId: nextTraceId || undefined,
+        },
+        mode,
+      );
+      return;
+    }
+    onRouteChange?.({ tab: nextTab, runId: nextRunId || undefined }, mode);
+  }
+
+  function handleTabChange(nextTab: EvalsTab) {
+    setTab(nextTab);
+    const activeRun =
+      nextTab === "traces" ? traceViewerRunId || selectedRunId : selectedRunId;
+    syncEvalsRoute(
+      nextTab,
+      activeRun,
+      nextTab === "traces" ? traceViewerTraceId : null,
+      "push",
+    );
+  }
+
   function openTrace(runId: string, traceId: string | null) {
     setTraceViewerRunId(runId);
     setTraceViewerTraceId(traceId);
     setTab("traces");
-    onSyncUrl?.(runId, traceId ?? undefined);
+    syncEvalsRoute("traces", runId, traceId, "push");
   }
 
   function openRun(runId: string, nextTab: EvalsTab = "overview", filterModel?: string) {
@@ -591,6 +648,7 @@ export default function EvalsView({
     setTraceViewerTraceId(null);
     if (filterModel !== undefined) setModelFilter(filterModel);
     setTab(nextTab);
+    syncEvalsRoute(nextTab, runId, null, "push");
   }
 
   const groupedRunOptions = useMemo(() => {
@@ -707,7 +765,7 @@ export default function EvalsView({
                 const nextCompare = v === "compare";
                 setCompareMode(nextCompare);
                 if (tab === "catalog" || tab === "docs") {
-                  setTab("overview");
+                  handleTabChange("overview");
                 }
               }}
               data={[
@@ -729,6 +787,9 @@ export default function EvalsView({
                   if (v) {
                     setSelectedRunId(v);
                     setTraceViewerTraceId(null);
+                    if (tab === "overview" || tab === "matrix") {
+                      syncEvalsRoute(tab, v, null, "push");
+                    }
                   }
                 }}
               />
@@ -794,7 +855,7 @@ export default function EvalsView({
       <PageTabs
         aria-label="Eval Suite sections"
         value={tab}
-        onChange={(next) => setTab(next)}
+        onChange={handleTabChange}
         tabs={[
           { value: "catalog", label: "Catalog & Leaderboards", count: runs.length },
           { value: "overview", label: "Overview" },
@@ -2489,6 +2550,7 @@ export default function EvalsView({
                 if (v) {
                   setTraceViewerRunId(v);
                   setTraceViewerTraceId(null);
+                  syncEvalsRoute("traces", v, null, "push");
                 }
               }}
             />
@@ -2498,6 +2560,10 @@ export default function EvalsView({
               runId={activeTraceRun.id}
               initialTraceId={traceViewerTraceId}
               hasTracesDb={activeTraceRun.hasTracesDb}
+              onSelectTrace={(tId) => {
+                setTraceViewerTraceId(tId);
+                syncEvalsRoute("traces", activeTraceRun.id, tId, "push");
+              }}
             />
           )}
         </PageTabPanel>

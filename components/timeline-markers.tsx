@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "@/lib/browser";
+import { reportRouteHref, traceRouteHref } from "@/lib/routes";
 import type { AttemptReviewFlag } from "@/lib/review-flag-types";
 import {
   clampTimelineMs,
@@ -1082,7 +1083,7 @@ export function TimelineInspectorCard({
         {traceId && (
           <a
             className="timeline-action-chip link"
-            href={`/?trace=${encodeURIComponent(traceId)}`}
+            href={traceRouteHref(traceId)}
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -1092,7 +1093,7 @@ export function TimelineInspectorCard({
         {item.itemType === "flag" && item.reviewFlag && (
           <a
             className="timeline-action-chip link"
-            href={`/?flag=${encodeURIComponent(item.reviewFlag.flagId)}`}
+            href={reportRouteHref(item.reviewFlag.flagId)}
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -1327,7 +1328,7 @@ export function TimelineInspectorCard({
                     {v.analystTraceId && (
                       <a
                         className="timeline-mini-link"
-                        href={`/?trace=${encodeURIComponent(v.analystTraceId)}`}
+                        href={traceRouteHref(v.analystTraceId)}
                         target="_blank"
                         rel="noopener noreferrer"
                       >

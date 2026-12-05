@@ -54,6 +54,36 @@ export function normalizeProjectPath(raw: string): string {
   return segments.join("/");
 }
 
+export function parentFolderPath(projectPath: string): string {
+  const trimmed = projectPath.trim().replace(/\/+$/, "");
+  const slashIdx = trimmed.lastIndexOf("/");
+  return slashIdx < 0 ? "" : trimmed.slice(0, slashIdx);
+}
+
+export function computeMovedPath(
+  sourcePath: string,
+  targetFolder: string,
+  sourceIsFolder: boolean,
+): string | null {
+  try {
+    const source = normalizeProjectPath(sourcePath);
+    const target = targetFolder.trim() ? normalizeProjectPath(targetFolder) : "";
+    const slashIdx = source.lastIndexOf("/");
+    const name = slashIdx >= 0 ? source.slice(slashIdx + 1) : source;
+    const nextPath = target ? `${target}/${name}` : name;
+    if (nextPath === source) return null;
+    if (
+      sourceIsFolder &&
+      (target === source || target.startsWith(`${source}/`))
+    ) {
+      return null;
+    }
+    return normalizeProjectPath(nextPath);
+  } catch {
+    return null;
+  }
+}
+
 export function buildFileTree(
   files: Record<string, string>,
   folders: string[] = [],

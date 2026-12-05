@@ -1,6 +1,5 @@
 "use client";
-import { Flag } from "lucide-react";
-import { useReviewFlag } from "./review-flag";
+import { useRegisterReportContext } from "./report-problem";
 import loader from "@monaco-editor/loader";
 import type * as Monaco from "monaco-editor";
 import { useEffect, useRef } from "react";
@@ -76,10 +75,6 @@ export default function CodeEditor({
   const lang = languageConfig(language);
   const resolvedMonacoLanguage = customMonacoLanguage ?? lang.monacoLanguage;
   const resolvedLabel = label ?? filePath ?? lang.filename;
-  const flag = useReviewFlag();
-  const flagRef = useRef({ flag, reviewTarget });
-  flagRef.current = { flag, reviewTarget };
-  const captureFlag = useRef<(() => void) | undefined>(undefined);
   const chat = useRef({ onContextChange, onAskHelp, helpDisabled });
   chat.current = { onContextChange, onAskHelp, helpDisabled };
   const runRef = useRef({ onRunFile, runBusy });
@@ -122,17 +117,36 @@ export default function CodeEditor({
     monacoLanguage: resolvedMonacoLanguage,
   };
   const applying = useRef(false);
+  useRegisterReportContext(`code-editor:${lang.id}`, () => {
+    const ed = current.current;
+    const editor = ed
+      ? "getModifiedEditor" in ed
+        ? ed.getModifiedEditor()
+        : ed
+      : undefined;
+    const model = editor?.getModel();
+    const pos = editor?.getPosition();
+    const sel = editor?.getSelection();
+    const sourceText = model && !model.isDisposed() ? model.getValue() : latest.current.value;
+    const selText =
+      model && sel && !sel.isEmpty() ? model.getValueInRange(sel) : undefined;
+    return {
+      ...(reviewTarget?.attemptId ? { attemptId: reviewTarget.attemptId } : {}),
+      codeSnapshot: {
+        source: sourceText,
+        language: latest.current.language,
+        filePath: latest.current.filePath ?? languageConfig(latest.current.language).filename,
+        ...(pos ? { cursorLine: pos.lineNumber, cursorColumn: pos.column } : {}),
+        ...(selText ? { selectionText: selText } : {}),
+      },
+    };
+  });
   const mountChat = (
     editor: Monaco.editor.IStandaloneCodeEditor,
     monaco: typeof Monaco,
     disposables: { dispose: () => void }[],
   ) => {
-    if (
-      !chat.current.onContextChange &&
-      !chat.current.onAskHelp &&
-      !flagRef.current.reviewTarget
-    )
-      return;
+    if (!chat.current.onContextChange && !chat.current.onAskHelp) return;
     const capture = (): EditorContextDraft | undefined => {
       const model = editor.getModel(),
         cursor = editor.getPosition(),
@@ -157,32 +171,6 @@ export default function CodeEditor({
             : undefined,
       };
     };
-    const report = () => {
-      const context = capture(),
-        target = flagRef.current.reviewTarget,
-        model = editor.getModel();
-      if (context && target && model)
-        flagRef.current.flag({
-          kind: "editor",
-          attemptId: target.attemptId,
-          source: model.getValue(),
-          editor: { ...context, source: target.source, seq: target.seq },
-        });
-    };
-    captureFlag.current = report;
-    if (flagRef.current.reviewTarget)
-      disposables.push(
-        editor.addAction({
-          id: "duo.flag-review",
-          label: "Flag this editor for review",
-          keybindings: [
-            monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyB,
-          ],
-          contextMenuGroupId: "navigation",
-          contextMenuOrder: 1.6,
-          run: report,
-        }),
-      );
     const ask = () => {
       const context = capture();
       if (context && !chat.current.helpDisabled)
@@ -248,7 +236,6 @@ export default function CodeEditor({
       dispose: () => {
         refreshChat.current = undefined;
         refreshGlyph.current = undefined;
-        captureFlag.current = undefined;
         if (chat.current.onAskHelp) editor.removeGlyphMarginWidget(widget);
         wrapper.remove();
       },
@@ -1192,20 +1179,14 @@ export default function CodeEditor({
     }
   }, [value, readOnly, diffFrom, revealLine]);
   return (
-    <div className="editor-review-wrap">
+    <div
+      className="editor-review-wrap"
+      data-report-region="editor"
+      data-report-label={`Code editor (${resolvedLabel})`}
+      data-report-file={filePath ?? lang.filename}
+      data-report-attempt-id={reviewTarget?.attemptId}
+    >
       <div className="editor-inner" ref={container} />
-      {reviewTarget && (
-        <button
-          type="button"
-          className="editor-flag-button"
-          aria-label="Flag editor for review"
-          title="Flag editor for review · ⌘⌥B / Ctrl+Alt+B"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => captureFlag.current?.()}
-        >
-          <Flag size={13} />
-        </button>
-      )}
     </div>
   );
 }

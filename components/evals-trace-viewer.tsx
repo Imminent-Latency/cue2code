@@ -424,10 +424,12 @@ export function EvalsTraceViewer({
   runId,
   initialTraceId,
   hasTracesDb,
+  onSelectTrace,
 }: {
   runId: string;
   initialTraceId?: string | null;
   hasTracesDb: boolean;
+  onSelectTrace?: (traceId: string) => void;
 }) {
   const [traces, setTraces] = useState<EvalTraceListItem[]>([]);
   const [selectedId, setSelectedId] = useState<string>(initialTraceId ?? "");
@@ -595,7 +597,10 @@ export function EvalsTraceViewer({
                 key={item.id}
                 type="button"
                 className={`eval-trace-item${selectedId === item.id ? " is-active" : ""}`}
-                onClick={() => setSelectedId(item.id)}
+                onClick={() => {
+                  setSelectedId(item.id);
+                  onSelectTrace?.(item.id);
+                }}
               >
                 <div className="eval-trace-item-top">
                   <strong>{item.model.replace(/^ollama\//, "")}</strong>

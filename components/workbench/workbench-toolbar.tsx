@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { ReportProblemButton } from "@/components/report-problem";
 
 export function WorkbenchToolbar({
   leading,
@@ -31,7 +32,10 @@ export function WorkbenchToolbar({
         {badges}
       </div>
       {center}
-      {actions && <div className="workspace-judge-actions">{actions}</div>}
+      <div className="workspace-judge-actions">
+        {actions}
+        <ReportProblemButton compact />
+      </div>
     </header>
   );
 }

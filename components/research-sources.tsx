@@ -1,4 +1,5 @@
 "use client";
+import { traceRouteHref } from "@/lib/routes";
 import type { ResearchBundle, ResearchSource } from "@/lib/research-types";
 export function citationUrl(url: string) {
   try {
@@ -62,7 +63,7 @@ export default function ResearchSources({
   const traceLink = research.traceId ? (
     <a
       className="agent-trace-link"
-      href={`/?trace=${research.traceId}`}
+      href={traceRouteHref(research.traceId)}
       target="_blank"
       rel="noopener noreferrer"
     >

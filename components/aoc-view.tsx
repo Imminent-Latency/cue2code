@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@mantine/core";
 import {
   AlertTriangle,
@@ -45,16 +45,18 @@ function formatCountdown(seconds: number): string {
 
 export default function AocView({
   connection,
+  activeDayNumber,
   onBridgeAction,
   onRecheckBridge,
   onOpenConnections,
   onActiveDayChange,
 }: {
   connection: AocConnection;
+  activeDayNumber?: number;
   onBridgeAction: () => void;
   onRecheckBridge: () => void;
   onOpenConnections: () => void;
-  onActiveDayChange: (open: boolean) => void;
+  onActiveDayChange: (day: number | null) => void;
 }) {
   const [calendar, setCalendar] = useState<AocCalendar>(() =>
     defaultAocCalendar(),
@@ -69,6 +71,10 @@ export default function AocView({
     starters: { java: string; cpp: string };
     projects: { java: AocProjectSnapshot; cpp: AocProjectSnapshot };
   } | null>(null);
+  const activeDayRef = useRef<number | null>(null);
+  activeDayRef.current = activeDay?.record.day ?? null;
+  const openingDayRef = useRef<number | null>(null);
+  openingDayRef.current = openingDay;
   const [error, setError] = useState("");
   const [tickNow, setTickNow] = useState(Date.now());
 
@@ -136,23 +142,52 @@ export default function AocView({
     }
   }, [loading, activeDay, connection.kind, calendar.fetchedAt, calendar.isSignedIn, syncCalendar]);
 
-  const openDay = async (dayNum: number) => {
-    setOpeningDay(dayNum);
-    setError("");
-    try {
-      const data = await api(`/api/aoc/day/${dayNum}`);
-      setActiveDay({
-        record: data.day,
-        starters: data.starters,
-        projects: data.projects,
-      });
-      onActiveDayChange(true);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setOpeningDay(null);
+  const openDay = useCallback(
+    async (dayNum: number, notifyRoute = true) => {
+      if (openingDayRef.current === dayNum) return;
+      openingDayRef.current = dayNum;
+      setOpeningDay(dayNum);
+      setError("");
+      try {
+        const data = await api(`/api/aoc/day/${dayNum}`);
+        setActiveDay({
+          record: data.day,
+          starters: data.starters,
+          projects: data.projects,
+        });
+        if (notifyRoute) {
+          onActiveDayChange(dayNum);
+        }
+      } catch (e) {
+        setError(errorText(e));
+        if (!notifyRoute) {
+          onActiveDayChange(null);
+        }
+      } finally {
+        if (openingDayRef.current === dayNum) {
+          openingDayRef.current = null;
+        }
+        setOpeningDay(null);
+      }
+    },
+    [onActiveDayChange],
+  );
+
+  useEffect(() => {
+    if (activeDayNumber === undefined) {
+      if (activeDayRef.current !== null) {
+        setActiveDay(null);
+        void loadLocal();
+      }
+      return;
     }
-  };
+    if (
+      activeDayRef.current !== activeDayNumber &&
+      openingDayRef.current !== activeDayNumber
+    ) {
+      void openDay(activeDayNumber, false);
+    }
+  }, [activeDayNumber, openDay, loadLocal]);
 
   const handleRefreshToolchain = useCallback(async () => {
     try {
@@ -189,7 +224,7 @@ export default function AocView({
         toolchain={toolchain}
         onBack={() => {
           setActiveDay(null);
-          onActiveDayChange(false);
+          onActiveDayChange(null);
           void loadLocal();
         }}
         onSyncBridgeAction={onBridgeAction}

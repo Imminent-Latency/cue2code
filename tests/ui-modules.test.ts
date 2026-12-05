@@ -15,6 +15,9 @@ import {
 } from "../components/workbench";
 import { ChatComposer, PromptbookPanel } from "../components/chat";
 import type { EditorChatBinding } from "../components/use-editor-chat";
+import ProblemPrescription from "../components/problem-prescription";
+import { computeMovedPath, parentFolderPath } from "../lib/file-tree";
+import { prescriptionPolicyFor } from "../lib/prescription";
 
 function render(node: ReturnType<typeof createElement>): string {
   return renderToStaticMarkup(createElement(MantineProvider, null, node));
@@ -276,4 +279,111 @@ test("platform workbenches and chat wrappers delegate to modular UI primitives",
   assert.match(read("components/code-editor.tsx"), /GlyphMarginLane\.Left/);
   assert.match(read("components/aoc-workbench.tsx"), /onRunFile=/);
   assert.match(read("components/aoc-workbench.tsx"), /runBusy=\{runBusy\}/);
+
+  // AoC submit bar lives inside Submissions tab rather than TerminalPane bottomSlot.
+  const aocSource = read("components/aoc-workbench.tsx");
+  const termMatch = aocSource.match(/id:\s*"terminal",\s*title:[\s\S]*?id:\s*"submissions",\s*title:/);
+  assert.ok(termMatch, "Expected terminal window before submissions window");
+  assert.doesNotMatch(termMatch[0], /bottomSlot=/);
+  const subMatch = aocSource.match(/id:\s*"submissions",\s*title:[\s\S]*?id:\s*"help",\s*title:/);
+  assert.ok(subMatch, "Expected submissions window before help window");
+  assert.match(subMatch[0], /className="aoc-submissions-pane"[\s\S]*?className="aoc-submit-bar"/);
+});
+
+test("FileExplorer path helpers and draggable/context attributes support moving files and folders", () => {
+  assert.equal(parentFolderPath("Main.java"), "");
+  assert.equal(parentFolderPath("src/utils/Grid.java"), "src/utils");
+
+  assert.equal(computeMovedPath("Main.java", "src", false), "src/Main.java");
+  assert.equal(computeMovedPath("src/utils/Grid.java", "", false), "Grid.java");
+  assert.equal(computeMovedPath("src/a/Grid.java", "src/b", false), "src/b/Grid.java");
+  assert.equal(computeMovedPath("helpers", "src", true), "src/helpers");
+  assert.equal(computeMovedPath("src/utils", "", true), "utils");
+
+  // No-op & invalid self/descendant drops return null.
+  assert.equal(computeMovedPath("src/Main.java", "src", false), null);
+  assert.equal(computeMovedPath("Main.java", "", false), null);
+  assert.equal(computeMovedPath("src", "src", true), null);
+  assert.equal(computeMovedPath("src", "src/utils", true), null);
+
+  const writableHtml = render(
+    createElement(FileExplorer, {
+      files: {
+        "src/Main.java": "public class Main {}",
+        "input.txt": "42\n",
+      },
+      folders: ["src"],
+      activeFile: "src/Main.java",
+      onSelectFile: () => {},
+      onRenamePath: async () => true,
+    }),
+  );
+  assert.match(writableHtml, /data-node-path="src"[^>]*data-node-kind="folder"[^>]*draggable="true"/);
+  assert.match(writableHtml, /data-node-path="input\.txt"[^>]*data-node-kind="file"[^>]*draggable="true"/);
+
+  const readOnlyHtml = render(
+    createElement(FileExplorer, {
+      files: { "src/Main.java": "public class Main {}" },
+      activeFile: "src/Main.java",
+      readOnly: true,
+      onSelectFile: () => {},
+      onRenamePath: async () => true,
+    }),
+  );
+  assert.doesNotMatch(readOnlyHtml, /draggable="true"/);
+});
+
+test("ProblemPrescription labels prior-session evidence and prescriptionPolicyFor prevents stale framing", () => {
+  const html = render(
+    createElement(ProblemPrescription, {
+      controller: {
+        status: {
+          prescription: {
+            id: "rx-1",
+            slug: "reduction-operations-to-make-the-array-elements-equal",
+            title: "Reduction Operations to Make the Array Elements Equal",
+            difficulty: "Medium",
+            minutes: 21,
+            difficultyModifier: 0,
+            kind: "new-challenge",
+            reason:
+              "This counting challenge builds on your earlier Assign Cookies session.",
+            language: "java",
+            model: "gpt-6.2-sol",
+            effort: "low",
+            evidence: [
+              {
+                id: "ev-1",
+                skill: "Isolating a counting bug",
+                observation: "Adding the increment changed results from 0, 0 to 1, 2.",
+                support: "Coach interpretation",
+                date: 1733382300000,
+                source: "Assign Cookies",
+                attemptId: "att-123",
+              },
+            ],
+            createdAt: 1733382300000,
+            contextKey: "ctx-1",
+            skippedSlugs: [],
+          },
+        },
+        setStatus: () => {},
+        error: "",
+        busy: false,
+        start: async () => {},
+      },
+      ready: true,
+      disabled: false,
+      onOpen: () => {},
+      onChoose: () => {},
+      onBrowse: () => {},
+      onConnect: () => {},
+    }),
+  );
+  assert.match(html, /From past session: Assign Cookies/);
+  assert.match(html, /View recorded attempt · Assign Cookies/);
+
+  const policy = prescriptionPolicyFor("java");
+  assert.match(policy, /Lead reason with why the newly chosen problem is a good fit next/);
+  assert.match(policy, /frame it explicitly as a prior session/);
 });

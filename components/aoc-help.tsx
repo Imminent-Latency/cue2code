@@ -5,6 +5,7 @@ import { LoaderCircle, Trash2 } from "lucide-react";
 import { Button } from "./ui";
 import { PromptbookPanel } from "./chat";
 import CoachText from "./coach-text";
+import { AiFeedbackPrompt } from "./feedback";
 import ResearchSources from "./research-sources";
 import { api } from "@/lib/browser";
 import { languageConfig, type LanguageId } from "@/lib/languages";
@@ -255,7 +256,15 @@ export default function AocHelpChat({
       messages={visibleEntries.map((h) => {
         const entryCfg = languageConfig(h.language);
         return (
-          <article className="java-help-exchange" key={h.id}>
+          <article
+            className="java-help-exchange"
+            key={h.id}
+            data-report-region="aoc-reference-help"
+            data-report-label={`AoC Day ${day} Promptbook`}
+            data-report-aoc-day={day}
+            data-report-message-id={h.id}
+            data-report-trace-id={h.research?.traceId}
+          >
             <span className="reflection-speaker">
               You · {entryCfg.profileLabel} reference
             </span>
@@ -269,6 +278,15 @@ export default function AocHelpChat({
                 </span>
                 <CoachText sources={h.research?.sources}>{h.answer}</CoachText>
                 <ResearchSources research={h.research} />
+                <AiFeedbackPrompt
+                  variant="inline"
+                  target={{
+                    kind: "aoc-reference-help",
+                    day,
+                    messageId: h.id,
+                    language: h.language,
+                  }}
+                />
               </>
             ) : (
               <p className="small aoc-help-state">

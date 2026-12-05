@@ -1,5 +1,15 @@
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { readAgentSettings } from "./agent-settings-store";
 import { traces, redact, traceHash, type TraceStore } from "./agent-traces";
+import { aocDatabase } from "./aoc-store";
 import { store, database } from "./store";
 import { prescriptionSchema } from "./prescription-types";
 import { replay } from "./recording";
@@ -12,12 +22,52 @@ import {
   type ReviewFlagSummary,
 } from "./review-flag-types";
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SCREENSHOT_DATA_URL_RE =
+  /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/i;
+
 export class ReviewFlags {
-  constructor(readonly log: TraceStore = traces()) {
+  private readonly screenshotDir: string;
+
+  constructor(
+    readonly log: TraceStore = traces(),
+    screenshotDir?: string,
+  ) {
+    this.screenshotDir = screenshotDir
+      ? path.resolve(/* turbopackIgnore: true */ screenshotDir)
+      : log.file === ":memory:"
+        ? path.join(os.tmpdir(), "cue2code-test-review-screenshots")
+        : path.join(
+            path.dirname(/* turbopackIgnore: true */ log.file),
+            "review-screenshots",
+          );
     log.db.exec(`CREATE TABLE IF NOT EXISTS review_flags (
       id TEXT PRIMARY KEY, createdAt INTEGER NOT NULL, status TEXT NOT NULL,
       requestHash TEXT NOT NULL, summary TEXT NOT NULL, bundle TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS review_flags_created ON review_flags(createdAt DESC);`);
+  }
+
+  getScreenshot(id: string): { bytes: Buffer; mime: string } | null {
+    if (!UUID_RE.test(id)) return null;
+    for (const [ext, mime] of [
+      ["jpg", "image/jpeg"],
+      ["png", "image/png"],
+      ["webp", "image/webp"],
+    ] as const) {
+      const candidate = path.resolve(
+        /* turbopackIgnore: true */ this.screenshotDir,
+        `${id}.${ext}`,
+      );
+      if (!candidate.startsWith(this.screenshotDir + path.sep)) continue;
+      if (existsSync(/* turbopackIgnore: true */ candidate)) {
+        return {
+          bytes: readFileSync(/* turbopackIgnore: true */ candidate),
+          mime,
+        };
+      }
+    }
+    return null;
   }
   get(id: string): ReviewFlag {
     const row = this.log.db
@@ -119,14 +169,126 @@ export class ReviewFlags {
       return this.get(input.id);
     }
     const target = input.target;
+    let storedTarget = target;
     const at = Date.now();
     let context: unknown,
       title = "Agent run",
       traceId: string | undefined,
-      attemptId: string | undefined;
+      attemptId: string | undefined,
+      hasScreenshot = false,
+      selectedLabel: string | undefined;
     let mode: "practice" | "test" =
       deps.mode?.() ?? (database().memory.sandbox ? "test" : "practice");
-    if (target.kind === "prescription") {
+    if (target.kind === "page-report") {
+      selectedLabel = target.selectedElement?.label;
+      const sem = target.selectedElement?.semantic;
+      const pageCtx = target.pageContext;
+      const candidateAttemptId = sem?.attemptId ?? pageCtx?.attemptId;
+      const candidatePrescriptionId =
+        sem?.prescriptionId ?? pageCtx?.prescriptionId;
+      const candidateAocDay = sem?.aocDay ?? pageCtx?.aocDay;
+      traceId = sem?.traceId ?? pageCtx?.traceId;
+
+      if (target.screenshotDataUrl) {
+        const imgMatch = SCREENSHOT_DATA_URL_RE.exec(
+          target.screenshotDataUrl.trim(),
+        );
+        if (imgMatch) {
+          const rawSubtype = imgMatch[1].toLowerCase();
+          const ext = rawSubtype === "jpeg" ? "jpg" : rawSubtype;
+          const bytes = Buffer.from(imgMatch[2], "base64");
+          if (bytes.length > 0 && bytes.length <= 5 * 1024 * 1024) {
+            mkdirSync(/* turbopackIgnore: true */ this.screenshotDir, {
+              recursive: true,
+              mode: 0o700,
+            });
+            const dest = path.resolve(
+              /* turbopackIgnore: true */ this.screenshotDir,
+              `${input.id}.${ext}`,
+            );
+            writeFileSync(/* turbopackIgnore: true */ dest, bytes);
+            chmodSync(/* turbopackIgnore: true */ dest, 0o600);
+            hasScreenshot = true;
+          }
+        }
+        // Keep screenshots on disk rather than bloating the JSON bundle.
+        storedTarget = { ...target, screenshotDataUrl: undefined };
+      }
+
+      const contextPayload: Record<string, unknown> = {
+        url: target.url,
+        viewport: target.viewport,
+        ...(target.selectedElement
+          ? { selectedElement: target.selectedElement }
+          : {}),
+        ...(target.pageContext ? { pageContext: target.pageContext } : {}),
+        ...(target.codeSnapshot
+          ? {
+              visibleSource: target.codeSnapshot.source,
+              codeSnapshot: target.codeSnapshot,
+              sourceHash: traceHash(target.codeSnapshot.source),
+            }
+          : {}),
+      };
+
+      if (candidateAttemptId && UUID_RE.test(candidateAttemptId)) {
+        attemptId = candidateAttemptId;
+        try {
+          const a = structuredClone(
+            deps.attempt
+              ? deps.attempt(candidateAttemptId)
+              : store(candidateAttemptId).get(candidateAttemptId),
+          );
+          mode =
+            deps.mode?.(candidateAttemptId) ??
+            (a.demonstration || store(candidateAttemptId).memory.sandbox
+              ? "test"
+              : "practice");
+          title = a.problem.title;
+          contextPayload.attempt = a;
+          if (!traceId) {
+            traceId = this.log.db
+              .prepare(
+                "SELECT id FROM agent_runs WHERE attemptId=? ORDER BY startedAt DESC,rowid DESC LIMIT 1",
+              )
+              .get(candidateAttemptId)?.id as string | undefined;
+          }
+        } catch {
+          /* Stale or unavailable attempt ID; keep raw page/code snapshot. */
+        }
+      } else if (candidateAocDay !== undefined) {
+        title = `AoC Day ${candidateAocDay}`;
+        mode = "practice";
+        try {
+          contextPayload.aocDay = aocDatabase().getDay(candidateAocDay);
+        } catch {
+          /* Ignore missing AoC record in isolated test runs. */
+        }
+      } else if (candidatePrescriptionId && UUID_RE.test(candidatePrescriptionId)) {
+        try {
+          const p = prescriptionSchema.parse(
+            deps.prescription
+              ? deps.prescription(candidatePrescriptionId)
+              : prescription(candidatePrescriptionId),
+          );
+          title = p.title;
+          contextPayload.prescription = p;
+          if (!traceId) traceId = p.traceId;
+        } catch {
+          /* Ignore unavailable prescription record. */
+        }
+      }
+
+      if (title === "Agent run") {
+        title =
+          pageCtx?.problemTitle ||
+          selectedLabel ||
+          pageCtx?.view ||
+          target.pageTitle ||
+          "Page report";
+      }
+      context = contextPayload;
+    } else if (target.kind === "prescription") {
       const p = prescriptionSchema.parse(
         deps.prescription
           ? deps.prescription(target.prescriptionId)
@@ -280,12 +442,14 @@ export class ReviewFlags {
       attemptId,
       traceState,
       traceCount,
+      ...(hasScreenshot ? { hasScreenshot: true } : {}),
+      ...(selectedLabel ? { selectedLabel } : {}),
     };
     const bundle: ReviewFlag["bundle"] = {
       format: "cue2code-review-flag",
       version: 1,
       capturedAt: at,
-      target,
+      target: storedTarget,
       context,
       settingsAtCapture,
       traces: captured,

@@ -1,6 +1,14 @@
 "use client";
 import { Button, Panel, TextInput, Textarea } from "./ui";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import dynamic from "next/dynamic";
 import {
   Badge,
@@ -27,7 +35,7 @@ import AgentsHub, {
   AGENTS_TAB_LABELS,
   type AgentsTab,
 } from "./agents-hub";
-import EvalsView from "./evals-view";
+import EvalsView, { type EvalsTab } from "./evals-view";
 import DataManagement from "./data-management";
 import { useProblemPrescription } from "./problem-prescription";
 import TodayView from "./today-view";
@@ -39,8 +47,12 @@ import SettingsView, {
   SETTINGS_PAGE_LABELS,
   type SettingsPage,
 } from "./settings-view";
-import ReviewFlagButton from "./review-flag";
 import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
+import { AiFeedbackPrompt } from "./feedback";
+import {
+  ReportProblemButton,
+  useRegisterReportContext,
+} from "./report-problem";
 import ResearchSources from "./research-sources";
 import CoachText from "./coach-text";
 import JavaHelpChat, { type RecordHelp } from "./java-help";
@@ -122,6 +134,12 @@ import { demoProblem } from "@/lib/demo";
 import type { Prescription } from "@/lib/prescription-types";
 import { isManualTimeboxRated } from "@/lib/skill-ratings";
 import { shouldAutoRetryReflectError } from "@/lib/agent-retry";
+import {
+  formatAppRoute,
+  parseAppRoute,
+  parseLegacyQueryRoute,
+  type AppRoute,
+} from "@/lib/routes";
 import type {
   Attempt,
   AttemptSummary,
@@ -168,26 +186,69 @@ const openAttemptKey = (mode: "practice" | "test", profileId = "default") =>
       : "duo-open-attempt"
     : `duo-${mode}-open-attempt-${profileId}`;
 
-export default function Workspace() {
-  const [view, setView] = useState<View>("today");
-  const [settingsPage, setSettingsPage] = useState<SettingsPage>("general");
-  const viewRef = useRef<View>("today");
+export default function Workspace({
+  initialPath = "/",
+}: {
+  initialPath?: string;
+} = {}) {
+  const initialRoute = useMemo<AppRoute>(
+    () => parseAppRoute(initialPath) ?? { view: "today" },
+    [initialPath],
+  );
+  const [view, setView] = useState<View>(
+    initialRoute.view === "attempt" ? "today" : initialRoute.view,
+  );
+  const [settingsPage, setSettingsPage] = useState<SettingsPage>(
+    initialRoute.view === "settings" ? initialRoute.page : "general",
+  );
+  const viewRef = useRef<View>(view);
   viewRef.current = view;
   const onConnectionsPageRef = useRef(false);
   onConnectionsPageRef.current =
     view === "settings" && settingsPage === "connections";
-  const [progressTab, setProgressTab] = useState<ProgressTab>("overview");
-  const [agentsTab, setAgentsTab] = useState<AgentsTab>("agents");
-  const [diagnosticId, setDiagnosticId] = useState<string>();
-  const [evalRunId, setEvalRunId] = useState<string>();
-  const [evalTraceId, setEvalTraceId] = useState<string>();
-  const [reviewFlagId, setReviewFlagId] = useState<string>();
-  const [deepLinked, setDeepLinked] = useState(false);
+  const [progressTab, setProgressTab] = useState<ProgressTab>(
+    initialRoute.view === "history" ? initialRoute.tab : "overview",
+  );
+  const [agentsTab, setAgentsTab] = useState<AgentsTab>(
+    initialRoute.view === "agents" ? initialRoute.tab : "agents",
+  );
+  const [diagnosticId, setDiagnosticId] = useState<string | undefined>(
+    initialRoute.view === "agents" ? initialRoute.traceId : undefined,
+  );
+  const [evalTab, setEvalTab] = useState<EvalsTab>(
+    initialRoute.view === "evals" ? initialRoute.tab : "catalog",
+  );
+  const [evalRunId, setEvalRunId] = useState<string | undefined>(
+    initialRoute.view === "evals" ? initialRoute.runId : undefined,
+  );
+  const [evalTraceId, setEvalTraceId] = useState<string | undefined>(
+    initialRoute.view === "evals" ? initialRoute.traceId : undefined,
+  );
+  const [reviewFlagId, setReviewFlagId] = useState<string | undefined>(
+    initialRoute.view === "agents" ? initialRoute.flagId : undefined,
+  );
+  const [deepLinked, setDeepLinked] = useState(
+    initialRoute.view !== "today",
+  );
   const [state, setState] = useState<any>();
   const storageMode = useRef<"practice" | "test">("practice");
   const activeProfileIdRef = useRef("default");
   const [attempt, setAttempt] = useState<Attempt>();
   const [source, setSource] = useState("");
+  useRegisterReportContext("workspace", () => ({
+    view,
+    ...(attempt?.id ? { attemptId: attempt.id } : {}),
+    ...(attempt?.problem.title ? { problemTitle: attempt.problem.title } : {}),
+    ...(view === "attempt" && attempt?.phase === "active"
+      ? {
+          codeSnapshot: {
+            source,
+            language: attempt.language,
+            filePath: languageConfig(attempt.language).filename,
+          },
+        }
+      : {}),
+  }));
   const [connection, setConnection] = useState<BridgeConnection>(() =>
     initialBridgeState(),
   );
@@ -203,7 +264,10 @@ export default function Workspace() {
   const [aocConnection, setAocConnection] = useState<AocConnection>(() =>
     initialAocConnection(),
   );
-  const [aocDayOpen, setAocDayOpen] = useState(false);
+  const [aocDay, setAocDay] = useState<number | undefined>(
+    initialRoute.view === "aoc" ? initialRoute.day : undefined,
+  );
+  const aocDayOpen = view === "aoc" && aocDay !== undefined;
   const aocConnectionRef = useRef<AocConnection>(aocConnection);
   aocConnectionRef.current = aocConnection;
   const aocProbeInFlight = useRef<Promise<AocConnection> | undefined>(
@@ -428,35 +492,55 @@ export default function Workspace() {
       );
     });
   };
-  const open = useCallback(async (id: string) => {
-    if (opening.current) return;
-    opening.current = true;
-    setBusy("Recovering your session");
-    setError("");
-    try {
-      const { attempt: a, serverTime } = await api("/api/attempts/" + id);
-      const owned = await acquire(id);
-      const r = new Recorder(a, serverTime, setSaveStatus);
-      recorder.current = r;
-      if (owned) await r.recover();
-      const recovered = r.attempt;
-      setAttempt(recovered);
-      setSource(recovered.source);
-      setView("attempt");
-      if (["active", "paused"].includes(recovered.phase)) {
-        warmLanguage(attemptLanguage(recovered));
+  const syncBrowserUrl = useCallback(
+    (route: AppRoute, mode: "push" | "replace" = "push") => {
+      if (typeof window === "undefined") return;
+      const nextPath = formatAppRoute(route);
+      const current = `${window.location.pathname}${window.location.search}`;
+      if (current === nextPath) return;
+      if (mode === "push") {
+        window.history.pushState(null, "", nextPath);
+      } else {
+        window.history.replaceState(null, "", nextPath);
       }
-      localStorage.setItem(
-        openAttemptKey(storageMode.current, activeProfileIdRef.current),
-        id,
-      );
-    } catch (e) {
-      showError(e);
-    } finally {
-      opening.current = false;
-      setBusy("");
-    }
-  }, [reload, warmLanguage]);
+    },
+    [],
+  );
+  const open = useCallback(
+    async (id: string, historyMode: "push" | "replace" | "none" = "push") => {
+      if (opening.current) return;
+      opening.current = true;
+      setBusy("Recovering your session");
+      setError("");
+      try {
+        const { attempt: a, serverTime } = await api("/api/attempts/" + id);
+        const owned = await acquire(id);
+        const r = new Recorder(a, serverTime, setSaveStatus);
+        recorder.current = r;
+        if (owned) await r.recover();
+        const recovered = r.attempt;
+        setAttempt(recovered);
+        setSource(recovered.source);
+        setView("attempt");
+        if (historyMode !== "none") {
+          syncBrowserUrl({ view: "attempt", attemptId: id }, historyMode);
+        }
+        if (["active", "paused"].includes(recovered.phase)) {
+          warmLanguage(attemptLanguage(recovered));
+        }
+        localStorage.setItem(
+          openAttemptKey(storageMode.current, activeProfileIdRef.current),
+          id,
+        );
+      } catch (e) {
+        showError(e);
+      } finally {
+        opening.current = false;
+        setBusy("");
+      }
+    },
+    [reload, warmLanguage, syncBrowserUrl],
+  );
   useEffect(() => {
     const cachedBridge = readCachedBridgeConnection();
     if (cachedBridge) {
@@ -467,43 +551,94 @@ export default function Workspace() {
     if (cachedAgent) setAgentStatus(cachedAgent);
     setStatusHydrated(true);
 
+    const applyParsedRouteState = (route: AppRoute) => {
+      switch (route.view) {
+        case "today":
+          setAocDay(undefined);
+          setView("today");
+          break;
+        case "catalog":
+          setAocDay(undefined);
+          setView("catalog");
+          break;
+        case "aoc":
+          setAocDay(route.day);
+          setView("aoc");
+          break;
+        case "history":
+          setAocDay(undefined);
+          setProgressTab(route.tab);
+          setView("history");
+          break;
+        case "agents":
+          setAocDay(undefined);
+          setAgentsTab(route.tab);
+          setDiagnosticId(route.traceId);
+          setReviewFlagId(route.flagId);
+          setView("agents");
+          break;
+        case "evals":
+          setAocDay(undefined);
+          setEvalTab(route.tab);
+          setEvalRunId(route.runId);
+          setEvalTraceId(route.traceId);
+          setView("evals");
+          break;
+        case "settings":
+          setAocDay(undefined);
+          setSettingsPage(route.page);
+          setView("settings");
+          break;
+      }
+    };
+
     void reload()
       .then((data) => {
-        const params = new URLSearchParams(window.location.search);
-        const viewParam = params.get("view");
-        const attemptParam = params.get("attempt");
-        const runParam = params.get("run");
-        const traceId = params.get("trace");
-        const flagId = params.get("flag");
-        if (viewParam === "evals") {
+        const legacy = parseLegacyQueryRoute(window.location.search);
+        if (legacy) {
           setDeepLinked(true);
-          if (runParam) setEvalRunId(runParam);
-          if (traceId) setEvalTraceId(traceId);
-          setView("evals");
+          if (legacy.view === "attempt") {
+            if (
+              data.attempts.some(
+                (a: AttemptSummary) => a.id === legacy.attemptId,
+              )
+            ) {
+              void open(legacy.attemptId, "replace");
+            } else {
+              syncBrowserUrl({ view: "today" }, "replace");
+              setView("today");
+            }
+            return;
+          }
+          applyParsedRouteState(legacy);
+          syncBrowserUrl(legacy, "replace");
           return;
         }
-        if (
-          attemptParam &&
-          data.attempts.some((a: AttemptSummary) => a.id === attemptParam)
-        ) {
+
+        const route = parseAppRoute(window.location.pathname) ?? {
+          view: "today",
+        };
+        if (route.view === "attempt") {
           setDeepLinked(true);
-          void open(attemptParam);
+          if (
+            data.attempts.some((a: AttemptSummary) => a.id === route.attemptId)
+          ) {
+            void open(route.attemptId, "replace");
+          } else {
+            syncBrowserUrl({ view: "today" }, "replace");
+            setView("today");
+          }
           return;
         }
-        if (flagId) {
+
+        if (route.view !== "today") {
           setDeepLinked(true);
-          setReviewFlagId(flagId);
-          setAgentsTab("flags");
-          setView("agents");
+          applyParsedRouteState(route);
+          syncBrowserUrl(route, "replace");
           return;
         }
-        if (traceId) {
-          setDeepLinked(true);
-          setDiagnosticId(traceId);
-          setAgentsTab("workflows");
-          setView("agents");
-          return;
-        }
+
+        syncBrowserUrl({ view: "today" }, "replace");
         const profileId = data.profiles?.activeProfileId ?? "default";
         const last = localStorage.getItem(
           openAttemptKey(
@@ -511,8 +646,9 @@ export default function Workspace() {
             profileId,
           ),
         );
-        if (last && data.attempts.some((a: AttemptSummary) => a.id === last))
-          void open(last);
+        if (last && data.attempts.some((a: AttemptSummary) => a.id === last)) {
+          void open(last, "replace");
+        }
       })
       .catch(showError);
     void api("/api/agent")
@@ -799,6 +935,74 @@ export default function Workspace() {
     }, 2500);
     return () => clearInterval(timer);
   }, []);
+  useEffect(() => {
+    const onPopState = () => {
+      const route = parseAppRoute(window.location.pathname) ?? {
+        view: "today",
+      };
+      if (viewRef.current === "attempt" && route.view !== "attempt") {
+        void changePause("pause");
+        localStorage.removeItem(
+          openAttemptKey(storageMode.current, activeProfileIdRef.current),
+        );
+      }
+      if (route.view === "attempt") {
+        setAocDay(undefined);
+        if (active.current?.id === route.attemptId) {
+          setView("attempt");
+          localStorage.setItem(
+            openAttemptKey(storageMode.current, activeProfileIdRef.current),
+            route.attemptId,
+          );
+        } else {
+          void open(route.attemptId, "none");
+        }
+        return;
+      }
+      setError("");
+      setNotice("");
+      switch (route.view) {
+        case "today":
+          setAocDay(undefined);
+          setView("today");
+          break;
+        case "catalog":
+          setAocDay(undefined);
+          setView("catalog");
+          break;
+        case "aoc":
+          setAocDay(route.day);
+          setView("aoc");
+          break;
+        case "history":
+          setAocDay(undefined);
+          setProgressTab(route.tab);
+          setView("history");
+          break;
+        case "agents":
+          setAocDay(undefined);
+          setAgentsTab(route.tab);
+          setDiagnosticId(route.traceId);
+          setReviewFlagId(route.flagId);
+          setView("agents");
+          break;
+        case "evals":
+          setAocDay(undefined);
+          setEvalTab(route.tab);
+          setEvalRunId(route.runId);
+          setEvalTraceId(route.traceId);
+          setView("evals");
+          break;
+        case "settings":
+          setAocDay(undefined);
+          setSettingsPage(route.page);
+          setView("settings");
+          break;
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [changePause, open]);
   // `sub` opens a nested page; omitted, the section's last sub-page is kept.
   function navigate(next: "settings", sub?: SettingsPage): void;
   function navigate(next: "history", sub?: ProgressTab): void;
@@ -809,10 +1013,65 @@ export default function Workspace() {
     sub?: SettingsPage | ProgressTab | AgentsTab,
   ) {
     if (next !== "attempt") void changePause("pause");
-    if (next !== "aoc") setAocDayOpen(false);
-    if (next === "settings" && sub) setSettingsPage(sub as SettingsPage);
-    if (next === "history" && sub) setProgressTab(sub as ProgressTab);
-    if (next === "agents" && sub) setAgentsTab(sub as AgentsTab);
+    if (next !== "aoc") setAocDay(undefined);
+    const nextSettingsPage =
+      next === "settings" && sub ? (sub as SettingsPage) : settingsPage;
+    const nextProgressTab =
+      next === "history" && sub ? (sub as ProgressTab) : progressTab;
+    const nextAgentsTab =
+      next === "agents" && sub ? (sub as AgentsTab) : agentsTab;
+
+    let targetRoute: AppRoute;
+    switch (next) {
+      case "today":
+        targetRoute = { view: "today" };
+        break;
+      case "catalog":
+        targetRoute = { view: "catalog" };
+        break;
+      case "aoc":
+        setAocDay(undefined);
+        targetRoute = { view: "aoc" };
+        break;
+      case "history":
+        setProgressTab(nextProgressTab);
+        targetRoute = { view: "history", tab: nextProgressTab };
+        break;
+      case "agents":
+        setAgentsTab(nextAgentsTab);
+        if (sub) {
+          if (nextAgentsTab !== "workflows") setDiagnosticId(undefined);
+          if (nextAgentsTab !== "flags") setReviewFlagId(undefined);
+        }
+        targetRoute = {
+          view: "agents",
+          tab: nextAgentsTab,
+          ...(nextAgentsTab === "workflows" && !sub && diagnosticId
+            ? { traceId: diagnosticId }
+            : {}),
+          ...(nextAgentsTab === "flags" && !sub && reviewFlagId
+            ? { flagId: reviewFlagId }
+            : {}),
+        };
+        break;
+      case "evals":
+        setEvalTab("catalog");
+        setEvalRunId(undefined);
+        setEvalTraceId(undefined);
+        targetRoute = { view: "evals", tab: "catalog" };
+        break;
+      case "settings":
+        setSettingsPage(nextSettingsPage);
+        targetRoute = { view: "settings", page: nextSettingsPage };
+        break;
+      case "attempt":
+        targetRoute = active.current
+          ? { view: "attempt", attemptId: active.current.id }
+          : { view: "today" };
+        break;
+    }
+
+    syncBrowserUrl(targetRoute, "push");
     setView(next);
     setError("");
     setNotice("");
@@ -1218,6 +1477,7 @@ export default function Workspace() {
       setTestSession(false);
       setPrepareOptionsOpen(false);
       setView("attempt");
+      syncBrowserUrl({ view: "attempt", attemptId: a.id }, "push");
       localStorage.setItem(
         openAttemptKey(storageMode.current, activeProfileIdRef.current),
         a.id,
@@ -1508,15 +1768,11 @@ export default function Workspace() {
     setDeepLinked(false);
     setDiagnosticId(undefined);
     setReviewFlagId(undefined);
-    setAocDayOpen(false);
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      if (url.searchParams.has("trace") || url.searchParams.has("flag")) {
-        url.searchParams.delete("trace");
-        url.searchParams.delete("flag");
-        window.history.replaceState(null, "", url);
-      }
-    }
+    setEvalTab("catalog");
+    setEvalRunId(undefined);
+    setEvalTraceId(undefined);
+    setAocDay(undefined);
+    syncBrowserUrl({ view: "today" }, "replace");
     setError("");
     setNotice("");
     setView("today");
@@ -1885,6 +2141,39 @@ export default function Workspace() {
       />
     );
   }
+  const handleSidebarLinkClick = (
+    e: ReactMouseEvent<HTMLElement>,
+    action: () => void,
+  ) => {
+    if (
+      e.defaultPrevented ||
+      e.button !== 0 ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.altKey
+    ) {
+      return;
+    }
+    e.preventDefault();
+    action();
+  };
+  const navHrefFor = (id: (typeof PRIMARY_NAV)[number]["id"]) => {
+    switch (id) {
+      case "today":
+        return formatAppRoute({ view: "today" });
+      case "catalog":
+        return formatAppRoute({ view: "catalog" });
+      case "aoc":
+        return formatAppRoute({ view: "aoc" });
+      case "history":
+        return formatAppRoute({ view: "history", tab: progressTab });
+      case "agents":
+        return formatAppRoute({ view: "agents", tab: agentsTab });
+      case "evals":
+        return formatAppRoute({ view: "evals", tab: "catalog" });
+    }
+  };
   return (
     <div
       className={
@@ -1895,9 +2184,10 @@ export default function Workspace() {
       }
     >
       <aside className="sidebar">
-        <Button
+        <a
           className="brand"
-          onClick={() => navigate("today")}
+          href="/"
+          onClick={(e) => handleSidebarLinkClick(e, () => navigate("today"))}
           aria-label="Cue2Code home"
         >
           <span className="brand-mark">
@@ -1906,29 +2196,33 @@ export default function Workspace() {
           <span>
             cue2<span className="brand-light">code</span>
           </span>
-        </Button>
+        </a>
         <nav aria-label="Workspace">
           {PRIMARY_NAV.map(({ id, label, icon: Icon }) => (
             <NavLink
-              component="button"
+              component="a"
+              href={navHrefFor(id)}
               key={id}
               active={view === id}
               label={label}
               aria-label={label}
               title={label}
               leftSection={<Icon size={19} />}
-              onClick={() => navigate(id)}
+              onClick={(e) => handleSidebarLinkClick(e, () => navigate(id))}
             />
           ))}
           <div className="nav-divider" role="separator" />
           <NavLink
-            component="button"
+            component="a"
+            href={formatAppRoute({ view: "settings", page: settingsPage })}
             active={view === "settings"}
             label="Settings"
             aria-label="Settings"
             title="Settings"
             leftSection={<SlidersHorizontal size={19} />}
-            onClick={() => navigate("settings")}
+            onClick={(e) =>
+              handleSidebarLinkClick(e, () => navigate("settings"))
+            }
           />
         </nav>
         {attempt && (
@@ -1937,6 +2231,10 @@ export default function Workspace() {
             title={attempt.problem.title}
             onClick={() => {
               setView("attempt");
+              syncBrowserUrl(
+                { view: "attempt", attemptId: attempt.id },
+                "push",
+              );
               localStorage.setItem(
                 openAttemptKey(
                   storageMode.current,
@@ -2024,9 +2322,8 @@ export default function Workspace() {
             </strong>
           </div>
           <div className="top-status">
-            <span className="local-tag">
-              {state?.sandboxMode ? "TEST MODE" : "LOCAL PRACTICE"}
-            </span>
+            {state?.sandboxMode && <span className="local-tag">TEST MODE</span>}
+            <ReportProblemButton compact />
           </div>
         </header>
         {view === "today" && (
@@ -2083,17 +2380,29 @@ export default function Workspace() {
           <AocView
             key={activeProfileId}
             connection={aocConnection}
+            activeDayNumber={aocDay}
             onBridgeAction={connectAoc}
             onRecheckBridge={() => void checkAocBridge({ manual: true })}
             onOpenConnections={() => navigate("settings", "connections")}
-            onActiveDayChange={setAocDayOpen}
+            onActiveDayChange={(dayNum) => {
+              setAocDay(dayNum ?? undefined);
+              if (viewRef.current === "aoc") {
+                syncBrowserUrl(
+                  dayNum !== null ? { view: "aoc", day: dayNum } : { view: "aoc" },
+                  "push",
+                );
+              }
+            }}
           />
         )}
         {view === "history" && (
           <ProgressView
             state={state}
             tab={progressTab}
-            onTabChange={setProgressTab}
+            onTabChange={(nextTab) => {
+              setProgressTab(nextTab);
+              syncBrowserUrl({ view: "history", tab: nextTab }, "push");
+            }}
             onOpen={open}
             onRefresh={reload}
             onError={showError}
@@ -2103,27 +2412,69 @@ export default function Workspace() {
           <AgentsHub
             key={activeProfileId}
             tab={agentsTab}
-            onTabChange={setAgentsTab}
+            onTabChange={(nextTab) => {
+              setAgentsTab(nextTab);
+              syncBrowserUrl(
+                {
+                  view: "agents",
+                  tab: nextTab,
+                  ...(nextTab === "workflows" && diagnosticId
+                    ? { traceId: diagnosticId }
+                    : {}),
+                  ...(nextTab === "flags" && reviewFlagId
+                    ? { flagId: reviewFlagId }
+                    : {}),
+                },
+                "push",
+              );
+            }}
             profileName={activeProfile?.name}
             initialTraceId={diagnosticId}
-            onSelectTrace={setDiagnosticId}
+            onSelectTrace={(id) => {
+              setDiagnosticId(id || undefined);
+              syncBrowserUrl(
+                {
+                  view: "agents",
+                  tab: "workflows",
+                  traceId: id || undefined,
+                },
+                "push",
+              );
+            }}
             initialFlagId={reviewFlagId}
+            onSelectFlag={(id) => {
+              setReviewFlagId(id || undefined);
+              syncBrowserUrl(
+                {
+                  view: "agents",
+                  tab: "flags",
+                  flagId: id || undefined,
+                },
+                "push",
+              );
+            }}
             onOpenAttempt={open}
             onConfigureModels={() => navigate("settings", "general")}
           />
         )}
         {view === "evals" && (
           <EvalsView
+            routeTab={evalTab}
             initialRunId={evalRunId}
             initialTraceId={evalTraceId}
-            onSyncUrl={(runId, tId) => {
-              const url = new URL(window.location.href);
-              url.searchParams.set("view", "evals");
-              if (runId) url.searchParams.set("run", runId);
-              else url.searchParams.delete("run");
-              if (tId) url.searchParams.set("trace", tId);
-              else url.searchParams.delete("trace");
-              window.history.replaceState(null, "", url);
+            onRouteChange={(next, mode = "push") => {
+              setEvalTab(next.tab);
+              setEvalRunId(next.runId);
+              setEvalTraceId(next.traceId);
+              syncBrowserUrl(
+                {
+                  view: "evals",
+                  tab: next.tab,
+                  runId: next.runId,
+                  traceId: next.traceId,
+                },
+                mode,
+              );
             }}
           />
         )}
@@ -2907,17 +3258,20 @@ function Review({
             <h1>Focused practice</h1>
             <p>Follow-up from {a.problem.title}.</p>
           </div>
-          <Button
-            className="text-button"
-            onClick={() =>
-              safe(async () => {
-                if (a.phase !== "review") await onMutate({ action: "reflect" });
-                setShowLearning(false);
-              })
-            }
-          >
-            Back to recording & review <ChevronRight size={15} />
-          </Button>
+          <div className="learning-page-actions">
+            <Button
+              className="text-button"
+              onClick={() =>
+                safe(async () => {
+                  if (a.phase !== "review") await onMutate({ action: "reflect" });
+                  setShowLearning(false);
+                })
+              }
+            >
+              Back to recording & review <ChevronRight size={15} />
+            </Button>
+            <ReportProblemButton compact />
+          </div>
         </div>
         <details className="reflection-problem-disclosure">
           <summary>
@@ -2942,15 +3296,24 @@ function Review({
             }
           }}
         />
-        <Panel className="panel learning-summary" id="learning-review">
+        <Panel
+          className="panel learning-summary"
+          id="learning-review"
+          data-report-region="evaluation"
+          data-report-label="Assessment feedback summary"
+          data-report-attempt-id={a.id}
+          data-report-trace-id={evaluation?.research?.traceId}
+        >
           <h3>Assessment feedback: {a.problem.title}</h3>
           {evaluation?.summary && <CoachText>{evaluation.summary}</CoachText>}
           <Findings evaluation={evaluation} />
           <ResearchSources research={evaluation?.research} />
           {evaluation && (
-            <ReviewFlagButton
+            <AiFeedbackPrompt
+              variant="inline"
+              prompt="Were these takeaways helpful?"
               target={{
-                kind: "evaluation",
+                kind: "debrief-evaluation",
                 attemptId: a.id,
                 createdAt: evaluation.createdAt,
               }}

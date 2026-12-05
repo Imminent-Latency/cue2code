@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button, Panel } from "./ui";
 import CoachText from "./coach-text";
+import { AiFeedbackPrompt } from "./feedback";
 import PrescriptionCoachDrawer from "./prescription-coach";
 import type { RatingsProfileDto } from "./skill-profile";
 import { api, bridge } from "@/lib/browser";
@@ -252,6 +253,10 @@ export default function ProblemPrescription({
         // prescription); continuations and connect prompts stay compact.
         (continuation || (!ready && !p && !loading) ? " is-static" : "")
       }
+      data-report-region={p ? "prescription" : undefined}
+      data-report-label={p ? `Recommendation: ${p.title}` : "Today's problem"}
+      data-report-prescription-id={p?.id}
+      data-report-trace-id={p?.traceId}
     >
       {continuation?.gateReason === "unsettled-checkin" && (
         <div className="card-topline">
@@ -310,7 +315,16 @@ export default function ProblemPrescription({
                 </p>
                 {p.evidence.map((e) => (
                   <div key={e.id} className="prescription-observation">
-                    <strong>{e.skill}</strong>
+                    <div className="prescription-observation-head">
+                      <strong>{e.skill}</strong>
+                      {e.source && (
+                        <span className="prescription-observation-source">
+                          {e.attemptId
+                            ? `From past session: ${e.source}`
+                            : `From ${e.source}`}
+                        </span>
+                      )}
+                    </div>
                     <CoachText>{e.observation}</CoachText>
                     <p className="small">{e.support}</p>
                     {e.correction && <p>Your correction: {e.correction}</p>}
@@ -323,11 +337,11 @@ export default function ProblemPrescription({
                         className="text-button"
                         onClick={() => onOpen(e.attemptId!)}
                       >
-                        View recorded attempt
+                        {e.source
+                          ? `View recorded attempt · ${e.source}`
+                          : "View recorded attempt"}
                       </Button>
-                    ) : (
-                      <span className="small">{e.source}</span>
-                    )}
+                    ) : null}
                   </div>
                 ))}
                 {!p.evidence.length && (
@@ -355,6 +369,11 @@ export default function ProblemPrescription({
                 </Button>
               </div>
             )}
+            <AiFeedbackPrompt
+              variant="inline"
+              prompt="How is this recommendation?"
+              target={{ kind: "prescription", prescriptionId: p.id }}
+            />
           </>
         )
       )}
