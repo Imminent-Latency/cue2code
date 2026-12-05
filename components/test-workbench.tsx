@@ -1,5 +1,5 @@
 "use client";
-import { Button, TextInput, Textarea } from "./ui";
+import { Button, EmptyState, TextInput, Textarea } from "./ui";
 import { ActionIcon, Select, Tabs } from "@mantine/core";
 import { useEffect, useId, useState } from "react";
 import {
@@ -231,13 +231,11 @@ export function JudgeResults({
   const job = jobs.find((j) => j.id === selected) ?? jobs.at(-1);
   if (!job)
     return (
-      <div className="results-empty">
-        <strong>Your results will appear here.</strong>
-        <p>
-          Choose a case to inspect its inputs, then Run tests. Submit checks
-          your solution against the full LeetCode suite.
-        </p>
-      </div>
+      <EmptyState
+        variant="results"
+        title="Your results will appear here."
+        description="Choose a case to inspect its inputs, then Run tests. Submit checks your solution against the full LeetCode suite."
+      />
     );
   const params = problem ? testParameters(problem) : [];
   const cases = resultCases(job, params);

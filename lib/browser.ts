@@ -33,6 +33,18 @@ export async function api(
     throw new Error(data.error ?? "The local app could not save this request.");
   return data;
 }
+export function apiKeepalive(url: string, body: unknown): void {
+  if (typeof fetch !== "function") return;
+  void fetch(url, {
+    method: "POST",
+    keepalive: true,
+    headers: {
+      "Content-Type": "application/json",
+      ...(dataGeneration ? { "X-Duo-Data-Generation": dataGeneration } : {}),
+    },
+    body: JSON.stringify(body),
+  }).catch(() => {});
+}
 export const extensionId = "lodbloofininlhaelhppdkahkfiglmbm";
 export function bridge<T = any>(
   op: string,

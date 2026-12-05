@@ -74,6 +74,9 @@ const submissionSchema = z.object({
   message: z.string().max(5000),
   waitSeconds: z.number().int().nonnegative().optional(),
   submittedAt: z.number().nonnegative().optional(),
+  language: languageIdSchema.optional(),
+  entryPath: z.string().min(1).max(180).optional(),
+  sessionId: z.string().min(1).max(120).optional(),
 });
 
 const postSchema = z.discriminatedUnion("action", [
@@ -112,16 +115,22 @@ const postSchema = z.discriminatedUnion("action", [
     action: z.literal("reset-code"),
     day: daySchema,
     language: languageIdSchema,
+    sessionId: z.string().min(1).max(120).optional(),
   }),
   z.object({
     action: z.literal("save-examples"),
     day: daySchema,
     examples: z.array(exampleSchema).max(20),
+    sessionId: z.string().min(1).max(120).optional(),
   }),
   z.object({
     action: z.literal("record-submission"),
     day: daySchema,
     submission: submissionSchema,
+    language: languageIdSchema.optional(),
+    entryPath: z.string().min(1).max(180).optional(),
+    activeFile: z.string().min(1).max(180).optional(),
+    sessionId: z.string().min(1).max(120).optional(),
   }),
   z.object({
     action: z.literal("fs-write"),
@@ -161,6 +170,7 @@ const postSchema = z.discriminatedUnion("action", [
     action: z.literal("fs-reset-day"),
     day: daySchema,
     language: languageIdSchema,
+    sessionId: z.string().min(1).max(120).optional(),
   }),
   z.object({
     action: z.literal("set-entry-file"),
@@ -277,12 +287,16 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "reset-code") {
-      const day = store.resetCode(body.day, body.language, AOC_YEAR);
+      const day = store.resetCode(body.day, body.language, AOC_YEAR, {
+        sessionId: body.sessionId,
+      });
       return json({ day });
     }
 
     if (body.action === "save-examples") {
-      const day = store.saveExamples(body.day, body.examples, AOC_YEAR);
+      const day = store.saveExamples(body.day, body.examples, AOC_YEAR, {
+        sessionId: body.sessionId,
+      });
       return json({ day });
     }
 
@@ -297,8 +311,17 @@ export async function POST(req: Request) {
           message: body.submission.message,
           waitSeconds: body.submission.waitSeconds,
           submittedAt: body.submission.submittedAt ?? Date.now(),
+          language: body.submission.language ?? body.language,
+          entryPath: body.submission.entryPath ?? body.entryPath,
+          sessionId: body.submission.sessionId ?? body.sessionId,
         },
         AOC_YEAR,
+        {
+          language: body.language ?? body.submission.language,
+          entryPath: body.entryPath ?? body.submission.entryPath,
+          activeFile: body.activeFile,
+          sessionId: body.sessionId ?? body.submission.sessionId,
+        },
       );
       return json({ day, days: store.listDaySummaries(AOC_YEAR) });
     }
@@ -376,7 +399,9 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "fs-reset-day") {
-      const project = store.resetDayStarter(body.day, body.language, AOC_YEAR);
+      const project = store.resetDayStarter(body.day, body.language, AOC_YEAR, {
+        sessionId: body.sessionId,
+      });
       const day = store.getDay(body.day, body.language, AOC_YEAR);
       return json({ project, day, days: store.listDaySummaries(AOC_YEAR) });
     }

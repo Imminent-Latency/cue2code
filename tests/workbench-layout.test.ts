@@ -217,4 +217,13 @@ test("AocWorkbench and LeetCode Workspace wire WorkbenchShell + EditorSurface wi
   assert.match(lcSrc, /duo-java-help-width/);
   assert.match(lcSrc, /duo-editor-height-page/);
   assert.doesNotMatch(lcSrc, /workspace-panel-actions/);
+
+  const shellSrc = readFileSync(
+    path.join(root, "components", "workbench", "workbench-shell.tsx"),
+    "utf8",
+  );
+  assert.match(
+    shellSrc,
+    /<div className="wb-center-column">[\s\S]*label="Resize editor and bottom pane"[\s\S]*\{renderRail\("bottom", bottomWindows\)\}[\s\S]*<\/div>/,
+  );
 });

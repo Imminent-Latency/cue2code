@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PROMPTBOOK_NAME } from "./promptbook";
 
 export type LanguageId = "java" | "cpp";
 export const DEFAULT_LANGUAGE: LanguageId = "java";
@@ -31,7 +32,7 @@ export const LANGUAGE_CONFIGS: Record<LanguageId, LanguageConfig> = {
     monacoLanguage: "java",
     filename: "Solution.java",
     fence: "java",
-    helpLabel: "Java help",
+    helpLabel: PROMPTBOOK_NAME,
     examplePrompt: "What does HashSet.add return?",
     outsideHelpExample: "e.g. Looked up HashMap.put syntax",
   },
@@ -45,7 +46,7 @@ export const LANGUAGE_CONFIGS: Record<LanguageId, LanguageConfig> = {
     monacoLanguage: "cpp",
     filename: "solution.cpp",
     fence: "cpp",
-    helpLabel: "C++ help",
+    helpLabel: PROMPTBOOK_NAME,
     examplePrompt: "What does std::unordered_map::emplace return?",
     outsideHelpExample: "e.g. Looked up std::ranges::sort signature",
   },

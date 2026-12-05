@@ -2,6 +2,7 @@ import type { AttemptStore } from "./store";
 import type { Attempt, EditorChatContext } from "./types";
 import { sameEditorContext, validateEditorContext } from "./editor-context";
 import { languageConfig } from "./languages";
+import { normalizePromptbookThreadId } from "./promptbook";
 import type { ReferenceAnswer } from "./java-help";
 import { isAgentInterruptedError, throwIfAborted } from "./agent-abort";
 function active(a: Attempt, now: number) {
@@ -34,6 +35,7 @@ export async function askJavaHelp(
   id: string,
   input: {
     id: string;
+    threadId?: string;
     question: string;
     seq: number;
     editor?: EditorChatContext;
@@ -56,6 +58,9 @@ export async function askJavaHelp(
     existing &&
     (existing.question !== input.question ||
       existing.requestSeq !== input.seq ||
+      (input.threadId !== undefined &&
+        normalizePromptbookThreadId(existing.threadId) !==
+          normalizePromptbookThreadId(input.threadId)) ||
       !sameEditorContext(existing.editor, editor))
   )
     throw new Error("A saved help request cannot be replaced.");
@@ -72,6 +77,7 @@ export async function askJavaHelp(
     throw new Error("Wait for the previous reference reply first.");
   const help = existing ?? {
     id: input.id,
+    ...(input.threadId ? { threadId: input.threadId } : {}),
     question: input.question,
     requestSeq: input.seq,
     askedAt: anchor.at,
@@ -85,10 +91,16 @@ export async function askJavaHelp(
   db.save(a);
   try {
     throwIfAborted();
+    const activeThread = normalizePromptbookThreadId(help.threadId);
     const response = await run(
       input.question,
       a.javaHelp
-        .filter((h) => h.id !== input.id && h.deliveredAt)
+        .filter(
+          (h) =>
+            h.id !== input.id &&
+            h.deliveredAt &&
+            normalizePromptbookThreadId(h.threadId) === activeThread,
+        )
         .map((h) => ({
           question: h.question,
           answer: h.answer,

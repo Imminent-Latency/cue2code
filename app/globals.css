@@ -9639,9 +9639,16 @@ body:has(.reflection-workspace) .toast-stack {
   background: rgba(255, 255, 255, 0.08);
   color: var(--text);
 }
-.aoc-entry-tag {
-  font-size: 9px;
+.aoc-run-select-icon {
   color: var(--mint);
+  fill: currentColor;
+  flex-shrink: 0;
+}
+.aoc-run-select-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 .aoc-ide-body {
   display: flex;
@@ -9947,6 +9954,22 @@ body:has(.reflection-workspace) .toast-stack {
   overflow: hidden;
 }
 .wb-stage {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.wb-center-column {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.wb-center-stack {
   display: flex;
   flex: 1;
   min-height: 0;
@@ -10270,6 +10293,39 @@ body:has(.reflection-workspace) .toast-stack {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+.promptbook-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  min-height: 34px;
+  flex-shrink: 0;
+}
+.promptbook-thread-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.promptbook-thread-select .mantine-Select-input {
+  font-size: 12px;
+  height: 26px;
+  min-height: 26px;
+}
+.promptbook-bar-label {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.promptbook-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 .wb-dock-window .problem-description {
   flex: 1;

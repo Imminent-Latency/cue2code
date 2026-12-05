@@ -6,6 +6,7 @@ import DOMPurify from "dompurify";
 import { SegmentedControl, Select } from "@mantine/core";
 import {
   ArrowLeft,
+  BookMarked,
   BookOpen,
   CheckCircle2,
   Download,
@@ -13,7 +14,6 @@ import {
   FolderTree,
   LoaderCircle,
   Lock,
-  MessageCircle,
   Play,
   RefreshCw,
   RotateCcw,
@@ -21,21 +21,23 @@ import {
   Square,
   Star,
   Terminal,
-  Trash2,
 } from "lucide-react";
-import { Button, TextInput } from "./ui";
+import { Button, ConfirmButton, EmptyState, TextInput } from "./ui";
 import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import {
   EditorSurface,
+  TerminalPane,
   WorkbenchShell,
+  WorkbenchToolbar,
   resolveWorkbenchFeatures,
   useWorkbenchLayout,
+  type TerminalLiveRun,
   type WorkbenchWindowDef,
 } from "./workbench";
 import { useEditorChat } from "./use-editor-chat";
 import AocHelpChat from "./aoc-help";
 import AocFileTree from "./aoc-file-tree";
-import { api, bridge } from "@/lib/browser";
+import { api, apiKeepalive, bridge } from "@/lib/browser";
 import type { AocConnection } from "@/lib/aoc-bridge";
 import {
   defaultEntryPath,
@@ -201,14 +203,9 @@ export default function AocWorkbench({
   const [cppOpt, setCppOpt] = useState<"O2" | "O0">("O2");
   const [argsInput, setArgsInput] = useState("");
   const [terminalCleared, setTerminalCleared] = useState(false);
-  const [terminalLive, setTerminalLive] = useState<{
-    phase: "compiling" | "running";
-    command: string;
-    stdout: string;
-    stderr: string;
-    compileMs?: number;
-  } | null>(null);
-  const terminalScrollRef = useRef<HTMLDivElement>(null);
+  const [terminalLive, setTerminalLive] = useState<TerminalLiveRun | null>(
+    null,
+  );
   const [fetchingDay, setFetchingDay] = useState(false);
   const [fetchingInput, setFetchingInput] = useState(false);
   const [runBusy, setRunBusy] = useState(false);
@@ -220,12 +217,21 @@ export default function AocWorkbench({
   );
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [confirmReset, setConfirmReset] = useState(false);
 
   const [diagnosticStatus, setDiagnosticStatus] = useState("Checking…");
   const [diagnosticErrors, setDiagnosticErrors] = useState(0);
   const [diagnosticDetail, setDiagnosticDetail] = useState("");
   const [diagnosticsRetry, setDiagnosticsRetry] = useState(0);
+  const [sessionId, setSessionId] = useState<string>("");
+
+  const visitIdRef = useRef<string>("");
+  const openedAtRef = useRef<number>(0);
+  const activeMsRef = useRef<number>(0);
+  const visibleSinceRef = useRef<number | null>(null);
+  const openedSentRef = useRef<boolean>(false);
+  const leaveSentRef = useRef<boolean>(false);
+  const diagnosticErrorsRef = useRef<number>(0);
+  diagnosticErrorsRef.current = diagnosticErrors;
 
   const activeProject = projects[language];
   const activeEntryPath =
@@ -373,6 +379,127 @@ export default function AocWorkbench({
     };
   }, []);
 
+  useEffect(() => {
+    const visitId = crypto.randomUUID();
+    const targetDay = day.day;
+    visitIdRef.current = visitId;
+    setSessionId(visitId);
+    openedAtRef.current = Date.now();
+    activeMsRef.current = 0;
+    visibleSinceRef.current =
+      typeof document !== "undefined" && document.visibilityState === "visible"
+        ? Date.now()
+        : null;
+    openedSentRef.current = false;
+    leaveSentRef.current = false;
+
+    const computeActiveMs = (now = Date.now()) =>
+      activeMsRef.current +
+      (visibleSinceRef.current !== null
+        ? Math.max(0, now - visibleSinceRef.current)
+        : 0);
+
+    const getPendingUnsavedFile = () => {
+      if (!saveTimerRef.current) return undefined;
+      const latest = latestFileRef.current;
+      if (latest.day !== targetDay || !latest.filePath) return undefined;
+      if (latest.source.length > 48_000) return undefined;
+      return { path: latest.filePath, content: latest.source };
+    };
+
+    const sendLeave = (
+      reason: "navigate-back" | "switch-day" | "unmount" | "pagehide",
+    ) => {
+      if (!openedSentRef.current || leaveSentRef.current) return;
+      leaveSentRef.current = true;
+      const now = Date.now();
+      const totalActive = computeActiveMs(now);
+      activeMsRef.current = totalActive;
+      visibleSinceRef.current = null;
+      const latest = latestFileRef.current;
+      apiKeepalive("/api/aoc/activity", {
+        action: "session-leave",
+        visitId,
+        day: targetDay,
+        language: latest.language,
+        part: latest.part,
+        activeFile: latest.filePath,
+        entryPath: latest.entryPath,
+        elapsedMs: Math.max(0, now - openedAtRef.current),
+        activeMs: totalActive,
+        reason,
+        diagnosticErrors: diagnosticErrorsRef.current,
+        leftAt: now,
+        ...(getPendingUnsavedFile()
+          ? { unsavedFile: getPendingUnsavedFile() }
+          : {}),
+      });
+    };
+
+    const openTimer = window.setTimeout(() => {
+      if (leaveSentRef.current || visitIdRef.current !== visitId) return;
+      openedSentRef.current = true;
+      const latest = latestFileRef.current;
+      void api("/api/aoc/activity", {
+        action: "session-open",
+        visitId,
+        day: targetDay,
+        language: latest.language,
+        part: latest.part,
+        activeFile: latest.filePath,
+        entryPath: latest.entryPath,
+        openedAt: openedAtRef.current,
+      }).catch(() => {
+        /* Non-blocking telemetry: ignore transient open logging failures. */
+      });
+    }, 100);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        const now = Date.now();
+        if (visibleSinceRef.current !== null) {
+          activeMsRef.current += Math.max(0, now - visibleSinceRef.current);
+          visibleSinceRef.current = null;
+        }
+        if (openedSentRef.current && !leaveSentRef.current) {
+          const latest = latestFileRef.current;
+          const unsaved = getPendingUnsavedFile();
+          apiKeepalive("/api/aoc/activity", {
+            action: "session-pause",
+            visitId,
+            day: targetDay,
+            language: latest.language,
+            part: latest.part,
+            activeFile: latest.filePath,
+            entryPath: latest.entryPath,
+            activeMs: activeMsRef.current,
+            diagnosticErrors: diagnosticErrorsRef.current,
+            at: now,
+            ...(unsaved ? { unsavedFile: unsaved } : {}),
+          });
+        }
+      } else if (document.visibilityState === "visible") {
+        if (!leaveSentRef.current && visibleSinceRef.current === null) {
+          visibleSinceRef.current = Date.now();
+        }
+      }
+    };
+
+    const onPageHide = () => {
+      sendLeave("pagehide");
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", onPageHide);
+
+    return () => {
+      window.clearTimeout(openTimer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", onPageHide);
+      sendLeave("unmount");
+    };
+  }, [day.day]);
+
   const scheduleCodeSave = (
     nextLang: LanguageId,
     nextPath: string,
@@ -488,7 +615,7 @@ export default function AocWorkbench({
     }
   };
 
-  const handleRunTerminal = async () => {
+  const handleRunTerminal = async (entryPathOverride?: string) => {
     if (runBusy) return;
     if (saveTimerRef.current) {
       await flushCodeSave(
@@ -499,12 +626,13 @@ export default function AocWorkbench({
         activeFile,
       );
     }
+    const targetEntryPath = entryPathOverride ?? activeEntryPath;
     const parsedArgs = parseShellArgs(argsInput);
     const runId = crypto.randomUUID();
     const fallbackCmd =
       language === "cpp"
-        ? `./${activeEntryPath.split("/").pop()?.replace(/\.[^.]+$/, "") || "main"}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`
-        : `java ${activeEntryPath}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`;
+        ? `./${targetEntryPath.split("/").pop()?.replace(/\.[^.]+$/, "") || "main"}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`
+        : `java ${targetEntryPath}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`;
 
     setActiveRunId(runId);
     setRunBusy(true);
@@ -529,10 +657,12 @@ export default function AocWorkbench({
           day: day.day,
           part: activePart,
           language,
-          entryPath: activeEntryPath,
+          entryPath: targetEntryPath,
           args: parsedArgs,
           timeoutMs,
           ...(language === "cpp" ? { optimization: cppOpt } : {}),
+          ...(visitIdRef.current ? { sessionId: visitIdRef.current } : {}),
+          activeFile,
         }),
       });
       if (!response.ok || !response.body) {
@@ -631,7 +761,6 @@ export default function AocWorkbench({
       if (existing.includes(filePath)) return prev;
       return { ...prev, [language]: [...existing, filePath] };
     });
-    setConfirmReset(false);
   };
 
   const closeTab = (filePath: string) => {
@@ -664,6 +793,15 @@ export default function AocWorkbench({
     } catch (e) {
       setError(errorText(e));
     }
+  };
+
+  const handleRunFromGutter = async (target: { filePath: string }) => {
+    if (runBusy) return;
+    const targetPath = target.filePath || activeFile;
+    if (targetPath !== activeEntryPath) {
+      await handleSetEntryFile(targetPath);
+    }
+    await handleRunTerminal(targetPath);
   };
 
   const handleCreateFile = async (filePath: string): Promise<boolean> => {
@@ -807,13 +945,6 @@ export default function AocWorkbench({
   const selectedRun =
     day.runs.find((r) => r.id === selectedRunId) ?? day.runs.at(-1);
 
-  useEffect(() => {
-    const el = terminalScrollRef.current;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
-    }
-  }, [terminalLive?.stdout, terminalLive?.stderr, terminalLive?.phase, selectedRun?.id]);
-
   const activeAnswerCandidate = (
     customAnswer.trim() ||
     (selectedRun?.status === "ok" && selectedRun.part === activePart
@@ -846,6 +977,10 @@ export default function AocWorkbench({
       const saved = await api("/api/aoc", {
         action: "record-submission",
         day: day.day,
+        language,
+        entryPath: activeEntryPath,
+        activeFile,
+        ...(visitIdRef.current ? { sessionId: visitIdRef.current } : {}),
         submission: {
           part: activePart,
           answer: trimmed,
@@ -928,85 +1063,117 @@ export default function AocWorkbench({
   ).filter((p) => activeProject.files[p] !== undefined || p === activeFile);
 
   const toolbar = (
-    <header className="assessment-toolbar">
-      <Button
-        className="workspace-home"
-        onClick={() => {
-          void flushCodeSave();
-          onBack();
-        }}
-        aria-label="Back to Advent of Code calendar"
-        title="Back to AoC 2026 Calendar"
-      >
-        <ArrowLeft size={18} />
-      </Button>
-
-      <div className="workspace-problem-title">
-        <h1 title={`Day ${day.day}: ${day.title}`}>
-          Day {day.day}: {day.title}
-        </h1>
-        <span className="aoc-stars" aria-label={`${day.stars} of 2 stars`}>
-          <Star
-            size={14}
-            fill={day.stars >= 1 ? "currentColor" : "none"}
-            className={day.stars >= 1 ? "aoc-star-earned" : "aoc-star-empty"}
-          />
-          <Star
-            size={14}
-            fill={day.stars >= 2 ? "currentColor" : "none"}
-            className={day.stars >= 2 ? "aoc-star-earned" : "aoc-star-empty"}
-          />
-        </span>
-        <a
-          className="aoc-external-link"
-          href={`https://adventofcode.com/${AOC_YEAR}/day/${day.day}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Open on adventofcode.com"
+    <WorkbenchToolbar
+      leading={
+        <Button
+          className="workspace-home"
+          onClick={async () => {
+            const leaveVisitId = visitIdRef.current;
+            const latest = latestFileRef.current;
+            const now = Date.now();
+            const totalActive =
+              activeMsRef.current +
+              (visibleSinceRef.current !== null
+                ? Math.max(0, now - visibleSinceRef.current)
+                : 0);
+            await flushCodeSave();
+            if (openedSentRef.current && !leaveSentRef.current && leaveVisitId) {
+              leaveSentRef.current = true;
+              activeMsRef.current = totalActive;
+              visibleSinceRef.current = null;
+              apiKeepalive("/api/aoc/activity", {
+                action: "session-leave",
+                visitId: leaveVisitId,
+                day: latest.day,
+                language: latest.language,
+                part: latest.part,
+                activeFile: latest.filePath,
+                entryPath: latest.entryPath,
+                elapsedMs: Math.max(0, now - openedAtRef.current),
+                activeMs: totalActive,
+                reason: "navigate-back",
+                diagnosticErrors: diagnosticErrorsRef.current,
+                leftAt: now,
+              });
+            }
+            onBack();
+          }}
+          aria-label="Back to Advent of Code calendar"
+          title="Back to AoC 2026 Calendar"
         >
-          <ExternalLink size={14} />
-        </a>
-      </div>
+          <ArrowLeft size={18} />
+        </Button>
+      }
+      title={`Day ${day.day}: ${day.title}`}
+      titleTooltip={`Day ${day.day}: ${day.title}`}
+      badges={
+        <>
+          <span className="aoc-stars" aria-label={`${day.stars} of 2 stars`}>
+            <Star
+              size={14}
+              fill={day.stars >= 1 ? "currentColor" : "none"}
+              className={day.stars >= 1 ? "aoc-star-earned" : "aoc-star-empty"}
+            />
+            <Star
+              size={14}
+              fill={day.stars >= 2 ? "currentColor" : "none"}
+              className={day.stars >= 2 ? "aoc-star-earned" : "aoc-star-empty"}
+            />
+          </span>
+          <a
+            className="aoc-external-link"
+            href={`https://adventofcode.com/${AOC_YEAR}/day/${day.day}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open on adventofcode.com"
+          >
+            <ExternalLink size={14} />
+          </a>
+        </>
+      }
+      center={
+        <>
+          <SegmentedControl
+            aria-label="Puzzle part"
+            size="xs"
+            value={String(activePart)}
+            onChange={(val) => {
+              const next = Number(val) as 1 | 2;
+              setActivePart(next);
+              void flushCodeSave(day.day, language, currentSource, next);
+            }}
+            data={[
+              { value: "1", label: "Part 1" },
+              {
+                value: "2",
+                label: part2Unlocked ? "Part 2" : "Part 2 (Locked)",
+              },
+            ]}
+          />
 
-      <SegmentedControl
-        aria-label="Puzzle part"
-        size="xs"
-        value={String(activePart)}
-        onChange={(val) => {
-          const next = Number(val) as 1 | 2;
-          setActivePart(next);
-          void flushCodeSave(day.day, language, currentSource, next);
-        }}
-        data={[
-          { value: "1", label: "Part 1" },
-          {
-            value: "2",
-            label: part2Unlocked ? "Part 2" : "Part 2 (Locked)",
-          },
-        ]}
-      />
-
-      <SegmentedControl
-        aria-label="Coding language"
-        size="xs"
-        value={language}
-        onChange={(val) => {
-          const nextLang = val as LanguageId;
-          if (nextLang === language) return;
-          void flushCodeSave(day.day, language, currentSource, activePart);
-          setLanguage(nextLang);
-          setConfirmReset(false);
-          setDiagnosticStatus(`Checking ${languageConfig(nextLang).shortLabel}…`);
-          setDiagnosticErrors(0);
-        }}
-        data={[
-          { value: "java", label: "Java 25" },
-          { value: "cpp", label: "C++26" },
-        ]}
-      />
-
-      <div className="workspace-judge-actions">
-        {runBusy ? (
+          <SegmentedControl
+            aria-label="Coding language"
+            size="xs"
+            value={language}
+            onChange={(val) => {
+              const nextLang = val as LanguageId;
+              if (nextLang === language) return;
+              void flushCodeSave(day.day, language, currentSource, activePart);
+              setLanguage(nextLang);
+              setDiagnosticStatus(
+                `Checking ${languageConfig(nextLang).shortLabel}…`,
+              );
+              setDiagnosticErrors(0);
+            }}
+            data={[
+              { value: "java", label: "Java 25" },
+              { value: "cpp", label: "C++26" },
+            ]}
+          />
+        </>
+      }
+      actions={
+        runBusy ? (
           <Button
             className="button secondary stop-agent"
             onClick={() => void handleStopRun()}
@@ -1023,9 +1190,9 @@ export default function AocWorkbench({
             <Play size={14} />
             <span>Run</span>
           </Button>
-        )}
-      </div>
-    </header>
+        )
+      }
+    />
   );
 
   const centerEditor = (
@@ -1043,17 +1210,26 @@ export default function AocWorkbench({
             <Select
               aria-label="Run entry file"
               size="xs"
-              w={150}
+              w={158}
               allowDeselect={false}
+              leftSection={<Play size={11} className="aoc-run-select-icon" />}
+              leftSectionWidth={24}
+              leftSectionPointerEvents="none"
               value={activeEntryPath}
               onChange={(v) => v && void handleSetEntryFile(v)}
+              renderOption={({ option }) => (
+                <span className="aoc-run-select-option">
+                  <Play size={11} className="aoc-run-select-icon" />
+                  <span>{option.label}</span>
+                </span>
+              )}
               data={
                 runnableEntries.length > 0
                   ? runnableEntries.map((p) => ({
                       value: p,
-                      label: `▶ ${p}`,
+                      label: p,
                     }))
-                  : [{ value: activeEntryPath, label: `▶ ${activeEntryPath}` }]
+                  : [{ value: activeEntryPath, label: activeEntryPath }]
               }
             />
           )}
@@ -1088,53 +1264,39 @@ export default function AocWorkbench({
               { value: "60000", label: "60s" },
             ]}
           />
-          {confirmReset ? (
-            <span className="aoc-reset-confirm">
-              <Button
-                className="button secondary compact"
-                onClick={async () => {
-                  const res = await api("/api/aoc", {
-                    action: "fs-reset-day",
-                    day: day.day,
-                    language,
-                  });
-                  setDay(res.day);
-                  onDayUpdated(res.day);
-                  if (res.project) {
-                    setProjects((prev) => ({
-                      ...prev,
-                      [language]: res.project,
-                    }));
-                  }
-                  const resetPath = defaultEntryPath(language, day.day);
-                  setEntryFiles((prev) => ({ ...prev, [language]: resetPath }));
-                  openFile(resetPath);
-                  setWorkspaceRevision((r) => r + 1);
-                  setConfirmReset(false);
-                }}
-              >
-                Confirm reset
-              </Button>
-              <Button
-                className="text-button"
-                onClick={() => setConfirmReset(false)}
-              >
-                Cancel
-              </Button>
-            </span>
-          ) : (
-            <Button
-              className="button ghost compact"
-              disabled={
-                activeProject.files[defaultEntryPath(language, day.day)] ===
-                starters[language]
+          <ConfirmButton
+            key={`${day.day}-${language}-${activeFile}`}
+            label="Reset"
+            confirmLabel="Confirm reset"
+            icon={<RotateCcw size={13} />}
+            disabled={
+              activeProject.files[defaultEntryPath(language, day.day)] ===
+              starters[language]
+            }
+            title={`Reset Day ${day.day} starter (${defaultEntryPath(language, day.day)})`}
+            onConfirm={async () => {
+              const res = await api("/api/aoc", {
+                action: "fs-reset-day",
+                day: day.day,
+                language,
+                ...(visitIdRef.current
+                  ? { sessionId: visitIdRef.current }
+                  : {}),
+              });
+              setDay(res.day);
+              onDayUpdated(res.day);
+              if (res.project) {
+                setProjects((prev) => ({
+                  ...prev,
+                  [language]: res.project,
+                }));
               }
-              onClick={() => setConfirmReset(true)}
-              title={`Reset Day ${day.day} starter (${defaultEntryPath(language, day.day)})`}
-            >
-              <RotateCcw size={13} /> Reset
-            </Button>
-          )}
+              const resetPath = defaultEntryPath(language, day.day);
+              setEntryFiles((prev) => ({ ...prev, [language]: resetPath }));
+              openFile(resetPath);
+              setWorkspaceRevision((r) => r + 1);
+            }}
+          />
         </div>
       }
       editor={
@@ -1167,6 +1329,14 @@ export default function AocWorkbench({
             chatEditor.requestHelp(ctx);
             layoutController.openWindow("help");
           }}
+          onRunFile={
+            editorLang.supportsLsp
+              ? (target) => {
+                  void handleRunFromGutter(target);
+                }
+              : undefined
+          }
+          runBusy={runBusy}
           diagnosticsRetry={diagnosticsRetry}
           onDiagnostics={(count, status, detail) => {
             setDiagnosticErrors(count);
@@ -1210,10 +1380,9 @@ export default function AocWorkbench({
       render: () => (
         <div className="problem-description aoc-description">
           {fetchingDay && !part1HtmlSafe && (
-            <div className="empty-state">
-              <LoaderCircle className="spin" size={18} /> Loading puzzle from
-              adventofcode.com…
-            </div>
+            <EmptyState icon={<LoaderCircle className="spin" size={18} />}>
+              Loading puzzle from adventofcode.com…
+            </EmptyState>
           )}
           {part1HtmlSafe && (
             <div dangerouslySetInnerHTML={{ __html: part1HtmlSafe }} />
@@ -1281,45 +1450,35 @@ export default function AocWorkbench({
       badge: day.runs.length > 0 ? day.runs.length : undefined,
       disabled: !features.terminal,
       render: () => (
-        <div className="aoc-terminal-pane">
-          <div className="aoc-terminal-bar">
-            <div className="aoc-terminal-args">
-              <TextInput
-                aria-label="Program arguments"
-                placeholder="Args (default input.txt)"
-                value={argsInput}
-                onChange={(e) => setArgsInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !runBusy) {
-                    e.preventDefault();
-                    void handleRunTerminal();
-                  }
-                }}
-              />
-            </div>
-            {runBusy ? (
-              <Button
-                className="button secondary compact stop-agent"
-                onClick={() => void handleStopRun()}
-              >
-                <Square size={11} fill="currentColor" /> Stop
-              </Button>
-            ) : (
-              <Button
-                className="button primary compact"
-                onClick={() => void handleRunTerminal()}
-              >
-                <Play size={12} /> Run
-              </Button>
-            )}
-            <Button
-              className="button ghost compact"
-              onClick={() => setTerminalCleared(true)}
-              title="Clear terminal output"
-            >
-              <Trash2 size={12} /> Clear
-            </Button>
-            {connection.kind === "ready" && (
+        <TerminalPane
+          busy={runBusy}
+          liveRun={terminalLive}
+          runs={day.runs.map((r) => ({
+            ...r,
+            label: `${r.entryPath || r.targetLabel} (${languageConfig(r.language).shortLabel}) · ${new Date(r.ranAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`,
+          }))}
+          selectedRunId={selectedRunId}
+          cleared={terminalCleared}
+          argsValue={argsInput}
+          argsPlaceholder="Args (default input.txt)"
+          compileLabel={`Compiling ${langCfg.shortLabel}…`}
+          readyTitle={`$ Ready in ${activeProject.rootDir}`}
+          readyHint={
+            <>
+              Click Run to execute {activeEntryPath}. Reads{" "}
+              {argsInput.trim()
+                ? (parseShellArgs(argsInput)[0] ?? "input.txt")
+                : "input.txt"}{" "}
+              by default.
+            </>
+          }
+          onArgsChange={setArgsInput}
+          onRun={() => void handleRunTerminal()}
+          onStop={() => void handleStopRun()}
+          onClear={() => setTerminalCleared(true)}
+          onSelectRun={setSelectedRunId}
+          toolbarExtras={
+            connection.kind === "ready" ? (
               <Button
                 className="button secondary compact"
                 disabled={fetchingInput}
@@ -1333,167 +1492,64 @@ export default function AocWorkbench({
                 )}{" "}
                 Fetch input.txt
               </Button>
-            )}
-            {!terminalCleared && day.runs.length > 0 && selectedRun && (
-              <Select
-                aria-label="Terminal run history"
-                size="xs"
-                w={220}
-                allowDeselect={false}
-                value={selectedRun.id}
-                onChange={(v) => v && setSelectedRunId(v)}
-                data={[...day.runs].reverse().map((r) => ({
-                  value: r.id,
-                  label: `${r.entryPath || r.targetLabel} (${languageConfig(r.language).shortLabel}) · ${new Date(r.ranAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`,
-                }))}
-              />
-            )}
-          </div>
-
-          <div
-            ref={terminalScrollRef}
-            className="aoc-terminal-screen"
-            aria-live="polite"
-          >
-            {terminalLive ? (
-              <>
-                <div className="aoc-term-cmd">
-                  <span>$ {terminalLive.command}</span>
-                  <span className="aoc-term-status">
-                    <LoaderCircle size={12} className="spin" />
-                    {terminalLive.phase === "compiling"
-                      ? `Compiling ${langCfg.shortLabel}…`
-                      : `Running…`}
-                  </span>
-                </div>
-                {terminalLive.stdout && (
-                  <pre className="aoc-term-stdout">{terminalLive.stdout}</pre>
+            ) : undefined
+          }
+          bottomSlot={
+            <div className="aoc-submit-bar">
+              {!terminalCleared &&
+                selectedRun?.status === "ok" &&
+                selectedRun.answer && (
+                  <button
+                    type="button"
+                    className="aoc-use-last-line"
+                    onClick={() => setCustomAnswer(selectedRun.answer ?? "")}
+                  >
+                    Use last line:{" "}
+                    <code>
+                      {selectedRun.answer.length > 48
+                        ? `${selectedRun.answer.slice(0, 48)}…`
+                        : selectedRun.answer}
+                    </code>
+                  </button>
                 )}
-                {terminalLive.stderr && (
-                  <pre className="aoc-term-stderr">{terminalLive.stderr}</pre>
-                )}
-              </>
-            ) : !terminalCleared && selectedRun ? (
-              <>
-                <div className="aoc-term-cmd">
-                  <span>
-                    ${" "}
-                    {selectedRun.command ||
-                      selectedRun.entryPath ||
-                      selectedRun.targetLabel}
-                  </span>
-                  <span className="aoc-term-meta">
-                    {selectedRun.compileMs !== undefined
-                      ? `compile ${selectedRun.compileMs} ms`
-                      : ""}
-                    {selectedRun.runMs !== undefined
-                      ? `${selectedRun.compileMs !== undefined ? " · " : ""}run ${selectedRun.runMs} ms`
-                      : ""}
-                  </span>
-                </div>
-                {selectedRun.compileError && (
-                  <pre className="aoc-term-compile-err">
-                    {selectedRun.compileError}
-                  </pre>
-                )}
-                {selectedRun.stdout && (
-                  <pre className="aoc-term-stdout">
-                    {selectedRun.stdout}
-                    {selectedRun.stdoutTruncated
-                      ? "\n… (stdout truncated at 256 KB)"
-                      : ""}
-                  </pre>
-                )}
-                {selectedRun.stderr && (
-                  <pre className="aoc-term-stderr">
-                    {selectedRun.stderr}
-                    {selectedRun.stderrTruncated
-                      ? "\n… (stderr truncated at 256 KB)"
-                      : ""}
-                  </pre>
-                )}
-                <div
-                  className={
-                    "aoc-term-meta" + (selectedRun.status === "ok" ? "" : " error")
+              <div className="aoc-submit-inputs">
+                <TextInput
+                  aria-label={`Submit Part ${activePart} answer`}
+                  placeholder={`Enter Part ${activePart} answer to submit to adventofcode.com…`}
+                  value={customAnswer}
+                  onChange={(e) => setCustomAnswer(e.target.value)}
+                />
+                <Button
+                  className="button secondary"
+                  disabled={
+                    submitBusy ||
+                    connection.kind !== "ready" ||
+                    !guardrails.canSubmit
                   }
+                  onClick={() => void handleSubmitAnswer(activeAnswerCandidate)}
                 >
-                  {selectedRun.status === "compile-error"
-                    ? `[compile failed${selectedRun.compileMs !== undefined ? ` in ${selectedRun.compileMs} ms` : ""}]`
-                    : selectedRun.status === "timeout"
-                      ? `[timed out${selectedRun.runMs !== undefined ? ` after ${selectedRun.runMs} ms` : ""}]`
-                      : `[exited with code ${selectedRun.exitCode ?? (selectedRun.status === "ok" ? 0 : 1)}${selectedRun.runMs !== undefined ? ` in ${selectedRun.runMs} ms` : ""}]`}
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="aoc-term-empty">
-                  $ Ready in {activeProject.rootDir}
-                </div>
-                <div className="aoc-term-hint">
-                  Click Run to execute {activeEntryPath}. Reads{" "}
-                  {argsInput.trim()
-                    ? (parseShellArgs(argsInput)[0] ?? "input.txt")
-                    : "input.txt"}{" "}
-                  by default.
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="aoc-submit-bar">
-            {!terminalCleared &&
-              selectedRun?.status === "ok" &&
-              selectedRun.answer && (
-                <button
-                  type="button"
-                  className="aoc-use-last-line"
-                  onClick={() => setCustomAnswer(selectedRun.answer ?? "")}
-                >
-                  Use last line:{" "}
-                  <code>
-                    {selectedRun.answer.length > 48
-                      ? `${selectedRun.answer.slice(0, 48)}…`
-                      : selectedRun.answer}
-                  </code>
-                </button>
+                  <Send size={13} />
+                  {submitBusy ? "Submitting…" : `Submit Part ${activePart}`}
+                </Button>
+              </div>
+              {(guardrails.blockReason ||
+                guardrails.minExclusive !== undefined ||
+                guardrails.maxExclusive !== undefined) && (
+                <p className="small aoc-guardrail-note">
+                  {guardrails.blockReason && (
+                    <span className="error-text">{guardrails.blockReason} </span>
+                  )}
+                  {guardrails.minExclusive !== undefined && (
+                    <span>Known &gt; {guardrails.minExclusive} </span>
+                  )}
+                  {guardrails.maxExclusive !== undefined && (
+                    <span>Known &lt; {guardrails.maxExclusive}</span>
+                  )}
+                </p>
               )}
-            <div className="aoc-submit-inputs">
-              <TextInput
-                aria-label={`Submit Part ${activePart} answer`}
-                placeholder={`Enter Part ${activePart} answer to submit to adventofcode.com…`}
-                value={customAnswer}
-                onChange={(e) => setCustomAnswer(e.target.value)}
-              />
-              <Button
-                className="button secondary"
-                disabled={
-                  submitBusy ||
-                  connection.kind !== "ready" ||
-                  !guardrails.canSubmit
-                }
-                onClick={() => void handleSubmitAnswer(activeAnswerCandidate)}
-              >
-                <Send size={13} />
-                {submitBusy ? "Submitting…" : `Submit Part ${activePart}`}
-              </Button>
             </div>
-            {(guardrails.blockReason ||
-              guardrails.minExclusive !== undefined ||
-              guardrails.maxExclusive !== undefined) && (
-              <p className="small aoc-guardrail-note">
-                {guardrails.blockReason && (
-                  <span className="error-text">{guardrails.blockReason} </span>
-                )}
-                {guardrails.minExclusive !== undefined && (
-                  <span>Known &gt; {guardrails.minExclusive} </span>
-                )}
-                {guardrails.maxExclusive !== undefined && (
-                  <span>Known &lt; {guardrails.maxExclusive}</span>
-                )}
-              </p>
-            )}
-          </div>
-        </div>
+          }
+        />
       ),
     },
     {
@@ -1505,13 +1561,11 @@ export default function AocWorkbench({
       render: () => (
         <div className="aoc-submissions-pane">
           {day.submissions.length === 0 ? (
-            <div className="results-empty">
-              <strong>No submissions yet for Day {day.day}.</strong>
-              <p>
-                Answers submitted to adventofcode.com (and too-low / too-high
-                hints) are tracked here.
-              </p>
-            </div>
+            <EmptyState
+              variant="results"
+              title={`No submissions yet for Day ${day.day}.`}
+              description="Answers submitted to adventofcode.com (and too-low / too-high hints) are tracked here."
+            />
           ) : (
             <div className="aoc-submissions-list">
               {[...day.submissions].reverse().map((s) => (
@@ -1540,7 +1594,7 @@ export default function AocWorkbench({
     {
       id: "help",
       title: langCfg.helpLabel,
-      icon: <MessageCircle size={14} />,
+      icon: <BookMarked size={14} />,
       defaultZone: "right",
       defaultCollapsed: true,
       disabled: !features.helpChat,
@@ -1554,6 +1608,10 @@ export default function AocWorkbench({
           onClose={close}
           editor={chatEditor}
           embedded
+          part={activePart}
+          activeFile={activeFile}
+          entryPath={activeEntryPath}
+          sessionId={sessionId || undefined}
         />
       ),
     },

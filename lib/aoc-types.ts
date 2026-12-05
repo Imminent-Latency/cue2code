@@ -63,6 +63,8 @@ export type AocRunResult = {
   stdoutTruncated?: boolean;
   stderrTruncated?: boolean;
   ranAt: number;
+  snapshotId?: string;
+  sessionId?: string;
 };
 
 export type AocSubmissionVerdict =
@@ -82,10 +84,15 @@ export type AocSubmission = {
   message: string;
   waitSeconds?: number;
   submittedAt: number;
+  language?: LanguageId;
+  entryPath?: string;
+  snapshotId?: string;
+  sessionId?: string;
 };
 
 export type AocHelpEntry = {
   id: string;
+  threadId?: string;
   language: LanguageId;
   question: string;
   askedAt: number;
@@ -100,6 +107,11 @@ export type AocHelpEntry = {
   generatedAt?: number;
   error?: string;
   editor?: EditorChatContext;
+  part?: 1 | 2;
+  activeFile?: string;
+  entryPath?: string;
+  snapshotId?: string;
+  sessionId?: string;
 };
 
 export type AocDayRecord = {
@@ -156,6 +168,109 @@ export type AocCppToolchainInfo = {
 export type AocToolchainStatus = {
   java: AocJavaToolchainInfo;
   cpp: AocCppToolchainInfo;
+};
+
+export type AocActivityEventKind =
+  | "problem-opened"
+  | "problem-left"
+  | "run"
+  | "test-run"
+  | "examples-saved"
+  | "help-asked"
+  | "help-answered"
+  | "help-failed"
+  | "help-cleared"
+  | "submission"
+  | "solution-captured"
+  | "workspace-reset";
+
+export type AocSessionLeaveReason =
+  | "navigate-back"
+  | "switch-day"
+  | "unmount"
+  | "pagehide";
+
+export type AocSnapshotMeta = {
+  id: string;
+  year: number;
+  day: number;
+  language: LanguageId;
+  manifestSha256: string;
+  fileCount: number;
+  codeFiles: number;
+  codeLines: number;
+  codeBytes: number;
+  hasCustomCode: boolean;
+  createdAt: number;
+};
+
+export type AocHydratedSnapshot = AocSnapshotMeta & {
+  files: Record<string, string>;
+  folders: string[];
+};
+
+export type AocSessionRecord = {
+  id: string;
+  year: number;
+  day: number;
+  openedAt: number;
+  leftAt?: number;
+  lastSeenAt: number;
+  elapsedMs?: number;
+  activeMs: number;
+  openLanguage: LanguageId;
+  leaveLanguage?: LanguageId;
+  openPart: 1 | 2;
+  leavePart?: 1 | 2;
+  openStars: 0 | 1 | 2;
+  leaveStars?: 0 | 1 | 2;
+  openSnapshotId?: string;
+  leaveSnapshotId?: string;
+  leaveReason?: AocSessionLeaveReason;
+};
+
+export type AocSolutionRecord = {
+  id: string;
+  year: number;
+  day: number;
+  part: 1 | 2;
+  language: LanguageId;
+  entryPath?: string;
+  answer: string;
+  submissionId?: string;
+  sessionId?: string;
+  snapshotId: string;
+  capturedAt: number;
+};
+
+export type AocActivityEvent = {
+  id: string;
+  year: number;
+  day: number;
+  part?: 1 | 2;
+  language?: LanguageId;
+  kind: AocActivityEventKind;
+  sessionId?: string;
+  entityId?: string;
+  snapshotId?: string;
+  occurredAt: number;
+  payload: Record<string, unknown>;
+};
+
+export type AocActivitySummary = {
+  totalSessions: number;
+  totalActiveMs: number;
+  totalElapsedMs: number;
+  totalRuns: number;
+  testRuns: number;
+  compileErrors: number;
+  runtimeErrors: number;
+  timeouts: number;
+  helpQuestions: number;
+  helpAnswered: number;
+  submissions: number;
+  solvedSolutions: number;
+  uniqueSnapshots: number;
 };
 
 export type AocSubmissionGuardrails = {

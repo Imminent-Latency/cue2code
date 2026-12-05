@@ -11,6 +11,7 @@ import {
 import { editorContextSchema } from "@/lib/editor-context";
 import { failure, json, localRequest } from "@/lib/http";
 import { languageIdSchema } from "@/lib/languages";
+import { normalizePromptbookThreadId } from "@/lib/promptbook";
 import { aocDatabase } from "@/lib/aoc-store";
 import { AOC_YEAR, type AocHelpEntry } from "@/lib/aoc-types";
 
@@ -29,9 +30,14 @@ const postSchema = z.discriminatedUnion("action", [
     action: z.literal("ask"),
     day: z.number().int().min(1).max(25),
     id: z.string().uuid(),
+    threadId: z.string().min(1).max(120).optional(),
     language: languageIdSchema,
     question: z.string().trim().min(1).max(5000),
     editor: editorContextSchema.optional(),
+    part: z.union([z.literal(1), z.literal(2)]).optional(),
+    activeFile: z.string().min(1).max(180).optional(),
+    entryPath: z.string().min(1).max(180).optional(),
+    sessionId: z.string().min(1).max(120).optional(),
   }),
   z.object({
     action: z.literal("stop"),
@@ -40,6 +46,8 @@ const postSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("clear"),
     day: z.number().int().min(1).max(25),
+    threadId: z.string().min(1).max(120).optional(),
+    sessionId: z.string().min(1).max(120).optional(),
   }),
 ]);
 
@@ -77,11 +85,16 @@ export async function POST(req: Request) {
 
     if (body.action === "clear") {
       await cancelAndWait(aocHelpRunKey(body.day), 3000);
-      return json({ help: store.clearHelp(body.day, AOC_YEAR) });
+      return json({
+        help: store.clearHelp(body.day, AOC_YEAR, {
+          sessionId: body.sessionId,
+          threadId: body.threadId,
+        }),
+      });
     }
 
     if (locks.has(body.day)) {
-      throw new Error("A language reference reply is already running for this day.");
+      throw new Error("A Promptbook reply is already running for this day.");
     }
 
     locks.add(body.day);
@@ -91,11 +104,16 @@ export async function POST(req: Request) {
     const existingHelp = store.getHelp(body.day, AOC_YEAR);
     const pendingEntry: AocHelpEntry = {
       id: body.id,
+      ...(body.threadId ? { threadId: body.threadId } : {}),
       language: body.language,
       question: body.question,
       askedAt: Date.now(),
       state: "pending",
       editor: body.editor,
+      ...(body.part ? { part: body.part } : {}),
+      ...(body.activeFile ? { activeFile: body.activeFile } : {}),
+      ...(body.entryPath ? { entryPath: body.entryPath } : {}),
+      ...(body.sessionId ? { sessionId: body.sessionId } : {}),
     };
     store.upsertHelp(body.day, pendingEntry, AOC_YEAR);
 
@@ -113,14 +131,17 @@ export async function POST(req: Request) {
               aocDay: body.day,
               language: body.language,
               question: body.question,
+              ...(body.threadId ? { threadId: body.threadId } : {}),
             });
             throwIfAborted();
+            const activeThread = normalizePromptbookThreadId(body.threadId);
             const priorHistory = existingHelp
               .filter(
                 (h) =>
                   h.id !== body.id &&
                   h.state === "ready" &&
-                  h.language === body.language,
+                  h.language === body.language &&
+                  normalizePromptbookThreadId(h.threadId) === activeThread,
               )
               .map((h) => ({
                 question: h.question,
