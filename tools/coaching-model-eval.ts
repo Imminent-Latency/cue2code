@@ -51,14 +51,22 @@ import {
 
 import { runAuditorEval } from "./evals/auditor-eval";
 import { runQuestionReviewEval } from "./evals/question-review-eval";
+import { runReferenceHelpEval } from "./evals/reference-help-eval";
 
-type EvalMode = "opening" | "checkpoint" | "rollout" | "auditor" | "question-review";
+type EvalMode =
+  | "opening"
+  | "checkpoint"
+  | "rollout"
+  | "auditor"
+  | "question-review"
+  | "reference-help";
 
 type ParsedArgs = {
   mode: EvalMode;
   models: string[];
   effort: string;
   suite: "curated" | "koko" | "all";
+  lang?: string;
   profile?: string;
   attempt?: string;
   turns?: number[];
@@ -100,6 +108,7 @@ Modes:
   --mode=rollout             Multi-turn dynamic rollout with a trace-grounded learner simulator
   --mode=auditor             Golden forensic fixture benchmark for EvidenceAuditor
   --mode=question-review     Cold-start 3-stage Question Review benchmark on local attempts
+  --mode=reference-help      Language-agnostic reference lookup, URL receipt & anti-spoiler eval (--lang=all|java|cpp)
 
 Discovery & Inspection (no LLM calls):
   --list                     List discovered local attempts and checkpoints (read-only)
@@ -182,6 +191,9 @@ function parseModeValue(raw: string): EvalMode {
   const m = raw.trim().toLowerCase();
   if (m === "qr" || m === "question-review") {
     return "question-review";
+  }
+  if (m === "ref" || m === "reference" || m === "reference-help") {
+    return "reference-help";
   }
   if (m === "opening" || m === "checkpoint" || m === "rollout" || m === "auditor") {
     return m;
@@ -268,6 +280,8 @@ function parseArgs(argv: string[]): ParsedArgs {
       const s = arg.slice("--suite=".length).trim();
       if (s === "curated" || s === "koko" || s === "all") out.suite = s;
       else throw new Error(`Invalid --suite: ${s}`);
+    } else if (arg.startsWith("--lang=")) {
+      out.lang = arg.slice("--lang=".length).trim().toLowerCase();
     } else if (arg.startsWith("--profile=")) {
       out.profile = arg.slice("--profile=".length).trim();
     } else if (arg.startsWith("--attempt=")) {
@@ -573,7 +587,8 @@ async function main() {
     cases =
       args.mode === "rollout" ||
       args.mode === "auditor" ||
-      args.mode === "question-review"
+      args.mode === "question-review" ||
+      args.mode === "reference-help"
         ? []
         : loadSingleTurnCases(args);
     scenarios = args.mode === "rollout" ? loadRolloutScenarios(args) : [];
@@ -678,6 +693,7 @@ async function main() {
       args.mode !== "rollout" &&
       args.mode !== "auditor" &&
       args.mode !== "question-review" &&
+      args.mode !== "reference-help" &&
       !cases.length
     ) {
       throw new Error(
@@ -965,6 +981,19 @@ async function main() {
         profileFilter: args.profile,
         maxCases: args.maxCases,
         notebook: args.notebook,
+        concurrency: args.concurrency,
+        timeoutMs: args.timeoutMs,
+        runDir: runDir!,
+        gitMeta: gitMeta(),
+      });
+      return;
+    }
+
+    if (args.mode === "reference-help") {
+      await runReferenceHelpEval({
+        modelSpecs,
+        languageFilter: args.lang,
+        maxCases: args.maxCases,
         concurrency: args.concurrency,
         timeoutMs: args.timeoutMs,
         runDir: runDir!,

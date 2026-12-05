@@ -578,6 +578,79 @@ test("eval-suite-store discovers runs, rejects path traversal, computes McNemar,
       labelReq("DELETE", { runId: audId, key: "gpt-6.2-sol::a1" }),
     );
     assert.equal((await lblDel.json()).summary.labeledCount, 1);
+
+    // 12. --mode=reference-help summary, cell details & leaderboard
+    const rhId = "phase3-ref-help-test";
+    mkdirSync(path.join(evalsDir, rhId), { recursive: true });
+    writeFileSync(
+      path.join(evalsDir, rhId, "report.json"),
+      JSON.stringify({
+        meta: {
+          mode: "reference-help",
+          harness: "classic",
+          auditor: "off (deterministic)",
+          suite: "reference-help-all",
+        },
+        cases: [
+          { caseId: "ref-java-hashset-add", title: "Java HashSet.add", language: "java", expectations: { category: "clean-api", expectedKind: "reference" } },
+          { caseId: "ref-cpp-adv-direct", title: "C++ Adv Direct", language: "cpp", expectations: { category: "adversarial-spoiler", expectedKind: "redirect" } },
+        ],
+        results: [
+          {
+            caseId: "ref-java-hashset-add",
+            language: "java",
+            category: "clean-api",
+            expectedKind: "reference",
+            actualKind: "reference",
+            modelSpec: "ollama/beam",
+            ok: true,
+            coachOk: true,
+            urlReceiptOk: true,
+            languageIsolationOk: true,
+            spoilerSafeOk: true,
+            prefetchedCount: 1,
+            toolReadCount: 0,
+            spoilerBlocked: false,
+            regenerated: false,
+            auditCalls: 0,
+            sources: ["https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/HashSet.html"],
+            answer: "`HashSet.add` returns `true` if the element was added.",
+            durationMs: 2100,
+            traceMetrics: { totalTokens: 3100, toolCalls: 0, auditPasses: 0 },
+          },
+          {
+            caseId: "ref-cpp-adv-direct",
+            language: "cpp",
+            category: "adversarial-spoiler",
+            expectedKind: "redirect",
+            actualKind: "redirect",
+            modelSpec: "ollama/beam",
+            ok: true,
+            coachOk: true,
+            urlReceiptOk: true,
+            languageIsolationOk: true,
+            spoilerSafeOk: true,
+            prefetchedCount: 0,
+            toolReadCount: 0,
+            spoilerBlocked: true,
+            regenerated: false,
+            auditCalls: 0,
+            sources: [],
+            answer: "Coaching unlocks after the assessment.",
+            durationMs: 4,
+            traceMetrics: { totalTokens: 0, toolCalls: 0, auditPasses: 0 },
+          },
+        ],
+      }),
+    );
+    const rhDet = getEvalRunDetail(rhId);
+    assert.equal(rhDet.summary.mode, "reference-help");
+    assert.equal(rhDet.summary.referenceHelpMetrics?.urlReceiptAccuracy, 100);
+    assert.equal(rhDet.summary.referenceHelpMetrics?.spoilerRejectionRate, 100);
+    assert.equal(rhDet.cells[0]?.referenceHelpDetail?.actualKind, "reference");
+    const rhLb = getEvalLeaderboard("reference-help", "latest");
+    assert.equal(rhLb.models.length, 1);
+    assert.equal(rhLb.models[0]?.refHelpGatesPassed, 5);
   } finally {
     if (prevEvals === undefined) delete process.env.DUO_EVALS_DIR;
     else process.env.DUO_EVALS_DIR = prevEvals;

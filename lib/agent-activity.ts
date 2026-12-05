@@ -9,6 +9,7 @@ const names: Record<string, string> = {
   run_notebook: "Inspecting the recording",
   resolve_java_symbol: "Checking Java symbols",
   read_java_reference: "Reading Java documentation",
+  read_cpp_reference: "Reading C++ documentation",
   read_java_source: "Reading Java source",
   search_java_reference: "Searching Java references",
   read_secondary_reference: "Reading a secondary reference",
@@ -17,6 +18,20 @@ const names: Record<string, string> = {
   search_problems: "Searching problems",
   inspect_problem: "Checking a problem",
 };
+function toolActivityLabel(tool: string): string {
+  if (names[tool]) return names[tool]!;
+  const refMatch = /^read_([a-z0-9_]+)_reference$/i.exec(tool);
+  if (refMatch) {
+    const rawLang = refMatch[1]!;
+    const pretty =
+      rawLang.toLowerCase() === "cpp"
+        ? "C++"
+        : rawLang.charAt(0).toUpperCase() + rawLang.slice(1);
+    return `Reading ${pretty} documentation`;
+  }
+  return tool;
+}
+
 function truncatePreview(text: string, max = 180): string {
   const clean = text.replace(/\s+/g, " ").trim();
   if (clean.length <= max) return clean;
@@ -319,7 +334,7 @@ export function projectActivity(
         const step: AgentActivityStep = {
           id: `${run.id}:tool:${d.callId}`,
           kind: "tool",
-          label: names[d.tool] ?? d.tool,
+          label: toolActivityLabel(String(d.tool)),
           state: "running",
           at: e.at,
           ...(isNested() ? { nested: true } : {}),

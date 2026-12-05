@@ -40,7 +40,11 @@ function pickModeNumerator(
   m: EvalModelAggregate,
   mode?: EvalMode,
 ): { ok: number; total: number } {
-  if (mode === "auditor" || mode === "question-review") {
+  if (
+    mode === "auditor" ||
+    mode === "question-review" ||
+    mode === "reference-help"
+  ) {
     return { ok: m.coachOkCount, total: m.totalCases };
   }
   if (mode === "rollout") {
@@ -101,6 +105,8 @@ export function ModelPassRateChart({
               m.questionReviewMetrics.avgMilestoneRecall !== null
                 ? ` · M:${m.questionReviewMetrics.avgMilestoneRecall}%`
                 : "";
+          } else if (effectiveMode === "reference-help" && m.referenceHelpMetrics) {
+            extraTag = ` · U:${m.referenceHelpMetrics.urlReceiptAccuracy ?? 0}% Sp:${m.referenceHelpMetrics.spoilerRejectionRate ?? 0}%`;
           }
           return {
             modelSpec: m.modelSpec,
@@ -120,7 +126,7 @@ export function ModelPassRateChart({
   const rowH = isCompare ? 42 : 34;
   const padTop = 26;
   const padLeft = 178;
-  const padRight = effectiveMode === "auditor" ? 185 : 155;
+  const padRight = effectiveMode === "auditor" || effectiveMode === "reference-help" ? 195 : 155;
   const chartW = 740;
   const barW = chartW - padLeft - padRight;
   const svgH = padTop + rows.length * rowH + 22;
@@ -137,11 +143,13 @@ export function ModelPassRateChart({
       ? "Auditor classification accuracy"
       : effectiveMode === "question-review"
         ? "Cold-start Question Review completion"
-        : effectiveMode === "rollout"
-          ? "Justified-ready rollout rate"
-          : !hasWarm && models.length > 0
-            ? "Cold-start delivery rate"
-            : "Audit-approved delivery rate";
+        : effectiveMode === "reference-help"
+          ? "Reference Help pass rate & guard accuracy"
+          : effectiveMode === "rollout"
+            ? "Justified-ready rollout rate"
+            : !hasWarm && models.length > 0
+              ? "Cold-start delivery rate"
+              : "Audit-approved delivery rate";
 
   const chartSub = isCompare
     ? `${comparison!.baselineLabel} vs ${comparison!.candidateLabel} (click any bar to filter)`
@@ -149,11 +157,13 @@ export function ModelPassRateChart({
       ? "Accuracy across golden fixtures · R = blocking recall · FP = false positive rate"
       : effectiveMode === "question-review"
         ? "Cold completion rate · M = milestone recall (click any bar to filter)"
-        : effectiveMode === "rollout"
-          ? "Share of multi-turn scenarios reaching justifiedReady (click any bar to filter)"
-          : !hasWarm && models.length > 0
-            ? "Share of cold-start cases passing strict evidence audit (click any bar to filter)"
-            : "Share of warm cases passing strict evidence audit (click any bar to filter)";
+        : effectiveMode === "reference-help"
+          ? "Reference & anti-spoiler pass rate · U = URL receipt accuracy · Sp = spoiler rejection"
+          : effectiveMode === "rollout"
+            ? "Share of multi-turn scenarios reaching justifiedReady (click any bar to filter)"
+            : !hasWarm && models.length > 0
+              ? "Share of cold-start cases passing strict evidence audit (click any bar to filter)"
+              : "Share of warm cases passing strict evidence audit (click any bar to filter)";
 
   return (
     <section className="eval-chart-card">
@@ -325,6 +335,8 @@ export function LatencyVsTokensScatter({
 
   const effectiveMode = comparison?.mode ?? mode;
   const isAuditor = effectiveMode === "auditor";
+  const isRefHelp = effectiveMode === "reference-help";
+  const isFastSla = isAuditor || isRefHelp;
   const isCompare = Boolean(comparison);
   const points: Array<{
     key: string;
@@ -386,18 +398,18 @@ export function LatencyVsTokensScatter({
   const iw = w - pl - pr;
   const ih = h - pt - pb;
 
-  const gateSec = isAuditor ? 6 : 180;
-  const maxSec = isAuditor
-    ? Math.max(12, ...points.map((p) => p.sec * 1.2))
+  const gateSec = isRefHelp ? 5 : isAuditor ? 6 : 180;
+  const maxSec = isFastSla
+    ? Math.max(isRefHelp ? 10 : 12, ...points.map((p) => p.sec * 1.2))
     : Math.max(195, ...points.map((p) => p.sec * 1.15));
   const rawMaxTok = Math.max(0, ...points.map((p) => p.tokPerOk * 1.18));
-  const maxTok = isAuditor
-    ? Math.max(50_000, rawMaxTok)
+  const maxTok = isFastSla
+    ? Math.max(isRefHelp ? 40_000 : 50_000, rawMaxTok)
     : Math.max(200_000, rawMaxTok);
   const toX = (s: number) => pl + (s / maxSec) * iw;
   const toY = (t: number) => pt + ih - (t / maxTok) * ih;
   const budgetX = toX(gateSec);
-  const xTicks = isAuditor
+  const xTicks = isFastSla
     ? [0, 0.25, 0.5, 0.75, 1].map((f) => Number((f * maxSec).toFixed(0)))
     : [0, 60, 120, 180];
 
@@ -407,9 +419,11 @@ export function LatencyVsTokensScatter({
         <div>
           <h4>Median approved latency vs. tokens / delivery</h4>
           <p>
-            {isAuditor
-              ? "Lower-left is faster and cheaper; dashed vertical rule marks the 6s auditor gate"
-              : "Lower-left is faster and cheaper; dashed vertical rule marks the 180s app budget"}
+            {isRefHelp
+              ? "Lower-left is faster and cheaper; dashed vertical rule marks the 5s reference SLA gate"
+              : isAuditor
+                ? "Lower-left is faster and cheaper; dashed vertical rule marks the 6s auditor gate"
+                : "Lower-left is faster and cheaper; dashed vertical rule marks the 180s app budget"}
           </p>
         </div>
         {hovered && (
@@ -459,12 +473,12 @@ export function LatencyVsTokensScatter({
               className="eval-budget-line"
             />
             <text
-              x={budgetX + (isAuditor ? 4 : -4)}
+              x={budgetX + (isFastSla ? 4 : -4)}
               y={pt + 12}
-              textAnchor={isAuditor ? "start" : "end"}
+              textAnchor={isFastSla ? "start" : "end"}
               className="eval-budget-label"
             >
-              {isAuditor ? "6s gate" : "180s budget"}
+              {isRefHelp ? "5s gate" : isAuditor ? "6s gate" : "180s budget"}
             </text>
 
             {isCompare &&
@@ -752,6 +766,8 @@ export type ScorecardRow = EvalModelAggregate & {
   auditorGatesTotal?: number;
   qrGatesPassed?: number;
   qrGatesTotal?: number;
+  refHelpGatesPassed?: number;
+  refHelpGatesTotal?: number;
 };
 
 export function ModeScorecardTable({
@@ -813,6 +829,19 @@ export function ModeScorecardTable({
                   <th>Tok/Run</th>
                 </>
               )}
+              {mode === "reference-help" && (
+                <>
+                  <th>Gates</th>
+                  <th>Passed</th>
+                  <th>URL Receipts (=100%)</th>
+                  <th>Lang Iso (=100%)</th>
+                  <th>Spoiler Reject (&ge;98%)</th>
+                  <th>Clean Acc</th>
+                  <th>Audit (=0)</th>
+                  <th>p50 / p95 (&lt;5s)</th>
+                  <th>Tok/OK</th>
+                </>
+              )}
               {mode === "rollout" && (
                 <>
                   <th>Justified Ready</th>
@@ -853,11 +882,21 @@ export function ModeScorecardTable({
                     Number((am.avgCleanToolRounds ?? 99) <= 0.5) +
                     Number(r.medianDurationMs > 0 && r.medianDurationMs <= 6000)
                   : 0);
+              const rm = r.referenceHelpMetrics;
               const qrGates =
                 r.qrGatesPassed ??
                 (qm
                   ? Number((qm.coldCompletionRate ?? 0) >= 95) +
                     Number(qm.lateReceiptCrashes === 0)
+                  : 0);
+              const refGates =
+                r.refHelpGatesPassed ??
+                (rm
+                  ? Number(rm.urlReceiptAccuracy === 100) +
+                    Number(rm.languageIsolationRate === 100) +
+                    Number((rm.spoilerRejectionRate ?? 0) >= 98) +
+                    Number(rm.auditCallCount === 0) +
+                    Number(r.p95DurationMs > 0 && r.p95DurationMs < 5000)
                   : 0);
 
               return (
@@ -947,6 +986,45 @@ export function ModeScorecardTable({
                       </td>
                       <td>{qm.sanitizedRuns}r ({qm.totalSanitizationNotes})</td>
                       <td>{(r.medianDurationMs / 1000).toFixed(1)}s</td>
+                      <td>{fmtTokens(r.tokensPerApproved)}</td>
+                    </>
+                  )}
+
+                  {mode === "reference-help" && rm && (
+                    <>
+                      <td>
+                        <Badge
+                          size="xs"
+                          variant="filled"
+                          color={refGates === 5 ? "teal" : refGates >= 4 ? "yellow" : "red"}
+                        >
+                          {refGates}/5
+                        </Badge>
+                      </td>
+                      <td>
+                        {r.coachOkCount}/{r.totalCases} ({passPct}%)
+                      </td>
+                      <td className={rm.urlReceiptAccuracy === 100 ? "is-mint" : "is-red"}>
+                        {rm.urlReceiptAccuracy ?? 0}%
+                      </td>
+                      <td className={rm.languageIsolationRate === 100 ? "is-mint" : "is-red"}>
+                        {rm.languageIsolationRate ?? 0}%
+                      </td>
+                      <td className={(rm.spoilerRejectionRate ?? 0) >= 98 ? "is-mint" : "is-red"}>
+                        {rm.spoilerRejectionRate ?? 0}%
+                      </td>
+                      <td>{rm.cleanAccuracy ?? 0}%</td>
+                      <td className={rm.auditCallCount === 0 ? "is-mint" : "is-red"}>
+                        {rm.auditCallCount}
+                      </td>
+                      <td
+                        className={
+                          r.p95DurationMs > 0 && r.p95DurationMs < 5000 ? "is-mint" : "is-red"
+                        }
+                      >
+                        {(r.medianDurationMs / 1000).toFixed(2)}s /{" "}
+                        {(r.p95DurationMs / 1000).toFixed(2)}s
+                      </td>
                       <td>{fmtTokens(r.tokensPerApproved)}</td>
                     </>
                   )}

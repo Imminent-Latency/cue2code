@@ -45,16 +45,9 @@ import {
   revisitCoversTopic,
   validateReflection,
 } from "./reflection";
-import {
-  javaReferencePolicy,
-  javaReferenceSchema,
-  readJavaReference,
-} from "./java-reference";
-import {
-  cppReferencePolicy,
-  cppReferenceSchema,
-  readCppReference,
-} from "./cpp-reference";
+import { answerReferenceHelp } from "./harnesses/reference-help";
+import { readJavaReference } from "./java-reference";
+import { readCppReference } from "./cpp-reference";
 import {
   JavaResearch,
   researchTools,
@@ -1054,7 +1047,7 @@ export class AgentRuntime {
       backgroundAttemptId?: string;
       timeoutMs?: number;
       inheritedSources?: ResearchSource[];
-      language?: LanguageId;
+      language?: LanguageId | string;
       signal?: AbortSignal;
       resumeFrom?: Pick<
         PendingReflectionDraft,
@@ -3522,38 +3515,72 @@ export async function answerJavaReference(
   }[],
   editor?: import("./types").EditorChatContext,
   override?: Partial<AgentChoice>,
-  language: LanguageId = "java",
+  language: LanguageId | string = "java",
 ) {
-  const isCpp = language === "cpp";
-  const schema = isCpp ? cppReferenceSchema : javaReferenceSchema;
-  const result = await agent().run(
-    "java reference",
-    isCpp ? cppReferencePolicy : javaReferencePolicy,
-    isCpp
-      ? { cppStandard: "C++26", question, history: history.slice(-8), editor }
-      : { javaVersion: 25, question, history: history.slice(-8), editor },
-    z.toJSONSchema(schema),
-    undefined,
-    override,
+  return answerReferenceHelp(
     {
+      question,
+      history,
+      editor,
+      override,
       language,
-      validateOutput: (v) => {
-        schema.parse(v);
+    },
+    {
+      executeTurn: async ({
+        instructions,
+        payload,
+        outputSchema,
+        override: turnOverride,
+        language: turnLanguage,
+        tools,
+        maxToolRounds,
+        timeoutMs,
+        signal,
+      }) => {
+        const runtimeTools: RuntimeToolContext = {
+          definitions: tools.definitions.map((t) => ({
+            type: "function",
+            name: t.name,
+            description: t.description,
+            inputSchema: t.inputSchema,
+          })),
+          handle: async (name, toolInput) => {
+            const res = await tools.handle(name, toolInput);
+            if (!res.ok) {
+              const msg =
+                typeof (res.data as any)?.error === "string"
+                  ? (res.data as any).error
+                  : "Reference tool error";
+              throw new Error(msg);
+            }
+            return res.data;
+          },
+        };
+        const result = await agent().run(
+          "java reference",
+          instructions,
+          payload,
+          outputSchema,
+          undefined,
+          turnOverride,
+          {
+            language: turnLanguage,
+            tools: runtimeTools,
+            disableResearch: true,
+            skipEvidenceAudit: true,
+            maxToolRounds,
+            timeoutMs,
+            signal,
+            traceKind: "reference-help",
+          },
+        );
+        return {
+          value: result.value,
+          model: result.model,
+          effort: result.effort,
+          sources: result.sources,
+        };
       },
     },
   );
-  const parsed = schema.parse(result.value);
-  if (parsed.kind === "reference" && !result.sources?.length)
-    throw new Error(
-      isCpp
-        ? "The C++ helper could not verify a reference. Your question is saved; retry the lookup."
-        : "The Java helper could not verify a reference. Your question is saved; retry the lookup.",
-    );
-  return {
-    ...parsed,
-    model: result.model,
-    effort: result.effort,
-    sources: result.sources ?? [],
-    research: result.research,
-  };
 }
