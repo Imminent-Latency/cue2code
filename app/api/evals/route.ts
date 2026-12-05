@@ -26,6 +26,7 @@ export async function GET(req: Request) {
             "question-review",
             "reference-help",
             "debrief",
+            "rating",
             "opening",
             "checkpoint",
             "rollout",

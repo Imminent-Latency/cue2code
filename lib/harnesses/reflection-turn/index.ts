@@ -14,3 +14,9 @@ export {
   buildReflectionTurnSchema,
   sanitizeQuestionTrackingIds,
 } from "./runner";
+export {
+  buildReflectionConversationGuide,
+  canReuseFollowUpQuestionReview,
+  isMetaReflectionMessage,
+  reflect,
+} from "./orchestrator";

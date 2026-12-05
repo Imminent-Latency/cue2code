@@ -52,6 +52,7 @@ import {
 import { runAuditorEval } from "./evals/auditor-eval";
 import { runDebriefEval } from "./evals/debrief-eval";
 import { runQuestionReviewEval } from "./evals/question-review-eval";
+import { runRatingEval } from "./evals/rating-eval";
 import { runReferenceHelpEval } from "./evals/reference-help-eval";
 
 type EvalMode =
@@ -61,7 +62,8 @@ type EvalMode =
   | "auditor"
   | "question-review"
   | "reference-help"
-  | "debrief";
+  | "debrief"
+  | "rating";
 
 type ParsedArgs = {
   mode: EvalMode;
@@ -112,6 +114,7 @@ Modes:
   --mode=question-review     Cold-start 3-stage Question Review benchmark on local attempts
   --mode=reference-help      Language-agnostic reference lookup, URL receipt & anti-spoiler eval (--lang=all|java|cpp)
   --mode=debrief             Post-reflection Debrief Synthesizer eval (grounding, exercise/rubric separation & policy)
+  --mode=rating              Zero-tool Rating Attribution eval (rubric 1..7, Track B slugs, complexity verdict)
 
 Discovery & Inspection (no LLM calls):
   --list                     List discovered local attempts and checkpoints (read-only)
@@ -200,6 +203,9 @@ function parseModeValue(raw: string): EvalMode {
   }
   if (m === "debrief" || m === "eval" || m === "evaluate") {
     return "debrief";
+  }
+  if (m === "rating" || m === "ratings" || m === "rating-attribution") {
+    return "rating";
   }
   if (m === "opening" || m === "checkpoint" || m === "rollout" || m === "auditor") {
     return m;
@@ -595,7 +601,8 @@ async function main() {
       args.mode === "auditor" ||
       args.mode === "question-review" ||
       args.mode === "reference-help" ||
-      args.mode === "debrief"
+      args.mode === "debrief" ||
+      args.mode === "rating"
         ? []
         : loadSingleTurnCases(args);
     scenarios = args.mode === "rollout" ? loadRolloutScenarios(args) : [];
@@ -702,6 +709,7 @@ async function main() {
       args.mode !== "question-review" &&
       args.mode !== "reference-help" &&
       args.mode !== "debrief" &&
+      args.mode !== "rating" &&
       !cases.length
     ) {
       throw new Error(
@@ -1012,6 +1020,19 @@ async function main() {
 
     if (args.mode === "debrief") {
       await runDebriefEval({
+        modelSpecs,
+        languageFilter: args.lang,
+        maxCases: args.maxCases,
+        concurrency: args.concurrency,
+        timeoutMs: args.timeoutMs,
+        runDir: runDir!,
+        gitMeta: gitMeta(),
+      });
+      return;
+    }
+
+    if (args.mode === "rating") {
+      await runRatingEval({
         modelSpecs,
         languageFilter: args.lang,
         maxCases: args.maxCases,
