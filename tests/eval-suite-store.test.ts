@@ -704,6 +704,66 @@ test("eval-suite-store discovers runs, rejects path traversal, computes McNemar,
     const debLb = getEvalLeaderboard("debrief", "latest");
     assert.equal(debLb.models.length, 1);
     assert.equal(debLb.models[0]?.debriefGatesPassed, 5);
+
+    // 14. --mode=rating summary, cell details & leaderboard
+    const ratId = "phase5-rating-test";
+    mkdirSync(path.join(evalsDir, ratId), { recursive: true });
+    writeFileSync(
+      path.join(evalsDir, ratId, "report.json"),
+      JSON.stringify({
+        meta: {
+          mode: "rating",
+          harness: "classic",
+          auditor: "off (zero-tool deterministic)",
+          suite: "rating-all",
+        },
+        cases: [
+          {
+            caseId: "r2-two-sum-optimal-java",
+            title: "Two Sum Optimal (Java -> Row 2)",
+            language: "java",
+            expectations: { scenarioKind: "optimal-clean", expectedRows: [2] },
+          },
+        ],
+        results: [
+          {
+            caseId: "r2-two-sum-optimal-java",
+            language: "java",
+            scenarioKind: "optimal-clean",
+            modelSpec: "ollama/gemma4:31b",
+            ok: true,
+            coachOk: true,
+            expectedRows: [2],
+            rawRubricRow: 2,
+            clampedRubricRow: 2,
+            rubricExactOk: true,
+            clampedRubricOk: true,
+            slugValidityOk: true,
+            complexityOk: true,
+            altOk: true,
+            auditCalls: 0,
+            primaryDomain: "hashing-prefix",
+            statedTime: "accurate",
+            statedSpace: "accurate",
+            conceptsApplied: ["hash-map-set"],
+            conceptsMissed: [],
+            durationMs: 1400,
+            traceMetrics: { totalTokens: 1800, toolCalls: 0, auditPasses: 0 },
+          },
+        ],
+      }),
+    );
+    const ratDet = getEvalRunDetail(ratId);
+    assert.equal(ratDet.summary.mode, "rating");
+    assert.equal(ratDet.summary.ratingMetrics?.rubricExactRate, 100);
+    assert.equal(ratDet.summary.ratingMetrics?.slugValidityRate, 100);
+    assert.equal(ratDet.summary.ratingMetrics?.complexityAccuracy, 100);
+    assert.equal(ratDet.summary.ratingMetrics?.auditCallCount, 0);
+    assert.equal(ratDet.cells[0]?.ratingDetail?.rawRubricRow, 2);
+    assert.equal(ratDet.cells[0]?.ratingDetail?.primaryDomain, "hashing-prefix");
+    const ratLb = getEvalLeaderboard("rating", "latest");
+    assert.equal(ratLb.models.length, 1);
+    assert.equal(ratLb.models[0]?.ratingGatesPassed, 5);
   } finally {
     if (prevEvals === undefined) delete process.env.DUO_EVALS_DIR;
     else process.env.DUO_EVALS_DIR = prevEvals;

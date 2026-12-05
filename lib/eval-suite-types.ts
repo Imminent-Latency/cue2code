@@ -8,6 +8,7 @@ export type EvalMode =
   | "question-review"
   | "reference-help"
   | "debrief"
+  | "rating"
   | "suite";
 export type EvalHarness = "sdk" | "classic";
 
@@ -133,11 +134,39 @@ export type EvalDebriefCellDetail = {
   summary: string;
 };
 
+export type EvalRatingMetrics = {
+  rubricExactRate: number | null;
+  clampedRubricRate: number | null;
+  slugValidityRate: number | null;
+  complexityAccuracy: number | null;
+  auditCallCount: number;
+  avgRowError: number | null;
+};
+
+export type EvalRatingCellDetail = {
+  language: string;
+  scenarioKind: string;
+  expectedRows: number[];
+  rawRubricRow: number | null;
+  clampedRubricRow: number | null;
+  rubricExactOk: boolean;
+  clampedRubricOk: boolean;
+  slugValidityOk: boolean;
+  complexityOk: boolean;
+  auditCalls: number;
+  primaryDomain: string | null;
+  statedTime: string;
+  statedSpace: string;
+  conceptsApplied: string[];
+  conceptsMissed: string[];
+};
+
 export type EvalLeaderboardMode =
   | "auditor"
   | "question-review"
   | "reference-help"
   | "debrief"
+  | "rating"
   | "opening"
   | "checkpoint"
   | "rollout";
@@ -155,6 +184,8 @@ export type EvalLeaderboardModelRow = EvalModelAggregate & {
   refHelpGatesTotal?: number;
   debriefGatesPassed?: number;
   debriefGatesTotal?: number;
+  ratingGatesPassed?: number;
+  ratingGatesTotal?: number;
 };
 
 export type EvalLeaderboardView = {
@@ -231,12 +262,13 @@ export type EvalModelAggregate = {
   questionReviewMetrics?: EvalQuestionReviewMetrics;
   referenceHelpMetrics?: EvalReferenceHelpMetrics;
   debriefMetrics?: EvalDebriefMetrics;
+  ratingMetrics?: EvalRatingMetrics;
 };
 
 export type EvalRunSummary = {
   id: string;
   label: string;
-  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review" | "reference-help" | "debrief";
+  mode: "opening" | "checkpoint" | "rollout" | "auditor" | "question-review" | "reference-help" | "debrief" | "rating";
   harness: EvalHarness;
   auditor: string;
   suite: string;
@@ -267,6 +299,7 @@ export type EvalRunSummary = {
   questionReviewMetrics?: EvalQuestionReviewMetrics;
   referenceHelpMetrics?: EvalReferenceHelpMetrics;
   debriefMetrics?: EvalDebriefMetrics;
+  ratingMetrics?: EvalRatingMetrics;
 };
 
 export type EvalCaseMeta = {
@@ -337,6 +370,7 @@ export type EvalCellView = {
   questionReviewDetail?: EvalQuestionReviewCellDetail;
   referenceHelpDetail?: EvalReferenceHelpCellDetail;
   debriefDetail?: EvalDebriefCellDetail;
+  ratingDetail?: EvalRatingCellDetail;
 };
 
 export type EvalRolloutTurnView = {

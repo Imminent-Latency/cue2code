@@ -2,7 +2,8 @@ import { traced, currentTrace } from "./agent-traces";
 import { throwIfAborted } from "./agent-abort";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { agent, type RuntimeToolContext } from "./agents";
+import { agent, type RuntimeToolContext } from "./agent-runtime";
+import { steerPrescription } from "./harnesses/prescription-steerer";
 import { baselineAgentModel, readAgentSettings } from "./agent-settings-store";
 import { resolveAgentChoice, type AgentChoice } from "./agent-settings";
 import { learnerContextPolicy, evidenceSearchSchema } from "./learner-context";
@@ -42,7 +43,6 @@ import {
   type SupportAnalysis,
 } from "./leetcode-support";
 import {
-  domainIdSchema,
   prescriptionSchema,
   type Prescription,
   type CatalogRequest,
@@ -905,33 +905,6 @@ async function generatePrescription(
   }
 }
 
-const coachSteeringSchema = z
-  .object({
-    reply: z.string().trim().min(1).max(2000),
-    override: z
-      .object({
-        domainOverride: domainIdSchema.optional(),
-        domainPoolOverride: z.array(domainIdSchema).min(2).max(5).optional(),
-        slotOverride: z
-          .enum(["easy-reinforcement", "growth", "consolidation", "breadth", "stretch"])
-          .optional(),
-        maxMinutes: z.number().int().min(10).max(45).optional(),
-        excludeSlug: z.string().regex(/^[a-z0-9-]+$/).optional(),
-      })
-      .strict()
-      .optional(),
-    proposedPreference: z
-      .object({
-        focusDomains: z.array(domainIdSchema).max(3).optional(),
-        mutedDomains: z.array(domainIdSchema).optional(),
-        maxMinutes: z.number().int().min(10).max(45).optional(),
-        freeTextPreference: z.string().trim().min(1).max(400).optional(),
-      })
-      .strict()
-      .optional(),
-  })
-  .strict();
-
 export async function coachPrescription(
   db: AttemptStore,
   message: string,
@@ -950,32 +923,18 @@ export async function coachPrescription(
     });
 
   const choice = planningChoice();
-  throwIfAborted();
-  const res = await agent().run(
-    "planner",
-    `Translate the learner's scheduling request into structured Director overrides without naming spoilers or inventing uncached slugs.
-If the learner asks for a single specific topic/domain ("focus only on DP tonight"), set override.domainOverride.
-If the learner asks for a multi-domain pool ("give me Graphs or DP"), set override.domainPoolOverride (2+ domains).
-If the learner asks for intensity/slot ("stretch", "easier win", "consolidation"), set override.slotOverride.
-If the learner wants a durable preference change across future sessions, propose proposedPreference (never apply directly without user confirmation).
-Do NOT spoil the problem's exact technique if targetFacet === "selection" across 3+ domains.`,
-    {
-      message,
-      currentIntent,
-      currentPreferences: prefs,
-      currentProblemSlug: prev?.slug,
-    },
-    z.toJSONSchema(coachSteeringSchema),
-    undefined,
+  const steered = await steerPrescription({
+    message,
+    currentIntent,
+    currentPreferences: prefs,
+    currentProblemSlug: prev?.slug,
+    language,
     choice,
-    { language, disableResearch: true, skipEvidenceAudit: true },
-  );
-  throwIfAborted();
+  });
 
-  const parsed = coachSteeringSchema.parse(res.value);
-  if (parsed.proposedPreference?.freeTextPreference) {
+  if (steered.proposedPreference?.freeTextPreference) {
     db.memory.add({
-      text: parsed.proposedPreference.freeTextPreference,
+      text: steered.proposedPreference.freeTextPreference,
       scope: "planning",
       status: "proposed",
       origin: "coach-suggestion",
@@ -985,16 +944,8 @@ Do NOT spoil the problem's exact technique if targetFacet === "selection" across
       },
     });
   }
-  const validatedOverride = parsed.override
-    ? {
-        ...parsed.override,
-        excludeSlug: parsed.override.excludeSlug ?? prev?.slug,
-      }
-    : undefined;
-  const leaked = didCoachLeakSelectionTarget(
-    [parsed.reply],
-    currentIntent.targetDomain,
-  );
+  const validatedOverride = steered.override;
+  const leaked = steered.spoilerLeaked;
   const status = validatedOverride
     ? startPrescription(
         db,
@@ -1003,17 +954,17 @@ Do NOT spoil the problem's exact technique if targetFacet === "selection" across
         language,
       )
     : prescriptionStatus(db, choice, language, isPremium);
-  if (parsed.proposedPreference) {
+  if (steered.proposedPreference) {
     validateDirectorPreferences({
-      focusDomains: parsed.proposedPreference.focusDomains ?? prefs.focusDomains,
-      mutedDomains: parsed.proposedPreference.mutedDomains ?? prefs.mutedDomains,
-      maxMinutes: parsed.proposedPreference.maxMinutes ?? prefs.maxMinutes,
+      focusDomains: steered.proposedPreference.focusDomains ?? prefs.focusDomains,
+      mutedDomains: steered.proposedPreference.mutedDomains ?? prefs.mutedDomains,
+      maxMinutes: steered.proposedPreference.maxMinutes ?? prefs.maxMinutes,
     });
   }
   return {
-    reply: parsed.reply,
+    reply: steered.reply,
     override: validatedOverride,
-    proposedPreference: parsed.proposedPreference,
+    proposedPreference: steered.proposedPreference,
     spoilerLeaked: leaked,
     ...status,
   };
