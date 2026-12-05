@@ -1,0 +1,441 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { GET as getAoc, POST as postAoc } from "../app/api/aoc/route";
+import { GET as getAocActivity, POST as postAocActivity } from "../app/api/aoc/activity/route";
+import { GET as getAocDay } from "../app/api/aoc/day/[day]/route";
+import { GET as getAocHelp, POST as postAocHelp } from "../app/api/aoc/help/route";
+import { POST as postAocRun } from "../app/api/aoc/run/route";
+import { aocDatabase } from "../lib/aoc-store";
+import { findJavaToolchain } from "../lib/aoc-runner";
+
+process.env.DUO_DATABASE = ":memory:";
+process.env.DUO_AOC_DATABASE = ":memory:";
+
+const localHeaders = {
+  host: "127.0.0.1:4318",
+  origin: "http://127.0.0.1:4318",
+  "content-type": "application/json",
+};
+
+function makeReq(url: string, body?: unknown) {
+  return new Request(url, {
+    method: body ? "POST" : "GET",
+    headers: localHeaders,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+test("AoC API routes enforce localRequest, manage real per-day project dirs + subfolders, and stream terminal runs", async () => {
+  const badOrigin = new Request("http://127.0.0.1:4318/api/aoc", {
+    method: "POST",
+    headers: {
+      host: "127.0.0.1:4318",
+      origin: "https://evil.example",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ action: "save-input", day: 1, input: "x", source: "manual" }),
+  });
+  const badRes = await postAoc(badOrigin);
+  assert.equal(badRes.status, 400);
+
+  const initRes = await getAoc(makeReq("http://127.0.0.1:4318/api/aoc"));
+  assert.equal(initRes.status, 200);
+  const initJson = await initRes.json();
+  assert.equal(initJson.year, 2026);
+  assert.equal(initJson.calendar.totalDays, 12);
+
+  const dayRes = await getAocDay(
+    makeReq("http://127.0.0.1:4318/api/aoc/day/1"),
+    { params: Promise.resolve({ day: "1" }) },
+  );
+  assert.equal(dayRes.status, 200);
+  const dayJson = await dayRes.json();
+  assert.equal(dayJson.day.day, 1);
+  assert.match(dayJson.starters.java, /public static void main/);
+  assert.ok(dayJson.projects.java.rootDir);
+  assert.ok(dayJson.projects.java.files["src/Main.java"]);
+  assert.equal(dayJson.projects.java.files["input.txt"], "");
+  assert.ok(dayJson.projects.cpp.files["src/main.cpp"]);
+  assert.equal(dayJson.projects.cpp.files["input.txt"], "");
+
+  // Nested subfolder and file CRUD endpoints
+  const mkFolderRes = await postAoc(
+    makeReq("http://127.0.0.1:4318/api/aoc", {
+      action: "fs-create-folder",
+      day: 1,
+      language: "java",
+      path: "src/utils/math",
+    }),
+  );
+  assert.equal(mkFolderRes.status, 200);
+  const mkFolderJson = await mkFolderRes.json();
+  assert.ok(mkFolderJson.project.folders.includes("src/utils"));
+  assert.ok(mkFolderJson.project.folders.includes("src/utils/math"));
+
+  const mkFileRes = await postAoc(
+    makeReq("http://127.0.0.1:4318/api/aoc", {
+      action: "fs-create-file",
+      day: 1,
+      language: "java",
+      path: "src/utils/Helper.java",
+    }),
+  );
+  assert.equal(mkFileRes.status, 200);
+  const mkFileJson = await mkFileRes.json();
+  assert.match(mkFileJson.project.files["src/utils/Helper.java"], /package utils;/);
+
+  const renameRes = await postAoc(
+    makeReq("http://127.0.0.1:4318/api/aoc", {
+      action: "fs-rename",
+      day: 1,
+      language: "java",
+      oldPath: "src/utils/Helper.java",
+      newPath: "src/utils/MathHelper.java",
+    }),
+  );
+  assert.equal(renameRes.status, 200);
+  const renamedJson = await renameRes.json();
+  assert.ok(renamedJson.project.files["src/utils/MathHelper.java"]);
+  assert.equal(renamedJson.project.files["src/utils/Helper.java"], undefined);
+
+  const delRes = await postAoc(
+    makeReq("http://127.0.0.1:4318/api/aoc", {
+      action: "fs-delete",
+      day: 1,
+      language: "java",
+      path: "src/utils",
+    }),
+  );
+  assert.equal(delRes.status, 200);
+  assert.equal((await delRes.json()).project.files["src/utils/MathHelper.java"], undefined);
+
+  const saveInputRes = await postAoc(
+    makeReq("http://127.0.0.1:4318/api/aoc", {
+      action: "save-input",
+      day: 1,
+      input: "10\n20\n",
+      source: "manual",
+    }),
+  );
+  assert.equal(saveInputRes.status, 200);
+  const saveInputJson = await saveInputRes.json();
+  assert.equal(saveInputJson.day.puzzleInput, "10\n20\n");
+  assert.equal(saveInputJson.projects.java.files["input.txt"], "10\n20\n");
+
+  const saveSubRes = await postAoc(
+    makeReq("http://127.0.0.1:4318/api/aoc", {
+      action: "record-submission",
+      day: 1,
+      submission: {
+        part: 1,
+        answer: "30",
+        verdict: "correct",
+        message: "That's the right answer!",
+      },
+    }),
+  );
+  assert.equal(saveSubRes.status, 200);
+  const savedSubDay = (await saveSubRes.json()).day;
+  assert.equal(savedSubDay.stars, 1);
+  assert.equal(savedSubDay.activePart, 2);
+
+  if (findJavaToolchain().available) {
+    await postAoc(
+      makeReq("http://127.0.0.1:4318/api/aoc", {
+        action: "fs-write",
+        day: 1,
+        language: "java",
+        path: "src/Main.java",
+        content: `import java.nio.file.*;
+public class Main {
+    public static void main(String[] args) throws Exception {
+        long sum = Files.readAllLines(Path.of("input.txt")).stream()
+            .filter(s -> !s.isBlank()).mapToLong(Long::parseLong).sum();
+        System.out.println("sum=" + sum);
+        System.out.println(sum);
+    }
+}
+`,
+      }),
+    );
+
+    const runRes = await postAocRun(
+      makeReq("http://127.0.0.1:4318/api/aoc/run", {
+        action: "run-terminal",
+        runId: "api-term-run-1",
+        day: 1,
+        part: 1,
+        language: "java",
+        entryPath: "src/Main.java",
+      }),
+    );
+    assert.equal(runRes.status, 200);
+    const bodyText = await runRes.text();
+    const events = bodyText
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    assert.ok(events.some((e) => e.type === "status" && e.phase === "compiling"));
+    assert.ok(events.some((e) => e.type === "stdout" && e.chunk.includes("sum=30")));
+    const doneEv = events.find((e) => e.type === "done");
+    assert.ok(doneEv);
+    assert.equal(doneEv.result.status, "ok");
+    assert.equal(doneEv.result.answer, "30");
+    assert.equal(doneEv.day.runs.length, 1);
+  }
+});
+
+test("AocWorkbench mounts inside WorkbenchShell (assessment-content > assessment-workbench) and styles terminal panes cleanly", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const workbench = readFileSync(
+    path.join(root, "components", "aoc-workbench.tsx"),
+    "utf8",
+  );
+  const shell = readFileSync(
+    path.join(root, "components", "workbench", "workbench-shell.tsx"),
+    "utf8",
+  );
+  const tree = readFileSync(
+    path.join(root, "components", "aoc-file-tree.tsx"),
+    "utf8",
+  );
+  const explorer = readFileSync(
+    path.join(root, "components", "workbench", "file-explorer.tsx"),
+    "utf8",
+  );
+  const css = readFileSync(path.join(root, "app", "globals.css"), "utf8");
+
+  assert.match(workbench, /<WorkbenchShell[\s\S]*className="aoc-workbench"/);
+  assert.match(
+    shell,
+    /className="assessment-content"[\s\S]*"assessment-workbench wb-workbench"/,
+  );
+  assert.match(tree, /<FileExplorer/);
+  assert.match(explorer, /New subfolder in /);
+  assert.match(css, /\.aoc-terminal-screen\s*\{/);
+  assert.match(
+    css,
+    /\.aoc-workbench \.pane-title\s*\{[^}]*justify-content:\s*space-between;/,
+  );
+});
+
+test("AoC activity API records session lifecycle, unsaved flush on pause, linked runs/submissions, and hydrates snapshots", async () => {
+  await getAocDay(makeReq("http://127.0.0.1:4318/api/aoc/day/2"), {
+    params: Promise.resolve({ day: "2" }),
+  });
+
+  const visitId = "api-visit-day2-1";
+  const openRes = await postAocActivity(
+    makeReq("http://127.0.0.1:4318/api/aoc/activity", {
+      action: "session-open",
+      visitId,
+      day: 2,
+      language: "java",
+      part: 1,
+      activeFile: "src/Main.java",
+      entryPath: "src/Main.java",
+      openedAt: 10_000,
+    }),
+  );
+  assert.equal(openRes.status, 200);
+  const openJson = await openRes.json();
+  assert.equal(openJson.ok, true);
+  assert.equal(openJson.session.id, visitId);
+  assert.ok(openJson.session.openSnapshotId);
+
+  const pauseRes = await postAocActivity(
+    makeReq("http://127.0.0.1:4318/api/aoc/activity", {
+      action: "session-pause",
+      visitId,
+      day: 2,
+      language: "java",
+      part: 1,
+      activeFile: "src/Main.java",
+      entryPath: "src/Main.java",
+      activeMs: 1800,
+      at: 12_000,
+      unsavedFile: {
+        path: "src/Main.java",
+        content:
+          "public class Main {\n  public static void main(String[] args) {\n    System.out.println(\"4242\");\n  }\n}\n",
+      },
+    }),
+  );
+  assert.equal(pauseRes.status, 200);
+  const pauseJson = await pauseRes.json();
+  assert.equal(pauseJson.session.activeMs, 1800);
+  assert.ok(pauseJson.session.leaveSnapshotId);
+  assert.notEqual(
+    pauseJson.session.leaveSnapshotId,
+    openJson.session.openSnapshotId,
+  );
+
+  // Linked submission on Day 2 captures winning Part 1 solution.
+  const subRes = await postAoc(
+    makeReq("http://127.0.0.1:4318/api/aoc", {
+      action: "record-submission",
+      day: 2,
+      language: "java",
+      entryPath: "src/Main.java",
+      activeFile: "src/Main.java",
+      sessionId: visitId,
+      submission: {
+        part: 1,
+        answer: "4242",
+        verdict: "correct",
+        message: "That's the right answer!",
+        submittedAt: 13_000,
+      },
+    }),
+  );
+  assert.equal(subRes.status, 200);
+
+  if (findJavaToolchain().available) {
+    const runRes = await postAocRun(
+      makeReq("http://127.0.0.1:4318/api/aoc/run", {
+        action: "run-terminal",
+        runId: "api-term-day2-1",
+        day: 2,
+        part: 1,
+        language: "java",
+        entryPath: "src/Main.java",
+        activeFile: "src/Main.java",
+        sessionId: visitId,
+      }),
+    );
+    assert.equal(runRes.status, 200);
+    await runRes.text();
+  }
+
+  const leaveRes = await postAocActivity(
+    makeReq("http://127.0.0.1:4318/api/aoc/activity", {
+      action: "session-leave",
+      visitId,
+      day: 2,
+      language: "java",
+      part: 2,
+      activeFile: "src/Main.java",
+      entryPath: "src/Main.java",
+      elapsedMs: 5000,
+      activeMs: 4100,
+      reason: "navigate-back",
+      leftAt: 15_000,
+    }),
+  );
+  assert.equal(leaveRes.status, 200);
+
+  // Duplicate leave is idempotent.
+  const dupLeaveRes = await postAocActivity(
+    makeReq("http://127.0.0.1:4318/api/aoc/activity", {
+      action: "session-leave",
+      visitId,
+      day: 2,
+      language: "java",
+      part: 2,
+      elapsedMs: 9999,
+      activeMs: 9999,
+      reason: "unmount",
+      leftAt: 20_000,
+    }),
+  );
+  assert.equal(dupLeaveRes.status, 200);
+  const dupLeaveJson = await dupLeaveRes.json();
+  assert.equal(dupLeaveJson.session.leaveReason, "navigate-back");
+  assert.equal(dupLeaveJson.session.elapsedMs, 5000);
+
+  const queryRes = await getAocActivity(
+    makeReq("http://127.0.0.1:4318/api/aoc/activity?day=2&kind=submission,problem-opened,problem-left"),
+  );
+  assert.equal(queryRes.status, 200);
+  const queryJson = await queryRes.json();
+  assert.equal(queryJson.day, 2);
+  assert.equal(queryJson.sessions.length, 1);
+  assert.equal(queryJson.solutions.length, 1);
+  assert.equal(queryJson.summary.solvedSolutions, 1);
+  assert.ok(
+    queryJson.events.some(
+      (e: any) => e.kind === "submission" && e.sessionId === visitId,
+    ),
+  );
+
+  const solSnapRes = await getAocActivity(
+    makeReq(
+      `http://127.0.0.1:4318/api/aoc/activity?snapshot=${queryJson.solutions[0].snapshotId}`,
+    ),
+  );
+  assert.equal(solSnapRes.status, 200);
+  const solSnapJson = await solSnapRes.json();
+  assert.match(solSnapJson.snapshot.files["src/Main.java"], /4242/);
+
+  const missingSnapRes = await getAocActivity(
+    makeReq("http://127.0.0.1:4318/api/aoc/activity?snapshot=nonexistent-snap"),
+  );
+  assert.equal(missingSnapRes.status, 404);
+});
+
+test("POST /api/aoc/help scopes clear to a single threadId and workbenches wire Promptbook labels", async () => {
+  const store = aocDatabase();
+  store.upsertHelp(4, {
+    id: crypto.randomUUID(),
+    threadId: "chat-1",
+    language: "java",
+    question: "Chat 1 question",
+    askedAt: 1000,
+    state: "ready",
+    answer: "Chat 1 answer",
+    generatedAt: 1010,
+  });
+  store.upsertHelp(4, {
+    id: crypto.randomUUID(),
+    threadId: "chat-2",
+    language: "java",
+    question: "Chat 2 question",
+    askedAt: 2000,
+    state: "ready",
+    answer: "Chat 2 answer",
+    generatedAt: 2010,
+  });
+
+  const clearRes = await postAocHelp(
+    makeReq("http://127.0.0.1:4318/api/aoc/help", {
+      action: "clear",
+      day: 4,
+      threadId: "chat-1",
+    }),
+  );
+  assert.equal(clearRes.status, 200);
+  const clearJson = await clearRes.json();
+  assert.equal(clearJson.help.length, 1);
+  assert.equal(clearJson.help[0].threadId, "chat-2");
+
+  const getRes = await getAocHelp(
+    makeReq("http://127.0.0.1:4318/api/aoc/help?day=4"),
+  );
+  assert.equal(getRes.status, 200);
+  assert.equal((await getRes.json()).help.length, 1);
+
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const languagesSrc = readFileSync(
+    path.join(root, "lib", "languages.ts"),
+    "utf8",
+  );
+  const aocHelpSrc = readFileSync(
+    path.join(root, "components", "aoc-help.tsx"),
+    "utf8",
+  );
+  const javaHelpSrc = readFileSync(
+    path.join(root, "components", "java-help.tsx"),
+    "utf8",
+  );
+  const promptbookPanelSrc = readFileSync(
+    path.join(root, "components", "chat", "promptbook-panel.tsx"),
+    "utf8",
+  );
+  assert.match(languagesSrc, /helpLabel:\s*PROMPTBOOK_NAME/);
+  assert.match(aocHelpSrc, /<PromptbookPanel/);
+  assert.match(javaHelpSrc, /<PromptbookPanel/);
+  assert.match(promptbookPanelSrc, /New Promptbook chat/);
+});

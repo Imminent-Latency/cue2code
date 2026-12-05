@@ -28,12 +28,16 @@ const bodySchema = z.discriminatedUnion("method", [
   z.object({
     method: z.literal("diagnostics"),
     text: z.string().max(200000),
+    filePath: z.string().max(180).optional(),
+    workspaceFiles: z.record(z.string(), z.string().max(500000)).optional(),
     supportContext: supportContextSchema,
   }),
   z.object({
     method: z.literal("completion"),
     text: z.string().max(200000),
     position: positionSchema,
+    filePath: z.string().max(180).optional(),
+    workspaceFiles: z.record(z.string(), z.string().max(500000)).optional(),
     supportContext: supportContextSchema,
   }),
   z.object({
@@ -51,12 +55,16 @@ const bodySchema = z.discriminatedUnion("method", [
         }),
       )
       .max(50),
+    filePath: z.string().max(180).optional(),
+    workspaceFiles: z.record(z.string(), z.string().max(500000)).optional(),
     supportContext: supportContextSchema,
   }),
   z.object({
     method: z.literal("inspect"),
     text: z.string().max(200000),
     position: positionSchema,
+    filePath: z.string().max(180).optional(),
+    workspaceFiles: z.record(z.string(), z.string().max(500000)).optional(),
     supportContext: supportContextSchema,
   }),
 ]);
@@ -81,9 +89,20 @@ export async function POST(req: Request) {
     if (body.method === "restart") {
       return json({ status: await server.restart(), result: true });
     }
+    const workspace = (b: {
+      filePath?: string;
+      workspaceFiles?: Record<string, string>;
+    }) =>
+      b.filePath
+        ? { filePath: b.filePath, files: b.workspaceFiles }
+        : undefined;
     if (body.method === "diagnostics") {
       return json({
-        result: await server.diagnostics(body.text, body.supportContext),
+        result: await server.diagnostics(
+          body.text,
+          body.supportContext,
+          workspace(body),
+        ),
       });
     }
     if (body.method === "completion") {
@@ -92,6 +111,7 @@ export async function POST(req: Request) {
           body.text,
           body.position,
           body.supportContext,
+          workspace(body),
         ),
       });
     }
@@ -102,6 +122,7 @@ export async function POST(req: Request) {
           body.range,
           body.diagnostics,
           body.supportContext,
+          workspace(body),
         ),
       });
     }
@@ -111,6 +132,7 @@ export async function POST(req: Request) {
           body.text,
           body.position,
           body.supportContext,
+          workspace(body),
         ),
       });
     }

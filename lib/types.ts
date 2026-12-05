@@ -44,6 +44,7 @@ export type EvidenceEvent = {
 export type JavaHelp = {
   research?: ResearchBundle;
   id: string;
+  threadId?: string;
   question: string;
   requestSeq: number;
   askedAt: number;

@@ -13,11 +13,39 @@ public class BrowserJarLauncher {
         Files.write(Paths.get("/files/project/Solution.java"), "class Solution {}".getBytes(StandardCharsets.UTF_8));
         System.setIn(new InputStream() {
             byte[] chunk = new byte[0]; int position;
-            public int read() {
-                while(position == chunk.length) {chunk=readInput().getBytes(StandardCharsets.UTF_8);position=0;}
+            private void handleFsControl(String msg) throws IOException {
+                Path root = Paths.get("/files/project").normalize();
+                if (msg.startsWith("\u0000FS:WRITE:")) {
+                    int nl = msg.indexOf('\n');
+                    if (nl <= 10) return;
+                    String rel = msg.substring(10, nl).replace('\\', '/');
+                    Path target = root.resolve(rel).normalize();
+                    if (target.startsWith(root) && !target.equals(root)) {
+                        Path parent = target.getParent();
+                        if (parent != null) Files.createDirectories(parent);
+                        Files.write(target, msg.substring(nl + 1).getBytes(StandardCharsets.UTF_8));
+                    }
+                } else if (msg.startsWith("\u0000FS:DELETE:")) {
+                    String rel = msg.substring(11).replace('\\', '/');
+                    Path target = root.resolve(rel).normalize();
+                    if (target.startsWith(root) && !target.equals(root)) {
+                        Files.deleteIfExists(target);
+                    }
+                }
+            }
+            public int read() throws IOException {
+                while(position == chunk.length) {
+                    String next = readInput();
+                    if (next != null && next.startsWith("\u0000FS:")) {
+                        handleFsControl(next);
+                        continue;
+                    }
+                    chunk = (next == null ? "" : next).getBytes(StandardCharsets.UTF_8);
+                    position = 0;
+                }
                 return chunk[position++] & 255;
             }
-            public int read(byte[] dst, int off, int len) {
+            public int read(byte[] dst, int off, int len) throws IOException {
                 if(len==0) return 0;
                 dst[off]=(byte)read(); int count=1;
                 while(count<len && position<chunk.length) dst[off+count++]=chunk[position++];

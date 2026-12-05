@@ -16,7 +16,8 @@ import {
   Sparkles,
   Square,
 } from "lucide-react";
-import { Button, Textarea } from "./ui";
+import { Button } from "./ui";
+import { ChatComposer } from "./chat";
 import { SplitPane } from "./split-pane";
 import CoachText from "./coach-text";
 import ReviewFlagButton from "./review-flag";
@@ -26,7 +27,7 @@ import { JavaHelpLog } from "./java-help";
 import { ApproachContext, DevelopmentSummary } from "./reflection-development";
 import QuestionReviewDetails from "./question-review-details";
 import { useEditorChat } from "./use-editor-chat";
-import { ChatCodeContext, SavedCodeContext } from "./chat-code-context";
+import { SavedCodeContext } from "./chat-code-context";
 import {
   TimelineInspectorCard,
   TimelineOverlayTrack,
@@ -573,82 +574,88 @@ export default function ReflectionWorkspace({
               />
             </div>
             <div className="reflection-timeline">
-              <div className="reflection-transport">
-                <Button
-                  className="icon-button"
-                  aria-label={playing ? "Pause replay" : "Play replay"}
-                  title={
-                    playing
-                      ? "Pause at the current replay position"
-                      : "Continue from the current position"
-                  }
-                  onClick={() => {
-                    if (!playing) setPlaybackEpoch((n) => n + 1);
-                    if (
-                      !playing &&
-                      (playhead >= range[1] || playhead < range[0])
-                    )
-                      seek(range[0]);
-                    setPlaying(!playing);
-                  }}
-                >
-                  {playing ? <Pause size={18} /> : <Play size={18} />}
-                </Button>
-                <strong>
-                  {time(playhead)} <span>/ {time(total)} solving</span>
-                </strong>
-                <span className="reflection-event">
-                  {seq === 0
-                    ? "Initial source"
-                    : seq === a.lastSeq
-                      ? "Final source"
-                      : event?.type}
-                </span>
-                {(range[0] > 0 || range[1] < total) && (
-                  <div
-                    className="reflection-loop-tools"
-                    role="group"
-                    aria-label="Replay range controls"
-                  >
-                    <span className="reflection-loop-span">
-                      {time(range[0])}–{time(range[1])}
-                    </span>
+              <TimelineOverlayTrack
+                leading={
+                  <div className="reflection-transport">
                     <Button
-                      className="text-button"
-                      title="Reset loop to full recording"
+                      className="icon-button"
+                      aria-label={playing ? "Pause replay" : "Play replay"}
+                      title={
+                        playing
+                          ? "Pause at the current replay position"
+                          : "Continue from the current position"
+                      }
                       onClick={() => {
-                        setPlaying(false);
-                        setRange([0, total]);
-                        setFocused(null);
-                        setSelectedTimelineId(undefined);
+                        if (!playing) setPlaybackEpoch((n) => n + 1);
+                        if (
+                          !playing &&
+                          (playhead >= range[1] || playhead < range[0])
+                        )
+                          seek(range[0]);
+                        setPlaying(!playing);
                       }}
                     >
-                      Reset
+                      {playing ? <Pause size={18} /> : <Play size={18} />}
                     </Button>
+                    <strong>
+                      {time(playhead)} <span>/ {time(total)} solving</span>
+                    </strong>
+                    <span className="reflection-event">
+                      {seq === 0
+                        ? "Initial source"
+                        : seq === a.lastSeq
+                          ? "Final source"
+                          : event?.type}
+                    </span>
                   </div>
-                )}
-                <Button
-                  className={loop ? "toggle active" : "toggle"}
-                  aria-pressed={loop}
-                  onClick={() => setLoop(!loop)}
-                >
-                  <Repeat2 size={15} /> Loop
-                </Button>
-                <Select
-                  aria-label="Replay speed"
-                  value={speed}
-                  onChange={(v) => setSpeed(v ?? "1")}
-                  data={["1", "2", "4", "8"].map((value) => ({
-                    value,
-                    label: value + "×",
-                  }))}
-                  allowDeselect={false}
-                  size="xs"
-                  w={68}
-                  comboboxProps={{ zIndex: 400 }}
-                />
-              </div>
-              <TimelineOverlayTrack
+                }
+                trailing={
+                  <div className="reflection-transport-end">
+                    {(range[0] > 0 || range[1] < total) && (
+                      <div
+                        className="reflection-loop-tools"
+                        role="group"
+                        aria-label="Replay range controls"
+                      >
+                        <span className="reflection-loop-span">
+                          {time(range[0])}–{time(range[1])}
+                        </span>
+                        <Button
+                          className="text-button"
+                          title="Reset loop to full recording"
+                          onClick={() => {
+                            setPlaying(false);
+                            setRange([0, total]);
+                            setFocused(null);
+                            setSelectedTimelineId(undefined);
+                          }}
+                        >
+                          Reset
+                        </Button>
+                      </div>
+                    )}
+                    <Button
+                      className={loop ? "toggle active" : "toggle"}
+                      aria-pressed={loop}
+                      onClick={() => setLoop(!loop)}
+                    >
+                      <Repeat2 size={15} /> Loop
+                    </Button>
+                    <Select
+                      aria-label="Replay speed"
+                      value={speed}
+                      onChange={(v) => setSpeed(v ?? "1")}
+                      data={["1", "2", "4", "8"].map((value) => ({
+                        value,
+                        label: value + "×",
+                      }))}
+                      allowDeselect={false}
+                      size="xs"
+                      w={68}
+                      comboboxProps={{ zIndex: 400 }}
+                    />
+                  </div>
+                }
                 projection={timeline}
                 playheadPct={total > 0 ? (playhead / total) * 100 : 0}
                 playheadMs={playhead}
@@ -747,33 +754,34 @@ export default function ReflectionWorkspace({
             />
           ) : (
             <aside className="reflection-chat" aria-label="Reflection coach">
-              <div className="reflection-chat-heading">
-                <Sparkles size={17} />
-                <strong>Think it through</strong>
-                <Checkbox
-                  label="Follow coach"
-                  checked={follow}
-                  onChange={(e) => {
-                    setFollow(e.currentTarget.checked);
-                    try {
-                      localStorage.setItem(
-                        "duo-reflection-follow",
-                        String(e.currentTarget.checked),
-                      );
-                    } catch {}
-                  }}
-                />
-              </div>
               <Tabs value={tab} onChange={setTab} className="reflection-tabs">
-                <Tabs.List>
-                  <Tabs.Tab value="conversation">Conversation</Tabs.Tab>
-                  <Tabs.Tab value="takeaways">Takeaways</Tabs.Tab>
-                  {!!a.javaHelp?.length && (
-                    <Tabs.Tab value="java-help">
-                      {lang.helpLabel} · {a.javaHelp.length}
-                    </Tabs.Tab>
-                  )}
-                </Tabs.List>
+                {/* One slim row: the pane tabs and the follow toggle share the
+                    44px heading height of the recording pane opposite. */}
+                <div className="reflection-tabs-bar">
+                  <Tabs.List>
+                    <Tabs.Tab value="conversation">Conversation</Tabs.Tab>
+                    <Tabs.Tab value="takeaways">Takeaways</Tabs.Tab>
+                    {!!a.javaHelp?.length && (
+                      <Tabs.Tab value="java-help">
+                        {lang.helpLabel} · {a.javaHelp.length}
+                      </Tabs.Tab>
+                    )}
+                  </Tabs.List>
+                  <Checkbox
+                    label="Follow coach"
+                    title="Move the replay to each moment the coach asks about"
+                    checked={follow}
+                    onChange={(e) => {
+                      setFollow(e.currentTarget.checked);
+                      try {
+                        localStorage.setItem(
+                          "duo-reflection-follow",
+                          String(e.currentTarget.checked),
+                        );
+                      } catch {}
+                    }}
+                  />
+                </div>
                 <Tabs.Panel
                   value="conversation"
                   className="reflection-conversation"
@@ -867,34 +875,6 @@ export default function ReflectionWorkspace({
                           <CoachText sources={m.research?.sources}>
                             {m.text}
                           </CoachText>
-                          <ResearchSources research={m.research} />
-                          {m.role === "assistant" && (
-                            <>
-                              <AgentActivity
-                                attemptId={a.id}
-                                feature="reflection"
-                                traceId={m.research?.traceId}
-                              />
-                              <ReviewFlagButton
-                                target={{
-                                  kind: "reflection",
-                                  attemptId: a.id,
-                                  messageId: m.id,
-                                }}
-                              />
-                            </>
-                          )}
-                          <SavedCodeContext context={m.editor} />
-                          {m.role === "assistant" && (
-                            <ApproachContext
-                              attempt={a}
-                              development={
-                                a.evaluations[m.evaluationRevision ?? -1]
-                                  ?.development
-                              }
-                              onFocus={(focus) => showFocus(focus, true, m.id)}
-                            />
-                          )}
                           {m.role === "assistant" && m.focus && (
                             <Button
                               className="button secondary"
@@ -922,6 +902,34 @@ export default function ReflectionWorkspace({
                                   ? "Pause at key moment"
                                   : "Replay this range"}
                             </Button>
+                          )}
+                          {m.role === "assistant" && (
+                            <ApproachContext
+                              attempt={a}
+                              development={
+                                a.evaluations[m.evaluationRevision ?? -1]
+                                  ?.development
+                              }
+                              onFocus={(focus) => showFocus(focus, true, m.id)}
+                            />
+                          )}
+                          <SavedCodeContext context={m.editor} />
+                          <ResearchSources research={m.research} />
+                          {m.role === "assistant" && (
+                            <>
+                              <AgentActivity
+                                attemptId={a.id}
+                                feature="reflection"
+                                traceId={m.research?.traceId}
+                              />
+                              <ReviewFlagButton
+                                target={{
+                                  kind: "reflection",
+                                  attemptId: a.id,
+                                  messageId: m.id,
+                                }}
+                              />
+                            </>
                           )}
                         </article>
                       ))}
@@ -1106,53 +1114,37 @@ export default function ReflectionWorkspace({
                       </Button>
                     </div>
                   ) : (
-                    <form
+                    <ChatComposer
                       className="reflection-composer"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void send();
+                      label={
+                        <span className="small">
+                          Looking at {time(playhead)} · Your answer or a question
+                        </span>
+                      }
+                      textareaRef={input}
+                      ariaLabel="Message the reflection coach"
+                      value={draft}
+                      onChange={setDraft}
+                      onSubmit={() => void send()}
+                      placeholder="Explain your thinking, correct an interpretation, or ask a question…"
+                      disabled={busy || sending || stopping || !!pending}
+                      rows={3}
+                      maxLength={20000}
+                      editor={chatEditor}
+                      onAttachEditor={() => {
+                        setPlaying(false);
+                        chatEditor.attach();
                       }}
-                    >
-                      <span className="small">
-                        Looking at {time(playhead)} · Your answer or a question
-                      </span>
-                      <ChatCodeContext
-                        current={chatEditor.current}
-                        selection={chatEditor.selection}
-                        onAttach={() => {
-                          setPlaying(false);
-                          chatEditor.attach();
-                        }}
-                        onRemove={chatEditor.clear}
-                      />
-                      <Textarea
-                        ref={input}
-                        aria-label="Message the reflection coach"
-                        value={draft}
-                        onChange={(e) => setDraft(e.target.value)}
-                        placeholder="Explain your thinking, correct an interpretation, or ask a question…"
-                        disabled={busy || sending || stopping || !!pending}
-                        rows={3}
-                        onKeyDown={(e) => {
-                          if (
-                            e.key === "Enter" &&
-                            !e.shiftKey &&
-                            !e.nativeEvent.isComposing
-                          ) {
-                            e.preventDefault();
-                            void send();
-                          }
-                        }}
-                      />
-                      <div>
-                        <small>
-                          {busy
-                            ? "Coach is working · Click Stop to interrupt"
-                            : hasDraft
-                              ? "Enter to send · Shift+Enter for a new line"
-                              : "Type to reply, or click Move on"}
-                        </small>
-                        {busy || stopping ? (
+                      hintVariant="small"
+                      hint={
+                        busy
+                          ? "Coach is working · Click Stop to interrupt"
+                          : hasDraft
+                            ? "Enter to send · Shift+Enter for a new line"
+                            : "Type to reply, or click Move on"
+                      }
+                      actionSlot={
+                        busy || stopping ? (
                           <Button
                             className="button secondary stop-agent"
                             type="button"
@@ -1182,9 +1174,9 @@ export default function ReflectionWorkspace({
                             {movingOn ? "Moving on…" : "Move on"}{" "}
                             <ArrowRight size={15} />
                           </Button>
-                        )}
-                      </div>
-                    </form>
+                        )
+                      }
+                    />
                   )}
                 </Tabs.Panel>
                 <Tabs.Panel value="java-help" className="reflection-takeaways">
@@ -1203,7 +1195,7 @@ export default function ReflectionWorkspace({
                           startSeq: h.requestSeq,
                           endSeq: h.responseSeq ?? h.requestSeq,
                           mode: h.responseSeq ? "range" : "snapshot",
-                          label: `${lang.shortLabel} reference lookup`,
+                          label: "Promptbook lookup",
                         },
                         false,
                       )

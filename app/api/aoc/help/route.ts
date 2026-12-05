@@ -1,0 +1,203 @@
+import { z } from "zod";
+import { traced } from "@/lib/agent-traces";
+import { answerJavaReference } from "@/lib/agents";
+import {
+  cancelAndWait,
+  isAgentInterruptedError,
+  registerActiveRun,
+  throwIfAborted,
+  withAbortSignal,
+} from "@/lib/agent-abort";
+import { editorContextSchema } from "@/lib/editor-context";
+import { failure, json, localRequest } from "@/lib/http";
+import { languageIdSchema } from "@/lib/languages";
+import { normalizePromptbookThreadId } from "@/lib/promptbook";
+import { aocDatabase } from "@/lib/aoc-store";
+import { AOC_YEAR, type AocHelpEntry } from "@/lib/aoc-types";
+
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+const shared = globalThis as typeof globalThis & {
+  duoAocHelpLocks?: Set<number>;
+};
+const locks = (shared.duoAocHelpLocks ??= new Set<number>());
+
+const aocHelpRunKey = (day: number) => `aoc-help:${day}`;
+
+const postSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("ask"),
+    day: z.number().int().min(1).max(25),
+    id: z.string().uuid(),
+    threadId: z.string().min(1).max(120).optional(),
+    language: languageIdSchema,
+    question: z.string().trim().min(1).max(5000),
+    editor: editorContextSchema.optional(),
+    part: z.union([z.literal(1), z.literal(2)]).optional(),
+    activeFile: z.string().min(1).max(180).optional(),
+    entryPath: z.string().min(1).max(180).optional(),
+    sessionId: z.string().min(1).max(120).optional(),
+  }),
+  z.object({
+    action: z.literal("stop"),
+    day: z.number().int().min(1).max(25),
+  }),
+  z.object({
+    action: z.literal("clear"),
+    day: z.number().int().min(1).max(25),
+    threadId: z.string().min(1).max(120).optional(),
+    sessionId: z.string().min(1).max(120).optional(),
+  }),
+]);
+
+export async function GET(req: Request) {
+  try {
+    localRequest(req);
+    const rawDay = new URL(req.url).searchParams.get("day");
+    const day = z.coerce.number().int().min(1).max(25).parse(rawDay);
+    return json({ help: aocDatabase().getHelp(day, AOC_YEAR) });
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+export async function POST(req: Request) {
+  let lockedDay: number | undefined;
+  let activeRun: ReturnType<typeof registerActiveRun> | undefined;
+  try {
+    localRequest(req);
+    const body = postSchema.parse(await req.json());
+    localRequest(req);
+    const store = aocDatabase();
+
+    if (body.action === "stop") {
+      const stopped = await cancelAndWait(aocHelpRunKey(body.day), 5000);
+      if (!locks.has(body.day)) {
+        store.markPendingHelpStopped(body.day, AOC_YEAR);
+      }
+      return json({
+        ok: true,
+        stopped,
+        help: store.getHelp(body.day, AOC_YEAR),
+      });
+    }
+
+    if (body.action === "clear") {
+      await cancelAndWait(aocHelpRunKey(body.day), 3000);
+      return json({
+        help: store.clearHelp(body.day, AOC_YEAR, {
+          sessionId: body.sessionId,
+          threadId: body.threadId,
+        }),
+      });
+    }
+
+    if (locks.has(body.day)) {
+      throw new Error("A Promptbook reply is already running for this day.");
+    }
+
+    locks.add(body.day);
+    lockedDay = body.day;
+    activeRun = registerActiveRun(aocHelpRunKey(body.day));
+
+    const existingHelp = store.getHelp(body.day, AOC_YEAR);
+    const pendingEntry: AocHelpEntry = {
+      id: body.id,
+      ...(body.threadId ? { threadId: body.threadId } : {}),
+      language: body.language,
+      question: body.question,
+      askedAt: Date.now(),
+      state: "pending",
+      editor: body.editor,
+      ...(body.part ? { part: body.part } : {}),
+      ...(body.activeFile ? { activeFile: body.activeFile } : {}),
+      ...(body.entryPath ? { entryPath: body.entryPath } : {}),
+      ...(body.sessionId ? { sessionId: body.sessionId } : {}),
+    };
+    store.upsertHelp(body.day, pendingEntry, AOC_YEAR);
+
+    try {
+      await withAbortSignal(activeRun.controller.signal, () =>
+        traced(
+          {
+            role: "java help",
+            subjectId: body.id,
+            kind: "workflow",
+            mode: "test",
+          },
+          async (trace) => {
+            trace.event("workflow.input", {
+              aocDay: body.day,
+              language: body.language,
+              question: body.question,
+              ...(body.threadId ? { threadId: body.threadId } : {}),
+            });
+            throwIfAborted();
+            const activeThread = normalizePromptbookThreadId(body.threadId);
+            const priorHistory = existingHelp
+              .filter(
+                (h) =>
+                  h.id !== body.id &&
+                  h.state === "ready" &&
+                  h.language === body.language &&
+                  normalizePromptbookThreadId(h.threadId) === activeThread,
+              )
+              .map((h) => ({
+                question: h.question,
+                answer: h.answer,
+                editor: h.editor,
+              }));
+            const result = await answerJavaReference(
+              body.question,
+              priorHistory,
+              body.editor,
+              undefined,
+              body.language,
+            );
+            throwIfAborted();
+            store.upsertHelp(
+              body.day,
+              {
+                ...pendingEntry,
+                state: "ready",
+                answer: result.answer,
+                kind: result.kind,
+                topics: result.topics,
+                sources: result.sources,
+                research: result.research,
+                model: result.model,
+                effort: result.effort,
+                generatedAt: Date.now(),
+              },
+              AOC_YEAR,
+            );
+            trace.event("workflow.saved", { aocDay: body.day, id: body.id });
+          },
+        ),
+      );
+    } catch (err) {
+      store.upsertHelp(
+        body.day,
+        {
+          ...pendingEntry,
+          state: "failed",
+          error: isAgentInterruptedError(err)
+            ? "Stopped by user."
+            : err instanceof Error
+              ? err.message
+              : "Reference lookup failed.",
+        },
+        AOC_YEAR,
+      );
+      throw err;
+    }
+
+    return json({ help: store.getHelp(body.day, AOC_YEAR) });
+  } catch (e) {
+    return failure(e);
+  } finally {
+    activeRun?.release();
+    if (lockedDay !== undefined) locks.delete(lockedDay);
+  }
+}

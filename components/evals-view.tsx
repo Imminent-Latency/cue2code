@@ -25,6 +25,7 @@ import {
 } from "./evals-charts";
 import { EvalsTraceViewer } from "./evals-trace-viewer";
 import { PageHeader, PageTabPanel, PageTabs, SectionSwitch } from "./ui";
+import { useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import { formatCompactTokens, formatDurationMs } from "@/lib/agent-workflow-graph";
 import type {
@@ -676,6 +677,22 @@ export default function EvalsView({
 
   const cmpLabels = compareNames(comparison);
 
+  useManagedToast(
+    "evals-view-error",
+    error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss eval error",
+          onDismiss: () => setError(""),
+          content: error,
+        }
+      : null,
+  );
+
   return (
     <div className="page-content evals-page">
       <PageHeader
@@ -773,8 +790,6 @@ export default function EvalsView({
           </div>
         }
       />
-
-      {error && <p className="eval-error-banner">{error}</p>}
 
       <PageTabs
         aria-label="Eval Suite sections"

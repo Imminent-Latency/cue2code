@@ -93,3 +93,51 @@ export async function rejectionDetail(response){
   const format=response.headers.get('content-type')?.includes('json')?'JSON':'non-JSON';
   return `The service returned an unclassified ${format} rejection; response body omitted.`;
 }
+
+export class AocBrowserSession {
+  constructor({cookies,fetcher=(...args)=>fetch(...args),judgeHeaders}){
+    this.cookies=cookies;
+    this.fetcher=fetcher;
+    this.judgeHeaders=judgeHeaders;
+  }
+  async hasSessionCookie(){
+    try{return Boolean((await this.cookies.get({url:'https://adventofcode.com/',name:'session'}))?.value);}
+    catch{return false;}
+  }
+  async requestText(endpoint,{method='GET',formBody,authenticated=false}={}){
+    const allowed=endpoint==='/2026'||/^\/2026\/day\/([1-9]|1\d|2[0-5])(?:\/(input|answer))?$/.test(endpoint);
+    if(!allowed)throw new Error('Unsupported Advent of Code operation');
+    if(method!=='GET'&&method!=='POST')throw new Error('Unsupported HTTP method');
+    if(method==='POST'&&!/^\/2026\/day\/([1-9]|1\d|2[0-5])\/answer$/.test(endpoint))throw new Error('Unsupported Advent of Code POST operation');
+    if(authenticated){
+      const hasCookie=await this.hasSessionCookie();
+      if(!hasCookie)throw bridgeError('SIGNED_OUT','Sign in to Advent of Code in this browser first.');
+    }
+    const headers={Accept:'text/html, text/plain'};
+    if(method==='POST'){
+      headers['Content-Type']='application/x-www-form-urlencoded';
+    }
+    let response;
+    try{
+      const send=()=>this.fetcher('https://adventofcode.com'+endpoint,{
+        method,
+        headers,
+        body:method==='POST'?formBody:undefined,
+        credentials:'include',
+        cache:'no-store',
+        redirect:'error',
+        signal:AbortSignal.timeout(20000)
+      });
+      response=await (this.judgeHeaders?.runAoc?this.judgeHeaders.runAoc(endpoint,method,send):send());
+    }catch{
+      throw bridgeError('NETWORK_ERROR','Advent of Code did not complete the request. Check your connection or session.');
+    }
+    if(!response.ok){
+      if(response.status===400)throw bridgeError('SIGNED_OUT','Sign in to Advent of Code in this browser first.');
+      if(response.status===404)throw bridgeError('NOT_FOUND','This Advent of Code 2026 puzzle is not unlocked yet.');
+      if(response.status===429)throw bridgeError('RATE_LIMITED','Advent of Code rate limited this request. Wait a moment and retry.');
+      throw bridgeError('HTTP_ERROR',`Advent of Code returned HTTP ${response.status}.`);
+    }
+    return response.text();
+  }
+}

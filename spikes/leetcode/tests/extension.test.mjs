@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {Bridge,hash} from '../extension/bridge.mjs';
-import {BrowserSession,rejectionDetail} from '../extension/browser-session.mjs';
-import {JudgeHeaders,judgeHeaderRule} from '../extension/judge-headers.mjs';
+import {BrowserSession,AocBrowserSession,rejectionDetail} from '../extension/browser-session.mjs';
+import {JudgeHeaders,judgeHeaderRule,aocHeaderRule} from '../extension/judge-headers.mjs';
 import {LeetCodeClient,isRemoteJudgeId} from '../client.mjs';
+import {AocClient,parseAocCalendar,parseAocDay,parseAocSubmitResponse} from '../aoc-client.mjs';
 const sender={url:'http://127.0.0.1:4318/',frameId:0,tab:{id:1,incognito:false}};
 const args={kind:'submit',slug:'two-sum',code:'class Solution {}',idempotencyKey:'test-0000000000000001'};
 function setup(overrides={}){
@@ -91,9 +92,9 @@ test('judge diagnostics send no executable payload and never repeat a rejected P
   for(const {url,options} of requests){assert.match(url,/two-sum\/(interpret_solution|submit)\/$/);assert.deepEqual(JSON.parse(options.body),{});}
   assert.ok(result.every(r=>r.error.includes('CSRF')));assert.doesNotMatch(JSON.stringify(result),/private/);
 });
-test('package has no tabs/offscreen/content script capability and only LeetCode network access',async()=>{
+test('package has no tabs/offscreen/content script capability and only LeetCode + AoC network access',async()=>{
   const manifest=JSON.parse(await readFile(new URL('../extension/manifest.json',import.meta.url),'utf8'));
-  assert.deepEqual(manifest.permissions,['cookies','storage','declarativeNetRequestWithHostAccess']);assert.deepEqual(manifest.host_permissions,['https://leetcode.com/*']);assert.equal(manifest.content_scripts,undefined);
+  assert.deepEqual(manifest.permissions,['cookies','storage','declarativeNetRequestWithHostAccess']);assert.deepEqual(manifest.host_permissions,['https://leetcode.com/*','https://adventofcode.com/*']);assert.equal(manifest.content_scripts,undefined);
 });
 const fixtureExtensionId='a'.repeat(32);
 test('judge header rules cannot affect other sites, tabs, operations or methods',()=>{
@@ -256,4 +257,80 @@ test('list bridge forwards limit<=100, tag, orderBy and client preserves acRate'
   await assert.rejects(s.dispatch('list',{limit:101}),/Invalid search filters/);
   await assert.rejects(s.dispatch('list',{tag:'../bad'}),/Invalid search filters/);
   await assert.rejects(s.dispatch('list',{orderBy:'DROP_TABLE'}),/Invalid search filters/);
+});
+
+test('aocHeaderRule and JudgeHeaders.runAoc scope strictly to 2026 answer POSTs',async()=>{
+  const rule=aocHeaderRule('/2026/day/1/answer',fixtureExtensionId);
+  assert.deepEqual(rule.condition,{urlFilter:'|https://adventofcode.com/2026/day/1/answer|',initiatorDomains:[fixtureExtensionId],requestMethods:['post'],resourceTypes:['xmlhttprequest']});
+  assert.deepEqual(rule.action.requestHeaders,[{header:'Origin',operation:'set',value:'https://adventofcode.com'},{header:'Referer',operation:'set',value:'https://adventofcode.com/2026/day/1'}]);
+  for(const bad of ['/2025/day/1/answer','/2026/day/26/answer','/2026/day/1/input','https://evil.test/']){
+    assert.throws(()=>aocHeaderRule(bad,fixtureExtensionId));
+  }
+  const events=[];
+  const headers=new JudgeHeaders({extensionId:fixtureExtensionId,netRequest:{updateSessionRules:async u=>{events.push(u.addRules?'install':'remove');}}});
+  await headers.runAoc('/2026/day/4/answer','POST',async()=>events.push('submit'));
+  await headers.runAoc('/2026/day/4/answer','GET',async()=>events.push('get'));
+  assert.deepEqual(events,['install','submit','remove','get']);
+});
+
+test('AocBrowserSession restricts endpoints, never exposes session cookie, and classifies errors',async()=>{
+  const requests=[];
+  const session=new AocBrowserSession({
+    cookies:{get:async()=>({value:'secret-aoc-session-cookie'})},
+    fetcher:async(url,options)=>{
+      requests.push({url,options});
+      return new Response('12345\n');
+    }
+  });
+  const text=await session.requestText('/2026/day/1/input',{authenticated:true});
+  assert.equal(text,'12345\n');
+  assert.equal(requests[0].url,'https://adventofcode.com/2026/day/1/input');
+  assert.equal(requests[0].options.credentials,'include');
+  assert.equal(requests[0].options.headers.Cookie,undefined);
+  await assert.rejects(session.requestText('/2025/day/1/input'));
+  await assert.rejects(session.requestText('/2026/day/1/input',{method:'POST'}));
+
+  const signedOut=new AocBrowserSession({cookies:{get:async()=>null},fetcher:async()=>new Response('no')});
+  await assert.rejects(signedOut.requestText('/2026/day/1/input',{authenticated:true}),err=>err.code==='SIGNED_OUT');
+  const rateLimited=new AocBrowserSession({cookies:{get:async()=>({value:'ok'})},fetcher:async()=>new Response('slow',{status:429})});
+  await assert.rejects(rateLimited.requestText('/2026'),err=>err.code==='RATE_LIMITED');
+});
+
+test('Bridge AoC operations validate inputs, require sign-in for input/submit, and auto-close aoc-login popup',async()=>{
+  let records={},signedIn=false,nextWinId=10;
+  const created=[],removed=[],submits=[];
+  const storage={get:async key=>structuredClone(key?{[key]:records[key]}:records),set:async v=>{Object.assign(records,structuredClone(v));}};
+  const aocClient={
+    status:async()=>signedIn?{isSignedIn:true,username:'elf42',stars:3,state:'ready',loginUrl:'https://adventofcode.com/2026/auth/login'}:{isSignedIn:false,state:'signed-out',loginUrl:'https://adventofcode.com/2026/auth/login'},
+    calendar:async y=>parseAocCalendar('<div class="user">elf42 <span class="star-count">3*</span></div><a href="/2026/day/1" class="calendar-verycomplete">*</a>',y),
+    day:async(y,d)=>parseAocDay('<article class="day-desc"><h2>--- Day 1: Test ---</h2><pre><code>123</code></pre></article>',d,y),
+    input:async()=>'line1\nline2\n',
+    submit:async(y,d,l,a)=>{submits.push({y,d,l,a});return parseAocSubmitResponse("<article><p>That's the right answer! [<a href='/2026/day/1'>Return to Day 1</a>]</p></article>",{year:y,day:d,level:l,answer:a});}
+  };
+  const bridge=new Bridge({
+    client:{status:async()=>({isSignedIn:false})},
+    aocClient,
+    storage,
+    windows:{create:async opts=>{const id=++nextWinId;created.push({id,...opts});return {id};},update:async()=>{},remove:async id=>{removed.push(id);}},
+    tabs:{update:async()=>{}}
+  });
+  await assert.rejects(bridge.dispatch({protocol:1,op:'aocInput',args:{day:1}},sender),err=>err.code==='SIGNED_OUT');
+  await assert.rejects(bridge.dispatch({protocol:1,op:'aocSubmit',args:{day:1,level:1,answer:'42'}},sender),err=>err.code==='SIGNED_OUT');
+  await bridge.dispatch({protocol:1,op:'openAuthWindow',args:{mode:'aoc-login'}},sender);
+  assert.equal(created[0].url,'https://adventofcode.com/2026/auth/login');
+  assert.deepEqual(await bridge.onAocSessionCookieDetected(),{closed:false});
+
+  signedIn=true;
+  assert.deepEqual(await bridge.onAocSessionCookieDetected(),{closed:true});
+  assert.deepEqual(removed,[11]);
+  const cal=await bridge.dispatch({protocol:1,op:'aocCalendar',args:{year:2026}},sender);
+  assert.equal(cal.isSignedIn,true);
+  assert.equal(cal.totalStars,3);
+  const inp=await bridge.dispatch({protocol:1,op:'aocInput',args:{year:2026,day:1}},sender);
+  assert.equal(inp.input,'line1\nline2\n');
+  const sub=await bridge.dispatch({protocol:1,op:'aocSubmit',args:{year:2026,day:1,level:1,answer:' 99 '}},sender);
+  assert.equal(sub.verdict,'correct');
+  assert.deepEqual(submits,[{y:2026,d:1,l:1,a:'99'}]);
+  await assert.rejects(bridge.dispatch({protocol:1,op:'aocSubmit',args:{year:2026,day:1,level:3,answer:'99'}},sender));
+  await assert.rejects(bridge.dispatch({protocol:1,op:'aocDay',args:{year:2025,day:1}},sender));
 });

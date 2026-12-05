@@ -1,12 +1,12 @@
 "use client";
-import { Button, Panel, TextInput, Textarea } from "./ui";
+import { Button, Panel, Textarea } from "./ui";
+import { ChatComposer } from "./chat";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   CheckCircle2,
   LoaderCircle,
   MessageCircle,
-  Send,
   Sparkles,
   Square,
   Target,
@@ -19,7 +19,7 @@ import ReviewFlagButton from "./review-flag";
 import AgentActivity from "./agent-activity";
 import ResearchSources from "./research-sources";
 import type { EditorChatBinding } from "./use-editor-chat";
-import { ChatCodeContext, SavedCodeContext } from "./chat-code-context";
+import { SavedCodeContext } from "./chat-code-context";
 
 export type CoachRequest = {
   id: string;
@@ -171,11 +171,11 @@ export default function FocusedLearning({
   return (
     <div className="learning-grid conversational-learning">
       <Panel className="panel exercise-card">
+        {/* The page heading already says "Focused practice"; keep the timing. */}
         <div className="card-topline">
-          <span className="pill mint">
-            <Target size={14} /> FOCUSED PRACTICE
+          <span className="text-muted">
+            <Target size={14} /> UNTIMED · ABOUT 2–5 MIN
           </span>
-          <span className="text-muted">UNTIMED · ABOUT 2–5 MIN</span>
         </div>
         <h2>
           {hasExercise
@@ -388,72 +388,39 @@ export default function FocusedLearning({
                     </div>
                   )}
                   {started && (
-                    <form
+                    <ChatComposer
                       className="coach-composer"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void send();
-                      }}
-                    >
-                      <label htmlFor="coach-message">
-                        {sufficient
+                      id="coach-message"
+                      label={
+                        sufficient
                           ? "Keep talking, if you’d like"
-                          : "Your reply or question"}
-                      </label>
-                      {editor && (
-                        <ChatCodeContext
-                          current={editor.current}
-                          selection={editor.selection}
-                          onAttach={() => editor.attach()}
-                          onRemove={editor.clear}
-                        />
-                      )}
-                      <Textarea
-                        ref={input}
-                        id="coach-message"
-                        value={draft}
-                        maxLength={20000}
-                        placeholder="Ask a follow-up, explain your reasoning, or challenge the feedback…"
-                        disabled={busy || saving || stopping || Boolean(pending)}
-                        onChange={(e) => setDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (
-                            e.key === "Enter" &&
-                            !e.shiftKey &&
-                            !e.nativeEvent.isComposing
-                          ) {
-                            e.preventDefault();
-                            void send();
-                          }
-                        }}
-                      />
-                      <div>
+                          : "Your reply or question"
+                      }
+                      textareaRef={input}
+                      value={draft}
+                      onChange={setDraft}
+                      onSubmit={() => void send()}
+                      maxLength={20000}
+                      placeholder="Ask a follow-up, explain your reasoning, or challenge the feedback…"
+                      editor={editor}
+                      disabled={
+                        busy || saving || stopping || Boolean(pending)
+                      }
+                      submitDisabled={
+                        saving || Boolean(pending) || !draft.trim()
+                      }
+                      working={busy}
+                      stopping={stopping}
+                      onStop={() => void handleStop(true)}
+                      hintVariant="small"
+                      hint={
                         <span className="small">
                           {busy
                             ? "Coach is working · Click Stop to interrupt"
                             : "Enter to send · Shift + Enter for a new line"}
                         </span>
-                        {busy || stopping ? (
-                          <Button
-                            type="button"
-                            className="button secondary stop-agent"
-                            disabled={stopping}
-                            onClick={() => void handleStop(true)}
-                          >
-                            <Square size={12} fill="currentColor" />{" "}
-                            {stopping ? "Stopping…" : "Stop"}
-                          </Button>
-                        ) : (
-                          <Button
-                            type="submit"
-                            className="button primary"
-                            disabled={saving || Boolean(pending) || !draft.trim()}
-                          >
-                            <Send size={14} /> Send
-                          </Button>
-                        )}
-                      </div>
-                    </form>
+                      }
+                    />
                   )}
                 </>
               )}

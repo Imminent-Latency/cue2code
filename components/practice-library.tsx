@@ -22,7 +22,7 @@ import { timeAtSequence } from "@/lib/reflection";
 import { buildTimelineProjection } from "@/lib/timeline-markers";
 import { languageConfig } from "@/lib/languages";
 import type { Attempt, AttemptSummary } from "@/lib/types";
-import { Button, Panel, SectionSwitch } from "./ui";
+import { Button, EmptyState, Panel, SectionSwitch } from "./ui";
 import CoachText from "./coach-text";
 import ResearchSources from "./research-sources";
 import { JudgeResults } from "./test-workbench";
@@ -227,15 +227,15 @@ export default function PracticeLibrary({
               >
                 {showAll
                   ? "Show fewer sessions"
-                  : `Show all ${rows.length} sessions`}
+                  : `Show all ${rows.length} sessions (${rows.length - ROW_BATCH} more)`}
               </button>
             )}
             {!rows.length && (
-              <div className="empty-state">
-                <History size={22} />
-                <h3>No matching sessions</h3>
-                <p>Saved sessions will appear here.</p>
-              </div>
+              <EmptyState
+                icon={<History size={22} />}
+                title="No matching sessions"
+                description="Saved sessions will appear here."
+              />
             )}
           </Panel>
         </>
@@ -349,7 +349,7 @@ function ImportPreview() {
             )}
             {!!r.existingEvidence && (
               <p className="small">
-                {r.existingEvidence} observations already in DuoLeetCode; reuse
+                {r.existingEvidence} observations already in Cue2Code; reuse
                 their evidence links.
               </p>
             )}

@@ -23,7 +23,7 @@ const featureLabels: Record<string, string> = {
   "background-solving": "Background analysis while solving",
   "pre-intake": "Prepare review during intake",
   reflection: "Reflection chat",
-  "java-help": "Java help",
+  "java-help": "Promptbook",
   coaching: "Focused coaching",
   evaluation: "Assessment feedback",
   planning: "Next-problem planner",
@@ -35,7 +35,7 @@ const stageLabels: Record<string, string> = {
   "question-analysis": "Evidence analyst",
   "question-judgment": "Evidence & coverage judge",
   "coach-reply": "Coach reply",
-  "java-help-reply": "Java reference answer",
+  "java-help-reply": "Promptbook answer",
   "evaluation-reply": "Assessment debrief",
   "rating-attribution": "Rating attribution",
   "planner-selection": "Problem selector",
@@ -597,7 +597,7 @@ export class TraceStore {
         )
         .all(...(root ? [root] : []));
       return {
-        format: "duoleetcode-agent-diagnostics",
+        format: "cue2code-agent-diagnostics",
         version: 1,
         exportedAt: Date.now(),
         ...(profile

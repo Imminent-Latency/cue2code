@@ -19,6 +19,7 @@ import {
   Title,
 } from "@mantine/core";
 import { Archive, Download, Upload, RotateCcw, Trash2 } from "lucide-react";
+import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import { captureBrowserData, finishDataChange } from "@/lib/browser-data";
 import {
@@ -37,6 +38,10 @@ import { SavedSession } from "./practice-library";
 import { SectionSwitch } from "./ui";
 const when = (s: string | number) => new Date(s).toLocaleString();
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+// Snapshot shelf shows this many rows before "Show all".
+const SHELF_FIRST = 5;
+// Session rows listed per library in the review panel before "Show all".
+const SESSIONS_FIRST = 8;
 
 export default function DataManagement({
   beforeSnapshot,
@@ -68,6 +73,7 @@ export default function DataManagement({
   const [confirmation, setConfirmation] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [showAllSnapshots, setShowAllSnapshots] = useState(false);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -195,6 +201,36 @@ export default function DataManagement({
       setDeleteConfirmation("");
     });
   };
+  useManagedToast(
+    "data-mgmt-error",
+    !inspect && error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss data error",
+          onDismiss: () => setError(""),
+          content: `Could not complete this action: ${error}`,
+        }
+      : null,
+  );
+  useManagedToast(
+    "data-mgmt-notice",
+    !inspect && notice
+      ? {
+          variant: "success",
+          role: "status",
+          contentKey: notice,
+          durationMs: DEFAULT_TOAST_DURATION_MS,
+          dismissible: true,
+          dismissLabel: "Dismiss data notice",
+          onDismiss: () => setNotice(""),
+          content: notice,
+        }
+      : null,
+  );
   if (inspect)
     return (
       <div className="settings-subpage">
@@ -215,12 +251,6 @@ export default function DataManagement({
         {profileName ? ` for ${profileName}` : ""}.
       </p>
       <Stack gap="md">
-        {error && (
-          <Alert color="red" title="Could not complete this action">
-            {error}
-          </Alert>
-        )}
-        {notice && <Alert color="teal">{notice}</Alert>}
         <Paper withBorder className="settings-card">
           <div className="settings-card-heading">
             <Title order={3} className="settings-section-title">
@@ -265,9 +295,9 @@ export default function DataManagement({
             </div>
           </div>
           <Text className="settings-caption">
-            Captures the last saved state. Copies stay on this device. Download
-            a snapshot to keep it elsewhere. Browser recovery queues and live
-            connection handles are temporary state, not snapshot contents.
+            Captures the last saved state and stays on this device; download a
+            copy to keep it elsewhere. Recovery queues and live connections are
+            not included.
           </Text>
         </Paper>
         <SectionSwitch
@@ -304,7 +334,10 @@ export default function DataManagement({
             )}
             {snapshots.length > 0 && (
               <div className="snapshot-shelf">
-                {snapshots.map((s) => (
+                {(showAllSnapshots
+                  ? snapshots
+                  : snapshots.slice(0, SHELF_FIRST)
+                ).map((s) => (
                   <div key={s.id} className="snapshot-row">
                     <div className="snapshot-row-text">
                       <Text fw={600} className="snapshot-row-name">
@@ -350,6 +383,17 @@ export default function DataManagement({
                     </Group>
                   </div>
                 ))}
+                {snapshots.length > SHELF_FIRST && (
+                  <button
+                    type="button"
+                    className="earlier-show-all snapshot-show-all"
+                    onClick={() => setShowAllSnapshots((v) => !v)}
+                  >
+                    {showAllSnapshots
+                      ? "Show fewer"
+                      : `Show all ${snapshots.length} (${snapshots.length - SHELF_FIRST} more)`}
+                  </button>
+                )}
               </div>
             )}
           </Paper>
@@ -377,60 +421,62 @@ export default function DataManagement({
                   : "Review any session without importing it. Select only the parts you want back in your live library."}
               </Text>
             </div>
-            <Group gap="xs">
-              <Button
-                variant="light"
-                size="xs"
-                onClick={() => setSelection(selectEverything(source))}
-              >
-                Select everything
-              </Button>
-              <Button
-                variant="subtle"
-                size="xs"
-                onClick={() => setSelection(emptySelection())}
-              >
-                Clear selection
-              </Button>
-            </Group>
-            {mode === "reset" ? (
-              <Select
-                className="data-select"
-                comboboxProps={{
-                  classNames: { dropdown: "settings-dropdown" },
-                }}
-                label="For selected sessions"
-                value={attemptMode}
-                allowDeselect={false}
-                onChange={(v) => setAttemptMode(v as typeof attemptMode)}
-                data={[
-                  { value: "whole", label: "Remove entire sessions" },
-                  {
-                    value: "coaching",
-                    label:
-                      "Clear coaching only (keep solutions, recordings, and judge results)",
-                  },
-                ]}
-              />
-            ) : (
-              <Select
-                className="data-select"
-                comboboxProps={{
-                  classNames: { dropdown: "settings-dropdown" },
-                }}
-                label="If a selected record already exists"
-                value={conflicts}
-                allowDeselect={false}
-                onChange={(v) => setConflicts(v as typeof conflicts)}
-                data={[
-                  { value: "keep", label: "Keep my current version" },
-                  {
-                    value: "replace",
-                    label: "Replace it with the snapshot version",
-                  },
-                ]}
-              />
-            )}
+            <div className="data-source-controls">
+              {mode === "reset" ? (
+                <Select
+                  className="data-select"
+                  comboboxProps={{
+                    classNames: { dropdown: "settings-dropdown" },
+                  }}
+                  label="For selected sessions"
+                  value={attemptMode}
+                  allowDeselect={false}
+                  onChange={(v) => setAttemptMode(v as typeof attemptMode)}
+                  data={[
+                    { value: "whole", label: "Remove entire sessions" },
+                    {
+                      value: "coaching",
+                      label:
+                        "Clear coaching only (keep solutions, recordings, and judge results)",
+                    },
+                  ]}
+                />
+              ) : (
+                <Select
+                  className="data-select"
+                  comboboxProps={{
+                    classNames: { dropdown: "settings-dropdown" },
+                  }}
+                  label="If a selected record already exists"
+                  value={conflicts}
+                  allowDeselect={false}
+                  onChange={(v) => setConflicts(v as typeof conflicts)}
+                  data={[
+                    { value: "keep", label: "Keep my current version" },
+                    {
+                      value: "replace",
+                      label: "Replace it with the snapshot version",
+                    },
+                  ]}
+                />
+              )}
+              <Group gap="xs" wrap="nowrap">
+                <Button
+                  variant="light"
+                  size="xs"
+                  onClick={() => setSelection(selectEverything(source))}
+                >
+                  Select everything
+                </Button>
+                <Button
+                  variant="subtle"
+                  size="xs"
+                  onClick={() => setSelection(emptySelection())}
+                >
+                  Clear selection
+                </Button>
+              </Group>
+            </div>
             <LibraryChoices
               title="Practice"
               library={source.practice}
@@ -513,17 +559,17 @@ export default function DataManagement({
             </Group>
           </Paper>
         )}
-        <Paper withBorder className="settings-card danger-card">
-          <div className="settings-card-heading">
-            <Title order={3} className="settings-section-title">
-              Delete account
-            </Title>
-            <Text className="settings-help">
-              {deleteDisabledReason ||
-                `Permanently delete ${profileName || "this account"} and its local sessions, ratings, snapshots, backups, and diagnostics. You will be switched back to Default.`}
-            </Text>
-          </div>
-          <Group justify="flex-end">
+        <Paper withBorder className="settings-card settings-rows danger-card">
+          <div className="settings-row">
+            <div className="settings-row-text">
+              <Title order={3} className="settings-section-title">
+                Delete account
+              </Title>
+              <Text className="settings-help">
+                {deleteDisabledReason ||
+                  `Permanently delete ${profileName || "this account"} and its local sessions, ratings, snapshots, backups, and diagnostics. You will be switched back to Default.`}
+              </Text>
+            </div>
             <Button
               color="red"
               variant="light"
@@ -536,7 +582,7 @@ export default function DataManagement({
             >
               Delete account
             </Button>
-          </Group>
+          </div>
         </Paper>
       </Stack>
       <Modal
@@ -704,6 +750,10 @@ function LibraryChoices({
   sandbox?: boolean;
 }) {
   const [query, setQuery] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const matches = library.attempts.filter((a) =>
+    a.problem.title.toLowerCase().includes(query.toLowerCase()),
+  );
   const toggle = (
     field: "attempts" | "evidence" | "imported",
     id: string,
@@ -761,36 +811,43 @@ function LibraryChoices({
               value={query}
               onChange={(e) => setQuery(e.currentTarget.value)}
             />
-            {library.attempts
-              .filter((a) =>
-                a.problem.title.toLowerCase().includes(query.toLowerCase()),
-              )
-              .map((a) => (
-                <Group
-                  key={a.id}
-                  justify="space-between"
-                  wrap="nowrap"
-                  gap="sm"
-                  ml="lg"
-                  className="library-session-row"
+            {(showAll ? matches : matches.slice(0, SESSIONS_FIRST)).map((a) => (
+              <Group
+                key={a.id}
+                justify="space-between"
+                wrap="nowrap"
+                gap="sm"
+                ml="lg"
+                className="library-session-row"
+              >
+                <Checkbox
+                  checked={value.attempts.includes(a.id)}
+                  onChange={(e) =>
+                    toggle("attempts", a.id, e.currentTarget.checked)
+                  }
+                  label={a.problem.title}
+                  description={`${when(a.createdAt)} · ${a.phase} · ${a.events.length} events`}
+                />
+                <Button
+                  variant="subtle"
+                  size="compact-sm"
+                  onClick={() => onInspect(a)}
                 >
-                  <Checkbox
-                    checked={value.attempts.includes(a.id)}
-                    onChange={(e) =>
-                      toggle("attempts", a.id, e.currentTarget.checked)
-                    }
-                    label={a.problem.title}
-                    description={`${when(a.createdAt)} · ${a.phase} · ${a.events.length} events`}
-                  />
-                  <Button
-                    variant="subtle"
-                    size="compact-sm"
-                    onClick={() => onInspect(a)}
-                  >
-                    View recording & chat
-                  </Button>
-                </Group>
-              ))}
+                  View recording & chat
+                </Button>
+              </Group>
+            ))}
+            {matches.length > SESSIONS_FIRST && (
+              <button
+                type="button"
+                className="earlier-show-all"
+                onClick={() => setShowAll((v) => !v)}
+              >
+                {showAll
+                  ? "Show fewer"
+                  : `Show all ${matches.length} (${matches.length - SESSIONS_FIRST} more)`}
+              </button>
+            )}
           </>
         )}
         {!sandbox && (
