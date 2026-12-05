@@ -8,7 +8,7 @@ import {
 } from "react";
 import { Button, Group, Modal, Select, Stack, Textarea } from "@mantine/core";
 import { Flag } from "lucide-react";
-import { OverlayToast, ToastStack } from "./overlay-toast";
+import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import {
   reviewCategories,
@@ -54,6 +54,33 @@ export function ReviewFlagProvider({ children }: { children: ReactNode }) {
       setBusy(false);
     }
   }
+  useManagedToast(
+    "review-flag-saved",
+    saved
+      ? {
+          variant: "success",
+          role: "status",
+          contentKey: saved,
+          durationMs: DEFAULT_TOAST_DURATION_MS,
+          dismissible: true,
+          dismissLabel: "Dismiss flag confirmation",
+          icon: <Flag size={15} />,
+          onDismiss: () => setSaved(undefined),
+          content: (
+            <>
+              Flag saved.{" "}
+              <a
+                href={`/?flag=${saved}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Review flags
+              </a>
+            </>
+          ),
+        }
+      : null,
+  );
   return (
     <ReviewContext.Provider value={open}>
       {children}
@@ -129,27 +156,6 @@ export function ReviewFlagProvider({ children }: { children: ReactNode }) {
           </Group>
         </Stack>
       </Modal>
-      {saved && (
-        <ToastStack>
-          <OverlayToast
-            variant="success"
-            role="status"
-            icon={<Flag size={15} />}
-            resetKey={saved}
-            dismissLabel="Dismiss flag confirmation"
-            onDismiss={() => setSaved(undefined)}
-          >
-            Flag saved.{" "}
-            <a
-              href={`/?flag=${saved}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Review flags
-            </a>
-          </OverlayToast>
-        </ToastStack>
-      )}
     </ReviewContext.Provider>
   );
 }

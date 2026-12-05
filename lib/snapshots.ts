@@ -68,9 +68,13 @@ export function sealSnapshot(data: SnapshotData): SnapshotArchive {
 }
 export function parseSnapshot(raw: unknown): SnapshotArchive {
   if (!raw || typeof raw !== "object")
-    throw new Error("Choose a DuoLeetCode snapshot file.");
+    throw new Error("Choose a Cue2Code snapshot file.");
   const legacy = raw as Record<string, any>;
-  if (legacy.format === "duoleetcode-practice" && legacy.version === 1) {
+  if (
+    (legacy.format === "cue2code-practice" ||
+      legacy.format === "duoleetcode-practice") &&
+    legacy.version === 1
+  ) {
     const emptyMemory: LibraryImage["memory"] = {
       version: 1,
       preferences: [],
@@ -94,7 +98,7 @@ export function parseSnapshot(raw: unknown): SnapshotArchive {
           }
         : undefined;
     const data: SnapshotData = {
-      format: "duoleetcode-snapshot",
+      format: "cue2code-snapshot",
       version: 1,
       id: randomUUID(),
       name: legacyProfile
@@ -143,7 +147,7 @@ export function captureSnapshot(
 ): SnapshotArchive {
   const { profile, ...restExtras } = extras;
   const data: SnapshotData = {
-    format: "duoleetcode-snapshot",
+    format: "cue2code-snapshot",
     version: 1,
     id: randomUUID(),
     name,

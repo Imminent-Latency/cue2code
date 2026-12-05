@@ -1,0 +1,392 @@
+import {
+  CPP_MIN_BRIDGE_VERSION,
+  isBridgeVersionAtLeast,
+  type BridgeConnection,
+  type BridgeStateKind,
+} from "./leetcode-bridge";
+import type { AocConnection } from "./aoc-bridge";
+import type { LanguageId } from "./languages";
+
+export const JAVA_ERROR_RE =
+  /unavailable|took too long|could not load|timed out/i;
+export const CPP_ERROR_RE = /unavailable/i;
+
+export const SESSION_BRIDGE_CACHE_KEY = "cue2code-session-bridge";
+export const SESSION_AGENT_CACHE_KEY = "cue2code-session-agent";
+export const SESSION_CACHE_TTL_MS = 15 * 60 * 1000;
+
+export type StartProblemBlocker = {
+  blocked: boolean;
+  pending: boolean;
+  reason: string;
+  canRetryEngine?: boolean;
+};
+
+type CachedEntry<T> = {
+  cachedAt: number;
+  value: T;
+};
+
+function defaultSessionStorage(): Pick<Storage, "getItem" | "setItem"> | null {
+  try {
+    return typeof window !== "undefined" && window.sessionStorage
+      ? window.sessionStorage
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function readCachedBridgeConnection(
+  storage: Pick<Storage, "getItem"> | null = defaultSessionStorage(),
+  now = Date.now(),
+): BridgeConnection | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(SESSION_BRIDGE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedEntry<BridgeConnection>;
+    if (
+      !parsed ||
+      typeof parsed.cachedAt !== "number" ||
+      now - parsed.cachedAt < 0 ||
+      now - parsed.cachedAt > SESSION_CACHE_TTL_MS
+    ) {
+      return null;
+    }
+    const v = parsed.value;
+    if (
+      !v ||
+      typeof v.kind !== "string" ||
+      v.kind === "checking" ||
+      typeof v.label !== "string" ||
+      typeof v.detail !== "string"
+    ) {
+      return null;
+    }
+    return v;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedBridgeConnection(
+  value: BridgeConnection,
+  storage: Pick<Storage, "setItem"> | null = defaultSessionStorage(),
+  now = Date.now(),
+): void {
+  if (!storage || value.kind === "checking") return;
+  try {
+    const payload: CachedEntry<BridgeConnection> = { cachedAt: now, value };
+    storage.setItem(SESSION_BRIDGE_CACHE_KEY, JSON.stringify(payload));
+  } catch {}
+}
+
+export function readCachedAgentStatus(
+  storage: Pick<Storage, "getItem"> | null = defaultSessionStorage(),
+  now = Date.now(),
+): Record<string, any> | undefined {
+  if (!storage) return undefined;
+  try {
+    const raw = storage.getItem(SESSION_AGENT_CACHE_KEY);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as CachedEntry<Record<string, any>>;
+    if (
+      !parsed ||
+      typeof parsed.cachedAt !== "number" ||
+      now - parsed.cachedAt < 0 ||
+      now - parsed.cachedAt > SESSION_CACHE_TTL_MS
+    ) {
+      return undefined;
+    }
+    const v = parsed.value;
+    if (!v || typeof v !== "object" || typeof v.signedIn !== "boolean") {
+      return undefined;
+    }
+    return v;
+  } catch {
+    return undefined;
+  }
+}
+
+export function writeCachedAgentStatus(
+  value: Record<string, any> | undefined,
+  storage: Pick<Storage, "setItem"> | null = defaultSessionStorage(),
+  now = Date.now(),
+): void {
+  if (!storage || !value || typeof value.signedIn !== "boolean") return;
+  try {
+    const payload: CachedEntry<Record<string, any>> = { cachedAt: now, value };
+    storage.setItem(SESSION_AGENT_CACHE_KEY, JSON.stringify(payload));
+  } catch {}
+}
+
+export function getStartProblemBlocker({
+  sessionLanguage,
+  isDemo,
+  connection,
+  agentStatus,
+  javaStatus,
+  cppStatus,
+  busy,
+  hasValidMinutes,
+}: {
+  sessionLanguage: LanguageId;
+  isDemo: boolean;
+  connection: BridgeConnection;
+  agentStatus: { signedIn?: boolean } | undefined;
+  javaStatus: string;
+  cppStatus: string;
+  busy: boolean;
+  hasValidMinutes: boolean;
+}): StartProblemBlocker {
+  if (busy) {
+    return { blocked: true, pending: true, reason: "Working…" };
+  }
+  if (!hasValidMinutes) {
+    return {
+      blocked: true,
+      pending: false,
+      reason: "Choose a timebox between 1 and 90 minutes.",
+    };
+  }
+  if (!isDemo && (connection.kind === "checking" || agentStatus === undefined)) {
+    return {
+      blocked: true,
+      pending: true,
+      reason: "Waiting for connections to finish loading…",
+    };
+  }
+  if (!isDemo && !connection.isSignedIn) {
+    return {
+      blocked: true,
+      pending: false,
+      reason: `${connection.label}. Fix in Settings → Connections.`,
+    };
+  }
+  if (sessionLanguage === "java") {
+    if (JAVA_ERROR_RE.test(javaStatus)) {
+      return {
+        blocked: true,
+        pending: false,
+        canRetryEngine: true,
+        reason: `${javaStatus}. Retry loading Java before starting.`,
+      };
+    }
+    if (javaStatus !== "Java ready") {
+      return {
+        blocked: true,
+        pending: true,
+        reason: javaStatus === "Not loaded" ? "Starting Java engine…" : javaStatus,
+      };
+    }
+  }
+  if (sessionLanguage === "cpp") {
+    if (cppStatus !== "C++26 ready" && !CPP_ERROR_RE.test(cppStatus)) {
+      return {
+        blocked: true,
+        pending: true,
+        reason:
+          cppStatus === "Not loaded" ? "Starting C++26 toolchain…" : cppStatus,
+      };
+    }
+  }
+  return { blocked: false, pending: false, reason: "" };
+}
+
+export type ConnectionIssue = {
+  id: string;
+  label: string;
+  target: "connections";
+};
+
+export type ConnectionAlert = {
+  key: string;
+  message: string;
+  linkLabel: string;
+  target: "connections";
+  issues: ConnectionIssue[];
+};
+
+export type ConnectionPendingStatus = {
+  key: string;
+  message: string;
+  items: string[];
+};
+
+const BRIDGE_ISSUE_LABELS: Partial<Record<BridgeStateKind, string>> = {
+  "signed-out": "LeetCode is signed out",
+  "extension-missing": "Cue2Code Local Bridge extension isn't connected",
+  "permissions-missing": "Cue2Code Local Bridge needs LeetCode permission",
+  "unsupported-browser": "LeetCode bridge requires Chromium, Chrome, or Dia",
+  "untrusted-origin": "LeetCode bridge is blocked in this tab",
+  "verification-required": "LeetCode requires browser verification",
+  "rate-limited": "LeetCode is temporarily rate limiting requests",
+  "network-error": "Could not reach LeetCode",
+};
+
+export function getConnectionAlert({
+  connection,
+  agentStatus,
+  language,
+  javaStatus,
+  cppStatus,
+}: {
+  connection: BridgeConnection;
+  agentStatus: { signedIn?: boolean } | undefined;
+  language: LanguageId;
+  javaStatus: string;
+  cppStatus: string;
+}): ConnectionAlert | null {
+  const issues: ConnectionIssue[] = [];
+
+  if (connection.kind !== "checking" && connection.kind !== "ready") {
+    const label = BRIDGE_ISSUE_LABELS[connection.kind];
+    if (label) {
+      issues.push({
+        id: `bridge:${connection.kind}`,
+        label,
+        target: "connections",
+      });
+    }
+  } else if (
+    connection.kind === "ready" &&
+    language === "cpp" &&
+    !isBridgeVersionAtLeast(connection.version, CPP_MIN_BRIDGE_VERSION)
+  ) {
+    issues.push({
+      id: "bridge:cpp-version",
+      label: "Cue2Code Local Bridge needs an update for C++26",
+      target: "connections",
+    });
+  }
+
+  if (agentStatus !== undefined && !agentStatus.signedIn) {
+    issues.push({
+      id: "agent:signed-out",
+      label: "No AI runtime is connected",
+      target: "connections",
+    });
+  }
+
+  if (language === "java" && JAVA_ERROR_RE.test(javaStatus)) {
+    issues.push({
+      id: "toolchain:java",
+      label: "Java engine failed to load",
+      target: "connections",
+    });
+  }
+
+  if (language === "cpp" && CPP_ERROR_RE.test(cppStatus)) {
+    issues.push({
+      id: "toolchain:cpp",
+      label: "C++26 local toolchain (clangd) is unavailable",
+      target: "connections",
+    });
+  }
+
+  if (issues.length === 0) return null;
+
+  const message =
+    issues.length === 1
+      ? `${issues[0].label}.`
+      : `Connection issues: ${issues.map((i) => i.label).join(" · ")}.`;
+
+  return {
+    key: issues.map((i) => i.id).join("|"),
+    message,
+    linkLabel: "Fix in Settings → Connections",
+    target: "connections",
+    issues,
+  };
+}
+
+export function getConnectionPendingStatus({
+  connection,
+  agentStatus,
+  language,
+  javaStatus,
+  cppStatus,
+}: {
+  connection: BridgeConnection;
+  agentStatus: { signedIn?: boolean } | undefined;
+  language: LanguageId;
+  javaStatus: string;
+  cppStatus: string;
+}): ConnectionPendingStatus | null {
+  const keys: string[] = [];
+  const items: string[] = [];
+
+  if (connection.kind === "checking") {
+    keys.push("bridge:checking");
+    items.push("Connecting to LeetCode…");
+  }
+
+  if (agentStatus === undefined) {
+    keys.push("agent:checking");
+    items.push("Checking AI runtime…");
+  }
+
+  if (
+    language === "java" &&
+    javaStatus &&
+    javaStatus !== "Not loaded" &&
+    javaStatus !== "Java ready" &&
+    !JAVA_ERROR_RE.test(javaStatus)
+  ) {
+    keys.push("toolchain:java-starting");
+    items.push(javaStatus);
+  }
+
+  if (
+    language === "cpp" &&
+    cppStatus &&
+    cppStatus !== "Not loaded" &&
+    cppStatus !== "C++26 ready" &&
+    !CPP_ERROR_RE.test(cppStatus)
+  ) {
+    keys.push("toolchain:cpp-starting");
+    items.push(cppStatus);
+  }
+
+  if (items.length === 0) return null;
+
+  return {
+    key: keys.join("|"),
+    message: items.join(" · "),
+    items,
+  };
+}
+
+export function getAocConnectionAlert(
+  aocConnection: AocConnection,
+): ConnectionAlert | null {
+  if (aocConnection.kind === "checking" || aocConnection.kind === "ready") {
+    return null;
+  }
+  const detail = aocConnection.detail ? ` ${aocConnection.detail}` : "";
+  return {
+    key: `aoc:${aocConnection.kind}:${aocConnection.version ?? ""}`,
+    message: `${aocConnection.label}.${detail}`,
+    linkLabel: "Fix in Settings → Connections",
+    target: "connections",
+    issues: [
+      {
+        id: `aoc:${aocConnection.kind}`,
+        label: aocConnection.label,
+        target: "connections",
+      },
+    ],
+  };
+}
+
+export function getAocConnectionPendingStatus(
+  aocConnection: AocConnection,
+): ConnectionPendingStatus | null {
+  if (aocConnection.kind !== "checking") return null;
+  return {
+    key: "aoc:checking",
+    message: "Checking Advent of Code connection…",
+    items: ["Checking Advent of Code connection…"],
+  };
+}

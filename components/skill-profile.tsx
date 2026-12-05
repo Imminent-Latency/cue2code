@@ -1,11 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   MultiSelect,
   NumberInput,
   Progress as MantineProgress,
 } from "@mantine/core";
 import {
+  ArrowRight,
   ChevronDown,
   RefreshCw,
   ShieldCheck,
@@ -13,13 +14,17 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Button, Panel } from "./ui";
+import { useManagedToast } from "./overlay-toast";
 import { DomainTridecagonChart } from "./domain-tridecagon";
 import {
   RatingTrajectoryCard,
   RecallAttentionSection,
 } from "./rating-trajectory";
 import { api } from "@/lib/browser";
-import type { RatingTrajectoryPoint } from "@/lib/practice-metrics";
+import {
+  buildRecallQueue,
+  type RatingTrajectoryPoint,
+} from "@/lib/practice-metrics";
 import {
   DOMAIN_LABELS,
   DOMAINS,
@@ -134,6 +139,45 @@ export function TodayRatingCard({
       ? `Syncing catalog (${ratings.catalogSync.catalogCount}/${ratings.catalogSync.totalNum})`
       : `${ratings.catalogSync.catalogCount} problems cached`;
 
+  useManagedToast(
+    "skill-rating-retry",
+    ratings.failedJobCount > 0
+      ? {
+          variant: "warning",
+          role: "status",
+          contentKey: `rating-retry:${ratings.failedJobCount}`,
+          renderKey: String(retrying),
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss rating retry notice",
+          content: (
+            <>
+              <span>
+                {ratings.failedJobCount} rating update
+                {ratings.failedJobCount > 1 ? "s" : ""} paused due to AI
+                timeout/outage.{" "}
+              </span>
+              <button
+                type="button"
+                className="overlay-toast-link"
+                disabled={retrying}
+                onClick={async () => {
+                  setRetrying(true);
+                  try {
+                    await onRetryDrain();
+                  } finally {
+                    setRetrying(false);
+                  }
+                }}
+              >
+                {retrying ? "Retrying…" : "Retry rating update"}
+              </button>
+            </>
+          ),
+        }
+      : null,
+  );
+
   return (
     <Panel className="panel rating-summary-card">
       <div className="section-heading">
@@ -175,30 +219,6 @@ export function TodayRatingCard({
           </div>
         </div>
       )}
-      {ratings.failedJobCount > 0 && (
-        <div className="rating-retry-banner">
-          <span className="small">
-            {ratings.failedJobCount} rating update
-            {ratings.failedJobCount > 1 ? "s" : ""} paused due to AI
-            timeout/outage.
-          </span>
-          <Button
-            className="text-button"
-            disabled={retrying}
-            onClick={async () => {
-              setRetrying(true);
-              try {
-                await onRetryDrain();
-              } finally {
-                setRetrying(false);
-              }
-            }}
-          >
-            <RefreshCw size={13} />{" "}
-            {retrying ? "Retrying…" : "Retry rating update"}
-          </Button>
-        </div>
-      )}
       {ratings.deferredReflections.length > 0 && (
         <div className="deferred-reflections-list">
           <span className="stat-label">Pending reflections</span>
@@ -217,13 +237,68 @@ export function TodayRatingCard({
   );
 }
 
+// One-line skill model summary for Progress › Overview; detail lives in Skills.
+export function ProgressSkillSummary({
+  ratings,
+  onViewSkills,
+}: {
+  ratings: RatingsProfileDto;
+  onViewSkills: () => void;
+}) {
+  const queue = useMemo(
+    () => buildRecallQueue(ratings.concepts, ratings.domains),
+    [ratings.concepts, ratings.domains],
+  );
+  const { time, space } = ratings.complexityCalibration;
+  return (
+    <Panel className="panel skill-summary">
+      <div className="skill-summary-item">
+        <span className="stat-label">Global skill</span>
+        <strong>
+          {ratings.revealed
+            ? ratings.revealText
+            : `Calibrating (${ratings.prescribedGradedCount}/${ratings.calibrationTarget})`}
+        </strong>
+      </div>
+      <div className="skill-summary-item" title={time.formatted}>
+        <span className="stat-label">Time complexity</span>
+        <strong>
+          {time.accurate} of {time.accurate + time.inaccurate}{" "}
+          <span>accurate</span>
+        </strong>
+      </div>
+      <div className="skill-summary-item" title={space.formatted}>
+        <span className="stat-label">Space complexity</span>
+        <strong>
+          {space.accurate} of {space.accurate + space.inaccurate}{" "}
+          <span>accurate</span>
+        </strong>
+      </div>
+      <div className="skill-summary-item">
+        <span className="stat-label">Recall queue</span>
+        <strong className={queue.needsAttentionCount > 0 ? "is-warn" : ""}>
+          {queue.needsAttentionCount > 0
+            ? `${queue.needsAttentionCount} need attention`
+            : "On track"}
+        </strong>
+      </div>
+      <Button className="text-button skill-summary-link" onClick={onViewSkills}>
+        View skills <ArrowRight size={14} />
+      </Button>
+    </Panel>
+  );
+}
+
 export function ProgressSkillProfile({
   ratings,
+  view,
   onOpen,
   onRefresh,
   onError,
 }: {
   ratings: RatingsProfileDto;
+  /** Which Skills sub-view to render; omitted renders everything. */
+  view?: "ratings" | "recall";
   onOpen?: (id: string) => void;
   onRefresh: () => Promise<void>;
   onError: (err: unknown) => void;
@@ -296,175 +371,200 @@ export function ProgressSkillProfile({
     }))
     .filter((x) => x.count > 0);
 
+  const showRatings = view !== "recall";
+  const showRecall = view !== "ratings";
+  const provisionalCount = ratings.domains.filter(
+    (d) => d.implProvisional,
+  ).length;
+
   return (
     <div className="skill-profile-section">
-      <div className="section-heading">
-        <h2>Skill ratings &amp; complexity calibration</h2>
-        <span>
-          {ratings.revealed
-            ? `Global ${ratings.revealText}`
-            : `Calibrating (${ratings.prescribedGradedCount}/4)`}
-        </span>
-      </div>
-      <div className="rating-tiles">
-        <Panel className="panel rating-tile">
-          <span className="stat-label">Global skill</span>
-          <strong
-            className={
-              ratings.revealed
-                ? "rating-tile-value"
-                : "rating-tile-value is-status"
-            }
-          >
-            {ratings.revealed ? ratings.revealText : "Calibrating"}
-          </strong>
-          {!ratings.revealed && (
-            <MantineProgress
-              value={calibrationPct}
-              size="xs"
-              radius="xl"
-              className="rating-tile-progress"
-              aria-hidden
-            />
-          )}
-          <p>{ratings.prescribedGradedCount} prescribed attempts graded</p>
-        </Panel>
-        {complexity(
-          "Time complexity",
-          ratings.complexityCalibration.time,
-          "Separate from domain ratings",
-        )}
-        {complexity(
-          "Space complexity",
-          ratings.complexityCalibration.space,
-          "Counts exclude unsure answers",
-        )}
-      </div>
-
-      <RatingTrajectoryCard ratings={ratings} onOpen={onOpen} />
-
-      <DomainTridecagonChart
-        ratings={ratings}
-        activeDomainId={activeDomainId}
-        onActiveDomainChange={setActiveDomainId}
-      />
-
-      <div className="skill-profile-grid">
-        <Panel className="panel domain-ratings-panel">
-          <div className="section-heading">
-            <h3>13 Domain Ratings</h3>
-            <span>Implementation &amp; selection</span>
+      {showRatings && (
+        <>
+          <div className="skills-ratings-top">
+            <div className="rating-tiles">
+              <Panel className="panel rating-tile">
+                <span className="stat-label">Global skill</span>
+                <strong
+                  className={
+                    ratings.revealed
+                      ? "rating-tile-value"
+                      : "rating-tile-value is-status"
+                  }
+                >
+                  {ratings.revealed ? ratings.revealText : "Calibrating"}
+                </strong>
+                {!ratings.revealed && (
+                  <MantineProgress
+                    value={calibrationPct}
+                    size="xs"
+                    radius="xl"
+                    className="rating-tile-progress"
+                    aria-hidden
+                  />
+                )}
+                <p>
+                  {ratings.prescribedGradedCount} prescribed attempts graded
+                </p>
+              </Panel>
+              {complexity(
+                "Time complexity",
+                ratings.complexityCalibration.time,
+                "Separate from domain ratings",
+              )}
+              {complexity(
+                "Space complexity",
+                ratings.complexityCalibration.space,
+                "Counts exclude unsure answers",
+              )}
+            </div>
+            <RatingTrajectoryCard ratings={ratings} onOpen={onOpen} />
           </div>
-          <div className="domain-ratings-table">
-            {ratings.domains.map((d) => (
-              <div
-                key={d.id}
-                className={`domain-rating-row${activeDomainId === d.id ? " is-highlighted" : ""}`}
-                onMouseEnter={() => setActiveDomainId(d.id)}
-                onMouseLeave={() => setActiveDomainId(null)}
+
+          <div className="skills-domain-row">
+            <DomainTridecagonChart
+              ratings={ratings}
+              activeDomainId={activeDomainId}
+              onActiveDomainChange={setActiveDomainId}
+            />
+
+            <Panel className="panel domain-ratings-panel">
+              <div className="section-heading">
+                <h3>13 Domain Ratings</h3>
+                {provisionalCount > 0 && (
+                  <span>
+                    {provisionalCount} of {ratings.domains.length} provisional
+                  </span>
+                )}
+              </div>
+              <div className="domain-ratings-table">
+                <div className="domain-rating-row is-head" aria-hidden="true">
+                  <span>Domain</span>
+                  <span>Impl.</span>
+                  <span>Select</span>
+                </div>
+                {ratings.domains.map((d) => (
+                  <div
+                    key={d.id}
+                    className={`domain-rating-row${activeDomainId === d.id ? " is-highlighted" : ""}`}
+                    onMouseEnter={() => setActiveDomainId(d.id)}
+                    onMouseLeave={() => setActiveDomainId(null)}
+                  >
+                    <div className="domain-rating-name">
+                      <strong title={d.label}>{d.label}</strong>
+                      {d.rusty && <span className="pill warn">Rusty</span>}
+                      {d.implProvisional && (
+                        <small className="domain-rating-flag">
+                          Provisional
+                        </small>
+                      )}
+                    </div>
+                    <span
+                      className="domain-rating-value"
+                      aria-label={`Implementation ${ratings.revealed ? d.implDisplay : "hidden"}, plus or minus ${d.implSigma}`}
+                    >
+                      <strong>{ratings.revealed ? d.implDisplay : "-"}</strong>{" "}
+                      <small>±{d.implSigma}</small>
+                    </span>
+                    <span
+                      className="domain-rating-value"
+                      aria-label={`Selection ${ratings.revealed ? d.selDisplay : "hidden"}, plus or minus ${d.selSigma}`}
+                    >
+                      <strong>{ratings.revealed ? d.selDisplay : "-"}</strong>{" "}
+                      <small>±{d.selSigma}</small>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          </div>
+
+          <Panel className="panel director-prefs-panel">
+            <div className="section-heading">
+              <h3>
+                <Sliders size={16} /> Practice focus &amp; time cap
+              </h3>
+            </div>
+            <div className="director-prefs-grid">
+              <MultiSelect
+                label="Focus domains (up to 3)"
+                description="Slot 0 Growth dedicates priority turns to eligible pinned domains."
+                placeholder={
+                  focusDomains.length ? undefined : "No focus domains"
+                }
+                data={domainOptions}
+                value={focusDomains}
+                onChange={(vals) => setFocusDomains(vals.slice(0, 3))}
+                maxValues={3}
+                clearable
+              />
+              <MultiSelect
+                label="Muted domains"
+                description="Keep at least 4 Easy-backed domains active."
+                placeholder={
+                  mutedDomains.length ? undefined : "No muted domains"
+                }
+                data={domainOptions}
+                value={mutedDomains}
+                onChange={setMutedDomains}
+                clearable
+              />
+              <NumberInput
+                label="Max session minutes (10–45)"
+                description="Filters problem difficulty to fit your clock."
+                min={10}
+                max={45}
+                value={maxMinutes}
+                onChange={setMaxMinutes}
+                placeholder="No cap"
+                allowDecimal={false}
+              />
+              <Button
+                className="button secondary"
+                disabled={saving}
+                onClick={() => void savePrefs()}
               >
-                <div className="domain-rating-name">
-                  <strong>{d.label}</strong>
-                  {d.rusty && <span className="pill warn">Rusty</span>}
-                  {d.implProvisional && (
-                    <span className="pill">Provisional</span>
-                  )}
-                </div>
-                <div className="domain-rating-metrics">
-                  <span>
-                    Impl:{" "}
-                    <strong>{ratings.revealed ? d.implDisplay : "-"}</strong>{" "}
-                    <small>(±{d.implSigma})</small>
-                  </span>
-                  <span>
-                    Select:{" "}
-                    <strong>{ratings.revealed ? d.selDisplay : "-"}</strong>{" "}
-                    <small>(±{d.selSigma})</small>
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Panel>
+                {saving ? "Saving preferences…" : "Save curriculum preferences"}
+              </Button>
+            </div>
+          </Panel>
+        </>
+      )}
 
-        <Panel className="panel director-prefs-panel">
-          <div className="section-heading">
-            <h3>
-              <Sliders size={16} /> Practice focus &amp; time cap
-            </h3>
-          </div>
-          <div className="director-prefs-grid">
-            <MultiSelect
-              label="Focus domains (up to 3)"
-              description="Slot 0 Growth dedicates priority turns to eligible pinned domains."
-              placeholder={focusDomains.length ? undefined : "No focus domains"}
-              data={domainOptions}
-              value={focusDomains}
-              onChange={(vals) => setFocusDomains(vals.slice(0, 3))}
-              maxValues={3}
-              clearable
-            />
-            <MultiSelect
-              label="Muted domains"
-              description="Keep at least 4 Easy-backed domains active."
-              placeholder={mutedDomains.length ? undefined : "No muted domains"}
-              data={domainOptions}
-              value={mutedDomains}
-              onChange={setMutedDomains}
-              clearable
-            />
-            <NumberInput
-              label="Max session minutes (10–45)"
-              description="Filters problem difficulty to fit your clock."
-              min={10}
-              max={45}
-              value={maxMinutes}
-              onChange={setMaxMinutes}
-              placeholder="No cap"
-              allowDecimal={false}
-            />
-          </div>
-          <Button
-            className="button secondary"
-            disabled={saving}
-            onClick={() => void savePrefs()}
-          >
-            {saving ? "Saving preferences…" : "Save curriculum preferences"}
-          </Button>
-        </Panel>
-      </div>
-
-      <Panel className="panel concept-panel">
-        <RecallAttentionSection ratings={ratings} />
-        <details className="concept-details">
-          <summary>
-            <h3>
-              <ShieldCheck size={16} /> Track B Concept Retention (24 Concepts)
-            </h3>
-            <span className="concept-summary-counts">
-              {conceptCounts.map((x) => `${x.count} ${x.state}`).join(" · ")}
-              {" · "}Stability in days
-            </span>
-            <ChevronDown size={16} className="concept-summary-chevron" />
-          </summary>
-          <div className="concept-stability-grid">
-            {ratings.concepts.map((c) => (
-              <div key={c.slug} className="concept-card-mini">
-                <div className="concept-card-head">
-                  <strong>{c.label}</strong>
-                  <span className="pill">{c.state}</span>
+      {showRecall && (
+        <Panel className="panel concept-panel">
+          <RecallAttentionSection ratings={ratings} />
+          <details className="concept-details">
+            <summary>
+              <h3>
+                <ShieldCheck size={16} /> Track B Concept Retention (24
+                Concepts)
+              </h3>
+              <span className="concept-summary-counts">
+                {conceptCounts.map((x) => `${x.count} ${x.state}`).join(" · ")}
+                {" · "}Stability in days
+              </span>
+              <ChevronDown size={16} className="concept-summary-chevron" />
+            </summary>
+            <div className="concept-stability-grid">
+              {ratings.concepts.map((c) => (
+                <div key={c.slug} className="concept-card-mini">
+                  <div className="concept-card-head">
+                    <strong>{c.label}</strong>
+                    <span className="pill">{c.state}</span>
+                  </div>
+                  <small>
+                    {c.domainLabel} · Stability: {c.stabilityDays}d
+                    {c.retrievability !== null
+                      ? ` · Recall ${Math.round(c.retrievability * 100)}%`
+                      : ""}
+                  </small>
                 </div>
-                <small>
-                  {c.domainLabel} · Stability: {c.stabilityDays}d
-                  {c.retrievability !== null
-                    ? ` · Recall ${Math.round(c.retrievability * 100)}%`
-                    : ""}
-                </small>
-              </div>
-            ))}
-          </div>
-        </details>
-      </Panel>
+              ))}
+            </div>
+          </details>
+        </Panel>
+      )}
     </div>
   );
 }

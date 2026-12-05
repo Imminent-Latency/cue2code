@@ -1,17 +1,28 @@
 /* Long-lived javacs worker, adapted from the verified browser-JVM spike. */
 importScripts("/java/lsp-client.js", "/java/jar-transport.js");
+const defaultUri = "file:///files/project/Solution.java";
 let client,
+  jarBridge,
   version = 0,
   queue = Promise.resolve(),
-  diagnostics = [],
-  diagnosticRevision = 0,
   currentText = "";
-const uri = "file:///files/project/Solution.java";
+const workspaceFiles = new Map();
+const openDocs = new Map();
+const diagnosticsByUri = new Map();
+const diagRevByUri = new Map();
+
+function fileUriForPath(filePath) {
+  if (!filePath || typeof filePath !== "string") return defaultUri;
+  const rel = filePath.replace(/\\/g, "/").replace(/^\/+/, "");
+  return rel ? `file:///files/project/${rel}` : defaultUri;
+}
+
 const emit = (type, detail = {}) => postMessage({ type, ...detail });
 const ready = (async () => {
   emit("status", { message: "Loading Java runtime…" });
   importScripts("https://cjrtnc.leaningtech.com/5.0/loader.js");
   const jar = createJarTransport(() => {});
+  jarBridge = jar.bridge;
   await cheerpjInit({ version: 25, status: "none", natives: jar.natives });
   cheerpjRunJar("/app/java/browser-javacs.jar")
     .then((code) => jar.exited(code))
@@ -21,9 +32,10 @@ const ready = (async () => {
       type === "notification" &&
       data.method === "textDocument/publishDiagnostics"
     ) {
-      if (data.params.uri === uri) {
-        diagnostics = data.params.diagnostics ?? [];
-        diagnosticRevision++;
+      const targetUri = data.params?.uri;
+      if (targetUri) {
+        diagnosticsByUri.set(targetUri, data.params.diagnostics ?? []);
+        diagRevByUri.set(targetUri, (diagRevByUri.get(targetUri) ?? 0) + 1);
       }
     }
     if (type === "transport-error") emit("error", { message: data.message });
@@ -47,69 +59,177 @@ const ready = (async () => {
   });
   await client.notify("initialized", {});
   // Pay the initial index cost before the assessment clock starts.
+  const warmupText =
+    "import java.util.*; class Solution { void warm(){ new ArrayList<String>().size(); } }";
+  currentText = warmupText;
+  openDocs.set(defaultUri, { version: ++version, text: warmupText });
   await client.notify("textDocument/didOpen", {
     textDocument: {
-      uri,
+      uri: defaultUri,
       languageId: "java",
-      version: ++version,
-      text: (currentText =
-        "import java.util.*; class Solution { void warm(){ new ArrayList<String>().size(); } }"),
+      version,
+      text: warmupText,
     },
   });
   await client.request("textDocument/completion", {
-    textDocument: { uri },
+    textDocument: { uri: defaultUri },
     position: { line: 0, character: 70 },
     context: { triggerKind: 1 },
   });
   emit("ready");
 })();
 ready.catch((error) => emit("error", { message: String(error) }));
+
+async function syncWorkspace(nextFilesObj, activeUri) {
+  if (!nextFilesObj || typeof nextFilesObj !== "object") return;
+  const nextEntries = Object.entries(nextFilesObj).filter(
+    ([p, content]) =>
+      typeof p === "string" &&
+      p.toLowerCase().endsWith(".java") &&
+      typeof content === "string",
+  );
+  const nextMap = new Map(nextEntries);
+  const changes = [];
+  const canWriteFs = Boolean(jarBridge && typeof jarBridge.send === "function");
+
+  if (!nextMap.has("Solution.java") && openDocs.has(defaultUri)) {
+    openDocs.delete(defaultUri);
+    diagnosticsByUri.delete(defaultUri);
+    diagRevByUri.delete(defaultUri);
+    if (canWriteFs) {
+      await jarBridge.send("\u0000FS:DELETE:Solution.java");
+    }
+    changes.push({ uri: defaultUri, type: 3 });
+    await client.notify("textDocument/didClose", {
+      textDocument: { uri: defaultUri },
+    });
+  }
+
+  for (const [oldPath] of workspaceFiles) {
+    if (!nextMap.has(oldPath)) {
+      workspaceFiles.delete(oldPath);
+      const docUri = fileUriForPath(oldPath);
+      if (canWriteFs) {
+        await jarBridge.send(`\u0000FS:DELETE:${oldPath}`);
+      }
+      changes.push({ uri: docUri, type: 3 });
+      if (openDocs.has(docUri)) {
+        openDocs.delete(docUri);
+        diagnosticsByUri.delete(docUri);
+        await client.notify("textDocument/didClose", {
+          textDocument: { uri: docUri },
+        });
+      }
+    }
+  }
+
+  for (const [relPath, content] of nextMap) {
+    const existed = workspaceFiles.has(relPath);
+    const prevContent = workspaceFiles.get(relPath);
+    if (!existed || prevContent !== content) {
+      workspaceFiles.set(relPath, content);
+      const docUri = fileUriForPath(relPath);
+      if (canWriteFs) {
+        await jarBridge.send(`\u0000FS:WRITE:${relPath}\n${content}`);
+      }
+      changes.push({ uri: docUri, type: existed ? 2 : 1 });
+      if (docUri !== activeUri && openDocs.has(docUri)) {
+        const nextVer = ++version;
+        openDocs.set(docUri, { version: nextVer, text: content });
+        await client.notify("textDocument/didChange", {
+          textDocument: { uri: docUri, version: nextVer },
+          contentChanges: [{ text: content }],
+        });
+      }
+    }
+  }
+
+  if (changes.length > 0) {
+    await client.notify("workspace/didChangeWatchedFiles", { changes });
+  }
+}
+
+async function ensureDocSynced(targetUri, text) {
+  const existing = openDocs.get(targetUri);
+  if (!existing && targetUri !== defaultUri) {
+    const nextVer = ++version;
+    openDocs.set(targetUri, { version: nextVer, text });
+    await client.notify("textDocument/didOpen", {
+      textDocument: {
+        uri: targetUri,
+        languageId: "java",
+        version: nextVer,
+        text,
+      },
+    });
+    return;
+  }
+  const nextVer = ++version;
+  openDocs.set(targetUri, { version: nextVer, text });
+  await client.notify("textDocument/didChange", {
+    textDocument: { uri: targetUri, version: nextVer },
+    contentChanges: [{ text }],
+  });
+}
+
 onmessage = ({ data }) => {
   queue = queue
     .catch(() => {})
     .then(async () => {
       await ready;
       try {
+        const targetUri = fileUriForPath(data.filePath);
+        if (data.workspaceFiles) {
+          await syncWorkspace(data.workspaceFiles, targetUri);
+        }
+        if (data.method === "syncWorkspace") {
+          postMessage({ id: data.id, result: true });
+          return;
+        }
         if (data.method === "diagnostics") {
-          const before = diagnosticRevision;
-          await client.notify("textDocument/didChange", {
-            textDocument: { uri, version: ++version },
-            contentChanges: [{ text: (currentText = data.text) }],
-          });
+          currentText = data.text;
+          const before = diagRevByUri.get(targetUri) ?? 0;
+          await ensureDocSynced(targetUri, data.text);
           // javacs publishes unversioned diagnostics. A synchronous save and a
           // request barrier associate them with this exact queued snapshot.
           await client.notify("textDocument/didSave", {
-            textDocument: { uri },
+            textDocument: { uri: targetUri },
           });
           try {
             await client.request(
               "textDocument/documentSymbol",
-              { textDocument: { uri } },
+              { textDocument: { uri: targetUri } },
               15000,
             );
           } catch (error) {
             // The outline is only a queue barrier, not the source of errors.
             // A server response error still proves the save was processed.
             // Never use stale markers after a timeout or transport failure.
-            if (diagnosticRevision === before || !String(error).includes('"code":-32603')) throw error;
+            if (
+              (diagRevByUri.get(targetUri) ?? 0) === before ||
+              !String(error).includes('"code":-32603')
+            ) {
+              throw error;
+            }
           }
-          if (diagnosticRevision === before) throw new Error("Java did not publish diagnostics for this source");
-          postMessage({ id: data.id, result: diagnostics });
-        } else if (data.method === "change") {
-          await client.notify("textDocument/didChange", {
-            textDocument: { uri, version: ++version },
-            contentChanges: [{ text: (currentText = data.text) }],
+          if ((diagRevByUri.get(targetUri) ?? 0) === before) {
+            throw new Error("Java did not publish diagnostics for this source");
+          }
+          postMessage({
+            id: data.id,
+            result: diagnosticsByUri.get(targetUri) ?? [],
           });
+        } else if (data.method === "change") {
+          currentText = data.text;
+          await ensureDocSynced(targetUri, data.text);
           postMessage({ id: data.id, result: { version } });
         } else if (data.method === "completion") {
-          await client.notify("textDocument/didChange", {
-            textDocument: { uri, version: ++version },
-            contentChanges: [{ text: (currentText = data.text) }],
-          });
+          currentText = data.text;
+          await ensureDocSynced(targetUri, data.text);
           const result = await client.request(
             "textDocument/completion",
             {
-              textDocument: { uri },
+              textDocument: { uri: targetUri },
               position: data.position,
               context: { triggerKind: 1 },
             },
@@ -117,14 +237,12 @@ onmessage = ({ data }) => {
           );
           postMessage({ id: data.id, result });
         } else if (data.method === "codeActions") {
-          await client.notify("textDocument/didChange", {
-            textDocument: { uri, version: ++version },
-            contentChanges: [{ text: (currentText = data.text) }],
-          });
+          currentText = data.text;
+          await ensureDocSynced(targetUri, data.text);
           const result = await client.request(
             "textDocument/codeAction",
             {
-              textDocument: { uri },
+              textDocument: { uri: targetUri },
               range: data.range,
               context: { diagnostics: data.diagnostics, only: ["quickfix"] },
             },
@@ -132,13 +250,10 @@ onmessage = ({ data }) => {
           );
           postMessage({ id: data.id, result });
         } else if (data.method === "inspect") {
-          const previous = currentText;
+          const previousDoc = openDocs.get(targetUri)?.text ?? currentText;
           try {
-            await client.notify("textDocument/didChange", {
-              textDocument: { uri, version: ++version },
-              contentChanges: [{ text: data.text }],
-            });
-            const params = { textDocument: { uri }, position: data.position };
+            await ensureDocSynced(targetUri, data.text);
+            const params = { textDocument: { uri: targetUri }, position: data.position };
             const hover = await client.request(
               "textDocument/hover",
               params,
@@ -163,10 +278,7 @@ onmessage = ({ data }) => {
               },
             });
           } finally {
-            await client.notify("textDocument/didChange", {
-              textDocument: { uri, version: ++version },
-              contentChanges: [{ text: previous }],
-            });
+            await ensureDocSynced(targetUri, previousDoc);
           }
         } else if (data.method === "resolve") {
           const result = await client.request(

@@ -171,7 +171,7 @@ const BUILTIN_PRESETS: BuiltInPresetSpec[] = [
     defaultEnabled: (hasEnvKey) => hasEnvKey,
     defaultHeaders: {
       "HTTP-Referer": "http://127.0.0.1:4318",
-      "X-Title": "DuoLeetCode",
+      "X-Title": "Cue2Code",
     },
   },
   {

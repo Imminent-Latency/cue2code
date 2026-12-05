@@ -1,4 +1,4 @@
-# DuoLeetCode — local POC
+# Cue2Code — local POC
 
 A Java-first coding assessment app with a bounded learning loop:
 
@@ -14,7 +14,7 @@ Technical claims pass receipt validation and a separate evidence audit using the
 
 ## Getting Started (Local Self-Hosting)
 
-DuoLeetCode is designed to be self-hosted on **`127.0.0.1`** on your own machine (macOS or Linux). All practice data, recordings, snapshots, and diagnostics stay in local SQLite files, and your LeetCode session cookies remain inside your browser.
+Cue2Code is designed to be self-hosted on **`127.0.0.1`** on your own machine (macOS or Linux). All practice data, recordings, snapshots, and diagnostics stay in local SQLite files, and your LeetCode session cookies remain inside your browser.
 
 ### Prerequisites
 
@@ -46,14 +46,14 @@ JAVA_HOME=/path/to/jdk-25 npm run java:prepare
 
 ### 2. Install the LeetCode Browser Extension
 
-DuoLeetCode talks to LeetCode through an unpacked Manifest V3 browser extension (**DuoLeetCode Local Bridge** `v0.1.7`) so your LeetCode session cookies stay inside your browser and never touch the Node server. The unpacked extension in `spikes/leetcode/extension` is ready to load out of the box.
+Cue2Code talks to LeetCode through an unpacked Manifest V3 browser extension (**Cue2Code Local Bridge** `v0.1.8`) so your LeetCode session cookies stay inside your browser and never touch the Node server. The unpacked extension in `spikes/leetcode/extension` is ready to load out of the box.
 
 1. Open your Chromium browser and navigate to **`chrome://extensions`**.
 2. Enable **Developer mode** (toggle in the top-right corner).
 3. Click **Load unpacked** and select the **`spikes/leetcode/extension`** folder inside this repository.
-4. Confirm **DuoLeetCode Local Bridge** (`0.1.7`) appears and is enabled.
+4. Confirm **Cue2Code Local Bridge** (`0.1.8`) appears and is enabled.
 
-> **Updating the extension later:** After pulling changes to `spikes/leetcode/extension` (or regenerating it via `npm run leetcode:extension`), open `chrome://extensions` and click **Reload (`↻`)** on **DuoLeetCode Local Bridge** (required for C++26 judging in `v0.1.7+`).
+> **Updating the extension later:** After pulling changes to `spikes/leetcode/extension` (or regenerating it via `npm run leetcode:extension`), open `chrome://extensions` and click **Reload (`↻`)** on **Cue2Code Local Bridge** (required for C++26 judging in `v0.1.7+`).
 
 ---
 
@@ -86,7 +86,7 @@ Keep the server bound to loopback (`127.0.0.1` / `localhost`, default port **`43
   npm run dev:test
   ```
 
-Open **[http://127.0.0.1:4318/](http://127.0.0.1:4318/)** in the **same Chromium browser** where you installed **DuoLeetCode Local Bridge** (not an Incognito window).
+Open **[http://127.0.0.1:4318/](http://127.0.0.1:4318/)** in the **same Chromium browser** where you installed **Cue2Code Local Bridge** (not an Incognito window).
 
 ---
 
@@ -100,7 +100,7 @@ Open **[http://127.0.0.1:4318/](http://127.0.0.1:4318/)** in the **same Chromium
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `DUO_DATA_DIR` | Directory for SQLite databases and snapshots | macOS: `~/Library/Application Support/DuoLeetCode`<br>Linux: `$XDG_DATA_HOME/duoleetcode` or `~/.local/share/duoleetcode` |
+| `CUE_DATA_DIR` / `DUO_DATA_DIR` | Directory for SQLite databases and snapshots | macOS: `~/Library/Application Support/Cue2Code` (falls back to existing `DuoLeetCode`)<br>Linux: `$XDG_DATA_HOME/cue2code` or `~/.local/share/cue2code` (falls back to `duoleetcode`) |
 | `DUO_BACKUP_DIR` | Directory for automatic startup/hourly SQLite backups (set to another disk for drive-failure protection) | `<DUO_DATA_DIR>/backups` |
 | `DUO_DATABASE` | Override the practice SQLite file path | `<DUO_DATA_DIR>/practice.sqlite` |
 | `DUO_TRACE_DATABASE` | Override the agent diagnostics & usage SQLite file path | `<DUO_DATA_DIR>/diagnostics.sqlite` |
@@ -184,7 +184,7 @@ The application stores evaluation revisions and the first-response evaluation re
 
 Open **Your progress → Practice library**. Practice and test sessions have separate tabs. Select an ended session to browse its saved solution and event replay, exact submitted code, judge results, feedback, coaching conversation, and citations. Use **Open review workspace** to continue learning. Under **Recording → Work segments**, timer intervals are saved automatically. To record a later stretch of work on the same attempt, log its date and optionally add a note or reported minutes. Continuations do not extend the assessment or affect progress, scoring, or recommendations. **Pages import preview** is a read-only proposal; it does not insert sessions or change practice totals.
 
-On macOS, practice lives in `~/Library/Application Support/DuoLeetCode/practice.sqlite`; tests and demonstrations go to `sandbox.sqlite`. On Linux the default is `$XDG_DATA_HOME/duoleetcode` or `~/.local/share/duoleetcode`. The first normal launch copies existing practice and test records into their respective files from a verified snapshot of the original database (including committed WAL data), and leaves the original file in place. `npm run dev:test` opens the sandbox only; stop the practice server first because both use port 4318.
+On macOS, practice lives in `~/Library/Application Support/Cue2Code/practice.sqlite` (automatically falling back to an existing `~/Library/Application Support/DuoLeetCode` directory if present); tests and demonstrations go to `sandbox.sqlite`. On Linux the default is `$XDG_DATA_HOME/cue2code` or `~/.local/share/cue2code` (with the same automatic fallback to `duoleetcode`). The first normal launch copies existing practice and test records into their respective files from a verified snapshot of the original database (including committed WAL data), and leaves the original file in place. `npm run dev:test` opens the sandbox only; stop the practice server first because both use port 4318.
 
 **Back up now** creates a verified SQLite snapshot; **Export JSON** downloads a versioned copy of practice records and their replay data. The normal app launcher refreshes the current day's snapshot at startup and hourly while running; older daily snapshots remain in the backup directory. By default these are on the same disk, so set `DUO_BACKUP_DIR` to a separate disk if you want protection from disk loss.
 
@@ -219,7 +219,7 @@ Run `npx tsx tools/memory-eval.ts` for opt-in live Low-effort checks of preferen
 
 ## Snapshots and selective fresh starts
 
-Open **Settings → Data & snapshots**. **Save snapshot** keeps a named, immutable copy of both practice and test libraries, including recordings, exact judge snapshots, coaching and research citations, work segments, imported observations, coach preferences and revisions, skill evidence and corrections, memory receipts, agent settings, the staged Pages proposal, and this browser's layout preferences and reflection drafts. **Download** makes that copy portable. **Open snapshot file** validates and adds a file to the shelf without changing live practice. The older `duoleetcode-practice` JSON exports are also accepted; they contain only the data that the older export included.
+Open **Settings → Data & snapshots**. **Save snapshot** keeps a named, immutable copy of both practice and test libraries, including recordings, exact judge snapshots, coaching and research citations, work segments, imported observations, coach preferences and revisions, skill evidence and corrections, memory receipts, agent settings, the staged Pages proposal, and this browser's layout preferences and reflection drafts. **Download** makes that copy portable. **Open snapshot file** validates and adds a file to the shelf without changing live practice. Both `cue2code-practice` and legacy `duoleetcode-practice` JSON exports are accepted; they contain only the data that the export included.
 
 Use **Review & restore** to inspect recordings, judge results, and conversations without importing them or starting an agent. Select individual sessions, include or omit their coaching, choose individual skill observations/imported notes, and choose whether to restore preferences, receipts, settings, and browser data. Existing record IDs are retained. The default is to keep current versions; replacing them is an explicit selection. Preview shows additions, replacements, removals, and preserved records before applying.
 
@@ -229,7 +229,7 @@ Reset and restore require finished assessments and no pending agent/judge operat
 
 Snapshots capture acknowledged state; this tab flushes its recorder before saving. Unsaved edits in another browser, recovery queues, connection handles, credentials, and LeetCode's remote submissions are not portable snapshot data. An active saved attempt restores paused; unfinished judge operations become unknown and are never automatically resent. Current browser drafts/layouts are optional and do not reset other browsers. Saved snapshots and SQLite backups remain after a live-data reset. Files are limited to 64 MB in this POC.
 
-Snapshots normally live in `~/Library/Application Support/DuoLeetCode/snapshots`. With `DUO_DATABASE`, they live alongside that database in a `.snapshots` directory. `DUO_SETTINGS_FILE` can isolate agent settings and `DUO_PORT` can run a separate local test instance. The test server does not expose the personal-library management endpoints.
+Snapshots normally live in `<CUE_DATA_DIR>/snapshots` (`~/Library/Application Support/Cue2Code/snapshots`, or `DuoLeetCode/snapshots` when upgrading in place). With `DUO_DATABASE`, they live alongside that database in a `.snapshots` directory. `DUO_SETTINGS_FILE` can isolate agent settings and `DUO_PORT` can run a separate local test instance. The test server does not expose the personal-library management endpoints.
 
 ## Verification
 

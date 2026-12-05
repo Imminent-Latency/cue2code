@@ -555,7 +555,7 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
       assert.equal(exportRes.status, 200);
       assert.match(
         exportRes.headers.get("content-disposition") ?? "",
-        /duoleetcode-practice-c-prep\.json/,
+        /cue2code-practice-c-prep\.json/,
       );
       const exportedLibrary = await exportRes.json();
       assert.deepEqual(exportedLibrary.profile, {
@@ -621,8 +621,23 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
       assert.equal(downloadRes.status, 200);
       assert.match(
         downloadRes.headers.get("content-disposition") ?? "",
-        new RegExp(`duoleetcode-c-prep-${snapshot.id}\\.json`),
+        new RegExp(`cue2code-c-prep-${snapshot.id}\\.json`),
       );
+
+      // Uploading a legacy duoleetcode-practice export is still accepted for backward compatibility.
+      const legacyPracticeExport = { ...exportedLibrary, format: "duoleetcode-practice" };
+      const legacyUploadRes = await postData(
+        makeRequest("/api/data", {
+          action: "upload",
+          archive: legacyPracticeExport,
+        }),
+      );
+      assert.equal(legacyUploadRes.status, 200);
+      const legacyUploaded = await legacyUploadRes.json();
+      assert.deepEqual(legacyUploaded.snapshot.profile, {
+        id: secondId,
+        name: "C++ Prep",
+      });
 
       // Uploading C++ Prep's legacy JSON export creates a shelf entry tagged with C++ Prep's profile.
       const uploadRes = await postData(

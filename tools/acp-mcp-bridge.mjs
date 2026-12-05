@@ -1,5 +1,5 @@
 // Stdio MCP server passed to ACP sessions (`session/new` -> `mcpServers`).
-// Forwards dynamic DuoLeetCode tool listing and execution over a private 0600
+// Forwards dynamic Cue2Code tool listing and execution over a private 0600
 // local Unix socket owned by the parent Node process.
 import { createConnection } from "node:net";
 
@@ -78,7 +78,7 @@ const onStdin = parseLines(async (message) => {
         capabilities: { tools: {} },
         _meta: {
           "io.modelcontextprotocol/serverInfo": {
-            name: "duoleetcode",
+            name: "cue2code",
             version: "0.2.0",
           },
         },
@@ -95,7 +95,7 @@ const onStdin = parseLines(async (message) => {
       result = {
         protocolVersion,
         capabilities: { tools: {} },
-        serverInfo: { name: "duoleetcode", version: "0.2.0" },
+        serverInfo: { name: "cue2code", version: "0.2.0" },
       };
     } else if (message.method === "ping") {
       result = {};

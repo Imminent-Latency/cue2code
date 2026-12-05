@@ -58,7 +58,7 @@ export function initialBridgeState(now = Date.now()): BridgeConnection {
     bridgeReachable: false,
     isSignedIn: false,
     label: "Checking LeetCode bridge…",
-    detail: "Contacting DuoLeetCode Local Bridge in this browser.",
+    detail: "Contacting Cue2Code Local Bridge in this browser.",
     actionLabel: "Checking…",
     checkedAt: now,
   };
@@ -70,14 +70,14 @@ function classifyTransportFailure(
 ): BridgeConnection | null {
   const message = error instanceof Error ? error.message : String(error);
   const code = (error as { code?: string })?.code;
-  if (/where DuoLeetCode Local Bridge is installed/i.test(message)) {
+  if (/where (?:Cue2Code|DuoLeetCode) Local Bridge is installed/i.test(message)) {
     return {
       kind: "unsupported-browser",
       bridgeReachable: false,
       isSignedIn: false,
       label: "Unsupported browser for extension bridge",
       detail:
-        "This browser does not expose Chrome extension messaging. Open http://127.0.0.1:4318/ in Chromium, Chrome, or Dia where DuoLeetCode Local Bridge is installed.",
+        "This browser does not expose Chrome extension messaging. Open http://127.0.0.1:4318/ in Chromium, Chrome, or Dia where Cue2Code Local Bridge is installed.",
       actionLabel: "Retry check",
       checkedAt: now,
     };
@@ -108,7 +108,7 @@ function classifyTransportFailure(
       isSignedIn: false,
       label: "Extension not detected",
       detail:
-        "DuoLeetCode Local Bridge is not installed, disabled in chrome://extensions, or blocked in Incognito.",
+        "Cue2Code Local Bridge is not installed, disabled in chrome://extensions, or blocked in Incognito.",
       actionLabel: "Check browser extension",
       checkedAt: now,
     };

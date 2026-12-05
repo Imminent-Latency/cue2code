@@ -85,7 +85,7 @@ test("probeLeetCodeBridge distinguishes signed-in vs bridge-connected-but-signed
 test("probeLeetCodeBridge classifies transport failures: unsupported-browser, untrusted-origin, extension-missing", async () => {
   const unsupported = await probeLeetCodeBridge(async () => {
     throw new Error(
-      "Open this app in the browser where DuoLeetCode Local Bridge is installed.",
+      "Open this app in the browser where Cue2Code Local Bridge is installed.",
     );
   });
   assert.equal(unsupported.kind, "unsupported-browser");

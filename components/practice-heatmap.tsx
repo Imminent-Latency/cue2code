@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Panel } from "./ui";
 import {
   buildPracticeHeatmap,
@@ -33,10 +33,13 @@ export default function PracticeHeatmap({
     return null;
   }, [heatmap.weeks, inspectedKey]);
 
-  const monthByWeek = useMemo(
-    () => new Map(heatmap.monthLabels.map((m) => [m.weekIndex, m.label])),
-    [heatmap.monthLabels],
-  );
+  const weekCount = heatmap.weeks.length;
+  // Narrow viewports scroll the calendar; start at the most recent weeks.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [weekCount]);
 
   return (
     <Panel className="panel practice-heatmap-panel">
@@ -58,7 +61,7 @@ export default function PracticeHeatmap({
         </div>
       </div>
 
-      <div className="heatmap-scroll">
+      <div className="heatmap-scroll" ref={scrollRef}>
         <div className="heatmap-body">
           <div className="heatmap-weekdays" aria-hidden="true">
             <span className="heatmap-month-spacer" />
@@ -72,9 +75,23 @@ export default function PracticeHeatmap({
           </div>
           <div className="heatmap-grid-column">
             <div className="heatmap-months" aria-hidden="true">
-              {heatmap.weeks.map((week) => (
-                <span key={week.weekIndex} className="heatmap-month-label">
-                  {monthByWeek.get(week.weekIndex) ?? ""}
+              {heatmap.monthLabels.map((m, i) => (
+                <span
+                  key={m.weekIndex}
+                  className="heatmap-month-label"
+                  style={{
+                    gridRow: 1,
+                    gridColumn: `${m.weekIndex + 1} / span ${Math.max(
+                      1,
+                      Math.min(
+                        4,
+                        (heatmap.monthLabels[i + 1]?.weekIndex ?? weekCount) -
+                          m.weekIndex,
+                      ),
+                    )}`,
+                  }}
+                >
+                  {m.label}
                 </span>
               ))}
             </div>

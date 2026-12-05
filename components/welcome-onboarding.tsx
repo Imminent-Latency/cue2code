@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   Check,
   CheckCircle2,
+  ChevronRight,
   Code2,
   Gauge,
   LoaderCircle,
@@ -14,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { Button, Panel } from "./ui";
+import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { ConnectionLine } from "./connections-view";
 import ProfileSwitcher, { type ProfilesPayloadDto } from "./profile-switcher";
 import { api } from "@/lib/browser";
@@ -105,6 +107,51 @@ export default function WelcomeOnboarding({
   const [mutedDomains, setMutedDomains] = useState<DomainId[]>([]);
   const [maxMinutes, setMaxMinutes] = useState<number | undefined>(undefined);
   const [saving, setSaving] = useState<"finish" | "skip" | null>(null);
+
+  useManagedToast(
+    "onboarding-error",
+    error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          durationMs: null,
+          dismissible: Boolean(onDismissError),
+          dismissLabel: "Dismiss error",
+          onDismiss: onDismissError,
+          content: error,
+        }
+      : null,
+  );
+  useManagedToast(
+    "onboarding-notice",
+    notice
+      ? {
+          variant: "success",
+          role: "status",
+          contentKey: notice,
+          durationMs: DEFAULT_TOAST_DURATION_MS,
+          dismissible: Boolean(onDismissNotice),
+          dismissLabel: "Dismiss notification",
+          onDismiss: onDismissNotice,
+          content: notice,
+        }
+      : null,
+  );
+  useManagedToast(
+    "onboarding-busy",
+    busyText
+      ? {
+          variant: "working",
+          role: "status",
+          contentKey: busyText,
+          durationMs: null,
+          dismissible: false,
+          icon: <LoaderCircle className="spin" size={15} />,
+          content: `${busyText}…`,
+        }
+      : null,
+  );
 
   const tiers: StartingTier[] = [
     "foundations",
@@ -210,7 +257,7 @@ export default function WelcomeOnboarding({
             <Code2 size={22} />
           </span>
           <span>
-            duoleet<span className="brand-light">code</span>
+            cue2<span className="brand-light">code</span>
           </span>
         </div>
 
@@ -275,49 +322,16 @@ export default function WelcomeOnboarding({
         </div>
       </header>
 
-      {(error || notice || busyText) && (
-        <div className="onboarding-feedback">
-          {error && (
-            <div role="alert" className="banner error">
-              <span>{error}</span>
-              {onDismissError && (
-                <Button aria-label="Dismiss error" onClick={onDismissError}>
-                  <X size={16} />
-                </Button>
-              )}
-            </div>
-          )}
-          {notice && (
-            <div role="status" className="banner">
-              <CheckCircle2 size={17} />
-              <span>{notice}</span>
-              {onDismissNotice && (
-                <Button
-                  aria-label="Dismiss notification"
-                  onClick={onDismissNotice}
-                >
-                  <X size={16} />
-                </Button>
-              )}
-            </div>
-          )}
-          {busyText && (
-            <div className="working" role="status">
-              <LoaderCircle className="spin" size={15} />
-              {busyText}…
-            </div>
-          )}
-        </div>
-      )}
-
       <main className="onboarding-stage">
         <Panel className="panel onboarding-card">
           {step === 1 && (
             <div className="onboarding-step">
               <div className="onboarding-step-header">
-                <span className="pill mint">Profile · {profileName}</span>
                 <h1>Practice language</h1>
-                <p>Change anytime in Settings.</p>
+                <p>
+                  For profile <strong>{profileName}</strong>. Change anytime in
+                  Settings.
+                </p>
               </div>
               <div className="onboarding-option-grid two-col">
                 {(["java", "cpp"] as const).map((langId) => {
@@ -333,6 +347,7 @@ export default function WelcomeOnboarding({
                     <button
                       key={langId}
                       type="button"
+                      aria-pressed={selected}
                       className={
                         selected
                           ? "onboarding-option-card selected"
@@ -343,8 +358,11 @@ export default function WelcomeOnboarding({
                       <div className="onboarding-option-top">
                         <strong>{cfg.label}</strong>
                         {selected && (
-                          <span className="pill mint">
-                            <Check size={12} /> Selected
+                          <span
+                            className="onboarding-option-check"
+                            title="Selected"
+                          >
+                            <Check size={12} />
                           </span>
                         )}
                       </div>
@@ -369,9 +387,10 @@ export default function WelcomeOnboarding({
           {step === 2 && (
             <div className="onboarding-step">
               <div className="onboarding-step-header">
-                <span className="pill mint">Step 2 · Starting point</span>
                 <h1>Starting difficulty</h1>
-                <p>Sets your first session. Rating calibrates over 4 sessions.</p>
+                <p>
+                  Sets your first session. Rating calibrates over 4 sessions.
+                </p>
               </div>
               <div className="onboarding-option-grid three-col">
                 {tiers.map((tier) => {
@@ -382,6 +401,7 @@ export default function WelcomeOnboarding({
                     <button
                       key={tier}
                       type="button"
+                      aria-pressed={selected}
                       className={
                         selected
                           ? "onboarding-option-card selected"
@@ -392,8 +412,11 @@ export default function WelcomeOnboarding({
                       <div className="onboarding-option-top">
                         <strong>{cfg.label}</strong>
                         {selected ? (
-                          <span className="pill mint">
-                            <Check size={12} /> Selected
+                          <span
+                            className="onboarding-option-check"
+                            title="Selected"
+                          >
+                            <Check size={12} />
                           </span>
                         ) : (
                           isDefault && (
@@ -422,11 +445,11 @@ export default function WelcomeOnboarding({
           {step === 3 && (
             <div className="onboarding-step">
               <div className="onboarding-step-header">
-                <span className="onboarding-badge optional">
-                  Optional · Skip anytime
-                </span>
                 <div className="onboarding-title-row">
                   <h1>Focus &amp; pacing</h1>
+                  <span className="onboarding-badge optional">
+                    Optional · Skip anytime
+                  </span>
                 </div>
                 <p>Skip to stay balanced across all 13 topics.</p>
               </div>
@@ -435,7 +458,7 @@ export default function WelcomeOnboarding({
                 <div className="onboarding-pref-heading">
                   <Target size={16} />
                   <strong>Focus topics</strong>
-                  <span className="onboarding-badge optional">Optional</span>
+                  <span className="small">Up to 3</span>
                   <div className="onboarding-pref-status">
                     {focusDomains.length > 0 ? (
                       <>
@@ -462,6 +485,7 @@ export default function WelcomeOnboarding({
                       <button
                         key={domain}
                         type="button"
+                        aria-pressed={active}
                         className={
                           active
                             ? "onboarding-topic-chip active"
@@ -482,7 +506,6 @@ export default function WelcomeOnboarding({
                 <div className="onboarding-pref-heading">
                   <Gauge size={16} />
                   <strong>Max session length</strong>
-                  <span className="onboarding-badge optional">Optional</span>
                 </div>
                 <div className="onboarding-topic-grid">
                   {TIME_CAPS.map((opt) => {
@@ -491,6 +514,7 @@ export default function WelcomeOnboarding({
                       <button
                         key={opt.label}
                         type="button"
+                        aria-pressed={active}
                         className={
                           active
                             ? "onboarding-topic-chip active"
@@ -508,8 +532,12 @@ export default function WelcomeOnboarding({
 
               <details className="onboarding-mute-details">
                 <summary>
+                  <ChevronRight
+                    size={14}
+                    className="onboarding-mute-chevron"
+                    aria-hidden="true"
+                  />
                   <span>Mute topics</span>
-                  <span className="onboarding-badge optional">Optional</span>
                   <small className="onboarding-mute-count">
                     {mutedDomains.length
                       ? `${mutedDomains.length} muted`
@@ -527,6 +555,7 @@ export default function WelcomeOnboarding({
                       <button
                         key={domain}
                         type="button"
+                        aria-pressed={muted}
                         className={
                           muted
                             ? "onboarding-topic-chip muted"
@@ -547,90 +576,59 @@ export default function WelcomeOnboarding({
           {step === 4 && (
             <div className="onboarding-step">
               <div className="onboarding-step-header">
-                <span className="pill mint">Ready to start</span>
                 <h1>Review your setup</h1>
                 <p>Saved to {profileName}. Edit anything later.</p>
               </div>
 
-              <div className="onboarding-summary">
-                <div>
-                  <small>PROFILE</small>
-                  <strong>{profileName}</strong>
-                </div>
-                <div>
-                  <div className="onboarding-summary-head">
-                    <small>LANGUAGE</small>
-                    <Button
-                      className="text-button"
-                      disabled={busy}
-                      onClick={() => setStep(1)}
-                    >
-                      Edit
-                    </Button>
-                  </div>
-                  <strong>{langCfg.label}</strong>
-                </div>
-                <div>
-                  <div className="onboarding-summary-head">
-                    <small>DIFFICULTY</small>
-                    <Button
-                      className="text-button"
-                      disabled={busy}
-                      onClick={() => setStep(2)}
-                    >
-                      Edit
-                    </Button>
-                  </div>
-                  <strong>{tierCfg.label}</strong>
-                </div>
-                <div>
-                  <div className="onboarding-summary-head">
-                    <small>TIME CAP</small>
-                    <Button
-                      className="text-button"
-                      disabled={busy}
-                      onClick={() => setStep(3)}
-                    >
-                      Edit
-                    </Button>
-                  </div>
-                  <strong>
-                    {maxMinutes ? `${maxMinutes} min max` : "No limit"}
-                  </strong>
-                </div>
-                <div>
-                  <div className="onboarding-summary-head">
-                    <small>FOCUS</small>
-                    <Button
-                      className="text-button"
-                      disabled={busy}
-                      onClick={() => setStep(3)}
-                    >
-                      Edit
-                    </Button>
-                  </div>
-                  <strong>
-                    {focusDomains.length
-                      ? focusDomains.map((d) => DOMAIN_LABELS[d]).join(", ")
-                      : "Balanced (all 13)"}
-                  </strong>
-                </div>
-                {mutedDomains.length > 0 && (
-                  <div>
-                    <div className="onboarding-summary-head">
-                      <small>MUTED</small>
+              {/* One row per setting: label · value · Edit (jumps back to
+                  the step that owns it). */}
+              <dl className="onboarding-summary">
+                {(
+                  [
+                    { label: "Profile", value: profileName },
+                    { label: "Language", value: langCfg.label, step: 1 },
+                    { label: "Difficulty", value: tierCfg.label, step: 2 },
+                    {
+                      label: "Time cap",
+                      value: maxMinutes ? `${maxMinutes} min max` : "No limit",
+                      step: 3,
+                    },
+                    {
+                      label: "Focus",
+                      value: focusDomains.length
+                        ? focusDomains.map((d) => DOMAIN_LABELS[d]).join(", ")
+                        : "Balanced (all 13)",
+                      step: 3,
+                    },
+                    ...(mutedDomains.length > 0
+                      ? [
+                          {
+                            label: "Muted",
+                            value: `${mutedDomains.length} muted`,
+                            step: 3,
+                          },
+                        ]
+                      : []),
+                  ] as Array<{ label: string; value: string; step?: number }>
+                ).map((row) => (
+                  <div key={row.label} className="onboarding-summary-row">
+                    <dt>{row.label}</dt>
+                    <dd>{row.value}</dd>
+                    {row.step ? (
                       <Button
                         className="text-button"
                         disabled={busy}
-                        onClick={() => setStep(3)}
+                        aria-label={`Edit ${row.label.toLowerCase()}`}
+                        onClick={() => setStep(row.step!)}
                       >
                         Edit
                       </Button>
-                    </div>
-                    <strong>{mutedDomains.length} muted</strong>
+                    ) : (
+                      <span />
+                    )}
                   </div>
-                )}
-              </div>
+                ))}
+              </dl>
 
               <div className="onboarding-connections">
                 <div className="onboarding-connections-head">
@@ -641,67 +639,69 @@ export default function WelcomeOnboarding({
                     </span>
                   )}
                 </div>
-                <div className="onboarding-connection-row">
-                  <ConnectionLine
-                    ok={connection.isSignedIn}
-                    tone={
-                      connection.isSignedIn
-                        ? "ok"
-                        : connection.bridgeReachable
-                          ? "warn"
-                          : "pending"
-                    }
-                    label={connection.label}
-                    detail={
-                      connection.isSignedIn
-                        ? connection.detail
-                        : "Connect later in Settings → Connections."
-                    }
-                  />
-                  {!connection.isSignedIn && (
-                    <div className="connection-actions">
-                      <Button
-                        className="button secondary compact"
-                        disabled={busy}
-                        onClick={onBridgeAction}
-                      >
-                        {connection.actionLabel}
-                        {connection.externalUrl && <ArrowUpRight size={14} />}
-                      </Button>
-                      {connection.externalUrl && (
+                <div className="onboarding-connection-list">
+                  <div className="onboarding-connection-row">
+                    <ConnectionLine
+                      ok={connection.isSignedIn}
+                      tone={
+                        connection.isSignedIn
+                          ? "ok"
+                          : connection.bridgeReachable
+                            ? "warn"
+                            : "pending"
+                      }
+                      label={connection.label}
+                      detail={
+                        connection.isSignedIn
+                          ? connection.detail
+                          : "Connect later in Settings → Connections."
+                      }
+                    />
+                    {!connection.isSignedIn && (
+                      <div className="connection-actions">
                         <Button
                           className="button secondary compact"
                           disabled={busy}
-                          onClick={onRecheckBridge}
+                          onClick={onBridgeAction}
                         >
-                          <RotateCcw size={13} /> Recheck
+                          {connection.actionLabel}
+                          {connection.externalUrl && <ArrowUpRight size={14} />}
                         </Button>
-                      )}
-                    </div>
-                  )}
-                </div>
+                        {connection.externalUrl && (
+                          <Button
+                            className="button secondary compact"
+                            disabled={busy}
+                            onClick={onRecheckBridge}
+                          >
+                            <RotateCcw size={13} /> Recheck
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
 
-                <div className="onboarding-connection-row">
-                  <ConnectionLine
-                    ok={!!agentStatus?.signedIn}
-                    label="AI runtime"
-                    detail={
-                      agentStatus?.signedIn
-                        ? `Connected (${agentStatus.provider || "Local AI"})`
-                        : "Optional — local practice works without AI."
-                    }
-                  />
-                  {!agentStatus?.signedIn && (
-                    <div className="connection-actions">
-                      <Button
-                        className="button secondary compact"
-                        disabled={busy}
-                        onClick={() => void onRefreshAgent()}
-                      >
-                        Sign in / refresh
-                      </Button>
-                    </div>
-                  )}
+                  <div className="onboarding-connection-row">
+                    <ConnectionLine
+                      ok={!!agentStatus?.signedIn}
+                      label="AI runtime"
+                      detail={
+                        agentStatus?.signedIn
+                          ? `Connected (${agentStatus.provider || "Local AI"})`
+                          : "Optional — local practice works without AI."
+                      }
+                    />
+                    {!agentStatus?.signedIn && (
+                      <div className="connection-actions">
+                        <Button
+                          className="button secondary compact"
+                          disabled={busy}
+                          onClick={() => void onRefreshAgent()}
+                        >
+                          Sign in / refresh
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

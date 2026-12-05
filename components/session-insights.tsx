@@ -75,18 +75,6 @@ export function SessionInsightsGrid({
               </span>
             </div>
 
-            <div className="insight-pills">
-              <span className="pill">
-                Within budget: {pacing.withinBudgetCount} /{" "}
-                {pacing.finishedCount}
-              </span>
-              <span
-                className={`pill${pacing.timedOutCount > 0 ? " warn" : ""}`}
-              >
-                Timed out: {pacing.timedOutCount}
-              </span>
-            </div>
-
             <div className="insight-rows">
               {diffRows.map((d) => {
                 const diffUtil =
@@ -111,6 +99,18 @@ export function SessionInsightsGrid({
                   </div>
                 );
               })}
+            </div>
+
+            <div className="insight-pills">
+              <span className="pill">
+                Within budget: {pacing.withinBudgetCount} /{" "}
+                {pacing.finishedCount}
+              </span>
+              <span
+                className={`pill${pacing.timedOutCount > 0 ? " warn" : ""}`}
+              >
+                Timed out: {pacing.timedOutCount}
+              </span>
             </div>
           </>
         )}
@@ -177,13 +177,12 @@ export function SessionInsightsGrid({
                   />
                 </div>
               </div>
+            </div>
 
-              <div className="insight-row">
-                <div className="insight-row-head">
-                  <span>Test runs per session</span>
-                  <small>{independence.avgRunsPerAttempt} avg runs</small>
-                </div>
-              </div>
+            <div className="insight-pills">
+              <span className="pill">
+                Test runs per session: {independence.avgRunsPerAttempt} avg
+              </span>
             </div>
           </>
         )}
@@ -245,24 +244,28 @@ export function SessionInsightsGrid({
               })}
             </div>
 
-            <div className="insight-pills">
-              <span className="pill mint">
+            <p className="insight-buckets">
+              <span className="is-ok">
                 Solid (code + concepts): {reflectionAlignment.buckets.solid}
               </span>
               <span
-                className={`pill${reflectionAlignment.buckets.codeAheadOfConcept > 0 ? " warn" : ""}`}
+                className={
+                  reflectionAlignment.buckets.codeAheadOfConcept > 0
+                    ? "is-warn"
+                    : undefined
+                }
               >
                 Code passed, concept gap:{" "}
                 {reflectionAlignment.buckets.codeAheadOfConcept}
               </span>
-              <span className="pill">
+              <span>
                 Clarified in reflection:{" "}
                 {reflectionAlignment.buckets.conceptClarifiedAfterStruggle}
               </span>
-              <span className="pill">
+              <span>
                 Still building: {reflectionAlignment.buckets.stillBuilding}
               </span>
-            </div>
+            </p>
           </>
         )}
       </Panel>

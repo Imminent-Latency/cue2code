@@ -3,7 +3,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { agent, reflect } from "../lib/agents";
@@ -23,19 +22,13 @@ if (process.env.DUO_DATABASE !== ":memory:") {
   );
 }
 
+import { practiceFileFor } from "../lib/practice-storage.mjs";
+
 const ATTEMPT_ID = "160326da-f816-4e03-9927-ee900c5851b1";
 const TEST_PROFILE_ID = "e57ba0e7-ec3a-418f-87be-ddb83d6474fc";
 
 function loadReadOnlyAttempt(): Attempt {
-  const practicePath = path.join(
-    homedir(),
-    "Library",
-    "Application Support",
-    "DuoLeetCode",
-    "profiles",
-    TEST_PROFILE_ID,
-    "practice.sqlite",
-  );
+  const practicePath = practiceFileFor(TEST_PROFILE_ID);
   if (!existsSync(practicePath)) {
     throw new Error(`Missing test profile database at ${practicePath}`);
   }

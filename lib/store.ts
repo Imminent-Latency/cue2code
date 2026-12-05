@@ -124,7 +124,7 @@ export class AttemptStore {
     try {
       const rows = this.records().filter((a) => !a.demonstration);
       const data = {
-        format: "duoleetcode-practice",
+        format: "cue2code-practice",
         version: 1,
         exportedAt: new Date().toISOString(),
         ...(profile

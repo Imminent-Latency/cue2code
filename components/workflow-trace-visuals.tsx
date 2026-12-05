@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Badge } from "@mantine/core";
-import { SectionSwitch } from "./ui";
+import { Badge, Select } from "@mantine/core";
 import {
   buildWorkflowGraph,
   buildWorkflowWaterfall,
@@ -12,7 +11,7 @@ import {
   type GraphNode,
   type StageTone,
 } from "@/lib/agent-workflow-graph";
-import type { TraceDetail, TraceStatus } from "@/lib/agent-trace-types";
+import type { TraceDetail } from "@/lib/agent-trace-types";
 
 type VisualMode = "split" | "graph" | "timeline";
 
@@ -25,12 +24,6 @@ const TONE_COLOR: Record<StageTone, string> = {
   evaluator: "var(--wf-tone-evaluator)",
 };
 
-function statusColor(status: TraceStatus): string {
-  if (status === "succeeded") return "var(--mint)";
-  if (status === "running") return "var(--accent-blue, #63a4ff)";
-  return "var(--danger, #e56b6f)";
-}
-
 export function AgentBlueprintGraphic({ agentId }: { agentId: AgentId }) {
   const def = getAgentDefinition(agentId);
   const { blueprint } = def;
@@ -39,7 +32,7 @@ export function AgentBlueprintGraphic({ agentId }: { agentId: AgentId }) {
   const nodeMap = new Map(blueprint.nodes.map((n) => [n.id, n]));
 
   return (
-    <div className="agent-blueprint-card">
+    <div className="agent-blueprint-card workflow-bp-card">
       <div className="agent-blueprint-head">
         <div>
           <h4>Workflow blueprint</h4>
@@ -56,6 +49,8 @@ export function AgentBlueprintGraphic({ agentId }: { agentId: AgentId }) {
       <div className="agent-blueprint-scroll">
         <svg
           className="agent-blueprint-svg"
+          width={blueprint.width}
+          height={blueprint.height}
           viewBox={`0 0 ${blueprint.width} ${blueprint.height}`}
           role="img"
           aria-label={`${def.name} workflow blueprint`}
@@ -195,10 +190,7 @@ export function WorkflowTraceVisuals({
   const showTimeline = mode === "split" || mode === "timeline";
 
   return (
-    <section
-      className="workflow-visuals"
-      aria-label="Visual workflow debugger"
-    >
+    <section className="workflow-visuals" aria-label="Visual workflow debugger">
       <div className="workflow-visuals-head">
         <div>
           <h4>Workflow execution map</h4>
@@ -207,12 +199,15 @@ export function WorkflowTraceVisuals({
             calls, and events.
           </p>
         </div>
-        <SectionSwitch
+        <Select
           aria-label="Workflow visualization layout"
+          size="xs"
+          className="workflow-visuals-layout"
           value={mode}
-          onChange={setMode}
+          allowDeselect={false}
+          onChange={(v) => v && setMode(v as VisualMode)}
           data={[
-            { value: "split", label: "Split" },
+            { value: "split", label: "Graph + timeline" },
             { value: "graph", label: "Flow graph" },
             { value: "timeline", label: "Timeline" },
           ]}
@@ -245,12 +240,22 @@ export function WorkflowTraceVisuals({
         {(graph.summary.failedCount > 0 || graph.summary.runningCount > 0) && (
           <div className="workflow-summary-flags">
             {graph.summary.runningCount > 0 && (
-              <Badge color="blue" variant="light" size="sm">
+              <Badge
+                color="blue"
+                variant="light"
+                size="sm"
+                className="diag-status"
+              >
                 {graph.summary.runningCount} running
               </Badge>
             )}
             {graph.summary.failedCount > 0 && (
-              <Badge color="red" variant="light" size="sm">
+              <Badge
+                color="red"
+                variant="light"
+                size="sm"
+                className="diag-status"
+              >
                 {graph.summary.failedCount} interrupted/failed
               </Badge>
             )}
@@ -295,7 +300,6 @@ export function WorkflowTraceVisuals({
               {graph.nodes.map((node) => {
                 const isSelected = node.id === selectedId;
                 const accent = TONE_COLOR[node.tone];
-                const dotFill = statusColor(node.status);
                 const subText =
                   node.subtitle.length > 26
                     ? node.subtitle.slice(0, 25) + "…"
@@ -342,25 +346,20 @@ export function WorkflowTraceVisuals({
                       height={node.h - 16}
                       rx={2}
                       fill={accent}
-                    />
-                    <circle
-                      cx={18}
-                      cy={21}
-                      r={4.5}
-                      fill={dotFill}
                       className={
                         node.status === "running"
                           ? "workflow-node-pulse"
                           : undefined
                       }
                     />
-                    <text x={28} y={25} className="workflow-node-title">
+                    <title>{`${node.label} · ${node.subtitle}`}</title>
+                    <text x={14} y={25} className="workflow-node-title">
                       {labelText}
                     </text>
-                    <text x={14} y={42} className="workflow-node-sub">
+                    <text x={14} y={41} className="workflow-node-sub">
                       {subText}
                     </text>
-                    <text x={14} y={56} className="workflow-node-meta">
+                    <text x={14} y={57} className="workflow-node-meta">
                       {formatDurationMs(node.durationMs)}
                       {node.tokens > 0
                         ? ` · ${formatCompactTokens(node.tokens)} tok`
@@ -368,7 +367,7 @@ export function WorkflowTraceVisuals({
                     </text>
                     <text
                       x={node.w - 10}
-                      y={56}
+                      y={57}
                       textAnchor="end"
                       className="workflow-node-offset"
                     >
@@ -380,7 +379,9 @@ export function WorkflowTraceVisuals({
                         y={node.h - 4}
                         width={Math.max(
                           4,
-                          Math.round(((node.w - 16) * node.tokenSharePct) / 100),
+                          Math.round(
+                            ((node.w - 16) * node.tokenSharePct) / 100,
+                          ),
                         )}
                         height={2.5}
                         rx={1.25}
@@ -452,10 +453,6 @@ export function WorkflowTraceVisuals({
                     style={{ paddingLeft: `${row.depth * 14 + 6}px` }}
                     title={`${row.label} (${row.role} · ${row.kind})`}
                   >
-                    <span
-                      className="workflow-wf-dot"
-                      style={{ background: statusColor(row.status) }}
-                    />
                     <span className="workflow-wf-name">{row.label}</span>
                   </span>
                   <span className="workflow-wf-track">

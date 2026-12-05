@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
 import {
-  Alert,
   Anchor,
   Badge,
   Button,
@@ -14,6 +13,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
+import { useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import {
   agentFeatures,
@@ -160,6 +160,34 @@ export default function AgentSettings({
       setLangBusy(false);
     }
   };
+  useManagedToast(
+    "agent-settings-error",
+    error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          renderKey: String(busy),
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss settings error",
+          onDismiss: () => setError(""),
+          content: (
+            <>
+              <span>Settings unavailable: {error} </span>
+              <button
+                type="button"
+                className="overlay-toast-link"
+                disabled={busy}
+                onClick={() => void load()}
+              >
+                Retry
+              </button>
+            </>
+          ),
+        }
+      : null,
+  );
   return (
     <div className="settings-subpage general-settings">
       <p className="subpage-description">
@@ -196,85 +224,75 @@ export default function AgentSettings({
               }}
             />
           </div>
+          {!settings && !error && (
+            <div className="settings-row">
+              <Text className="settings-help">Loading settings…</Text>
+            </div>
+          )}
+          {settings && (
+            <div className="settings-row">
+              <div className="settings-row-text">
+                <Title order={2} className="settings-row-title">
+                  Platform preset
+                </Title>
+                <Text className="settings-help">
+                  Applies to every AI feature. Low is tuned first; Balanced,
+                  Optimal, and Thirsty follow after comparison testing.
+                </Text>
+              </div>
+              <Select
+                aria-label="Platform preset"
+                className="settings-row-control"
+                value={settings.preset}
+                disabled={busy}
+                allowDeselect={false}
+                comboboxProps={{
+                  classNames: { dropdown: "settings-dropdown" },
+                }}
+                data={agentPresets.map((p) => ({
+                  value: p.value,
+                  label: p.label,
+                  disabled: !p.enabled,
+                }))}
+                onChange={(v) => {
+                  setNotice("");
+                  if (v === "low" && baseline) {
+                    const nextBg = normalizeBackgroundSettings(
+                      settings.background,
+                    );
+                    const nextLang = normalizeDefaultLanguage(
+                      settings.defaultLanguage,
+                    );
+                    setSettings({
+                      ...structuredClone(baseline),
+                      ...(nextBg ? { background: nextBg } : {}),
+                      ...(nextLang ? { defaultLanguage: nextLang } : {}),
+                    });
+                  }
+                  if (v === "custom")
+                    setSettings({ ...settings, preset: "custom" });
+                }}
+              />
+            </div>
+          )}
         </Paper>
-        {error && (
-          <Alert color="red" title="Settings unavailable">
-            {error}
-            <Button ml="md" variant="subtle" onClick={load} disabled={busy}>
-              Retry
-            </Button>
-          </Alert>
-        )}
-        {!settings && !error && <Text c="dimmed">Loading settings…</Text>}
         {settings && (
           <>
-            <Paper withBorder className="settings-card settings-rows">
-              <div className="settings-row">
-                <div className="settings-row-text">
-                  <Title order={2} className="settings-row-title">
-                    Platform preset
-                  </Title>
-                  <Text className="settings-help">
-                    Applies across Reference help, reflection, assessment
-                    feedback, focused coaching, and planning.
-                  </Text>
-                  <Text className="settings-caption">
-                    We’re tuning Low first: the current model with low reasoning
-                    effort. Balanced, Optimal, and Thirsty will follow after
-                    comparison testing.
-                  </Text>
-                </div>
-                <Select
-                  aria-label="Platform preset"
-                  className="settings-row-control"
-                  value={settings.preset}
-                  disabled={busy}
-                  allowDeselect={false}
-                  comboboxProps={{
-                    classNames: { dropdown: "settings-dropdown" },
-                  }}
-                  data={agentPresets.map((p) => ({
-                    value: p.value,
-                    label: p.label,
-                    disabled: !p.enabled,
-                  }))}
-                  onChange={(v) => {
-                    setNotice("");
-                    if (v === "low" && baseline) {
-                      const nextBg = normalizeBackgroundSettings(
-                        settings.background,
-                      );
-                      const nextLang = normalizeDefaultLanguage(
-                        settings.defaultLanguage,
-                      );
-                      setSettings({
-                        ...structuredClone(baseline),
-                        ...(nextBg ? { background: nextBg } : {}),
-                        ...(nextLang ? { defaultLanguage: nextLang } : {}),
-                      });
-                    }
-                    if (v === "custom")
-                      setSettings({ ...settings, preset: "custom" });
-                  }}
-                />
-              </div>
-            </Paper>
             <Paper withBorder className="settings-card">
               <div className="settings-card-heading">
                 <Title order={3} className="settings-section-title">
                   Background &amp; usage controls
                 </Title>
                 <Text className="settings-help">
-                  Non-essential background work is enabled by default on our
-                  Low-effort baseline for faster, richer coaching. Toggle either
-                  option off to conserve plan quota or API spend.
+                  On by default for faster, richer coaching. Turn either off to
+                  conserve plan quota or API spend.
                 </Text>
               </div>
               <div className="settings-checks">
                 <Checkbox
                   classNames={{ description: "settings-check-description" }}
                   label="Background analysis while solving"
-                  description="Saves private stretch summaries, documentation lookups, and candidate questions at natural milestones while you code (including test sessions, tracked separately under Test usage)."
+                  description="Saves private stretch summaries, documentation lookups, and candidate questions at natural milestones while you code. Test sessions count under Test usage."
                   checked={resolveBackgroundSettings(settings).solvingAnalysis}
                   disabled={busy}
                   onChange={(e) => {
@@ -291,7 +309,7 @@ export default function AgentSettings({
                 <Checkbox
                   classNames={{ description: "settings-check-description" }}
                   label="Prepare review during intake"
-                  description="Starts the final evidence and question review while you fill out the 3-question reflection form (without generating a throwaway coach reply). Turn off so skipped reflections use zero calls."
+                  description="Starts the evidence and question review while you fill out the 3-question reflection form, without a throwaway coach reply. Turn off so skipped reflections use zero calls."
                   checked={resolveBackgroundSettings(settings).preIntakeReview}
                   disabled={busy}
                   onChange={(e) => {
@@ -344,17 +362,11 @@ export default function AgentSettings({
             <Paper withBorder className="settings-card">
               {teamProfiles.length > 0 && (
                 <>
+                  {/* Each profile's own caption names its model pairing. */}
                   <div className="settings-card-heading">
                     <Title order={3} className="settings-section-title">
                       Role-paired team profiles (Low effort)
                     </Title>
-                    <Text className="settings-help">
-                      Pairs each provider’s flagship reasoning model at Low
-                      effort for nuanced reflection, evaluation, and coaching
-                      with its fast coding model at Low effort for live
-                      reference help and problem selection, or customize any
-                      individual model below.
-                    </Text>
                   </div>
                   <div className="team-profiles">
                     {teamProfiles.map((profile) => {
@@ -410,8 +422,9 @@ export default function AgentSettings({
                     Feature configuration
                   </Title>
                   <Text className="settings-help">
-                    All discovered models across Codex and Claude (Claude SDK ·
-                    ACP) can be mixed per feature.
+                    Mix any discovered Codex or Claude model per feature.
+                    Changes apply to the next request; a running reply keeps its
+                    settings.
                   </Text>
                 </div>
                 <Badge variant="light">
@@ -578,21 +591,23 @@ export default function AgentSettings({
                   </div>
                 )}
               </div>
-              <Text className="settings-caption feature-footnote">
-                Changes apply to the next request, including in an existing
-                conversation. A running reply keeps its settings. Model choices
-                come from your connected runtime; access is confirmed when a
-                request runs.
-              </Text>
             </Paper>
-            <div className="settings-savebar" data-dirty={dirty || undefined}>
-              <Text size="sm" role="status" className="settings-savebar-status">
-                {notice || (dirty ? "Unsaved changes" : "Saved on this device")}
-              </Text>
-              <Button onClick={save} loading={busy} disabled={busy || !dirty}>
-                Save settings
-              </Button>
-            </div>
+            {/* Sticky save bar only while there is something to say: unsaved
+                changes, or the confirmation after a save. */}
+            {(dirty || notice) && (
+              <div className="settings-savebar" data-dirty={dirty || undefined}>
+                <Text
+                  size="sm"
+                  role="status"
+                  className="settings-savebar-status"
+                >
+                  {dirty ? "Unsaved changes" : notice}
+                </Text>
+                <Button onClick={save} loading={busy} disabled={busy || !dirty}>
+                  Save settings
+                </Button>
+              </div>
+            )}
           </>
         )}
       </Stack>

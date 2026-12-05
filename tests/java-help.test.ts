@@ -5,6 +5,12 @@ import { demoProblem } from "../lib/demo";
 import { askJavaHelp, deliverJavaHelp } from "../lib/java-help-service";
 import { publicJavaHelp, referenceEvidence } from "../lib/java-help";
 import { javaReferenceUrl } from "../lib/java-reference";
+import {
+  DEFAULT_PROMPTBOOK_THREAD_ID,
+  derivePromptbookThreads,
+  normalizePromptbookThreadId,
+  promptbookThreadLabel,
+} from "../lib/promptbook";
 import { sameEvent } from "../lib/recording";
 import { GET, POST } from "../app/api/java-help/route";
 function fixture() {
@@ -213,4 +219,107 @@ test("help API rejects other origins before accessing attempts", async () => {
     ).status,
     400,
   );
+});
+
+test("Promptbook threads organize chronological chats and isolate LLM history per thread in askJavaHelp", async () => {
+  assert.equal(normalizePromptbookThreadId(undefined), DEFAULT_PROMPTBOOK_THREAD_ID);
+  assert.equal(normalizePromptbookThreadId("  "), DEFAULT_PROMPTBOOK_THREAD_ID);
+  assert.equal(normalizePromptbookThreadId("thread-2"), "thread-2");
+
+  const emptyThreads = derivePromptbookThreads([]);
+  assert.equal(emptyThreads.length, 1);
+  assert.equal(emptyThreads[0].id, DEFAULT_PROMPTBOOK_THREAD_ID);
+  assert.equal(emptyThreads[0].isDraft, true);
+  assert.equal(promptbookThreadLabel(emptyThreads[0]), "Chat 1 · New chat");
+
+  const derived = derivePromptbookThreads(
+    [
+      { id: "q1", question: "What does HashSet.add return?", askedAt: 100 },
+      { id: "q2", threadId: "t2", question: "How to sort int[] descending?", askedAt: 200 },
+      { id: "q3", question: "What about HashMap.put?", askedAt: 300 },
+    ],
+    ["draft-3", "t2"],
+  );
+  assert.equal(derived.length, 3);
+  assert.equal(derived[0].id, DEFAULT_PROMPTBOOK_THREAD_ID);
+  assert.equal(derived[0].count, 2);
+  assert.equal(derived[1].id, "t2");
+  assert.equal(derived[1].count, 1);
+  assert.equal(derived[2].id, "draft-3");
+  assert.equal(derived[2].isDraft, true);
+
+  const db = new AttemptStore(":memory:");
+  try {
+    const a = db.create(demoProblem, 60000, true, Date.now() - 1000);
+    const id1 = crypto.randomUUID();
+    const id2 = crypto.randomUUID();
+    const id3 = crypto.randomUUID();
+
+    const t0 = a.createdAt + 1;
+    db.append(a.id, [
+      { seq: 1, at: t0, type: "assistance", assistanceId: id1, assistanceStage: "request", detail: "Q1" },
+      { seq: 2, at: t0 + 10, type: "assistance", assistanceId: id1, assistanceStage: "response" },
+      { seq: 3, at: t0 + 20, type: "assistance", assistanceId: id2, assistanceStage: "request", detail: "Q2" },
+      { seq: 4, at: t0 + 30, type: "assistance", assistanceId: id3, assistanceStage: "request", detail: "Q3" },
+    ]);
+
+    const seenHistories: Array<{ id: string; questions: string[] }> = [];
+
+    // Thread 1 Q1 (default thread) -> delivered
+    await askJavaHelp(
+      db,
+      a.id,
+      { id: id1, threadId: "thread-1", question: "Thread 1 Q1", seq: 1 },
+      async (_q, history) => {
+        seenHistories.push({ id: id1, questions: history.map((h) => h.question) });
+        return answer;
+      },
+      t0 + 5,
+    );
+    deliverJavaHelp(db, a.id, id1, 2, t0 + 15);
+
+    // Thread 2 Q1 -> must receive empty history (isolated from Thread 1)
+    await askJavaHelp(
+      db,
+      a.id,
+      { id: id2, threadId: "thread-2", question: "Thread 2 Q1", seq: 3 },
+      async (_q, history) => {
+        seenHistories.push({ id: id2, questions: history.map((h) => h.question) });
+        return answer;
+      },
+      t0 + 25,
+    );
+
+    // Deliver Thread 2 Q1 before Thread 1 Q2
+    db.append(a.id, [
+      { seq: 5, at: t0 + 31, type: "assistance", assistanceId: id2, assistanceStage: "response" },
+    ]);
+    deliverJavaHelp(db, a.id, id2, 5, t0 + 32);
+
+    // Thread 1 Q2 -> must see ONLY Thread 1 Q1 in history, NOT Thread 2 Q1
+    await askJavaHelp(
+      db,
+      a.id,
+      { id: id3, threadId: "thread-1", question: "Thread 1 Q2", seq: 4 },
+      async (_q, history) => {
+        seenHistories.push({ id: id3, questions: history.map((h) => h.question) });
+        return answer;
+      },
+      t0 + 35,
+    );
+
+    assert.deepEqual(seenHistories, [
+      { id: id1, questions: [] },
+      { id: id2, questions: [] },
+      { id: id3, questions: ["Thread 1 Q1"] },
+    ]);
+
+    const saved = db.get(a.id);
+    assert.equal(saved.javaHelp?.length, 3);
+    assert.equal(publicJavaHelp(saved)[0].threadId, "thread-1");
+    assert.equal(publicJavaHelp(saved)[1].threadId, "thread-2");
+    assert.equal(referenceEvidence(saved).length, 3);
+  } finally {
+    db.db.close();
+  }
 });

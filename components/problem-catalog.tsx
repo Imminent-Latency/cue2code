@@ -1,5 +1,6 @@
 "use client";
-import { Button, PageHeader, Panel, TextInput } from "./ui";
+import { Button, EmptyState, PageHeader, Panel, TextInput } from "./ui";
+import { useManagedToast } from "./overlay-toast";
 import { useEffect, useState } from "react";
 import { Select } from "@mantine/core";
 import {
@@ -69,46 +70,29 @@ export default function ProblemCatalog({
     connection.kind,
     connection.isSignedIn,
   ]);
+  const showConnectionActions =
+    !connection.isSignedIn && connection.kind !== "checking";
+  const offline = !data && !loading && !connection.bridgeReachable;
+
+  useManagedToast(
+    "problem-catalog-error",
+    error
+      ? {
+          variant: "error",
+          role: "alert",
+          contentKey: error,
+          durationMs: null,
+          dismissible: true,
+          dismissLabel: "Dismiss catalog error",
+          onDismiss: () => setError(""),
+          content: error,
+        }
+      : null,
+  );
+
   return (
     <div className="page-content">
       <PageHeader title="Problem library" />
-      {!connection.isSignedIn && connection.kind !== "checking" && (
-        <div className="banner error library-banner">
-          <span className="library-banner-text">
-            <strong>{connection.label}.</strong> {connection.detail}
-          </span>
-          <div className="connection-actions library-banner-actions">
-            <Button
-              className="button primary"
-              disabled={disabled}
-              onClick={onBridgeAction}
-            >
-              {connection.actionLabel}
-              {connection.externalUrl ? (
-                <ArrowUpRight size={14} />
-              ) : (
-                <ArrowRight size={14} />
-              )}
-            </Button>
-            {connection.externalUrl && (
-              <Button
-                className="button secondary"
-                disabled={disabled}
-                onClick={onRecheck}
-              >
-                Check status
-              </Button>
-            )}
-            <Button
-              className="button secondary"
-              disabled={disabled}
-              onClick={() => onChoose(demoProblem.titleSlug)}
-            >
-              Try local exercise
-            </Button>
-          </div>
-        </div>
-      )}
       <div className="library-tools">
         <TextInput
           aria-label="Search problems"
@@ -135,13 +119,51 @@ export default function ProblemCatalog({
           ]}
         />
       </div>
-      {error && <div className="banner error library-banner">{error}</div>}
-      {!data && !loading && !connection.bridgeReachable && (
+      {offline && (
         <Panel className="panel problem-list">
-          <div className="empty-state">
-            <BookOpen size={20} />
-            Connect the browser bridge to browse problems.
-          </div>
+          <EmptyState
+            icon={<BookOpen size={20} />}
+            action={
+              showConnectionActions && (
+                <div className="connection-actions library-banner-actions">
+                  <Button
+                    className="button primary"
+                    disabled={disabled}
+                    onClick={onBridgeAction}
+                  >
+                    {connection.actionLabel}
+                    {connection.externalUrl ? (
+                      <ArrowUpRight size={14} />
+                    ) : (
+                      <ArrowRight size={14} />
+                    )}
+                  </Button>
+                  {connection.externalUrl && (
+                    <Button
+                      className="button secondary"
+                      disabled={disabled}
+                      onClick={onRecheck}
+                    >
+                      Check status
+                    </Button>
+                  )}
+                  <Button
+                    className="button secondary"
+                    disabled={disabled}
+                    onClick={() => onChoose(demoProblem.titleSlug)}
+                  >
+                    Try local exercise
+                  </Button>
+                </div>
+              )
+            }
+          >
+            <span>
+              {showConnectionActions
+                ? `${connection.label}. ${connection.detail}`
+                : "Connect the browser bridge to browse problems."}
+            </span>
+          </EmptyState>
         </Panel>
       )}
       {(data || loading) && (
@@ -175,15 +197,12 @@ export default function ProblemCatalog({
             </Button>
           ))}
           {loading && (
-            <div className="empty-state">
-              <LoaderCircle className="spin" size={20} />
+            <EmptyState icon={<LoaderCircle className="spin" size={20} />}>
               Loading problems…
-            </div>
+            </EmptyState>
           )}
           {!loading && data?.questions?.length === 0 && (
-            <div className="empty-state">
-              No problems matched. Try another search.
-            </div>
+            <EmptyState>No problems matched. Try another search.</EmptyState>
           )}
         </Panel>
       )}

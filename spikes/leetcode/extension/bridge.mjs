@@ -17,7 +17,7 @@ const resultKeys=['state','status_code','status_msg','status_message','correct_a
 
 export class Bridge {
   queue=Promise.resolve();
-  constructor({client,storage,windows,tabs}){this.client=client;this.storage=storage;this.windows=windows;this.tabs=tabs;}
+  constructor({client,aocClient,storage,windows,tabs}){this.client=client;this.aocClient=aocClient;this.storage=storage;this.windows=windows;this.tabs=tabs;}
   dispatch(message,sender){
     try{checkSender(sender);}catch(error){return Promise.reject(error);}
     if(!message||message.protocol!==1||typeof message.op!=='string'||JSON.stringify(message).length>250000)return Promise.reject(new Error('Invalid extension message'));
@@ -35,8 +35,18 @@ export class Bridge {
     }
     return status;
   }
+  async aocAuth(){
+    if(!this.aocClient)throw new Error('Advent of Code support is unavailable.');
+    const status=await this.aocClient.status();
+    if(!status?.isSignedIn){
+      const err=new Error('Sign in to Advent of Code in this browser, then return here to reconnect.');
+      err.code='SIGNED_OUT';
+      throw err;
+    }
+    return status;
+  }
   async openAuthWindow(args={},sender){
-    const url=args.mode==='verify'?'https://leetcode.com/':args.mode==='login'?'https://leetcode.com/accounts/login/':null;
+    const url=args.mode==='verify'?'https://leetcode.com/':args.mode==='login'?'https://leetcode.com/accounts/login/':args.mode==='aoc-login'?'https://adventofcode.com/2026/auth/login':null;
     if(!url)throw new Error('Invalid auth window mode');
     if(!this.windows?.create)throw new Error('Popup window management unavailable');
     const existing=(await this.storage.get(authWindowKey))?.[authWindowKey];
@@ -83,8 +93,20 @@ export class Bridge {
   onSessionCookieDetected(){
     const promise=this.queue.then(async()=>{
       const existing=(await this.storage.get(authWindowKey))?.[authWindowKey];
-      if(!Number.isInteger(existing?.windowId))return {closed:false};
+      if(!Number.isInteger(existing?.windowId)||existing.mode==='aoc-login')return {closed:false};
       const raw=await this.client.status();
+      if(!raw?.isSignedIn)return {closed:false};
+      return this.closeAuthWindow();
+    });
+    this.queue=promise.catch(()=>{});
+    return promise;
+  }
+  onAocSessionCookieDetected(){
+    const promise=this.queue.then(async()=>{
+      if(!this.aocClient)return {closed:false};
+      const existing=(await this.storage.get(authWindowKey))?.[authWindowKey];
+      if(!Number.isInteger(existing?.windowId)||existing.mode!=='aoc-login')return {closed:false};
+      const raw=await this.aocClient.status();
       if(!raw?.isSignedIn)return {closed:false};
       return this.closeAuthWindow();
     });
@@ -114,6 +136,46 @@ export class Bridge {
     if(op==='recent'){
       const account=await this.auth();
       return Object.entries(await this.storage.get(null)).filter(([k,v])=>k.startsWith(recordPrefix)&&v.account===account.username).map(([,v])=>v).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,20);
+    }
+    if(op==='aocStatus'){
+      if(!this.aocClient)throw new Error('Advent of Code support is unavailable.');
+      const raw=await this.aocClient.status();
+      if(raw?.isSignedIn){
+        const existing=(await this.storage.get(authWindowKey))?.[authWindowKey];
+        if(existing?.mode==='aoc-login')await this.closeAuthWindow(sender);
+      }
+      return raw;
+    }
+    if(op==='aocCalendar'){
+      if(!this.aocClient)throw new Error('Advent of Code support is unavailable.');
+      const year=args.year??2026;
+      if(year!==2026)throw new Error('Only Advent of Code 2026 is supported.');
+      return this.aocClient.calendar(year);
+    }
+    if(op==='aocDay'){
+      if(!this.aocClient)throw new Error('Advent of Code support is unavailable.');
+      const year=args.year??2026;
+      const day=Number(args.day);
+      if(year!==2026||!Number.isInteger(day)||day<1||day>25)throw new Error('Invalid Advent of Code day.');
+      return this.aocClient.day(year,day);
+    }
+    if(op==='aocInput'){
+      const year=args.year??2026;
+      const day=Number(args.day);
+      if(year!==2026||!Number.isInteger(day)||day<1||day>25)throw new Error('Invalid Advent of Code day.');
+      await this.aocAuth();
+      return {year,day,input:await this.aocClient.input(year,day)};
+    }
+    if(op==='aocSubmit'){
+      const year=args.year??2026;
+      const day=Number(args.day);
+      const level=Number(args.level);
+      const answer=typeof args.answer==='string'?args.answer.trim():'';
+      if(year!==2026||!Number.isInteger(day)||day<1||day>25)throw new Error('Invalid Advent of Code day.');
+      if(level!==1&&level!==2)throw new Error('Invalid Advent of Code part.');
+      if(!answer||answer.length>500||/[\r\n]/.test(answer))throw new Error('Invalid Advent of Code answer.');
+      await this.aocAuth();
+      return this.aocClient.submit(year,day,level,answer);
     }
     throw new Error('Unsupported extension operation');
   }

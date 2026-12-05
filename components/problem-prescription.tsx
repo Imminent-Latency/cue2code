@@ -90,7 +90,16 @@ export function useProblemPrescription(
     return () => {
       live = false;
     };
-  }, [enabled, revision, connected, signedIn, language, isPremium, profileId, start]);
+  }, [
+    enabled,
+    revision,
+    connected,
+    signedIn,
+    language,
+    isPremium,
+    profileId,
+    start,
+  ]);
 
   // Runs at workspace level, so browsing other app views doesn't interrupt catalog tools.
   useEffect(() => {
@@ -236,7 +245,14 @@ export default function ProblemPrescription({
   };
 
   return (
-    <Panel className="recommendation-card prescription-card">
+    <Panel
+      className={
+        "recommendation-card prescription-card" +
+        // Reserve hero height only where content will swap in (loading →
+        // prescription); continuations and connect prompts stay compact.
+        (continuation || (!ready && !p && !loading) ? " is-static" : "")
+      }
+    >
       {continuation?.gateReason === "unsettled-checkin" && (
         <div className="card-topline">
           <span className="pill warn">Check-in required</span>
@@ -260,10 +276,16 @@ export default function ProblemPrescription({
         <p className="prescription-warning">{p.overrideWarning}</p>
       )}
       {loading ? (
-        <p className="prescription-status" role="status">
-          <LoaderCircle className="spin" size={17} />{" "}
-          {status.job?.stage ?? "Starting your problem search"}…
-        </p>
+        <>
+          <p className="prescription-status" role="status">
+            <LoaderCircle className="spin" size={17} />{" "}
+            {status.job?.stage ?? "Starting your problem search"}…
+          </p>
+          <div className="prescription-skeleton" aria-hidden="true">
+            <span />
+            <span />
+          </div>
+        </>
       ) : (
         !continuation &&
         p && (
@@ -440,11 +462,8 @@ export default function ProblemPrescription({
                 }}
               />
             )}
-            {error && !loading && ready && (
-              <Button className="text-button" onClick={() => void start(!!p)}>
-                Try again
-              </Button>
-            )}
+            {/* Retrying after an error is the primary button ("Choose my next
+                problem") or "Choose another"; no separate "Try again". */}
           </div>
         )}
       </div>
