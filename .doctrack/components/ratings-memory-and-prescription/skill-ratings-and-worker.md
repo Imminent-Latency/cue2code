@@ -1,0 +1,85 @@
+---
+feature: ratings-memory-and-prescription
+type: component
+files:
+  - lib/skill-ratings.ts
+  - lib/rating-store.ts
+  - lib/rating-profile.ts
+  - lib/rating-worker.ts
+  - lib/practice-metrics.ts
+  - app/api/ratings/route.ts
+last_updated: 2026-12-05
+status: active
+tags:
+  - doctrack/type/component
+  - doctrack/status/active
+  - doctrack/audience/claude
+---
+
+# Skill Ratings and Worker
+
+## Responsibility
+Implements Cue2Code's hierarchical Glicko/Bradley-Terry skill rating engine, FSRS-style concept stability tracker, 5-slot Director intent scheduler, SQLite event ledger, single-flight background rating drain worker, client-safe visualization geometry builders, and `/api/ratings` endpoint.
+
+## Architecture & Rating Pipeline
+
+```mermaid
+flowchart TD
+    L[practice_launches] --> R[replayRatingLedger]
+    E[skill_rating_events] --> R
+    W[rating-worker] -->|claim lease + trace| ATT[rating-attribution-harness]
+    ATT -->|attempt-graded| E
+    R --> PROF[buildRatingProfile]
+    CAT[catalog_problems] --> PROF
+    MET[practice-metrics] --> VIS[progress-and-skill-visuals]
+    API["/api/ratings"] --> PROF
+    API -->|retry-drain| W
+    PROF --> VIS
+    PLAN[prescription-planner] --> R
+    class ATT,VIS,PLAN internal-link;
+```
+
+## Internal Logic
+
+### Hierarchical Skill Ratings & Concept Memory (`lib/skill-ratings.ts`)
+- **Zero-Node Pure Module**: Explicitly browser-safe (imported by both server stores and client visuals).
+- **13-Domain Taxonomy & Resolution**: `DOMAINS` defines 13 domains (`arrays-strings` through `math-bitwise`) with `DOMAIN_LABELS`, `CATALOG_DIFFICULTY_FLOOR` (`800` except `backtracking: 980`), `DOMAIN_MIN_GLOBAL_MU` (`backtracking: 980`), and `EXCLUDED_LIST_SLUGS` (`database`, `shell`, `concurrency`, `interactive`, `design`, `data-stream`). `resolvePrimaryDomain(slug, tagSlugs)` checks `CANONICAL_PROBLEM_OVERRIDES` (11 problems) before ranking tags via the 53-entry `TAG_PRIORITY_TABLE` (deferring `"recursion"` unless no tag rank `<= 46` matches).
+- **Difficulty & Timebox Scaling**:
+  - `problemBaseDifficulty(difficulty, acRatePct, modifier)`: maps Easy `[800..1080]`, Medium `[980..1400]`, Hard `[1340..1800]` clamped `[800..1850]` plus `modifier` in `[-50, 50]`.
+  - `standardMinutes()` maps difficulty bands (`<=950 -> 15m`, `<=1080 -> 20m`, `<=1250 -> 25m`, `<=1400 -> 35m`, else `45m`). `timeAdjustedDifficulty()` applies `clamp(-45, 45, round(-75 * ln(chosen / std)))`. `isManualTimeboxRated()` requires `|chosen - prescribed| <= 5`.
+- **Hierarchical Glicko / Bradley-Terry Update (`applyAttemptGraded()`)**:
+  - Latent domain skill is `theta = globalMu + offset` (separate `implOffset`/`implSigma` and `selOffset`/`selSigma` per domain; initial prior `globalMu = 1000`, `globalSigma = 220`, domain `offset = 0`, `sigma = 110`).
+  - `SCALE = 320`, `Q = ln(10) / 320`, `SIGMA_PROBLEM = 55`, `gFactor(sigma) = 1 / sqrt(1 + 3 * Q^2 * sigma^2 / pi^2)`, `expectedScore(theta, diff) = 1 / (1 + 10^(-gFactor(55) * (theta - diff) / 320))`.
+  - **Idle Drift & Display Conservative Bound (`driftedSigma`, `displayRating`)**: Uncertainty drifts after `GRACE_IDLE_DAYS = 21` via `sqrt(sigma^2 + 7^2 * (idle - 21))` (capped at `150` for domains, `220` for global). `display = latent - 0.85 * max(0, currSigma - freshSigma)`. `rusty` triggers at `idle >= 45` (`RUST_IDLE_DAYS`).
+  - **Information Splitting**: Global `mu`/`sigma` (floor `20`) updates from implementation facets weighted by `alpha0 = sigma0^2 / (sigma0^2 + repDomVar)`. Each domain facet updates its offset and sigma (floors `45` impl, `55` sel) via `alphaD = dSigma^2 / (sigma0^2 + dSigma^2)`. Positive surprises (`score > E`) are damped by familiarity (`new: 1.0`, `revisit: 0.65`, `solved: 0.25`).
+  - **Calibration & Miss Breaker**: Reveals rating (`isRatingRevealed`) once `prescribedGradedCount >= 4`. Tracks `consecutiveMisses` (`compositeImplScore <= 0.4`), `recentStruggles`, `missStreakConsumedByBreaker`, and `complexityCalibration` (`time` / `space` `accurate | inaccurate | unsure` counts).
+- **7-Row Rubric & 24-Concept Stability (`scoresForRubricRow`, `updateConceptRecord`, `CONCEPT_CATALOGUE`)**:
+  - `RubricRow` `1..7` maps submission/coaching outcomes to `(implScore, selScore)` pairs (e.g., Row 1 uncoached accepted `(0.35, 0.3)` vs unaccepted `(0.15, 0.15)`; Row 2 clean `(1.0, 1.0)`; Row 3 minor `(0.8, 0.9)`; Row 4 coached `(0.65, 0.5)`; Row 5 optimal missed `(0.4, 0.75)`; Row 6 partial `(0.15, 0.35)`; Row 7 `(0, 0)`).
+  - `retrievability(dt, S) = 1 / (1 + dt / (9 * S))`. `updateConceptRecord()` transitions `unseen -> probed -> coached (S=4) -> applied (S=12/14, growing up to 730d)` and handles `lapsed` resets (`min(S, 10, max(2, 0.25*S))`).
+- **Director Scheduler, Disguise & Shortlisting**:
+  - `selectNextIntent()`: runs `selectOnboardingIntent` while `prescribedCount < 4` (using `ONBOARDING_SEED_PROBLEMS` 48 free seeds across 3 `STARTING_TIER_BANDS`: `foundations [820,920]`, `interview-prep [940,1040]`, `experienced [1100,1220]`), then 5-slot `selectDirectorIntent`: Growth (`LCB = offset - 0.6*sigma`, slot 0 honors `focusDomains`), Concept-Probe / Breadth (slot 1, `MAX_FRAGILE_CONCEPTS = 4`), Consolidation (slots 2/3 when due `R <= 0.88` or `rusty`), Easy Reinforcement (slot 4 or 2-miss circuit breaker), respecting cooldown (`d !== prevDomain`, `< 2` in last 6).
+  - `selectCandidatesFromCache()` and `selectShortlistWithInspectionEscapeHatch()` filter out `excluded`, non-premium paid, solved (unless `allowCoachedRevisit`), `signatureForced` (`SIGNATURE_FORCED_SLUGS`), and title-leaking problems (`REVEALING_TITLE_PATTERNS` / `isTitleDisguisedForTarget`) on `selection` facets, escalating through `primary -> batch-2 -> widened (±60) -> rotated`.
+  - `adjustPrescriptionIntent()` applies one-off overrides (`domainOverride`, `domainPoolOverride`, `slotOverride`, `maxMinutes`, `excludeSlug`); `selectSkipOutcome()` rotates domain after 3 slot skips; `resolveLaunchPrescription()` enforces 24h fresh / 48h expiry contracts; `nextAssessmentGate()` / `isCheckInSettled()` enforce single active attempt and check-in settlement before starting new sessions.
+- **Deterministic Replay (`replayRatingLedger`, `mergeRatingSnapshots`)**: Replays sorted `launches` + `events` (`attempt-graded`, `compensating-recompute`, `reflection-rescue` capping `implScore` at `0.65`, `concept-event`), zeroing `selection` weight when `selectionSpoilerRevealed` or `steeredDomainExplicit` is set, and sorting concept transitions deterministically.
+
+### SQLite Store & Profile Builder (`lib/rating-store.ts`, `lib/rating-profile.ts`)
+- **`RatingStore` (`lib/rating-store.ts`)**: Creates `practice_launches`, `rating_jobs`, `skill_rating_events` (partial unique index on `attemptId WHERE kind = 'attempt-graded'`), and `catalog_problems`; stores `director_preferences`, `onboarding_state`, `practice_language`, and `catalog_sync_state` in `library_meta`. Supports `copyCatalogFrom()`, `exportSnapshot()`, and `replaceSnapshot()` with merge support.
+- **`buildRatingProfile()` (`lib/rating-profile.ts`)**: Replays ledger with trajectory callbacks, joins attempt titles/verdicts from `db.history()`, computes 13 domain display ratings, 24 concept retrievabilities, `nextAssessmentGate(history)`, deferred reflections, job counts, and `getCatalogSyncStatus()`.
+
+### Background Drain Worker & API (`lib/rating-worker.ts`, `app/api/ratings/route.ts`)
+- **`drainPendingRatingJobs()`**: Uses an `activeDrains` `WeakMap<DatabaseSync, Promise>` for per-DB single-flight protection (`bypassSingleFlight` optional). Claims `pending`, expired `running` (`claimExpiresAt <= now`), or retryable `failed` (`attempts < maxJobAttempts || forceRetryFailed`) jobs ordered by `launchSeq ASC` with a `30_000ms` lease (`claimOwnerId`).
+- Runs `gradeFn` (default `gradeAttemptWithAgent` -> `runRatingAttribution`) inside `traced({ role: "rating attribution", kind: "workflow" })`, verifies lease ownership before atomically inserting `attempt-graded` (`idempotencyKey = "graded:" + attemptId`) and marking `rating_jobs` `complete`. Fails immediately on `isDeterministicRatingError()`, otherwise backs off `15_000 * 2^(attempts-1)` ms (`0` under `NODE_TEST_CONTEXT`). `kickoffBackgroundRatingDrain()` fires non-blocking drains in production.
+- **`app/api/ratings/route.ts`**: Local-only `GET` returning `buildRatingProfile(database())`, and `POST` handling `set-onboarding` (updates profile language, preferences, onboarding state), `set-preferences`, and `retry-drain` (`forceRetryFailed: true`).
+
+### Client Metrics & SVG Geometry (`lib/practice-metrics.ts`)
+- **`computeTridecagonScale()` & `buildTridecagonGeometry()`**: Computes 13-spoke radar rings (`auto` around `globalMu` or `full` `[600, >=1800]`), global-rating reference polygon, and implementation/selection vertex polygons.
+- **`buildPracticeHeatmap()`**: Aggregates non-demo attempts + `continuationDates` into a 53-week Sunday–Saturday local-date grid with `level 0..4`, month labels, `currentStreak`, and `longestStreak`.
+- **`buildTrajectoryChartGeometry()`**: Maps `RatingTrajectoryPoint[]` to SVG `linePath`, `±1σ` `bandPath`, and `1000` baseline.
+- **`buildRecallQueue()`**: Ranks active concepts into `Lapsed (0) -> Needs coaching (1) -> Ready to apply (2) -> Fading recall (R < 0.85, 3) -> Fresh (4)` and appends `rustyDomains`.
+- **`buildPracticeInsights()`**: Computes pacing (`solvingTime`, median/avg, budget utilization, Easy/Medium/Hard breakdown), independence (`referenceFreeCount`, `avgLookups`, `cleanCompileCount`, `firstSubmitAcceptedCount`, `avgRunsPerAttempt`), and reflection alignment across `approach`, `timeComplexity`, `spaceComplexity` into 4 quadrants (`solid`, `codeAheadOfConcept`, `conceptClarifiedAfterStruggle`, `stillBuilding`).
+
+## Relationships
+- **Part of**: [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]
+- **Used by**: [[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]], [[components/ratings-memory-and-prescription/progress-and-skill-visuals|Progress and Skill Visuals]], [[features/assessment-and-recording|Assessment and Recording]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/storage-and-profiles|Storage and Profiles]]
+- **Depends on**: [[components/ratings-memory-and-prescription/rating-attribution-harness|Rating Attribution Harness]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`catalog-sync`), [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`agent-traces`), [[features/storage-and-profiles|Storage and Profiles]] (`store`, `profiles`), [[features/assessment-and-recording|Assessment and Recording]] (`assessment-time`), [[features/editor-and-languages|Editor and Languages]] (`languages`)
+- **References**: [[references/imported/SKILL_RATINGS_DESIGN|Skill Ratings Design]], [[references/imported/PRESCRIPTION_AND_ONBOARDING_DESIGN|Prescription and Onboarding Design]]

@@ -1,0 +1,72 @@
+---
+feature: diagnostics-feedback-and-reports
+type: component
+files:
+  - lib/review-flags.ts
+  - lib/review-flag-types.ts
+  - app/api/review-flags/route.ts
+  - components/review-flags.tsx
+last_updated: 2026-12-05
+status: active
+tags:
+  - doctrack/type/component
+  - doctrack/status/active
+  - doctrack/audience/claude
+---
+
+# Review Flags Store and UI
+
+## Responsibility
+Manages durable problem reports and legacy review flags (`ReviewFlags`) in SQLite (`review_flags`) with on-disk `0o600` screenshot binary storage, idempotent capture of linked attempts/prescriptions/traces/`AgentSettings`, local-only HTTP access via `/api/review-flags`, and the `ReviewFlags` report browser UI.
+
+## Architecture & Bundle Persistence
+
+```mermaid
+flowchart TD
+    INSP[report-problem-page-inspector] --> API[review-flags API route]
+    API --> RF[ReviewFlags store]
+    RF --> TS[agent-traces-and-workflow-graph]
+    RF --> DISK[review-screenshots directory]
+    RF --> ST[storage-and-profiles]
+    UI[ReviewFlags browser UI] --> API
+    UI --> INSP
+    class INSP,TS,ST internal-link;
+```
+
+## Internal Logic
+
+### Target Schemas & Categories (`lib/review-flag-types.ts`)
+- **Categories (`reviewCategories`)**: `"UI / Layout"`, `"AI / Coach response"`, `"Editor issue"`, `"Judge / Runner"`, `"Incorrect information"`, `"Unnecessary question"`, `"Poor recommendation"`, `"Performance / Freeze"`, `"Other"`.
+- **Target Union (`reviewTargetSchema`)**: Supports 6 target kinds:
+  - `page-report` (`pageReportTargetSchema`: `url`, `pageTitle`, `viewport`, `capturedAt`, optional `selectedElement` with `InspectedSemanticContext`, optional `codeSnapshot` up to 2 MB source / 50 KB selection, optional `pageContext` with up to 12 `recentErrors`, optional `screenshotDataUrl` / `screenshotNote`).
+  - `reflection` / `coaching` / `java-help` (`attemptId`, `messageId`).
+  - `evaluation` (`attemptId`, `createdAt`).
+  - `prescription` (`prescriptionId`).
+  - `agent-run` (`traceId`).
+  - `editor` (`attemptId`, `source`, `editorContextSchema`).
+
+### SQLite Persistence, Screenshot Files & Anti-Spoiler Guards (`lib/review-flags.ts`)
+- **Storage & Screenshot Isolation (`ReviewFlags`)**: Creates `review_flags` (`id` PK, `createdAt`, `status` `'open'|'resolved'`, `requestHash`, `summary` JSON, `bundle` JSON) inside `TraceStore.db`. Resolves `screenshotDir` to `path.join(path.dirname(log.file), "review-screenshots")` (or `os.tmpdir()/cue2code-test-review-screenshots` for `:memory:` DBs), enforcing `0o700` dir and `0o600` file permissions and `UUID_RE` + path-containment checks in `getScreenshot(id)`.
+- **Idempotency (`create`)**: Hashes `reviewFlagInputSchema.parse(raw)` with `traceHash(input)` (`requestHash`). Re-submitting the same `id` with the same hash returns the existing record; different content throws an error.
+- **Screenshot Extraction**: Parses `SCREENSHOT_DATA_URL_RE` (`jpeg`/`jpg`/`png`/`webp`, max `5 MiB` decoded bytes), writes `${id}.${ext}` to disk, and strips `screenshotDataUrl` from `storedTarget` before saving the JSON bundle.
+- **Context Hydration & Security**:
+  - `page-report`: Links `attemptId`, `aocDay` (`aocDatabase().getDay()`), or `prescriptionId` (`memory_uses`), falling back to the latest `agent_runs` row for `attemptId` if `traceId` wasn't supplied.
+  - `editor`: Validates coordinates via `validateEditorContext()` against `target.source` and verifies `replay(a, target.editor.seq) === target.source` when `seq` is provided.
+  - Attempt-scoped targets scrub undelivered `javaHelp` entries (`answer: undefined`, `research: undefined`, `sources: undefined`) so un-delivered Promptbook responses cannot leak into flags.
+  - Captures `this.log.export(traceId)` (independent copy surviving trace pruning) and `readAgentSettings()`, redacts via `redact()`, and enforces a `64 MiB` (`64 * 1024 * 1024` bytes) bundle ceiling.
+  - `forAttempt(attemptId)` projects `AttemptReviewFlag` rows using SQLite `json_extract` for `messageId`, `evaluationCreatedAt`, `traceId`, `focus`, and `editor`.
+
+### HTTP Route (`app/api/review-flags/route.ts`)
+- Guards all handlers with `localRequest(req)` (`runtime = "nodejs"`).
+- **`GET`**: Serves binary screenshots via `?screenshot=<uuid>` (`Cache-Control: private, max-age=3600`), single flag `?id=<uuid>`, attempt flags `?attemptId=<uuid>`, or paginated `list(status, offset)` (`LIMIT 50`).
+- **`POST`**: Handles `action: "status"` (`open` | `resolved`) and `action: "create"`.
+
+### Report Browser UI (`components/review-flags.tsx`)
+- Lists reports (50 per page) filtered by `All reports` / `Open` (`"open"`) / `Reviewed` (`"resolved"`), auto-refreshing on `"duo-review-flags-changed"`.
+- Renders screenshot preview overlaid with `computeHighlightPercentBox()` percentage highlight box, element selector metadata, `CoachText` captured content, expandable `visibleSource`, `{ target, context }`, `settingsAtCapture`, and preserved `traces`, plus `"Mark reviewed"` / `"Reopen flag"` toggle and `"Download review bundle"` (`cue2code-review-${id}.json`).
+
+## Relationships
+- **Part of**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
+- **Depends on**: [[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]], [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]], [[features/storage-and-profiles|Storage and Profiles]], [[features/editor-and-languages|Editor and Languages]] (`editor-context`), [[features/assessment-and-recording|Assessment and Recording]] (`replay`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-settings-store`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`)
+- **Used by**: [[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]]
+- **Decisions & Interfaces**: [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector Over Inline Flags]], [[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]
