@@ -76,7 +76,7 @@ export function aggregateEvalModelHints(
   >();
   const seenModelModes = new Set<string>();
 
-  for (const runSummary of singleTurnRuns.slice(0, 10)) {
+  for (const runSummary of singleTurnRuns.slice(0, 30)) {
     let detail;
     try {
       detail = loadDetail(runSummary.id);
@@ -162,7 +162,7 @@ export function aggregateEvalModelHints(
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
   const seenAuditorModels = new Set<string>();
 
-  for (const runSummary of auditorRuns.slice(0, 6)) {
+  for (const runSummary of auditorRuns.slice(0, 16)) {
     let detail;
     try {
       detail = loadDetail(runSummary.id);
@@ -233,7 +233,7 @@ export function aggregateEvalModelHints(
       .sort((a, b) => b.mtimeMs - a.mtimeMs);
     const seenModels = new Set<string>();
 
-    for (const runSummary of modeRuns.slice(0, 6)) {
+    for (const runSummary of modeRuns.slice(0, 12)) {
       let detail;
       try {
         detail = loadDetail(runSummary.id);

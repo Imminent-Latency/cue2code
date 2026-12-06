@@ -258,73 +258,254 @@ function lowChoiceFor(m: AgentModel): AgentChoice {
   };
 }
 
-// Role-paired Low-effort team profiles: flagship model at Low effort for
-// nuanced pedagogical judgment (reflection, evaluation, coaching), paired with
-// fast workhorse model at Low effort for timed Java lookups and catalog planning.
-export function availableTeamProfiles(models: AgentModel[]): AgentTeamProfile[] {
-  const specs: Array<{
-    id: "openai-low" | "claude-low";
-    label: string;
-    provider: string;
-    philosophy: string;
-    deepCandidates: string[];
-    fastCandidates: string[];
-  }> = [
-    {
-      id: "openai-low",
-      label: "OpenAI Team (Low)",
-      provider: "Codex · ChatGPT",
-      philosophy:
-        "Astra for reflection, evaluation & coaching · Sol for auditor verification, Promptbook & next-problem planning",
-      deepCandidates: ["gpt-6.2-astra", "gpt-6-astra"],
-      fastCandidates: ["gpt-6.2-sol", "gpt-6.1-sol"],
-    },
-    {
-      id: "claude-low",
-      label: "Claude Team (Low)",
-      provider: "Claude SDK · ACP",
-      philosophy:
-        "Opus 5.5 for reflection, evaluation & coaching · Sonnet 5.5 for auditor verification, Promptbook & next-problem planning",
-      deepCandidates: ["claude-acp/opus", "claude-acp/fable", "claude-acp/claude-opus-5"],
-      fastCandidates: ["claude-acp/sonnet", "claude-acp/haiku", "claude-acp/claude-sonnet-5"],
-    },
-  ];
+function shortProfileModelName(m: AgentModel): string {
+  return m.name
+    .replace(/^Claude\s*·\s*/i, "")
+    .replace(/^Ollama Cloud\s*·\s*/i, "")
+    .trim();
+}
 
+// Role-paired Low-effort team profiles: assigns the empirically highest quality × speed
+// model per feature within each single provider (Codex, Claude, Ollama Cloud) plus a
+// cross-provider mixed team when multiple providers are available.
+export function availableTeamProfiles(models: AgentModel[]): AgentTeamProfile[] {
   const profiles: AgentTeamProfile[] = [];
-  for (const spec of specs) {
-    const deepModel = pickFirstAvailable(models, spec.deepCandidates);
-    const fastModel = pickFirstAvailable(models, spec.fastCandidates);
-    if (!deepModel || !fastModel) continue;
-    const deep = lowChoiceFor(deepModel);
-    const fast = lowChoiceFor(fastModel);
+
+  // 1. Codex Only (gpt-6.1-terra = 60/60 auditor @ 3.3s, 4/4 rollout @ 20.2s, 12/12 debrief @ 11.9s;
+  //    gpt-6-luna = 36/36 ref-help @ 4.1s, 1/1 qr-stock 100%M)
+  const codexReflection = pickFirstAvailable(models, [
+    "gpt-6.1-terra",
+    "gpt-6.2-astra",
+    "gpt-6-astra",
+    "gpt-6.2-sol",
+  ]);
+  const codexCoaching = pickFirstAvailable(models, [
+    "gpt-6.1-terra",
+    "gpt-6.2-astra",
+    "gpt-6-astra",
+    "gpt-6.2-sol",
+  ]);
+  const codexEval = pickFirstAvailable(models, [
+    "gpt-6.1-terra",
+    "gpt-6.2-astra",
+    "gpt-6-astra",
+    "gpt-6-luna",
+  ]);
+  const codexAuditor = pickFirstAvailable(models, [
+    "gpt-6.1-terra",
+    "gpt-6.2-sol",
+    "gpt-6.1-sol",
+    "gpt-6.2-astra",
+  ]);
+  const codexRef = pickFirstAvailable(models, [
+    "gpt-6-luna",
+    "gpt-6.1-terra",
+    "gpt-6.2-sol",
+    "gpt-6.1-sol",
+  ]);
+  const codexPlanning = pickFirstAvailable(models, [
+    "gpt-6.1-terra",
+    "gpt-6.2-sol",
+    "gpt-6.1-sol",
+    "gpt-6-luna",
+  ]);
+  if (
+    codexReflection &&
+    codexCoaching &&
+    codexEval &&
+    codexAuditor &&
+    codexRef &&
+    codexPlanning &&
+    new Set([codexReflection.model, codexRef.model, codexAuditor.model]).size >= 2
+  ) {
+    const deepName = shortProfileModelName(codexReflection);
+    const refName = shortProfileModelName(codexRef);
+    const philosophy =
+      codexReflection.model === codexAuditor.model &&
+      codexReflection.model !== codexRef.model
+        ? `${deepName} for reflection, coaching, 60/60 auditing, debrief, ratings & planning · ${refName} for fast Promptbook (${refName} 4.1s p50)`
+        : `${deepName} for reflection, evaluation & coaching · ${refName} for auditor verification, Promptbook & planning`;
     profiles.push({
-      id: spec.id,
-      label: spec.label,
-      provider: spec.provider,
-      philosophy: spec.philosophy,
-      deepModel,
-      fastModel,
+      id: "openai-low",
+      label: "Codex Team (Low)",
+      provider: "Codex · ChatGPT",
+      philosophy,
+      deepModel: codexReflection,
+      fastModel: codexRef,
       features: {
-        reference: { ...fast },
-        reflection: { ...deep },
-        auditor: { ...fast },
-        evaluation: { ...deep },
-        coaching: { ...deep },
-        planning: { ...fast },
+        reference: lowChoiceFor(codexRef),
+        reflection: lowChoiceFor(codexReflection),
+        auditor: lowChoiceFor(codexAuditor),
+        evaluation: lowChoiceFor(codexEval),
+        coaching: lowChoiceFor(codexCoaching),
+        planning: lowChoiceFor(codexPlanning),
       },
     });
   }
 
+  // 2. Claude Only (Opus 5.5 = J 4.75 coaching & reflection; Haiku 5.5 = 60/60 0% FPR auditor +
+  //    36/36 @ 4.5s Promptbook + 5/5 opening; Sonnet 5.5 = 12/12 debrief @ 13.4s + 13/14 rating @ 3.8s)
+  const claudeReflection = pickFirstAvailable(models, [
+    "claude-acp/opus",
+    "claude-acp/haiku",
+    "claude-acp/fable",
+    "claude-acp/claude-opus-5",
+  ]);
+  const claudeCoaching = pickFirstAvailable(models, [
+    "claude-acp/opus",
+    "claude-acp/haiku",
+    "claude-acp/fable",
+    "claude-acp/claude-opus-5",
+  ]);
+  const claudeAuditor = pickFirstAvailable(models, [
+    "claude-acp/haiku",
+    "claude-acp/opus",
+    "claude-acp/sonnet",
+    "claude-acp/claude-sonnet-5",
+  ]);
+  const claudeRef = pickFirstAvailable(models, [
+    "claude-acp/haiku",
+    "claude-acp/sonnet",
+    "claude-acp/opus",
+    "claude-acp/claude-sonnet-5",
+  ]);
+  const claudeEval = pickFirstAvailable(models, [
+    "claude-acp/sonnet",
+    "claude-acp/opus",
+    "claude-acp/haiku",
+    "claude-acp/claude-sonnet-5",
+  ]);
+  const claudePlanning = pickFirstAvailable(models, [
+    "claude-acp/sonnet",
+    "claude-acp/haiku",
+    "claude-acp/opus",
+    "claude-acp/claude-sonnet-5",
+  ]);
+  if (
+    claudeReflection &&
+    claudeCoaching &&
+    claudeAuditor &&
+    claudeRef &&
+    claudeEval &&
+    claudePlanning
+  ) {
+    const distinctClaudeCount = new Set([
+      claudeReflection.model,
+      claudeAuditor.model,
+      claudeRef.model,
+      claudeEval.model,
+    ]).size;
+    if (distinctClaudeCount >= 2) {
+      const reflName = shortProfileModelName(claudeReflection);
+      const audName = shortProfileModelName(claudeAuditor);
+      const evalName = shortProfileModelName(claudeEval);
+      const philosophy =
+        claudeAuditor.model === claudeRef.model &&
+        claudeAuditor.model !== claudeEval.model
+          ? `${reflName} for reflection & coaching · ${audName} for 60/60 auditing & Promptbook · ${evalName} for debrief, ratings & planning`
+          : `${reflName} for reflection & coaching · ${audName} for auditing & Promptbook · ${evalName} for debrief & ratings`;
+      profiles.push({
+        id: "claude-low",
+        label: "Claude Team (Low)",
+        provider: "Claude SDK · ACP",
+        philosophy,
+        deepModel: claudeReflection,
+        fastModel: claudeAuditor,
+        features: {
+          reference: lowChoiceFor(claudeRef),
+          reflection: lowChoiceFor(claudeReflection),
+          auditor: lowChoiceFor(claudeAuditor),
+          evaluation: lowChoiceFor(claudeEval),
+          coaching: lowChoiceFor(claudeCoaching),
+          planning: lowChoiceFor(claudePlanning),
+        },
+      });
+    }
+  }
+
+  // 3. Ollama Cloud Only (GLM-5.3 = 4/4 rollout & 14/14 rating @ 1.3s; Gemma 4 = 5/5 opening,
+  //    6/6 checkpoint J=4.67, 12/12 debrief @ 6.9s, 36/36 Promptbook @ 2.5s;
+  //    Inkling-2-Small = 60/60 0% FPR auditor @ 2.5s)
+  const ollamaReflection = pickFirstAvailable(models, [
+    "openai-compat/ollama-cloud/glm-5.3-flash",
+    "openai-compat/ollama-cloud/beam",
+    "openai-compat/ollama-cloud/gemma4:31b",
+  ]);
+  const ollamaCoaching = pickFirstAvailable(models, [
+    "openai-compat/ollama-cloud/gemma4:31b",
+    "openai-compat/ollama-cloud/glm-5.3-flash",
+    "openai-compat/ollama-cloud/beam",
+  ]);
+  const ollamaAuditor = pickFirstAvailable(models, [
+    "openai-compat/ollama-cloud/inkling-2-small",
+    "openai-compat/ollama-cloud/glm-5.3-flash",
+    "openai-compat/ollama-cloud/beam",
+  ]);
+  const ollamaReference = pickFirstAvailable(models, [
+    "openai-compat/ollama-cloud/gemma4:31b",
+    "openai-compat/ollama-cloud/glm-5.3-flash",
+    "openai-compat/ollama-cloud/beam",
+  ]);
+  const ollamaEval = pickFirstAvailable(models, [
+    "openai-compat/ollama-cloud/gemma4:31b",
+    "openai-compat/ollama-cloud/beam",
+    "openai-compat/ollama-cloud/glm-5.3-flash",
+  ]);
+  const ollamaPlanning = pickFirstAvailable(models, [
+    "openai-compat/ollama-cloud/glm-5.3-flash",
+    "openai-compat/ollama-cloud/gemma4:31b",
+    "openai-compat/ollama-cloud/beam",
+  ]);
+  if (
+    ollamaReflection &&
+    ollamaCoaching &&
+    ollamaAuditor &&
+    ollamaReference &&
+    ollamaEval &&
+    ollamaPlanning
+  ) {
+    const distinctOllamaCount = new Set([
+      ollamaReflection.model,
+      ollamaCoaching.model,
+      ollamaAuditor.model,
+      ollamaReference.model,
+      ollamaEval.model,
+    ]).size;
+    if (distinctOllamaCount >= 2) {
+      const reflName = shortProfileModelName(ollamaReflection);
+      const audName = shortProfileModelName(ollamaAuditor);
+      const coachEvalName = shortProfileModelName(ollamaReference);
+      profiles.push({
+        id: "ollama-eval",
+        label: "Ollama Cloud Team (Low)",
+        provider: "Ollama Cloud · All-Fast",
+        philosophy: `${reflName} for rollout reflection & 1.3s planning · ${audName} for 60/60 auditing · ${coachEvalName} for Promptbook, coaching & debrief`,
+        deepModel: ollamaReflection,
+        fastModel: ollamaAuditor,
+        features: {
+          reference: lowChoiceFor(ollamaReference),
+          reflection: lowChoiceFor(ollamaReflection),
+          auditor: lowChoiceFor(ollamaAuditor),
+          evaluation: lowChoiceFor(ollamaEval),
+          coaching: lowChoiceFor(ollamaCoaching),
+          planning: lowChoiceFor(ollamaPlanning),
+        },
+      });
+    }
+  }
+
+  // 4. Mixed Cross-Provider (Flagship reflection/coaching + Ollama Cloud sub-3s sub-harnesses)
   const hybridDeep = pickFirstAvailable(models, [
+    "gpt-6.1-terra",
     "claude-acp/opus",
     "gpt-6.2-astra",
     "gpt-6-astra",
     "gpt-6.2-sol",
   ]);
   const hybridAuditor = pickFirstAvailable(models, [
-    "openai-compat/ollama-cloud/beam",
+    "openai-compat/ollama-cloud/inkling-2-small",
     "openai-compat/ollama-cloud/glm-5.3-flash",
-    "openai-compat/ollama-cloud/gemma4:31b",
+    "openai-compat/ollama-cloud/beam",
   ]);
   const hybridReference = pickFirstAvailable(models, [
     "openai-compat/ollama-cloud/gemma4:31b",
@@ -332,81 +513,46 @@ export function availableTeamProfiles(models: AgentModel[]): AgentTeamProfile[] 
     "openai-compat/ollama-cloud/beam",
   ]);
   const hybridEval = pickFirstAvailable(models, [
-    "openai-compat/ollama-cloud/glm-5.3-flash",
-    "openai-compat/ollama-cloud/beam",
     "openai-compat/ollama-cloud/gemma4:31b",
+    "openai-compat/ollama-cloud/beam",
+    "openai-compat/ollama-cloud/glm-5.3-flash",
   ]);
-  if (hybridDeep && hybridAuditor && hybridReference && hybridEval) {
-    const deep = lowChoiceFor(hybridDeep);
-    const auditor = lowChoiceFor(hybridAuditor);
-    const reference = lowChoiceFor(hybridReference);
-    const evalChoice = lowChoiceFor(hybridEval);
+  const hybridPlanning = pickFirstAvailable(models, [
+    "openai-compat/ollama-cloud/glm-5.3-flash",
+    "openai-compat/ollama-cloud/gemma4:31b",
+    "openai-compat/ollama-cloud/beam",
+  ]);
+  if (
+    hybridDeep &&
+    hybridAuditor &&
+    hybridReference &&
+    hybridEval &&
+    hybridPlanning
+  ) {
+    const deepChoice = lowChoiceFor(hybridDeep);
+    const providerLabel = hybridDeep.model.startsWith("claude-acp/")
+      ? "Claude + Ollama Cloud"
+      : "Codex + Ollama Cloud";
+    const deepName = shortProfileModelName(hybridDeep);
+    const audName = shortProfileModelName(hybridAuditor);
+    const refEvalName = shortProfileModelName(hybridReference);
+    const planName = shortProfileModelName(hybridPlanning);
     profiles.push({
       id: "hybrid-eval",
-      label: "Eval-Tuned Hybrid (Low)",
-      provider: "Flagship + Ollama Cloud",
-      philosophy:
-        "Opus/Astra for reflection & coaching · Beam for 100% recall auditing · Gemma 4 for Promptbook · GLM-5.3 for debrief, ratings & planning",
+      label: "Eval-Tuned Mixed (Low)",
+      provider: providerLabel,
+      philosophy: `${deepName} for reflection & coaching · ${audName} for 2.5s 60/60 auditing · ${refEvalName} for Promptbook & debrief · ${planName} for 1.3s ratings & planning`,
       deepModel: hybridDeep,
       fastModel: hybridAuditor,
       features: {
-        reference,
-        reflection: { ...deep },
-        auditor,
-        evaluation: { ...evalChoice },
-        coaching: { ...deep },
-        planning: { ...evalChoice },
+        reference: lowChoiceFor(hybridReference),
+        reflection: { ...deepChoice },
+        auditor: lowChoiceFor(hybridAuditor),
+        evaluation: lowChoiceFor(hybridEval),
+        coaching: { ...deepChoice },
+        planning: lowChoiceFor(hybridPlanning),
       },
     });
-  }
-
-  const ollamaCoach = pickFirstAvailable(models, [
-    "openai-compat/ollama-cloud/glm-5.3-flash",
-    "openai-compat/ollama-cloud/beam",
-    "openai-compat/ollama-cloud/gemma4:31b",
-  ]);
-  const ollamaAuditor = pickFirstAvailable(models, [
-    "openai-compat/ollama-cloud/beam",
-    "openai-compat/ollama-cloud/glm-5.3-flash",
-  ]);
-  const ollamaReference = pickFirstAvailable(models, [
-    "openai-compat/ollama-cloud/gemma4:31b",
-    "openai-compat/ollama-cloud/glm-5.3-flash",
-  ]);
-  const ollamaEval = pickFirstAvailable(models, [
-    "openai-compat/ollama-cloud/beam",
-    "openai-compat/ollama-cloud/glm-5.3-flash",
-  ]);
-  if (ollamaCoach && ollamaAuditor && ollamaReference && ollamaEval) {
-    const distinctOllamaCount = new Set([
-      ollamaCoach.model,
-      ollamaAuditor.model,
-      ollamaReference.model,
-      ollamaEval.model,
-    ]).size;
-    if (distinctOllamaCount >= 2) {
-      const coach = lowChoiceFor(ollamaCoach);
-      const auditor = lowChoiceFor(ollamaAuditor);
-      const reference = lowChoiceFor(ollamaReference);
-      const evaluation = lowChoiceFor(ollamaEval);
-      profiles.push({
-        id: "ollama-eval",
-        label: "Ollama Cloud Team (Low)",
-        provider: "Ollama Cloud · All-Fast",
-        philosophy:
-          "GLM-5.3 for reflection & coaching · Beam for auditing, debrief & ratings · Gemma 4 for Promptbook & planning",
-        deepModel: ollamaCoach,
-        fastModel: ollamaReference,
-        features: {
-          reference: { ...reference },
-          reflection: { ...coach },
-          auditor,
-          evaluation,
-          coaching: { ...coach },
-          planning: { ...reference },
-        },
-      });
-    }
   }
 
   return profiles;

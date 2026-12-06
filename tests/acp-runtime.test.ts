@@ -218,7 +218,8 @@ test("parseAcpModelId distinguishes ACP provider models from native Codex models
   const claudeTeam = profiles.find((p) => p.id === "claude-low")!;
   assert.equal(claudeTeam.features.reflection.model, "claude-acp/opus");
   assert.equal(claudeTeam.features.coaching.model, "claude-acp/opus");
-  assert.equal(claudeTeam.features.evaluation.model, "claude-acp/opus");
+  assert.equal(claudeTeam.features.evaluation.model, "claude-acp/sonnet");
+  assert.equal(claudeTeam.features.auditor.model, "claude-acp/opus");
   assert.equal(claudeTeam.features.reference.model, "claude-acp/sonnet");
   assert.equal(claudeTeam.features.planning.model, "claude-acp/sonnet");
 });

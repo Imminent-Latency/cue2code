@@ -682,28 +682,78 @@ test("aggregateEvalModelHints merges newest full auditor metrics under resolved 
 });
 
 test("availableTeamProfiles includes eval-tuned profiles when Ollama Cloud models exist and aggregateEvalModelHints tracks specialized modes", () => {
-  const mixedCatalog = [
+  const fullCatalog = [
+    { model: "gpt-6.1-terra", name: "GPT-6.1 Terra", efforts: ["low", "medium"] },
+    { model: "gpt-6-luna", name: "GPT-6-Luna", efforts: ["low", "medium"] },
     { model: "gpt-6.2-astra", name: "Astra", efforts: ["low", "medium"] },
     { model: "gpt-6.2-sol", name: "Sol", efforts: ["low"] },
+    { model: "claude-acp/opus", name: "Claude · Opus 5.5", efforts: ["low", "medium"] },
+    { model: "claude-acp/sonnet", name: "Claude · Sonnet 5.5", efforts: ["low"] },
+    { model: "claude-acp/haiku", name: "Claude · Haiku 5.5", efforts: ["low"] },
+    { model: "openai-compat/ollama-cloud/inkling-2-small", name: "Ollama Cloud · inkling-2-small", efforts: ["low"] },
+    { model: "openai-compat/ollama-cloud/beam", name: "Ollama Cloud · beam", efforts: ["low"] },
+    { model: "openai-compat/ollama-cloud/gemma4:31b", name: "Ollama Cloud · gemma4:31b", efforts: ["low"] },
+    { model: "openai-compat/ollama-cloud/glm-5.3-flash", name: "Ollama Cloud · glm-5.3-flash", efforts: ["low"] },
+  ];
+  const fullProfiles = availableTeamProfiles(fullCatalog);
+  assert.deepEqual(
+    fullProfiles.map((p) => p.id),
+    ["openai-low", "claude-low", "ollama-eval", "hybrid-eval"],
+  );
+
+  const codexOnly = fullProfiles.find((p) => p.id === "openai-low")!;
+  assert.equal(codexOnly.features.reflection.model, "gpt-6.1-terra");
+  assert.equal(codexOnly.features.coaching.model, "gpt-6.1-terra");
+  assert.equal(codexOnly.features.evaluation.model, "gpt-6.1-terra");
+  assert.equal(codexOnly.features.auditor.model, "gpt-6.1-terra");
+  assert.equal(codexOnly.features.planning.model, "gpt-6.1-terra");
+  assert.equal(codexOnly.features.reference.model, "gpt-6-luna");
+
+  const claudeOnly = fullProfiles.find((p) => p.id === "claude-low")!;
+  assert.equal(claudeOnly.features.reflection.model, "claude-acp/opus");
+  assert.equal(claudeOnly.features.coaching.model, "claude-acp/opus");
+  assert.equal(claudeOnly.features.auditor.model, "claude-acp/haiku");
+  assert.equal(claudeOnly.features.reference.model, "claude-acp/haiku");
+  assert.equal(claudeOnly.features.evaluation.model, "claude-acp/sonnet");
+  assert.equal(claudeOnly.features.planning.model, "claude-acp/sonnet");
+
+  const ollamaOnly = fullProfiles.find((p) => p.id === "ollama-eval")!;
+  assert.equal(ollamaOnly.features.reflection.model, "openai-compat/ollama-cloud/glm-5.3-flash");
+  assert.equal(ollamaOnly.features.coaching.model, "openai-compat/ollama-cloud/gemma4:31b");
+  assert.equal(ollamaOnly.features.auditor.model, "openai-compat/ollama-cloud/inkling-2-small");
+  assert.equal(ollamaOnly.features.reference.model, "openai-compat/ollama-cloud/gemma4:31b");
+  assert.equal(ollamaOnly.features.evaluation.model, "openai-compat/ollama-cloud/gemma4:31b");
+  assert.equal(ollamaOnly.features.planning.model, "openai-compat/ollama-cloud/glm-5.3-flash");
+
+  const mixedFull = fullProfiles.find((p) => p.id === "hybrid-eval")!;
+  assert.equal(mixedFull.provider, "Codex + Ollama Cloud");
+  assert.equal(mixedFull.features.reflection.model, "gpt-6.1-terra");
+  assert.equal(mixedFull.features.coaching.model, "gpt-6.1-terra");
+  assert.equal(mixedFull.features.auditor.model, "openai-compat/ollama-cloud/inkling-2-small");
+  assert.equal(mixedFull.features.reference.model, "openai-compat/ollama-cloud/gemma4:31b");
+  assert.equal(mixedFull.features.evaluation.model, "openai-compat/ollama-cloud/gemma4:31b");
+  assert.equal(mixedFull.features.planning.model, "openai-compat/ollama-cloud/glm-5.3-flash");
+
+  const fallbackCatalog = [
     { model: "claude-acp/opus", name: "Opus", efforts: ["low", "medium"] },
     { model: "claude-acp/sonnet", name: "Sonnet", efforts: ["low"] },
     { model: "openai-compat/ollama-cloud/beam", name: "Beam", efforts: ["low"] },
     { model: "openai-compat/ollama-cloud/gemma4:31b", name: "Gemma 4", efforts: ["low"] },
     { model: "openai-compat/ollama-cloud/glm-5.3-flash", name: "GLM 5.3", efforts: ["low"] },
   ];
-  const profiles = availableTeamProfiles(mixedCatalog);
-  const hybrid = profiles.find((p) => p.id === "hybrid-eval");
-  const ollama = profiles.find((p) => p.id === "ollama-eval");
-  assert.ok(hybrid);
-  assert.ok(ollama);
-  assert.equal(hybrid.features.reflection.model, "claude-acp/opus");
-  assert.equal(hybrid.features.auditor.model, "openai-compat/ollama-cloud/beam");
-  assert.equal(hybrid.features.reference.model, "openai-compat/ollama-cloud/gemma4:31b");
-  assert.equal(hybrid.features.evaluation.model, "openai-compat/ollama-cloud/glm-5.3-flash");
-  assert.equal(ollama.features.reflection.model, "openai-compat/ollama-cloud/glm-5.3-flash");
-  assert.equal(ollama.features.auditor.model, "openai-compat/ollama-cloud/beam");
-  assert.equal(ollama.features.reference.model, "openai-compat/ollama-cloud/gemma4:31b");
-  assert.equal(ollama.features.evaluation.model, "openai-compat/ollama-cloud/beam");
+  const fallbackProfiles = availableTeamProfiles(fallbackCatalog);
+  const hybridFallback = fallbackProfiles.find((p) => p.id === "hybrid-eval")!;
+  const ollamaFallback = fallbackProfiles.find((p) => p.id === "ollama-eval")!;
+  assert.equal(hybridFallback.provider, "Claude + Ollama Cloud");
+  assert.equal(hybridFallback.features.reflection.model, "claude-acp/opus");
+  assert.equal(hybridFallback.features.auditor.model, "openai-compat/ollama-cloud/glm-5.3-flash");
+  assert.equal(hybridFallback.features.reference.model, "openai-compat/ollama-cloud/gemma4:31b");
+  assert.equal(hybridFallback.features.evaluation.model, "openai-compat/ollama-cloud/gemma4:31b");
+  assert.equal(hybridFallback.features.planning.model, "openai-compat/ollama-cloud/glm-5.3-flash");
+  assert.equal(ollamaFallback.features.reflection.model, "openai-compat/ollama-cloud/glm-5.3-flash");
+  assert.equal(ollamaFallback.features.auditor.model, "openai-compat/ollama-cloud/glm-5.3-flash");
+  assert.equal(ollamaFallback.features.reference.model, "openai-compat/ollama-cloud/gemma4:31b");
+  assert.equal(ollamaFallback.features.evaluation.model, "openai-compat/ollama-cloud/gemma4:31b");
 
   type EvalRuns = Parameters<typeof aggregateEvalModelHints>[0];
   type EvalDetail = ReturnType<Parameters<typeof aggregateEvalModelHints>[1]>;
