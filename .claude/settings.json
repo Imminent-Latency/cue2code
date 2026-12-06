@@ -1,0 +1,27 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "NOTE=$(cat | jq -r '.tool_input.path // empty'); if [ -n \"$NOTE\" ] && [ -d .doctrack ]; then DOCTRACK_ROOT=\"$(pwd)\" doctrack-mcp --validate-note \"$NOTE\" 2>/dev/null; fi",
+            "statusMessage": "Doctrack: validating note...",
+            "type": "command"
+          }
+        ],
+        "matcher": "mcp__obsidian__write_note|mcp__obsidian__patch_note"
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": "if [ -d .doctrack ]; then DOCTRACK_ROOT=\"$(pwd)\" doctrack-mcp --coverage 2>/dev/null; fi",
+            "statusMessage": "Doctrack: checking vault...",
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  }
+}

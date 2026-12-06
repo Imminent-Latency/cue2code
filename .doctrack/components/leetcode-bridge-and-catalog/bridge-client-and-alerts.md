@@ -1,0 +1,78 @@
+---
+feature: leetcode-bridge-and-catalog
+type: component
+files:
+  - lib/leetcode-bridge.ts
+  - lib/connection-alerts.ts
+  - lib/browser.ts
+last_updated: 2026-12-05
+status: active
+tags:
+  - doctrack/type/component
+  - doctrack/status/active
+  - doctrack/audience/claude
+---
+
+# Bridge Client and Alerts
+
+## Responsibility
+Provides the typed client RPC wrapper (`bridge()` in `lib/browser.ts`), LeetCode extension probe and login-popup watcher (`lib/leetcode-bridge.ts`), sessionStorage connection caching, start-problem gating, and unified connection alert/pending-status derivation (`lib/connection-alerts.ts`).
+
+## Architecture & Key Symbols
+
+### `lib/browser.ts`
+- **`extensionId`**: Pinned Chrome extension ID `"lodbloofininlhaelhppdkahkfiglmbm"` matching the RSA public key in `spikes/leetcode/extension/manifest.json`.
+- **`bridge<T>(op, args = {})`**: Sends `{ protocol: 1, op, args }` via `(window as any).chrome.runtime.sendMessage(extensionId, ...)` with a `45000`ms timeout.
+  - Rejects immediately if `chrome.runtime.sendMessage` is unavailable (non-Chromium or unsupported browser).
+  - Surfaces `chrome.runtime.lastError.message` on transport failure and propagates `response.errorCode ?? response.error?.code` onto the thrown `Error` object as `err.code`.
+- **`mergeJob(local: JudgeJob, remote: any): JudgeJob`**: Merges extension journal fields (`state`, `remoteId`, `result`, `summary`, `url`, `sourceSha256`, `sourceVerification`, `error`) into a local `JudgeJob`.
+- **Co-located Transport & Recovery Helpers**: Also exports `api(url, body?, options?)` and `apiKeepalive(url, body)` (tracking `X-Duo-Data-Generation` header mismatches to enforce reload on profile/library change) and `Recorder` (IndexedDB `"duoleetcode-recovery"` event buffer and `/api/attempts/{id}` batch flusher used by [[features/assessment-and-recording|Assessment and Recording]]).
+
+### `lib/leetcode-bridge.ts`
+- **Constants & Version Comparison**:
+  - `LEETCODE_LOGIN_URL` (`https://leetcode.com/accounts/login/`), `LEETCODE_HOME_URL` (`https://leetcode.com/`), `CPP_MIN_BRIDGE_VERSION` (`"0.1.7"`).
+  - `isBridgeVersionAtLeast(version, minimum)`: Dot-separated numeric version comparison used to gate C++26 LeetCode execution on extension `>= 0.1.7`.
+- **State Model (`BridgeStateKind`, `BridgeConnection`)**:
+  - 10 state kinds: `"checking" | "ready" | "signed-out" | "extension-missing" | "unsupported-browser" | "untrusted-origin" | "permissions-missing" | "verification-required" | "rate-limited" | "network-error"`.
+  - `initialBridgeState(now?)` returns `"checking"` state.
+- **`probeLeetCodeBridge(send = bridge, now = Date.now())`**:
+  1. Calls `send("ping")`; on rejection, `classifyTransportFailure()` distinguishes `"unsupported-browser"`, `"untrusted-origin"` (`UNTRUSTED_CALLER`), and `"extension-missing"`.
+  2. Checks `meta.leetcodePermission === false || meta.judgeHeaderPermission === false` → `"permissions-missing"`.
+  3. Calls `send("status")`; if `status.isSignedIn`, returns `"ready"` with `username`, `isPremium`, `version`, `hasCsrfCookie`; otherwise `"signed-out"` with `externalUrl`.
+  4. On `status` error, falls back to `send("diagnostics")` only if `ping` omitted permission flags (back-compat for `0.1.4` extensions), then classifies `VERIFICATION_REQUIRED` / `403` → `"verification-required"`, `RATE_LIMITED` / `429` → `"rate-limited"`, `SIGNED_OUT` / `CSRF_MISSING` → `"signed-out"`, and fallback → `"network-error"`.
+- **Auth Popup Helpers**:
+  - `popupWindowBounds(win, width = 520, height = 700)` and `popupWindowFeatures(...)` center the popup on the caller window.
+  - `watchLeetCodeLogin({ popup, check, shouldStop, firstDelayMs = 1800, intervalMs = 2500, maxDurationMs = 180_000 })`: Polls `check()` until `kind === "ready"`, timeout, or `shouldStop()`, automatically closing `popup` (tolerating COOP errors after OAuth redirects) and returning a `stop()` disposer.
+
+### `lib/connection-alerts.ts`
+- **Session Storage Caching** (`SESSION_CACHE_TTL_MS = 15 * 60 * 1000`):
+  - `readCachedBridgeConnection` / `writeCachedBridgeConnection` (`key: "cue2code-session-bridge"`, ignores `"checking"`).
+  - `readCachedAgentStatus` / `writeCachedAgentStatus` (`key: "cue2code-session-agent"`).
+- **Start Gating (`getStartProblemBlocker`)**:
+  - Evaluates `busy`, `hasValidMinutes` (1–90), non-demo `connection.kind === "checking" || agentStatus === undefined`, non-demo `!connection.isSignedIn`, Java engine state (`JAVA_ERROR_RE`: `/unavailable|took too long|could not load|timed out/i`, vs `"Java ready"`), and C++26 state (`CPP_ERROR_RE`: `/unavailable/i`, vs `"C++26 ready"`). Note: when `cppStatus` matches `CPP_ERROR_RE`, starting is not blocked because local clangd is optional/degraded, whereas `JAVA_ERROR_RE` blocks with `canRetryEngine: true`.
+- **Alert & Pending Builders**:
+  - `getConnectionAlert({ connection, agentStatus, language, javaStatus, cppStatus })`: Aggregates `ConnectionIssue` items (`bridge:{kind}`, `bridge:cpp-version`, `agent:signed-out`, `toolchain:java`, `toolchain:cpp`) targeting `"connections"`.
+  - `getConnectionPendingStatus(...)`: Returns transient pending status (`bridge:checking`, `agent:checking`, `toolchain:java-starting`, `toolchain:cpp-starting`).
+  - `getAocConnectionAlert(aocConnection)` & `getAocConnectionPendingStatus(aocConnection)`: Mirrors alert/pending status formatting for [[features/advent-of-code-workbench|Advent of Code Workbench]] (`AocConnection`).
+
+## Internal Logic
+
+```mermaid
+flowchart TD
+    PROBE[probeLeetCodeBridge] -->|send ping| PING{Ping OK?}
+    PING -->|No| TF[classifyTransportFailure]
+    TF --> UB[unsupported-browser / untrusted-origin / extension-missing]
+    PING -->|Missing perms| PM[permissions-missing]
+    PING -->|OK| STAT[send status]
+    STAT -->|isSignedIn| RDY[ready]
+    STAT -->|Signed out| SO[signed-out]
+    STAT -->|Error| DIAG[Optional 0.1.4 diagnostics fallback]
+    DIAG --> ERR[verification-required / rate-limited / signed-out / network-error]
+```
+
+## Relationships
+- **Part of**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]
+- **Calls**: [[components/leetcode-bridge-and-catalog/chrome-extension-bridge|Chrome Extension Bridge]]
+- **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/assessment-and-recording|Assessment and Recording]], [[components/leetcode-bridge-and-catalog/problem-catalog-ui|Problem Catalog UI]], [[components/leetcode-bridge-and-catalog/practice-library-and-history|Practice Library and History]]
+- **Implements**: [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
+- **Cross-cuts**: [[features/advent-of-code-workbench|Advent of Code Workbench]] (`lib/aoc-bridge.ts` parallels `lib/leetcode-bridge.ts`), [[features/editor-and-languages|Editor and Languages]]

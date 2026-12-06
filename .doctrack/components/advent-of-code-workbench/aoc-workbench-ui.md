@@ -1,0 +1,71 @@
+---
+feature: advent-of-code-workbench
+type: component
+files:
+  - components/aoc-view.tsx
+  - components/aoc-file-tree.tsx
+  - components/aoc-workbench.tsx
+last_updated: 2026-12-05
+status: active
+tags:
+  - doctrack/type/component
+  - doctrack/status/active
+  - doctrack/audience/claude
+---
+
+# AoC Workbench UI
+
+## Responsibility
+Implements the Advent of Code 2026 client experience: the 12-day calendar dashboard (`AocView` at `/aoc`), the disk-backed project explorer adapter (`AocFileTree`), and the dockable multi-file IDE workbench (`AocWorkbench` at `/aoc/day/[day]`) with NDJSON streaming terminal output, LSP-backed Monaco editing, submission guardrails inside the Submissions tab, and visit/activity telemetry.
+
+## Architecture & Key Symbols
+
+### `components/aoc-view.tsx` — Calendar Dashboard & Day Loader
+- **`AocView({ connection, activeDayNumber?, onBridgeAction, onRecheckBridge, onOpenConnections, onActiveDayChange })`**:
+  - Fetches local calendar/day summaries and toolchain status from `GET /api/aoc` (`loadLocal`).
+  - Auto-syncs calendar on mount or when bridge auth state flips (`connection.kind === "ready" && !calendar.isSignedIn`), using `bridge("aocCalendar", { year: AOC_YEAR })` + `POST /api/aoc` (`save-calendar`) when signed in or `fetch-public-calendar` otherwise.
+  - Synchronizes with canonical path routing (`/aoc` vs `/aoc/day/{day}` via `activeDayNumber` and `onActiveDayChange`): `openDay(dayNum)` calls `GET /api/aoc/day/${dayNum}` to hydrate `AocDayRecord`, starter code, and both `java`/`cpp` `AocProjectSnapshot`s, then swaps into `<AocWorkbench />`.
+  - Runs a 1-second timer (`tickNow`) for live unlock countdowns (`formatCountdown`), computes `displayedStars`, displays per-day `Input` / `Java 25` / `C++26` pills, and surfaces errors via `useManagedToast("aoc-view-error", ...)`.
+
+### `components/aoc-file-tree.tsx` — Disk Workspace Explorer Adapter
+- **`AocFileTree`**: Thin wrapper over shared `<FileExplorer />` from `components/workbench`:
+  - Labels the workspace root `dayNN/<language>` (e.g., `day01/java`, `day01/cpp`) while displaying the full disk `project.rootDir`.
+  - Wires file selection, entry-file pinning (`onSetEntryFile`), create/rename/delete/refresh callbacks, and a footer `Fetch input.txt` button when `canFetchInput` (`connection.kind === "ready"`).
+
+### `components/aoc-workbench.tsx` — Dockable Multi-File AoC IDE
+Built on `<WorkbenchShell />` using `resolveWorkbenchFeatures("aoc")` and `useWorkbenchLayout` (`storageKey: "cue2code-wb-layout-v1:aoc"`).
+- **Dock Windows (`WorkbenchWindowDef[]`)**:
+  - `puzzle` (`defaultZone: "left"`): Renders `DOMPurify`-sanitized `part1Html` and `part2Html` (`sanitizeAocHtml` rewrites relative `/...` links to `https://adventofcode.com/...` with `target="_blank"`), solved answer pills, Part 2 lock banner, and a `Refresh` header action.
+  - `files` (`defaultZone: "left"`): Renders `<AocFileTree />`.
+  - `terminal` (`defaultZone: "bottom"`): Renders `<TerminalPane />` showing live streaming phase/stdout/stderr (`terminalLive`), historical run selector (`day.runs`), CLI args input (`Args (default input.txt)`), Run/Stop/Clear controls, and `Fetch input.txt` toolbar button when bridge is ready.
+  - `submissions` (`defaultZone: "bottom"`): Houses the **Submit Part 1 / Part 2** form directly inside the Submissions tab (alongside a `Use last line: ...` quick-fill button from the latest `ok` terminal run, live `computeSubmissionGuardrails` feedback with `Known > min` / `Known < max` bounds and cooldown/duplicate/already-solved blocks, and reverse-chronological submission history with `verdictBadgeClass` / `verdictLabel`).
+  - `help` (`defaultZone: "right"`, `defaultCollapsed: true`): Embeds `<AocHelpChat />` (Promptbook reference assistant) bound to `useEditorChat` (`chatEditor`), `activePart`, `activeFile`, `activeEntryPath`, and `sessionId`.
+- **Center `<EditorSurface />` & Language Tooling**:
+  - Supports multi-file tabs (`openTabs[language]`), run entry selector (`runnableEntries` from `listRunnableEntries`), toolchain status badge, C++ `-O2`/`-O0` toggle, execution timeout selector (`5s`/`15s`/`30s`/`60s`), and `ConfirmButton` reset (`fs-reset-day`).
+  - Lazy-loads `<CodeEditor />` (`ssr: false`), prepares `java()` / `cpp()` LSP runtimes (`lib/java.ts`, `lib/cpp.ts`), passes `lspWorkspaceFiles` + `workspaceRevision`, supports gutter `onRunFile` (`handleRunFromGutter`), and debounces edits (`500ms` -> `POST /api/aoc` `fs-write`).
+- **NDJSON Streaming Execution (`handleRunTerminal`)**:
+  - Flushes pending saves, posts `action: "run-terminal"` to `/api/aoc/run`, reads the `ReadableStream` line-by-line, incrementally updates `terminalLive` on `status`/`stdout`/`stderr` events, and applies `{ type: "done", result, day }` on completion.
+- **Visit & Session Telemetry**:
+  - Generates a per-visit `visitId` (`sessionId`), waits `100ms` before sending `session-open` to `/api/aoc/activity`, tracks visible active time (`activeMsRef`), flushes `session-pause` (plus pending `unsavedFile` up to 48 KB) via `apiKeepalive` on `visibilitychange -> hidden`, and sends `session-leave` (`"navigate-back"`, `"pagehide"`, `"unmount"`) via `apiKeepalive`.
+  - Registers crash/problem report context via `useRegisterReportContext("aoc-workbench", ...)`.
+
+## Internal Logic
+
+```mermaid
+flowchart TD
+    VIEW[AocView /aoc] -->|openDay| API_DAY[GET /api/aoc/day/day]
+    API_DAY --> WB[AocWorkbench /aoc/day/day]
+    WB --> SHELL[WorkbenchShell Preset aoc]
+    SHELL --> L[Left: puzzle + files]
+    SHELL --> C[Center: EditorSurface + CodeEditor]
+    SHELL --> B[Bottom: terminal + submissions]
+    SHELL --> R[Right: help AocHelpChat]
+    B -->|Submit Part 1 or 2| BR[bridge aocSubmit]
+    BR --> REC[POST /api/aoc record-submission]
+```
+
+## Relationships
+- **Part of**: [[features/advent-of-code-workbench|Advent of Code Workbench]]
+- **Calls**: [[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]], [[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]]
+- **Uses**: [[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]] (`aoc-types.ts`, `aoc-project.ts`), [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]], [[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]], [[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]
+- **Depends on**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/editor-and-languages|Editor and Languages]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]]

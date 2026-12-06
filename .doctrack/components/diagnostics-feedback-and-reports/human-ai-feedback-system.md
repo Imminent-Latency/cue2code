@@ -1,0 +1,79 @@
+---
+feature: diagnostics-feedback-and-reports
+type: component
+files:
+  - lib/ai-feedback.ts
+  - lib/ai-feedback-types.ts
+  - app/api/feedback/route.ts
+  - components/feedback/index.ts
+  - components/feedback/ai-feedback-prompt.tsx
+  - components/feedback/ai-feedback-view.tsx
+last_updated: 2026-12-05
+status: active
+tags:
+  - doctrack/type/component
+  - doctrack/status/active
+  - doctrack/audience/claude
+---
+
+# Human AI Feedback System
+
+## Responsibility
+Captures structured human sentiment ratings (`great`, `good`, `mixed`, `poor`) and optional explanations across 9 AI interaction targets, snapshots full redaction-clean eval bundles (context, `AgentSettings`, and independent trace-family copies) into SQLite (`ai_feedback`), exports JSONL datasets via `/api/feedback`, and renders inline, modal, and dataset-browser UIs.
+
+## Architecture & Capture Flow
+
+```mermaid
+flowchart TD
+    PROMPT[AiFeedbackPrompt and SessionFeedbackModal] --> PROV[AiFeedbackProvider]
+    PROV --> API[feedback API route]
+    API --> STORE[AiFeedbackStore]
+    STORE --> TS[agent-traces-and-workflow-graph]
+    STORE --> ST[storage-and-profiles]
+    STORE --> SET[agent-runtime-and-harness]
+    VIEW[AiFeedbackView] --> API
+    class TS,ST,SET internal-link;
+```
+
+## Internal Logic
+
+### Target Schemas & Subject Keying (`lib/ai-feedback-types.ts`)
+- **Sentiments (`feedbackSentiments`, `FEEDBACK_SENTIMENT_META`)**: Four-point scale mapped to scores `1..4` and polarity: `"great"` (`4`, `"Very helpful"`, positive), `"good"` (`3`, `"Mostly helpful"`, positive), `"mixed"` (`2`, `"Needs work"`, negative), `"poor"` (`1`, `"Not helpful"`, negative).
+- **Interaction Targets (`aiFeedbackTargetSchema`, `feedbackInteractionKinds`)**: Discriminated union across 9 kinds:
+  - `coaching-session` (`attemptId`) → `coaching-session:{attemptId}`
+  - `coaching-message` (`attemptId`, `messageId`) → `coaching-message:{attemptId}:{messageId}`
+  - `reflection-session` (`attemptId`) → `reflection-session:{attemptId}`
+  - `reflection-message` (`attemptId`, `messageId`) → `reflection-message:{attemptId}:{messageId}`
+  - `debrief-evaluation` (`attemptId`, `createdAt`) → `debrief-evaluation:{attemptId}:{createdAt}`
+  - `reference-help` (`attemptId`, `messageId`) → `reference-help:{attemptId}:{messageId}`
+  - `aoc-reference-help` (`day`, optional `year`, `messageId`, optional `language`) → `aoc-reference-help:{year ?? AOC_YEAR}:{day}:{messageId}`
+  - `prescription` (`prescriptionId`) → `prescription:{prescriptionId}`
+  - `prescription-coach` (`interactionId`, `message`, `reply`, optional `slug`, `language`) → `prescription-coach:{interactionId}`
+- **Bundle Shape (`AiFeedbackRecord`)**: `{ format: "cue2code-ai-feedback", version: 1, capturedAt, updatedAt, target, context, settingsAtCapture, traces, traceNote }`.
+
+### SQLite Store, Snapshot Capture & JSONL Export (`lib/ai-feedback.ts`)
+- **Schema (`AiFeedbackStore`)**: Shares `TraceStore.db` (`traces()`), creating `ai_feedback` (`id` PK, `subjectKey` UNIQUE, `createdAt`, `updatedAt`, `kind`, `sentiment`, `score`, `attemptId`, `summary` JSON, `bundle` JSON) with indexes on `createdAt DESC`, `attemptId`, and `(kind, sentiment)`.
+- **Idempotent Upsert (`upsert`)**:
+  - Validates input with `aiFeedbackInputSchema`, resolves `subjectKey = feedbackSubjectKey(target)`, and preserves existing `id`, `createdAt`, and prior `note` (when `input.note` is omitted) on conflict.
+  - Hydrates target context from `memory_uses` (`readPrescriptionRecord` + `prescriptionSchema`), `agent_runs` (for `prescription-coach` fallback trace lookup), `aocDatabase().getHelp()` (`aoc-reference-help`), or `store(attemptId).get(attemptId)` (supporting `"legacy-feedback"` in `coaching-message`).
+  - Snapshots an independent copy of the linked run family via `this.log.export(traceId)` (surviving future trace pruning/retention expiry; records `traceState: "captured" | "unavailable" | "none"`), plus `readAgentSettings()` as `settingsAtCapture`.
+  - Applies `redact()` to both `summary` and `bundle`, enforces a `64 MiB` (`64 * 1024 * 1024` bytes) encoded bundle ceiling, and upserts via `ON CONFLICT(subjectKey) DO UPDATE`.
+- **Queries & Dataset Export**: `get()`, `getBySubjectKey()`, `forAttempt()`, `forSubjectKeys()` (capped at 200 keys), `list()` (paginated 1–200 items, default 50, returning `countsBySentiment` and `countsByKind` rollups), and `exportJsonl()` (chronological `ORDER BY createdAt ASC, rowid ASC`, one `{ ...summary, bundle }` JSON line per record).
+
+### HTTP Endpoint (`app/api/feedback/route.ts`)
+- Enforces `localRequest(req)` (`runtime = "nodejs"`).
+- **`GET`**: Supports `?id=<uuid>`, `?format=jsonl` (streams `application/x-ndjson; charset=utf-8` with `Content-Disposition: attachment; filename="cue2code-ai-feedback.jsonl"` and `Cache-Control: no-store`), `?subjectKeys=...` (comma-separated bulk hydration), `?attemptId=<uuid>` (when `kind` and `sentiment` are omitted), and paginated `list()` filtering by `kind`, `sentiment`, `attemptId`, `offset`.
+- **`POST`**: Requires `body.action === "upsert"` and delegates to `new AiFeedbackStore().upsert(body.feedback)`.
+
+### React Provider, Prompts & Browser (`components/feedback/*`)
+- **`AiFeedbackProvider` & `useAiFeedbackLookup` (`ai-feedback-prompt.tsx`)**: Deduplicates client fetches (`ensureAttempt`, `ensureSubjectKeys` batching up to 120 keys) and caches `AiFeedbackSummary` by `subjectKey` across messages/cards.
+- **`AiFeedbackPrompt` & `SessionFeedbackModal`**:
+  - `variant="inline"`: Single-click sentiment pills immediately persist (`persist(s, note, false)`) and open an optional `"Why did you choose that answer?"` `Textarea` (`maxLength=4000`); dispatches window event `"cue2code-ai-feedback-changed"`.
+  - `variant="session"` & `SessionFeedbackModal`: Card/modal prompt with radio pills, optional note form, `"Edit"` toggle on saved state, and `"Save & continue"` / `"Skip & continue"` callbacks.
+- **`AiFeedbackView` (`ai-feedback-view.tsx`)**: Renders 5 `StatTile` rollups (4 sentiments + positive rate `%`), kind/sentiment filters, `"Export JSONL"` download link, live refresh on `"cue2code-ai-feedback-changed"`, paginated list, `CoachText` output preview, and raw bundle JSON inspector; errors route through `useManagedToast("ai-feedback-error", ...)`.
+
+## Relationships
+- **Part of**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
+- **Depends on**: [[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]], [[features/storage-and-profiles|Storage and Profiles]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-settings-store`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`)
+- **Used by**: [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]], [[features/agent-eval-suite|Agent Eval Suite]], [[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]]
+- **Concepts & Interfaces**: [[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]], [[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]

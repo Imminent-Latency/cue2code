@@ -1,0 +1,79 @@
+---
+feature: diagnostics-feedback-and-reports
+type: component
+files:
+  - lib/agent-traces.ts
+  - lib/agent-trace-types.ts
+  - lib/agent-trace-presentation.ts
+  - lib/agent-workflow-graph.ts
+  - app/api/diagnostics/route.ts
+last_updated: 2026-12-05
+status: active
+tags:
+  - doctrack/type/component
+  - doctrack/status/active
+  - doctrack/audience/claude
+---
+
+# Agent Traces and Workflow Graph
+
+## Responsibility
+Provides the profile-isolated SQLite trace and token-usage ledger (`TraceStore`, `AgentTrace`, `traced()`), stream-folding event presentation (`presentTraceDetail`), agent roster & workflow DAG/waterfall layout engines (`buildWorkflowGraph`, `buildWorkflowWaterfall`), and the local-only `/api/diagnostics` HTTP boundary.
+
+## Architecture & Data Flow
+
+```mermaid
+flowchart TD
+    AR[agent-runtime-and-harness] --> TS[TraceStore and traced]
+    TS --> DB[storage-and-profiles]
+    API[diagnostics API route] --> TS
+    API --> PRES[presentTraceDetail]
+    API --> ST[storage-and-profiles]
+    PRES --> WFG[agent-workflow-graph]
+    WFG --> UI[agents-hub-and-diagnostics-ui]
+    class AR,DB,ST,UI internal-link;
+```
+
+## Internal Logic
+
+### Trace Storage, Redaction & Usage Ledger (`lib/agent-traces.ts`, `lib/agent-trace-types.ts`)
+- **Database Resolution (`traceFile`, `traces`, `closeProfileTraceStores`)**: Resolves to `DUO_TRACE_DATABASE`, `:memory:` (when `NODE_TEST_CONTEXT` or `DUO_DATABASE === ":memory:"`), `${DUO_DATABASE}.diagnostics.sqlite`, or `diagnosticsFileFor(activeProfileId(), sandboxMode())` from `lib/practice-storage.mjs`. Creates directories with `0o700` and SQLite files with `0o600`, configuring `PRAGMA journal_mode=WAL`, `busy_timeout=5000`, and `foreign_keys=ON`. Caches `TraceStore` instances on `globalThis.duoTraceStores` keyed by path (replacing stale prototypes on Next.js HMR).
+- **SQLite Schema**:
+  - `agent_runs` (`id` PK, `parentId`, `rootId`, `role`, `kind`, `attemptId`, `subjectId`, `mode` `'practice'|'test'`, `model`, `effort`, `startedAt`, `endedAt`, `status` `'running'|'succeeded'|'failed'|'interrupted'|'timed-out'`, `error`, `threadId`, `usage`, `ownerPid`, `ownerInstance`), indexed on `rootId` and `startedAt DESC`.
+  - `agent_events` (`runId` FK ON DELETE CASCADE, `seq`, `at`, `kind`, `data` JSON, PK `(runId, seq)`). Sequence numbers are allocated atomically via `SELECT COALESCE(MAX(seq),0)+1`.
+  - `diagnostic_settings` (singleton row `id=1`, `retentionDays`, defaults to `30`; allowed values `7`, `30`, `90`, `365`, or `null`).
+  - `agent_usage_ledger` (`id` PK, `rootId`, `parentId`, `feature`, `stage`, `role`, `kind`, `mode`, `attemptId`, `model`, `effort`, `startedAt`, `endedAt`, `status`, `inputTokens`, `cachedInputTokens`, `outputTokens`, `reasoningTokens`, `totalTokens`), indexed on `startedAt DESC`.
+- **Execution Scoping (`traceScope`, `startTrace`, `traced`, `AgentTrace`)**: Uses `AsyncLocalStorage` (`globalThis.duoTraceScope`) to link child spans automatically via `parent?.id` and `parent?.rootId`. `traced(meta, fn)` opens a trace, catches errors (honoring `err.traceStatus` or matching `/too long|did not respond in time/` as `"timed-out"`), and calls `trace.finish()`. `safe()` catches storage errors into `globalThis.duoTraceWarning` (`traceHealth()`) so diagnostics failures never break agent turns.
+- **Credential Redaction & Payload Caps (`redact`, `encode`, `traceHash`)**: Recursively strips `Bearer` tokens, `sk-...` keys, PEM private keys, key/value pairs (`LEETCODE_SESSION`, `csrftoken`, `api_key`, `access_token`, `refresh_token`, `authorization`, `password`, etc.), including JSON strings nested inside tool `inputText` payloads. Truncates encoded payloads exceeding `16 MiB` to `{ truncated: true, bytes, sha256, preview }` (64,000-char preview).
+- **Crash Recovery, Pruning & Rollups (`recover`, `prune`, `syncUsage`, `backfillUsage`)**:
+  - `recover()` checks `status='running'` rows with dead PIDs (`process.kill(ownerPid, 0)`) or stale `ownerInstance` in the same PID and marks them `"interrupted"` in a `BEGIN IMMEDIATE` transaction.
+  - `prune()` deletes root families where `SUM(status='running')=0` and `MAX(endedAt) < now - retentionDays * 86400000`.
+  - `syncUsage()` excludes container kinds (`"workflow"`, `"question-review"`), classifies `(feature, stage)` via `classifyUsage()` against the root run's `role`/`kind`, and upserts token metrics (`extractTokens()`). `usageSummary(mode, now)` aggregates five windows (`last5h`, `last24h`, `last7d`, `last30d`, `allTime`) grouped by `byFeature`, `byStage`, and `byModel`, plus distinct `attemptId` session counts.
+  - `list()` returns up to 50 runs per page alongside `familySummaries` (`WorkflowFamilySummary`, summing non-container tokens with fallback to container tokens for 1-run families). `export()` runs inside a `BEGIN` snapshot producing `{ format: "cue2code-agent-diagnostics", version: 1, exportedAt, profile?, retentionDays, runs }`.
+
+### Condensed Event Presentation (`lib/agent-trace-presentation.ts`)
+- **`presentTraceDetail(detail)`**: Non-destructively transforms raw `TraceEvent[]` into `view: "condensed"` with `rawEventCount`:
+  1. Folds `message.delta` runs into matching `message.completed` events (preserving `stream: { chunks, seqRange, durationMs }` and unwrapping embedded JSON into `output`) or into standalone `message.stream` items when unfinished/interrupted by a tool boundary.
+  2. Folds `reasoning.summary.delta` runs (matched by `itemId`) into `reasoning.summary.completed` or `reasoning.summary.stream` (`assembleReasoningSummary`).
+  3. Pairs `tool.started` with `tool.completed` / `tool.abandoned` (by `callId`, falling back to `tool` name) into a single `tool.call` event, unwrapping Codex `contentItems` JSON text via `unwrapToolResult()`.
+  4. Coalesces adjacent `usage.updated` events (common in ACP runtimes) into a single summary event with `latest` and `updates[]`.
+  5. Attaches human-readable `summary` strings for workflow, audit (`audit.hydrator`, `audit.result`), fallback (`model.fallback`, `turn.idle_stall`), and tool batch events (`tool.batch.started`, `tool.stall_breaker`).
+
+### Agent Roster & Workflow Graph Layout (`lib/agent-workflow-graph.ts`)
+- **`AGENT_ROSTER` & `WORKFLOW_DEFINITIONS`**: Defines the 4 top-level Cue2Code agents (`"coach"`, `"reference"`, `"planner"`, `"evaluator"`), their mapped `AgentFeature` IDs (`agent-settings`), `usageFeatures`, `workflowRoles`, `tools`, and static conceptual `AgentBlueprint` node/edge diagrams, plus 8 workflow role definitions (`reflect`, `prepare`, `solving analysis`, `java help`, `problem prescription`, `rating attribution`, `coach`, `evaluate`).
+- **Stage Classification & Formatting (`stageMeta`, `workflowMeta`, `extractRunTotalTokens`, `formatCompactTokens`, `formatDurationMs`)**: Maps `TraceRun` `(role, kind)` into display labels, `StageTone` (`workflow`, `analysis`, `research`, `model`, `audit`, `evaluator`), and `isContainer` flags.
+- **DAG & Waterfall Builders (`buildWorkflowGraph`, `buildWorkflowWaterfall`)**:
+  - Orders `family` runs chronologically (`orderFamilyRuns`), disambiguates duplicate sibling labels (`#1`, `#2` via `buildSiblingLabels`), and computes peak concurrency (`computeMaxParallelism`, sorting `-1` end events before `+1` start events at equal timestamps so handoffs count as 1).
+  - `buildWorkflowGraph()` lays out a tree (`NODE_W=196`, `NODE_H=66`, `COL_GAP=54`, `ROW_GAP=18`), centering parent `y` over child leaves, computing cubic Bezier edges (dashed for `audit` and `research` tones), and calculating `tokenSharePct`.
+  - `buildWorkflowWaterfall()` builds depth-indented horizontal timeline bars with `[0, 25, 50, 75, 100]`% ticks and `WaterfallMarker` pins for `tool.call`/`tool.started` (`tool`), `validation.failed`/`audit.failed` (`warn`), `error`/`turn.failed` (`error`), and `message.completed` (`done`).
+- **Usage Rollup Helpers (`summarizeAgentUsage`, `tokenComposition`)**: Computes per-agent `successRate`, `cacheHitRate`, `avgDurationMs`, and largest-remainder rounded 4-way token splits (`uncachedInputPct`, `cachedInputPct`, `visibleOutputPct`, `reasoningPct`).
+
+### HTTP Endpoint (`app/api/diagnostics/route.ts`)
+- Enforces `localRequest(req)` on both `GET` and `POST` (`runtime = "nodejs"`).
+- **`GET`**: Validates query params with Zod (`id`, `raw=1`, `export=1`, `usage=1`, `role`, `roles` comma-separated up to 20, `roots=1`, `status`, `mode`, `attemptId`, `offset`). Branches to `db.usageSummary()`, `db.export()` (attaching `activeProfileRecord()`), `db.detail()` (raw or `presentTraceDetail()`), or `db.list()`.
+- **`POST`**: Discriminated union on `action`: `"retention"` (`days: 7|30|90|365|null`) or `"clear"` (`confirmed: true`, optional `id` UUID; rejects clearing running families).
+
+## Relationships
+- **Part of**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
+- **Used by**: [[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]], [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]
+- **Depends on**: [[features/storage-and-profiles|Storage and Profiles]], [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]

@@ -1,0 +1,93 @@
+---
+feature: leetcode-bridge-and-catalog
+type: feature
+doctrack_version: "3.0.0"
+files:
+  - spikes/leetcode/client.mjs
+  - spikes/leetcode/aoc-client.mjs
+  - spikes/leetcode/extension/manifest.json
+  - spikes/leetcode/extension/background.mjs
+  - spikes/leetcode/extension/bridge.mjs
+  - spikes/leetcode/extension/browser-session.mjs
+  - spikes/leetcode/extension/client.mjs
+  - spikes/leetcode/extension/aoc-client.mjs
+  - spikes/leetcode/extension/judge-headers.mjs
+  - spikes/leetcode/tools/prepare-extension.mjs
+  - lib/leetcode-bridge.ts
+  - lib/connection-alerts.ts
+  - lib/browser.ts
+  - lib/leetcode-support.ts
+  - lib/catalog-sync.ts
+  - lib/history-seed.ts
+  - app/api/catalog-sync/route.ts
+  - app/api/library/route.ts
+  - components/problem-catalog.tsx
+  - components/problem-description.tsx
+  - components/practice-library.tsx
+last_updated: 2026-12-05
+status: active
+tags:
+  - doctrack/type/feature
+  - doctrack/status/active
+  - doctrack/audience/claude
+---
+
+# LeetCode Bridge and Catalog
+
+## Purpose
+Bridges the local Cue2Code web app to the user's authenticated browser sessions on LeetCode and Advent of Code 2026 via an MV3 Chrome extension (`Cue2Code Local Bridge`, v`0.1.10`) without ever exporting login cookies, powers the live problem catalog and sanitized problem descriptions, syncs catalog metadata into local SQLite, extracts LeetCode helper types (`ListNode`, `TreeNode`, `Node`, API classes) for local Java/C++ LSPs, and manages the saved practice session library, backups, and JSON exports.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    EXT[chrome-extension-bridge] --> BCA[bridge-client-and-alerts]
+    BCA --> PCU[problem-catalog-ui]
+    BCA --> CSS[catalog-sync-and-support]
+    CSS --> PLH[practice-library-and-history]
+    BCA --> PLH
+    BCA --> WSR[workspace-shell-and-routing]
+    EXT --> AOC[advent-of-code-workbench]
+    EXT --> ASR[assessment-and-recording]
+    CSS --> EDL[editor-and-languages]
+    CSS --> RMP[ratings-memory-and-prescription]
+    CSS --> STP[storage-and-profiles]
+    class EXT,BCA,PCU,CSS,PLH,WSR,AOC,ASR,EDL,RMP,STP internal-link;
+```
+
+### Components
+- [[components/leetcode-bridge-and-catalog/chrome-extension-bridge|Chrome Extension Bridge]] — MV3 service worker (`background.mjs`, `bridge.mjs`, `browser-session.mjs`, `judge-headers.mjs`), canonical GraphQL/HTML clients (`client.mjs`, `aoc-client.mjs`), and `prepare-extension.mjs` build sync.
+- [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]] — Typed `chrome.runtime.sendMessage` client (`lib/browser.ts`), connection state probe + auth popup watcher (`lib/leetcode-bridge.ts`), and start-blocker / alert builders (`lib/connection-alerts.ts`).
+- [[components/leetcode-bridge-and-catalog/catalog-sync-and-support|Catalog Sync and Support]] — Catalog page ingestion (`lib/catalog-sync.ts`, `app/api/catalog-sync/route.ts`), library export/backup/import-preview API (`app/api/library/route.ts`), imported coaching seeds (`lib/history-seed.ts`), and Java/C++ helper extraction & LSP line-offset wrapping (`lib/leetcode-support.ts`).
+- [[components/leetcode-bridge-and-catalog/problem-catalog-ui|Problem Catalog UI]] — Debounced problem search/difficulty/pagination view (`components/problem-catalog.tsx`) and `DOMPurify`-sanitized, example-card-grouped problem statement renderer (`components/problem-description.tsx`).
+- [[components/leetcode-bridge-and-catalog/practice-library-and-history|Practice Library and History]] — Practice/test/preview session browser (`PracticeLibrary`), staged Pages preview (`ImportPreview`), full attempt replay/judge/coaching inspector (`SavedSession`), and continuation logger (`WorkSegmentLog`).
+
+## Key Files
+- `spikes/leetcode/extension/manifest.json`, `spikes/leetcode/tools/prepare-extension.mjs` — MV3 manifest (`v0.1.10`, pinned RSA public key) and extension ID/client sync script.
+- `spikes/leetcode/extension/background.mjs`, `spikes/leetcode/extension/bridge.mjs` — External message router, origin/incognito guard (`checkSender`), serialized queue, auth popup lifecycle, and idempotent `chrome.storage.local` judge journal.
+- `spikes/leetcode/extension/browser-session.mjs`, `spikes/leetcode/extension/judge-headers.mjs` — Credentialed `fetch` wrappers (`BrowserSession`, `AocBrowserSession`), CSRF/cookie checks, 8 KB rejection classifier, and scoped `declarativeNetRequest` `Origin`/`Referer` rules.
+- `spikes/leetcode/client.mjs`, `spikes/leetcode/aoc-client.mjs` (+ `extension/` copies) — Canonical `LeetCodeClient` GraphQL/judge client and `AocClient` HTML parser/submitter.
+- `lib/browser.ts`, `lib/leetcode-bridge.ts`, `lib/connection-alerts.ts` — `bridge()`, `mergeJob()`, `probeLeetCodeBridge()`, `watchLeetCodeLogin()`, sessionStorage caching, and connection alert/blocker logic.
+- `lib/leetcode-support.ts` — Commented/canonical Java & C++ helper extraction (`extractJavaSupportTypes`, `extractCppSupportTypes`), `wrapJavaForLsp`/`wrapCppForLsp`, and `analyzeLeetCodeSupport`.
+- `lib/catalog-sync.ts`, `app/api/catalog-sync/route.ts`, `app/api/library/route.ts`, `lib/history-seed.ts` — Catalog pagination sync, library JSON export/backup/preview endpoints, and imported coaching notes.
+- `components/problem-catalog.tsx`, `components/problem-description.tsx`, `components/practice-library.tsx` — Problem browser, description sanitizer, and saved session library/replay UI.
+
+## Dependencies
+- **Internal**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/assessment-and-recording|Assessment and Recording]], [[features/editor-and-languages|Editor and Languages]], [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/storage-and-profiles|Storage and Profiles]]
+- **Decisions**: [[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]]
+- **Interfaces**: [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
+- **References**: [[references/imported/spikes-leetcode-README|spikes/leetcode README]], [[references/imported/IMPLEMENTATION|IMPLEMENTATION.md]]
+- **External**: `dompurify`, `zod`, `idb`, `@mantine/core`, `lucide-react`, Chrome MV3 APIs (`chrome.runtime`, `chrome.cookies`, `chrome.declarativeNetRequest`, `chrome.storage.local`, `chrome.windows`, `chrome.tabs`)
+
+## API Surface
+- **Extension RPC (`protocol: 1` via `lib/browser.ts` `bridge(op, args)`)**: `ping`, `diagnostics`, `judgeDiagnostics`, `openAuthWindow`, `closeAuthWindow`, `status`, `list`, `problem`, `start`, `job`, `verify`, `recent`, `aocStatus`, `aocCalendar`, `aocDay`, `aocInput`, `aocSubmit`.
+- **HTTP Routes**:
+  - `GET/POST /api/catalog-sync` — Read sync progress or ingest/error/reset LeetCode problem catalog pages.
+  - `GET/POST /api/library` — Download profile library JSON (`?kind=export`), read staged Pages preview (`?kind=preview`), check latest backup, or trigger `manualBackup()`.
+- **Support & Alert Helpers**: `probeLeetCodeBridge`, `watchLeetCodeLogin`, `getStartProblemBlocker`, `getConnectionAlert`, `getConnectionPendingStatus`, `extractJavaSupportTypes`, `extractCppSupportTypes`, `wrapJavaForLsp`, `wrapCppForLsp`, `analyzeLeetCodeSupport`.
+
+## Notes
+- **Security & Cookie Boundary**: The extension never reads `LEETCODE_SESSION` or AoC `session` cookie values (`cookies.onChanged` inspects only cookie name, domain, and removal state); Chromium attaches cookies automatically via `credentials: 'include'`, and `BrowserSession` inspects only `csrftoken` for `x-csrftoken` POST headers.
+- **No Auto-Retry on Judge Writes**: `Bridge.start()` writes `state: 'sending'` to `chrome.storage.local` before `POST`ing to LeetCode and transitions interrupted writes to `state: 'unknown'` rather than replaying submissions automatically.
+- **Pinned Extension ID**: `lib/browser.ts` hardcodes `extensionId = "lodbloofininlhaelhppdkahkfiglmbm"`, derived from the RSA public key in `spikes/leetcode/extension/manifest.json` (`spikes/leetcode/tools/prepare-extension.mjs`).
+- **Local Origin Guard**: `Bridge.checkSender` accepts only top-level, non-incognito tabs at `http://127.0.0.1:4318` or `http://localhost:4318`.
