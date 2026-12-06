@@ -7,7 +7,13 @@ import type {
   UsageWindowSummary,
 } from "./agent-trace-types";
 
-export type AgentId = "coach" | "reference" | "planner" | "evaluator";
+export type AgentId =
+  | "coach"
+  | "auditor"
+  | "focused"
+  | "reference"
+  | "evaluator"
+  | "planner";
 
 export type StageTone =
   | "workflow"
@@ -50,7 +56,9 @@ export type AgentDefinition = {
   featureIds: readonly AgentFeature[];
   primaryFeatureId: AgentFeature;
   usageFeatures: readonly string[];
+  usageStages?: readonly string[];
   workflowRoles: readonly string[];
+  recentKind?: string;
   hasMemory: boolean;
   tools: readonly string[];
   blueprint: AgentBlueprint;
@@ -59,16 +67,16 @@ export type AgentDefinition = {
 export const AGENT_ROSTER: readonly AgentDefinition[] = [
   {
     id: "coach",
-    name: "Coach",
-    tagline: "Solving analysis, reflection, and preference memory",
+    name: "Reflection Coach",
+    tagline: "Solving analysis, question review & reflection turns",
     description:
-      "Observes milestone stretches while solving, prepares question reviews during intake, leads post-attempt reflection conversations, and honors your saved Coach memory.",
-    featureIds: ["reflection", "coaching"],
+      "Indexes recording milestones upfront, orchestrates 3-stage Question Review, leads slim post-attempt reflection turns, and honors your saved Coach memory.",
+    featureIds: ["reflection"],
     primaryFeatureId: "reflection",
-    usageFeatures: ["reflection", "pre-intake", "background-solving", "coaching"],
-    workflowRoles: ["reflect", "prepare", "solving analysis", "coach"],
+    usageFeatures: ["reflection", "pre-intake", "background-solving"],
+    workflowRoles: ["reflect", "prepare", "solving analysis"],
     hasMemory: true,
-    tools: ["notebook", "doc research", "audit", "memory"],
+    tools: ["recording_index", "parallel_tools", "notebook", "memory"],
     blueprint: {
       width: 680,
       height: 158,
@@ -83,16 +91,16 @@ export const AGENT_ROSTER: readonly AgentDefinition[] = [
         },
         {
           id: "plan",
-          label: "Question planner",
-          sublabel: "Intake & gaps",
+          label: "Index & planner",
+          sublabel: "Recording map",
           tone: "workflow",
           x: 176,
           y: 48,
         },
         {
           id: "evidence",
-          label: "Evidence & docs",
-          sublabel: "Parallel search",
+          label: "Parallel analysts",
+          sublabel: "Read-only batch",
           tone: "research",
           x: 336,
           y: 16,
@@ -100,14 +108,14 @@ export const AGENT_ROSTER: readonly AgentDefinition[] = [
         {
           id: "judge",
           label: "Coverage judge",
-          sublabel: "Synthesize",
+          sublabel: "Sanitize refs",
           tone: "analysis",
           x: 336,
           y: 86,
         },
         {
           id: "reply",
-          label: "Coach reply",
+          label: "Slim coach turn",
           sublabel: "Memory + tone",
           tone: "model",
           x: 496,
@@ -116,7 +124,7 @@ export const AGENT_ROSTER: readonly AgentDefinition[] = [
         {
           id: "audit",
           label: "Verification audit",
-          sublabel: "Ground claims",
+          sublabel: "Hydrator + 2-tier",
           tone: "audit",
           x: 496,
           y: 86,
@@ -133,17 +141,123 @@ export const AGENT_ROSTER: readonly AgentDefinition[] = [
     },
   },
   {
-    id: "reference",
-    name: "Reference Helper",
-    tagline: "Live Java 25 & C++26 API lookups during coding",
+    id: "auditor",
+    name: "Evidence Auditor",
+    tagline: "Two-tier claim verification & anti-goalpost guard",
     description:
-      "Answers targeted language, standard library, and syntax questions inside the assessment editor using indexed documentation and an answer verification pass.",
+      "Runs Stage-A deterministic EvidenceHydrator (<5ms) followed by a bounded-tool stateful Stage-B LLM Auditor (max 3 rounds) to verify reflection claims without moving goalposts.",
+    featureIds: ["auditor"],
+    primaryFeatureId: "auditor",
+    usageFeatures: [],
+    usageStages: ["audit"],
+    workflowRoles: ["reflect"],
+    recentKind: "audit",
+    hasMemory: false,
+    tools: ["evidence_hydrator", "replay_seq", "diff_seqs", "verify_trace_math"],
+    blueprint: {
+      width: 680,
+      height: 120,
+      nodes: [
+        {
+          id: "draft",
+          label: "Coach draft",
+          sublabel: "Slim turn output",
+          tone: "workflow",
+          x: 16,
+          y: 30,
+        },
+        {
+          id: "hydrator",
+          label: "Stage A hydrator",
+          sublabel: "<5ms receipts",
+          tone: "research",
+          x: 180,
+          y: 30,
+        },
+        {
+          id: "auditor",
+          label: "Stage B auditor",
+          sublabel: "2-tier + tools",
+          tone: "audit",
+          x: 344,
+          y: 30,
+        },
+        {
+          id: "gate",
+          label: "Progress gate",
+          sublabel: "Pass or repair",
+          tone: "model",
+          x: 508,
+          y: 30,
+        },
+      ],
+      edges: [
+        { from: "draft", to: "hydrator" },
+        { from: "hydrator", to: "auditor" },
+        { from: "auditor", to: "gate" },
+        { from: "gate", to: "draft", dashed: true },
+      ],
+    },
+  },
+  {
+    id: "focused",
+    name: "Focused Coach",
+    tagline: "Targeted concept coaching from debrief exercises",
+    description:
+      "Guides focused follow-up practice around a debrief exercise rubric with bounded recording context, deterministic understanding validation, and saved Coach memory.",
+    featureIds: ["coaching"],
+    primaryFeatureId: "coaching",
+    usageFeatures: ["coaching"],
+    workflowRoles: ["coach"],
+    hasMemory: true,
+    tools: ["attempt_context", "rubric_validator", "memory"],
+    blueprint: {
+      width: 520,
+      height: 120,
+      nodes: [
+        {
+          id: "exercise",
+          label: "Debrief exercise",
+          sublabel: "Rubric & prompt",
+          tone: "workflow",
+          x: 16,
+          y: 30,
+        },
+        {
+          id: "context",
+          label: "Attempt & code",
+          sublabel: "Bounded tools",
+          tone: "research",
+          x: 184,
+          y: 30,
+        },
+        {
+          id: "reply",
+          label: "Focused reply",
+          sublabel: "Rubric validator",
+          tone: "model",
+          x: 352,
+          y: 30,
+        },
+      ],
+      edges: [
+        { from: "exercise", to: "context" },
+        { from: "context", to: "reply" },
+      ],
+    },
+  },
+  {
+    id: "reference",
+    name: "Promptbook",
+    tagline: "Language-agnostic Java 25 & C++26 API lookups",
+    description:
+      "Answers targeted API and syntax questions in LeetCode and AoC using parallel doc prefetch and deterministic URL & anti-spoiler guards with zero LLM audit latency.",
     featureIds: ["reference"],
     primaryFeatureId: "reference",
     usageFeatures: ["java-help"],
     workflowRoles: ["java help"],
     hasMemory: false,
-    tools: ["read_java_reference", "resolve_java_symbol", "audit"],
+    tools: ["local_doc_index", "provider_docs", "url_spoiler_guard"],
     blueprint: {
       width: 680,
       height: 120,
@@ -157,50 +271,106 @@ export const AGENT_ROSTER: readonly AgentDefinition[] = [
           y: 30,
         },
         {
-          id: "lookup",
-          label: "Reference lookup",
-          sublabel: "Docs & symbols",
+          id: "prefetch",
+          label: "Doc prefetch",
+          sublabel: "LocalDocIndex",
           tone: "research",
           x: 180,
           y: 30,
         },
         {
-          id: "audit",
-          label: "Verification audit",
-          sublabel: "Check signatures",
+          id: "reply",
+          label: "Reference reply",
+          sublabel: "Parallel fetch",
+          tone: "model",
+          x: 344,
+          y: 30,
+        },
+        {
+          id: "guard",
+          label: "Policy guard",
+          sublabel: "URL & anti-spoiler",
+          tone: "audit",
+          x: 508,
+          y: 30,
+        },
+      ],
+      edges: [
+        { from: "ask", to: "prefetch" },
+        { from: "prefetch", to: "reply" },
+        { from: "reply", to: "guard" },
+        { from: "guard", to: "reply", dashed: true },
+      ],
+    },
+  },
+  {
+    id: "evaluator",
+    name: "Skill Evaluator",
+    tagline: "Async reflection debriefs & zero-tool rating attribution",
+    description:
+      "Synthesizes post-reflection takeaways and targeted exercises asynchronously, and attributes completed attempts across 13 skill domains using verified facts with deterministic guards.",
+    featureIds: ["evaluation"],
+    primaryFeatureId: "evaluation",
+    usageFeatures: ["evaluation"],
+    workflowRoles: ["rating attribution", "evaluate", "debrief"],
+    hasMemory: false,
+    tools: ["debrief_synthesizer", "verified_facts", "deterministic_guard"],
+    blueprint: {
+      width: 680,
+      height: 120,
+      nodes: [
+        {
+          id: "attempt",
+          label: "Attempt & check-in",
+          sublabel: "Verified facts",
+          tone: "workflow",
+          x: 16,
+          y: 30,
+        },
+        {
+          id: "debrief",
+          label: "Debrief & rating",
+          sublabel: "Zero-audit turns",
+          tone: "evaluator",
+          x: 180,
+          y: 30,
+        },
+        {
+          id: "guard",
+          label: "Schema & receipt",
+          sublabel: "Deterministic guard",
           tone: "audit",
           x: 344,
           y: 30,
         },
         {
-          id: "answer",
-          label: "Verified answer",
-          sublabel: "Inline pane",
+          id: "update",
+          label: "Takeaways & ledger",
+          sublabel: "13-domain ratings",
           tone: "model",
           x: 508,
           y: 30,
         },
       ],
       edges: [
-        { from: "ask", to: "lookup" },
-        { from: "lookup", to: "audit" },
-        { from: "audit", to: "lookup", dashed: true },
-        { from: "audit", to: "answer" },
+        { from: "attempt", to: "debrief" },
+        { from: "debrief", to: "guard" },
+        { from: "guard", to: "update" },
       ],
     },
   },
   {
     id: "planner",
     name: "Problem Planner",
-    tagline: "Next-problem selection tuned to skill ratings",
+    tagline: "Zero-tool next-problem steering tuned to skill ratings",
     description:
-      "Inspects your 13-domain ratings, uncertainty, and spaced-recall queue, searches the problem catalog, and prescribes the highest-leverage next problem.",
+      "Inspects your 13-domain ratings and spaced-recall queue, steers the next problem in a single zero-tool turn, and enforces deterministic catalog and anti-spoiler guards.",
     featureIds: ["planning"],
     primaryFeatureId: "planning",
     usageFeatures: ["planning"],
     workflowRoles: ["problem prescription", "prescription"],
     hasMemory: false,
-    tools: ["search_problems", "rating_profile"],
+    tools: ["rating_profile", "zero_tool_steer", "spoiler_guard"],
     blueprint: {
       width: 520,
       height: 120,
@@ -214,81 +384,25 @@ export const AGENT_ROSTER: readonly AgentDefinition[] = [
           y: 30,
         },
         {
-          id: "search",
-          label: "Catalog search",
-          sublabel: "Filter & match",
-          tone: "research",
+          id: "steer",
+          label: "Prescription steer",
+          sublabel: "Zero-tool turn",
+          tone: "model",
           x: 184,
           y: 30,
         },
         {
-          id: "pick",
-          label: "Next problem",
-          sublabel: "Today card",
-          tone: "model",
+          id: "guard",
+          label: "Catalog & guard",
+          sublabel: "Anti-spoiler",
+          tone: "audit",
           x: 352,
           y: 30,
         },
       ],
       edges: [
-        { from: "ratings", to: "search" },
-        { from: "search", to: "pick" },
-      ],
-    },
-  },
-  {
-    id: "evaluator",
-    name: "Skill Evaluator",
-    tagline: "Domain rating attribution & assessment debriefs",
-    description:
-      "Attributes completed attempts and reflection understanding across your 13 skill domains, updates rating confidence, and checks diagnostic evidence.",
-    featureIds: ["evaluation"],
-    primaryFeatureId: "evaluation",
-    usageFeatures: ["evaluation"],
-    workflowRoles: ["rating attribution", "evaluate"],
-    hasMemory: false,
-    tools: ["rating_ledger", "audit"],
-    blueprint: {
-      width: 680,
-      height: 120,
-      nodes: [
-        {
-          id: "attempt",
-          label: "Attempt & check-in",
-          sublabel: "Trace + outcome",
-          tone: "workflow",
-          x: 16,
-          y: 30,
-        },
-        {
-          id: "attribute",
-          label: "Rating attribution",
-          sublabel: "Domain weights",
-          tone: "evaluator",
-          x: 180,
-          y: 30,
-        },
-        {
-          id: "audit",
-          label: "Verification audit",
-          sublabel: "Sanity check",
-          tone: "audit",
-          x: 344,
-          y: 30,
-        },
-        {
-          id: "update",
-          label: "Rating update",
-          sublabel: "13-domain ledger",
-          tone: "model",
-          x: 508,
-          y: 30,
-        },
-      ],
-      edges: [
-        { from: "attempt", to: "attribute" },
-        { from: "attribute", to: "audit" },
-        { from: "audit", to: "update" },
+        { from: "ratings", to: "steer" },
+        { from: "steer", to: "guard" },
       ],
     },
   },
@@ -358,7 +472,7 @@ export const WORKFLOW_DEFINITIONS: readonly WorkflowMeta[] = [
     role: "coach",
     label: "Focused coaching",
     shortLabel: "Coaching",
-    agentId: "coach",
+    agentId: "focused",
     description: "Targeted concept conversation.",
   },
   {
@@ -367,6 +481,13 @@ export const WORKFLOW_DEFINITIONS: readonly WorkflowMeta[] = [
     shortLabel: "Feedback",
     agentId: "evaluator",
     description: "Structured post-assessment evaluation.",
+  },
+  {
+    role: "debrief",
+    label: "Assessment debrief",
+    shortLabel: "Debrief",
+    agentId: "evaluator",
+    description: "Async post-reflection takeaways and targeted exercise synthesis.",
   },
 ];
 
@@ -470,6 +591,20 @@ export function stageMeta(run: Pick<TraceRun, "role" | "kind">): {
   if (kind === "rating-attribution") {
     return {
       label: "Rating attribution",
+      tone: "evaluator",
+      isContainer: false,
+    };
+  }
+  if (kind === "reference-help") {
+    return {
+      label: "Promptbook reply",
+      tone: "model",
+      isContainer: false,
+    };
+  }
+  if (kind === "evaluation-reply") {
+    return {
+      label: "Debrief reply",
       tone: "evaluator",
       isContainer: false,
     };
@@ -867,7 +1002,7 @@ export type WaterfallMarker = {
   kind: string;
   label: string;
   pct: number;
-  tone: "tool" | "warn" | "error" | "done";
+  tone: "tool" | "warn" | "error" | "done" | "audit";
 };
 
 export type WaterfallRow = {
@@ -905,12 +1040,34 @@ function markerForEvent(
   totalDurationMs: number,
 ): WaterfallMarker | null {
   const kind = event.kind;
+  const data =
+    event.data && typeof event.data === "object" && !Array.isArray(event.data)
+      ? (event.data as Record<string, unknown>)
+      : undefined;
   let tone: WaterfallMarker["tone"] | null = null;
-  if (kind === "tool.call" || kind === "tool.started") tone = "tool";
-  else if (kind === "validation.failed" || kind === "audit.failed")
+  if (kind === "tool.call" || kind === "tool.started" || kind === "tool.batch.started") {
+    tone = "tool";
+  } else if (kind === "audit.hydrator") {
+    tone = Number(data?.blockingCount ?? 0) > 0 ? "warn" : "audit";
+  } else if (kind === "audit.result") {
+    tone =
+      data?.ok === false || Number(data?.goalpostDowngradedCount ?? 0) > 0
+        ? "warn"
+        : "audit";
+  } else if (kind === "question-review.index") {
+    tone = "audit";
+  } else if (
+    kind === "validation.failed" ||
+    kind === "audit.failed" ||
+    kind === "question-review.sanitized" ||
+    kind === "tool.stall_breaker"
+  ) {
     tone = "warn";
-  else if (kind === "error" || kind === "turn.failed") tone = "error";
-  else if (kind === "message.completed") tone = "done";
+  } else if (kind === "error" || kind === "turn.failed") {
+    tone = "error";
+  } else if (kind === "message.completed") {
+    tone = "done";
+  }
   if (!tone) return null;
 
   const pct = clampPct(((event.at - origin) / totalDurationMs) * 100);
@@ -1002,7 +1159,9 @@ export function summarizeAgentUsage(
   agentId: AgentId,
 ): AgentUsageStats {
   const def = getAgentDefinition(agentId);
-  const featureSet = new Set(def.usageFeatures);
+  const useStages = Boolean(def.usageStages && def.usageStages.length > 0);
+  const targetKeys = new Set(useStages ? def.usageStages : def.usageFeatures);
+  const buckets = window ? (useStages ? window.byStage : window.byFeature) : [];
   const acc: UsageTotals = {
     calls: 0,
     succeededCalls: 0,
@@ -1014,19 +1173,17 @@ export function summarizeAgentUsage(
     totalTokens: 0,
     durationMs: 0,
   };
-  if (window) {
-    for (const bucket of window.byFeature) {
-      if (!featureSet.has(bucket.key)) continue;
-      acc.calls += bucket.calls;
-      acc.succeededCalls += bucket.succeededCalls;
-      acc.failedCalls += bucket.failedCalls;
-      acc.inputTokens += bucket.inputTokens;
-      acc.cachedInputTokens += bucket.cachedInputTokens;
-      acc.outputTokens += bucket.outputTokens;
-      acc.reasoningTokens += bucket.reasoningTokens;
-      acc.totalTokens += bucket.totalTokens;
-      acc.durationMs += bucket.durationMs;
-    }
+  for (const bucket of buckets) {
+    if (!targetKeys.has(bucket.key)) continue;
+    acc.calls += bucket.calls;
+    acc.succeededCalls += bucket.succeededCalls;
+    acc.failedCalls += bucket.failedCalls;
+    acc.inputTokens += bucket.inputTokens;
+    acc.cachedInputTokens += bucket.cachedInputTokens;
+    acc.outputTokens += bucket.outputTokens;
+    acc.reasoningTokens += bucket.reasoningTokens;
+    acc.totalTokens += bucket.totalTokens;
+    acc.durationMs += bucket.durationMs;
   }
   return {
     ...acc,

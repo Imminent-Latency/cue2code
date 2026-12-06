@@ -10,7 +10,7 @@ files:
   - lib/harnesses/question-review/recording-indexer.ts
   - lib/harnesses/question-review/runtime-runner.ts
   - lib/harnesses/question-review/tools.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 status: active
 tags:
   - doctrack/type/component
@@ -88,7 +88,7 @@ flowchart TD
 ### Runtime Runner & Tools (`lib/harnesses/question-review/runtime-runner.ts`, `lib/harnesses/question-review/tools.ts`)
 - **`makeReviewStageRunner(a, choice, runtime)`**: Accumulates verified `ResearchSource`s across `a.reflection?.questionReview?.sources`, `solvingChunks`, delivered `javaHelp`, and prior stages (excluding `stageInherited` from `question-generation` so generation stays recording-only). Normalizes stage outputs prior to `validateOutput()` and routes either `createNotebookToolContext` (`run_notebook` + `notebookPolicy`) or `createQuestionReviewTools` (`QUESTION_GEN_MAX_ROUNDS = 8`, `QUESTION_STAGE_MAX_ROUNDS = 10`, `timeoutMs = 300_000`, `skipEvidenceAudit: true`).
 - **`createQuestionReviewTools(attempt, evidence)`**: Exposes parallel read-only tools `replay_seq` (1–8 seqs), `diff_seqs` (1–6 pairs via `simpleLineDiff` capped at 120 lines), `search_edits` (case-insensitive substring match up to 25 edits), `read_jobs` (`all | run | submit`), and `read_evidence` (with `seq: 0` returning `attempt.source`), all capturing receipts into `AgentEvidence`.
-- **`prepareQuestionReview()`**: Standalone entry point for pre-intake review (`app/api/agent/route.ts` `action=prepare`), managing `ReflectionNotebook` creation, checkpoint caching, and `saveReview` callback persistence.
+- **`prepareQuestionReview()`**: Standalone entry point for pre-intake review (`app/api/agent/route.ts` `action=prepare`), using `questionReviewNotebookEnabled()` (defaults `false`; opt-in via `DUO_QR_NOTEBOOK=1`) so live pre-intake and `reflect()` Question Review runs default to parallel `createQuestionReviewTools` while managing `ReflectionNotebook` checkpointing when notebook mode is explicitly enabled.
 
 ## Relationships
 - **Part of**: [[features/coaching-and-reflection|Coaching and Reflection]]

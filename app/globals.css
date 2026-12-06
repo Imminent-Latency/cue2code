@@ -7364,7 +7364,7 @@ body:has(.reflection-workspace) .toast-stack {
 }
 .agent-roster {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-3);
 }
 @media (max-width: 1120px) {
@@ -7442,6 +7442,11 @@ body:has(.reflection-workspace) .toast-stack {
   color: var(--mint);
   font-size: var(--type-caption);
   font-weight: 600;
+}
+.agent-card-model.is-secondary {
+  margin-top: 2px;
+  color: var(--muted);
+  font-weight: 500;
 }
 .agent-card-foot {
   display: flex;
@@ -8009,6 +8014,9 @@ body:has(.reflection-workspace) .toast-stack {
 }
 .workflow-wf-marker.tone-tool {
   background: #63a4ff;
+}
+.workflow-wf-marker.tone-audit {
+  background: var(--wf-tone-audit, #c084fc);
 }
 .workflow-wf-marker.tone-done {
   background: var(--mint);

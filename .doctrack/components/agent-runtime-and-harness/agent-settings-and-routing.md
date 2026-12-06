@@ -6,7 +6,7 @@ files:
   - lib/agent-settings-store.ts
   - app/api/agent/settings/route.ts
   - components/agent-settings.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 status: active
 tags:
   - doctrack/type/component
@@ -42,7 +42,7 @@ flowchart TD
   - When `preset === "low"` or `role === "connection check"`, `resolveAgentChoice()` returns `{ model: baselineModel, effort: "low" }` (where `baselineAgentModel()` reads `DUO_AGENT_MODEL ?? "gpt-6.2-sol"`). When `preset === "custom"`, it returns `settings.features[feature.id]`.
   - `resolveAuditorChoice()` honors any `explicitOverride` first; in `"custom"` mode it uses `settings.features.auditor` (or `auditorFallback`: `"match-reflection"` vs. `"baseline"`); in `"low"` mode it mirrors `coachChoice` so runtime/eval overrides stay scoped.
   - `validateAgentChoice()` verifies the model exists in the live `AgentModel[]` catalog and advertises the requested `effort`.
-- **Role-Paired Team Profiles (`availableTeamProfiles`)**: Dynamically synthesizes `"openai-low"` (`gpt-6.2-astra`/`gpt-6-astra` for `reflection`/`evaluation`/`coaching`, `gpt-6.2-sol`/`gpt-6.1-sol` for `reference`/`auditor`/`planning`) and `"claude-low"` (`claude-acp/opus`/`fable`/`claude-opus-5` paired with `claude-acp/sonnet`/`haiku`/`claude-sonnet-5`) whenever both deep and fast candidates are present in the discovered catalog.
+- **Role-Paired Team Profiles (`availableTeamProfiles`)**: Dynamically synthesizes `"openai-low"`, `"claude-low"`, `"hybrid-eval"` (Opus/Astra reflection & coaching, `openai-compat/ollama-cloud/beam` auditor, `openai-compat/ollama-cloud/gemma4:31b` Promptbook, `openai-compat/ollama-cloud/glm-5.3-flash` evaluation & planning), and `"ollama-eval"` (`glm-5.3-flash` coach, `beam` auditor & evaluation, `gemma4:31b` Promptbook & planning) whenever the required candidate models exist in the discovered catalog.
 - **Preferences Normalization**: Default values for `background` (`solvingAnalysis: true`, `preIntakeReview: true`), `defaultLanguage` (`DEFAULT_LANGUAGE`), and `auditorFallback` (`"match-reflection"`) are omitted from persisted JSON via `normalize*` helpers.
 
 ### Atomic Store & Migration (`lib/agent-settings-store.ts`)
@@ -51,7 +51,7 @@ flowchart TD
 
 ### API & Settings UI (`app/api/agent/settings/route.ts`, `components/agent-settings.tsx`)
 - **`/api/agent/settings`**: Enforces `localRequest(req)`. `GET` returns `{ settings, baseline, models: await agent().models(), modelHints: collectEvalModelHints() }`. `POST` parses `agentSettingsSchema`, validates every feature choice against live `agent().models()`, and writes via `saveAgentSettings()`.
-- **`AgentSettings`**: Renders the practice language toggle (`Java 25` / `C++26`), platform preset selector (`Low` / `Custom`), background analysis toggles (`solvingAnalysis`, `preIntakeReview`) with 5h/30d practice usage summary from `/api/diagnostics?usage=1&mode=practice`, one-click role-paired team profile cards, grouped model/effort dropdowns annotated with `EvalModelHint` metrics (using auditor-specific metrics for `auditor`), `auditorFallback` policy in Custom mode, and a dirty-state sticky save bar.
+- **`AgentSettings`**: Renders the practice language toggle (`Java 25` / `C++26`), platform preset selector (`Low` / `Custom`), background analysis toggles (`solvingAnalysis`, `preIntakeReview`) with 5h/30d practice usage summary from `/api/diagnostics?usage=1&mode=practice`, one-click role-paired team profile cards, grouped model/effort dropdowns annotated with per-role `EvalModelHint` metrics (auditor, reference, debrief/rating, and reflection), `auditorFallback` policy in Custom mode, and a dirty-state sticky save bar.
 
 ## Relationships
 - **Part of**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]]

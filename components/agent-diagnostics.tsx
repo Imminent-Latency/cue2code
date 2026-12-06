@@ -410,7 +410,12 @@ export function WorkflowTracesView({
                 viewMode === "workflows"
                   ? workflowMeta(r.role).label
                   : stageMeta(r).label;
-              const modelLabel = r.model ?? fam?.models?.[0] ?? "Workflow";
+              const famModels = fam?.models?.length ? fam.models : [];
+              const modelLabel = r.model
+                ? r.model
+                : famModels.length > 1
+                  ? `${famModels.slice(0, 2).join(" + ")}${famModels.length > 2 ? ` +${famModels.length - 2}` : ""}`
+                  : (famModels[0] ?? "Workflow");
               const famLabel =
                 fam && viewMode === "workflows"
                   ? `${fam.runCount} ${fam.runCount === 1 ? "step" : "steps"}${
@@ -422,13 +427,17 @@ export function WorkflowTracesView({
               const modelDetail = `${modelLabel}${r.effort ? ` · ${r.effort}` : ""}${
                 r.mode !== "practice" ? ` · ${r.mode}` : ""
               }`;
+              const allModelsTitle =
+                !r.model && famModels.length > 2
+                  ? `${modelDetail} [${famModels.join(", ")}]`
+                  : modelDetail;
               return (
                 <button
                   type="button"
                   key={r.id}
                   className={`diagnostic-run ${isSelectedRun ? "selected" : ""}`}
                   aria-current={isSelectedRun ? "true" : undefined}
-                  title={`${r.role} · ${r.kind} · ${r.mode} · ${time(r.startedAt)} · ${modelDetail}${famLabel ? ` · ${famLabel}` : ""}`}
+                  title={`${r.role} · ${r.kind} · ${r.mode} · ${time(r.startedAt)} · ${allModelsTitle}${famLabel ? ` · ${famLabel}` : ""}`}
                   onClick={() => setSelected(r.id)}
                 >
                   <span className="diagnostic-run-head">
@@ -557,7 +566,8 @@ export function WorkflowTracesView({
                       onClick={() => setSelected(r.id)}
                     >
                       {r.parentId ? "↳ " : ""}
-                      {r.role} · {r.kind} · {r.status}
+                      {stageMeta(r).label}
+                      {r.model ? ` · ${r.model}` : ""} · {r.status}
                     </Button>
                   ))}
                 </div>
@@ -796,6 +806,183 @@ function DiagnosticEventBody({
   }
 
   const d = event.data;
+
+  if (event.kind === "audit.hydrator") {
+    const hydratedSeqs = Array.isArray(d.hydratedSeqs) ? d.hydratedSeqs : [];
+    const unavailableSeqs = Array.isArray(d.unavailableSeqs) ? d.unavailableSeqs : [];
+    const blockingCount = typeof d.blockingCount === "number" ? d.blockingCount : 0;
+    const advisoryCount = typeof d.advisoryCount === "number" ? d.advisoryCount : 0;
+    const dur =
+      typeof d.durationMs === "number" ? `${d.durationMs}ms` : undefined;
+    return (
+      <div className="diagnostic-event-sections">
+        <div className="diagnostic-section-note">
+          {[
+            d.pass !== undefined ? `Stage-A pass ${d.pass}` : "Stage-A hydrator",
+            `${hydratedSeqs.length} hydrated seq${hydratedSeqs.length === 1 ? "" : "s"}`,
+            blockingCount > 0 ? `${blockingCount} blocking` : "0 blocking",
+            advisoryCount > 0 ? `${advisoryCount} advisory` : "",
+            dur,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </div>
+        {hydratedSeqs.length > 0 && (
+          <>
+            <div className="diagnostic-section-label">Hydrated sequences</div>
+            <pre>{JSON.stringify(hydratedSeqs)}</pre>
+          </>
+        )}
+        {unavailableSeqs.length > 0 && (
+          <>
+            <div className="diagnostic-section-label">Unavailable sequences</div>
+            <pre className="diagnostic-error">{JSON.stringify(unavailableSeqs)}</pre>
+          </>
+        )}
+        <details className="diagnostic-subblock">
+          <summary>Raw payload</summary>
+          <pre>{JSON.stringify(d, null, 2)}</pre>
+        </details>
+      </div>
+    );
+  }
+
+  if (event.kind === "audit.result") {
+    const blockingIssues = Array.isArray(d.issues) ? d.issues : [];
+    const advisoryIssues = Array.isArray(d.advisoryIssues)
+      ? d.advisoryIssues
+      : [];
+    const blockingCount =
+      typeof d.blockingCount === "number"
+        ? d.blockingCount
+        : blockingIssues.length;
+    const advisoryCount =
+      typeof d.advisoryCount === "number"
+        ? d.advisoryCount
+        : advisoryIssues.length;
+    const dgCount =
+      typeof d.goalpostDowngradedCount === "number"
+        ? d.goalpostDowngradedCount
+        : 0;
+    return (
+      <div className="diagnostic-event-sections">
+        <div className="diagnostic-section-note">
+          {[
+            d.pass !== undefined ? `Stage-B pass ${d.pass}` : "Stage-B audit",
+            d.ok === true ? "Approved" : "Rejected",
+            `${blockingCount} blocking`,
+            `${advisoryCount} advisory`,
+            dgCount > 0 ? `${dgCount} goalpost downgraded` : "",
+            typeof d.toolRounds === "number"
+              ? `${d.toolRounds} tool round${d.toolRounds === 1 ? "" : "s"}`
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </div>
+        {blockingIssues.length > 0 && (
+          <>
+            <div className="diagnostic-section-label">Blocking issues</div>
+            <pre className="diagnostic-error">
+              {JSON.stringify(blockingIssues, null, 2)}
+            </pre>
+          </>
+        )}
+        {advisoryIssues.length > 0 && (
+          <>
+            <div className="diagnostic-section-label">Advisory issues</div>
+            <pre>{JSON.stringify(advisoryIssues, null, 2)}</pre>
+          </>
+        )}
+        <details className="diagnostic-subblock">
+          <summary>Raw payload</summary>
+          <pre>{JSON.stringify(d, null, 2)}</pre>
+        </details>
+      </div>
+    );
+  }
+
+  if (event.kind === "tool.batch.started") {
+    const round = typeof d.round === "number" ? d.round : 0;
+    const count = typeof d.count === "number" ? d.count : 0;
+    const parallelCount =
+      typeof d.parallelCount === "number" ? d.parallelCount : 0;
+    const serialCount = typeof d.serialCount === "number" ? d.serialCount : 0;
+    return (
+      <div className="diagnostic-event-sections">
+        <div className="diagnostic-section-note">
+          {`Round ${round} · ${count} call${count === 1 ? "" : "s"} (${parallelCount} parallel, ${serialCount} serial)`}
+        </div>
+        <details className="diagnostic-subblock">
+          <summary>Raw payload</summary>
+          <pre>{JSON.stringify(d, null, 2)}</pre>
+        </details>
+      </div>
+    );
+  }
+
+  if (event.kind === "question-review.index") {
+    const milestones =
+      typeof d.milestones === "number" ? d.milestones : undefined;
+    const phases = typeof d.phases === "number" ? d.phases : undefined;
+    const totalEvents =
+      typeof d.totalEvents === "number" ? d.totalEvents : undefined;
+    const jobCount = typeof d.jobCount === "number" ? d.jobCount : undefined;
+    const durationMs =
+      typeof d.durationMs === "number" ? `${d.durationMs}ms` : undefined;
+    return (
+      <div className="diagnostic-event-sections">
+        <div className="diagnostic-section-note">
+          {[
+            "RecordingIndex",
+            milestones !== undefined ? `${milestones} milestones` : "",
+            phases !== undefined ? `${phases} phases` : "",
+            totalEvents !== undefined ? `${totalEvents} events` : "",
+            jobCount !== undefined ? `${jobCount} jobs` : "",
+            durationMs,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </div>
+        <details className="diagnostic-subblock">
+          <summary>Index summary</summary>
+          <pre>{JSON.stringify(d, null, 2)}</pre>
+        </details>
+      </div>
+    );
+  }
+
+  if (event.kind === "question-review.sanitized") {
+    const notes = Array.isArray(d.notes)
+      ? d.notes
+      : Array.isArray(d.changes)
+        ? d.changes
+        : [];
+    const count =
+      typeof d.count === "number" ? d.count : notes.length;
+    return (
+      <div className="diagnostic-event-sections">
+        <div className="diagnostic-section-note">
+          {[
+            typeof d.stage === "string" ? d.stage : "Question review receipt sanitizer",
+            `${count} sanitization adjustment${count === 1 ? "" : "s"}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </div>
+        {notes.length > 0 && (
+          <>
+            <div className="diagnostic-section-label">Adjustments</div>
+            <pre>{JSON.stringify(notes, null, 2)}</pre>
+          </>
+        )}
+        <details className="diagnostic-subblock">
+          <summary>Raw payload</summary>
+          <pre>{JSON.stringify(d, null, 2)}</pre>
+        </details>
+      </div>
+    );
+  }
 
   if (event.kind === "tool.call") {
     return (

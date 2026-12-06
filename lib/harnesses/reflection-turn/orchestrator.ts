@@ -55,6 +55,7 @@ import type {
 import {
   createNotebookToolContext,
   makeReviewStageRunner,
+  questionReviewNotebookEnabled,
   type ReflectionNotebookOptions,
 } from "../question-review";
 import { buildReflectionTurnPolicy } from "./policy";
@@ -232,20 +233,22 @@ export async function reflect(
     ),
     ...override,
   };
-  const useNotebook = reflectionNotebookEnabled(notebookOpts?.enabled);
+  const useTurnNotebook = reflectionNotebookEnabled(notebookOpts?.enabled);
+  const useQrNotebook = questionReviewNotebookEnabled(notebookOpts?.enabled);
   const recordingHash = questionRecordingHash(a);
   const seedCheckpoint =
     notebookOpts?.checkpoint ??
     (notebookOpts?.useCache === false
       ? undefined
       : getCachedNotebookCheckpoint(a.id, recordingHash));
-  const notebook = useNotebook
-    ? await ReflectionNotebook.create(a, {
-        recordingHash,
-        backend: notebookOpts?.backend,
-        checkpoint: seedCheckpoint,
-      })
-    : undefined;
+  const notebook =
+    useTurnNotebook || useQrNotebook
+      ? await ReflectionNotebook.create(a, {
+          recordingHash,
+          backend: notebookOpts?.backend,
+          checkpoint: seedCheckpoint,
+        })
+      : undefined;
   try {
     const questionReview = evalOpts?.precomputedQuestionReview
       ? structuredClone(evalOpts.precomputedQuestionReview)
@@ -254,7 +257,7 @@ export async function reflect(
           a,
           makeReviewStageRunner(a, choice),
           choice,
-          notebook ? { notebook } : undefined,
+          useQrNotebook && notebook ? { notebook } : undefined,
         )));
     throwIfAborted();
     saveReview?.(questionReview);
@@ -311,9 +314,10 @@ export async function reflect(
       conversation: aliasedConversation,
       demonstration: a.demonstration ?? false,
     };
-    const notebookContext = notebook
-      ? compactNotebookContext(a, notebook)
-      : undefined;
+    const notebookContext =
+      useTurnNotebook && notebook
+        ? compactNotebookContext(a, notebook)
+        : undefined;
     const coachInput = notebookContext
       ? {
           ...baseInput,
@@ -335,7 +339,7 @@ export async function reflect(
       reviewedCoachingPolicy,
       notebookPolicy,
       useSdk: evalOpts?.harness === "sdk",
-      useNotebook: Boolean(notebook),
+      useNotebook: Boolean(useTurnNotebook && notebook),
     });
     const { allQuestionIds, verifiedQuestionIds, turnOutputSchema } =
       buildReflectionTurnSchema(questionReview);
@@ -390,7 +394,7 @@ export async function reflect(
               ...(evalOpts?.auditChoice
                 ? { auditChoice: evalOpts.auditChoice }
                 : {}),
-              ...(notebook
+              ...(useTurnNotebook && notebook
                 ? {
                     extraTools: createNotebookToolContext(
                       notebook,
@@ -419,7 +423,7 @@ export async function reflect(
     let notebookCheckpoint: NotebookCheckpoint | undefined;
     let notebookStats: NotebookStats | undefined;
     let notebookIpynb: ReturnType<ReflectionNotebook["toIpynb"]> | undefined;
-    if (notebook) {
+    if (useTurnNotebook && notebook) {
       throwIfAborted();
       notebookCheckpoint = await notebook.checkpoint();
       notebookStats = structuredClone(notebook.stats);

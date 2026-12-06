@@ -65,6 +65,7 @@ function classifyUsage(
   else if (
     rootRole === "rating attribution" ||
     rootRole === "evaluate" ||
+    rootRole === "debrief" ||
     role === "evaluator"
   )
     feature = "evaluation";
@@ -83,6 +84,8 @@ function classifyUsage(
   else if (kind === "question-analysis") stage = "question-analysis";
   else if (kind === "question-judgment") stage = "question-judgment";
   else if (kind === "rating-attribution") stage = "rating-attribution";
+  else if (kind === "evaluation-reply") stage = "evaluation-reply";
+  else if (kind === "reference-help") stage = "java-help-reply";
   else if (kind === "audit") stage = "audit";
   else if (kind === "research") stage = "doc-search";
   else if (kind === "model") {
@@ -298,8 +301,20 @@ export class TraceStore {
   backfillUsage() {
     const missing = this.db
       .prepare(
-        `SELECT r.id FROM agent_runs r LEFT JOIN agent_usage_ledger u ON u.id = r.id
-         WHERE u.id IS NULL AND r.kind NOT IN ('workflow','question-review')`,
+        `SELECT r.id FROM agent_runs r
+         LEFT JOIN agent_usage_ledger u ON u.id = r.id
+         WHERE r.kind NOT IN ('workflow','question-review')
+           AND (
+             u.id IS NULL
+             OR (u.stage = 'other-model' AND r.kind IN ('evaluation-reply', 'reference-help'))
+             OR (
+               u.feature = 'other'
+               AND EXISTS (
+                 SELECT 1 FROM agent_runs root
+                 WHERE root.id = r.rootId AND root.role = 'debrief'
+               )
+             )
+           )`,
       )
       .all() as { id: string }[];
     for (const row of missing) this.syncUsage(row.id);
@@ -436,6 +451,7 @@ export class TraceStore {
     filters: {
       role?: string;
       roles?: string[];
+      kind?: string;
       rootsOnly?: boolean;
       status?: string;
       mode?: string;
@@ -452,7 +468,7 @@ export class TraceStore {
       clauses.push(`role IN (${filters.roles.map(() => "?").join(",")})`);
       args.push(...filters.roles);
     }
-    for (const key of ["role", "status", "mode", "attemptId"] as const)
+    for (const key of ["role", "kind", "status", "mode", "attemptId"] as const)
       if (filters[key]) {
         clauses.push(`${key}=?`);
         args.push(filters[key]!);
@@ -858,4 +874,11 @@ export async function traced<T>(
       throw e;
     }
   });
+}
+export async function tracedRoot<T>(
+  meta: TraceMeta,
+  fn: (trace: AgentTrace) => Promise<T>,
+  store?: TraceStore,
+): Promise<T> {
+  return traceScope.exit(() => traced(meta, fn, store));
 }

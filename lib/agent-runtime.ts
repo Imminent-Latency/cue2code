@@ -1335,7 +1335,7 @@ export class AgentRuntime {
               dynamicTools: dynamicTools as any,
               handleTool: handleAcpTool,
               searchDomains: options?.searchDomains,
-              ...(options?.maxToolRounds
+              ...(options?.maxToolRounds !== undefined
                 ? { maxToolRounds: options.maxToolRounds }
                 : options?.audit
                   ? { maxToolRounds: AUDITOR_MAX_ROUNDS }

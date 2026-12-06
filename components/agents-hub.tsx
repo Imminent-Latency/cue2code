@@ -7,8 +7,10 @@ import {
   BookOpenCheck,
   ChevronRight,
   Compass,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Target,
 } from "lucide-react";
 import CoachMemory, {
   COACH_MEMORY_SECTION_LABELS,
@@ -33,9 +35,11 @@ import type {
 } from "@/lib/agent-trace-types";
 import {
   AGENT_ROSTER,
+  extractRunTotalTokens,
   formatCompactTokens,
   formatDurationMs,
   getAgentDefinition,
+  stageMeta,
   summarizeAgentUsage,
   workflowMeta,
   type AgentId,
@@ -52,9 +56,11 @@ export const AGENTS_TAB_LABELS: Record<AgentsTab, string> = {
 
 const AGENT_ICONS: Record<AgentId, typeof Sparkles> = {
   coach: Sparkles,
+  auditor: ShieldCheck,
+  focused: Target,
   reference: BookOpenCheck,
-  planner: Compass,
   evaluator: Award,
+  planner: Compass,
 };
 
 const shortTime = (at: number) =>
@@ -125,22 +131,30 @@ export default function AgentsHub({
 
   const loadRecent = useCallback(async (agentId: AgentId) => {
     const def = getAgentDefinition(agentId);
-    const params = new URLSearchParams({
-      roots: "1",
-      roles: def.workflowRoles.join(","),
-    });
+    const params = def.recentKind
+      ? new URLSearchParams({ kind: def.recentKind })
+      : new URLSearchParams({
+          roots: "1",
+          roles: def.workflowRoles.join(","),
+        });
     const res: RecentListing = await api(`/api/diagnostics?${params}`);
     setRecentByAgent((prev) => ({ ...prev, [agentId]: res }));
   }, []);
 
   useEffect(() => {
+    setCoachSection("overview");
+  }, [selectedAgent]);
+
+  useEffect(() => {
     if (tab !== "agents") return;
     let live = true;
     const def = getAgentDefinition(selectedAgent);
-    const params = new URLSearchParams({
-      roots: "1",
-      roles: def.workflowRoles.join(","),
-    });
+    const params = def.recentKind
+      ? new URLSearchParams({ kind: def.recentKind })
+      : new URLSearchParams({
+          roots: "1",
+          roles: def.workflowRoles.join(","),
+        });
     void api(`/api/diagnostics?${params}`)
       .then((res: RecentListing) => {
         if (live) {
@@ -307,7 +321,7 @@ export default function AgentsHub({
                 </Button>
               </div>
 
-              {selectedAgent === "coach" && (
+              {selectedDef.hasMemory && (
                 <SectionSwitch
                   aria-label="Coach sections"
                   value={coachSection}
@@ -324,7 +338,7 @@ export default function AgentsHub({
                 />
               )}
 
-              {selectedAgent === "coach" && coachSection !== "overview" ? (
+              {selectedDef.hasMemory && coachSection !== "overview" ? (
                 <CoachMemory
                   onOpen={onOpenAttempt}
                   embedded
@@ -385,7 +399,10 @@ export default function AgentsHub({
 
                   <div className="agent-recent-section">
                     <div className="agent-recent-head">
-                      <h4>Recent {selectedDef.name.toLowerCase()} workflows</h4>
+                      <h4>
+                        Recent {selectedDef.name.toLowerCase()}{" "}
+                        {selectedDef.recentKind ? "runs" : "workflows"}
+                      </h4>
                       <button
                         type="button"
                         className="agent-view-all-link"
@@ -395,19 +412,31 @@ export default function AgentsHub({
                       </button>
                     </div>
                     {!selectedRecent && (
-                      <p className="usage-empty">Loading recent workflows…</p>
+                      <p className="usage-empty">
+                        Loading recent{" "}
+                        {selectedDef.recentKind ? "runs" : "workflows"}…
+                      </p>
                     )}
                     {selectedRecent && selectedRecent.runs.length === 0 && (
                       <p className="usage-empty">
-                        No recorded workflows for {selectedDef.name} yet.
+                        No recorded{" "}
+                        {selectedDef.recentKind ? "runs" : "workflows"} for{" "}
+                        {selectedDef.name} yet.
                       </p>
                     )}
                     {selectedRecent && selectedRecent.runs.length > 0 && (
                       <div className="agent-recent-list">
                         {selectedRecent.runs.slice(0, 5).map((run) => {
-                          const fam =
-                            selectedRecent.familySummaries?.[run.rootId];
-                          const meta = workflowMeta(run.role);
+                          const isStageRun = Boolean(selectedDef.recentKind);
+                          const fam = isStageRun
+                            ? undefined
+                            : selectedRecent.familySummaries?.[run.rootId];
+                          const label = isStageRun
+                            ? stageMeta(run).label
+                            : workflowMeta(run.role).label;
+                          const runTokens = isStageRun
+                            ? extractRunTotalTokens(run.usage)
+                            : 0;
                           return (
                             <button
                               type="button"
@@ -418,10 +447,16 @@ export default function AgentsHub({
                               }
                             >
                               <div className="agent-recent-main">
-                                <strong>{meta.label}</strong>
+                                <strong>{label}</strong>
                                 <span className="agent-recent-meta">
                                   {shortTime(run.startedAt)} ·{" "}
                                   {formatDurationMs(elapsedMs(run))}
+                                  {isStageRun && run.model
+                                    ? ` · ${run.model}`
+                                    : ""}
+                                  {isStageRun && runTokens > 0
+                                    ? ` · ${formatCompactTokens(runTokens)} tok`
+                                    : ""}
                                   {fam
                                     ? ` · ${fam.runCount} ${fam.runCount === 1 ? "step" : "steps"}`
                                     : ""}

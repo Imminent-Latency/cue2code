@@ -5,7 +5,7 @@ files:
   - lib/eval-suite-store.ts
   - lib/eval-suite-types.ts
   - lib/eval-model-hints.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 status: active
 tags:
   - doctrack/type/component
@@ -62,7 +62,7 @@ flowchart TD
 - **Design Docs (`listRecommendations`, `getRecommendation`)**: Serves an allowlisted set of 4 markdown docs (`UNIFIED_AGENT_HARNESS_ARCHITECTURE.md`, `STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md`, `AGENT_EVALS_DESIGN.md`, `PYTHON_COACH_SDK_DESIGN.md`).
 
 ### Model Picker Hints (`lib/eval-model-hints.ts`)
-- **`aggregateEvalModelHints()`**: Scans up to 10 most recent `opening`/`checkpoint` runs (combining newest per `modelSpec::mode`) for warm approval rate, p50 duration, and tokens per approved turn, then overlays metrics from up to 6 recent full `auditor` runs (`totalItems >= 20`) for recall, FPR, p50 duration, and tokens/check.
+- **`aggregateEvalModelHints()`**: Scans up to 10 most recent `opening`/`checkpoint` runs (combining newest per `modelSpec::mode`) for warm approval rate, p50 duration, and tokens per approved turn, then overlays metrics from up to 6 recent full `auditor` runs (`totalItems >= 20`) plus specialized `reference-help` (`totalItems >= 10`), `debrief` (`totalItems >= 6`), and `rating` (`totalItems >= 6`) runs (`referenceSummaryText`, `debriefSummaryText`, `ratingSummaryText`, `evaluationSummaryText`).
 - **`addAliasKeys()`**: Registers normalized alias keys across `ollama/<id>`, `openai-compat/ollama/<id>`, `openai-compat/ollama-cloud/<id>`, and unprefixed IDs so `AgentSettings` catalog lookups match regardless of provider prefix.
 - **`collectEvalModelHints()`**: Caches results in memory keyed by `${getEvalsRootDir()}::${id:mtimeMs...}` and invokes `getEvalRunDetail(id, undefined, { skipTraces: true })` to avoid opening SQLite trace DBs during settings requests.
 

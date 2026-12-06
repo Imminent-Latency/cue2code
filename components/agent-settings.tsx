@@ -78,7 +78,25 @@ export default function AgentSettings({
     void load();
   }, []);
   const custom = settings?.preset === "custom";
-  const buildGroupedModels = (forAuditor: boolean) => {
+  type FeatureHintKind = "default" | "auditor" | "reference" | "evaluation";
+  const selectHintText = (
+    hint: EvalModelHint | undefined,
+    kind: FeatureHintKind,
+  ): string | undefined => {
+    if (!hint) return undefined;
+    if (kind === "auditor") return hint.auditorSummaryText ?? hint.summaryText;
+    if (kind === "reference") return hint.referenceSummaryText ?? hint.summaryText;
+    if (kind === "evaluation") {
+      return (
+        hint.evaluationSummaryText ??
+        hint.debriefSummaryText ??
+        hint.ratingSummaryText ??
+        hint.summaryText
+      );
+    }
+    return hint.summaryText;
+  };
+  const buildGroupedModels = (kind: FeatureHintKind) => {
     const groups = new Map<string, { value: string; label: string }[]>();
     for (const m of models) {
       const groupName = m.providerLabel ?? "Connected runtime";
@@ -88,9 +106,7 @@ export default function AgentSettings({
         groups.set(groupName, items);
       }
       const hint = modelHints[m.model];
-      const hintLabel = forAuditor
-        ? (hint?.auditorSummaryText ?? hint?.summaryText)
-        : hint?.summaryText;
+      const hintLabel = selectHintText(hint, kind);
       items.push({
         value: m.model,
         label: hintLabel ? `${m.name} (${hintLabel})` : m.name,
@@ -98,8 +114,10 @@ export default function AgentSettings({
     }
     return [...groups.entries()].map(([group, items]) => ({ group, items }));
   };
-  const groupedModels = buildGroupedModels(false);
-  const groupedAuditorModels = buildGroupedModels(true);
+  const groupedModels = buildGroupedModels("default");
+  const groupedAuditorModels = buildGroupedModels("auditor");
+  const groupedReferenceModels = buildGroupedModels("reference");
+  const groupedEvaluationModels = buildGroupedModels("evaluation");
   const teamProfiles = availableTeamProfiles(models);
   const matchesProfile = (profile: AgentTeamProfile) =>
     settings?.preset === "custom" &&
@@ -422,9 +440,9 @@ export default function AgentSettings({
                     Feature configuration
                   </Title>
                   <Text className="settings-help">
-                    Mix any discovered Codex or Claude model per feature.
-                    Changes apply to the next request; a running reply keeps its
-                    settings.
+                    Mix any discovered Codex, Claude, or OpenAI-compatible model
+                    per feature. Changes apply to the next request; a running
+                    reply keeps its settings.
                   </Text>
                 </div>
                 <Badge variant="light">
@@ -443,12 +461,23 @@ export default function AgentSettings({
                     (m) => m.model === choice.model,
                   );
                   const hint = modelHints[choice.model];
-                  const hintText =
+                  const hintKind: FeatureHintKind =
                     feature.id === "auditor"
-                      ? (hint?.auditorSummaryText ?? hint?.summaryText)
-                      : hint?.summaryText;
+                      ? "auditor"
+                      : feature.id === "reference"
+                        ? "reference"
+                        : feature.id === "evaluation"
+                          ? "evaluation"
+                          : "default";
+                  const hintText = selectHintText(hint, hintKind);
                   const selectGroups =
-                    feature.id === "auditor" ? groupedAuditorModels : groupedModels;
+                    hintKind === "auditor"
+                      ? groupedAuditorModels
+                      : hintKind === "reference"
+                        ? groupedReferenceModels
+                        : hintKind === "evaluation"
+                          ? groupedEvaluationModels
+                          : groupedModels;
                   return (
                     <div key={feature.id} className="feature-row">
                       <div className="feature-row-text">

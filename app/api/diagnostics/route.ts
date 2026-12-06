@@ -15,6 +15,7 @@ export async function GET(req: Request) {
         usage: z.literal("1").optional(),
         role: z.string().max(100).optional(),
         roles: z.string().max(400).optional(),
+        kind: z.string().max(100).optional(),
         roots: z.literal("1").optional(),
         status: z
           .enum(["running", "succeeded", "failed", "interrupted", "timed-out"])
