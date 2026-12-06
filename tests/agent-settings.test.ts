@@ -680,3 +680,144 @@ test("aggregateEvalModelHints merges newest full auditor metrics under resolved 
   }) as unknown as EvalDetail);
   assert.ok(splitHints["model-5"], "Expected 6th split run model hint to be retained");
 });
+
+test("availableTeamProfiles includes eval-tuned profiles when Ollama Cloud models exist and aggregateEvalModelHints tracks specialized modes", () => {
+  const mixedCatalog = [
+    { model: "gpt-6.2-astra", name: "Astra", efforts: ["low", "medium"] },
+    { model: "gpt-6.2-sol", name: "Sol", efforts: ["low"] },
+    { model: "claude-acp/opus", name: "Opus", efforts: ["low", "medium"] },
+    { model: "claude-acp/sonnet", name: "Sonnet", efforts: ["low"] },
+    { model: "openai-compat/ollama-cloud/beam", name: "Beam", efforts: ["low"] },
+    { model: "openai-compat/ollama-cloud/gemma4:31b", name: "Gemma 4", efforts: ["low"] },
+    { model: "openai-compat/ollama-cloud/glm-5.3-flash", name: "GLM 5.3", efforts: ["low"] },
+  ];
+  const profiles = availableTeamProfiles(mixedCatalog);
+  const hybrid = profiles.find((p) => p.id === "hybrid-eval");
+  const ollama = profiles.find((p) => p.id === "ollama-eval");
+  assert.ok(hybrid);
+  assert.ok(ollama);
+  assert.equal(hybrid.features.reflection.model, "claude-acp/opus");
+  assert.equal(hybrid.features.auditor.model, "openai-compat/ollama-cloud/beam");
+  assert.equal(hybrid.features.reference.model, "openai-compat/ollama-cloud/gemma4:31b");
+  assert.equal(hybrid.features.evaluation.model, "openai-compat/ollama-cloud/glm-5.3-flash");
+  assert.equal(ollama.features.reflection.model, "openai-compat/ollama-cloud/glm-5.3-flash");
+  assert.equal(ollama.features.auditor.model, "openai-compat/ollama-cloud/beam");
+  assert.equal(ollama.features.reference.model, "openai-compat/ollama-cloud/gemma4:31b");
+  assert.equal(ollama.features.evaluation.model, "openai-compat/ollama-cloud/beam");
+
+  type EvalRuns = Parameters<typeof aggregateEvalModelHints>[0];
+  type EvalDetail = ReturnType<Parameters<typeof aggregateEvalModelHints>[1]>;
+  const baseModelSummary = {
+    modelSpec: "ollama/gemma4:31b",
+    resolvedModel: "openai-compat/ollama-cloud/gemma4:31b",
+    effort: "low",
+    totalCases: 12,
+    coachOkCount: 12,
+    warmTotal: 0,
+    warmOk: 0,
+    coldTotal: 0,
+    coldOk: 0,
+    auditPass1Count: 0,
+    auditPass1Rate: null,
+    avgDeterministicScore: null,
+    avgJudgeScore: null,
+    judgeScoredCount: 0,
+    medianDurationMs: 2600,
+    p95DurationMs: 5700,
+    totalObservedTokens: 10000,
+    tokensPerApproved: null,
+    timeouts: 0,
+    provider5xx: 0,
+    justifiedReadyCount: 0,
+    prematureReadyCount: 0,
+    learnerExitCount: 0,
+    deliveryErrorCount: 0,
+    deliveredTurns: 0,
+    attemptedTurns: 0,
+  };
+  const runs = [
+    {
+      id: "ref-run",
+      label: "ref-run",
+      mode: "reference-help",
+      harness: "classic",
+      auditor: "off",
+      suite: "reference-help-all",
+      reviewMode: "n/a",
+      judgeSpec: "none",
+      createdAt: null,
+      mtimeMs: 3000,
+      hasTracesDb: true,
+      totalItems: 36,
+      models: ["ollama/gemma4:31b"],
+      modelCount: 1,
+    },
+    {
+      id: "debrief-run",
+      label: "debrief-run",
+      mode: "debrief",
+      harness: "classic",
+      auditor: "off",
+      suite: "debrief-all",
+      reviewMode: "n/a",
+      judgeSpec: "none",
+      createdAt: null,
+      mtimeMs: 4000,
+      hasTracesDb: true,
+      totalItems: 12,
+      models: ["ollama/glm-5.3-flash"],
+      modelCount: 1,
+    },
+    {
+      id: "rating-run",
+      label: "rating-run",
+      mode: "rating",
+      harness: "classic",
+      auditor: "off",
+      suite: "rating-all",
+      reviewMode: "n/a",
+      judgeSpec: "none",
+      createdAt: null,
+      mtimeMs: 5000,
+      hasTracesDb: true,
+      totalItems: 14,
+      models: ["ollama/glm-5.3-flash"],
+      modelCount: 1,
+    },
+  ] as unknown as EvalRuns;
+  const details: Record<string, EvalDetail> = {
+    "ref-run": {
+      modelSummaries: [{ ...baseModelSummary, totalCases: 36, coachOkCount: 36, medianDurationMs: 2600 }],
+    } as unknown as EvalDetail,
+    "debrief-run": {
+      modelSummaries: [
+        {
+          ...baseModelSummary,
+          modelSpec: "ollama/glm-5.3-flash",
+          resolvedModel: "openai-compat/ollama-cloud/glm-5.3-flash",
+          totalCases: 12,
+          coachOkCount: 12,
+          medianDurationMs: 8200,
+        },
+      ],
+    } as unknown as EvalDetail,
+    "rating-run": {
+      modelSummaries: [
+        {
+          ...baseModelSummary,
+          modelSpec: "ollama/glm-5.3-flash",
+          resolvedModel: "openai-compat/ollama-cloud/glm-5.3-flash",
+          totalCases: 14,
+          coachOkCount: 14,
+          medianDurationMs: 1400,
+        },
+      ],
+    } as unknown as EvalDetail,
+  };
+  const hints = aggregateEvalModelHints(runs, (id) => details[id]!);
+  assert.equal(hints["openai-compat/ollama-cloud/gemma4:31b"]?.referenceSummaryText, "Ref 100% (36/36) · 2.6s p50");
+  assert.equal(
+    hints["openai-compat/ollama-cloud/glm-5.3-flash"]?.evaluationSummaryText,
+    "Debrief 100% (12/12) · 8.2s p50 | Rating 100% (14/14) · 1.4s p50",
+  );
+});

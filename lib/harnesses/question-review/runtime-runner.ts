@@ -354,6 +354,10 @@ export function makeReviewStageRunner(
   };
 }
 
+export function questionReviewNotebookEnabled(override?: boolean): boolean {
+  return override ?? process.env.DUO_QR_NOTEBOOK === "1";
+}
+
 export async function prepareQuestionReview(
   a: Attempt,
   override?: Partial<AgentChoice>,
@@ -369,7 +373,7 @@ export async function prepareQuestionReview(
     ),
     ...override,
   };
-  const useNotebook = reflectionNotebookEnabled(notebookOpts?.enabled);
+  const useNotebook = questionReviewNotebookEnabled(notebookOpts?.enabled);
   const recordingHash = questionRecordingHash(a);
   const seedCheckpoint =
     notebookOpts?.checkpoint ??

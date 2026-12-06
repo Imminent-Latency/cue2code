@@ -5,5 +5,6 @@ export {
   createNotebookToolContext,
   makeReviewStageRunner,
   prepareQuestionReview,
+  questionReviewNotebookEnabled,
   type ReflectionNotebookOptions,
 } from "./runtime-runner";

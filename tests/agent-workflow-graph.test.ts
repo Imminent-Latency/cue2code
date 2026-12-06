@@ -6,13 +6,16 @@ import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MantineProvider } from "@mantine/core";
+import { agentFeatures } from "../lib/agent-settings";
 import {
+  AGENT_ROSTER,
   buildWorkflowGraph,
   buildWorkflowWaterfall,
+  stageMeta,
   summarizeAgentUsage,
   tokenComposition,
 } from "../lib/agent-workflow-graph";
-import { TraceStore } from "../lib/agent-traces";
+import { TraceStore, traced, tracedRoot } from "../lib/agent-traces";
 import { GET } from "../app/api/diagnostics/route";
 import type {
   TraceDetail,
@@ -436,4 +439,204 @@ test("AgentBlueprintGraphic and WorkflowTraceVisuals render valid SSR markup", (
   assert.match(wfHtml, /Evidence analyst #1/);
   assert.match(wfHtml, /Audit #2/);
   assert.match(wfHtml, /557\.5k/);
+});
+
+test("AGENT_ROSTER, stageMeta, and TraceStore classify Phase 1-5 workflows cleanly", () => {
+  assert.equal(AGENT_ROSTER.length, 6);
+  assert.deepEqual(
+    new Set(AGENT_ROSTER.map((a) => a.primaryFeatureId)),
+    new Set(agentFeatures.map((f) => f.id)),
+  );
+  for (const agentDef of AGENT_ROSTER) {
+    const bpHtml = renderToStaticMarkup(createElement(AgentBlueprintGraphic, { agentId: agentDef.id }));
+    assert.match(bpHtml, /Workflow blueprint/);
+  }
+  const evaluator = AGENT_ROSTER.find((a) => a.id === "evaluator")!;
+  assert.ok(evaluator.workflowRoles.includes("debrief"));
+  assert.equal(stageMeta({ role: "java reference", kind: "reference-help" }).label, "Promptbook reply");
+  assert.equal(stageMeta({ role: "evaluator", kind: "evaluation-reply" }).label, "Debrief reply");
+
+  const stageWindow: UsageWindowSummary = {
+    windowKey: "last30d",
+    label: "Last 30 days",
+    calls: 5,
+    succeededCalls: 5,
+    failedCalls: 0,
+    inputTokens: 5000,
+    cachedInputTokens: 1000,
+    outputTokens: 1000,
+    reasoningTokens: 0,
+    totalTokens: 6000,
+    durationMs: 4000,
+    sessions: 2,
+    avgCallsPerSession: 2.5,
+    avgTokensPerSession: 3000,
+    byFeature: [
+      {
+        key: "coaching",
+        label: "Focused coaching",
+        calls: 2,
+        succeededCalls: 2,
+        failedCalls: 0,
+        inputTokens: 2000,
+        cachedInputTokens: 500,
+        outputTokens: 400,
+        reasoningTokens: 0,
+        totalTokens: 2400,
+        durationMs: 1200,
+      },
+    ],
+    byStage: [
+      {
+        key: "audit",
+        label: "Verification audit",
+        calls: 3,
+        succeededCalls: 3,
+        failedCalls: 0,
+        inputTokens: 3000,
+        cachedInputTokens: 500,
+        outputTokens: 600,
+        reasoningTokens: 0,
+        totalTokens: 3600,
+        durationMs: 2800,
+      },
+    ],
+  };
+  assert.equal(summarizeAgentUsage(stageWindow, "auditor").totalTokens, 3600);
+  assert.equal(summarizeAgentUsage(stageWindow, "auditor").calls, 3);
+  assert.equal(summarizeAgentUsage(stageWindow, "focused").totalTokens, 2400);
+  assert.equal(summarizeAgentUsage(stageWindow, "focused").calls, 2);
+
+  const db = new TraceStore(":memory:");
+  try {
+    const debriefRoot = db.start({ role: "debrief", kind: "workflow", mode: "practice" });
+    const debriefChild = db.start(
+      { role: "evaluator", kind: "evaluation-reply", model: "glm-5.3-flash", mode: "practice" },
+      debriefRoot,
+    );
+    debriefChild.update({ usage: { totalTokens: 400, inputTokens: 300, outputTokens: 100 } });
+    debriefChild.finish("succeeded");
+    debriefRoot.finish("succeeded");
+
+    const refRoot = db.start({ role: "java help", kind: "workflow", mode: "practice" });
+    const refChild = db.start(
+      { role: "java reference", kind: "reference-help", model: "gemma4:31b", mode: "practice" },
+      refRoot,
+    );
+    refChild.update({ usage: { totalTokens: 250, inputTokens: 200, outputTokens: 50 } });
+    refChild.finish("succeeded");
+    refRoot.finish("succeeded");
+
+    const auditSpan = db.start(
+      { role: "reflection coach", kind: "audit", model: "beam", mode: "practice" },
+      debriefRoot,
+    );
+    auditSpan.finish("succeeded");
+
+    const auditList = db.list({ kind: "audit" });
+    assert.equal(auditList.runs.length, 1);
+    assert.equal(auditList.runs[0]!.kind, "audit");
+
+    const usage = db.usageSummary("practice");
+    const wAll = usage.windows.find((w) => w.windowKey === "allTime")!;
+    assert.equal(wAll.byFeature.find((f) => f.key === "evaluation")?.totalTokens, 400);
+    assert.equal(wAll.byStage.find((s) => s.key === "evaluation-reply")?.totalTokens, 400);
+    assert.equal(wAll.byFeature.find((f) => f.key === "java-help")?.totalTokens, 250);
+    assert.equal(wAll.byStage.find((s) => s.key === "java-help-reply")?.totalTokens, 250);
+  } finally {
+    db.close();
+  }
+});
+
+test("tracedRoot detaches background debriefs, backfillUsage re-classifies stale rows, and waterfall plots Phase 1-2 harness markers", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "duo-wf-detach-"));
+  const dbPath = path.join(dir, "diagnostics.sqlite");
+  try {
+    const db = new TraceStore(dbPath);
+    let reflectRootId = "";
+    let detachedRootId = "";
+
+    await traced(
+      { role: "reflect", kind: "workflow", mode: "practice" },
+      async (parent) => {
+        reflectRootId = parent.id;
+        await tracedRoot(
+          { role: "debrief", kind: "workflow", mode: "practice" },
+          async (detached) => {
+            detachedRootId = detached.id;
+            await traced(
+              { role: "evaluator", kind: "evaluation-reply", model: "glm-5.3-flash", mode: "practice" },
+              async (child) => {
+                child.update({ usage: { totalTokens: 600, inputTokens: 450, outputTokens: 150 } });
+              },
+              db,
+            );
+          },
+          db,
+        );
+      },
+      db,
+    );
+
+    assert.ok(reflectRootId && detachedRootId);
+    assert.notEqual(detachedRootId, reflectRootId);
+    const detachedDetail = db.detail(detachedRootId);
+    assert.equal(detachedDetail.run.parentId, null);
+    assert.equal(detachedDetail.family.length, 2);
+
+    const reflectDetail = db.detail(reflectRootId);
+    assert.equal(reflectDetail.family.length, 1);
+
+    const wInitial = db.usageSummary("practice").windows.find((w) => w.windowKey === "allTime")!;
+    assert.equal(wInitial.byFeature.find((f) => f.key === "evaluation")?.totalTokens, 600);
+    assert.equal(wInitial.byFeature.find((f) => f.key === "reflection")?.totalTokens ?? 0, 0);
+
+    // Seed stale pre-fix ledger rows and reopen store to verify automatic reclassification.
+    const refRoot = db.start({ role: "java help", kind: "workflow", mode: "practice" });
+    const refChild = db.start(
+      { role: "java reference", kind: "reference-help", model: "gemma4:31b", mode: "practice" },
+      refRoot,
+    );
+    refChild.update({ usage: { totalTokens: 320, inputTokens: 250, outputTokens: 70 } });
+    refChild.finish("succeeded");
+    refRoot.finish("succeeded");
+
+    db.db
+      .prepare("UPDATE agent_usage_ledger SET feature='other', stage='other-model' WHERE id=?")
+      .run(refChild.id);
+    db.db
+      .prepare("UPDATE agent_usage_ledger SET feature='other', stage='other-model' WHERE rootId=?")
+      .run(detachedRootId);
+    db.close();
+
+    const reopened = new TraceStore(dbPath);
+    const wAfter = reopened.usageSummary("practice").windows.find((w) => w.windowKey === "allTime")!;
+    assert.equal(wAfter.byFeature.find((f) => f.key === "java-help")?.totalTokens, 320);
+    assert.equal(wAfter.byStage.find((s) => s.key === "java-help-reply")?.totalTokens, 320);
+    assert.equal(wAfter.byFeature.find((f) => f.key === "evaluation")?.totalTokens, 600);
+    assert.equal(wAfter.byStage.find((s) => s.key === "evaluation-reply")?.totalTokens, 600);
+    reopened.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  // Phase 1-2 harness waterfall marker tones
+  const family = sampleReflectFamily();
+  const t0 = 1_700_000_000_000;
+  const harnessEvents: TraceEvent[] = [
+    { seq: 1, at: t0 + 125_000, kind: "tool.batch.started", summary: "round 1 · 3 calls", data: { round: 1, count: 3 } },
+    { seq: 2, at: t0 + 135_000, kind: "audit.hydrator", data: { blockingCount: 0 } },
+    { seq: 3, at: t0 + 145_000, kind: "audit.hydrator", data: { blockingCount: 1 } },
+    { seq: 4, at: t0 + 155_000, kind: "audit.result", data: { ok: true, goalpostDowngradedCount: 0 } },
+    { seq: 5, at: t0 + 165_000, kind: "audit.result", data: { ok: false, goalpostDowngradedCount: 1 } },
+    { seq: 6, at: t0 + 175_000, kind: "tool.stall_breaker", data: { round: 2 } },
+    { seq: 7, at: t0 + 185_000, kind: "question-review.index", data: { milestones: 4 } },
+    { seq: 8, at: t0 + 195_000, kind: "question-review.sanitized", data: { count: 2 } },
+  ];
+  const wf = buildWorkflowWaterfall(family, { "r-model": harnessEvents }, t0 + 210_000);
+  const modelRow = wf.rows.find((r) => r.id === "r-model")!;
+  assert.deepEqual(
+    modelRow.markers.map((m) => m.tone),
+    ["tool", "audit", "warn", "audit", "warn", "warn", "audit", "warn"],
+  );
 });

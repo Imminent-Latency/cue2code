@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
   bootstrapLegacy,
@@ -49,6 +50,29 @@ if (command === "restore") {
     );
     await dailyBackup();
   }
+  const loadLocalEnvFile = (filePath) => {
+    const out = {};
+    if (process.env.NODE_TEST_CONTEXT || !existsSync(filePath)) return out;
+    const raw = readFileSync(filePath, "utf8");
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const match = trimmed.match(/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
+      if (!match) continue;
+      const [, key, rawVal] = match;
+      if (process.env[key] !== undefined) continue;
+      let val = rawVal.trim();
+      if (
+        (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
+        (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
+      ) {
+        val = val.slice(1, -1);
+      }
+      out[key] = val;
+    }
+    return out;
+  };
+  const localEnv = loadLocalEnvFile(path.join(process.cwd(), ".envrc.local"));
   const next = spawn(
     process.execPath,
     [
@@ -61,7 +85,7 @@ if (command === "restore") {
     ],
     {
       stdio: "inherit",
-      env: { ...process.env, DUO_MODE: testing ? "test" : "practice" },
+      env: { ...localEnv, ...process.env, DUO_MODE: testing ? "test" : "practice" },
     },
   );
   const takeBackup = () => {

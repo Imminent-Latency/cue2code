@@ -222,6 +222,69 @@ export function aggregateEvalModelHints(
     }
   }
 
+  const mergeSpecializedMode = (
+    mode: "reference-help" | "debrief" | "rating",
+    minItems: number,
+    label: string,
+    field: "referenceSummaryText" | "debriefSummaryText" | "ratingSummaryText",
+  ) => {
+    const modeRuns = runs
+      .filter((r) => r.mode === mode && r.totalItems >= minItems)
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+    const seenModels = new Set<string>();
+
+    for (const runSummary of modeRuns.slice(0, 6)) {
+      let detail;
+      try {
+        detail = loadDetail(runSummary.id);
+      } catch {
+        continue;
+      }
+      for (const ms of detail.modelSummaries) {
+        if (ms.totalCases <= 0 || seenModels.has(ms.modelSpec)) continue;
+        seenModels.add(ms.modelSpec);
+        const pct = Math.round((ms.coachOkCount / ms.totalCases) * 100);
+        const parts = [`${label} ${pct}% (${ms.coachOkCount}/${ms.totalCases})`];
+        const durStr = formatDurationSec(ms.medianDurationMs);
+        if (durStr) parts.push(durStr);
+        const text = parts.join(" · ");
+
+        const existing =
+          hints[ms.modelSpec] ??
+          (ms.resolvedModel ? hints[ms.resolvedModel] : undefined);
+        const updated: EvalModelHint = existing
+          ? {
+              ...existing,
+              [field]: text,
+            }
+          : {
+              model: ms.modelSpec,
+              warmOk: 0,
+              warmTotal: 0,
+              approvalRate: null,
+              medianDurationMs: ms.medianDurationMs,
+              tokensPerApproved: null,
+              auditPass1Rate: null,
+              sourceRunLabel: runSummary.label,
+              summaryText: text,
+              [field]: text,
+            };
+        const evalParts = [
+          updated.debriefSummaryText,
+          updated.ratingSummaryText,
+        ].filter(Boolean);
+        updated.evaluationSummaryText = evalParts.length
+          ? evalParts.join(" | ")
+          : undefined;
+        addAliasKeys(hints, ms.modelSpec, updated, ms.resolvedModel);
+      }
+    }
+  };
+
+  mergeSpecializedMode("reference-help", 10, "Ref", "referenceSummaryText");
+  mergeSpecializedMode("debrief", 6, "Debrief", "debriefSummaryText");
+  mergeSpecializedMode("rating", 6, "Rating", "ratingSummaryText");
+
   return hints;
 }
 

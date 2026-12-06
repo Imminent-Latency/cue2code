@@ -1,4 +1,4 @@
-import { traced } from "@/lib/agent-traces";
+import { traced, tracedRoot } from "@/lib/agent-traces";
 import {
   agent,
   coach,
@@ -173,7 +173,35 @@ export async function POST(req: Request) {
                 scheduleBackgroundDebrief(
                   store(body.id!),
                   body.id!,
-                  (attempt) => evaluate(attempt, store(body.id!).memory),
+                  (attempt) =>
+                    tracedRoot(
+                      {
+                        role: "debrief",
+                        kind: "workflow",
+                        attemptId: updatedAttempt.id,
+                        mode:
+                          updatedAttempt.demonstration ||
+                          store(body.id!).memory.sandbox
+                            ? "test"
+                            : "practice",
+                      },
+                      async (bgTrace) => {
+                        bgTrace.event("workflow.input", {
+                          action: "debrief",
+                          id: body.id!,
+                          trigger: "background-warmup",
+                        });
+                        const res = await evaluate(
+                          attempt,
+                          store(body.id!).memory,
+                        );
+                        bgTrace.event("workflow.saved", {
+                          attemptId: attempt.id,
+                          action: "debrief",
+                        });
+                        return res;
+                      },
+                    ),
                 );
               }
             }

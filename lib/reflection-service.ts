@@ -1,6 +1,7 @@
 import { reflectionPolicyVersion } from "./reflection-policy";
 import { randomUUID } from "node:crypto";
 import { currentAbortSignal, isAgentInterruptedError, throwIfAborted, withAbortSignal } from "./agent-abort";
+import { traceScope } from "./agent-traces";
 import {
   sameEditorContext,
   validateEditorContext,
@@ -530,8 +531,10 @@ export function scheduleBackgroundDebrief(
 ): void {
   if (backgroundDebriefs.has(id)) return;
   const controller = new AbortController();
-  const promise = withAbortSignal(controller.signal, () =>
-    synthesizeAttemptDebrief(db, id, runDebrief),
+  const promise = traceScope.exit(() =>
+    withAbortSignal(controller.signal, () =>
+      synthesizeAttemptDebrief(db, id, runDebrief),
+    ),
   )
     .catch((err) => {
       if (isAgentInterruptedError(err)) return null;

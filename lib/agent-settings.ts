@@ -167,6 +167,10 @@ export type EvalModelHint = {
   auditorRecall?: number | null;
   auditorFpr?: number | null;
   auditorP50Ms?: number;
+  referenceSummaryText?: string;
+  debriefSummaryText?: string;
+  ratingSummaryText?: string;
+  evaluationSummaryText?: string;
 };
 export function lowSettings(model: string): AgentSettings {
   return {
@@ -227,7 +231,7 @@ export function validateAgentChoice(choice: AgentChoice, models: AgentModel[]) {
 }
 
 export type AgentTeamProfile = {
-  id: "openai-low" | "claude-low";
+  id: "openai-low" | "claude-low" | "hybrid-eval" | "ollama-eval";
   label: string;
   provider: string;
   philosophy: string;
@@ -259,7 +263,7 @@ function lowChoiceFor(m: AgentModel): AgentChoice {
 // fast workhorse model at Low effort for timed Java lookups and catalog planning.
 export function availableTeamProfiles(models: AgentModel[]): AgentTeamProfile[] {
   const specs: Array<{
-    id: AgentTeamProfile["id"];
+    id: "openai-low" | "claude-low";
     label: string;
     provider: string;
     philosophy: string;
@@ -310,5 +314,100 @@ export function availableTeamProfiles(models: AgentModel[]): AgentTeamProfile[] 
       },
     });
   }
+
+  const hybridDeep = pickFirstAvailable(models, [
+    "claude-acp/opus",
+    "gpt-6.2-astra",
+    "gpt-6-astra",
+    "gpt-6.2-sol",
+  ]);
+  const hybridAuditor = pickFirstAvailable(models, [
+    "openai-compat/ollama-cloud/beam",
+    "openai-compat/ollama-cloud/glm-5.3-flash",
+    "openai-compat/ollama-cloud/gemma4:31b",
+  ]);
+  const hybridReference = pickFirstAvailable(models, [
+    "openai-compat/ollama-cloud/gemma4:31b",
+    "openai-compat/ollama-cloud/glm-5.3-flash",
+    "openai-compat/ollama-cloud/beam",
+  ]);
+  const hybridEval = pickFirstAvailable(models, [
+    "openai-compat/ollama-cloud/glm-5.3-flash",
+    "openai-compat/ollama-cloud/beam",
+    "openai-compat/ollama-cloud/gemma4:31b",
+  ]);
+  if (hybridDeep && hybridAuditor && hybridReference && hybridEval) {
+    const deep = lowChoiceFor(hybridDeep);
+    const auditor = lowChoiceFor(hybridAuditor);
+    const reference = lowChoiceFor(hybridReference);
+    const evalChoice = lowChoiceFor(hybridEval);
+    profiles.push({
+      id: "hybrid-eval",
+      label: "Eval-Tuned Hybrid (Low)",
+      provider: "Flagship + Ollama Cloud",
+      philosophy:
+        "Opus/Astra for reflection & coaching · Beam for 100% recall auditing · Gemma 4 for Promptbook · GLM-5.3 for debrief, ratings & planning",
+      deepModel: hybridDeep,
+      fastModel: hybridAuditor,
+      features: {
+        reference,
+        reflection: { ...deep },
+        auditor,
+        evaluation: { ...evalChoice },
+        coaching: { ...deep },
+        planning: { ...evalChoice },
+      },
+    });
+  }
+
+  const ollamaCoach = pickFirstAvailable(models, [
+    "openai-compat/ollama-cloud/glm-5.3-flash",
+    "openai-compat/ollama-cloud/beam",
+    "openai-compat/ollama-cloud/gemma4:31b",
+  ]);
+  const ollamaAuditor = pickFirstAvailable(models, [
+    "openai-compat/ollama-cloud/beam",
+    "openai-compat/ollama-cloud/glm-5.3-flash",
+  ]);
+  const ollamaReference = pickFirstAvailable(models, [
+    "openai-compat/ollama-cloud/gemma4:31b",
+    "openai-compat/ollama-cloud/glm-5.3-flash",
+  ]);
+  const ollamaEval = pickFirstAvailable(models, [
+    "openai-compat/ollama-cloud/beam",
+    "openai-compat/ollama-cloud/glm-5.3-flash",
+  ]);
+  if (ollamaCoach && ollamaAuditor && ollamaReference && ollamaEval) {
+    const distinctOllamaCount = new Set([
+      ollamaCoach.model,
+      ollamaAuditor.model,
+      ollamaReference.model,
+      ollamaEval.model,
+    ]).size;
+    if (distinctOllamaCount >= 2) {
+      const coach = lowChoiceFor(ollamaCoach);
+      const auditor = lowChoiceFor(ollamaAuditor);
+      const reference = lowChoiceFor(ollamaReference);
+      const evaluation = lowChoiceFor(ollamaEval);
+      profiles.push({
+        id: "ollama-eval",
+        label: "Ollama Cloud Team (Low)",
+        provider: "Ollama Cloud · All-Fast",
+        philosophy:
+          "GLM-5.3 for reflection & coaching · Beam for auditing, debrief & ratings · Gemma 4 for Promptbook & planning",
+        deepModel: ollamaCoach,
+        fastModel: ollamaReference,
+        features: {
+          reference: { ...reference },
+          reflection: { ...coach },
+          auditor,
+          evaluation,
+          coaching: { ...coach },
+          planning: { ...reference },
+        },
+      });
+    }
+  }
+
   return profiles;
 }

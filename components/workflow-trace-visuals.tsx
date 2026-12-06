@@ -498,6 +498,9 @@ export function WorkflowTraceVisuals({
                 <i className="workflow-wf-marker tone-tool" /> Tool call
               </span>
               <span className="workflow-legend-item">
+                <i className="workflow-wf-marker tone-audit" /> Hydrator / audit
+              </span>
+              <span className="workflow-legend-item">
                 <i className="workflow-wf-marker tone-done" /> Reply completed
               </span>
               <span className="workflow-legend-item">
