@@ -440,9 +440,9 @@ export default function AgentSettings({
                     Feature configuration
                   </Title>
                   <Text className="settings-help">
-                    Mix any discovered Codex, Claude, or OpenAI-compatible model
-                    per feature. Changes apply to the next request; a running
-                    reply keeps its settings.
+                    Mix any discovered Codex, Claude, Antigravity (Gemini), or
+                    OpenAI-compatible model per feature. Changes apply to the
+                    next request; a running reply keeps its settings.
                   </Text>
                 </div>
                 <Badge variant="light">

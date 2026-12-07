@@ -3,8 +3,12 @@ feature: agent-runtime-and-harness
 type: component
 files:
   - lib/acp-runtime.ts
+  - lib/extension-acp-client.ts
   - tools/acp-mcp-bridge.mjs
-last_updated: 2026-12-05
+  - tools/acp-companion-framing.mjs
+  - tools/cue2code-acp-host.mjs
+  - tools/setup-acp-companion.mjs
+last_updated: 2026-12-06
 status: active
 tags:
   - doctrack/type/component
@@ -15,7 +19,7 @@ tags:
 # ACP Provider Pool
 
 ## Responsibility
-Manages persistent Agent Client Protocol (ACP) adapter subprocesses (`claude-acp`, `codex-acp`), exposes Cue2Code's scoped dynamic tools over a private Unix-socket MCP bridge (`tools/acp-mcp-bridge.mjs`), enforces read-only/allowlisted tool permissions, and parses structured JSON responses with automatic single-turn JSON repair.
+Manages persistent Agent Client Protocol (ACP) adapter subprocesses (`claude-acp`, `agy-acp`, `codex-acp`), exposes Cue2Code's scoped dynamic tools over a private Unix-socket MCP bridge (`tools/acp-mcp-bridge.mjs`), enforces read-only/allowlisted tool permissions (plus a workspace-scoped `cue2code-sandbox` agent for `agy-acp`), and parses structured JSON responses with automatic single-turn JSON repair.
 
 ## Architecture & Bridge Mechanics
 
@@ -43,22 +47,27 @@ sequenceDiagram
 ## Internal Logic
 
 ### Adapter Discovery & Subprocess Pool (`lib/acp-runtime.ts`)
-- **Model Addressing (`parseAcpModelId`, `isAcpModelId`)**: Prefixes ACP models with `claude-acp/<rawModel>` or `codex-acp/<rawModel>`.
+- **Model Addressing (`parseAcpModelId`, `isAcpModelId`)**: Prefixes ACP models with `claude-acp/<rawModel>`, `agy-acp/<rawModel>`, or `codex-acp/<rawModel>`.
 - **Adapter Resolution (`resolveAcpAdapterSpec`)**:
   - `claude-acp`: Spawns `node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js` via `process.execPath` with `CLAUDE_AGENT_ACP_PROTOCOL=v1`, `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`, `ENABLE_TOOL_SEARCH=false`, `MCP_PROTOCOL_NEGOTIATION=legacy`, and optional `CLAUDE_CODE_EXECUTABLE` from `findOutsideNodeModules("claude", DUO_CLAUDE_BIN)`.
+  - `agy-acp`: Locates `agy` (`findOutsideNodeModules("agy", DUO_AGY_BIN)`) and spawns `agy acp --process-per-session --include-default-customizations=false --agent cue2code-sandbox --sandbox --disable-telemetry`. Before connecting, `ensureAgySandboxAgent()` writes `.agents/agents/cue2code-sandbox.md` inside `.local/agent-workspace` with `tools: []`, `subagent: false`, and `commandExecutionPolicy: off` so only session MCP tools are exposed to the model.
   - `codex-acp`: Spawns `node_modules/@agentclientprotocol/codex-acp/dist/index.js` with `CODEX_PATH` from `findOutsideNodeModules("codex", DUO_CODEX_BIN)`.
 - **JSON-RPC Transport (`AcpAdapterConnection`, `JsonLineDecoder`)**: Enforces `MAX_ACP_MESSAGE = 16 MiB` line framing, runs ACP `initialize` (`protocolVersion: 1`, `fs: false`, `terminal: false`), keeps a `MAX_ACP_STDERR_BYTES = 4096` tail redacted via `redactAcpDiagnostic()` + `formatAcpJsonRpcError()`, and routes `session/update` notifications and `session/request_permission` requests per `sessionId`.
-- **Catalog Inspection (`inspectProvider`, `listModels`, `statuses`)**: Caches provider catalogs for 60s by opening a probe `session/new` (`mcpServers: []`), extracting `model` and `thought_level`/`effort` `configOptions` (plus `availableModels` effort variants), and closing the probe session if supported. For `claude-acp`, auth is verified via `claude auth status` (`checkClaudeCliAuth()`) or `ANTHROPIC_API_KEY`.
+- **Catalog Inspection (`inspectProvider`, `listModels`, `statuses`)**: Caches provider catalogs for 60s by opening a probe `session/new` (`mcpServers: []`), extracting `model` and `thought_level`/`effort` `configOptions` (plus `availableModels` effort variants), and closing the probe session if supported. For `claude-acp`, auth is verified via `claude auth status` (`checkClaudeCliAuth()`) or `ANTHROPIC_API_KEY`; for `agy-acp`, tier metadata is read from `session._meta.antigravity.tier.name`.
 
 ### Private Unix-Socket Tool Broker & MCP Bridge (`AcpToolBroker`, `tools/acp-mcp-bridge.mjs`)
 - **`AcpToolBroker`**: Lazily creates a `0o700` temp directory (`duo-acp-*`) and `0o600` Unix domain socket (`tools.sock`). Each `openSession()` with `dynamicTools` registers an ephemeral UUID `token` bound to its `definitions`, `AgentTrace`, and `handleTool`. Rejects unauthenticated tokens (`fatal: true`) and unlisted tools (`"Tool not permitted"`), and restores `traceScope.run` around `tool.started` / `tool.completed` tracing.
-- **`tools/acp-mcp-bridge.mjs`**: Lightweight stdio MCP server launched by the ACP adapter with `<socketPath> <sessionToken>`. Handles `server/discover`, `initialize` (`2024-11-05`, `2025-03-26`, `2025-06-18`), `ping`, `tools/list` (annotating all tools `readOnlyHint: true, destructiveHint: false, openWorldHint: false`), and `tools/call`, forwarding `{ token, ...payload }` to `AcpToolBroker` over `node:net` with a 65s timeout (`MAX_LINE = 16 MiB`).
+- **`tools/acp-mcp-bridge.mjs`**: Lightweight stdio MCP server launched by the ACP adapter with `<socketPath> <sessionToken>`. Handles `server/discover`, `initialize` (`2024-11-05`, `2025-03-26`, `2025-06-18`, `2025-11-25`), `ping`, `tools/list` (annotating all tools `readOnlyHint: true, destructiveHint: false, openWorldHint: false`), and `tools/call`, forwarding `{ token, ...payload }` to `AcpToolBroker` over `node:net` with a 65s timeout (`MAX_LINE = 16 MiB`).
 
 ### Permission Sandboxing, Turn State & JSON Extraction
-- **Strict Permission Gate (`choosePermissionOption`)**: Only approves tool calls whose name/title/`_meta.claudeCode.toolName` matches Cue2Code's MCP prefix (`mcp__cue2code__*`, `cue2code.*`, etc.) or an allowlisted `allowedToolNames` entry (plus `WebSearch` solely when `searchDomains` is set). All other permissions are rejected or cancelled.
-- **Adapter-Specific Hardening (`openSession`)**: Passes `systemPrompt` override when `agentCapabilities.sessionCapabilities.systemPrompt` is advertised (otherwise prepends `structuredInstruction` to the prompt). For `claude-acp`, sets `_meta.claudeCode.options` with `settingSources: []` and explicit `tools`/`allowedTools`/`permissions.allow`; for `codex-acp`, sets `mode: "read-only"`. Retries `session/new` once on transient `-32603`/startup disconnects.
+- **Strict Permission Gate (`choosePermissionOption`)**: Only approves tool calls whose normalized name/title/`_meta.claudeCode.toolName` (stripping optional leading `Run `, `mcp_+(?:cue2code|duoleetcode)_+`, or provider prefixes) matches an explicitly registered entry in `allowedToolNames` (plus `WebSearch` solely when `searchDomains` is set). All other permissions (including unlisted Cue2Code-prefixed tools and host shell/file tools) are rejected or cancelled.
+- **Adapter-Specific Hardening (`openSession`)**: Passes `systemPrompt` override when `agentCapabilities.sessionCapabilities.systemPrompt` is advertised, or `_meta.antigravity.systemPrompt.append` for `agy-acp` when advertised (otherwise prepends `structuredInstruction` to the prompt). Rejects `searchDomains` on `agy-acp` (sandboxed without web search). For `claude-acp`, sets `_meta.claudeCode.options` with `settingSources: []` and explicit `tools`/`allowedTools`/`permissions.allow`; for `codex-acp`, sets `mode: "read-only"`. Retries `session/new` once on transient `-32603`/startup disconnects.
 - **Turn Tracking & Abort (`createAcpTurn`, `applyAcpTurnUpdate`, `finishAcpTurn`)**: Aggregates `agent_message_chunk`, `agent_thought_chunk`, `tool_call`/`tool_call_update`, `plan`, and `usage_update` events. AbortSignal cancellation or background preemption fires `session/cancel` and throws `AgentInterruptedError` or a preempted error (`traceStatus: "interrupted"`).
 - **Structured JSON Recovery (`extractStructuredJson`, `promptTurn`)**: Parses direct JSON, runs `repairInvalidJsonEscapes()` on stray backslashes, checks Markdown fences, and scans balanced top-level `{...}` blocks. On initial parse failure (`validation.failed` `stage: "json-initial"`), automatically sends one follow-up repair prompt (`min(timeoutMs, 60000)`) before throwing.
+
+### Extension Native Messaging Companion (`tools/cue2code-acp-host.mjs`, `lib/extension-acp-client.ts`, `tools/setup-acp-companion.mjs`)
+- **`tools/cue2code-acp-host.mjs` & `tools/acp-companion-framing.mjs`**: Headless Chrome Native Messaging host (`com.cue2code.acp`) reusing `tools/acp-mcp-bridge.mjs` over `tools.sock` (`0o600`) so local or hosted Cue2Code tabs can drive `agy-acp` (with `cue2code-sandbox.md`), `codex-acp` (`read-only`), or BYOK `claude-acp` (`ANTHROPIC_API_KEY`) without running a local webserver. Validates `allowedOrigin`, enforces method allowlists and host-side `chooseHostPermissionOption` gating, and terminates the child process group cleanly on disconnect.
+- **`tools/setup-acp-companion.mjs` & `lib/extension-acp-client.ts`**: `setup-acp-companion.mjs` installs/uninstalls `com.cue2code.acp.json` into Chromium `NativeMessagingHosts`; browser-safe `ExtensionAcpClient` + `probeExtensionAcpCapability()` speak `cue2code-acp-v1` over `chrome.runtime.connect`.
 
 ## Relationships
 - **Part of**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]]

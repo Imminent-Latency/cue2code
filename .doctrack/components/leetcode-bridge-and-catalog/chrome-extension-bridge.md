@@ -11,8 +11,10 @@ files:
   - spikes/leetcode/extension/client.mjs
   - spikes/leetcode/extension/aoc-client.mjs
   - spikes/leetcode/extension/judge-headers.mjs
+  - spikes/leetcode/extension/origins.mjs
+  - spikes/leetcode/extension/acp-relay.mjs
   - spikes/leetcode/tools/prepare-extension.mjs
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 status: active
 tags:
   - doctrack/type/component
@@ -23,27 +25,29 @@ tags:
 # Chrome Extension Bridge
 
 ## Responsibility
-Implements the Manifest V3 Chrome extension service worker (`Cue2Code Local Bridge`, v`0.1.10`) and its build-sync script, exposing an origin-restricted `chrome.runtime.onMessageExternal` RPC bridge so the local Cue2Code web app can query LeetCode and Advent of Code 2026, run/submit solutions using the browser's existing authenticated session cookies without exporting session tokens, and maintain an idempotent local judge journal.
+Implements the Manifest V3 Chrome extension service worker (`Cue2Code Local Bridge`, v`0.2.0`) and its build-sync script, exposing (a) an origin-restricted `chrome.runtime.onMessageExternal` RPC bridge so the Cue2Code web app can query LeetCode and Advent of Code 2026, run/submit solutions using the browser's existing authenticated session cookies without exporting session tokens, and maintain an idempotent local judge journal, and (b) an origin-restricted `chrome.runtime.onConnectExternal` Native Messaging ACP/MCP relay (`cue2code-acp-v1`) so local or hosted Cue2Code pages can drive the local companion host (`com.cue2code.acp`) without a local webserver.
 
 ## Architecture & Key Symbols
 
-### `spikes/leetcode/extension/manifest.json` & `spikes/leetcode/tools/prepare-extension.mjs`
-- **`manifest.json`**: MV3 service worker (`background.mjs`, `"type": "module"`), `"minimum_chrome_version": "120"`, `"incognito": "not_allowed"`, pinned RSA public `key` for deterministic extension ID derivation.
-  - **Permissions**: `cookies`, `storage`, `declarativeNetRequestWithHostAccess`.
+### `spikes/leetcode/extension/manifest.json`, `origins.mjs` & `spikes/leetcode/tools/prepare-extension.mjs`
+- **`manifest.json`**: MV3 service worker (`background.mjs`, `"type": "module"`), `"minimum_chrome_version": "120"`, `"incognito": "not_allowed"`, pinned RSA public `key` for deterministic extension ID derivation (`lodbloofininlhaelhppdkahkfiglmbm`).
+  - **Permissions**: `cookies`, `storage`, `declarativeNetRequestWithHostAccess`, `nativeMessaging`.
   - **Host Permissions**: `https://leetcode.com/*`, `https://adventofcode.com/*`.
-  - **Externally Connectable**: `http://127.0.0.1/*`, `http://localhost/*`.
+  - **Externally Connectable**: `http://127.0.0.1/*`, `http://localhost/*` plus any `--origin https://...` entries configured via `prepare-extension.mjs`.
   - **CSP**: `script-src 'self'; object-src 'none'; connect-src https://leetcode.com https://adventofcode.com`.
+- **`origins.mjs`**: Generated module exporting `ALLOWED_ORIGINS` (`http://127.0.0.1:4318`, `http://localhost:4318`, plus validated `--origin https://...` targets) consumed by `bridge.mjs`'s `checkSender()`.
 - **`prepare-extension.mjs`**: Build/sync utility run before loading the unpacked extension:
   - Reads existing RSA SPKI public key from `extension/manifest.json` or generates a new 2048-bit RSA public key (`generateKeyPairSync('rsa', { modulusLength: 2048 })`, discarding private key).
   - Computes the 32-character Chrome extension ID (`a`–`p` hex nibble mapping of `SHA-256` over the DER public key bytes).
-  - Rewrites `extension/manifest.json`, copies canonical `spikes/leetcode/client.mjs` → `spikes/leetcode/extension/client.mjs` and `spikes/leetcode/aoc-client.mjs` → `spikes/leetcode/extension/aoc-client.mjs`, and writes `spikes/leetcode/public/extension-config.js` exporting `extensionId`.
+  - Rewrites `extension/manifest.json` and `extension/origins.mjs`, copies canonical `spikes/leetcode/client.mjs` → `spikes/leetcode/extension/client.mjs` and `spikes/leetcode/aoc-client.mjs` → `spikes/leetcode/extension/aoc-client.mjs`, and writes `spikes/leetcode/public/extension-config.js` exporting `extensionId`.
 
-### `spikes/leetcode/extension/background.mjs`
-- Instantiates `JudgeHeaders` (`chrome.declarativeNetRequest`, `chrome.runtime.id`), `BrowserSession`, `AocBrowserSession`, `LeetCodeClient`, `AocClient`, and `Bridge` (`chrome.storage.local`, `chrome.windows`, `chrome.tabs`).
+### `spikes/leetcode/extension/background.mjs` & `acp-relay.mjs`
+- Instantiates `JudgeHeaders` (`chrome.declarativeNetRequest`, `chrome.runtime.id`), `BrowserSession`, `AocBrowserSession`, `LeetCodeClient`, `AocClient`, `Bridge` (`chrome.storage.local`, `chrome.windows`, `chrome.tabs`), and `createAcpRelay` (`chrome.runtime.connectNative`).
 - **`chrome.cookies.onChanged`**: Inspects only cookie `name` (`LEETCODE_SESSION` on `leetcode.com`, `session` on `adventofcode.com`), `domain`, and `!changeInfo.removed` (never reads or persists cookie values) to trigger `bridge.onSessionCookieDetected()` or `bridge.onAocSessionCookieDetected()`.
+- **`chrome.runtime.onConnectExternal` (`acp-relay.mjs`)**: Validates `port.name === 'cue2code-acp-v1'` and `checkSender(port.sender)`, enforces a single active tab lock, spawns Chrome Native Messaging host `'com.cue2code.acp'`, validates incoming page envelopes (`select_provider`, `acp`, `browser_tool_result`, max `512 * 1024` bytes), and tears down both ends cleanly on disconnect.
 - **`chrome.runtime.onMessageExternal`**:
-  - Fast-paths `protocol === 1` `diagnostics` and `judgeDiagnostics` after `checkSender(sender)`, returning `{ ok: true, data: { version, hasCsrfCookie, hasAocSessionCookie, leetcodePermission, aocPermission, judgeHeaderPermission, requests, headerCleanupFailed } }`.
-  - Routes all other messages through `bridge.dispatch(message, sender)`, augmenting `ping` responses with manifest `version`, cookie presence flags, and Chrome permission booleans. Maps errors to `{ ok: false, error, errorCode }` (`UNTRUSTED_CALLER`, `DIAGNOSTICS_ERROR`, `BRIDGE_ERROR`, or session `error.code`).
+  - Fast-paths `protocol === 1` `diagnostics` and `judgeDiagnostics` after `checkSender(sender)`, returning `{ ok: true, data: { version, hasCsrfCookie, hasAocSessionCookie, leetcodePermission, aocPermission, judgeHeaderPermission, acpRelay, nativeMessagingPermission, requests, headerCleanupFailed } }`.
+  - Routes all other messages through `bridge.dispatch(message, sender)`, augmenting `ping` responses with manifest `version`, `acpRelay: true`, `nativeMessagingPermission`, cookie presence flags, and Chrome permission booleans. Maps errors to `{ ok: false, error, errorCode }` (`UNTRUSTED_CALLER`, `DIAGNOSTICS_ERROR`, `BRIDGE_ERROR`, or session `error.code`).
 
 ### `spikes/leetcode/extension/bridge.mjs`
 - **Caller Validation (`checkSender`)**: Requires `sender.url` origin in `http://127.0.0.1:4318` or `http://localhost:4318`, `sender.frameId === 0`, integer `sender.tab?.id`, and `!sender.tab?.incognito`. Rejects messages unless `protocol === 1`, `typeof op === 'string'`, and serialized JSON length `<= 250000`.
