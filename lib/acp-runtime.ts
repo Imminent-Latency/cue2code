@@ -428,6 +428,71 @@ You are a Cue2Code learning and analysis agent. Only invoke Cue2Code MCP tools e
   return agentPath;
 }
 
+export function buildClaudeAcpSessionOptions(
+  dynamicTools: DynamicToolSpec[] = [],
+  searchDomains?: string[],
+) {
+  const hasTools = dynamicTools.length > 0;
+  const hasSearch = Boolean(searchDomains?.length);
+  const builtInTools = [
+    ...(hasTools ? ["ToolSearch", "WaitForMcpServers"] : []),
+    ...(hasSearch ? ["WebSearch"] : []),
+  ];
+  const allowedTools = [
+    ...builtInTools,
+    ...dynamicTools.map((t) => `mcp__cue2code__${t.name}`),
+  ];
+  return {
+    settingSources: [],
+    strictMcpConfig: true,
+    persistSession: false,
+    tools: builtInTools,
+    allowedTools,
+    settings: {
+      permissions: {
+        allow: allowedTools,
+      },
+    },
+  };
+}
+
+const ACP_USAGE_SUM_KEYS = [
+  ["inputTokens", "input_tokens"],
+  ["outputTokens", "output_tokens"],
+  ["cachedReadTokens", "cache_read_input_tokens"],
+  ["cachedWriteTokens", "cache_creation_input_tokens"],
+  ["cachedInputTokens", "cached_input_tokens"],
+  ["thoughtTokens", "thought_tokens"],
+  ["reasoningTokens", "reasoning_tokens"],
+  ["reasoningOutputTokens", "reasoning_output_tokens"],
+  ["totalTokens", "total_tokens"],
+] as const;
+
+export function mergeAcpTurnUsage(
+  prev: Record<string, number> | undefined,
+  next: Record<string, any> | undefined,
+): Record<string, number> | undefined {
+  if (!next || typeof next !== "object") return prev;
+  const hasTokenField =
+    next.inputTokens !== undefined ||
+    next.input_tokens !== undefined ||
+    next.outputTokens !== undefined ||
+    next.output_tokens !== undefined ||
+    next.totalTokens !== undefined ||
+    next.total_tokens !== undefined;
+  if (!hasTokenField) return prev;
+  const num = (v: unknown) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0;
+  const out: Record<string, number> = { ...(prev ?? {}) };
+  for (const [canon, snake] of ACP_USAGE_SUM_KEYS) {
+    const raw = next[canon] ?? next[snake];
+    if (typeof raw === "number" && Number.isFinite(raw)) {
+      out[canon] = (out[canon] ?? 0) + num(raw);
+    }
+  }
+  return out;
+}
+
 export function resolveAcpAdapterSpec(
   provider: AcpProviderId,
 ): AcpAdapterSpec | null {
@@ -455,6 +520,7 @@ export function resolveAcpAdapterSpec(
         CLAUDE_AGENT_ACP_PROTOCOL: "v1",
         CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: "false",
         ENABLE_TOOL_SEARCH: "false",
+        ENABLE_CLAUDEAI_MCP_SERVERS: "false",
         MCP_PROTOCOL_NEGOTIATION: "legacy",
         ...(claudeBin ? { CLAUDE_CODE_EXECUTABLE: claudeBin } : {}),
       },
@@ -1001,7 +1067,19 @@ export class AcpRuntimePool {
       await conn.connect();
       const session = await conn.request(
         "session/new",
-        { cwd: this.workspaceDir, mcpServers: [] },
+        {
+          cwd: this.workspaceDir,
+          mcpServers: [],
+          ...(provider === "claude-acp"
+            ? {
+                _meta: {
+                  claudeCode: {
+                    options: buildClaudeAcpSessionOptions([], undefined),
+                  },
+                },
+              }
+            : {}),
+        },
         20000,
       );
       if (session?.sessionId && conn.initResult?.agentCapabilities?.sessionCapabilities?.close) {
@@ -1233,37 +1311,10 @@ export class AcpRuntimePool {
         ...(provider === "claude-acp"
           ? {
               claudeCode: {
-                options: {
-                  settingSources: [],
-                  tools: [
-                    ...(options.dynamicTools.length
-                      ? ["ToolSearch", "WaitForMcpServers"]
-                      : []),
-                    ...(options.searchDomains ? ["WebSearch"] : []),
-                  ],
-                  allowedTools: [
-                    ...(options.dynamicTools.length
-                      ? ["ToolSearch", "WaitForMcpServers"]
-                      : []),
-                    ...(options.searchDomains ? ["WebSearch"] : []),
-                    ...options.dynamicTools.map(
-                      (t) => `mcp__cue2code__${t.name}`,
-                    ),
-                  ],
-                  settings: {
-                    permissions: {
-                      allow: [
-                        ...(options.dynamicTools.length
-                          ? ["ToolSearch", "WaitForMcpServers"]
-                          : []),
-                        ...(options.searchDomains ? ["WebSearch"] : []),
-                        ...options.dynamicTools.map(
-                          (t) => `mcp__cue2code__${t.name}`,
-                        ),
-                      ],
-                    },
-                  },
-                },
+                options: buildClaudeAcpSessionOptions(
+                  options.dynamicTools,
+                  options.searchDomains,
+                ),
               },
             }
           : {}),
@@ -1340,6 +1391,7 @@ export class AcpRuntimePool {
     }
 
     const allowedNames = new Set(options.dynamicTools.map((t) => t.name));
+    let cumulativeUsage: Record<string, number> | undefined;
     let activeTurn:
       | {
           ordinal: number;
@@ -1396,7 +1448,10 @@ export class AcpRuntimePool {
             turnId: sessionId,
             tokenUsage: usage,
           });
-          options.trace?.update({ usage });
+          const tokenFrame = mergeAcpTurnUsage(undefined, usage);
+          if (tokenFrame && !cumulativeUsage) {
+            options.trace?.update({ usage: tokenFrame });
+          }
         }
       },
       (permParams) =>
@@ -1519,7 +1574,12 @@ export class AcpRuntimePool {
                   turnId: sessionId,
                   tokenUsage: res.usage,
                 });
-                options.trace?.update({ usage: res.usage });
+                cumulativeUsage = mergeAcpTurnUsage(cumulativeUsage, res.usage);
+                if (cumulativeUsage) {
+                  options.trace?.update({ usage: cumulativeUsage });
+                } else {
+                  options.trace?.update({ usage: res.usage });
+                }
               }
               const thoughts = turn.entries
                 .filter((e) => e.type === "reasoning" && e.text)

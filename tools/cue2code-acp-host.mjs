@@ -698,6 +698,8 @@ function main() {
                 claudeCode: {
                   options: {
                     settingSources: [],
+                    strictMcpConfig: true,
+                    persistSession: false,
                     tools: tools.length
                       ? ["ToolSearch", "WaitForMcpServers"]
                       : [],

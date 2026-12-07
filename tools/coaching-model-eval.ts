@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { z, type ZodType } from "zod";
 import {
@@ -9,6 +10,7 @@ import {
   formatEvalMarkdown,
   formatEvalTerminalTable,
   judgeOutputSchema,
+  parseEvalCandidateSpec,
   scoreCoachingEvalTurn,
   selectCuratedEvalCases,
   selectOpeningEvalCases,
@@ -37,8 +39,8 @@ import {
   type RolloutRunResult,
   type RolloutScenario,
 } from "../lib/coaching-rollout";
-import { normalizeOpenAiCompatModelId } from "../lib/openai-compat-store";
 import { reflectionPolicyVersion } from "../lib/reflection-policy";
+import { extractTraceUsageTokens, hasKnownUsage } from "../lib/agent-traces";
 import { withAbortSignal } from "../lib/agent-abort";
 import {
   DEFAULT_AGY_JUDGE_MODEL,
@@ -83,6 +85,7 @@ type ParsedArgs = {
   repeats: number;
   harness: "classic" | "sdk";
   reviewMode: "reuse" | "full";
+  notebookOverride?: boolean;
   notebook: boolean;
   auditor: string;
   simulator: string;
@@ -130,7 +133,10 @@ Model Selection:
                                openrouter/anthropic/claude-sonnet-4.5
                                openai-compat/together/meta-llama/Llama-3.3-70B-Instruct-Turbo
                                gpt-6.2-sol@low
-                               claude-acp/sonnet
+                               claude-acp/sonnet@low
+                               claude-acp/haiku@low
+                               agy-acp/gemini-4-neon@low
+                               agy-acp/gemini-4-hydrogen@low
   --effort=<low|medium|high> Default reasoning effort (default: low)
 
 Dataset & Checkpoints:
@@ -146,7 +152,7 @@ Rollout & Harness Controls:
   --simulator=<model>        Learner simulator model (default: agy/${DEFAULT_AGY_SIMULATOR_MODEL})
   --refresh-personas         Re-distill cached learner personas instead of reusing cache
   --review-mode=<reuse|full> Reuse saved questionReview bank (default) or regenerate 3-stage bank
-  --notebook=<on|off>        Enable Monty reflection notebook tool (default: on)
+  --notebook=<on|off>        Override Monty notebook (default: production behavior — on for reflection turns, off for question-review)
   --auditor=<self|off|model> Evidence auditor mode (default: self)
   --judge=<model>            LLM-as-judge scorer (default: agy/${DEFAULT_AGY_JUDGE_MODEL})
                              Accepts agy, agy/<model>, gpt-6.2-astra, openrouter/..., or off
@@ -225,6 +231,8 @@ function parseArgs(argv: string[]): ParsedArgs {
   const reviewMode: "reuse" | "full" =
     envReview === "full" || envReview === "reuse" ? envReview : "reuse";
   const envNotebook = process.env.DUO_EVAL_NOTEBOOK?.trim().toLowerCase();
+  const notebookOverride =
+    envNotebook === "on" ? true : envNotebook === "off" ? false : undefined;
   const envTimeout = Number(process.env.DUO_EVAL_TIMEOUT_MS ?? "");
   const envModels = (process.env.DUO_EVAL_MODELS ?? "")
     .split(",")
@@ -244,7 +252,8 @@ function parseArgs(argv: string[]): ParsedArgs {
     maxCases: parseEnvPositiveInt("DUO_EVAL_MAX_CASES"),
     maxTurns: parseEnvPositiveInt("DUO_EVAL_MAX_TURNS") ?? 8,
     reviewMode,
-    notebook: envNotebook === "off" ? false : true,
+    notebookOverride,
+    notebook: notebookOverride ?? (mode === "question-review" ? false : true),
     auditor: process.env.DUO_EVAL_AUDITOR?.trim() || "self",
     simulator:
       process.env.DUO_EVAL_SIMULATOR?.trim() ||
@@ -336,8 +345,8 @@ function parseArgs(argv: string[]): ParsedArgs {
       if (m === "reuse" || m === "full") out.reviewMode = m;
       else throw new Error(`Invalid --review-mode: ${m}`);
     } else if (arg.startsWith("--notebook=")) {
-      const n = arg.slice("--notebook=".length).trim();
-      if (n === "on" || n === "off") out.notebook = n === "on";
+      const n = arg.slice("--notebook=".length).trim().toLowerCase();
+      if (n === "on" || n === "off") out.notebookOverride = n === "on";
       else throw new Error(`Invalid --notebook: ${n}`);
     } else if (arg.startsWith("--auditor=")) {
       out.auditor = arg.slice("--auditor=".length).trim() || "self";
@@ -363,21 +372,16 @@ function parseArgs(argv: string[]): ParsedArgs {
       throw new Error(`Unknown flag: ${arg}`);
     }
   }
+  out.notebook =
+    out.notebookOverride ?? (out.mode === "question-review" ? false : true);
   return out;
 }
 
 function parseModelSpec(
   spec: string,
   defaultEffort: string,
-): { rawSpec: string; model: string; effort: string } {
-  const match = /^(.+)@(low|medium|high|minimal|xhigh)$/i.exec(spec.trim());
-  const rawModel = match ? match[1].trim() : spec.trim();
-  const effort = match ? match[2].toLowerCase() : defaultEffort;
-  return {
-    rawSpec: spec.trim(),
-    model: normalizeOpenAiCompatModelId(rawModel),
-    effort,
-  };
+): { rawSpec: string; model: string; effort: string; transport: string } {
+  return parseEvalCandidateSpec(spec, defaultEffort);
 }
 
 function loadSingleTurnCases(args: ParsedArgs): CoachingEvalCase[] {
@@ -659,17 +663,22 @@ async function main() {
     mkdirSync(runDir, { recursive: true });
   }
 
-  // CRITICAL: isolate all writes away from user profile practice/diagnostics DBs
+  // CRITICAL: isolate all writes and settings away from user profile DBs/configs
   // BEFORE importing lib/agents or lib/agent-traces.
   process.env.DUO_DATABASE = ":memory:";
   process.env.DUO_TRACE_DATABASE = runDir
     ? path.join(runDir, "traces.sqlite")
     : ":memory:";
+  process.env.DUO_SETTINGS_FILE = path.join(
+    runDir ?? tmpdir(),
+    ".eval-isolated-settings.json",
+  );
 
   const [{ agent, reflect }, { traces, traced }] = await Promise.all([
     import("../lib/agents"),
     import("../lib/agent-traces"),
   ]);
+  agent().includeAcpModels = true;
 
   try {
     if (args.listModels) {
@@ -863,34 +872,14 @@ async function main() {
             roleBucket.durationMs += Math.max(0, r.endedAt - r.startedAt);
           }
           const u = r.usage as any;
-          if (u && typeof u === "object") {
+          if (hasKnownUsage(u)) {
             out.usageKnown = true;
-            const rawInp = num(u.inputTokens ?? u.input_tokens);
-            const cacheRead = num(
-              u.cachedInputTokens ??
-                u.cached_input_tokens ??
-                u.cachedReadTokens ??
-                u.cache_read_input_tokens,
-            );
-            const cacheWrite = num(
-              u.cachedWriteTokens ??
-                u.cacheWriteInputTokens ??
-                u.cache_creation_input_tokens,
-            );
-            const isAnthropicStyle =
-              u.cachedReadTokens !== undefined ||
-              u.cachedWriteTokens !== undefined;
-            const inp = isAnthropicStyle
-              ? rawInp + cacheRead + cacheWrite
-              : rawInp;
-            const cached = cacheRead;
-            const outTok = num(u.outputTokens ?? u.output_tokens);
-            const reason = num(
-              u.reasoningOutputTokens ??
-                u.reasoningTokens ??
-                u.reasoning_tokens,
-            );
-            const tot = num(u.totalTokens ?? u.total_tokens) || inp + outTok;
+            const parsed = extractTraceUsageTokens(u);
+            const inp = parsed.inputTokens;
+            const cached = parsed.cachedInputTokens;
+            const outTok = parsed.outputTokens;
+            const reason = parsed.reasoningTokens;
+            const tot = parsed.totalTokens;
             out.inputTokens += inp;
             out.cachedInputTokens += cached;
             out.outputTokens += outTok;
@@ -1136,6 +1125,12 @@ async function main() {
                         },
                         async (trace) => {
                           rootTraceId = trace.id;
+                          const effectiveAuditChoice = skipAudit
+                            ? undefined
+                            : (auditChoice ?? {
+                                model: spec.model,
+                                effort: spec.effort,
+                              });
                           return reflect(
                             snapshot,
                             { model: spec.model, effort: spec.effort },
@@ -1143,7 +1138,9 @@ async function main() {
                             undefined,
                             undefined,
                             {
-                              enabled: args.notebook,
+                              ...(args.notebookOverride !== undefined
+                                ? { enabled: args.notebookOverride }
+                                : {}),
                               useCache: false,
                             },
                             undefined,
@@ -1154,11 +1151,11 @@ async function main() {
                                 ? { precomputedQuestionReview: reviewToReuse }
                                 : {}),
                               ...(skipAudit ? { skipEvidenceAudit: true } : {}),
-                              ...(auditChoice
+                              ...(effectiveAuditChoice
                                 ? {
                                     auditChoice: {
-                                      model: auditChoice.model,
-                                      effort: auditChoice.effort,
+                                      model: effectiveAuditChoice.model,
+                                      effort: effectiveAuditChoice.effort,
                                     },
                                   }
                                 : {}),
@@ -1379,6 +1376,12 @@ async function main() {
                     if (args.reviewMode === "full") {
                       stripQuestionReviewBanks(snapshot);
                     }
+                    const effectiveAuditChoice = skipAudit
+                      ? undefined
+                      : (auditChoice ?? {
+                          model: spec.model,
+                          effort: spec.effort,
+                        });
                     return reflect(
                       snapshot,
                       { model: spec.model, effort: spec.effort },
@@ -1386,7 +1389,9 @@ async function main() {
                       undefined,
                       undefined,
                       {
-                        enabled: args.notebook,
+                        ...(args.notebookOverride !== undefined
+                          ? { enabled: args.notebookOverride }
+                          : {}),
                         useCache: false,
                       },
                       undefined,
@@ -1401,11 +1406,11 @@ async function main() {
                             }
                           : {}),
                         ...(skipAudit ? { skipEvidenceAudit: true } : {}),
-                        ...(auditChoice
+                        ...(effectiveAuditChoice
                           ? {
                               auditChoice: {
-                                model: auditChoice.model,
-                                effort: auditChoice.effort,
+                                model: effectiveAuditChoice.model,
+                                effort: effectiveAuditChoice.effort,
                               },
                             }
                           : {}),

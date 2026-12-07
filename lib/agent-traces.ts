@@ -96,29 +96,96 @@ function classifyUsage(
   }
   return { feature, stage };
 }
-function extractTokens(usage: Record<string, any> | null | undefined) {
+export function hasKnownUsage(usage: unknown): boolean {
+  if (!usage || typeof usage !== "object" || Array.isArray(usage)) return false;
+  const u = usage as Record<string, unknown>;
+  for (const key of [
+    "inputTokens",
+    "input_tokens",
+    "outputTokens",
+    "output_tokens",
+    "totalTokens",
+    "total_tokens",
+    "cachedReadTokens",
+    "cachedWriteTokens",
+    "thoughtTokens",
+  ]) {
+    if (typeof u[key] === "number" && Number.isFinite(u[key])) return true;
+  }
+  return false;
+}
+
+export function extractTraceUsageTokens(
+  usage: Record<string, any> | null | undefined,
+): {
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  reasoningTokens: number;
+  totalTokens: number;
+} {
   const num = (v: unknown) =>
     typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0;
-  const inputTokens = num(usage?.inputTokens ?? usage?.input_tokens);
-  const cachedInputTokens = num(
-    usage?.cachedInputTokens ?? usage?.cached_input_tokens,
+  if (!usage || typeof usage !== "object") {
+    return {
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+      reasoningTokens: 0,
+      totalTokens: 0,
+    };
+  }
+  const u = usage as Record<string, any>;
+  const rawInp = num(u.inputTokens ?? u.input_tokens);
+  const cacheRead = num(
+    u.cachedInputTokens ??
+      u.cached_input_tokens ??
+      u.cachedReadTokens ??
+      u.cache_read_input_tokens,
   );
-  const outputTokens = num(usage?.outputTokens ?? usage?.output_tokens);
+  const cacheWrite = num(
+    u.cachedWriteTokens ??
+      u.cacheWriteInputTokens ??
+      u.cache_creation_input_tokens,
+  );
+  const outTok = num(u.outputTokens ?? u.output_tokens);
   const reasoningTokens = num(
-    usage?.reasoningOutputTokens ??
-      usage?.reasoningTokens ??
-      usage?.reasoning_tokens,
+    u.reasoningOutputTokens ??
+      u.reasoningTokens ??
+      u.reasoning_tokens ??
+      u.thoughtTokens ??
+      u.thought_tokens ??
+      u.thinkingTokens ??
+      u.thinking_tokens,
   );
-  const totalTokens =
-    num(usage?.totalTokens ?? usage?.total_tokens) ||
-    inputTokens + outputTokens;
+  const reportedTotal = num(u.totalTokens ?? u.total_tokens);
+  const hasCacheBreakdown =
+    u.cachedReadTokens !== undefined ||
+    u.cachedWriteTokens !== undefined ||
+    u.cache_read_input_tokens !== undefined ||
+    u.cache_creation_input_tokens !== undefined;
+  const exclusiveInp = rawInp + cacheRead + cacheWrite;
+  const isExclusive =
+    hasCacheBreakdown &&
+    (cacheRead > 0 || cacheWrite > 0) &&
+    (reportedTotal === 0
+      ? rawInp < cacheRead + cacheWrite
+      : Math.abs(exclusiveInp + outTok - reportedTotal) <
+        Math.abs(rawInp + outTok - reportedTotal));
+  const inputTokens = isExclusive ? exclusiveInp : rawInp;
+  const cachedInputTokens = cacheRead;
+  const totalTokens = reportedTotal || inputTokens + outTok;
   return {
     inputTokens,
     cachedInputTokens,
-    outputTokens,
+    outputTokens: outTok,
     reasoningTokens,
     totalTokens,
   };
+}
+
+function extractTokens(usage: Record<string, any> | null | undefined) {
+  return extractTraceUsageTokens(usage);
 }
 
 export type TraceMeta = {
