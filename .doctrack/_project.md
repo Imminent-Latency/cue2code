@@ -174,10 +174,13 @@ flowchart TD
 | spikes/leetcode/extension/client.mjs | leetcode-bridge-and-catalog | chrome-extension-bridge |
 | spikes/leetcode/extension/aoc-client.mjs | leetcode-bridge-and-catalog | chrome-extension-bridge |
 | spikes/leetcode/extension/judge-headers.mjs | leetcode-bridge-and-catalog | chrome-extension-bridge |
+| spikes/leetcode/extension/origins.mjs | leetcode-bridge-and-catalog | chrome-extension-bridge |
+| spikes/leetcode/extension/acp-relay.mjs | leetcode-bridge-and-catalog | chrome-extension-bridge |
 | spikes/leetcode/tools/prepare-extension.mjs | leetcode-bridge-and-catalog | chrome-extension-bridge |
 | lib/leetcode-bridge.ts | leetcode-bridge-and-catalog | bridge-client-and-alerts |
 | lib/connection-alerts.ts | leetcode-bridge-and-catalog | bridge-client-and-alerts |
 | lib/browser.ts | leetcode-bridge-and-catalog | bridge-client-and-alerts |
+| lib/extension-acp-client.ts | agent-runtime-and-harness | acp-provider-pool |
 | lib/leetcode-support.ts | leetcode-bridge-and-catalog | catalog-sync-and-support |
 | lib/catalog-sync.ts | leetcode-bridge-and-catalog | catalog-sync-and-support |
 | lib/history-seed.ts | leetcode-bridge-and-catalog | catalog-sync-and-support |
@@ -208,6 +211,9 @@ flowchart TD
 | components/research-sources.tsx | agent-runtime-and-harness | agent-runtime-core |
 | lib/acp-runtime.ts | agent-runtime-and-harness | acp-provider-pool |
 | tools/acp-mcp-bridge.mjs | agent-runtime-and-harness | acp-provider-pool |
+| tools/acp-companion-framing.mjs | agent-runtime-and-harness | acp-provider-pool |
+| tools/cue2code-acp-host.mjs | agent-runtime-and-harness | acp-provider-pool |
+| tools/setup-acp-companion.mjs | agent-runtime-and-harness | acp-provider-pool |
 | lib/openai-compat-runtime.ts | agent-runtime-and-harness | openai-compat-runtime |
 | lib/openai-compat-store.ts | agent-runtime-and-harness | openai-compat-runtime |
 | app/api/agent/providers/route.ts | agent-runtime-and-harness | openai-compat-runtime |
@@ -382,6 +388,7 @@ flowchart TD
 | tools/evals/rating-eval.ts | agent-eval-suite | cli-eval-runners |
 | tools/evals/reference-help-eval.ts | agent-eval-suite | cli-eval-runners |
 | tools/acp-smoke.ts | agent-eval-suite | cli-eval-runners |
+| tools/acp-companion-smoke.ts | agent-eval-suite | cli-eval-runners |
 | tools/acp-workflow-eval.ts | agent-eval-suite | cli-eval-runners |
 | tools/agent-smoke.ts | agent-eval-suite | cli-eval-runners |
 | tools/java-help-eval.ts | agent-eval-suite | cli-eval-runners |

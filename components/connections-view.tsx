@@ -194,8 +194,8 @@ export default function ConnectionsView({
           <div className="connection-main">
             <h2>AI learning team</h2>
             <p>
-              Codex and Claude (Claude Agent SDK · ACP). Choose models per
-              feature in General.
+              Codex, Claude (Claude Agent SDK · ACP), and Antigravity
+              (Gemini · ACP). Choose models per feature in General.
             </p>
           </div>
           <div className="connection-status">

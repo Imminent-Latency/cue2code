@@ -144,6 +144,7 @@ export type AgentSettings = z.infer<typeof agentSettingsSchema>;
 export type AgentProviderId =
   | "codex"
   | "claude-acp"
+  | "agy-acp"
   | "codex-acp"
   | "openai-compat";
 export type AgentModel = {
@@ -231,7 +232,7 @@ export function validateAgentChoice(choice: AgentChoice, models: AgentModel[]) {
 }
 
 export type AgentTeamProfile = {
-  id: "openai-low" | "claude-low" | "hybrid-eval" | "ollama-eval";
+  id: "openai-low" | "claude-low" | "gemini-low" | "hybrid-eval" | "ollama-eval";
   label: string;
   provider: string;
   philosophy: string;
@@ -261,6 +262,7 @@ function lowChoiceFor(m: AgentModel): AgentChoice {
 function shortProfileModelName(m: AgentModel): string {
   return m.name
     .replace(/^Claude\s*·\s*/i, "")
+    .replace(/^Antigravity\s*·\s*/i, "")
     .replace(/^Ollama Cloud\s*·\s*/i, "")
     .trim();
 }
@@ -421,6 +423,42 @@ export function availableTeamProfiles(models: AgentModel[]): AgentTeamProfile[] 
         },
       });
     }
+  }
+
+  // 2b. Gemini Only via Antigravity ACP (Google AI Ultra / Pro)
+  const geminiDeep = pickFirstAvailable(models, [
+    "agy-acp/gemini-4-neon",
+    "agy-acp/gemini-4-carbon",
+    "agy-acp/gemini-4-hydrogen",
+  ]);
+  const geminiFast = pickFirstAvailable(models, [
+    "agy-acp/gemini-4-hydrogen",
+    "agy-acp/gemini-4-carbon",
+    "agy-acp/gemini-4-neon",
+  ]);
+  if (
+    geminiDeep &&
+    geminiFast &&
+    new Set([geminiDeep.model, geminiFast.model]).size >= 2
+  ) {
+    const deepName = shortProfileModelName(geminiDeep);
+    const fastName = shortProfileModelName(geminiFast);
+    profiles.push({
+      id: "gemini-low",
+      label: "Gemini Team (Low)",
+      provider: "Antigravity · ACP",
+      philosophy: `${deepName} for reflection, coaching, auditing & debrief · ${fastName} for fast Promptbook & planning`,
+      deepModel: geminiDeep,
+      fastModel: geminiFast,
+      features: {
+        reference: lowChoiceFor(geminiFast),
+        reflection: lowChoiceFor(geminiDeep),
+        auditor: lowChoiceFor(geminiDeep),
+        evaluation: lowChoiceFor(geminiDeep),
+        coaching: lowChoiceFor(geminiDeep),
+        planning: lowChoiceFor(geminiFast),
+      },
+    });
   }
 
   // 3. Ollama Cloud Only (GLM-5.3 = 4/4 rollout & 14/14 rating @ 1.3s; Gemma 4 = 5/5 opening,

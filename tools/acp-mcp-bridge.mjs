@@ -74,7 +74,7 @@ const onStdin = parseLines(async (message) => {
     if (message.method === "server/discover") {
       result = {
         resultType: "complete",
-        supportedVersions: ["2026-07-28", "2025-06-18", "2024-11-05"],
+        supportedVersions: ["2026-07-28", "2025-11-25", "2025-06-18", "2024-11-05"],
         capabilities: { tools: {} },
         _meta: {
           "io.modelcontextprotocol/serverInfo": {
@@ -89,6 +89,7 @@ const onStdin = parseLines(async (message) => {
         "2024-11-05",
         "2025-03-26",
         "2025-06-18",
+        "2025-11-25",
       ].includes(requested)
         ? requested
         : "2024-11-05";

@@ -1945,6 +1945,7 @@ function shortTraceModel(model: string): string {
   return model
     .replace(/^ollama\//, "")
     .replace(/^claude-acp\//, "")
+    .replace(/^agy-acp\//, "")
     .replace(/^openai-compat\/ollama-cloud\//, "")
     .replace(":1017", "");
 }

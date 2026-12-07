@@ -25,6 +25,7 @@ Cue2Code is designed to be self-hosted on **`127.0.0.1`** on your own machine (m
 - **At least one AI runtime** *(optional — needed for AI coaching, Java help, and problem selection; reuses existing local CLI subscriptions with no API keys required)*:
   - **OpenAI (Codex):** Codex CLI (`npm install -g @openai/codex`) → `codex login`
   - **Claude (Claude SDK · ACP):** Claude Code CLI (`npm install -g @anthropic-ai/claude-code`) → `claude auth login` *(or set `ANTHROPIC_API_KEY`; `@agentclientprotocol/claude-agent-acp` is installed automatically by `npm install`)*
+  - **Antigravity (Gemini · ACP):** Antigravity CLI (`agy`) → `agy acp --login` or interactive `agy` *(Google AI Pro/Ultra, or set `GEMINI_API_KEY`)*
 
 ---
 
