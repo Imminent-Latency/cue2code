@@ -13,8 +13,10 @@ import {
   finishAcpTurn,
   formatAcpJsonRpcError,
   isAcpModelId,
+  mergeAcpTurnUsage,
   parseAcpModelId,
   redactAcpDiagnostic,
+  resolveAcpAdapterSpec,
 } from "../lib/acp-runtime";
 import { AgentRuntime } from "../lib/agents";
 import {
@@ -333,8 +335,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   }
   if (msg.id === pendingBashId && msg.result) {
     const bashDenied = msg.result.outcome?.optionId === "deny";
-    const allowedTools = sessionParams?._meta?.claudeCode?.options?.allowedTools ?? [];
-    const claudeToolsOk = allowedTools.includes("mcp__cue2code__custom_lookup");
+    const claudeOpts = sessionParams?._meta?.claudeCode?.options ?? {};
+    const allowedTools = claudeOpts.allowedTools ?? [];
+    const claudeToolsOk =
+      allowedTools.includes("mcp__cue2code__custom_lookup") &&
+      claudeOpts.strictMcpConfig === true &&
+      claudeOpts.persistSession === false;
     const mcp = sessionParams.mcpServers?.[0];
     if (!mcp) {
       send({
@@ -774,4 +780,38 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     pool.broker.close();
     rmSync(tempDir, { recursive: true, force: true });
   }
+});
+
+test("resolveAcpAdapterSpec isolates claude-acp MCP servers and mergeAcpTurnUsage accumulates turns without context-frame clobbering", () => {
+  const claudeSpec = resolveAcpAdapterSpec("claude-acp");
+  if (claudeSpec) {
+    assert.equal(claudeSpec.env?.ENABLE_CLAUDEAI_MCP_SERVERS, "false");
+    assert.equal(claudeSpec.env?.ENABLE_TOOL_SEARCH, "false");
+  }
+
+  assert.equal(
+    mergeAcpTurnUsage(undefined, { sessionUpdate: "usage_update", used: 4069, size: 1048576 }),
+    undefined,
+  );
+  const turn1 = mergeAcpTurnUsage(undefined, {
+    inputTokens: 1000,
+    outputTokens: 50,
+    cachedReadTokens: 200,
+    thoughtTokens: 15,
+    totalTokens: 1050,
+  });
+  const turn2 = mergeAcpTurnUsage(turn1, {
+    inputTokens: 1200,
+    outputTokens: 30,
+    cachedReadTokens: 800,
+    thoughtTokens: 10,
+    totalTokens: 1230,
+  });
+  assert.deepEqual(turn2, {
+    inputTokens: 2200,
+    outputTokens: 80,
+    cachedReadTokens: 1000,
+    thoughtTokens: 25,
+    totalTokens: 2280,
+  });
 });

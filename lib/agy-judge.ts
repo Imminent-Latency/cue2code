@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { z, type ZodType } from "zod";
 import { AgentInterruptedError, throwIfAborted } from "./agent-abort";
-import { extractStructuredJson } from "./acp-runtime";
+import { ensureAgySandboxAgent, extractStructuredJson } from "./acp-runtime";
 import { redact } from "./agent-traces";
 import { judgeOutputSchema, type JudgeScore } from "./coaching-eval";
 import { sanitizeJsonSchemaForOpenAi } from "./openai-compat-runtime";
@@ -120,6 +120,7 @@ ${JSON.stringify(cleanSchema)}
 CRITICAL: Do not call any tools or read any files. Return ONLY a single raw JSON object (no markdown fences, no prose) matching the OUTPUT JSON SCHEMA above.`;
 
   const isolatedCwd = mkdtempSync(path.join(tmpdir(), "duo-agy-judge-"));
+  ensureAgySandboxAgent(isolatedCwd);
   const startedAt = Date.now();
   let repairNote = "";
   const totalUsage: AgyJudgeUsage = {
@@ -140,6 +141,9 @@ CRITICAL: Do not call any tools or read any files. Return ONLY a single raw JSON
         "--model",
         parsed.model,
         ...(parsed.effort ? ["--effort", parsed.effort] : []),
+        "--agent",
+        "cue2code-sandbox",
+        "--sandbox",
         "--output-format",
         "json",
         "--disable-slash-commands",

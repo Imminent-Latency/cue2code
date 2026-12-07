@@ -161,6 +161,7 @@ export async function detectProviders({
         CLAUDE_AGENT_ACP_PROTOCOL: "v1",
         CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: "false",
         ENABLE_TOOL_SEARCH: "false",
+        ENABLE_CLAUDEAI_MCP_SERVERS: "false",
         MCP_PROTOCOL_NEGOTIATION: "legacy",
         ...(resolvedClaude && (await fileExists(resolvedClaude))
           ? { CLAUDE_CODE_EXECUTABLE: resolvedClaude }

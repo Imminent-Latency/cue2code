@@ -26,6 +26,7 @@ import {
 import { chooseHostPermissionOption } from "../tools/cue2code-acp-host.mjs";
 import {
   HOST_NAME,
+  detectProviders,
   installCompanion,
   readExtensionId,
   uninstallCompanion,
@@ -225,7 +226,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         }) + "\\n");
       } else if (reply.id === 2) {
         const payload = JSON.parse(reply.result.content[0].text);
-        send({
+          send({
           method: "session/update",
           params: {
             sessionId: "sess-host-1",
@@ -238,6 +239,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
                   appendPresent: Boolean(sessionParams?._meta?.antigravity?.systemPrompt?.append),
                   apiKeyEnvPresent: Boolean(process.env.ANTHROPIC_API_KEY),
                   oauthStripped: !process.env.CLAUDE_CODE_OAUTH_TOKEN,
+                  strictMcpConfig: sessionParams?._meta?.claudeCode?.options?.strictMcpConfig,
+                  persistSession: sessionParams?._meta?.claudeCode?.options?.persistSession,
                   editor: payload,
                 }),
               },
@@ -488,10 +491,20 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     const out2 = JSON.parse(upd2.message.params.update.content.text);
     assert.equal(out2.apiKeyEnvPresent, true);
     assert.equal(out2.oauthStripped, true);
+    assert.equal(out2.strictMcpConfig, true);
+    assert.equal(out2.persistSession, false);
     hostWithKey.child.stdin.end();
     await new Promise<void>((resolve) =>
       hostWithKey.child.on("exit", () => resolve()),
     );
+
+    const detected = await detectProviders();
+    if (detected["claude-acp"]) {
+      assert.equal(
+        detected["claude-acp"].env?.ENABLE_CLAUDEAI_MCP_SERVERS,
+        "false",
+      );
+    }
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }

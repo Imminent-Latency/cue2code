@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { withAbortSignal } from "../../lib/agent-abort";
+import { extractTraceUsageTokens } from "../../lib/agent-traces";
 import { hasExerciseRubricLeak } from "../../lib/harnesses/debrief-synthesizer";
 import { buildAttemptLearnersMap } from "../../lib/reflection";
 import type {
@@ -942,15 +943,13 @@ export async function runDebriefEval(params: {
             const fam = traces().detail(rootTraceId).family;
             for (const r of fam) {
               if (r.kind === "audit") auditCalls++;
-              const u = r.usage as any;
-              if (u) {
-                inputTokens += Number(u.inputTokens ?? 0);
-                cachedInputTokens += Number(u.cachedInputTokens ?? 0);
-                outputTokens += Number(u.outputTokens ?? 0);
-                reasoningTokens += Number(
-                  u.reasoningOutputTokens ?? u.reasoningTokens ?? 0,
-                );
-                totalTokens += Number(u.totalTokens ?? 0);
+              if (r.kind !== "workflow" && r.usage) {
+                const parsed = extractTraceUsageTokens(r.usage as any);
+                inputTokens += parsed.inputTokens;
+                cachedInputTokens += parsed.cachedInputTokens;
+                outputTokens += parsed.outputTokens;
+                reasoningTokens += parsed.reasoningTokens;
+                totalTokens += parsed.totalTokens;
               }
               for (const e of traces().detail(r.id).events) {
                 if (e.kind === "tool.completed") toolCalls++;

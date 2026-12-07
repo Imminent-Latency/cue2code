@@ -1,8 +1,23 @@
 // End-to-end live verification of role-paired Low-effort ACP teams:
 // 1. Claude Team (Low): Opus 5.5 for coaching & reflection v10 + Sonnet 5.5 for Java help
+// 2. Gemini Team (Low): Gemini 4 Neon / Hydrogen via sandboxed agy-acp
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
+
+if (process.env.DUO_DATABASE !== ":memory:") {
+  throw new Error(
+    "Run tools/acp-workflow-eval.ts with DUO_DATABASE=:memory: and DUO_TRACE_DATABASE=.local/acp-workflow-eval.sqlite",
+  );
+}
+if (!process.env.DUO_SETTINGS_FILE) {
+  process.env.DUO_SETTINGS_FILE = path.join(
+    tmpdir(),
+    `acp-workflow-eval-settings-${process.pid}.json`,
+  );
+}
+
 import {
   agent,
   answerJavaReference,
@@ -14,12 +29,6 @@ import { validateUnderstanding } from "../lib/coaching";
 import { demoProblem } from "../lib/demo";
 import type { Attempt } from "../lib/types";
 import { reflectionFixture } from "./reflection-fixture";
-
-if (process.env.DUO_DATABASE !== ":memory:") {
-  throw new Error(
-    "Run tools/acp-workflow-eval.ts with DUO_DATABASE=:memory: and DUO_TRACE_DATABASE=.local/acp-workflow-eval.sqlite",
-  );
-}
 
 function makeCoachingAttempt(answer: string): Attempt {
   return {
@@ -74,16 +83,24 @@ const report: Record<string, any> = {
   teams: {},
 };
 
+const teamArg = process.argv.find((a) => a.startsWith("--team="));
+const requestedTeams = teamArg
+  ? teamArg
+      .slice("--team=".length)
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+  : ["claude-low", "gemini-low"];
+
 try {
   agent().includeAcpModels = true;
   const catalog = await agent().models();
-  const profiles = availableTeamProfiles(catalog).filter(
-    (p) => p.id === "claude-low",
+  const profiles = availableTeamProfiles(catalog).filter((p) =>
+    requestedTeams.includes(p.id),
   );
-  assert.equal(
-    profiles.length,
-    1,
-    "claude-low role-paired team profile must be discovered",
+  assert.ok(
+    profiles.length >= 1,
+    `At least one ACP team (${requestedTeams.join(", ")}) must be discovered`,
   );
 
   for (const team of profiles) {
