@@ -28,7 +28,10 @@ export async function GET(req: Request) {
           : `cue2code-practice-${profileFilenameSlug(profile.name)}.json`;
       return new Response(
         JSON.stringify(
-          database().exportLibrary({ id: profile.id, name: profile.name }),
+          await (await database()).exportLibrary({
+            id: profile.id,
+            name: profile.name,
+          }),
           null,
           2,
         ),
@@ -66,7 +69,7 @@ export async function POST(req: Request) {
       throw new Error("Practice backups are unavailable in test mode.");
     const body = await req.json();
     if (body?.action !== "backup") throw new Error("Unknown library action.");
-    database(); // Ensure the database exists, even before the first practice attempt.
+    await database(); // Ensure the database exists, even before the first practice attempt.
     await manualBackup();
     return json({ backup: latestBackup() });
   } catch (error) {

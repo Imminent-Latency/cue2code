@@ -23,11 +23,11 @@ import {
   developmentFixture,
 } from "../tools/reflection-fixture";
 import { replay } from "../lib/recording";
-function fixture() {
+async function fixture() {
   const source = reflectionFixture(),
-    db = new AttemptStore(":memory:");
-  const a = db.create(source.problem, 120000, true);
-  db.append(
+    db = await AttemptStore.open(":memory:");
+  const a = await db.create(source.problem, 120000, true);
+  await db.append(
     a.id,
     source.events.map((e) => ({
       ...e,
@@ -35,7 +35,7 @@ function fixture() {
       version: e.version ? e.version + 1 : undefined,
     })),
   );
-  db.transition(a.id, "finish");
+  await db.transition(a.id, "finish");
   return { db, id: a.id };
 }
 function result(): { result: ReflectionResult; model: string } {
@@ -110,8 +110,8 @@ function result(): { result: ReflectionResult; model: string } {
   };
 }
 test("reflection starts before answers, preserves source and revisions, and deduplicates opening/replies", async () => {
-  const { db, id } = fixture();
-  const before = db.get(id);
+  const { db, id } = await fixture();
+  const before = await db.get(id);
   let calls = 0;
   const run = async () => {
     calls++;
@@ -126,7 +126,7 @@ test("reflection starts before answers, preserves source and revisions, and dedu
   };
   await continueReflection(db, id, run, message);
   await continueReflection(db, id, run, message);
-  const saved = db.get(id);
+  const saved = await db.get(id);
   assert.equal(calls, 2);
   assert.equal(saved.evaluations.length, 2);
   assert.equal(saved.reflection?.messages.length, 3);
@@ -137,10 +137,10 @@ test("reflection starts before answers, preserves source and revisions, and dedu
     continueReflection(db, id, run, { ...message, text: "replacement" }),
     /cannot be replaced/,
   );
-  db.db.close();
+  await db.close();
 });
 test("failed reflection preserves a pending message for retry after reload", async () => {
-  const { db, id } = fixture(),
+  const { db, id } = await fixture(),
     message = { id: crypto.randomUUID(), text: "Why did you infer that?" };
   await assert.rejects(
     continueReflection(
@@ -153,7 +153,7 @@ test("failed reflection preserves a pending message for retry after reload", asy
     ),
     /offline/,
   );
-  assert.equal(db.get(id).reflection?.messages[0].text, message.text);
+  assert.equal((await db.get(id)).reflection?.messages[0].text, message.text);
   await assert.rejects(
     continueReflection(db, id, async () => result(), {
       id: crypto.randomUUID(),
@@ -162,8 +162,8 @@ test("failed reflection preserves a pending message for retry after reload", asy
     /pending/,
   );
   await continueReflection(db, id, async () => result());
-  assert.equal(db.get(id).reflection?.messages.at(-1)?.replyTo, message.id);
-  db.db.close();
+  assert.equal((await db.get(id)).reflection?.messages.at(-1)?.replyTo, message.id);
+  await db.close();
 });
 test("reflection validates replay bounds, learner quotes, and complexity evidence before readiness", () => {
   const a = reflectionFixture();
@@ -219,26 +219,32 @@ test("reflection validates replay bounds, learner quotes, and complexity evidenc
   assert.throws(() => validateReflection(a, claimed), /unanswered/);
 });
 test("manual exit and reopen discard a late reply without losing the learner message", async () => {
-  const { db, id } = fixture();
+  const { db, id } = await fixture();
   let release!: (v: ReturnType<typeof result>) => void;
+  let markStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
   const pending = continueReflection(
     db,
     id,
     () =>
       new Promise((resolve) => {
         release = resolve;
+        markStarted();
       }),
     { id: crypto.randomUUID(), text: "My reasoning" },
   );
-  db.transition(id, "complete");
-  db.transition(id, "reflect");
+  await started;
+  await db.transition(id, "complete");
+  await db.transition(id, "reflect");
   release(result());
   await pending;
-  const saved = db.get(id);
+  const saved = await db.get(id);
   assert.equal(saved.reflection?.messages.length, 1);
   assert.equal(saved.evaluations.length, 0);
   assert.equal(saved.previousLearningExits?.[0].reason, "manual");
-  db.db.close();
+  await db.close();
 });
 test("supported inference can finish reflection but requires real learner and recording evidence without unresolved uncertainty", () => {
   const a = reflectionFixture();
@@ -291,7 +297,7 @@ test("supported inference can finish reflection but requires real learner and re
   assert.throws(() => validateReflection(a, r), /material uncertainty/);
 });
 test("supported reflection completion allows moving on without a focused exercise", async () => {
-  const { db, id } = fixture(),
+  const { db, id } = await fixture(),
     message = {
       id: crypto.randomUUID(),
       text: "A full conceptual explanation",
@@ -312,17 +318,17 @@ test("supported reflection completion allows moving on without a focused exercis
     },
     message,
   );
-  assert.equal(reflectionReady(db.get(id)), true);
+  assert.equal(reflectionReady(await db.get(id)), true);
   assert.equal(
-    db.transition(id, "complete").learningExit?.reason,
+    (await db.transition(id, "complete")).learningExit?.reason,
     "sufficient",
   );
-  assert.equal(db.get(id).followup, undefined);
-  db.db.close();
+  assert.equal((await db.get(id)).followup, undefined);
+  await db.close();
 });
 
 test("a demonstrated misconception may have no uncertainty, persists as feedback, and does not imply readiness", async () => {
-  const { db, id } = fixture();
+  const { db, id } = await fixture();
   const message = {
     id: crypto.randomUUID(),
     text: "The first valid pair is always optimal.",
@@ -345,7 +351,7 @@ test("a demonstrated misconception may have no uncertainty, persists as feedback
       async () => ({ result: r, model: "fixture" }),
       message,
     );
-    const saved = db.get(id);
+    const saved = await db.get(id);
     assert.equal(
       saved.reflection?.messages.at(-1)?.checks?.approach.status,
       "needs-practice",
@@ -370,7 +376,7 @@ test("a demonstrated misconception may have no uncertainty, persists as feedback
     ];
     assert.throws(() => validateReflection(saved, r), /missing learner/);
   } finally {
-    db.db.close();
+    await db.close();
   }
 });
 
@@ -441,15 +447,21 @@ test("replay respects range ends, holds the final frame before looping, and hand
 });
 
 test("preparation starts without answers and merges an intake saved while analysis is running", async () => {
-  const { db, id } = fixture();
+  const { db, id } = await fixture();
   let release!: (value: ReturnType<typeof result>) => void;
+  let markStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
   const pending = prepareReflection(db, id, async (a) => {
     assert.deepEqual(a.reflection?.messages, []);
     assert.equal(a.reflection?.intake, undefined);
     return new Promise((resolve) => {
       release = resolve;
+      markStarted();
     });
   });
+  await started;
   const answers = {
     id: crypto.randomUUID(),
     familiarity: "solved",
@@ -457,11 +469,11 @@ test("preparation starts without answers and merges an intake saved while analys
     spaceComplexity: "O(n)",
     timeComplexity: "O(n)",
   };
-  saveReflectionIntake(db, id, answers);
-  assert.equal(db.get(id).reflection?.messages.length, 1);
+  await saveReflectionIntake(db, id, answers);
+  assert.equal((await db.get(id)).reflection?.messages.length, 1);
   release(result());
   await pending;
-  const saved = db.get(id);
+  const saved = await db.get(id);
   assert.equal(saved.reflection?.intake?.id, answers.id);
   assert.equal(
     saved.reflection?.intake?.intendedImplementation,
@@ -482,12 +494,12 @@ test("preparation starts without answers and merges an intake saved while analys
     assert.match(a.reflection!.messages[0].text, /Auxiliary space complexity/);
     return result();
   });
-  assert.equal(db.get(id).reflection?.messages.length, 2);
-  assert.equal(db.get(id).reflection?.messages[1].replyTo, answers.id);
-  db.db.close();
+  assert.equal((await db.get(id)).reflection?.messages.length, 2);
+  assert.equal((await db.get(id)).reflection?.messages[1].replyTo, answers.id);
+  await db.close();
 });
 test("intake rejects missing fields, preserves first answers, supports retry and explicit uncertainty", async () => {
-  const { db, id } = fixture();
+  const { db, id } = await fixture();
   const answers = {
     id: crypto.randomUUID(),
     familiarity: "new",
@@ -502,14 +514,14 @@ test("intake rejects missing fields, preserves first answers, supports retry and
     { spaceComplexity: " " },
     { timeComplexity: "" },
   ])
-    assert.throws(() =>
+    await assert.rejects(() =>
       saveReflectionIntake(db, id, { ...answers, ...change }),
     );
-  const before = db.get(id);
-  saveReflectionIntake(db, id, answers);
-  saveReflectionIntake(db, id, answers);
-  assert.equal(db.get(id).reflection?.messages.length, 1);
-  assert.throws(
+  const before = await db.get(id);
+  await saveReflectionIntake(db, id, answers);
+  await saveReflectionIntake(db, id, answers);
+  assert.equal((await db.get(id)).reflection?.messages.length, 1);
+  await assert.rejects(
     () =>
       saveReflectionIntake(db, id, { ...answers, spaceComplexity: "changed" }),
     /already saved/,
@@ -520,15 +532,15 @@ test("intake rejects missing fields, preserves first answers, supports retry and
     }),
     /offline/,
   );
-  assert.equal(db.get(id).reflection?.intake?.spaceComplexity, "I am not sure");
+  assert.equal((await db.get(id)).reflection?.intake?.spaceComplexity, "I am not sure");
   await prepareReflection(db, id, async () => result());
-  assert.deepEqual(db.get(id).events, before.events);
-  assert.equal(db.get(id).source, before.source);
-  db.db.close();
+  assert.deepEqual((await db.get(id)).events, before.events);
+  assert.equal((await db.get(id)).source, before.source);
+  await db.close();
 });
-test("accepted attempts do not require intendedImplementation while still allowing it optionally", () => {
-  const { db, id } = fixture();
-  const a = db.get(id);
+test("accepted attempts do not require intendedImplementation while still allowing it optionally", async () => {
+  const { db, id } = await fixture();
+  const a = await db.get(id);
   a.jobs = [
     {
       id: "accepted-submit",
@@ -541,45 +553,51 @@ test("accepted attempts do not require intendedImplementation while still allowi
       result: { total_testcases: 80, total_correct: 80 },
     },
   ];
-  db.save(a);
+  await db.save(a);
   const answers = {
     id: crypto.randomUUID(),
     familiarity: "new",
     spaceComplexity: "O(n)",
     timeComplexity: "O(n)",
   };
-  const saved = saveReflectionIntake(db, id, answers);
+  const saved = await saveReflectionIntake(db, id, answers);
   assert.equal(saved.reflection?.intake?.intendedImplementation, undefined);
   assert.doesNotMatch(
     saved.reflection!.messages[0].text,
     /Intended implementation:/,
   );
-  db.db.close();
+  await db.close();
 });
 test("a preparation result cannot reopen an exited session or become learner-facing feedback", async () => {
-  const { db, id } = fixture();
+  const { db, id } = await fixture();
   let release!: (value: ReturnType<typeof result>) => void;
+  let markStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
   const pending = prepareReflection(
     db,
     id,
     () =>
       new Promise((resolve) => {
         release = resolve;
+        markStarted();
       }),
   );
-  db.transition(id, "complete", Date.now(), "skipped");
-  db.transition(id, "reflect");
+  await started;
+  await db.transition(id, "complete", Date.now(), "skipped");
+  await db.transition(id, "reflect");
   release(result());
   await pending;
-  assert.equal(db.get(id).reflection?.analysis, undefined);
-  assert.equal(db.get(id).reflection?.messages.length ?? 0, 0);
-  assert.equal(db.get(id).evaluations.length, 0);
-  db.db.close();
+  assert.equal((await db.get(id)).reflection?.analysis, undefined);
+  assert.equal((await db.get(id)).reflection?.messages.length ?? 0, 0);
+  assert.equal((await db.get(id)).evaluations.length, 0);
+  await db.close();
 });
 
 test("replay chat persists selected code and cursor from the referenced snapshot and rejects replacement", async () => {
-  const { db, id } = fixture();
-  const a = db.get(id),
+  const { db, id } = await fixture();
+  const a = await db.get(id),
     code = replay(a, 0),
     line = code.split(/\r\n|\r|\n/)[0];
   const message = {
@@ -612,7 +630,7 @@ test("replay chat persists selected code and cursor from the referenced snapshot
   await continueReflection(db, id, run, message);
   assert.equal(calls, 1);
   assert.deepEqual(
-    db.get(id).reflection?.messages.find((m) => m.id === message.id)?.editor,
+    (await db.get(id)).reflection?.messages.find((m) => m.id === message.id)?.editor,
     message.editor,
   );
   await assert.rejects(
@@ -625,8 +643,8 @@ test("replay chat persists selected code and cursor from the referenced snapshot
     }),
     /cannot be replaced/,
   );
-  assert.equal(db.get(id).source, a.source);
-  db.db.close();
+  assert.equal((await db.get(id)).source, a.source);
+  await db.close();
 });
 
 test("coach ranges and legacy loop selections autoplay in a loop, with an exact inspection snapshot", () => {
@@ -709,7 +727,7 @@ test("coach output requires the nullable pause field while older saved focuses r
 });
 
 test("retrieved source receipts persist with preparation, the exact assistant turn and its evaluation", async () => {
-  const { db, id } = fixture();
+  const { db, id } = await fixture();
   const research: import("../lib/research-types").ResearchBundle = {
     sources: [
       {
@@ -730,11 +748,11 @@ test("retrieved source receipts persist with preparation, the exact assistant tu
   };
   const run = async () => ({ ...result(), research });
   await prepareReflection(db, id, run);
-  assert.deepEqual(db.get(id).reflection?.analysis?.research, research);
+  assert.deepEqual((await db.get(id)).reflection?.analysis?.research, research);
   await continueReflection(db, id, run);
-  assert.deepEqual(db.get(id).reflection?.messages.at(-1)?.research, research);
-  assert.deepEqual(db.get(id).evaluations.at(-1)?.research, research);
-  db.db.close();
+  assert.deepEqual((await db.get(id)).reflection?.messages.at(-1)?.research, research);
+  assert.deepEqual((await db.get(id)).evaluations.at(-1)?.research, research);
+  await db.close();
 });
 
 test("reflectionOutputSchema allows up to 12 surfacedQuestionIds and rejects >12", () => {

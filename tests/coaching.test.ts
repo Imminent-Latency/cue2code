@@ -11,11 +11,11 @@ import {
   type CoachingResult,
 } from "../lib/coaching";
 
-function fixture() {
-  const db = new AttemptStore(":memory:");
-  const a = db.create(demoProblem, 60000);
-  db.transition(a.id, "finish");
-  const learning = db.transition(a.id, "learn");
+async function fixture() {
+  const db = await AttemptStore.open(":memory:");
+  const a = await db.create(demoProblem, 60000);
+  await db.transition(a.id, "finish");
+  const learning = await db.transition(a.id, "learn");
   learning.evaluations.push({
     summary: "A focused check",
     strengths: [],
@@ -37,7 +37,7 @@ function fixture() {
       "The set contains earlier values, not the current one. Inserting first gives a false positive.",
     answeredAt: Date.now(),
   };
-  db.save(learning);
+  await db.save(learning);
   return { db, a: learning };
 }
 function response(
@@ -68,7 +68,7 @@ const plan = async () => ({
 });
 
 test("conceptual evidence can finish in one turn, with idempotent retries and immutable first response", async () => {
-  const { db, a } = fixture();
+  const { db, a } = await fixture();
   let calls = 0;
   const deps = {
     coach: async () => {
@@ -80,7 +80,7 @@ test("conceptual evidence can finish in one turn, with idempotent retries and im
   await continueCoaching(db, a.id, deps);
   await continueCoaching(db, a.id, deps);
   assert.equal(calls, 1);
-  const saved = db.get(a.id);
+  const saved = await db.get(a.id);
   assert.equal(
     saved.phase,
     "learn",
@@ -91,25 +91,25 @@ test("conceptual evidence can finish in one turn, with idempotent retries and im
   assert.equal(saved.followup!.answer, a.followup!.answer);
   assert.equal(saved.followup!.plannedAfter, latestCoaching(saved)!.id);
   assert.equal(
-    db.transition(a.id, "complete", Date.now(), "sufficient").learningExit
+    (await db.transition(a.id, "complete", Date.now(), "sufficient")).learningExit
       ?.reason,
     "sufficient",
   );
   assert.equal(
-    db.transition(a.id, "complete", Date.now(), "manual").learningExit?.reason,
+    (await db.transition(a.id, "complete", Date.now(), "manual")).learningExit?.reason,
     "sufficient",
   );
-  const resumed = db.transition(a.id, "learn");
+  const resumed = await db.transition(a.id, "learn");
   assert.equal(resumed.previousLearningExits?.[0].reason, "sufficient");
   assert.equal(resumed.followup!.answer, a.followup!.answer);
-  db.db.close();
+  await db.close();
 });
 
 test("failed replies preserve user messages for retry; coached evidence does not rewrite baseline", async () => {
-  const { db, a } = fixture();
+  const { db, a } = await fixture();
   a.followup!.feedback = "Earlier feedback";
   a.followup!.outcome = "partial";
-  db.save(a);
+  await db.save(a);
   const message = {
     id: crypto.randomUUID(),
     text: "The set contains only previously processed values; adding first matches itself.",
@@ -128,15 +128,15 @@ test("failed replies preserve user messages for retry; coached evidence does not
     ),
     /offline/,
   );
-  assert.equal(db.get(a.id).followup!.messages!.at(-1)?.text, message.text);
-  assert.equal(readyToMoveOn(db.get(a.id)), false);
+  assert.equal((await db.get(a.id)).followup!.messages!.at(-1)?.text, message.text);
+  assert.equal(readyToMoveOn(await db.get(a.id)), false);
   const deps = {
     coach: async () => response(message.id, "adding first matches itself"),
     plan,
   };
   await continueCoaching(db, a.id, deps); // refresh/retry without resending message
   await continueCoaching(db, a.id, deps, message); // lost HTTP response/retry same ID
-  const saved = db.get(a.id);
+  const saved = await db.get(a.id);
   assert.equal(saved.followup!.messages!.length, 2);
   assert.equal(saved.followup!.feedback, "Earlier feedback");
   assert.equal(saved.followup!.outcome, "partial");
@@ -145,11 +145,11 @@ test("failed replies preserve user messages for retry; coached evidence does not
     continueCoaching(db, a.id, deps, { ...message, text: "replacement" }),
     /cannot be replaced/,
   );
-  db.db.close();
+  await db.close();
 });
 
-test("completion rejects invented citations, coach evidence, and unresolved concepts", () => {
-  const { db, a } = fixture();
+test("completion rejects invented citations, coach evidence, and unresolved concepts", async () => {
+  const { db, a } = await fixture();
   assert.throws(
     () =>
       validateUnderstanding(
@@ -171,49 +171,55 @@ test("completion rejects invented citations, coach evidence, and unresolved conc
   const noEvidence = response();
   noEvidence.understanding.criteria[0].evidence = [];
   assert.throws(() => validateUnderstanding(a, noEvidence), /did not cite/);
-  db.db.close();
+  await db.close();
 });
 
 test("skip and manual exit work without agent availability or a first response", async () => {
-  const { db, a } = fixture();
+  const { db, a } = await fixture();
   delete a.followup;
-  db.save(a);
-  const skipped = db.transition(a.id, "complete", Date.now(), "skipped");
+  await db.save(a);
+  const skipped = await db.transition(a.id, "complete", Date.now(), "skipped");
   assert.equal(skipped.learningExit?.reason, "skipped");
   assert.equal(skipped.followup, undefined);
-  db.transition(a.id, "learn");
+  await db.transition(a.id, "learn");
   assert.equal(
-    db.transition(a.id, "complete", Date.now(), "manual").learningExit?.reason,
+    (await db.transition(a.id, "complete", Date.now(), "manual")).learningExit?.reason,
     "manual",
   );
-  db.db.close();
+  await db.close();
 });
 
 test("moving on during generation keeps the exit and discards the late reply", async () => {
-  const { db, a } = fixture();
+  const { db, a } = await fixture();
   let reply!: (r: CoachingResult) => void;
+  let markStarted!: () => void;
+  const coachStarted = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
   let plans = 0;
   const working = continueCoaching(db, a.id, {
     coach: () =>
       new Promise((resolve) => {
         reply = resolve;
+        markStarted();
       }),
     plan: async () => {
       plans++;
       return plan();
     },
   });
-  db.transition(a.id, "complete", Date.now(), "skipped");
+  await coachStarted;
+  await db.transition(a.id, "complete", Date.now(), "skipped");
   reply(response());
   await working;
-  assert.equal(db.get(a.id).learningExit?.reason, "skipped");
-  assert.equal(db.get(a.id).followup!.feedback, undefined);
+  assert.equal((await db.get(a.id)).learningExit?.reason, "skipped");
+  assert.equal((await db.get(a.id)).followup!.feedback, undefined);
   assert.equal(plans, 0);
-  db.db.close();
+  await db.close();
 });
 
 test("planning failure does not discard valid feedback or trigger a duplicate coach reply", async () => {
-  const { db, a } = fixture();
+  const { db, a } = await fixture();
   let calls = 0;
   const coach = async () => {
     calls++;
@@ -228,29 +234,29 @@ test("planning failure does not discard valid feedback or trigger a duplicate co
     }),
     /planner unavailable/,
   );
-  assert.equal(readyToMoveOn(db.get(a.id)), true);
+  assert.equal(readyToMoveOn(await db.get(a.id)), true);
   await continueCoaching(db, a.id, { coach, plan });
   assert.equal(calls, 1);
-  assert.ok(db.get(a.id).followup!.next);
-  db.db.close();
+  assert.ok((await db.get(a.id)).followup!.next);
+  await db.close();
 });
 
 test("revisiting a legacy partial result appends new understanding without rewriting old feedback", async () => {
-  const { db, a } = fixture();
+  const { db, a } = await fixture();
   a.followup!.feedback = "The requested traces are missing.";
   a.followup!.outcome = "partial";
-  db.save(a);
+  await db.save(a);
   await continueCoaching(db, a.id, { coach: async () => response(), plan });
-  const saved = db.get(a.id);
+  const saved = await db.get(a.id);
   assert.equal(saved.followup!.outcome, "partial");
   assert.equal(saved.followup!.feedback, "The requested traces are missing.");
   assert.equal(latestCoaching(saved)?.understanding?.support, "independent");
   assert.equal(readyToMoveOn(saved), true);
-  db.db.close();
+  await db.close();
 });
 
 test("a late reply cannot attach to a reopened session", async () => {
-  const { db, a } = fixture();
+  const { db, a } = await fixture();
   let reply!: (r: CoachingResult) => void;
   const working = continueCoaching(db, a.id, {
     coach: () =>
@@ -259,21 +265,21 @@ test("a late reply cannot attach to a reopened session", async () => {
       }),
     plan,
   });
-  db.transition(a.id, "complete", Date.now(), "skipped");
-  db.transition(a.id, "learn");
+  await db.transition(a.id, "complete", Date.now(), "skipped");
+  await db.transition(a.id, "learn");
   reply(response());
   await working;
-  assert.equal(db.get(a.id).phase, "learn");
-  assert.equal(db.get(a.id).followup!.messages?.length ?? 0, 0);
-  assert.equal(db.get(a.id).previousLearningExits?.[0].reason, "skipped");
-  db.db.close();
+  assert.equal((await db.get(a.id)).phase, "learn");
+  assert.equal((await db.get(a.id)).followup!.messages?.length ?? 0, 0);
+  assert.equal((await db.get(a.id)).previousLearningExits?.[0].reason, "skipped");
+  await db.close();
 });
 
 test("coaching preserves turn context across failed generation and later workspace edits", async () => {
-  const { db, a } = fixture();
+  const { db, a } = await fixture();
   a.followup!.feedback = "Earlier feedback";
   a.followup!.coachedCode = "class Coached {}";
-  db.save(a);
+  await db.save(a);
   const message = {
     id: crypto.randomUUID(),
     text: "What is this declaration?",
@@ -304,9 +310,9 @@ test("coaching preserves turn context across failed generation and later workspa
     ),
     /offline/,
   );
-  const saved = db.get(a.id);
+  const saved = await db.get(a.id);
   saved.followup!.coachedCode = "class Later {}";
-  db.save(saved);
+  await db.save(saved);
   await continueCoaching(
     db,
     a.id,
@@ -323,15 +329,15 @@ test("coaching preserves turn context across failed generation and later workspa
     message,
   );
   assert.deepEqual(
-    db.get(a.id).followup!.messages!.find((m) => m.id === message.id)?.editor,
+    (await db.get(a.id)).followup!.messages!.find((m) => m.id === message.id)?.editor,
     message.editor,
   );
-  assert.equal(db.get(a.id).source, a.source);
-  db.db.close();
+  assert.equal((await db.get(a.id)).source, a.source);
+  await db.close();
 });
 
 test("focused feedback retains source receipts on the preserved feedback and assistant message", async () => {
-  const { db, a } = fixture();
+  const { db, a } = await fixture();
   const research: import("../lib/research-types").ResearchBundle = {
     sources: [],
     claims: [],
@@ -343,7 +349,7 @@ test("focused feedback retains source receipts on the preserved feedback and ass
     coach: async () => ({ ...response(), research }),
     plan,
   });
-  assert.deepEqual(db.get(a.id).followup?.research, research);
-  assert.deepEqual(db.get(a.id).followup?.messages?.[0].research, research);
-  db.db.close();
+  assert.deepEqual((await db.get(a.id)).followup?.research, research);
+  assert.deepEqual((await db.get(a.id)).followup?.messages?.[0].research, research);
+  await db.close();
 });

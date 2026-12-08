@@ -18,10 +18,10 @@ after(async () => {
   await closeNotebookPools();
 });
 
-function makeAttemptFixture(): Attempt {
-  const db = new AttemptStore(":memory:");
-  const base = db.create(demoProblem, 1_500_000, true, 1000);
-  db.db.close();
+async function makeAttemptFixture(): Promise<Attempt> {
+  const db = await AttemptStore.open(":memory:");
+  const base = await db.create(demoProblem, 1_500_000, true, 1000);
+  await db.close();
   return {
     ...base,
     id: "auditor-test-attempt",
@@ -70,8 +70,8 @@ function makeAttemptFixture(): Attempt {
   } as Attempt;
 }
 
-test("EvidenceHydrator auto-hydrates cited seqs and catches deterministic blocking bugs", () => {
-  const attempt = makeAttemptFixture();
+test("EvidenceHydrator auto-hydrates cited seqs and catches deterministic blocking bugs", async () => {
+  const attempt = await makeAttemptFixture();
   const ev = new AgentEvidence(attempt);
 
   const report = hydrateAndVerifyCandidate({
@@ -176,8 +176,8 @@ test("EvidenceHydrator auto-hydrates cited seqs and catches deterministic blocki
   assert.equal(acceptedReady.blockingIssues.length, 0);
 });
 
-test("postProcessStatefulAudit applies R1 tiers and Pass-2+ anti-moving-goalpost filter", () => {
-  const attempt = makeAttemptFixture();
+test("postProcessStatefulAudit applies R1 tiers and Pass-2+ anti-moving-goalpost filter", async () => {
+  const attempt = await makeAttemptFixture();
 
   // Elementary stdlib (including repairHint), prefixed unrendered moments, and strengths missing-evidence become advisory -> ok: true
   const pass1 = postProcessStatefulAudit(
@@ -302,7 +302,7 @@ test("postProcessStatefulAudit applies R1 tiers and Pass-2+ anti-moving-goalpost
 });
 
 test("runEvidenceAuditRepairLoop short-circuits Stage A deterministically and enforces progress gate", async () => {
-  const attempt = makeAttemptFixture();
+  const attempt = await makeAttemptFixture();
   const ev = new AgentEvidence(attempt);
   let auditorCalls = 0;
 

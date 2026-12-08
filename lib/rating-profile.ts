@@ -15,16 +15,16 @@ import {
 } from "./skill-ratings";
 import { getCatalogSyncStatus } from "./catalog-sync";
 
-export function buildRatingProfile(db: AttemptStore, now = Date.now()) {
+export async function buildRatingProfile(db: AttemptStore, now = Date.now()) {
   const { state, trajectory: rawTrajectory } =
-    db.ratings.replayStateWithTrajectory();
+    await db.ratings.replayStateWithTrajectory();
   const day = dayFromTimestamp(now);
-  const preferences = db.ratings.getPreferences();
-  const onboarding = db.ratings.getOnboarding();
-  const jobs = db.ratings.listJobs();
+  const preferences = await db.ratings.getPreferences();
+  const onboarding = await db.ratings.getOnboarding();
+  const jobs = await db.ratings.listJobs();
   const pendingJobs = jobs.filter((j) => j.status === "pending" || j.status === "running");
   const failedJobs = jobs.filter((j) => j.status === "failed");
-  const history = db.history();
+  const history = await db.history();
   const attemptById = new Map(history.map((a) => [a.id, a]));
   const trajectory = (() => {
     if (!rawTrajectory.length) return [];
@@ -159,6 +159,6 @@ export function buildRatingProfile(db: AttemptStore, now = Date.now()) {
     failedJobs,
     gate,
     deferredReflections,
-    catalogSync: getCatalogSyncStatus(db, now),
+    catalogSync: await getCatalogSyncStatus(db, now),
   };
 }

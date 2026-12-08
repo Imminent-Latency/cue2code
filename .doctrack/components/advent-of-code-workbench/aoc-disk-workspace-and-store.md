@@ -6,7 +6,7 @@ files:
   - lib/aoc-project.ts
   - lib/aoc-workspace.ts
   - lib/aoc-store.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 status: active
 tags:
   - doctrack/type/component
@@ -64,8 +64,8 @@ Manages the on-disk directory layout under `aocWorkspacesRoot()` (`<rootBase>/<y
   - If already initialized or files exist, backfills empty/missing `input.txt` when `puzzleInput` is provided.
 - **CRUD & Helpers**: `syncPuzzleInputToWorkspace`, `writeWorkspaceFile`, `createWorkspaceFile`, `createWorkspaceFolder`, `renameWorkspacePath` (blocks moving a folder inside itself), `deleteWorkspacePath`, `resetWorkspaceStarter`, `workspaceHasCustomCode`.
 
-### `lib/aoc-store.ts` — SQLite Persistence, Snapshots & Activity Telemetry
-`AocStore` wraps Node's `node:sqlite` (`DatabaseSync`) with WAL mode, foreign keys, `0o700`/`0o600` file permissions, nested `transaction()` support (`txDepth` counter), and `aocDatabase()` / `closeProfileAocStores(profileId)` singleton lifecycle management on `globalThis.duoAocStores`.
+### `lib/aoc-store.ts` — Async SQLite Persistence, Snapshots & Activity Telemetry
+`AocStore` operates asynchronously over the `SqlDatabase` adapter (`lib/db/`), via `await AocStore.open(locationOrDb?)` (or lazy `ready()`), backed locally by `openNodeSqlite()` with WAL mode, foreign keys, and `0o700`/`0o600` file permissions. Uses reentrant `db.transaction()` instead of manual savepoint tracking, batches `aoc_file_blobs` writes (`captureWorkspaceSnapshotInTx()`), and fetches hydrated blobs without N+1 queries (`getSnapshot()`). When `getStorageProvider()` is active, `await aocDatabase()` caches instances in `WeakMap<SqlDatabase, AocStore>`; otherwise caches on `globalThis.duoAocStores` with `await closeProfileAocStores(profileId)` cleanup. (Pure disk workspace helpers `projectDirFor`, `getProject`, `createProjectFile`, `createProjectFolder`, and `deleteProjectPath` remain synchronous.)
 - **SQLite Schema**:
   - `aoc_meta(key, value)` — stores `calendar:<year>` JSON and `ws-init:<year>:<day>:<language>` migration flags.
   - `aoc_days(year, day, data)` — JSON-serialized `AocDayRecord`.

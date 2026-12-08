@@ -73,13 +73,13 @@ export async function GET(req: Request) {
   try {
     localRequest(req);
     const url = new URL(req.url);
-    const db = database();
+    const db = await database();
     const rawLang = url.searchParams.get("language");
     const lang = rawLang
       ? normalizeLanguage(rawLang)
-      : resolveProfileLanguage(db, activeProfileId());
+      : await resolveProfileLanguage(db, activeProfileId());
     const isPremium = url.searchParams.get("isPremium") === "true";
-    return json(prescriptionStatus(db, undefined, lang, isPremium));
+    return json(await prescriptionStatus(db, undefined, lang, isPremium));
   } catch (e) {
     return failure(e);
   }
@@ -96,14 +96,14 @@ export async function POST(req: Request) {
       throw new Error("Catalog response is too large.");
     const body = bodySchema.parse(JSON.parse(raw));
     localRequest(req);
-    const db = database();
+    const db = await database();
     if (body.action === "start")
       return json(
-        startPrescription(
+        await startPrescription(
           db,
           body.another,
           { isPremium: body.isPremium, override: body.override },
-          body.language ?? resolveProfileLanguage(db, activeProfileId()),
+          body.language ?? (await resolveProfileLanguage(db, activeProfileId())),
         ),
       );
     if (body.action === "stop-coach") {
@@ -113,12 +113,14 @@ export async function POST(req: Request) {
     if (body.action === "coach") {
       const activeRun = registerActiveRun(PRESCRIPTION_COACH_RUN_KEY);
       try {
+        const lang =
+          body.language ?? (await resolveProfileLanguage(db, activeProfileId()));
         return json(
           await withAbortSignal(activeRun.controller.signal, () =>
             coachPrescription(
               db,
               body.message,
-              body.language ?? resolveProfileLanguage(db, activeProfileId()),
+              lang,
               body.isPremium,
             ),
           ),
@@ -128,7 +130,7 @@ export async function POST(req: Request) {
       }
     }
     if (body.action === "reveal-spoiler") {
-      revealPrescriptionSpoiler(db, body.prescriptionId);
+      await revealPrescriptionSpoiler(db, body.prescriptionId);
       return json({ ok: true });
     }
     answerCatalogRequest(db, body.jobId, body.requestId, body.data, body.error);

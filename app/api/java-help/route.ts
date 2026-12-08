@@ -27,7 +27,7 @@ export async function GET(req: Request) {
   try {
     localRequest(req);
     const id = z.string().uuid().parse(new URL(req.url).searchParams.get("id"));
-    return json({ help: publicJavaHelp(store(id).get(id)) });
+    return json({ help: publicJavaHelp(await (await store(id)).get(id)) });
   } catch (e) {
     return failure(e);
   }
@@ -55,19 +55,20 @@ export async function POST(req: Request) {
       ])
       .parse(await req.json());
     localRequest(req);
+    const db = await store(body.attemptId);
     if (body.action === "stop") {
       const stopped = await cancelAndWait(javaHelpRunKey(body.attemptId), 5000);
       if (!locks.has(body.attemptId)) {
-        markPendingJavaHelpStopped(store(body.attemptId), body.attemptId);
+        await markPendingJavaHelpStopped(db, body.attemptId);
       }
       return json({
         ok: true,
         stopped,
-        help: publicJavaHelp(store(body.attemptId).get(body.attemptId)),
+        help: publicJavaHelp(await db.get(body.attemptId)),
       });
     }
     if (body.action === "deliver")
-      deliverJavaHelp(store(body.attemptId), body.attemptId, body.id, body.seq);
+      await deliverJavaHelp(db, body.attemptId, body.id, body.seq);
     else {
       if (!body.question) throw new Error("Enter a question for Promptbook.");
       if (locks.has(body.attemptId))
@@ -77,6 +78,7 @@ export async function POST(req: Request) {
       locks.add(body.attemptId);
       locked = body.attemptId;
       activeRun = registerActiveRun(javaHelpRunKey(body.attemptId));
+      const initialAttempt = await db.get(body.attemptId);
       await withAbortSignal(activeRun.controller.signal, () =>
         traced(
           {
@@ -85,17 +87,16 @@ export async function POST(req: Request) {
             kind: "workflow",
             attemptId: body.attemptId,
             mode:
-              store(body.attemptId).memory.sandbox ||
-              store(body.attemptId).get(body.attemptId).demonstration
+              db.memory.sandbox || initialAttempt.demonstration
                 ? "test"
                 : "practice",
           },
           async (trace) => {
             trace.event("workflow.input", body);
-            const attempt = store(body.attemptId).get(body.attemptId);
+            const attempt = await db.get(body.attemptId);
             const lang = attemptLanguage(attempt);
             await askJavaHelp(
-              store(body.attemptId),
+              db,
               body.attemptId,
               {
                 id: body.id,
@@ -116,7 +117,7 @@ export async function POST(req: Request) {
       );
     }
     return json({
-      help: publicJavaHelp(store(body.attemptId).get(body.attemptId)),
+      help: publicJavaHelp(await db.get(body.attemptId)),
     });
   } catch (e) {
     return failure(e);

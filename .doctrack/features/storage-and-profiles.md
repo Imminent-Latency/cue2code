@@ -3,6 +3,11 @@ feature: storage-and-profiles
 type: feature
 doctrack_version: "3.0.0"
 files:
+  - lib/db/types.ts
+  - lib/db/node-sqlite.ts
+  - lib/db/context.ts
+  - lib/db/conformance.ts
+  - lib/db/index.ts
   - lib/store.ts
   - lib/types.ts
   - lib/demo.ts
@@ -23,7 +28,7 @@ files:
   - lib/http.ts
   - lib/validation.ts
   - components/data-management.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 status: active
 tags:
   - doctrack/type/feature
@@ -55,7 +60,8 @@ flowchart TD
 ```
 
 ### Components
-- [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]] — `AttemptStore` (`node:sqlite` WAL database, `attempts`/`events`/`checkpoints`/`historical_evidence`/`library_meta` tables, append-only recording invariants, phase transitions, `LearnerMemory` + `RatingStore` coordination, and `demoProblem`).
+- [[components/storage-and-profiles/sql-database-adapter|SQL Database Adapter]] — Thin async `SqlDatabase` / `SqlExecutor` contract (`lib/db/types.ts`), local `NodeSqliteAdapter` (`lib/db/node-sqlite.ts`), `AsyncLocalStorage` `StorageProvider` context (`lib/db/context.ts`), and `runSqlDatabaseConformanceSuite` (`lib/db/conformance.ts`).
+- [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]] — Async `AttemptStore` (`SqlDatabase` adapter, `attempts`/`events`/`checkpoints`/`historical_evidence`/`library_meta` tables, append-only recording invariants, phase transitions, `LearnerMemory` + `RatingStore` coordination, and `demoProblem`).
 - [[components/storage-and-profiles/profile-registry|Profile Registry]] — `practiceHome()` resolution, atomic `profiles.json` registry, per-profile SQLite/backup/AoC path isolation, verified `VACUUM INTO` snapshots/backups, `data-environment` `.generation`/extras, browser state cleanup, `/api/profiles`, and `ProfileSwitcher`.
 - [[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]] — SHA-256 sealed JSON snapshots, full event-log replay validation (`validateSnapshot`), dry-run diff previews (`projectOperation`), two-DB atomic apply with `.pending-operation.json` recovery journal (`applyProjected`), and `/api/data`.
 - [[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]] — `tools/practice-server.mjs` startup/CLI backup/restore, `tools/recover-data.ts` startup rollback, `tools/prepare-app.mjs` client asset staging, and `/api/state` workspace bootstrap + attempt launch.
@@ -63,7 +69,8 @@ flowchart TD
 - [[components/storage-and-profiles/data-management-ui|Data Management UI]] — `DataManagement` and `LibraryChoices` UI for snapshot shelf management, selective restore/reset previews, read-only session inspection, and non-default profile deletion.
 
 ## Key Files
-- `lib/store.ts` — `AttemptStore`, `database()`, `store()`, `closeProfileStores()`
+- `lib/db/{types,node-sqlite,context,conformance,index}.ts` — `SqlDatabase` / `SqlExecutor` adapter interface, `openNodeSqlite()`, `withStorageProvider()`, and driver conformance suite
+- `lib/store.ts` — Async `AttemptStore`, `database()`, `store()`, `closeProfileStores()`
 - `lib/types.ts` — Core `Attempt`, `EvidenceEvent`, `Evaluation`, `ReflectionMessage`, `WorkSegment` types
 - `lib/demo.ts` — Standalone `demoProblem` (`local-repeated-reading`)
 - `lib/practice-storage.mjs` — Filesystem layout, `profiles.json` I/O, `snapshot()`, `bootstrapLegacy()`, `dailyBackup()`, `manualBackup()`
@@ -87,9 +94,9 @@ flowchart TD
 ## Dependencies
 - **Internal**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/assessment-and-recording|Assessment and Recording]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]], [[features/advent-of-code-workbench|Advent of Code Workbench]]
 - **Concepts**: [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]
-- **Decisions**: [[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]]
+- **Decisions**: [[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]], [[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]
 - **References**: [[references/imported/IMPLEMENTATION|Implementation Log]], [[references/imported/VALIDATION|Validation Log]]
-- **External**: `node:sqlite` (`DatabaseSync`), `zod`, `idb`, `@mantine/core`, `esbuild`
+- **External**: `node:sqlite` (`DatabaseSync` wrapped behind `NodeSqliteAdapter`), `zod`, `idb`, `@mantine/core`, `esbuild`
 
 ## API Surface & Guarantees
 - **Local-only boundary**: Server binds `127.0.0.1:${DUO_PORT || 4318}`, and every route calls `localRequest(req)` to enforce localhost `Host`, same-origin `Origin`, JSON `Content-Type`, absence of `.pending-operation.json`, and `X-Duo-Data-Generation` freshness on mutations.
@@ -98,4 +105,4 @@ flowchart TD
 
 ## Notes
 - `DUO_DATABASE` locks the app to a single database file and disables profile create/switch/rename/delete; `DUO_MODE=test` (`sandboxMode()`) forces all launches into sandbox and disables profile switching and `/api/data`.
-- `AttemptStore` caches open `DatabaseSync` instances on `globalThis.duoPracticeStores` and evicts stale HMR prototypes automatically; `closeProfileStores()` must be called before deleting profile directories.
+- When a request runs inside `withStorageProvider()`, `database()`, `traces()`, and `aocDatabase()` resolve databases via the ambient `StorageProvider` and cache store instances in per-store `WeakMap<SqlDatabase, Store>` maps; outside `withStorageProvider()`, stores fall back to local `openNodeSqlite()` handles cached on `globalThis`. `closeProfileStores()`, `closeProfileTraceStores()`, and `closeProfileAocStores()` must still be awaited before deleting profile directories.

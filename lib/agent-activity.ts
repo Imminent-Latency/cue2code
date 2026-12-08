@@ -488,7 +488,7 @@ export function projectActivity(
     ...(liveReasoning ? { liveReasoning } : {}),
   };
 }
-export function readActivity(
+export async function readActivity(
   db: TraceStore,
   query: {
     traceId?: string;
@@ -500,34 +500,23 @@ export function readActivity(
   },
   allowDetails = true,
 ) {
-  db.recover();
-  let row: any;
+  await db.recover();
   const roles =
     query.feature === "reflection"
       ? ["prepare", "reflect"]
       : query.feature === "coaching"
         ? ["coach"]
         : ["java help"];
-  if (query.traceId)
-    row = db.db
-      .prepare("SELECT * FROM agent_runs WHERE id=? AND attemptId=?")
-      .get(query.traceId, query.attemptId);
-  else {
-    row = db.db
-      .prepare(
-        `SELECT * FROM agent_runs WHERE attemptId=? AND kind='workflow' AND role IN (${roles.map(() => "?").join(",")}) ${query.subjectId ? "AND subjectId=?" : ""} AND (status='running' OR startedAt>=?) ORDER BY startedAt DESC,rowid DESC LIMIT 1`,
-      )
-      .get(
-        query.attemptId,
-        ...roles,
-        ...(query.subjectId ? [query.subjectId] : []),
-        query.since ?? 0,
-      );
-  }
+  const row = query.traceId
+    ? await db.findRunForAttempt(query.attemptId, query.traceId)
+    : await db.findLatestWorkflowRunForAttempt({
+        attemptId: query.attemptId,
+        roles,
+        subjectId: query.subjectId,
+        since: query.since,
+      });
   if (!row) return null;
-  const root = db.db
-    .prepare("SELECT role,subjectId FROM agent_runs WHERE id=?")
-    .get(row.rootId);
+  const root = await db.getRootRoleAndSubject(row.rootId);
   const modelRole =
     query.feature === "reflection"
       ? "reflection coach"
@@ -536,21 +525,24 @@ export function readActivity(
         : "coach";
   if (
     !root ||
-    ![...roles, modelRole].includes(String(root.role)) ||
+    ![...roles, modelRole].includes(root.role) ||
     (query.subjectId && root.subjectId !== query.subjectId)
   )
     return null;
-  const runs = db.db
-    .prepare("SELECT * FROM agent_runs WHERE rootId=? ORDER BY startedAt,rowid")
-    .all(row.rootId)
-    .map((r) => ({
-      ...db.decode(r),
-      events: db.db
-        .prepare(
-          "SELECT seq,at,kind,data FROM agent_events WHERE runId=? AND (kind LIKE 'tool.%' OR kind LIKE 'search.%' OR kind LIKE 'reasoning.summary.%' OR kind IN ('validation.failed','runtime.error','audit.result','turn.started','turn.completed','turn.idle_stall','turn.timeout','turn.interrupted','model.fallback','result')) ORDER BY seq",
-        )
-        .all(r.id)
-        .map((e: any) => ({ ...e, data: JSON.parse(e.data) })),
-    }));
+  const runs = await db.getActivityFamily(row.rootId, {
+    kindPrefixes: ["tool.", "search.", "reasoning.summary."],
+    exactKinds: [
+      "validation.failed",
+      "runtime.error",
+      "audit.result",
+      "turn.started",
+      "turn.completed",
+      "turn.idle_stall",
+      "turn.timeout",
+      "turn.interrupted",
+      "model.fallback",
+      "result",
+    ],
+  });
   return projectActivity(runs, allowDetails && !!query.details);
 }

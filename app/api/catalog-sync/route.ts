@@ -49,7 +49,7 @@ const postSchema = z.discriminatedUnion("action", [
 export async function GET(req: Request) {
   try {
     localRequest(req);
-    return json(getCatalogSyncStatus(database()));
+    return json(await getCatalogSyncStatus(await database()));
   } catch (e) {
     return failure(e);
   }
@@ -60,14 +60,14 @@ export async function POST(req: Request) {
     localRequest(req);
     const body = postSchema.parse(await req.json());
     localRequest(req);
-    const db = database();
+    const db = await database();
     if (body.action === "ingest-page") {
-      return json(ingestCatalogSyncPage(db, body));
+      return json(await ingestCatalogSyncPage(db, body));
     }
     if (body.action === "record-error") {
-      return json(recordCatalogSyncError(db, body.error));
+      return json(await recordCatalogSyncError(db, body.error));
     }
-    return json(resetCatalogSync(db));
+    return json(await resetCatalogSync(db));
   } catch (e) {
     return failure(e);
   }

@@ -377,8 +377,8 @@ test("AoC activity API records session lifecycle, unsaved flush on pause, linked
 });
 
 test("POST /api/aoc/help scopes clear to a single threadId and workbenches wire Promptbook labels", async () => {
-  const store = aocDatabase();
-  store.upsertHelp(4, {
+  const store = await aocDatabase();
+  await store.upsertHelp(4, {
     id: crypto.randomUUID(),
     threadId: "chat-1",
     language: "java",
@@ -388,7 +388,7 @@ test("POST /api/aoc/help scopes clear to a single threadId and workbenches wire 
     answer: "Chat 1 answer",
     generatedAt: 1010,
   });
-  store.upsertHelp(4, {
+  await store.upsertHelp(4, {
     id: crypto.randomUUID(),
     threadId: "chat-2",
     language: "java",
