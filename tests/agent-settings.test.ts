@@ -420,6 +420,13 @@ test("auditor feature slot, Team Profiles, configurable Custom fallback, and set
       assert.equal(res.status, 200);
       const body = await res.json();
       assert.equal(typeof body.modelHints, "object");
+      assert.deepEqual(
+        body.recommended,
+        recommendedDefaultSettings(
+          [{ model: "gpt-6.2-sol", name: "Sol", efforts: ["low"] }],
+          baselineAgentModel(),
+        ),
+      );
     } finally {
       runtime.models = origModels;
       if (prevEvalsDir === undefined) delete process.env.DUO_EVALS_DIR;
