@@ -221,17 +221,29 @@ async function waitWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
   if (ms <= 0) return;
   throwIfAborted(signal);
   await new Promise<void>((resolve, reject) => {
+    // Keep retry backoff timer ref'd so CLI/eval processes wait instead of draining to exit 0.
     const timer = setTimeout(() => {
       signal?.removeEventListener("abort", onAbort);
       resolve();
     }, ms);
-    timer.unref?.();
     const onAbort = () => {
       clearTimeout(timer);
       reject(new AgentInterruptedError("Stopped by user.", true));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
   });
+}
+
+/** Detects account/session quota exhaustions that will not clear during a short backoff retry. */
+export function isHardQuotaError(text: string): boolean {
+  return /session usage limit|weekly usage limit|insufficient_quota|credit balance|quota exceeded/i.test(
+    text,
+  );
+}
+
+function isRetryableHttpFailure(status: number, bodyText: string): boolean {
+  if (status === 429 && isHardQuotaError(bodyText)) return false;
+  return [429, 502, 503, 504].includes(status);
 }
 
 function retryAfterMs(headers: Headers, defaultMs: number): number {
@@ -753,7 +765,7 @@ export class OpenAiCompatRuntime {
         }
 
         if (
-          [429, 502, 503, 504].includes(res.status) &&
+          isRetryableHttpFailure(res.status, res.text) &&
           transientRetries < 2
         ) {
           transientRetries++;
@@ -1233,7 +1245,7 @@ export class OpenAiCompatRuntime {
           }
         }
         if (
-          [429, 502, 503, 504].includes(res.status) &&
+          isRetryableHttpFailure(res.status, res.text) &&
           transientRetries < 3
         ) {
           transientRetries++;

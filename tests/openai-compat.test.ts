@@ -10,6 +10,7 @@ import { TraceStore } from "../lib/agent-traces";
 import { AgentRuntime } from "../lib/agents";
 import { lowSettings } from "../lib/agent-settings";
 import {
+  isHardQuotaError,
   OpenAiCompatRuntime,
   sanitizeJsonSchemaForOpenAi,
   stripThinkTags,
@@ -915,6 +916,108 @@ test("OpenAiCompatRuntime breaks 2-round no-op loops and AgentRuntime separates 
           assert.equal(out.value.summary, "Grounded summary");
           assert.equal(auditCalls, 2);
           assert.deepEqual(out.research?.audit, { passes: 3, revised: true });
+        });
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("openai-compat fast-fails hard quota 429 errors without retrying while retrying transient 429s", async () => {
+  assert.equal(isHardQuotaError("you have reached your session usage limit"), true);
+  assert.equal(isHardQuotaError("weekly usage limit exceeded"), true);
+  assert.equal(isHardQuotaError("too many concurrent requests"), false);
+
+  const dir = mkdtempSync(path.join(tmpdir(), "duo-429-"));
+  const file = path.join(dir, "providers.json");
+  let reqCount = 0;
+  let mode: "quota" | "transient" = "quota";
+  try {
+    await withHttpServer(
+      async (req, _bodyText, res) => {
+        if (req.url === "/v1/models") {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ data: [{ id: "beam" }] }));
+          return;
+        }
+        reqCount++;
+        if (mode === "quota") {
+          res.writeHead(429, { "Content-Type": "application/json" });
+          res.end(
+            JSON.stringify({
+              error: {
+                message:
+                  "you have reached your session usage limit, upgrade at https://ollama.com/upgrade",
+              },
+            }),
+          );
+          return;
+        }
+        if (reqCount === 1) {
+          res.writeHead(429, {
+            "Content-Type": "application/json",
+            "Retry-After": "0",
+          });
+          res.end(JSON.stringify({ error: { message: "rate limited temporarily" } }));
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  role: "assistant",
+                  content: JSON.stringify({ ok: true }),
+                },
+              },
+            ],
+          }),
+        );
+      },
+      async (baseUrl) => {
+        await withEnv({ DUO_OPENAI_PROVIDERS_FILE: file }, async () => {
+          upsertOpenAiCompatProvider(
+            {
+              id: "ollama-cloud",
+              name: "Ollama Cloud",
+              baseUrl,
+              apiKey: "sk-quota-test",
+              enabled: true,
+            },
+            file,
+          );
+          const rt = new OpenAiCompatRuntime();
+          const schema = z.toJSONSchema(z.object({ ok: z.boolean() }));
+
+          const session1 = await rt.openSession({
+            modelId: "ollama/beam",
+            effort: "low",
+            handleTool: async () => ({ ok: true, data: {} }),
+            baseInstructions: "Return { ok: true }",
+            outputSchema: schema,
+            dynamicTools: [],
+          });
+          await assert.rejects(
+            () => session1.promptTurn({ hi: 1 }, { timeoutMs: 30_000 }),
+            /session usage limit/i,
+          );
+          assert.equal(reqCount, 1);
+
+          mode = "transient";
+          reqCount = 0;
+          const session2 = await rt.openSession({
+            modelId: "ollama/beam",
+            effort: "low",
+            handleTool: async () => ({ ok: true, data: {} }),
+            baseInstructions: "Return { ok: true }",
+            outputSchema: schema,
+            dynamicTools: [],
+          });
+          const out = await session2.promptTurn({ hi: 2 }, { timeoutMs: 30_000 });
+          assert.equal(reqCount, 2);
+          assert.deepEqual(out.value, { ok: true });
         });
       },
     );
