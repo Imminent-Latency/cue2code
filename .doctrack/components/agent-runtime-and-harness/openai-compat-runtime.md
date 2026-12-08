@@ -6,7 +6,7 @@ files:
   - lib/openai-compat-store.ts
   - app/api/agent/providers/route.ts
   - components/openai-providers-card.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/component
@@ -49,7 +49,7 @@ flowchart TD
   - Rejects `searchDomains` (web search is unsupported on generic Chat Completions endpoints).
   - Strips `$schema` recursively (`sanitizeJsonSchemaForOpenAi`) and runs `POST /chat/completions` inside a `RoundBudgetGuard` (`MAX_TOOL_ROUNDS = 24`, or caller override) + `dispatchToolBatch()`.
   - **Adaptive Compatibility Downgrade**: On HTTP `400`/`422`, automatically disables `tools`, drops `reasoning_effort`, or steps `response_format` down from `json_schema` → `json_object` → `prompt` and retries.
-  - **Transient Retries**: Retries `429`/`502`/`503`/`504` up to 2 times honoring `Retry-After` (`retryAfterMs()`, bounded `[200ms, 10000ms]`), while redacting Bearer/`sk-` secrets from error bodies (`sanitizeHttpErrorBody`).
+  - **Transient Retries & Hard-Quota Fast-Fail**: Retries transient `429`/`502`/`503`/`504` up to 2 times honoring `Retry-After` (`retryAfterMs()`, bounded `[200ms, 10000ms]`) with ref'd backoff timers (`waitWithSignal()`) so Node CLI/eval runners wait cleanly instead of draining the event loop to exit 0; short-circuits immediately without retrying when `429` matches `isHardQuotaError()` (session/weekly/credit quota exhaustion), while redacting Bearer/`sk-` secrets from error bodies (`sanitizeHttpErrorBody`).
   - **Tool Loop Breaker (`updateLoopBreaker`)**: Halts tools (`tool.stall_breaker`) after 2 consecutive identical or trivial `run_notebook` rounds (`pass`/`...`/`print("ok")`) or 3 consecutive identical tool-error rounds. Also handles models that emit JSON `{ name, args|arguments }` as text instead of native `tool_calls`.
   - **JSON Extraction & Repair**: Strips `<think>...</think>` blocks (`stripThinkTags`), parses via `extractStructuredJson()`, and performs up to `maxJsonRepairs = 2` syntax-repair turns with error-position context.
 - **Stage-C Plain-Text REPL (`openTextReplSession`)**: Multi-turn helper for the Python Coach SDK pilot that omits `tools` and `response_format` so HTTP models emit fenced Python blocks and Markdown, with defensive extraction if a model still emits a `run_notebook` `tool_call`.
