@@ -341,10 +341,10 @@ test("TraceStore and diagnostics API support root workflow filtering, familySumm
   const prevTraceDb = process.env.DUO_TRACE_DATABASE;
   try {
     process.env.DUO_TRACE_DATABASE = path.join(dir, "diagnostics.sqlite");
-    const db = new TraceStore();
+    const db = await TraceStore.open();
 
-    const reflectRoot = db.start({ role: "reflect", kind: "workflow", mode: "practice" });
-    const childModel = db.start(
+    const reflectRoot = await db.start({ role: "reflect", kind: "workflow", mode: "practice" });
+    const childModel = await db.start(
       { role: "reflection coach", kind: "model", model: "gpt-6.2-astra", effort: "low", mode: "practice" },
       reflectRoot,
     );
@@ -357,36 +357,36 @@ test("TraceStore and diagnostics API support root workflow filtering, familySumm
         reasoningTokens: 50,
       },
     });
-    childModel.finish("succeeded");
-    const childAudit = db.start(
+    await childModel.finish("succeeded");
+    const childAudit = await db.start(
       { role: "reflection coach", kind: "audit", model: "gpt-6.2-astra", effort: "low", mode: "practice" },
       childModel,
     );
     childAudit.update({
       usage: { totalTokens: 300, inputTokens: 250, outputTokens: 50 },
     });
-    childAudit.finish("succeeded");
-    reflectRoot.finish("succeeded");
+    await childAudit.finish("succeeded");
+    await reflectRoot.finish("succeeded");
 
-    const ratingRoot = db.start({ role: "rating attribution", kind: "workflow", mode: "practice" });
-    const ratingChild = db.start(
+    const ratingRoot = await db.start({ role: "rating attribution", kind: "workflow", mode: "practice" });
+    const ratingChild = await db.start(
       { role: "evaluator", kind: "rating-attribution", model: "gpt-6.2-sol", mode: "practice" },
       ratingRoot,
     );
     ratingChild.update({
       usage: { totalTokens: 500, inputTokens: 400, outputTokens: 100 },
     });
-    ratingChild.finish("succeeded");
-    ratingRoot.finish("succeeded");
+    await ratingChild.finish("succeeded");
+    await ratingRoot.finish("succeeded");
 
-    const rootsPage = db.list({ rootsOnly: true, roles: ["reflect", "rating attribution"] });
+    const rootsPage = await db.list({ rootsOnly: true, roles: ["reflect", "rating attribution"] });
     assert.equal(rootsPage.runs.length, 2);
     assert.equal(rootsPage.rootRoles.includes("reflect"), true);
     assert.equal(rootsPage.familySummaries[reflectRoot.id].runCount, 3);
     assert.equal(rootsPage.familySummaries[reflectRoot.id].totalTokens, 1500);
     assert.deepEqual(rootsPage.familySummaries[reflectRoot.id].models, ["gpt-6.2-astra"]);
 
-    const usage = db.usageSummary("practice");
+    const usage = await db.usageSummary("practice");
     const wAll = usage.windows.find((w) => w.windowKey === "allTime")!;
     assert.ok(wAll.byModel && wAll.byModel.length === 2);
     assert.equal(wAll.byModel.find((m) => m.key === "gpt-6.2-astra")?.totalTokens, 1500);
@@ -403,7 +403,7 @@ test("TraceStore and diagnostics API support root workflow filtering, familySumm
     assert.equal(apiRes.runs[0].role, "reflect");
     assert.equal(apiRes.familySummaries[reflectRoot.id].totalTokens, 1500);
 
-    db.close();
+    await db.close();
   } finally {
     if (prevTraceDb === undefined) delete process.env.DUO_TRACE_DATABASE;
     else process.env.DUO_TRACE_DATABASE = prevTraceDb;
@@ -441,7 +441,7 @@ test("AgentBlueprintGraphic and WorkflowTraceVisuals render valid SSR markup", (
   assert.match(wfHtml, /557\.5k/);
 });
 
-test("AGENT_ROSTER, stageMeta, and TraceStore classify Phase 1-5 workflows cleanly", () => {
+test("AGENT_ROSTER, stageMeta, and TraceStore classify Phase 1-5 workflows cleanly", async () => {
   assert.equal(AGENT_ROSTER.length, 6);
   assert.deepEqual(
     new Set(AGENT_ROSTER.map((a) => a.primaryFeatureId)),
@@ -507,44 +507,44 @@ test("AGENT_ROSTER, stageMeta, and TraceStore classify Phase 1-5 workflows clean
   assert.equal(summarizeAgentUsage(stageWindow, "focused").totalTokens, 2400);
   assert.equal(summarizeAgentUsage(stageWindow, "focused").calls, 2);
 
-  const db = new TraceStore(":memory:");
+  const db = await TraceStore.open(":memory:");
   try {
-    const debriefRoot = db.start({ role: "debrief", kind: "workflow", mode: "practice" });
-    const debriefChild = db.start(
+    const debriefRoot = await db.start({ role: "debrief", kind: "workflow", mode: "practice" });
+    const debriefChild = await db.start(
       { role: "evaluator", kind: "evaluation-reply", model: "glm-5.3-flash", mode: "practice" },
       debriefRoot,
     );
     debriefChild.update({ usage: { totalTokens: 400, inputTokens: 300, outputTokens: 100 } });
-    debriefChild.finish("succeeded");
-    debriefRoot.finish("succeeded");
+    await debriefChild.finish("succeeded");
+    await debriefRoot.finish("succeeded");
 
-    const refRoot = db.start({ role: "java help", kind: "workflow", mode: "practice" });
-    const refChild = db.start(
+    const refRoot = await db.start({ role: "java help", kind: "workflow", mode: "practice" });
+    const refChild = await db.start(
       { role: "java reference", kind: "reference-help", model: "gemma4:31b", mode: "practice" },
       refRoot,
     );
     refChild.update({ usage: { totalTokens: 250, inputTokens: 200, outputTokens: 50 } });
-    refChild.finish("succeeded");
-    refRoot.finish("succeeded");
+    await refChild.finish("succeeded");
+    await refRoot.finish("succeeded");
 
-    const auditSpan = db.start(
+    const auditSpan = await db.start(
       { role: "reflection coach", kind: "audit", model: "beam", mode: "practice" },
       debriefRoot,
     );
-    auditSpan.finish("succeeded");
+    await auditSpan.finish("succeeded");
 
-    const auditList = db.list({ kind: "audit" });
+    const auditList = await db.list({ kind: "audit" });
     assert.equal(auditList.runs.length, 1);
     assert.equal(auditList.runs[0]!.kind, "audit");
 
-    const usage = db.usageSummary("practice");
+    const usage = await db.usageSummary("practice");
     const wAll = usage.windows.find((w) => w.windowKey === "allTime")!;
     assert.equal(wAll.byFeature.find((f) => f.key === "evaluation")?.totalTokens, 400);
     assert.equal(wAll.byStage.find((s) => s.key === "evaluation-reply")?.totalTokens, 400);
     assert.equal(wAll.byFeature.find((f) => f.key === "java-help")?.totalTokens, 250);
     assert.equal(wAll.byStage.find((s) => s.key === "java-help-reply")?.totalTokens, 250);
   } finally {
-    db.close();
+    await db.close();
   }
 });
 
@@ -552,7 +552,7 @@ test("tracedRoot detaches background debriefs, backfillUsage re-classifies stale
   const dir = mkdtempSync(path.join(os.tmpdir(), "duo-wf-detach-"));
   const dbPath = path.join(dir, "diagnostics.sqlite");
   try {
-    const db = new TraceStore(dbPath);
+    const db = await TraceStore.open(dbPath);
     let reflectRootId = "";
     let detachedRootId = "";
 
@@ -580,42 +580,44 @@ test("tracedRoot detaches background debriefs, backfillUsage re-classifies stale
 
     assert.ok(reflectRootId && detachedRootId);
     assert.notEqual(detachedRootId, reflectRootId);
-    const detachedDetail = db.detail(detachedRootId);
+    const detachedDetail = await db.detail(detachedRootId);
     assert.equal(detachedDetail.run.parentId, null);
     assert.equal(detachedDetail.family.length, 2);
 
-    const reflectDetail = db.detail(reflectRootId);
+    const reflectDetail = await db.detail(reflectRootId);
     assert.equal(reflectDetail.family.length, 1);
 
-    const wInitial = db.usageSummary("practice").windows.find((w) => w.windowKey === "allTime")!;
+    const wInitial = (await db.usageSummary("practice")).windows.find((w) => w.windowKey === "allTime")!;
     assert.equal(wInitial.byFeature.find((f) => f.key === "evaluation")?.totalTokens, 600);
     assert.equal(wInitial.byFeature.find((f) => f.key === "reflection")?.totalTokens ?? 0, 0);
 
     // Seed stale pre-fix ledger rows and reopen store to verify automatic reclassification.
-    const refRoot = db.start({ role: "java help", kind: "workflow", mode: "practice" });
-    const refChild = db.start(
+    const refRoot = await db.start({ role: "java help", kind: "workflow", mode: "practice" });
+    const refChild = await db.start(
       { role: "java reference", kind: "reference-help", model: "gemma4:31b", mode: "practice" },
       refRoot,
     );
     refChild.update({ usage: { totalTokens: 320, inputTokens: 250, outputTokens: 70 } });
-    refChild.finish("succeeded");
-    refRoot.finish("succeeded");
+    await refChild.finish("succeeded");
+    await refRoot.finish("succeeded");
 
-    db.db
-      .prepare("UPDATE agent_usage_ledger SET feature='other', stage='other-model' WHERE id=?")
-      .run(refChild.id);
-    db.db
-      .prepare("UPDATE agent_usage_ledger SET feature='other', stage='other-model' WHERE rootId=?")
-      .run(detachedRootId);
-    db.close();
+    await db.db.run(
+      "UPDATE agent_usage_ledger SET feature='other', stage='other-model' WHERE id=?",
+      [refChild.id],
+    );
+    await db.db.run(
+      "UPDATE agent_usage_ledger SET feature='other', stage='other-model' WHERE rootId=?",
+      [detachedRootId],
+    );
+    await db.close();
 
-    const reopened = new TraceStore(dbPath);
-    const wAfter = reopened.usageSummary("practice").windows.find((w) => w.windowKey === "allTime")!;
+    const reopened = await TraceStore.open(dbPath);
+    const wAfter = (await reopened.usageSummary("practice")).windows.find((w) => w.windowKey === "allTime")!;
     assert.equal(wAfter.byFeature.find((f) => f.key === "java-help")?.totalTokens, 320);
     assert.equal(wAfter.byStage.find((s) => s.key === "java-help-reply")?.totalTokens, 320);
     assert.equal(wAfter.byFeature.find((f) => f.key === "evaluation")?.totalTokens, 600);
     assert.equal(wAfter.byStage.find((s) => s.key === "evaluation-reply")?.totalTokens, 600);
-    reopened.close();
+    await reopened.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -95,8 +95,8 @@ test("buildFileTree, inferJavaMainClass, listRunnableEntries, selectCppCompileSo
   assert.equal(starterFileContent("java", "example.txt"), "");
 });
 
-test("AocStore manages real per-day directories on disk, nested subfolders, input.txt sync, and legacy migration", () => {
-  const store = new AocStore(":memory:");
+test("AocStore manages real per-day directories on disk, nested subfolders, input.txt sync, and legacy migration", async () => {
+  const store = await AocStore.open(":memory:");
   try {
     // Unmodified legacy Solution.java (split("\\R")) upgrades cleanly to src/Main.java + input.txt.
     const exactLegacy = `import java.util.*;
@@ -113,20 +113,20 @@ public class Solution {
     }
 }
 `;
-    store.saveCode(1, "java", exactLegacy);
-    const day1Proj = store.ensureProjectForDay(1, "java");
+    await store.saveCode(1, "java", exactLegacy);
+    const day1Proj = await store.ensureProjectForDay(1, "java");
     assert.ok(day1Proj.rootDir);
     assert.equal(day1Proj.files["src/Main.java"], dayStarterFile("java", 1).content);
     assert.equal(day1Proj.files["src/Solution.java"], undefined);
     assert.equal(day1Proj.files["input.txt"], "");
     assert.ok(existsSync(path.join(day1Proj.rootDir, "src", "Main.java")));
-    assert.equal(store.getDay(1, "java").entryFiles?.java, "src/Main.java");
+    assert.equal((await store.getDay(1, "java")).entryFiles?.java, "src/Main.java");
 
     // Customized legacy pre-VFS code migrates to src/Solution.java and remains runnable.
-    store.saveCode(3, "java", "public class Solution { Object part1(String s) { return 42; } }");
-    const day3Proj = store.ensureProjectForDay(3, "java");
+    await store.saveCode(3, "java", "public class Solution { Object part1(String s) { return 42; } }");
+    const day3Proj = await store.ensureProjectForDay(3, "java");
     assert.match(day3Proj.files["src/Solution.java"], /return 42/);
-    assert.equal(store.getDay(3, "java").entryFiles?.java, "src/Solution.java");
+    assert.equal((await store.getDay(3, "java")).entryFiles?.java, "src/Solution.java");
 
     // Nested subfolder creation, file creation, rename, input.txt two-way sync, and reset.
     const withSubfolder = store.createProjectFolder(1, "java", "src/utils/math");
@@ -135,8 +135,8 @@ public class Solution {
     assert.ok(existsSync(path.join(withSubfolder.rootDir, "src", "utils", "math")));
 
     store.createProjectFile(1, "java", "src/utils/math/Helper.java");
-    store.setDayEntryFile(1, "java", "src/utils/math/Helper.java");
-    const renamed = store.renameProjectPath(
+    await store.setDayEntryFile(1, "java", "src/utils/math/Helper.java");
+    const renamed = await store.renameProjectPath(
       1,
       "java",
       "src/utils/math/Helper.java",
@@ -145,23 +145,23 @@ public class Solution {
     assert.ok(renamed.files["src/utils/math/GridMath.java"]);
     assert.equal(renamed.files["src/utils/math/Helper.java"], undefined);
     assert.equal(
-      store.getDay(1, "java").entryFiles?.java,
+      (await store.getDay(1, "java")).entryFiles?.java,
       "src/utils/math/GridMath.java",
     );
 
     // Editing input.txt updates day.puzzleInput, and saveInput updates input.txt on disk.
-    store.putProjectFile(1, "java", "input.txt", "10\n20\n");
-    assert.equal(store.getDay(1, "java").puzzleInput, "10\n20\n");
-    store.saveInput(1, "99\n100\n", "manual");
+    await store.putProjectFile(1, "java", "input.txt", "10\n20\n");
+    assert.equal((await store.getDay(1, "java")).puzzleInput, "10\n20\n");
+    await store.saveInput(1, "99\n100\n", "manual");
     assert.equal(store.getProject(1, "java").files["input.txt"], "99\n100\n");
 
     // Resetting restores src/Main.java starter without removing custom subfolders/files.
-    store.putProjectFile(1, "java", "src/Main.java", "changed");
-    const resetProj = store.resetDayStarter(1, "java");
+    await store.putProjectFile(1, "java", "src/Main.java", "changed");
+    const resetProj = await store.resetDayStarter(1, "java");
     assert.equal(resetProj.files["src/Main.java"], dayStarterFile("java", 1).content);
     assert.ok(resetProj.files["src/utils/math/GridMath.java"]);
   } finally {
-    store.db.close();
+    await store.close();
     rmSync(store.workspaceRoot, { recursive: true, force: true });
   }
 });

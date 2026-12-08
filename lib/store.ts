@@ -1,7 +1,12 @@
-import { DatabaseSync } from "node:sqlite";
-import { chmodSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import {
+  getStorageProvider,
+  openNodeSqlite,
+  type SqlDatabase,
+  type SqlStatement,
+  type SqlTransactionMode,
+} from "./db";
 import {
   activeProfileId,
   DEFAULT_PROFILE_ID,
@@ -36,165 +41,295 @@ import {
 import { analyzeLeetCodeSupport } from "./leetcode-support";
 import type { LearningExit } from "./types";
 import type { Attempt, AttemptSummary, EvidenceEvent, Problem } from "./types";
+import type { LibraryImage } from "./snapshot-types";
+
+async function runBatched(
+  db: SqlDatabase,
+  statements: readonly SqlStatement[],
+  chunkSize = 500,
+): Promise<void> {
+  for (let i = 0; i < statements.length; i += chunkSize) {
+    await db.batch(statements.slice(i, i + chunkSize));
+  }
+}
 
 export class AttemptStore {
-  db: DatabaseSync;
-  memory: LearnerMemory;
-  ratings: RatingStore;
+  readonly db: SqlDatabase;
+  readonly memory: LearnerMemory;
+  readonly ratings: RatingStore;
+  private initPromise?: Promise<void>;
+  private initializing = false;
+  private readonly filenameForSeedCheck?: string;
+
   constructor(
-    filename = practiceFile(),
+    filenameOrDb: string | SqlDatabase = practiceFile(),
     private readonly isSandbox = false,
-    opts?: { seedHistory?: boolean },
+    private readonly opts?: { seedHistory?: boolean },
   ) {
-    if (filename !== ":memory:")
-      mkdirSync(path.dirname(filename), { recursive: true, mode: 0o700 });
-    this.db = new DatabaseSync(filename);
-    if (filename !== ":memory:") chmodSync(filename, 0o600);
-    this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
-      CREATE TABLE IF NOT EXISTS historical_evidence(id TEXT PRIMARY KEY,data TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS library_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY, data TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS events(attempt_id TEXT NOT NULL REFERENCES attempts(id), seq INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(attempt_id,seq));
-      CREATE TABLE IF NOT EXISTS checkpoints(attempt_id TEXT NOT NULL REFERENCES attempts(id),seq INTEGER NOT NULL,source TEXT NOT NULL,PRIMARY KEY(attempt_id,seq));`);
-    const version = Number(
-      this.db.prepare("PRAGMA user_version").get()?.user_version,
-    );
-    if (version > 4)
-      throw new Error("This practice database requires a newer app version.");
-    if (version < 1)
-      this.transaction(() =>
-        this.db.exec(`
-      CREATE INDEX IF NOT EXISTS attempts_created ON attempts(json_extract(data,'$.createdAt') DESC);
-      CREATE INDEX IF NOT EXISTS attempts_problem ON attempts(json_extract(data,'$.problem.titleSlug'));
-      PRAGMA user_version=1;
-    `),
-      );
-    const isNonDefaultProfileFile =
-      !process.env.DUO_DATABASE &&
-      filename !== ":memory:" &&
-      activeProfileId() !== DEFAULT_PROFILE_ID &&
-      path.resolve(filename) === path.resolve(practiceFileFor(activeProfileId()));
-    const shouldSeed =
-      opts?.seedHistory ?? (!isSandbox && !isNonDefaultProfileFile);
-    if (
-      !this.db.prepare("SELECT 1 FROM library_meta WHERE key='seeded'").get()
-    ) {
-      for (const row of shouldSeed ? historySeed : [])
-        this.db
-          .prepare("INSERT OR IGNORE INTO historical_evidence VALUES(?,?)")
-          .run(row.id, JSON.stringify(row));
-      this.db.prepare("INSERT INTO library_meta VALUES('seeded','true')").run();
+    if (typeof filenameOrDb === "string") {
+      this.filenameForSeedCheck = filenameOrDb;
+      this.db = openNodeSqlite(filenameOrDb);
+    } else {
+      this.filenameForSeedCheck = filenameOrDb.location;
+      this.db = filenameOrDb;
     }
-    this.memory = new LearnerMemory(this.db, isSandbox);
-    this.ratings = new RatingStore(this.db, isSandbox);
-    this.transaction(() => {
-      this.memory.initialize();
-      this.ratings.initialize();
-      if (version < 3) {
-        this.memory.indexImported(this.imported());
-        for (const a of this.records()) this.memory.indexAttempt(a);
+    const ensureReady = () => this.ready().then(() => undefined);
+    this.memory = new LearnerMemory(this.db, isSandbox, ensureReady);
+    this.ratings = new RatingStore(this.db, isSandbox, ensureReady);
+  }
+
+  static async open(
+    filenameOrDb: string | SqlDatabase = practiceFile(),
+    isSandbox = false,
+    opts?: { seedHistory?: boolean },
+  ): Promise<AttemptStore> {
+    return new AttemptStore(filenameOrDb, isSandbox, opts).ready();
+  }
+
+  async ready(): Promise<this> {
+    if (this.initializing) return this;
+    if (!this.initPromise) {
+      this.initPromise = this.initialize().catch((err) => {
+        this.initPromise = undefined;
+        throw err;
+      });
+    }
+    await this.initPromise;
+    return this;
+  }
+
+  private async initialize(): Promise<void> {
+    this.initializing = true;
+    try {
+      await this.db.exec(`
+        CREATE TABLE IF NOT EXISTS historical_evidence(id TEXT PRIMARY KEY,data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS library_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS events(attempt_id TEXT NOT NULL REFERENCES attempts(id), seq INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(attempt_id,seq));
+        CREATE TABLE IF NOT EXISTS checkpoints(attempt_id TEXT NOT NULL REFERENCES attempts(id),seq INTEGER NOT NULL,source TEXT NOT NULL,PRIMARY KEY(attempt_id,seq));
+      `);
+      const metaVersionRow = await this.db.get<{ value: string }>(
+        "SELECT value FROM library_meta WHERE key='schema_version'",
+      );
+      let version: number;
+      if (metaVersionRow) {
+        version = Number(metaVersionRow.value);
+      } else {
+        try {
+          const pragmaRow = await this.db.get<{ user_version?: number }>(
+            "PRAGMA user_version",
+          );
+          version = Number(pragmaRow?.user_version ?? 0);
+        } catch {
+          version = 0;
+        }
       }
-      this.db.exec("PRAGMA user_version=4");
+      if (version > 4)
+        throw new Error("This practice database requires a newer app version.");
+      if (version < 1) {
+        await this.db.transaction(async (tx) => {
+          await tx.exec(`
+            CREATE INDEX IF NOT EXISTS attempts_created ON attempts(json_extract(data,'$.createdAt') DESC);
+            CREATE INDEX IF NOT EXISTS attempts_problem ON attempts(json_extract(data,'$.problem.titleSlug'));
+          `);
+          await tx.run(
+            "INSERT INTO library_meta(key,value) VALUES('schema_version','1') ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+          );
+        });
+      }
+      const filename = this.filenameForSeedCheck ?? ":memory:";
+      const isNonDefaultProfileFile =
+        !process.env.DUO_DATABASE &&
+        filename !== ":memory:" &&
+        activeProfileId() !== DEFAULT_PROFILE_ID &&
+        path.resolve(filename) === path.resolve(practiceFileFor(activeProfileId()));
+      const shouldSeed =
+        this.opts?.seedHistory ?? (!this.isSandbox && !isNonDefaultProfileFile);
+      if (!(await this.db.get("SELECT 1 FROM library_meta WHERE key='seeded'"))) {
+        const seedStatements: SqlStatement[] = [];
+        for (const row of shouldSeed ? historySeed : []) {
+          seedStatements.push({
+            sql: "INSERT OR IGNORE INTO historical_evidence VALUES(?,?)",
+            args: [row.id, JSON.stringify(row)],
+          });
+        }
+        seedStatements.push({
+          sql: "INSERT INTO library_meta VALUES('seeded','true')",
+        });
+        await runBatched(this.db, seedStatements);
+      }
+      await this.db.transaction(async () => {
+        await this.memory.initialize();
+        await this.ratings.initialize();
+        if (version < 3) {
+          await this.memory.indexImported(await this.imported());
+          for (const a of await this.records()) {
+            await this.memory.indexAttempt(a);
+          }
+        }
+        await this.db.run(
+          "INSERT INTO library_meta(key,value) VALUES('schema_version','4') ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        );
+      });
+    } finally {
+      this.initializing = false;
+    }
+  }
+
+  async imported() {
+    await this.ready();
+    const rows = await this.db.all<{ data: string }>(
+      "SELECT data FROM historical_evidence",
+    );
+    return rows.map((r) => JSON.parse(r.data));
+  }
+
+  async transaction<T>(
+    fn: () => Promise<T>,
+    mode?: SqlTransactionMode,
+  ): Promise<T> {
+    await this.ready();
+    return this.db.transaction(() => fn(), mode);
+  }
+
+  async has(id: string): Promise<boolean> {
+    await this.ready();
+    return !!(await this.db.get("SELECT 1 FROM attempts WHERE id=?", [id]));
+  }
+
+  async listIds(): Promise<string[]> {
+    await this.ready();
+    const rows = await this.db.all<{ id: string }>("SELECT id FROM attempts");
+    return rows.map((r) => r.id);
+  }
+
+  async close(): Promise<void> {
+    await this.db.close();
+  }
+
+  async replaceAll(image: LibraryImage): Promise<void> {
+    await this.ready();
+    await this.transaction(async () => {
+      await this.db.exec(
+        "DELETE FROM events; DELETE FROM checkpoints; DELETE FROM attempts; DELETE FROM historical_evidence;",
+      );
+      const stmts: SqlStatement[] = [];
+      for (const a of image.attempts) {
+        const { events, checkpoints, ...record } = a;
+        stmts.push({
+          sql: "INSERT INTO attempts VALUES(?,?)",
+          args: [a.id, JSON.stringify(record)],
+        });
+        for (const e of events) {
+          stmts.push({
+            sql: "INSERT INTO events VALUES(?,?,?)",
+            args: [a.id, e.seq, JSON.stringify(e)],
+          });
+        }
+        for (const c of checkpoints) {
+          stmts.push({
+            sql: "INSERT INTO checkpoints VALUES(?,?,?)",
+            args: [a.id, c.seq, c.source],
+          });
+        }
+      }
+      for (const row of image.importedEvidence) {
+        stmts.push({
+          sql: "INSERT INTO historical_evidence VALUES(?,?)",
+          args: [row.id, JSON.stringify(row)],
+        });
+      }
+      if (stmts.length > 0) {
+        await runBatched(this.db, stmts);
+      }
+      await this.memory.replaceAll(image.memory);
+      await this.ratings.replaceSnapshot(image.ratings);
     });
   }
-  imported() {
-    return (
-      this.db.prepare("SELECT data FROM historical_evidence").all() as {
-        data: string;
-      }[]
-    ).map((r) => JSON.parse(r.data));
-  }
-  transaction<T>(fn: () => T): T {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      const result = fn();
-      this.db.exec("COMMIT");
-      return result;
-    } catch (e) {
-      this.db.exec("ROLLBACK");
-      throw e;
-    }
-  }
-  has(id: string) {
-    return !!this.db.prepare("SELECT 1 FROM attempts WHERE id=?").get(id);
-  }
-  exportLibrary(profile?: { id: string; name: string }) {
+
+  async exportLibrary(profile?: { id: string; name: string }) {
     // A single read transaction keeps attempts, replay events and checkpoints consistent.
-    this.db.exec("BEGIN");
-    try {
-      const rows = this.records().filter((a) => !a.demonstration);
-      const data = {
+    return this.transaction(async () => {
+      const rows = (await this.records()).filter((a) => !a.demonstration);
+      const attempts: Attempt[] = [];
+      for (const a of rows) {
+        attempts.push(await this.loadRecording(a));
+      }
+      return {
         format: "cue2code-practice",
         version: 1,
         exportedAt: new Date().toISOString(),
         ...(profile
           ? { profile: { id: profile.id, name: profile.name } }
           : {}),
-        attempts: rows.map((a) => this.loadRecording(a)),
-        importedEvidence: this.imported(),
-        learnerMemory: this.memory.export(),
-        ratings: this.ratings.exportSnapshot(),
+        attempts,
+        importedEvidence: await this.imported(),
+        learnerMemory: await this.memory.export(),
+        ratings: await this.ratings.exportSnapshot(),
       };
-      this.db.exec("COMMIT");
-      return data;
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
+    }, "read");
+  }
+
+  async snapshotRecords(): Promise<Attempt[]> {
+    await this.ready();
+    const rows = await this.records();
+    const out: Attempt[] = [];
+    for (const a of rows) {
+      out.push(await this.loadRecording(a));
     }
+    return out;
   }
-  snapshotRecords() {
-    return this.records().map((a) => this.loadRecording(a));
-  }
-  save(a: Attempt) {
+
+  async save(a: Attempt): Promise<void> {
+    await this.ready();
     if (this.isSandbox && !a.demonstration)
       throw new Error("Only test sessions can be saved to the sandbox.");
     a.workSegments = workSegments(a);
     const { events, checkpoints, ...data } = a;
-    this.db.exec("SAVEPOINT save_attempt");
-    try {
-      this.db
-        .prepare(
-          "INSERT INTO attempts(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
-        )
-        .run(a.id, JSON.stringify(data));
-      this.memory.indexAttempt(a);
-      this.db.exec("RELEASE save_attempt");
-    } catch (error) {
-      this.db.exec("ROLLBACK TO save_attempt; RELEASE save_attempt");
-      throw error;
-    }
+    await this.transaction(async () => {
+      await this.db.run(
+        "INSERT INTO attempts(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+        [a.id, JSON.stringify(data)],
+      );
+      await this.memory.indexAttempt(a);
+    });
   }
-  get(id: string, now = Date.now()): Attempt {
-    const row = this.db
-      .prepare("SELECT data FROM attempts WHERE id=?")
-      .get(id) as { data: string } | undefined;
+
+  async get(id: string, now = Date.now()): Promise<Attempt> {
+    await this.ready();
+    const row = await this.db.get<{ data: string }>(
+      "SELECT data FROM attempts WHERE id=?",
+      [id],
+    );
     if (!row) throw new Error("Attempt not found");
-    return this.expire(this.loadRecording(JSON.parse(row.data)), now);
+    return this.expire(await this.loadRecording(JSON.parse(row.data)), now);
   }
-  private loadRecording(a: Attempt) {
+
+  private async loadRecording(a: Attempt): Promise<Attempt> {
     const { id } = a;
     a.workSegments = workSegments(a);
-    a.events = (
-      this.db
-        .prepare("SELECT data FROM events WHERE attempt_id=? ORDER BY seq")
-        .all(id) as { data: string }[]
-    ).map((x) => JSON.parse(x.data));
-    a.checkpoints = this.db
-      .prepare(
-        "SELECT seq,source FROM checkpoints WHERE attempt_id=? ORDER BY seq",
-      )
-      .all(id) as { seq: number; source: string }[];
+    const eventRows = await this.db.all<{ data: string }>(
+      "SELECT data FROM events WHERE attempt_id=? ORDER BY seq",
+      [id],
+    );
+    a.events = eventRows.map((x) => JSON.parse(x.data));
+    a.checkpoints = await this.db.all<{ seq: number; source: string }>(
+      "SELECT seq,source FROM checkpoints WHERE attempt_id=? ORDER BY seq",
+      [id],
+    );
     return a;
   }
-  private expire(a: Attempt, now: number) {
+
+  private async expire(a: Attempt, now: number): Promise<Attempt> {
     if (a.phase === "active" && now >= a.deadline) {
       a.phase = "review";
       a.endedAt = a.deadline;
-      this.save(a);
+      await this.save(a);
     }
     return a;
   }
-  create(
+
+  async create(
     problem: Problem,
     budgetMs: number,
     demonstration = false,
@@ -210,7 +345,8 @@ export class AttemptStore {
       selectionSpoilerRevealed?: boolean;
       rated?: boolean;
     },
-  ): Attempt {
+  ): Promise<Attempt> {
+    await this.ready();
     demonstration ||= this.isSandbox;
     const starter = starterForLanguage(problem, language);
     if (!starter)
@@ -239,9 +375,10 @@ export class AttemptStore {
     const previous = demonstration
       ? undefined
       : (
-          this.db.prepare("SELECT data FROM attempts").all() as {
-            data: string;
-          }[]
+          await this.db.all<{ data: string }>(
+            "SELECT data FROM attempts WHERE json_extract(data,'$.problem.titleSlug') = ?",
+            [problem.titleSlug],
+          )
         )
           .map(({ data }) => JSON.parse(data) as Attempt)
           .filter(
@@ -267,11 +404,19 @@ export class AttemptStore {
     const provisionalDomain = resolvePrimaryDomain(problem.titleSlug, tagSlugs);
     const baseDiff =
       launchMeta?.difficultyScore ??
-      problemBaseDifficulty(diff, problem.acRate ?? 55, launchMeta?.difficultyModifier ?? 0);
+      problemBaseDifficulty(
+        diff,
+        problem.acRate ?? 55,
+        launchMeta?.difficultyModifier ?? 0,
+      );
     const stdMin = launchMeta?.standardMinutes ?? standardMinutes(baseDiff);
     const chosenMin = Math.round(budgetMs / 60_000);
-    const prescribed = Boolean(launchMeta?.prescriptionId && launchMeta?.intent);
-    const rated = Boolean(!demonstration && prescribed && (launchMeta?.rated ?? true));
+    const prescribed = Boolean(
+      launchMeta?.prescriptionId && launchMeta?.intent,
+    );
+    const rated = Boolean(
+      !demonstration && prescribed && (launchMeta?.rated ?? true),
+    );
     const a: Attempt = {
       id: randomUUID(),
       language,
@@ -302,17 +447,18 @@ export class AttemptStore {
               difficultyModifier: launchMeta.difficultyModifier ?? 0,
               standardMinutes: stdMin,
               prescribedMinutes: launchMeta.prescribedMinutes ?? chosenMin,
-              selectionSpoilerRevealed: Boolean(launchMeta.selectionSpoilerRevealed),
+              selectionSpoilerRevealed: Boolean(
+                launchMeta.selectionSpoilerRevealed,
+              ),
               rated,
             },
           }
         : {}),
     };
-    this.db.exec("SAVEPOINT create_attempt");
-    try {
-      this.save(a);
+    await this.transaction(async () => {
+      await this.save(a);
       if (!demonstration) {
-        this.ratings.recordLaunch({
+        await this.ratings.recordLaunch({
           attemptId: a.id,
           startedAt: now,
           prescribed,
@@ -324,23 +470,22 @@ export class AttemptStore {
           standardMinutes: stdMin,
           prescribedMinutes: launchMeta?.prescribedMinutes ?? chosenMin,
           intent: launchMeta?.intent,
-          selectionSpoilerRevealed: Boolean(launchMeta?.selectionSpoilerRevealed),
+          selectionSpoilerRevealed: Boolean(
+            launchMeta?.selectionSpoilerRevealed,
+          ),
         });
       }
-      this.db.exec("RELEASE create_attempt");
-    } catch (error) {
-      this.db.exec("ROLLBACK TO create_attempt; RELEASE create_attempt");
-      throw error;
-    }
+    });
     return a;
   }
-  recordContinuation(
+
+  async recordContinuation(
     id: string,
     report: Pick<WorkContinuation, "id" | "date" | "minutes" | "note">,
     now = Date.now(),
-  ) {
-    return this.transaction(() => {
-      const a = this.get(id, now);
+  ): Promise<Attempt> {
+    return this.transaction(async () => {
+      const a = await this.get(id, now);
       if (a.endedAt === undefined)
         throw new Error(
           "Finish the timed assessment before logging a continuation.",
@@ -363,32 +508,39 @@ export class AttemptStore {
         kind: "continuation",
         recordedAt: now,
       });
-      this.save(a);
+      await this.save(a);
       return a;
     });
   }
-  setExposure(
+
+  async setExposure(
     id: string,
     exposure: Exclude<Attempt["exposure"], "unknown">,
     now = Date.now(),
-  ) {
-    return this.transaction(() => {
-      const a = this.get(id, now);
+  ): Promise<Attempt> {
+    return this.transaction(async () => {
+      const a = await this.get(id, now);
       if (!["review", "learn", "complete"].includes(a.phase))
         throw new Error("Add prior familiarity after the assessment.");
       a.exposure = exposure;
       a.exposureSource = "reported";
       a.exposureUpdatedAt = now;
-      this.save(a);
+      await this.save(a);
       return a;
     });
   }
-  append(id: string, events: EvidenceEvent[], now = Date.now()): Attempt {
-    return this.transaction(() => {
-      const a = this.get(id, now);
+
+  async append(
+    id: string,
+    events: EvidenceEvent[],
+    now = Date.now(),
+  ): Promise<Attempt> {
+    return this.transaction(async () => {
+      const a = await this.get(id, now);
       let source = a.source,
         version = a.version,
         seq = a.lastSeq;
+      const stmts: SqlStatement[] = [];
       for (const e of events) {
         if (e.seq <= a.lastSeq) {
           if (
@@ -432,34 +584,46 @@ export class AttemptStore {
             );
         }
         applyPauseEvent(a, e);
-        this.db
-          .prepare("INSERT INTO events VALUES(?,?,?)")
-          .run(id, e.seq, JSON.stringify(e));
+        stmts.push({
+          sql: "INSERT INTO events VALUES(?,?,?)",
+          args: [id, e.seq, JSON.stringify(e)],
+        });
         a.events.push(e);
         seq = e.seq;
         if (seq % 50 === 0) {
-          this.db
-            .prepare("INSERT INTO checkpoints VALUES(?,?,?)")
-            .run(id, seq, source);
+          stmts.push({
+            sql: "INSERT INTO checkpoints VALUES(?,?,?)",
+            args: [id, seq, source],
+          });
           a.checkpoints.push({ seq, source });
         }
+      }
+      if (stmts.length > 0) {
+        await runBatched(this.db, stmts);
       }
       a.source = source;
       a.version = version;
       a.lastSeq = seq;
-      this.save(a);
+      await this.save(a);
       return a;
     });
   }
-  transition(
+
+  async transition(
     id: string,
     action:
-      "pause" | "resume" | "finish" | "seal" | "learn" | "complete" | "reflect",
+      | "pause"
+      | "resume"
+      | "finish"
+      | "seal"
+      | "learn"
+      | "complete"
+      | "reflect",
     now = Date.now(),
     exitReason?: LearningExit["reason"],
-  ): Attempt {
-    return this.transaction(() => {
-      const a = this.get(id, now);
+  ): Promise<Attempt> {
+    return this.transaction(async () => {
+      const a = await this.get(id, now);
       if (action === "pause" && a.phase === "active") {
         a.phase = "paused";
         a.pauses.push({ start: now, reason: "manual" });
@@ -505,30 +669,34 @@ export class AttemptStore {
             "Complete or skip the quick check-in before moving on.",
           );
         closeLearning(a, exitReason, now);
-      } else if (!(
-        (action === "pause" && a.phase === "paused") ||
-        (action === "resume" && a.phase === "active") ||
-        (["finish", "seal"].includes(action) &&
-          ["review", "learn", "complete"].includes(a.phase))
-      ))
+      } else if (
+        !(
+          (action === "pause" && a.phase === "paused") ||
+          (action === "resume" && a.phase === "active") ||
+          (["finish", "seal"].includes(action) &&
+            ["review", "learn", "complete"].includes(a.phase))
+        )
+      )
         throw new Error("This action is not available in the current phase.");
-      this.save(a);
+      await this.save(a);
       return a;
     });
   }
-  private records(): Attempt[] {
-    return (
-      this.db
-        .prepare(
-          "SELECT data FROM attempts ORDER BY json_extract(data,'$.createdAt') DESC, rowid DESC",
-        )
-        .all() as { data: string }[]
-    ).map(({ data }) => JSON.parse(data));
+
+  private async records(): Promise<Attempt[]> {
+    const rows = await this.db.all<{ data: string }>(
+      "SELECT data FROM attempts ORDER BY json_extract(data,'$.createdAt') DESC, rowid DESC",
+    );
+    return rows.map(({ data }) => JSON.parse(data));
   }
-  list(): AttemptSummary[] {
+
+  async list(): Promise<AttemptSummary[]> {
+    await this.ready();
     const now = Date.now();
-    return this.records().map((row) => {
-      const a = this.expire(row, now);
+    const rows = await this.records();
+    const out: AttemptSummary[] = [];
+    for (const row of rows) {
+      const a = await this.expire(row, now);
       const continuationDates =
         a.workSegments
           ?.filter(
@@ -536,7 +704,7 @@ export class AttemptStore {
               s.kind === "continuation",
           )
           .map((s) => s.date) ?? [];
-      return {
+      out.push({
         id: a.id,
         title: a.problem.title,
         slug: a.problem.titleSlug,
@@ -557,21 +725,45 @@ export class AttemptStore {
         demonstration: a.demonstration,
         language: attemptLanguage(a),
         ...(continuationDates.length ? { continuationDates } : {}),
-      };
-    });
+      });
+    }
+    return out;
   }
-  history() {
+
+  async history(): Promise<Attempt[]> {
+    await this.ready();
     const now = Date.now();
-    return this.records()
-      .filter((a) => !a.demonstration)
-      .map((a) => this.expire(a, now));
+    const rows = (await this.records()).filter((a) => !a.demonstration);
+    const out: Attempt[] = [];
+    for (const a of rows) {
+      out.push(await this.expire(a, now));
+    }
+    return out;
   }
 }
+
 const globalStore = globalThis as typeof globalThis & {
   duoPracticeStores?: Map<string, AttemptStore>;
 };
-export function database(kind: "practice" | "sandbox" = "practice") {
+const providerStores = new WeakMap<SqlDatabase, AttemptStore>();
+
+export async function database(
+  kind: "practice" | "sandbox" = "practice",
+): Promise<AttemptStore> {
   const isolated = kind === "sandbox" || sandboxMode();
+  const provider = getStorageProvider();
+  if (provider) {
+    const sqlDb = await provider.openDatabase(
+      isolated ? "sandbox" : "practice",
+    );
+    let s = providerStores.get(sqlDb);
+    if (!s) {
+      s = new AttemptStore(sqlDb, isolated);
+      providerStores.set(sqlDb, s);
+    }
+    await s.ready();
+    return s;
+  }
   const filename = isolated ? sandboxFile() : practiceFile();
   if (
     filename !== ":memory:" &&
@@ -586,20 +778,27 @@ export function database(kind: "practice" | "sandbox" = "practice") {
   const key = (isolated ? "sandbox:" : "practice:") + filename;
   let db = stores.get(key);
   if (db && Object.getPrototypeOf(db) !== AttemptStore.prototype) {
-    db.db.close();
+    await db.close();
     stores.delete(key);
     db = undefined;
   }
-  if (!db) stores.set(key, (db = new AttemptStore(filename, isolated)));
+  if (!db) {
+    db = new AttemptStore(filename, isolated);
+    stores.set(key, db);
+  }
+  await db.ready();
   return db;
 }
-export function store(id?: string) {
-  const primary = database();
-  if (!id || primary.has(id) || sandboxMode()) return primary;
-  const test = database("sandbox");
-  return test.has(id) ? test : primary;
+
+export async function store(id?: string): Promise<AttemptStore> {
+  const primary = await database();
+  if (!id || (await primary.has(id)) || sandboxMode()) return primary;
+  const test = await database("sandbox");
+  return (await test.has(id)) ? test : primary;
 }
-export function closeProfileStores(profileId: string) {
+
+export async function closeProfileStores(profileId: string): Promise<void> {
+  await getStorageProvider()?.closeScope?.(profileId);
   const stores = globalStore.duoPracticeStores;
   if (!stores) return;
   const targets = new Set([
@@ -609,12 +808,12 @@ export function closeProfileStores(profileId: string) {
   for (const key of targets) {
     const db = stores.get(key);
     if (db) {
+      stores.delete(key);
       try {
-        db.db.close();
+        await db.close();
       } catch {
         /* Ignore already-closed handles. */
       }
-      stores.delete(key);
     }
   }
 }

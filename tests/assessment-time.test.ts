@@ -15,11 +15,11 @@ import {
 } from "../lib/reflection";
 
 const start = 1700000000000;
-test("a forty-minute pause collapses in replay while retaining timestamped pause metadata", () => {
-  const db = new AttemptStore(":memory:");
+test("a forty-minute pause collapses in replay while retaining timestamped pause metadata", async () => {
+  const db = await AttemptStore.open(":memory:");
   try {
-    const a = db.create(demoProblem, 300000, true, start);
-    db.append(
+    const a = await db.create(demoProblem, 300000, true, start);
+    await db.append(
       a.id,
       [
         { seq: 1, at: start + 10000, type: "edit", version: 2, edits: [] },
@@ -42,7 +42,7 @@ test("a forty-minute pause collapses in replay while retaining timestamped pause
       ],
       start + 2430000,
     );
-    const done = db.transition(a.id, "finish", start + 2440000);
+    const done = await db.transition(a.id, "finish", start + 2440000);
     assert.equal(recordingDuration(done), 40000);
     assert.equal(timeAtSequence(done, 7), 30000);
     assert.deepEqual(
@@ -68,7 +68,7 @@ test("a forty-minute pause collapses in replay while retaining timestamped pause
     );
     assert.equal(done.events[3].at, start + 2400000);
   } finally {
-    db.db.close();
+    await db.close();
   }
 });
 
@@ -109,19 +109,19 @@ test("legacy pause boundaries and open pauses use the same active clock; genuine
   );
 });
 
-test("pause events recover after the original deadline, remain idempotent and only explicit resume restarts the clock", () => {
-  const db = new AttemptStore(":memory:");
+test("pause events recover after the original deadline, remain idempotent and only explicit resume restarts the clock", async () => {
+  const db = await AttemptStore.open(":memory:");
   try {
-    const a = db.create(demoProblem, 60000, true, start);
+    const a = await db.create(demoProblem, 60000, true, start);
     const pause = {
       seq: 1,
       at: start + 10000,
       type: "pause" as const,
       origin: "window-blur",
     };
-    db.append(a.id, [pause], start + 2000000);
-    db.append(a.id, [pause], start + 2000000);
-    db.append(
+    await db.append(a.id, [pause], start + 2000000);
+    await db.append(a.id, [pause], start + 2000000);
+    await db.append(
       a.id,
       [
         {
@@ -133,12 +133,12 @@ test("pause events recover after the original deadline, remain idempotent and on
       ],
       start + 2000000,
     );
-    const paused = db.get(a.id, start + 2000000);
+    const paused = await db.get(a.id, start + 2000000);
     assert.equal(paused.phase, "paused");
     assert.equal(paused.pauses.length, 1);
     assert.equal(paused.pauses[0].reason, "window-blur");
     assert.equal(clockRemaining(paused, start + 2000000), 50000);
-    const resumed = db.append(
+    const resumed = await db.append(
       a.id,
       [{ seq: 3, at: start + 2005000, type: "resume" }],
       start + 2005000,
@@ -150,6 +150,6 @@ test("pause events recover after the original deadline, remain idempotent and on
       "window focused",
     );
   } finally {
-    db.db.close();
+    await db.close();
   }
 });

@@ -103,13 +103,13 @@ async function withTempProfileEnv(fn: (root: string) => Promise<void>) {
     await fn(root);
   } finally {
     try {
-      for (const p of listProfiles().profiles) seenProfileIds.add(p.id);
+      for (const p of (await listProfiles()).profiles) seenProfileIds.add(p.id);
     } catch {
       /* Ignore registry read errors during teardown. */
     }
     for (const id of seenProfileIds) {
-      closeProfileStores(id);
-      closeProfileTraceStores(id);
+      await closeProfileStores(id);
+      await closeProfileTraceStores(id);
     }
     if (prevDataDir === undefined) delete process.env.DUO_DATA_DIR;
     else process.env.DUO_DATA_DIR = prevDataDir;
@@ -131,10 +131,10 @@ test("profiles isolate databases, onboarding, catalog seed inheritance, and data
     assert.equal(dataGeneration(), "initial");
 
     // Default profile keeps legacy root database location and bundled historySeed.
-    const defaultDb = database();
+    const defaultDb = await database();
     assert.equal(practiceFileFor(DEFAULT_PROFILE_ID), path.join(root, "practice.sqlite"));
-    assert.ok(defaultDb.imported().length > 0);
-    defaultDb.ratings.upsertCatalogPage([
+    assert.ok((await defaultDb.imported()).length > 0);
+    await defaultDb.ratings.upsertCatalogPage([
       {
         questionFrontendId: "1",
         title: "Two Sum",
@@ -145,26 +145,26 @@ test("profiles isolate databases, onboarding, catalog seed inheritance, and data
         topicTags: [{ name: "Array", slug: "array" }],
       },
     ]);
-    defaultDb.create(sampleJavaCppProblem, 20 * 60_000, false, 1_000_000, "java");
-    setActiveProfileLanguage("cpp");
+    await defaultDb.create(sampleJavaCppProblem, 20 * 60_000, false, 1_000_000, "java");
+    await setActiveProfileLanguage("cpp");
 
     // Creating a second profile isolates DB under profiles/<id>/, omits historySeed,
     // resets onboarding/attempts/language, copies catalog cache, and changes generation.
-    const created = createProfile("C++ Interview Prep");
+    const created = await createProfile("C++ Interview Prep");
     const secondId = created.createdProfileId;
     assert.equal(activeProfileId(), secondId);
     assert.notEqual(dataGeneration(), "initial");
     assert.ok(dataGeneration().startsWith(`${secondId}:`));
 
-    const secondDb = database();
+    const secondDb = await database();
     assert.equal(
       practiceFileFor(secondId),
       path.join(root, "profiles", secondId, "practice.sqlite"),
     );
-    assert.equal(secondDb.imported().length, 0);
-    assert.equal(secondDb.history().length, 0);
-    assert.equal(secondDb.ratings.catalogCount(), 1);
-    assert.equal(secondDb.ratings.getOnboarding().welcomeDismissed, false);
+    assert.equal((await secondDb.imported()).length, 0);
+    assert.equal((await secondDb.history()).length, 0);
+    assert.equal(await secondDb.ratings.catalogCount(), 1);
+    assert.equal((await secondDb.ratings.getOnboarding()).welcomeDismissed, false);
 
     // State reflects fresh onboarding and default java language for the new profile.
     const secondState = await (await getState(makeRequest("/api/state"))).json();
@@ -200,7 +200,7 @@ test("profiles isolate databases, onboarding, catalog seed inheritance, and data
     assert.equal(updatedSecondState.defaultLanguage, "cpp");
 
     // Switching back to Default restores its separate attempts and preferences.
-    switchProfile(DEFAULT_PROFILE_ID);
+    await switchProfile(DEFAULT_PROFILE_ID);
     assert.equal(activeProfileId(), DEFAULT_PROFILE_ID);
     const backDefault = await (await getState(makeRequest("/api/state"))).json();
     assert.equal(backDefault.attempts.length, 1);
@@ -209,7 +209,7 @@ test("profiles isolate databases, onboarding, catalog seed inheritance, and data
     assert.deepEqual(backDefault.ratings.preferences.focusDomains, []);
 
     // Switch back to second profile and verify its state persisted.
-    switchProfile(secondId);
+    await switchProfile(secondId);
     const backSecond = await (await getState(makeRequest("/api/state"))).json();
     assert.equal(backSecond.attempts.length, 0);
     assert.equal(backSecond.defaultLanguage, "cpp");
@@ -243,14 +243,14 @@ test("profiles isolate databases, onboarding, catalog seed inheritance, and data
     assert.equal(invalidMuteRes.status, 400);
 
     // Creating a 3rd profile while active on an empty profile still inherits cached catalog from default.
-    const thirdCreated = createProfile("Third Profile");
-    const emptyCreated = createProfile("Fourth Profile");
+    const thirdCreated = await createProfile("Third Profile");
+    const emptyCreated = await createProfile("Fourth Profile");
     assert.ok(thirdCreated.createdProfileId);
     // Clear catalog from emptyCreated, then create 5th profile while emptyCreated is active.
-    database().db.exec("DELETE FROM catalog_problems");
-    const fifthCreated = createProfile("Fifth Profile");
+    await (await database()).db.exec("DELETE FROM catalog_problems");
+    const fifthCreated = await createProfile("Fifth Profile");
     assert.ok(fifthCreated.createdProfileId);
-    assert.equal(database().ratings.catalogCount(), 1);
+    assert.equal(await (await database()).ratings.catalogCount(), 1);
     assert.equal(emptyCreated.createdProfileId.length, 36);
   });
 });
@@ -306,14 +306,14 @@ test("profile HTTP routes, language validation on launch, and delete cleanup wor
     assert.equal(launched.attempt.language, "cpp");
 
     // Rename works.
-    renameProfile(profileId, "Algo Drill v2");
+    await renameProfile(profileId, "Algo Drill v2");
     assert.equal(
-      listProfiles().profiles.find((p) => p.id === profileId)?.name,
+      (await listProfiles()).profiles.find((p) => p.id === profileId)?.name,
       "Algo Drill v2",
     );
 
     // Default profile cannot be deleted.
-    assert.throws(() => deleteProfile(DEFAULT_PROFILE_ID), /cannot be deleted/i);
+    await assert.rejects(() => deleteProfile(DEFAULT_PROFILE_ID), /cannot be deleted/i);
 
     // Deleting the active non-default profile switches back to default and removes its directory & custom DUO_BACKUP_DIR backups.
     const folder = profileDir(profileId);
@@ -355,7 +355,7 @@ test("diagnostics traces and usage stay isolated per profile", async () => {
         traceFile(),
         path.join(root, "diagnostics.sqlite"),
       );
-      const defaultRun = traces().start({
+      const defaultRun = await (await traces()).start({
         role: "reflection coach",
         mode: "practice",
         model: "default-model",
@@ -367,7 +367,7 @@ test("diagnostics traces and usage stay isolated per profile", async () => {
           totalTokens: 150,
         },
       });
-      defaultRun.finish("succeeded");
+      await defaultRun.finish("succeeded");
 
       const defaultListing = await (
         await getDiagnostics(makeRequest("/api/diagnostics"))
@@ -376,7 +376,7 @@ test("diagnostics traces and usage stay isolated per profile", async () => {
       assert.equal(defaultListing.runs[0].id, defaultRun.id);
 
       // Creating a second profile isolates diagnostics.sqlite inside its profile folder.
-      const created = createProfile("Trace Isolation Profile");
+      const created = await createProfile("Trace Isolation Profile");
       const secondId = created.createdProfileId;
       assert.equal(
         traceFile(),
@@ -392,7 +392,7 @@ test("diagnostics traces and usage stay isolated per profile", async () => {
       ).json();
       assert.equal(secondInitialListing.runs.length, 0);
 
-      const secondRun = traces().start({
+      const secondRun = await (await traces()).start({
         role: "evaluator",
         mode: "practice",
         model: "second-model",
@@ -404,7 +404,7 @@ test("diagnostics traces and usage stay isolated per profile", async () => {
           totalTokens: 30,
         },
       });
-      secondRun.finish("succeeded");
+      await secondRun.finish("succeeded");
 
       const secondListing = await (
         await getDiagnostics(makeRequest("/api/diagnostics"))
@@ -421,7 +421,7 @@ test("diagnostics traces and usage stay isolated per profile", async () => {
       );
 
       // Switching back to Default shows only Default's trace & usage.
-      switchProfile(DEFAULT_PROFILE_ID);
+      await switchProfile(DEFAULT_PROFILE_ID);
       const backDefaultListing = await (
         await getDiagnostics(makeRequest("/api/diagnostics"))
       ).json();
@@ -437,7 +437,7 @@ test("diagnostics traces and usage stay isolated per profile", async () => {
       );
 
       // Deleting the second profile closes its trace store and removes its directory cleanly.
-      deleteProfile(secondId);
+      await deleteProfile(secondId);
       assert.equal(existsSync(profileDir(secondId)), false);
       const afterDeleteListing = await (
         await getDiagnostics(makeRequest("/api/diagnostics"))
@@ -461,16 +461,16 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
     delete process.env.DUO_TRACE_DATABASE;
     try {
       // Seed Default profile with a practice attempt, C++ defaultLanguage, preview file, trace, and backup.
-      const defaultDb = database();
-      const defaultAttempt = defaultDb.create(
+      const defaultDb = await database();
+      const defaultAttempt = await defaultDb.create(
         sampleJavaCppProblem,
         20 * 60_000,
         false,
         1_000_000,
         "java",
       );
-      defaultDb.transition(defaultAttempt.id, "finish", 1_001_000);
-      setActiveProfileLanguage("cpp");
+      await defaultDb.transition(defaultAttempt.id, "finish", 1_001_000);
+      await setActiveProfileLanguage("cpp");
       saveAgentSettings({
         ...lowSettings("gpt-6.1-sol"),
         defaultLanguage: "cpp",
@@ -486,37 +486,37 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
       const defaultBackupPayload = await defaultBackupRes.json();
       assert.ok(defaultBackupPayload.backup?.name);
 
-      const defaultTrace = traces().start({
+      const defaultTrace = await (await traces()).start({
         role: "reflection coach",
         mode: "practice",
         model: "default-model",
       });
-      defaultTrace.finish("succeeded");
+      await defaultTrace.finish("succeeded");
 
       // Create second profile ("C++ Prep") — fresh attempt, separate sandbox attempt, language "cpp".
-      const created = createProfile("C++ Prep");
+      const created = await createProfile("C++ Prep");
       const secondId = created.createdProfileId;
       assert.equal(activeProfileId(), secondId);
-      setActiveProfileLanguage("cpp");
+      await setActiveProfileLanguage("cpp");
 
-      const secondDb = database();
-      const secondAttempt = secondDb.create(
+      const secondDb = await database();
+      const secondAttempt = await secondDb.create(
         sampleJavaCppProblem,
         25 * 60_000,
         false,
         2_000_000,
         "cpp",
       );
-      secondDb.transition(secondAttempt.id, "finish", 2_001_000);
-      const secondSandbox = database("sandbox");
-      const secondSandboxAttempt = secondSandbox.create(
+      await secondDb.transition(secondAttempt.id, "finish", 2_001_000);
+      const secondSandbox = await database("sandbox");
+      const secondSandboxAttempt = await secondSandbox.create(
         sampleJavaCppProblem,
         15 * 60_000,
         true,
         2_002_000,
         "java",
       );
-      secondSandbox.transition(secondSandboxAttempt.id, "finish", 2_003_000);
+      await secondSandbox.transition(secondSandboxAttempt.id, "finish", 2_003_000);
 
       // Default's backup timestamp must NOT show up on C++ Prep before C++ Prep has its own backup.
       const initialLibStatus = await (
@@ -654,7 +654,7 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
       });
 
       // Reset & restore on C++ Prep round-trips practiceLanguage without clobbering Default's settings.
-      setActiveProfileLanguage("java");
+      await setActiveProfileLanguage("java");
       const resetOp = {
         action: "reset",
         selection: selectEverything(snapshot),
@@ -680,7 +680,7 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
         }),
       );
       assert.equal(resetApplyRes.status, 200);
-      assert.equal(database().list().length, 0);
+      assert.equal((await (await database()).list()).length, 0);
 
       // Resetting C++ Prep's settings must leave Default's defaultLanguage = "cpp" intact!
       assert.equal(readAgentSettings().defaultLanguage, "cpp");
@@ -714,16 +714,16 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
         }),
       );
       assert.equal(restoreApplyRes.status, 200);
-      assert.equal(database().ratings.getPracticeLanguage(), "cpp");
-      assert.equal(database().list()[0].id, secondAttempt.id);
+      assert.equal(await (await database()).ratings.getPracticeLanguage(), "cpp");
+      assert.equal((await (await database()).list())[0].id, secondAttempt.id);
 
       // Diagnostics export includes ONLY C++ Prep's traces and profile metadata.
-      const secondTrace = traces().start({
+      const secondTrace = await (await traces()).start({
         role: "evaluator",
         mode: "practice",
         model: "second-model",
       });
-      secondTrace.finish("succeeded");
+      await secondTrace.finish("succeeded");
       const diagExportRes = await getDiagnostics(
         makeRequest("/api/diagnostics?export=1"),
       );
@@ -736,7 +736,7 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
       );
 
       // Snapshot shelf stays isolated between profiles: switching to Default cannot see C++ Prep's snapshot.
-      switchProfile(DEFAULT_PROFILE_ID);
+      await switchProfile(DEFAULT_PROFILE_ID);
       const defaultShelf = await (await getData(makeRequest("/api/data"))).json();
       assert.equal(
         defaultShelf.snapshots.some((s: { id: string }) => s.id === snapshot.id),
@@ -749,10 +749,10 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
 
       // Even while Default is active, tools/recover-data.ts recovers an interrupted journal in C++ Prep.
       writeFileSync(operationJournal(secondId), JSON.stringify(snapshot));
-      switchProfile(secondId);
-      database().db.exec("DELETE FROM events; DELETE FROM checkpoints; DELETE FROM attempts;");
-      switchProfile(DEFAULT_PROFILE_ID);
-      closeProfileStores(secondId);
+      await switchProfile(secondId);
+      await (await database()).db.exec("DELETE FROM events; DELETE FROM checkpoints; DELETE FROM attempts;");
+      await switchProfile(DEFAULT_PROFILE_ID);
+      await closeProfileStores(secondId);
       const recoverChild = spawnSync(
         process.execPath,
         ["node_modules/tsx/dist/cli.mjs", "tools/recover-data.ts"],
@@ -770,13 +770,13 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
       );
       assert.equal(recoverChild.status, 0, recoverChild.stderr);
       assert.equal(existsSync(operationJournal(secondId)), false);
-      switchProfile(secondId);
-      assert.equal(database().list()[0].id, secondAttempt.id);
+      await switchProfile(secondId);
+      assert.equal((await (await database()).list())[0].id, secondAttempt.id);
       // Default's defaultLanguage survived recovery of non-default profile.
       assert.equal(readAgentSettings().defaultLanguage, "cpp");
 
       // Deleting C++ Prep removes its profile directory & backups without harming Default's backup or export.
-      deleteProfile(secondId);
+      await deleteProfile(secondId);
       assert.equal(existsSync(profileDir(secondId)), false);
       const afterDeleteLibStatus = await (
         await getLibrary(makeRequest("/api/library"))

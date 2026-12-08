@@ -25,14 +25,14 @@ export async function GET(req: Request) {
         offset: z.coerce.number().int().min(0).max(1000000).optional(),
       })
       .parse(Object.fromEntries(new URL(req.url).searchParams));
-    const db = traces();
-    if (q.usage) return json(db.usageSummary(q.mode ?? "practice"));
+    const db = await traces();
+    if (q.usage) return json(await db.usageSummary(q.mode ?? "practice"));
     if (q.export) {
       const profile = activeProfileRecord();
-      return json(db.export(q.id, { id: profile.id, name: profile.name }));
+      return json(await db.export(q.id, { id: profile.id, name: profile.name }));
     }
     if (q.id) {
-      const detail = db.detail(q.id);
+      const detail = await db.detail(q.id);
       return json(
         q.raw
           ? { ...detail, rawEventCount: detail.events.length, view: "raw" }
@@ -47,7 +47,7 @@ export async function GET(req: Request) {
           .slice(0, 20)
       : undefined;
     return json(
-      db.list({
+      await db.list({
         ...q,
         mode: q.mode === "all" ? undefined : q.mode,
         rootsOnly: q.roots === "1",
@@ -75,13 +75,13 @@ export async function POST(req: Request) {
       ])
       .parse(await req.json());
     localRequest(req);
-    const db = traces();
+    const db = await traces();
     return json({
       removed:
         data.action === "clear"
-          ? db.clear(data.id)
-          : db.setRetention(data.days),
-      ...db.settings(),
+          ? await db.clear(data.id)
+          : await db.setRetention(data.days),
+      ...(await db.settings()),
     });
   } catch (e) {
     return failure(e);

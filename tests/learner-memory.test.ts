@@ -12,13 +12,13 @@ import { lowSettings } from "../lib/agent-settings";
 import { baselineAgentModel } from "../lib/agent-settings-store";
 import { GET, POST } from "../app/api/memory/route";
 
-function attempt(db: AttemptStore, demo = false) {
-  const created = db.create(
+async function attempt(db: AttemptStore, demo = false) {
+  const created = await db.create(
     { ...demoProblem, titleSlug: "memory-fixture" },
     60_000,
     demo,
   );
-  const a = db.transition(created.id, "finish");
+  const a = await db.transition(created.id, "finish");
   a.evaluations.push({
     summary: "Recorded observation",
     strengths: [],
@@ -49,80 +49,80 @@ function attempt(db: AttemptStore, demo = false) {
       },
     ],
   };
-  db.save(a);
+  await db.save(a);
   return a;
 }
 
 test("preferences are source-linked, versioned, scoped, and truly forgotten on reopening", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "duo-memory-"));
   const filename = path.join(dir, "practice.sqlite");
-  let db = new AttemptStore(filename);
+  let db = await AttemptStore.open(filename);
   try {
-    const original = db.memory.list().find((m) => m.id === "pref-formatting")!;
-    const changed = db.memory.edit(original.id, original.revision, {
+    const original = (await db.memory.list()).find((m) => m.id === "pref-formatting")!;
+    const changed = await db.memory.edit(original.id, original.revision, {
       text: "Use a compact table for index/value comparisons.",
       scope: "coaching",
     });
     assert.equal(changed.revision, 2);
     assert.equal(changed.source.quote, original.source.quote);
-    assert.equal(db.memory.revisions(original.id)[1].text, original.text);
-    assert.throws(
+    assert.equal((await db.memory.revisions(original.id))[1].text, original.text);
+    await assert.rejects(
       () => db.memory.edit(original.id, 1, { text: "stale", scope: "all" }),
       /changed/,
     );
     assert.equal(
-      db.memory.profile("reflection").some((m) => m.id === original.id),
+      (await db.memory.profile("reflection")).some((m) => m.id === original.id),
       false,
     );
     assert.equal(
-      db.memory.profile("coaching").find((m) => m.id === original.id)?.text,
+      (await db.memory.profile("coaching")).find((m) => m.id === original.id)?.text,
       changed.text,
     );
-    db.memory.recordUse({
+    await db.memory.recordUse({
       role: "coach",
       attemptId: "receipt-only",
       preferences: [{ id: original.id, revision: 1 }],
       evidenceIds: [],
     });
     assert.equal(
-      db.memory.uses()[0].preferences[0].text,
+      (await db.memory.uses())[0].preferences[0].text,
       original.text,
       "receipts resolve the actual revision, not the current text",
     );
-    db.memory.forget(original.id, 2);
-    assert.equal(db.memory.revisions(original.id).length, 0);
-    db.db.close();
-    db = new AttemptStore(filename);
+    await db.memory.forget(original.id, 2);
+    assert.equal((await db.memory.revisions(original.id)).length, 0);
+    await db.close();
+    db = await AttemptStore.open(filename);
     assert.equal(
-      db.memory.get(original.id),
+      await db.memory.get(original.id),
       undefined,
       "seed cannot recreate forgotten preference",
     );
-    assert.equal(db.memory.uses()[0].preferences[0].text, undefined);
+    assert.equal((await db.memory.uses())[0].preferences[0].text, undefined);
     const restored = path.join(dir, "restored.sqlite");
     await snapshot(filename, restored);
-    const copy = new AttemptStore(restored);
-    assert.equal(copy.memory.get(original.id), undefined);
-    assert.deepEqual(copy.memory.list(), db.memory.list());
-    copy.db.close();
+    const copy = await AttemptStore.open(restored);
+    assert.equal(await copy.memory.get(original.id), undefined);
+    assert.deepEqual(await copy.memory.list(), await db.memory.list());
+    await copy.close();
   } finally {
-    db.db.close();
+    await db.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("only approved preferences enter prompts; fabricated and assistant sources are rejected", () => {
-  const db = new AttemptStore(":memory:");
+test("only approved preferences enter prompts; fabricated and assistant sources are rejected", async () => {
+  const db = await AttemptStore.open(":memory:");
   try {
-    const a = attempt(db);
-    const context = new LearnerContext(db.memory, "coach", a);
+    const a = await attempt(db);
+    const context = await LearnerContext.create(db.memory, "coach", a);
     const suggestion = {
       text: "Use compact API examples.",
       scope: "coaching",
       messageId: "learner-pref",
       quote: "Please use compact examples when explaining Java APIs.",
     };
-    assert.throws(
+    await assert.rejects(
       () =>
         context.handle("suggest_coaching_preference", {
           ...suggestion,
@@ -130,65 +130,67 @@ test("only approved preferences enter prompts; fabricated and assistant sources 
         }),
       /learner message/,
     );
-    context.handle("suggest_coaching_preference", suggestion);
+    await context.handle("suggest_coaching_preference", suggestion);
     assert.equal(
-      db.memory.list().filter((m) => m.status === "proposed").length,
+      (await db.memory.list()).filter((m) => m.status === "proposed").length,
       0,
       "staged until successful output",
     );
-    context.finish();
-    const pending = db.memory.list().find((m) => m.status === "proposed")!;
+    await context.finish();
+    const pending = (await db.memory.list()).find((m) => m.status === "proposed")!;
     assert.ok(pending);
     assert.equal(
-      db.memory.profile("coaching").some((m) => m.id === pending.id),
+      (await db.memory.profile("coaching")).some((m) => m.id === pending.id),
       false,
     );
-    db.memory.propose(a, suggestion);
+    await db.memory.propose(a, suggestion);
     assert.equal(
-      db.memory.list().filter((m) => m.status === "proposed").length,
+      (await db.memory.list()).filter((m) => m.status === "proposed").length,
       1,
       "retry does not duplicate suggestion",
     );
-    db.memory.edit(pending.id, pending.revision, {
+    await db.memory.edit(pending.id, pending.revision, {
       text: "Use one compact API example when helpful.",
       scope: "coaching",
     });
-    const next = new LearnerContext(db.memory, "coach", a);
+    const next = await LearnerContext.create(db.memory, "coach", a);
     assert.equal(
       next.profile.find((m) => m.id === pending.id)?.text,
       "Use one compact API example when helpful.",
     );
-    const active = db.memory.get(pending.id)!;
-    db.memory.forget(active.id, active.revision);
-    assert.deepEqual(db.memory.propose(a, suggestion), { status: "dismissed" });
+    const active = (await db.memory.get(pending.id))!;
+    await db.memory.forget(active.id, active.revision);
+    assert.deepEqual(await db.memory.propose(a, suggestion), { status: "dismissed" });
   } finally {
-    db.db.close();
+    await db.close();
   }
 });
 
-test("evidence is searchable, revisions and corrections survive reindexing, exports retain provenance", () => {
-  const db = new AttemptStore(":memory:");
+test("evidence is searchable, revisions and corrections survive reindexing, exports retain provenance", async () => {
+  const db = await AttemptStore.open(":memory:");
   try {
-    const a = attempt(db);
-    const original = db.memory
-      .search({ query: "Map", excludeAttempt: "none" })
-      .find((e) => e.source.attemptId === a.id)!;
-    const count = db.memory.search({
-      includeSuperseded: true,
-      limit: 200,
-    }).length;
-    db.save(a);
-    db.save(a);
+    const a = await attempt(db);
+    const original = (
+      await db.memory.search({ query: "Map", excludeAttempt: "none" })
+    ).find((e) => e.source.attemptId === a.id)!;
+    const count = (
+      await db.memory.search({
+        includeSuperseded: true,
+        limit: 200,
+      })
+    ).length;
+    await db.save(a);
+    await db.save(a);
     assert.equal(
-      db.memory.search({ includeSuperseded: true, limit: 200 }).length,
+      (await db.memory.search({ includeSuperseded: true, limit: 200 })).length,
       count,
     );
-    db.memory.correctEvidence(
+    await db.memory.correctEvidence(
       original.id,
       0,
       "This was a typo, not forgotten API knowledge.",
     );
-    assert.throws(
+    await assert.rejects(
       () => db.memory.correctEvidence(original.id, 0, "stale"),
       /changed/,
     );
@@ -204,109 +206,113 @@ test("evidence is searchable, revisions and corrections survive reindexing, expo
         },
       ],
     });
-    db.save(a);
-    const matches = db.memory.search({ query: "typo" });
+    await db.save(a);
+    const matches = await db.memory.search({ query: "typo" });
     assert.equal(matches.find((e) => e.id === original.id)?.current, false);
     assert.equal(
       matches.find((e) => e.id === original.id)?.correction?.text,
       "This was a typo, not forgotten API knowledge.",
     );
-    const context = new LearnerContext(db.memory, "reflection coach", a);
+    const context = await LearnerContext.create(
+      db.memory,
+      "reflection coach",
+      a,
+    );
     assert.equal(
-      context.input().currentAssessmentCorrections[0].evidenceId,
+      (await context.input()).currentAssessmentCorrections[0].evidenceId,
       original.id,
     );
-    db.memory.correctEvidence(
+    await db.memory.correctEvidence(
       original.id,
       1,
       "Exclude this misleading assessment.",
       true,
     );
     assert.equal(
-      db.memory.search({ query: "Map" }).some((e) => e.id === original.id),
+      (await db.memory.search({ query: "Map" })).some((e) => e.id === original.id),
       false,
     );
     assert.equal(
-      db.memory
-        .search({ includeExcluded: true })
-        .some((e) => e.id === original.id),
+      (await db.memory.search({ includeExcluded: true })).some(
+        (e) => e.id === original.id,
+      ),
       true,
     );
-    assert.doesNotThrow(() => db.memory.search({ query: '" OR 1=1 -- *' }));
-    const exported = db.exportLibrary();
+    await assert.doesNotReject(() => db.memory.search({ query: '" OR 1=1 -- *' }));
+    const exported = await db.exportLibrary();
     assert.ok(exported.learnerMemory.corrections.length);
     assert.equal(
-      db.get(a.id).evaluations[0].gaps[0].observation,
+      (await db.get(a.id)).evaluations[0].gaps[0].observation,
       "Used add instead of put.",
       "original interpretation preserved",
     );
     assert.equal(exported.attempts.length, 1);
   } finally {
-    db.db.close();
+    await db.close();
   }
 });
 
-test("assessment help and sandbox cannot retrieve real history or propose real memory", () => {
-  const db = new AttemptStore(":memory:");
-  const sandbox = new AttemptStore(":memory:", true);
+test("assessment help and sandbox cannot retrieve real history or propose real memory", async () => {
+  const db = await AttemptStore.open(":memory:");
+  const sandbox = await AttemptStore.open(":memory:", true);
   try {
-    const active = db.create(
+    const active = await db.create(
       { ...demoProblem, titleSlug: "active-memory" },
       60_000,
     );
     assert.equal(canUseLearnerContext("coach", active), false);
-    const a = attempt(db);
+    const a = await attempt(db);
     assert.equal(canUseLearnerContext("java reference", a), false);
-    assert.throws(
-      () => new LearnerContext(db.memory, "java reference", a),
+    await assert.rejects(
+      () => LearnerContext.create(db.memory, "java reference", a),
       /unavailable/,
     );
-    assert.throws(
-      () => new LearnerContext(sandbox.memory, "coach", a),
+    await assert.rejects(
+      () => LearnerContext.create(sandbox.memory, "coach", a),
       /unavailable/,
     );
-    assert.equal(sandbox.memory.list().length, 0);
-    assert.equal(sandbox.memory.search().length, 0);
-    const demo = attempt(sandbox, true);
+    assert.equal((await sandbox.memory.list()).length, 0);
+    assert.equal((await sandbox.memory.search()).length, 0);
+    const demo = await attempt(sandbox, true);
     assert.equal(canUseLearnerContext("coach", demo), false);
-    assert.equal(sandbox.memory.search().length, 0);
+    assert.equal((await sandbox.memory.search()).length, 0);
     assert.equal(
-      db.memory.search().some((e) => e.source.attemptId === active.id),
+      (await db.memory.search()).some((e) => e.source.attemptId === active.id),
       false,
     );
     assert.equal(
-      db.memory.search().some((e) => e.source.attemptId === demo.id),
+      (await db.memory.search()).some((e) => e.source.attemptId === demo.id),
       false,
     );
   } finally {
-    db.db.close();
-    sandbox.db.close();
+    await db.close();
+    await sandbox.close();
   }
 });
 
-test("unassessed first response and later baseline assessment remain distinct, without duplicate attempts", () => {
-  const db = new AttemptStore(":memory:");
+test("unassessed first response and later baseline assessment remain distinct, without duplicate attempts", async () => {
+  const db = await AttemptStore.open(":memory:");
   try {
-    const a = attempt(db);
+    const a = await attempt(db);
     a.followup = { answer: "Use put", answeredAt: Date.now() };
-    db.save(a);
+    await db.save(a);
     a.followup.feedback = "Correct API";
     a.followup.outcome = "independent";
-    db.save(a);
-    const current = db.memory
-      .search({ query: "insertion" })
-      .filter((e) => e.kind === "first-response");
+    await db.save(a);
+    const current = (
+      await db.memory.search({ query: "insertion" })
+    ).filter((e) => e.kind === "first-response");
     assert.equal(current.length, 1);
     assert.equal(current[0].outcome, "independent");
     assert.equal(
-      db.memory
-        .search({ includeSuperseded: true })
-        .filter((e) => e.kind === "first-response").length,
+      (await db.memory.search({ includeSuperseded: true })).filter(
+        (e) => e.kind === "first-response",
+      ).length,
       2,
     );
-    assert.equal(db.list().length, 1);
+    assert.equal((await db.list()).length, 1);
   } finally {
-    db.db.close();
+    await db.close();
   }
 });
 
@@ -390,8 +396,8 @@ test("memory API applies optimistic updates and rejects foreign origins", async 
 });
 
 test("runtime injects approved context and tools at Low, audits it, and records the exact revisions", async () => {
-  const db = new AttemptStore(":memory:");
-  const a = attempt(db);
+  const db = await AttemptStore.open(":memory:");
+  const a = await attempt(db);
   const runtime = new AgentRuntime(() => lowSettings(baselineAgentModel()));
   runtime.connect = async () => {};
   runtime.status = async () => ({
@@ -405,6 +411,17 @@ test("runtime injects approved context and tools at Low, audits it, and records 
   ];
   const starts: any[] = [];
   const inputs: any[] = [];
+  const pendingCompletions = new Map<string, () => void>();
+  runtime.process = {
+    stdin: {
+      write: (chunk: string) => {
+        const msg = JSON.parse(chunk);
+        if (msg.id === "learner-evidence-read") {
+          pendingCompletions.get("t-1")?.();
+        }
+      },
+    },
+  } as any;
   let n = 0;
   runtime.rpc = async (method, params: any) => {
     if (method === "thread/start") {
@@ -418,17 +435,7 @@ test("runtime injects approved context and tools at Low, audits it, and records 
         params.threadId === "t-1"
           ? { message: "A concise response", technicalClaims: [] }
           : { ok: true, issues: [] };
-      queueMicrotask(() => {
-        if (params.threadId === "t-1")
-          runtime.receive({
-            id: "learner-evidence-read",
-            method: "item/tool/call",
-            params: {
-              threadId: params.threadId,
-              tool: "find_skill_evidence",
-              arguments: { query: "Java", skillId: null },
-            },
-          });
+      const completeTurn = () => {
         runtime.receive({
           method: "item/completed",
           params: {
@@ -440,13 +447,29 @@ test("runtime injects approved context and tools at Low, audits it, and records 
           method: "turn/completed",
           params: { threadId: params.threadId, turn: { status: "completed" } },
         });
+      };
+      queueMicrotask(() => {
+        if (params.threadId === "t-1") {
+          pendingCompletions.set(params.threadId, completeTurn);
+          runtime.receive({
+            id: "learner-evidence-read",
+            method: "item/tool/call",
+            params: {
+              threadId: params.threadId,
+              tool: "find_skill_evidence",
+              arguments: { query: "Java", skillId: null },
+            },
+          });
+        } else {
+          completeTurn();
+        }
       });
       return { turn: { id: "turn" } };
     }
     return {};
   };
   try {
-    const learner = new LearnerContext(db.memory, "coach", a);
+    const learner = await LearnerContext.create(db.memory, "coach", a);
     await runtime.run(
       "coach",
       "test",
@@ -473,11 +496,11 @@ test("runtime injects approved context and tools at Low, audits it, and records 
       skillId: null,
     });
     assert.equal(
-      db.memory.uses()[0].preferences.length,
+      (await db.memory.uses())[0].preferences.length,
       learner.profile.length,
     );
     assert.equal(runtime.learnerContexts.size, 0);
   } finally {
-    db.db.close();
+    await db.close();
   }
 });

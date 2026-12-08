@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { DatabaseSync } from "node:sqlite";
 import type { AgentRuntime } from "./agent-runtime";
 import { traced, traces } from "./agent-traces";
 import type { AttemptStore } from "./store";
@@ -32,7 +31,7 @@ export async function gradeAttemptWithAgent(
   launch: PracticeLaunchRow,
   opts?: { runtime?: AgentRuntime },
 ): Promise<AttemptGradedPayload> {
-  const state = db.ratings.replayState();
+  const state = await db.ratings.replayState();
   const res = await runRatingAttribution({
     attempt,
     launch,
@@ -43,7 +42,7 @@ export async function gradeAttemptWithAgent(
 }
 
 const activeDrains = new WeakMap<
-  DatabaseSync,
+  AttemptStore,
   Promise<{ completedJobIds: string[]; failedJobIds: string[] }>
 >();
 
@@ -66,12 +65,12 @@ export async function drainPendingRatingJobs(
   } = {},
 ): Promise<{ completedJobIds: string[]; failedJobIds: string[] }> {
   if (!opts.bypassSingleFlight) {
-    const existing = activeDrains.get(db.db);
+    const existing = activeDrains.get(db);
     if (existing) return existing;
   }
 
   const run = (async () => {
-    const traceStore = traces();
+    const traceStore = await traces();
     const gradeFn = opts.gradeFn ?? gradeAttemptWithAgent;
     const maxAttempts = opts.maxJobAttempts ?? 3;
     const nowBase = opts.now ?? Date.now();
@@ -80,61 +79,32 @@ export async function drainPendingRatingJobs(
       opts.retryBackoffMs ?? (process.env.NODE_TEST_CONTEXT ? 0 : 15_000);
     const ownerId = `drain-${randomUUID()}`;
 
-    const candidateRows = db.db
-      .prepare(
-        `SELECT j.attemptId, j.status, j.attempts, l.launchSeq, l.day
-         FROM rating_jobs j
-         JOIN practice_launches l ON l.attemptId = j.attemptId
-         WHERE j.status = 'pending'
-            OR (j.status = 'running' AND (j.claimExpiresAt IS NULL OR j.claimExpiresAt <= ?))
-            OR (j.status = 'failed' AND (j.attempts < ? OR ? = 1))
-         ORDER BY l.launchSeq ASC`,
-      )
-      .all(nowBase, maxAttempts, opts.forceRetryFailed ? 1 : 0) as Array<{
-      attemptId: string;
-      status: string;
-      attempts: number;
-      launchSeq: number;
-      day: number;
-    }>;
+    const candidateRows = await db.ratings.listCandidateRatingJobs(
+      nowBase,
+      maxAttempts,
+      Boolean(opts.forceRetryFailed),
+    );
 
     const completedJobIds: string[] = [];
     const failedJobIds: string[] = [];
 
     for (const row of candidateRows) {
-      const claimRes = db.db
-        .prepare(
-          `UPDATE rating_jobs
-           SET status = 'running', attempts = attempts + 1, claimOwnerId = ?, claimExpiresAt = ?, updatedAt = ?
-           WHERE attemptId = ?
-             AND (
-               status = 'pending'
-               OR (status = 'running' AND (claimExpiresAt IS NULL OR claimExpiresAt <= ?))
-               OR (status = 'failed' AND (attempts < ? OR ? = 1))
-             )`,
-        )
-        .run(
-          ownerId,
-          nowBase + leaseMs,
-          nowBase,
-          row.attemptId,
-          nowBase,
-          maxAttempts,
-          opts.forceRetryFailed ? 1 : 0,
-        );
-      if (claimRes.changes === 0) continue;
+      const claim = await db.ratings.claimRatingJob({
+        attemptId: row.attemptId,
+        ownerId,
+        leaseExpiresAt: nowBase + leaseMs,
+        now: nowBase,
+        maxAttempts,
+        forceRetryFailed: Boolean(opts.forceRetryFailed),
+      });
+      if (!claim.claimed) continue;
 
-      const jobState = db.db
-        .prepare("SELECT attempts, claimOwnerId FROM rating_jobs WHERE attemptId = ?")
-        .get(row.attemptId) as { attempts: number; claimOwnerId: string | null } | undefined;
-      if (!jobState || jobState.claimOwnerId !== ownerId) continue;
-
-      let attempts = jobState.attempts;
+      let attempts = claim.attempts;
       let done = false;
       while (!done) {
         try {
-          const attempt = db.get(row.attemptId);
-          const launch = db.ratings.getLaunch(row.attemptId);
+          const attempt = await db.get(row.attemptId);
+          const launch = await db.ratings.getLaunch(row.attemptId);
           if (!launch) throw new Error("Missing launch record for rating job.");
           const payload = await traced(
             {
@@ -150,61 +120,35 @@ export async function drainPendingRatingJobs(
             traceStore,
           );
 
-          const ownerCheck = db.db
-            .prepare("SELECT claimOwnerId FROM rating_jobs WHERE attemptId = ?")
-            .get(row.attemptId) as { claimOwnerId: string | null } | undefined;
-          if (ownerCheck?.claimOwnerId !== ownerId) break;
+          if ((await db.ratings.getRatingJobClaimOwner(row.attemptId)) !== ownerId) break;
 
-          db.transaction(() => {
-            db.db
-              .prepare(
-                `INSERT OR IGNORE INTO skill_rating_events(id, attemptId, launchSeq, kind, idempotencyKey, occurredDay, createdAt, payloadJson)
-                 VALUES (?, ?, ?, 'attempt-graded', ?, ?, ?, ?)`,
-              )
-              .run(
-                `ev:${row.attemptId}`,
-                row.attemptId,
-                row.launchSeq,
-                `graded:${row.attemptId}`,
-                row.day,
-                nowBase + attempts,
-                JSON.stringify(payload),
-              );
-            db.db
-              .prepare(
-                `UPDATE rating_jobs
-                 SET status = 'complete', lastError = NULL, claimOwnerId = NULL, claimExpiresAt = NULL, updatedAt = ?
-                 WHERE attemptId = ? AND claimOwnerId = ?`,
-              )
-              .run(nowBase + attempts, row.attemptId, ownerId);
+          await db.transaction(async () => {
+            await db.ratings.completeRatingJobWithEvent({
+              attemptId: row.attemptId,
+              launchSeq: row.launchSeq,
+              day: row.day,
+              ownerId,
+              now: nowBase + attempts,
+              payload,
+            });
           });
           completedJobIds.push(row.attemptId);
           done = true;
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          const alreadyGraded = db.db
-            .prepare("SELECT 1 FROM skill_rating_events WHERE attemptId = ? AND kind = 'attempt-graded'")
-            .get(row.attemptId);
-          if (alreadyGraded) {
-            db.db
-              .prepare(
-                `UPDATE rating_jobs
-                 SET status = 'complete', lastError = NULL, claimOwnerId = NULL, claimExpiresAt = NULL, updatedAt = ?
-                 WHERE attemptId = ?`,
-              )
-              .run(nowBase + attempts, row.attemptId);
+          if (await db.ratings.hasGradedEvent(row.attemptId)) {
+            await db.ratings.markRatingJobComplete(row.attemptId, nowBase + attempts);
             completedJobIds.push(row.attemptId);
             done = true;
             break;
           }
           if (attempts >= maxAttempts || isDeterministicRatingError(err, msg)) {
-            db.db
-              .prepare(
-                `UPDATE rating_jobs
-                 SET status = 'failed', lastError = ?, claimOwnerId = NULL, claimExpiresAt = NULL, updatedAt = ?
-                 WHERE attemptId = ? AND claimOwnerId = ?`,
-              )
-              .run(msg.slice(0, 500), nowBase + attempts, row.attemptId, ownerId);
+            await db.ratings.markRatingJobFailed(
+              row.attemptId,
+              ownerId,
+              msg.slice(0, 500),
+              nowBase + attempts,
+            );
             failedJobIds.push(row.attemptId);
             break;
           }
@@ -214,20 +158,14 @@ export async function drainPendingRatingJobs(
               : 0;
           attempts += 1;
           const retryNow = opts.now !== undefined ? nowBase + attempts : Date.now();
-          db.db
-            .prepare(
-              `UPDATE rating_jobs
-               SET attempts = ?, lastError = ?, claimExpiresAt = ?, updatedAt = ?
-               WHERE attemptId = ? AND claimOwnerId = ?`,
-            )
-            .run(
-              attempts,
-              msg.slice(0, 500),
-              retryNow + leaseMs + delayMs,
-              retryNow,
-              row.attemptId,
-              ownerId,
-            );
+          await db.ratings.scheduleRatingJobRetry({
+            attemptId: row.attemptId,
+            ownerId,
+            attempts,
+            error: msg.slice(0, 500),
+            claimExpiresAt: retryNow + leaseMs + delayMs,
+            now: retryNow,
+          });
           if (delayMs > 0) {
             await new Promise((resolve) => setTimeout(resolve, delayMs));
           }
@@ -239,13 +177,13 @@ export async function drainPendingRatingJobs(
   })();
 
   if (!opts.bypassSingleFlight) {
-    activeDrains.set(db.db, run);
+    activeDrains.set(db, run);
   }
   try {
     return await run;
   } finally {
-    if (!opts.bypassSingleFlight && activeDrains.get(db.db) === run) {
-      activeDrains.delete(db.db);
+    if (!opts.bypassSingleFlight && activeDrains.get(db) === run) {
+      activeDrains.delete(db);
     }
   }
 }

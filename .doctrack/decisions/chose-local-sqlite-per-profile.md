@@ -8,7 +8,7 @@ related_features:
   - ratings-memory-and-prescription
   - advent-of-code-workbench
   - diagnostics-feedback-and-reports
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -64,10 +64,11 @@ flowchart TD
 ## Consequences
 - **Strong isolation and safety**: `database()` in `lib/store.ts` asserts that practice and sandbox never resolve to the same file, `DUO_MODE=test` cannot mutate personal profiles, and `diagnostics.sqlite` trace expiry/clearing never affects `practice.sqlite` attempts or ratings.
 - **Atomic cross-file coordination required**: Because `practice.sqlite`, `sandbox.sqlite`, and profile extras (`agent-settings-store`, `pages-import-preview.json`) live in separate files, `/api/data` snapshot applies require two-phase commit protection via `.pending-operation.json`, `.generation` tokens (`X-Duo-Data-Generation`), and `tools/recover-data.ts` startup rollback.
-- **Process-local store cache**: `globalThis.duoPracticeStores` caches open `AttemptStore` instances per profile path; profile deletion, restore, and Next.js HMR must explicitly invoke `closeProfileStores()` (and AoC/trace store closers) before replacing or deleting underlying SQLite files.
+- **Process-local store cache**: When running without an explicit `StorageProvider`, `globalThis.duoPracticeStores` caches open `AttemptStore` instances per profile path; profile deletion, restore, and Next.js HMR must explicitly await `closeProfileStores()` (plus `closeProfileTraceStores()` and `closeProfileAocStores()`) before replacing or deleting underlying SQLite files. (Note: `[[decisions/chose-async-sql-database-adapter]]` layers an async `SqlDatabase` + `StorageProvider` adapter over `node:sqlite` for clean per-scope and custom driver pluggability.)
 
 ## Related Documentation
 - [[features/storage-and-profiles|Storage and Profiles]]
+- [[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]
 - [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]
 - [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]
 - [[components/storage-and-profiles/profile-registry|Profile Registry]]
