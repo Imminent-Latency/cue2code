@@ -42,16 +42,20 @@ const date = (value: number) => new Date(value).toLocaleString();
 // Long lists render a first batch with a "Show all" control (same treatment as
 // Progress › Earlier practice). Purely presentational; everything is fetched.
 const FIRST_BATCH = 8;
+// Receipts carry the full recommendation text, so fewer fit on one screen.
+const USES_FIRST_BATCH = 5;
 function ShowAllToggle({
   total,
   open,
   onToggle,
+  first = FIRST_BATCH,
 }: {
   total: number;
   open: boolean;
   onToggle: () => void;
+  first?: number;
 }) {
-  if (total <= FIRST_BATCH) return null;
+  if (total <= first) return null;
   return (
     <li className="memory-list-more">
       <button
@@ -60,9 +64,7 @@ function ShowAllToggle({
         aria-expanded={open}
         onClick={onToggle}
       >
-        {open
-          ? "Show fewer"
-          : `Show all ${total} (${total - FIRST_BATCH} more)`}
+        {open ? "Show fewer" : `Show all ${total} (${total - first} more)`}
       </button>
     </li>
   );
@@ -448,7 +450,7 @@ export default function CoachMemory({
         )}
         {!!data?.uses.length && (
           <ul className="memory-list">
-            {(allUses ? data.uses : data.uses.slice(0, FIRST_BATCH)).map(
+            {(allUses ? data.uses : data.uses.slice(0, USES_FIRST_BATCH)).map(
               (use) => (
                 <li key={use.id} className="memory-row">
                   <div className="memory-row-head">
@@ -456,7 +458,10 @@ export default function CoachMemory({
                     <span className="memory-caption">{date(use.at)}</span>
                   </div>
                   {use.prescription && (
-                    <div className="memory-row-text memory-prose">
+                    <div
+                      className="memory-row-text memory-prose coach-memory-receipt-text"
+                      title={`Selected ${use.prescription.title}: ${use.prescription.reason}`}
+                    >
                       <CoachText>
                         {`Selected ${use.prescription.title}: ${use.prescription.reason}`}
                       </CoachText>
@@ -503,6 +508,7 @@ export default function CoachMemory({
             )}
             <ShowAllToggle
               total={data.uses.length}
+              first={USES_FIRST_BATCH}
               open={allUses}
               onToggle={() => setAllUses((v) => !v)}
             />

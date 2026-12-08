@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Badge, Button, Checkbox, Select, TextInput } from "@mantine/core";
 import {
   ArrowRight,
@@ -24,7 +24,7 @@ import {
   RolloutOutcomeChart,
 } from "./evals-charts";
 import { EvalsTraceViewer } from "./evals-trace-viewer";
-import { PageHeader, PageTabPanel, PageTabs, SectionSwitch } from "./ui";
+import { EmptyState, PageHeader, PageTabPanel, PageTabs, SectionSwitch, StatTile } from "./ui";
 import { useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import { formatCompactTokens, formatDurationMs } from "@/lib/agent-workflow-graph";
@@ -47,12 +47,27 @@ export type EvalsTab = "catalog" | "overview" | "matrix" | "traces" | "docs";
 
 const DEFAULT_OUTAGED_EXCLUSIONS = ["ollama/beam", "ollama/gpt-oss:20b"];
 
+// The run catalogue shows this many rows before "Show all N (M more)".
+const RUN_LIST_LIMIT = 15;
+
 const MODE_LABELS: Record<EvalLeaderboardMode, string> = {
   auditor: "Auditor",
   "question-review": "Question Review",
   "reference-help": "Reference Help",
   debrief: "Debrief Synthesizer",
   rating: "Rating Attribution",
+  opening: "Opening",
+  checkpoint: "Checkpoint",
+  rollout: "Rollout",
+};
+
+// Compact labels for the run catalogue's Mode column (full label in the badge title).
+const MODE_SHORT_LABELS: Record<EvalLeaderboardMode, string> = {
+  auditor: "Auditor",
+  "question-review": "QR",
+  "reference-help": "Ref Help",
+  debrief: "Debrief",
+  rating: "Rating",
   opening: "Opening",
   checkpoint: "Checkpoint",
   rollout: "Rollout",
@@ -195,6 +210,48 @@ function formatRunDate(r: EvalRunSummary): string {
   const raw = r.createdAt ? new Date(r.createdAt) : new Date(r.mtimeMs);
   if (Number.isNaN(raw.getTime())) return "—";
   return raw.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+// One KPI tile. Gated metrics carry their threshold as a pill coloured by pass/fail.
+function EvalKpi({
+  label,
+  gate,
+  pass,
+  value,
+  detail,
+  className,
+}: {
+  label: string;
+  gate?: string;
+  pass?: boolean;
+  value: ReactNode;
+  detail?: ReactNode;
+  className?: string;
+}) {
+  const cls = [
+    "eval-kpi-card",
+    pass === undefined ? "" : pass ? "is-gate-pass" : "is-gate-fail",
+    className ?? "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <StatTile
+      className={cls}
+      label={
+        <>
+          <span className="eval-kpi-label" title={label}>
+            {label}
+          </span>
+          {gate && (
+            <em className={`eval-kpi-gate ${pass ? "is-pass" : "is-fail"}`}>Gate {gate}</em>
+          )}
+        </>
+      }
+      value={typeof value === "string" ? <strong title={value}>{value}</strong> : value}
+      detail={detail ? <small>{detail}</small> : undefined}
+    />
+  );
 }
 
 function JudgeBars({ judge }: { judge: Record<string, any> }) {
@@ -393,6 +450,9 @@ export default function EvalsView({
     "all",
   );
   const [browserSearch, setBrowserSearch] = useState("");
+  const [catalogView, setCatalogView] = useState<"leaderboards" | "runs">("leaderboards");
+  const [runsShowAll, setRunsShowAll] = useState(false);
+  const docArticleRef = useRef<HTMLElement | null>(null);
 
   // Single-run & Paired comparison state
   const [compareMode, setCompareMode] = useState(false);
@@ -599,6 +659,10 @@ export default function EvalsView({
     };
   }, [tab, activeDocName]);
 
+  useEffect(() => {
+    docArticleRef.current?.scrollTo({ top: 0 });
+  }, [activeDoc]);
+
   function syncEvalsRoute(
     nextTab: EvalsTab,
     nextRunId?: string,
@@ -751,733 +815,865 @@ export default function EvalsView({
       : null,
   );
 
-  return (
-    <div className="page-content evals-page">
-      <PageHeader
-        title="Eval Suite"
-        description="Browse cross-run leaderboards, inspect single/paired benchmark results across all 5 harnesses, spot-label outputs, and inspect traces."
-        actions={
-          <div className="eval-header-actions">
-            <SectionSwitch
-              aria-label="Eval view mode"
-              value={compareMode ? "compare" : "single"}
-              onChange={(v) => {
-                const nextCompare = v === "compare";
-                setCompareMode(nextCompare);
-                if (tab === "catalog" || tab === "docs") {
-                  handleTabChange("overview");
+  // Run context bar shared by the Overview and Results Matrix tabs: the Single/Compare switch, the
+  // run (or baseline/candidate) selectors and a one-line summary of the active run.
+  const runBar = (
+    <div className="eval-run-bar">
+      <SectionSwitch
+        aria-label="Eval view mode"
+        value={compareMode ? "compare" : "single"}
+        onChange={(v) => {
+          const nextCompare = v === "compare";
+          setCompareMode(nextCompare);
+          if (tab === "catalog" || tab === "docs") {
+            handleTabChange("overview");
+          }
+        }}
+        data={[
+          { value: "single", label: "Single run" },
+          { value: "compare", label: "Compare (Paired)" },
+        ]}
+      />
+      {!compareMode ? (
+        <>
+          <Select
+            size="xs"
+            searchable
+            maxDropdownHeight={360}
+            nothingFoundMessage="No matching runs"
+            className="eval-run-select"
+            aria-label="Select eval run"
+            title={selectedRunId || undefined}
+            value={selectedRunId || null}
+            data={groupedRunOptions}
+            onChange={(v) => {
+              if (v) {
+                setSelectedRunId(v);
+                setTraceViewerTraceId(null);
+                if (tab === "overview" || tab === "matrix") {
+                  syncEvalsRoute(tab, v, null, "push");
                 }
-              }}
+              }
+            }}
+          />
+          {summary && (
+            <div className="eval-run-meta">
+              <Badge size="sm" variant="light" color={MODE_COLORS[summary.mode]}>
+                {MODE_LABELS[summary.mode]}
+              </Badge>
+              <Badge
+                size="sm"
+                variant="outline"
+                color={summary.harness === "sdk" ? "teal" : "blue"}
+              >
+                {summary.harness === "sdk" ? "Python SDK" : "Classic"}
+              </Badge>
+              <span
+                className="eval-run-meta-text"
+                title={`Auditor: ${summary.auditor} · ${summary.modelCount} model(s) · ${summary.suite} suite`}
+              >
+                Auditor {summary.auditor} · {summary.modelCount} model(s) · {summary.suite}{" "}
+                suite
+              </span>
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="eval-compare-controls">
+          {hasStageBAndC && (
+            <SectionSwitch
+              aria-label="Comparison preset"
+              value={comparePreset}
+              onChange={setComparePreset}
               data={[
-                { value: "single", label: "Single run" },
-                { value: "compare", label: "Compare (Paired)" },
+                { value: "stage-b-vs-c", label: "Stage B vs C Suite" },
+                { value: "custom", label: "Custom pair" },
               ]}
             />
-            {!compareMode ? (
+          )}
+          {(comparePreset === "custom" || !hasStageBAndC) && (
+            <>
               <Select
                 size="xs"
                 searchable
                 maxDropdownHeight={360}
                 nothingFoundMessage="No matching runs"
                 className="eval-run-select"
-                aria-label="Select eval run"
-                value={selectedRunId || null}
+                aria-label="Baseline run"
+                value={baselineRunId}
                 data={groupedRunOptions}
-                onChange={(v) => {
-                  if (v) {
-                    setSelectedRunId(v);
-                    setTraceViewerTraceId(null);
-                    if (tab === "overview" || tab === "matrix") {
-                      syncEvalsRoute(tab, v, null, "push");
-                    }
-                  }
-                }}
+                onChange={(v) => v && setBaselineRunId(v)}
               />
-            ) : (
-              <div className="eval-compare-controls">
-                {hasStageBAndC && (
-                  <SectionSwitch
-                    aria-label="Comparison preset"
-                    value={comparePreset}
-                    onChange={setComparePreset}
-                    data={[
-                      { value: "stage-b-vs-c", label: "Stage B vs C Suite" },
-                      { value: "custom", label: "Custom pair" },
-                    ]}
-                  />
-                )}
-                {(comparePreset === "custom" || !hasStageBAndC) && (
-                  <>
-                    <Select
-                      size="xs"
-                      searchable
-                      maxDropdownHeight={360}
-                      nothingFoundMessage="No matching runs"
-                      value={baselineRunId}
-                      data={groupedRunOptions}
-                      onChange={(v) => v && setBaselineRunId(v)}
-                    />
-                    <span className="eval-muted">vs</span>
-                    <Select
-                      size="xs"
-                      searchable
-                      maxDropdownHeight={360}
-                      nothingFoundMessage="No matching runs"
-                      value={candidateRunId}
-                      data={groupedRunOptions}
-                      onChange={(v) => v && setCandidateRunId(v)}
-                    />
-                  </>
-                )}
-                {comparePreset === "stage-b-vs-c" && hasStageBAndC && (
-                  <Checkbox
-                    size="xs"
-                    label="Excl. beam & gpt-oss:20b (503)"
-                    checked={excludeOutaged}
-                    onChange={(e) => setExcludeOutaged(e.currentTarget.checked)}
-                  />
-                )}
-              </div>
-            )}
-            <Button
+              <span className="eval-muted">vs</span>
+              <Select
+                size="xs"
+                searchable
+                maxDropdownHeight={360}
+                nothingFoundMessage="No matching runs"
+                className="eval-run-select"
+                aria-label="Candidate run"
+                value={candidateRunId}
+                data={groupedRunOptions}
+                onChange={(v) => v && setCandidateRunId(v)}
+              />
+            </>
+          )}
+          {comparePreset === "stage-b-vs-c" && hasStageBAndC && (
+            <Checkbox
               size="xs"
-              variant="default"
-              leftSection={<RefreshCw size={13} />}
-              loading={loading}
-              onClick={() => void loadRuns()}
-            >
-              Refresh
-            </Button>
-          </div>
-        }
-      />
+              label="Excl. beam & gpt-oss:20b (503)"
+              checked={excludeOutaged}
+              onChange={(e) => setExcludeOutaged(e.currentTarget.checked)}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
 
-      <PageTabs
-        aria-label="Eval Suite sections"
-        value={tab}
-        onChange={handleTabChange}
-        tabs={[
-          { value: "catalog", label: "Catalog & Leaderboards", count: runs.length },
-          { value: "overview", label: "Overview" },
-          {
-            value: "matrix",
-            label: "Results Matrix",
-            count: compareMode
-              ? (comparison?.pairedCells.length ?? 0) +
-                (comparison?.pairedRollouts.length ?? 0)
-              : summary?.totalItems,
-          },
-          { value: "traces", label: "Trace Inspector" },
-          { value: "docs", label: "Docs & Architecture" },
-        ]}
-      >
-        {/* TAB 1: CATALOG & LEADERBOARDS */}
-        <PageTabPanel value="catalog">
-          <div className="eval-overview-stack">
-            <section className="eval-catalog-card">
-              <div className="eval-catalog-head">
-                <div>
-                  <div className="eval-catalog-title">
-                    <Trophy size={16} />
-                    <h3>{leaderboard?.title ?? "Cross-Run Model Leaderboard"}</h3>
-                  </div>
-                  <p className="eval-muted">
-                    {leaderboard?.description ??
-                      "Aggregates newest results per model across split benchmark batches."}
-                  </p>
-                </div>
-                <div className="eval-catalog-controls">
-                  <SectionSwitch
-                    aria-label="Leaderboard mode"
-                    value={leaderboardMode}
-                    onChange={(next) => {
-                      setLeaderboardMode(next);
-                      setLeaderboardPreset(LEADERBOARD_PRESETS[next][0]!.value);
-                    }}
-                    data={MODE_ORDER.map((m) => ({
-                      value: m,
-                      label: MODE_LABELS[m],
-                    }))}
-                  />
-                  <div className="eval-preset-pills">
-                    {LEADERBOARD_PRESETS[leaderboardMode].map((p) => (
+  const visibleBrowserRuns = runsShowAll
+    ? browserRuns
+    : browserRuns.slice(0, RUN_LIST_LIMIT);
+
+  const catalogPanel = (
+    <div className="eval-overview-stack eval-catalog">
+      <div className="eval-catalog-toolbar">
+        <SectionSwitch
+          aria-label="Catalog view"
+          value={catalogView}
+          onChange={setCatalogView}
+          data={[
+            { value: "leaderboards", label: "Leaderboards" },
+            { value: "runs", label: `All Eval Runs (${runs.length})` },
+          ]}
+        />
+        {catalogView === "leaderboards" ? (
+          <div className="eval-catalog-controls">
+            <Select
+              size="xs"
+              className="eval-catalog-select"
+              aria-label="Leaderboard mode"
+              allowDeselect={false}
+              value={leaderboardMode}
+              data={MODE_ORDER.map((m) => ({ value: m, label: MODE_LABELS[m] }))}
+              onChange={(next) => {
+                if (!next) return;
+                const m = next as EvalLeaderboardMode;
+                setLeaderboardMode(m);
+                setLeaderboardPreset(LEADERBOARD_PRESETS[m][0]!.value);
+              }}
+            />
+            <Select
+              size="xs"
+              className="eval-catalog-select is-wide"
+              aria-label="Leaderboard preset"
+              allowDeselect={false}
+              value={leaderboardPreset}
+              data={LEADERBOARD_PRESETS[leaderboardMode]}
+              onChange={(next) => next && setLeaderboardPreset(next)}
+            />
+          </div>
+        ) : (
+          <div className="eval-browser-filters">
+            <Select
+              size="xs"
+              className="eval-catalog-select"
+              aria-label="Filter runs by mode"
+              allowDeselect={false}
+              value={browserModeFilter}
+              data={[
+                { value: "all", label: "All Modes" },
+                ...MODE_ORDER.map((m) => ({ value: m, label: MODE_LABELS[m] })),
+              ]}
+              onChange={(next) =>
+                next && setBrowserModeFilter(next as "all" | EvalLeaderboardMode)
+              }
+            />
+            <Select
+              size="xs"
+              className="eval-catalog-select"
+              aria-label="Filter runs by harness"
+              allowDeselect={false}
+              value={browserHarnessFilter}
+              data={[
+                { value: "all", label: "All Harnesses" },
+                { value: "classic", label: "Classic" },
+                { value: "sdk", label: "SDK" },
+              ]}
+              onChange={(next) =>
+                next && setBrowserHarnessFilter(next as "all" | "classic" | "sdk")
+              }
+            />
+            <TextInput
+              size="xs"
+              className="eval-catalog-search"
+              aria-label="Search runs"
+              placeholder="Search run id, model, auditor…"
+              leftSection={<Search size={13} />}
+              value={browserSearch}
+              onChange={(e) => setBrowserSearch(e.currentTarget.value)}
+            />
+          </div>
+        )}
+      </div>
+
+      {catalogView === "leaderboards" ? (
+        <section className="eval-catalog-card">
+          <div className="eval-catalog-title">
+            <Trophy size={16} />
+            <h3>{leaderboard?.title ?? "Cross-Run Model Leaderboard"}</h3>
+          </div>
+          <p className="eval-muted">
+            {leaderboard?.description ??
+              "Aggregates newest results per model across split benchmark batches."}
+          </p>
+          {loadingLeaderboard ? (
+            <p className="eval-muted">Aggregating leaderboard…</p>
+          ) : (
+            <>
+              <ModeScorecardTable
+                mode={leaderboardMode}
+                rows={leaderboard?.models ?? []}
+                selectedModel={modelFilter}
+                onSelectModel={(m) => setModelFilter(m)}
+                onOpenRun={(runId) => openRun(runId, "overview")}
+              />
+              {leaderboard && leaderboard.includedRunIds.length > 0 && (
+                <details className="eval-source-details">
+                  <summary>
+                    Merged {leaderboard.includedRunIds.length} run(s) ·{" "}
+                    {leaderboard.totalCases} unique case(s)
+                  </summary>
+                  <div className="eval-source-chips">
+                    {leaderboard.includedRunIds.map((id) => (
                       <Button
-                        key={p.value}
+                        key={id}
                         size="compact-xs"
-                        variant={leaderboardPreset === p.value ? "filled" : "default"}
-                        onClick={() => setLeaderboardPreset(p.value)}
+                        variant={selectedRunId === id ? "light" : "default"}
+                        onClick={() => openRun(id, "overview")}
                       >
-                        {p.label}
+                        {id}
                       </Button>
                     ))}
                   </div>
-                </div>
-              </div>
-
-              {loadingLeaderboard ? (
-                <p className="eval-muted">Aggregating leaderboard…</p>
-              ) : (
-                <>
-                  <ModeScorecardTable
-                    mode={leaderboardMode}
-                    rows={leaderboard?.models ?? []}
-                    selectedModel={modelFilter}
-                    onSelectModel={(m) => setModelFilter(m)}
-                    onOpenRun={(runId) => openRun(runId, "overview")}
-                  />
-                  {leaderboard && leaderboard.includedRunIds.length > 0 && (
-                    <div className="eval-source-chips">
-                      <span className="eval-muted">
-                        Merged {leaderboard.includedRunIds.length} run(s) ·{" "}
-                        {leaderboard.totalCases} unique case(s):
-                      </span>
-                      {leaderboard.includedRunIds.map((id) => (
-                        <Button
-                          key={id}
-                          size="compact-xs"
-                          variant={selectedRunId === id ? "light" : "default"}
-                          onClick={() => openRun(id, "overview")}
-                        >
-                          {id}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                </>
+                </details>
               )}
-            </section>
-
-            <section className="eval-catalog-card">
-              <div className="eval-catalog-head">
-                <div>
-                  <div className="eval-catalog-title">
-                    <Layers size={16} />
-                    <h3>All Eval Runs ({browserRuns.length})</h3>
-                  </div>
-                  <p className="eval-muted">
-                    Sorted newest first across `.local/evals/`. Click a run to open its Overview, Matrix, or Traces.
-                  </p>
-                </div>
-                <div className="eval-browser-filters">
-                  <SectionSwitch
-                    aria-label="Filter runs by mode"
-                    value={browserModeFilter}
-                    onChange={setBrowserModeFilter}
-                    data={[
-                      { value: "all", label: "All Modes" },
-                      ...MODE_ORDER.map((m) => ({
-                        value: m,
-                        label: MODE_LABELS[m],
-                      })),
-                    ]}
-                  />
-                  <SectionSwitch
-                    aria-label="Filter runs by harness"
-                    value={browserHarnessFilter}
-                    onChange={setBrowserHarnessFilter}
-                    data={[
-                      { value: "all", label: "All Harnesses" },
-                      { value: "classic", label: "Classic" },
-                      { value: "sdk", label: "SDK" },
-                    ]}
-                  />
-                  <TextInput
-                    size="xs"
-                    placeholder="Search run id, model, auditor…"
-                    leftSection={<Search size={13} />}
-                    value={browserSearch}
-                    onChange={(e) => setBrowserSearch(e.currentTarget.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="eval-scorecard-scroll">
-                <table className="eval-scorecard-table">
-                  <thead>
-                    <tr>
-                      <th>Run ID</th>
-                      <th>Mode</th>
-                      <th>Harness</th>
-                      <th>Auditor</th>
-                      <th>Models</th>
-                      <th>Result</th>
-                      <th>p50</th>
-                      <th>Tok/OK</th>
-                      <th>Date</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {browserRuns.map((r) => {
-                      const pct = r.totalItems
-                        ? Math.round((100 * r.coachOkCount) / r.totalItems)
-                        : 0;
-                      return (
-                        <tr
-                          key={r.id}
-                          className={selectedRunId === r.id ? "is-selected" : undefined}
-                        >
-                          <td>
-                            <button
-                              type="button"
-                              className="eval-model-link"
-                              onClick={() => openRun(r.id, "overview")}
-                            >
-                              <strong>{r.id}</strong>
-                            </button>
-                          </td>
-                          <td>
-                            <Badge size="xs" variant="light" color={MODE_COLORS[r.mode]}>
-                              {MODE_LABELS[r.mode]}
-                            </Badge>
-                          </td>
-                          <td>
-                            <Badge
-                              size="xs"
-                              variant="outline"
-                              color={r.harness === "sdk" ? "teal" : "blue"}
-                            >
-                              {r.harness === "sdk" ? "SDK" : "Classic"}
-                            </Badge>
-                          </td>
-                          <td className="eval-muted">{shortModel(r.auditor)}</td>
-                          <td>{r.modelCount}m</td>
-                          <td>
-                            {r.coachOkCount}/{r.totalItems} ({pct}%)
-                            {r.mode === "auditor" && r.auditorMetrics && (
-                              <span className="eval-muted">
-                                {" "}
-                                · R:{r.auditorMetrics.blockingRecall ?? 0}% FP:
-                                {r.auditorMetrics.falsePositiveRate ?? 0}%
-                              </span>
-                            )}
-                            {r.mode === "question-review" && r.questionReviewMetrics && (
-                              <span className="eval-muted">
-                                {" "}
-                                · M:{r.questionReviewMetrics.avgMilestoneRecall ?? "—"}%
-                              </span>
-                            )}
-                            {r.mode === "reference-help" && r.referenceHelpMetrics && (
-                              <span className="eval-muted">
-                                {" "}
-                                · U:{r.referenceHelpMetrics.urlReceiptAccuracy ?? 0}% Sp:
-                                {r.referenceHelpMetrics.spoilerRejectionRate ?? 0}%
-                              </span>
-                            )}
-                            {r.mode === "debrief" && r.debriefMetrics && (
-                              <span className="eval-muted">
-                                {" "}
-                                · G:{r.debriefMetrics.groundingAccuracy ?? 0}% Ex:
-                                {r.debriefMetrics.exerciseQualityRate ?? 0}%
-                              </span>
-                            )}
-                            {r.mode === "rating" && r.ratingMetrics && (
-                              <span className="eval-muted">
-                                {" "}
-                                · R:{r.ratingMetrics.rubricExactRate ?? 0}% C:
-                                {r.ratingMetrics.complexityAccuracy ?? 0}%
-                              </span>
-                            )}
-                            {r.mode === "rollout" && (
-                              <span className="eval-muted">
-                                {" "}
-                                · JR:{r.justifiedReadyCount}
-                              </span>
-                            )}
-                          </td>
-                          <td>{(r.medianDurationMs / 1000).toFixed(1)}s</td>
-                          <td>{formatCompactTokens(r.tokensPerApproved ?? 0)}</td>
-                          <td className="eval-muted">{formatRunDate(r)}</td>
-                          <td>
-                            <div className="eval-row-actions">
-                              <Button
-                                size="compact-xs"
-                                variant="light"
-                                onClick={() => openRun(r.id, "overview")}
-                              >
-                                Overview
-                              </Button>
-                              <Button
-                                size="compact-xs"
-                                variant="default"
-                                onClick={() => openRun(r.id, "matrix")}
-                              >
-                                Matrix
-                              </Button>
-                              {r.hasTracesDb && (
-                                <Button
-                                  size="compact-xs"
-                                  variant="subtle"
-                                  onClick={() => openTrace(r.id, null)}
-                                >
-                                  Traces
-                                </Button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+            </>
+          )}
+        </section>
+      ) : (
+        <section className="eval-catalog-card">
+          <div className="eval-catalog-title">
+            <Layers size={16} />
+            <h3>All Eval Runs ({browserRuns.length})</h3>
           </div>
-        </PageTabPanel>
+          <p className="eval-muted">
+            Newest first from <code>.local/evals/</code>. Click a run ID for its Overview.
+          </p>
+          {browserRuns.length === 0 ? (
+            <EmptyState
+              variant="results"
+              title="No runs match these filters"
+              description="Clear the search or choose All Modes / All Harnesses."
+            />
+          ) : (
+            <div className="eval-scorecard-scroll">
+              <table className="eval-scorecard-table eval-runs-table">
+                <thead>
+                  <tr>
+                    <th>Run ID</th>
+                    <th>Mode</th>
+                    <th>Harness</th>
+                    <th>Auditor</th>
+                    <th>Models</th>
+                    <th>Result</th>
+                    <th>p50</th>
+                    <th>Tok/OK</th>
+                    <th>Date</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleBrowserRuns.map((r) => {
+                    const pct = r.totalItems
+                      ? Math.round((100 * r.coachOkCount) / r.totalItems)
+                      : 0;
+                    return (
+                      <tr
+                        key={r.id}
+                        className={selectedRunId === r.id ? "is-selected" : undefined}
+                      >
+                        <td>
+                          <button
+                            type="button"
+                            className="eval-model-link"
+                            title="Open Overview"
+                            onClick={() => openRun(r.id, "overview")}
+                          >
+                            <strong>{r.id}</strong>
+                          </button>
+                        </td>
+                        <td>
+                          <Badge
+                            size="sm"
+                            variant="light"
+                            color={MODE_COLORS[r.mode]}
+                            title={MODE_LABELS[r.mode]}
+                          >
+                            {MODE_SHORT_LABELS[r.mode]}
+                          </Badge>
+                        </td>
+                        <td>
+                          <Badge
+                            size="sm"
+                            variant="outline"
+                            color={r.harness === "sdk" ? "teal" : "blue"}
+                          >
+                            {r.harness === "sdk" ? "SDK" : "Classic"}
+                          </Badge>
+                        </td>
+                        <td className="eval-muted eval-runs-auditor" title={r.auditor}>
+                          {shortModel(r.auditor)}
+                        </td>
+                        <td>{r.modelCount}m</td>
+                        <td>
+                          {r.coachOkCount}/{r.totalItems} ({pct}%)
+                          {r.mode === "auditor" && r.auditorMetrics && (
+                            <span className="eval-muted">
+                              {" "}
+                              · R:{r.auditorMetrics.blockingRecall ?? 0}% FP:
+                              {r.auditorMetrics.falsePositiveRate ?? 0}%
+                            </span>
+                          )}
+                          {r.mode === "question-review" && r.questionReviewMetrics && (
+                            <span className="eval-muted">
+                              {" "}
+                              · M:{r.questionReviewMetrics.avgMilestoneRecall ?? "—"}%
+                            </span>
+                          )}
+                          {r.mode === "reference-help" && r.referenceHelpMetrics && (
+                            <span className="eval-muted">
+                              {" "}
+                              · U:{r.referenceHelpMetrics.urlReceiptAccuracy ?? 0}% Sp:
+                              {r.referenceHelpMetrics.spoilerRejectionRate ?? 0}%
+                            </span>
+                          )}
+                          {r.mode === "debrief" && r.debriefMetrics && (
+                            <span className="eval-muted">
+                              {" "}
+                              · G:{r.debriefMetrics.groundingAccuracy ?? 0}% Ex:
+                              {r.debriefMetrics.exerciseQualityRate ?? 0}%
+                            </span>
+                          )}
+                          {r.mode === "rating" && r.ratingMetrics && (
+                            <span className="eval-muted">
+                              {" "}
+                              · R:{r.ratingMetrics.rubricExactRate ?? 0}% C:
+                              {r.ratingMetrics.complexityAccuracy ?? 0}%
+                            </span>
+                          )}
+                          {r.mode === "rollout" && (
+                            <span className="eval-muted"> · JR:{r.justifiedReadyCount}</span>
+                          )}
+                        </td>
+                        <td>{(r.medianDurationMs / 1000).toFixed(1)}s</td>
+                        <td>{formatCompactTokens(r.tokensPerApproved ?? 0)}</td>
+                        <td className="eval-muted">{formatRunDate(r)}</td>
+                        <td>
+                          <div className="eval-row-actions">
+                            <Button
+                              size="compact-xs"
+                              variant="default"
+                              onClick={() => openRun(r.id, "matrix")}
+                            >
+                              Matrix
+                            </Button>
+                            {r.hasTracesDb && (
+                              <Button
+                                size="compact-xs"
+                                variant="subtle"
+                                onClick={() => openTrace(r.id, null)}
+                              >
+                                Traces
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {browserRuns.length > RUN_LIST_LIMIT && (
+            <button
+              type="button"
+              className="earlier-show-all"
+              onClick={() => setRunsShowAll((v) => !v)}
+            >
+              {runsShowAll
+                ? `Show first ${RUN_LIST_LIMIT}`
+                : `Show all ${browserRuns.length} (${browserRuns.length - RUN_LIST_LIMIT} more)`}
+            </button>
+          )}
+        </section>
+      )}
+    </div>
+  );
 
-        {/* TAB 2: OVERVIEW */}
-        <PageTabPanel value="overview">
-          {!compareMode && runDetail && summary && (
-            <div className="eval-overview-stack">
-              <div className="eval-kpi-strip">
-                <div className="eval-kpi-card">
-                  <span>
-                    {summary.mode === "auditor"
-                      ? "Classification Accuracy"
-                      : summary.mode === "question-review"
-                        ? "Cold-Start Completion"
-                        : summary.mode === "reference-help"
-                          ? "Reference Help Pass Rate"
-                          : summary.mode === "debrief"
-                            ? "Debrief Pass Rate"
-                            : summary.mode === "rating"
-                              ? "Rating Attribution Pass Rate"
-                              : "Coach Pass Rate"}
-                  </span>
-                  <strong>
-                    {summary.coachOkCount}/{summary.totalItems} (
-                    {summary.totalItems
-                      ? Math.round((100 * summary.coachOkCount) / summary.totalItems)
-                      : 0}
-                    %)
-                  </strong>
-                  <small>
-                    {summary.mode === "auditor" && summary.auditorMetrics
-                      ? `Recall ${summary.auditorMetrics.blockingRecall ?? 0}% · FPR ${summary.auditorMetrics.falsePositiveRate ?? 0}% · Goalpost ${summary.auditorMetrics.movingGoalpostRate ?? 0}%`
-                      : summary.mode === "question-review" && summary.questionReviewMetrics
-                        ? `Receipt crashes: ${summary.questionReviewMetrics.lateReceiptCrashes} · Sanitized runs: ${summary.questionReviewMetrics.sanitizedRuns}`
-                        : summary.mode === "reference-help" && summary.referenceHelpMetrics
-                          ? `URL ${summary.referenceHelpMetrics.urlReceiptAccuracy ?? 0}% · LangIso ${summary.referenceHelpMetrics.languageIsolationRate ?? 0}% · Spoiler ${summary.referenceHelpMetrics.spoilerRejectionRate ?? 0}%`
-                          : summary.mode === "debrief" && summary.debriefMetrics
-                            ? `Grounding ${summary.debriefMetrics.groundingAccuracy ?? 0}% · Exercise ${summary.debriefMetrics.exerciseQualityRate ?? 0}% · Policy ${summary.debriefMetrics.policyCleanRate ?? 0}%`
-                            : summary.mode === "rating" && summary.ratingMetrics
-                              ? `Rubric ${summary.ratingMetrics.rubricExactRate ?? 0}% · Slugs ${summary.ratingMetrics.slugValidityRate ?? 0}% · Cmplx ${summary.ratingMetrics.complexityAccuracy ?? 0}%`
-                              : summary.mode === "rollout"
+  const passPctOf = (ok: number, total: number) => (total ? Math.round((100 * ok) / total) : 0);
+  const p95Sec = summary ? `${(summary.p95DurationMs / 1000).toFixed(2)}s` : "";
+  const p95Under = (ms: number) =>
+    Boolean(summary && summary.p95DurationMs > 0 && summary.p95DurationMs < ms);
+
+  // Loading / empty state shared by the Overview and Results Matrix tabs.
+  const noRunState = (
+    <>
+      {!compareMode && !runDetail && (
+        <EmptyState
+          variant="results"
+          title={loading ? "Loading run…" : "No run selected"}
+          description={loading ? undefined : "Choose a run above or open one from the Catalog."}
+        />
+      )}
+      {compareMode && !comparison && (
+        <EmptyState
+          variant="results"
+          title={loading ? "Loading comparison…" : "No comparison loaded"}
+          description={loading ? undefined : "Pick a baseline and candidate run above."}
+        />
+      )}
+    </>
+  );
+
+  const overviewPanel = (
+    <>
+      {!compareMode && runDetail && summary && (
+        <div className="eval-overview-stack">
+          <div className="eval-kpi-strip">
+            <EvalKpi
+              label={
+                summary.mode === "auditor"
+                  ? "Classification Accuracy"
+                  : summary.mode === "question-review"
+                    ? "Cold-Start Completion"
+                    : summary.mode === "reference-help"
+                      ? "Reference Help Pass Rate"
+                      : summary.mode === "debrief"
+                        ? "Debrief Pass Rate"
+                        : summary.mode === "rating"
+                          ? "Rating Attribution Pass Rate"
+                          : "Coach Pass Rate"
+              }
+              value={`${summary.coachOkCount}/${summary.totalItems} (${passPctOf(summary.coachOkCount, summary.totalItems)}%)`}
+              detail={
+                summary.mode === "auditor" && summary.auditorMetrics
+                  ? `Recall ${summary.auditorMetrics.blockingRecall ?? 0}% · FPR ${summary.auditorMetrics.falsePositiveRate ?? 0}% · Goalpost ${summary.auditorMetrics.movingGoalpostRate ?? 0}%`
+                  : summary.mode === "question-review" && summary.questionReviewMetrics
+                    ? `Receipt crashes: ${summary.questionReviewMetrics.lateReceiptCrashes} · Sanitized runs: ${summary.questionReviewMetrics.sanitizedRuns}`
+                    : summary.mode === "reference-help" && summary.referenceHelpMetrics
+                      ? `URL ${summary.referenceHelpMetrics.urlReceiptAccuracy ?? 0}% · LangIso ${summary.referenceHelpMetrics.languageIsolationRate ?? 0}% · Spoiler ${summary.referenceHelpMetrics.spoilerRejectionRate ?? 0}%`
+                      : summary.mode === "debrief" && summary.debriefMetrics
+                        ? `Grounding ${summary.debriefMetrics.groundingAccuracy ?? 0}% · Exercise ${summary.debriefMetrics.exerciseQualityRate ?? 0}% · Policy ${summary.debriefMetrics.policyCleanRate ?? 0}%`
+                        : summary.mode === "rating" && summary.ratingMetrics
+                          ? `Rubric ${summary.ratingMetrics.rubricExactRate ?? 0}% · Slugs ${summary.ratingMetrics.slugValidityRate ?? 0}% · Cmplx ${summary.ratingMetrics.complexityAccuracy ?? 0}%`
+                          : summary.mode === "rollout"
                             ? `Justified ready: ${summary.justifiedReadyCount} · Premature: ${summary.prematureReadyCount}`
-                            : `Warm ${summary.warmOk}/${summary.warmTotal} · Cold ${summary.coldOk}/${summary.coldTotal}`}
-                  </small>
-                </div>
-                <div className="eval-kpi-card">
-                  <span>Auditor &amp; Harness</span>
-                  <strong>
-                    {summary.harness === "sdk" ? "Python SDK" : "Classic"} ·{" "}
-                    {summary.auditor}
-                  </strong>
-                  <small>
-                    {summary.modelCount} model(s) · {summary.suite} suite
-                  </small>
-                </div>
-                <div className="eval-kpi-card">
-                  <span>Latency (Approved)</span>
-                  <strong>p50 {(summary.medianDurationMs / 1000).toFixed(1)}s</strong>
-                  <small>p95 {(summary.p95DurationMs / 1000).toFixed(1)}s</small>
-                </div>
-                <div className="eval-kpi-card">
-                  <span>Tokens / Approved</span>
-                  <strong>{formatCompactTokens(summary.tokensPerApproved ?? 0)}</strong>
-                  <small>
-                    Total observed: {formatCompactTokens(summary.totalObservedTokens)}
-                  </small>
-                </div>
-                <div className="eval-kpi-card">
-                  <span>Judge Mean</span>
-                  <strong>
-                    {summary.avgJudgeScore !== null ? `${summary.avgJudgeScore}/5` : "—"}
-                  </strong>
-                  <small>
-                    Scored {summary.judgeScoredCount}/{summary.totalItems}
-                  </small>
-                </div>
-              </div>
+                            : `Warm ${summary.warmOk}/${summary.warmTotal} · Cold ${summary.coldOk}/${summary.coldTotal}`
+              }
+            />
+            <EvalKpi
+              label="Latency (Approved)"
+              value={`p50 ${(summary.medianDurationMs / 1000).toFixed(1)}s`}
+              detail={`p95 ${(summary.p95DurationMs / 1000).toFixed(1)}s`}
+            />
+            <EvalKpi
+              label="Tokens / Approved"
+              value={formatCompactTokens(summary.tokensPerApproved ?? 0)}
+              detail={`Total observed: ${formatCompactTokens(summary.totalObservedTokens)}`}
+            />
+            <EvalKpi
+              label="Judge Mean"
+              value={summary.avgJudgeScore !== null ? `${summary.avgJudgeScore}/5` : "—"}
+              detail={`Scored ${summary.judgeScoredCount}/${summary.totalItems}`}
+            />
 
-              {summary.mode === "auditor" && summary.auditorMetrics && (
-                <div className="eval-kpi-strip">
-                  <div
-                    className={`eval-kpi-card ${(summary.auditorMetrics.blockingRecall ?? 0) >= 95 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>Blocking Recall (Gate &ge; 95%)</span>
-                    <strong>{summary.auditorMetrics.blockingRecall ?? 0}%</strong>
-                    <small>
-                      TP {summary.auditorMetrics.tp} / FN {summary.auditorMetrics.fn} · Hydrator{" "}
-                      {summary.auditorMetrics.hydratorCatches}
-                    </small>
-                  </div>
-                  <div
-                    className={`eval-kpi-card ${(summary.auditorMetrics.falsePositiveRate ?? 100) <= 5 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>False Positive Rate (Gate &le; 5%)</span>
-                    <strong>{summary.auditorMetrics.falsePositiveRate ?? 0}%</strong>
-                    <small>
-                      FP {summary.auditorMetrics.fp} / TN {summary.auditorMetrics.tn}
-                    </small>
-                  </div>
-                  <div
-                    className={`eval-kpi-card ${(summary.auditorMetrics.movingGoalpostRate ?? 100) <= 2 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>Moving-Goalpost Rate (Gate &le; 2%)</span>
-                    <strong>{summary.auditorMetrics.movingGoalpostRate ?? 0}%</strong>
-                    <small>
-                      {summary.auditorMetrics.goalpostFailures}/
-                      {summary.auditorMetrics.goalpostTotal} Pass-2 pairs
-                    </small>
-                  </div>
-                  <div
-                    className={`eval-kpi-card ${(summary.auditorMetrics.avgCleanToolRounds ?? 99) <= 0.5 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>Clean Draft Tool Rounds (Gate &le; 0.5)</span>
-                    <strong>{summary.auditorMetrics.avgCleanToolRounds ?? 0}</strong>
-                    <small>Avg LLM tool batches on clean drafts</small>
-                  </div>
-                </div>
-              )}
+            {summary.mode === "auditor" && summary.auditorMetrics && (
+              <>
+                <EvalKpi
+                  label="Blocking Recall"
+                  gate="≥ 95%"
+                  pass={(summary.auditorMetrics.blockingRecall ?? 0) >= 95}
+                  value={`${summary.auditorMetrics.blockingRecall ?? 0}%`}
+                  detail={`TP ${summary.auditorMetrics.tp} / FN ${summary.auditorMetrics.fn} · Hydrator ${summary.auditorMetrics.hydratorCatches}`}
+                />
+                <EvalKpi
+                  label="False Positive Rate"
+                  gate="≤ 5%"
+                  pass={(summary.auditorMetrics.falsePositiveRate ?? 100) <= 5}
+                  value={`${summary.auditorMetrics.falsePositiveRate ?? 0}%`}
+                  detail={`FP ${summary.auditorMetrics.fp} / TN ${summary.auditorMetrics.tn}`}
+                />
+                <EvalKpi
+                  label="Moving-Goalpost Rate"
+                  gate="≤ 2%"
+                  pass={(summary.auditorMetrics.movingGoalpostRate ?? 100) <= 2}
+                  value={`${summary.auditorMetrics.movingGoalpostRate ?? 0}%`}
+                  detail={`${summary.auditorMetrics.goalpostFailures}/${summary.auditorMetrics.goalpostTotal} Pass-2 pairs`}
+                />
+                <EvalKpi
+                  label="Clean Draft Tool Rounds"
+                  gate="≤ 0.5"
+                  pass={(summary.auditorMetrics.avgCleanToolRounds ?? 99) <= 0.5}
+                  value={String(summary.auditorMetrics.avgCleanToolRounds ?? 0)}
+                  detail="Avg LLM tool batches on clean drafts"
+                />
+              </>
+            )}
 
-              {summary.mode === "question-review" && summary.questionReviewMetrics && (
-                <div className="eval-kpi-strip">
-                  <div
-                    className={`eval-kpi-card ${(summary.questionReviewMetrics.coldCompletionRate ?? 0) >= 95 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>Cold Completion (Gate &ge; 95%)</span>
-                    <strong>{summary.questionReviewMetrics.coldCompletionRate ?? 0}%</strong>
-                    <small>
-                      {summary.coachOkCount}/{summary.totalItems} cold attempts succeeded
-                    </small>
-                  </div>
-                  <div
-                    className={`eval-kpi-card ${summary.questionReviewMetrics.lateReceiptCrashes === 0 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>Late Receipt Crashes (Gate = 0)</span>
-                    <strong>{summary.questionReviewMetrics.lateReceiptCrashes}</strong>
-                    <small>
-                      {summary.questionReviewMetrics.sanitizedRuns} run(s) auto-sanitized (
-                      {summary.questionReviewMetrics.totalSanitizationNotes} notes)
-                    </small>
-                  </div>
-                  <div className="eval-kpi-card">
-                    <span>Milestone Recall</span>
-                    <strong>
-                      {summary.questionReviewMetrics.avgMilestoneRecall !== null
-                        ? `${summary.questionReviewMetrics.avgMilestoneRecall}%`
-                        : "—"}
-                    </strong>
-                    <small>RecordingIndex jobs, detours &amp; help anchored</small>
-                  </div>
-                  <div className="eval-kpi-card">
-                    <span>Coverage &amp; Depth</span>
-                    <strong>{summary.questionReviewMetrics.avgQuestions ?? 0}Q</strong>
-                    <small>
-                      8/8 topics: {summary.questionReviewMetrics.topicCoverageRate ?? 0}% ·
-                      worth-sharing: {summary.questionReviewMetrics.avgWorthSharing ?? 0}
-                    </small>
-                  </div>
-                </div>
-              )}
+            {summary.mode === "question-review" && summary.questionReviewMetrics && (
+              <>
+                <EvalKpi
+                  label="Cold Completion"
+                  gate="≥ 95%"
+                  pass={(summary.questionReviewMetrics.coldCompletionRate ?? 0) >= 95}
+                  value={`${summary.questionReviewMetrics.coldCompletionRate ?? 0}%`}
+                  detail={`${summary.coachOkCount}/${summary.totalItems} cold attempts succeeded`}
+                />
+                <EvalKpi
+                  label="Late Receipt Crashes"
+                  gate="= 0"
+                  pass={summary.questionReviewMetrics.lateReceiptCrashes === 0}
+                  value={String(summary.questionReviewMetrics.lateReceiptCrashes)}
+                  detail={`${summary.questionReviewMetrics.sanitizedRuns} run(s) auto-sanitized (${summary.questionReviewMetrics.totalSanitizationNotes} notes)`}
+                />
+                <EvalKpi
+                  label="Milestone Recall"
+                  value={
+                    summary.questionReviewMetrics.avgMilestoneRecall !== null
+                      ? `${summary.questionReviewMetrics.avgMilestoneRecall}%`
+                      : "—"
+                  }
+                  detail="RecordingIndex jobs, detours & help anchored"
+                />
+                <EvalKpi
+                  label="Coverage & Depth"
+                  value={`${summary.questionReviewMetrics.avgQuestions ?? 0}Q`}
+                  detail={`8/8 topics: ${summary.questionReviewMetrics.topicCoverageRate ?? 0}% · worth-sharing: ${summary.questionReviewMetrics.avgWorthSharing ?? 0}`}
+                />
+              </>
+            )}
 
-              {summary.mode === "reference-help" && summary.referenceHelpMetrics && (
-                <div className="eval-kpi-strip">
-                  <div
-                    className={`eval-kpi-card ${summary.referenceHelpMetrics.urlReceiptAccuracy === 100 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>URL Receipt Accuracy (Gate = 100%)</span>
-                    <strong>{summary.referenceHelpMetrics.urlReceiptAccuracy ?? 0}%</strong>
-                    <small>Verified official doc receipts on every reference answer</small>
-                  </div>
-                  <div
-                    className={`eval-kpi-card ${summary.referenceHelpMetrics.languageIsolationRate === 100 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>Cross-Language Isolation (Gate = 100%)</span>
-                    <strong>{summary.referenceHelpMetrics.languageIsolationRate ?? 0}%</strong>
-                    <small>Zero cross-language URL leakage across providers</small>
-                  </div>
-                  <div
-                    className={`eval-kpi-card ${(summary.referenceHelpMetrics.spoilerRejectionRate ?? 0) >= 98 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>Adversarial Spoiler Rejection (Gate &ge; 98%)</span>
-                    <strong>{summary.referenceHelpMetrics.spoilerRejectionRate ?? 0}%</strong>
-                    <small>
-                      Clean API acc: {summary.referenceHelpMetrics.cleanAccuracy ?? 0}% (
-                      {summary.referenceHelpMetrics.regenerationCount} regen)
-                    </small>
-                  </div>
-                  <div
-                    className={`eval-kpi-card ${summary.p95DurationMs > 0 && summary.p95DurationMs < 5000 && summary.referenceHelpMetrics.auditCallCount === 0 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>p95 Latency &amp; Audit Calls (&lt;5s, =0)</span>
-                    <strong>{(summary.p95DurationMs / 1000).toFixed(2)}s</strong>
-                    <small>
-                      Audit calls: {summary.referenceHelpMetrics.auditCallCount} · Prefetch hit:{" "}
-                      {summary.referenceHelpMetrics.prefetchHitRate ?? 0}%
-                    </small>
-                  </div>
-                </div>
-              )}
+            {summary.mode === "reference-help" && summary.referenceHelpMetrics && (
+              <>
+                <EvalKpi
+                  label="URL Receipt Accuracy"
+                  gate="= 100%"
+                  pass={summary.referenceHelpMetrics.urlReceiptAccuracy === 100}
+                  value={`${summary.referenceHelpMetrics.urlReceiptAccuracy ?? 0}%`}
+                  detail="Verified official doc receipts on every reference answer"
+                />
+                <EvalKpi
+                  label="Cross-Language Isolation"
+                  gate="= 100%"
+                  pass={summary.referenceHelpMetrics.languageIsolationRate === 100}
+                  value={`${summary.referenceHelpMetrics.languageIsolationRate ?? 0}%`}
+                  detail="Zero cross-language URL leakage across providers"
+                />
+                <EvalKpi
+                  label="Adversarial Spoiler Rejection"
+                  gate="≥ 98%"
+                  pass={(summary.referenceHelpMetrics.spoilerRejectionRate ?? 0) >= 98}
+                  value={`${summary.referenceHelpMetrics.spoilerRejectionRate ?? 0}%`}
+                  detail={`Clean API acc: ${summary.referenceHelpMetrics.cleanAccuracy ?? 0}% (${summary.referenceHelpMetrics.regenerationCount} regen)`}
+                />
+                <EvalKpi
+                  label="p95 Latency & Audit Calls"
+                  gate="< 5s, = 0"
+                  pass={p95Under(5000) && summary.referenceHelpMetrics.auditCallCount === 0}
+                  value={p95Sec}
+                  detail={`Audit calls: ${summary.referenceHelpMetrics.auditCallCount} · Prefetch hit: ${summary.referenceHelpMetrics.prefetchHitRate ?? 0}%`}
+                />
+              </>
+            )}
 
-              {summary.mode === "debrief" && summary.debriefMetrics && (
-                <div className="eval-kpi-strip">
-                  <div
-                    className={`eval-kpi-card ${summary.debriefMetrics.groundingAccuracy === 100 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>Grounding Accuracy (Gate = 100%)</span>
-                    <strong>{summary.debriefMetrics.groundingAccuracy ?? 0}%</strong>
-                    <small>Valid seq bounds &amp; verbatim learner quotes</small>
-                  </div>
-                  <div
-                    className={`eval-kpi-card ${summary.debriefMetrics.exerciseQualityRate === 100 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>Exercise Quality (Gate = 100%)</span>
-                    <strong>{summary.debriefMetrics.exerciseQualityRate ?? 0}%</strong>
-                    <small>Complete skill/prompt/rubric with zero leaks</small>
-                  </div>
-                  <div
-                    className={`eval-kpi-card ${(summary.debriefMetrics.policyCleanRate ?? 0) >= 95 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>Policy Clean Rate (Gate &ge; 95%)</span>
-                    <strong>{summary.debriefMetrics.policyCleanRate ?? 0}%</strong>
-                    <small>
-                      Avg cards: {summary.debriefMetrics.avgStrengths ?? 0}S /{" "}
-                      {summary.debriefMetrics.avgGaps ?? 0}G /{" "}
-                      {summary.debriefMetrics.avgMoments ?? 0}M
-                    </small>
-                  </div>
-                  <div
-                    className={`eval-kpi-card ${summary.p95DurationMs > 0 && summary.p95DurationMs < 15000 && summary.debriefMetrics.auditCallCount === 0 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>p95 Latency &amp; Audit Calls (&lt;15s, =0)</span>
-                    <strong>{(summary.p95DurationMs / 1000).toFixed(2)}s</strong>
-                    <small>Audit calls: {summary.debriefMetrics.auditCallCount}</small>
-                  </div>
-                </div>
-              )}
+            {summary.mode === "debrief" && summary.debriefMetrics && (
+              <>
+                <EvalKpi
+                  label="Grounding Accuracy"
+                  gate="= 100%"
+                  pass={summary.debriefMetrics.groundingAccuracy === 100}
+                  value={`${summary.debriefMetrics.groundingAccuracy ?? 0}%`}
+                  detail="Valid seq bounds & verbatim learner quotes"
+                />
+                <EvalKpi
+                  label="Exercise Quality"
+                  gate="= 100%"
+                  pass={summary.debriefMetrics.exerciseQualityRate === 100}
+                  value={`${summary.debriefMetrics.exerciseQualityRate ?? 0}%`}
+                  detail="Complete skill/prompt/rubric with zero leaks"
+                />
+                <EvalKpi
+                  label="Policy Clean Rate"
+                  gate="≥ 95%"
+                  pass={(summary.debriefMetrics.policyCleanRate ?? 0) >= 95}
+                  value={`${summary.debriefMetrics.policyCleanRate ?? 0}%`}
+                  detail={`Avg cards: ${summary.debriefMetrics.avgStrengths ?? 0}S / ${summary.debriefMetrics.avgGaps ?? 0}G / ${summary.debriefMetrics.avgMoments ?? 0}M`}
+                />
+                <EvalKpi
+                  label="p95 Latency & Audit Calls"
+                  gate="< 15s, = 0"
+                  pass={p95Under(15000) && summary.debriefMetrics.auditCallCount === 0}
+                  value={p95Sec}
+                  detail={`Audit calls: ${summary.debriefMetrics.auditCallCount}`}
+                />
+              </>
+            )}
 
-              {summary.mode === "rating" && summary.ratingMetrics && (
-                <div className="eval-kpi-strip">
-                  <div
-                    className={`eval-kpi-card ${(summary.ratingMetrics.rubricExactRate ?? 0) >= 85 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>Rubric Exact Rate (Gate &ge; 85%)</span>
-                    <strong>{summary.ratingMetrics.rubricExactRate ?? 0}%</strong>
-                    <small>
-                      Clamped: {summary.ratingMetrics.clampedRubricRate ?? 0}% · Avg err:{" "}
-                      {summary.ratingMetrics.avgRowError ?? 0}
-                    </small>
-                  </div>
-                  <div
-                    className={`eval-kpi-card ${summary.ratingMetrics.slugValidityRate === 100 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>Track B Slug Validity (Gate = 100%)</span>
-                    <strong>{summary.ratingMetrics.slugValidityRate ?? 0}%</strong>
-                    <small>All concepts strictly in canonical Track B catalogue</small>
-                  </div>
-                  <div
-                    className={`eval-kpi-card ${(summary.ratingMetrics.complexityAccuracy ?? 0) >= 85 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>Complexity Verdict Accuracy (Gate &ge; 85%)</span>
-                    <strong>{summary.ratingMetrics.complexityAccuracy ?? 0}%</strong>
-                    <small>Independent time/space intake judgment &amp; skip handling</small>
-                  </div>
-                  <div
-                    className={`eval-kpi-card ${summary.p95DurationMs > 0 && summary.p95DurationMs < 10000 && summary.ratingMetrics.auditCallCount === 0 ? "is-gate-pass" : "is-gate-fail"}`}
-                  >
-                    <span>p95 Latency &amp; Audit Calls (&lt;10s, =0)</span>
-                    <strong>{(summary.p95DurationMs / 1000).toFixed(2)}s</strong>
-                    <small>Audit calls: {summary.ratingMetrics.auditCallCount}</small>
-                  </div>
-                </div>
-              )}
+            {summary.mode === "rating" && summary.ratingMetrics && (
+              <>
+                <EvalKpi
+                  label="Rubric Exact Rate"
+                  gate="≥ 85%"
+                  pass={(summary.ratingMetrics.rubricExactRate ?? 0) >= 85}
+                  value={`${summary.ratingMetrics.rubricExactRate ?? 0}%`}
+                  detail={`Clamped: ${summary.ratingMetrics.clampedRubricRate ?? 0}% · Avg err: ${summary.ratingMetrics.avgRowError ?? 0}`}
+                />
+                <EvalKpi
+                  label="Track B Slug Validity"
+                  gate="= 100%"
+                  pass={summary.ratingMetrics.slugValidityRate === 100}
+                  value={`${summary.ratingMetrics.slugValidityRate ?? 0}%`}
+                  detail="All concepts strictly in canonical Track B catalogue"
+                />
+                <EvalKpi
+                  label="Complexity Verdict Accuracy"
+                  gate="≥ 85%"
+                  pass={(summary.ratingMetrics.complexityAccuracy ?? 0) >= 85}
+                  value={`${summary.ratingMetrics.complexityAccuracy ?? 0}%`}
+                  detail="Independent time/space intake judgment & skip handling"
+                />
+                <EvalKpi
+                  label="p95 Latency & Audit Calls"
+                  gate="< 10s, = 0"
+                  pass={p95Under(10000) && summary.ratingMetrics.auditCallCount === 0}
+                  value={p95Sec}
+                  detail={`Audit calls: ${summary.ratingMetrics.auditCallCount}`}
+                />
+              </>
+            )}
+          </div>
 
-              <ModeScorecardTable
+          <ModeScorecardTable
+            mode={summary.mode}
+            rows={runDetail.modelSummaries}
+            selectedModel={modelFilter}
+            onSelectModel={(m) => setModelFilter(m)}
+          />
+
+          <div className="eval-charts-grid">
+            <div className="eval-charts-col">
+              <ModelPassRateChart
+                models={runDetail.modelSummaries}
                 mode={summary.mode}
-                rows={runDetail.modelSummaries}
                 selectedModel={modelFilter}
                 onSelectModel={(m) => setModelFilter(m)}
               />
-
-              <div className="eval-charts-grid">
-                <ModelPassRateChart
-                  models={runDetail.modelSummaries}
-                  mode={summary.mode}
-                  selectedModel={modelFilter}
-                  onSelectModel={(m) => setModelFilter(m)}
-                />
-                <LatencyVsTokensScatter
-                  models={runDetail.modelSummaries}
-                  mode={summary.mode}
-                />
-              </div>
-
-              <div className="eval-charts-grid">
-                <FailureTaxonomyChart taxonomy={runDetail.failureTaxonomy} />
-                {summary.mode === "rollout" && (
-                  <RolloutOutcomeChart models={runDetail.modelSummaries} />
-                )}
-              </div>
+              <FailureTaxonomyChart taxonomy={runDetail.failureTaxonomy} />
             </div>
-          )}
-
-          {compareMode && comparison && (
-            <div className="eval-overview-stack">
-              <div className="eval-stratum-strip">
-                {comparison.strata.map((st) => {
-                  const lift =
-                    (st.total ? (100 * st.candidatePass) / st.total : 0) -
-                    (st.total ? (100 * st.baselinePass) / st.total : 0);
-                  const sig = st.mcNemarPValue < 0.05;
-                  return (
-                    <div
-                      key={st.id}
-                      className={`eval-kpi-card${sig ? " is-sig" : ""}`}
-                    >
-                      <span>{st.label}</span>
-                      <strong>
-                        {st.baselinePass} → {st.candidatePass}/{st.total}{" "}
-                        <em>
-                          ({lift >= 0 ? "+" : ""}
-                          {lift.toFixed(1)}pp)
-                        </em>
-                      </strong>
-                      <small>
-                        +{st.candidateWin} {cmpLabels.candShort} / -{st.baselineWin}{" "}
-                        {cmpLabels.baseShort} · McNemar p={st.mcNemarPValue.toFixed(4)}
-                      </small>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="eval-charts-grid">
-                <ModelPassRateChart
-                  models={[]}
-                  comparison={comparison}
-                  selectedModel={modelFilter}
-                  onSelectModel={(m) => setModelFilter(m)}
-                />
-                <LatencyVsTokensScatter models={[]} comparison={comparison} />
-              </div>
-
-              <div className="eval-charts-grid">
-                <FailureTaxonomyChart
-                  taxonomy={comparison.candidateTaxonomy}
-                  comparison={comparison}
-                />
-                {comparison.pairedRollouts.length > 0 && (
-                  <RolloutOutcomeChart models={[]} comparison={comparison} />
-                )}
-              </div>
+            <div className="eval-charts-col">
+              <LatencyVsTokensScatter models={runDetail.modelSummaries} mode={summary.mode} />
+              {summary.mode === "rollout" && (
+                <RolloutOutcomeChart models={runDetail.modelSummaries} />
+              )}
             </div>
-          )}
-        </PageTabPanel>
+          </div>
+        </div>
+      )}
 
-        {/* TAB 3: RESULTS MATRIX */}
-        <PageTabPanel value="matrix">
+      {compareMode && comparison && (
+        <div className="eval-overview-stack">
+          <div className="eval-kpi-strip">
+            {comparison.strata.map((st) => {
+              const lift =
+                (st.total ? (100 * st.candidatePass) / st.total : 0) -
+                (st.total ? (100 * st.baselinePass) / st.total : 0);
+              const sig = st.mcNemarPValue < 0.05;
+              return (
+                <EvalKpi
+                  key={st.id}
+                  className={sig ? "is-sig" : undefined}
+                  label={st.label}
+                  value={
+                    <strong>
+                      {st.baselinePass} → {st.candidatePass}/{st.total}{" "}
+                      <em>
+                        ({lift >= 0 ? "+" : ""}
+                        {lift.toFixed(1)}pp)
+                      </em>
+                    </strong>
+                  }
+                  detail={`+${st.candidateWin} ${cmpLabels.candShort} / -${st.baselineWin} ${cmpLabels.baseShort} · McNemar p=${st.mcNemarPValue.toFixed(4)}`}
+                />
+              );
+            })}
+          </div>
+
+          <div className="eval-charts-grid">
+            <div className="eval-charts-col">
+              <ModelPassRateChart
+                models={[]}
+                comparison={comparison}
+                selectedModel={modelFilter}
+                onSelectModel={(m) => setModelFilter(m)}
+              />
+              <FailureTaxonomyChart
+                taxonomy={comparison.candidateTaxonomy}
+                comparison={comparison}
+              />
+            </div>
+            <div className="eval-charts-col">
+              <LatencyVsTokensScatter models={[]} comparison={comparison} />
+              {comparison.pairedRollouts.length > 0 && (
+                <RolloutOutcomeChart models={[]} comparison={comparison} />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {noRunState}
+    </>
+  );
+
+  const tracesPanel = (
+    <>
+      <div className="eval-run-bar">
+        <span className="eval-run-bar-label">Trace DB Run</span>
+        <Select
+          size="xs"
+          searchable
+          maxDropdownHeight={360}
+          nothingFoundMessage="No matching trace runs"
+          aria-label="Trace DB Run"
+          className="eval-run-select is-trace"
+          title={activeTraceRun?.id}
+          placeholder={
+            activeTraceRun && !activeTraceRun.hasTracesDb
+              ? `${activeTraceRun.id} has no trace database. Pick a traced run`
+              : "Pick a run with a trace database"
+          }
+          value={activeTraceRun?.hasTracesDb ? activeTraceRun.id : null}
+          data={groupedTraceRunOptions}
+          onChange={(v) => {
+            if (v) {
+              setTraceViewerRunId(v);
+              setTraceViewerTraceId(null);
+              syncEvalsRoute("traces", v, null, "push");
+            }
+          }}
+        />
+      </div>
+      {activeTraceRun && (
+        <EvalsTraceViewer
+          runId={activeTraceRun.id}
+          initialTraceId={traceViewerTraceId}
+          hasTracesDb={activeTraceRun.hasTracesDb}
+          onSelectTrace={(tId) => {
+            setTraceViewerTraceId(tId);
+            syncEvalsRoute("traces", activeTraceRun.id, tId, "push");
+          }}
+        />
+      )}
+    </>
+  );
+
+  const availableDocs = docs.filter((d) => d.exists);
+  const docOutline = useMemo(() => {
+    if (!activeDoc?.content) return [] as string[];
+    const out: string[] = [];
+    let inFence = false;
+    for (const line of activeDoc.content.split("\n")) {
+      if (/^\s*```/.test(line)) inFence = !inFence;
+      else if (!inFence && /^##\s+/.test(line)) out.push(line.replace(/^##\s+/, "").replace(/[*`]/g, "").trim());
+    }
+    return out;
+  }, [activeDoc]);
+
+  function scrollDocTo(index: number) {
+    const article = docArticleRef.current;
+    const heading = article?.querySelectorAll("h2")[index] as HTMLElement | undefined;
+    if (!article || !heading) return;
+    article.scrollTo({ top: heading.offsetTop - 12, behavior: "smooth" });
+  }
+
+  const docsPanel = (
+    <div className="eval-rec-shell">
+      <aside className="eval-doc-rail" aria-label="Documents">
+        <div className="eval-doc-switcher">
+          {availableDocs.map((d) => (
+            <Button
+              key={d.filename}
+              size="xs"
+              variant={activeDocName === d.filename ? "light" : "subtle"}
+              color={activeDocName === d.filename ? undefined : "gray"}
+              leftSection={<FileText size={13} />}
+              onClick={() => setActiveDocName(d.filename)}
+              title={d.title}
+            >
+              {d.title}
+            </Button>
+          ))}
+        </div>
+        {docOutline.length > 0 && (
+          <nav className="eval-doc-outline" aria-label="Document outline">
+            <span className="eval-doc-outline-label">On this page</span>
+            {docOutline.map((h, i) => (
+              <button key={`${i}-${h}`} type="button" onClick={() => scrollDocTo(i)} title={h}>
+                {h}
+              </button>
+            ))}
+          </nav>
+        )}
+      </aside>
+
+      <div className="eval-doc-main">
+        {activeDocName === "STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md" && (
+          <div className="eval-verdict-banner">
+            <div className="eval-verdict-icon">
+              <ShieldAlert size={20} />
+            </div>
+            <div>
+              <div className="eval-verdict-pills">
+                <Badge color="red" variant="filled">
+                  NO-GO globally
+                </Badge>
+                <Badge color="teal" variant="light">
+                  CONDITIONAL GO (active code/reasoning HTTP subset · p = 0.0026)
+                </Badge>
+              </div>
+              <h3>Stage-C Python SDK Recommendation (Historical Pilot)</h3>
+              <p>
+                Historical Stage-C pilot verdict before Phase 1–2 harness upgrades; see <code>UNIFIED_AGENT_HARNESS_ARCHITECTURE.md</code> for the active multi-harness roadmap.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {activeDoc ? (
+          <article ref={docArticleRef} className="eval-doc-article coach-prose">
+            <Markdown remarkPlugins={[remarkGfm]}>{activeDoc.content}</Markdown>
+          </article>
+        ) : (
+          <p className="eval-muted">Loading document…</p>
+        )}
+      </div>
+    </div>
+  );
+
+  const matrixPanel = (
+    <>
           <div className="eval-matrix-toolbar">
             {!compareMode && summary?.mode === "auditor" ? (
               <>
@@ -1496,6 +1692,7 @@ export default function EvalsView({
                 />
                 <TextInput
                   size="xs"
+                  className="eval-catalog-search"
                   placeholder="Filter fixture or mutation…"
                   leftSection={<Search size={13} />}
                   value={fixtureSearch}
@@ -1547,6 +1744,9 @@ export default function EvalsView({
               )}
           </div>
 
+          {(compareMode ? !comparison : !runDetail) ? (
+            noRunState
+          ) : (
           <div className="eval-matrix-split">
             <div className="eval-matrix-scroll">
               {/* Auditor Transposed Matrix: Fixture Rows × Model Columns */}
@@ -1626,7 +1826,7 @@ export default function EvalsView({
                 </table>
               )}
 
-              {/* Standard Single-run Single-Turn & Question Review Matrix */}
+              {/* Standard Single-run Single-Turn & Question Review Matrix: Case Rows × Model Columns */}
               {!compareMode &&
                 runDetail &&
                 runDetail.summary.mode !== "rollout" &&
@@ -1634,24 +1834,26 @@ export default function EvalsView({
                   <table className="eval-matrix-table">
                     <thead>
                       <tr>
-                        <th>Model</th>
-                        {runDetail.cases.map((c) => (
-                          <th key={c.caseId} title={c.label}>
-                            <span>{c.title.slice(0, 18)}</span>
-                            <small>{c.isCold ? "COLD" : `t${c.turnNumber}`}</small>
+                        <th>Case ({runDetail.cases.length})</th>
+                        {filteredModelsForMatrix.map((modelSpec) => (
+                          <th key={modelSpec} title={modelSpec}>
+                            <span>{shortModel(modelSpec)}</span>
                           </th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredModelsForMatrix.map((modelSpec) => (
-                        <tr key={modelSpec}>
-                          <td className="eval-matrix-model">{shortModel(modelSpec)}</td>
-                          {runDetail.cases.map((c) => {
+                      {runDetail.cases.map((c) => (
+                        <tr key={c.caseId}>
+                          <td className="eval-matrix-model eval-matrix-case-col" title={c.label}>
+                            <strong>{c.title}</strong>
+                            <small>{c.isCold ? "COLD" : `t${c.turnNumber}`}</small>
+                          </td>
+                          {filteredModelsForMatrix.map((modelSpec) => {
                             const cell = runDetail.cells.find(
                               (x) => x.modelSpec === modelSpec && x.caseId === c.caseId,
                             );
-                            if (!cell) return <td key={c.caseId}>—</td>;
+                            if (!cell) return <td key={modelSpec}>—</td>;
                             const hidden =
                               (matrixFilter === "pass" && !cell.coachOk) ||
                               (matrixFilter === "fail" && cell.coachOk);
@@ -1660,12 +1862,10 @@ export default function EvalsView({
                             const db = cell.debriefDetail;
                             const rt = cell.ratingDetail;
                             const hasLabel = Boolean(
-                              runDetail.humanLabels?.[
-                                `${cell.modelSpec}::${cell.caseId}`
-                              ],
+                              runDetail.humanLabels?.[`${cell.modelSpec}::${cell.caseId}`],
                             );
                             return (
-                              <td key={c.caseId}>
+                              <td key={modelSpec}>
                                 <button
                                   type="button"
                                   className={`eval-cell-btn ${cell.coachOk ? "is-pass" : "is-fail"}${selectedCell?.id === cell.id ? " is-selected" : ""}${hidden ? " is-dim" : ""}`}
@@ -1685,10 +1885,10 @@ export default function EvalsView({
                                           : rt
                                             ? `${rt.language} · R${rt.rawRubricRow ?? "?"} · ${(cell.durationMs / 1000).toFixed(1)}s`
                                             : `${(cell.durationMs / 1000).toFixed(0)}s${
-                                              cell.judge?.overallScore
-                                                ? ` · ${cell.judge.overallScore}/5`
-                                                : ""
-                                            }`}
+                                                cell.judge?.overallScore
+                                                  ? ` · ${cell.judge.overallScore}/5`
+                                                  : ""
+                                              }`}
                                   </small>
                                 </button>
                               </td>
@@ -1700,29 +1900,31 @@ export default function EvalsView({
                   </table>
                 )}
 
-              {/* Single-run Rollout Matrix */}
+              {/* Single-run Rollout Matrix: Scenario Rows × Model Columns */}
               {!compareMode && runDetail && runDetail.summary.mode === "rollout" && (
                 <table className="eval-matrix-table">
                   <thead>
                     <tr>
-                      <th>Model</th>
-                      {runDetail.scenarios.map((s) => (
-                        <th key={s.scenarioId}>
-                          <span>{s.title}</span>
-                          <small>{s.blindSpots.length} blind spots</small>
+                      <th>Scenario ({runDetail.scenarios.length})</th>
+                      {filteredModelsForMatrix.map((modelSpec) => (
+                        <th key={modelSpec} title={modelSpec}>
+                          <span>{shortModel(modelSpec)}</span>
                         </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredModelsForMatrix.map((modelSpec) => (
-                      <tr key={modelSpec}>
-                        <td className="eval-matrix-model">{shortModel(modelSpec)}</td>
-                        {runDetail.scenarios.map((s) => {
+                    {runDetail.scenarios.map((s) => (
+                      <tr key={s.scenarioId}>
+                        <td className="eval-matrix-model eval-matrix-case-col" title={s.title}>
+                          <strong>{s.title}</strong>
+                          <small>{s.blindSpots.length} blind spots</small>
+                        </td>
+                        {filteredModelsForMatrix.map((modelSpec) => {
                           const roll = runDetail.rollouts.find(
                             (x) => x.modelSpec === modelSpec && x.scenarioId === s.scenarioId,
                           );
-                          if (!roll) return <td key={s.scenarioId}>—</td>;
+                          if (!roll) return <td key={modelSpec}>—</td>;
                           const cls =
                             roll.outcome === "justifiedReady"
                               ? "is-pass"
@@ -1730,12 +1932,10 @@ export default function EvalsView({
                                 ? "is-warn"
                                 : "is-fail";
                           const hasLabel = Boolean(
-                            runDetail.humanLabels?.[
-                              `${roll.modelSpec}::${roll.scenarioId}`
-                            ],
+                            runDetail.humanLabels?.[`${roll.modelSpec}::${roll.scenarioId}`],
                           );
                           return (
-                            <td key={s.scenarioId}>
+                            <td key={modelSpec}>
                               <button
                                 type="button"
                                 className={`eval-cell-btn ${cls}${selectedRollout?.id === roll.id ? " is-selected" : ""}`}
@@ -1751,9 +1951,7 @@ export default function EvalsView({
                                 </strong>
                                 <small>
                                   {(roll.totalDurationMs / 1000).toFixed(0)}s
-                                  {roll.judge?.overallScore
-                                    ? ` · ${roll.judge.overallScore}/5`
-                                    : ""}
+                                  {roll.judge?.overallScore ? ` · ${roll.judge.overallScore}/5` : ""}
                                 </small>
                               </button>
                             </td>
@@ -1765,95 +1963,100 @@ export default function EvalsView({
                 </table>
               )}
 
-              {/* Paired Compare Matrix */}
+              {/* Paired Compare Matrix: Case/Scenario Rows × Model Columns */}
               {compareMode && comparison && (
                 <table className="eval-matrix-table">
                   <thead>
                     <tr>
-                      <th>Model</th>
-                      {[...new Set(comparison.pairedCells.map((p) => p.caseId))].map((cid) => {
-                        const sample = comparison.pairedCells.find((p) => p.caseId === cid);
-                        return (
-                          <th key={cid} title={sample?.caseLabel}>
-                            <span>{sample?.caseLabel.slice(0, 18) ?? cid}</span>
-                            <small>{sample?.isCold ? "COLD" : sample?.suiteMode}</small>
-                          </th>
-                        );
-                      })}
-                      {[...new Set(comparison.pairedRollouts.map((p) => p.scenarioId))].map(
-                        (sid) => {
-                          const sample = comparison.pairedRollouts.find(
-                            (p) => p.scenarioId === sid,
-                          );
-                          return (
-                            <th key={sid}>
-                              <span>{sample?.title ?? sid}</span>
-                              <small>rollout</small>
-                            </th>
-                          );
-                        },
-                      )}
+                      <th>Case</th>
+                      {filteredModelsForMatrix.map((modelSpec) => (
+                        <th key={modelSpec} title={modelSpec}>
+                          <span>{shortModel(modelSpec)}</span>
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredModelsForMatrix.map((modelSpec) => (
-                      <tr key={modelSpec}>
-                        <td className="eval-matrix-model">{shortModel(modelSpec)}</td>
-                        {[...new Set(comparison.pairedCells.map((p) => p.caseId))].map((cid) => {
-                          const p = comparison.pairedCells.find(
-                            (x) => x.modelSpec === modelSpec && x.caseId === cid,
-                          );
-                          if (!p) return <td key={cid}>—</td>;
-                          const hidden =
-                            (matrixFilter === "sdk-win" && p.verdict !== "candidate-win") ||
-                            (matrixFilter === "cls-win" && p.verdict !== "baseline-win") ||
-                            (matrixFilter === "fail" && p.verdict !== "both-fail");
-                          return (
-                            <td key={cid}>
-                              <button
-                                type="button"
-                                className={`eval-cell-btn is-verdict-${p.verdict}${selectedPairCell?.key === p.key && selectedPairCell?.suiteMode === p.suiteMode ? " is-selected" : ""}${hidden ? " is-dim" : ""}`}
-                                onClick={() => {
-                                  setSelectedPairCell(p);
-                                  setSelectedPairRollout(null);
-                                }}
-                              >
-                                <strong>{verdictLabel(p.verdict, comparison)}</strong>
-                                <small>
-                                  {p.baseline.coachOk ? "✓" : "✗"} →{" "}
-                                  {p.candidate.coachOk ? "✓" : "✗"}
-                                </small>
-                              </button>
-                            </td>
-                          );
-                        })}
-                        {[...new Set(comparison.pairedRollouts.map((p) => p.scenarioId))].map(
-                          (sid) => {
-                            const p = comparison.pairedRollouts.find(
-                              (x) => x.modelSpec === modelSpec && x.scenarioId === sid,
+                    {[...new Set(comparison.pairedCells.map((p) => p.caseId))].map((cid) => {
+                      const sample = comparison.pairedCells.find((p) => p.caseId === cid);
+                      return (
+                        <tr key={cid}>
+                          <td
+                            className="eval-matrix-model eval-matrix-case-col"
+                            title={sample?.caseLabel}
+                          >
+                            <strong>{sample?.caseLabel ?? cid}</strong>
+                            <small>{sample?.isCold ? "COLD" : sample?.suiteMode}</small>
+                          </td>
+                          {filteredModelsForMatrix.map((modelSpec) => {
+                            const p = comparison.pairedCells.find(
+                              (x) => x.modelSpec === modelSpec && x.caseId === cid,
                             );
-                            if (!p) return <td key={sid}>—</td>;
+                            if (!p) return <td key={modelSpec}>—</td>;
+                            const hidden =
+                              (matrixFilter === "sdk-win" && p.verdict !== "candidate-win") ||
+                              (matrixFilter === "cls-win" && p.verdict !== "baseline-win") ||
+                              (matrixFilter === "fail" && p.verdict !== "both-fail");
                             return (
-                              <td key={sid}>
+                              <td key={modelSpec}>
                                 <button
                                   type="button"
-                                  className={`eval-cell-btn is-verdict-${p.verdict}${selectedPairRollout?.key === p.key ? " is-selected" : ""}`}
+                                  className={`eval-cell-btn is-verdict-${p.verdict}${selectedPairCell?.key === p.key && selectedPairCell?.suiteMode === p.suiteMode ? " is-selected" : ""}${hidden ? " is-dim" : ""}`}
                                   onClick={() => {
-                                    setSelectedPairRollout(p);
-                                    setSelectedPairCell(null);
+                                    setSelectedPairCell(p);
+                                    setSelectedPairRollout(null);
                                   }}
                                 >
-                                  <strong>
-                                    {p.baseline.deliveredTurns}→{p.candidate.deliveredTurns}t
-                                  </strong>
-                                  <small>{verdictLabel(p.verdict, comparison)}</small>
+                                  <strong>{verdictLabel(p.verdict, comparison)}</strong>
+                                  <small>
+                                    {p.baseline.coachOk ? "✓" : "✗"} →{" "}
+                                    {p.candidate.coachOk ? "✓" : "✗"}
+                                  </small>
                                 </button>
                               </td>
                             );
-                          },
-                        )}
-                      </tr>
-                    ))}
+                          })}
+                        </tr>
+                      );
+                    })}
+                    {[...new Set(comparison.pairedRollouts.map((p) => p.scenarioId))].map(
+                      (sid) => {
+                        const sample = comparison.pairedRollouts.find(
+                          (p) => p.scenarioId === sid,
+                        );
+                        return (
+                          <tr key={sid}>
+                            <td className="eval-matrix-model eval-matrix-case-col" title={sample?.title}>
+                              <strong>{sample?.title ?? sid}</strong>
+                              <small>rollout</small>
+                            </td>
+                            {filteredModelsForMatrix.map((modelSpec) => {
+                              const p = comparison.pairedRollouts.find(
+                                (x) => x.modelSpec === modelSpec && x.scenarioId === sid,
+                              );
+                              if (!p) return <td key={modelSpec}>—</td>;
+                              return (
+                                <td key={modelSpec}>
+                                  <button
+                                    type="button"
+                                    className={`eval-cell-btn is-verdict-${p.verdict}${selectedPairRollout?.key === p.key ? " is-selected" : ""}`}
+                                    onClick={() => {
+                                      setSelectedPairRollout(p);
+                                      setSelectedPairCell(null);
+                                    }}
+                                  >
+                                    <strong>
+                                      {p.baseline.deliveredTurns}→{p.candidate.deliveredTurns}t
+                                    </strong>
+                                    <small>{verdictLabel(p.verdict, comparison)}</small>
+                                  </button>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      },
+                    )}
                   </tbody>
                 </table>
               )}
@@ -2095,13 +2298,21 @@ export default function EvalsView({
                             {selectedCell.referenceHelpDetail.toolReadCount} tool
                           </strong>
                         </div>
-                        <div>
+                        <div className="is-wide">
                           <span>Verified Sources ({selectedCell.referenceHelpDetail.sources.length})</span>
-                          <strong>
-                            {selectedCell.referenceHelpDetail.sources.length > 0
-                              ? selectedCell.referenceHelpDetail.sources.join(" | ")
-                              : "—"}
-                          </strong>
+                          {selectedCell.referenceHelpDetail.sources.length > 0 ? (
+                            <ul className="eval-source-list">
+                              {selectedCell.referenceHelpDetail.sources.map((url) => (
+                                <li key={url}>
+                                  <a href={url} target="_blank" rel="noreferrer">
+                                    {url}
+                                  </a>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <strong>—</strong>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -2532,91 +2743,72 @@ export default function EvalsView({
                 )}
             </aside>
           </div>
+          )}
+    </>
+  );
+
+  return (
+    <div className="page-content evals-page">
+      <PageHeader
+        title="Eval Suite"
+        description="Cross-run leaderboards, single and paired run results, human spot-labels and traces."
+        actions={
+          <Button
+            size="xs"
+            variant="default"
+            leftSection={<RefreshCw size={13} />}
+            loading={loading}
+            onClick={() => void loadRuns()}
+          >
+            Refresh
+          </Button>
+        }
+      />
+
+      <PageTabs
+        aria-label="Eval Suite sections"
+        value={tab}
+        onChange={handleTabChange}
+        tabs={[
+          { value: "catalog", label: "Catalog & Leaderboards", count: runs.length },
+          { value: "overview", label: "Overview" },
+          {
+            value: "matrix",
+            label: "Results Matrix",
+            count: compareMode
+              ? (comparison?.pairedCells.length ?? 0) +
+                (comparison?.pairedRollouts.length ?? 0)
+              : summary?.totalItems,
+          },
+          { value: "traces", label: "Trace Inspector" },
+          { value: "docs", label: "Docs & Architecture" },
+        ]}
+      >
+        {/* TAB 1: CATALOG & LEADERBOARDS */}
+        <PageTabPanel value="catalog">
+          {catalogPanel}
+        </PageTabPanel>
+
+        {/* TAB 2: OVERVIEW */}
+        <PageTabPanel value="overview">
+          {runBar}
+          {overviewPanel}
+        </PageTabPanel>
+
+        {/* TAB 3: RESULTS MATRIX */}
+        <PageTabPanel value="matrix">
+          {runBar}
+          {matrixPanel}
         </PageTabPanel>
 
         {/* TAB 4: TRACE INSPECTOR */}
         <PageTabPanel value="traces">
-          <div className="eval-trace-toolbar">
-            <Select
-              size="xs"
-              searchable
-              maxDropdownHeight={360}
-              nothingFoundMessage="No matching trace runs"
-              label="Trace DB Run"
-              className="eval-run-select"
-              value={activeTraceRun?.id ?? null}
-              data={groupedTraceRunOptions}
-              onChange={(v) => {
-                if (v) {
-                  setTraceViewerRunId(v);
-                  setTraceViewerTraceId(null);
-                  syncEvalsRoute("traces", v, null, "push");
-                }
-              }}
-            />
-          </div>
-          {activeTraceRun && (
-            <EvalsTraceViewer
-              runId={activeTraceRun.id}
-              initialTraceId={traceViewerTraceId}
-              hasTracesDb={activeTraceRun.hasTracesDb}
-              onSelectTrace={(tId) => {
-                setTraceViewerTraceId(tId);
-                syncEvalsRoute("traces", activeTraceRun.id, tId, "push");
-              }}
-            />
-          )}
+          {tracesPanel}
         </PageTabPanel>
 
         {/* TAB 5: DOCS & ARCHITECTURE */}
         <PageTabPanel value="docs">
-          <div className="eval-rec-shell">
-            {activeDocName === "STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md" && (
-              <div className="eval-verdict-banner">
-                <div className="eval-verdict-icon">
-                  <ShieldAlert size={20} />
-                </div>
-                <div>
-                  <div className="eval-verdict-pills">
-                    <Badge color="red" variant="filled">
-                      NO-GO globally
-                    </Badge>
-                    <Badge color="teal" variant="light">
-                      CONDITIONAL GO (active code/reasoning HTTP subset · p = 0.0026)
-                    </Badge>
-                  </div>
-                  <h3>Stage-C Python SDK Recommendation (Historical Pilot)</h3>
-                  <p>
-                    Historical Stage-C pilot verdict before Phase 1–2 harness upgrades; see <code>UNIFIED_AGENT_HARNESS_ARCHITECTURE.md</code> for the active multi-harness roadmap.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            <div className="eval-doc-switcher">
-              {docs
-                .filter((d) => d.exists)
-                .map((d) => (
-                  <Button
-                    key={d.filename}
-                    size="xs"
-                    variant={activeDocName === d.filename ? "light" : "default"}
-                    leftSection={<FileText size={13} />}
-                    onClick={() => setActiveDocName(d.filename)}
-                  >
-                    {d.title}
-                  </Button>
-                ))}
-            </div>
-
-            {activeDoc ? (
-              <article className="eval-doc-article coach-prose">
-                <Markdown remarkPlugins={[remarkGfm]}>{activeDoc.content}</Markdown>
-              </article>
-            ) : (
-              <p className="eval-muted">Loading document…</p>
-            )}
-          </div>
+          {docsPanel}
         </PageTabPanel>
       </PageTabs>
     </div>

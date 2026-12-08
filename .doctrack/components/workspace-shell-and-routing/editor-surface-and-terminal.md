@@ -5,7 +5,7 @@ files:
   - components/workbench/editor-surface.tsx
   - components/workbench/terminal-pane.tsx
   - components/ui.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/component
@@ -23,7 +23,8 @@ Provides the center editor chrome (`EditorSurface` with single/multi-file tabs a
 ### `components/workbench/editor-surface.tsx`
 - **`EditorSurface`**: Renders `.coding-pane.wb-center-pane` (`<Panel>`):
   - **Header (`.wb-editor-header`)**: Switches between multi-file tab strip (`multiFileTabs = true`, `role="tablist"`, clickable tab buttons with close `X` when `openTabs.length > 1 && onCloseTab`) and single-file badge (`singleFileLabel` with `<Code2>`), alongside optional `headerControls` (e.g., language badge or run-entry controls).
-  - **Editor & Status Bar (`.editor-section`)**: Hosts the `editor` slot (Monaco `<CodeEditor>`), and renders `.editor-status` with three segments: `saveStatus`, `diagnosticStatus` (styled with `.error-text` when `diagnosticErrors > 0`, tooltipped with `diagnosticDetail`, plus optional `retryLabel`/`onRetryDiagnostics` button), and `statusMeta` (e.g., `"Tab accepts suggestions · 4 spaces"`).
+  - **Tab strip overflow**: `.aoc-file-tabs` scrolls horizontally with a thin scrollbar and a faded trailing edge; a `useEffect` keeps the active tab scrolled into view (adjusting only the strip's own `scrollLeft`) when `activeFile` or the tab count changes.
+  - **Editor & Status Bar (`.editor-section`)**: Hosts the `editor` slot (Monaco `<CodeEditor>`), and renders `.editor-status` with three segments: `saveStatus`, `diagnosticStatus` (styled with `.error-text` when `diagnosticErrors > 0`, tooltipped with `diagnosticDetail`, plus optional `retryLabel`/`onRetryDiagnostics` button), and `statusMeta` (e.g., `"Tab accepts suggestions · 4 spaces"`). Inside the workbench (`.wb-center-pane .editor-status`) the save and check states sit together on the left with a divider and `statusMeta` is right-aligned and ellipsized (hidden ≤ 1150px, as before).
 
 ### `components/workbench/terminal-pane.tsx`
 - **Types**:
@@ -31,7 +32,7 @@ Provides the center editor chrome (`EditorSurface` with single/multi-file tabs a
   - `TerminalRunRecord`: `{ id; status; command?; label?; compileError?; stdout; stderr; compileMs?; runMs?; exitCode?; stdoutTruncated?; stderrTruncated? }`
 - **`TerminalPane`**:
   - **Toolbar (`.aoc-terminal-bar`)**: Optional `argsValue`/`onArgsChange` input (`Enter` triggers `onRun()` when not `busy`), `Run` / `Stop` toggle button, `Clear` button, `toolbarExtras` slot (e.g., entry file selector), and a Mantine `<Select>` (`withinPortal: true`) listing `runs` in reverse chronological order when `!cleared && runs.length > 0`.
-  - **Output Screen (`.aoc-terminal-screen`, `aria-live="polite"`)**: Auto-scrolls to bottom on `liveRun` stdout/stderr/phase changes or `selectedRun.id` changes. Renders active `liveRun` spinner/streams, completed `selectedRun` compile errors + stdout/stderr (with 256 KB truncation notices) + exit status (`compile-error` / `timeout` / exit code + timing), or `readyTitle`/`readyHint` empty state. Supports `bottomSlot`.
+  - **Output Screen (`.aoc-terminal-screen`, `aria-live="polite"`)**: Auto-scrolls to bottom on `liveRun` stdout/stderr/phase changes or `selectedRun.id` changes. The command line (`.aoc-term-cmd`) shows the command on the left and either the live phase (`.aoc-term-status`) or the run timing (`.aoc-term-timing`, "compile N ms · run N ms", omitted when neither is known) on the same baseline at the right. Renders active `liveRun` spinner/streams, completed `selectedRun` compile errors + stdout/stderr (with 256 KB truncation notices) + exit status (`compile-error` / `timeout` / exit code + timing), or `readyTitle`/`readyHint` empty state. Supports `bottomSlot`.
 
 ### `components/ui.tsx`
 Shared Mantine v8 control adapters preserving legacy CSS class hooks:

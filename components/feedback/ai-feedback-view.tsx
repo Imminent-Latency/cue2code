@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Group, Select } from "@mantine/core";
-import { Download, RefreshCw } from "lucide-react";
+import { Download, Info, RefreshCw } from "lucide-react";
 import CoachText from "../coach-text";
 import { useManagedToast } from "../overlay-toast";
 import { StatTile } from "../ui";
@@ -113,35 +113,35 @@ export default function AiFeedbackView() {
   const positiveCount = countsBySentiment.great + countsBySentiment.good;
   const negativeCount = countsBySentiment.mixed + countsBySentiment.poor;
 
+  const ratedCount = positiveCount + negativeCount;
+
   return (
-    <section className="diagnostics-page diag-view">
-      <div className="ai-feedback-stats-row">
-        <StatTile asCard label="Very helpful" value={countsBySentiment.great} />
-        <StatTile asCard label="Mostly helpful" value={countsBySentiment.good} />
-        <StatTile asCard label="Needs work" value={countsBySentiment.mixed} />
-        <StatTile asCard label="Not helpful" value={countsBySentiment.poor} />
+    <section className="diagnostics-page diag-view ai-feedback-view">
+      <div className="ai-feedback-stats-row" aria-label="All ratings by sentiment">
+        {feedbackSentiments.map((s) => (
+          <StatTile
+            key={s}
+            className={`ai-feedback-stat is-${FEEDBACK_SENTIMENT_META[s].polarity}`}
+            label={FEEDBACK_SENTIMENT_META[s].label}
+            value={countsBySentiment[s]}
+          />
+        ))}
         <StatTile
-          asCard
+          className="ai-feedback-stat is-rate"
           label="Positive rate"
           value={
-            positiveCount + negativeCount > 0
-              ? `${Math.round((positiveCount / (positiveCount + negativeCount)) * 100)}%`
+            ratedCount > 0
+              ? `${Math.round((positiveCount / ratedCount) * 100)}%`
               : "—"
           }
         />
       </div>
 
       <div className="diag-toolbar">
-        <div className="diag-view-intro">
-          <p>
-            Human sentiment ratings and written explanations across coaching,
-            reflection, Promptbook lookups, and problem recommendations.
-          </p>
-        </div>
-        <div className="diag-filters">
+        <div className="diag-filter-row" role="group" aria-label="Filter ratings">
           <Select
             aria-label="Filter by interaction type"
-            className="diag-filter"
+            className="diag-filter diag-filter-wide"
             value={kindFilter}
             allowDeselect={false}
             data={[
@@ -173,21 +173,27 @@ export default function AiFeedbackView() {
               setOffset(0);
             }}
           />
+        </div>
+        <div className="diag-filters">
+          <Button
+            variant="default"
+            leftSection={<RefreshCw size={15} />}
+            onClick={() =>
+              void load().catch((e) =>
+                setError(e instanceof Error ? e.message : String(e)),
+              )
+            }
+          >
+            Refresh
+          </Button>
           <Button
             component="a"
             href={exportUrl}
             download="cue2code-ai-feedback.jsonl"
             variant="default"
-            leftSection={<Download size={14} />}
+            leftSection={<Download size={15} />}
           >
             Export JSONL
-          </Button>
-          <Button
-            variant="default"
-            leftSection={<RefreshCw size={14} />}
-            onClick={() => void load()}
-          >
-            Refresh
           </Button>
         </div>
       </div>
@@ -196,12 +202,15 @@ export default function AiFeedbackView() {
         className={`diagnostics-grid${!items.length && !selectedId ? " is-empty" : ""}`}
       >
         <aside className="diagnostic-list" aria-label="AI feedback entries">
-          <p className="diagnostic-count">{total} ratings</p>
+          <p className="diagnostic-count">
+            {total} {total === 1 ? "rating" : "ratings"} · newest first
+          </p>
           <div className="diagnostic-list-body">
             {!items.length && (
               <p className="diag-empty-line">
-                Rate any coach reply, Promptbook lookup, or end-of-session check
-                to build your human feedback dataset.
+                {kindFilter || sentimentFilter
+                  ? "No ratings match these filters."
+                  : "Rate any coach reply, Promptbook lookup, or end-of-session check to build your human feedback dataset."}
               </p>
             )}
             {items.map((item) => {
@@ -212,6 +221,7 @@ export default function AiFeedbackView() {
                   type="button"
                   className={`diagnostic-run ${selectedId === item.id ? "selected" : ""}`}
                   aria-current={selectedId === item.id ? "true" : undefined}
+                  title={`${item.title} · ${meta.label} · ${FEEDBACK_KIND_LABELS[item.kind as FeedbackInteractionKind]} · ${item.mode} · ${new Date(item.updatedAt).toLocaleString()}`}
                   onClick={() => setSelectedId(item.id)}
                 >
                   <span className="diagnostic-run-head">
@@ -237,7 +247,7 @@ export default function AiFeedbackView() {
                   </small>
                   {item.note && (
                     <span className="review-flag-row-note">
-                      {item.note.slice(0, 120)}
+                      {item.note}
                     </span>
                   )}
                 </button>
@@ -281,6 +291,7 @@ export default function AiFeedbackView() {
                   <Badge
                     size="sm"
                     variant="light"
+                    className="diag-status"
                     color={
                       detail.polarity === "positive" ? "teal" : "orange"
                     }
@@ -315,6 +326,20 @@ export default function AiFeedbackView() {
             )}
           </article>
         )}
+      </div>
+      <div className="diagnostic-storage">
+        <details className="diagnostic-storage-about">
+          <summary>
+            <Info size={15} aria-hidden="true" />
+            About this dataset
+          </summary>
+          <p>
+            Human sentiment ratings and written explanations across coaching,
+            reflection, Promptbook lookups, and problem recommendations. Each
+            rating keeps its own copy of the AI output, settings, and trace.
+            Export JSONL downloads the ratings that match the current filters.
+          </p>
+        </details>
       </div>
     </section>
   );

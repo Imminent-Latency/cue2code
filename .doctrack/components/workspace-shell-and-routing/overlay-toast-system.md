@@ -4,7 +4,7 @@ type: component
 files:
   - lib/toast-queue.ts
   - components/overlay-toast.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/component
@@ -46,6 +46,7 @@ Provides a priority-ordered, deduplicated notification queue (`lib/toast-queue.t
   - `upsert` preserves `updatedAt` and `seq` when `contentKey` and metadata have not changed, preventing deck reordering on parent re-renders.
   - When the top item signature (`id:seq`) changes, `activeIndex` resets to `0`.
   - `useManagedToast(id, config | null)` declaratively registers/updates a toast and cleans it up on `null` or unmount.
+- **Placement (`app/globals.css`)**: `.toast-stack` is fixed bottom-right (`right`/`bottom` from `--toast-deck-right` / `--toast-deck-bottom`, default `--space-6`; width `min(440px, 100vw − 108px)`, right-aligned), so it never covers the breadcrumb bar, the Report button or page headers. Collapsed peek cards stack upward (`translateY(-7px/-14px)` over a 14px top pad) with the pager bar below; toasts slide in from below. Full-height sessions (`body:has(.assessment-workbench)` for the live assessment and AoC day, `body:has(.reflection-workspace)`) move it top-right at `48px + 48px + --space-2`, below the toolbar (Run, Submit, Report) and pane-header row (Compare changes, file pickers, Reset) and clear of the right dock rail. While the report picker is open the ordinary-page deck steps up above the picker bar. Deck count and buttons use `--type-caption` (12px).
 
 ## Internal Logic
 

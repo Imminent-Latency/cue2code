@@ -5,7 +5,7 @@ files:
   - components/aoc-view.tsx
   - components/aoc-file-tree.tsx
   - components/aoc-workbench.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/component
@@ -26,6 +26,7 @@ Implements the Advent of Code 2026 client experience: the 12-day calendar dashbo
   - Auto-syncs calendar on mount or when bridge auth state flips (`connection.kind === "ready" && !calendar.isSignedIn`), using `bridge("aocCalendar", { year: AOC_YEAR })` + `POST /api/aoc` (`save-calendar`) when signed in or `fetch-public-calendar` otherwise.
   - Synchronizes with canonical path routing (`/aoc` vs `/aoc/day/{day}` via `activeDayNumber` and `onActiveDayChange`): `openDay(dayNum)` calls `GET /api/aoc/day/${dayNum}` to hydrate `AocDayRecord`, starter code, and both `java`/`cpp` `AocProjectSnapshot`s, then swaps into `<AocWorkbench />`.
   - Runs a 1-second timer (`tickNow`) for live unlock countdowns (`formatCountdown`), computes `displayedStars`, displays per-day `Input` / `Java 25` / `C++26` pills, and surfaces errors via `useManagedToast("aoc-view-error", ...)`.
+  - Layout: `PageHeader` actions (star pill, `Sync calendar`, bridge action) stay on one row (`.aoc-header-actions` nowrap; the heading stacks below 900px). `.aoc-meta-row` holds only the next-unlock countdown and the adventofcode.com link. The countdown text and locked-card `Unlocks in …` titles carry `suppressHydrationWarning` because the server-rendered clock always differs from the client by a second. `.aoc-calendar-grid` uses `minmax(168px, 1fr)` (6 columns at 1440, 12 days in two rows); cards are content-sized, no fixed min-height.
 
 ### `components/aoc-file-tree.tsx` — Disk Workspace Explorer Adapter
 - **`AocFileTree`**: Thin wrapper over shared `<FileExplorer />` from `components/workbench`:
@@ -35,9 +36,9 @@ Implements the Advent of Code 2026 client experience: the 12-day calendar dashbo
 ### `components/aoc-workbench.tsx` — Dockable Multi-File AoC IDE
 Built on `<WorkbenchShell />` using `resolveWorkbenchFeatures("aoc")` and `useWorkbenchLayout` (`storageKey: "cue2code-wb-layout-v1:aoc"`).
 - **Dock Windows (`WorkbenchWindowDef[]`)**:
-  - `puzzle` (`defaultZone: "left"`): Renders `DOMPurify`-sanitized `part1Html` and `part2Html` (`sanitizeAocHtml` rewrites relative `/...` links to `https://adventofcode.com/...` with `target="_blank"`), solved answer pills, Part 2 lock banner, and a `Refresh` header action.
+  - `puzzle` (`defaultZone: "left"`, tab titled `Puzzle`): Renders `DOMPurify`-sanitized `part1Html` and `part2Html` (`sanitizeAocHtml` rewrites relative `/...` links to `https://adventofcode.com/...` with `target="_blank"`), solved answer pills, Part 2 lock banner, and a compact `Refresh` header action (`.aoc-pane-action`, 24px to match the dock icon buttons).
   - `files` (`defaultZone: "left"`): Renders `<AocFileTree />`.
-  - `terminal` (`defaultZone: "bottom"`): Renders `<TerminalPane />` showing live streaming phase/stdout/stderr (`terminalLive`), historical run selector (`day.runs`), CLI args input (`Args (default input.txt)`), Run/Stop/Clear controls, and `Fetch input.txt` toolbar button when bridge is ready.
+  - `terminal` (`defaultZone: "bottom"`): Renders `<TerminalPane />` showing live streaming phase/stdout/stderr (`terminalLive`), historical run selector (`day.runs`, labelled `<time> · <entry file name>` so the fixed-width selector never clips the time; the language is named only when there is no entry path), CLI args input (`Args (default input.txt)`), Run/Stop/Clear controls, and `Fetch input.txt` toolbar button when bridge is ready.
   - `submissions` (`defaultZone: "bottom"`): Houses the **Submit Part 1 / Part 2** form directly inside the Submissions tab (alongside a `Use last line: ...` quick-fill button from the latest `ok` terminal run, live `computeSubmissionGuardrails` feedback with `Known > min` / `Known < max` bounds and cooldown/duplicate/already-solved blocks, and reverse-chronological submission history with `verdictBadgeClass` / `verdictLabel`).
   - `help` (`defaultZone: "right"`, `defaultCollapsed: true`): Embeds `<AocHelpChat />` (Promptbook reference assistant) bound to `useEditorChat` (`chatEditor`), `activePart`, `activeFile`, `activeEntryPath`, and `sessionId`.
 - **Center `<EditorSurface />` & Language Tooling**:

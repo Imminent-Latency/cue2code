@@ -376,7 +376,6 @@ export function AiFeedbackPrompt({
           >
             {feedbackSentiments.map((s) => {
               const meta = FEEDBACK_SENTIMENT_META[s];
-              const Icon = SENTIMENT_ICONS[s];
               const active = selected === s;
               return (
                 <button
@@ -395,8 +394,7 @@ export function AiFeedbackPrompt({
                     void persist(s, note, false);
                   }}
                 >
-                  <Icon size={12} />
-                  <span>{meta.shortLabel}</span>
+                  {meta.shortLabel}
                 </button>
               );
             })}

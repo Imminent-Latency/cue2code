@@ -15,7 +15,6 @@ import {
   RefreshCw,
   RotateCcw,
   Snowflake,
-  Sparkles,
   Star,
 } from "lucide-react";
 import { Button, EmptyState, PageHeader } from "./ui";
@@ -273,7 +272,7 @@ export default function AocView({
     <div className="page-content aoc-page">
       <PageHeader
         title="Advent of Code 2026"
-        description="A fun, untimed winter puzzle workbench — solve locally in Java 25 or C++26, separate from ratings and prescriptions."
+        description="Untimed winter puzzles, solved locally in Java 25 or C++26. Kept out of ratings, prescriptions and reflections."
         actions={
           <div className="aoc-header-actions">
             <div className="aoc-star-counter" title="Total stars earned in 2026">
@@ -308,15 +307,12 @@ export default function AocView({
       />
 
       <div className="aoc-meta-row">
-        <span className="small">
-          <Sparkles size={13} /> Untimed · Runs locally on this machine ·
-          Excluded from prescriptions, skill ratings & reflections
-        </span>
-        <span className="small">
+        <span className="small" suppressHydrationWarning>
           {calendar.nextUnlockDay && remainingEta !== undefined && remainingEta > 0
             ? `Day ${calendar.nextUnlockDay} unlocks in ${formatCountdown(remainingEta)}`
             : ""}
-          {" · "}
+        </span>
+        <span className="small">
           <a
             href={`https://adventofcode.com/${AOC_YEAR}`}
             target="_blank"
@@ -385,7 +381,7 @@ export default function AocView({
                   </span>
                 </div>
 
-                <strong className="aoc-day-title">
+                <strong className="aoc-day-title" suppressHydrationWarning>
                   {openingDay === d.day ? (
                     <>
                       <LoaderCircle size={14} className="spin" /> Opening…

@@ -433,6 +433,9 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
     savedId
       ? {
           variant: "success",
+          // Above standing connection errors so the confirmation of the click
+          // that just happened is the card on top; it auto-dismisses.
+          priority: 450,
           role: "status",
           contentKey: savedId,
           durationMs: DEFAULT_TOAST_DURATION_MS,

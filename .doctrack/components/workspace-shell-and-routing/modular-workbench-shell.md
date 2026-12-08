@@ -8,7 +8,7 @@ files:
   - components/workbench/workbench-toolbar.tsx
   - components/workbench/use-workbench-layout.ts
   - components/split-pane.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/component
@@ -54,8 +54,9 @@ Pure layout state machine and preset feature-flag resolver:
     1. Outer horizontal `SplitPane` (`splitStorageKeys.right`, default `74%`) separating workspace from right dock.
     2. Inner horizontal `SplitPane` (`splitStorageKeys.left`, default `36%`) separating left dock from center column.
     3. Vertical `SplitPane` (`splitStorageKeys.bottom`, default `64%`) separating `center` from bottom dock.
+  - **Bottom rail only when needed**: `.wb-rail-left` / `.wb-rail-right` are always shown (they are the only way to reopen a collapsed side dock), but `.wb-rail-bottom` renders only while the bottom dock is collapsed or empty (as a drop target). An expanded bottom dock already lists the same tabs, move menu, reset and collapse in its `.wb-dock-header`, so the rail would duplicate them (UI pass 2026-12-07). The rail's "Reset layout" button stays reachable through the dock header's move menu.
   - **Drag-and-Drop (`DND_MIME = "application/x-cue2code-wb-window"`)**: Rail buttons, dock headers, and individual dock tabs are draggable and droppable. Dropping on a rail or header appends to that zone; dropping on a tab inserts at `idx` (`wb-drop-before` indicator). Empty rails reveal `.is-empty-target` drop hints while dragging a compatible window.
-  - **Dock Header Controls**: Renders `activeWin.headerActions`, a Mantine `<Menu>` ("Dock in" / "Move to {Zone}" + "Reset layout") when `features.allowMoveWindows`, and a collapse button when `features.allowCollapseZones`.
+  - **Dock Header Controls**: Renders `activeWin.headerActions`, a Mantine `<Menu>` ("Dock in" / "Move to {Zone}" + "Reset layout") when `features.allowMoveWindows`, and a collapse button when `features.allowCollapseZones`. Both icon buttons (`.wb-dock-action-btn`) are 28×28 with `title` + `aria-label`; rail labels, count badges (`.wb-rail-badge`, `.wb-tab-badge`) and rail utility buttons use the 12px caption size.
   - **Mount Preservation**: Inactive dock tab panels stay mounted with `style={{ display: visible ? "flex" : "none" }}` so embedded editors, test inputs, and Promptbook chat state survive tab switches.
   - Supports `inert` and `ariaHidden` on `.wb-workbench` (used when an active assessment is paused).
 

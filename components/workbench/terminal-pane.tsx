@@ -116,9 +116,9 @@ export function TerminalPane({
         {toolbarExtras}
         {!cleared && runs.length > 0 && selectedRun && (
           <Select
+            className="aoc-terminal-history"
             aria-label="Terminal run history"
             size="xs"
-            w={220}
             allowDeselect={false}
             value={selectedRun.id}
             onChange={(v) => v && onSelectRun(v)}
@@ -152,14 +152,17 @@ export function TerminalPane({
           <>
             <div className="aoc-term-cmd">
               <span>$ {selectedRun.command || selectedRun.label || "run"}</span>
-              <span className="aoc-term-meta">
-                {selectedRun.compileMs !== undefined
-                  ? `compile ${selectedRun.compileMs} ms`
-                  : ""}
-                {selectedRun.runMs !== undefined
-                  ? `${selectedRun.compileMs !== undefined ? " · " : ""}run ${selectedRun.runMs} ms`
-                  : ""}
-              </span>
+              {(selectedRun.compileMs !== undefined ||
+                selectedRun.runMs !== undefined) && (
+                <span className="aoc-term-timing">
+                  {selectedRun.compileMs !== undefined
+                    ? `compile ${selectedRun.compileMs} ms`
+                    : ""}
+                  {selectedRun.runMs !== undefined
+                    ? `${selectedRun.compileMs !== undefined ? " · " : ""}run ${selectedRun.runMs} ms`
+                    : ""}
+                </span>
+              )}
             </div>
             {selectedRun.compileError && (
               <pre className="aoc-term-compile-err">

@@ -131,6 +131,13 @@ export function WorkbenchShell({
     const activeId = layout.activeTab[zone];
     const isCollapsed = layout.collapsed[zone];
 
+    // The expanded bottom dock already shows these tabs (plus collapse, move
+    // and reset) in its own header, so the bottom rail only appears while the
+    // dock is collapsed or empty.
+    if (zone === "bottom" && items.length > 0 && !isCollapsed) {
+      return null;
+    }
+
     return (
       <div
         className={
@@ -202,7 +209,7 @@ export function WorkbenchShell({
                 title="Reset window layout to defaults"
                 onClick={() => layoutController.resetLayout()}
               >
-                <RotateCcw size={12} />
+                <RotateCcw size={13} />
                 <span>Reset layout</span>
               </button>
             )}
@@ -219,9 +226,9 @@ export function WorkbenchShell({
                 onClick={() => layoutController.setZoneCollapsed("bottom")}
               >
                 {isCollapsed ? (
-                  <ChevronUp size={13} />
+                  <ChevronUp size={14} />
                 ) : (
-                  <ChevronDown size={13} />
+                  <ChevronDown size={14} />
                 )}
               </button>
             )}
@@ -345,7 +352,7 @@ export function WorkbenchShell({
                     title={`Move ${activeWin.title} to another pane`}
                     aria-label={`Move ${activeWin.title}`}
                   >
-                    <ArrowLeftRight size={13} />
+                    <ArrowLeftRight size={14} />
                   </button>
                 </Menu.Target>
                 <Menu.Dropdown>

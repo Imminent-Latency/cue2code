@@ -5,11 +5,12 @@ files:
   - app/layout.tsx
   - app/page.tsx
   - app/[...slug]/page.tsx
+  - app/not-found.tsx
   - lib/routes.ts
   - components/app-provider.tsx
   - app/mantine.css
   - app/globals.css
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/component
@@ -32,6 +33,7 @@ Provides the Next.js App Router entry points, forced-dark Mantine v8 theme confi
 - **`app/page.tsx` (`Page`)**: Server entry for `/` that composes `<ToastProvider>`, `<ReportProblemProvider>`, `<AiFeedbackProvider>`, and `<Workspace initialPath="/" />`.
 - **`app/[...slug]/page.tsx` (`RoutePage`)**: Catch-all server route (`params: Promise<{ slug: string[] }>`). Reconstructs `pathname = "/" + slug.map((s) => encodeURIComponent(s)).join("/")` (re-encoding each segment for `parseAppRoute` validation), calls `notFound()` when `parseAppRoute(pathname)` returns `null`, and otherwise mounts the identical provider stack with `<Workspace initialPath={pathname} />`.
 - Both pages render the same `Workspace` tree so deep links hit SSR validation without duplicating page shells.
+- **`app/not-found.tsx` (`NotFound`)**: Renders for `notFound()` inside the root layout: a dark `.not-found-page` with the shared `EmptyState` ("Page not found") and a "Go to Today" link to `/`. Next's default 404 follows the OS colour scheme and rendered white.
 
 ### `lib/routes.ts`
 Defines the canonical URL contract (`AppRoute`) shared across Next.js routing, client `window.history` synchronization, and cross-feature deep links:

@@ -4,7 +4,7 @@ type: component
 files:
   - lib/timeline-markers.ts
   - components/timeline-markers.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/component
@@ -55,6 +55,7 @@ flowchart TD
   - Supports interactive DAW mode whenever `onSeek` is supplied: `MM:SS` ruler ticks, draggable/keyboard-accessible loop brace (`loop-start`, `loop-end`, `loop-move`, `Shift+drag` `select-range`, double-click reset), dimmed `timeline-range-mask` outside `[rangeStartPct, rangeEndPct]`, live hover/drag timestamp badge, and accessible `role="slider"` playhead (`ArrowLeft`/`ArrowRight` 1% or Shift+5%, `Home`/`End`).
   - Uses a `5px` pointer-move threshold (`pending-item` → `scrub` + `suppressClickRef` in `onClickCapture`) so short clicks on window bars/flag pins still trigger `onSelect`, while horizontal drags scrub cleanly. Double-clicking a window bar invokes `onLoopWindow(w)`.
   - Uses `ResizeObserver` on `deckRef` to re-stagger flag pins by rendered pixels (`FLAG_PIN_GAP = 22`, `FLAG_ROW_HEIGHT = 20`, `FLAG_MAX_ROWS = 3`) so clustered pins never overlap at narrow pane widths.
+  - Marker chip strip (`.timeline-chip-row` > `.reflection-flags`): one horizontally scrolling row; a second `ResizeObserver` counts chips past the visible edge and shows a `.timeline-chip-more` control (`Show all N (M more)` / `Show less`, `aria-expanded`) that wraps the chips into at most three scrolling rows (`.reflection-flags.expanded`).
 - **`TimelineInspectorCard`**:
   - Displays selected window or flag details with prev/next marker navigation, `Start (#seq)` / `End (#seq)` jump controls, `Compare start → end` diff toggle, `Loop range` (`ReplayFocus` with `mode: "loop"`), deep links to traces (`traceRouteHref`) and review flags (`reportRouteHref`), `CoachText` prose with verified Java doc links, clickable `#seq` observation/question buttons, and collapsible `LinkedQuestionVerdict` lists.
 

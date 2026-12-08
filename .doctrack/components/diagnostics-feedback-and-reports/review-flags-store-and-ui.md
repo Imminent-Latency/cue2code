@@ -6,7 +6,7 @@ files:
   - lib/review-flag-types.ts
   - app/api/review-flags/route.ts
   - components/review-flags.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/component
@@ -62,8 +62,9 @@ flowchart TD
 - **`POST`**: Handles `action: "status"` (`open` | `resolved`) and `action: "create"`.
 
 ### Report Browser UI (`components/review-flags.tsx`)
-- Lists reports (50 per page) filtered by `All reports` / `Open` (`"open"`) / `Reviewed` (`"resolved"`), auto-refreshing on `"duo-review-flags-changed"`.
-- Renders screenshot preview overlaid with `computeHighlightPercentBox()` percentage highlight box, element selector metadata, `CoachText` captured content, expandable `visibleSource`, `{ target, context }`, `settingsAtCapture`, and preserved `traces`, plus `"Mark reviewed"` / `"Reopen flag"` toggle and `"Download review bundle"` (`cue2code-review-${id}.json`).
+- Follows the Workflows layout: `diag-toolbar` with the status filter (`All reports` / `Open` (`"open"`) / `Reviewed` (`"resolved"`)) on the left and `"Refresh"` on the right, list/detail grid (50 per page, `"N reports · newest first"`, filtered empty line), and an `"About these reports"` footer disclosure holding the retention/snapshot help copy. Auto-refreshes on `"duo-review-flags-changed"`.
+- Detail order: title + status, meta, note, trace note, actions (`"Download review bundle"` → `cue2code-review-${id}.json`, `"Mark reviewed"` / `"Reopen"` toggle), then the screenshot, selected-area selector, `CoachText` "Captured content", and disclosures for `visibleSource`, `{ target, context }`, `settingsAtCapture`, and preserved `traces`.
+- The screenshot is scaled to fit inside `.report-screenshot-frame.detail` (max 360px tall, never cropped) within an image-sized `.review-captured-shot` stage, so the `computeHighlightPercentBox()` percentage box always lands on the captured element.
 
 ## Relationships
 - **Part of**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]

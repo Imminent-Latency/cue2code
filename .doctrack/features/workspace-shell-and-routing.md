@@ -6,6 +6,7 @@ files:
   - app/layout.tsx
   - app/page.tsx
   - app/[...slug]/page.tsx
+  - app/not-found.tsx
   - lib/routes.ts
   - components/app-provider.tsx
   - app/mantine.css
@@ -28,7 +29,7 @@ files:
   - components/welcome-onboarding.tsx
   - components/settings-view.tsx
   - components/connections-view.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/feature
@@ -73,7 +74,7 @@ flowchart TD
 - [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]] — 4-step `WelcomeOnboarding` setup wizard, `SettingsView` hub (`General`, `Connections`, `Data & snapshots`), and `ConnectionsView` / `ConnectionLine` diagnostics.
 
 ## Key Files
-- `app/layout.tsx`, `app/page.tsx`, `app/[...slug]/page.tsx` — SSR root and catch-all route validation (`parseAppRoute` → `notFound()`).
+- `app/layout.tsx`, `app/page.tsx`, `app/[...slug]/page.tsx`, `app/not-found.tsx` — SSR root, catch-all route validation (`parseAppRoute` → `notFound()`), and the dark "Page not found" page that `notFound()` renders.
 - `lib/routes.ts` — Canonical `AppRoute` union, `parseAppRoute`, `formatAppRoute`, `parseLegacyQueryRoute`, and href builders.
 - `components/app-provider.tsx`, `app/globals.css`, `app/mantine.css` — Forced-dark Mantine theme (`mint` + `dark` palettes) and layout CSS tokens.
 - `components/workspace.tsx` — Persistent client shell (`Workspace`, `Assessment`, `Review`, `Findings`).
@@ -86,8 +87,8 @@ flowchart TD
 
 ## Dependencies
 - **Internal**: [[features/storage-and-profiles|Storage and Profiles]], [[features/editor-and-languages|Editor and Languages]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]], [[features/assessment-and-recording|Assessment and Recording]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]], [[features/agent-eval-suite|Agent Eval Suite]]
-- **Concepts**: [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]
-- **Decisions**: [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]], [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]
+- **Concepts**: [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]], [[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]
+- **Decisions**: [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]], [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]]
 - **Interfaces**: [[interfaces/workspace-route-contract|Workspace Route Contract]]
 - **References**: [[references/imported/AGENTS|AGENTS.md]], [[references/imported/README|README.md]]
 - **External**: `next`, `react`, `@mantine/core`, `lucide-react`

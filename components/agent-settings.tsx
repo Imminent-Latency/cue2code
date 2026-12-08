@@ -96,7 +96,9 @@ export default function AgentSettings({
     }
     return hint.summaryText;
   };
-  const buildGroupedModels = (kind: FeatureHintKind) => {
+  // Option labels stay the plain model name (what the closed picker shows);
+  // the per-role eval benchmark renders as a second line inside the menu.
+  const groupedModels = (() => {
     const groups = new Map<string, { value: string; label: string }[]>();
     for (const m of models) {
       const groupName = m.providerLabel ?? "Connected runtime";
@@ -105,19 +107,21 @@ export default function AgentSettings({
         items = [];
         groups.set(groupName, items);
       }
-      const hint = modelHints[m.model];
-      const hintLabel = selectHintText(hint, kind);
-      items.push({
-        value: m.model,
-        label: hintLabel ? `${m.name} (${hintLabel})` : m.name,
-      });
+      items.push({ value: m.model, label: m.name });
     }
     return [...groups.entries()].map(([group, items]) => ({ group, items }));
-  };
-  const groupedModels = buildGroupedModels("default");
-  const groupedAuditorModels = buildGroupedModels("auditor");
-  const groupedReferenceModels = buildGroupedModels("reference");
-  const groupedEvaluationModels = buildGroupedModels("evaluation");
+  })();
+  const renderModelOption =
+    (kind: FeatureHintKind) =>
+    ({ option }: { option: { value: string; label: string } }) => {
+      const hintText = selectHintText(modelHints[option.value], kind);
+      return (
+        <div className="model-option">
+          <span className="model-option-name">{option.label}</span>
+          {hintText && <span className="model-option-hint">{hintText}</span>}
+        </div>
+      );
+    };
   const teamProfiles = availableTeamProfiles(models);
   const matchesProfile = (profile: AgentTeamProfile) =>
     settings?.preset === "custom" &&
@@ -126,6 +130,7 @@ export default function AgentSettings({
         settings.features[f.id].model === profile.features[f.id].model &&
         settings.features[f.id].effort === profile.features[f.id].effort,
     );
+  const activeProfile = teamProfiles.find(matchesProfile);
   const applyTeamProfile = (profile: AgentTeamProfile) => {
     if (!settings) return;
     setNotice("");
@@ -302,8 +307,8 @@ export default function AgentSettings({
                   Background &amp; usage controls
                 </Title>
                 <Text className="settings-help">
-                  On by default for faster, richer coaching. Turn either off to
-                  conserve plan quota or API spend.
+                  On by default for richer coaching. Turn either off to save
+                  plan quota or API spend.
                 </Text>
               </div>
               <div className="settings-checks">
@@ -378,71 +383,14 @@ export default function AgentSettings({
                 })()}
             </Paper>
             <Paper withBorder className="settings-card">
-              {teamProfiles.length > 0 && (
-                <>
-                  {/* Each profile's own caption names its model pairing. */}
-                  <div className="settings-card-heading">
-                    <Title order={3} className="settings-section-title">
-                      Role-paired team profiles (Low effort)
-                    </Title>
-                  </div>
-                  <div className="team-profiles">
-                    {teamProfiles.map((profile) => {
-                      const active = matchesProfile(profile);
-                      return (
-                        <div
-                          key={profile.id}
-                          className="team-profile"
-                          data-active={active || undefined}
-                        >
-                          <div className="team-profile-text">
-                            <div className="team-profile-title">
-                              <Text fw={600} className="team-profile-name">
-                                {profile.label}
-                              </Text>
-                              <Badge
-                                variant="light"
-                                color={active ? "teal" : "gray"}
-                              >
-                                {active ? "Active" : profile.provider}
-                              </Badge>
-                            </div>
-                            <Text className="settings-caption">
-                              {profile.philosophy}
-                            </Text>
-                          </div>
-                          {!active && (
-                            <Button
-                              size="xs"
-                              variant="default"
-                              className="team-profile-action"
-                              disabled={busy}
-                              onClick={() => applyTeamProfile(profile)}
-                            >
-                              {`Use ${profile.label}`}
-                            </Button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-              <div
-                className={
-                  teamProfiles.length > 0
-                    ? "settings-card-heading feature-heading divided"
-                    : "settings-card-heading feature-heading"
-                }
-              >
+              <div className="settings-card-heading feature-heading">
                 <div>
                   <Title order={3} className="settings-section-title">
                     Feature configuration
                   </Title>
                   <Text className="settings-help">
-                    Mix any discovered Codex, Claude, or OpenAI-compatible model
-                    per feature. Changes apply to the next request; a running
-                    reply keeps its settings.
+                    Pick any discovered model per feature. Changes apply to the
+                    next request.
                   </Text>
                 </div>
                 <Badge variant="light">
@@ -450,6 +398,64 @@ export default function AgentSettings({
                 </Badge>
               </div>
               <div className="feature-table">
+                {teamProfiles.length > 0 && (
+                  <div className="feature-row team-profile-row">
+                    <div className="feature-row-text">
+                      <Title order={4} className="feature-row-title">
+                        Team profile
+                      </Title>
+                      <Text className="settings-caption">
+                        {activeProfile
+                          ? activeProfile.philosophy
+                          : "Eval-tuned model pairings at Low effort. Applying one switches to Custom."}
+                      </Text>
+                    </div>
+                    <Select
+                      aria-label="Team profile"
+                      placeholder="Apply a team profile…"
+                      value={activeProfile?.id ?? null}
+                      disabled={busy}
+                      allowDeselect={false}
+                      maxDropdownHeight={360}
+                      comboboxProps={{
+                        classNames: {
+                          dropdown: "settings-dropdown settings-model-dropdown",
+                        },
+                      }}
+                      data={teamProfiles.map((profile) => ({
+                        value: profile.id,
+                        label: profile.label,
+                      }))}
+                      renderOption={({ option }) => {
+                        const profile = teamProfiles.find(
+                          (t) => t.id === option.value,
+                        );
+                        return (
+                          <div className="model-option">
+                            <span className="model-option-name">
+                              {option.label}
+                              {profile && (
+                                <span className="model-option-tag">
+                                  {profile.provider}
+                                </span>
+                              )}
+                            </span>
+                            {profile && (
+                              <span className="model-option-hint">
+                                {profile.philosophy}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      }}
+                      onChange={(v) => {
+                        const profile = teamProfiles.find((t) => t.id === v);
+                        if (profile) applyTeamProfile(profile);
+                      }}
+                    />
+                    <span />
+                  </div>
+                )}
                 <div className="feature-table-head" aria-hidden="true">
                   <span>Feature</span>
                   <span>Model</span>
@@ -470,14 +476,6 @@ export default function AgentSettings({
                           ? "evaluation"
                           : "default";
                   const hintText = selectHintText(hint, hintKind);
-                  const selectGroups =
-                    hintKind === "auditor"
-                      ? groupedAuditorModels
-                      : hintKind === "reference"
-                        ? groupedReferenceModels
-                        : hintKind === "evaluation"
-                          ? groupedEvaluationModels
-                          : groupedModels;
                   return (
                     <div key={feature.id} className="feature-row">
                       <div className="feature-row-text">
@@ -487,62 +485,65 @@ export default function AgentSettings({
                         <Text className="settings-caption">
                           {feature.description}
                         </Text>
+                      </div>
+                      <div className="feature-model">
+                        <Select
+                          aria-label={`${feature.label} model`}
+                          value={choice.model}
+                          disabled={!custom || busy}
+                          styles={lockedInput}
+                          searchable
+                          allowDeselect={false}
+                          maxDropdownHeight={320}
+                          comboboxProps={{
+                            classNames: {
+                              dropdown:
+                                "settings-dropdown settings-model-dropdown",
+                            },
+                          }}
+                          renderOption={renderModelOption(hintKind)}
+                          data={[
+                            ...groupedModels,
+                            ...(!selectedModel
+                              ? [
+                                  {
+                                    group: "Saved selection",
+                                    items: [
+                                      {
+                                        value: choice.model,
+                                        label: choice.model + " (unavailable)",
+                                      },
+                                    ],
+                                  },
+                                ]
+                              : []),
+                          ]}
+                          onChange={(v) => {
+                            const m = models.find((m) => m.model === v);
+                            if (!m) return;
+                            setNotice("");
+                            setSettings({
+                              ...settings,
+                              features: {
+                                ...settings.features,
+                                [feature.id]: {
+                                  model: m.model,
+                                  effort: m.efforts.includes(choice.effort)
+                                    ? choice.effort
+                                    : m.efforts.includes("low")
+                                      ? "low"
+                                      : m.efforts[0],
+                                },
+                              },
+                            });
+                          }}
+                        />
                         {hintText && (
-                          <Text className="settings-caption">
+                          <Text className="settings-caption feature-model-hint">
                             {`Eval benchmark: ${hintText}`}
                           </Text>
                         )}
                       </div>
-                      <Select
-                        aria-label={`${feature.label} model`}
-                        value={choice.model}
-                        disabled={!custom || busy}
-                        styles={lockedInput}
-                        searchable
-                        allowDeselect={false}
-                        maxDropdownHeight={320}
-                        comboboxProps={{
-                          classNames: {
-                            dropdown:
-                              "settings-dropdown settings-model-dropdown",
-                          },
-                        }}
-                        data={[
-                          ...selectGroups,
-                          ...(!selectedModel
-                            ? [
-                                {
-                                  group: "Saved selection",
-                                  items: [
-                                    {
-                                      value: choice.model,
-                                      label: choice.model + " (unavailable)",
-                                    },
-                                  ],
-                                },
-                              ]
-                            : []),
-                        ]}
-                        onChange={(v) => {
-                          const m = models.find((m) => m.model === v);
-                          if (!m) return;
-                          setNotice("");
-                          setSettings({
-                            ...settings,
-                            features: {
-                              ...settings.features,
-                              [feature.id]: {
-                                model: m.model,
-                                effort: m.efforts.includes(choice.effort)
-                                  ? choice.effort
-                                  : m.efforts.includes("low")
-                                    ? "low"
-                                    : m.efforts[0],
-                              },
-                            },
-                          });
-                        }}
-                      />
                       <Select
                         aria-label={`${feature.label} reasoning effort`}
                         value={choice.effort}

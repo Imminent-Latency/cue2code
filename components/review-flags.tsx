@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Group, Select } from "@mantine/core";
+import { Download, Info, RefreshCw } from "lucide-react";
 import CoachText from "./coach-text";
 import { useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
@@ -137,19 +138,7 @@ export default function ReviewFlags({
   return (
     <section className="diagnostics-page diag-view">
       <div className="diag-toolbar">
-        <div className="diag-view-intro">
-          <p>
-            Your notes and captured context stay here until you revisit them.
-            Copies of traces are kept even after normal diagnostic logs expire
-            or are cleared.
-          </p>
-          <p className="diag-view-note">
-            These are product feedback, separate from coach memory and skill
-            evidence. They are not included in practice snapshots; download a
-            review bundle to keep a portable copy.
-          </p>
-        </div>
-        <div className="diag-filters">
+        <div className="diag-filter-row" role="group" aria-label="Filter reports">
           <Select
             aria-label="Show"
             className="diag-filter"
@@ -165,11 +154,14 @@ export default function ReviewFlags({
               setOffset(0);
             }}
           />
+        </div>
+        <div className="diag-filters">
           <Button
             variant="default"
+            leftSection={<RefreshCw size={15} />}
             onClick={() => void load().catch((e) => setError(e.message))}
           >
-            Refresh reports
+            Refresh
           </Button>
         </div>
       </div>
@@ -177,12 +169,15 @@ export default function ReviewFlags({
         className={`diagnostics-grid${!flags.length && !selected ? " is-empty" : ""}`}
       >
         <aside className="diagnostic-list" aria-label="Problem reports">
-          <p className="diagnostic-count">{total} reports</p>
+          <p className="diagnostic-count">
+            {total} {total === 1 ? "report" : "reports"} · newest first
+          </p>
           <div className="diagnostic-list-body">
             {!flags.length && (
               <p className="diag-empty-line">
-                Use “Report a problem” at the top of any page to capture a
-                snapshot and highlight an area.
+                {status
+                  ? `No ${status === "open" ? "open" : "reviewed"} reports.`
+                  : "Use “Report a problem” at the top of any page to capture a snapshot and highlight an area."}
               </p>
             )}
             {flags.map((f) => (
@@ -219,7 +214,7 @@ export default function ReviewFlags({
                 </small>
                 {f.note && (
                   <span className="review-flag-row-note">
-                    {f.note.slice(0, 120)}
+                    {f.note}
                   </span>
                 )}
               </button>
@@ -247,12 +242,12 @@ export default function ReviewFlags({
           )}
         </aside>
         {(flags.length > 0 || selected) && (
-          <article className="diagnostic-detail" aria-label="Flag details">
+          <article className="diagnostic-detail" aria-label="Report details">
             {!detail ? (
               <p className="diag-detail-empty">
                 {selected
-                  ? "Loading flag…"
-                  : "Select a flag to inspect its preserved context."}
+                  ? "Loading report…"
+                  : "Select a report to inspect its preserved context."}
               </p>
             ) : (
               <>
@@ -274,35 +269,14 @@ export default function ReviewFlags({
                 <p className="review-flag-note">
                   {detail.note || "No note added."}
                 </p>
-                {detail.hasScreenshot && (
-                  <div className="report-screenshot-frame detail">
-                    <img
-                      src={`/api/review-flags?screenshot=${encodeURIComponent(detail.id)}`}
-                      alt="Captured page screenshot"
-                      className="report-screenshot-img"
-                    />
-                    {highlightBox && (
-                      <div
-                        className="report-screenshot-box"
-                        style={{
-                          left: `${highlightBox.leftPct}%`,
-                          top: `${highlightBox.topPct}%`,
-                          width: `${highlightBox.widthPct}%`,
-                          height: `${highlightBox.heightPct}%`,
-                        }}
-                      />
-                    )}
-                  </div>
-                )}
-                {reportElement && (
-                  <p className="diag-detail-meta">
-                    Selected area: <strong>{reportElement.label}</strong> (
-                    <code>{reportElement.selector}</code>)
-                  </p>
-                )}
                 <p className="diag-detail-usage">{detail.bundle.traceNote}</p>
                 <Group gap="xs" className="diag-detail-actions">
-                  <Button variant="default" size="xs" onClick={download}>
+                  <Button
+                    variant="default"
+                    size="xs"
+                    leftSection={<Download size={13} />}
+                    onClick={download}
+                  >
                     Download review bundle
                   </Button>
                   <Button
@@ -311,12 +285,42 @@ export default function ReviewFlags({
                     loading={busy}
                     onClick={() => void update()}
                   >
-                    {detail.status === "open" ? "Mark reviewed" : "Reopen flag"}
+                    {detail.status === "open" ? "Mark reviewed" : "Reopen"}
                   </Button>
                 </Group>
+                {detail.hasScreenshot && (
+                  <div className="report-screenshot-frame detail">
+                    {/* The stage is exactly the image's size, so the
+                        percentage highlight lines up however it is scaled. */}
+                    <div className="review-captured-shot">
+                      <img
+                        src={`/api/review-flags?screenshot=${encodeURIComponent(detail.id)}`}
+                        alt="Captured page screenshot"
+                        className="report-screenshot-img"
+                      />
+                      {highlightBox && (
+                        <div
+                          className="report-screenshot-box"
+                          style={{
+                            left: `${highlightBox.leftPct}%`,
+                            top: `${highlightBox.topPct}%`,
+                            width: `${highlightBox.widthPct}%`,
+                            height: `${highlightBox.heightPct}%`,
+                          }}
+                        />
+                      )}
+                    </div>
+                  </div>
+                )}
+                {reportElement && (
+                  <p className="diag-detail-meta review-captured-selector">
+                    Selected area: <strong>{reportElement.label}</strong> (
+                    <code>{reportElement.selector}</code>)
+                  </p>
+                )}
                 {capturedText && (
                   <div className="review-captured-message">
-                    <h3>Flagged content</h3>
+                    <h4>Captured content</h4>
                     <CoachText>{capturedText}</CoachText>
                   </div>
                 )}
@@ -357,6 +361,24 @@ export default function ReviewFlags({
             )}
           </article>
         )}
+      </div>
+      <div className="diagnostic-storage">
+        <details className="diagnostic-storage-about">
+          <summary>
+            <Info size={15} aria-hidden="true" />
+            About these reports
+          </summary>
+          <p>
+            Your notes and captured context stay here until you revisit them.
+            Copies of traces are kept even after normal diagnostic logs expire
+            or are cleared.
+          </p>
+          <p>
+            These are product feedback, separate from coach memory and skill
+            evidence. They are not included in practice snapshots; download a
+            review bundle to keep a portable copy.
+          </p>
+        </details>
       </div>
     </section>
   );

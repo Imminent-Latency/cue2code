@@ -49,7 +49,13 @@ export function Button({
   return (
     <MantineButton
       variant={variant}
-      size={className.includes("text-button") ? "compact-xs" : "sm"}
+      size={
+        className.includes("text-button")
+          ? "compact-xs"
+          : /\bcompact\b/.test(className)
+            ? "xs"
+            : "sm"
+      }
       className={className}
       {...props}
     >

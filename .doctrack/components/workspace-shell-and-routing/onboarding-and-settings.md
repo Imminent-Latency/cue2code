@@ -5,7 +5,7 @@ files:
   - components/welcome-onboarding.tsx
   - components/settings-view.tsx
   - components/connections-view.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/component
@@ -41,11 +41,12 @@ Implements the 4-step first-run profile onboarding wizard (`WelcomeOnboarding`),
 ### `components/connections-view.tsx`
 - **`ConnectionsView`** (`ConnectionsViewProps`): Pure `.connections-page` view displaying status cards (`Panel.connection-card`) for:
   1. **LeetCode** (`BridgeConnection`): Status line, primary connect/verify action, `"Check status"`, and `<details className="connection-setup">` auto-expanded when `kind` is `"extension-missing" | "permissions-missing" | "unsupported-browser" | "untrusted-origin"`.
-  2. **Advent of Code 2026** (`AocConnection`, optional): Status line + login/recheck actions.
+  2. **Advent of Code 2026** (`AocConnection`, optional): Status line + login/recheck actions. When both bridges report the same browser-level failure (`sharedBridgeIssue`: `unsupported-browser` or `untrusted-origin`, bridge unreachable), the AoC card shows a single "Waiting on the browser bridge (see LeetCode)" line with no actions, and the LeetCode action re-checks both bridges.
   3. **AI learning team** (`agentStatus`): Renders per-provider `<ConnectionLine>` rows (`agentStatus.providers`) or fallback runtime line, plus `"Refresh runtimes"` / `"Sign in with ChatGPT"` and `"Choose models"` navigation.
   4. **Custom OpenAI-Compatible Providers**: Embeds `<OpenAiProvidersCard onProvidersChanged={onRefreshRuntimes} />`.
   5. **Java in your browser** (`javaStatus`) & **C++26 local toolchain** (`cppStatus`, `cppDetail`): Status lines with `"Warm up Java"` / `"Warm up C++26"` triggers.
   6. **Local demo exercise**: Launches the offline demo assessment (`onOpenDemo`).
+- **Layout**: Wide (>1240px) cards share subgrid tracks (icon · main · status · actions); a card's buttons stack at one width in the shared action column, and status notes indent to the status-line text column. Empty action areas are hidden.
 - **`ConnectionLine`**: Exported reusable status row (`ok`, `tone?: "ok" | "warn" | "pending"`, `label`, `detail`) shared between `ConnectionsView` and `WelcomeOnboarding`.
 
 ## Internal Logic

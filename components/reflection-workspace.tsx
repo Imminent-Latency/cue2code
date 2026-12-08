@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Checkbox, Select, Tabs } from "@mantine/core";
+import { Select, Tabs } from "@mantine/core";
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,6 +9,8 @@ import {
   Check,
   Code2,
   Flag,
+  LoaderCircle,
+  LocateFixed,
   Pause,
   Play,
   Repeat2,
@@ -509,21 +511,44 @@ export default function ReflectionWorkspace({
                     ? `${a.problem.difficulty} · ${a.problem.questionId === "demo" ? "Local exercise" : "LeetCode"}`
                     : "Problem statement"}
               </span>
-              {leftPane === "code" && (
-                <Button
-                  className={diff ? "toggle active" : "toggle"}
-                  onClick={() => {
-                    setPlaying(false);
-                    if (!diff && focused && focused.endSeq > focused.startSeq) {
-                      setSelectedSeq(focused.endSeq);
-                      setPlayhead(timeAtSequence(a, focused.endSeq));
-                    }
-                    setDiff(!diff);
-                  }}
-                >
-                  {diff ? "Show code" : "Compare changes"}
-                </Button>
-              )}
+              {/* Replay view toggles: what the recording pane shows and
+                  whether it follows the coach's questions. */}
+              <div className="reflection-view-toggles">
+                {leftPane === "code" && (
+                  <Button
+                    className={diff ? "toggle active" : "toggle"}
+                    onClick={() => {
+                      setPlaying(false);
+                      if (!diff && focused && focused.endSeq > focused.startSeq) {
+                        setSelectedSeq(focused.endSeq);
+                        setPlayhead(timeAtSequence(a, focused.endSeq));
+                      }
+                      setDiff(!diff);
+                    }}
+                  >
+                    {diff ? "Show code" : "Compare changes"}
+                  </Button>
+                )}
+                {!intakeActive && (
+                  <Button
+                    className={follow ? "toggle active" : "toggle"}
+                    aria-pressed={follow}
+                    title="Move the replay to each moment the coach asks about"
+                    onClick={() => {
+                      const next = !follow;
+                      setFollow(next);
+                      try {
+                        localStorage.setItem(
+                          "duo-reflection-follow",
+                          String(next),
+                        );
+                      } catch {}
+                    }}
+                  >
+                    <LocateFixed size={14} /> Follow coach
+                  </Button>
+                )}
+              </div>
             </div>
             {leftPane === "problem" ? (
               <div
@@ -795,8 +820,9 @@ export default function ReflectionWorkspace({
           ) : (
             <aside className="reflection-chat" aria-label="Reflection coach">
               <Tabs value={tab} onChange={setTab} className="reflection-tabs">
-                {/* One slim row: the pane tabs and the follow toggle share the
-                    44px heading height of the recording pane opposite. */}
+                {/* One slim row at the 44px heading height of the recording
+                    pane opposite. "Follow coach" lives with the replay view
+                    toggles there, so every tab fits at narrow widths. */}
                 <div className="reflection-tabs-bar">
                   <Tabs.List>
                     <Tabs.Tab value="conversation">Conversation</Tabs.Tab>
@@ -807,20 +833,6 @@ export default function ReflectionWorkspace({
                       </Tabs.Tab>
                     )}
                   </Tabs.List>
-                  <Checkbox
-                    label="Follow coach"
-                    title="Move the replay to each moment the coach asks about"
-                    checked={follow}
-                    onChange={(e) => {
-                      setFollow(e.currentTarget.checked);
-                      try {
-                        localStorage.setItem(
-                          "duo-reflection-follow",
-                          String(e.currentTarget.checked),
-                        );
-                      } catch {}
-                    }}
-                  />
                 </div>
                 <Tabs.Panel
                   value="conversation"
@@ -1274,12 +1286,25 @@ export default function ReflectionWorkspace({
                           <CoachText sources={evaluation.research?.sources}>
                             {evaluation.summary}
                           </CoachText>
-                          <ResearchSources research={evaluation.research} />
+                          <div className="reflection-takeaways-meta">
+                            <ResearchSources research={evaluation.research} />
+                          </div>
                         </>
                       ) : (
-                        <div className="reflection-takeaway">
+                        <div
+                          className={
+                            "reflection-debrief-status" +
+                            (!busy && evaluation.debriefStatus === "failed"
+                              ? " failed"
+                              : "")
+                          }
+                          role="status"
+                        >
                           {busy ? (
-                            <p>Synthesizing takeaways from your reflection…</p>
+                            <p>
+                              <LoaderCircle size={15} className="spin" />
+                              Synthesizing takeaways from your reflection…
+                            </p>
                           ) : evaluation.debriefStatus === "failed" ? (
                             <>
                               <strong>Could not synthesize takeaways yet</strong>
@@ -1315,37 +1340,6 @@ export default function ReflectionWorkspace({
                         </div>
                       )}
                       {debriefReady && (
-                        <AiFeedbackPrompt
-                          variant="inline"
-                          prompt="Were these takeaways helpful?"
-                          target={{
-                            kind: "debrief-evaluation",
-                            attemptId: a.id,
-                            createdAt: evaluation.createdAt,
-                          }}
-                        />
-                      )}
-                      {evaluation.questionReview && (
-                        <details className="diagnostic-event">
-                          <summary>
-                            Inspect the question and evidence review
-                          </summary>
-                          <QuestionReviewDetails
-                            review={evaluation.questionReview}
-                          />
-                        </details>
-                      )}
-                      <DevelopmentSummary
-                        attempt={a}
-                        development={evaluation.development}
-                        onFocus={(focus) => showFocus(focus)}
-                        onCorrect={(text) => {
-                          setDraft(text);
-                          setTab("conversation");
-                          input.current?.focus();
-                        }}
-                      />
-                      {debriefReady && (
                         <>
                           <h3>What you demonstrated</h3>
                           {evaluation.strengths.map((f, i) => (
@@ -1376,6 +1370,39 @@ export default function ReflectionWorkspace({
                         </>
                       )}
                       {ready && <p>We have enough context to move on.</p>}
+                      {/* Approach history and the forensic review follow the
+                          takeaways themselves; rating comes after reading. */}
+                      <DevelopmentSummary
+                        attempt={a}
+                        development={evaluation.development}
+                        onFocus={(focus) => showFocus(focus)}
+                        onCorrect={(text) => {
+                          setDraft(text);
+                          setTab("conversation");
+                          input.current?.focus();
+                        }}
+                      />
+                      {evaluation.questionReview && (
+                        <details className="diagnostic-event">
+                          <summary>
+                            Inspect the question and evidence review
+                          </summary>
+                          <QuestionReviewDetails
+                            review={evaluation.questionReview}
+                          />
+                        </details>
+                      )}
+                      {debriefReady && (
+                        <AiFeedbackPrompt
+                          variant="inline"
+                          prompt="Were these takeaways helpful?"
+                          target={{
+                            kind: "debrief-evaluation",
+                            attemptId: a.id,
+                            createdAt: evaluation.createdAt,
+                          }}
+                        />
+                      )}
                       <p className="small reflection-pane-note">
                         These takeaways update as you add context. One attempt
                         does not establish lasting mastery.

@@ -1374,12 +1374,12 @@ export default function AocWorkbench({
   const windows: WorkbenchWindowDef[] = [
     {
       id: "puzzle",
-      title: `Day ${day.day}`,
+      title: "Puzzle",
       icon: <BookOpen size={14} />,
       defaultZone: "left",
       headerActions: (
         <Button
-          className="button ghost compact"
+          className="button ghost compact aoc-pane-action"
           disabled={fetchingDay}
           onClick={() => void handleRefreshDay(true)}
           title="Refresh puzzle HTML from adventofcode.com"
@@ -1466,7 +1466,9 @@ export default function AocWorkbench({
           liveRun={terminalLive}
           runs={day.runs.map((r) => ({
             ...r,
-            label: `${r.entryPath || r.targetLabel} (${languageConfig(r.language).shortLabel}) · ${new Date(r.ranAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`,
+            // Time first so the 220px selector never clips it; the entry file's
+            // extension already names the language.
+            label: `${new Date(r.ranAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })} · ${r.entryPath ? r.entryPath.split("/").pop() : `${r.targetLabel} (${languageConfig(r.language).shortLabel})`}`,
           }))}
           selectedRunId={selectedRunId}
           cleared={terminalCleared}

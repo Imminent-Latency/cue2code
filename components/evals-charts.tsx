@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge, Button } from "@mantine/core";
 import type {
   EvalComparisonView,
@@ -16,6 +16,22 @@ function shortModelName(modelSpec: string): string {
     .replace(/^claude-acp\//, "")
     .replace(/^openai-compat\/ollama-cloud\//, "")
     .replace(":1017", "");
+}
+
+// Charts render at 1 SVG unit = 1 CSS px so their text keeps its CSS size (12px); the
+// drawing width follows the card through a ResizeObserver instead of a scaled viewBox.
+function useChartWidth(min = 420, fallback = 560) {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(fallback);
+  useEffect(() => {
+    if (!el) return;
+    const update = () => setWidth(Math.max(min, Math.floor(el.clientWidth)));
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el, min]);
+  return [setEl, width] as const;
 }
 
 function fmtPct(num: number, den: number): number {
@@ -71,6 +87,7 @@ export function ModelPassRateChart({
   selectedModel?: string;
   onSelectModel?: (modelSpec: string) => void;
 }) {
+  const [scrollRef, measuredW] = useChartWidth();
   const effectiveMode = comparison?.mode ?? mode;
   const isCompare = Boolean(comparison);
   const hasWarm = isCompare
@@ -129,19 +146,20 @@ export function ModelPassRateChart({
         })
         .sort((a, b) => b.cPct - a.cPct);
 
-  const rowH = isCompare ? 42 : 34;
-  const padTop = 26;
-  const padLeft = 178;
-  const padRight =
-    effectiveMode === "auditor" ||
-    effectiveMode === "reference-help" ||
-    effectiveMode === "debrief" ||
-    effectiveMode === "rating"
-      ? 195
-      : 155;
-  const chartW = 740;
-  const barW = chartW - padLeft - padRight;
-  const svgH = padTop + rows.length * rowH + 22;
+  const rowH = isCompare ? 42 : 30;
+  const padTop = 10;
+  const padLeft = 150;
+  const padRight = isCompare
+    ? 190
+    : effectiveMode === "auditor" ||
+        effectiveMode === "reference-help" ||
+        effectiveMode === "debrief" ||
+        effectiveMode === "rating"
+      ? 215
+      : 150;
+  const chartW = measuredW;
+  const barW = Math.max(80, chartW - padLeft - padRight);
+  const svgH = padTop + rows.length * rowH + 24;
 
   const chartTitle = isCompare
     ? effectiveMode === "rollout"
@@ -207,9 +225,11 @@ export function ModelPassRateChart({
       {rows.length === 0 ? (
         <p className="eval-empty-chart">No model results available for this selection.</p>
       ) : (
-        <div className="eval-svg-scroll">
+        <div className="eval-svg-scroll" ref={scrollRef}>
           <svg
             className="eval-svg"
+            width={chartW}
+            height={svgH}
             viewBox={`0 0 ${chartW} ${svgH}`}
             role="img"
             aria-label="Model pass rate bar chart"
@@ -353,6 +373,7 @@ export function LatencyVsTokensScatter({
     ok: string;
   } | null>(null);
 
+  const [scrollRef, measuredW] = useChartWidth();
   const effectiveMode = comparison?.mode ?? mode;
   const isAuditor = effectiveMode === "auditor";
   const isRefHelp = effectiveMode === "reference-help";
@@ -411,12 +432,12 @@ export function LatencyVsTokensScatter({
     }
   }
 
-  const w = 540;
-  const h = 280;
-  const pl = 66;
-  const pr = 26;
-  const pt = 22;
-  const pb = 38;
+  const w = measuredW;
+  const h = 260;
+  const pl = 52;
+  const pr = 96;
+  const pt = 16;
+  const pb = 30;
   const iw = w - pl - pr;
   const ih = h - pt - pb;
 
@@ -452,12 +473,6 @@ export function LatencyVsTokensScatter({
                     : "Lower-left is faster and cheaper; dashed vertical rule marks the 180s app budget"}
           </p>
         </div>
-        {hovered && (
-          <div className="eval-hover-pill">
-            <strong>{hovered.label}</strong> ({hovered.arm}): {hovered.sec.toFixed(1)}s ·{" "}
-            {fmtTokens(hovered.tokPerOk)} tok/ok · {hovered.ok}
-          </div>
-        )}
       </div>
 
       {points.length === 0 ? (
@@ -465,9 +480,11 @@ export function LatencyVsTokensScatter({
           No completed deliveries with token &amp; duration telemetry to plot.
         </p>
       ) : (
-        <div className="eval-svg-scroll">
+        <div className="eval-svg-scroll" ref={scrollRef}>
           <svg
             className="eval-svg"
+            width={w}
+            height={h}
             viewBox={`0 0 ${w} ${h}`}
             role="img"
             aria-label="Latency vs tokens scatter chart"
@@ -504,7 +521,7 @@ export function LatencyVsTokensScatter({
               textAnchor={isFastSla ? "start" : "end"}
               className="eval-budget-label"
             >
-              {isRefHelp ? "5s gate" : isAuditor ? "6s gate" : "180s budget"}
+              {isFastSla ? `${gateSec}s gate` : "180s budget"}
             </text>
 
             {isCompare &&
@@ -563,6 +580,18 @@ export function LatencyVsTokensScatter({
           </svg>
         </div>
       )}
+      {points.length > 0 && (
+        <div className="eval-hover-pill" aria-live="polite">
+          {hovered ? (
+            <>
+              <strong>{hovered.label}</strong> ({hovered.arm}): {hovered.sec.toFixed(1)}s ·{" "}
+              {fmtTokens(hovered.tokPerOk)} tok/ok · {hovered.ok}
+            </>
+          ) : (
+            "Hover a point for its latency, tokens and pass count."
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -592,6 +621,7 @@ export function FailureTaxonomyChart({
   taxonomy: EvalFailureTaxonomy;
   comparison?: EvalComparisonView | null;
 }) {
+  const [scrollRef, measuredW] = useChartWidth();
   const isCompare = Boolean(comparison);
   const bTax = comparison?.baselineTaxonomy ?? taxonomy;
   const cTax = comparison?.candidateTaxonomy ?? taxonomy;
@@ -607,12 +637,12 @@ export function FailureTaxonomyChart({
   );
 
   const rowH = isCompare ? 36 : 28;
-  const pl = 195;
-  const pr = 90;
-  const pt = 14;
-  const w = 640;
-  const bw = w - pl - pr;
-  const h = pt + Math.max(1, activeRows.length) * rowH + 16;
+  const pl = 200;
+  const pr = isCompare ? 80 : 48;
+  const pt = 4;
+  const w = measuredW;
+  const bw = Math.max(80, w - pl - pr);
+  const h = pt + Math.max(1, activeRows.length) * rowH + 4;
 
   return (
     <section className="eval-chart-card">
@@ -630,9 +660,11 @@ export function FailureTaxonomyChart({
       {activeRows.length === 0 ? (
         <p className="eval-empty-chart">No trace failures or audit rejections recorded.</p>
       ) : (
-        <div className="eval-svg-scroll">
+        <div className="eval-svg-scroll" ref={scrollRef}>
           <svg
             className="eval-svg"
+            width={w}
+            height={h}
             viewBox={`0 0 ${w} ${h}`}
             role="img"
             aria-label="Failure taxonomy bar chart"
@@ -699,6 +731,7 @@ export function RolloutOutcomeChart({
   models: EvalModelAggregate[];
   comparison?: EvalComparisonView | null;
 }) {
+  const [scrollRef, measuredW] = useChartWidth();
   const bTag = comparison ? shortCompareTag(comparison.baselineLabel, "Base") : "Base";
   const cTag = comparison ? shortCompareTag(comparison.candidateLabel, "Cand") : "Cand";
   const rows = comparison
@@ -718,12 +751,12 @@ export function RolloutOutcomeChart({
   );
   if (!valid.length) return null;
 
-  const w = 640;
+  const w = measuredW;
   const rowH = 26;
-  const pl = 195;
+  const pl = 200;
   const pr = 110;
-  const bw = w - pl - pr;
-  const h = 18 + valid.length * rowH + 14;
+  const bw = Math.max(80, w - pl - pr);
+  const h = 8 + valid.length * rowH + 4;
 
   return (
     <section className="eval-chart-card">
@@ -733,10 +766,17 @@ export function RolloutOutcomeChart({
           <p>Justified Ready (mint) · Premature Ready (amber) · Learner Exit (blue) · Error (coral)</p>
         </div>
       </div>
-      <div className="eval-svg-scroll">
-        <svg className="eval-svg" viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Rollout outcomes chart">
+      <div className="eval-svg-scroll" ref={scrollRef}>
+        <svg
+          className="eval-svg"
+          width={w}
+          height={h}
+          viewBox={`0 0 ${w} ${h}`}
+          role="img"
+          aria-label="Rollout outcomes chart"
+        >
           {valid.map((r, i) => {
-            const y = 14 + i * rowH;
+            const y = 6 + i * rowH;
             const d = r.data;
             const tot =
               d.justifiedReadyCount +

@@ -74,6 +74,7 @@ export function PromptbookPanel({
   const bottom = useRef<HTMLDivElement>(null);
   const fallbackRef = useRef<HTMLTextAreaElement>(null);
   const inputRef = externalTextareaRef ?? fallbackRef;
+  const activeThread = threads.find((t) => t.id === activeThreadId);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "nearest" });
@@ -112,7 +113,12 @@ export function PromptbookPanel({
               value: t.id,
               label: promptbookThreadLabel(t),
             }))}
-            comboboxProps={{ withinPortal: true }}
+            title={activeThread && promptbookThreadLabel(activeThread)}
+            comboboxProps={{
+              withinPortal: true,
+              width: 300,
+              position: "bottom-start",
+            }}
           />
         ) : (
           <span className="promptbook-bar-label">
