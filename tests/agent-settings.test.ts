@@ -9,6 +9,8 @@ import {
   availableTeamProfiles,
   lowSettings,
   normalizeDefaultLanguage,
+  recommendedDefaultProfile,
+  recommendedDefaultSettings,
   resolveAgentChoice,
   resolveAuditorChoice,
   resolveAuditorFallbackPolicy,
@@ -698,8 +700,9 @@ test("availableTeamProfiles includes eval-tuned profiles when Ollama Cloud model
   const fullProfiles = availableTeamProfiles(fullCatalog);
   assert.deepEqual(
     fullProfiles.map((p) => p.id),
-    ["openai-low", "claude-low", "ollama-eval", "hybrid-eval"],
+    ["hybrid-eval", "openai-low", "claude-low", "ollama-eval"],
   );
+  assert.equal(fullProfiles[0]!.recommended, true);
 
   const codexOnly = fullProfiles.find((p) => p.id === "openai-low")!;
   assert.equal(codexOnly.features.reflection.model, "gpt-6.1-terra");
@@ -710,8 +713,8 @@ test("availableTeamProfiles includes eval-tuned profiles when Ollama Cloud model
   assert.equal(codexOnly.features.reference.model, "gpt-6-luna");
 
   const claudeOnly = fullProfiles.find((p) => p.id === "claude-low")!;
-  assert.equal(claudeOnly.features.reflection.model, "claude-acp/opus");
-  assert.equal(claudeOnly.features.coaching.model, "claude-acp/opus");
+  assert.equal(claudeOnly.features.reflection.model, "claude-acp/sonnet");
+  assert.equal(claudeOnly.features.coaching.model, "claude-acp/sonnet");
   assert.equal(claudeOnly.features.auditor.model, "claude-acp/haiku");
   assert.equal(claudeOnly.features.reference.model, "claude-acp/haiku");
   assert.equal(claudeOnly.features.evaluation.model, "claude-acp/sonnet");
@@ -722,16 +725,17 @@ test("availableTeamProfiles includes eval-tuned profiles when Ollama Cloud model
   assert.equal(ollamaOnly.features.coaching.model, "openai-compat/ollama-cloud/gemma4:31b");
   assert.equal(ollamaOnly.features.auditor.model, "openai-compat/ollama-cloud/inkling-2-small");
   assert.equal(ollamaOnly.features.reference.model, "openai-compat/ollama-cloud/gemma4:31b");
-  assert.equal(ollamaOnly.features.evaluation.model, "openai-compat/ollama-cloud/gemma4:31b");
+  assert.equal(ollamaOnly.features.evaluation.model, "openai-compat/ollama-cloud/inkling-2-small");
   assert.equal(ollamaOnly.features.planning.model, "openai-compat/ollama-cloud/glm-5.3-flash");
 
   const mixedFull = fullProfiles.find((p) => p.id === "hybrid-eval")!;
   assert.equal(mixedFull.provider, "Codex + Ollama Cloud");
+  assert.equal(mixedFull.recommended, true);
   assert.equal(mixedFull.features.reflection.model, "gpt-6.1-terra");
   assert.equal(mixedFull.features.coaching.model, "gpt-6.1-terra");
   assert.equal(mixedFull.features.auditor.model, "openai-compat/ollama-cloud/inkling-2-small");
   assert.equal(mixedFull.features.reference.model, "openai-compat/ollama-cloud/gemma4:31b");
-  assert.equal(mixedFull.features.evaluation.model, "openai-compat/ollama-cloud/gemma4:31b");
+  assert.equal(mixedFull.features.evaluation.model, "openai-compat/ollama-cloud/inkling-2-small");
   assert.equal(mixedFull.features.planning.model, "openai-compat/ollama-cloud/glm-5.3-flash");
 
   const fallbackCatalog = [
@@ -745,7 +749,9 @@ test("availableTeamProfiles includes eval-tuned profiles when Ollama Cloud model
   const hybridFallback = fallbackProfiles.find((p) => p.id === "hybrid-eval")!;
   const ollamaFallback = fallbackProfiles.find((p) => p.id === "ollama-eval")!;
   assert.equal(hybridFallback.provider, "Claude + Ollama Cloud");
-  assert.equal(hybridFallback.features.reflection.model, "claude-acp/opus");
+  assert.equal(hybridFallback.recommended, true);
+  assert.equal(hybridFallback.features.reflection.model, "claude-acp/sonnet");
+  assert.equal(hybridFallback.features.coaching.model, "claude-acp/sonnet");
   assert.equal(hybridFallback.features.auditor.model, "openai-compat/ollama-cloud/glm-5.3-flash");
   assert.equal(hybridFallback.features.reference.model, "openai-compat/ollama-cloud/gemma4:31b");
   assert.equal(hybridFallback.features.evaluation.model, "openai-compat/ollama-cloud/gemma4:31b");
@@ -869,5 +875,102 @@ test("availableTeamProfiles includes eval-tuned profiles when Ollama Cloud model
   assert.equal(
     hints["openai-compat/ollama-cloud/glm-5.3-flash"]?.evaluationSummaryText,
     "Debrief 100% (12/12) · 8.2s p50 | Rating 100% (14/14) · 1.4s p50",
+  );
+});
+
+test("Best Balance Default and single-provider shortlist profiles exclude heavy Ollama flagships", () => {
+  const excludedHeavyModels = new Set([
+    "openai-compat/ollama-cloud/mistral-large-4",
+    "openai-compat/ollama-cloud/kimi-k3.1-pro",
+    "openai-compat/ollama-cloud/ergo",
+    "openai-compat/ollama-cloud/glm-5.4",
+    "openai-compat/ollama-cloud/muse-spark-open",
+    "openai-compat/ollama-cloud/deepseek-v4-pro:0813",
+    "openai-compat/ollama-cloud/minimax-m3.1-flash",
+    "openai-compat/ollama-cloud/mimo-v2.6-flash",
+  ]);
+  const allFourProvidersCatalog = [
+    { model: "agy-acp/gemini-4-hydrogen", name: "Antigravity · Gemini 4 Hydrogen", efforts: ["low", "medium"] },
+    { model: "agy-acp/gemini-4-neon", name: "Antigravity · Gemini 4 Neon", efforts: ["low", "medium"] },
+    { model: "gpt-6.1-terra", name: "GPT-6.1 Terra", efforts: ["low", "medium"] },
+    { model: "claude-acp/sonnet", name: "Claude · Sonnet 5.5", efforts: ["low", "medium"] },
+    { model: "openai-compat/ollama-cloud/inkling-2-small", name: "Ollama Cloud · inkling-2-small", efforts: ["low"] },
+    { model: "openai-compat/ollama-cloud/gpt-oss:120b", name: "Ollama Cloud · gpt-oss:120b", efforts: ["low"] },
+    { model: "openai-compat/ollama-cloud/glm-5.3-flash", name: "Ollama Cloud · glm-5.3-flash", efforts: ["low"] },
+    { model: "openai-compat/ollama-cloud/gemma4:31b", name: "Ollama Cloud · gemma4:31b", efforts: ["low"] },
+    ...[...excludedHeavyModels].map((model) => ({ model, name: model, efforts: ["low"] })),
+  ];
+
+  const profiles = availableTeamProfiles(allFourProvidersCatalog);
+  assert.deepEqual(
+    profiles.map((p) => p.id),
+    ["hybrid-eval", "openai-low", "claude-low", "gemini-low", "ollama-eval"],
+  );
+  const bestBalance = profiles[0]!;
+  assert.equal(bestBalance.label, "Best Balance (Default)");
+  assert.equal(bestBalance.provider, "Antigravity + Ollama Cloud");
+  assert.equal(bestBalance.recommended, true);
+  assert.deepEqual(bestBalance.features, {
+    reflection: { model: "agy-acp/gemini-4-hydrogen", effort: "low" },
+    coaching: { model: "agy-acp/gemini-4-hydrogen", effort: "low" },
+    auditor: { model: "openai-compat/ollama-cloud/inkling-2-small", effort: "low" },
+    evaluation: { model: "openai-compat/ollama-cloud/inkling-2-small", effort: "low" },
+    reference: { model: "openai-compat/ollama-cloud/gpt-oss:120b", effort: "low" },
+    planning: { model: "openai-compat/ollama-cloud/glm-5.3-flash", effort: "low" },
+  });
+
+  for (const profile of profiles) {
+    assert.equal(
+      profile.id === "hybrid-eval",
+      Boolean(profile.recommended),
+      `Expected only hybrid-eval to be marked recommended (${profile.id})`,
+    );
+    for (const choice of Object.values(profile.features)) {
+      assert.equal(
+        excludedHeavyModels.has(choice.model),
+        false,
+        `Profile ${profile.id} must not select excluded model ${choice.model}`,
+      );
+    }
+  }
+
+  // Codex + Claude without Antigravity or Ollama emits Codex + Claude Best Balance.
+  const codexClaude = recommendedDefaultProfile([
+    { model: "gpt-6.1-terra", name: "Terra", efforts: ["low"] },
+    { model: "claude-acp/sonnet", name: "Sonnet", efforts: ["low"] },
+    { model: "claude-acp/haiku", name: "Haiku", efforts: ["low"] },
+  ])!;
+  assert.equal(codexClaude.id, "hybrid-eval");
+  assert.equal(codexClaude.provider, "Codex + Claude");
+  assert.equal(codexClaude.features.reflection.model, "gpt-6.1-terra");
+  assert.equal(codexClaude.features.reference.model, "claude-acp/haiku");
+
+  // Single-provider recommendation precedence & empty catalog fallback.
+  assert.equal(
+    recommendedDefaultProfile([
+      { model: "agy-acp/gemini-4-hydrogen", name: "Hydrogen", efforts: ["low"] },
+    ])?.id,
+    "gemini-low",
+  );
+  assert.equal(
+    recommendedDefaultProfile([
+      { model: "claude-acp/sonnet", name: "Sonnet", efforts: ["low"] },
+    ])?.id,
+    "claude-low",
+  );
+  assert.equal(
+    recommendedDefaultProfile([
+      { model: "openai-compat/ollama-cloud/glm-5.3-flash", name: "GLM 5.3", efforts: ["low"] },
+      { model: "openai-compat/ollama-cloud/gpt-oss:120b", name: "OSS 120B", efforts: ["low"] },
+    ])?.id,
+    "ollama-eval",
+  );
+
+  const derived = recommendedDefaultSettings(allFourProvidersCatalog, "gpt-6.2-sol");
+  assert.equal(derived.preset, "custom");
+  assert.deepEqual(derived.features, bestBalance.features);
+  assert.deepEqual(
+    recommendedDefaultSettings([], "gpt-6.2-sol"),
+    lowSettings("gpt-6.2-sol"),
   );
 });

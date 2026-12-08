@@ -34,7 +34,7 @@ files:
   - lib/agent-symbols.ts
   - app/api/agent/symbols/route.ts
   - components/use-agent-symbols.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/feature
@@ -88,7 +88,7 @@ flowchart TD
 ## Dependencies
 - **Internal**: [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]], [[features/agent-eval-suite|Agent Eval Suite]], [[features/storage-and-profiles|Storage and Profiles]], [[features/editor-and-languages|Editor and Languages]]
 - **Concepts**: [[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]], [[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]], [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]
-- **Decisions**: [[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]], [[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness Over SDK Rollout]]
+- **Decisions**: [[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]], [[decisions/chose-low-effort-model-shortlist-and-profiles|Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate]], [[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness Over SDK Rollout]]
 - **Interfaces**: [[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]
 - **References**: [[references/imported/UNIFIED_AGENT_HARNESS_ARCHITECTURE|Unified Agent Harness Architecture]]
 - **External**: `codex` CLI (`app-server`), `@agentclientprotocol/claude-agent-acp`, `@agentclientprotocol/codex-acp`, `@pydantic/monty`, `zod`, `@mantine/core`

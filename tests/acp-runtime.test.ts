@@ -235,14 +235,16 @@ test("parseAcpModelId distinguishes ACP provider models from native Codex models
     geminiProfiles.map((p) => p.id),
     ["gemini-low"],
   );
-  assert.equal(geminiProfiles[0]!.features.reflection.model, "agy-acp/gemini-4-neon");
+  assert.equal(geminiProfiles[0]!.recommended, true);
+  assert.equal(geminiProfiles[0]!.features.reflection.model, "agy-acp/gemini-4-hydrogen");
+  assert.equal(geminiProfiles[0]!.features.auditor.model, "agy-acp/gemini-4-hydrogen");
   assert.equal(geminiProfiles[0]!.features.reference.model, "agy-acp/gemini-4-hydrogen");
   assert.equal(geminiProfiles[0]!.features.planning.model, "agy-acp/gemini-4-hydrogen");
   const openaiTeam = profiles.find((p) => p.id === "openai-low")!;
   assert.equal(openaiTeam.features.reflection.model, "gpt-6.2-astra");
   assert.equal(openaiTeam.features.evaluation.model, "gpt-6.2-astra");
   assert.equal(openaiTeam.features.coaching.model, "gpt-6.2-astra");
-  assert.equal(openaiTeam.features.reference.model, "gpt-6.2-sol");
+  assert.equal(openaiTeam.features.reference.model, "gpt-6.2-astra");
   assert.equal(openaiTeam.features.planning.model, "gpt-6.2-sol");
 
   const fallbackProfiles = availableTeamProfiles([
@@ -257,10 +259,10 @@ test("parseAcpModelId distinguishes ACP provider models from native Codex models
   assert.equal(fallbackOpenai.features.planning.model, "gpt-6.1-sol");
 
   const claudeTeam = profiles.find((p) => p.id === "claude-low")!;
-  assert.equal(claudeTeam.features.reflection.model, "claude-acp/opus");
-  assert.equal(claudeTeam.features.coaching.model, "claude-acp/opus");
+  assert.equal(claudeTeam.features.reflection.model, "claude-acp/sonnet");
+  assert.equal(claudeTeam.features.coaching.model, "claude-acp/sonnet");
   assert.equal(claudeTeam.features.evaluation.model, "claude-acp/sonnet");
-  assert.equal(claudeTeam.features.auditor.model, "claude-acp/opus");
+  assert.equal(claudeTeam.features.auditor.model, "claude-acp/sonnet");
   assert.equal(claudeTeam.features.reference.model, "claude-acp/sonnet");
   assert.equal(claudeTeam.features.planning.model, "claude-acp/sonnet");
 });
