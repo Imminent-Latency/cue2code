@@ -55,6 +55,20 @@ export default function ConnectionsView({
   onWarmCpp,
   onOpenDemo,
 }: ConnectionsViewProps) {
+  // LeetCode and Advent of Code share one browser bridge. When both report the
+  // same browser-level failure, say it once (on LeetCode) with one retry that
+  // re-checks both, instead of two near-identical messages and buttons.
+  const sharedBridgeIssue =
+    !!aocConnection &&
+    !connection.bridgeReachable &&
+    !aocConnection.bridgeReachable &&
+    connection.kind === aocConnection.kind &&
+    (connection.kind === "unsupported-browser" ||
+      connection.kind === "untrusted-origin");
+  const bridgeAction = () => {
+    onBridgeAction();
+    if (sharedBridgeIssue) (onRecheckAocBridge ?? onAocBridgeAction)?.();
+  };
   return (
     <div className="settings-subpage connections-page">
       <p className="subpage-description">
@@ -68,7 +82,7 @@ export default function ConnectionsView({
           <div className="connection-main">
             <h2>LeetCode</h2>
             <p>
-              Fetches problem statements, starter code, and runs LeetCode tests
+              Fetches problems and starter code, and runs LeetCode tests
               through your browser.
             </p>
           </div>
@@ -91,7 +105,7 @@ export default function ConnectionsView({
               className={
                 connection.isSignedIn ? "button secondary" : "button primary"
               }
-              onClick={onBridgeAction}
+              onClick={bridgeAction}
               disabled={busy}
             >
               {connection.actionLabel}
@@ -138,26 +152,35 @@ export default function ConnectionsView({
             <div className="connection-main">
               <h2>Advent of Code 2026</h2>
               <p>
-                Fetches puzzle descriptions, personal inputs, and submits answers
-                through your browser while running Java 25 and C++26 locally.
+                Fetches puzzles and personal inputs, and submits answers through
+                your browser. Solutions run locally.
               </p>
             </div>
             <div className="connection-status">
-              <ConnectionLine
-                ok={aocConnection.isSignedIn}
-                tone={
-                  aocConnection.isSignedIn
-                    ? "ok"
-                    : aocConnection.bridgeReachable
-                      ? "warn"
-                      : "pending"
-                }
-                label={aocConnection.label}
-                detail={aocConnection.detail}
-              />
+              {sharedBridgeIssue ? (
+                <ConnectionLine
+                  ok={false}
+                  tone="pending"
+                  label="Waiting on the browser bridge (see LeetCode)"
+                  detail="Public puzzle descriptions still work without the extension."
+                />
+              ) : (
+                <ConnectionLine
+                  ok={aocConnection.isSignedIn}
+                  tone={
+                    aocConnection.isSignedIn
+                      ? "ok"
+                      : aocConnection.bridgeReachable
+                        ? "warn"
+                        : "pending"
+                  }
+                  label={aocConnection.label}
+                  detail={aocConnection.detail}
+                />
+              )}
             </div>
             <div className="connection-actions">
-              {onAocBridgeAction && (
+              {onAocBridgeAction && !sharedBridgeIssue && (
                 <Button
                   className={
                     aocConnection.isSignedIn
@@ -194,8 +217,8 @@ export default function ConnectionsView({
           <div className="connection-main">
             <h2>AI learning team</h2>
             <p>
-              Codex and Claude (Claude Agent SDK · ACP). Choose models per
-              feature in General.
+              Local agent runtimes that power coaching and review. Choose
+              models per feature in General.
             </p>
           </div>
           <div className="connection-status">
@@ -282,7 +305,7 @@ export default function ConnectionsView({
             <h2>C++26 local toolchain</h2>
             <p>
               Semantic completion, hover signatures, and diagnostics from your
-              local clangd process using -std=c++26.
+              local clangd process using ‑std=c++26.
             </p>
           </div>
           <div className="connection-status">

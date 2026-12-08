@@ -2,21 +2,17 @@
 
 import { useEffect, useState } from "react";
 import {
-  Badge,
-  Button,
-  Group,
-  Paper,
+  Button as MantineButton,
   PasswordInput,
-  Stack,
   Switch,
-  Text,
   TextInput,
 } from "@mantine/core";
-import { KeyRound, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronRight, KeyRound, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import type { PublicOpenAiCompatProvider } from "@/lib/openai-compat-store";
-import { Panel } from "./ui";
+import { Button, Panel } from "./ui";
+import { ConnectionLine } from "./connections-view";
 
 type DraftState = {
   name: string;
@@ -32,6 +28,31 @@ type TestState = {
   detail: string;
   models: string[];
 };
+
+function keyStatus(p: PublicOpenAiCompatProvider): {
+  label: string;
+  ok: boolean;
+} {
+  if (p.apiKeySource === "env" && p.envVarName)
+    return { label: `Env key · ${p.envVarName}`, ok: true };
+  if (p.apiKeySource === "saved")
+    return { label: `Saved key · ${p.apiKeyPreview ?? "••••"}`, ok: true };
+  if (p.apiKeyRequired)
+    return {
+      label: p.envVarName ? `Needs key · ${p.envVarName}` : "Needs key",
+      ok: false,
+    };
+  return { label: "No key needed", ok: true };
+}
+
+function hostOf(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.host + (u.pathname === "/" ? "" : u.pathname);
+  } catch {
+    return url;
+  }
+}
 
 function makeDraft(p: PublicOpenAiCompatProvider): DraftState {
   return {
@@ -57,6 +78,8 @@ export default function OpenAiProvidersCard({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [showCustomForm, setShowCustomForm] = useState(false);
+  // Presentational only: which provider row is expanded to its form.
+  const [openId, setOpenId] = useState<string | null>(null);
   const [customDraft, setCustomDraft] = useState({
     id: "",
     name: "",
@@ -211,7 +234,10 @@ export default function OpenAiProvidersCard({
     });
   };
 
-  const readyCount = providers.filter((p) => p.enabled && p.hasApiKey).length;
+  // Ready = enabled and either holds a key or needs none (local Ollama).
+  const readyCount = providers.filter(
+    (p) => p.enabled && (p.hasApiKey || !p.apiKeyRequired),
+  ).length;
 
   useManagedToast(
     "openai-providers-error",
@@ -244,264 +270,308 @@ export default function OpenAiProvidersCard({
       : null,
   );
 
+  const enabledCount = providers.filter((p) => p.enabled).length;
+  const isDirty = (p: PublicOpenAiCompatProvider, d: DraftState) =>
+    d.enabled !== p.enabled ||
+    d.baseUrl.trim() !== p.baseUrl ||
+    d.apiKey.trim() !== "" ||
+    d.clearApiKey ||
+    d.modelsText !== p.models.join(", ");
+
   return (
-    <Panel className="panel connection-card">
+    <Panel className="panel connection-card provider-card">
       <span className="connection-icon" aria-hidden="true">
         <KeyRound size={18} />
       </span>
       <div className="connection-main">
         <h2>OpenAI-compatible providers</h2>
-        <p>
-          Ollama Cloud, OpenRouter, local Ollama, or custom HTTP APIs using the
-          OpenAI Chat Completions standard. Keys stay local in{" "}
-          <code>.local/openai-providers.json</code> (mode 0600) or env vars.
-        </p>
+        <p>Ollama, OpenRouter, or any Chat Completions API.</p>
       </div>
       <div className="connection-status">
-        <p className="connection-note">
-          {loading
-            ? "Loading provider config…"
-            : `${readyCount} active API provider${readyCount === 1 ? "" : "s"} configured`}
-        </p>
+        {loading ? (
+          <p className="connection-note">Loading provider config…</p>
+        ) : (
+          <ConnectionLine
+            ok={readyCount > 0}
+            label={`${readyCount} of ${providers.length} provider${providers.length === 1 ? "" : "s"} ready`}
+            detail={
+              readyCount > 0
+                ? `${enabledCount} enabled · models appear in General pickers`
+                : "Enable a provider with a key to add its models"
+            }
+          />
+        )}
       </div>
       <div className="connection-actions">
         <Button
           className="button secondary"
+          aria-expanded={showCustomForm}
           onClick={() => setShowCustomForm((v) => !v)}
         >
-          <Plus size={15} /> Add custom endpoint
+          <Plus size={15} /> Add endpoint
         </Button>
       </div>
-      <div className="connection-setup">
-        <Stack gap="sm">
-          {showCustomForm && (
-            <Paper withBorder p="sm" radius="md">
-              <Stack gap="xs">
-                <Text fw={600} size="sm">
-                  New OpenAI-compatible endpoint
-                </Text>
-                <Group grow align="flex-start">
-                  <TextInput
-                    label="Provider slug"
-                    placeholder="together"
-                    value={customDraft.id}
-                    onChange={(e) =>
-                      setCustomDraft((d) => ({ ...d, id: e.currentTarget.value }))
-                    }
-                  />
-                  <TextInput
-                    label="Display name"
-                    placeholder="Together AI"
-                    value={customDraft.name}
-                    onChange={(e) =>
-                      setCustomDraft((d) => ({ ...d, name: e.currentTarget.value }))
-                    }
-                  />
-                </Group>
-                <TextInput
-                  label="Base URL (ending before /chat/completions)"
-                  placeholder="https://api.together.xyz/v1"
-                  value={customDraft.baseUrl}
-                  onChange={(e) =>
-                    setCustomDraft((d) => ({
-                      ...d,
-                      baseUrl: e.currentTarget.value,
-                    }))
-                  }
-                />
-                <Group grow align="flex-start">
-                  <PasswordInput
-                    label="API key (optional)"
-                    placeholder="sk-..."
-                    value={customDraft.apiKey}
-                    onChange={(e) =>
-                      setCustomDraft((d) => ({
-                        ...d,
-                        apiKey: e.currentTarget.value,
-                      }))
-                    }
-                  />
-                  <TextInput
-                    label="Pinned model IDs (comma-separated, optional)"
-                    placeholder="Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8"
-                    value={customDraft.modelsText}
-                    onChange={(e) =>
-                      setCustomDraft((d) => ({
-                        ...d,
-                        modelsText: e.currentTarget.value,
-                      }))
-                    }
-                  />
-                </Group>
-                <Group justify="flex-end">
-                  <Button
-                    className="button secondary"
-                    onClick={() => setShowCustomForm(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    className="button primary"
-                    disabled={busyId === "custom-new"}
-                    onClick={() => void createCustom()}
-                  >
-                    Save endpoint
-                  </Button>
-                </Group>
-              </Stack>
-            </Paper>
-          )}
-          {providers.map((p) => {
-            const draft = drafts[p.id] ?? makeDraft(p);
-            const testResult = tests[p.id];
-            const isBusy = busyId === p.id;
-            return (
-              <Paper key={p.id} withBorder p="sm" radius="md">
-                <Stack gap="xs">
-                  <Group justify="space-between" wrap="wrap">
-                    <Group gap="xs">
-                      <Text fw={600} size="sm">
-                        {p.name}
-                      </Text>
-                      <Badge
-                        size="xs"
-                        variant="light"
-                        color={
-                          !p.apiKeyRequired || p.hasApiKey ? "teal" : "gray"
-                        }
-                      >
-                        {p.apiKeySource === "env" && p.envVarName
-                          ? `Env key (${p.envVarName})`
-                          : p.apiKeySource === "saved"
-                            ? `Saved key (${p.apiKeyPreview ?? "••••"})`
-                            : p.apiKeyRequired
-                              ? `Needs key${p.envVarName ? ` (${p.envVarName})` : ""}`
-                              : "No key needed"}
-                      </Badge>
-                    </Group>
-                    <Switch
-                      label="Enabled"
-                      size="xs"
-                      checked={draft.enabled}
-                      onChange={(e) =>
-                        updateDraft(p.id, { enabled: e.currentTarget.checked })
-                      }
-                    />
-                  </Group>
-                  <Group grow align="flex-start">
-                    <TextInput
-                      label="Base URL"
-                      size="xs"
-                      value={draft.baseUrl}
-                      onChange={(e) =>
-                        updateDraft(p.id, { baseUrl: e.currentTarget.value })
-                      }
-                    />
-                    <PasswordInput
-                      label="API key (leave blank to keep existing)"
-                      size="xs"
-                      placeholder={
-                        p.hasApiKey
-                          ? `Current: ${p.apiKeyPreview ?? "configured"}`
-                          : p.envVarName
-                            ? `Paste key or export ${p.envVarName}`
-                            : "Optional bearer token"
-                      }
-                      value={draft.apiKey}
-                      onChange={(e) =>
-                        updateDraft(p.id, {
-                          apiKey: e.currentTarget.value,
-                          clearApiKey: false,
-                        })
-                      }
-                    />
-                  </Group>
-                  <TextInput
-                    label="Pinned model IDs (comma-separated, optional)"
-                    size="xs"
-                    placeholder={
-                      p.id === "ollama-cloud"
-                        ? "e.g. qwen3-coder:480b, deepseek-v3.1:671b, gemma4:31b"
-                        : p.id === "openrouter"
-                          ? "e.g. openai/gpt-4o-mini, anthropic/claude-sonnet-4.5"
-                          : "e.g. qwen3:32b"
-                    }
-                    value={draft.modelsText}
-                    onChange={(e) =>
-                      updateDraft(p.id, { modelsText: e.currentTarget.value })
-                    }
-                  />
-                  {testResult && (
-                    <Stack gap={4}>
-                      <Text size="xs" c={testResult.ok ? "teal" : "red"}>
-                        {testResult.detail}
-                      </Text>
-                      {testResult.models.length > 0 && (
-                        <Group gap={6} wrap="wrap">
-                          {testResult.models.slice(0, 16).map((m) => (
-                            <Button
-                              key={m}
-                              size="compact-xs"
-                              variant="light"
-                              onClick={() => appendDiscoveredModel(p.id, m)}
-                            >
-                              + {m}
-                            </Button>
-                          ))}
-                        </Group>
-                      )}
-                    </Stack>
-                  )}
-                  <Group justify="space-between" wrap="wrap">
-                    <Group gap="xs">
-                      <Button
-                        size="compact-sm"
-                        className="button secondary"
-                        disabled={isBusy}
-                        onClick={() => void testProvider(p)}
-                      >
-                        <RefreshCw size={13} /> Test & list models
-                      </Button>
-                      {p.apiKeySource === "saved" && !draft.clearApiKey && (
-                        <Button
-                          size="compact-sm"
-                          variant="subtle"
-                          color="gray"
-                          disabled={isBusy}
-                          onClick={() =>
-                            updateDraft(p.id, { apiKey: "", clearApiKey: true })
-                          }
-                        >
-                          Clear saved key
-                        </Button>
-                      )}
-                      {!p.builtIn && (
-                        <Button
-                          size="compact-sm"
-                          variant="subtle"
-                          color="red"
-                          disabled={isBusy}
-                          onClick={() => void deleteProvider(p.id)}
-                        >
-                          <Trash2 size={13} /> Remove
-                        </Button>
-                      )}
-                    </Group>
-                    <Button
-                      size="compact-sm"
-                      className="button primary"
-                      disabled={isBusy}
-                      onClick={() => void saveProvider(p)}
+      {(showCustomForm || providers.length > 0) && (
+      <div className="connection-setup provider-setup">
+        {showCustomForm && (
+          <div className="provider-form provider-new">
+            <h3 className="provider-form-title">New OpenAI-compatible endpoint</h3>
+            <div className="provider-fields">
+              <TextInput
+                label="Provider slug"
+                placeholder="together"
+                value={customDraft.id}
+                onChange={(e) =>
+                  setCustomDraft((d) => ({ ...d, id: e.currentTarget.value }))
+                }
+              />
+              <TextInput
+                label="Display name"
+                placeholder="Together AI"
+                value={customDraft.name}
+                onChange={(e) =>
+                  setCustomDraft((d) => ({ ...d, name: e.currentTarget.value }))
+                }
+              />
+              <TextInput
+                className="provider-field-wide"
+                label="Base URL (ending before /chat/completions)"
+                placeholder="https://api.together.xyz/v1"
+                value={customDraft.baseUrl}
+                onChange={(e) =>
+                  setCustomDraft((d) => ({
+                    ...d,
+                    baseUrl: e.currentTarget.value,
+                  }))
+                }
+              />
+              <PasswordInput
+                label="API key (optional)"
+                placeholder="sk-..."
+                value={customDraft.apiKey}
+                onChange={(e) =>
+                  setCustomDraft((d) => ({
+                    ...d,
+                    apiKey: e.currentTarget.value,
+                  }))
+                }
+              />
+              <TextInput
+                label="Pinned model IDs (comma-separated, optional)"
+                placeholder="Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8"
+                value={customDraft.modelsText}
+                onChange={(e) =>
+                  setCustomDraft((d) => ({
+                    ...d,
+                    modelsText: e.currentTarget.value,
+                  }))
+                }
+              />
+            </div>
+            <div className="provider-form-actions">
+              <Button
+                className="button secondary"
+                onClick={() => setShowCustomForm(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                className="button primary"
+                disabled={busyId === "custom-new"}
+                onClick={() => void createCustom()}
+              >
+                Save endpoint
+              </Button>
+            </div>
+          </div>
+        )}
+        {providers.length > 0 && (
+          <ul className="provider-list" aria-label="OpenAI-compatible providers">
+            {providers.map((p) => {
+              const draft = drafts[p.id] ?? makeDraft(p);
+              const testResult = tests[p.id];
+              const isBusy = busyId === p.id;
+              const open = openId === p.id;
+              const key = keyStatus(p);
+              const dirty = isDirty(p, draft);
+              const pinned = p.models.length;
+              const formId = `provider-form-${p.id}`;
+              return (
+                <li
+                  key={p.id}
+                  className="provider-row"
+                  data-open={open || undefined}
+                >
+                  <div className="provider-row-head">
+                    <button
+                      type="button"
+                      className="provider-row-toggle"
+                      aria-expanded={open}
+                      aria-controls={formId}
+                      onClick={() => setOpenId(open ? null : p.id)}
                     >
-                      Save
-                    </Button>
-                  </Group>
-                </Stack>
-              </Paper>
-            );
-          })}
-        </Stack>
+                      <ChevronRight
+                        size={15}
+                        className="provider-row-chevron"
+                        aria-hidden="true"
+                      />
+                      <span className="provider-row-name">{p.name}</span>
+                      <span className="provider-row-url" title={p.baseUrl}>
+                        {hostOf(p.baseUrl)}
+                      </span>
+                    </button>
+                    <span
+                      className="provider-key"
+                      data-ok={key.ok || undefined}
+                      title={key.label}
+                    >
+                      {key.label}
+                    </span>
+                    <span className="provider-row-models">
+                      {dirty
+                        ? "Unsaved changes"
+                        : pinned
+                          ? `${pinned} pinned model${pinned === 1 ? "" : "s"}`
+                          : "Auto model list"}
+                    </span>
+                    <Switch
+                      aria-label={`Enable ${p.name}`}
+                      size="sm"
+                      checked={draft.enabled}
+                      onChange={(e) => {
+                        updateDraft(p.id, { enabled: e.currentTarget.checked });
+                        setOpenId(p.id);
+                      }}
+                    />
+                  </div>
+                  {open && (
+                    <div className="provider-form" id={formId}>
+                      <div className="provider-fields">
+                        <TextInput
+                          label="Base URL"
+                          value={draft.baseUrl}
+                          onChange={(e) =>
+                            updateDraft(p.id, { baseUrl: e.currentTarget.value })
+                          }
+                        />
+                        <PasswordInput
+                          label="API key (leave blank to keep existing)"
+                          placeholder={
+                            draft.clearApiKey
+                              ? "Saved key will be cleared on save"
+                              : p.hasApiKey
+                                ? `Current: ${p.apiKeyPreview ?? "configured"}`
+                                : p.envVarName
+                                  ? `Paste key or export ${p.envVarName}`
+                                  : "Optional bearer token"
+                          }
+                          value={draft.apiKey}
+                          onChange={(e) =>
+                            updateDraft(p.id, {
+                              apiKey: e.currentTarget.value,
+                              clearApiKey: false,
+                            })
+                          }
+                        />
+                        <TextInput
+                          className="provider-field-wide"
+                          label="Pinned model IDs (comma-separated, optional)"
+                          placeholder={
+                            p.id === "ollama-cloud"
+                              ? "e.g. qwen3-coder:480b, deepseek-v3.1:671b, gemma4:31b"
+                              : p.id === "openrouter"
+                                ? "e.g. openai/gpt-4o-mini, anthropic/claude-sonnet-4.5"
+                                : "e.g. qwen3:32b"
+                          }
+                          value={draft.modelsText}
+                          onChange={(e) =>
+                            updateDraft(p.id, {
+                              modelsText: e.currentTarget.value,
+                            })
+                          }
+                        />
+                      </div>
+                      {testResult && (
+                        <div
+                          className="provider-test"
+                          data-ok={testResult.ok || undefined}
+                          role="status"
+                        >
+                          <p className="provider-test-detail">
+                            {testResult.detail}
+                          </p>
+                          {testResult.models.length > 0 && (
+                            <div className="provider-test-models">
+                              <span className="provider-test-hint">
+                                Add to pinned:
+                              </span>
+                              {testResult.models.slice(0, 16).map((m) => (
+                                <MantineButton
+                                  key={m}
+                                  size="compact-sm"
+                                  variant="light"
+                                  className="provider-chip"
+                                  onClick={() => appendDiscoveredModel(p.id, m)}
+                                >
+                                  + {m}
+                                </MantineButton>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      <div className="provider-form-actions">
+                        <Button
+                          className="button secondary"
+                          disabled={isBusy}
+                          onClick={() => void testProvider(p)}
+                        >
+                          <RefreshCw size={14} /> Test & list models
+                        </Button>
+                        {p.apiKeySource === "saved" && !draft.clearApiKey && (
+                          <Button
+                            className="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              updateDraft(p.id, { apiKey: "", clearApiKey: true })
+                            }
+                          >
+                            Clear saved key
+                          </Button>
+                        )}
+                        {!p.builtIn && (
+                          <MantineButton
+                            variant="subtle"
+                            color="red"
+                            className="provider-remove"
+                            disabled={isBusy}
+                            leftSection={<Trash2 size={14} />}
+                            onClick={() => void deleteProvider(p.id)}
+                          >
+                            Remove
+                          </MantineButton>
+                        )}
+                        <Button
+                          className="button primary provider-save"
+                          disabled={isBusy}
+                          onClick={() => void saveProvider(p)}
+                        >
+                          Save
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <p className="provider-footnote">
+          Keys stay local in <code>.local/openai-providers.json</code> (mode
+          0600) or env vars.
+        </p>
       </div>
+      )}
     </Panel>
   );
 }

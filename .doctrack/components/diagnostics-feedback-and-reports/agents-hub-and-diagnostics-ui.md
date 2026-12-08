@@ -6,7 +6,7 @@ files:
   - components/agent-diagnostics.tsx
   - components/usage-diagnostics.tsx
   - components/workflow-trace-visuals.tsx
-last_updated: 2026-12-06
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/component
@@ -39,7 +39,7 @@ flowchart TD
 
 ### Agents Hub & `/agents/...` Routing (`components/agents-hub.tsx`)
 - **Tab Structure (`AgentsTab`, `AGENTS_TAB_LABELS`)**: Hosts 5 top-level tabs mapped via `lib/routes.ts` (`formatAppRoute` / `parseAppRoute`):
-  - `"agents"` → `/agents`: Interactive 6-card (3×2) `AGENT_ROSTER` radio grid (`coach` / Reflection Coach, `auditor` / Evidence Auditor, `focused` / Focused Coach, `reference` / Promptbook, `evaluator` / Skill Evaluator, `planner` / Problem Planner) mapped 1:1 to `agentFeatures`, showing configured `AgentSettings` (`model · effort` or `Baseline`), 30-day usage strip (stage-level for `auditor`), background toggles (`solvingAnalysis`, `preIntakeReview`) for `coach`, embedded `CoachMemory` (`overview`, `preferences`, `evidence`, `used` sections) on both `coach` and `focused`, `AgentBlueprintGraphic`, and top 5 recent workflow roots (`/api/diagnostics?roots=1&roles=...`) or stage runs (`/api/diagnostics?kind=audit` for `auditor`).
+  - `"agents"` → `/agents`: Interactive 6-card (3×2) `AGENT_ROSTER` radio grid (`coach` / Reflection Coach, `auditor` / Evidence Auditor, `focused` / Focused Coach, `reference` / Promptbook, `evaluator` / Skill Evaluator, `planner` / Problem Planner) mapped 1:1 to `agentFeatures`, showing configured `AgentSettings` on one ellipsised line (model name without provider path `· effort`, full `provider/model · effort` in the `title` and in the detail panel's per-feature configuration line; or `Baseline`), 30-day usage strip (stage-level for `auditor`; `Calls`, `Tokens`, `Cache hits`, `Avg latency`, with `—` and "No calls in 30 days" / "No timings yet" when the agent has no calls), background toggles (`solvingAnalysis`, `preIntakeReview`) for `coach`, embedded `CoachMemory` (`overview`, `preferences`, `evidence`, `used` sections) on both `coach` and `focused`, `AgentBlueprintGraphic`, and top 5 recent workflow roots (`/api/diagnostics?roots=1&roles=...`) or stage runs (`/api/diagnostics?kind=audit` for `auditor`).
   - `"workflows"` → `/agents/workflows` & `/agents/workflows/{traceId}`: Renders `WorkflowTracesView` with `workflowFilterRoles` and `filterSyncKey` synced when drilling down from an agent card.
   - `"usage"` → `/agents/usage`: Renders `UsageDiagnostics`.
   - `"flags"` → `/agents/reports` & `/agents/reports/{flagId}` (also accepts legacy `/agents/flags` on parse): Renders `ReviewFlags`.
@@ -63,7 +63,7 @@ flowchart TD
 - **`WorkflowTraceVisuals`**:
   - Switches between `"split"` (`Graph + timeline`), `"graph"`, and `"timeline"` (`VisualMode`), refreshing a `500ms` live clock while any family run is `"running"`.
   - Computes `buildWorkflowGraph(detail.family, now)` and `buildWorkflowWaterfall(detail.family, { [detail.run.id]: detail.events }, now)`.
-  - Renders summary metrics (wall time, family tokens, stage/model counts, peak parallelism, audit count, running/failed badges), interactive clickable/keyboard-focusable SVG nodes (`role="button"`, token-share progress bars, hover/focus detail bar), and a depth-indented waterfall timeline with `WaterfallMarker` pins (`tool`, `audit`, `done`, `warn`, `error`) and matching legend.
+  - Renders summary metrics (wall time, family tokens, stage/model counts, peak parallelism, audit count, running/failed badges), interactive clickable/keyboard-focusable SVG nodes (`role="button"`, token-share progress bars, hover/focus detail bar), and a depth-indented waterfall timeline with `WaterfallMarker` pins (`tool`, `audit`, `done`, `warn`, `error`) and matching legend (the audit pin is a hollow amber diamond so it is distinct from the filled amber `warn` pin). The graph scrolls sideways in `.workflow-graph-scroll` with a styled thin scrollbar.
 
 ## Relationships
 - **Part of**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]

@@ -6,7 +6,7 @@ files:
   - lib/openai-compat-store.ts
   - app/api/agent/providers/route.ts
   - components/openai-providers-card.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/component
@@ -56,7 +56,7 @@ flowchart TD
 
 ### API & Connections UI (`app/api/agent/providers/route.ts`, `components/openai-providers-card.tsx`)
 - **`/api/agent/providers`**: Protected by `localRequest(req)`. `GET` returns public masked provider summaries; `POST` handles `save`, `delete`, and `test` actions, clearing `agent().openaiCompat.clearCache()` on mutations.
-- **`OpenAiProvidersCard`**: Renders built-in and custom OpenAI-compatible provider cards in Settings → Connections, showing env vs. saved key badges, enable toggle, base URL, masked API key input (`clearApiKey`), pinned models with one-click chips from `Test & list models`, and custom endpoint CRUD.
+- **`OpenAiProvidersCard`**: A `connection-card` in Settings → Connections whose status reads "N of M providers ready" (enabled and keyed, or keyless) and whose action is "Add endpoint" (custom endpoint form). Providers render as a compact `.provider-list` of `.provider-row`s (name + host, `.provider-key` status chip for env/saved/needed/no key, pinned-model count or "Unsaved changes", enable `Switch`); the row toggle (`.provider-row-toggle`, one open at a time) expands `.provider-form` with base URL, masked API key (`clearApiKey`), pinned models, the `Test & list models` result (`.provider-test`, with "Add to pinned" chips), Clear saved key / Remove, and Save. Toggling the switch opens the row so Save is in reach. A footnote states where keys are stored.
 
 ## Relationships
 - **Part of**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]]

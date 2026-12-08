@@ -6,7 +6,7 @@ files:
   - lib/agent-settings-store.ts
   - app/api/agent/settings/route.ts
   - components/agent-settings.tsx
-last_updated: 2026-12-06
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/component
@@ -51,7 +51,7 @@ flowchart TD
 
 ### API & Settings UI (`app/api/agent/settings/route.ts`, `components/agent-settings.tsx`)
 - **`/api/agent/settings`**: Enforces `localRequest(req)`. `GET` returns `{ settings, baseline, models: await agent().models(), modelHints: collectEvalModelHints() }`. `POST` parses `agentSettingsSchema`, validates every feature choice against live `agent().models()`, and writes via `saveAgentSettings()`.
-- **`AgentSettings`**: Renders the practice language toggle (`Java 25` / `C++26`), platform preset selector (`Low` / `Custom`), background analysis toggles (`solvingAnalysis`, `preIntakeReview`) with 5h/30d practice usage summary from `/api/diagnostics?usage=1&mode=practice`, one-click role-paired team profile cards, grouped model/effort dropdowns annotated with per-role `EvalModelHint` metrics (auditor, reference, debrief/rating, and reflection), `auditorFallback` policy in Custom mode, and a dirty-state sticky save bar.
+- **`AgentSettings`**: Renders the practice language toggle (`Java 25` / `C++26`), platform preset selector (`Low` / `Custom`), background analysis toggles (`solvingAnalysis`, `preIntakeReview`) with 5h/30d practice usage summary from `/api/diagnostics?usage=1&mode=practice`, a "Team profile" `Select` leading the feature table (options show provider and pairing; selecting applies the profile and switches to Custom; the active profile's pairing is the row caption), grouped model/effort dropdowns whose options render the per-role `EvalModelHint` metric (auditor, reference, debrief/rating, and reflection) as a second line while the closed picker shows only the model name, the selected model's "Eval benchmark" line under its picker, `auditorFallback` policy in Custom mode, and a dirty-state sticky save bar.
 
 ## Relationships
 - **Part of**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]]

@@ -234,12 +234,7 @@ export default function AocHelpChat({
           </Button>
         ) : undefined
       }
-      note={
-        <span>
-          {cfg.profileLabel} API & syntax reference · Untimed AoC workspace (no
-          coaching record or ratings).
-        </span>
-      }
+      note={<span>Untimed AoC workspace · no coaching record or ratings.</span>}
       hasVisibleMessages={visibleEntries.length > 0}
       scrollKey={`${resolvedThreadId}:${visibleEntries.length}:${visibleEntries.at(-1)?.state ?? ""}`}
       error={error}

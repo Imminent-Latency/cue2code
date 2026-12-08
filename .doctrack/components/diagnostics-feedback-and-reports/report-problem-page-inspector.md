@@ -4,7 +4,7 @@ type: component
 files:
   - lib/page-inspector.ts
   - components/report-problem.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/component
@@ -43,7 +43,8 @@ stateDiagram-v2
 - **Browser Error Ring Buffer**: Listens globally to `window` `"error"` and `"unhandledrejection"` events, keeping the last 8 sanitized error strings (`recentErrors`, 300 chars max each) for automatic attachment to `pageContext`.
 - **Screenshot Capture (`captureScreenshot`)**: Dynamically imports `modern-screenshot`'s `domToJpeg`, captures `document.body` at `scale: 1`, `quality: 0.78`, `backgroundColor: "#0e1518"`, translating by `(-scrollX, -scrollY)`, filtering out `[data-report-overlay]`, with `credentials: "same-origin"` and a `3500ms` race timeout (over `3000ms` library timeout) and a `5,500,000`-char data-URL budget. Falls back cleanly with `screenshotNote` if capture fails or exceeds budget.
 - **Picking Overlay & Auto-Categorization**: Installs capturing-phase `pointermove`, `mouseover`, `click`, and `keydown` (`Escape`) listeners on `window` plus `document.body.classList.add("report-picking-active")`. `defaultCategoryForElement()` maps `semantic.region` (`coaching-message`, `reflection-message`, `evaluation`, `reference-help`, `aoc-reference-help` → `"AI / Coach response"`; `prescription` → `"Poor recommendation"`; `editor` → `"Editor issue"`; default `"UI / Layout"`).
-- **Submission & Toast Notification**: Submits `{ action: "create", flag }` with `target.kind: "page-report"` to `/api/review-flags`, dispatches `"duo-review-flags-changed"`, and shows a `useManagedToast("report-problem-saved", ...)` link via `reportRouteHref(savedId)`.
+- **Picker & Preview Layout (`app/globals.css`)**: `.report-picker-bar` is fixed bottom-center (wraps within `100vw − 32px`) so the breadcrumb bar, Report button and session toolbars stay pickable; the hover tooltip and `.report-chip`s are 12px. `.report-screenshot-frame` shrinks to the image (`width: fit-content`, image `max-height` 280px, 360px for `.detail`) instead of cropping it, so the percentage `.report-screenshot-box` lands on the picked element.
+- **Submission & Toast Notification**: Submits `{ action: "create", flag }` with `target.kind: "page-report"` to `/api/review-flags`, dispatches `"duo-review-flags-changed"`, and shows a `useManagedToast("report-problem-saved", ...)` link via `reportRouteHref(savedId)` with `priority: 450`, so the confirmation sits on top of standing connection errors.
 
 ## Relationships
 - **Part of**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]

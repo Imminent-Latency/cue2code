@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Code2, X } from "lucide-react";
 import { Button, Panel } from "@/components/ui";
 
@@ -39,11 +39,24 @@ export function EditorSurface({
   onRetryDiagnostics?: () => void;
   statusMeta: string;
 }) {
+  const tabsRef = useRef<HTMLDivElement>(null);
+  // Keep the active tab visible when the strip overflows behind the header controls.
+  useEffect(() => {
+    const strip = tabsRef.current;
+    const active = strip?.querySelector<HTMLElement>(".aoc-open-tab.active");
+    if (!strip || !active) return;
+    const start = active.offsetLeft - strip.offsetLeft;
+    const end = start + active.offsetWidth + 16;
+    if (start < strip.scrollLeft) strip.scrollLeft = start;
+    else if (end > strip.scrollLeft + strip.clientWidth)
+      strip.scrollLeft = end - strip.clientWidth;
+  }, [activeFile, openTabs.length]);
   return (
     <Panel className="coding-pane wb-center-pane">
       <div className="pane-title wb-editor-header">
         {multiFileTabs ? (
           <div
+            ref={tabsRef}
             className="aoc-file-tabs"
             role="tablist"
             aria-label="Open project files"

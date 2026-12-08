@@ -71,6 +71,10 @@ const shortTime = (at: number) =>
     minute: "2-digit",
   });
 
+// Cards show the model's own name; the provider path is in the title and in
+// the detail panel's configuration line.
+const modelName = (model: string) => model.split("/").pop() || model;
+
 const elapsedMs = (r: TraceRun) =>
   Math.max(0, (r.endedAt ?? Date.now()) - r.startedAt);
 
@@ -247,9 +251,14 @@ export default function AgentsHub({
                         <p>{agent.tagline}</p>
                         <span
                           className={`agent-card-model${choice ? "" : " is-baseline"}`}
+                          title={
+                            choice
+                              ? `${choice.model} · ${choice.effort} effort`
+                              : undefined
+                          }
                         >
                           {choice
-                            ? `${choice.model} · ${choice.effort}`
+                            ? `${modelName(choice.model)} · ${choice.effort}`
                             : "Baseline"}
                         </span>
                       </div>
@@ -354,10 +363,13 @@ export default function AgentsHub({
                           {selectedStats.calls.toLocaleString()}
                         </strong>
                         <span className="usage-stat-detail">
-                          {selectedStats.successRate}% succeeded
-                          {selectedStats.failedCalls > 0
-                            ? ` · ${selectedStats.failedCalls} failed`
-                            : ""}
+                          {selectedStats.calls === 0
+                            ? "No calls in 30 days"
+                            : `${selectedStats.successRate}% succeeded${
+                                selectedStats.failedCalls > 0
+                                  ? ` · ${selectedStats.failedCalls} failed`
+                                  : ""
+                              }`}
                         </span>
                       </div>
                       <div className="usage-stat">
@@ -371,11 +383,11 @@ export default function AgentsHub({
                         </span>
                       </div>
                       <div className="usage-stat">
-                        <span className="usage-stat-label">
-                          Cache efficiency
-                        </span>
+                        <span className="usage-stat-label">Cache hits</span>
                         <strong className="usage-stat-value">
-                          {selectedStats.cacheHitRate}%
+                          {selectedStats.calls > 0
+                            ? `${selectedStats.cacheHitRate}%`
+                            : "—"}
                         </strong>
                         <span className="usage-stat-detail">
                           {formatCompactTokens(selectedStats.cachedInputTokens)}{" "}
@@ -387,10 +399,12 @@ export default function AgentsHub({
                         <strong className="usage-stat-value">
                           {selectedStats.calls > 0
                             ? formatDurationMs(selectedStats.avgDurationMs)
-                            : "-"}
+                            : "—"}
                         </strong>
                         <span className="usage-stat-detail">
-                          {formatDurationMs(selectedStats.durationMs)} total
+                          {selectedStats.calls > 0
+                            ? `${formatDurationMs(selectedStats.durationMs)} total`
+                            : "No timings yet"}
                         </span>
                       </div>
                     </div>

@@ -11,7 +11,6 @@ import {
 } from "react";
 import dynamic from "next/dynamic";
 import {
-  Badge,
   Checkbox,
   Modal,
   NavLink,
@@ -41,7 +40,10 @@ import { useProblemPrescription } from "./problem-prescription";
 import TodayView from "./today-view";
 import ProblemCatalog from "./problem-catalog";
 import AocView from "./aoc-view";
-import ProgressView, { type ProgressTab } from "./progress-view";
+import ProgressView, {
+  PROGRESS_TAB_LABELS,
+  type ProgressTab,
+} from "./progress-view";
 import ConnectionsView from "./connections-view";
 import SettingsView, {
   SETTINGS_PAGE_LABELS,
@@ -163,6 +165,14 @@ const SECTION_LABELS: Record<Section, string> = {
   agents: "Agents",
   evals: "Eval Suite",
   settings: "Settings",
+};
+// Breadcrumb leaf for the Eval Suite; mirrors the PageTabs labels in evals-view.tsx.
+const EVALS_TAB_LABELS: Record<EvalsTab, string> = {
+  catalog: "Catalog & Leaderboards",
+  overview: "Overview",
+  matrix: "Results Matrix",
+  traces: "Trace Inspector",
+  docs: "Docs & Architecture",
 };
 const PRIMARY_NAV = [
   { id: "today", label: "Today", icon: Compass },
@@ -2174,6 +2184,28 @@ export default function Workspace({
         return formatAppRoute({ view: "evals", tab: "catalog" });
     }
   };
+  // Sections with nested pages show "Section › Page"; the rest show the section.
+  const breadcrumbSection =
+    view === "settings" ||
+    view === "agents" ||
+    view === "evals" ||
+    view === "history"
+      ? SECTION_LABELS[view]
+      : null;
+  const breadcrumbLeaf =
+    view === "settings"
+      ? SETTINGS_PAGE_LABELS[settingsPage]
+      : view === "agents"
+        ? AGENTS_TAB_LABELS[agentsTab]
+        : view === "evals"
+          ? EVALS_TAB_LABELS[evalTab]
+          : view === "history"
+            ? PROGRESS_TAB_LABELS[progressTab]
+            : view !== "attempt"
+              ? SECTION_LABELS[view]
+              : attempt?.phase === "active"
+                ? "Assessment"
+                : "Your session";
   return (
     <div
       className={
@@ -2299,27 +2331,12 @@ export default function Workspace({
         <header className="topbar">
           <div className="breadcrumb">
             Workspace <ChevronRight size={14} />
-            {view === "settings" && (
+            {breadcrumbSection && (
               <>
-                {SECTION_LABELS.settings} <ChevronRight size={14} />
+                {breadcrumbSection} <ChevronRight size={14} />
               </>
             )}
-            {view === "agents" && (
-              <>
-                {SECTION_LABELS.agents} <ChevronRight size={14} />
-              </>
-            )}
-            <strong>
-              {view === "settings"
-                ? SETTINGS_PAGE_LABELS[settingsPage]
-                : view === "agents"
-                  ? AGENTS_TAB_LABELS[agentsTab]
-                  : view !== "attempt"
-                    ? SECTION_LABELS[view]
-                    : attempt?.phase === "active"
-                      ? "Assessment"
-                      : "Your session"}
-            </strong>
+            <strong>{breadcrumbLeaf}</strong>
           </div>
           <div className="top-status">
             {state?.sandboxMode && <span className="local-tag">TEST MODE</span>}
@@ -3065,18 +3082,8 @@ function Assessment({
           >
             <Tabs.List aria-label="Test workbench">
               <Tabs.Tab value="tests">Test cases</Tabs.Tab>
-              <Tabs.Tab
-                value="results"
-                rightSection={
-                  attempt.jobs.length > 0 ? (
-                    <Badge size="xs" variant="light">
-                      {attempt.jobs.length}
-                    </Badge>
-                  ) : undefined
-                }
-              >
-                Results
-              </Tabs.Tab>
+              {/* The run count is the dock badge on "Tests"; not repeated here. */}
+              <Tabs.Tab value="results">Results</Tabs.Tab>
               <span className="judge-label">LeetCode judge</span>
             </Tabs.List>
           </Tabs>
@@ -3307,18 +3314,21 @@ function Review({
           <h3>Assessment feedback: {a.problem.title}</h3>
           {evaluation?.summary && <CoachText>{evaluation.summary}</CoachText>}
           <Findings evaluation={evaluation} />
-          <ResearchSources research={evaluation?.research} />
-          {evaluation && (
-            <AiFeedbackPrompt
-              variant="inline"
-              prompt="Were these takeaways helpful?"
-              target={{
-                kind: "debrief-evaluation",
-                attemptId: a.id,
-                createdAt: evaluation.createdAt,
-              }}
-            />
-          )}
+          {/* Sources, the agent-run link and the rating share one footer row. */}
+          <div className="learning-summary-meta">
+            <ResearchSources research={evaluation?.research} />
+            {evaluation && (
+              <AiFeedbackPrompt
+                variant="inline"
+                prompt="Were these takeaways helpful?"
+                target={{
+                  kind: "debrief-evaluation",
+                  attemptId: a.id,
+                  createdAt: evaluation.createdAt,
+                }}
+              />
+            )}
+          </div>
         </Panel>
         {a.followup?.feedback && (
           <Panel className="panel coached-workspace">

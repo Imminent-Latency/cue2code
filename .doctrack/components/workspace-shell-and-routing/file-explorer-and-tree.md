@@ -4,7 +4,7 @@ type: component
 files:
   - lib/file-tree.ts
   - components/workbench/file-explorer.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/component
@@ -44,6 +44,7 @@ Validates and constructs deterministic hierarchical project trees (`lib/file-tre
 - **Portal Context Menu & Root Path Copy**:
   - `openContextMenu(e, target)` clamps menu coordinates to viewport and renders via `createPortal(..., document.body)` with role `"menu"`, closing on outside `mousedown`, `Escape`, `scroll`, or `blur`.
   - Exposes `"Open"`, `"Set as Run entry"` (for `runnableSet` files), `"New file…"`, `"New folder…"`, `"Expand/Collapse folder"`, `"Rename"`, `"Move to project root"`, `"Copy relative path"`, `"Reload from disk"`, and `"Delete"`.
+  - Sizing (UI pass 2026-12-07): header label is an 11px uppercase caption, header icon buttons are 26×26 and row icon buttons 22×22 (row actions show on hover or keyboard focus), and the drop hint and footer path use the 12px caption size.
   - Footer button (`copyRootPath`) copies `rootDir ?? rootLabel` to clipboard with `1500ms` confirmation feedback.
 
 ## Internal Logic

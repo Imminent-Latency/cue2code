@@ -1,9 +1,12 @@
 /* Mantine owns controls; legacy classes continue to own the workspace layout. */
-/* Badges are uppercase labels: xs (9px) and sm (10px) are raised to the 11px floor. */
-.mantine-Badge-root[data-size="xs"],
-.mantine-Badge-root[data-size="sm"] {
-  --badge-fz: 11px;
-  --badge-height: 18px;
+/* Badges are uppercase labels: xs (9px) and sm (10px) are raised to the 11px floor.
+   Mantine sets --badge-fz and --badge-height inline from its per-size tokens, so the
+   tokens are overridden here (a rule on --badge-fz itself loses to the inline style). */
+.mantine-Badge-root.mantine-Badge-root {
+  --badge-fz-xs: 11px;
+  --badge-fz-sm: 11px;
+  --badge-height-xs: 18px;
+  --badge-height-sm: 18px;
 }
 .mantine-Button-root.button,
 .mantine-Button-root.text-button,
@@ -26,6 +29,19 @@
 .mantine-Button-root.toggle:hover:not(:disabled) {
   background: var(--button-hover);
   color: var(--button-hover-color, var(--button-color));
+}
+/* Shared pressed state for "toggle" buttons (same tint the reflection replay
+   toggles use). */
+.mantine-Button-root.toggle.active,
+.mantine-Button-root.toggle[aria-pressed="true"] {
+  --button-bg: #20332c;
+  --button-hover: #264036;
+  --button-color: #c9eed6;
+  box-shadow: inset 0 0 0 1px rgba(156, 224, 190, 0.3);
+}
+.mantine-Button-root.toggle.active svg,
+.mantine-Button-root.toggle[aria-pressed="true"] svg {
+  color: var(--mint);
 }
 .mantine-Button-root:disabled {
   opacity: 0.45;
@@ -163,6 +179,11 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+/* Red/green status icons vanish on the filled active pill; use its text colour there. */
+.duo-case-tabs .mantine-Tabs-tab[data-active] .case-status-pass,
+.duo-case-tabs .mantine-Tabs-tab[data-active] .case-status-fail {
+  color: currentColor;
 }
 .duo-case-tabs .mantine-Tabs-panel {
   padding-top: 5px;
@@ -435,6 +456,48 @@
 .reflection-flags > span {
   font-size: var(--type-caption);
   color: var(--muted);
+}
+/* The strip plus its "Show all N (M more)" cue when chips run off the edge. */
+.timeline-chip-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.timeline-chip-row > .reflection-flags {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* Expanded: wrapped rows, bounded to three so the recording keeps its room. */
+.reflection-flags.expanded {
+  flex-wrap: wrap;
+  max-height: 102px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.timeline-chip-row:has(> .reflection-flags.expanded) {
+  align-items: flex-end;
+}
+.timeline-chip-row:has(> .reflection-flags.expanded) > .timeline-chip-more {
+  margin-bottom: var(--space-1);
+}
+.timeline-chip-more {
+  flex-shrink: 0;
+  height: 26px;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--type-caption);
+  color: var(--mint);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.timeline-chip-more:hover {
+  text-decoration: underline;
 }
 
 /* Timeline markers, analysis windows, tooltips, and assessment inspector */
@@ -1368,6 +1431,31 @@
   display: block;
   margin: 10px 0 6px;
 }
+.java-help-messages > .java-help-exchange:first-child {
+  padding-top: 0;
+}
+/* Promptbook panel: "Inspect agent run" and the activity toggle share one meta
+   row (as in the reflection pane); an expanded activity takes the full width. */
+.java-help-chat .java-help-exchange {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-3);
+}
+.java-help-chat .java-help-exchange > * {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.java-help-chat .java-help-exchange > :is(.agent-trace-link, .agent-chat-activity) {
+  flex: 0 1 auto;
+  margin: var(--space-2) 0 0;
+}
+.java-help-chat .java-help-exchange > .agent-chat-activity:has(> .agent-activity-content) {
+  flex-basis: 100%;
+}
+.java-help-exchange > .reflection-speaker:first-child {
+  margin-top: 0;
+}
 .java-help-exchange .coach-prose {
   font-size: 13px;
   line-height: 1.65;
@@ -1409,7 +1497,6 @@
 .chat-code-context small { font-size:var(--type-caption); }
 
 .research-sources { margin-top:var(--space-3); border-top:1px solid var(--line); padding-top:var(--space-1); font-size:var(--type-caption); line-height:1.6; min-width:0; }
-.research-sources > strong { font-size:11px; letter-spacing:.04em; color:var(--muted); }
 .research-claim { margin:var(--space-2) 0 var(--space-3); }
 .research-claim > p { margin:0 0 2px; }
 .research-claim > small, .research-source > small { display:block; color:var(--muted); font-size:var(--type-caption); }

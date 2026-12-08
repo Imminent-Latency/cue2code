@@ -208,7 +208,7 @@ export default function FocusedLearning({
         {hasExercise ? (
           <CoachText prompt>{evaluation!.exercise.prompt}</CoachText>
         ) : evaluation?.debriefStatus === "failed" ? (
-          <div className="reflection-takeaway">
+          <div className="reflection-debrief-status failed" role="status">
             <p className="small">
               {evaluation.debriefError ??
                 "Could not prepare the focused exercise right now."}
@@ -223,7 +223,7 @@ export default function FocusedLearning({
             )}
           </div>
         ) : (
-          <p className="small" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <p className="small focused-preparing" role="status">
             <LoaderCircle size={15} className="spin" />
             Preparing your focused practice exercise from the reflection…
           </p>

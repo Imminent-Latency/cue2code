@@ -4,7 +4,7 @@ type: index
 doctrack_version: "3.0.0"
 monorepo: false
 initialized: 2026-12-05
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 tags:
   - doctrack/type/index
   - doctrack/status/active
@@ -64,6 +64,7 @@ flowchart TD
 - [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]
 - [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]
 - [[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]
+- [[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]
 
 ### Decisions
 - [[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]]
@@ -73,6 +74,7 @@ flowchart TD
 - [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]]
 - [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]
 - [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector over Inline Flags]]
+- [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]]
 
 ### Interfaces
 - [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
@@ -120,6 +122,7 @@ flowchart TD
 | app/layout.tsx | workspace-shell-and-routing | app-router-and-paths |
 | app/page.tsx | workspace-shell-and-routing | app-router-and-paths |
 | app/[...slug]/page.tsx | workspace-shell-and-routing | app-router-and-paths |
+| app/not-found.tsx | workspace-shell-and-routing | app-router-and-paths |
 | lib/routes.ts | workspace-shell-and-routing | app-router-and-paths |
 | components/app-provider.tsx | workspace-shell-and-routing | app-router-and-paths |
 | app/mantine.css | workspace-shell-and-routing | app-router-and-paths |

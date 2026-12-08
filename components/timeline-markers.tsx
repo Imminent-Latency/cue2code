@@ -2,6 +2,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -545,6 +546,30 @@ export function TimelineOverlayTrack({
     });
   }, [projection.flags, deckWidth]);
   const flagRowCount = Math.max(1, ...flagRows.map((r) => r + 1));
+
+  // The chip strip is one scrolling row; when chips run past its edge, a
+  // "Show all" control says how many are hidden and wraps them on request.
+  const chipStripRef = useRef<HTMLDivElement>(null);
+  const chipStripId = useId();
+  const [chipsOpen, setChipsOpen] = useState(false);
+  const [hiddenChips, setHiddenChips] = useState(0);
+  const chipCount = projection.windows.length + projection.flags.length;
+  useEffect(() => {
+    const el = chipStripRef.current;
+    if (!el || chipsOpen || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      // Unscrolled positions; a chip reaching into the faded edge counts.
+      const edge = el.getBoundingClientRect().right - 12;
+      let hidden = 0;
+      for (const chip of el.querySelectorAll(":scope > .timeline-chip"))
+        if (chip.getBoundingClientRect().right + el.scrollLeft > edge) hidden++;
+      setHiddenChips(hidden);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [chipsOpen, chipCount]);
   const hint = interactive
     ? "Drag to scrub · drag top brace to loop · click bar to inspect"
     : "Hover to preview · click to inspect";
@@ -906,46 +931,66 @@ export function TimelineOverlayTrack({
         </div>
       )}
 
-      <div className="reflection-flags" aria-label="Flagged moments and windows">
-        {projection.windows.map((w) => (
-          <Button
-            key={w.id}
-            className={
-              selectedId === w.id
-                ? "button primary timeline-chip"
-                : "button secondary timeline-chip window"
-            }
-            aria-pressed={selectedId === w.id}
-            onClick={() => onSelect(w)}
+      <div className="timeline-chip-row">
+        <div
+          ref={chipStripRef}
+          id={chipStripId}
+          className={chipsOpen ? "reflection-flags expanded" : "reflection-flags"}
+          aria-label="Flagged moments and windows"
+        >
+          {projection.windows.map((w) => (
+            <Button
+              key={w.id}
+              className={
+                selectedId === w.id
+                  ? "button primary timeline-chip"
+                  : "button secondary timeline-chip window"
+              }
+              aria-pressed={selectedId === w.id}
+              onClick={() => onSelect(w)}
+            >
+              {w.kind === "solving-window" ? (
+                <Layers size={12} />
+              ) : (
+                <Compass size={12} />
+              )}
+              {w.label}
+            </Button>
+          ))}
+          {projection.flags.map((f) => (
+            <Button
+              key={f.id}
+              className={
+                selectedId === f.id
+                  ? "button primary timeline-chip"
+                  : `button secondary timeline-chip ${f.kind}`
+              }
+              aria-pressed={selectedId === f.id}
+              onClick={() => onSelect(f)}
+            >
+              <FlagPinIcon kind={f.kind} />
+              {f.label}
+            </Button>
+          ))}
+          {!projection.windows.length && !projection.flags.length && (
+            <span>
+              Flagged moments and analysis windows will appear here as your
+              attempt is recorded and reviewed.
+            </span>
+          )}
+        </div>
+        {(chipsOpen || hiddenChips > 0) && (
+          <button
+            type="button"
+            className="timeline-chip-more"
+            aria-expanded={chipsOpen}
+            aria-controls={chipStripId}
+            onClick={() => setChipsOpen((open) => !open)}
           >
-            {w.kind === "solving-window" ? (
-              <Layers size={12} />
-            ) : (
-              <Compass size={12} />
-            )}
-            {w.label}
-          </Button>
-        ))}
-        {projection.flags.map((f) => (
-          <Button
-            key={f.id}
-            className={
-              selectedId === f.id
-                ? "button primary timeline-chip"
-                : `button secondary timeline-chip ${f.kind}`
-            }
-            aria-pressed={selectedId === f.id}
-            onClick={() => onSelect(f)}
-          >
-            <FlagPinIcon kind={f.kind} />
-            {f.label}
-          </Button>
-        ))}
-        {!projection.windows.length && !projection.flags.length && (
-          <span>
-            Flagged moments and analysis windows will appear here as your
-            attempt is recorded and reviewed.
-          </span>
+            {chipsOpen
+              ? "Show less"
+              : `Show all ${chipCount} (${hiddenChips} more)`}
+          </button>
         )}
       </div>
     </div>

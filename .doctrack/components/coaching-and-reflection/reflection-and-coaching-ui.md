@@ -8,7 +8,7 @@ files:
   - components/focused-learning.tsx
   - components/question-review-details.tsx
   - components/coach-text.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-07
 status: active
 tags:
   - doctrack/type/component
@@ -41,7 +41,9 @@ flowchart TD
 ### Replay-Synchronized Reflection Workspace (`components/reflection-workspace.tsx`)
 - **Split-Pane Replay & Problem View (`SplitPane`)**:
   - Left pane switches between read-only `CodeEditor` (`diff` mode comparing against `focused.startSeq` or `seq - 1`, `onAskHelp` attaching `useEditorChat` snapshots at `seq`) and `ProblemDescription`.
-  - Playback engine drives `playhead` at `1× | 2× | 4× | 8×` via `playbackPosition()` with pause-excluded `recordingDuration(a)`, `TimelineOverlayTrack` + `TimelineInspectorCard`, expandable `pauses` activity log, and `"Follow coach"` (`localStorage["duo-reflection-follow"]`) auto-jumping/looping to `last.focus`.
+  - Playback engine drives `playhead` at `1× | 2× | 4× | 8×` via `playbackPosition()` with pause-excluded `recordingDuration(a)`, `TimelineOverlayTrack` + `TimelineInspectorCard`, expandable `pauses` activity log, and a `"Follow coach"` toggle (`aria-pressed`, `localStorage["duo-reflection-follow"]`) auto-jumping/looping to `last.focus`. The toggle sits with `Compare changes` in the recording heading's `.reflection-view-toggles` group (not in the tabs bar), so the `Conversation / Takeaways / Promptbook · N` tabs fit the right pane at 1024px.
+- **Coach reply stack**: reply, then `Show this moment` beside the closed `Context` disclosure, then closed `Sources & assumptions` beside `View reply activity`, then the inline `AiFeedbackPrompt`; an opened disclosure takes the full row (`.reflection-chat .reflection-message` flex rules).
+- **Takeaways tab order**: summary with a `.reflection-takeaways-meta` row (sources + `Inspect agent run`), `What you demonstrated` / `Worth practicing` / `Still to discuss`, `DevelopmentSummary`, the `Inspect the question and evidence review` disclosure, then `Were these takeaways helpful?` last. Preparing (spinner) and failed (`Retry takeaways`) debriefs render one `.reflection-debrief-status` surface.
 - **Auto-Prepare & Auto-Reflect (`started` ref)**: Automatically dispatches `"prepare"` when `!last && !a.reflection?.analysisReady` or `"reflect"` once `a.reflection?.intake` is present (and `!busy && !waitingJudge && !closed`).
 - **Debrief Warmup Fallback**: Opening the `"takeaways"` tab while `ready && !debriefReady && evaluation.debriefStatus !== "failed"` automatically triggers `onAgent("evaluate")`.
 - **Turn Controls (`buildReflectionControlsState`)**:
@@ -59,7 +61,7 @@ flowchart TD
 - **`DevelopmentSummary`**: Lists every recorded/proposed/coach approach (`Debrief baseline` tag, `intent.status` label, verbatim `intent.evidence` blockquotes, `Replay this stage`, and `Add context or correct` composer pre-fill) plus `development.revisits` with `Discuss or correct` pre-fill.
 
 ### Focused Practice View (`components/focused-learning.tsx`)
-- Displays the synthesized `evaluation.exercise` (auto-triggering `onAgent("evaluate")` when `!hasExercise && !closed && !busy && evaluation?.debriefStatus !== "failed"`).
+- Displays the synthesized `evaluation.exercise` (auto-triggering `onAgent("evaluate")` when `!hasExercise && !closed && !busy && evaluation?.debriefStatus !== "failed"`), with a `.focused-preparing` spinner line while preparing and the shared `.reflection-debrief-status failed` surface (`Retry exercise`) on failure.
 - Before `a.followup` exists, collects the immutable `"Your first response"` (`action: "answer"`).
 - Once `a.followup` exists, displays the frozen snapshot, optional collapsible `Earlier feedback`, `Talk it through` conversation (`CoachText`, `ResearchSources`, `AgentActivity`, inline `AiFeedbackPrompt`, `SavedCodeContext`), pending retry/`Edit turn` recovery, and `ChatComposer` attaching `{ source: "coached" }` workspace context.
 - Right sidebar renders `understanding.criteria` (`demonstrated` / `open` with verbatim quote citations from `"first-response"` or follow-up turns), `understanding.support` status, `Move on` / `Skip coaching` (`SessionFeedbackModal` when started and unrated), and post-exit `Continue coaching` / `Try focused practice` re-entry (`action: "learn"`).
