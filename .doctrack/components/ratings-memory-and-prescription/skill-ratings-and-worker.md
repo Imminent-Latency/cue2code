@@ -8,7 +8,7 @@ files:
   - lib/rating-worker.ts
   - lib/practice-metrics.ts
   - app/api/ratings/route.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 status: active
 tags:
   - doctrack/type/component
@@ -63,13 +63,13 @@ flowchart TD
 - **Deterministic Replay (`replayRatingLedger`, `mergeRatingSnapshots`)**: Replays sorted `launches` + `events` (`attempt-graded`, `compensating-recompute`, `reflection-rescue` capping `implScore` at `0.65`, `concept-event`), zeroing `selection` weight when `selectionSpoilerRevealed` or `steeredDomainExplicit` is set, and sorting concept transitions deterministically.
 
 ### SQLite Store & Profile Builder (`lib/rating-store.ts`, `lib/rating-profile.ts`)
-- **`RatingStore` (`lib/rating-store.ts`)**: Creates `practice_launches`, `rating_jobs`, `skill_rating_events` (partial unique index on `attemptId WHERE kind = 'attempt-graded'`), and `catalog_problems`; stores `director_preferences`, `onboarding_state`, `practice_language`, and `catalog_sync_state` in `library_meta`. Supports `copyCatalogFrom()`, `exportSnapshot()`, and `replaceSnapshot()` with merge support.
-- **`buildRatingProfile()` (`lib/rating-profile.ts`)**: Replays ledger with trajectory callbacks, joins attempt titles/verdicts from `db.history()`, computes 13 domain display ratings, 24 concept retrievabilities, `nextAssessmentGate(history)`, deferred reflections, job counts, and `getCatalogSyncStatus()`.
+- **`RatingStore` (`lib/rating-store.ts`)**: Operates asynchronously over `AttemptStore`'s `SqlDatabase` (`lib/db/`), creating `practice_launches`, `rating_jobs`, `skill_rating_events` (partial unique index on `attemptId WHERE kind = 'attempt-graded'`), and `catalog_problems`; stores `director_preferences`, `onboarding_state`, `practice_language`, and `catalog_sync_state` in `library_meta`. Supports async `copyCatalogFrom()`, `exportSnapshot()`, and `replaceSnapshot()` with merge support.
+- **`buildRatingProfile()` (`lib/rating-profile.ts`)**: Asynchronously replays ledger with trajectory callbacks, joins attempt titles/verdicts from `db.history()`, computes 13 domain display ratings, 24 concept retrievabilities, `nextAssessmentGate(history)`, deferred reflections, job counts, and `getCatalogSyncStatus()`.
 
 ### Background Drain Worker & API (`lib/rating-worker.ts`, `app/api/ratings/route.ts`)
-- **`drainPendingRatingJobs()`**: Uses an `activeDrains` `WeakMap<DatabaseSync, Promise>` for per-DB single-flight protection (`bypassSingleFlight` optional). Claims `pending`, expired `running` (`claimExpiresAt <= now`), or retryable `failed` (`attempts < maxJobAttempts || forceRetryFailed`) jobs ordered by `launchSeq ASC` with a `30_000ms` lease (`claimOwnerId`).
+- **`drainPendingRatingJobs()`**: Uses an `activeDrains` `WeakMap<AttemptStore, Promise>` (with `SqlDatabase` / lease coordination) for per-store single-flight protection (`bypassSingleFlight` optional). Claims `pending`, expired `running` (`claimExpiresAt <= now`), or retryable `failed` (`attempts < maxJobAttempts || forceRetryFailed`) jobs ordered by `launchSeq ASC` with a `30_000ms` lease (`claimOwnerId`).
 - Runs `gradeFn` (default `gradeAttemptWithAgent` -> `runRatingAttribution`) inside `traced({ role: "rating attribution", kind: "workflow" })`, verifies lease ownership before atomically inserting `attempt-graded` (`idempotencyKey = "graded:" + attemptId`) and marking `rating_jobs` `complete`. Fails immediately on `isDeterministicRatingError()`, otherwise backs off `15_000 * 2^(attempts-1)` ms (`0` under `NODE_TEST_CONTEXT`). `kickoffBackgroundRatingDrain()` fires non-blocking drains in production.
-- **`app/api/ratings/route.ts`**: Local-only `GET` returning `buildRatingProfile(database())`, and `POST` handling `set-onboarding` (updates profile language, preferences, onboarding state), `set-preferences`, and `retry-drain` (`forceRetryFailed: true`).
+- **`app/api/ratings/route.ts`**: Local-only `GET` returning `await buildRatingProfile(await database())`, and `POST` handling `set-onboarding` (updates profile language, preferences, onboarding state), `set-preferences`, and `retry-drain` (`forceRetryFailed: true`).
 
 ### Client Metrics & SVG Geometry (`lib/practice-metrics.ts`)
 - **`computeTridecagonScale()` & `buildTridecagonGeometry()`**: Computes 13-spoke radar rings (`auto` around `globalMu` or `full` `[600, >=1800]`), global-rating reference polygon, and implementation/selection vertex polygons.

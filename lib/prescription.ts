@@ -82,16 +82,15 @@ Return a concise, encouraging, spoiler-free reason grounded in up to 4 supplied 
 }
 export const prescriptionPolicy = prescriptionPolicyFor("java");
 
-export function prescriptionContextKeyForIntent(
+export async function prescriptionContextKeyForIntent(
   db: AttemptStore,
   intent: PrescriptionIntent,
   language: LanguageId = "java",
   isPremium = false,
   skippedSlugs: string[] = [],
 ) {
-  const prefs = db.ratings.getPreferences();
-  const rev = db.memory
-    .profile("planning")
+  const prefs = await db.ratings.getPreferences();
+  const rev = (await db.memory.profile("planning"))
     .map((p) => `${p.id}:${p.revision}`)
     .sort();
   return digest(
@@ -106,20 +105,20 @@ export function prescriptionContextKeyForIntent(
   );
 }
 
-export function prescriptionContextKey(
+export async function prescriptionContextKey(
   db: AttemptStore,
   choice: AgentChoice,
   language: LanguageId = "java",
   isPremium = false,
 ) {
-  const m = db.memory.export();
+  const m = await db.memory.export();
   return digest({
     policy: 9,
     language,
     isPremium,
     choice,
-    preferences: db.memory.profile("planning"),
-    directorPrefs: db.ratings.getPreferences(),
+    preferences: await db.memory.profile("planning"),
+    directorPrefs: await db.ratings.getPreferences(),
     suppressed: m.suppressed,
   });
 }
@@ -127,17 +126,13 @@ export function prescriptionContextKey(
 const planningChoice = () =>
   resolveAgentChoice(readAgentSettings(), "planner", baselineAgentModel());
 
-export function listSavedPrescriptionsById(
+export async function listSavedPrescriptionsById(
   db: AttemptStore,
-): Map<string, SavedPrescriptionRecord & { raw: Prescription; skippedSlugs: string[] }> {
-  const rows = db.db
-    .prepare(
-      "SELECT data FROM memory_uses WHERE json_extract(data,'$.prescription') IS NOT NULL ORDER BY at DESC LIMIT 40",
-    )
-    .all() as { data: string }[];
+): Promise<Map<string, SavedPrescriptionRecord & { raw: Prescription; skippedSlugs: string[] }>> {
+  const rows = await db.memory.listPrescriptionUses(40);
   const out = new Map<string, SavedPrescriptionRecord & { raw: Prescription; skippedSlugs: string[] }>();
   for (const row of rows) {
-    const parsed = prescriptionSchema.safeParse(JSON.parse(row.data).prescription);
+    const parsed = prescriptionSchema.safeParse(row.prescription);
     if (!parsed.success) continue;
     const p = parsed.data;
     if (!p.intent || out.has(p.id)) continue;
@@ -160,13 +155,13 @@ export function listSavedPrescriptionsById(
   return out;
 }
 
-export function savedPrescription(
+export async function savedPrescription(
   db: AttemptStore,
   _choice = planningChoice(),
   language: LanguageId = "java",
   isPremium = false,
-): Prescription | undefined {
-  const history = db.history();
+): Promise<Prescription | undefined> {
+  const history = await db.history();
   const usedPrescriptionIds = new Set(
     history
       .map((a) => a.prescription?.id)
@@ -176,21 +171,15 @@ export function savedPrescription(
     (max, a) => Math.max(max, a.createdAt),
     0,
   );
-  const ratingState = db.ratings.replayState();
+  const ratingState = await db.ratings.replayState();
   const currentSlotIndex =
     ratingState.prescribedCount < 4
       ? ratingState.prescribedCount
       : ratingState.prescribedCount % 5;
 
-  const rows = db.db
-    .prepare(
-      "SELECT data FROM memory_uses WHERE json_extract(data,'$.prescription') IS NOT NULL ORDER BY at DESC LIMIT 12",
-    )
-    .all() as { data: string }[];
+  const rows = await db.memory.listPrescriptionUses(12);
   for (const row of rows) {
-    const parsed = prescriptionSchema.safeParse(
-      JSON.parse(row.data).prescription,
-    );
+    const parsed = prescriptionSchema.safeParse(row.prescription);
     if (!parsed.success) continue;
     const p = parsed.data;
     if ((p.language ?? "java") !== language) continue;
@@ -201,7 +190,7 @@ export function savedPrescription(
     if (latestAttemptCreatedAt > p.createdAt) return undefined;
     if (p.intent && p.intent.slotIndex !== currentSlotIndex) return undefined;
     if (p.intent) {
-      const expectedKey = prescriptionContextKeyForIntent(
+      const expectedKey = await prescriptionContextKeyForIntent(
         db,
         p.intent,
         language,
@@ -210,28 +199,18 @@ export function savedPrescription(
       );
       return p.contextKey === expectedKey ? p : undefined;
     }
-    return p.contextKey === prescriptionContextKey(db, _choice, language, isPremium)
+    return p.contextKey === (await prescriptionContextKey(db, _choice, language, isPremium))
       ? p
       : undefined;
   }
   return undefined;
 }
 
-export function revealPrescriptionSpoiler(db: AttemptStore, prescriptionId: string) {
-  const rows = db.db
-    .prepare(
-      "SELECT id, data FROM memory_uses WHERE json_extract(data,'$.prescription.id') = ? LIMIT 1",
-    )
-    .all(prescriptionId) as { id: string; data: string }[];
-  for (const row of rows) {
-    const parsed = JSON.parse(row.data);
-    if (parsed.prescription) {
-      parsed.prescription.selectionSpoilerRevealed = true;
-      db.db
-        .prepare("UPDATE memory_uses SET data = ? WHERE id = ?")
-        .run(JSON.stringify(parsed), row.id);
-    }
-  }
+export async function revealPrescriptionSpoiler(
+  db: AttemptStore,
+  prescriptionId: string,
+): Promise<void> {
+  await db.memory.markPrescriptionSpoilerRevealed(prescriptionId);
 }
 
 type Pending = CatalogRequest & {
@@ -257,12 +236,12 @@ const globals = globalThis as typeof globalThis & {
 };
 const jobs = (globals.duoPrescriptions ??= new WeakMap<AttemptStore, Job>());
 
-export function prescriptionStatus(
+export async function prescriptionStatus(
   db: AttemptStore,
   choice = planningChoice(),
   language: LanguageId = "java",
   isPremium = false,
-): PrescriptionStatus {
+): Promise<PrescriptionStatus> {
   const job = jobs.get(db);
   if (job?.state === "running" && job.generation !== dataGeneration()) {
     job.state = "failed";
@@ -276,7 +255,7 @@ export function prescriptionStatus(
   }
   const matchingJob = job && job.language === language ? job : undefined;
   return {
-    prescription: savedPrescription(db, choice, language, isPremium),
+    prescription: await savedPrescription(db, choice, language, isPremium),
     job: matchingJob
       ? {
           id: matchingJob.id,
@@ -367,7 +346,7 @@ const runPlanner: Run = (input, tools, choice, language = "java") =>
     { tools, language },
   );
 
-export function startPrescription(
+export async function startPrescription(
   db: AttemptStore,
   another = false,
   deps: {
@@ -378,18 +357,18 @@ export function startPrescription(
     skipDrain?: boolean;
   } = {},
   language: LanguageId = "java",
-) {
-  if (recommend(db.history()))
+): Promise<PrescriptionStatus> {
+  if (recommend(await db.history()))
     throw new Error(
       "Finish or resume your current learning session before choosing another problem.",
     );
   const choice = deps.choice ?? planningChoice();
   const isPremium = Boolean(deps.isPremium);
-  prescriptionStatus(db, choice, language, isPremium);
+  await prescriptionStatus(db, choice, language, isPremium);
   const existing = jobs.get(db);
   if (existing?.state === "running" && existing.language === language)
     return prescriptionStatus(db, choice, language, isPremium);
-  const previous = savedPrescription(db, choice, language, isPremium);
+  const previous = await savedPrescription(db, choice, language, isPremium);
   if (previous && !another && !deps.override)
     return prescriptionStatus(db, choice, language, isPremium);
 
@@ -471,24 +450,28 @@ async function generatePrescription(
     await drainPendingRatingJobs(db).catch(() => {});
   }
 
-  const state = db.ratings.replayState();
-  const prefs = db.ratings.getPreferences();
-  const onboarding = db.ratings.getOnboarding();
-  const disguisableCounts = db.ratings.getDisguisableCounts(opts.isPremium);
+  const state = await db.ratings.replayState();
+  const prefs = await db.ratings.getPreferences();
+  const onboarding = await db.ratings.getOnboarding();
+  const disguisableCounts = await db.ratings.getDisguisableCounts(opts.isPremium);
 
+  const history = await db.history();
   const solvedSlugs = new Set<string>(
-    db
-      .history()
+    history
       .filter((a) =>
         a.jobs.some((j) => j.kind === "submit" && j.summary?.verdict === "Accepted"),
       )
       .map((a) => a.problem.titleSlug),
   );
   const slugForAttempt = new Map<string, string>(
-    db.history().map((a) => [a.id, a.problem.titleSlug]),
+    history.map((a) => [a.id, a.problem.titleSlug]),
   );
-  const coachedRevisitSlugs = db.ratings.coachedRevisitSlugs(todayDay, 5, slugForAttempt);
-  const dbCatalog = db.ratings.getCatalogProblems();
+  const coachedRevisitSlugs = await db.ratings.coachedRevisitSlugs(
+    todayDay,
+    5,
+    slugForAttempt,
+  );
+  const dbCatalog = await db.ratings.getCatalogProblems();
   const catalog: CatalogProblemRow[] =
     dbCatalog.length > 0 ? dbCatalog : seedCatalogRows(solvedSlugs);
 
@@ -578,7 +561,7 @@ async function generatePrescription(
     );
   }
 
-  job.contextKey = prescriptionContextKeyForIntent(
+  job.contextKey = await prescriptionContextKeyForIntent(
     db,
     activeIntent,
     job.language,
@@ -587,8 +570,8 @@ async function generatePrescription(
   );
 
   const supplied = new Map<string, SkillEvidence>();
-  const recent = db.memory.search({ limit: 200 });
-  const outstandingRevisits = db.memory.search({
+  const recent = await db.memory.search({ limit: 200 });
+  const outstandingRevisits = await db.memory.search({
     outcome: "revisit",
     currentOnly: true,
     limit: 6,
@@ -642,7 +625,7 @@ async function generatePrescription(
         if (++evidenceSearches > 6)
           throw new Error("Evidence lookup limit reached.");
         const input = evidenceSearchSchema.parse(raw);
-        const records = db.memory.search({
+        const records = await db.memory.search({
           query: input.query,
           skillId: input.skillId ?? undefined,
           limit: 12,
@@ -765,7 +748,7 @@ async function generatePrescription(
 
   try {
     job.stage = "Selecting the best fit from your shortlist";
-    const preferences = db.memory.profile("planning");
+    const preferences = await db.memory.profile("planning");
     const response = await run(
       {
         today: new Date(now).toISOString().slice(0, 10),
@@ -804,15 +787,15 @@ async function generatePrescription(
       );
     }
     if (
-      recommend(db.history()) ||
+      recommend(await db.history()) ||
       job.generation !== dataGeneration() ||
-      prescriptionContextKeyForIntent(
+      (await prescriptionContextKeyForIntent(
         db,
         activeIntent,
         job.language,
         opts.isPremium,
         opts.skippedSlugs,
-      ) !== job.contextKey
+      )) !== job.contextKey
     ) {
       throw new Error(
         "Your history or settings changed during selection. Please try again.",
@@ -882,7 +865,7 @@ async function generatePrescription(
         };
       }),
     };
-    db.memory.recordUse({
+    await db.memory.recordUse({
       role: "planner",
       preferences: preferences.map(({ id, revision }) => ({ id, revision })),
       evidenceIds: [...supplied.keys()],
@@ -911,15 +894,15 @@ export async function coachPrescription(
   language: LanguageId = "java",
   isPremium = false,
 ) {
-  const state = db.ratings.replayState();
-  const prefs = db.ratings.getPreferences();
-  const prev = savedPrescription(db, planningChoice(), language, isPremium);
+  const state = await db.ratings.replayState();
+  const prefs = await db.ratings.getPreferences();
+  const prev = await savedPrescription(db, planningChoice(), language, isPremium);
   const currentIntent =
     prev?.intent ??
     selectNextIntent(state, dayFromTimestamp(Date.now()), {
-      startingTier: db.ratings.getOnboarding().startingTier,
+      startingTier: (await db.ratings.getOnboarding()).startingTier,
       preferences: prefs,
-      disguisableCounts: db.ratings.getDisguisableCounts(isPremium),
+      disguisableCounts: await db.ratings.getDisguisableCounts(isPremium),
     });
 
   const choice = planningChoice();
@@ -933,7 +916,7 @@ export async function coachPrescription(
   });
 
   if (steered.proposedPreference?.freeTextPreference) {
-    db.memory.add({
+    await db.memory.add({
       text: steered.proposedPreference.freeTextPreference,
       scope: "planning",
       status: "proposed",
@@ -947,13 +930,13 @@ export async function coachPrescription(
   const validatedOverride = steered.override;
   const leaked = steered.spoilerLeaked;
   const status = validatedOverride
-    ? startPrescription(
+    ? await startPrescription(
         db,
         false,
         { isPremium, override: validatedOverride },
         language,
       )
-    : prescriptionStatus(db, choice, language, isPremium);
+    : await prescriptionStatus(db, choice, language, isPremium);
   if (steered.proposedPreference) {
     validateDirectorPreferences({
       focusDomains: steered.proposedPreference.focusDomains ?? prefs.focusDomains,

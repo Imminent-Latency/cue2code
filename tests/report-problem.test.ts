@@ -42,17 +42,17 @@ test("ReviewFlags persists page-report screenshot to disk and strips base64 from
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-report-test-"));
   try {
     const dbPath = path.join(tempDir, "diagnostics.sqlite");
-    const log = new TraceStore(dbPath);
-    const span = log.start({ role: "coach", kind: "coach-reply", mode: "practice" });
+    const log = await TraceStore.open(dbPath);
+    const span = await log.start({ role: "coach", kind: "coach-reply", mode: "practice" });
     const traceId = span.id;
-    span.finish("succeeded");
+    await span.finish("succeeded");
 
-    const flags = new ReviewFlags(log);
+    const flags = await ReviewFlags.open(log);
     const reportId = randomUUID();
     // Minimal 1x1 PNG encoded in base64
     const tinyPngBase64 =
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
-    const created = flags.create({
+    const created = await flags.create({
       id: reportId,
       category: "UI / Layout",
       note: "Bottom button clips on narrow screens.",
@@ -133,6 +133,7 @@ test("ReviewFlags persists page-report screenshot to disk and strips base64 from
       ),
     );
     assert.equal(missingScreenshotRes.status, 404);
+    await log.close();
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }

@@ -24,14 +24,14 @@ export async function GET(req: Request) {
       })
       .parse(params);
 
-    const feedback = new AiFeedbackStore();
+    const feedback = await AiFeedbackStore.open();
 
     if (q.id) {
-      return json(feedback.get(q.id));
+      return json(await feedback.get(q.id));
     }
 
     if (q.format === "jsonl") {
-      const body = feedback.exportJsonl({
+      const body = await feedback.exportJsonl({
         kind: q.kind,
         sentiment: q.sentiment,
       });
@@ -51,15 +51,15 @@ export async function GET(req: Request) {
         .split(",")
         .map((k) => k.trim())
         .filter(Boolean);
-      return json({ bySubjectKey: feedback.forSubjectKeys(keys) });
+      return json({ bySubjectKey: await feedback.forSubjectKeys(keys) });
     }
 
     if (q.attemptId && !q.kind && !q.sentiment) {
-      return json({ items: feedback.forAttempt(q.attemptId) });
+      return json({ items: await feedback.forAttempt(q.attemptId) });
     }
 
     return json(
-      feedback.list({
+      await feedback.list({
         kind: q.kind,
         sentiment: q.sentiment,
         attemptId: q.attemptId,
@@ -78,8 +78,8 @@ export async function POST(req: Request) {
     if (body?.action !== "upsert") {
       throw new Error("Choose a supported feedback action.");
     }
-    const feedback = new AiFeedbackStore();
-    return json({ item: feedback.upsert(body.feedback) });
+    const feedback = await AiFeedbackStore.open();
+    return json({ item: await feedback.upsert(body.feedback) });
   } catch (e) {
     return failure(e);
   }

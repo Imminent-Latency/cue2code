@@ -8,7 +8,7 @@ files:
   - components/feedback/index.ts
   - components/feedback/ai-feedback-prompt.tsx
   - components/feedback/ai-feedback-view.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 status: active
 tags:
   - doctrack/type/component
@@ -52,18 +52,18 @@ flowchart TD
 - **Bundle Shape (`AiFeedbackRecord`)**: `{ format: "cue2code-ai-feedback", version: 1, capturedAt, updatedAt, target, context, settingsAtCapture, traces, traceNote }`.
 
 ### SQLite Store, Snapshot Capture & JSONL Export (`lib/ai-feedback.ts`)
-- **Schema (`AiFeedbackStore`)**: Shares `TraceStore.db` (`traces()`), creating `ai_feedback` (`id` PK, `subjectKey` UNIQUE, `createdAt`, `updatedAt`, `kind`, `sentiment`, `score`, `attemptId`, `summary` JSON, `bundle` JSON) with indexes on `createdAt DESC`, `attemptId`, and `(kind, sentiment)`.
+- **Schema (`AiFeedbackStore`)**: Operates asynchronously over `TraceStore.db` (`SqlDatabase` resolved via `await AiFeedbackStore.open(log?)` -> `await traces()`, with lazy `ready()`), creating `ai_feedback` (`id` PK, `subjectKey` UNIQUE, `createdAt`, `updatedAt`, `kind`, `sentiment`, `score`, `attemptId`, `summary` JSON, `bundle` JSON) with indexes on `createdAt DESC`, `attemptId`, and `(kind, sentiment)`.
 - **Idempotent Upsert (`upsert`)**:
-  - Validates input with `aiFeedbackInputSchema`, resolves `subjectKey = feedbackSubjectKey(target)`, and preserves existing `id`, `createdAt`, and prior `note` (when `input.note` is omitted) on conflict.
-  - Hydrates target context from `memory_uses` (`readPrescriptionRecord` + `prescriptionSchema`), `agent_runs` (for `prescription-coach` fallback trace lookup), `aocDatabase().getHelp()` (`aoc-reference-help`), or `store(attemptId).get(attemptId)` (supporting `"legacy-feedback"` in `coaching-message`).
-  - Snapshots an independent copy of the linked run family via `this.log.export(traceId)` (surviving future trace pruning/retention expiry; records `traceState: "captured" | "unavailable" | "none"`), plus `readAgentSettings()` as `settingsAtCapture`.
+  - Validates input with `aiFeedbackInputSchema`, resolves `subjectKey = feedbackSubjectKey(target)`, and preserves existing `id`, `createdAt`, and prior `note` (when `input.note` is omitted) on conflict inside an atomic async transaction/query flow.
+  - Hydrates target context from `memory_uses` (`readPrescriptionRecord` + `prescriptionSchema`), `agent_runs` (for `prescription-coach` fallback trace lookup), `await (await aocDatabase()).getHelp()` (`aoc-reference-help`), or `await (await store(attemptId)).get(attemptId)` (supporting `"legacy-feedback"` in `coaching-message`).
+  - Snapshots an independent copy of the linked run family via `await this.log.export(traceId)` (surviving future trace pruning/retention expiry; records `traceState: "captured" | "unavailable" | "none"`), plus `readAgentSettings()` as `settingsAtCapture`.
   - Applies `redact()` to both `summary` and `bundle`, enforces a `64 MiB` (`64 * 1024 * 1024` bytes) encoded bundle ceiling, and upserts via `ON CONFLICT(subjectKey) DO UPDATE`.
-- **Queries & Dataset Export**: `get()`, `getBySubjectKey()`, `forAttempt()`, `forSubjectKeys()` (capped at 200 keys), `list()` (paginated 1–200 items, default 50, returning `countsBySentiment` and `countsByKind` rollups), and `exportJsonl()` (chronological `ORDER BY createdAt ASC, rowid ASC`, one `{ ...summary, bundle }` JSON line per record).
+- **Queries & Dataset Export**: Async `get()`, `getBySubjectKey()`, `forAttempt()`, `forSubjectKeys()` (capped at 200 keys), `list()` (paginated 1–200 items, default 50, returning `countsBySentiment` and `countsByKind` rollups), and `exportJsonl()` (chronological `ORDER BY createdAt ASC, rowid ASC`, one `{ ...summary, bundle }` JSON line per record).
 
 ### HTTP Endpoint (`app/api/feedback/route.ts`)
 - Enforces `localRequest(req)` (`runtime = "nodejs"`).
 - **`GET`**: Supports `?id=<uuid>`, `?format=jsonl` (streams `application/x-ndjson; charset=utf-8` with `Content-Disposition: attachment; filename="cue2code-ai-feedback.jsonl"` and `Cache-Control: no-store`), `?subjectKeys=...` (comma-separated bulk hydration), `?attemptId=<uuid>` (when `kind` and `sentiment` are omitted), and paginated `list()` filtering by `kind`, `sentiment`, `attemptId`, `offset`.
-- **`POST`**: Requires `body.action === "upsert"` and delegates to `new AiFeedbackStore().upsert(body.feedback)`.
+- **`POST`**: Requires `body.action === "upsert"` and delegates to `await (await AiFeedbackStore.open()).upsert(body.feedback)`.
 
 ### React Provider, Prompts & Browser (`components/feedback/*`)
 - **`AiFeedbackProvider` & `useAiFeedbackLookup` (`ai-feedback-prompt.tsx`)**: Deduplicates client fetches (`ensureAttempt`, `ensureSubjectKeys` batching up to 120 keys) and caches `AiFeedbackSummary` by `subjectKey` across messages/cards.

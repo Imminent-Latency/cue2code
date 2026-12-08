@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { openNodeSqlite, type SqlDatabase } from "./db";
 import {
   normalizeDefaultLanguage,
   resolveDefaultLanguage,
@@ -86,11 +86,11 @@ function defaultSettingsLanguage(): LanguageId {
   }
 }
 
-export function resolveProfileLanguage(
+export async function resolveProfileLanguage(
   db: AttemptStore,
   profileId = activeProfileId(),
-): LanguageId {
-  if (db.ratings.hasPracticeLanguage()) {
+): Promise<LanguageId> {
+  if (await db.ratings.hasPracticeLanguage()) {
     return db.ratings.getPracticeLanguage();
   }
   if (profileId === DEFAULT_PROFILE_ID) {
@@ -99,13 +99,13 @@ export function resolveProfileLanguage(
   return DEFAULT_LANGUAGE;
 }
 
-export function setActiveProfileLanguage(language: LanguageId): {
+export async function setActiveProfileLanguage(language: LanguageId): Promise<{
   language: LanguageId;
   profiles: ProfilesPayload;
-} {
+}> {
   const normalized = normalizeLanguage(language);
-  const db = database();
-  db.ratings.setPracticeLanguage(normalized);
+  const db = await database();
+  await db.ratings.setPracticeLanguage(normalized);
   if (!process.env.DUO_DATABASE && activeProfileId() === DEFAULT_PROFILE_ID) {
     try {
       const current = readAgentSettings();
@@ -118,13 +118,13 @@ export function setActiveProfileLanguage(language: LanguageId): {
       /* Profile database remains authoritative even if settings cannot be saved. */
     }
   }
-  return { language: normalized, profiles: listProfiles() };
+  return { language: normalized, profiles: await listProfiles() };
 }
 
-function summarizeProfile(
+async function summarizeProfile(
   record: ProfileRecord,
   activeId: string,
-): ProfileSummary {
+): Promise<ProfileSummary> {
   const isDefault = record.id === DEFAULT_PROFILE_ID;
   const isActive = record.id === activeId;
   const dbPath =
@@ -137,8 +137,8 @@ function summarizeProfile(
       : globalStore.duoPracticeStores?.get("practice:" + dbPath);
 
   if (cached) {
-    const onboarding = cached.ratings.getOnboarding();
-    const state = cached.ratings.replayState();
+    const onboarding = await cached.ratings.getOnboarding();
+    const state = await cached.ratings.replayState();
     return {
       id: record.id,
       name: record.name,
@@ -150,8 +150,8 @@ function summarizeProfile(
         welcomeDismissed: onboarding.welcomeDismissed,
         prescribedCount: state.prescribedCount,
       }),
-      language: resolveProfileLanguage(cached, record.id),
-      attemptCount: cached.history().length,
+      language: await resolveProfileLanguage(cached, record.id),
+      attemptCount: (await cached.history()).length,
     };
   }
 
@@ -175,13 +175,13 @@ function summarizeProfile(
     ? defaultSettingsLanguage()
     : DEFAULT_LANGUAGE;
   let attemptCount = 0;
-  let sqlite: DatabaseSync | undefined;
+  let sqlite: SqlDatabase | undefined;
   try {
-    sqlite = new DatabaseSync(dbPath, { readOnly: true });
+    sqlite = openNodeSqlite(dbPath, { readOnly: true });
     try {
-      const onboardingRow = sqlite
-        .prepare("SELECT value FROM library_meta WHERE key = 'onboarding_state'")
-        .get() as { value: string } | undefined;
+      const onboardingRow = await sqlite.get<{ value: string }>(
+        "SELECT value FROM library_meta WHERE key = 'onboarding_state'",
+      );
       if (onboardingRow?.value) {
         const parsed = JSON.parse(onboardingRow.value) as {
           welcomeDismissed?: boolean;
@@ -192,9 +192,9 @@ function summarizeProfile(
       /* Ignore older schemas without library_meta entries. */
     }
     try {
-      const langRow = sqlite
-        .prepare("SELECT value FROM library_meta WHERE key = 'practice_language'")
-        .get() as { value: string } | undefined;
+      const langRow = await sqlite.get<{ value: string }>(
+        "SELECT value FROM library_meta WHERE key = 'practice_language'",
+      );
       if (langRow?.value) {
         const parsed = JSON.parse(langRow.value);
         if (parsed === "java" || parsed === "cpp") language = parsed;
@@ -203,21 +203,17 @@ function summarizeProfile(
       /* Fall back cleanly if practice_language is absent. */
     }
     try {
-      const launchRow = sqlite
-        .prepare(
-          "SELECT COUNT(*) AS c FROM practice_launches WHERE prescribed != 0",
-        )
-        .get() as { c: number } | undefined;
+      const launchRow = await sqlite.get<{ c: number }>(
+        "SELECT COUNT(*) AS c FROM practice_launches WHERE prescribed != 0",
+      );
       prescribedCount = Number(launchRow?.c ?? 0);
     } catch {
       /* Older DBs may predate practice_launches. */
     }
     try {
-      const attemptRow = sqlite
-        .prepare(
-          "SELECT COUNT(*) AS c FROM attempts WHERE COALESCE(json_extract(data,'$.demonstration'),0) = 0",
-        )
-        .get() as { c: number } | undefined;
+      const attemptRow = await sqlite.get<{ c: number }>(
+        "SELECT COUNT(*) AS c FROM attempts WHERE COALESCE(json_extract(data,'$.demonstration'),0) = 0",
+      );
       attemptCount = Number(attemptRow?.c ?? 0);
     } catch {
       /* Ignore missing attempts table on partial files. */
@@ -225,7 +221,7 @@ function summarizeProfile(
   } catch {
     /* Fall back to defaults if an inactive profile DB is temporarily unreadable. */
   } finally {
-    sqlite?.close();
+    await sqlite?.close();
   }
 
   return {
@@ -244,12 +240,14 @@ function summarizeProfile(
   };
 }
 
-export function listProfiles(): ProfilesPayload {
+export async function listProfiles(): Promise<ProfilesPayload> {
   const registry = readRegistry();
   return {
     activeProfileId: registry.activeProfileId,
-    profiles: registry.profiles.map((p) =>
-      summarizeProfile(p, registry.activeProfileId),
+    profiles: await Promise.all(
+      registry.profiles.map((p) =>
+        summarizeProfile(p, registry.activeProfileId),
+      ),
     ),
     lockedToEnvDatabase: Boolean(process.env.DUO_DATABASE),
   };
@@ -263,9 +261,11 @@ function assertMutableRegistry() {
   }
 }
 
-export function createProfile(rawName: string): ProfilesPayload & {
-  createdProfileId: string;
-} {
+export async function createProfile(rawName: string): Promise<
+  ProfilesPayload & {
+    createdProfileId: string;
+  }
+> {
   assertMutableRegistry();
   const name = profileNameSchema.parse(rawName);
   const registry = readRegistry();
@@ -274,24 +274,24 @@ export function createProfile(rawName: string): ProfilesPayload & {
   let sourceStore =
     existsSync(/* turbopackIgnore: true */ sourcePath) ||
     globalStore.duoPracticeStores?.has("practice:" + sourcePath)
-      ? database("practice")
+      ? await database("practice")
       : undefined;
   let temporaryDefaultStore: AttemptStore | undefined;
   if (
-    (!sourceStore || sourceStore.ratings.catalogCount() === 0) &&
+    (!sourceStore || (await sourceStore.ratings.catalogCount()) === 0) &&
     sourceId !== DEFAULT_PROFILE_ID
   ) {
     const defaultPath = practiceFileFor(DEFAULT_PROFILE_ID);
     const cachedDefault = globalStore.duoPracticeStores?.get(
       "practice:" + defaultPath,
     );
-    if (cachedDefault && cachedDefault.ratings.catalogCount() > 0) {
+    if (cachedDefault && (await cachedDefault.ratings.catalogCount()) > 0) {
       sourceStore = cachedDefault;
     } else if (existsSync(/* turbopackIgnore: true */ defaultPath)) {
-      temporaryDefaultStore = new AttemptStore(defaultPath, false, {
+      temporaryDefaultStore = await AttemptStore.open(defaultPath, false, {
         seedHistory: false,
       });
-      if (temporaryDefaultStore.ratings.catalogCount() > 0) {
+      if ((await temporaryDefaultStore.ratings.catalogCount()) > 0) {
         sourceStore = temporaryDefaultStore;
       }
     }
@@ -315,31 +315,33 @@ export function createProfile(rawName: string): ProfilesPayload & {
   };
   writeRegistry(nextRegistry);
   try {
-    const nextStore = database("practice");
+    const nextStore = await database("practice");
     if (sourceStore) {
-      nextStore.ratings.copyCatalogFrom(sourceStore.ratings);
+      await nextStore.ratings.copyCatalogFrom(sourceStore.ratings);
     }
   } catch (error) {
     writeRegistry(registry);
-    closeProfileStores(id);
-    closeProfileTraceStores(id);
-    closeProfileAocStores(id);
+    await closeProfileStores(id);
+    await closeProfileTraceStores(id);
+    await closeProfileAocStores(id);
     rmSync(profileDir(id), { recursive: true, force: true });
     throw error;
   } finally {
     try {
-      temporaryDefaultStore?.db.close();
+      await temporaryDefaultStore?.close();
     } catch {
       /* Ignore close errors on temporary default catalog reader. */
     }
   }
   return {
-    ...listProfiles(),
+    ...(await listProfiles()),
     createdProfileId: id,
   };
 }
 
-export function switchProfile(profileId: string): ProfilesPayload {
+export async function switchProfile(
+  profileId: string,
+): Promise<ProfilesPayload> {
   assertMutableRegistry();
   if (!isValidProfileId(profileId)) throw new Error("Invalid profile ID.");
   const registry = readRegistry();
@@ -356,10 +358,10 @@ export function switchProfile(profileId: string): ProfilesPayload {
   return listProfiles();
 }
 
-export function renameProfile(
+export async function renameProfile(
   profileId: string,
   rawName: string,
-): ProfilesPayload {
+): Promise<ProfilesPayload> {
   assertMutableRegistry();
   if (!isValidProfileId(profileId)) throw new Error("Invalid profile ID.");
   const name = profileNameSchema.parse(rawName);
@@ -376,7 +378,9 @@ export function renameProfile(
   return listProfiles();
 }
 
-export function deleteProfile(profileId: string): ProfilesPayload {
+export async function deleteProfile(
+  profileId: string,
+): Promise<ProfilesPayload> {
   assertMutableRegistry();
   if (!isValidProfileId(profileId)) throw new Error("Invalid profile ID.");
   if (profileId === DEFAULT_PROFILE_ID) {
@@ -399,9 +403,9 @@ export function deleteProfile(profileId: string): ProfilesPayload {
       p.id === nextActiveId ? { ...p, lastUsedAt: now } : p,
     ),
   });
-  closeProfileStores(profileId);
-  closeProfileTraceStores(profileId);
-  closeProfileAocStores(profileId);
+  await closeProfileStores(profileId);
+  await closeProfileTraceStores(profileId);
+  await closeProfileAocStores(profileId);
   rmSync(profileDir(profileId), { recursive: true, force: true });
   rmSync(backupDir(profileId), { recursive: true, force: true });
   return listProfiles();

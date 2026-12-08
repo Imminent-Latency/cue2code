@@ -31,10 +31,10 @@ import { AttemptStore } from "../lib/store";
 import type { Attempt } from "../lib/types";
 import type { z } from "zod";
 
-function makeBaseAttempt(): Attempt {
-  const db = new AttemptStore(":memory:");
-  const base = db.create(demoProblem, 1_500_000, true, 1000);
-  db.db.close();
+async function makeBaseAttempt(): Promise<Attempt> {
+  const db = await AttemptStore.open(":memory:");
+  const base = await db.create(demoProblem, 1_500_000, true, 1000);
+  await db.close();
   const initialSource = "class Solution {\n  int solve(int[] a) {\n    return 0;\n  }\n}";
   const midSource =
     "import java.util.*;\nclass Solution {\n  int solve(int[] a) {\n    Arrays.sort(a);\n    Map<Integer,Integer> m = new HashMap<>();\n    return a.length;\n  }\n}";
@@ -130,8 +130,8 @@ function makeBaseAttempt(): Attempt {
   } as Attempt;
 }
 
-test("buildRecordingIndex detects detours, jobs, javaHelp sources, and stays <50ms on 1200+ events", () => {
-  const attempt = makeBaseAttempt();
+test("buildRecordingIndex detects detours, jobs, javaHelp sources, and stays <50ms on 1200+ events", async () => {
+  const attempt = await makeBaseAttempt();
   const idx = buildRecordingIndex(attempt);
 
   assert.equal(idx.summary.lastSeq, 3);
@@ -156,7 +156,7 @@ test("buildRecordingIndex detects detours, jobs, javaHelp sources, and stays <50
   assert.ok(idx.timelinePhases.length >= 1);
 
   // Latency budget check on synthetic 1,200-event attempt
-  const big = makeBaseAttempt();
+  const big = await makeBaseAttempt();
   const events: any[] = [];
   let seq = 1;
   const src0 = "class Solution { int x = 0; }";
@@ -188,7 +188,7 @@ test("buildRecordingIndex detects detours, jobs, javaHelp sources, and stays <50
 });
 
 test("createQuestionReviewTools provides parallel read-only tools and captures receipts", async () => {
-  const attempt = makeBaseAttempt();
+  const attempt = await makeBaseAttempt();
   const ev = new AgentEvidence(attempt);
   const tools = createQuestionReviewTools(attempt, ev);
 
@@ -220,8 +220,8 @@ test("createQuestionReviewTools provides parallel read-only tools and captures r
   assert.ok(ev.bundle().receipts.length >= 4);
 });
 
-test("receipt-validator handles aliases, smart quotes, technicalClaims, and unverified URLs safely", () => {
-  const attempt = makeBaseAttempt();
+test("receipt-validator handles aliases, smart quotes, technicalClaims, and unverified URLs safely", async () => {
+  const attempt = await makeBaseAttempt();
   const sources = collectVerifiedReviewSources(attempt);
   assert.equal(sources.length, 1);
 
@@ -331,7 +331,7 @@ test("receipt-validator handles aliases, smart quotes, technicalClaims, and unve
 });
 
 test("reviewQuestions preserves javaHelp sources and survives an unretrieved citation in Stage 2/3", async () => {
-  const attempt = makeBaseAttempt();
+  const attempt = await makeBaseAttempt();
   const pqUrl = attempt.javaHelp![0]!.research!.sources[0]!.url;
 
   const q1: ReviewQuestion = {
@@ -505,7 +505,7 @@ test("reviewQuestions preserves javaHelp sources and survives an unretrieved cit
 });
 
 test("makeReviewStageRunner wires parallel question-review tools and normalizes technicalClaims", async () => {
-  const attempt = makeBaseAttempt();
+  const attempt = await makeBaseAttempt();
   const capturedOptions: any[] = [];
   const fakeRuntime = {
     run: async (
@@ -580,7 +580,7 @@ test("makeReviewStageRunner wires parallel question-review tools and normalizes 
 });
 
 test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuestions anchors", async () => {
-  const attempt = makeBaseAttempt();
+  const attempt = await makeBaseAttempt();
   const genRuntime = {
     run: async (
       _role: any,
@@ -625,7 +625,7 @@ test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuesti
   assert.deepEqual(genOut.questions[0].anchors.sourceUrls, []);
 
   // Typo snapping on near-verbatim help question + rejecting fabricated quotes/answers
-  const typoAttempt = makeBaseAttempt();
+  const typoAttempt = await makeBaseAttempt();
   typoAttempt.javaHelp!.push({
     id: "help-typo",
     question: "why are my java checks unabailable?",
@@ -711,7 +711,7 @@ test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuesti
   assert.equal(parsedLatex.answer, 'Costs \\(O(n \\log n)\\) time\nwith "quotes"');
 
   // 1-char UUID typo recovery on >=20-char learner/help IDs while strictly blocking assistant/answer quotes
-  const uuidAttempt = makeBaseAttempt();
+  const uuidAttempt = await makeBaseAttempt();
   const realUserId = "12962fe4-6bbb-4fe8-8407-72890165ba22";
   const typoUserId = "12962fe4-6bbb-4fe7-8407-72890165ba22";
   const realHelpUuid = "5b236ed9-b3bb-490d-8b44-6f39a25d0c29";

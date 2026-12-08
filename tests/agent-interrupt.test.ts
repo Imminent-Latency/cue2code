@@ -168,7 +168,7 @@ function validReflectionValue(message = "Tell me about your approach.") {
 }
 
 test("1. AgentRuntime Codex turn cancellation via AbortSignal sends turn/interrupt (post-start and mid-turn/start), logs interrupted trace, and skips fallback/retry", async () => {
-  const traceDb = new TraceStore(":memory:");
+  const traceDb = await TraceStore.open(":memory:");
   try {
     // Case A: turn/start already resolved with turnId
     {
@@ -216,9 +216,9 @@ test("1. AgentRuntime Codex turn cancellation via AbortSignal sends turn/interru
         threadId: "thr-a",
         turnId: "turn-a",
       });
-      const latest = traceDb.list().runs[0];
+      const latest = (await traceDb.list()).runs[0];
       assert.equal(latest.status, "interrupted");
-      const detail = traceDb.detail(latest.id);
+      const detail = await traceDb.detail(latest.id);
       assert.ok(
         detail.events.some(
           (e: any) =>
@@ -273,7 +273,7 @@ test("1. AgentRuntime Codex turn cancellation via AbortSignal sends turn/interru
       });
     }
   } finally {
-    traceDb.close();
+    await traceDb.close();
   }
 });
 
@@ -335,7 +335,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 `,
   );
 
-  const traceDb = new TraceStore(":memory:");
+  const traceDb = await TraceStore.open(":memory:");
   const pool = new AcpRuntimePool(path.join(tempDir, "workspace"), (id) =>
     id === "claude-acp"
       ? {
@@ -349,7 +349,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   );
   (pool as any).checkClaudeCliAuth = () => ({ signedIn: true, plan: "test-max" });
   try {
-    const trace = traceDb.start({ role: "reflection coach", mode: "test" });
+    const trace = await traceDb.start({ role: "reflection coach", mode: "test" });
     const session = await pool.openSession({
       modelId: "claude-acp/claude-test",
       effort: "low",
@@ -376,8 +376,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     assert.equal(existsSync(cancelLog), true);
     assert.equal(readFileSync(cancelLog, "utf8"), "acp-abort-1");
     session.dispose();
-    trace.finish("interrupted");
-    const detail = traceDb.detail(trace.id);
+    await trace.finish("interrupted");
+    const detail = await traceDb.detail(trace.id);
     assert.ok(
       detail.events.some(
         (e: any) =>
@@ -388,7 +388,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     );
   } finally {
     pool.close();
-    traceDb.close();
+    await traceDb.close();
     rmSync(tempDir, { recursive: true, force: true });
   }
 });
@@ -398,20 +398,20 @@ test("3. shouldAutoRetryReflectError returns false for user stop", () => {
 });
 
 test("4 & 5. POST /api/agent stop mid-flight & idle recall in reflection, including pendingDraft & questionReview rollback and intake protection", async () => {
-  const db = store();
-  const a = db.create(demoProblem, 60000, true);
-  db.transition(a.id, "finish");
+  const db = await store();
+  const a = await db.create(demoProblem, 60000, true);
+  await db.transition(a.id, "finish");
   const intakeId = crypto.randomUUID();
-  saveReflectionIntake(db, a.id, {
+  await saveReflectionIntake(db, a.id, {
     id: intakeId,
     familiarity: "new",
     intendedImplementation: "Check pairs using a hash set as we iterate.",
     spaceComplexity: "O(n)",
     timeComplexity: "O(n)",
   });
-  const savedIntakeAttempt = db.get(a.id);
+  const savedIntakeAttempt = await db.get(a.id);
   savedIntakeAttempt.reflection!.preparedReviewAt = Date.now();
-  db.save(savedIntakeAttempt);
+  await db.save(savedIntakeAttempt);
 
   const runtime = agent();
   const originalRun = runtime.run;
@@ -437,7 +437,7 @@ test("4 & 5. POST /api/agent stop mid-flight & idle recall in reflection, includ
       postReq("/api/agent", { action: "reflect", id: a.id }),
     );
     assert.equal(openRes.status, 200);
-    assert.equal(db.get(a.id).reflection!.messages.length, 2); // intake + opening assistant
+    assert.equal((await db.get(a.id)).reflection!.messages.length, 2); // intake + opening assistant
 
     // 4b. Send a bad follow-up user turn, let question-review taint questionReview & checkpoint pendingDraft, then hit stop mid-flight
     process.env.DUO_REFRESH_QUESTION_REVIEW_EVERY_TURN = "1";
@@ -459,7 +459,7 @@ test("4 & 5. POST /api/agent stop mid-flight & idle recall in reflection, includ
         };
       }
       // Simulate pendingDraft saved for this bad turn just before the slow final turn
-      const current = db.get(a.id);
+      const current = await db.get(a.id);
       current.reflection!.pendingDraft = {
         replyTo: badMsgId,
         draft: validReflectionValue("Half-baked"),
@@ -467,7 +467,7 @@ test("4 & 5. POST /api/agent stop mid-flight & idle recall in reflection, includ
         model: "test",
         savedAt: Date.now(),
       };
-      db.save(current);
+      await db.save(current);
 
       const signal = opts?.signal ?? currentAbortSignal();
       coachEntered();
@@ -510,7 +510,7 @@ test("4 & 5. POST /api/agent stop mid-flight & idle recall in reflection, includ
     const interruptedRes = await reflectPromise;
     assert.equal(interruptedRes.status, 400);
 
-    const afterStop = db.get(a.id);
+    const afterStop = await db.get(a.id);
     assert.equal(afterStop.reflection!.messages.length, 2);
     assert.equal(afterStop.reflection!.pendingDraft, undefined);
     assert.ok(
@@ -545,7 +545,7 @@ test("4 & 5. POST /api/agent stop mid-flight & idle recall in reflection, includ
       }),
     );
     assert.equal(fixedRes.status, 200);
-    assert.equal(db.get(a.id).reflection!.messages.at(-1)?.text, "Great correction!");
+    assert.equal((await db.get(a.id)).reflection!.messages.at(-1)?.text, "Great correction!");
 
     // 5a. Stop when idle refuses to discard an already-answered user message
     const idleAnsweredStop = await (
@@ -583,7 +583,7 @@ test("4 & 5. POST /api/agent stop mid-flight & idle recall in reflection, includ
       }),
     );
     assert.equal(failRes.status, 400);
-    assert.equal(db.get(a.id).reflection!.messages.at(-1)?.id, failedMsgId);
+    assert.equal((await db.get(a.id)).reflection!.messages.at(-1)?.id, failedMsgId);
 
     const idleDiscard = await (
       await agentPost(
@@ -598,21 +598,21 @@ test("4 & 5. POST /api/agent stop mid-flight & idle recall in reflection, includ
     assert.equal(idleDiscard.stopped, false);
     assert.equal(idleDiscard.discarded?.id, failedMsgId);
     assert.equal(idleDiscard.discarded?.text, "edit me later");
-    assert.equal(db.get(a.id).reflection!.messages.at(-1)?.role, "assistant");
+    assert.equal((await db.get(a.id)).reflection!.messages.at(-1)?.role, "assistant");
 
     // 4c. Intake check-in turn is NEVER discarded when stopping opening reflection
-    const b = db.create(demoProblem, 60000, true);
-    db.transition(b.id, "finish");
-    saveReflectionIntake(db, b.id, {
+    const b = await db.create(demoProblem, 60000, true);
+    await db.transition(b.id, "finish");
+    await saveReflectionIntake(db, b.id, {
       id: crypto.randomUUID(),
       familiarity: "new",
       intendedImplementation: "Keep intake intact.",
       spaceComplexity: "O(n)",
       timeComplexity: "O(n)",
     });
-    const bAtt = db.get(b.id);
+    const bAtt = await db.get(b.id);
     bAtt.reflection!.preparedReviewAt = Date.now();
-    db.save(bAtt);
+    await db.save(bAtt);
     let openingEntered!: () => void;
     const openingEnteredPromise = new Promise<void>((res) => {
       openingEntered = res;
@@ -653,8 +653,8 @@ test("4 & 5. POST /api/agent stop mid-flight & idle recall in reflection, includ
     assert.equal(bStop.stopped, true);
     assert.equal(bStop.discarded, null);
     await bReflectPromise;
-    assert.equal(db.get(b.id).reflection!.messages.length, 1);
-    assert.equal(db.get(b.id).reflection!.messages[0].kind, "intake");
+    assert.equal((await db.get(b.id)).reflection!.messages.length, 1);
+    assert.equal((await db.get(b.id)).reflection!.messages[0].kind, "intake");
   } finally {
     runtime.run = originalRun;
     if (prevRefreshEnv === undefined) {
@@ -666,10 +666,10 @@ test("4 & 5. POST /api/agent stop mid-flight & idle recall in reflection, includ
 });
 
 test("6. POST /api/agent stop works for FocusedLearning coaching turns and discards bad user turn", async () => {
-  const db = store();
-  const a = db.create(demoProblem, 60000, true);
-  db.transition(a.id, "finish");
-  const learning = db.transition(a.id, "learn");
+  const db = await store();
+  const a = await db.create(demoProblem, 60000, true);
+  await db.transition(a.id, "finish");
+  const learning = await db.transition(a.id, "learn");
   learning.evaluations.push({
     summary: "Check invariants",
     strengths: [],
@@ -701,7 +701,7 @@ test("6. POST /api/agent stop works for FocusedLearning coaching turns and disca
     ],
     answeredAt: Date.now(),
   };
-  db.save(learning);
+  await db.save(learning);
 
   const runtime = agent();
   const originalRun = runtime.run;
@@ -746,17 +746,17 @@ test("6. POST /api/agent stop works for FocusedLearning coaching turns and disca
     assert.equal(stopBody.discarded?.id, badFollowupId);
     assert.equal(stopBody.discarded?.text, "oops incomplete thought");
     assert.equal((await coachPromise).status, 400);
-    assert.equal(db.get(a.id).followup!.messages!.length, 1);
+    assert.equal((await db.get(a.id)).followup!.messages!.length, 1);
   } finally {
     runtime.run = originalRun;
   }
 });
 
 test("7. POST /api/java-help stop mid-flight cancels lookup, marks failed cleanly, releases lock, and allows immediate resend", async () => {
-  const db = store();
-  const a = db.create(demoProblem, 60000, true, Date.now() - 1000);
+  const db = await store();
+  const a = await db.create(demoProblem, 60000, true, Date.now() - 1000);
   const helpId1 = crypto.randomUUID();
-  db.append(a.id, [
+  await db.append(a.id, [
     {
       seq: 1,
       at: a.createdAt + 1,
@@ -823,7 +823,7 @@ test("7. POST /api/java-help stop mid-flight cancels lookup, marks failed cleanl
 
     // Follow-up lookup succeeds immediately (lock released)
     const helpId2 = crypto.randomUUID();
-    db.append(a.id, [
+    await db.append(a.id, [
       {
         seq: 2,
         at: a.createdAt + 2,
@@ -876,8 +876,8 @@ test("8. POST /api/prescription stop-coach cancels in-flight steering run withou
   const runtime = agent();
   const originalRun = runtime.run;
   try {
-    const db = database();
-    const beforeMemories = db.memory.list().length;
+    const db = await database();
+    const beforeMemories = (await db.memory.list()).length;
 
     let entered!: () => void;
     const enteredPromise = new Promise<void>((res) => {
@@ -912,10 +912,10 @@ test("8. POST /api/prescription stop-coach cancels in-flight steering run withou
     const stopBody = await stopRes.json();
     assert.equal(stopBody.stopped, true);
     assert.equal((await coachPromise).status, 400);
-    assert.equal(db.memory.list().length, beforeMemories);
+    assert.equal((await db.memory.list()).length, beforeMemories);
   } finally {
     runtime.run = originalRun;
-    closeProfileStores("default");
+    await closeProfileStores("default");
     if (prevDataDir === undefined) delete process.env.DUO_DATA_DIR;
     else process.env.DUO_DATA_DIR = prevDataDir;
     if (prevDb === undefined) delete process.env.DUO_DATABASE;

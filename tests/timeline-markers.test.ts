@@ -12,7 +12,7 @@ import {
 import { reflectionFixture } from "../tools/reflection-fixture";
 import type { Evaluation } from "../lib/types";
 
-test("ReviewFlags.forAttempt extracts lightweight timeline anchors and isolates other attempts", () => {
+test("ReviewFlags.forAttempt extracts lightweight timeline anchors and isolates other attempts", async () => {
   const log = new TraceStore(":memory:");
   const flags = new ReviewFlags(log);
   const a1 = reflectionFixture();
@@ -45,7 +45,7 @@ test("ReviewFlags.forAttempt extracts lightweight timeline anchors and isolates 
   };
 
   // 1. Replay editor flag anchored to recording event seq=3
-  flags.create(
+  await flags.create(
     {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       category: "Editor issue",
@@ -66,7 +66,7 @@ test("ReviewFlags.forAttempt extracts lightweight timeline anchors and isolates 
   );
 
   // 2. Reflection reply flag carrying focus [3..4] and traceId
-  flags.create(
+  await flags.create(
     {
       id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
       category: "Unnecessary question",
@@ -81,7 +81,7 @@ test("ReviewFlags.forAttempt extracts lightweight timeline anchors and isolates 
   );
 
   // 3. Flag on a2 must not leak into a1
-  flags.create(
+  await flags.create(
     {
       id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
       category: "Other",
@@ -101,7 +101,7 @@ test("ReviewFlags.forAttempt extracts lightweight timeline anchors and isolates 
     { attempt: (id) => (id === a1.id ? a1 : a2), mode: () => "test" },
   );
 
-  const a1Flags = flags.forAttempt(a1.id);
+  const a1Flags = await flags.forAttempt(a1.id);
   assert.equal(a1Flags.length, 2);
   assert.equal(a1Flags[0].category, "Editor issue");
   assert.equal(a1Flags[0].editor?.seq, 3);
@@ -114,7 +114,7 @@ test("ReviewFlags.forAttempt extracts lightweight timeline anchors and isolates 
     label: "Sorting to HashSet",
   });
   assert.equal(a1Flags[1].traceId, "11111111-1111-4111-8111-111111111111");
-  log.close();
+  await log.close();
 });
 
 test("buildTimelineProjection maps solving windows, approach windows, flags, Java help, review flags, and cross-links questionReview verdicts", () => {

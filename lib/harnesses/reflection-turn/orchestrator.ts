@@ -372,7 +372,7 @@ export async function reflect(
             a,
             choice,
             {
-              ...learnerOptions(a, "reflection coach", memory),
+              ...(await learnerOptions(a, "reflection coach", memory)),
               inheritedSources,
               ...(evalOpts?.timeoutMs ? { timeoutMs: evalOpts.timeoutMs } : {}),
               ...(a.reflection?.pendingDraft &&

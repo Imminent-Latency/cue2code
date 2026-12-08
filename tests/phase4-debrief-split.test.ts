@@ -29,11 +29,11 @@ import {
 import { buildTimelineProjection } from "../lib/timeline-markers";
 import type { Evaluation } from "../lib/types";
 
-function makeSealedAttempt(withIntake = true) {
+async function makeSealedAttempt(withIntake = true) {
   const source = reflectionFixture();
-  const db = new AttemptStore(":memory:");
-  const a = db.create(source.problem, 120_000, true);
-  db.append(
+  const db = await AttemptStore.open(":memory:");
+  const a = await db.create(source.problem, 120_000, true);
+  await db.append(
     a.id,
     source.events.map((e) => ({
       ...e,
@@ -41,9 +41,9 @@ function makeSealedAttempt(withIntake = true) {
       version: e.version ? e.version + 1 : undefined,
     })),
   );
-  db.transition(a.id, "finish");
+  await db.transition(a.id, "finish");
   if (withIntake) {
-    saveReflectionIntake(db, a.id, {
+    await saveReflectionIntake(db, a.id, {
       id: "11111111-1111-4111-8111-000000000101",
       familiarity: "new",
       intendedImplementation: "Two pointer scan from ends",
@@ -144,7 +144,7 @@ test("Phase 4 slim reflection-turn schema strips debrief fields while debriefOut
 });
 
 test("continueReflection saves pending debrief preserving timeline heuristic fallback, then synthesizeAttemptDebrief upgrades it", async () => {
-  const { db, id } = makeSealedAttempt();
+  const { db, id } = await makeSealedAttempt();
   try {
     await continueReflection(db, id, async () => ({
       result: makeSlimTurnResult("ready"),
@@ -152,7 +152,7 @@ test("continueReflection saves pending debrief preserving timeline heuristic fal
       effort: "low",
     }));
 
-    const afterTurn = db.get(id);
+    const afterTurn = await db.get(id);
     const pendingEval = afterTurn.evaluations.at(-1)!;
     assert.equal(pendingEval.debriefStatus, "pending");
     assert.equal(isDebriefReady(pendingEval), false);
@@ -180,7 +180,7 @@ test("continueReflection saves pending debrief preserving timeline heuristic fal
       limitations: [],
       questions: [],
     };
-    db.save(afterTurn);
+    await db.save(afterTurn);
 
     const synthesized = await synthesizeAttemptDebrief(db, id, async (attempt) =>
       synthesizeDebrief(attempt, {
@@ -221,7 +221,7 @@ test("continueReflection saves pending debrief preserving timeline heuristic fal
     );
 
     assert.ok(synthesized);
-    const afterDebrief = db.get(id);
+    const afterDebrief = await db.get(id);
     const readyEval = afterDebrief.evaluations.at(-1)!;
     assert.equal(readyEval.debriefStatus, "ready");
     assert.equal(readyEval.debriefModel, "mock/debrief");
@@ -238,14 +238,14 @@ test("continueReflection saves pending debrief preserving timeline heuristic fal
     const staleRes = await synthesizeAttemptDebrief(db, id, async () => {
       if (pushMidTurn) {
         pushMidTurn = false;
-        const a = db.get(id);
+        const a = await db.get(id);
         a.reflection!.messages.push({
           id: "11111111-1111-4111-8111-000000000999",
           role: "user",
           text: "Actually wait, let me check another idea.",
           createdAt: Date.now(),
         });
-        db.save(a);
+        await db.save(a);
       }
       return {
         summary: "Stale summary",
@@ -259,17 +259,17 @@ test("continueReflection saves pending debrief preserving timeline heuristic fal
       };
     });
     assert.equal(staleRes, null);
-    assert.notEqual(db.get(id).evaluations.at(-1)?.summary, "Stale summary");
+    assert.notEqual((await db.get(id)).evaluations.at(-1)?.summary, "Stale summary");
   } finally {
     cancelBackgroundDebrief(id);
-    db.db.close();
+    await db.close();
   }
 });
 
 test("debrief validator enforces seq bounds, verbatim quotes, and prompt/rubric separation; background warmup dedupes", async () => {
-  const { db, id } = makeSealedAttempt();
+  const { db, id } = await makeSealedAttempt();
   try {
-    const attempt = db.get(id);
+    const attempt = await db.get(id);
 
     // 1. Rejects out-of-range seq
     const badSeq = normalizeDebriefOutput(attempt, {
@@ -361,9 +361,9 @@ test("debrief validator enforces seq bounds, verbatim quotes, and prompt/rubric 
     scheduleBackgroundDebrief(db, id, slowRunner);
     await waitForInFlightDebrief(id);
     assert.equal(calls, 1);
-    assert.equal(isDebriefReady(db.get(id).evaluations.at(-1)), true);
+    assert.equal(isDebriefReady((await db.get(id)).evaluations.at(-1)), true);
   } finally {
     cancelBackgroundDebrief(id);
-    db.db.close();
+    await db.close();
   }
 });

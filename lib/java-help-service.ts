@@ -51,7 +51,7 @@ export async function askJavaHelp(
   ) => Promise<ReferenceAnswer>,
   now = Date.now(),
 ) {
-  let a = db.get(id, now);
+  let a = await db.get(id, now);
   const editor = validateEditorContext(a, input.editor, input.seq);
   const existing = a.javaHelp?.find((h) => h.id === input.id);
   if (
@@ -88,7 +88,7 @@ export async function askJavaHelp(
   delete help.error;
   a.javaHelp ??= [];
   if (!existing) a.javaHelp.push(help);
-  db.save(a);
+  await db.save(a);
   try {
     throwIfAborted();
     const activeThread = normalizePromptbookThreadId(help.threadId);
@@ -109,15 +109,15 @@ export async function askJavaHelp(
       editor,
     );
     throwIfAborted();
-    a = db.get(id);
+    a = await db.get(id);
     Object.assign(
       a.javaHelp!.find((h) => h.id === input.id)!,
       response,
       { state: "ready", generatedAt: Date.now() },
     );
-    db.save(a);
+    await db.save(a);
   } catch (e) {
-    a = db.get(id);
+    a = await db.get(id);
     Object.assign(
       a.javaHelp!.find((h) => h.id === input.id)!,
       {
@@ -129,14 +129,14 @@ export async function askJavaHelp(
             : "Reference lookup failed",
       },
     );
-    db.save(a);
+    await db.save(a);
     throw e;
   }
 }
 
-export function markPendingJavaHelpStopped(db: AttemptStore, id: string) {
-  return db.transaction(() => {
-    const a = db.get(id);
+export async function markPendingJavaHelpStopped(db: AttemptStore, id: string) {
+  return db.transaction(async () => {
+    const a = await db.get(id);
     let changed = false;
     for (const h of a.javaHelp ?? []) {
       if (h.state === "pending") {
@@ -145,19 +145,19 @@ export function markPendingJavaHelpStopped(db: AttemptStore, id: string) {
         changed = true;
       }
     }
-    if (changed) db.save(a);
+    if (changed) await db.save(a);
     return a;
   });
 }
-export function deliverJavaHelp(
+export async function deliverJavaHelp(
   db: AttemptStore,
   id: string,
   helpId: string,
   seq: number,
   now = Date.now(),
 ) {
-  return db.transaction(() => {
-    const a = db.get(id, now);
+  return db.transaction(async () => {
+    const a = await db.get(id, now);
     const help = a.javaHelp?.find((h) => h.id === helpId);
     if (!help || help.state !== "ready")
       throw new Error("The reference reply is not ready.");
@@ -170,7 +170,7 @@ export function deliverJavaHelp(
       );
     help.deliveredAt = now;
     help.responseSeq = seq;
-    db.save(a);
+    await db.save(a);
     return a;
   });
 }

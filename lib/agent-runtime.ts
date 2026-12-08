@@ -528,34 +528,36 @@ export class AgentRuntime {
         }
         const learner = this.learnerContexts?.get(m.params.threadId);
         if (learner && learnerTools.some((t) => t.name === m.params.tool)) {
-          try {
-            const data = learner.handle(m.params.tool, m.params.arguments);
-            this.evidenceContexts
-              .get(m.params.threadId)
-              ?.capture(m.params.tool, m.params.arguments, data);
-            this.send({
-              id: m.id,
-              result: {
-                success: true,
-                contentItems: [
-                  { type: "inputText", text: JSON.stringify(data) },
-                ],
-              },
+          void learner
+            .handle(m.params.tool, m.params.arguments)
+            .then((data) => {
+              this.evidenceContexts
+                .get(m.params.threadId)
+                ?.capture(m.params.tool, m.params.arguments, data);
+              this.send({
+                id: m.id,
+                result: {
+                  success: true,
+                  contentItems: [
+                    { type: "inputText", text: JSON.stringify(data) },
+                  ],
+                },
+              });
+            })
+            .catch((e) => {
+              this.send({
+                id: m.id,
+                result: {
+                  success: false,
+                  contentItems: [
+                    {
+                      type: "inputText",
+                      text: JSON.stringify({ error: String(e) }),
+                    },
+                  ],
+                },
+              });
             });
-          } catch (e) {
-            this.send({
-              id: m.id,
-              result: {
-                success: false,
-                contentItems: [
-                  {
-                    type: "inputText",
-                    text: JSON.stringify({ error: String(e) }),
-                  },
-                ],
-              },
-            });
-          }
           return;
         }
         const research = this.researchContexts?.get(m.params.threadId);
@@ -1258,7 +1260,7 @@ export class AgentRuntime {
         }
         if (learner && learnerTools.some((t) => t.name === toolName)) {
           try {
-            const data = learner.handle(toolName, toolArgs);
+            const data = await learner.handle(toolName, toolArgs);
             if (researchActive)
               retrievedEvidence.capture(toolName, toolArgs, data);
             return { ok: true, data };
@@ -1379,7 +1381,7 @@ export class AgentRuntime {
       try {
         throwIfAborted(signal);
         const payload = learner
-          ? { taskContext: input, learnerContext: learner.input() }
+          ? { taskContext: input, learnerContext: await learner.input() }
           : input;
         let value = options?.resumeFrom
           ? await executeAcpTurn({
@@ -1464,7 +1466,7 @@ export class AgentRuntime {
         });
         value = loopResult.value;
         const bundle = loopResult.bundle;
-        learner?.finish();
+        await learner?.finish();
         if (bundle && trace) bundle.traceId = trace.id;
         return {
           value,
@@ -1902,7 +1904,7 @@ export class AgentRuntime {
     let activeThread: Awaited<ReturnType<typeof startCodexThread>> | undefined;
     try {
       const payload = learner
-        ? { taskContext: input, learnerContext: learner.input() }
+        ? { taskContext: input, learnerContext: await learner.input() }
         : input;
       let value: any;
       let turnSearched = false;
@@ -2204,7 +2206,7 @@ export class AgentRuntime {
       });
       value = codexLoopResult.value;
       const bundle = codexLoopResult.bundle;
-      learner?.finish();
+      await learner?.finish();
       if (bundle && trace) bundle.traceId = trace.id;
       return {
         value,
@@ -2296,8 +2298,12 @@ export function agent() {
   return runtime;
 }
 
-export function learnerOptions(a: Attempt, role: AgentRole, memory?: LearnerMemory) {
+export async function learnerOptions(
+  a: Attempt,
+  role: AgentRole,
+  memory?: LearnerMemory,
+) {
   return memory && canUseLearnerContext(role, a) && !memory.sandbox
-    ? { learner: new LearnerContext(memory, role, a) }
+    ? { learner: await LearnerContext.create(memory, role, a) }
     : undefined;
 }

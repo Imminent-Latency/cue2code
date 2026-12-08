@@ -43,7 +43,7 @@ const postSchema = z.discriminatedUnion("action", [
 export async function GET(req: Request) {
   try {
     localRequest(req);
-    return json(buildRatingProfile(database()));
+    return json(await buildRatingProfile(await database()));
   } catch (e) {
     return failure(e);
   }
@@ -54,24 +54,24 @@ export async function POST(req: Request) {
     localRequest(req);
     const body = postSchema.parse(await req.json());
     localRequest(req);
-    const db = database();
+    const db = await database();
     if (body.action === "set-onboarding") {
       if (body.language !== undefined) {
-        setActiveProfileLanguage(body.language);
+        await setActiveProfileLanguage(body.language);
       }
       if (body.preferences !== undefined) {
-        db.ratings.setPreferences(body.preferences);
+        await db.ratings.setPreferences(body.preferences);
       }
-      db.ratings.setOnboarding({
+      await db.ratings.setOnboarding({
         ...(body.startingTier !== undefined ? { startingTier: body.startingTier } : {}),
         ...(body.welcomeDismissed !== undefined ? { welcomeDismissed: body.welcomeDismissed } : {}),
       });
     } else if (body.action === "set-preferences") {
-      db.ratings.setPreferences(body.preferences);
+      await db.ratings.setPreferences(body.preferences);
     } else {
       await drainPendingRatingJobs(db, { forceRetryFailed: true });
     }
-    return json(buildRatingProfile(db));
+    return json(await buildRatingProfile(db));
   } catch (e) {
     return failure(e);
   }
