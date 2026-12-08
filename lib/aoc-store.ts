@@ -1,8 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {
+  getStorageProvider,
+  openNodeSqlite,
+  type SqlDatabase,
+  type SqlStatement,
+} from "./db";
 import type { LanguageId } from "./languages";
 import {
   dayFolderName,
@@ -49,6 +54,7 @@ import {
   aocFile,
   aocFileFor,
   aocWorkspacesRoot,
+  sandboxMode,
 } from "./practice-storage.mjs";
 import { normalizePromptbookThreadId } from "./promptbook";
 
@@ -211,155 +217,170 @@ function sanitizeCalendar(calendar: AocCalendar): AocCalendar {
 }
 
 export class AocStore {
-  db: DatabaseSync;
+  readonly db: SqlDatabase;
   workspaceRoot: string;
-  private txDepth = 0;
+  private initPromise?: Promise<void>;
+  private initializing = false;
 
-  constructor(filename = aocFile(), workspaceRoot?: string) {
+  constructor(
+    dbOrFile: string | SqlDatabase = aocFile(),
+    workspaceRoot?: string,
+  ) {
     if (workspaceRoot) {
       this.workspaceRoot = path.resolve(/* turbopackIgnore: true */ workspaceRoot);
-    } else if (filename === ":memory:") {
+    } else if (typeof dbOrFile !== "string" || dbOrFile === ":memory:") {
       this.workspaceRoot = mkdtempSync(
         path.join(os.tmpdir(), "cue2code-aoc-ws-"),
       );
-    } else if (filename === aocFile()) {
+    } else if (dbOrFile === aocFile()) {
       this.workspaceRoot = aocWorkspacesRoot();
     } else {
       this.workspaceRoot = path.join(
-        path.dirname(filename),
-        `${path.basename(filename, ".sqlite")}-workspaces`,
+        path.dirname(dbOrFile),
+        `${path.basename(dbOrFile, ".sqlite")}-workspaces`,
       );
     }
     mkdirSync(this.workspaceRoot, { recursive: true });
-    if (filename !== ":memory:") {
-      mkdirSync(path.dirname(filename), { recursive: true, mode: 0o700 });
-    }
-    this.db = new DatabaseSync(filename);
-    if (filename !== ":memory:") chmodSync(filename, 0o600);
-    this.db.exec(`
-      PRAGMA journal_mode=WAL;
-      PRAGMA foreign_keys=ON;
-      CREATE TABLE IF NOT EXISTS aoc_meta(
-        key TEXT PRIMARY KEY,
-        value TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS aoc_days(
-        year INTEGER NOT NULL,
-        day INTEGER NOT NULL,
-        data TEXT NOT NULL,
-        PRIMARY KEY(year, day)
-      );
-      CREATE TABLE IF NOT EXISTS aoc_project_files(
-        year INTEGER NOT NULL,
-        language TEXT NOT NULL,
-        path TEXT NOT NULL,
-        content TEXT NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY(year, language, path)
-      );
-      CREATE TABLE IF NOT EXISTS aoc_project_folders(
-        year INTEGER NOT NULL,
-        language TEXT NOT NULL,
-        path TEXT NOT NULL,
-        PRIMARY KEY(year, language, path)
-      );
-      CREATE TABLE IF NOT EXISTS aoc_file_blobs(
-        sha256 TEXT PRIMARY KEY,
-        content TEXT NOT NULL,
-        bytes INTEGER NOT NULL,
-        created_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS aoc_snapshots(
-        id TEXT PRIMARY KEY,
-        year INTEGER NOT NULL,
-        day INTEGER NOT NULL,
-        language TEXT NOT NULL,
-        manifest_sha256 TEXT NOT NULL,
-        manifest_json TEXT NOT NULL,
-        file_count INTEGER NOT NULL,
-        code_files INTEGER NOT NULL,
-        code_lines INTEGER NOT NULL,
-        code_bytes INTEGER NOT NULL,
-        has_custom_code INTEGER NOT NULL DEFAULT 0,
-        created_at INTEGER NOT NULL,
-        UNIQUE(year, day, language, manifest_sha256)
-      );
-      CREATE TABLE IF NOT EXISTS aoc_sessions(
-        id TEXT PRIMARY KEY,
-        year INTEGER NOT NULL,
-        day INTEGER NOT NULL,
-        opened_at INTEGER NOT NULL,
-        left_at INTEGER,
-        last_seen_at INTEGER NOT NULL,
-        elapsed_ms INTEGER,
-        active_ms INTEGER NOT NULL DEFAULT 0,
-        open_language TEXT NOT NULL,
-        leave_language TEXT,
-        open_part INTEGER NOT NULL,
-        leave_part INTEGER,
-        open_stars INTEGER NOT NULL DEFAULT 0,
-        leave_stars INTEGER,
-        open_snapshot_id TEXT REFERENCES aoc_snapshots(id),
-        leave_snapshot_id TEXT REFERENCES aoc_snapshots(id),
-        leave_reason TEXT
-      );
-      CREATE TABLE IF NOT EXISTS aoc_solutions(
-        id TEXT PRIMARY KEY,
-        year INTEGER NOT NULL,
-        day INTEGER NOT NULL,
-        part INTEGER NOT NULL,
-        language TEXT NOT NULL,
-        entry_path TEXT,
-        answer TEXT NOT NULL,
-        submission_id TEXT,
-        session_id TEXT,
-        snapshot_id TEXT NOT NULL REFERENCES aoc_snapshots(id),
-        captured_at INTEGER NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS aoc_activity_events(
-        id TEXT PRIMARY KEY,
-        year INTEGER NOT NULL,
-        day INTEGER NOT NULL,
-        part INTEGER,
-        language TEXT,
-        kind TEXT NOT NULL,
-        session_id TEXT,
-        entity_id TEXT,
-        snapshot_id TEXT REFERENCES aoc_snapshots(id),
-        occurred_at INTEGER NOT NULL,
-        payload_json TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_aoc_snapshots_day ON aoc_snapshots(year, day, created_at DESC);
-      CREATE INDEX IF NOT EXISTS idx_aoc_sessions_day ON aoc_sessions(year, day, opened_at DESC);
-      CREATE INDEX IF NOT EXISTS idx_aoc_solutions_day_part ON aoc_solutions(year, day, part, captured_at DESC);
-      CREATE INDEX IF NOT EXISTS idx_aoc_events_day_time ON aoc_activity_events(year, day, occurred_at DESC);
-      CREATE INDEX IF NOT EXISTS idx_aoc_events_kind_time ON aoc_activity_events(kind, occurred_at DESC);
-      CREATE INDEX IF NOT EXISTS idx_aoc_events_session ON aoc_activity_events(session_id, occurred_at ASC);
-    `);
+    this.db =
+      typeof dbOrFile === "string" ? openNodeSqlite(dbOrFile) : dbOrFile;
   }
 
-  transaction<T>(fn: () => T): T {
-    if (this.txDepth > 0) {
-      return fn();
+  static async open(
+    dbOrFile: string | SqlDatabase = aocFile(),
+    workspaceRoot?: string,
+  ): Promise<AocStore> {
+    return new AocStore(dbOrFile, workspaceRoot).ready();
+  }
+
+  async ready(): Promise<this> {
+    if (this.initializing) return this;
+    if (!this.initPromise) {
+      this.initPromise = this.initialize().catch((err) => {
+        this.initPromise = undefined;
+        throw err;
+      });
     }
-    this.txDepth++;
-    this.db.exec("BEGIN IMMEDIATE");
+    await this.initPromise;
+    return this;
+  }
+
+  private async initialize(): Promise<void> {
+    this.initializing = true;
     try {
-      const result = fn();
-      this.db.exec("COMMIT");
-      return result;
-    } catch (e) {
-      this.db.exec("ROLLBACK");
-      throw e;
+      await this.db.exec(`
+        CREATE TABLE IF NOT EXISTS aoc_meta(
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS aoc_days(
+          year INTEGER NOT NULL,
+          day INTEGER NOT NULL,
+          data TEXT NOT NULL,
+          PRIMARY KEY(year, day)
+        );
+        CREATE TABLE IF NOT EXISTS aoc_project_files(
+          year INTEGER NOT NULL,
+          language TEXT NOT NULL,
+          path TEXT NOT NULL,
+          content TEXT NOT NULL,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY(year, language, path)
+        );
+        CREATE TABLE IF NOT EXISTS aoc_project_folders(
+          year INTEGER NOT NULL,
+          language TEXT NOT NULL,
+          path TEXT NOT NULL,
+          PRIMARY KEY(year, language, path)
+        );
+        CREATE TABLE IF NOT EXISTS aoc_file_blobs(
+          sha256 TEXT PRIMARY KEY,
+          content TEXT NOT NULL,
+          bytes INTEGER NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS aoc_snapshots(
+          id TEXT PRIMARY KEY,
+          year INTEGER NOT NULL,
+          day INTEGER NOT NULL,
+          language TEXT NOT NULL,
+          manifest_sha256 TEXT NOT NULL,
+          manifest_json TEXT NOT NULL,
+          file_count INTEGER NOT NULL,
+          code_files INTEGER NOT NULL,
+          code_lines INTEGER NOT NULL,
+          code_bytes INTEGER NOT NULL,
+          has_custom_code INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL,
+          UNIQUE(year, day, language, manifest_sha256)
+        );
+        CREATE TABLE IF NOT EXISTS aoc_sessions(
+          id TEXT PRIMARY KEY,
+          year INTEGER NOT NULL,
+          day INTEGER NOT NULL,
+          opened_at INTEGER NOT NULL,
+          left_at INTEGER,
+          last_seen_at INTEGER NOT NULL,
+          elapsed_ms INTEGER,
+          active_ms INTEGER NOT NULL DEFAULT 0,
+          open_language TEXT NOT NULL,
+          leave_language TEXT,
+          open_part INTEGER NOT NULL,
+          leave_part INTEGER,
+          open_stars INTEGER NOT NULL DEFAULT 0,
+          leave_stars INTEGER,
+          open_snapshot_id TEXT REFERENCES aoc_snapshots(id),
+          leave_snapshot_id TEXT REFERENCES aoc_snapshots(id),
+          leave_reason TEXT
+        );
+        CREATE TABLE IF NOT EXISTS aoc_solutions(
+          id TEXT PRIMARY KEY,
+          year INTEGER NOT NULL,
+          day INTEGER NOT NULL,
+          part INTEGER NOT NULL,
+          language TEXT NOT NULL,
+          entry_path TEXT,
+          answer TEXT NOT NULL,
+          submission_id TEXT,
+          session_id TEXT,
+          snapshot_id TEXT NOT NULL REFERENCES aoc_snapshots(id),
+          captured_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS aoc_activity_events(
+          id TEXT PRIMARY KEY,
+          year INTEGER NOT NULL,
+          day INTEGER NOT NULL,
+          part INTEGER,
+          language TEXT,
+          kind TEXT NOT NULL,
+          session_id TEXT,
+          entity_id TEXT,
+          snapshot_id TEXT REFERENCES aoc_snapshots(id),
+          occurred_at INTEGER NOT NULL,
+          payload_json TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_aoc_snapshots_day ON aoc_snapshots(year, day, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_aoc_sessions_day ON aoc_sessions(year, day, opened_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_aoc_solutions_day_part ON aoc_solutions(year, day, part, captured_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_aoc_events_day_time ON aoc_activity_events(year, day, occurred_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_aoc_events_kind_time ON aoc_activity_events(kind, occurred_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_aoc_events_session ON aoc_activity_events(session_id, occurred_at ASC);
+      `);
     } finally {
-      this.txDepth--;
+      this.initializing = false;
     }
   }
 
-  getCalendar(year = AOC_YEAR): AocCalendar {
-    const row = this.db
-      .prepare("SELECT value FROM aoc_meta WHERE key = ?")
-      .get(`calendar:${year}`) as { value: string } | undefined;
+  async transaction<T>(fn: () => Promise<T>): Promise<T> {
+    await this.ready();
+    return this.db.transaction(() => fn());
+  }
+
+  async getCalendar(year = AOC_YEAR): Promise<AocCalendar> {
+    await this.ready();
+    const row = await this.db.get<{ value: string }>(
+      "SELECT value FROM aoc_meta WHERE key = ?",
+      [`calendar:${year}`],
+    );
     if (row) {
       try {
         return sanitizeCalendar(JSON.parse(row.value) as AocCalendar);
@@ -370,33 +391,36 @@ export class AocStore {
     return defaultAocCalendar();
   }
 
-  saveCalendar(calendar: AocCalendar): AocCalendar {
+  async saveCalendar(calendar: AocCalendar): Promise<AocCalendar> {
+    await this.ready();
     const clean = sanitizeCalendar(calendar);
     const year = clean.year || AOC_YEAR;
-    this.db
-      .prepare(
-        "INSERT INTO aoc_meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-      )
-      .run(`calendar:${year}`, JSON.stringify(clean));
+    await this.db.run(
+      "INSERT INTO aoc_meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      [`calendar:${year}`, JSON.stringify(clean)],
+    );
     return clean;
   }
 
-  private readStoredDay(day: number, year = AOC_YEAR): AocDayRecord | undefined {
+  private async readStoredDay(
+    day: number,
+    year = AOC_YEAR,
+  ): Promise<AocDayRecord | undefined> {
     validateDayNum(day);
-    const row = this.db
-      .prepare("SELECT data FROM aoc_days WHERE year = ? AND day = ?")
-      .get(year, day) as { data: string } | undefined;
+    const row = await this.db.get<{ data: string }>(
+      "SELECT data FROM aoc_days WHERE year = ? AND day = ?",
+      [year, day],
+    );
     if (!row) return undefined;
     return JSON.parse(row.data) as AocDayRecord;
   }
 
-  private writeDay(record: AocDayRecord): AocDayRecord {
+  private async writeDay(record: AocDayRecord): Promise<AocDayRecord> {
     validateDayNum(record.day);
-    this.db
-      .prepare(
-        "INSERT INTO aoc_days(year, day, data) VALUES(?, ?, ?) ON CONFLICT(year, day) DO UPDATE SET data = excluded.data",
-      )
-      .run(record.year, record.day, JSON.stringify(record));
+    await this.db.run(
+      "INSERT INTO aoc_days(year, day, data) VALUES(?, ?, ?) ON CONFLICT(year, day) DO UPDATE SET data = excluded.data",
+      [record.year, record.day, JSON.stringify(record)],
+    );
     return record;
   }
 
@@ -425,13 +449,14 @@ export class AocStore {
     };
   }
 
-  getDay(
+  async getDay(
     day: number,
     defaultLanguage: LanguageId = "java",
     year = AOC_YEAR,
-  ): AocDayRecord {
+  ): Promise<AocDayRecord> {
+    await this.ready();
     validateDayNum(day);
-    const existing = this.readStoredDay(day, year);
+    const existing = await this.readStoredDay(day, year);
     if (existing) {
       return {
         ...existing,
@@ -449,15 +474,19 @@ export class AocStore {
     return this.makeInitialDay(day, defaultLanguage, year);
   }
 
-  listDaySummaries(year = AOC_YEAR): AocDaySummary[] {
-    const rows = this.db
-      .prepare("SELECT day, data FROM aoc_days WHERE year = ? ORDER BY day")
-      .all(year) as { day: number; data: string }[];
-    const projectRows = this.db
-      .prepare(
-        "SELECT language, path, content FROM aoc_project_files WHERE year = ?",
-      )
-      .all(year) as { language: LanguageId; path: string; content: string }[];
+  async listDaySummaries(year = AOC_YEAR): Promise<AocDaySummary[]> {
+    await this.ready();
+    const rows = await this.db.all<{ day: number; data: string }>(
+      "SELECT day, data FROM aoc_days WHERE year = ? ORDER BY day",
+      [year],
+    );
+    const projectRows = await this.db.all<{
+      language: LanguageId;
+      path: string;
+      content: string;
+    }>("SELECT language, path, content FROM aoc_project_files WHERE year = ?", [
+      year,
+    ]);
 
     const vfsByDay = new Map<number, boolean>();
     for (const pf of projectRows) {
@@ -472,11 +501,10 @@ export class AocStore {
     }
 
     const runEventCounts = new Map<number, number>();
-    const eventCountRows = this.db
-      .prepare(
-        "SELECT day, COUNT(*) AS cnt FROM aoc_activity_events WHERE year = ? AND kind IN ('run', 'test-run') GROUP BY day",
-      )
-      .all(year) as { day: number; cnt: number }[];
+    const eventCountRows = await this.db.all<{ day: number; cnt: number }>(
+      "SELECT day, COUNT(*) AS cnt FROM aoc_activity_events WHERE year = ? AND kind IN ('run', 'test-run') GROUP BY day",
+      [year],
+    );
     for (const r of eventCountRows) {
       runEventCounts.set(r.day, Number(r.cnt ?? 0));
     }
@@ -504,14 +532,14 @@ export class AocStore {
     });
   }
 
-  saveFetchedDay(
+  async saveFetchedDay(
     payload: FetchedAocDayInput,
     sourceMode: "bridge" | "public" = "bridge",
     defaultLanguage: LanguageId = "java",
-  ): AocDayRecord {
+  ): Promise<AocDayRecord> {
     const year = payload.year ?? AOC_YEAR;
-    return this.transaction(() => {
-      const current = this.getDay(payload.day, defaultLanguage, year);
+    return this.transaction(async () => {
+      const current = await this.getDay(payload.day, defaultLanguage, year);
       const mergedExamples: AocExampleCase[] = [...current.examples];
       const existingInputs = new Set(mergedExamples.map((ex) => ex.input));
       for (const ex of payload.examples ?? []) {
@@ -556,15 +584,15 @@ export class AocStore {
     });
   }
 
-  saveInput(
+  async saveInput(
     day: number,
     input: string,
     source: "bridge" | "manual",
     year = AOC_YEAR,
-  ): AocDayRecord {
-    return this.transaction(() => {
-      const current = this.getDay(day, "java", year);
-      const updated = this.writeDay({
+  ): Promise<AocDayRecord> {
+    return this.transaction(async () => {
+      const current = await this.getDay(day, "java", year);
+      const updated = await this.writeDay({
         ...current,
         puzzleInput: input,
         puzzleInputSource: source,
@@ -576,15 +604,15 @@ export class AocStore {
     });
   }
 
-  saveCode(
+  async saveCode(
     day: number,
     language: LanguageId,
     source: string,
     activePart?: 1 | 2,
     year = AOC_YEAR,
-  ): AocDayRecord {
-    return this.transaction(() => {
-      const current = this.getDay(day, language, year);
+  ): Promise<AocDayRecord> {
+    return this.transaction(async () => {
+      const current = await this.getDay(day, language, year);
       return this.writeDay({
         ...current,
         activeLanguage: language,
@@ -597,22 +625,22 @@ export class AocStore {
     });
   }
 
-  resetCode(
+  async resetCode(
     day: number,
     language: LanguageId,
     year = AOC_YEAR,
     meta?: { sessionId?: string },
-  ): AocDayRecord {
-    return this.transaction(() => {
+  ): Promise<AocDayRecord> {
+    return this.transaction(async () => {
       const now = Date.now();
-      const current = this.getDay(day, language, year);
-      const preSnap = this.captureWorkspaceSnapshotInTx(
+      const current = await this.getDay(day, language, year);
+      const preSnap = await this.captureWorkspaceSnapshotInTx(
         day,
         language,
         year,
         now,
       );
-      const updated = this.writeDay({
+      const updated = await this.writeDay({
         ...current,
         activeLanguage: language,
         sources: {
@@ -620,7 +648,7 @@ export class AocStore {
           [language]: aocStarterSource(language, day),
         },
       });
-      this.insertActivityEventInTx({
+      await this.insertActivityEventInTx({
         year,
         day,
         part: current.activePart,
@@ -640,20 +668,20 @@ export class AocStore {
     });
   }
 
-  saveExamples(
+  async saveExamples(
     day: number,
     examples: AocExampleCase[],
     year = AOC_YEAR,
     meta?: { sessionId?: string },
-  ): AocDayRecord {
-    return this.transaction(() => {
+  ): Promise<AocDayRecord> {
+    return this.transaction(async () => {
       const now = Date.now();
-      const current = this.getDay(day, "java", year);
-      const updated = this.writeDay({
+      const current = await this.getDay(day, "java", year);
+      const updated = await this.writeDay({
         ...current,
         examples,
       });
-      this.insertActivityEventInTx({
+      await this.insertActivityEventInTx({
         year,
         day,
         part: current.activePart,
@@ -676,23 +704,24 @@ export class AocStore {
     });
   }
 
-  appendRuns(
+  async appendRuns(
     day: number,
     results: AocRunResult[],
     year = AOC_YEAR,
     meta?: { sessionId?: string; activeFile?: string; language?: LanguageId },
-  ): AocDayRecord {
-    return this.transaction(() => {
+  ): Promise<AocDayRecord> {
+    return this.transaction(async () => {
       const fallbackLang =
         results[0]?.language ?? meta?.language ?? "java";
-      const current = this.getDay(day, fallbackLang, year);
+      const current = await this.getDay(day, fallbackLang, year);
       const snapshotsByLang = new Map<LanguageId, AocSnapshotMeta>();
 
-      const enrichedResults: AocRunResult[] = results.map((r) => {
+      const enrichedResults: AocRunResult[] = [];
+      for (const r of results) {
         const lang = r.language ?? meta?.language ?? current.activeLanguage;
         let snap = snapshotsByLang.get(lang);
         if (!snap) {
-          snap = this.captureWorkspaceSnapshotInTx(
+          snap = await this.captureWorkspaceSnapshotInTx(
             day,
             lang,
             year,
@@ -713,7 +742,7 @@ export class AocStore {
             ? truncateEventText(r.compileError)
             : undefined;
 
-        this.insertActivityEventInTx({
+        await this.insertActivityEventInTx({
           year,
           day,
           part: r.part,
@@ -753,8 +782,8 @@ export class AocStore {
               : {}),
           },
         });
-        return enriched;
-      });
+        enrichedResults.push(enriched);
+      }
 
       const runs = [...current.runs, ...enrichedResults].slice(
         -MAX_STORED_RUNS,
@@ -766,7 +795,7 @@ export class AocStore {
     });
   }
 
-  recordSubmission(
+  async recordSubmission(
     day: number,
     submission: AocSubmission,
     year = AOC_YEAR,
@@ -776,9 +805,9 @@ export class AocStore {
       activeFile?: string;
       sessionId?: string;
     },
-  ): AocDayRecord {
-    return this.transaction(() => {
-      const current = this.getDay(day, meta?.language ?? "java", year);
+  ): Promise<AocDayRecord> {
+    return this.transaction(async () => {
+      const current = await this.getDay(day, meta?.language ?? "java", year);
       const language =
         submission.language ?? meta?.language ?? current.activeLanguage;
       const entryPath =
@@ -788,7 +817,7 @@ export class AocStore {
         defaultEntryPath(language, day);
       const sessionId = submission.sessionId ?? meta?.sessionId;
       const submittedAt = submission.submittedAt || Date.now();
-      const snap = this.captureWorkspaceSnapshotInTx(
+      const snap = await this.captureWorkspaceSnapshotInTx(
         day,
         language,
         year,
@@ -826,7 +855,7 @@ export class AocStore {
         }
       }
 
-      const updated = this.writeDay({
+      const updated = await this.writeDay({
         ...current,
         stars,
         solvedAnswers,
@@ -834,7 +863,7 @@ export class AocStore {
         submissions,
       });
 
-      this.insertActivityEventInTx({
+      await this.insertActivityEventInTx({
         year,
         day,
         part: enriched.part,
@@ -859,29 +888,23 @@ export class AocStore {
       const shouldCaptureSolution =
         enriched.verdict === "correct" ||
         (enriched.verdict === "already-solved" &&
-          !this.db
-            .prepare(
-              "SELECT 1 FROM aoc_solutions WHERE year = ? AND day = ? AND part = ? AND language = ?",
-            )
-            .get(year, day, enriched.part, language));
+          !(await this.db.get(
+            "SELECT 1 FROM aoc_solutions WHERE year = ? AND day = ? AND part = ? AND language = ?",
+            [year, day, enriched.part, language],
+          )));
 
       if (shouldCaptureSolution) {
-        const dupSolution = this.db
-          .prepare(
-            "SELECT id FROM aoc_solutions WHERE year = ? AND day = ? AND part = ? AND language = ? AND snapshot_id = ?",
-          )
-          .get(year, day, enriched.part, language, snap.id) as
-          | { id: string }
-          | undefined;
+        const dupSolution = await this.db.get<{ id: string }>(
+          "SELECT id FROM aoc_solutions WHERE year = ? AND day = ? AND part = ? AND language = ? AND snapshot_id = ?",
+          [year, day, enriched.part, language, snap.id],
+        );
 
         if (!dupSolution) {
           const solutionId = randomUUID();
-          this.db
-            .prepare(
-              `INSERT INTO aoc_solutions(id, year, day, part, language, entry_path, answer, submission_id, session_id, snapshot_id, captured_at)
-               VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            )
-            .run(
+          await this.db.run(
+            `INSERT INTO aoc_solutions(id, year, day, part, language, entry_path, answer, submission_id, session_id, snapshot_id, captured_at)
+             VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
               solutionId,
               year,
               day,
@@ -893,8 +916,9 @@ export class AocStore {
               sessionId ?? null,
               snap.id,
               submittedAt,
-            );
-          this.insertActivityEventInTx({
+            ],
+          );
+          await this.insertActivityEventInTx({
             year,
             day,
             part: enriched.part,
@@ -923,24 +947,30 @@ export class AocStore {
     });
   }
 
-  getHelp(day: number, year = AOC_YEAR): AocHelpEntry[] {
-    return this.getDay(day, "java", year).help;
+  async getHelp(day: number, year = AOC_YEAR): Promise<AocHelpEntry[]> {
+    return (await this.getDay(day, "java", year)).help;
   }
 
-  upsertHelp(day: number, entry: AocHelpEntry, year = AOC_YEAR): AocHelpEntry[] {
-    return this.transaction(() => {
-      const current = this.getDay(day, entry.language, year);
+  async upsertHelp(
+    day: number,
+    entry: AocHelpEntry,
+    year = AOC_YEAR,
+  ): Promise<AocHelpEntry[]> {
+    return this.transaction(async () => {
+      const current = await this.getDay(day, entry.language, year);
       const idx = current.help.findIndex((h) => h.id === entry.id);
       const existing = idx >= 0 ? current.help[idx] : undefined;
 
       const snapshotId =
         entry.snapshotId ??
         existing?.snapshotId ??
-        this.captureWorkspaceSnapshotInTx(
-          day,
-          entry.language,
-          year,
-          entry.askedAt || Date.now(),
+        (
+          await this.captureWorkspaceSnapshotInTx(
+            day,
+            entry.language,
+            year,
+            entry.askedAt || Date.now(),
+          )
         ).id;
       const part = entry.part ?? existing?.part ?? current.activePart;
       const activeFile = entry.activeFile ?? existing?.activeFile;
@@ -965,9 +995,9 @@ export class AocStore {
         idx >= 0
           ? current.help.map((h, i) => (i === idx ? storedEntry : h))
           : [...current.help, storedEntry];
-      this.writeDay({ ...current, help });
+      await this.writeDay({ ...current, help });
 
-      this.insertHelpEventIfMissingInTx({
+      await this.insertHelpEventIfMissingInTx({
         year,
         day,
         part,
@@ -988,7 +1018,7 @@ export class AocStore {
 
       if (storedEntry.state === "ready") {
         const answeredAt = storedEntry.generatedAt ?? Date.now();
-        this.insertHelpEventIfMissingInTx({
+        await this.insertHelpEventIfMissingInTx({
           year,
           day,
           part,
@@ -1024,7 +1054,7 @@ export class AocStore {
         });
       } else if (storedEntry.state === "failed") {
         const failedAt = Date.now();
-        this.insertHelpEventIfMissingInTx({
+        await this.insertHelpEventIfMissingInTx({
           year,
           day,
           part,
@@ -1049,12 +1079,16 @@ export class AocStore {
     });
   }
 
-  markPendingHelpStopped(day: number, year = AOC_YEAR): AocHelpEntry[] {
-    return this.transaction(() => {
-      const current = this.getDay(day, "java", year);
+  async markPendingHelpStopped(
+    day: number,
+    year = AOC_YEAR,
+  ): Promise<AocHelpEntry[]> {
+    return this.transaction(async () => {
+      const current = await this.getDay(day, "java", year);
       let changed = false;
       const now = Date.now();
-      const help = current.help.map((h) => {
+      const help: AocHelpEntry[] = [];
+      for (const h of current.help) {
         if (h.state === "pending") {
           changed = true;
           const stopped: AocHelpEntry = {
@@ -1062,7 +1096,7 @@ export class AocStore {
             state: "failed",
             error: "Stopped by user.",
           };
-          this.insertHelpEventIfMissingInTx({
+          await this.insertHelpEventIfMissingInTx({
             year,
             day,
             part: h.part ?? current.activePart,
@@ -1081,32 +1115,33 @@ export class AocStore {
               ...(h.entryPath ? { entryPath: h.entryPath } : {}),
             },
           });
-          return stopped;
+          help.push(stopped);
+        } else {
+          help.push(h);
         }
-        return h;
-      });
+      }
       if (changed) {
-        this.writeDay({ ...current, help });
+        await this.writeDay({ ...current, help });
       }
       return help;
     });
   }
 
-  clearHelp(
+  async clearHelp(
     day: number,
     year = AOC_YEAR,
     meta?: { sessionId?: string; threadId?: string },
-  ): AocHelpEntry[] {
-    return this.transaction(() => {
-      const current = this.getDay(day, "java", year);
+  ): Promise<AocHelpEntry[]> {
+    return this.transaction(async () => {
+      const current = await this.getDay(day, "java", year);
       if (meta?.threadId) {
         const targetThread = normalizePromptbookThreadId(meta.threadId);
         const remaining = current.help.filter(
           (h) => normalizePromptbookThreadId(h.threadId) !== targetThread,
         );
         const clearedCount = current.help.length - remaining.length;
-        this.writeDay({ ...current, help: remaining });
-        this.insertActivityEventInTx({
+        await this.writeDay({ ...current, help: remaining });
+        await this.insertActivityEventInTx({
           year,
           day,
           part: current.activePart,
@@ -1120,8 +1155,8 @@ export class AocStore {
       }
 
       const clearedCount = current.help.length;
-      this.writeDay({ ...current, help: [] });
-      this.insertActivityEventInTx({
+      await this.writeDay({ ...current, help: [] });
+      await this.insertActivityEventInTx({
         year,
         day,
         part: current.activePart,
@@ -1153,30 +1188,30 @@ export class AocStore {
     return readWorkspaceSnapshot(day, language, year, this.workspaceRoot);
   }
 
-  ensureProjectForDay(
+  async ensureProjectForDay(
     day: number,
     language: LanguageId,
     year = AOC_YEAR,
-  ): AocProjectSnapshot {
+  ): Promise<AocProjectSnapshot> {
     validateDayNum(day);
-    return this.transaction(() => {
+    return this.transaction(async () => {
       const initKey = `ws-init:${year}:${day}:${language}`;
-      const initDone = this.db
-        .prepare("SELECT value FROM aoc_meta WHERE key = ?")
-        .get(initKey) as { value: string } | undefined;
+      const initDone = await this.db.get<{ value: string }>(
+        "SELECT value FROM aoc_meta WHERE key = ?",
+        [initKey],
+      );
 
-      const existingDay = this.readStoredDay(day, year);
+      const existingDay = await this.readStoredDay(day, year);
 
       if (!initDone) {
         const prefix = `${dayFolderName(day)}/`;
-        const prevVfsRows = this.db
-          .prepare(
-            "SELECT path, content FROM aoc_project_files WHERE year = ? AND language = ? AND path LIKE ?",
-          )
-          .all(year, language, `${prefix}%`) as {
+        const prevVfsRows = await this.db.all<{
           path: string;
           content: string;
-        }[];
+        }>(
+          "SELECT path, content FROM aoc_project_files WHERE year = ? AND language = ? AND path LIKE ?",
+          [year, language, `${prefix}%`],
+        );
 
         const legacyCustomFiles: Record<string, string> = {};
         const prevStarterPath =
@@ -1210,11 +1245,10 @@ export class AocStore {
           alreadyInitialized: false,
         });
 
-        this.db
-          .prepare(
-            "INSERT INTO aoc_meta(key, value) VALUES(?, '1') ON CONFLICT(key) DO UPDATE SET value = '1'",
-          )
-          .run(initKey);
+        await this.db.run(
+          "INSERT INTO aoc_meta(key, value) VALUES(?, '1') ON CONFLICT(key) DO UPDATE SET value = '1'",
+          [initKey],
+        );
 
         if (existingDay) {
           const savedEntry = existingDay.entryFiles?.[language];
@@ -1225,7 +1259,7 @@ export class AocStore {
                 ? defEntry
                 : (listRunnableEntries(language, snapshot.files, day)[0] ??
                   defEntry);
-            this.writeDay({
+            await this.writeDay({
               ...existingDay,
               entryFiles: {
                 ...existingDay.entryFiles,
@@ -1247,13 +1281,13 @@ export class AocStore {
     });
   }
 
-  putProjectFile(
+  async putProjectFile(
     day: number,
     language: LanguageId,
     rawPath: string,
     content: string,
     year = AOC_YEAR,
-  ): AocProjectSnapshot {
+  ): Promise<AocProjectSnapshot> {
     validateDayNum(day);
     const norm = normalizeProjectPath(rawPath);
     const snapshot = writeWorkspaceFile(
@@ -1265,10 +1299,10 @@ export class AocStore {
       this.workspaceRoot,
     );
     if (norm === "input.txt") {
-      this.transaction(() => {
-        const current = this.getDay(day, language, year);
+      await this.transaction(async () => {
+        const current = await this.getDay(day, language, year);
         if (current.puzzleInput !== content) {
-          this.writeDay({
+          await this.writeDay({
             ...current,
             puzzleInput: content,
             puzzleInputSource: "manual",
@@ -1314,13 +1348,13 @@ export class AocStore {
     );
   }
 
-  renameProjectPath(
+  async renameProjectPath(
     day: number,
     language: LanguageId,
     rawOldPath: string,
     rawNewPath: string,
     year = AOC_YEAR,
-  ): AocProjectSnapshot {
+  ): Promise<AocProjectSnapshot> {
     validateDayNum(day);
     const oldPath = normalizeProjectPath(rawOldPath);
     const newPath = normalizeProjectPath(rawNewPath);
@@ -1339,8 +1373,8 @@ export class AocStore {
       year,
       this.workspaceRoot,
     );
-    this.transaction(() => {
-      this.updateDayEntryPathOnRename(
+    await this.transaction(async () => {
+      await this.updateDayEntryPathOnRename(
         day,
         language,
         oldPath,
@@ -1352,7 +1386,7 @@ export class AocStore {
     return snapshot;
   }
 
-  private updateDayEntryPathOnRename(
+  private async updateDayEntryPathOnRename(
     day: number,
     language: LanguageId,
     oldPath: string,
@@ -1360,7 +1394,7 @@ export class AocStore {
     isFolder: boolean,
     year: number,
   ) {
-    const rec = this.readStoredDay(day, year);
+    const rec = await this.readStoredDay(day, year);
     if (!rec) return;
     const curr = rec.entryFiles?.[language];
     if (!curr) return;
@@ -1371,7 +1405,7 @@ export class AocStore {
       updated = newPath + curr.slice(oldPath.length);
     }
     if (updated) {
-      this.writeDay({
+      await this.writeDay({
         ...rec,
         entryFiles: { ...rec.entryFiles, [language]: updated },
       });
@@ -1394,17 +1428,17 @@ export class AocStore {
     );
   }
 
-  resetDayStarter(
+  async resetDayStarter(
     day: number,
     language: LanguageId,
     year = AOC_YEAR,
     meta?: { sessionId?: string },
-  ): AocProjectSnapshot {
+  ): Promise<AocProjectSnapshot> {
     validateDayNum(day);
-    return this.transaction(() => {
+    return this.transaction(async () => {
       const now = Date.now();
-      const current = this.getDay(day, language, year);
-      const preSnap = this.captureWorkspaceSnapshotInTx(
+      const current = await this.getDay(day, language, year);
+      const preSnap = await this.captureWorkspaceSnapshotInTx(
         day,
         language,
         year,
@@ -1417,13 +1451,13 @@ export class AocStore {
         this.workspaceRoot,
       );
       const starter = dayStarterFile(language, day);
-      this.writeDay({
+      await this.writeDay({
         ...current,
         activeLanguage: language,
         entryFiles: { ...current.entryFiles, [language]: starter.path },
         sources: { ...current.sources, [language]: starter.content },
       });
-      this.insertActivityEventInTx({
+      await this.insertActivityEventInTx({
         year,
         day,
         part: current.activePart,
@@ -1443,15 +1477,15 @@ export class AocStore {
     });
   }
 
-  setDayEntryFile(
+  async setDayEntryFile(
     day: number,
     language: LanguageId,
     rawEntryPath: string,
     year = AOC_YEAR,
-  ): AocDayRecord {
+  ): Promise<AocDayRecord> {
     const entryPath = normalizeProjectPath(rawEntryPath);
-    return this.transaction(() => {
-      const current = this.getDay(day, language, year);
+    return this.transaction(async () => {
+      const current = await this.getDay(day, language, year);
       return this.writeDay({
         ...current,
         activeLanguage: language,
@@ -1463,19 +1497,21 @@ export class AocStore {
     });
   }
 
-  private captureWorkspaceSnapshotInTx(
+  private async captureWorkspaceSnapshotInTx(
     day: number,
     language: LanguageId,
     year = AOC_YEAR,
     now = Date.now(),
-  ): AocSnapshotMeta {
+  ): Promise<AocSnapshotMeta> {
     validateDayNum(day);
     const diskSnap = readWorkspaceSnapshot(day, language, year, this.workspaceRoot);
     let files = { ...diskSnap.files };
     let folders = [...diskSnap.folders];
 
     if (Object.keys(files).length === 0) {
-      const fallbackSrc = this.readStoredDay(day, year)?.sources?.[language];
+      const fallbackSrc = (await this.readStoredDay(day, year))?.sources?.[
+        language
+      ];
       if (fallbackSrc !== undefined && fallbackSrc.length > 0) {
         const entry = defaultEntryPath(language, day);
         files = { [entry]: fallbackSrc };
@@ -1489,10 +1525,7 @@ export class AocStore {
     const sortedPaths = Object.keys(files).sort((a, b) => a.localeCompare(b));
     const sortedFolders = [...folders].sort((a, b) => a.localeCompare(b));
     const fileHashes: Record<string, string> = {};
-    const insertBlob = this.db.prepare(
-      `INSERT OR IGNORE INTO aoc_file_blobs(sha256, content, bytes, created_at)
-       VALUES(?, ?, ?, ?)`,
-    );
+    const blobStatements: SqlStatement[] = [];
 
     let codeFiles = 0;
     let codeLines = 0;
@@ -1505,7 +1538,10 @@ export class AocStore {
       const hash = sha256Hex(content);
       const bytes = Buffer.byteLength(content, "utf8");
       fileHashes[relPath] = hash;
-      insertBlob.run(hash, content, bytes, now);
+      blobStatements.push({
+        sql: `INSERT OR IGNORE INTO aoc_file_blobs(sha256, content, bytes, created_at) VALUES(?, ?, ?, ?)`,
+        args: [hash, content, bytes, now],
+      });
 
       if (CODE_FILE_RE.test(relPath)) {
         codeFiles++;
@@ -1519,33 +1555,34 @@ export class AocStore {
       }
     }
 
+    if (blobStatements.length > 0) {
+      await this.db.batch(blobStatements);
+    }
+
     const manifestJson = JSON.stringify({
       files: fileHashes,
       folders: sortedFolders,
     });
     const manifestSha256 = sha256Hex(manifestJson);
 
-    const existing = this.db
-      .prepare(
-        `SELECT id, year, day, language, manifest_sha256, file_count, code_files, code_lines, code_bytes, has_custom_code, created_at
-         FROM aoc_snapshots
-         WHERE year = ? AND day = ? AND language = ? AND manifest_sha256 = ?`,
-      )
-      .get(year, day, language, manifestSha256) as
-      | {
-          id: string;
-          year: number;
-          day: number;
-          language: string;
-          manifest_sha256: string;
-          file_count: number;
-          code_files: number;
-          code_lines: number;
-          code_bytes: number;
-          has_custom_code: number;
-          created_at: number;
-        }
-      | undefined;
+    const existing = await this.db.get<{
+      id: string;
+      year: number;
+      day: number;
+      language: string;
+      manifest_sha256: string;
+      file_count: number;
+      code_files: number;
+      code_lines: number;
+      code_bytes: number;
+      has_custom_code: number;
+      created_at: number;
+    }>(
+      `SELECT id, year, day, language, manifest_sha256, file_count, code_files, code_lines, code_bytes, has_custom_code, created_at
+       FROM aoc_snapshots
+       WHERE year = ? AND day = ? AND language = ? AND manifest_sha256 = ?`,
+      [year, day, language, manifestSha256],
+    );
 
     if (existing) {
       return {
@@ -1565,14 +1602,12 @@ export class AocStore {
 
     const id = randomUUID();
     const fileCount = sortedPaths.length;
-    this.db
-      .prepare(
-        `INSERT INTO aoc_snapshots(
-           id, year, day, language, manifest_sha256, manifest_json,
-           file_count, code_files, code_lines, code_bytes, has_custom_code, created_at
-         ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+    await this.db.run(
+      `INSERT INTO aoc_snapshots(
+         id, year, day, language, manifest_sha256, manifest_json,
+         file_count, code_files, code_lines, code_bytes, has_custom_code, created_at
+       ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
         id,
         year,
         day,
@@ -1585,7 +1620,8 @@ export class AocStore {
         codeBytes,
         hasCustomCode ? 1 : 0,
         now,
-      );
+      ],
+    );
 
     return {
       id,
@@ -1602,40 +1638,40 @@ export class AocStore {
     };
   }
 
-  captureWorkspaceSnapshot(
+  async captureWorkspaceSnapshot(
     day: number,
     language: LanguageId,
     year = AOC_YEAR,
     now = Date.now(),
-  ): AocSnapshotMeta {
+  ): Promise<AocSnapshotMeta> {
     return this.transaction(() =>
       this.captureWorkspaceSnapshotInTx(day, language, year, now),
     );
   }
 
-  getSnapshot(snapshotId: string): AocHydratedSnapshot | undefined {
-    const row = this.db
-      .prepare(
-        `SELECT id, year, day, language, manifest_sha256, manifest_json,
-                file_count, code_files, code_lines, code_bytes, has_custom_code, created_at
-         FROM aoc_snapshots WHERE id = ?`,
-      )
-      .get(snapshotId) as
-      | {
-          id: string;
-          year: number;
-          day: number;
-          language: string;
-          manifest_sha256: string;
-          manifest_json: string;
-          file_count: number;
-          code_files: number;
-          code_lines: number;
-          code_bytes: number;
-          has_custom_code: number;
-          created_at: number;
-        }
-      | undefined;
+  async getSnapshot(
+    snapshotId: string,
+  ): Promise<AocHydratedSnapshot | undefined> {
+    await this.ready();
+    const row = await this.db.get<{
+      id: string;
+      year: number;
+      day: number;
+      language: string;
+      manifest_sha256: string;
+      manifest_json: string;
+      file_count: number;
+      code_files: number;
+      code_lines: number;
+      code_bytes: number;
+      has_custom_code: number;
+      created_at: number;
+    }>(
+      `SELECT id, year, day, language, manifest_sha256, manifest_json,
+              file_count, code_files, code_lines, code_bytes, has_custom_code, created_at
+       FROM aoc_snapshots WHERE id = ?`,
+      [snapshotId],
+    );
     if (!row) return undefined;
 
     const parsed = JSON.parse(row.manifest_json) as {
@@ -1645,17 +1681,26 @@ export class AocStore {
     const fileHashes = parsed.files ?? {};
     const folders = parsed.folders ?? [];
     const files: Record<string, string> = {};
-    const selectBlob = this.db.prepare(
-      "SELECT content FROM aoc_file_blobs WHERE sha256 = ?",
+    const uniqueHashes = Array.from(
+      new Set(Object.values(fileHashes).filter(Boolean)),
     );
+    const blobMap = new Map<string, string>();
+    if (uniqueHashes.length > 0) {
+      const placeholders = uniqueHashes.map(() => "?").join(",");
+      const blobRows = await this.db.all<{ sha256: string; content: string }>(
+        `SELECT sha256, content FROM aoc_file_blobs WHERE sha256 IN (${placeholders})`,
+        uniqueHashes,
+      );
+      for (const b of blobRows) {
+        blobMap.set(b.sha256, b.content);
+      }
+    }
     for (const relPath of Object.keys(fileHashes).sort((a, b) =>
       a.localeCompare(b),
     )) {
-      const blob = selectBlob.get(fileHashes[relPath]) as
-        | { content: string }
-        | undefined;
-      if (blob) {
-        files[relPath] = blob.content;
+      const content = blobMap.get(fileHashes[relPath]);
+      if (content !== undefined) {
+        files[relPath] = content;
       }
     }
 
@@ -1676,7 +1721,7 @@ export class AocStore {
     };
   }
 
-  private insertActivityEventInTx(input: {
+  private async insertActivityEventInTx(input: {
     id?: string;
     year: number;
     day: number;
@@ -1688,15 +1733,13 @@ export class AocStore {
     snapshotId?: string;
     occurredAt: number;
     payload: Record<string, unknown>;
-  }): string {
+  }): Promise<string> {
     const id = input.id ?? randomUUID();
-    this.db
-      .prepare(
-        `INSERT INTO aoc_activity_events(
-           id, year, day, part, language, kind, session_id, entity_id, snapshot_id, occurred_at, payload_json
-         ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+    await this.db.run(
+      `INSERT INTO aoc_activity_events(
+         id, year, day, part, language, kind, session_id, entity_id, snapshot_id, occurred_at, payload_json
+       ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
         id,
         input.year,
         input.day,
@@ -1708,11 +1751,12 @@ export class AocStore {
         input.snapshotId ?? null,
         input.occurredAt,
         JSON.stringify(input.payload),
-      );
+      ],
+    );
     return id;
   }
 
-  private insertHelpEventIfMissingInTx(input: {
+  private async insertHelpEventIfMissingInTx(input: {
     year: number;
     day: number;
     part?: 1 | 2;
@@ -1724,13 +1768,12 @@ export class AocStore {
     occurredAt: number;
     payload: Record<string, unknown>;
   }) {
-    const exists = this.db
-      .prepare(
-        "SELECT 1 FROM aoc_activity_events WHERE entity_id = ? AND kind = ?",
-      )
-      .get(input.entityId, input.kind);
+    const exists = await this.db.get(
+      "SELECT 1 FROM aoc_activity_events WHERE entity_id = ? AND kind = ?",
+      [input.entityId, input.kind],
+    );
     if (!exists) {
-      this.insertActivityEventInTx(input);
+      await this.insertActivityEventInTx(input);
     }
   }
 
@@ -1793,7 +1836,7 @@ export class AocStore {
     };
   }
 
-  openSession(input: {
+  async openSession(input: {
     visitId: string;
     day: number;
     year?: number;
@@ -1802,34 +1845,32 @@ export class AocStore {
     activeFile?: string;
     entryPath?: string;
     openedAt?: number;
-  }): AocSessionRecord {
+  }): Promise<AocSessionRecord> {
     validateDayNum(input.day);
     const year = input.year ?? AOC_YEAR;
-    return this.transaction(() => {
-      const existing = this.db
-        .prepare("SELECT * FROM aoc_sessions WHERE id = ?")
-        .get(input.visitId) as Parameters<AocStore["mapSessionRow"]>[0] | undefined;
+    return this.transaction(async () => {
+      const existing = await this.db.get<
+        Parameters<AocStore["mapSessionRow"]>[0]
+      >("SELECT * FROM aoc_sessions WHERE id = ?", [input.visitId]);
       if (existing) {
         return this.mapSessionRow(existing);
       }
 
       const openedAt = input.openedAt ?? Date.now();
-      const dayRecord = this.getDay(input.day, input.language, year);
-      const snap = this.captureWorkspaceSnapshotInTx(
+      const dayRecord = await this.getDay(input.day, input.language, year);
+      const snap = await this.captureWorkspaceSnapshotInTx(
         input.day,
         input.language,
         year,
         openedAt,
       );
 
-      this.db
-        .prepare(
-          `INSERT INTO aoc_sessions(
-             id, year, day, opened_at, last_seen_at, active_ms,
-             open_language, open_part, open_stars, open_snapshot_id
-           ) VALUES(?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
-        )
-        .run(
+      await this.db.run(
+        `INSERT INTO aoc_sessions(
+           id, year, day, opened_at, last_seen_at, active_ms,
+           open_language, open_part, open_stars, open_snapshot_id
+         ) VALUES(?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+        [
           input.visitId,
           year,
           input.day,
@@ -1839,9 +1880,10 @@ export class AocStore {
           input.part,
           dayRecord.stars,
           snap.id,
-        );
+        ],
+      );
 
-      this.insertActivityEventInTx({
+      await this.insertActivityEventInTx({
         year,
         day: input.day,
         part: input.part,
@@ -1862,14 +1904,14 @@ export class AocStore {
         },
       });
 
-      const created = this.db
-        .prepare("SELECT * FROM aoc_sessions WHERE id = ?")
-        .get(input.visitId) as Parameters<AocStore["mapSessionRow"]>[0];
+      const created = (await this.db.get<
+        Parameters<AocStore["mapSessionRow"]>[0]
+      >("SELECT * FROM aoc_sessions WHERE id = ?", [input.visitId]))!;
       return this.mapSessionRow(created);
     });
   }
 
-  pauseSession(input: {
+  async pauseSession(input: {
     visitId: string;
     day: number;
     year?: number;
@@ -1880,20 +1922,20 @@ export class AocStore {
     activeMs: number;
     diagnosticErrors?: number;
     at?: number;
-  }): AocSessionRecord | undefined {
+  }): Promise<AocSessionRecord | undefined> {
     validateDayNum(input.day);
     const year = input.year ?? AOC_YEAR;
-    return this.transaction(() => {
-      const existing = this.db
-        .prepare("SELECT * FROM aoc_sessions WHERE id = ?")
-        .get(input.visitId) as Parameters<AocStore["mapSessionRow"]>[0] | undefined;
+    return this.transaction(async () => {
+      const existing = await this.db.get<
+        Parameters<AocStore["mapSessionRow"]>[0]
+      >("SELECT * FROM aoc_sessions WHERE id = ?", [input.visitId]);
       if (!existing || existing.left_at !== null) {
         return existing ? this.mapSessionRow(existing) : undefined;
       }
 
       const at = input.at ?? Date.now();
-      const dayRecord = this.getDay(input.day, input.language, year);
-      const snap = this.captureWorkspaceSnapshotInTx(
+      const dayRecord = await this.getDay(input.day, input.language, year);
+      const snap = await this.captureWorkspaceSnapshotInTx(
         input.day,
         input.language,
         year,
@@ -1904,18 +1946,16 @@ export class AocStore {
         Math.max(0, Math.round(input.activeMs)),
       );
 
-      this.db
-        .prepare(
-          `UPDATE aoc_sessions
-           SET last_seen_at = ?,
-               active_ms = ?,
-               leave_language = ?,
-               leave_part = ?,
-               leave_stars = ?,
-               leave_snapshot_id = ?
-           WHERE id = ? AND left_at IS NULL`,
-        )
-        .run(
+      await this.db.run(
+        `UPDATE aoc_sessions
+         SET last_seen_at = ?,
+             active_ms = ?,
+             leave_language = ?,
+             leave_part = ?,
+             leave_stars = ?,
+             leave_snapshot_id = ?
+         WHERE id = ? AND left_at IS NULL`,
+        [
           at,
           nextActiveMs,
           input.language,
@@ -1923,16 +1963,17 @@ export class AocStore {
           dayRecord.stars,
           snap.id,
           input.visitId,
-        );
+        ],
+      );
 
-      const updated = this.db
-        .prepare("SELECT * FROM aoc_sessions WHERE id = ?")
-        .get(input.visitId) as Parameters<AocStore["mapSessionRow"]>[0];
+      const updated = (await this.db.get<
+        Parameters<AocStore["mapSessionRow"]>[0]
+      >("SELECT * FROM aoc_sessions WHERE id = ?", [input.visitId]))!;
       return this.mapSessionRow(updated);
     });
   }
 
-  leaveSession(input: {
+  async leaveSession(input: {
     visitId: string;
     day: number;
     year?: number;
@@ -1945,20 +1986,20 @@ export class AocStore {
     reason: AocSessionLeaveReason;
     diagnosticErrors?: number;
     leftAt?: number;
-  }): AocSessionRecord {
+  }): Promise<AocSessionRecord> {
     validateDayNum(input.day);
     const year = input.year ?? AOC_YEAR;
-    return this.transaction(() => {
-      const existing = this.db
-        .prepare("SELECT * FROM aoc_sessions WHERE id = ?")
-        .get(input.visitId) as Parameters<AocStore["mapSessionRow"]>[0] | undefined;
+    return this.transaction(async () => {
+      const existing = await this.db.get<
+        Parameters<AocStore["mapSessionRow"]>[0]
+      >("SELECT * FROM aoc_sessions WHERE id = ?", [input.visitId]);
       if (existing && existing.left_at !== null) {
         return this.mapSessionRow(existing);
       }
 
       const leftAt = input.leftAt ?? Date.now();
-      const dayRecord = this.getDay(input.day, input.language, year);
-      const snap = this.captureWorkspaceSnapshotInTx(
+      const dayRecord = await this.getDay(input.day, input.language, year);
+      const snap = await this.captureWorkspaceSnapshotInTx(
         input.day,
         input.language,
         year,
@@ -1975,15 +2016,13 @@ export class AocStore {
           input.elapsedMs !== undefined
             ? Math.max(0, Math.round(input.elapsedMs))
             : Math.max(0, leftAt - openedAt);
-        this.db
-          .prepare(
-            `INSERT INTO aoc_sessions(
-               id, year, day, opened_at, left_at, last_seen_at, elapsed_ms, active_ms,
-               open_language, leave_language, open_part, leave_part, open_stars, leave_stars,
-               open_snapshot_id, leave_snapshot_id, leave_reason
-             ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          )
-          .run(
+        await this.db.run(
+          `INSERT INTO aoc_sessions(
+             id, year, day, opened_at, left_at, last_seen_at, elapsed_ms, active_ms,
+             open_language, leave_language, open_part, leave_part, open_stars, leave_stars,
+             open_snapshot_id, leave_snapshot_id, leave_reason
+           ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
             input.visitId,
             year,
             input.day,
@@ -2001,7 +2040,8 @@ export class AocStore {
             snap.id,
             snap.id,
             input.reason,
-          );
+          ],
+        );
       } else {
         const elapsedMs =
           input.elapsedMs !== undefined
@@ -2011,21 +2051,19 @@ export class AocStore {
           existing.active_ms,
           Math.max(0, Math.round(input.activeMs ?? existing.active_ms)),
         );
-        this.db
-          .prepare(
-            `UPDATE aoc_sessions
-             SET left_at = ?,
-                 last_seen_at = ?,
-                 elapsed_ms = ?,
-                 active_ms = ?,
-                 leave_language = ?,
-                 leave_part = ?,
-                 leave_stars = ?,
-                 leave_snapshot_id = ?,
-                 leave_reason = ?
-             WHERE id = ? AND left_at IS NULL`,
-          )
-          .run(
+        await this.db.run(
+          `UPDATE aoc_sessions
+           SET left_at = ?,
+               last_seen_at = ?,
+               elapsed_ms = ?,
+               active_ms = ?,
+               leave_language = ?,
+               leave_part = ?,
+               leave_stars = ?,
+               leave_snapshot_id = ?,
+               leave_reason = ?
+           WHERE id = ? AND left_at IS NULL`,
+          [
             leftAt,
             leftAt,
             elapsedMs,
@@ -2036,15 +2074,16 @@ export class AocStore {
             snap.id,
             input.reason,
             input.visitId,
-          );
+          ],
+        );
       }
 
-      const finalRow = this.db
-        .prepare("SELECT * FROM aoc_sessions WHERE id = ?")
-        .get(input.visitId) as Parameters<AocStore["mapSessionRow"]>[0];
+      const finalRow = (await this.db.get<
+        Parameters<AocStore["mapSessionRow"]>[0]
+      >("SELECT * FROM aoc_sessions WHERE id = ?", [input.visitId]))!;
       const finalSession = this.mapSessionRow(finalRow);
 
-      this.insertActivityEventInTx({
+      await this.insertActivityEventInTx({
         year,
         day: input.day,
         part: input.part,
@@ -2076,9 +2115,10 @@ export class AocStore {
     });
   }
 
-  listSessions(
+  async listSessions(
     opts: { year?: number; day?: number; limit?: number } = {},
-  ): AocSessionRecord[] {
+  ): Promise<AocSessionRecord[]> {
+    await this.ready();
     const year = opts.year ?? AOC_YEAR;
     const limit = Math.max(1, Math.min(2000, opts.limit ?? 200));
     const where: string[] = ["year = ?"];
@@ -2089,17 +2129,17 @@ export class AocStore {
       params.push(opts.day);
     }
     params.push(limit);
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM aoc_sessions WHERE ${where.join(" AND ")} ORDER BY opened_at DESC LIMIT ?`,
-      )
-      .all(...params) as Parameters<AocStore["mapSessionRow"]>[0][];
+    const rows = await this.db.all<Parameters<AocStore["mapSessionRow"]>[0]>(
+      `SELECT * FROM aoc_sessions WHERE ${where.join(" AND ")} ORDER BY opened_at DESC LIMIT ?`,
+      params,
+    );
     return rows.map((r) => this.mapSessionRow(r));
   }
 
-  listSolutions(
+  async listSolutions(
     opts: { year?: number; day?: number; part?: 1 | 2; limit?: number } = {},
-  ): AocSolutionRecord[] {
+  ): Promise<AocSolutionRecord[]> {
+    await this.ready();
     const year = opts.year ?? AOC_YEAR;
     const limit = Math.max(1, Math.min(2000, opts.limit ?? 200));
     const where: string[] = ["year = ?"];
@@ -2114,11 +2154,7 @@ export class AocStore {
       params.push(opts.part);
     }
     params.push(limit);
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM aoc_solutions WHERE ${where.join(" AND ")} ORDER BY captured_at DESC LIMIT ?`,
-      )
-      .all(...params) as {
+    const rows = await this.db.all<{
       id: string;
       year: number;
       day: number;
@@ -2130,7 +2166,10 @@ export class AocStore {
       session_id: string | null;
       snapshot_id: string;
       captured_at: number;
-    }[];
+    }>(
+      `SELECT * FROM aoc_solutions WHERE ${where.join(" AND ")} ORDER BY captured_at DESC LIMIT ?`,
+      params,
+    );
     return rows.map((r) => ({
       id: r.id,
       year: r.year,
@@ -2146,7 +2185,7 @@ export class AocStore {
     }));
   }
 
-  listActivityEvents(
+  async listActivityEvents(
     opts: {
       year?: number;
       day?: number;
@@ -2154,7 +2193,8 @@ export class AocStore {
       sessionId?: string;
       limit?: number;
     } = {},
-  ): AocActivityEvent[] {
+  ): Promise<AocActivityEvent[]> {
+    await this.ready();
     const year = opts.year ?? AOC_YEAR;
     const limit = Math.max(1, Math.min(2000, opts.limit ?? 200));
     const where: string[] = ["year = ?"];
@@ -2173,14 +2213,7 @@ export class AocStore {
       params.push(...opts.kinds);
     }
     params.push(limit);
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM aoc_activity_events
-         WHERE ${where.join(" AND ")}
-         ORDER BY occurred_at DESC, rowid DESC
-         LIMIT ?`,
-      )
-      .all(...params) as {
+    const rows = await this.db.all<{
       id: string;
       year: number;
       day: number;
@@ -2192,7 +2225,13 @@ export class AocStore {
       snapshot_id: string | null;
       occurred_at: number;
       payload_json: string;
-    }[];
+    }>(
+      `SELECT * FROM aoc_activity_events
+       WHERE ${where.join(" AND ")}
+       ORDER BY occurred_at DESC, rowid DESC
+       LIMIT ?`,
+      params,
+    );
     return rows.map((r) => ({
       id: r.id,
       year: r.year,
@@ -2210,9 +2249,10 @@ export class AocStore {
     }));
   }
 
-  getActivitySummary(
+  async getActivitySummary(
     opts: { year?: number; day?: number } = {},
-  ): AocActivitySummary {
+  ): Promise<AocActivitySummary> {
+    await this.ready();
     const year = opts.year ?? AOC_YEAR;
     const where: string[] = ["year = ?"];
     const params: Array<number | string> = [year];
@@ -2223,33 +2263,19 @@ export class AocStore {
     }
     const whereSql = where.join(" AND ");
 
-    const sessRow = this.db
-      .prepare(
-        `SELECT COUNT(*) AS total_sessions,
-                COALESCE(SUM(active_ms), 0) AS total_active_ms,
-                COALESCE(SUM(elapsed_ms), 0) AS total_elapsed_ms
-         FROM aoc_sessions WHERE ${whereSql}`,
-      )
-      .get(...params) as {
+    const sessRow = (await this.db.get<{
       total_sessions: number;
       total_active_ms: number;
       total_elapsed_ms: number;
-    };
+    }>(
+      `SELECT COUNT(*) AS total_sessions,
+              COALESCE(SUM(active_ms), 0) AS total_active_ms,
+              COALESCE(SUM(elapsed_ms), 0) AS total_elapsed_ms
+       FROM aoc_sessions WHERE ${whereSql}`,
+      params,
+    ))!;
 
-    const evRow = this.db
-      .prepare(
-        `SELECT
-           COALESCE(SUM(CASE WHEN kind IN ('run', 'test-run') THEN 1 ELSE 0 END), 0) AS total_runs,
-           COALESCE(SUM(CASE WHEN kind = 'test-run' THEN 1 ELSE 0 END), 0) AS test_runs,
-           COALESCE(SUM(CASE WHEN kind IN ('run', 'test-run') AND json_extract(payload_json, '$.status') = 'compile-error' THEN 1 ELSE 0 END), 0) AS compile_errors,
-           COALESCE(SUM(CASE WHEN kind IN ('run', 'test-run') AND json_extract(payload_json, '$.status') = 'runtime-error' THEN 1 ELSE 0 END), 0) AS runtime_errors,
-           COALESCE(SUM(CASE WHEN kind IN ('run', 'test-run') AND json_extract(payload_json, '$.status') = 'timeout' THEN 1 ELSE 0 END), 0) AS timeouts,
-           COALESCE(SUM(CASE WHEN kind = 'help-asked' THEN 1 ELSE 0 END), 0) AS help_questions,
-           COALESCE(SUM(CASE WHEN kind = 'help-answered' THEN 1 ELSE 0 END), 0) AS help_answered,
-           COALESCE(SUM(CASE WHEN kind = 'submission' THEN 1 ELSE 0 END), 0) AS submissions
-         FROM aoc_activity_events WHERE ${whereSql}`,
-      )
-      .get(...params) as {
+    const evRow = (await this.db.get<{
       total_runs: number;
       test_runs: number;
       compile_errors: number;
@@ -2258,19 +2284,29 @@ export class AocStore {
       help_questions: number;
       help_answered: number;
       submissions: number;
-    };
+    }>(
+      `SELECT
+         COALESCE(SUM(CASE WHEN kind IN ('run', 'test-run') THEN 1 ELSE 0 END), 0) AS total_runs,
+         COALESCE(SUM(CASE WHEN kind = 'test-run' THEN 1 ELSE 0 END), 0) AS test_runs,
+         COALESCE(SUM(CASE WHEN kind IN ('run', 'test-run') AND json_extract(payload_json, '$.status') = 'compile-error' THEN 1 ELSE 0 END), 0) AS compile_errors,
+         COALESCE(SUM(CASE WHEN kind IN ('run', 'test-run') AND json_extract(payload_json, '$.status') = 'runtime-error' THEN 1 ELSE 0 END), 0) AS runtime_errors,
+         COALESCE(SUM(CASE WHEN kind IN ('run', 'test-run') AND json_extract(payload_json, '$.status') = 'timeout' THEN 1 ELSE 0 END), 0) AS timeouts,
+         COALESCE(SUM(CASE WHEN kind = 'help-asked' THEN 1 ELSE 0 END), 0) AS help_questions,
+         COALESCE(SUM(CASE WHEN kind = 'help-answered' THEN 1 ELSE 0 END), 0) AS help_answered,
+         COALESCE(SUM(CASE WHEN kind = 'submission' THEN 1 ELSE 0 END), 0) AS submissions
+       FROM aoc_activity_events WHERE ${whereSql}`,
+      params,
+    ))!;
 
-    const solRow = this.db
-      .prepare(
-        `SELECT COUNT(*) AS solved_solutions FROM aoc_solutions WHERE ${whereSql}`,
-      )
-      .get(...params) as { solved_solutions: number };
+    const solRow = (await this.db.get<{ solved_solutions: number }>(
+      `SELECT COUNT(*) AS solved_solutions FROM aoc_solutions WHERE ${whereSql}`,
+      params,
+    ))!;
 
-    const snapRow = this.db
-      .prepare(
-        `SELECT COUNT(*) AS unique_snapshots FROM aoc_snapshots WHERE ${whereSql}`,
-      )
-      .get(...params) as { unique_snapshots: number };
+    const snapRow = (await this.db.get<{ unique_snapshots: number }>(
+      `SELECT COUNT(*) AS unique_snapshots FROM aoc_snapshots WHERE ${whereSql}`,
+      params,
+    ))!;
 
     return {
       totalSessions: Number(sessRow.total_sessions ?? 0),
@@ -2288,19 +2324,35 @@ export class AocStore {
       uniqueSnapshots: Number(snapRow.unique_snapshots ?? 0),
     };
   }
+  async close(): Promise<void> {
+    await this.db.close();
+  }
 }
 
 const globalAoc = globalThis as typeof globalThis & {
   duoAocStores?: Map<string, AocStore>;
 };
+const providerAocStores = new WeakMap<SqlDatabase, AocStore>();
 
-export function aocDatabase(): AocStore {
+export async function aocDatabase(): Promise<AocStore> {
+  const provider = getStorageProvider();
+  if (provider) {
+    const kind = sandboxMode() ? "sandbox-aoc" : "aoc";
+    const sqlDb = await provider.openDatabase(kind);
+    let s = providerAocStores.get(sqlDb);
+    if (!s || Object.getPrototypeOf(s) !== AocStore.prototype) {
+      s = new AocStore(sqlDb);
+      providerAocStores.set(sqlDb, s);
+    }
+    await s.ready();
+    return s;
+  }
   const filename = aocFile();
   const stores = (globalAoc.duoAocStores ??= new Map<string, AocStore>());
   let db = stores.get(filename);
   if (db && Object.getPrototypeOf(db) !== AocStore.prototype) {
     try {
-      db.db.close();
+      await db.close();
     } catch {
       /* Ignore close errors across hot reloads. */
     }
@@ -2311,10 +2363,11 @@ export function aocDatabase(): AocStore {
     db = new AocStore(filename);
     stores.set(filename, db);
   }
+  await db.ready();
   return db;
 }
 
-export function closeProfileAocStores(profileId: string) {
+export async function closeProfileAocStores(profileId: string): Promise<void> {
   const stores = globalAoc.duoAocStores;
   if (!stores) return;
   const targets = new Set([
@@ -2325,7 +2378,7 @@ export function closeProfileAocStores(profileId: string) {
     const db = stores.get(filename);
     if (db) {
       try {
-        db.db.close();
+        await db.close();
       } catch {
         /* Ignore already-closed handles. */
       }

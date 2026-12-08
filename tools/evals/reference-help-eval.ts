@@ -675,7 +675,8 @@ export async function runReferenceHelpEval(params: {
 
         if (rootTraceId) {
           try {
-            const fam = traces().detail(rootTraceId).family;
+            const traceDb = await traces();
+            const fam = (await traceDb.detail(rootTraceId)).family;
             for (const r of fam) {
               if (r.kind === "audit") auditCalls++;
               if (r.kind !== "workflow" && r.usage) {
@@ -686,7 +687,7 @@ export async function runReferenceHelpEval(params: {
                 reasoningTokens += parsed.reasoningTokens;
                 totalTokens += parsed.totalTokens;
               }
-              const evs = traces().detail(r.id).events;
+              const evs = (await traceDb.detail(r.id)).events;
               for (const e of evs) {
                 if (e.kind === "tool.completed") toolCalls++;
               }

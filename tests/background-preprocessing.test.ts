@@ -34,22 +34,22 @@ import { GET as diagnosticsGet } from "../app/api/diagnostics/route";
 import { POST as agentAction } from "../app/api/agent/route";
 import { GET as readAttempt, POST as mutateAttempt } from "../app/api/attempts/[id]/route";
 
-test("usage ledger tracks features and stages without double-counting and survives log clear and retention prune", () => {
-  const db = new TraceStore(":memory:");
+test("usage ledger tracks features and stages without double-counting and survives log clear and retention prune", async () => {
+  const db = await TraceStore.open(":memory:");
   const now = Date.now();
   try {
     // 1. Practice reflection workflow with nested stages + audit.
-    const root = db.start({
+    const root = await db.start({
       role: "reflect",
       kind: "workflow",
       attemptId: "attempt-1",
       mode: "practice",
     });
-    const qReview = db.start(
+    const qReview = await db.start(
       { role: "reflection coach", kind: "question-review", mode: "practice" },
       root,
     );
-    const qGen = db.start(
+    const qGen = await db.start(
       {
         role: "reflection coach",
         kind: "question-generation",
@@ -67,10 +67,10 @@ test("usage ledger tracks features and stages without double-counting and surviv
         totalTokens: 4300,
       },
     });
-    qGen.finish("succeeded");
-    qReview.finish("succeeded");
+    await qGen.finish("succeeded");
+    await qReview.finish("succeeded");
 
-    const coachCall = db.start(
+    const coachCall = await db.start(
       {
         role: "reflection coach",
         kind: "model",
@@ -88,17 +88,17 @@ test("usage ledger tracks features and stages without double-counting and surviv
         totalTokens: 5400,
       },
     });
-    coachCall.finish("succeeded");
-    root.finish("succeeded");
+    await coachCall.finish("succeeded");
+    await root.finish("succeeded");
 
     // 2. Practice mid-session solving chunk.
-    const chunkRoot = db.start({
+    const chunkRoot = await db.start({
       role: "solving analysis",
       kind: "workflow",
       attemptId: "attempt-1",
       mode: "practice",
     });
-    const chunkModel = db.start(
+    const chunkModel = await db.start(
       {
         role: "reflection coach",
         kind: "solving-analysis",
@@ -115,11 +115,11 @@ test("usage ledger tracks features and stages without double-counting and surviv
         totalTokens: 2200,
       },
     });
-    chunkModel.finish("succeeded");
-    chunkRoot.finish("succeeded");
+    await chunkModel.finish("succeeded");
+    await chunkRoot.finish("succeeded");
 
     // 3. Test session run (kept separate from practice rollups).
-    const testRun = db.start({
+    const testRun = await db.start({
       role: "solving analysis",
       kind: "solving-analysis",
       attemptId: "test-attempt",
@@ -128,9 +128,9 @@ test("usage ledger tracks features and stages without double-counting and surviv
     testRun.update({
       usage: { inputTokens: 9000, outputTokens: 500, totalTokens: 9500 },
     });
-    testRun.finish("succeeded");
+    await testRun.finish("succeeded");
 
-    const practiceBefore = db.usageSummary("practice", now + 1000);
+    const practiceBefore = await db.usageSummary("practice", now + 1000);
     const fiveHour = practiceBefore.windows.find(
       (w) => w.windowKey === "last5h",
     )!;
@@ -160,21 +160,21 @@ test("usage ledger tracks features and stages without double-counting and surviv
       1,
     );
 
-    const testSummary = db.usageSummary("test", now + 1000);
+    const testSummary = await db.usageSummary("test", now + 1000);
     assert.equal(testSummary.windows[0].totalTokens, 9500);
 
     // Clearing all trace logs removes agent_runs but preserves durable usage rollups!
-    const cleared = db.clear();
+    const cleared = await db.clear();
     assert.ok(cleared > 0);
-    assert.equal(db.list().total, 0);
-    const practiceAfterClear = db.usageSummary("practice", now + 1000);
+    assert.equal((await db.list()).total, 0);
+    const practiceAfterClear = await db.usageSummary("practice", now + 1000);
     assert.equal(
       practiceAfterClear.windows.find((w) => w.windowKey === "last5h")!
         .totalTokens,
       4300 + 5400 + 2200,
     );
   } finally {
-    db.close();
+    await db.close();
   }
 });
 
@@ -206,16 +206,16 @@ test("background settings default ON, normalize cleanly across presets, and gate
     });
 
     // When preIntakeReview is OFF, /api/agent prepare makes 0 calls and /api/attempts/[id] reports analysisReady=true.
-    const db = new AttemptStore(":memory:");
-    const a = db.create(demoProblem, 60_000, true);
-    db.transition(a.id, "finish");
-    db.transition(a.id, "seal");
+    const db = await AttemptStore.open(":memory:");
+    const a = await db.create(demoProblem, 60_000, true);
+    await db.transition(a.id, "finish");
+    await db.transition(a.id, "seal");
 
     const { store } = await import("../lib/store");
-    const realDb = store();
-    const created = realDb.create(demoProblem, 60_000, true);
-    realDb.transition(created.id, "finish");
-    realDb.transition(created.id, "seal");
+    const realDb = await store();
+    const created = await realDb.create(demoProblem, 60_000, true);
+    await realDb.transition(created.id, "finish");
+    await realDb.transition(created.id, "seal");
 
     const runtime = new AgentRuntime();
     let invoked = 0;
@@ -250,7 +250,7 @@ test("background settings default ON, normalize cleanly across presets, and gate
       assert.equal(body.attempt.reflection.analysisReady, true);
     } finally {
       agent().run = origRun;
-      db.db.close();
+      await db.close();
       void runtime;
     }
 
@@ -285,12 +285,12 @@ test("background settings default ON, normalize cleanly across presets, and gate
   }
 });
 
-test("detectSolvingMilestone debounces undo, cut-paste moves, comments, rapid Runs, and final-minute crunch", () => {
-  const db = new AttemptStore(":memory:");
+test("detectSolvingMilestone debounces undo, cut-paste moves, comments, rapid Runs, and final-minute crunch", async () => {
+  const db = await AttemptStore.open(":memory:");
   try {
     const budget = 25 * 60_000;
     const start = Date.now() - 10 * 60_000;
-    let a = db.create(demoProblem, budget, true, start);
+    let a = await db.create(demoProblem, budget, true, start);
 
     // 1. Comment-only edits after 6 minutes -> skip!
     const commentText =
@@ -298,7 +298,7 @@ test("detectSolvingMilestone debounces undo, cut-paste moves, comments, rapid Ru
         "        \n",
         "        // Thinking through approach for several lines of pseudocode comments only\n        // Step 1: map values\n        // Step 2: check duplicates\n",
       ) + "// Extra trailing comment";
-    a = db.append(
+    a = await db.append(
       a.id,
       [
         {
@@ -321,7 +321,7 @@ test("detectSolvingMilestone debounces undo, cut-paste moves, comments, rapid Ru
 
     // 2. Real code added -> quiet-interval triggers only after >=5m active AND >=12s typing lull.
     const mapDraft = `import java.util.HashMap;\nclass Solution {\n  public int firstRepeated(int[] readings) {\n    HashMap<Integer, Integer> seen = new HashMap<>();\n    for (int i = 0; i < readings.length; i++) {\n      seen.put(readings[i], i);\n    }\n    return -1;\n  }\n}`;
-    a = db.append(
+    a = await db.append(
       a.id,
       [
         {
@@ -337,7 +337,7 @@ test("detectSolvingMilestone debounces undo, cut-paste moves, comments, rapid Ru
     // Too soon (<5m):
     assert.equal(detectSolvingMilestone(a, start + 180_000), null);
     // At 5m+5s, if edited 3s ago -> mid-typing, skip!
-    a = db.append(
+    a = await db.append(
       a.id,
       [
         {
@@ -358,7 +358,7 @@ test("detectSolvingMilestone debounces undo, cut-paste moves, comments, rapid Ru
 
     // 3. Large deletion + Undo -> must NOT trigger replaced-block!
     const shortStub = demoProblem.javaStarter;
-    a = db.append(
+    a = await db.append(
       a.id,
       [
         {
@@ -387,7 +387,7 @@ test("detectSolvingMilestone debounces undo, cut-paste moves, comments, rapid Ru
 
     // 4. Cut-and-paste move (block removed and moved into helper method) -> must NOT trigger replaced-block!
     const movedHelper = `import java.util.HashMap;\nclass Solution {\n  public int firstRepeated(int[] readings) {\n    return helper(readings);\n  }\n  private int helper(int[] readings) {\n    HashMap<Integer, Integer> seen = new HashMap<>();\n    for (int i = 0; i < readings.length; i++) {\n      seen.put(readings[i], i);\n    }\n    return -1;\n  }\n}`;
-    a = db.append(
+    a = await db.append(
       a.id,
       [
         {
@@ -414,7 +414,7 @@ test("detectSolvingMilestone debounces undo, cut-paste moves, comments, rapid Ru
 
     // 5. Genuine block replacement (deleted HashMap loop, wrote PriorityQueue instead, >=25s debounce) -> replaced-block!
     const queueDraft = `import java.util.PriorityQueue;\nclass Solution {\n  public int firstRepeated(int[] readings) {\n    PriorityQueue<Integer> pq = new PriorityQueue<>();\n    for (int v : readings) pq.add(v);\n    return pq.isEmpty() ? -1 : pq.poll();\n  }\n}`;
-    a = db.append(
+    a = await db.append(
       a.id,
       [
         {
@@ -460,10 +460,10 @@ test("detectSolvingMilestone debounces undo, cut-paste moves, comments, rapid Ru
         start + 430_000,
       ),
     ];
-    db.save(a);
+    await db.save(a);
 
     // Add a completed Run job at seq 10:
-    a = db.append(
+    a = await db.append(
       a.id,
       [{ seq: 10, at: start + 450_000, type: "run", jobId: "run-1" }],
       start + 450_000,
@@ -477,7 +477,7 @@ test("detectSolvingMilestone debounces undo, cut-paste moves, comments, rapid Ru
       createdAt: start + 450_000,
       summary: { verdict: "Wrong Answer" },
     });
-    db.save(a);
+    await db.save(a);
     const runMilestone = detectSolvingMilestone(a, start + 470_000)!;
     assert.equal(runMilestone.signal, "example-run");
 
@@ -495,8 +495,8 @@ test("detectSolvingMilestone debounces undo, cut-paste moves, comments, rapid Ru
         start + 470_000,
       ),
     );
-    db.save(a);
-    a = db.append(
+    await db.save(a);
+    a = await db.append(
       a.id,
       [{ seq: 11, at: start + 485_000, type: "run", jobId: "run-2" }],
       start + 485_000,
@@ -510,11 +510,11 @@ test("detectSolvingMilestone debounces undo, cut-paste moves, comments, rapid Ru
       createdAt: start + 485_000,
       summary: { verdict: "Wrong Answer" },
     });
-    db.save(a);
+    await db.save(a);
     assert.equal(detectSolvingMilestone(a, start + 505_000), null);
 
     // Final-minute crunch (<75s remaining on 25m budget) -> suppressed even on failed Submit!
-    a = db.append(
+    a = await db.append(
       a.id,
       [{ seq: 12, at: start + budget - 40_000, type: "submit", jobId: "sub-1" }],
       start + budget - 40_000,
@@ -528,22 +528,22 @@ test("detectSolvingMilestone debounces undo, cut-paste moves, comments, rapid Ru
       createdAt: start + budget - 40_000,
       summary: { verdict: "Wrong Answer" },
     });
-    db.save(a);
+    await db.save(a);
     assert.equal(detectSolvingMilestone(a, start + budget - 30_000), null);
   } finally {
-    db.db.close();
+    await db.close();
   }
 });
 
 test("background solving check isolates browser symbols, fails silently, preempts on seal, inherits receipts into reviewQuestions, and clears on coaching reset", async () => {
-  const practice = new AttemptStore(":memory:"),
-    db = new AttemptStore(":memory:", true);
+  const practice = await AttemptStore.open(":memory:"),
+    db = await AttemptStore.open(":memory:", true);
   try {
     const start = Date.now() - 2 * 60_000;
-    let a = db.create(demoProblem, 25 * 60_000, true, start);
+    let a = await db.create(demoProblem, 25 * 60_000, true, start);
     const draft = `import java.util.HashMap;\nclass Solution {\n  public int firstRepeated(int[] readings) {\n    HashMap<Integer, Integer> map = new HashMap<>();\n    for (int i = 0; i < readings.length; i++) map.put(readings[i], i);\n    return -1;\n  }\n}`;
     const subFailId = crypto.randomUUID();
-    a = db.append(
+    a = await db.append(
       a.id,
       [
         {
@@ -566,7 +566,7 @@ test("background solving check isolates browser symbols, fails silently, preempt
       createdAt: start + 30_000,
       summary: { verdict: "Wrong Answer" },
     });
-    db.save(a);
+    await db.save(a);
 
     // 1. Silent failure on network/runtime error leaves attempt completely intact.
     const failed = await runBackgroundSolvingCheck(
@@ -579,8 +579,8 @@ test("background solving check isolates browser symbols, fails silently, preempt
       lowSettings("test"),
     );
     assert.equal(failed, null);
-    assert.equal(db.get(a.id).solvingChunks, undefined);
-    assert.equal(db.get(a.id).source, draft);
+    assert.equal((await db.get(a.id)).solvingChunks, undefined);
+    assert.equal((await db.get(a.id)).source, draft);
 
     // 2. Verify analyzeAttemptSolvingChunk disables browser symbol resolution (never stalls Monaco autocomplete).
     const runtime = new AgentRuntime(() => lowSettings(baselineAgentModel()));
@@ -672,7 +672,7 @@ test("background solving check isolates browser symbols, fails silently, preempt
     // (a) publicAttempt hides solvingChunks while active,
     // (b) prepareReflectionReview + reviewQuestions inherit that source URL receipt without re-fetching,
     // (c) coaching reset clears solvingChunks while preserving the recording!
-    const withReceipt = db.get(a.id);
+    const withReceipt = await db.get(a.id);
     const oracleUrl =
       "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/HashMap.html#put(K%2CV)";
     withReceipt.solvingChunks![0].sources = [
@@ -687,11 +687,11 @@ test("background solving check isolates browser symbols, fails silently, preempt
         digest: "hash-put-digest",
       },
     ];
-    db.save(withReceipt);
+    await db.save(withReceipt);
 
     // Late chunk arriving after seal must be discarded!
-    db.transition(a.id, "finish", start + 60_000);
-    db.transition(a.id, "seal", start + 60_000);
+    await db.transition(a.id, "finish", start + 60_000);
+    await db.transition(a.id, "seal", start + 60_000);
     const afterSeal = await runBackgroundSolvingCheck(
       db,
       a.id,
@@ -705,7 +705,7 @@ test("background solving check isolates browser symbols, fails silently, preempt
       lowSettings("test"),
     );
     assert.equal(afterSeal, null);
-    assert.equal(db.get(a.id).solvingChunks?.length, 1);
+    assert.equal((await db.get(a.id)).solvingChunks?.length, 1);
 
     // Pre-intake review inherits chunk.sources so Analysts/Judge can cite oracleUrl with 0 new research fetches!
     const stageRunner: ReviewStageRunner = async (
@@ -790,7 +790,7 @@ test("background solving check isolates browser symbols, fails silently, preempt
       saveReview?.(review);
       return { review, model: review.model, effort: review.effort };
     });
-    const prepared = db.get(a.id);
+    const prepared = await db.get(a.id);
     assert.ok(prepared.reflection?.preparedReviewAt);
     assert.equal(
       prepared.reflection?.questionReview?.sources?.[0].url,
@@ -799,7 +799,7 @@ test("background solving check isolates browser symbols, fails silently, preempt
 
     // Snapshot round-trip preserves solvingChunks and preparedReviewAt, and clearLearning removes solvingChunks.
     const snap = parseSnapshot(
-      captureSnapshot(
+      await captureSnapshot(
         practice,
         db,
         { settings: lowSettings("test"), browser: {}, pagesPreview: null },
@@ -812,7 +812,7 @@ test("background solving check isolates browser symbols, fails silently, preempt
     assert.equal(reset.source, draft);
     assert.equal(describeCaptureSignal("pause-boundary", { seq: 2 }).includes("zero meaning"), true);
   } finally {
-    db.db.close();
-    practice.db.close();
+    await db.close();
+    await practice.close();
   }
 });

@@ -55,7 +55,7 @@ export async function runFocusedCoach(
     a,
     override,
     {
-      ...learnerOptions(a, "coach", memory),
+      ...(await learnerOptions(a, "coach", memory)),
       disableResearch: true,
       skipEvidenceAudit: true,
       maxToolRounds: FOCUSED_COACH_MAX_ROUNDS,

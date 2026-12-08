@@ -24,21 +24,24 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   try {
     localRequest(req);
-    const practice = database();
-    const history = practice.history();
-    const sandbox = sandboxMode() ? [] : database("sandbox").list();
-    const attempts = [...practice.list(), ...sandbox].sort(
+    const practice = await database();
+    const history = await practice.history();
+    const sandbox = sandboxMode() ? [] : await (await database("sandbox")).list();
+    const attempts = [...(await practice.list()), ...sandbox].sort(
       (a, b) => b.createdAt - a.createdAt,
     );
-    const defaultLanguage = resolveProfileLanguage(practice, activeProfileId());
+    const defaultLanguage = await resolveProfileLanguage(
+      practice,
+      activeProfileId(),
+    );
     return json({
       attempts,
       sandboxMode: sandboxMode(),
       defaultLanguage,
-      profiles: listProfiles(),
-      importedHistory: practice.imported(),
+      profiles: await listProfiles(),
+      importedHistory: await practice.imported(),
       recommendation: recommend(history),
-      ratings: buildRatingProfile(practice),
+      ratings: await buildRatingProfile(practice),
       insights: buildPracticeInsights(history),
       skills: history.flatMap(
         (a) =>
@@ -110,11 +113,11 @@ export async function POST(req: Request) {
       sandboxMode() ||
       body.demonstration ||
       body.problem.titleSlug === demoProblem.titleSlug;
-    const target = database(demonstration ? "sandbox" : "practice");
+    const target = await database(demonstration ? "sandbox" : "practice");
     const effectiveLanguage =
-      body.language ?? resolveProfileLanguage(target, activeProfileId());
+      body.language ?? (await resolveProfileLanguage(target, activeProfileId()));
     if (!demonstration) {
-      const gate = nextAssessmentGate(target.history());
+      const gate = nextAssessmentGate(await target.history());
       if (!gate.allowed) {
         throw new Error(
           gate.message ??
@@ -122,7 +125,7 @@ export async function POST(req: Request) {
         );
       }
     } else if (
-      target.list().some((a) => a.phase === "active" || a.phase === "paused")
+      (await target.list()).some((a) => a.phase === "active" || a.phase === "paused")
     ) {
       throw new Error(
         "Resume or finish your existing assessment before starting another.",
@@ -134,10 +137,10 @@ export async function POST(req: Request) {
     let problemToCreate = body.problem;
     let launchMeta: Parameters<typeof target.create>[5] | undefined;
     if (body.prescriptionId && !demonstration) {
-      const savedById = listSavedPrescriptionsById(target);
+      const savedById = await listSavedPrescriptionsById(target);
       const existingRec = savedById.get(body.prescriptionId);
       const currentKey = existingRec
-        ? prescriptionContextKeyForIntent(
+        ? await prescriptionContextKeyForIntent(
             target,
             existingRec.intent,
             effectiveLanguage,
@@ -191,7 +194,7 @@ export async function POST(req: Request) {
     }
 
     return json({
-      attempt: target.create(
+      attempt: await target.create(
         problemToCreate,
         body.budgetMs,
         demonstration,

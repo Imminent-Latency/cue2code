@@ -44,9 +44,9 @@ assert(snapshot.practice.memory.preferences.every(p=>p.status==="proposed"));
 checks.push("Unknown dates, multi-day attempt identity, reading-slip corrections, help requests, and coached evidence preserved; no synthetic native activity or settings.");
 for(const seed of historySeed) assert.equal(snapshot.practice.importedEvidence.filter(n=>n.id===seed.id).length,1);
 const tmp=mkdtempSync(path.join(os.tmpdir(),"duo-pages-import-"));
-const practice=new AttemptStore(path.join(tmp,"practice.sqlite")), sandbox=new AttemptStore(path.join(tmp,"sandbox.sqlite"),true);
+const practice=await AttemptStore.open(path.join(tmp,"practice.sqlite")), sandbox=await AttemptStore.open(path.join(tmp,"sandbox.sqlite"),true);
 try {
-  const current=captureSnapshot(practice,sandbox,{settings:lowSettings("gpt-6-astra"),browser:{"duo-problem-width":"320"},pagesPreview:null},"Isolated fixture");
+  const current=await captureSnapshot(practice,sandbox,{settings:lowSettings("gpt-6-astra"),browser:{"duo-problem-width":"320"},pagesPreview:null},"Isolated fixture");
   const operation={action:"restore" as const,selection:selectEverything(snapshot),attemptMode:"whole" as const,conflicts:"keep" as const};
   const p=projectOperation(current,snapshot,operation);
   result.preview=p.preview;
@@ -55,12 +55,12 @@ try {
   assert.equal(p.projected.practice.memory.preferences.length,9);
   assert.deepEqual(p.projected.settings,current.settings);
   assert.deepEqual(p.projected.browser,current.browser);
-  practice.transaction(()=>replaceLibrary(practice,p.projected.practice));
-  assert.equal(practice.snapshotRecords().length,0);
-  assert.equal(practice.memory.search({query:"Comparator",limit:200}).some(e=>e.skill.includes("Comparator")||e.observation.includes("Comparator")),true);
-  assert.equal(practice.memory.search({query:"misread",limit:200}).some(e=>e.observation.includes("misread")),true);
-  assert.equal(practice.memory.search({limit:200}).length,67);
-  const restored=captureSnapshot(practice,sandbox,{settings:current.settings,browser:{},pagesPreview:null},"Restored fixture");
+  await practice.transaction(()=>replaceLibrary(practice,p.projected.practice));
+  assert.equal((await practice.snapshotRecords()).length,0);
+  assert.equal((await practice.memory.search({query:"Comparator",limit:200})).some(e=>e.skill.includes("Comparator")||e.observation.includes("Comparator")),true);
+  assert.equal((await practice.memory.search({query:"misread",limit:200})).some(e=>e.observation.includes("misread")),true);
+  assert.equal((await practice.memory.search({limit:200})).length,67);
+  const restored=await captureSnapshot(practice,sandbox,{settings:current.settings,browser:{},pagesPreview:null},"Restored fixture");
   parseSnapshot(JSON.parse(JSON.stringify(restored)));
   assert.equal(projectOperation(restored,snapshot,operation).preview.changed,false);
   checks.push("Actual SQLite restore succeeds, historical evidence is searchable, a fresh export validates, and repeat import is idempotent.");
@@ -73,7 +73,7 @@ try {
   const kept=restored.practice.importedEvidence.filter(n=>historySeed.some(seed=>seed.id===n.id));
   assert.deepEqual(kept,current.practice.importedEvidence);
   checks.push("The three existing warmup notes keep their current data and stable identities under Keep current; no duplicate warmup records.");
-} finally {practice.db.close();sandbox.db.close();rmSync(tmp,{recursive:true,force:true});}
+} finally {await practice.close();await sandbox.close();rmSync(tmp,{recursive:true,force:true});}
 result.passed=true;
 writeFileSync(path.join(folder,"validation.json"),JSON.stringify(result,null,2)+"\n",{mode:0o600});
 console.log(JSON.stringify(result,null,2));

@@ -56,7 +56,7 @@ export async function GET(req: Request) {
     localRequest(req);
     const rawDay = new URL(req.url).searchParams.get("day");
     const day = z.coerce.number().int().min(1).max(25).parse(rawDay);
-    return json({ help: aocDatabase().getHelp(day, AOC_YEAR) });
+    return json({ help: await (await aocDatabase()).getHelp(day, AOC_YEAR) });
   } catch (e) {
     return failure(e);
   }
@@ -69,24 +69,24 @@ export async function POST(req: Request) {
     localRequest(req);
     const body = postSchema.parse(await req.json());
     localRequest(req);
-    const store = aocDatabase();
+    const store = await aocDatabase();
 
     if (body.action === "stop") {
       const stopped = await cancelAndWait(aocHelpRunKey(body.day), 5000);
       if (!locks.has(body.day)) {
-        store.markPendingHelpStopped(body.day, AOC_YEAR);
+        await store.markPendingHelpStopped(body.day, AOC_YEAR);
       }
       return json({
         ok: true,
         stopped,
-        help: store.getHelp(body.day, AOC_YEAR),
+        help: await store.getHelp(body.day, AOC_YEAR),
       });
     }
 
     if (body.action === "clear") {
       await cancelAndWait(aocHelpRunKey(body.day), 3000);
       return json({
-        help: store.clearHelp(body.day, AOC_YEAR, {
+        help: await store.clearHelp(body.day, AOC_YEAR, {
           sessionId: body.sessionId,
           threadId: body.threadId,
         }),
@@ -101,7 +101,7 @@ export async function POST(req: Request) {
     lockedDay = body.day;
     activeRun = registerActiveRun(aocHelpRunKey(body.day));
 
-    const existingHelp = store.getHelp(body.day, AOC_YEAR);
+    const existingHelp = await store.getHelp(body.day, AOC_YEAR);
     const pendingEntry: AocHelpEntry = {
       id: body.id,
       ...(body.threadId ? { threadId: body.threadId } : {}),
@@ -115,7 +115,7 @@ export async function POST(req: Request) {
       ...(body.entryPath ? { entryPath: body.entryPath } : {}),
       ...(body.sessionId ? { sessionId: body.sessionId } : {}),
     };
-    store.upsertHelp(body.day, pendingEntry, AOC_YEAR);
+    await store.upsertHelp(body.day, pendingEntry, AOC_YEAR);
 
     try {
       await withAbortSignal(activeRun.controller.signal, () =>
@@ -156,7 +156,7 @@ export async function POST(req: Request) {
               body.language,
             );
             throwIfAborted();
-            store.upsertHelp(
+            await store.upsertHelp(
               body.day,
               {
                 ...pendingEntry,
@@ -177,7 +177,7 @@ export async function POST(req: Request) {
         ),
       );
     } catch (err) {
-      store.upsertHelp(
+      await store.upsertHelp(
         body.day,
         {
           ...pendingEntry,
@@ -193,7 +193,7 @@ export async function POST(req: Request) {
       throw err;
     }
 
-    return json({ help: store.getHelp(body.day, AOC_YEAR) });
+    return json({ help: await store.getHelp(body.day, AOC_YEAR) });
   } catch (e) {
     return failure(e);
   } finally {

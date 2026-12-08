@@ -18,46 +18,73 @@ import {
 } from "./ai-feedback-types";
 
 export type AiFeedbackDeps = {
-  attempt?: (id: string) => Attempt;
-  aocHelp?: (day: number, year?: number) => AocHelpEntry[];
-  prescription?: (id: string) => unknown;
+  attempt?: (id: string) => Attempt | Promise<Attempt>;
+  aocHelp?: (day: number, year?: number) => AocHelpEntry[] | Promise<AocHelpEntry[]>;
+  prescription?: (id: string) => unknown | Promise<unknown>;
   settings?: () => unknown;
   mode?: (id?: string) => "practice" | "test";
 };
 
-function readPrescriptionRecord(id: string) {
-  const row = database()
-    .db.prepare(
-      "SELECT data FROM memory_uses WHERE json_extract(data,'$.prescription.id')=? ORDER BY at DESC LIMIT 1",
-    )
-    .get(id);
-  if (!row) throw new Error("That recommendation is no longer available.");
-  return JSON.parse(String(row.data)).prescription;
+async function readPrescriptionRecord(id: string) {
+  const db = await database();
+  const prescription = await db.memory.getPrescriptionUseById(id);
+  if (!prescription) throw new Error("That recommendation is no longer available.");
+  return prescription;
 }
 
 export class AiFeedbackStore {
-  constructor(readonly log: TraceStore = traces()) {
-    log.db.exec(`CREATE TABLE IF NOT EXISTS ai_feedback (
-      id TEXT PRIMARY KEY,
-      subjectKey TEXT NOT NULL UNIQUE,
-      createdAt INTEGER NOT NULL,
-      updatedAt INTEGER NOT NULL,
-      kind TEXT NOT NULL,
-      sentiment TEXT NOT NULL,
-      score INTEGER NOT NULL,
-      attemptId TEXT,
-      summary TEXT NOT NULL,
-      bundle TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS ai_feedback_created ON ai_feedback(createdAt DESC);
-    CREATE INDEX IF NOT EXISTS ai_feedback_attempt ON ai_feedback(attemptId);
-    CREATE INDEX IF NOT EXISTS ai_feedback_kind_sentiment ON ai_feedback(kind, sentiment);`);
+  private initPromise?: Promise<void>;
+  private initializing = false;
+
+  constructor(readonly log: TraceStore) {}
+
+  static async open(log?: TraceStore): Promise<AiFeedbackStore> {
+    const resolved = log ?? (await traces());
+    return new AiFeedbackStore(resolved).ready();
   }
 
-  get(id: string): AiFeedbackRecord {
-    const row = this.log.db
-      .prepare("SELECT summary,bundle FROM ai_feedback WHERE id=?")
-      .get(id);
+  async ready(): Promise<this> {
+    if (this.initializing) return this;
+    if (!this.initPromise) {
+      this.initPromise = this.initialize().catch((err) => {
+        this.initPromise = undefined;
+        throw err;
+      });
+    }
+    await this.initPromise;
+    return this;
+  }
+
+  private async initialize(): Promise<void> {
+    this.initializing = true;
+    try {
+      await this.log.ready();
+      await this.log.db.exec(`CREATE TABLE IF NOT EXISTS ai_feedback (
+        id TEXT PRIMARY KEY,
+        subjectKey TEXT NOT NULL UNIQUE,
+        createdAt INTEGER NOT NULL,
+        updatedAt INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        sentiment TEXT NOT NULL,
+        score INTEGER NOT NULL,
+        attemptId TEXT,
+        summary TEXT NOT NULL,
+        bundle TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS ai_feedback_created ON ai_feedback(createdAt DESC);
+      CREATE INDEX IF NOT EXISTS ai_feedback_attempt ON ai_feedback(attemptId);
+      CREATE INDEX IF NOT EXISTS ai_feedback_kind_sentiment ON ai_feedback(kind, sentiment);`);
+    } finally {
+      this.initializing = false;
+    }
+  }
+
+  async get(id: string): Promise<AiFeedbackRecord> {
+    await this.ready();
+    const row = await this.log.db.get<{ summary: string; bundle: string }>(
+      "SELECT summary,bundle FROM ai_feedback WHERE id=?",
+      [id],
+    );
     if (!row) throw new Error("Feedback entry not found.");
     return {
       ...(JSON.parse(String(row.summary)) as AiFeedbackSummary),
@@ -65,10 +92,12 @@ export class AiFeedbackStore {
     };
   }
 
-  getBySubjectKey(subjectKey: string): AiFeedbackRecord | null {
-    const row = this.log.db
-      .prepare("SELECT summary,bundle FROM ai_feedback WHERE subjectKey=?")
-      .get(subjectKey);
+  async getBySubjectKey(subjectKey: string): Promise<AiFeedbackRecord | null> {
+    await this.ready();
+    const row = await this.log.db.get<{ summary: string; bundle: string }>(
+      "SELECT summary,bundle FROM ai_feedback WHERE subjectKey=?",
+      [subjectKey],
+    );
     if (!row) return null;
     return {
       ...(JSON.parse(String(row.summary)) as AiFeedbackSummary),
@@ -76,24 +105,26 @@ export class AiFeedbackStore {
     };
   }
 
-  forAttempt(attemptId: string): AiFeedbackSummary[] {
-    return this.log.db
-      .prepare(
-        "SELECT summary FROM ai_feedback WHERE attemptId=? ORDER BY createdAt DESC, rowid DESC",
-      )
-      .all(attemptId)
-      .map((r) => JSON.parse(String(r.summary)) as AiFeedbackSummary);
+  async forAttempt(attemptId: string): Promise<AiFeedbackSummary[]> {
+    await this.ready();
+    const rows = await this.log.db.all<{ summary: string }>(
+      "SELECT summary FROM ai_feedback WHERE attemptId=? ORDER BY createdAt DESC, rowid DESC",
+      [attemptId],
+    );
+    return rows.map((r) => JSON.parse(String(r.summary)) as AiFeedbackSummary);
   }
 
-  forSubjectKeys(keys: string[]): Record<string, AiFeedbackSummary> {
+  async forSubjectKeys(
+    keys: string[],
+  ): Promise<Record<string, AiFeedbackSummary>> {
+    await this.ready();
     const clean = Array.from(new Set(keys.filter(Boolean))).slice(0, 200);
     if (clean.length === 0) return {};
     const placeholders = clean.map(() => "?").join(",");
-    const rows = this.log.db
-      .prepare(
-        `SELECT subjectKey,summary FROM ai_feedback WHERE subjectKey IN (${placeholders})`,
-      )
-      .all(...clean);
+    const rows = await this.log.db.all<{ subjectKey: string; summary: string }>(
+      `SELECT subjectKey,summary FROM ai_feedback WHERE subjectKey IN (${placeholders})`,
+      clean,
+    );
     const out: Record<string, AiFeedbackSummary> = {};
     for (const r of rows) {
       out[String(r.subjectKey)] = JSON.parse(
@@ -103,13 +134,14 @@ export class AiFeedbackStore {
     return out;
   }
 
-  list(options?: {
+  async list(options?: {
     kind?: FeedbackInteractionKind;
     sentiment?: FeedbackSentiment;
     attemptId?: string;
     offset?: number;
     limit?: number;
   }) {
+    await this.ready();
     const offset = Math.max(0, options?.offset ?? 0);
     const limit = Math.max(1, Math.min(200, options?.limit ?? 50));
     const clauses: string[] = [];
@@ -127,27 +159,25 @@ export class AiFeedbackStore {
       args.push(options.attemptId);
     }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-    const items = this.log.db
-      .prepare(
+    const items = (
+      await this.log.db.all<{ summary: string }>(
         `SELECT summary FROM ai_feedback ${where} ORDER BY updatedAt DESC, rowid DESC LIMIT ? OFFSET ?`,
+        [...args, limit, offset],
       )
-      .all(...args, limit, offset)
-      .map((r) => JSON.parse(String(r.summary)) as AiFeedbackSummary);
+    ).map((r) => JSON.parse(String(r.summary)) as AiFeedbackSummary);
 
-    const total = Number(
-      this.log.db
-        .prepare(`SELECT COUNT(*) n FROM ai_feedback ${where}`)
-        .get(...args)?.n ?? 0,
+    const totalRow = await this.log.db.get<{ n: number }>(
+      `SELECT COUNT(*) n FROM ai_feedback ${where}`,
+      args,
     );
+    const total = Number(totalRow?.n ?? 0);
 
     const countsBySentiment = Object.fromEntries(
       feedbackSentiments.map((s) => [s, 0]),
     ) as Record<FeedbackSentiment, number>;
-    for (const row of this.log.db
-      .prepare(
-        "SELECT sentiment, COUNT(*) AS n FROM ai_feedback GROUP BY sentiment",
-      )
-      .all()) {
+    for (const row of await this.log.db.all<{ sentiment: string; n: number }>(
+      "SELECT sentiment, COUNT(*) AS n FROM ai_feedback GROUP BY sentiment",
+    )) {
       const s = String(row.sentiment) as FeedbackSentiment;
       if (s in countsBySentiment) countsBySentiment[s] = Number(row.n);
     }
@@ -155,9 +185,9 @@ export class AiFeedbackStore {
     const countsByKind = Object.fromEntries(
       feedbackInteractionKinds.map((k) => [k, 0]),
     ) as Record<FeedbackInteractionKind, number>;
-    for (const row of this.log.db
-      .prepare("SELECT kind, COUNT(*) AS n FROM ai_feedback GROUP BY kind")
-      .all()) {
+    for (const row of await this.log.db.all<{ kind: string; n: number }>(
+      "SELECT kind, COUNT(*) AS n FROM ai_feedback GROUP BY kind",
+    )) {
       const k = String(row.kind) as FeedbackInteractionKind;
       if (k in countsByKind) countsByKind[k] = Number(row.n);
     }
@@ -165,10 +195,11 @@ export class AiFeedbackStore {
     return { items, total, countsBySentiment, countsByKind };
   }
 
-  exportJsonl(options?: {
+  async exportJsonl(options?: {
     kind?: FeedbackInteractionKind;
     sentiment?: FeedbackSentiment;
-  }): string {
+  }): Promise<string> {
+    await this.ready();
     const clauses: string[] = [];
     const args: Array<string | number> = [];
     if (options?.kind) {
@@ -180,11 +211,10 @@ export class AiFeedbackStore {
       args.push(options.sentiment);
     }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-    const rows = this.log.db
-      .prepare(
-        `SELECT summary,bundle FROM ai_feedback ${where} ORDER BY createdAt ASC, rowid ASC`,
-      )
-      .all(...args);
+    const rows = await this.log.db.all<{ summary: string; bundle: string }>(
+      `SELECT summary,bundle FROM ai_feedback ${where} ORDER BY createdAt ASC, rowid ASC`,
+      args,
+    );
     return rows
       .map((r) => {
         const summary = JSON.parse(String(r.summary)) as AiFeedbackSummary;
@@ -194,16 +224,24 @@ export class AiFeedbackStore {
       .join("\n");
   }
 
-  upsert(raw: unknown, deps: AiFeedbackDeps = {}): AiFeedbackSummary {
+  async upsert(
+    raw: unknown,
+    deps: AiFeedbackDeps = {},
+  ): Promise<AiFeedbackSummary> {
+    await this.ready();
     const input = aiFeedbackInputSchema.parse(raw);
     const target = input.target;
     const subjectKey = feedbackSubjectKey(target);
     const meta = FEEDBACK_SENTIMENT_META[input.sentiment];
     const now = Date.now();
 
-    const existingRow = this.log.db
-      .prepare("SELECT id, createdAt, summary FROM ai_feedback WHERE subjectKey=?")
-      .get(subjectKey);
+    const existingRow = await this.log.db.get<{
+      id: string;
+      createdAt: number;
+      summary: string;
+    }>("SELECT id, createdAt, summary FROM ai_feedback WHERE subjectKey=?", [
+      subjectKey,
+    ]);
 
     const existingSummary = existingRow
       ? (JSON.parse(String(existingRow.summary)) as AiFeedbackSummary)
@@ -218,7 +256,7 @@ export class AiFeedbackStore {
 
     let title = "AI interaction";
     let mode: "practice" | "test" =
-      deps.mode?.() ?? (database().memory.sandbox ? "test" : "practice");
+      deps.mode?.() ?? ((await database()).memory.sandbox ? "test" : "practice");
     let attemptId: string | undefined;
     let traceId: string | undefined;
     let model: string | undefined;
@@ -228,8 +266,8 @@ export class AiFeedbackStore {
     if (target.kind === "prescription") {
       const p = prescriptionSchema.parse(
         deps.prescription
-          ? deps.prescription(target.prescriptionId)
-          : readPrescriptionRecord(target.prescriptionId),
+          ? await deps.prescription(target.prescriptionId)
+          : await readPrescriptionRecord(target.prescriptionId),
       );
       title = `Recommendation: ${p.title}`;
       traceId = p.traceId;
@@ -247,13 +285,13 @@ export class AiFeedbackStore {
         slug: target.slug,
         language: target.language,
       };
-      const recentRun = this.log.db
-        .prepare(
-          "SELECT id, model, effort FROM agent_runs WHERE role IN ('planner','prescription','coach') ORDER BY startedAt DESC, rowid DESC LIMIT 1",
-        )
-        .get();
+      const recentRun = await this.log.latestRunByRoles([
+        "planner",
+        "prescription",
+        "coach",
+      ]);
       if (recentRun?.id) {
-        traceId = String(recentRun.id);
+        traceId = recentRun.id;
         if (typeof recentRun.model === "string") model = recentRun.model;
         if (typeof recentRun.effort === "string") effort = recentRun.effort;
       }
@@ -261,8 +299,8 @@ export class AiFeedbackStore {
       const year = target.year ?? AOC_YEAR;
       const entries = (
         deps.aocHelp
-          ? deps.aocHelp(target.day, year)
-          : aocDatabase().getHelp(target.day, year)
+          ? await deps.aocHelp(target.day, year)
+          : await (await aocDatabase()).getHelp(target.day, year)
       ) as AocHelpEntry[];
       const item = entries.find((h) => h.id === target.messageId);
       title = `AoC Day ${target.day} Promptbook`;
@@ -278,14 +316,15 @@ export class AiFeedbackStore {
       };
     } else {
       attemptId = target.attemptId;
+      const attemptStore = deps.attempt ? undefined : await store(attemptId);
       const attempt = structuredClone(
         deps.attempt
-          ? deps.attempt(attemptId)
-          : store(attemptId).get(attemptId),
+          ? await deps.attempt(attemptId)
+          : await attemptStore!.get(attemptId),
       );
       mode =
         deps.mode?.(attemptId) ??
-        (attempt.demonstration || store(attemptId).memory.sandbox
+        (attempt.demonstration || (attemptStore ?? (await store(attemptId))).memory.sandbox
           ? "test"
           : "practice");
       title = attempt.problem.title;
@@ -384,7 +423,7 @@ export class AiFeedbackStore {
     let traceNote = "No trace was attached to this AI interaction.";
     if (traceId) {
       try {
-        const exported = this.log.export(traceId);
+        const exported = await this.log.export(traceId);
         capturedTraces = exported;
         traceCount = exported.runs.length;
         traceState = "captured";
@@ -444,18 +483,16 @@ export class AiFeedbackStore {
       throw new Error("Feedback bundle exceeds 64 MB limit.");
     }
 
-    this.log.db
-      .prepare(
-        `INSERT INTO ai_feedback (id, subjectKey, createdAt, updatedAt, kind, sentiment, score, attemptId, summary, bundle)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(subjectKey) DO UPDATE SET
-           updatedAt = excluded.updatedAt,
-           sentiment = excluded.sentiment,
-           score = excluded.score,
-           summary = excluded.summary,
-           bundle = excluded.bundle`,
-      )
-      .run(
+    await this.log.db.run(
+      `INSERT INTO ai_feedback (id, subjectKey, createdAt, updatedAt, kind, sentiment, score, attemptId, summary, bundle)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(subjectKey) DO UPDATE SET
+         updatedAt = excluded.updatedAt,
+         sentiment = excluded.sentiment,
+         score = excluded.score,
+         summary = excluded.summary,
+         bundle = excluded.bundle`,
+      [
         recordId,
         subjectKey,
         createdAt,
@@ -466,7 +503,8 @@ export class AiFeedbackStore {
         attemptId ?? null,
         encodedSummary,
         encodedBundle,
-      );
+      ],
+    );
 
     return JSON.parse(encodedSummary) as AiFeedbackSummary;
   }

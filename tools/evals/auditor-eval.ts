@@ -427,7 +427,7 @@ export async function runAuditorEval(params: {
               let toolRounds = 0;
               if (auditOut.traceId) {
                 try {
-                  const evs = traces().detail(auditOut.traceId).events;
+                  const evs = (await (await traces()).detail(auditOut.traceId)).events;
                   const batchCount = evs.filter(
                     (e) => e.kind === "tool.batch.started",
                   ).length;
@@ -472,7 +472,8 @@ export async function runAuditorEval(params: {
         let toolCalls = 0;
         if (rootTraceId) {
           try {
-            const fam = traces().detail(rootTraceId).family;
+            const traceDb = await traces();
+            const fam = (await traceDb.detail(rootTraceId)).family;
             for (const r of fam) {
               if (r.kind !== "workflow" && r.usage) {
                 const parsed = extractTraceUsageTokens(r.usage as any);
@@ -482,7 +483,7 @@ export async function runAuditorEval(params: {
                 reasoningTokens += parsed.reasoningTokens;
                 totalTokens += parsed.totalTokens;
               }
-              const evs = traces().detail(r.id).events;
+              const evs = (await traceDb.detail(r.id)).events;
               toolCalls += evs.filter((e) => e.kind === "tool.completed").length;
             }
           } catch {}

@@ -23,7 +23,7 @@ import {
 } from "../app/api/evals/labels/route";
 import { GET as EVAL_TRACE_GET } from "../app/api/evals/trace/route";
 
-function seedFixtureEvalDir() {
+async function seedFixtureEvalDir() {
   const dir = mkdtempSync(path.join(tmpdir(), "duo-eval-suite-"));
   const evalsDir = path.join(dir, "evals");
   const docsDir = path.join(dir, "docs");
@@ -48,8 +48,8 @@ function seedFixtureEvalDir() {
 
   // Create SQLite traces for candId (SDK run with Python cell, audit fail->pass, Phase 2 reply)
   const candDbPath = path.join(evalsDir, candId, "traces.sqlite");
-  const store = new TraceStore(candDbPath);
-  const rootWorkflow = store.start({
+  const store = await TraceStore.open(candDbPath);
+  const rootWorkflow = await store.start({
     role: "coaching-eval",
     kind: "workflow",
     attemptId: "attempt-1",
@@ -57,7 +57,7 @@ function seedFixtureEvalDir() {
     effort: "low",
     mode: "test",
   });
-  const coachRun = store.start(
+  const coachRun = await store.start(
     {
       role: "reflection coach",
       kind: "model",
@@ -117,9 +117,9 @@ function seedFixtureEvalDir() {
   coachRun.update({
     usage: { totalTokens: 125000, inputTokens: 120000, outputTokens: 5000 },
   });
-  coachRun.finish("succeeded");
-  rootWorkflow.finish("succeeded");
-  store.close();
+  await coachRun.finish("succeeded");
+  await rootWorkflow.finish("succeeded");
+  await store.close();
 
   const makeReport = (harness: "classic" | "sdk", passes: [boolean, boolean]) => ({
     meta: {
@@ -209,7 +209,7 @@ function seedFixtureEvalDir() {
 }
 
 test("eval-suite-store discovers runs, rejects path traversal, computes McNemar, and parses SDK trace digests", async () => {
-  const { dir, evalsDir, docsDir, baseId, candId, rootTraceId } = seedFixtureEvalDir();
+  const { dir, evalsDir, docsDir, baseId, candId, rootTraceId } = await seedFixtureEvalDir();
   const prevEvals = process.env.DUO_EVALS_DIR;
   const prevDocs = process.env.DUO_EVALS_DOCS_DIR;
   process.env.DUO_EVALS_DIR = evalsDir;
@@ -483,8 +483,8 @@ test("eval-suite-store discovers runs, rejects path traversal, computes McNemar,
     assert.equal(lbQrJson.leaderboard.models[0].qrGatesPassed, 2);
 
     // 10. Auditor & Question Review trace stories
-    const audStore = new TraceStore(path.join(evalsDir, audId, "traces.sqlite"));
-    const audWf = audStore.start({
+    const audStore = await TraceStore.open(path.join(evalsDir, audId, "traces.sqlite"));
+    const audWf = await audStore.start({
       role: "evidence-auditor-eval",
       kind: "workflow",
       attemptId: "a1",
@@ -498,7 +498,7 @@ test("eval-suite-store discovers runs, rejects path traversal, computes McNemar,
       blockingCount: 1,
       issues: [{ kind: "missing-quote", domain: "learner", message: "Bad quote", sequences: [10] }],
     });
-    const audChild = audStore.start(
+    const audChild = await audStore.start(
       {
         role: "reflection coach",
         kind: "audit",
@@ -511,17 +511,17 @@ test("eval-suite-store discovers runs, rejects path traversal, computes McNemar,
     );
     audChild.event("audit.result", { pass: 1, ok: false, issues: [] });
     audChild.update({ usage: { totalTokens: 4200 } });
-    audChild.finish("succeeded");
-    audWf.finish("succeeded");
-    audStore.close();
+    await audChild.finish("succeeded");
+    await audWf.finish("succeeded");
+    await audStore.close();
 
     const audTrace = getEvalTraceDetail(audId, audWf.id);
     assert.ok(audTrace.digest.steps.some((s) => s.type === "hydrator" && !s.ok));
     assert.ok(audTrace.digest.steps.some((s) => s.type === "audit" && !s.ok));
     assert.match(audTrace.digest.stageUsage[0]?.label ?? "", /Auditor \(beam\)/);
 
-    const qrStore = new TraceStore(path.join(evalsDir, qrId, "traces.sqlite"));
-    const qrWf = qrStore.start({
+    const qrStore = await TraceStore.open(path.join(evalsDir, qrId, "traces.sqlite"));
+    const qrWf = await qrStore.start({
       role: "question-review-eval",
       kind: "workflow",
       attemptId: "d877f197",
@@ -529,16 +529,16 @@ test("eval-suite-store discovers runs, rejects path traversal, computes McNemar,
       effort: "low",
       mode: "test",
     });
-    const qrWrap = qrStore.start(
+    const qrWrap = await qrStore.start(
       { role: "reflection coach", kind: "question-review", attemptId: "d877f197", model: "ollama/beam", effort: "low", mode: "test" },
       qrWf,
     );
-    const qrStage1 = qrStore.start(
+    const qrStage1 = await qrStore.start(
       { role: "reflection coach", kind: "question-generation", attemptId: "d877f197", model: "ollama/beam", effort: "low", mode: "test" },
       qrWrap,
     );
     qrStage1.update({ usage: { totalTokens: 3000 } });
-    qrStage1.finish("succeeded");
+    await qrStage1.finish("succeeded");
     qrWrap.event("questions.coverage", {
       coverage: new Array(8).fill({ topic: "t" }),
       coverageComplete: true,
@@ -549,9 +549,9 @@ test("eval-suite-store discovers runs, rejects path traversal, computes McNemar,
       coverage: new Array(8).fill({}),
       coverageComplete: true,
     });
-    qrWrap.finish("succeeded");
-    qrWf.finish("succeeded");
-    qrStore.close();
+    await qrWrap.finish("succeeded");
+    await qrWf.finish("succeeded");
+    await qrStore.close();
 
     const qrTrace = getEvalTraceDetail(qrId, qrWf.id);
     assert.ok(qrTrace.digest.steps.some((s) => s.type === "stage-header"));

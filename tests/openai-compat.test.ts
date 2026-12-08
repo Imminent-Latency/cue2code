@@ -409,55 +409,59 @@ test("OpenAiCompatRuntime lists /models, falls back to /api/tags, executes tools
             assert.deepEqual(probe.models, ["qwen3-coder:480b"]);
 
             // Execute full AgentRuntime.run() through OpenAI-compatible transport WITHOUT Codex
-            const traceStore = new TraceStore(":memory:");
-            const attempt = sampleAttempt();
-            const runtime = new AgentRuntime(
-              () => lowSettings("ollama/qwen3-coder:480b"),
-              traceStore,
-            );
+            const traceStore = await TraceStore.open(":memory:");
+            try {
+              const attempt = sampleAttempt();
+              const runtime = new AgentRuntime(
+                () => lowSettings("ollama/qwen3-coder:480b"),
+                traceStore,
+              );
 
-            const schema = z.toJSONSchema(
-              z.object({
-                summary: z.string(),
-              }),
-            );
-            // Skip evidence audit on first check, then also verify audited flow below
-            const out = await runtime.run(
-              "evaluator",
-              "Inspect the attempt evidence and summarize it.",
-              { problem: attempt.problem.title },
-              schema,
-              attempt,
-              { model: "ollama/qwen3-coder:480b", effort: "low" },
-              { skipEvidenceAudit: true },
-            );
+              const schema = z.toJSONSchema(
+                z.object({
+                  summary: z.string(),
+                }),
+              );
+              // Skip evidence audit on first check, then also verify audited flow below
+              const out = await runtime.run(
+                "evaluator",
+                "Inspect the attempt evidence and summarize it.",
+                { problem: attempt.problem.title },
+                schema,
+                attempt,
+                { model: "ollama/qwen3-coder:480b", effort: "low" },
+                { skipEvidenceAudit: true },
+              );
 
-            assert.equal(out.model, "openai-compat/ollama-cloud/qwen3-coder:480b");
-            assert.equal(out.value.summary, "Checked edit at seq 1.");
-            assert.ok(
-              (out.retrievedEvidence?.receipts ?? []).some(
-                (r) => r.tool === "read_evidence" && (r.input as any)?.seq === 1,
-              ),
-            );
+              assert.equal(out.model, "openai-compat/ollama-cloud/qwen3-coder:480b");
+              assert.equal(out.value.summary, "Checked edit at seq 1.");
+              assert.ok(
+                (out.retrievedEvidence?.receipts ?? []).some(
+                  (r) => r.tool === "read_evidence" && (r.input as any)?.seq === 1,
+                ),
+              );
 
-            const trace = traceStore.detail(out.traceId!);
-            assert.equal(
-              trace.events.some(
-                (e) =>
-                  e.kind === "tool.completed" &&
-                  (e.data as any)?.tool === "read_evidence",
-              ),
-              true,
-            );
-            assert.equal(
-              (trace.run.usage as any)?.totalTokens,
-              120 + 95 + 115,
-            );
-            assert.equal(
-              JSON.stringify(trace).includes(secretKey),
-              false,
-              "Secret API key must never appear in traces",
-            );
+              const trace = await traceStore.detail(out.traceId!);
+              assert.equal(
+                trace.events.some(
+                  (e) =>
+                    e.kind === "tool.completed" &&
+                    (e.data as any)?.tool === "read_evidence",
+                ),
+                true,
+              );
+              assert.equal(
+                (trace.run.usage as any)?.totalTokens,
+                120 + 95 + 115,
+              );
+              assert.equal(
+                JSON.stringify(trace).includes(secretKey),
+                false,
+                "Secret API key must never appear in traces",
+              );
+            } finally {
+              await traceStore.close();
+            }
           },
         );
       },
@@ -631,31 +635,35 @@ test("AgentRuntime.run executes validateOutput + evidence audit + revision loop 
               },
               file,
             );
-            const traceStore = new TraceStore(":memory:");
-            const attempt = sampleAttempt();
-            const runtime = new AgentRuntime(
-              () => lowSettings("ollama/gemma4:31b"),
-              traceStore,
-            );
-            const schema = z.toJSONSchema(z.object({ summary: z.string() }));
-            const out = await runtime.run(
-              "evaluator",
-              "Summarize the attempt.",
-              { problem: attempt.problem.title },
-              schema,
-              attempt,
-              { model: "ollama/gemma4:31b", effort: "low" },
-              {
-                validateOutput: (v) => {
-                  if (!v || typeof (v as any).summary !== "string") {
-                    throw new Error("Missing summary");
-                  }
+            const traceStore = await TraceStore.open(":memory:");
+            try {
+              const attempt = sampleAttempt();
+              const runtime = new AgentRuntime(
+                () => lowSettings("ollama/gemma4:31b"),
+                traceStore,
+              );
+              const schema = z.toJSONSchema(z.object({ summary: z.string() }));
+              const out = await runtime.run(
+                "evaluator",
+                "Summarize the attempt.",
+                { problem: attempt.problem.title },
+                schema,
+                attempt,
+                { model: "ollama/gemma4:31b", effort: "low" },
+                {
+                  validateOutput: (v) => {
+                    if (!v || typeof (v as any).summary !== "string") {
+                      throw new Error("Missing summary");
+                    }
+                  },
                 },
-              },
-            );
-            assert.equal(out.value.summary, "Revised grounded summary.");
-            assert.deepEqual(out.research?.audit, { passes: 2, revised: true });
-            assert.equal(auditCalls, 2);
+              );
+              assert.equal(out.value.summary, "Revised grounded summary.");
+              assert.deepEqual(out.research?.audit, { passes: 2, revised: true });
+              assert.equal(auditCalls, 2);
+            } finally {
+              await traceStore.close();
+            }
           },
         );
       },
@@ -889,33 +897,37 @@ test("OpenAiCompatRuntime breaks 2-round no-op loops and AgentRuntime separates 
             },
             file,
           );
-          const traceStore = new TraceStore(":memory:");
-          const attempt = sampleAttempt();
-          const runtime = new AgentRuntime(
-            () => lowSettings("ollama/gemma4:31b"),
-            traceStore,
-          );
-          const schema = z.toJSONSchema(z.object({ summary: z.string() }));
-          const out = await runtime.run(
-            "evaluator",
-            "Summarize with evidence.",
-            { problem: attempt.problem.title },
-            schema,
-            attempt,
-            { model: "ollama/gemma4:31b", effort: "low" },
-            {
-              validateOutput: (v) => {
-                if (!v || typeof (v as any).summary !== "string") {
-                  throw new Error("Missing summary field");
-                }
+          const traceStore = await TraceStore.open(":memory:");
+          try {
+            const attempt = sampleAttempt();
+            const runtime = new AgentRuntime(
+              () => lowSettings("ollama/gemma4:31b"),
+              traceStore,
+            );
+            const schema = z.toJSONSchema(z.object({ summary: z.string() }));
+            const out = await runtime.run(
+              "evaluator",
+              "Summarize with evidence.",
+              { problem: attempt.problem.title },
+              schema,
+              attempt,
+              { model: "ollama/gemma4:31b", effort: "low" },
+              {
+                validateOutput: (v) => {
+                  if (!v || typeof (v as any).summary !== "string") {
+                    throw new Error("Missing summary field");
+                  }
+                },
               },
-            },
-          );
-          assert.equal(sawSearchToolOnCompat, false);
-          assert.equal(sawToolsDisabled, true);
-          assert.equal(out.value.summary, "Grounded summary");
-          assert.equal(auditCalls, 2);
-          assert.deepEqual(out.research?.audit, { passes: 3, revised: true });
+            );
+            assert.equal(sawSearchToolOnCompat, false);
+            assert.equal(sawToolsDisabled, true);
+            assert.equal(out.value.summary, "Grounded summary");
+            assert.equal(auditCalls, 2);
+            assert.deepEqual(out.research?.audit, { passes: 3, revised: true });
+          } finally {
+            await traceStore.close();
+          }
         });
       },
     );

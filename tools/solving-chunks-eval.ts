@@ -81,7 +81,7 @@ try {
     const milestone = detectSolvingMilestone(partial, t);
     if (!milestone) continue;
     const t0 = Date.now();
-    const note = await traces().start({
+    const note = await (await traces()).start({
       role: "solving analysis",
       kind: "workflow",
       attemptId: partial.id,
@@ -93,9 +93,9 @@ try {
       saved = await traceScope.run(note, () =>
         analyzeAttemptSolvingChunk(partial, milestone, choice),
       );
-      note.finish("succeeded");
+      await note.finish("succeeded");
     } catch (e) {
-      note.finish("failed", String(e));
+      await note.finish("failed", String(e));
       throw e;
     }
     const wallMs = Date.now() - t0;
@@ -133,7 +133,7 @@ try {
   };
 
   const prepStart = Date.now();
-  const prepTrace = traces().start({
+  const prepTrace = await (await traces()).start({
     role: "prepare",
     kind: "workflow",
     attemptId: sealed.id,
@@ -143,7 +143,7 @@ try {
   const prepared = await traceScope.run(prepTrace, () =>
     prepareQuestionReview(sealed, choice),
   );
-  prepTrace.finish("succeeded");
+  await prepTrace.finish("succeeded");
   const preIntakeWallMs = Date.now() - prepStart;
   sealed.reflection!.questionReview = structuredClone(prepared.review);
   sealed.reflection!.preparedReviewAt = Date.now();
@@ -160,7 +160,7 @@ try {
   sealed.reflection!.messages = [intakeMsg];
 
   const continueStart = Date.now();
-  const reflectTrace = traces().start({
+  const reflectTrace = await (await traces()).start({
     role: "reflect",
     kind: "workflow",
     attemptId: sealed.id,
@@ -169,11 +169,11 @@ try {
   const firstTurn = await traceScope.run(reflectTrace, () =>
     reflect(sealed, choice, "conversation"),
   );
-  reflectTrace.finish("succeeded");
+  await reflectTrace.finish("succeeded");
   const postContinueWallMs = Date.now() - continueStart;
   validateReflection(sealed, firstTurn.result);
 
-  const usage = traces().usageSummary("practice");
+  const usage = await (await traces()).usageSummary("practice");
   const fiveHour = usage.windows.find((w) => w.windowKey === "last5h")!;
 
   const report = {
