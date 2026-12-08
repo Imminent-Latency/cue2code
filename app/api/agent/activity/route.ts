@@ -17,7 +17,7 @@ export async function GET(req: Request) {
         details: z.enum(["0", "1"]).default("0"),
       })
       .parse(Object.fromEntries(new URL(req.url).searchParams));
-    const a = store(q.attemptId).get(q.attemptId);
+    const a = await (await store(q.attemptId)).get(q.attemptId);
     // Live Java lookups show progress without revealing an answer before its
     // recorded delivery. Reflection/coaching detail is post-assessment only.
     const help = a.javaHelp?.find(
@@ -34,8 +34,8 @@ export async function GET(req: Request) {
         "Finish the assessment before opening coaching activity.",
       );
     return json({
-      activity: readActivity(
-        traces(),
+      activity: await readActivity(
+        await traces(),
         { ...q, details: q.details === "1" },
         allowed,
       ),

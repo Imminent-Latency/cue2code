@@ -28,19 +28,32 @@ import {
 } from "@/lib/snapshots";
 import { browserDataSchema, operationSchema } from "@/lib/snapshot-schema";
 
-function attemptIdsForStores(
+async function attemptIdsForStores(
   practice: AttemptStore,
   sandbox: AttemptStore,
-): Set<string> {
+): Promise<Set<string>> {
   const ids = new Set<string>();
   for (const s of [practice, sandbox]) {
-    for (const row of s.db.prepare("SELECT id FROM attempts").all() as {
-      id: string;
-    }[]) {
-      ids.add(row.id);
+    for (const id of await s.listIds()) {
+      ids.add(id);
     }
   }
   return ids;
+}
+
+let dataApplyTail: Promise<void> = Promise.resolve();
+async function withDataApplyLock<T>(fn: () => Promise<T>): Promise<T> {
+  const prev = dataApplyTail;
+  let release!: () => void;
+  dataApplyTail = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
 }
 
 export const runtime = "nodejs";
@@ -116,14 +129,14 @@ export async function POST(req: Request) {
     }
     const profile = activeProfileRecord();
     const profileMeta = { id: profile.id, name: profile.name };
-    const practice = database(),
-      sandbox = database("sandbox");
+    const practice = await database(),
+      sandbox = await database("sandbox");
     const scopedBrowser = scopeBrowserDataToAttempts(
       body.browser,
-      attemptIdsForStores(practice, sandbox),
+      await attemptIdsForStores(practice, sandbox),
     );
-    const activeLanguage = resolveProfileLanguage(practice, profile.id);
-    const current = captureSnapshot(
+    const activeLanguage = await resolveProfileLanguage(practice, profile.id);
+    const current = await captureSnapshot(
       practice,
       sandbox,
       {
@@ -152,7 +165,7 @@ export async function POST(req: Request) {
       throw new Error(
         "Data changed since this preview. Review a fresh preview before applying.",
       );
-    assertIdle(practice, sandbox);
+    await assertIdle(practice, sandbox);
     if (!preview.changed) return json({ ok: true, unchanged: true });
     const recovery = {
       ...current,
@@ -162,37 +175,41 @@ export async function POST(req: Request) {
     const { sealSnapshot } = await import("@/lib/snapshots");
     const { sha256: _checksum, ...recoveryData } = recovery;
     const saved = saveSnapshot(snapshotHome(), sealSnapshot(recoveryData));
-    // No await between the last idle/state check and the synchronous mutation.
-    assertIdle(practice, sandbox);
-    const fresh = captureSnapshot(
-      practice,
-      sandbox,
-      {
-        ...readExtras(profile.id, resolveProfileLanguage(practice, profile.id)),
-        browser: scopeBrowserDataToAttempts(
-          body.browser,
-          attemptIdsForStores(practice, sandbox),
-        ),
-        profile: profileMeta,
-      },
-      "Current library",
-    );
-    if (
-      projectOperation(fresh, source, body.operation).preview.token !==
-      body.token
-    )
-      throw new Error("Data changed before apply. Refresh the preview.");
-    applyProjected(
-      practice,
-      sandbox,
-      saved,
-      projected,
-      operationJournal(),
-      (s) => {
-        writeExtras(s);
-        advanceGeneration();
-      },
-    );
+    await withDataApplyLock(async () => {
+      await assertIdle(practice, sandbox);
+      const fresh = await captureSnapshot(
+        practice,
+        sandbox,
+        {
+          ...readExtras(
+            profile.id,
+            await resolveProfileLanguage(practice, profile.id),
+          ),
+          browser: scopeBrowserDataToAttempts(
+            body.browser,
+            await attemptIdsForStores(practice, sandbox),
+          ),
+          profile: profileMeta,
+        },
+        "Current library",
+      );
+      if (
+        projectOperation(fresh, source, body.operation).preview.token !==
+        body.token
+      )
+        throw new Error("Data changed before apply. Refresh the preview.");
+      await applyProjected(
+        practice,
+        sandbox,
+        saved,
+        projected,
+        operationJournal(),
+        (s) => {
+          writeExtras(s);
+          advanceGeneration();
+        },
+      );
+    });
     return json({
       ok: true,
       reloadRequired: true,

@@ -1,8 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, chmodSync } from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import {
+  getStorageProvider,
+  openNodeSqlite,
+  type SqlDatabase,
+  type SqlExecutor,
+} from "./db";
 import {
   activeProfileId,
   diagnosticsFileFor,
@@ -140,9 +144,11 @@ export const traceScope = (shared.duoTraceScope ??=
   new AsyncLocalStorage<AgentTrace>());
 const instance = (shared.duoTraceInstance ??= randomUUID());
 export const traceHealth = () => shared.duoTraceWarning ?? null;
-function safe<T>(fn: () => T): T | undefined {
+async function safeAsync<T>(
+  fn: () => Promise<T> | undefined,
+): Promise<T | undefined> {
   try {
-    return fn();
+    return await fn();
   } catch (e) {
     shared.duoTraceWarning = `Some diagnostics could not be saved: ${redact(String(e))}`;
     return undefined;
@@ -213,14 +219,43 @@ export function traceFile() {
   );
 }
 export class TraceStore {
-  db: DatabaseSync;
-  constructor(public readonly file = traceFile()) {
-    if (file !== ":memory:")
-      mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    this.db = new DatabaseSync(file);
-    if (file !== ":memory:") chmodSync(file, 0o600);
-    this.db
-      .exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;
+  readonly db: SqlDatabase;
+  public readonly file: string;
+  private initPromise?: Promise<void>;
+  private initializing = false;
+  private writeQueue: Promise<void> = Promise.resolve();
+
+  constructor(dbOrFile: string | SqlDatabase = traceFile()) {
+    this.file =
+      typeof dbOrFile === "string"
+        ? dbOrFile
+        : (dbOrFile.location ?? ":custom:");
+    this.db =
+      typeof dbOrFile === "string" ? openNodeSqlite(dbOrFile) : dbOrFile;
+  }
+
+  static async open(
+    dbOrFile: string | SqlDatabase = traceFile(),
+  ): Promise<TraceStore> {
+    return new TraceStore(dbOrFile).ready();
+  }
+
+  async ready(): Promise<this> {
+    if (this.initializing) return this;
+    if (!this.initPromise) {
+      this.initPromise = this.initialize().catch((err) => {
+        this.initPromise = undefined;
+        throw err;
+      });
+    }
+    await this.initPromise;
+    return this;
+  }
+
+  private async initialize(): Promise<void> {
+    this.initializing = true;
+    try {
+      await this.db.exec(`
       CREATE TABLE IF NOT EXISTS agent_runs (
         id TEXT PRIMARY KEY, parentId TEXT, rootId TEXT NOT NULL, role TEXT NOT NULL, kind TEXT NOT NULL,
         attemptId TEXT, subjectId TEXT, mode TEXT NOT NULL, model TEXT, effort TEXT,
@@ -242,19 +277,39 @@ export class TraceStore {
         totalTokens INTEGER NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS agent_usage_started ON agent_usage_ledger(startedAt DESC);`);
-    this.recover();
-    this.backfillUsage();
-    this.prune();
+      await this._recover();
+      await this._backfillUsage();
+      await this._prune();
+    } finally {
+      this.initializing = false;
+    }
   }
-  syncUsage(id: string) {
-    const row = this.db
-      .prepare("SELECT * FROM agent_runs WHERE id=?")
-      .get(id) as any;
+
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.writeQueue.then(async () => {
+      await this.ready();
+      return fn();
+    });
+    this.writeQueue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
+  async flush(): Promise<void> {
+    await this.writeQueue;
+  }
+
+  private async _syncUsage(id: string, exec: SqlExecutor = this.db) {
+    const row = await exec.get<any>("SELECT * FROM agent_runs WHERE id=?", [
+      id,
+    ]);
     if (!row || containerKinds.has(String(row.kind))) return;
     const root =
-      (this.db
-        .prepare("SELECT role,kind FROM agent_runs WHERE id=?")
-        .get(row.rootId) as any) ?? row;
+      (await exec.get<any>("SELECT role,kind FROM agent_runs WHERE id=?", [
+        row.rootId,
+      ])) ?? row;
     const { feature, stage } = classifyUsage(
       String(row.role),
       String(row.kind),
@@ -263,20 +318,18 @@ export class TraceStore {
     );
     const parsedUsage = row.usage ? JSON.parse(row.usage) : null;
     const tokens = extractTokens(parsedUsage);
-    this.db
-      .prepare(
-        `INSERT INTO agent_usage_ledger (
-          id, rootId, parentId, feature, stage, role, kind, mode, attemptId, model, effort,
-          startedAt, endedAt, status, inputTokens, cachedInputTokens, outputTokens, reasoningTokens, totalTokens
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-        ON CONFLICT(id) DO UPDATE SET
-          feature=excluded.feature, stage=excluded.stage, model=excluded.model, effort=excluded.effort,
-          endedAt=excluded.endedAt, status=excluded.status,
-          inputTokens=excluded.inputTokens, cachedInputTokens=excluded.cachedInputTokens,
-          outputTokens=excluded.outputTokens, reasoningTokens=excluded.reasoningTokens,
-          totalTokens=excluded.totalTokens`,
-      )
-      .run(
+    await exec.run(
+      `INSERT INTO agent_usage_ledger (
+        id, rootId, parentId, feature, stage, role, kind, mode, attemptId, model, effort,
+        startedAt, endedAt, status, inputTokens, cachedInputTokens, outputTokens, reasoningTokens, totalTokens
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET
+        feature=excluded.feature, stage=excluded.stage, model=excluded.model, effort=excluded.effort,
+        endedAt=excluded.endedAt, status=excluded.status,
+        inputTokens=excluded.inputTokens, cachedInputTokens=excluded.cachedInputTokens,
+        outputTokens=excluded.outputTokens, reasoningTokens=excluded.reasoningTokens,
+        totalTokens=excluded.totalTokens`,
+      [
         row.id,
         row.rootId,
         row.parentId ?? null,
@@ -296,71 +349,106 @@ export class TraceStore {
         tokens.outputTokens,
         tokens.reasoningTokens,
         tokens.totalTokens,
-      );
+      ],
+    );
   }
-  backfillUsage() {
-    const missing = this.db
-      .prepare(
-        `SELECT r.id FROM agent_runs r
-         LEFT JOIN agent_usage_ledger u ON u.id = r.id
-         WHERE r.kind NOT IN ('workflow','question-review')
-           AND (
-             u.id IS NULL
-             OR (u.stage = 'other-model' AND r.kind IN ('evaluation-reply', 'reference-help'))
-             OR (
-               u.feature = 'other'
-               AND EXISTS (
-                 SELECT 1 FROM agent_runs root
-                 WHERE root.id = r.rootId AND root.role = 'debrief'
-               )
+
+  async syncUsage(id: string) {
+    await this.flush();
+    await this.ready();
+    await this._syncUsage(id);
+  }
+
+  private async _backfillUsage() {
+    const missing = await this.db.all<{ id: string }>(
+      `SELECT r.id FROM agent_runs r
+       LEFT JOIN agent_usage_ledger u ON u.id = r.id
+       WHERE r.kind NOT IN ('workflow','question-review')
+         AND (
+           u.id IS NULL
+           OR (u.stage = 'other-model' AND r.kind IN ('evaluation-reply', 'reference-help'))
+           OR (
+             u.feature = 'other'
+             AND EXISTS (
+               SELECT 1 FROM agent_runs root
+               WHERE root.id = r.rootId AND root.role = 'debrief'
              )
-           )`,
-      )
-      .all() as { id: string }[];
-    for (const row of missing) this.syncUsage(row.id);
+           )
+         )`,
+    );
+    for (const row of missing) await this._syncUsage(row.id);
   }
-  start(meta: TraceMeta, parent?: AgentTrace) {
-    this.prune();
+
+  async backfillUsage() {
+    await this.flush();
+    await this.ready();
+    await this._backfillUsage();
+  }
+
+  private async _start(meta: TraceMeta, parent?: AgentTrace) {
+    await this._prune();
     const id = randomUUID();
     const rootId = parent?.rootId ?? id;
     const mode =
       meta.mode ?? parent?.mode ?? (sandboxMode() ? "test" : "practice");
     const attemptId = meta.attemptId ?? parent?.attemptId;
     const subjectId = meta.subjectId ?? parent?.subjectId;
-    this.db
-      .prepare(
-        `INSERT INTO agent_runs VALUES(?,?,?,?,?,?,?,?,?,?,?,NULL,'running',NULL,NULL,NULL,?,?)`,
-      )
-      .run(
-        id,
-        parent?.id ?? null,
-        rootId,
-        meta.role,
-        meta.kind ?? "model",
-        attemptId ?? null,
-        subjectId ?? null,
-        mode,
-        meta.model ?? null,
-        meta.effort ?? null,
-        Date.now(),
-        process.pid,
-        instance,
-      );
-    this.event(id, "run.started", {
-      harnessVersion: "agent-trace-v1",
-      ...meta,
-    });
+    const now = Date.now();
+    await this.db.batch([
+      {
+        sql: `INSERT INTO agent_runs VALUES(?,?,?,?,?,?,?,?,?,?,?,NULL,'running',NULL,NULL,NULL,?,?)`,
+        args: [
+          id,
+          parent?.id ?? null,
+          rootId,
+          meta.role,
+          meta.kind ?? "model",
+          attemptId ?? null,
+          subjectId ?? null,
+          mode,
+          meta.model ?? null,
+          meta.effort ?? null,
+          now,
+          process.pid,
+          instance,
+        ],
+      },
+      {
+        sql: `INSERT INTO agent_events SELECT ?,COALESCE(MAX(seq),0)+1,?,?,? FROM agent_events WHERE runId=?`,
+        args: [
+          id,
+          now,
+          "run.started",
+          encode({ harnessVersion: "agent-trace-v1", ...meta }),
+          id,
+        ],
+      },
+    ]);
     return new AgentTrace(this, id, rootId, mode, attemptId, subjectId);
   }
-  event(id: string, kind: string, data: unknown) {
-    // A single SQL statement allocates sequence numbers across concurrent writers.
-    this.db
-      .prepare(
-        `INSERT INTO agent_events SELECT ?,COALESCE(MAX(seq),0)+1,?,?,? FROM agent_events WHERE runId=?`,
-      )
-      .run(id, Date.now(), kind, encode(data), id);
+
+  start(meta: TraceMeta, parent?: AgentTrace): Promise<AgentTrace> {
+    return this.enqueue(() => this._start(meta, parent));
   }
-  update(
+
+  private async _event(
+    id: string,
+    kind: string,
+    data: unknown,
+    exec: SqlExecutor = this.db,
+  ) {
+    // A single SQL statement allocates sequence numbers across concurrent writers.
+    await exec.run(
+      `INSERT INTO agent_events SELECT ?,COALESCE(MAX(seq),0)+1,?,?,? FROM agent_events WHERE runId=?`,
+      [id, Date.now(), kind, encode(data), id],
+    );
+  }
+
+  event(id: string, kind: string, data: unknown): Promise<void> {
+    return this.enqueue(() => this._event(id, kind, data));
+  }
+
+  private async _update(
     id: string,
     data: {
       model?: string;
@@ -369,38 +457,73 @@ export class TraceStore {
       usage?: Record<string, number>;
     },
   ) {
-    for (const key of ["model", "effort", "threadId", "usage"] as const)
-      if (data[key] !== undefined)
-        this.db
-          .prepare(`UPDATE agent_runs SET ${key}=? WHERE id=?`)
-          .run(key === "usage" ? encode(data[key]) : (data[key] as string), id);
-    if (data.usage !== undefined || data.model !== undefined || data.effort !== undefined)
-      this.syncUsage(id);
-  }
-  finish(id: string, status: Exclude<TraceStatus, "running">, error?: string) {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      const result = this.db
-        .prepare(
-          "UPDATE agent_runs SET status=?,endedAt=?,error=? WHERE id=? AND status='running'",
-        )
-        .run(status, Date.now(), error ? redact(error) : null, id);
-      if (result.changes) {
-        this.event(id, "run.finished", { status, error });
-        this.syncUsage(id);
+    const sets: string[] = [];
+    const args: (string | number | null)[] = [];
+    for (const key of ["model", "effort", "threadId", "usage"] as const) {
+      if (data[key] !== undefined) {
+        sets.push(`${key}=?`);
+        args.push(key === "usage" ? encode(data[key]) : (data[key] as string));
       }
-      this.db.exec("COMMIT");
-    } catch (e) {
-      this.db.exec("ROLLBACK");
-      throw e;
     }
+    if (sets.length > 0) {
+      args.push(id);
+      await this.db.run(
+        `UPDATE agent_runs SET ${sets.join(",")} WHERE id=?`,
+        args,
+      );
+    }
+    if (
+      data.usage !== undefined ||
+      data.model !== undefined ||
+      data.effort !== undefined
+    )
+      await this._syncUsage(id);
   }
-  recover() {
-    for (const r of this.db
-      .prepare(
-        "SELECT id,ownerPid,ownerInstance FROM agent_runs WHERE status='running'",
-      )
-      .all() as any[]) {
+
+  update(
+    id: string,
+    data: {
+      model?: string;
+      effort?: string;
+      threadId?: string;
+      usage?: Record<string, number>;
+    },
+  ): Promise<void> {
+    return this.enqueue(() => this._update(id, data));
+  }
+
+  private async _finish(
+    id: string,
+    status: Exclude<TraceStatus, "running">,
+    error?: string,
+  ) {
+    await this.db.transaction(async (tx) => {
+      const result = await tx.run(
+        "UPDATE agent_runs SET status=?,endedAt=?,error=? WHERE id=? AND status='running'",
+        [status, Date.now(), error ? redact(error) : null, id],
+      );
+      if (result.changes) {
+        await this._event(id, "run.finished", { status, error }, tx);
+        await this._syncUsage(id, tx);
+      }
+    });
+  }
+
+  finish(
+    id: string,
+    status: Exclude<TraceStatus, "running">,
+    error?: string,
+  ): Promise<void> {
+    return this.enqueue(() => this._finish(id, status, error));
+  }
+
+  private async _recover() {
+    const rows = await this.db.all<{
+      id: string;
+      ownerPid: number;
+      ownerInstance: string;
+    }>("SELECT id,ownerPid,ownerInstance FROM agent_runs WHERE status='running'");
+    for (const r of rows) {
       let alive = true;
       try {
         process.kill(r.ownerPid, 0);
@@ -411,43 +534,216 @@ export class TraceStore {
         !alive ||
         (r.ownerPid === process.pid && r.ownerInstance !== instance)
       )
-        this.finish(
+        await this._finish(
           r.id,
           "interrupted",
           "The app stopped before this run finished. Earlier events were preserved.",
         );
     }
   }
-  settings() {
-    return this.db
-      .prepare("SELECT retentionDays FROM diagnostic_settings WHERE id=1")
-      .get() as { retentionDays: number | null };
+
+  async recover() {
+    await this.flush();
+    await this.ready();
+    await this._recover();
   }
-  setRetention(days: number | null) {
+
+  private async _settings(exec: SqlExecutor = this.db) {
+    return (await exec.get<{ retentionDays: number | null }>(
+      "SELECT retentionDays FROM diagnostic_settings WHERE id=1",
+    ))!;
+  }
+
+  async settings() {
+    await this.flush();
+    await this.ready();
+    return this._settings();
+  }
+
+  async setRetention(days: number | null) {
+    await this.flush();
+    await this.ready();
     if (days !== null && ![7, 30, 90, 365].includes(days))
       throw new Error("Choose an available retention period.");
-    this.db
-      .prepare("UPDATE diagnostic_settings SET retentionDays=? WHERE id=1")
-      .run(days);
-    return this.prune();
-  }
-  prune(now = Date.now()) {
-    const days = this.settings().retentionDays;
-    if (days === null) return 0;
-    return Number(
-      this.db
-        .prepare(
-          `DELETE FROM agent_runs WHERE rootId IN
-      (SELECT rootId FROM agent_runs GROUP BY rootId HAVING SUM(status='running')=0 AND MAX(endedAt)<?)`,
-        )
-        .run(now - days * 86400000).changes,
+    await this.db.run(
+      "UPDATE diagnostic_settings SET retentionDays=? WHERE id=1",
+      [days],
     );
+    return this._prune();
   }
+
+  private async _prune(now = Date.now()) {
+    const days = (await this._settings()).retentionDays;
+    if (days === null) return 0;
+    const res = await this.db.run(
+      `DELETE FROM agent_runs WHERE rootId IN
+      (SELECT rootId FROM agent_runs GROUP BY rootId HAVING SUM(status='running')=0 AND MAX(endedAt)<?)`,
+      [now - days * 86400000],
+    );
+    return Number(res.changes);
+  }
+
+  async prune(now = Date.now()) {
+    await this.flush();
+    await this.ready();
+    return this._prune(now);
+  }
+
   decode(row: any): TraceRun {
     const { ownerPid, ownerInstance, ...rest } = row;
     return { ...rest, usage: row.usage ? JSON.parse(row.usage) : null };
   }
-  list(
+
+  async latestRunByRoles(
+    roles: readonly string[],
+  ): Promise<{ id: string; model: string | null; effort: string | null } | undefined> {
+    await this.flush();
+    await this.ready();
+    if (roles.length === 0) return undefined;
+    const placeholders = roles.map(() => "?").join(",");
+    const row = await this.db.get<{
+      id: string;
+      model: string | null;
+      effort: string | null;
+    }>(
+      `SELECT id, model, effort FROM agent_runs WHERE role IN (${placeholders}) ORDER BY startedAt DESC, rowid DESC LIMIT 1`,
+      roles,
+    );
+    return row
+      ? {
+          id: String(row.id),
+          model: row.model == null ? null : String(row.model),
+          effort: row.effort == null ? null : String(row.effort),
+        }
+      : undefined;
+  }
+
+  async latestRunIdForAttempt(
+    attemptId: string,
+    kind?: string,
+  ): Promise<string | undefined> {
+    await this.flush();
+    await this.ready();
+    const row = kind
+      ? await this.db.get<{ id?: string }>(
+          "SELECT id FROM agent_runs WHERE attemptId=? AND kind=? ORDER BY startedAt DESC, rowid DESC LIMIT 1",
+          [attemptId, kind],
+        )
+      : await this.db.get<{ id?: string }>(
+          "SELECT id FROM agent_runs WHERE attemptId=? ORDER BY startedAt DESC, rowid DESC LIMIT 1",
+          [attemptId],
+        );
+    return row?.id ? String(row.id) : undefined;
+  }
+
+  async findRunForAttempt(
+    attemptId: string,
+    traceId: string,
+  ): Promise<TraceRun | undefined> {
+    await this.flush();
+    await this.ready();
+    const row = await this.db.get(
+      "SELECT * FROM agent_runs WHERE id=? AND attemptId=?",
+      [traceId, attemptId],
+    );
+    return row ? this.decode(row) : undefined;
+  }
+
+  async findLatestWorkflowRunForAttempt(query: {
+    attemptId: string;
+    roles: readonly string[];
+    subjectId?: string;
+    since?: number;
+  }): Promise<TraceRun | undefined> {
+    await this.flush();
+    await this.ready();
+    if (query.roles.length === 0) return undefined;
+    const row = await this.db.get(
+      `SELECT * FROM agent_runs WHERE attemptId=? AND kind='workflow' AND role IN (${query.roles.map(() => "?").join(",")}) ${query.subjectId ? "AND subjectId=?" : ""} AND (status='running' OR startedAt>=?) ORDER BY startedAt DESC,rowid DESC LIMIT 1`,
+      [
+        query.attemptId,
+        ...query.roles,
+        ...(query.subjectId ? [query.subjectId] : []),
+        query.since ?? 0,
+      ],
+    );
+    return row ? this.decode(row) : undefined;
+  }
+
+  async getRootRoleAndSubject(
+    rootId: string,
+  ): Promise<{ role: string; subjectId: string | null } | undefined> {
+    await this.flush();
+    await this.ready();
+    const row = await this.db.get<{ role: string; subjectId: string | null }>(
+      "SELECT role,subjectId FROM agent_runs WHERE id=?",
+      [rootId],
+    );
+    return row
+      ? {
+          role: String(row.role),
+          subjectId: row.subjectId == null ? null : String(row.subjectId),
+        }
+      : undefined;
+  }
+
+  async getActivityFamily(
+    rootId: string,
+    filter: {
+      kindPrefixes: readonly string[];
+      exactKinds: readonly string[];
+    },
+  ): Promise<Array<TraceRun & { events: TraceDetail["events"] }>> {
+    await this.flush();
+    await this.ready();
+    const clauses: string[] = [];
+    const filterArgs: string[] = [];
+    for (const prefix of filter.kindPrefixes) {
+      clauses.push("kind LIKE ?");
+      filterArgs.push(`${prefix}%`);
+    }
+    if (filter.exactKinds.length > 0) {
+      clauses.push(`kind IN (${filter.exactKinds.map(() => "?").join(",")})`);
+      filterArgs.push(...filter.exactKinds);
+    }
+    const eventFilter = clauses.length ? `AND (${clauses.join(" OR ")})` : "";
+    const runs = await this.db.all(
+      "SELECT * FROM agent_runs WHERE rootId=? ORDER BY startedAt,rowid",
+      [rootId],
+    );
+    if (runs.length === 0) return [];
+    const runIds = runs.map((r) => String(r.id));
+    const eventRows = await this.db.all<{
+      runId: string;
+      seq: number;
+      at: number;
+      kind: string;
+      data: string;
+    }>(
+      `SELECT runId,seq,at,kind,data FROM agent_events WHERE runId IN (${runIds.map(() => "?").join(",")}) ${eventFilter} ORDER BY seq`,
+      [...runIds, ...filterArgs],
+    );
+    const byRun = new Map<string, TraceDetail["events"]>();
+    for (const e of eventRows) {
+      let arr = byRun.get(e.runId);
+      if (!arr) {
+        arr = [];
+        byRun.set(e.runId, arr);
+      }
+      arr.push({
+        seq: e.seq,
+        at: e.at,
+        kind: e.kind,
+        data: JSON.parse(e.data),
+      });
+    }
+    return runs.map((r: any) => ({
+      ...this.decode(r),
+      events: byRun.get(String(r.id)) ?? [],
+    }));
+  }
+
+  async list(
     filters: {
       role?: string;
       roles?: string[];
@@ -459,8 +755,10 @@ export class TraceStore {
       offset?: number;
     } = {},
   ) {
-    this.recover();
-    this.prune();
+    await this.flush();
+    await this.ready();
+    await this._recover();
+    await this._prune();
     const clauses: string[] = [],
       args: (string | number)[] = [];
     if (filters.rootsOnly) clauses.push("parentId IS NULL");
@@ -474,21 +772,20 @@ export class TraceStore {
         args.push(filters[key]!);
       }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-    const runs = this.db
-      .prepare(
+    const runs = (
+      await this.db.all(
         `SELECT * FROM agent_runs ${where} ORDER BY startedAt DESC,rowid DESC LIMIT 50 OFFSET ?`,
+        [...args, filters.offset ?? 0],
       )
-      .all(...args, filters.offset ?? 0)
-      .map((r) => this.decode(r));
+    ).map((r) => this.decode(r));
 
     const familySummaries: Record<string, WorkflowFamilySummary> = {};
     const rootIds = [...new Set(runs.map((r) => r.rootId))];
     if (rootIds.length > 0) {
-      const famRows = this.db
-        .prepare(
-          `SELECT rootId, kind, status, model, usage FROM agent_runs WHERE rootId IN (${rootIds.map(() => "?").join(",")})`,
-        )
-        .all(...rootIds) as any[];
+      const famRows = await this.db.all<any>(
+        `SELECT rootId, kind, status, model, usage FROM agent_runs WHERE rootId IN (${rootIds.map(() => "?").join(",")})`,
+        rootIds,
+      );
       const acc = new Map<
         string,
         {
@@ -556,62 +853,100 @@ export class TraceStore {
       }
     }
 
+    const countRow = await this.db.get<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM agent_runs ${where}`,
+      args,
+    );
+    const roleRows = await this.db.all<{ role: string }>(
+      "SELECT DISTINCT role FROM agent_runs ORDER BY role",
+    );
+    const rootRoleRows = await this.db.all<{ role: string }>(
+      "SELECT DISTINCT role FROM agent_runs WHERE parentId IS NULL ORDER BY role",
+    );
+    const settingsRow = await this._settings();
+
     return {
       runs,
-      total: Number(
-        this.db
-          .prepare(`SELECT COUNT(*) AS n FROM agent_runs ${where}`)
-          .get(...args)!.n,
-      ),
-      roles: this.db
-        .prepare("SELECT DISTINCT role FROM agent_runs ORDER BY role")
-        .all()
-        .map((r) => String(r.role)),
-      rootRoles: this.db
-        .prepare(
-          "SELECT DISTINCT role FROM agent_runs WHERE parentId IS NULL ORDER BY role",
-        )
-        .all()
-        .map((r) => String(r.role)),
+      total: Number(countRow!.n),
+      roles: roleRows.map((r) => String(r.role)),
+      rootRoles: rootRoleRows.map((r) => String(r.role)),
       familySummaries,
-      ...this.settings(),
+      ...settingsRow,
       warning: traceHealth(),
     };
   }
-  detail(id: string): TraceDetail {
-    this.recover();
-    const row = this.db.prepare("SELECT * FROM agent_runs WHERE id=?").get(id);
+
+  private async _detail(
+    id: string,
+    exec: SqlExecutor = this.db,
+  ): Promise<TraceDetail> {
+    const row = await exec.get<any>("SELECT * FROM agent_runs WHERE id=?", [id]);
     if (!row)
       throw new Error(
         "This trace is unavailable. It may predate tracing, have expired, or have been cleared.",
       );
+    const familyRows = await exec.all<any>(
+      "SELECT * FROM agent_runs WHERE rootId=? ORDER BY startedAt,rowid",
+      [row.rootId],
+    );
+    const eventRows = await exec.all<any>(
+      "SELECT seq,at,kind,data FROM agent_events WHERE runId=? ORDER BY seq",
+      [id],
+    );
     return {
       run: this.decode(row),
-      family: this.db
-        .prepare(
-          "SELECT * FROM agent_runs WHERE rootId=? ORDER BY startedAt,rowid",
-        )
-        .all(row.rootId)
-        .map((r) => this.decode(r)),
-      events: this.db
-        .prepare(
-          "SELECT seq,at,kind,data FROM agent_events WHERE runId=? ORDER BY seq",
-        )
-        .all(id)
-        .map((e: any) => ({ ...e, data: JSON.parse(e.data) })),
+      family: familyRows.map((r) => this.decode(r)),
+      events: eventRows.map((e: any) => ({ ...e, data: JSON.parse(e.data) })),
     };
   }
-  export(id?: string, profile?: { id: string; name: string }) {
-    this.recover();
-    const root = id ? this.detail(id).run.rootId : undefined;
+
+  async detail(id: string): Promise<TraceDetail> {
+    await this.flush();
+    await this.ready();
+    await this._recover();
+    return this._detail(id);
+  }
+
+  async export(id?: string, profile?: { id: string; name: string }) {
+    await this.flush();
+    await this.ready();
+    await this._recover();
+    const root = id ? (await this._detail(id)).run.rootId : undefined;
     // Consistent snapshot even while another server process is recording.
-    this.db.exec("BEGIN");
-    try {
-      const rows = this.db
-        .prepare(
-          `SELECT * FROM agent_runs ${root ? "WHERE rootId=?" : ""} ORDER BY startedAt,rowid`,
-        )
-        .all(...(root ? [root] : []));
+    return this.db.transaction(async (tx) => {
+      const rows = await tx.all<any>(
+        `SELECT * FROM agent_runs ${root ? "WHERE rootId=?" : ""} ORDER BY startedAt,rowid`,
+        root ? [root] : [],
+      );
+      const eventsByRun = new Map<string, TraceDetail["events"]>();
+      if (rows.length > 0) {
+        const eventRows = root
+          ? await tx.all<any>(
+              `SELECT e.runId, e.seq, e.at, e.kind, e.data
+               FROM agent_events e
+               INNER JOIN agent_runs r ON r.id = e.runId
+               WHERE r.rootId=?
+               ORDER BY e.seq`,
+              [root],
+            )
+          : await tx.all<any>(
+              `SELECT runId, seq, at, kind, data FROM agent_events ORDER BY seq`,
+            );
+        for (const e of eventRows) {
+          let arr = eventsByRun.get(String(e.runId));
+          if (!arr) {
+            arr = [];
+            eventsByRun.set(String(e.runId), arr);
+          }
+          arr.push({
+            seq: e.seq,
+            at: e.at,
+            kind: e.kind,
+            data: JSON.parse(e.data),
+          });
+        }
+      }
+      const settingsRow = await this._settings(tx);
       return {
         format: "cue2code-agent-diagnostics",
         version: 1,
@@ -619,60 +954,55 @@ export class TraceStore {
         ...(profile
           ? { profile: { id: profile.id, name: profile.name } }
           : {}),
-        retentionDays: this.settings().retentionDays,
+        retentionDays: settingsRow.retentionDays,
         runs: rows.map((r) => ({
           ...this.decode(r),
-          events: this.db
-            .prepare(
-              "SELECT seq,at,kind,data FROM agent_events WHERE runId=? ORDER BY seq",
-            )
-            .all(r.id)
-            .map((e: any) => ({ ...e, data: JSON.parse(e.data) })),
+          events: eventsByRun.get(String(r.id)) ?? [],
         })),
       };
-    } finally {
-      this.db.exec("COMMIT");
-    }
+    }, "read");
   }
-  clear(id?: string) {
-    this.recover();
-    const root = id ? this.detail(id).run.rootId : undefined;
+
+  async clear(id?: string) {
+    await this.flush();
+    await this.ready();
+    await this._recover();
+    const root = id ? (await this._detail(id)).run.rootId : undefined;
     if (
       root &&
-      this.db
-        .prepare("SELECT 1 FROM agent_runs WHERE rootId=? AND status='running'")
-        .get(root)
+      (await this.db.get(
+        "SELECT 1 FROM agent_runs WHERE rootId=? AND status='running'",
+        [root],
+      ))
     )
       throw new Error(
         "Wait for this run and its child calls to finish before clearing it.",
       );
-    return Number(
-      this.db
-        .prepare(
-          `DELETE FROM agent_runs WHERE rootId IN (SELECT rootId FROM agent_runs ${root ? "WHERE rootId=?" : ""} GROUP BY rootId HAVING SUM(status='running')=0)`,
-        )
-        .run(...(root ? [root] : [])).changes,
+    const res = await this.db.run(
+      `DELETE FROM agent_runs WHERE rootId IN (SELECT rootId FROM agent_runs ${root ? "WHERE rootId=?" : ""} GROUP BY rootId HAVING SUM(status='running')=0)`,
+      root ? [root] : [],
     );
+    return Number(res.changes);
   }
-  usageSummary(
+
+  async usageSummary(
     mode: "practice" | "test" | "all" = "practice",
     now = Date.now(),
-  ): UsageSummary {
-    this.recover();
-    this.backfillUsage();
+  ): Promise<UsageSummary> {
+    await this.flush();
+    await this.ready();
+    await this._recover();
+    await this._backfillUsage();
     const rows = (
       mode === "all"
-        ? this.db
-            .prepare(
-              "SELECT * FROM agent_usage_ledger WHERE status != 'running' ORDER BY startedAt DESC",
-            )
-            .all()
-        : this.db
-            .prepare(
-              "SELECT * FROM agent_usage_ledger WHERE mode=? AND status != 'running' ORDER BY startedAt DESC",
-            )
-            .all(mode)
-    ) as any[];
+        ? await this.db.all<any>(
+            "SELECT * FROM agent_usage_ledger WHERE status != 'running' ORDER BY startedAt DESC",
+          )
+        : await this.db.all<any>(
+            "SELECT * FROM agent_usage_ledger WHERE mode=? AND status != 'running' ORDER BY startedAt DESC",
+            [mode],
+          )
+    );
     const emptyTotals = (): UsageTotals => ({
       calls: 0,
       succeededCalls: 0,
@@ -778,17 +1108,31 @@ export class TraceStore {
       }),
     };
   }
-  close() {
-    this.db.close();
+  async close() {
+    await this.flush();
+    await this.db.close();
   }
 }
-export function traces(): TraceStore {
+const providerTraceStores = new WeakMap<SqlDatabase, TraceStore>();
+export async function traces(): Promise<TraceStore> {
+  const provider = getStorageProvider();
+  if (provider) {
+    const kind = sandboxMode() ? "sandbox-diagnostics" : "diagnostics";
+    const sqlDb = await provider.openDatabase(kind);
+    let s = providerTraceStores.get(sqlDb);
+    if (!s || Object.getPrototypeOf(s) !== TraceStore.prototype) {
+      s = new TraceStore(sqlDb);
+      providerTraceStores.set(sqlDb, s);
+    }
+    await s.ready();
+    return s;
+  }
   const file = traceFile();
   const stores = (shared.duoTraceStores ??= new Map<string, TraceStore>());
   let store = stores.get(file);
   if (store && Object.getPrototypeOf(store) !== TraceStore.prototype) {
     try {
-      store.close();
+      await store.close();
     } catch {
       /* Ignore already-closed handles. */
     }
@@ -796,9 +1140,10 @@ export function traces(): TraceStore {
     store = undefined;
   }
   if (!store) stores.set(file, (store = new TraceStore(file)));
+  await store.ready();
   return store;
 }
-export function closeProfileTraceStores(profileId: string) {
+export async function closeProfileTraceStores(profileId: string) {
   const stores = shared.duoTraceStores;
   if (!stores) return;
   for (const file of [
@@ -808,7 +1153,7 @@ export function closeProfileTraceStores(profileId: string) {
     const store = stores.get(file);
     if (store) {
       try {
-        store.close();
+        await store.close();
       } catch {
         /* Ignore already-closed handles. */
       }
@@ -826,22 +1171,28 @@ export class AgentTrace {
     public subjectId?: string,
   ) {}
   event(kind: string, data: unknown) {
-    safe(() => this.store?.event(this.id, kind, data));
+    void safeAsync(() => this.store?.event(this.id, kind, data));
   }
   update(data: Parameters<TraceStore["update"]>[1]) {
-    safe(() => this.store?.update(this.id, data));
+    void safeAsync(() => this.store?.update(this.id, data));
   }
   finish(status: Exclude<TraceStatus, "running">, error?: string) {
-    safe(() => this.store?.finish(this.id, status, error));
+    return safeAsync(() => this.store?.finish(this.id, status, error)).then(
+      () => undefined,
+    );
   }
 }
 export function currentTrace() {
   return traceScope.getStore();
 }
-export function startTrace(meta: TraceMeta, store?: TraceStore) {
+export async function startTrace(meta: TraceMeta, store?: TraceStore) {
   const parent = currentTrace();
+  const resolved = await safeAsync(async () => {
+    const target = store ?? parent?.store ?? (await traces());
+    return target.start(meta, parent);
+  });
   return (
-    safe(() => (store ?? parent?.store ?? traces()).start(meta, parent)) ??
+    resolved ??
     new AgentTrace(
       undefined,
       randomUUID(),
@@ -857,11 +1208,11 @@ export async function traced<T>(
   fn: (trace: AgentTrace) => Promise<T>,
   store?: TraceStore,
 ): Promise<T> {
-  const trace = startTrace(meta, store);
+  const trace = await startTrace(meta, store);
   return traceScope.run(trace, async () => {
     try {
       const value = await fn(trace);
-      trace.finish("succeeded");
+      await trace.finish("succeeded");
       return value;
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -870,7 +1221,7 @@ export async function traced<T>(
         (/too long|did not respond in time/.test(message)
           ? "timed-out"
           : "failed");
-      trace.finish(status, message);
+      await trace.finish(status, message);
       throw e;
     }
   });

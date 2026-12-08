@@ -41,50 +41,62 @@ type ReflectionRunner = (
 
 function checkpointReview(db: AttemptStore, a: Attempt) {
   const session = a.previousLearningExits?.length ?? 0;
-  return (review: QuestionReview) => {
-    if (currentAbortSignal()?.aborted) return;
-    const latest = db.get(a.id);
-    if (
-      latest.phase !== a.phase ||
-      (latest.previousLearningExits?.length ?? 0) !== session
-    )
-      return;
-    latest.reflection ??= { messages: [] };
-    latest.reflection.questionReview = structuredClone(review);
-    db.save(latest);
+  let pending = Promise.resolve();
+  const save = (review: QuestionReview) => {
+    pending = pending
+      .then(async () => {
+        if (currentAbortSignal()?.aborted) return;
+        const latest = await db.get(a.id);
+        if (
+          latest.phase !== a.phase ||
+          (latest.previousLearningExits?.length ?? 0) !== session
+        )
+          return;
+        latest.reflection ??= { messages: [] };
+        latest.reflection.questionReview = structuredClone(review);
+        await db.save(latest);
+      })
+      .catch(() => {});
   };
+  return { save, flush: () => pending };
 }
 
 function checkpointPendingDraft(
   db: AttemptStore,
   a: Attempt,
   replyTo: string,
-): PendingDraftCallback {
+) {
   const session = a.previousLearningExits?.length ?? 0;
-  return (checkpoint) => {
-    if (currentAbortSignal()?.aborted) return;
-    const latest = db.get(a.id);
-    if (
-      latest.phase !== a.phase ||
-      (latest.previousLearningExits?.length ?? 0) !== session
-    )
-      return;
-    latest.reflection ??= { messages: [] };
-    latest.reflection.pendingDraft = {
-      ...structuredClone(checkpoint),
-      replyTo,
-      savedAt: Date.now(),
-    };
-    db.save(latest);
+  let pending = Promise.resolve();
+  const save: PendingDraftCallback = (checkpoint) => {
+    pending = pending
+      .then(async () => {
+        if (currentAbortSignal()?.aborted) return;
+        const latest = await db.get(a.id);
+        if (
+          latest.phase !== a.phase ||
+          (latest.previousLearningExits?.length ?? 0) !== session
+        )
+          return;
+        latest.reflection ??= { messages: [] };
+        latest.reflection.pendingDraft = {
+          ...structuredClone(checkpoint),
+          replyTo,
+          savedAt: Date.now(),
+        };
+        await db.save(latest);
+      })
+      .catch(() => {});
   };
+  return { save, flush: () => pending };
 }
 
-function clearPendingDraft(db: AttemptStore, id: string, replyTo: string) {
+async function clearPendingDraft(db: AttemptStore, id: string, replyTo: string) {
   try {
-    const latest = db.get(id);
+    const latest = await db.get(id);
     if (latest.reflection?.pendingDraft?.replyTo === replyTo) {
       delete latest.reflection.pendingDraft;
-      db.save(latest);
+      await db.save(latest);
     }
   } catch {
     /* Ignore if attempt no longer exists. */
@@ -93,15 +105,15 @@ function clearPendingDraft(db: AttemptStore, id: string, replyTo: string) {
 
 export type CheckInMode = "continue" | "defer" | "skip-coaching";
 
-export function saveReflectionIntake(
+export async function saveReflectionIntake(
   db: AttemptStore,
   id: string,
   input: unknown,
   now = Date.now(),
   mode: CheckInMode = "continue",
 ) {
-  const updated = db.transaction(() => {
-    const a = db.get(id);
+  const updated = await db.transaction(async () => {
+    const a = await db.get(id);
     if (a.phase !== "review" || !a.sealed)
       throw new Error(
         "Finish and save the assessment before answering reflection questions.",
@@ -125,7 +137,7 @@ export function saveReflectionIntake(
         } else {
           a.reflection.coachingDeferred = false;
         }
-        db.save(a);
+        await db.save(a);
         return a;
       }
       throw new Error(
@@ -152,15 +164,15 @@ export function saveReflectionIntake(
       a.phase = "complete";
       a.learningExit = { reason: "skipped", at: now };
     }
-    db.save(a);
-    if (!a.demonstration) db.ratings.enqueueRatingJob(a.id, now);
+    await db.save(a);
+    if (!a.demonstration) await db.ratings.enqueueRatingJob(a.id, now);
     return a;
   });
   kickoffBackgroundRatingDrain(db);
   return updated;
 }
 
-export function skipReflectionCheckIn(
+export async function skipReflectionCheckIn(
   db: AttemptStore,
   id: string,
   familiarity: "new" | "revisit" | "solved",
@@ -169,8 +181,8 @@ export function skipReflectionCheckIn(
   if (!["new", "revisit", "solved"].includes(familiarity)) {
     throw new Error("Choose your prior familiarity before skipping check-in.");
   }
-  const updated = db.transaction(() => {
-    const a = db.get(id);
+  const updated = await db.transaction(async () => {
+    const a = await db.get(id);
     if (a.phase !== "review" || !a.sealed) {
       throw new Error("Finish and save the assessment before settling check-in.");
     }
@@ -179,8 +191,8 @@ export function skipReflectionCheckIn(
       a.reflection.coachingDeferred = false;
       a.phase = "complete";
       a.learningExit = { reason: "skipped", at: now };
-      db.save(a);
-      if (!a.demonstration) db.ratings.enqueueRatingJob(a.id, now);
+      await db.save(a);
+      if (!a.demonstration) await db.ratings.enqueueRatingJob(a.id, now);
       return a;
     }
     a.reflection.checkInSkippedAt = now;
@@ -190,8 +202,8 @@ export function skipReflectionCheckIn(
     a.exposureUpdatedAt = now;
     a.phase = "complete";
     a.learningExit = { reason: "skipped", at: now };
-    db.save(a);
-    if (!a.demonstration) db.ratings.enqueueRatingJob(a.id, now);
+    await db.save(a);
+    if (!a.demonstration) await db.ratings.enqueueRatingJob(a.id, now);
     return a;
   });
   kickoffBackgroundRatingDrain(db);
@@ -203,7 +215,7 @@ export async function prepareReflection(
   id: string,
   run: ReflectionRunner,
 ) {
-  let a = db.get(id);
+  let a = await db.get(id);
   if (a.phase !== "review" || !a.sealed)
     throw new Error("Finish and save the assessment first.");
   if (
@@ -218,15 +230,24 @@ export async function prepareReflection(
     reflection: { messages: [], questionReview: a.reflection?.questionReview },
   };
   throwIfAborted();
-  const {
-    result: raw,
-    model,
-    effort,
-    research,
-  } = await run(observed, checkpointReview(db, a));
+  let raw: ReflectionResult,
+    model: string,
+    effort: string | undefined,
+    research: import("./research-types").ResearchBundle | undefined;
+  const reviewCheckpoint = checkpointReview(db, a);
+  try {
+    ({
+      result: raw,
+      model,
+      effort,
+      research,
+    } = await run(observed, reviewCheckpoint.save));
+  } finally {
+    await reviewCheckpoint.flush();
+  }
   throwIfAborted();
   const result = validateReflection(observed, raw);
-  a = db.get(id);
+  a = await db.get(id);
   if (
     a.phase !== "review" ||
     (a.previousLearningExits?.length ?? 0) !== session
@@ -245,7 +266,7 @@ export async function prepareReflection(
   };
   throwIfAborted();
   // Merge into the latest record so concurrent intake submissions are preserved.
-  db.save(a);
+  await db.save(a);
 }
 
 export async function prepareReflectionReview(
@@ -256,7 +277,7 @@ export async function prepareReflectionReview(
     saveReview?: (review: QuestionReview) => void,
   ) => Promise<{ review: QuestionReview; model: string; effort?: string }>,
 ) {
-  let a = db.get(id);
+  let a = await db.get(id);
   if (a.phase !== "review" || !a.sealed)
     throw new Error("Finish and save the assessment first.");
   if (
@@ -273,9 +294,15 @@ export async function prepareReflectionReview(
     reflection: { messages: [], questionReview: a.reflection?.questionReview },
   };
   throwIfAborted();
-  const { review } = await runReview(observed, checkpointReview(db, a));
+  let review: QuestionReview;
+  const reviewCheckpoint = checkpointReview(db, a);
+  try {
+    ({ review } = await runReview(observed, reviewCheckpoint.save));
+  } finally {
+    await reviewCheckpoint.flush();
+  }
   throwIfAborted();
-  a = db.get(id);
+  a = await db.get(id);
   if (
     a.phase !== "review" ||
     (a.previousLearningExits?.length ?? 0) !== session
@@ -285,7 +312,7 @@ export async function prepareReflectionReview(
   a.reflection.questionReview = structuredClone(review);
   a.reflection.preparedReviewAt = Date.now();
   throwIfAborted();
-  db.save(a);
+  await db.save(a);
 }
 
 export async function continueReflection(
@@ -299,7 +326,7 @@ export async function continueReflection(
     editor?: import("./types").EditorChatContext;
   },
 ) {
-  let a = db.get(id);
+  let a = await db.get(id);
   if (!["review", "learn"].includes(a.phase) || !a.sealed)
     throw new Error("Open reflection after finishing the assessment.");
   a.reflection ??= { messages: [] };
@@ -336,11 +363,11 @@ export async function continueReflection(
       });
     }
   }
-  db.save(a);
+  await db.save(a);
   const replyTo = message?.id ?? pendingReflection(a)?.id ?? "opening";
   if (a.reflection.pendingDraft && a.reflection.pendingDraft.replyTo !== replyTo) {
     delete a.reflection.pendingDraft;
-    db.save(a);
+    await db.save(a);
   }
   if (
     a.reflection.messages.some(
@@ -357,9 +384,11 @@ export async function continueReflection(
     !startedWithResume
   ) {
     delete a.reflection.pendingDraft;
-    db.save(a);
+    await db.save(a);
   }
   let raw: ReflectionResult, model: string, effort: string | undefined, research: import("./research-types").ResearchBundle | undefined;
+  const reviewCheckpoint = checkpointReview(db, a);
+  const draftCheckpoint = checkpointPendingDraft(db, a, replyTo);
   try {
     ({
       result: raw,
@@ -368,13 +397,17 @@ export async function continueReflection(
       research,
     } = await reflect(
       a,
-      checkpointReview(db, a),
-      checkpointPendingDraft(db, a, replyTo),
+      reviewCheckpoint.save,
+      draftCheckpoint.save,
     ));
   } catch (err) {
-    if (startedWithResume) clearPendingDraft(db, id, replyTo);
+    await reviewCheckpoint.flush();
+    await draftCheckpoint.flush();
+    if (startedWithResume) await clearPendingDraft(db, id, replyTo);
     throw err;
   }
+  await reviewCheckpoint.flush();
+  await draftCheckpoint.flush();
   throwIfAborted();
   const result = validateReflection(a, raw);
   const responseId = randomUUID();
@@ -387,7 +420,7 @@ export async function continueReflection(
     }
   }
   const exposureRevision = a.exposureUpdatedAt ?? 0;
-  a = db.get(id);
+  a = await db.get(id);
   if (a.phase !== phase || (a.previousLearningExits?.length ?? 0) !== session)
     return;
   throwIfAborted();
@@ -423,22 +456,22 @@ export async function continueReflection(
     research,
     evaluationRevision: a.evaluations.length - 1,
   });
-  db.save(a);
+  await db.save(a);
 }
 
 /** Remove an unanswered user reflection turn so the learner can edit and resend it cleanly. */
-export function discardPendingReflectionMessage(
+export async function discardPendingReflectionMessage(
   db: AttemptStore,
   id: string,
   messageId?: string,
-): {
+): Promise<{
   id: string;
   text: string;
   editor?: import("./types").EditorChatContext;
   focus?: ReplayFocus | null;
-} | null {
-  return db.transaction(() => {
-    const a = db.get(id);
+} | null> {
+  return db.transaction(async () => {
+    const a = await db.get(id);
     if (!["review", "learn"].includes(a.phase) || !a.reflection?.messages.length)
       return null;
     const last = a.reflection.messages.at(-1);
@@ -469,7 +502,7 @@ export function discardPendingReflectionMessage(
         delete a.reflection.questionReview;
       }
     }
-    db.save(a);
+    await db.save(a);
     return {
       id: last.id,
       text: last.text,
@@ -554,7 +587,7 @@ export async function synthesizeAttemptDebrief(
   id: string,
   runDebrief: DebriefRunner,
 ): Promise<Evaluation | null> {
-  let a = db.get(id);
+  let a = await db.get(id);
   if (!["review", "learn", "complete"].includes(a.phase) || !a.sealed) {
     throw new Error("Finish and save the assessment before synthesizing debrief.");
   }
@@ -568,7 +601,7 @@ export async function synthesizeAttemptDebrief(
       debriefStatus: "pending",
       debriefError: undefined,
     };
-    db.save(a);
+    await db.save(a);
   }
 
   throwIfAborted();
@@ -578,7 +611,7 @@ export async function synthesizeAttemptDebrief(
   } catch (err) {
     if (!isAgentInterruptedError(err)) {
       try {
-        const latest = db.get(id);
+        const latest = await db.get(id);
         if (
           latest.evaluations.length > 0 &&
           (latest.previousLearningExits?.length ?? 0) === session &&
@@ -590,7 +623,7 @@ export async function synthesizeAttemptDebrief(
             debriefStatus: "failed",
             debriefError: err instanceof Error ? err.message : String(err),
           };
-          db.save(latest);
+          await db.save(latest);
         }
       } catch {
         // Ignore secondary persistence failure when reporting primary error.
@@ -600,7 +633,7 @@ export async function synthesizeAttemptDebrief(
   }
 
   throwIfAborted();
-  a = db.get(id);
+  a = await db.get(id);
   if (
     (a.previousLearningExits?.length ?? 0) !== session ||
     (a.reflection?.messages.length ?? 0) !== messageCount
@@ -632,7 +665,7 @@ export async function synthesizeAttemptDebrief(
         : {}),
     };
     a.evaluations[lastIdx] = merged;
-    db.save(a);
+    await db.save(a);
     return merged;
   }
 
@@ -644,6 +677,6 @@ export async function synthesizeAttemptDebrief(
     debriefEffort: synthesized.debriefEffort ?? synthesized.effort,
   };
   a.evaluations.push(created);
-  db.save(a);
+  await db.save(a);
   return created;
 }

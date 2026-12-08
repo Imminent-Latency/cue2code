@@ -69,9 +69,9 @@ const containsDuplicate = {
 };
 
 test("integration: SQLite schema v4, fail-closed rated flag, Check-In gate actions, and single-flight atomic drain", async () => {
-  const db = database();
+  const db = await database();
   // Clean in-memory practice DB before test
-  db.db.exec(
+  await db.db.exec(
     "DELETE FROM events; DELETE FROM checkpoints; DELETE FROM attempts; DELETE FROM skill_rating_events; DELETE FROM rating_jobs; DELETE FROM practice_launches; DELETE FROM catalog_problems; DELETE FROM library_meta WHERE key IN ('director_preferences', 'onboarding_state', 'catalog_sync_state');",
   );
 
@@ -90,7 +90,7 @@ test("integration: SQLite schema v4, fail-closed rated flag, Check-In gate actio
   );
   assert.equal(selfRes.status, 200);
   const selfAttempt = (await selfRes.json()).attempt;
-  const selfLaunch = db.ratings.getLaunch(selfAttempt.id);
+  const selfLaunch = await db.ratings.getLaunch(selfAttempt.id);
   assert.equal(selfLaunch?.prescribed, false);
   assert.equal(selfLaunch?.rated, false);
 
@@ -156,7 +156,7 @@ test("integration: SQLite schema v4, fail-closed rated flag, Check-In gate actio
   ]);
   assert.equal(gradeCalls, 1);
   assert.deepEqual(d1, d2);
-  const afterSelf = db.ratings.replayState();
+  const afterSelf = await db.ratings.replayState();
   assert.equal(afterSelf.globalMu, 1000); // Self-pick NEVER alters ratings!
   assert.equal(afterSelf.concepts.size, 0); // Self-pick NEVER inflates concepts!
   assert.equal(afterSelf.lastPracticedDomain, "hashing-prefix"); // Light prevDomain cooldown preserved!
@@ -164,8 +164,8 @@ test("integration: SQLite schema v4, fail-closed rated flag, Check-In gate actio
 });
 
 test("integration: prescribed launch manual timebox cap (±5m), stale conflict (409), check-in defer, and catalog sync", async () => {
-  const db = database();
-  db.db.exec(
+  const db = await database();
+  await db.db.exec(
     "DELETE FROM events; DELETE FROM checkpoints; DELETE FROM attempts; DELETE FROM skill_rating_events; DELETE FROM rating_jobs; DELETE FROM practice_launches; DELETE FROM catalog_problems; DELETE FROM memory_uses; DELETE FROM library_meta WHERE key IN ('director_preferences', 'onboarding_state', 'catalog_sync_state');",
   );
 
@@ -201,7 +201,7 @@ test("integration: prescribed launch manual timebox cap (±5m), stale conflict (
   ).json();
   assert.equal(sync1.nextSkip, 2);
   assert.equal(sync1.catalogCount, 2);
-  const treeRow = db.ratings.getCatalogProblems().find((p) => p.slug === "maximum-depth-of-binary-tree");
+  const treeRow = (await db.ratings.getCatalogProblems()).find((p) => p.slug === "maximum-depth-of-binary-tree");
   assert.equal(treeRow?.signatureForced, true);
 
   const errSync = await (
@@ -214,7 +214,7 @@ test("integration: prescribed launch manual timebox cap (±5m), stale conflict (
 
   // Generate a prescribed pick in cpp
   const choice = { model: "fixture", effort: "low" };
-  startPrescription(
+  await startPrescription(
     db,
     false,
     {
@@ -240,14 +240,14 @@ test("integration: prescribed launch manual timebox cap (±5m), stale conflict (
     "cpp",
   );
   for (let i = 0; i < 50; i++) {
-    const st = prescriptionStatus(db, choice, "cpp");
+    const st = await prescriptionStatus(db, choice, "cpp");
     if (st.job?.state !== "running") break;
     for (const r of st.job.requests) {
-      answerCatalogRequest(db, st.job.id, r.id, containsDuplicate);
+      await answerCatalogRequest(db, st.job.id, r.id, containsDuplicate);
     }
     await new Promise((r) => setImmediate(r));
   }
-  const rx = prescriptionStatus(db, choice, "cpp").prescription!;
+  const rx = (await prescriptionStatus(db, choice, "cpp")).prescription!;
   assert.equal(rx.slug, "contains-duplicate");
 
   // Mismatched language or unknown prescriptionId -> 409 Conflict (F15)
@@ -281,8 +281,8 @@ test("integration: prescribed launch manual timebox cap (±5m), stale conflict (
   assert.equal(okLaunch.status, 200);
   const a1 = (await okLaunch.json()).attempt;
   assert.equal(a1.prescription.rated, true);
-  assert.equal(db.ratings.getLaunch(a1.id)?.language, "cpp");
-  assert.equal(db.ratings.getLaunch(a1.id)?.rated, true);
+  assert.equal((await db.ratings.getLaunch(a1.id))?.language, "cpp");
+  assert.equal((await db.ratings.getLaunch(a1.id))?.rated, true);
 
   // Defer coaching ("Come back later") settles check-in and unblocks next start + lists deferredReflections!
   await mutateAttempt(makeRequest(`/api/attempts/${a1.id}`, { action: "finish" }), {
@@ -307,9 +307,9 @@ test("integration: prescribed launch manual timebox cap (±5m), stale conflict (
   assert.equal(profile.deferredReflections.length, 1);
 
   // Snapshot round-trip preserves launches, jobs, events, preferences & onboarding
-  const sandbox = database("sandbox");
+  const sandbox = await database("sandbox");
   const snap = parseSnapshot(
-    captureSnapshot(db, sandbox, { settings: null, browser: {}, pagesPreview: null }, "Integration"),
+    await captureSnapshot(db, sandbox, { settings: null, browser: {}, pagesPreview: null }, "Integration"),
   );
   assert.equal(snap.practice.ratings?.launches.length, 1);
   const projected = projectOperation(snap, snap, {
@@ -320,10 +320,10 @@ test("integration: prescribed launch manual timebox cap (±5m), stale conflict (
       ...selectEverything(snap),
     },
   });
-  const restored = store(a1.id);
-  replaceLibrary(restored, projected.projected.practice);
-  assert.equal(restored.ratings.listLaunches().length, 1);
-  assert.deepEqual(restored.ratings.getPreferences().focusDomains, ["graphs-search"]);
+  const restored = await store(a1.id);
+  await replaceLibrary(restored, projected.projected.practice);
+  assert.equal((await restored.ratings.listLaunches()).length, 1);
+  assert.deepEqual((await restored.ratings.getPreferences()).focusDomains, ["graphs-search"]);
 });
 
 test("attributionOutputSchema produces strict OpenAI JSON Schema and accepts null domains", () => {
@@ -391,8 +391,8 @@ test("attributionOutputSchema produces strict OpenAI JSON Schema and accepts nul
 });
 
 test("gradeAttemptWithAgent passes timing/rubric/catalogue context, tolerates injected technicalClaims, and constrains Track B slugs", async () => {
-  const db = database();
-  db.db.exec(
+  const db = await database();
+  await db.db.exec(
     "DELETE FROM events; DELETE FROM checkpoints; DELETE FROM attempts; DELETE FROM skill_rating_events; DELETE FROM rating_jobs; DELETE FROM practice_launches; DELETE FROM catalog_problems; DELETE FROM library_meta WHERE key IN ('director_preferences', 'onboarding_state', 'catalog_sync_state');",
   );
   const created = await (
@@ -404,7 +404,7 @@ test("gradeAttemptWithAgent passes timing/rubric/catalogue context, tolerates in
       }),
     )
   ).json();
-  const a = db.get(created.attempt.id);
+  const a = await db.get(created.attempt.id);
   a.jobs.push({
     id: "job-1",
     kind: "submit",
@@ -414,11 +414,11 @@ test("gradeAttemptWithAgent passes timing/rubric/catalogue context, tolerates in
     createdAt: a.createdAt + 300_000,
     summary: { verdict: "Accepted" },
   });
-  db.save(a);
-  db.transition(a.id, "finish", a.createdAt + 310_000);
-  db.transition(a.id, "seal", a.createdAt + 310_000);
-  const sealed = db.get(a.id);
-  const launch = db.ratings.getLaunch(sealed.id)!;
+  await db.save(a);
+  await db.transition(a.id, "finish", a.createdAt + 310_000);
+  await db.transition(a.id, "seal", a.createdAt + 310_000);
+  const sealed = await db.get(a.id);
+  const launch = (await db.ratings.getLaunch(sealed.id))!;
 
   const expectedChoice = resolveAgentChoice(
     readAgentSettings(),
@@ -527,7 +527,7 @@ test("gradeAttemptWithAgent passes timing/rubric/catalogue context, tolerates in
   ]);
 
   // Drain retries apply configured backoff before completing on retry.
-  db.ratings.enqueueRatingJob(sealed.id, Date.now());
+  await db.ratings.enqueueRatingJob(sealed.id, Date.now());
   let calls = 0;
   const startedDrain = Date.now();
   const drainRes = await drainPendingRatingJobs(db, {
@@ -545,8 +545,8 @@ test("gradeAttemptWithAgent passes timing/rubric/catalogue context, tolerates in
 });
 
 test("rating eligibility: verified submit, mismatched source, later failed submit, late acceptance, inconsistent wrong-submit count, and deterministic fast-fail", async () => {
-  const db = database();
-  db.db.exec(
+  const db = await database();
+  await db.db.exec(
     "DELETE FROM events; DELETE FROM checkpoints; DELETE FROM attempts; DELETE FROM skill_rating_events; DELETE FROM rating_jobs; DELETE FROM practice_launches; DELETE FROM catalog_problems; DELETE FROM library_meta WHERE key IN ('director_preferences', 'onboarding_state', 'catalog_sync_state');",
   );
   const created = await (
@@ -558,7 +558,7 @@ test("rating eligibility: verified submit, mismatched source, later failed submi
       }),
     )
   ).json();
-  const baseAttempt = db.get(created.attempt.id);
+  const baseAttempt = await db.get(created.attempt.id);
   const launch: any = {
     attemptId: baseAttempt.id,
     launchSeq: 1,
@@ -701,7 +701,7 @@ test("rating eligibility: verified submit, mismatched source, later failed submi
   assert.equal(wrongHeavyPayload.updates[0].score, 0.8);
 
   // 6. Deterministic error in drainPendingRatingJobs fails immediately without retry backoff/attempts
-  db.ratings.enqueueRatingJob(baseAttempt.id, Date.now());
+  await db.ratings.enqueueRatingJob(baseAttempt.id, Date.now());
   let detCalls = 0;
   const detStarted = Date.now();
   const detRes = await drainPendingRatingJobs(db, {

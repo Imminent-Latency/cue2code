@@ -4,7 +4,7 @@ type: index
 doctrack_version: "3.0.0"
 monorepo: false
 initialized: 2026-12-05
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 tags:
   - doctrack/type/index
   - doctrack/status/active
@@ -67,6 +67,7 @@ flowchart TD
 
 ### Decisions
 - [[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]]
+- [[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]
 - [[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]]
 - [[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness over SDK Rollout]]
 - [[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]
@@ -97,6 +98,11 @@ flowchart TD
 
 | Source File | Feature | Component |
 |-------------|---------|-----------|
+| lib/db/types.ts | storage-and-profiles | sql-database-adapter |
+| lib/db/node-sqlite.ts | storage-and-profiles | sql-database-adapter |
+| lib/db/context.ts | storage-and-profiles | sql-database-adapter |
+| lib/db/conformance.ts | storage-and-profiles | sql-database-adapter |
+| lib/db/index.ts | storage-and-profiles | sql-database-adapter |
 | lib/store.ts | storage-and-profiles | sqlite-attempt-store |
 | lib/types.ts | storage-and-profiles | sqlite-attempt-store |
 | lib/demo.ts | storage-and-profiles | sqlite-attempt-store |
@@ -411,7 +417,7 @@ Current phase: **complete**
 
 | Module | Files | Status | Components |
 |--------|-------|--------|------------|
-| storage-and-profiles | 20 | done | 6 |
+| storage-and-profiles | 25 | done | 7 |
 | workspace-shell-and-routing | 25 | done | 7 |
 | editor-and-languages | 23 | done | 6 |
 | leetcode-bridge-and-catalog | 21 | done | 5 |
@@ -429,7 +435,7 @@ Current phase: **complete**
 | Category | Target | Created | Status |
 |----------|--------|---------|--------|
 | Concepts | 7 | 7 | done |
-| Decisions | 7 | 7 | done |
+| Decisions | 8 | 8 | done |
 | Interfaces | 6 | 6 | done |
 | References | 18 | 18 | done |
 | README | — | — | done |

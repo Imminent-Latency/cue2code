@@ -14,7 +14,7 @@ export async function GET(req: Request) {
         offset: z.coerce.number().int().min(0).max(1000000).default(0),
       })
       .parse(Object.fromEntries(new URL(req.url).searchParams));
-    const flags = new ReviewFlags();
+    const flags = await ReviewFlags.open();
     if (q.screenshot) {
       const img = flags.getScreenshot(q.screenshot);
       if (!img) {
@@ -30,10 +30,10 @@ export async function GET(req: Request) {
     }
     return json(
       q.id
-        ? flags.get(q.id)
+        ? await flags.get(q.id)
         : q.attemptId
-          ? { flags: flags.forAttempt(q.attemptId) }
-          : flags.list(q.status, q.offset),
+          ? { flags: await flags.forAttempt(q.attemptId) }
+          : await flags.list(q.status, q.offset),
     );
   } catch (e) {
     return failure(e);
@@ -43,16 +43,16 @@ export async function POST(req: Request) {
   try {
     localRequest(req);
     const body = await req.json();
-    const flags = new ReviewFlags();
+    const flags = await ReviewFlags.open();
     if (body.action === "status") {
       const d = z
         .object({ id: z.string().uuid(), status: z.enum(["open", "resolved"]) })
         .parse(body);
-      return json(flags.setStatus(d.id, d.status));
+      return json(await flags.setStatus(d.id, d.status));
     }
     if (body.action !== "create")
       throw new Error("Choose a supported review action.");
-    return json(flags.create(body.flag));
+    return json(await flags.create(body.flag));
   } catch (e) {
     return failure(e);
   }

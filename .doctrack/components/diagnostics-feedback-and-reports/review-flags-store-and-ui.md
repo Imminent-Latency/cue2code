@@ -6,7 +6,7 @@ files:
   - lib/review-flag-types.ts
   - app/api/review-flags/route.ts
   - components/review-flags.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 status: active
 tags:
   - doctrack/type/component
@@ -46,15 +46,15 @@ flowchart TD
   - `editor` (`attemptId`, `source`, `editorContextSchema`).
 
 ### SQLite Persistence, Screenshot Files & Anti-Spoiler Guards (`lib/review-flags.ts`)
-- **Storage & Screenshot Isolation (`ReviewFlags`)**: Creates `review_flags` (`id` PK, `createdAt`, `status` `'open'|'resolved'`, `requestHash`, `summary` JSON, `bundle` JSON) inside `TraceStore.db`. Resolves `screenshotDir` to `path.join(path.dirname(log.file), "review-screenshots")` (or `os.tmpdir()/cue2code-test-review-screenshots` for `:memory:` DBs), enforcing `0o700` dir and `0o600` file permissions and `UUID_RE` + path-containment checks in `getScreenshot(id)`.
+- **Storage & Screenshot Isolation (`ReviewFlags`)**: Operates asynchronously via `await ReviewFlags.open(log?, screenshotDir?)` (with lazy `ready()`), creating `review_flags` (`id` PK, `createdAt`, `status` `'open'|'resolved'`, `requestHash`, `summary` JSON, `bundle` JSON) inside `TraceStore.db` (`SqlDatabase`). Resolves `screenshotDir` to `path.join(path.dirname(log.file), "review-screenshots")` (or `os.tmpdir()/cue2code-test-review-screenshots` when `log.file === ":memory:" || log.file === ":custom:"`), enforcing `0o700` dir and `0o600` file permissions and `UUID_RE` + path-containment checks in `getScreenshot(id)`.
 - **Idempotency (`create`)**: Hashes `reviewFlagInputSchema.parse(raw)` with `traceHash(input)` (`requestHash`). Re-submitting the same `id` with the same hash returns the existing record; different content throws an error.
 - **Screenshot Extraction**: Parses `SCREENSHOT_DATA_URL_RE` (`jpeg`/`jpg`/`png`/`webp`, max `5 MiB` decoded bytes), writes `${id}.${ext}` to disk, and strips `screenshotDataUrl` from `storedTarget` before saving the JSON bundle.
 - **Context Hydration & Security**:
-  - `page-report`: Links `attemptId`, `aocDay` (`aocDatabase().getDay()`), or `prescriptionId` (`memory_uses`), falling back to the latest `agent_runs` row for `attemptId` if `traceId` wasn't supplied.
+  - `page-report`: Links `attemptId`, `aocDay` (`await (await aocDatabase()).getDay()`), or `prescriptionId` (`memory_uses`), falling back to the latest `agent_runs` row for `attemptId` if `traceId` wasn't supplied.
   - `editor`: Validates coordinates via `validateEditorContext()` against `target.source` and verifies `replay(a, target.editor.seq) === target.source` when `seq` is provided.
   - Attempt-scoped targets scrub undelivered `javaHelp` entries (`answer: undefined`, `research: undefined`, `sources: undefined`) so un-delivered Promptbook responses cannot leak into flags.
-  - Captures `this.log.export(traceId)` (independent copy surviving trace pruning) and `readAgentSettings()`, redacts via `redact()`, and enforces a `64 MiB` (`64 * 1024 * 1024` bytes) bundle ceiling.
-  - `forAttempt(attemptId)` projects `AttemptReviewFlag` rows using SQLite `json_extract` for `messageId`, `evaluationCreatedAt`, `traceId`, `focus`, and `editor`.
+  - Captures `await this.log.export(traceId)` (independent copy surviving trace pruning) and `readAgentSettings()`, redacts via `redact()`, and enforces a `64 MiB` (`64 * 1024 * 1024` bytes) bundle ceiling.
+  - Async `get()`, `list()`, `setStatus()`, and `forAttempt(attemptId)` (projecting `AttemptReviewFlag` rows using SQLite `json_extract` for `messageId`, `evaluationCreatedAt`, `traceId`, `focus`, and `editor`).
 
 ### HTTP Route (`app/api/review-flags/route.ts`)
 - Guards all handlers with `localRequest(req)` (`runtime = "nodejs"`).

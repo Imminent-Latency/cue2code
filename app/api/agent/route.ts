@@ -82,18 +82,19 @@ export async function POST(req: Request) {
       agent().interruptAttemptBackground(body.id);
       let discarded: unknown = null;
       if (body.discardPending !== false && !locks.has(body.id)) {
-        const a = store(body.id).get(body.id);
+        const db = await store(body.id);
+        const a = await db.get(body.id);
         const scope =
           body.scope ?? (a.phase === "learn" ? "coaching" : "reflection");
         discarded =
           scope === "coaching"
-            ? discardPendingCoachingMessage(
-                store(body.id),
+            ? await discardPendingCoachingMessage(
+                db,
                 body.id,
                 body.messageId,
               )
-            : discardPendingReflectionMessage(
-                store(body.id),
+            : await discardPendingReflectionMessage(
+                db,
                 body.id,
                 body.messageId,
               );
@@ -106,7 +107,8 @@ export async function POST(req: Request) {
     locks.add(key);
     owned = true;
     activeRun = registerActiveRun(agentRunKey(key));
-    let a = store(body.id!).get(body.id!);
+    const db = await store(body.id!);
+    let a = await db.get(body.id!);
     if (!["review", "learn", "complete"].includes(a.phase) || !a.sealed)
       throw new Error("Finish and save the independent assessment first.");
     await withAbortSignal(activeRun.controller.signal, () =>
@@ -116,7 +118,7 @@ export async function POST(req: Request) {
           kind: "workflow",
           attemptId: a.id,
           mode:
-            a.demonstration || store(body.id!).memory.sandbox
+            a.demonstration || db.memory.sandbox
               ? "test"
               : "practice",
         },
@@ -131,7 +133,7 @@ export async function POST(req: Request) {
               const bg = resolveBackgroundSettings(readAgentSettings());
               if (bg.preIntakeReview) {
                 await prepareReflectionReview(
-                  store(body.id!),
+                  db,
                   body.id!,
                   (a, saveReview) =>
                     prepareQuestionReview(a, undefined, saveReview),
@@ -154,24 +156,24 @@ export async function POST(req: Request) {
                 );
               cancelBackgroundDebrief(body.id!);
               await continueReflection(
-                store(body.id!),
+                db,
                 body.id!,
                 (a, saveReview, onAuditFailed) =>
                   reflect(
                     a,
                     undefined,
                     "conversation",
-                    store(body.id!).memory,
+                    db.memory,
                     saveReview,
                     undefined,
                     onAuditFailed,
                   ),
                 body.message,
               );
-              const updatedAttempt = store(body.id!).get(body.id!);
+              const updatedAttempt = await db.get(body.id!);
               if (shouldWarmupDebrief(updatedAttempt)) {
                 scheduleBackgroundDebrief(
-                  store(body.id!),
+                  db,
                   body.id!,
                   (attempt) =>
                     tracedRoot(
@@ -181,7 +183,7 @@ export async function POST(req: Request) {
                         attemptId: updatedAttempt.id,
                         mode:
                           updatedAttempt.demonstration ||
-                          store(body.id!).memory.sandbox
+                          db.memory.sandbox
                             ? "test"
                             : "practice",
                       },
@@ -193,7 +195,7 @@ export async function POST(req: Request) {
                         });
                         const res = await evaluate(
                           attempt,
-                          store(body.id!).memory,
+                          db.memory,
                         );
                         bgTrace.event("workflow.saved", {
                           attemptId: attempt.id,
@@ -214,20 +216,20 @@ export async function POST(req: Request) {
               );
             await waitForInFlightDebrief(body.id!);
             throwIfAborted();
-            const current = store(body.id!).get(body.id!);
+            const current = await db.get(body.id!);
             if (!isDebriefReady(current.evaluations.at(-1))) {
               await synthesizeAttemptDebrief(
-                store(body.id!),
+                db,
                 body.id!,
-                (attempt) => evaluate(attempt, store(body.id!).memory),
+                (attempt) => evaluate(attempt, db.memory),
               );
             }
           } else {
             await continueCoaching(
-              store(body.id!),
+              db,
               body.id!,
               {
-                coach: (a) => coach(a, store(body.id!).memory),
+                coach: (a) => coach(a, db.memory),
               },
               body.message,
             );

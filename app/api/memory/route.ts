@@ -29,24 +29,26 @@ const bodySchema = z.discriminatedUnion("action", [
 export async function GET(req: Request) {
   try {
     localRequest(req);
-    const memory = database().memory;
+    const db = await database();
+    const memory = db.memory;
     const params = new URL(req.url).searchParams;
     const id = params.get("id");
     if (id)
-      return json({ memory: memory.get(id), revisions: memory.revisions(id) });
+      return json({
+        memory: await memory.get(id),
+        revisions: await memory.revisions(id),
+      });
     return json({
-      preferences: memory.list(),
-      evidence: memory.search({
+      preferences: await memory.list(),
+      evidence: await memory.search({
         query: (params.get("q") ?? "").slice(0, 500),
         includeSuperseded: params.get("older") === "true",
         includeExcluded: true,
         limit: 100,
       }),
-      uses: memory.uses(),
+      uses: await memory.uses(),
       sandbox: sandboxMode(),
-      availableAttemptIds: database()
-        .snapshotRecords()
-        .map((a) => a.id),
+      availableAttemptIds: (await db.snapshotRecords()).map((a) => a.id),
     });
   } catch (error) {
     return failure(error);
@@ -57,17 +59,22 @@ export async function POST(req: Request) {
     localRequest(req);
     const body = bodySchema.parse(await req.json());
     localRequest(req);
-    const memory = database().memory;
+    const memory = (await database()).memory;
     if (body.action === "add")
-      memory.add({ text: body.text, scope: body.scope });
+      await memory.add({ text: body.text, scope: body.scope });
     if (body.action === "edit")
-      memory.edit(body.id, body.revision, {
+      await memory.edit(body.id, body.revision, {
         text: body.text,
         scope: body.scope,
       });
-    if (body.action === "forget") memory.forget(body.id, body.revision);
+    if (body.action === "forget") await memory.forget(body.id, body.revision);
     if (body.action === "correct-evidence")
-      memory.correctEvidence(body.id, body.revision, body.text, body.excluded);
+      await memory.correctEvidence(
+        body.id,
+        body.revision,
+        body.text,
+        body.excluded,
+      );
     return json({ ok: true });
   } catch (error) {
     return failure(error);
