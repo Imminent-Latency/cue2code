@@ -220,8 +220,8 @@ export default function ConnectionsView({
           <div className="connection-main">
             <h2>AI learning team</h2>
             <p>
-              Local agent runtimes that power coaching and review. Choose
-              models per feature in General.
+              Codex, Claude (Claude Agent SDK · ACP), and Antigravity
+              (Gemini · ACP). Choose models per feature in General.
             </p>
           </div>
           <div className="connection-status">

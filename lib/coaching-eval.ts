@@ -3,6 +3,8 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { extractTraceUsageTokens } from "./agent-traces";
+import { normalizeOpenAiCompatModelId } from "./openai-compat-store";
 import { workSegments } from "./work-segments";
 import { attemptLanguage, type LanguageId } from "./languages";
 import {
@@ -271,19 +273,13 @@ function readHistoricalTracesByAttempt(
     for (const r of runs) {
       const attemptId = String(r.attemptId);
       const usage = r.usage ? JSON.parse(String(r.usage)) : null;
-      const inputTokens = num(usage?.inputTokens ?? usage?.input_tokens);
-      const cachedInputTokens = num(
-        usage?.cachedInputTokens ?? usage?.cached_input_tokens,
-      );
-      const outputTokens = num(usage?.outputTokens ?? usage?.output_tokens);
-      const reasoningTokens = num(
-        usage?.reasoningOutputTokens ??
-          usage?.reasoningTokens ??
-          usage?.reasoning_tokens,
-      );
-      const totalTokens =
-        num(usage?.totalTokens ?? usage?.total_tokens) ||
-        inputTokens + outputTokens;
+      const {
+        inputTokens,
+        cachedInputTokens,
+        outputTokens,
+        reasoningTokens,
+        totalTokens,
+      } = extractTraceUsageTokens(usage);
 
       const auditRow = auditStmt.get(r.id) as { data?: string } | undefined;
       let auditPasses: number | undefined;
@@ -324,6 +320,50 @@ function readHistoricalTracesByAttempt(
     db?.close();
   }
   return map;
+}
+
+export type ParsedEvalCandidateSpec = {
+  rawSpec: string;
+  model: string;
+  effort: string;
+  transport: string;
+};
+
+export function parseEvalCandidateSpec(
+  spec: string,
+  defaultEffort: string,
+): ParsedEvalCandidateSpec {
+  const trimmed = spec.trim();
+  const match = /^(.+)@(low|medium|high|minimal|xhigh|max|ultra)$/i.exec(trimmed);
+  const rawModel = match ? match[1].trim() : trimmed;
+  const effort = match ? match[2].toLowerCase() : defaultEffort;
+  const lower = rawModel.toLowerCase();
+  if (lower === "agy" || lower.startsWith("agy/")) {
+    throw new Error(
+      `Candidate model "${spec}" uses the headless "agy/" judge prefix instead of the platform ACP harness. Pass "agy-acp/<model>[@effort]" (e.g. "agy-acp/gemini-4-neon@low") so Antigravity is evaluated through the sandboxed ACP + MCP harness.`,
+    );
+  }
+  if (lower === "claude" || lower.startsWith("claude/")) {
+    throw new Error(
+      `Candidate model "${spec}" must use the platform ACP prefix "claude-acp/<model>[@effort]" (e.g. "claude-acp/sonnet@low").`,
+    );
+  }
+  const model = normalizeOpenAiCompatModelId(rawModel);
+  const transport = model.startsWith("claude-acp/")
+    ? "acp (claude-acp · strict-mcp)"
+    : model.startsWith("agy-acp/")
+      ? "acp (agy-acp · cue2code-sandbox)"
+      : model.startsWith("codex-acp/")
+        ? "acp (codex-acp · read-only)"
+        : model.startsWith("openai-compat/")
+          ? "openai-compat"
+          : "codex";
+  return {
+    rawSpec: trimmed,
+    model,
+    effort,
+    transport,
+  };
 }
 
 function loadHydratedAttempt(db: DatabaseSync, rawJson: string): Attempt {

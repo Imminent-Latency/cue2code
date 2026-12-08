@@ -123,6 +123,7 @@ export default function AgentSettings({
       );
     };
   const teamProfiles = availableTeamProfiles(models);
+  const recommendedProfile = teamProfiles.find((p) => p.recommended);
   const matchesProfile = (profile: AgentTeamProfile) =>
     settings?.preset === "custom" &&
     agentFeatures.every(
@@ -131,6 +132,12 @@ export default function AgentSettings({
         settings.features[f.id].effort === profile.features[f.id].effort,
     );
   const activeProfile = teamProfiles.find(matchesProfile);
+  const presetSelectValue =
+    settings?.preset === "low"
+      ? "low"
+      : recommendedProfile && matchesProfile(recommendedProfile)
+        ? "recommended"
+        : "custom";
   const applyTeamProfile = (profile: AgentTeamProfile) => {
     if (!settings) return;
     setNotice("");
@@ -259,26 +266,44 @@ export default function AgentSettings({
                   Platform preset
                 </Title>
                 <Text className="settings-help">
-                  Applies to every AI feature. Low is tuned first; Balanced,
-                  Optimal, and Thirsty follow after comparison testing.
+                  Best Balance (Default) routes each feature to the top Low-effort
+                  model across connected providers; Low pins every feature to the
+                  single baseline model. Balanced, Optimal, and Thirsty follow
+                  after medium/high comparison testing.
                 </Text>
               </div>
               <Select
                 aria-label="Platform preset"
                 className="settings-row-control"
-                value={settings.preset}
+                value={presetSelectValue}
                 disabled={busy}
                 allowDeselect={false}
                 comboboxProps={{
                   classNames: { dropdown: "settings-dropdown" },
                 }}
-                data={agentPresets.map((p) => ({
-                  value: p.value,
-                  label: p.label,
-                  disabled: !p.enabled,
-                }))}
+                data={[
+                  ...(recommendedProfile
+                    ? [
+                        {
+                          value: "recommended",
+                          label: recommendedProfile.label,
+                        },
+                      ]
+                    : []),
+                  ...agentPresets.map((p) => ({
+                    value: p.value,
+                    label:
+                      p.value === "low" && recommendedProfile
+                        ? "Low (Single baseline)"
+                        : p.label,
+                    disabled: !p.enabled,
+                  })),
+                ]}
                 onChange={(v) => {
                   setNotice("");
+                  if (v === "recommended" && recommendedProfile) {
+                    applyTeamProfile(recommendedProfile);
+                  }
                   if (v === "low" && baseline) {
                     const nextBg = normalizeBackgroundSettings(
                       settings.background,
@@ -389,12 +414,17 @@ export default function AgentSettings({
                     Feature configuration
                   </Title>
                   <Text className="settings-help">
-                    Pick any discovered model per feature. Changes apply to the
-                    next request.
+                    Mix any discovered Codex, Claude, Antigravity (Gemini), or
+                    OpenAI-compatible model per feature. Changes apply to the
+                    next request; a running reply keeps its settings.
                   </Text>
                 </div>
                 <Badge variant="light">
-                  {custom ? "Custom controls" : "Set by Low"}
+                  {recommendedProfile && matchesProfile(recommendedProfile)
+                    ? "Best Balance"
+                    : custom
+                      ? "Custom controls"
+                      : "Set by Low"}
                 </Badge>
               </div>
               <div className="feature-table">

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {Bridge,hash} from '../extension/bridge.mjs';
+import {Bridge,checkSender,hash} from '../extension/bridge.mjs';
 import {BrowserSession,AocBrowserSession,rejectionDetail} from '../extension/browser-session.mjs';
 import {JudgeHeaders,judgeHeaderRule,aocHeaderRule} from '../extension/judge-headers.mjs';
+import {ACP_HOST_NAME,ACP_PORT_NAME,MAX_PAGE_ENVELOPE_BYTES,createAcpRelay} from '../extension/acp-relay.mjs';
 import {LeetCodeClient,isRemoteJudgeId} from '../client.mjs';
 import {AocClient,parseAocCalendar,parseAocDay,parseAocSubmitResponse} from '../aoc-client.mjs';
 const sender={url:'http://127.0.0.1:4318/',frameId:0,tab:{id:1,incognito:false}};
@@ -94,7 +95,7 @@ test('judge diagnostics send no executable payload and never repeat a rejected P
 });
 test('package has no tabs/offscreen/content script capability and only LeetCode + AoC network access',async()=>{
   const manifest=JSON.parse(await readFile(new URL('../extension/manifest.json',import.meta.url),'utf8'));
-  assert.deepEqual(manifest.permissions,['cookies','storage','declarativeNetRequestWithHostAccess']);assert.deepEqual(manifest.host_permissions,['https://leetcode.com/*','https://adventofcode.com/*']);assert.equal(manifest.content_scripts,undefined);
+  assert.deepEqual(manifest.permissions,['cookies','storage','declarativeNetRequestWithHostAccess','nativeMessaging']);assert.deepEqual(manifest.host_permissions,['https://leetcode.com/*','https://adventofcode.com/*']);assert.equal(manifest.content_scripts,undefined);
 });
 const fixtureExtensionId='a'.repeat(32);
 test('judge header rules cannot affect other sites, tabs, operations or methods',()=>{
@@ -333,4 +334,79 @@ test('Bridge AoC operations validate inputs, require sign-in for input/submit, a
   assert.deepEqual(submits,[{y:2026,d:1,l:1,a:'99'}]);
   await assert.rejects(bridge.dispatch({protocol:1,op:'aocSubmit',args:{year:2026,day:1,level:3,answer:'99'}},sender));
   await assert.rejects(bridge.dispatch({protocol:1,op:'aocDay',args:{year:2025,day:1}},sender));
+});
+
+function createFakePort({name=ACP_PORT_NAME,sender:portSender=sender}={}){
+  const msgListeners=[],discListeners=[];
+  return {
+    name,
+    sender:portSender,
+    posted:[],
+    disconnected:false,
+    onMessage:{addListener:fn=>msgListeners.push(fn)},
+    onDisconnect:{addListener:fn=>discListeners.push(fn)},
+    postMessage(msg){this.posted.push(msg);},
+    disconnect(){if(!this.disconnected){this.disconnected=true;for(const fn of discListeners)fn();}},
+    emitMessage(msg){for(const fn of msgListeners)fn(msg);}
+  };
+}
+
+test('createAcpRelay enforces origin, port name, single connection, envelope safety, and relays native messages cleanly',()=>{
+  const nativePorts=[];
+  let nativeCalls=0;
+  const relay=createAcpRelay({
+    checkSender,
+    connectNative:host=>{
+      assert.equal(host,ACP_HOST_NAME);
+      nativeCalls++;
+      const np=createFakePort();
+      nativePorts.push(np);
+      return np;
+    }
+  });
+
+  // Wrong port name and untrusted origins never spawn native host.
+  const wrongName=createFakePort({name:'other-port'});
+  relay.onConnectExternal(wrongName);
+  assert.equal(wrongName.disconnected,true);
+  assert.equal(nativeCalls,0);
+
+  const badOrigin=createFakePort({sender:{...sender,url:'https://evil.example/'}});
+  relay.onConnectExternal(badOrigin);
+  assert.equal(badOrigin.disconnected,true);
+  assert.equal(nativeCalls,0);
+
+  const goodPage=createFakePort();
+  relay.onConnectExternal(goodPage);
+  assert.equal(nativeCalls,1);
+  assert.equal(relay.isActive(),true);
+
+  // Concurrent second tab rejected while first is active.
+  const secondPage=createFakePort();
+  relay.onConnectExternal(secondPage);
+  assert.equal(secondPage.disconnected,true);
+  assert.match(secondPage.posted[0].message,/already connected/i);
+  assert.equal(nativeCalls,1);
+
+  // Bidirectional relay works for allowed envelopes.
+  nativePorts[0].emitMessage({type:'bridge_ready',providers:[{id:'agy-acp'}]});
+  assert.deepEqual(goodPage.posted,[{type:'bridge_ready',providers:[{id:'agy-acp'}]}]);
+
+  goodPage.emitMessage({type:'select_provider',provider:'agy-acp'});
+  assert.deepEqual(nativePorts[0].posted,[{type:'select_provider',provider:'agy-acp'}]);
+
+  // Disallowed envelope type or oversized payload terminates session.
+  goodPage.emitMessage({type:'exec_shell',command:'id'});
+  assert.equal(goodPage.disconnected,true);
+  assert.equal(nativePorts[0].disconnected,true);
+  assert.equal(relay.isActive(),false);
+
+  // Fresh connection allowed after disconnect, rejects > 512 KB envelopes.
+  const page2=createFakePort();
+  relay.onConnectExternal(page2);
+  assert.equal(nativeCalls,2);
+  page2.emitMessage({type:'acp',message:{jsonrpc:'2.0',id:1,method:'session/prompt',params:{text:'x'.repeat(MAX_PAGE_ENVELOPE_BYTES+10)}}});
+  assert.equal(page2.disconnected,true);
+  assert.equal(nativePorts[1].disconnected,true);
+  assert.equal(relay.isActive(),false);
 });

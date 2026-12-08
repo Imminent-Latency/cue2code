@@ -3,6 +3,7 @@ import {
   agentFeatures,
   agentSettingsSchema,
   lowSettings,
+  recommendedDefaultSettings,
   resolveAgentChoice,
   validateAgentChoice,
 } from "@/lib/agent-settings";
@@ -17,10 +18,13 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   try {
     localRequest(req);
+    const baselineModel = baselineAgentModel();
+    const models = await agent().models();
     return json({
       settings: readAgentSettings(),
-      baseline: lowSettings(baselineAgentModel()),
-      models: await agent().models(),
+      baseline: lowSettings(baselineModel),
+      recommended: recommendedDefaultSettings(models, baselineModel),
+      models,
       modelHints: collectEvalModelHints(),
     });
   } catch (e) {
