@@ -1,5 +1,5 @@
-import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
+import type { SqlDatabase, SqlStatement } from "./db";
 import type { LanguageId } from "./languages";
 import {
   DEFAULT_STARTING_TIER,
@@ -11,6 +11,7 @@ import {
   replayRatingLedger,
   resolvePrimaryDomain,
   validateDirectorPreferences,
+  type AttemptGradedPayload,
   type CatalogProblemRow,
   type CatalogSyncState,
   type ConceptEventPayload,
@@ -46,14 +47,29 @@ export type CatalogQuestionInput = {
 
 export const dayFromTimestamp = (ms: number) => Math.floor(ms / 86_400_000);
 
+async function runBatched(
+  db: SqlDatabase,
+  statements: readonly SqlStatement[],
+  chunkSize = 500,
+): Promise<void> {
+  for (let i = 0; i < statements.length; i += chunkSize) {
+    await db.batch(statements.slice(i, i + chunkSize));
+  }
+}
+
 export class RatingStore {
   constructor(
-    private readonly db: DatabaseSync,
+    private readonly db: SqlDatabase,
     private readonly isSandbox = false,
+    private readonly ensureReady?: () => Promise<void>,
   ) {}
 
-  initialize() {
-    this.db.exec(`
+  private async ready(): Promise<void> {
+    if (this.ensureReady) await this.ensureReady();
+  }
+
+  async initialize(): Promise<void> {
+    await this.db.exec(`
       CREATE TABLE IF NOT EXISTS practice_launches (
         attemptId TEXT PRIMARY KEY,
         launchSeq INTEGER NOT NULL UNIQUE,
@@ -110,10 +126,11 @@ export class RatingStore {
     `);
   }
 
-  private readMeta<T>(key: string): T | undefined {
-    const row = this.db
-      .prepare("SELECT value FROM library_meta WHERE key = ?")
-      .get(key) as { value: string } | undefined;
+  private async readMeta<T>(key: string): Promise<T | undefined> {
+    const row = await this.db.get<{ value: string }>(
+      "SELECT value FROM library_meta WHERE key = ?",
+      [key],
+    );
     if (!row) return undefined;
     try {
       return JSON.parse(row.value) as T;
@@ -122,16 +139,16 @@ export class RatingStore {
     }
   }
 
-  private writeMeta(key: string, value: unknown) {
-    this.db
-      .prepare(
-        "INSERT INTO library_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-      )
-      .run(key, JSON.stringify(value));
+  private async writeMeta(key: string, value: unknown): Promise<void> {
+    await this.db.run(
+      "INSERT INTO library_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      [key, JSON.stringify(value)],
+    );
   }
 
-  getPreferences(): DirectorPreferences {
-    const saved = this.readMeta<DirectorPreferences>("director_preferences");
+  async getPreferences(): Promise<DirectorPreferences> {
+    await this.ready();
+    const saved = await this.readMeta<DirectorPreferences>("director_preferences");
     if (!saved) return { focusDomains: [], mutedDomains: [] };
     try {
       return validateDirectorPreferences({
@@ -144,14 +161,16 @@ export class RatingStore {
     }
   }
 
-  setPreferences(prefs: DirectorPreferences): DirectorPreferences {
+  async setPreferences(prefs: DirectorPreferences): Promise<DirectorPreferences> {
+    await this.ready();
     const validated = validateDirectorPreferences(prefs);
-    this.writeMeta("director_preferences", validated);
+    await this.writeMeta("director_preferences", validated);
     return validated;
   }
 
-  getOnboarding(): OnboardingState {
-    const saved = this.readMeta<Partial<OnboardingState>>("onboarding_state");
+  async getOnboarding(): Promise<OnboardingState> {
+    await this.ready();
+    const saved = await this.readMeta<Partial<OnboardingState>>("onboarding_state");
     return {
       startingTier:
         saved?.startingTier === "foundations" ||
@@ -163,44 +182,49 @@ export class RatingStore {
     };
   }
 
-  setOnboarding(patch: Partial<OnboardingState>): OnboardingState {
-    const next: OnboardingState = { ...this.getOnboarding(), ...patch };
-    this.writeMeta("onboarding_state", next);
+  async setOnboarding(patch: Partial<OnboardingState>): Promise<OnboardingState> {
+    await this.ready();
+    const next: OnboardingState = { ...(await this.getOnboarding()), ...patch };
+    await this.writeMeta("onboarding_state", next);
     return next;
   }
 
-  hasPracticeLanguage(): boolean {
-    const saved = this.readMeta<unknown>("practice_language");
+  async hasPracticeLanguage(): Promise<boolean> {
+    await this.ready();
+    const saved = await this.readMeta<unknown>("practice_language");
     return saved === "java" || saved === "cpp";
   }
 
-  getPracticeLanguage(fallback: LanguageId = "java"): LanguageId {
-    const saved = this.readMeta<unknown>("practice_language");
+  async getPracticeLanguage(fallback: LanguageId = "java"): Promise<LanguageId> {
+    await this.ready();
+    const saved = await this.readMeta<unknown>("practice_language");
     if (saved === "java" || saved === "cpp") return saved;
     return fallback;
   }
 
-  setPracticeLanguage(language: LanguageId): LanguageId {
+  async setPracticeLanguage(language: LanguageId): Promise<LanguageId> {
+    await this.ready();
     const normalized: LanguageId = language === "cpp" ? "cpp" : "java";
-    this.writeMeta("practice_language", normalized);
+    await this.writeMeta("practice_language", normalized);
     return normalized;
   }
 
-  copyCatalogFrom(source: RatingStore): number {
-    const rows = source.db
-      .prepare("SELECT * FROM catalog_problems")
-      .all() as Array<Record<string, any>>;
-    if (!rows.length) return 0;
-    const insert = this.db.prepare(
-      `INSERT OR IGNORE INTO catalog_problems (
-        slug, frontendId, title, difficulty, acRate, isPaidOnly, status,
-        topicTagSlugsJson, resolvedDomain, baseDifficulty, signatureForced, excluded, fetchedAt
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  async copyCatalogFrom(source: RatingStore): Promise<number> {
+    await this.ready();
+    await source.ready();
+    const rows = await source.db.all<Record<string, any>>(
+      "SELECT * FROM catalog_problems",
     );
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      for (const r of rows) {
-        insert.run(
+    if (!rows.length) return 0;
+    const sql = `INSERT OR IGNORE INTO catalog_problems (
+      slug, frontendId, title, difficulty, acRate, isPaidOnly, status,
+      topicTagSlugsJson, resolvedDomain, baseDifficulty, signatureForced, excluded, fetchedAt
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+    const sync = await source.readMeta<CatalogSyncState>("catalog_sync_state");
+    await this.db.transaction(async () => {
+      const stmts: SqlStatement[] = rows.map((r) => ({
+        sql,
+        args: [
           r.slug,
           r.frontendId,
           r.title,
@@ -214,20 +238,17 @@ export class RatingStore {
           r.signatureForced ?? 0,
           r.excluded ?? 0,
           r.fetchedAt,
-        );
-      }
-      const sync = source.readMeta<CatalogSyncState>("catalog_sync_state");
-      if (sync) this.writeMeta("catalog_sync_state", sync);
-      this.db.exec("COMMIT");
-      return rows.length;
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
+        ],
+      }));
+      await runBatched(this.db, stmts);
+      if (sync) await this.writeMeta("catalog_sync_state", sync);
+    });
+    return rows.length;
   }
 
-  getCatalogSyncState(): CatalogSyncState {
-    const saved = this.readMeta<Partial<CatalogSyncState>>("catalog_sync_state");
+  async getCatalogSyncState(): Promise<CatalogSyncState> {
+    await this.ready();
+    const saved = await this.readMeta<Partial<CatalogSyncState>>("catalog_sync_state");
     return {
       nextSkip: saved?.nextSkip ?? 0,
       totalNum: saved?.totalNum ?? null,
@@ -239,12 +260,13 @@ export class RatingStore {
     };
   }
 
-  saveCatalogSyncState(state: CatalogSyncState): CatalogSyncState {
-    this.writeMeta("catalog_sync_state", state);
+  async saveCatalogSyncState(state: CatalogSyncState): Promise<CatalogSyncState> {
+    await this.ready();
+    await this.writeMeta("catalog_sync_state", state);
     return state;
   }
 
-  recordLaunch(args: {
+  async recordLaunch(args: {
     attemptId: string;
     startedAt: number;
     prescribed: boolean;
@@ -257,21 +279,20 @@ export class RatingStore {
     prescribedMinutes?: number;
     intent?: PrescriptionIntent;
     selectionSpoilerRevealed?: boolean;
-  }): PracticeLaunchRow {
-    const maxRow = this.db
-      .prepare("SELECT COALESCE(MAX(launchSeq), 0) AS m FROM practice_launches")
-      .get() as { m: number };
+  }): Promise<PracticeLaunchRow> {
+    await this.ready();
+    const maxRow = await this.db.get<{ m: number }>(
+      "SELECT COALESCE(MAX(launchSeq), 0) AS m FROM practice_launches",
+    );
     const launchSeq = Number(maxRow?.m ?? 0) + 1;
     const day = dayFromTimestamp(args.startedAt);
-    this.db
-      .prepare(
-        `INSERT OR IGNORE INTO practice_launches(
-          attemptId, launchSeq, day, startedAt, prescribed, rated, language,
-          provisionalDomain, difficultyScore, difficultyModifier, standardMinutes,
-          prescribedMinutes, intentJson, selectionSpoilerRevealed
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+    await this.db.run(
+      `INSERT OR IGNORE INTO practice_launches(
+        attemptId, launchSeq, day, startedAt, prescribed, rated, language,
+        provisionalDomain, difficultyScore, difficultyModifier, standardMinutes,
+        prescribedMinutes, intentJson, selectionSpoilerRevealed
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
         args.attemptId,
         launchSeq,
         day,
@@ -286,7 +307,8 @@ export class RatingStore {
         args.prescribedMinutes ?? null,
         args.intent ? JSON.stringify(args.intent) : null,
         args.selectionSpoilerRevealed ? 1 : 0,
-      );
+      ],
+    );
     return {
       attemptId: args.attemptId,
       launchSeq,
@@ -305,28 +327,31 @@ export class RatingStore {
     };
   }
 
-  markSpoilerRevealed(attemptId: string) {
-    this.db
-      .prepare("UPDATE practice_launches SET selectionSpoilerRevealed = 1 WHERE attemptId = ?")
-      .run(attemptId);
+  async markSpoilerRevealed(attemptId: string): Promise<void> {
+    await this.ready();
+    await this.db.run(
+      "UPDATE practice_launches SET selectionSpoilerRevealed = 1 WHERE attemptId = ?",
+      [attemptId],
+    );
   }
 
-  enqueueRatingJob(attemptId: string, now = Date.now()) {
+  async enqueueRatingJob(attemptId: string, now = Date.now()): Promise<void> {
+    await this.ready();
     if (this.isSandbox) return;
-    const launch = this.getLaunch(attemptId);
+    const launch = await this.getLaunch(attemptId);
     if (!launch) return;
-    this.db
-      .prepare(
-        `INSERT OR IGNORE INTO rating_jobs(attemptId, status, attempts, lastError, claimOwnerId, claimExpiresAt, updatedAt)
-         VALUES (?, 'pending', 0, NULL, NULL, NULL, ?)`,
-      )
-      .run(attemptId, now);
+    await this.db.run(
+      `INSERT OR IGNORE INTO rating_jobs(attemptId, status, attempts, lastError, claimOwnerId, claimExpiresAt, updatedAt)
+       VALUES (?, 'pending', 0, NULL, NULL, NULL, ?)`,
+      [attemptId, now],
+    );
   }
 
-  listLaunches(): PracticeLaunchRow[] {
-    const rows = this.db
-      .prepare("SELECT * FROM practice_launches ORDER BY launchSeq ASC")
-      .all() as Array<Record<string, any>>;
+  async listLaunches(): Promise<PracticeLaunchRow[]> {
+    await this.ready();
+    const rows = await this.db.all<Record<string, any>>(
+      "SELECT * FROM practice_launches ORDER BY launchSeq ASC",
+    );
     return rows.map((r) => ({
       attemptId: r.attemptId,
       launchSeq: Number(r.launchSeq),
@@ -345,10 +370,12 @@ export class RatingStore {
     }));
   }
 
-  getLaunch(attemptId: string): PracticeLaunchRow | undefined {
-    const r = this.db
-      .prepare("SELECT * FROM practice_launches WHERE attemptId = ?")
-      .get(attemptId) as Record<string, any> | undefined;
+  async getLaunch(attemptId: string): Promise<PracticeLaunchRow | undefined> {
+    await this.ready();
+    const r = await this.db.get<Record<string, any>>(
+      "SELECT * FROM practice_launches WHERE attemptId = ?",
+      [attemptId],
+    );
     if (!r) return undefined;
     return {
       attemptId: r.attemptId,
@@ -368,10 +395,11 @@ export class RatingStore {
     };
   }
 
-  listJobs(): RatingJobRow[] {
-    const rows = this.db
-      .prepare("SELECT * FROM rating_jobs ORDER BY updatedAt ASC, attemptId ASC")
-      .all() as Array<Record<string, any>>;
+  async listJobs(): Promise<RatingJobRow[]> {
+    await this.ready();
+    const rows = await this.db.all<Record<string, any>>(
+      "SELECT * FROM rating_jobs ORDER BY updatedAt ASC, attemptId ASC",
+    );
     return rows.map((r) => ({
       attemptId: r.attemptId,
       status: r.status as RatingJobRow["status"],
@@ -383,10 +411,188 @@ export class RatingStore {
     }));
   }
 
-  listEvents(): SkillRatingEventRow[] {
-    const rows = this.db
-      .prepare("SELECT * FROM skill_rating_events ORDER BY launchSeq ASC, createdAt ASC, id ASC")
-      .all() as Array<Record<string, any>>;
+  async listCandidateRatingJobs(
+    now: number,
+    maxAttempts: number,
+    forceRetryFailed: boolean,
+  ): Promise<
+    Array<{
+      attemptId: string;
+      status: string;
+      attempts: number;
+      launchSeq: number;
+      day: number;
+    }>
+  > {
+    await this.ready();
+    return this.db.all<{
+      attemptId: string;
+      status: string;
+      attempts: number;
+      launchSeq: number;
+      day: number;
+    }>(
+      `SELECT j.attemptId, j.status, j.attempts, l.launchSeq, l.day
+       FROM rating_jobs j
+       JOIN practice_launches l ON l.attemptId = j.attemptId
+       WHERE j.status = 'pending'
+          OR (j.status = 'running' AND (j.claimExpiresAt IS NULL OR j.claimExpiresAt <= ?))
+          OR (j.status = 'failed' AND (j.attempts < ? OR ? = 1))
+       ORDER BY l.launchSeq ASC`,
+      [now, maxAttempts, forceRetryFailed ? 1 : 0],
+    );
+  }
+
+  async claimRatingJob(args: {
+    attemptId: string;
+    ownerId: string;
+    leaseExpiresAt: number;
+    now: number;
+    maxAttempts: number;
+    forceRetryFailed: boolean;
+  }): Promise<{ claimed: false } | { claimed: true; attempts: number }> {
+    await this.ready();
+    const claimRes = await this.db.run(
+      `UPDATE rating_jobs
+       SET status = 'running', attempts = attempts + 1, claimOwnerId = ?, claimExpiresAt = ?, updatedAt = ?
+       WHERE attemptId = ?
+         AND (
+           status = 'pending'
+           OR (status = 'running' AND (claimExpiresAt IS NULL OR claimExpiresAt <= ?))
+           OR (status = 'failed' AND (attempts < ? OR ? = 1))
+         )`,
+      [
+        args.ownerId,
+        args.leaseExpiresAt,
+        args.now,
+        args.attemptId,
+        args.now,
+        args.maxAttempts,
+        args.forceRetryFailed ? 1 : 0,
+      ],
+    );
+    if (claimRes.changes === 0) return { claimed: false };
+    const jobState = await this.db.get<{
+      attempts: number;
+      claimOwnerId: string | null;
+    }>("SELECT attempts, claimOwnerId FROM rating_jobs WHERE attemptId = ?", [
+      args.attemptId,
+    ]);
+    if (!jobState || jobState.claimOwnerId !== args.ownerId) {
+      return { claimed: false };
+    }
+    return { claimed: true, attempts: Number(jobState.attempts) };
+  }
+
+  async getRatingJobClaimOwner(
+    attemptId: string,
+  ): Promise<string | null | undefined> {
+    await this.ready();
+    const row = await this.db.get<{ claimOwnerId: string | null }>(
+      "SELECT claimOwnerId FROM rating_jobs WHERE attemptId = ?",
+      [attemptId],
+    );
+    return row ? row.claimOwnerId : undefined;
+  }
+
+  async completeRatingJobWithEvent(args: {
+    attemptId: string;
+    launchSeq: number;
+    day: number;
+    ownerId: string;
+    now: number;
+    payload: AttemptGradedPayload;
+  }): Promise<void> {
+    await this.ready();
+    await this.db.transaction(async (tx) => {
+      await tx.batch([
+        {
+          sql: `INSERT OR IGNORE INTO skill_rating_events(id, attemptId, launchSeq, kind, idempotencyKey, occurredDay, createdAt, payloadJson)
+                VALUES (?, ?, ?, 'attempt-graded', ?, ?, ?, ?)`,
+          args: [
+            `ev:${args.attemptId}`,
+            args.attemptId,
+            args.launchSeq,
+            `graded:${args.attemptId}`,
+            args.day,
+            args.now,
+            JSON.stringify(args.payload),
+          ],
+        },
+        {
+          sql: `UPDATE rating_jobs
+                SET status = 'complete', lastError = NULL, claimOwnerId = NULL, claimExpiresAt = NULL, updatedAt = ?
+                WHERE attemptId = ? AND claimOwnerId = ?`,
+          args: [args.now, args.attemptId, args.ownerId],
+        },
+      ]);
+    });
+  }
+
+  async hasGradedEvent(attemptId: string): Promise<boolean> {
+    await this.ready();
+    return Boolean(
+      await this.db.get(
+        "SELECT 1 FROM skill_rating_events WHERE attemptId = ? AND kind = 'attempt-graded'",
+        [attemptId],
+      ),
+    );
+  }
+
+  async markRatingJobComplete(attemptId: string, now: number): Promise<void> {
+    await this.ready();
+    await this.db.run(
+      `UPDATE rating_jobs
+       SET status = 'complete', lastError = NULL, claimOwnerId = NULL, claimExpiresAt = NULL, updatedAt = ?
+       WHERE attemptId = ?`,
+      [now, attemptId],
+    );
+  }
+
+  async markRatingJobFailed(
+    attemptId: string,
+    ownerId: string,
+    error: string,
+    now: number,
+  ): Promise<void> {
+    await this.ready();
+    await this.db.run(
+      `UPDATE rating_jobs
+       SET status = 'failed', lastError = ?, claimOwnerId = NULL, claimExpiresAt = NULL, updatedAt = ?
+       WHERE attemptId = ? AND claimOwnerId = ?`,
+      [error, now, attemptId, ownerId],
+    );
+  }
+
+  async scheduleRatingJobRetry(args: {
+    attemptId: string;
+    ownerId: string;
+    attempts: number;
+    error: string;
+    claimExpiresAt: number;
+    now: number;
+  }): Promise<void> {
+    await this.ready();
+    await this.db.run(
+      `UPDATE rating_jobs
+       SET attempts = ?, lastError = ?, claimExpiresAt = ?, updatedAt = ?
+       WHERE attemptId = ? AND claimOwnerId = ?`,
+      [
+        args.attempts,
+        args.error,
+        args.claimExpiresAt,
+        args.now,
+        args.attemptId,
+        args.ownerId,
+      ],
+    );
+  }
+
+  async listEvents(): Promise<SkillRatingEventRow[]> {
+    await this.ready();
+    const rows = await this.db.all<Record<string, any>>(
+      "SELECT * FROM skill_rating_events ORDER BY launchSeq ASC, createdAt ASC, id ASC",
+    );
     return rows.map((r) => ({
       id: r.id,
       attemptId: r.attemptId,
@@ -399,37 +605,41 @@ export class RatingStore {
     }));
   }
 
-  replayState(): LearnerRatingState {
-    return replayRatingLedger(this.listLaunches(), this.listEvents());
+  async replayState(): Promise<LearnerRatingState> {
+    await this.ready();
+    return replayRatingLedger(
+      await this.listLaunches(),
+      await this.listEvents(),
+    );
   }
 
-  replayStateWithTrajectory(): {
+  async replayStateWithTrajectory(): Promise<{
     state: LearnerRatingState;
     trajectory: RatingTrajectoryStep[];
-  } {
+  }> {
+    await this.ready();
     const trajectory: RatingTrajectoryStep[] = [];
     const state = replayRatingLedger(
-      this.listLaunches(),
-      this.listEvents(),
+      await this.listLaunches(),
+      await this.listEvents(),
       (step) => trajectory.push(step),
     );
     return { state, trajectory };
   }
 
-  appendReflectionRescue(
+  async appendReflectionRescue(
     attemptId: string,
     payload: ReflectionRescuePayload,
     now = Date.now(),
     suffix = randomUUID(),
-  ) {
-    const launch = this.getLaunch(attemptId);
+  ): Promise<void> {
+    await this.ready();
+    const launch = await this.getLaunch(attemptId);
     if (!launch || !launch.rated) return;
-    this.db
-      .prepare(
-        `INSERT OR IGNORE INTO skill_rating_events(id, attemptId, launchSeq, kind, idempotencyKey, occurredDay, createdAt, payloadJson)
-         VALUES (?, ?, ?, 'reflection-rescue', ?, ?, ?, ?)`,
-      )
-      .run(
+    await this.db.run(
+      `INSERT OR IGNORE INTO skill_rating_events(id, attemptId, launchSeq, kind, idempotencyKey, occurredDay, createdAt, payloadJson)
+       VALUES (?, ?, ?, 'reflection-rescue', ?, ?, ?, ?)`,
+      [
         `rescue:${randomUUID()}`,
         attemptId,
         launch.launchSeq,
@@ -437,24 +647,26 @@ export class RatingStore {
         dayFromTimestamp(now),
         now,
         JSON.stringify(payload),
-      );
+      ],
+    );
   }
 
-  appendConceptEvent(
+  async appendConceptEvent(
     attemptId: string,
     payload: ConceptEventPayload,
     now = Date.now(),
     idempotencyKey?: string,
-  ) {
-    const launch = this.getLaunch(attemptId);
+  ): Promise<void> {
+    await this.ready();
+    const launch = await this.getLaunch(attemptId);
     if (!launch || !launch.rated) return;
-    const key = idempotencyKey ?? `concept:${attemptId}:${payload.slug}:${payload.outcome}:${dayFromTimestamp(now)}`;
-    this.db
-      .prepare(
-        `INSERT OR IGNORE INTO skill_rating_events(id, attemptId, launchSeq, kind, idempotencyKey, occurredDay, createdAt, payloadJson)
-         VALUES (?, ?, ?, 'concept-event', ?, ?, ?, ?)`,
-      )
-      .run(
+    const key =
+      idempotencyKey ??
+      `concept:${attemptId}:${payload.slug}:${payload.outcome}:${dayFromTimestamp(now)}`;
+    await this.db.run(
+      `INSERT OR IGNORE INTO skill_rating_events(id, attemptId, launchSeq, kind, idempotencyKey, occurredDay, createdAt, payloadJson)
+       VALUES (?, ?, ?, 'concept-event', ?, ?, ?, ?)`,
+      [
         `ce:${randomUUID()}`,
         attemptId,
         launch.launchSeq,
@@ -462,13 +674,19 @@ export class RatingStore {
         dayFromTimestamp(now),
         now,
         JSON.stringify(payload),
-      );
+      ],
+    );
   }
 
-  coachedRevisitSlugs(nowDay: number, minAgeDays = 5, slugForAttempt?: Map<string, string>): Set<string> {
+  async coachedRevisitSlugs(
+    nowDay: number,
+    minAgeDays = 5,
+    slugForAttempt?: Map<string, string>,
+  ): Promise<Set<string>> {
+    await this.ready();
     const out = new Set<string>();
     const cutoff = nowDay - minAgeDays;
-    for (const ev of this.listEvents()) {
+    for (const ev of await this.listEvents()) {
       if (ev.occurredDay > cutoff) continue;
       if (ev.kind === "reflection-rescue") {
         const s = slugForAttempt?.get(ev.attemptId);
@@ -481,67 +699,88 @@ export class RatingStore {
     return out;
   }
 
-  upsertCatalogPage(questions: CatalogQuestionInput[], fetchedAt = Date.now()): number {
-    const stmt = this.db.prepare(
-      `INSERT INTO catalog_problems(
-        slug, frontendId, title, difficulty, acRate, isPaidOnly, status,
-        topicTagSlugsJson, resolvedDomain, baseDifficulty, signatureForced, excluded, fetchedAt
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(slug) DO UPDATE SET
-        frontendId = excluded.frontendId,
-        title = excluded.title,
-        difficulty = excluded.difficulty,
-        acRate = excluded.acRate,
-        isPaidOnly = excluded.isPaidOnly,
-        status = excluded.status,
-        topicTagSlugsJson = excluded.topicTagSlugsJson,
-        resolvedDomain = excluded.resolvedDomain,
-        baseDifficulty = excluded.baseDifficulty,
-        signatureForced = excluded.signatureForced,
-        excluded = excluded.excluded,
-        fetchedAt = excluded.fetchedAt`,
-    );
-    let count = 0;
+  async upsertCatalogPage(
+    questions: CatalogQuestionInput[],
+    fetchedAt = Date.now(),
+  ): Promise<number> {
+    await this.ready();
+    const sql = `INSERT INTO catalog_problems(
+      slug, frontendId, title, difficulty, acRate, isPaidOnly, status,
+      topicTagSlugsJson, resolvedDomain, baseDifficulty, signatureForced, excluded, fetchedAt
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(slug) DO UPDATE SET
+      frontendId = excluded.frontendId,
+      title = excluded.title,
+      difficulty = excluded.difficulty,
+      acRate = excluded.acRate,
+      isPaidOnly = excluded.isPaidOnly,
+      status = excluded.status,
+      topicTagSlugsJson = excluded.topicTagSlugsJson,
+      resolvedDomain = excluded.resolvedDomain,
+      baseDifficulty = excluded.baseDifficulty,
+      signatureForced = excluded.signatureForced,
+      excluded = excluded.excluded,
+      fetchedAt = excluded.fetchedAt`;
+    const stmts: SqlStatement[] = [];
     for (const q of questions) {
       if (!q?.titleSlug || !q?.title) continue;
-      const diff = q.difficulty === "Easy" || q.difficulty === "Medium" || q.difficulty === "Hard"
-        ? q.difficulty
-        : "Medium";
-      const tagSlugs = (q.topicTags ?? []).map((t) => t.slug ?? t.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
+      const diff =
+        q.difficulty === "Easy" ||
+        q.difficulty === "Medium" ||
+        q.difficulty === "Hard"
+          ? q.difficulty
+          : "Medium";
+      const tagSlugs = (q.topicTags ?? []).map(
+        (t) =>
+          t.slug ??
+          t.name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, ""),
+      );
       const excluded = tagSlugs.some((s) => EXCLUDED_LIST_SLUGS.has(s));
       const resolvedDomain = resolvePrimaryDomain(q.titleSlug, tagSlugs);
       const acRate = Number.isFinite(q.acRate) ? Number(q.acRate) : 55;
       const baseDifficulty = problemBaseDifficulty(diff, acRate);
       const signatureForced = isSignatureForcedFromSlugs(tagSlugs);
-      stmt.run(
-        q.titleSlug,
-        String(q.questionFrontendId ?? ""),
-        q.title,
-        diff,
-        acRate,
-        q.isPaidOnly ? 1 : 0,
-        q.status ?? null,
-        JSON.stringify(tagSlugs),
-        resolvedDomain,
-        baseDifficulty,
-        signatureForced ? 1 : 0,
-        excluded ? 1 : 0,
-        fetchedAt,
-      );
-      count += 1;
+      stmts.push({
+        sql,
+        args: [
+          q.titleSlug,
+          String(q.questionFrontendId ?? ""),
+          q.title,
+          diff,
+          acRate,
+          q.isPaidOnly ? 1 : 0,
+          q.status ?? null,
+          JSON.stringify(tagSlugs),
+          resolvedDomain,
+          baseDifficulty,
+          signatureForced ? 1 : 0,
+          excluded ? 1 : 0,
+          fetchedAt,
+        ],
+      });
     }
-    return count;
+    if (stmts.length > 0) {
+      await runBatched(this.db, stmts);
+    }
+    return stmts.length;
   }
 
-  catalogCount(): number {
-    const r = this.db.prepare("SELECT COUNT(*) AS c FROM catalog_problems").get() as { c: number };
+  async catalogCount(): Promise<number> {
+    await this.ready();
+    const r = await this.db.get<{ c: number }>(
+      "SELECT COUNT(*) AS c FROM catalog_problems",
+    );
     return Number(r?.c ?? 0);
   }
 
-  getCatalogProblems(): CatalogProblemRow[] {
-    const rows = this.db
-      .prepare("SELECT * FROM catalog_problems")
-      .all() as Array<Record<string, any>>;
+  async getCatalogProblems(): Promise<CatalogProblemRow[]> {
+    await this.ready();
+    const rows = await this.db.all<Record<string, any>>(
+      "SELECT * FROM catalog_problems",
+    );
     return rows.map((r) => ({
       slug: r.slug,
       frontendId: r.frontendId,
@@ -549,7 +788,7 @@ export class RatingStore {
       difficulty: r.difficulty as CatalogProblemRow["difficulty"],
       acRate: Number(r.acRate),
       isPaidOnly: Boolean(r.isPaidOnly),
-      status: (r.status === "ac" || r.status === "notac" ? r.status : null),
+      status: r.status === "ac" || r.status === "notac" ? r.status : null,
       topicTagSlugs: JSON.parse(r.topicTagSlugsJson) as string[],
       resolvedDomain: r.resolvedDomain as DomainId,
       difficultyScore: Number(r.baseDifficulty),
@@ -558,8 +797,11 @@ export class RatingStore {
     }));
   }
 
-  getDisguisableCounts(isPremium: boolean): Partial<Record<DomainId, number>> | undefined {
-    const rows = this.getCatalogProblems();
+  async getDisguisableCounts(
+    isPremium: boolean,
+  ): Promise<Partial<Record<DomainId, number>> | undefined> {
+    await this.ready();
+    const rows = await this.getCatalogProblems();
     if (rows.length < 50) return undefined;
     const counts: Partial<Record<DomainId, number>> = {};
     for (const p of rows) {
@@ -572,104 +814,131 @@ export class RatingStore {
     return counts;
   }
 
-  exportSnapshot(): RatingLibrarySnapshot {
+  async exportSnapshot(): Promise<RatingLibrarySnapshot> {
+    await this.ready();
     return structuredClone({
-      launches: this.listLaunches(),
-      ratingJobs: this.listJobs().map((j) => ({
+      launches: await this.listLaunches(),
+      ratingJobs: (await this.listJobs()).map((j) => ({
         ...j,
         status: j.status === "running" ? ("pending" as const) : j.status,
         claimOwnerId: null,
         claimExpiresAt: null,
       })),
-      ratingEvents: this.listEvents(),
-      preferences: this.getPreferences(),
-      onboarding: this.getOnboarding(),
-      ...(this.hasPracticeLanguage()
-        ? { practiceLanguage: this.getPracticeLanguage() }
+      ratingEvents: await this.listEvents(),
+      preferences: await this.getPreferences(),
+      onboarding: await this.getOnboarding(),
+      ...((await this.hasPracticeLanguage())
+        ? { practiceLanguage: await this.getPracticeLanguage() }
         : {}),
     });
   }
 
-  replaceSnapshot(snapshot: RatingLibrarySnapshot | undefined, mergeWithExisting = false, replaceConflicts = true) {
+  async replaceSnapshot(
+    snapshot: RatingLibrarySnapshot | undefined,
+    mergeWithExisting = false,
+    replaceConflicts = true,
+  ): Promise<void> {
+    await this.ready();
     const incoming: RatingLedgerSnapshot = {
       launches: snapshot?.launches ?? [],
       ratingJobs: snapshot?.ratingJobs ?? [],
       ratingEvents: snapshot?.ratingEvents ?? [],
     };
     const finalLedger = mergeWithExisting
-      ? mergeRatingSnapshots(this.exportSnapshot(), incoming, replaceConflicts)
+      ? mergeRatingSnapshots(
+          await this.exportSnapshot(),
+          incoming,
+          replaceConflicts,
+        )
       : incoming;
 
-    this.db.exec("DELETE FROM skill_rating_events; DELETE FROM rating_jobs; DELETE FROM practice_launches;");
-    const insLaunch = this.db.prepare(
-      `INSERT INTO practice_launches(
+    await this.db.transaction(async () => {
+      await this.db.exec(
+        "DELETE FROM skill_rating_events; DELETE FROM rating_jobs; DELETE FROM practice_launches;",
+      );
+      const stmts: SqlStatement[] = [];
+      const insLaunchSql = `INSERT INTO practice_launches(
         attemptId, launchSeq, day, startedAt, prescribed, rated, language, provisionalDomain,
         difficultyScore, difficultyModifier, standardMinutes, prescribedMinutes, intentJson, selectionSpoilerRevealed
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    for (const l of finalLedger.launches) {
-      insLaunch.run(
-        l.attemptId,
-        l.launchSeq,
-        l.day,
-        l.startedAt ?? l.day * 86_400_000,
-        l.prescribed ? 1 : 0,
-        (l.rated ?? l.prescribed) ? 1 : 0,
-        l.language ?? "java",
-        l.provisionalDomain,
-        l.difficultyScore ?? null,
-        l.difficultyModifier ?? null,
-        l.standardMinutes ?? null,
-        l.prescribedMinutes ?? null,
-        l.intent ? JSON.stringify(l.intent) : null,
-        l.selectionSpoilerRevealed ? 1 : 0,
-      );
-    }
-    const insJob = this.db.prepare(
-      `INSERT INTO rating_jobs(attemptId, status, attempts, lastError, claimOwnerId, claimExpiresAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    );
-    for (const j of finalLedger.ratingJobs) {
-      insJob.run(
-        j.attemptId,
-        j.status === "running" ? "pending" : j.status,
-        j.attempts,
-        j.lastError ?? null,
-        null,
-        null,
-        j.updatedAt,
-      );
-    }
-    const insEvent = this.db.prepare(
-      `INSERT INTO skill_rating_events(id, attemptId, launchSeq, kind, idempotencyKey, occurredDay, createdAt, payloadJson)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    for (const e of finalLedger.ratingEvents) {
-      insEvent.run(
-        e.id,
-        e.attemptId,
-        e.launchSeq,
-        e.kind,
-        e.idempotencyKey,
-        e.occurredDay,
-        e.createdAt,
-        JSON.stringify(e.payload),
-      );
-    }
-    if (snapshot?.preferences) {
-      this.setPreferences(snapshot.preferences);
-    } else if (!mergeWithExisting) {
-      this.db.prepare("DELETE FROM library_meta WHERE key = 'director_preferences'").run();
-    }
-    if (snapshot?.onboarding) {
-      this.setOnboarding(snapshot.onboarding);
-    } else if (!mergeWithExisting) {
-      this.db.prepare("DELETE FROM library_meta WHERE key = 'onboarding_state'").run();
-    }
-    if (snapshot?.practiceLanguage) {
-      this.setPracticeLanguage(snapshot.practiceLanguage);
-    } else if (!mergeWithExisting) {
-      this.db.prepare("DELETE FROM library_meta WHERE key = 'practice_language'").run();
-    }
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+      for (const l of finalLedger.launches) {
+        stmts.push({
+          sql: insLaunchSql,
+          args: [
+            l.attemptId,
+            l.launchSeq,
+            l.day,
+            l.startedAt ?? l.day * 86_400_000,
+            l.prescribed ? 1 : 0,
+            (l.rated ?? l.prescribed) ? 1 : 0,
+            l.language ?? "java",
+            l.provisionalDomain,
+            l.difficultyScore ?? null,
+            l.difficultyModifier ?? null,
+            l.standardMinutes ?? null,
+            l.prescribedMinutes ?? null,
+            l.intent ? JSON.stringify(l.intent) : null,
+            l.selectionSpoilerRevealed ? 1 : 0,
+          ],
+        });
+      }
+      const insJobSql = `INSERT INTO rating_jobs(attemptId, status, attempts, lastError, claimOwnerId, claimExpiresAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`;
+      for (const j of finalLedger.ratingJobs) {
+        stmts.push({
+          sql: insJobSql,
+          args: [
+            j.attemptId,
+            j.status === "running" ? "pending" : j.status,
+            j.attempts,
+            j.lastError ?? null,
+            null,
+            null,
+            j.updatedAt,
+          ],
+        });
+      }
+      const insEventSql = `INSERT INTO skill_rating_events(id, attemptId, launchSeq, kind, idempotencyKey, occurredDay, createdAt, payloadJson)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
+      for (const e of finalLedger.ratingEvents) {
+        stmts.push({
+          sql: insEventSql,
+          args: [
+            e.id,
+            e.attemptId,
+            e.launchSeq,
+            e.kind,
+            e.idempotencyKey,
+            e.occurredDay,
+            e.createdAt,
+            JSON.stringify(e.payload),
+          ],
+        });
+      }
+      if (stmts.length > 0) {
+        await runBatched(this.db, stmts);
+      }
+      if (snapshot?.preferences) {
+        await this.setPreferences(snapshot.preferences);
+      } else if (!mergeWithExisting) {
+        await this.db.run(
+          "DELETE FROM library_meta WHERE key = 'director_preferences'",
+        );
+      }
+      if (snapshot?.onboarding) {
+        await this.setOnboarding(snapshot.onboarding);
+      } else if (!mergeWithExisting) {
+        await this.db.run(
+          "DELETE FROM library_meta WHERE key = 'onboarding_state'",
+        );
+      }
+      if (snapshot?.practiceLanguage) {
+        await this.setPracticeLanguage(snapshot.practiceLanguage);
+      } else if (!mergeWithExisting) {
+        await this.db.run(
+          "DELETE FROM library_meta WHERE key = 'practice_language'",
+        );
+      }
+    });
   }
 }

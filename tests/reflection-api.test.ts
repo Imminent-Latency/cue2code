@@ -18,14 +18,14 @@ const request = (body: unknown) =>
     body: JSON.stringify(body),
   });
 test("reflection API prepares privately, requires intake before chat, and allows skip/reopen", async () => {
-  const db = store(),
-    a = db.create(demoProblem, 60000, true),
+  const db = await store(),
+    a = await db.create(demoProblem, 60000, true),
     ctx = { params: Promise.resolve({ id: a.id }) };
   assert.equal(
     (await agentAction(request({ action: "reflect", id: a.id }))).status,
     400,
   );
-  db.transition(a.id, "finish");
+  await db.transition(a.id, "finish");
   const runtime = agent(),
     run = runtime.run;
   let calls = 0;
@@ -235,8 +235,8 @@ test("reflection API prepares privately, requires intake before chat, and allows
       200,
     );
     assert.equal(calls, 1);
-    assert.equal(db.get(a.id).reflection?.messages.length, 2);
-    const reviewed = db.get(a.id);
+    assert.equal((await db.get(a.id)).reflection?.messages.length, 2);
+    const reviewed = await db.get(a.id);
     assert.deepEqual(
       reviewed.evaluations[0].questionReview!.questions[0].askedMessageIds,
       [reviewed.reflection!.messages[1].id],
@@ -265,8 +265,8 @@ test("reflection API prepares privately, requires intake before chat, and allows
       (await change(request({ action: "reflect" }), ctx)).status,
       200,
     );
-    assert.equal(db.get(a.id).phase, "review");
-    assert.equal(db.get(a.id).previousLearningExits?.[0].reason, "skipped");
+    assert.equal((await db.get(a.id)).phase, "review");
+    assert.equal((await db.get(a.id)).previousLearningExits?.[0].reason, "skipped");
     assert.equal(
       (
         await agentAction(

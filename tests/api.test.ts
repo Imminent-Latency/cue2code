@@ -84,7 +84,7 @@ test("API preserves first response and judge snapshot across phase changes", asy
     ).status,
     200,
   );
-  const frozen = store(a.id).get(a.id);
+  const frozen = await (await store(a.id)).get(a.id);
   frozen.evaluations.push({
     summary: "fixture",
     strengths: [],
@@ -100,7 +100,7 @@ test("API preserves first response and judge snapshot across phase changes", asy
     createdAt: Date.now(),
     evidenceThrough: 0,
   });
-  store(a.id).save(frozen);
+  await (await store(a.id)).save(frozen);
   await change(request({ action: "learn" }), ctx);
   assert.equal(
     (
@@ -154,7 +154,7 @@ test("mutations reject foreign origins and locked exercises", async () => {
 });
 
 test("API lets learners skip and return, without claiming sufficient evidence", async () => {
-  const a = database("sandbox").create(demoProblem, 60000, true);
+  const a = await (await database("sandbox")).create(demoProblem, 60000, true);
   const ctx = { params: Promise.resolve({ id: a.id }) };
   assert.equal(
     (await change(request({ action: "complete", reason: "skipped" }), ctx))
@@ -182,10 +182,10 @@ test("API lets learners skip and return, without claiming sufficient evidence", 
 });
 
 test("a saved continuation can be reopened without changing the recorded assessment", async () => {
-  const db = database("sandbox");
-  const attempt = db.create(demoProblem, 60_000, true);
+  const db = await database("sandbox");
+  const attempt = await db.create(demoProblem, 60_000, true);
   const ctx = { params: Promise.resolve({ id: attempt.id }) };
-  db.transition(attempt.id, "finish");
+  await db.transition(attempt.id, "finish");
   const report = {
     id: crypto.randomUUID(),
     date: "2026-11-10",

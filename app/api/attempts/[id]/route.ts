@@ -53,7 +53,7 @@ export async function GET(req: Request, ctx: Context) {
     localRequest(req);
     const { id } = await ctx.params;
     return json({
-      attempt: publicAttempt(store(id).get(id)),
+      attempt: publicAttempt(await (await store(id)).get(id)),
       serverTime: Date.now(),
     });
   } catch (e) {
@@ -68,17 +68,18 @@ export async function POST(req: Request, ctx: Context) {
     localRequest(req);
     const { action } = z.object({ action: z.string() }).parse(raw);
     let a: Attempt;
+    const db = await store(id);
     if (action === "events") {
       const body = z
         .object({ events: z.array(eventSchema).max(2000) })
         .parse(raw);
-      a = store(id).append(id, body.events);
-      scheduleBackgroundSolvingCheck(store(id), id);
+      a = await db.append(id, body.events);
+      scheduleBackgroundSolvingCheck(db, id);
     } else if (action === "complete") {
       cancelActiveRun(agentRunKey(id));
       cancelBackgroundDebrief(id);
       agent().interruptAttemptBackground(id);
-      a = store(id).transition(
+      a = await db.transition(
         id,
         "complete",
         Date.now(),
@@ -92,11 +93,11 @@ export async function POST(req: Request, ctx: Context) {
     ) {
       if (action === "finish" || action === "seal")
         agent().interruptAttemptBackground(id);
-      a = store(id).transition(id, action as "pause");
-      if (action === "pause") scheduleBackgroundSolvingCheck(store(id), id);
+      a = await db.transition(id, action as "pause");
+      if (action === "pause") scheduleBackgroundSolvingCheck(db, id);
     } else if (action === "job") {
       const job = jobSchema.parse(raw.job);
-      a = store(id).get(id);
+      a = await db.get(id);
       const existing = a.jobs.find((j) => j.id === job.id);
       if (!existing) {
         if (a.phase !== "active")
@@ -119,8 +120,8 @@ export async function POST(req: Request, ctx: Context) {
       a.jobs = existing
         ? a.jobs.map((j) => (j.id === job.id ? merged : j))
         : [...a.jobs, merged];
-      store(id).save(a);
-      scheduleBackgroundSolvingCheck(store(id), id);
+      await db.save(a);
+      scheduleBackgroundSolvingCheck(db, id);
     } else if (action === "record-continuation") {
       const report = z
         .object({
@@ -130,20 +131,20 @@ export async function POST(req: Request, ctx: Context) {
           note: z.string().trim().min(1).max(1000).optional(),
         })
         .parse(raw.segment);
-      a = store(id).recordContinuation(id, report);
+      a = await db.recordContinuation(id, report);
     } else if (action === "reflection-intake") {
       const mode = z
         .enum(["continue", "defer", "skip-coaching"])
         .default("continue")
         .parse(raw.mode);
-      a = saveReflectionIntake(store(id), id, raw.answers, undefined, mode);
+      a = await saveReflectionIntake(db, id, raw.answers, undefined, mode);
     } else if (action === "skip-checkin") {
       const familiarity = z
         .enum(["new", "revisit", "solved"])
         .parse(raw.familiarity);
-      a = skipReflectionCheckIn(store(id), id, familiarity);
+      a = await skipReflectionCheckIn(db, id, familiarity);
     } else if (action === "exposure") {
-      a = store(id).setExposure(
+      a = await db.setExposure(
         id,
         z.enum(["new", "revisit", "solved"]).parse(raw.exposure),
       );
@@ -156,7 +157,7 @@ export async function POST(req: Request, ctx: Context) {
           interpretationVisible: z.boolean(),
         })
         .parse(raw);
-      a = store(id).get(id);
+      a = await db.get(id);
       if (!["review", "learn", "complete"].includes(a.phase))
         throw new Error("Review becomes available after the assessment.");
       if (note.seq > a.lastSeq) throw new Error("Unknown moment");
@@ -171,9 +172,9 @@ export async function POST(req: Request, ctx: Context) {
         id: randomUUID(),
         createdAt: Date.now(),
       });
-      store(id).save(a);
+      await db.save(a);
     } else if (action === "answer") {
-      a = store(id).get(id);
+      a = await db.get(id);
       const evalRevision = a.evaluations.findLastIndex((e) =>
         Boolean(e.exercise?.prompt?.trim()),
       );
@@ -187,15 +188,15 @@ export async function POST(req: Request, ctx: Context) {
         evaluationRevision: evalRevision,
         answeredAt: Date.now(),
       };
-      store(id).save(a);
+      await db.save(a);
     } else if (action === "coached-code") {
-      a = store(id).get(id);
+      a = await db.get(id);
       if (!a.followup?.feedback)
         throw new Error(
           "Complete the first response before editing with coaching.",
         );
       a.followup.coachedCode = z.string().max(200000).parse(raw.code);
-      store(id).save(a);
+      await db.save(a);
     } else throw new Error("Unknown action");
     return json({ attempt: publicAttempt(a), serverTime: Date.now() });
   } catch (e) {

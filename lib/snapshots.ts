@@ -129,22 +129,22 @@ export function parseSnapshot(raw: unknown): SnapshotArchive {
     );
   return sealSnapshot(validateSnapshot(data));
 }
-export function captureLibrary(store: AttemptStore): LibraryImage {
+export async function captureLibrary(store: AttemptStore): Promise<LibraryImage> {
   return structuredClone({
-    attempts: store.snapshotRecords(),
-    importedEvidence: store.imported(),
-    memory: store.memory.export() as unknown as LibraryImage["memory"],
-    ratings: store.ratings.exportSnapshot(),
+    attempts: await store.snapshotRecords(),
+    importedEvidence: await store.imported(),
+    memory: (await store.memory.export()) as unknown as LibraryImage["memory"],
+    ratings: await store.ratings.exportSnapshot(),
   });
 }
-export function captureSnapshot(
+export async function captureSnapshot(
   practice: AttemptStore,
   sandbox: AttemptStore,
   extras: Pick<SnapshotData, "settings" | "browser" | "pagesPreview"> & {
     profile?: SnapshotProfile;
   },
   name: string,
-): SnapshotArchive {
+): Promise<SnapshotArchive> {
   const { profile, ...restExtras } = extras;
   const data: SnapshotData = {
     format: "cue2code-snapshot",
@@ -153,8 +153,8 @@ export function captureSnapshot(
     name,
     createdAt: new Date().toISOString(),
     ...(profile ? { profile } : {}),
-    practice: captureLibrary(practice),
-    sandbox: captureLibrary(sandbox),
+    practice: await captureLibrary(practice),
+    sandbox: await captureLibrary(sandbox),
     ...restExtras,
   };
   return sealSnapshot(validateSnapshot(data));
@@ -597,82 +597,16 @@ export function projectOperation(
     } satisfies DataPreview,
   };
 }
-export function replaceLibrary(store: AttemptStore, image: LibraryImage) {
-  const db = store.db;
-  db.exec(
-    "DELETE FROM events; DELETE FROM checkpoints; DELETE FROM attempts; DELETE FROM historical_evidence; DELETE FROM coaching_memories; DELETE FROM coaching_memory_revisions; DELETE FROM forgotten_memories; DELETE FROM skill_evidence; DELETE FROM skill_evidence_search; DELETE FROM evidence_corrections; DELETE FROM memory_uses; DELETE FROM evidence_suppression;",
-  );
-  for (const a of image.attempts) {
-    const { events, checkpoints, ...record } = a;
-    db.prepare("INSERT INTO attempts VALUES(?,?)").run(
-      a.id,
-      JSON.stringify(record),
-    );
-    for (const e of events)
-      db.prepare("INSERT INTO events VALUES(?,?,?)").run(
-        a.id,
-        e.seq,
-        JSON.stringify(e),
-      );
-    for (const c of checkpoints)
-      db.prepare("INSERT INTO checkpoints VALUES(?,?,?)").run(
-        a.id,
-        c.seq,
-        c.source,
-      );
-  }
-  for (const row of image.importedEvidence)
-    db.prepare("INSERT INTO historical_evidence VALUES(?,?)").run(
-      row.id,
-      JSON.stringify(row),
-    );
-  const m = image.memory;
-  for (const p of m.preferences)
-    db.prepare("INSERT INTO coaching_memories VALUES(?,?)").run(
-      p.id,
-      JSON.stringify(p),
-    );
-  for (const p of m.preferenceRevisions)
-    db.prepare("INSERT INTO coaching_memory_revisions VALUES(?,?,?)").run(
-      p.id,
-      p.revision,
-      p.data,
-    );
-  for (const p of m.forgotten)
-    db.prepare("INSERT INTO forgotten_memories VALUES(?)").run(p.id);
-  for (const e of m.evidence) {
-    db.prepare("INSERT INTO skill_evidence VALUES(?,?,?,?,?,?)").run(
-      e.id,
-      e.attempt_id,
-      e.skill_id,
-      e.current,
-      e.at,
-      e.data,
-    );
-    const evidence = JSON.parse(e.data),
-      correction = m.corrections
-        .filter((c) => c.id === e.id)
-        .sort((a, b) => b.revision - a.revision)[0];
-    db.prepare("INSERT INTO skill_evidence_search VALUES(?,?,?)").run(
-      e.id,
-      evidence.skillId + " " + evidence.skill,
-      evidence.observation +
-        (correction ? " " + JSON.parse(correction.data).text : ""),
-    );
-  }
-  for (const c of m.corrections)
-    db.prepare("INSERT INTO evidence_corrections VALUES(?,?,?)").run(
-      c.id,
-      c.revision,
-      c.data,
-    );
-  for (const u of m.uses)
-    db.prepare("INSERT INTO memory_uses VALUES(?,?,?)").run(u.id, u.at, u.data);
-  for (const e of m.suppressed)
-    db.prepare("INSERT INTO evidence_suppression VALUES(?)").run(e.id);
-  store.ratings.replaceSnapshot(image.ratings);
+export async function replaceLibrary(
+  store: AttemptStore,
+  image: LibraryImage,
+): Promise<void> {
+  await store.replaceAll(image);
 }
-export function assertIdle(practice: AttemptStore, sandbox: AttemptStore) {
+export async function assertIdle(
+  practice: AttemptStore,
+  sandbox: AttemptStore,
+): Promise<void> {
   const shared = globalThis as typeof globalThis & {
     duoAgentLocks?: Set<string>;
     duoReferenceLocks?: Set<string>;
@@ -682,8 +616,8 @@ export function assertIdle(practice: AttemptStore, sandbox: AttemptStore) {
       "Wait for the current coach response before resetting or restoring data.",
     );
   const attempts = [
-    ...practice.snapshotRecords(),
-    ...sandbox.snapshotRecords(),
+    ...(await practice.snapshotRecords()),
+    ...(await sandbox.snapshotRecords()),
   ];
   if (attempts.some((a) => ["active", "paused"].includes(a.phase)))
     throw new Error(
@@ -700,27 +634,27 @@ export function assertIdle(practice: AttemptStore, sandbox: AttemptStore) {
 }
 
 /** Recovery journal contains complete pre-operation data until both databases and settings commit. */
-export function applyProjected(
+export async function applyProjected(
   practice: AttemptStore,
   sandbox: AttemptStore,
   before: SnapshotArchive,
   projected: SnapshotData,
   journal: string,
   writeExtras: (s: SnapshotData) => void,
-) {
+): Promise<void> {
   mkdirSync(path.dirname(journal), { recursive: true, mode: 0o700 });
   const temp = journal + ".tmp";
   writeFileSync(temp, JSON.stringify(before), { mode: 0o600 });
   renameSync(temp, journal);
   try {
-    practice.transaction(() => replaceLibrary(practice, projected.practice));
-    sandbox.transaction(() => replaceLibrary(sandbox, projected.sandbox));
+    await practice.transaction(() => replaceLibrary(practice, projected.practice));
+    await sandbox.transaction(() => replaceLibrary(sandbox, projected.sandbox));
     writeExtras(projected);
     rmSync(journal);
   } catch (error) {
     // Retain the journal if rollback itself fails so next startup can recover.
-    practice.transaction(() => replaceLibrary(practice, before.practice));
-    sandbox.transaction(() => replaceLibrary(sandbox, before.sandbox));
+    await practice.transaction(() => replaceLibrary(practice, before.practice));
+    await sandbox.transaction(() => replaceLibrary(sandbox, before.sandbox));
     writeExtras(before);
     rmSync(journal);
     throw error;

@@ -140,7 +140,7 @@ export async function runBackgroundSolvingCheck(
   if (solvingLocks.has(id)) return null;
   let a: Attempt;
   try {
-    a = db.get(id);
+    a = await db.get(id);
   } catch {
     return null;
   }
@@ -160,8 +160,8 @@ export async function runBackgroundSolvingCheck(
         trace.event("chunk.milestone", milestone);
         const note = await runner(a, milestone);
         let savedNote: SolvingChunkNote | null = null;
-        db.transaction(() => {
-          const latest = db.get(id);
+        await db.transaction(async () => {
+          const latest = await db.get(id);
           if (
             latest.sealed ||
             !["active", "paused"].includes(latest.phase) ||
@@ -171,7 +171,7 @@ export async function runBackgroundSolvingCheck(
           )
             return;
           latest.solvingChunks = [...(latest.solvingChunks ?? []), note];
-          db.save(latest);
+          await db.save(latest);
           savedNote = note;
         });
         if (savedNote) trace.event("chunk.saved", savedNote);

@@ -51,7 +51,7 @@ const profilePostSchema = z.discriminatedUnion("action", [
 export async function GET(req: Request) {
   try {
     localRequest(req);
-    return json(listProfiles());
+    return json(await listProfiles());
   } catch (e) {
     return failure(e);
   }
@@ -63,28 +63,28 @@ export async function POST(req: Request) {
     const body = profilePostSchema.parse(await req.json());
     localRequest(req);
     if (body.action === "set-language") {
-      return json(setActiveProfileLanguage(body.language));
+      return json(await setActiveProfileLanguage(body.language));
     }
     if (sandboxMode()) {
       throw new Error("Profile changes are unavailable in test mode.");
     }
     if (body.action === "create") {
       return json({
-        ...createProfile(body.name),
+        ...(await createProfile(body.name)),
         reloadRequired: true,
       });
     }
     if (body.action === "switch") {
       return json({
-        ...switchProfile(body.profileId),
+        ...(await switchProfile(body.profileId)),
         reloadRequired: true,
       });
     }
     if (body.action === "rename") {
-      return json(renameProfile(body.profileId, body.name));
+      return json(await renameProfile(body.profileId, body.name));
     }
     return json({
-      ...deleteProfile(body.profileId),
+      ...(await deleteProfile(body.profileId)),
       reloadRequired: true,
     });
   } catch (e) {

@@ -15,7 +15,7 @@ import {
 } from "../lib/data-environment";
 import { parseSnapshot, replaceLibrary } from "../lib/snapshots";
 
-function recoverTarget(
+async function recoverTarget(
   journal: string,
   practicePath: string,
   sandboxPath: string,
@@ -23,11 +23,11 @@ function recoverTarget(
 ) {
   if (!existsSync(journal)) return;
   const before = parseSnapshot(JSON.parse(readFileSync(journal, "utf8")));
-  const practice = new AttemptStore(practicePath),
-    sandbox = new AttemptStore(sandboxPath, true);
+  const practice = await AttemptStore.open(practicePath),
+    sandbox = await AttemptStore.open(sandboxPath, true);
   try {
-    practice.transaction(() => replaceLibrary(practice, before.practice));
-    sandbox.transaction(() => replaceLibrary(sandbox, before.sandbox));
+    await practice.transaction(() => replaceLibrary(practice, before.practice));
+    await sandbox.transaction(() => replaceLibrary(sandbox, before.sandbox));
     writeExtras(before, profileId);
     advanceGeneration(profileId);
     rmSync(journal);
@@ -35,25 +35,29 @@ function recoverTarget(
       "Recovered the previous library after an interrupted data operation.",
     );
   } finally {
-    practice.db.close();
-    sandbox.db.close();
+    await practice.close();
+    await sandbox.close();
   }
 }
 
-if (process.env.DUO_DATABASE) {
-  recoverTarget(
-    operationJournal(),
-    practiceFile(),
-    sandboxFile(),
-    activeProfileId(),
-  );
-} else {
-  for (const profile of readProfileRegistry().profiles) {
-    recoverTarget(
-      operationJournal(profile.id),
-      practiceFileFor(profile.id),
-      sandboxFileFor(profile.id),
-      profile.id,
+async function main() {
+  if (process.env.DUO_DATABASE) {
+    await recoverTarget(
+      operationJournal(),
+      practiceFile(),
+      sandboxFile(),
+      activeProfileId(),
     );
+  } else {
+    for (const profile of readProfileRegistry().profiles) {
+      await recoverTarget(
+        operationJournal(profile.id),
+        practiceFileFor(profile.id),
+        sandboxFileFor(profile.id),
+        profile.id,
+      );
+    }
   }
 }
+
+await main();

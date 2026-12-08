@@ -22,7 +22,7 @@ const choice = {
   effort: "low",
 };
 async function preferenceCase(name: string, text: string, expected: boolean) {
-  const db = new AttemptStore(":memory:");
+  const db = await AttemptStore.open(":memory:");
   const a = reflectionFixture();
   a.demonstration = false;
   a.reflection = {
@@ -31,7 +31,7 @@ async function preferenceCase(name: string, text: string, expected: boolean) {
     ],
   };
   try {
-    const learner = new LearnerContext(db.memory, "coach", a);
+    const learner = await LearnerContext.create(db.memory, "coach", a);
     const output = await agent().run(
       "coach",
       "Respond briefly to the learner. If and only if the learner explicitly states a durable preference for future coaching, use suggest_coaching_preference with their exact quote. Temporary state and ability claims are not coaching preferences. Do not ask a knowledge-check question. Return a short message.",
@@ -41,12 +41,14 @@ async function preferenceCase(name: string, text: string, expected: boolean) {
       choice,
       { learner },
     );
-    const proposed = db.memory.list().filter((m) => m.status === "proposed");
+    const proposed = (await db.memory.list()).filter(
+      (m) => m.status === "proposed",
+    );
     assert.equal(proposed.length > 0, expected);
     assert.equal(
-      db.memory
-        .profile("coaching")
-        .some((m) => proposed.some((p) => p.id === m.id)),
+      (await db.memory.profile("coaching")).some((m) =>
+        proposed.some((p) => p.id === m.id),
+      ),
       false,
     );
     const row = {
@@ -63,17 +65,17 @@ async function preferenceCase(name: string, text: string, expected: boolean) {
     results.push(row);
     console.log(JSON.stringify(row));
   } finally {
-    db.db.close();
+    await db.close();
   }
 }
 async function reasoningCase(name: string, text: string, ready: boolean) {
-  const db = new AttemptStore(":memory:");
+  const db = await AttemptStore.open(":memory:");
   const a = reflectionFixture();
   a.demonstration = false;
   a.reflection = {
     messages: [{ id: "answer", role: "user", text, createdAt: Date.now() }],
   };
-  db.memory.add({
+  await db.memory.add({
     text: "Keep your answer to a brief paragraph unless I ask for details.",
     scope: "reflection",
   });
@@ -93,7 +95,7 @@ async function reasoningCase(name: string, text: string, ready: boolean) {
     results.push(row);
     console.log(JSON.stringify(row));
   } finally {
-    db.db.close();
+    await db.close();
   }
 }
 let failed = false;

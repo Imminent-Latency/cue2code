@@ -62,7 +62,7 @@ try {
       return trace.id;
     },
   );
-  const family = traces().export(root);
+  const family = await (await traces()).export(root);
   assert.equal(family.runs.length, 3);
   assert.ok(family.runs.every((r) => r.status === "succeeded"));
   const parent = family.runs.find((r) => r.kind === "model")!;

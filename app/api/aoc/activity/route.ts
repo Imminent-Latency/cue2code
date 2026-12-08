@@ -87,10 +87,10 @@ export async function GET(req: Request) {
       })
       .parse(params);
 
-    const store = aocDatabase();
+    const store = await aocDatabase();
 
     if (q.snapshot) {
-      const snapshot = store.getSnapshot(q.snapshot);
+      const snapshot = await store.getSnapshot(q.snapshot);
       if (!snapshot) {
         throw httpError(`Snapshot "${q.snapshot}" was not found.`, 404);
       }
@@ -106,10 +106,10 @@ export async function GET(req: Request) {
           .map((k) => eventKindSchema.parse(k)) as AocActivityEventKind[])
       : undefined;
 
-    const summary = store.getActivitySummary({ year, day: q.day });
-    const sessions = store.listSessions({ year, day: q.day, limit: q.limit });
-    const solutions = store.listSolutions({ year, day: q.day, limit: q.limit });
-    const events = store.listActivityEvents({
+    const summary = await store.getActivitySummary({ year, day: q.day });
+    const sessions = await store.listSessions({ year, day: q.day, limit: q.limit });
+    const solutions = await store.listSolutions({ year, day: q.day, limit: q.limit });
+    const events = await store.listActivityEvents({
       year,
       day: q.day,
       kinds,
@@ -135,10 +135,10 @@ export async function POST(req: Request) {
     localRequest(req);
     const body = postSchema.parse(await req.json());
     localRequest(req);
-    const store = aocDatabase();
+    const store = await aocDatabase();
 
     if (body.action === "session-open") {
-      const session = store.openSession({
+      const session = await store.openSession({
         visitId: body.visitId,
         day: body.day,
         year: AOC_YEAR,
@@ -153,7 +153,7 @@ export async function POST(req: Request) {
 
     if (body.action === "session-pause") {
       if (body.unsavedFile) {
-        store.putProjectFile(
+        await store.putProjectFile(
           body.day,
           body.language,
           body.unsavedFile.path,
@@ -161,7 +161,7 @@ export async function POST(req: Request) {
           AOC_YEAR,
         );
       }
-      const session = store.pauseSession({
+      const session = await store.pauseSession({
         visitId: body.visitId,
         day: body.day,
         year: AOC_YEAR,
@@ -177,7 +177,7 @@ export async function POST(req: Request) {
     }
 
     if (body.unsavedFile) {
-      store.putProjectFile(
+      await store.putProjectFile(
         body.day,
         body.language,
         body.unsavedFile.path,
@@ -185,7 +185,7 @@ export async function POST(req: Request) {
         AOC_YEAR,
       );
     }
-    const session = store.leaveSession({
+    const session = await store.leaveSession({
       visitId: body.visitId,
       day: body.day,
       year: AOC_YEAR,

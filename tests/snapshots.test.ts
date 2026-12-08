@@ -34,15 +34,15 @@ import {
 } from "../lib/data-environment";
 import { readAgentSettings } from "../lib/agent-settings-store";
 
-function fixture(db: AttemptStore, demo = false) {
+async function fixture(db: AttemptStore, demo = false) {
   const now = Date.now() - 10000;
-  const a = db.create(
+  const a = await db.create(
     { ...demoProblem, titleSlug: demo ? "test-data" : "real-practice" },
     60000,
     demo,
     now,
   );
-  db.append(
+  await db.append(
     a.id,
     [
       {
@@ -61,9 +61,9 @@ function fixture(db: AttemptStore, demo = false) {
     ],
     now + 200,
   );
-  db.transition(a.id, "finish", now + 500);
-  db.transition(a.id, "seal", now + 500);
-  const saved = db.get(a.id);
+  await db.transition(a.id, "finish", now + 500);
+  await db.transition(a.id, "seal", now + 500);
+  const saved = await db.get(a.id);
   saved.evaluations.push({
     summary: "Uses constant extra memory.",
     strengths: [
@@ -113,13 +113,13 @@ function fixture(db: AttemptStore, demo = false) {
     summary: { verdict: "Accepted" },
     result: { total_testcases: 80 },
   });
-  db.save(saved);
+  await db.save(saved);
   return saved;
 }
-function environment() {
+async function environment() {
   const home = mkdtempSync(path.join(os.tmpdir(), "duo-snapshots-"));
-  const practice = new AttemptStore(path.join(home, "practice.sqlite")),
-    sandbox = new AttemptStore(path.join(home, "sandbox.sqlite"), true);
+  const practice = await AttemptStore.open(path.join(home, "practice.sqlite")),
+    sandbox = await AttemptStore.open(path.join(home, "sandbox.sqlite"), true);
   const extras = {
     settings: { ...lowSettings("test-low-model"), preset: "custom" as const },
     browser: { "duo-problem-width": "31" },
@@ -131,9 +131,9 @@ function environment() {
     sandbox,
     extras,
     capture: () => captureSnapshot(practice, sandbox, extras, "Round trip"),
-    close() {
-      practice.db.close();
-      sandbox.db.close();
+    async close() {
+      await practice.close();
+      await sandbox.close();
       rmSync(home, { recursive: true, force: true });
     },
   };
@@ -148,31 +148,31 @@ const operation = (
   conflicts: "replace",
 });
 
-test("full snapshot reset/restore preserves recordings, coaching, corrections, settings and test separation", () => {
-  const e = environment();
+test("full snapshot reset/restore preserves recordings, coaching, corrections, settings and test separation", async () => {
+  const e = await environment();
   try {
-    const a = fixture(e.practice),
-      testAttempt = fixture(e.sandbox, true);
-    const evidence = e.practice.memory.search({ attemptId: a.id })[0];
-    e.practice.memory.correctEvidence(
+    const a = await fixture(e.practice),
+      testAttempt = await fixture(e.sandbox, true);
+    const evidence = (await e.practice.memory.search({ attemptId: a.id }))[0];
+    await e.practice.memory.correctEvidence(
       evidence.id,
       0,
       "Keep the reasoning, not just the original label.",
       false,
     );
-    const pref = e.practice.memory.list()[0];
-    e.practice.memory.edit(pref.id, pref.revision, {
+    const pref = (await e.practice.memory.list())[0];
+    await e.practice.memory.edit(pref.id, pref.revision, {
       text: "Use one clear example.",
       scope: "coaching",
     });
-    e.practice.memory.recordUse({
+    await e.practice.memory.recordUse({
       role: "coach",
       attemptId: a.id,
       preferences: [{ id: pref.id, revision: pref.revision }],
       evidenceIds: [evidence.id],
     });
-    const before = e.capture();
-    const legacy = parseSnapshot(e.practice.exportLibrary());
+    const before = await e.capture();
+    const legacy = parseSnapshot(await e.practice.exportLibrary());
     assert.deepEqual(legacy.practice.attempts, before.practice.attempts);
     assert.equal(legacy.settings, null);
     assert.equal(legacy.sandbox.attempts.length, 0);
@@ -180,7 +180,7 @@ test("full snapshot reset/restore preserves recordings, coaching, corrections, s
     assert.deepEqual(readSnapshot(e.home, before.id), before);
     const reset = projectOperation(before, before, operation(before, "reset"));
     let extras = e.extras;
-    applyProjected(
+    await applyProjected(
       e.practice,
       e.sandbox,
       before,
@@ -190,18 +190,18 @@ test("full snapshot reset/restore preserves recordings, coaching, corrections, s
         extras = s as any;
       },
     );
-    assert.equal(e.practice.list().length, 0);
-    assert.equal(e.sandbox.list().length, 0);
-    assert.equal(e.practice.memory.list().length, 0);
-    assert.equal(e.practice.memory.search().length, 0);
-    assert.equal(e.practice.imported().length, 0);
+    assert.equal((await e.practice.list()).length, 0);
+    assert.equal((await e.sandbox.list()).length, 0);
+    assert.equal((await e.practice.memory.list()).length, 0);
+    assert.equal((await e.practice.memory.search()).length, 0);
+    assert.equal((await e.practice.imported()).length, 0);
     // Reopening must not resurrect initial profile or historical seeds.
-    const reopened = new AttemptStore(path.join(e.home, "practice.sqlite"));
-    assert.equal(reopened.memory.list().length, 0);
-    assert.equal(reopened.imported().length, 0);
-    assert.equal(reopened.memory.search().length, 0);
-    reopened.db.close();
-    const current = captureSnapshot(
+    const reopened = await AttemptStore.open(path.join(e.home, "practice.sqlite"));
+    assert.equal((await reopened.memory.list()).length, 0);
+    assert.equal((await reopened.imported()).length, 0);
+    assert.equal((await reopened.memory.search()).length, 0);
+    await reopened.close();
+    const current = await captureSnapshot(
       e.practice,
       e.sandbox,
       { settings: reset.projected.settings, browser: {}, pagesPreview: null },
@@ -212,7 +212,7 @@ test("full snapshot reset/restore preserves recordings, coaching, corrections, s
       before,
       operation(before, "restore"),
     );
-    applyProjected(
+    await applyProjected(
       e.practice,
       e.sandbox,
       current,
@@ -222,28 +222,28 @@ test("full snapshot reset/restore preserves recordings, coaching, corrections, s
         extras = s as any;
       },
     );
-    assert.deepEqual(e.practice.get(a.id), a);
-    assert.deepEqual(e.sandbox.get(testAttempt.id), testAttempt);
-    assert.deepEqual(captureLibrary(e.practice), before.practice);
-    assert.equal(e.sandbox.memory.search().length, 0);
+    assert.deepEqual(await e.practice.get(a.id), a);
+    assert.deepEqual(await e.sandbox.get(testAttempt.id), testAttempt);
+    assert.deepEqual(await captureLibrary(e.practice), before.practice);
+    assert.equal((await e.sandbox.memory.search()).length, 0);
     assert.deepEqual(extras.settings, before.settings);
     const repeat = projectOperation(
-      e.capture(),
+      await e.capture(),
       before,
       operation(before, "restore"),
     );
     assert.equal(repeat.preview.changed, false);
   } finally {
-    e.close();
+    await e.close();
   }
 });
 
-test("selective coaching reset keeps judged progress and preferences, and new coaching gets distinct evidence identities", () => {
-  const e = environment();
+test("selective coaching reset keeps judged progress and preferences, and new coaching gets distinct evidence identities", async () => {
+  const e = await environment();
   try {
-    const a = fixture(e.practice),
-      b = fixture(e.practice);
-    const before = e.capture(),
+    const a = await fixture(e.practice),
+      b = await fixture(e.practice);
+    const before = await e.capture(),
       selection = emptySelection();
     selection.practice.attempts = [a.id];
     const op: DataOperation = {
@@ -254,40 +254,40 @@ test("selective coaching reset keeps judged progress and preferences, and new co
     };
     const { projected, preview } = projectOperation(before, before, op);
     assert.equal(preview.counts["Practice · sessions"].coachingCleared, 1);
-    e.practice.transaction(() =>
+    await e.practice.transaction(() =>
       replaceLibrary(e.practice, projected.practice),
     );
-    const reset = e.practice.get(a.id);
+    const reset = await e.practice.get(a.id);
     assert.equal(reset.reflection, undefined);
     assert.equal(reset.followup, undefined);
     assert.equal(reset.phase, "review");
     assert.deepEqual(reset.events, a.events);
     assert.deepEqual(reset.jobs, a.jobs);
-    assert.deepEqual(e.practice.get(b.id), b);
+    assert.deepEqual(await e.practice.get(b.id), b);
     assert.deepEqual(
-      e.practice.memory.list(),
+      await e.practice.memory.list(),
       before.practice.memory.preferences,
     );
-    const oldIds = e.practice.memory
-      .search({ attemptId: a.id, includeSuperseded: true })
-      .map((x) => x.id);
+    const oldIds = (
+      await e.practice.memory.search({ attemptId: a.id, includeSuperseded: true })
+    ).map((x) => x.id);
     reset.evaluations.push(a.evaluations[0]);
-    e.practice.save(reset);
-    const newIds = e.practice.memory
-      .search({ attemptId: a.id, includeSuperseded: true })
-      .map((x) => x.id);
+    await e.practice.save(reset);
+    const newIds = (
+      await e.practice.memory.search({ attemptId: a.id, includeSuperseded: true })
+    ).map((x) => x.id);
     assert.ok(newIds.length > oldIds.length);
     assert.ok(oldIds.every((id) => newIds.includes(id)));
   } finally {
-    e.close();
+    await e.close();
   }
 });
 
-test("selected evidence can stay without attempts, or stay cleared while attempts remain", () => {
-  const e = environment();
+test("selected evidence can stay without attempts, or stay cleared while attempts remain", async () => {
+  const e = await environment();
   try {
-    const a = fixture(e.practice),
-      before = e.capture(),
+    const a = await fixture(e.practice),
+      before = await e.capture(),
       selection = emptySelection();
     selection.practice.evidence = before.practice.memory.evidence.map(
       (e) => e.id,
@@ -298,12 +298,12 @@ test("selected evidence can stay without attempts, or stay cleared while attempt
       attemptMode: "whole",
       conflicts: "keep",
     });
-    e.practice.transaction(() =>
+    await e.practice.transaction(() =>
       replaceLibrary(e.practice, projected.practice),
     );
-    e.practice.save(e.practice.get(a.id));
+    await e.practice.save(await e.practice.get(a.id));
     assert.equal(
-      e.practice.memory.search({ includeSuperseded: true }).length,
+      (await e.practice.memory.search({ includeSuperseded: true })).length,
       0,
     );
     const op = operation(before, "restore");
@@ -311,44 +311,44 @@ test("selected evidence can stay without attempts, or stay cleared while attempt
     op.selection.practice.evidence = before.practice.memory.evidence.map(
       (e) => e.id,
     );
-    const restored = projectOperation(e.capture(), before, op).projected;
-    e.practice.transaction(() => replaceLibrary(e.practice, restored.practice));
+    const restored = projectOperation(await e.capture(), before, op).projected;
+    await e.practice.transaction(() => replaceLibrary(e.practice, restored.practice));
     const del = emptySelection();
     del.practice.attempts = [a.id];
-    const noAttempts = projectOperation(e.capture(), e.capture(), {
+    const noAttempts = projectOperation(await e.capture(), await e.capture(), {
       action: "reset",
       selection: del,
       attemptMode: "whole",
       conflicts: "keep",
     }).projected;
-    e.practice.transaction(() =>
+    await e.practice.transaction(() =>
       replaceLibrary(e.practice, noAttempts.practice),
     );
-    assert.equal(e.practice.list().length, 0);
-    assert.ok(e.practice.memory.search({ includeSuperseded: true }).length > 0);
+    assert.equal((await e.practice.list()).length, 0);
+    assert.ok((await e.practice.memory.search({ includeSuperseded: true })).length > 0);
   } finally {
-    e.close();
+    await e.close();
   }
 });
 
-test("restore previews enforce explicit conflicts, validation and no duplicate records", () => {
-  const e = environment();
+test("restore previews enforce explicit conflicts, validation and no duplicate records", async () => {
+  const e = await environment();
   try {
-    const a = fixture(e.practice),
-      before = e.capture();
-    const changed = e.practice.get(a.id);
+    const a = await fixture(e.practice),
+      before = await e.capture();
+    const changed = await e.practice.get(a.id);
     changed.followup!.feedback = "Updated feedback";
-    e.practice.save(changed);
+    await e.practice.save(changed);
     const op = operation(before, "restore");
     op.conflicts = "keep";
-    const keep = projectOperation(e.capture(), before, op);
+    const keep = projectOperation(await e.capture(), before, op);
     assert.equal(
       keep.projected.practice.attempts[0].followup?.feedback,
       "Updated feedback",
     );
     op.conflicts = "replace";
     assert.equal(
-      projectOperation(e.capture(), before, op).projected.practice.attempts[0]
+      projectOperation(await e.capture(), before, op).projected.practice.attempts[0]
         .followup?.feedback,
       "Correct",
     );
@@ -362,18 +362,19 @@ test("restore previews enforce explicit conflicts, validation and no duplicate r
     const { sha256: _, ...dup } = duplicate;
     assert.throws(() => parseSnapshot(sealSnapshot(dup)), /Duplicate/);
     op.selection.practice.attempts.push("missing");
-    assert.throws(() => projectOperation(e.capture(), before, op), /Selection/);
+    const snap = await e.capture();
+    assert.throws(() => projectOperation(snap, before, op), /Selection/);
   } finally {
-    e.close();
+    await e.close();
   }
 });
 
-test("failed cross-library apply rolls both libraries and settings back", () => {
-  const e = environment();
+test("failed cross-library apply rolls both libraries and settings back", async () => {
+  const e = await environment();
   try {
-    fixture(e.practice);
-    fixture(e.sandbox, true);
-    const before = e.capture(),
+    await fixture(e.practice);
+    await fixture(e.sandbox, true);
+    const before = await e.capture(),
       after = projectOperation(
         before,
         before,
@@ -381,7 +382,7 @@ test("failed cross-library apply rolls both libraries and settings back", () => 
       ).projected;
     let fail = true;
     let settings = before.settings;
-    assert.throws(
+    await assert.rejects(
       () =>
         applyProjected(
           e.practice,
@@ -399,21 +400,21 @@ test("failed cross-library apply rolls both libraries and settings back", () => 
         ),
       /disk failed/,
     );
-    assert.deepEqual(captureLibrary(e.practice), before.practice);
-    assert.deepEqual(captureLibrary(e.sandbox), before.sandbox);
+    assert.deepEqual(await captureLibrary(e.practice), before.practice);
+    assert.deepEqual(await captureLibrary(e.sandbox), before.sandbox);
     assert.deepEqual(settings, before.settings);
     assert.equal(existsSync(path.join(e.home, "journal")), false);
   } finally {
-    e.close();
+    await e.close();
   }
 });
 
-test("startup recovery rolls back an interrupted operation before the app opens", () => {
-  const e = environment();
+test("startup recovery rolls back an interrupted operation before the app opens", async () => {
+  const e = await environment();
   try {
-    fixture(e.practice);
-    fixture(e.sandbox, true);
-    const before = e.capture(),
+    await fixture(e.practice);
+    await fixture(e.sandbox, true);
+    const before = await e.capture(),
       after = projectOperation(
         before,
         before,
@@ -425,7 +426,7 @@ test("startup recovery rolls back an interrupted operation before the app opens"
       path.join(snapshots, ".pending-operation.json"),
       JSON.stringify(before),
     );
-    e.practice.transaction(() => replaceLibrary(e.practice, after.practice));
+    await e.practice.transaction(() => replaceLibrary(e.practice, after.practice));
     const child = spawnSync(
       process.execPath,
       ["node_modules/tsx/dist/cli.mjs", "tools/recover-data.ts"],
@@ -442,8 +443,8 @@ test("startup recovery rolls back an interrupted operation before the app opens"
       },
     );
     assert.equal(child.status, 0, child.stderr);
-    assert.deepEqual(captureLibrary(e.practice), before.practice);
-    assert.deepEqual(captureLibrary(e.sandbox), before.sandbox);
+    assert.deepEqual(await captureLibrary(e.practice), before.practice);
+    assert.deepEqual(await captureLibrary(e.sandbox), before.sandbox);
     assert.equal(
       existsSync(path.join(snapshots, ".pending-operation.json")),
       false,
@@ -453,14 +454,14 @@ test("startup recovery rolls back an interrupted operation before the app opens"
       before.settings,
     );
   } finally {
-    e.close();
+    await e.close();
   }
 });
 
-test("active snapshots are reviewable, restore paused and cannot resend pending judge operations", () => {
-  const e = environment();
+test("active snapshots are reviewable, restore paused and cannot resend pending judge operations", async () => {
+  const e = await environment();
   try {
-    const a = e.practice.create({ ...demoProblem, titleSlug: "active" }, 60000);
+    const a = await e.practice.create({ ...demoProblem, titleSlug: "active" }, 60000);
     a.jobs.push({
       id: crypto.randomUUID(),
       kind: "submit",
@@ -469,9 +470,9 @@ test("active snapshots are reviewable, restore paused and cannot resend pending 
       createdAt: Date.now(),
       source: a.source,
     });
-    e.practice.save(a);
-    const before = e.capture();
-    assert.throws(() => assertIdle(e.practice, e.sandbox), /Finish/);
+    await e.practice.save(a);
+    const before = await e.capture();
+    await assert.rejects(() => assertIdle(e.practice, e.sandbox), /Finish/);
     const blank = structuredClone(before);
     blank.practice.attempts = [];
     const restored = projectOperation(
@@ -483,7 +484,7 @@ test("active snapshots are reviewable, restore paused and cannot resend pending 
     assert.equal(restored.jobs[0].state, "unknown");
     assert.equal(restored.source, a.source);
   } finally {
-    e.close();
+    await e.close();
   }
 });
 
@@ -586,14 +587,14 @@ test("data API previews, blocks stale apply and stale tabs, preserves recovery s
 });
 
 
-test("parseSnapshot accepts both cue2code-snapshot and legacy duoleetcode-snapshot formats", () => {
+test("parseSnapshot accepts both cue2code-snapshot and legacy duoleetcode-snapshot formats", async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "cue2code-snap-compat-"));
   const prevTrace = process.env.DUO_TRACE_DATABASE;
   try {
     process.env.DUO_TRACE_DATABASE = ":memory:";
-    const practice = new AttemptStore(path.join(dir, "practice.sqlite"));
-    const sandbox = new AttemptStore(path.join(dir, "sandbox.sqlite"), true);
-    const cueSnap = captureSnapshot(
+    const practice = await AttemptStore.open(path.join(dir, "practice.sqlite"));
+    const sandbox = await AttemptStore.open(path.join(dir, "sandbox.sqlite"), true);
+    const cueSnap = await captureSnapshot(
       practice,
       sandbox,
       { settings: null, browser: {}, pagesPreview: null },
@@ -609,7 +610,7 @@ test("parseSnapshot accepts both cue2code-snapshot and legacy duoleetcode-snapsh
     });
     assert.equal(parseSnapshot(legacySnap).format, "duoleetcode-snapshot");
 
-    const exportedPractice = practice.exportLibrary();
+    const exportedPractice = await practice.exportLibrary();
     assert.equal(exportedPractice.format, "cue2code-practice");
     assert.equal(parseSnapshot(exportedPractice).format, "cue2code-snapshot");
     assert.equal(
@@ -618,8 +619,8 @@ test("parseSnapshot accepts both cue2code-snapshot and legacy duoleetcode-snapsh
       "cue2code-snapshot",
     );
 
-    practice.db.close();
-    sandbox.db.close();
+    await practice.close();
+    await sandbox.close();
   } finally {
     if (prevTrace === undefined) delete process.env.DUO_TRACE_DATABASE;
     else process.env.DUO_TRACE_DATABASE = prevTrace;
