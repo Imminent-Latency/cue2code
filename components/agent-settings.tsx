@@ -400,6 +400,11 @@ export default function AgentSettings({
                               <Text fw={600} className="team-profile-name">
                                 {profile.label}
                               </Text>
+                              {profile.recommended && (
+                                <Badge variant="light" color="blue">
+                                  Recommended
+                                </Badge>
+                              )}
                               <Badge
                                 variant="light"
                                 color={active ? "teal" : "gray"}

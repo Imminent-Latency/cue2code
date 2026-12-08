@@ -4,7 +4,7 @@ type: index
 doctrack_version: "3.0.0"
 monorepo: false
 initialized: 2026-12-05
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 tags:
   - doctrack/type/index
   - doctrack/status/active
@@ -70,6 +70,7 @@ flowchart TD
 - [[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]]
 - [[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness over SDK Rollout]]
 - [[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]
+- [[decisions/chose-low-effort-model-shortlist-and-profiles|Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate]]
 - [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]]
 - [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]
 - [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector over Inline Flags]]
