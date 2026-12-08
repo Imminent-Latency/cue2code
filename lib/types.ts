@@ -50,6 +50,7 @@ export type JavaHelp = {
   askedAt: number;
   state: "pending" | "ready" | "failed";
   answer?: string;
+  chatTitle?: string;
   kind?: "reference" | "clarification" | "redirect";
   topics?: string[];
   sources?: string[];

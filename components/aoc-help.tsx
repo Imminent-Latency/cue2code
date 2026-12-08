@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle, Trash2 } from "lucide-react";
-import { Button } from "./ui";
+import { LoaderCircle } from "lucide-react";
 import { PromptbookPanel } from "./chat";
 import CoachText from "./coach-text";
 import { AiFeedbackPrompt } from "./feedback";
@@ -184,27 +183,6 @@ export default function AocHelpChat({
     }
   };
 
-  const clear = async () => {
-    if (working || stopping || !!pending) return;
-    try {
-      const res = await api("/api/aoc/help", {
-        action: "clear",
-        day,
-        threadId: resolvedThreadId,
-        ...(sessionId ? { sessionId } : {}),
-      });
-      setDraftThreadIds((prev) => prev.filter((id) => id !== resolvedThreadId));
-      onChange(res.help);
-      const remainingThreads = derivePromptbookThreads(res.help);
-      setActiveThreadId(
-        remainingThreads.at(-1)?.id ?? DEFAULT_PROMPTBOOK_THREAD_ID,
-      );
-      setError("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-
   return (
     <PromptbookPanel
       language={language}
@@ -221,19 +199,6 @@ export default function AocHelpChat({
         working || stopping || !!pending || visibleEntries.length === 0
       }
       threadSwitchDisabled={working || stopping || !!pending}
-      barActions={
-        visibleEntries.length > 0 ? (
-          <Button
-            className="button ghost compact"
-            aria-label="Clear chat"
-            title="Clear current chat (history remains archived)"
-            disabled={working || stopping || !!pending}
-            onClick={() => void clear()}
-          >
-            <Trash2 size={12} /> Clear
-          </Button>
-        ) : undefined
-      }
       note={<span>Untimed AoC workspace · no coaching record or ratings.</span>}
       hasVisibleMessages={visibleEntries.length > 0}
       scrollKey={`${resolvedThreadId}:${visibleEntries.length}:${visibleEntries.at(-1)?.state ?? ""}`}

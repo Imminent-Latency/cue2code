@@ -49,6 +49,7 @@ export default function AocView({
   onRecheckBridge,
   onOpenConnections,
   onActiveDayChange,
+  onLanguageChange,
 }: {
   connection: AocConnection;
   activeDayNumber?: number;
@@ -56,6 +57,7 @@ export default function AocView({
   onRecheckBridge: () => void;
   onOpenConnections: () => void;
   onActiveDayChange: (day: number | null) => void;
+  onLanguageChange?: (language: "java" | "cpp") => void;
 }) {
   const [calendar, setCalendar] = useState<AocCalendar>(() =>
     defaultAocCalendar(),
@@ -228,6 +230,7 @@ export default function AocView({
         }}
         onSyncBridgeAction={onBridgeAction}
         onRefreshToolchain={handleRefreshToolchain}
+        onLanguageChange={onLanguageChange}
         onDayUpdated={(updated) => {
           setActiveDay((prev) =>
             prev ? { ...prev, record: updated } : prev,
@@ -388,9 +391,16 @@ export default function AocView({
                     </>
                   ) : isLocked ? (
                     calendar.nextUnlockDay === d.day &&
-                    remainingEta !== undefined
-                      ? `Unlocks in ${formatCountdown(remainingEta)}`
-                      : "Locked"
+                    remainingEta !== undefined ? (
+                      <span className="aoc-unlock-countdown">
+                        <span className="aoc-unlock-label">Unlocks in</span>
+                        <span className="aoc-unlock-time">
+                          {formatCountdown(remainingEta)}
+                        </span>
+                      </span>
+                    ) : (
+                      "Locked"
+                    )
                   ) : title !== `Day ${d.day}` ? (
                     title
                   ) : (

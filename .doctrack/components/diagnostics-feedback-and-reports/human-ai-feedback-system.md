@@ -8,7 +8,7 @@ files:
   - components/feedback/index.ts
   - components/feedback/ai-feedback-prompt.tsx
   - components/feedback/ai-feedback-view.tsx
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -19,7 +19,7 @@ tags:
 # Human AI Feedback System
 
 ## Responsibility
-Captures structured human sentiment ratings (`great`, `good`, `mixed`, `poor`) and optional explanations across 9 AI interaction targets, snapshots full redaction-clean eval bundles (context, `AgentSettings`, and independent trace-family copies) into SQLite (`ai_feedback`), exports JSONL datasets via `/api/feedback`, and renders inline, modal, and dataset-browser UIs.
+Captures structured human sentiment ratings (`great`, `good`, `mixed`, `poor`) and optional explanations across 11 AI interaction targets, snapshots full redaction-clean eval bundles (context, `AgentSettings`, and independent multi-root trace-family copies) into SQLite (`ai_feedback`), exports JSONL datasets via `/api/feedback`, and renders inline, modal, and dataset-browser UIs.
 
 ## Architecture & Capture Flow
 
@@ -39,11 +39,13 @@ flowchart TD
 
 ### Target Schemas & Subject Keying (`lib/ai-feedback-types.ts`)
 - **Sentiments (`feedbackSentiments`, `FEEDBACK_SENTIMENT_META`)**: Four-point scale mapped to scores `1..4` and polarity: `"great"` (`4`, `"Very helpful"`, positive), `"good"` (`3`, `"Mostly helpful"`, positive), `"mixed"` (`2`, `"Needs work"`, negative), `"poor"` (`1`, `"Not helpful"`, negative).
-- **Interaction Targets (`aiFeedbackTargetSchema`, `feedbackInteractionKinds`)**: Discriminated union across 9 kinds:
+- **Interaction Targets (`aiFeedbackTargetSchema`, `feedbackInteractionKinds`)**: Discriminated union across 11 kinds:
   - `coaching-session` (`attemptId`) → `coaching-session:{attemptId}`
   - `coaching-message` (`attemptId`, `messageId`) → `coaching-message:{attemptId}:{messageId}`
   - `reflection-session` (`attemptId`) → `reflection-session:{attemptId}`
   - `reflection-message` (`attemptId`, `messageId`) → `reflection-message:{attemptId}:{messageId}`
+  - `question-review` (`attemptId`) → `question-review:{attemptId}`
+  - `question-review-item` (`attemptId`, `questionId`) → `question-review-item:{attemptId}:{questionId}`
   - `debrief-evaluation` (`attemptId`, `createdAt`) → `debrief-evaluation:{attemptId}:{createdAt}`
   - `reference-help` (`attemptId`, `messageId`) → `reference-help:{attemptId}:{messageId}`
   - `aoc-reference-help` (`day`, optional `year`, `messageId`, optional `language`) → `aoc-reference-help:{year ?? AOC_YEAR}:{day}:{messageId}`
@@ -55,8 +57,8 @@ flowchart TD
 - **Schema (`AiFeedbackStore`)**: Operates asynchronously over `TraceStore.db` (`SqlDatabase` resolved via `await AiFeedbackStore.open(log?)` -> `await traces()`, with lazy `ready()`), creating `ai_feedback` (`id` PK, `subjectKey` UNIQUE, `createdAt`, `updatedAt`, `kind`, `sentiment`, `score`, `attemptId`, `summary` JSON, `bundle` JSON) with indexes on `createdAt DESC`, `attemptId`, and `(kind, sentiment)`.
 - **Idempotent Upsert (`upsert`)**:
   - Validates input with `aiFeedbackInputSchema`, resolves `subjectKey = feedbackSubjectKey(target)`, and preserves existing `id`, `createdAt`, and prior `note` (when `input.note` is omitted) on conflict inside an atomic async transaction/query flow.
-  - Hydrates target context from `memory_uses` (`readPrescriptionRecord` + `prescriptionSchema`), `agent_runs` (for `prescription-coach` fallback trace lookup), `await (await aocDatabase()).getHelp()` (`aoc-reference-help`), or `await (await store(attemptId)).get(attemptId)` (supporting `"legacy-feedback"` in `coaching-message`).
-  - Snapshots an independent copy of the linked run family via `await this.log.export(traceId)` (surviving future trace pruning/retention expiry; records `traceState: "captured" | "unavailable" | "none"`), plus `readAgentSettings()` as `settingsAtCapture`.
+  - Hydrates target context from `memory_uses` (`readPrescriptionRecord` + `prescriptionSchema`), `agent_runs` (for `prescription-coach` fallback trace lookup), `await (await aocDatabase()).getHelp()` (`aoc-reference-help`), or `await (await store(attemptId)).get(attemptId)` (supporting `"legacy-feedback"` in `coaching-message`, embedding `questionReview` inside `reflection-message`, and hydrating `question-review` / `question-review-item`).
+  - Snapshots independent copies of all linked run families via `await this.log.export(id)` (single trace) or `await this.log.exportMany(ids)` (multi-root capture for `reflection-session` all turns + `question-review`, `reflection-message` + `question-review`, and `question-review-item` analyst/judge/root traces via `rootIdsForAttemptKind()`, surviving future trace pruning/retention expiry; records `traceState: "captured" | "unavailable" | "none"`), plus `readAgentSettings()` as `settingsAtCapture`.
   - Applies `redact()` to both `summary` and `bundle`, enforces a `64 MiB` (`64 * 1024 * 1024` bytes) encoded bundle ceiling, and upserts via `ON CONFLICT(subjectKey) DO UPDATE`.
 - **Queries & Dataset Export**: Async `get()`, `getBySubjectKey()`, `forAttempt()`, `forSubjectKeys()` (capped at 200 keys), `list()` (paginated 1–200 items, default 50, returning `countsBySentiment` and `countsByKind` rollups), and `exportJsonl()` (chronological `ORDER BY createdAt ASC, rowid ASC`, one `{ ...summary, bundle }` JSON line per record).
 

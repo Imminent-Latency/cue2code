@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import path from "node:path";
+import { tmpdir } from "node:os";
 import { database, store } from "../lib/store";
 import { demoProblem } from "../lib/demo";
 import { GET as getState, POST as createAttempt } from "../app/api/state/route";
@@ -391,8 +393,14 @@ test("attributionOutputSchema produces strict OpenAI JSON Schema and accepts nul
 });
 
 test("gradeAttemptWithAgent passes timing/rubric/catalogue context, tolerates injected technicalClaims, and constrains Track B slugs", async () => {
-  const db = await database();
-  await db.db.exec(
+  const prevSettingsFile = process.env.DUO_SETTINGS_FILE;
+  process.env.DUO_SETTINGS_FILE = path.join(
+    tmpdir(),
+    "duo-skill-ratings-integration-settings.json",
+  );
+  try {
+    const db = await database();
+    await db.db.exec(
     "DELETE FROM events; DELETE FROM checkpoints; DELETE FROM attempts; DELETE FROM skill_rating_events; DELETE FROM rating_jobs; DELETE FROM practice_launches; DELETE FROM catalog_problems; DELETE FROM library_meta WHERE key IN ('director_preferences', 'onboarding_state', 'catalog_sync_state');",
   );
   const created = await (
@@ -542,6 +550,10 @@ test("gradeAttemptWithAgent passes timing/rubric/catalogue context, tolerates in
   assert.equal(calls, 2);
   assert.ok(Date.now() - startedDrain >= 20);
   assert.deepEqual(drainRes.completedJobIds, [sealed.id]);
+  } finally {
+    if (prevSettingsFile === undefined) delete process.env.DUO_SETTINGS_FILE;
+    else process.env.DUO_SETTINGS_FILE = prevSettingsFile;
+  }
 });
 
 test("rating eligibility: verified submit, mismatched source, later failed submit, late acceptance, inconsistent wrong-submit count, and deterministic fast-fail", async () => {

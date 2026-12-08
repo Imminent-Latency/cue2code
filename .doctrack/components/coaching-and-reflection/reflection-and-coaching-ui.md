@@ -8,7 +8,7 @@ files:
   - components/focused-learning.tsx
   - components/question-review-details.tsx
   - components/coach-text.tsx
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -40,14 +40,16 @@ flowchart TD
 
 ### Replay-Synchronized Reflection Workspace (`components/reflection-workspace.tsx`)
 - **Split-Pane Replay & Problem View (`SplitPane`)**:
-  - Left pane switches between read-only `CodeEditor` (`diff` mode comparing against `focused.startSeq` or `seq - 1`, `onAskHelp` attaching `useEditorChat` snapshots at `seq`) and `ProblemDescription`.
+  - Left pane switches between read-only `CodeEditor` (`diff` mode comparing against `focused.startSeq` or `seq - 1`, `onAskHelp` attaching `useEditorChat` snapshots at `seq`, keeping the learner's viewport stationary during replay without auto-jumping via `revealLine={editedLine}`) and `ProblemDescription`.
   - Playback engine drives `playhead` at `1× | 2× | 4× | 8×` via `playbackPosition()` with pause-excluded `recordingDuration(a)`, `TimelineOverlayTrack` + `TimelineInspectorCard`, expandable `pauses` activity log, and a `"Follow coach"` toggle (`aria-pressed`, `localStorage["duo-reflection-follow"]`) auto-jumping/looping to `last.focus`. The toggle sits with `Compare changes` in the recording heading's `.reflection-view-toggles` group (not in the tabs bar), so the `Conversation / Takeaways / Promptbook · N` tabs fit the right pane at 1024px.
 - **Coach reply stack**: reply, then `Show this moment` beside the closed `Context` disclosure, then closed `Sources & assumptions` beside `View reply activity`, then the inline `AiFeedbackPrompt`; an opened disclosure takes the full row (`.reflection-chat .reflection-message` flex rules).
 - **Takeaways tab order**: summary with a `.reflection-takeaways-meta` row (sources + `Inspect agent run`), `What you demonstrated` / `Worth practicing` / `Still to discuss`, `DevelopmentSummary`, the `Inspect the question and evidence review` disclosure, then `Were these takeaways helpful?` last. Preparing (spinner) and failed (`Retry takeaways`) debriefs render one `.reflection-debrief-status` surface.
 - **Auto-Prepare & Auto-Reflect (`started` ref)**: Automatically dispatches `"prepare"` when `!last && !a.reflection?.analysisReady` or `"reflect"` once `a.reflection?.intake` is present (and `!busy && !waitingJudge && !closed`).
 - **Debrief Warmup Fallback**: Opening the `"takeaways"` tab while `ready && !debriefReady && evaluation.debriefStatus !== "failed"` automatically triggers `onAgent("evaluate")`.
-- **Turn Controls (`buildReflectionControlsState`)**:
-  - Renders `controls.showContinuationCard` (`Finish reflection`, `unansweredChecks` preset prompts, `optionalRevisitActions`) and `controls.showOptimizationCard` (`Give me a hint`, `Show an explanation`, `Move on · revisit later`).
+- **Turn Controls & Leave Flow (`buildReflectionControlsState`, Back Modal, Composer)**:
+  - Renders `controls.showContinuationCard` only when `unansweredChecks`, `optionalRevisitActions`, or `controls.finishPrimary` (`coachConfirmedDone && unansweredChecks.length === 0`) exist—omitting early-exit continuation copy (`"Keep talking, or finish this reflection anytime:"`) and unprompted secondary `Finish reflection` buttons mid-conversation. Also renders `controls.showOptimizationCard` (`Give me a hint`, `Show an explanation`, `Move on · revisit later`).
+  - Composer `actionSlot` renders `Stop` while `busy || stopping`, the green `button primary` `Move on` button when `ready && !hasDraft`, and `Send` (disabled when `!hasDraft || sending || !!pending`) otherwise.
+  - Clicking the top-left Back button when `!closed && !intakeActive` opens a `"Leave reflection?"` `Modal` (`Come back later` dispatching `{ action: "defer-reflection" }` to set `coachingDeferred` without closing, vs. `Skip this reflection` / `Finish reflection` dispatching `{ action: "complete" }`, or `Cancel`); when `closed || intakeActive`, Back navigates home immediately.
   - Handles pending/aborted turns (`Retry reply`, `Retry analysis`, `Edit turn` restoring `res.discarded.text` into `draft`) and `SessionFeedbackModal` gating when moving on (`reflection-session:${a.id}`).
 
 ### Intake Form (`components/reflection-intake.tsx`)
@@ -68,7 +70,7 @@ flowchart TD
 
 ### Question Review Inspector & Markdown Renderer (`question-review-details.tsx`, `coach-text.tsx`)
 - **`QuestionReviewDetails`**: Expandable diagnostic view inside the Takeaways tab showing revision/coverage completeness, `coachNote` (`turnAskedIds` / `turnSurfacedIds`), per-topic `coverage` rationale, and per-question `verdict` + `supporting`/`conflicting` evidence (sequences, learner quotes, assistance IDs, clickable retrieved sources + excerpts), original analyst `candidate`, and links to `traceRouteHref(analystTraceId / judgeTraceId)`.
-- **`CoachText`**: Renders GFM Markdown via `react-markdown` + `remark-gfm` (`skipHtml`, `disallowedElements: ["img"]`), wraps tables in scrollable `coach-table-scroll` regions, scopes GFM footnote IDs per instance via `useId()`, splits legacy single-paragraph prompts into readable Markdown paragraphs when `prompt && !/[\n\`*#]/.test(children)`, and strips unverified links (rendering plain `<span>` unless the normalized `citationUrl(href)` exists in `sources`).
+- **`CoachText`**: Universal GFM Markdown renderer via `react-markdown` + `remark-gfm` (`skipHtml`, `className` passthrough, and verified-source link allowlisting that renders unverified links as plain `<span>`). Supports block mode (`disallowedElements: ["img"]`, scrollable `coach-table-scroll` tables, scoped GFM footnote IDs via `useId()`, legacy `prompt` paragraph splitting) and `inline` phrasing mode (`<span className="coach-prose-inline">`, `unwrapDisallowed` for block tags, phrasing `<span className="coach-inline-p/li">` wrappers) for headings, `<summary>`, buttons, list items, and compact metadata across coaching, reflection, timeline, diagnostics, feedback, and eval views.
 
 ## Relationships
 - **Part of**: [[features/coaching-and-reflection|Coaching and Reflection]]

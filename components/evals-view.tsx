@@ -28,6 +28,7 @@ import { EmptyState, PageHeader, PageTabPanel, PageTabs, SectionSwitch, StatTile
 import { useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import { formatCompactTokens, formatDurationMs } from "@/lib/agent-workflow-graph";
+import type { ResearchSource } from "@/lib/research-types";
 import type {
   EvalCellView,
   EvalComparisonView,
@@ -292,15 +293,21 @@ function JudgeBars({ judge }: { judge: Record<string, any> }) {
       </div>
       {judge.keyStrength && (
         <p className="eval-judge-note">
-          <strong className="is-mint">Strength:</strong> {judge.keyStrength}
+          <strong className="is-mint">Strength:</strong>{" "}
+          <CoachText inline>{judge.keyStrength}</CoachText>
         </p>
       )}
       {judge.keyFailure && (
         <p className="eval-judge-note">
-          <strong className="is-red">Failure:</strong> {judge.keyFailure}
+          <strong className="is-red">Failure:</strong>{" "}
+          <CoachText inline>{judge.keyFailure}</CoachText>
         </p>
       )}
-      {judge.rationale && <p className="eval-judge-rationale">{judge.rationale}</p>}
+      {judge.rationale && (
+        <CoachText className="eval-judge-rationale">
+          {judge.rationale}
+        </CoachText>
+      )}
     </div>
   );
 }
@@ -2178,9 +2185,11 @@ export default function EvalsView({
                                   </span>
                                 )}
                               </div>
-                              <p>{iss.message}</p>
+                              <CoachText>{iss.message}</CoachText>
                               {iss.repairHint && (
-                                <small className="eval-muted">Hint: {iss.repairHint}</small>
+                                <small className="eval-muted">
+                                  Hint: <CoachText inline>{iss.repairHint}</CoachText>
+                                </small>
                               )}
                             </div>
                           ))}
@@ -2195,7 +2204,7 @@ export default function EvalsView({
                                   advisory · {iss.domain} · {iss.kind}
                                 </Badge>
                               </div>
-                              <p>{iss.message}</p>
+                              <CoachText>{iss.message}</CoachText>
                             </div>
                           ))}
                         </div>
@@ -2349,9 +2358,20 @@ export default function EvalsView({
                         <div>
                           <span>Focused Exercise</span>
                           <strong>
-                            {selectedCell.debriefDetail.exerciseTitle
-                              ? `${selectedCell.debriefDetail.exerciseTitle} (${selectedCell.debriefDetail.exerciseSkill})`
-                              : "—"}
+                            {selectedCell.debriefDetail.exerciseTitle ? (
+                              <>
+                                <CoachText inline>
+                                  {selectedCell.debriefDetail.exerciseTitle}
+                                </CoachText>{" "}
+                                (
+                                <CoachText inline>
+                                  {selectedCell.debriefDetail.exerciseSkill}
+                                </CoachText>
+                                )
+                              </>
+                            ) : (
+                              "—"
+                            )}
                           </strong>
                         </div>
                       </div>
@@ -2435,7 +2455,22 @@ export default function EvalsView({
                                 ? `Rating Attribution (R${selectedCell.ratingDetail.rawRubricRow ?? "?"})`
                                 : `Coach Reply (${selectedCell.status})`}
                       </strong>
-                      <CoachText>{selectedCell.message}</CoachText>
+                      <CoachText
+                        sources={selectedCell.referenceHelpDetail?.sources.map(
+                          (url): ResearchSource => ({
+                            id: url,
+                            title: url,
+                            url,
+                            kind: "official-docs",
+                            version: "",
+                            retrievedAt: 0,
+                            excerpt: "",
+                            digest: "",
+                          }),
+                        )}
+                      >
+                        {selectedCell.message}
+                      </CoachText>
                     </div>
                   )}
 
@@ -2502,7 +2537,9 @@ export default function EvalsView({
                         {scenarioMap
                           .get(selectedRollout.scenarioId)!
                           .blindSpots.map((b, idx) => (
-                            <li key={idx}>{b}</li>
+                            <li key={idx}>
+                              <CoachText inline>{b}</CoachText>
+                            </li>
                           ))}
                       </ul>
                     </div>
@@ -2532,7 +2569,7 @@ export default function EvalsView({
                             <span>
                               Learner ({t.learnerAction ?? "reply"}):
                             </span>{" "}
-                            {t.learnerReply}
+                            <CoachText inline>{t.learnerReply}</CoachText>
                           </div>
                         )}
                       </div>

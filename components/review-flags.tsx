@@ -6,6 +6,7 @@ import CoachText from "./coach-text";
 import { useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import { computeHighlightPercentBox } from "@/lib/page-inspector";
+import type { ResearchSource } from "@/lib/research-types";
 import type { ReviewFlag, ReviewFlagSummary } from "@/lib/review-flag-types";
 export default function ReviewFlags({
   initialId,
@@ -92,7 +93,12 @@ export default function ReviewFlags({
   const captured = detail?.bundle.context as
     | {
         visibleSource?: string;
-        selectedItem?: { text?: string; answer?: string; summary?: string };
+        selectedItem?: {
+          text?: string;
+          answer?: string;
+          summary?: string;
+          research?: { sources?: ResearchSource[] };
+        };
         prescription?: { reason: string };
         url?: string;
         viewport?: { width: number; height: number };
@@ -321,7 +327,9 @@ export default function ReviewFlags({
                 {capturedText && (
                   <div className="review-captured-message">
                     <h4>Captured content</h4>
-                    <CoachText>{capturedText}</CoachText>
+                    <CoachText sources={captured?.selectedItem?.research?.sources}>
+                      {capturedText}
+                    </CoachText>
                   </div>
                 )}
                 {captured?.visibleSource !== undefined && (

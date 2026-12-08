@@ -185,6 +185,7 @@ export class CppLspServer {
     standard: "c++26",
   };
   private readyAt = 0;
+  private lastActivityAt = 0;
   private cleanupRegistered = false;
 
   status(): CppLspStatus {
@@ -492,6 +493,7 @@ export class CppLspServer {
         ).catch(() => null);
 
         this.readyAt = Date.now();
+        this.lastActivityAt = this.readyAt;
         this.latestStatus = {
           ready: true,
           state: "C++26 ready",
@@ -502,6 +504,9 @@ export class CppLspServer {
         };
         return this.status();
       } catch (err) {
+        if (this.latestStatus.state === "C++26 sleeping") {
+          throw err;
+        }
         this.teardownProcess();
         const detail = err instanceof Error ? err.message : String(err);
         this.latestStatus = {
@@ -523,6 +528,7 @@ export class CppLspServer {
   private enqueue<T>(fn: () => Promise<T>): Promise<T> {
     const run = this.queue.catch(() => {}).then(async () => {
       await this.prepare();
+      this.lastActivityAt = Date.now();
       return fn();
     });
     this.queue = run.catch(() => {});
@@ -956,6 +962,64 @@ export class CppLspServer {
         definition: definition ?? null,
       };
     });
+  }
+
+  async ping(): Promise<CppLspStatus> {
+    if (
+      !this.proc ||
+      this.proc.killed ||
+      this.proc.exitCode !== null ||
+      !this.latestStatus.ready
+    ) {
+      this.teardownProcess("clangd not running during health check");
+      return this.prepare();
+    }
+    const run = this.queue.catch(() => {}).then(async () => {
+      if (
+        !this.proc ||
+        this.proc.killed ||
+        this.proc.exitCode !== null ||
+        !this.latestStatus.ready
+      ) {
+        this.teardownProcess("clangd not running during health check");
+        return this.prepare();
+      }
+      try {
+        await this.requestRpc(
+          "textDocument/documentSymbol",
+          { textDocument: { uri: this.solutionUri } },
+          5000,
+        );
+        this.lastActivityAt = Date.now();
+        return this.status();
+      } catch {
+        this.teardownProcess("clangd unresponsive during health check");
+        return this.prepare();
+      }
+    });
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  cooldown(minIdleMs = 0): CppLspStatus {
+    if (!this.proc && !this.startup) {
+      return this.status();
+    }
+    if (
+      minIdleMs > 0 &&
+      this.lastActivityAt > 0 &&
+      Date.now() - this.lastActivityAt < minIdleMs
+    ) {
+      return this.status();
+    }
+    this.teardownProcess("C++26 paused while window was inactive");
+    this.latestStatus = {
+      ready: false,
+      state: "C++26 sleeping",
+      standard: "c++26",
+      detail: "Paused while window was inactive · warms automatically when active",
+    };
+    return this.status();
   }
 
   async restart(): Promise<CppLspStatus> {

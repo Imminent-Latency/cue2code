@@ -4,7 +4,13 @@ export function publicJavaHelp(a: Attempt) {
   return (a.javaHelp ?? []).map((h) =>
     h.deliveredAt
       ? h
-      : { ...h, answer: undefined, sources: undefined, research: undefined },
+      : {
+          ...h,
+          answer: undefined,
+          chatTitle: undefined,
+          sources: undefined,
+          research: undefined,
+        },
   );
 }
 export function referenceEvidence(a: Attempt) {
@@ -41,5 +47,12 @@ export function javaHelpMoments(a: Attempt): Moment[] {
 }
 export type ReferenceAnswer = Pick<
   JavaHelp,
-  "answer" | "kind" | "topics" | "sources" | "model" | "effort" | "research"
+  | "answer"
+  | "chatTitle"
+  | "kind"
+  | "topics"
+  | "sources"
+  | "model"
+  | "effort"
+  | "research"
 >;

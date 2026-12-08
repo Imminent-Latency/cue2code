@@ -15,6 +15,7 @@ import {
   intakeMessage,
 } from "./reflection-intake";
 import { kickoffBackgroundRatingDrain } from "./rating-worker";
+import { isCheckInSettled } from "./skill-ratings";
 import {
   isDebriefReady,
   latestReflection,
@@ -208,6 +209,25 @@ export async function skipReflectionCheckIn(
   });
   kickoffBackgroundRatingDrain(db);
   return updated;
+}
+
+export async function deferReflection(db: AttemptStore, id: string) {
+  return db.transaction(async () => {
+    const a = await db.get(id);
+    if (a.phase === "complete") return a;
+    if (!["review", "learn"].includes(a.phase) || !a.sealed) {
+      throw new Error("Open reflection after finishing the assessment.");
+    }
+    if (!isCheckInSettled(a)) {
+      throw new Error(
+        "Complete or skip the quick check-in before deferring reflection.",
+      );
+    }
+    a.reflection ??= { messages: [] };
+    a.reflection.coachingDeferred = true;
+    await db.save(a);
+    return a;
+  });
 }
 
 export async function prepareReflection(

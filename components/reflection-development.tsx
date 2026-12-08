@@ -19,13 +19,14 @@ export function ApproachContext({ attempt, development, onFocus }: Props) {
     (p) => p.id === development.activeApproachId,
   );
   if (!approach) return null;
+  const sources = attempt.evaluations.at(-1)?.research?.sources;
   const help = (attempt.javaHelp ?? []).filter((h) =>
     approach.assistanceIds.includes(h.id),
   );
   return (
     <details className="reflection-evidence-context">
       <summary>
-        Context · {approach.label}
+        Context · <CoachText inline>{approach.label}</CoachText>
         {help.length
           ? ` · ${help.length} Java ${help.length === 1 ? "question" : "questions"}`
           : ""}
@@ -37,7 +38,7 @@ export function ApproachContext({ attempt, development, onFocus }: Props) {
             ? "Your proposed approach"
             : "Coach-introduced approach"}
       </p>
-      <CoachText>{approach.observation}</CoachText>
+      <CoachText sources={sources}>{approach.observation}</CoachText>
       {approach.focus && (
         <Button
           className="text-button"
@@ -86,6 +87,7 @@ export function DevelopmentSummary({
   onCorrect,
 }: Props & { onCorrect: (text: string) => void }) {
   if (!development) return null;
+  const sources = attempt.evaluations.at(-1)?.research?.sources;
   return (
     <section
       className="reflection-development"
@@ -95,12 +97,12 @@ export function DevelopmentSummary({
       {development.approaches.map((p) => (
         <details key={p.id} className="reflection-evidence-context">
           <summary>
-            {p.label}
+            <CoachText inline>{p.label}</CoachText>
             {p.id === development.baselineApproachId
               ? " · Debrief baseline"
               : ""}
           </summary>
-          <CoachText>{p.observation}</CoachText>
+          <CoachText sources={sources}>{p.observation}</CoachText>
           <p className="small">
             {p.intent.status === "hypothesis"
               ? "Possible interpretation"
@@ -110,7 +112,7 @@ export function DevelopmentSummary({
                   ? "Corrected with your context"
                   : "Your reported intention"}
           </p>
-          <CoachText>{p.intent.statement}</CoachText>
+          <CoachText sources={sources}>{p.intent.statement}</CoachText>
           {p.intent.evidence.map((q) => (
             <blockquote key={q.messageId + q.quote}>{q.quote}</blockquote>
           ))}
@@ -143,7 +145,11 @@ export function DevelopmentSummary({
           </p>
           {development.revisits.map((r) => (
             <div className="reflection-takeaway" key={r.id}>
-              <strong>{r.skill}</strong>
+              <strong>
+                <CoachText inline sources={sources}>
+                  {r.skill}
+                </CoachText>
+              </strong>
               <span className="small">
                 {" "}
                 ·{" "}
@@ -153,7 +159,7 @@ export function DevelopmentSummary({
                     ? "Resolved"
                     : "Dismissed"}
               </span>
-              <CoachText>{r.reason}</CoachText>
+              <CoachText sources={sources}>{r.reason}</CoachText>
               <Button
                 className="text-button"
                 onClick={() => onCorrect(`About revisiting ${r.skill}: `)}

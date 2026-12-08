@@ -9,7 +9,7 @@ files:
   - lib/harnesses/reference-help/doc-index.ts
   - lib/harnesses/reference-help/spoiler-guard.ts
   - lib/harnesses/reference-help/types.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -49,7 +49,7 @@ flowchart TD
 
 ### Registry & Provider Contract (`lib/harnesses/reference-help/types.ts`, `registry.ts`, `lib/harnesses/reference-help/index.ts`)
 - `ReferenceLanguageProvider` defines the plugin interface for any supported language: `id`, `displayName`, `shortName`, `fence`, `toolName`, `toolDescription`, `toolInputSchema`, `defaultVersion`, `runtimeInfo`, optional `policyNotes`, optional `solutionEntryPatterns`, `isAllowedUrl(url)`, `resolveCandidates(question, editor)`, and `readDoc(args)`.
-- `referenceResponseSchema` (`zod`) validates model JSON output: `{ answer: string (1..12000), kind: "reference" | "clarification" | "redirect", topics: string[] (max 5), citedUrls: string[] (max 6) }`.
+- `referenceResponseSchema` (`zod`) validates model JSON output: `{ answer: string (1..12000), kind: "reference" | "clarification" | "redirect", topics: string[] (max 5), citedUrls: string[] (max 6), chatTitle: string (max 60) | null }`.
 - `registry.ts` maintains an in-memory `Map<string, ReferenceLanguageProvider>` keyed by lowercased `id` (`registerReferenceProvider`, `unregisterReferenceProvider`, `hasReferenceProvider`, `getReferenceProvider`, `listReferenceProviders`), auto-registering `javaReferenceProvider` and `cppReferenceProvider` at module load.
 - `lib/harnesses/reference-help/index.ts` re-exports all harness modules plus `javaReferenceProvider` and `cppReferenceProvider`.
 
@@ -71,7 +71,7 @@ flowchart TD
 - `answerReferenceHelp(input, { executeTurn })` enforces `MAX_TOOL_CALLS_PER_TURN = 4` and `MAX_TOOL_ROUNDS = 2` (default `totalBudgetMs = 20_000`, default `language = "java"`).
 - Exposes a single `read-only-parallel` tool (`provider.toolName`) that rejects cross-provider URLs and records `ReferenceDocExcerpt` entries (`fetchedVia: "tool"`).
 - Executes up to one regeneration pass (`maxToolRounds: 1`) if `scanAnswerForSpoilers` flags the draft (falling back to `buildPoliteRedirectAnswer` if the second scan also flags it), and up to one regeneration pass (`maxToolRounds: 1`) if `missingVerifiedReceipt` is true (throwing a retryable error if verification still fails).
-- `parseReferenceTurnValue()` backfills `citedUrls: []` if omitted before `referenceResponseSchema.parse()`. Returns `ReferenceHelpResult` with `ResearchBundle` (`sources` truncated to 600-char excerpts / 240-char digests) and `ReferenceHelpMeta`.
+- `parseReferenceTurnValue()` backfills `citedUrls: []` and `chatTitle: null` if omitted before `referenceResponseSchema.parse()`. `answerReferenceHelp()` sanitizes `chatTitle` via `normalizePromptbookChatTitle()` and returns `ReferenceHelpResult` (including optional `chatTitle`) with `ResearchBundle` (`sources` truncated to 600-char excerpts / 240-char digests) and `ReferenceHelpMeta`.
 
 ## Relationships
 - **Part of**: [[features/promptbook-reference-help|Promptbook Reference Help]]

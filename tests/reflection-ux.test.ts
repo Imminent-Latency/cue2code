@@ -5,7 +5,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MantineProvider } from "@mantine/core";
 import { evidenceText } from "../components/progress-view";
+import { computeComposerHeight } from "../components/chat/composer-sizing";
 import { closeLearning } from "../lib/coaching";
+import { minimalTextChange } from "../lib/editor-context";
 import { evidenceAuditPolicy } from "../lib/agent-evidence";
 import { shouldAutoRetryReflectError } from "../lib/agent-retry";
 import {
@@ -307,6 +309,56 @@ test("buildReflectionControlsState gives 'are we done?' a clear primary ending a
   assert.equal(offeredState.showOptimizationCard, true);
   assert.equal(offeredState.showFinishButton, false);
   assert.equal(offeredState.unansweredChecks.length, 2);
+
+  // 4. Mid-conversation with no unanswered checks or revisits -> hide continuation card and Finish reflection button
+  const quietDev = developmentFixture();
+  quietDev.optimization = { status: "not-discussed", approachId: "solution" };
+  quietDev.revisits = [];
+  const quietState = buildReflectionControlsState({
+    last: {
+      id: "a-quiet",
+      role: "assistant",
+      text: "Here is what stood out in that pass.",
+      createdAt: 2000,
+      status: "exploring",
+      checks: sampleChecks({
+        approach: "explained",
+        timeComplexity: "explained",
+        spaceComplexity: "inferred",
+      }),
+    },
+    evaluation: { ...evaluation, development: quietDev },
+    ready: false,
+    closed: false,
+    busy: false,
+    pending: false,
+  });
+  assert.equal(quietState.showFinishButton, false);
+  assert.equal(quietState.showContinuationCard, false);
+
+  // 5. Mid-conversation with unanswered checks and no optimization offered -> show topic chips only (no Finish reflection button)
+  const topicsState = buildReflectionControlsState({
+    last: {
+      id: "a-topics",
+      role: "assistant",
+      text: "Let's look at the complexity assumptions next.",
+      createdAt: 2000,
+      status: "exploring",
+      checks: sampleChecks({
+        approach: "open",
+        timeComplexity: "explained",
+        spaceComplexity: "explained",
+      }),
+    },
+    evaluation: { ...evaluation, development: quietDev },
+    ready: false,
+    closed: false,
+    busy: false,
+    pending: false,
+  });
+  assert.equal(topicsState.showContinuationCard, true);
+  assert.equal(topicsState.showFinishButton, false);
+  assert.equal(topicsState.unansweredChecks.length, 1);
 });
 
 test("buildReflectionConversationGuide directs handoff and preserves taught open checks", () => {
@@ -717,11 +769,122 @@ test("buildReflectionConversationGuide incorporates intendedImplementation on in
   assert.match(incompleteGuide, /initialReflection\.intendedImplementation/);
 });
 
-test("reflection workspace removes Focused practice button and merges Move on into composer action", () => {
+test("reflection workspace removes early-exit continuation copy, renders Send until ready Move on, and prompts on Back", () => {
   const wsSource = readFileSync("components/reflection-workspace.tsx", "utf8");
   assert.doesNotMatch(wsSource, /Focused practice/);
   assert.doesNotMatch(wsSource, /reflection-toolbar-actions/);
+  assert.doesNotMatch(
+    wsSource,
+    /Keep talking, or finish this reflection anytime/,
+  );
+  assert.doesNotMatch(wsSource, /or finish this reflection anytime/);
   assert.match(wsSource, /const hasDraft = draft\.trim\(\)\.length > 0;/);
-  assert.match(wsSource, /\)\s*:\s*hasDraft\s*\?\s*\(/);
+  assert.match(
+    wsSource,
+    /\)\s*:\s*ready\s*&&\s*!hasDraft\s*\?\s*\(/,
+  );
+  assert.match(wsSource, /disabled=\{!hasDraft \|\| sending \|\| !!pending\}/);
+  assert.match(wsSource, /<Send size=\{15\} \/> Send/);
   assert.match(wsSource, /onClick=\{handleMoveOn\}/);
+  assert.match(wsSource, /onClick=\{handleBackClick\}/);
+  assert.match(wsSource, /action:\s*"defer-reflection"/);
+  assert.match(wsSource, /"Come back later"/);
+  assert.match(wsSource, /"Skip this reflection"/);
+  assert.doesNotMatch(wsSource, /revealLine=\{editedLine\}/);
+
+  const editorSource = readFileSync("components/code-editor.tsx", "utf8");
+  assert.match(editorSource, /minimalTextChange/);
+  assert.match(editorSource, /model\.applyEdits/);
+  assert.match(editorSource, /setScrollPosition\(\{ scrollTop, scrollLeft \}\)/);
+
+  const mantineCss = readFileSync("app/mantine.css", "utf8");
+  const textareaRule = mantineCss.match(
+    /\.reflection-composer textarea\s*\{[^}]*\}/,
+  )?.[0];
+  assert.ok(textareaRule);
+  assert.doesNotMatch(textareaRule, /max-height:\s*150px/);
+});
+
+test("minimalTextChange computes exact minimal UTF-16 replacement spans", () => {
+  assert.equal(minimalTextChange("abc", "abc"), null);
+  const cases: Array<[string, string]> = [
+    ["int x = 1;", "int xy = 1;"],
+    ["int xy = 1;", "int x = 1;"],
+    ["hello world!", "hello brave world!"],
+    ["", "inserted"],
+    ["deleted", ""],
+    ["prefix middle suffix", "prefix replaced suffix"],
+    ["abc", "xyz"],
+  ];
+  for (const [prev, next] of cases) {
+    const change = minimalTextChange(prev, next);
+    assert.ok(change, `expected diff for ${JSON.stringify(prev)} -> ${JSON.stringify(next)}`);
+    const rebuilt =
+      prev.slice(0, change.startOffset) +
+      change.text +
+      prev.slice(change.endOffset);
+    assert.equal(rebuilt, next);
+  }
+});
+
+test("computeComposerHeight auto-expands up to half the chat window and protects messages under zoom", () => {
+  // Short draft stays at minimum height without internal scrolling
+  assert.deepEqual(
+    computeComposerHeight({
+      scrollHeight: 48,
+      borderY: 2,
+      minHeight: 76,
+      containerHeight: 800,
+      chromeHeight: 88,
+    }),
+    { height: 76, maxHeight: 400, overflowY: "hidden" },
+  );
+
+  // Medium draft grows smoothly to fit text + border
+  assert.deepEqual(
+    computeComposerHeight({
+      scrollHeight: 190,
+      borderY: 2,
+      minHeight: 76,
+      containerHeight: 800,
+      chromeHeight: 88,
+    }),
+    { height: 192, maxHeight: 400, overflowY: "hidden" },
+  );
+
+  // Very long draft caps at 50% of 800px container (400px) and scrolls internally
+  assert.deepEqual(
+    computeComposerHeight({
+      scrollHeight: 620,
+      borderY: 2,
+      minHeight: 76,
+      containerHeight: 800,
+      chromeHeight: 88,
+    }),
+    { height: 400, maxHeight: 400, overflowY: "auto" },
+  );
+
+  // High zoom / short chat window reserves >=35% (133px) for messages and subtracts chrome (96px) -> 380 - 96 - 133 = 151px
+  assert.deepEqual(
+    computeComposerHeight({
+      scrollHeight: 300,
+      borderY: 2,
+      minHeight: 76,
+      containerHeight: 380,
+      chromeHeight: 96,
+    }),
+    { height: 151, maxHeight: 151, overflowY: "auto" },
+  );
+
+  // Extreme zoom never collapses below minHeight
+  assert.deepEqual(
+    computeComposerHeight({
+      scrollHeight: 140,
+      borderY: 2,
+      minHeight: 76,
+      containerHeight: 220,
+      chromeHeight: 96,
+    }),
+    { height: 76, maxHeight: 76, overflowY: "auto" },
+  );
 });

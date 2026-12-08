@@ -211,7 +211,9 @@ export default function ProgressView({
                 {visibleEvidence.map((s: any, i: number) => (
                   <div className="evidence-row" key={i}>
                     <div className="evidence-row-main">
-                      <h3>{s.skill}</h3>
+                      <h3>
+                        <CoachText inline>{s.skill}</CoachText>
+                      </h3>
                       <p>{evidenceText(s)}</p>
                     </div>
                     <span className="pill mint">
@@ -264,8 +266,10 @@ const FIRST_BATCH = 8;
 // Plain-text preview for the clamped row; the expanded view renders Markdown.
 const plain = (text: string) =>
   text
-    .replace(/\*\*|__|`/g, "")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/[*_`~]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 const kindLabel = (provenance: string) => {
@@ -323,7 +327,9 @@ function EarlierPractice({ items }: { items: any[] }) {
                 key={s.id}
               >
                 <div className="earlier-row-head">
-                  <h3>{s.skill}</h3>
+                  <h3>
+                    <CoachText inline>{s.skill}</CoachText>
+                  </h3>
                   <span className="earlier-row-meta">
                     {s.date ?? "Date unknown"}
                     {s.profile ? ` · ${s.profile}` : ""}
@@ -332,7 +338,9 @@ function EarlierPractice({ items }: { items: any[] }) {
                 {open ? (
                   <div className="earlier-row-body" id={bodyId}>
                     <CoachText>{s.observation}</CoachText>
-                    <p className="earlier-row-support">{s.support}</p>
+                    <CoachText className="earlier-row-support">
+                      {s.support}
+                    </CoachText>
                   </div>
                 ) : (
                   <p className="earlier-row-preview">{plain(s.observation)}</p>

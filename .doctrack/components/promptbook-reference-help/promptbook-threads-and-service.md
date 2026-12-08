@@ -6,7 +6,7 @@ files:
   - lib/java-help.ts
   - lib/java-help-service.ts
   - app/api/java-help/route.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -35,13 +35,13 @@ stateDiagram-v2
 ### Multi-Thread Derivation (`lib/promptbook.ts`)
 - Exports `PROMPTBOOK_NAME = "Promptbook"` and `DEFAULT_PROMPTBOOK_THREAD_ID = "default"`.
 - `normalizePromptbookThreadId(threadId?)` trims and falls back to `"default"`.
-- `derivePromptbookThreads(entries, draftThreadIds = [])` groups `JavaHelp`-like records by normalized `threadId`, tracking `count`, earliest `createdAt` (using the earliest entry's question truncated to 36 chars via `truncateThreadTitle` as the label), and latest `updatedAt`, sorted ascending by `createdAt`.
+- `derivePromptbookThreads(entries, draftThreadIds = [])` groups `JavaHelp`-like records by normalized `threadId`, tracking `count`, earliest `createdAt`, latest `updatedAt`, and resolving the thread title from the latest sanitized `chatTitle` (`normalizePromptbookChatTitle`) or falling back to `autoTitleFromQuestion(firstQuestion)` (stripping conversational lead-ins while preserving code identifiers), sorted ascending by `createdAt`.
 - Appends any unseen `draftThreadIds` as `isDraft: true` (`label: "New chat"`, `count: 0`), or synthesizes a single `"default"` draft thread when empty.
-- `promptbookThreadLabel(thread)` formats `"Chat {index} · New chat"` for drafts and `"Chat {index} · {label} ({count})"` for populated threads.
+- `promptbookThreadLabel(thread)` formats `"New chat"` for drafts and `"{label} ({count})"` for populated threads.
 
 ### Evidence Projections & Moments (`lib/java-help.ts`)
-- Defines `ReferenceAnswer` as `Pick<JavaHelp, "answer" | "kind" | "topics" | "sources" | "model" | "effort" | "research">`.
-- `publicJavaHelp(attempt)` strips `answer`, `sources`, and `research` from any `JavaHelp` entry lacking `deliveredAt`, preventing unrendered/unacknowledged answers from leaking to clients before delivery confirmation.
+- Defines `ReferenceAnswer` as `Pick<JavaHelp, "answer" | "chatTitle" | "kind" | "topics" | "sources" | "model" | "effort" | "research">`.
+- `publicJavaHelp(attempt)` strips `answer`, `chatTitle`, `sources`, and `research` from any `JavaHelp` entry lacking `deliveredAt`, preventing unrendered/unacknowledged answers from leaking to clients before delivery confirmation.
 - `referenceEvidence(attempt)` constructs auditor-safe evidence objects annotating delivered entries (`"Reference answer made available during the timed attempt. This does not prove it was read or applied."`) vs. undelivered entries (`"Question recorded; no answer was delivered during the assessment..."`).
 - `javaHelpMoments(attempt)` maps each `JavaHelp` entry to a `Moment` (`seq: requestSeq`, `endSeq: responseSeq ?? null`, `label: languageConfig(a.language).helpLabel`, `confidence: "high"`) noting explicitly that API lookups alone do not establish a learning gap or solution hint.
 

@@ -8,6 +8,7 @@ import {
   saveReflectionIntake,
 } from "../lib/reflection-service";
 import {
+  findLeakedInternalMachinery,
   playbackPosition,
   validateReflection,
   reflectionReady,
@@ -761,4 +762,37 @@ test("reflectionOutputSchema allows up to 12 surfacedQuestionIds and rejects >12
   assert.deepEqual(schema.parse(eight), eight);
   const thirteen = Array.from({ length: 13 }, (_, i) => `q${i + 1}`);
   assert.throws(() => schema.parse(thirteen));
+});
+
+test("validateReflection rejects raw seq ### leaks in message while allowing ordinary prose and code fences", () => {
+  assert.deepEqual(
+    findLeakedInternalMachinery("Look at seq 979, seq #1214, and sequence 562."),
+    ["seq 979", "seq #1214", "sequence 562"],
+  );
+  assert.deepEqual(
+    findLeakedInternalMachinery(
+      "Use a `SequencedCollection` for a sequence of numbers:\n```java\n// seq 42 inside fence is ignored\n```",
+    ),
+    [],
+  );
+
+  const a = reflectionFixture();
+  const base = result().result;
+  for (const leaked of [
+    "From your run at seq 4 on, the loop held.",
+    "Look at the change near seq #2.",
+    "Around sequence 5 you switched containers.",
+  ]) {
+    const candidate = structuredClone(base);
+    candidate.message = leaked;
+    assert.throws(
+      () => validateReflection(a, candidate),
+      /raw recording sequence numbers/,
+    );
+  }
+
+  const clean = structuredClone(base);
+  clean.message =
+    "Your earlier draft built the right sets, and your final code just needs ascending output.";
+  assert.equal(validateReflection(a, clean), clean);
 });

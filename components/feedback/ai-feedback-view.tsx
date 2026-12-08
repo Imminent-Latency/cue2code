@@ -7,6 +7,7 @@ import CoachText from "../coach-text";
 import { useManagedToast } from "../overlay-toast";
 import { StatTile } from "../ui";
 import { api } from "@/lib/browser";
+import type { ResearchSource } from "@/lib/research-types";
 import {
   FEEDBACK_KIND_LABELS,
   FEEDBACK_SENTIMENT_META,
@@ -92,23 +93,49 @@ export default function AiFeedbackView() {
 
   const ctx = detail?.bundle.context as
     | {
-        selectedMessage?: { text?: string };
-        entry?: { question?: string; answer?: string };
+        selectedMessage?: { text?: string; research?: { sources?: ResearchSource[] } };
+        entry?: {
+          question?: string | { id?: string; question?: string };
+          answer?: string;
+          verdict?: { answer?: string };
+          research?: { sources?: ResearchSource[] };
+        };
+        questionReview?: {
+          coachNote?: string;
+          questions?: unknown[];
+          revision?: number;
+          sources?: ResearchSource[];
+        };
         prescription?: { reason?: string; title?: string };
         coachReply?: string;
         userMessage?: string;
-        evaluation?: { summary?: string };
-        followup?: { answer?: string; feedback?: string };
+        evaluation?: { summary?: string; research?: { sources?: ResearchSource[] } };
+        followup?: { answer?: string; feedback?: string; research?: { sources?: ResearchSource[] } };
       }
     | undefined;
 
+  const entryPreview = ctx?.entry
+    ? typeof ctx.entry.question === "string"
+      ? ctx.entry.answer
+      : ctx.entry.question && typeof ctx.entry.question === "object"
+        ? `**${ctx.entry.question.question ?? ""}**\n\n${ctx.entry.verdict?.answer ?? ""}`.trim()
+        : ctx.entry.answer ?? ctx.entry.verdict?.answer
+    : undefined;
+
   const previewText =
     ctx?.selectedMessage?.text ??
-    ctx?.entry?.answer ??
+    entryPreview ??
+    ctx?.questionReview?.coachNote ??
     ctx?.coachReply ??
     ctx?.prescription?.reason ??
     ctx?.evaluation?.summary ??
     ctx?.followup?.feedback;
+  const previewSources =
+    ctx?.selectedMessage?.research?.sources ??
+    ctx?.entry?.research?.sources ??
+    ctx?.questionReview?.sources ??
+    ctx?.evaluation?.research?.sources ??
+    ctx?.followup?.research?.sources;
 
   const positiveCount = countsBySentiment.great + countsBySentiment.good;
   const negativeCount = countsBySentiment.mixed + countsBySentiment.poor;
@@ -313,7 +340,7 @@ export default function AiFeedbackView() {
                 {previewText && (
                   <div className="review-captured-message">
                     <h4>AI output</h4>
-                    <CoachText>{previewText}</CoachText>
+                    <CoachText sources={previewSources}>{previewText}</CoachText>
                   </div>
                 )}
                 <details className="diagnostic-event">

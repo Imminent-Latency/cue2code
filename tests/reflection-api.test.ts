@@ -6,6 +6,7 @@ import { agent } from "../lib/agents";
 import { store } from "../lib/store";
 import { demoProblem } from "../lib/demo";
 import { reviewTopics } from "../lib/question-review";
+import { nextAssessmentGate } from "../lib/skill-ratings";
 process.env.DUO_DATABASE = ":memory:";
 const request = (body: unknown) =>
   new Request("http://127.0.0.1:4318/api/agent", {
@@ -291,4 +292,54 @@ test("reflection API prepares privately, requires intake before chat, and allows
   } finally {
     runtime.run = run;
   }
+});
+
+test("reflection API supports defer-reflection after check-in and clears coachingDeferred on complete", async () => {
+  const db = await store();
+  const a = await db.create(demoProblem, 60000, false);
+  const ctx = { params: Promise.resolve({ id: a.id }) };
+  await db.transition(a.id, "finish");
+
+  // Unsettled check-in rejects defer-reflection
+  const unsettledRes = await change(
+    request({ action: "defer-reflection" }),
+    ctx,
+  );
+  assert.equal(unsettledRes.status, 400);
+
+  // Settle check-in via intake submission (mode: "continue")
+  const intakeRes = await change(
+    request({
+      action: "reflection-intake",
+      answers: {
+        id: crypto.randomUUID(),
+        familiarity: "new",
+        intendedImplementation: "Scan with a HashSet to detect duplicates.",
+        timeComplexity: "O(n)",
+        spaceComplexity: "O(n)",
+      },
+    }),
+    ctx,
+  );
+  assert.equal(intakeRes.status, 200);
+  assert.equal(
+    nextAssessmentGate(await db.history()).allowed,
+    false,
+    "active reflection blocks next assessment before deferral",
+  );
+
+  // Deferring keeps phase === "review", sets coachingDeferred, and unblocks gate
+  const deferRes = await change(request({ action: "defer-reflection" }), ctx);
+  assert.equal(deferRes.status, 200);
+  const deferredBody = await deferRes.json();
+  assert.equal(deferredBody.attempt.phase, "review");
+  assert.equal(deferredBody.attempt.reflection.coachingDeferred, true);
+  assert.equal(nextAssessmentGate(await db.history()).allowed, true);
+
+  // Completing clears coachingDeferred and marks phase complete
+  const completeRes = await change(request({ action: "complete" }), ctx);
+  assert.equal(completeRes.status, 200);
+  const completedBody = await completeRes.json();
+  assert.equal(completedBody.attempt.phase, "complete");
+  assert.equal(completedBody.attempt.reflection.coachingDeferred, false);
 });

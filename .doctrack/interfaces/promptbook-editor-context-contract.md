@@ -125,8 +125,8 @@ export type EditorChatContext = EditorContextDraft & {
 - **Constants & helpers**:
   - `PROMPTBOOK_NAME = "Promptbook"`, `DEFAULT_PROMPTBOOK_THREAD_ID = "default"`
   - `normalizePromptbookThreadId(threadId?)` — Trims whitespace; falls back to `"default"`.
-  - `derivePromptbookThreads(entries, draftThreadIds = []): PromptbookThreadSummary[]` — Groups `JavaHelp`-like records by normalized `threadId`, orders populated threads ascending by earliest `askedAt`, truncates first question to `<= 36` chars (`truncateThreadTitle`), appends unseen `draftThreadIds` as `"New chat"` (`isDraft: true`), and guarantees at least one default draft thread.
-  - `promptbookThreadLabel(thread)` — Formats `"Chat ${index} · New chat"` or `"Chat ${index} · ${label} (${count})"`.
+  - `derivePromptbookThreads(entries, draftThreadIds = []): PromptbookThreadSummary[]` — Groups `JavaHelp`-like records by normalized `threadId`, orders populated threads ascending by earliest `askedAt`, resolves title from the latest sanitized `chatTitle` (`normalizePromptbookChatTitle`) or `autoTitleFromQuestion(firstQuestion)`, appends unseen `draftThreadIds` as `"New chat"` (`isDraft: true`), and guarantees at least one default draft thread.
+  - `promptbookThreadLabel(thread)` — Formats `"New chat"` for drafts or `"${label} (${count})"` for populated threads.
 - **`PromptbookPanel` props**:
   - Thread & language state: `language: LanguageId`, `threads: PromptbookThreadSummary[]`, `activeThreadId`, `onSelectThread`, `onNewChat`, `newChatDisabled`, `threadSwitchDisabled`.
   - Composer & binding: `editor: EditorChatBinding`, `draft`, `onDraftChange`, `onAsk`, `onStop`, `working`, `stopping`, `inputDisabled`, `submitDisabled`, `textareaRef?` (`maxLength={5000}` passed to `ChatComposer`).

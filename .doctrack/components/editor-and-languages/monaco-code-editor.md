@@ -5,7 +5,7 @@ files:
   - components/code-editor.tsx
   - lib/editor-context.ts
   - lib/runnable-lines.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -25,8 +25,8 @@ Provides the client-side Monaco editor and inline diff viewer (`CodeEditor`), wi
 - **Component**: `CodeEditor(props)` renders either:
   - `monaco.editor.createDiffEditor` (`renderSideBySide: false`, `readOnly: true`) when `diffFrom !== undefined`, mounting `mountChat` on the modified editor.
   - `monaco.editor.create` with `mount`, `mountChat`, and `mountRunGlyphs` when editing or viewing a single buffer.
-- **Editor Options & Theme**: Defines `"duo-dark"` (`vs-dark` base with dark slate/teal palette, `useShadowDOM: false` so overflow menus preserve theme CSS variables, `wordBasedSuggestions: "off"`, `snippetSuggestions: "top"`, `editContext: false`). Unbinds `CtrlCmd+Period` from `editor.action.quickFix`.
-- **Edit Recording**: Captures `onDidChangeModelContent` (suppressed while `applying.current` is syncing external `value` props) and a DOM `paste` capture listener to emit `(value, Edit[], origin)` where `origin` is `"undo" | "redo" | "paste" | "editor"`.
+- **Editor Options & Theme**: Defines `"duo-dark"` (`vs-dark` base with dark slate/teal palette, `useShadowDOM: false` so overflow menus preserve theme CSS variables, `wordBasedSuggestions: "off"`, `snippetSuggestions: "top"`, `editContext: false`, compact gutter defaults `glyphMargin: false`, `lineNumbersMinChars: 3`, `lineDecorationsWidth: 6`, `folding: false`). Unbinds `CtrlCmd+Period` from `editor.action.quickFix`.
+- **Edit Recording & Non-Jumping Replay Sync**: Captures `onDidChangeModelContent` (suppressed while `applying.current` is syncing external `value` props) and a DOM `paste` capture listener to emit `(value, Edit[], origin)` where `origin` is `"undo" | "redo" | "paste" | "editor"`. For read-only replay and diff updates (`readOnly` or `createDiffEditor`), applies minimal UTF-16 diffs via `minimalTextChange` + `model.applyEdits` rather than `model.setValue` and restores `{ scrollTop, scrollLeft }` via `target.setScrollPosition` unless `revealLine` is explicitly passed; editable file switches continue using `editor.setValue`. Similarly, `selectionResetKey` only updates position when a non-empty selection is active.
 - **LSP Diagnostics (`scheduleDiagnostics`)**:
   - Debounced `450ms`; bypassed when `readOnly` without `onDiagnostics`, or cleared to `"Plain text"` when `disableLsp` is true.
   - Enforces single-flight (`checking` + `checkAgain`) and version-guard (`version !== model.getVersionId()`).
@@ -37,16 +37,17 @@ Provides the client-side Monaco editor and inline diff viewer (`CodeEditor`), wi
   - `registerCodeActionProvider` + `duo.quick-fix` context menu action (precondition `!editorReadonly && duo.onDiagnostic`): requests `codeActions` for `"C++26"` markers (clangd fixes) or Java `compiler.err.cant.resolve` / `compiler.err.cant.resolve.location` markers (`importQuickFixes`).
   - C++ `registerHoverProvider`: queries `cpp().request("inspect", ...)`.
 - **Promptbook Context (`mountChat`) & Report Context**:
-  - Captures `EditorContextDraft` (`file`, `cursor`, `selection`), renders `?` center-lane `IGlyphMarginWidget`, binds `CtrlCmd+Shift+H` (`duo.ask-help`), and triggers `onContextChange` / `onAskHelp`.
+  - Captures `EditorContextDraft` (`file`, `cursor`, `selection`), binds `CtrlCmd+Shift+H` (`duo.ask-help`) and the `"Ask Promptbook about this code"` context menu action, and triggers `onContextChange` / `onAskHelp`.
   - Registers diagnostic snapshot via `useRegisterReportContext("code-editor:${lang.id}", ...)` (`components/report-problem.tsx`).
 - **Comment Spellchecking & Runnable Gutter**:
   - Calls `installSpelling(editor, monaco, lang.id)` from [[components/editor-and-languages/comment-spellchecker|Comment Spellchecker]].
-  - `mountRunGlyphs` calls `findRunnableGutterLines` to mount left-lane play button `IGlyphMarginWidget`s and `editor-gutter-lane-spacer` decorations when both `onAskHelp` and runnable targets are active.
+  - `mountRunGlyphs` calls `findRunnableGutterLines` to mount single left-lane play button `IGlyphMarginWidget`s (`.editor-run-glyph`) and enables `glyphMargin` strictly when `onRunFile` is present and runnable targets exist (`hasRunner && targets.length > 0`), keeping all other buffers free of glyph-margin columns or lane spacers.
 
 ### `lib/editor-context.ts`
 - **`editorContextSchema`**: Zod schema for `{ file, source: "recording" | "coached", seq?, cursor, selection? }`.
 - **`validateEditorContext(a, input, expectedSeq?)`**: Verifies incoming Promptbook editor context against the persisted snapshot (`replay(a, context.seq)` for `"recording"`, or `a.followup.coachedCode` for `"coached"`)—never the unsaved live buffer. Checks UTF-16 1-based line/column bounds, exact `lineText`, and exact `selection.text` slice.
 - **`sameEditorContext(a?, b?)`**: Structural equality check via `JSON.stringify`.
+- **`minimalTextChange(prev, next)`**: Computes the minimal UTF-16 `{ startOffset, endOffset, text }` replacement span transforming `prev` into `next` (or `null` when equal) so read-only replay updates can use `model.applyEdits` without flushing cursor/scroll state.
 
 ### `lib/runnable-lines.ts`
 - **`RunnableGutterTarget`**: `{ line: number; kind: "class" | "method"; symbol: string; label: string }`.

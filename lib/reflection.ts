@@ -293,8 +293,12 @@ export function buildReflectionControlsState(args: {
           };
         })
       : [];
-  const showFinishButton = !showOptimizationCard;
   const finishPrimary = coachConfirmedDone && unansweredChecks.length === 0;
+  const showFinishButton = finishPrimary && !showOptimizationCard;
+  const hasContinuationActions =
+    showFinishButton ||
+    unansweredChecks.length > 0 ||
+    optionalRevisitActions.length > 0;
   const showContinuationCard =
     !ready &&
     !closed &&
@@ -302,7 +306,7 @@ export function buildReflectionControlsState(args: {
     !pending &&
     Boolean(last) &&
     !directQuestionActive &&
-    (!showOptimizationCard || unansweredChecks.length > 0 || coachConfirmedDone);
+    hasContinuationActions;
 
   return {
     allOpenChecks,
@@ -872,9 +876,21 @@ export function normalizeReflectionOutput(a: Attempt, raw: unknown): unknown {
   return out;
 }
 
+export function findLeakedInternalMachinery(text: string): string[] {
+  const withoutCodeFences = text.replace(/```[\s\S]*?```/g, " ");
+  const matches = withoutCodeFences.match(/\bseq(?:uence)?\s*#?\s*\d+\b/gi) ?? [];
+  return Array.from(new Set(matches.map((m) => m.trim())));
+}
+
 export function validateReflection<
   T extends ReflectionResult | ReflectionTurnOutput,
 >(a: Attempt, result: T): T {
+  const leakedMachinery = findLeakedInternalMachinery(result.message);
+  if (leakedMachinery.length > 0) {
+    throw new Error(
+      `Do not cite raw recording sequence numbers (${leakedMachinery.join(", ")}) in learner-facing prose. Refer to moments naturally (e.g. "your earlier draft", "your first run", "the final code") and keep numeric sequence numbers strictly in structured JSON fields.`,
+    );
+  }
   const seqs = new Set([0, ...a.events.map((e) => e.seq)]);
   const learners = buildAttemptLearnersMap(a);
   const validateCitations = (citations: z.infer<typeof citation>[]) => {

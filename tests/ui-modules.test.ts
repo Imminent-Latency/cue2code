@@ -16,8 +16,11 @@ import {
 import { ChatComposer, PromptbookPanel } from "../components/chat";
 import type { EditorChatBinding } from "../components/use-editor-chat";
 import ProblemPrescription from "../components/problem-prescription";
+import CoachText from "../components/coach-text";
+import QuestionReviewDetails from "../components/question-review-details";
 import { computeMovedPath, parentFolderPath } from "../lib/file-tree";
 import { prescriptionPolicyFor } from "../lib/prescription";
+import type { ResearchSource } from "../lib/research-types";
 
 function render(node: ReturnType<typeof createElement>): string {
   return renderToStaticMarkup(createElement(MantineProvider, null, node));
@@ -221,39 +224,29 @@ test("ChatComposer and PromptbookPanel render shared chat and multi-thread surfa
         {
           id: "t1",
           index: 1,
-          label: "HashSet add",
-          count: 1,
+          label: "Java record syntax",
+          count: 2,
           createdAt: 100,
-          updatedAt: 100,
+          updatedAt: 200,
           isDraft: false,
         },
-        {
-          id: "t2",
-          index: 2,
-          label: "New chat",
-          count: 0,
-          createdAt: 0,
-          updatedAt: 0,
-          isDraft: true,
-        },
       ],
-      activeThreadId: "t2",
+      activeThreadId: "t1",
       onSelectThread: () => {},
       onNewChat: () => {},
-      hasVisibleMessages: false,
-      messages: null,
+      hasVisibleMessages: true,
+      messages: createElement("div", null, "Record message"),
       draft: "",
       onDraftChange: () => {},
       onAsk: () => {},
       onStop: () => {},
       editor: mockEditorBinding,
-      barActions: createElement("button", { type: "button" }, "Clear"),
     }),
   );
   assert.match(pbHtml, /aria-label="Promptbook"/);
   assert.match(pbHtml, /aria-label="Promptbook chat"/);
-  assert.match(pbHtml, /New chat/);
-  assert.match(pbHtml, /Clear/);
+  assert.match(pbHtml, /Java record syntax \(2\)/);
+  assert.doesNotMatch(pbHtml, /aria-label="New Promptbook chat"/);
 });
 
 test("platform workbenches and chat wrappers delegate to modular UI primitives", () => {
@@ -270,24 +263,71 @@ test("platform workbenches and chat wrappers delegate to modular UI primitives",
   assert.match(read("components/focused-learning.tsx"), /<ChatComposer/);
   assert.match(read("components/reflection-workspace.tsx"), /<ChatComposer/);
 
-  // No raw Unicode ▶ runnable markers remain; CodeEditor wires IntelliJ-style gutter icons.
+  // No raw Unicode ▶ runnable markers remain; CodeEditor wires IntelliJ-style gutter icons
+  // with a compact single-lane gutter (no ? glyph column, folding strip, or lane spacers).
   assert.doesNotMatch(read("components/workbench/file-explorer.tsx"), /▶|aoc-entry-tag/);
   assert.doesNotMatch(read("components/workbench/editor-surface.tsx"), /▶|aoc-entry-tag/);
   assert.doesNotMatch(read("components/aoc-workbench.tsx"), /▶/);
-  assert.match(read("components/code-editor.tsx"), /findRunnableGutterLines/);
-  assert.match(read("components/code-editor.tsx"), /editor-run-glyph/);
-  assert.match(read("components/code-editor.tsx"), /GlyphMarginLane\.Left/);
-  assert.match(read("components/aoc-workbench.tsx"), /onRunFile=/);
-  assert.match(read("components/aoc-workbench.tsx"), /runBusy=\{runBusy\}/);
+  const codeEditorSource = read("components/code-editor.tsx");
+  assert.match(codeEditorSource, /findRunnableGutterLines/);
+  assert.match(codeEditorSource, /editor-run-glyph/);
+  assert.match(codeEditorSource, /GlyphMarginLane\.Left/);
+  assert.match(codeEditorSource, /lineNumbersMinChars:\s*3/);
+  assert.match(codeEditorSource, /lineDecorationsWidth:\s*6/);
+  assert.match(codeEditorSource, /folding:\s*false/);
+  assert.match(codeEditorSource, /glyphMargin:\s*hasRunner && targets\.length > 0/);
+  assert.match(codeEditorSource, /duo\.ask-help/);
+  assert.doesNotMatch(codeEditorSource, /editor-help-glyph/);
+  assert.doesNotMatch(codeEditorSource, /editor-gutter-lane-spacer/);
+  const mantineCssSource = read("app/mantine.css");
+  assert.doesNotMatch(mantineCssSource, /editor-help-glyph/);
+  assert.doesNotMatch(mantineCssSource, /editor-gutter-lane-spacer/);
+  const aocSource = read("components/aoc-workbench.tsx");
+  assert.match(aocSource, /onRunFile=/);
+  assert.match(aocSource, /runBusy=\{runBusy\}/);
+
+  // AoC runner controls consolidate into a single IntelliJ-style Run Configuration popover
+  // and leave the Terminal bar decluttered.
+  assert.match(aocSource, /aria-label="Run configuration"/);
+  assert.match(aocSource, /Execution timeout/);
+  assert.match(aocSource, /Program arguments/);
+  assert.doesNotMatch(aocSource, /argsPlaceholder="Args \(default input\.txt\)"/);
 
   // AoC submit bar lives inside Submissions tab rather than TerminalPane bottomSlot.
-  const aocSource = read("components/aoc-workbench.tsx");
   const termMatch = aocSource.match(/id:\s*"terminal",\s*title:[\s\S]*?id:\s*"submissions",\s*title:/);
   assert.ok(termMatch, "Expected terminal window before submissions window");
   assert.doesNotMatch(termMatch[0], /bottomSlot=/);
   const subMatch = aocSource.match(/id:\s*"submissions",\s*title:[\s\S]*?id:\s*"help",\s*title:/);
   assert.ok(subMatch, "Expected submissions window before help window");
   assert.match(subMatch[0], /className="aoc-submissions-pane"[\s\S]*?className="aoc-submit-bar"/);
+
+  // PromptbookPanel moves New chat inside the dropdown and AoC removes the Clear button.
+  assert.doesNotMatch(read("components/aoc-help.tsx"), /aria-label="Clear chat"/);
+  assert.match(read("components/chat/promptbook-panel.tsx"), /NEW_CHAT_OPTION_VALUE/);
+  assert.doesNotMatch(read("components/chat/promptbook-panel.tsx"), /aria-label="New Promptbook chat"/);
+
+  // AoC calendar unlock countdown uses a stacked layout with tabular-nums to prevent row resizing.
+  const aocViewSource = read("components/aoc-view.tsx");
+  assert.match(aocViewSource, /className="aoc-unlock-countdown"/);
+  assert.match(aocViewSource, /className="aoc-unlock-time"/);
+
+  // Pane tabs render as flush connected IDE tabs rather than rounded pill buttons.
+  const globalsCss = read("app/globals.css");
+  for (const selector of [".aoc-unlock-time", ".aoc-meta-row", ".aoc-terminal-history"]) {
+    const escaped = selector.replace(".", "\\.");
+    const rule = globalsCss.match(new RegExp(`${escaped}\\s*\\{[^}]*\\}`))?.[0];
+    assert.ok(rule, `Missing rule for ${selector}`);
+    assert.match(rule, /font-variant-numeric:\s*tabular-nums;/);
+  }
+  for (const selector of [".wb-dock-tab", ".aoc-open-tab", ".reflection-pane-tab"]) {
+    const escaped = selector.replace(".", "\\.");
+    const baseRule = globalsCss.match(new RegExp(`${escaped}\\s*\\{[^}]*\\}`))?.[0];
+    const activeRule = globalsCss.match(new RegExp(`${escaped}\\.active\\s*\\{[^}]*\\}`))?.[0];
+    assert.ok(baseRule, `Missing base rule for ${selector}`);
+    assert.ok(activeRule, `Missing active rule for ${selector}`);
+    assert.match(baseRule, /border-radius:\s*0;/);
+    assert.match(activeRule, /box-shadow:\s*inset 0 2px 0 var\(--mint\);/);
+  }
 });
 
 test("FileExplorer path helpers and draggable/context attributes support moving files and folders", () => {
@@ -386,4 +426,223 @@ test("ProblemPrescription labels prior-session evidence and prescriptionPolicyFo
   const policy = prescriptionPolicyFor("java");
   assert.match(policy, /Lead reason with why the newly chosen problem is a good fit next/);
   assert.match(policy, /frame it explicitly as a prior session/);
+});
+
+test("ProblemPrescription renders breadth rationale honestly and gates selection domain before reveal", () => {
+  const renderRx = (overrides: Record<string, unknown>) =>
+    render(
+      createElement(ProblemPrescription, {
+        controller: {
+          status: {
+            prescription: {
+              id: "rx-2",
+              slug: "reduction-operations-to-make-the-array-elements-equal",
+              title: "Reduction Operations to Make the Array Elements Equal",
+              difficulty: "Medium",
+              minutes: 20,
+              difficultyModifier: 0,
+              kind: "new-challenge",
+              reason: "Fresh Java sorting challenge to widen your skill profile.",
+              language: "java",
+              model: "gpt-6.2-sol",
+              effort: "low",
+              evidence: [],
+              createdAt: 1733382300000,
+              contextKey: "ctx-2",
+              skippedSlugs: [],
+              ...overrides,
+            } as any,
+          },
+          setStatus: () => {},
+          error: "",
+          busy: false,
+          start: async () => {},
+        },
+        ready: true,
+        disabled: false,
+        onOpen: () => {},
+        onChoose: () => {},
+        onBrowse: () => {},
+        onConnect: () => {},
+      }),
+    );
+
+  const breadthHtml = renderRx({
+    intent: {
+      slotIndex: 1,
+      slotKind: "breadth",
+      targetDomain: "sorting-intervals",
+      targetFacet: "implementation",
+      targetDifficultyBand: [1005, 1060],
+    },
+  });
+  assert.match(breadthHtml, /Breadth/);
+  assert.match(breadthHtml, /Sorting &amp; Intervals/);
+  assert.match(breadthHtml, /Implementation/);
+  assert.match(
+    breadthHtml,
+    /Exploring a new or lightly practiced domain to widen your skill profile\./,
+  );
+
+  const hiddenSelectionHtml = renderRx({
+    selectionSpoilerRevealed: false,
+    intent: {
+      slotIndex: 3,
+      slotKind: "onboarding",
+      targetDomain: "binary-search",
+      targetFacet: "selection",
+      targetDifficultyBand: [1089, 1179],
+    },
+  });
+  assert.match(hiddenSelectionHtml, /Pattern selection challenge/);
+  assert.doesNotMatch(hiddenSelectionHtml, /Binary Search/);
+
+  const revealedSelectionHtml = renderRx({
+    selectionSpoilerRevealed: true,
+    intent: {
+      slotIndex: 3,
+      slotKind: "onboarding",
+      targetDomain: "binary-search",
+      targetFacet: "selection",
+      targetDifficultyBand: [1089, 1179],
+    },
+  });
+  assert.match(revealedSelectionHtml, /Binary Search/);
+  assert.match(revealedSelectionHtml, /Pattern selection/);
+});
+
+test("CoachText inline renders phrasing Markdown safely, and ProblemPrescription + QuestionReviewDetails render agent prose as Markdown", () => {
+  const verifiedSource: ResearchSource = {
+    id: "r-arrays",
+    title: "Java 25 Arrays",
+    url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Arrays.html",
+    kind: "official-docs",
+    version: "Java 25",
+    retrievedAt: 1733382300000,
+    excerpt: "sort(int[])",
+    digest: "sha256:test",
+  };
+  const inlineHtml = render(
+    createElement(CoachText, {
+      inline: true,
+      sources: [verifiedSource],
+      children:
+        "Use **binary search** with `Arrays.sort()` and [verified](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Arrays.html) vs [unverified](https://evil.example.com).",
+    }),
+  );
+  assert.match(inlineHtml, /<strong>binary search<\/strong>/);
+  assert.match(inlineHtml, /<code>Arrays\.sort\(\)<\/code>/);
+  assert.match(
+    inlineHtml,
+    /<a href="https:\/\/docs\.oracle\.com\/en\/java\/javase\/25\/docs\/api\/java\.base\/java\/util\/Arrays\.html"/,
+  );
+  assert.doesNotMatch(inlineHtml, /evil\.example\.com/);
+  assert.doesNotMatch(inlineHtml, /<div\b|<p\b/);
+
+  const rxHtml = render(
+    createElement(ProblemPrescription, {
+      controller: {
+        status: {
+          prescription: {
+            id: "rx-md",
+            slug: "reduction-operations-to-make-the-array-elements-equal",
+            title: "Reduction Operations",
+            difficulty: "Medium",
+            minutes: 20,
+            difficultyModifier: 0,
+            kind: "new-challenge",
+            reason: "Try a **fresh** problem to test `nums[i]` handling.",
+            language: "java",
+            model: "gpt-6.2-sol",
+            effort: "low",
+            evidence: [],
+            createdAt: 1733382300000,
+            contextKey: "ctx-md",
+            skippedSlugs: [],
+          },
+        },
+        setStatus: () => {},
+        error: "",
+        busy: false,
+        start: async () => {},
+      },
+      ready: true,
+      disabled: false,
+      onOpen: () => {},
+      onChoose: () => {},
+      onBrowse: () => {},
+      onConnect: () => {},
+    }),
+  );
+  assert.match(rxHtml, /<strong>fresh<\/strong>/);
+  assert.match(rxHtml, /<code>nums\[i\]<\/code>/);
+
+  const emptyRefs = {
+    sequences: [],
+    learner: [],
+    assistanceIds: [],
+    sourceUrls: [],
+  };
+  const qrHtml = render(
+    createElement(QuestionReviewDetails, {
+      review: {
+        version: "question-evidence-1",
+        revision: 1,
+        inputHash: "h1",
+        recordingHash: "r1",
+        throughMessageIds: [],
+        createdAt: 1733382300000,
+        model: "gpt-6.2-astra",
+        effort: "low",
+        coachNote: "Focus on **boundary** `midpt` updates.",
+        sources: [verifiedSource],
+        coverageComplete: true,
+        coverage: [],
+        limitations: ["One *minor* gap remained."],
+        questions: [
+          {
+            question: {
+              id: "q1",
+              topic: "correctness",
+              kind: "technical",
+              question: "Does `Arrays.sort()` mutate **in place**?",
+              purpose: "Verify *mutating* behavior.",
+              priority: "high",
+              anchors: { ...emptyRefs, sourceUrls: [] },
+            },
+            candidate: {
+              questionId: "q1",
+              classification: "observed",
+              answer: "Candidate **yes**.",
+              justification: "Candidate `sort` check.",
+              supporting: emptyRefs,
+              conflicting: emptyRefs,
+              alternatives: [],
+              uncertainty: null,
+            },
+            verdict: {
+              questionId: "q1",
+              classification: "observed",
+              answer: "Yes, **in place**.",
+              justification: "Confirmed via `Arrays.sort()`.",
+              supporting: emptyRefs,
+              conflicting: emptyRefs,
+              alternatives: ["Copy with `Arrays.copyOf()`"],
+              uncertainty: "Only *partially* tested.",
+              decision: "accept",
+              disposition: "resolved-internally",
+            },
+            updatedRevision: 1,
+            askedMessageIds: [],
+          },
+        ],
+      },
+    }),
+  );
+  assert.match(qrHtml, /<strong>boundary<\/strong>/);
+  assert.match(qrHtml, /<code>midpt<\/code>/);
+  assert.match(qrHtml, /<code>Arrays\.sort\(\)<\/code>/);
+  assert.match(qrHtml, /<em>minor<\/em>/);
+  assert.match(qrHtml, /<em>partially<\/em>/);
+  assert.match(qrHtml, /<code>Arrays\.copyOf\(\)<\/code>/);
 });

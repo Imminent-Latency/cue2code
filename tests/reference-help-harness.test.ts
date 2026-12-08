@@ -420,4 +420,38 @@ test("anti-spoiler guard short-circuits direct asks, catches leaky disguised res
       );
     }
   }
+
+  // Verify chatTitle normalization in answerReferenceHelp (present vs null/omitted)
+  const titledRes = await answerReferenceHelp(
+    { language: "java", question: "How do I declare a Java record?" },
+    {
+      executeTurn: async () => ({
+        value: {
+          answer: "Use `record Point(int x, int y) {}` for a concise immutable carrier.",
+          kind: "reference",
+          topics: ["records"],
+          citedUrls: ["https://docs.oracle.com/en/java/javase/25/language/records.html"],
+          chatTitle: '  "Java record syntax."  ',
+        },
+        model: "mock/fast",
+      }),
+    },
+  );
+  assert.equal(titledRes.chatTitle, "Java record syntax");
+
+  const untitledRes = await answerReferenceHelp(
+    { language: "java", question: "Does ArrayList.pop() exist in Java 25?" },
+    {
+      executeTurn: async () => ({
+        value: {
+          answer: "No; use `ArrayDeque.pop()` or `List.removeLast()`.",
+          kind: "clarification",
+          topics: ["ArrayList"],
+          chatTitle: null,
+        },
+        model: "mock/fast",
+      }),
+    },
+  );
+  assert.equal(untitledRes.chatTitle, undefined);
 });

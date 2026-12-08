@@ -5,9 +5,10 @@ files:
   - components/chat/index.ts
   - components/chat/promptbook-panel.tsx
   - components/chat/chat-composer.tsx
+  - components/chat/composer-sizing.ts
   - components/java-help.tsx
   - components/aoc-help.tsx
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -39,15 +40,16 @@ flowchart TD
 
 ## Internal Logic
 
-### Shared Shell & Composer (`components/chat/index.ts`, `promptbook-panel.tsx`, `chat-composer.tsx`)
+### Shared Shell & Composer (`components/chat/index.ts`, `promptbook-panel.tsx`, `chat-composer.tsx`, `composer-sizing.ts`)
 - **`components/chat/index.ts`**: Barrel re-exporting `ChatComposer` and `PromptbookPanel`.
 - **`PromptbookPanel`**:
-  - Renders optional standalone header (`BookMarked` icon, `PROMPTBOOK_NAME`, close button when `!embedded`) and `.promptbook-bar` showing either a Mantine `Select` (`promptbookThreadLabel`; the active label is repeated in `title`, and the dropdown is 300px wide, `bottom-start`, so thread labels stay readable in the narrow rail) when `threads.length > 1` or `{cfg.profileLabel} · API & syntax`, plus a `"New chat"` button and caller-supplied `barActions`.
+  - Renders optional standalone header (`BookMarked` icon, `PROMPTBOOK_NAME`, close button when `!embedded`) and `.promptbook-bar` showing a full-width Mantine `Select` (`promptbookThreadLabel`; the active label is repeated in `title`, dropdown matches `"target"` width at `bottom-start`) that always displays the active chat's auto-generated title (`label (count)`) or `"New chat"` and embeds a `+ New chat` action item at the bottom of the list when no draft thread exists yet, plus optional caller-supplied `barActions`.
   - Inside `.java-help-chat`, each `.java-help-exchange` is a wrapping flex row so `"Inspect agent run"` and the activity toggle share one meta line (an expanded activity takes the full width); the first exchange has no top padding.
   - Auto-scrolls the message container via `scrollIntoView({ block: "nearest" })` whenever `scrollKey` updates, shows language-aware empty-state examples (`cfg.examplePrompt`), renders `error` (`role="alert"`), and delegates input to `ChatComposer` (`maxLength: 5000`, `submitLabel: "Ask"`).
-- **`ChatComposer`**:
+- **`ChatComposer` & `computeComposerHeight()` (`composer-sizing.ts`)**:
   - Shared form component used by Promptbook and coaching/reflection panels.
   - Embeds `<ChatCodeContext>` when `editor` is provided, handles `Enter` (without `Shift` or IME `isComposing`) to submit, and swaps the primary submit button for a `"Stop"` / `"Stopping…"` `Button` when `working || stopping` (unless a custom `actionSlot` is passed).
+  - Auto-expands the `<textarea>` smoothly on input/context/resize via `useLayoutEffect` and a width/container-guarded `ResizeObserver`, delegating bounds math to `computeComposerHeight()`: grows cleanly from `minRows` (`rows ?? 2`), caps height at half (`0.5`) of the enclosing chat window (`.reflection-conversation` or `.java-help-chat`, falling back to `window.innerHeight` / `320px`) while subtracting composer chrome and reserving at least `max(120px, 35%)` for the message list under high browser zoom (never shrinking below `minHeight`), switches `overflowY` between `"hidden"` and `"auto"`, and keeps bottom-pinned message scrollers anchored while expanding.
 
 ### Timed Assessment Client (`components/java-help.tsx`)
 - **`JavaHelpLog`**:
@@ -61,10 +63,10 @@ flowchart TD
 
 ### Advent of Code Client (`components/aoc-help.tsx`)
 - **`AocHelpChat`**:
-  - Untimed AoC Promptbook panel targeting `/api/aoc/help` (`GET`, `POST` actions `"ask"`, `"stop"`, `"clear"`), resetting active thread to latest on `day` change.
+  - Untimed AoC Promptbook panel targeting `/api/aoc/help` (`GET`, `POST` actions `"ask"`, `"stop"`), resetting active thread to latest on `day` change and relying on thread switching / `+ New chat` inside the dropdown rather than a `Clear` header button.
   - Optimistically appends a `pending` `AocHelpEntry` with `{ ...editor.context(), source: "coached" }` and optional AoC metadata (`part`, `activeFile`, `entryPath`, `sessionId`) before `POST /api/aoc/help`.
   - Panel note reads `"Untimed AoC workspace · no coaching record or ratings."` (the language label lives in the bar).
-  - Adds a `"Clear"` button in `barActions` (`action: "clear"`, archiving rather than permanently deleting server history) and renders `AiFeedbackPrompt` with `kind: "aoc-reference-help"`, `day`, `messageId`, and `language`.
+  - Renders `AiFeedbackPrompt` with `kind: "aoc-reference-help"`, `day`, `messageId`, and `language`.
 
 ## Relationships
 - **Part of**: [[features/promptbook-reference-help|Promptbook Reference Help]]

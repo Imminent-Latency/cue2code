@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { BridgeConnection } from "@/lib/leetcode-bridge";
 import type { AocConnection } from "@/lib/aoc-bridge";
+import { JAVA_ERROR_RE } from "@/lib/connection-alerts";
 import OpenAiProvidersCard from "./openai-providers-card";
 
 // Settings › Connections. Pure view: all state and side effects stay in Workspace.
@@ -24,6 +25,7 @@ export type ConnectionsViewProps = {
   agentStatus: any;
   busy: boolean;
   javaStatus: string;
+  javaDetail?: string;
   cppStatus: string;
   cppDetail: string;
   onBridgeAction: () => void;
@@ -43,6 +45,7 @@ export default function ConnectionsView({
   agentStatus,
   busy,
   javaStatus,
+  javaDetail = "Java 25 preview API profile · runtime downloaded on demand",
   cppStatus,
   cppDetail,
   onBridgeAction,
@@ -283,8 +286,15 @@ export default function ConnectionsView({
           <div className="connection-status">
             <ConnectionLine
               ok={javaStatus === "Java ready"}
+              tone={
+                javaStatus === "Java ready"
+                  ? "ok"
+                  : JAVA_ERROR_RE.test(javaStatus)
+                    ? "warn"
+                    : "pending"
+              }
               label={javaStatus}
-              detail="Java 25 preview API profile · runtime downloaded on demand"
+              detail={javaDetail}
             />
             <p className="connection-note">
               The runtime currently needs an internet connection. Run and Submit

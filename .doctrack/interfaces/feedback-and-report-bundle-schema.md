@@ -13,7 +13,7 @@ consumers:
   - features/ratings-memory-and-prescription
   - features/agent-eval-suite
   - features/workspace-shell-and-routing
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/interface
@@ -97,9 +97,10 @@ sequenceDiagram
   - `"good"` (`score: 3`, `polarity: "positive"`, `"Mostly helpful"`)
   - `"mixed"` (`score: 2`, `polarity: "negative"`, `"Needs work"`)
   - `"poor"` (`score: 1`, `polarity: "negative"`, `"Not helpful"`)
-- **9 `AiFeedbackTarget` discriminated union variants (`kind`)**:
+- **11 `AiFeedbackTarget` discriminated union variants (`kind`)**:
   - `"coaching-session"` (`attemptId`), `"coaching-message"` (`attemptId`, `messageId`)
   - `"reflection-session"` (`attemptId`), `"reflection-message"` (`attemptId`, `messageId`)
+  - `"question-review"` (`attemptId`), `"question-review-item"` (`attemptId`, `questionId`)
   - `"debrief-evaluation"` (`attemptId`, `createdAt`)
   - `"reference-help"` (`attemptId`, `messageId`)
   - `"aoc-reference-help"` (`day: 1..25`, `year?`, `messageId`, `language?: "java" | "cpp"`)

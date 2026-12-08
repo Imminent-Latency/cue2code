@@ -201,12 +201,18 @@ export default function FocusedLearning({
           </span>
         </div>
         <h2>
-          {hasExercise
-            ? evaluation!.exercise.title
-            : "Preparing your learning session"}
+          {hasExercise ? (
+            <CoachText inline sources={evaluation!.research?.sources}>
+              {evaluation!.exercise.title}
+            </CoachText>
+          ) : (
+            "Preparing your learning session"
+          )}
         </h2>
         {hasExercise ? (
-          <CoachText prompt>{evaluation!.exercise.prompt}</CoachText>
+          <CoachText prompt sources={evaluation!.research?.sources}>
+            {evaluation!.exercise.prompt}
+          </CoachText>
         ) : evaluation?.debriefStatus === "failed" ? (
           <div className="reflection-debrief-status failed" role="status">
             <p className="small">
@@ -483,7 +489,9 @@ export default function FocusedLearning({
           </h3>
           {understanding ? (
             <>
-              <p>{understanding.summary}</p>
+              <CoachText sources={lastCoach?.research?.sources}>
+                {understanding.summary}
+              </CoachText>
               <ul className="concept-checks">
                 {understanding.criteria.map((c, index) => (
                   <li key={index}>
@@ -495,7 +503,9 @@ export default function FocusedLearning({
                       ) : (
                         <MessageCircle size={16} />
                       )}
-                      {c.concept}
+                      <CoachText inline sources={lastCoach?.research?.sources}>
+                        {c.concept}
+                      </CoachText>
                     </span>
                     {c.evidence.length > 0 && (
                       <details>
@@ -593,13 +603,26 @@ export default function FocusedLearning({
         <Panel className="panel">
           <span className="stat-label">Focus skill</span>
           <h3>
-            {evaluation?.exercise?.skill?.trim() ||
-              (hasExercise ? a.problem.title : "Synthesizing focus skill…")}
+            {evaluation?.exercise?.skill?.trim() ? (
+              <CoachText inline sources={evaluation?.research?.sources}>
+                {evaluation.exercise.skill.trim()}
+              </CoachText>
+            ) : hasExercise ? (
+              a.problem.title
+            ) : (
+              "Synthesizing focus skill…"
+            )}
           </h3>
-          <p>
-            {evaluation?.gaps?.[0]?.observation ??
-              "Reinforce a skill from this assessment with a smaller, focused question."}
-          </p>
+          {evaluation?.gaps?.[0]?.observation ? (
+            <CoachText sources={evaluation?.research?.sources}>
+              {evaluation.gaps[0].observation}
+            </CoachText>
+          ) : (
+            <p>
+              Reinforce a skill from this assessment with a smaller, focused
+              question.
+            </p>
+          )}
         </Panel>
       </aside>
       <SessionFeedbackModal

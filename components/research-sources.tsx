@@ -1,6 +1,7 @@
 "use client";
 import { traceRouteHref } from "@/lib/routes";
 import type { ResearchBundle, ResearchSource } from "@/lib/research-types";
+import CoachText from "./coach-text";
 export function citationUrl(url: string) {
   try {
     const u = new URL(url);
@@ -79,23 +80,28 @@ export default function ResearchSources({
           Sources &amp; assumptions
           {research.sources.length ? ` · ${research.sources.length}` : ""}
         </summary>
-        {research.claims.map((c, i) => (
-          <div className="research-claim" key={i}>
-            <p>{c.claim}</p>
-            <small>
-              {c.basis === "documented"
-                ? "Documented behavior"
-                : c.basis === "implementation-derived"
-                  ? "Derived from versioned implementation"
-                  : "Not verified"}
-            </small>
-            {research.sources
-              .filter((s) => c.sourceIds.includes(s.id))
-              .map((s) => (
+        {research.claims.map((c, i) => {
+          const matched = research.sources.filter((s) =>
+            c.sourceIds.includes(s.id),
+          );
+          return (
+            <div className="research-claim" key={i}>
+              <CoachText sources={matched.length ? matched : research.sources}>
+                {c.claim}
+              </CoachText>
+              <small>
+                {c.basis === "documented"
+                  ? "Documented behavior"
+                  : c.basis === "implementation-derived"
+                    ? "Derived from versioned implementation"
+                    : "Not verified"}
+              </small>
+              {matched.map((s) => (
                 <Source key={s.id} source={s} />
               ))}
-          </div>
-        ))}
+            </div>
+          );
+        })}
         {research.sources.some((s) => !used.has(s.id)) && (
           <details>
             <summary>Other references consulted</summary>

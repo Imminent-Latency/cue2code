@@ -437,5 +437,6 @@ test("POST /api/aoc/help scopes clear to a single threadId and workbenches wire 
   assert.match(languagesSrc, /helpLabel:\s*PROMPTBOOK_NAME/);
   assert.match(aocHelpSrc, /<PromptbookPanel/);
   assert.match(javaHelpSrc, /<PromptbookPanel/);
-  assert.match(promptbookPanelSrc, /New Promptbook chat/);
+  assert.match(promptbookPanelSrc, /NEW_CHAT_OPTION_VALUE/);
+  assert.match(promptbookPanelSrc, /label:\s*"New chat"/);
 });

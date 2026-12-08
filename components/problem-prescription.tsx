@@ -22,7 +22,31 @@ import type {
   Prescription,
   PrescriptionStatus,
 } from "@/lib/prescription-types";
-import type { PrescriptionOverrideInput } from "@/lib/skill-ratings";
+import {
+  DOMAIN_LABELS,
+  type PrescriptionIntent,
+  type PrescriptionOverrideInput,
+} from "@/lib/skill-ratings";
+
+const SLOT_KIND_LABELS: Record<PrescriptionIntent["slotKind"], string> = {
+  onboarding: "Baseline calibration",
+  breadth: "Breadth",
+  growth: "Growth",
+  consolidation: "Consolidation",
+  "concept-probe": "Concept check",
+  "easy-reinforcement": "Fluency reinforcement",
+  stretch: "Stretch",
+};
+
+function emptyEvidenceMessage(intent?: Prescription["intent"]) {
+  if (intent?.slotKind === "breadth") {
+    return "Exploring a new or lightly practiced domain to widen your skill profile.";
+  }
+  if (!intent || intent.slotKind === "onboarding") {
+    return "Calibrating your ratings with a clean independent challenge.";
+  }
+  return "Selected from your skill trajectory without tying it to an unrelated past session.";
+}
 
 export function useProblemPrescription(
   enabled: boolean,
@@ -269,14 +293,17 @@ export default function ProblemPrescription({
             ? "Choosing your next challenge"
             : (p?.title ?? "Next problem"))}
       </h2>
-      <p className="recommendation-description">
-        {continuation?.reason ??
-          (loading
-            ? // The live stage is shown in the status line below.
-              "Matching your skill profile with a timed problem from LeetCode."
-            : (p?.reason ??
-              `Pick a timed ${cfg.shortLabel} problem from your connected LeetCode account.`))}
-      </p>
+      {!continuation && !loading && p?.reason ? (
+        <CoachText className="recommendation-description">{p.reason}</CoachText>
+      ) : (
+        <p className="recommendation-description">
+          {continuation?.reason ??
+            (loading
+              ? // The live stage is shown in the status line below.
+                "Matching your skill profile with a timed problem from LeetCode."
+              : `Pick a timed ${cfg.shortLabel} problem from your connected LeetCode account.`)}
+        </p>
+      )}
       {!continuation && !loading && p?.overrideWarning && (
         <p className="prescription-warning">{p.overrideWarning}</p>
       )}
@@ -309,6 +336,15 @@ export default function ProblemPrescription({
             {spoilerUnlocked ? (
               <details className="prescription-evidence">
                 <summary>Why this problem?</summary>
+                {p.intent && (
+                  <p>
+                    <strong>{SLOT_KIND_LABELS[p.intent.slotKind]}</strong> ·{" "}
+                    {DOMAIN_LABELS[p.intent.targetDomain]} ·{" "}
+                    {p.intent.targetFacet === "selection"
+                      ? "Pattern selection"
+                      : "Implementation"}
+                  </p>
+                )}
                 <p>
                   Chosen using your skill trajectory and saved evidence. You can
                   correct observations in Coach memory.
@@ -344,11 +380,7 @@ export default function ProblemPrescription({
                     ) : null}
                   </div>
                 ))}
-                {!p.evidence.length && (
-                  <p>
-                    Calibrating your ratings with a clean independent challenge.
-                  </p>
-                )}
+                {!p.evidence.length && <p>{emptyEvidenceMessage(p.intent)}</p>}
                 <p className="small">
                   {p.model} · {p.effort} effort · {cfg.shortLabel} and access
                   checked on LeetCode

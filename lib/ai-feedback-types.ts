@@ -44,6 +44,8 @@ export const feedbackInteractionKinds = [
   "coaching-message",
   "reflection-session",
   "reflection-message",
+  "question-review",
+  "question-review-item",
   "debrief-evaluation",
   "reference-help",
   "aoc-reference-help",
@@ -57,6 +59,8 @@ export const FEEDBACK_KIND_LABELS: Record<FeedbackInteractionKind, string> = {
   "coaching-message": "Coaching reply",
   "reflection-session": "Reflection session",
   "reflection-message": "Reflection reply",
+  "question-review": "Question & evidence review",
+  "question-review-item": "Question review item",
   "debrief-evaluation": "Takeaways & evaluation",
   "reference-help": "Promptbook lookup",
   "aoc-reference-help": "AoC Promptbook lookup",
@@ -82,6 +86,15 @@ export const aiFeedbackTargetSchema = z.discriminatedUnion("kind", [
     kind: z.literal("reflection-message"),
     attemptId: z.string().uuid(),
     messageId: z.string().min(1).max(200),
+  }),
+  z.object({
+    kind: z.literal("question-review"),
+    attemptId: z.string().uuid(),
+  }),
+  z.object({
+    kind: z.literal("question-review-item"),
+    attemptId: z.string().uuid(),
+    questionId: z.string().min(1).max(200),
   }),
   z.object({
     kind: z.literal("debrief-evaluation"),
@@ -126,6 +139,10 @@ export function feedbackSubjectKey(target: AiFeedbackTarget): string {
       return `reflection-session:${target.attemptId}`;
     case "reflection-message":
       return `reflection-message:${target.attemptId}:${target.messageId}`;
+    case "question-review":
+      return `question-review:${target.attemptId}`;
+    case "question-review-item":
+      return `question-review-item:${target.attemptId}:${target.questionId}`;
     case "debrief-evaluation":
       return `debrief-evaluation:${target.attemptId}:${target.createdAt}`;
     case "reference-help":

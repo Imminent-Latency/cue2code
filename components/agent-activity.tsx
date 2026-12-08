@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Brain,
@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/browser";
 import { traceRouteHref } from "@/lib/routes";
+import CoachText from "./coach-text";
 import type {
   AgentActivityData,
   AgentActivityStep,
@@ -25,16 +26,6 @@ function formatDuration(ms: number): string {
   const mins = Math.floor(totalSec / 60);
   const secs = String(totalSec % 60).padStart(2, "0");
   return `${mins}m ${secs}s`;
-}
-
-function renderSummaryText(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((part, idx) => {
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-      return <strong key={idx}>{part.slice(2, -2)}</strong>;
-    }
-    return <Fragment key={idx}>{part}</Fragment>;
-  });
 }
 
 function stepIcon(step: AgentActivityStep) {
@@ -186,7 +177,9 @@ export default function AgentActivity({
         !data.detailsHidden && (
           <div className="agent-activity-live-preview" aria-live="polite">
             <Brain size={12} />
-            <span>{renderSummaryText(data.liveReasoning.text)}</span>
+            <span>
+              <CoachText inline>{data.liveReasoning.text}</CoachText>
+            </span>
           </div>
         )}
       {opened && (
@@ -221,7 +214,7 @@ export default function AgentActivity({
                   </div>
                   {step.text && (
                     <div className="agent-thinking-summary">
-                      {renderSummaryText(step.text)}
+                      <CoachText>{step.text}</CoachText>
                     </div>
                   )}
                 </div>
@@ -243,7 +236,9 @@ export default function AgentActivity({
                     <small>{timingText}</small>
                   </div>
                   {step.preview && (
-                    <p className="agent-activity-step-preview">{step.preview}</p>
+                    <p className="agent-activity-step-preview">
+                      <CoachText inline>{step.preview}</CoachText>
+                    </p>
                   )}
                 </div>
               );
@@ -260,13 +255,15 @@ export default function AgentActivity({
                     <small>{timingText}</small>
                   </div>
                   {step.preview && (
-                    <p className="agent-activity-step-preview">{step.preview}</p>
+                    <p className="agent-activity-step-preview">
+                      <CoachText inline>{step.preview}</CoachText>
+                    </p>
                   )}
                 </summary>
                 {step.text && (
-                  <p className="agent-thinking-summary">
-                    {renderSummaryText(step.text)}
-                  </p>
+                  <div className="agent-thinking-summary">
+                    <CoachText>{step.text}</CoachText>
+                  </div>
                 )}
                 {step.input !== undefined && (
                   <>

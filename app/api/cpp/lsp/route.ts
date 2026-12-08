@@ -25,6 +25,11 @@ const supportContextSchema = z
 const bodySchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("prepare") }),
   z.object({ method: z.literal("restart") }),
+  z.object({ method: z.literal("ping") }),
+  z.object({
+    method: z.literal("cooldown"),
+    minIdleMs: z.number().int().nonnegative().optional(),
+  }),
   z.object({
     method: z.literal("diagnostics"),
     text: z.string().max(200000),
@@ -88,6 +93,12 @@ export async function POST(req: Request) {
     }
     if (body.method === "restart") {
       return json({ status: await server.restart(), result: true });
+    }
+    if (body.method === "ping") {
+      return json({ status: await server.ping(), result: true });
+    }
+    if (body.method === "cooldown") {
+      return json({ status: server.cooldown(body.minIdleMs ?? 0), result: true });
     }
     const workspace = (b: {
       filePath?: string;

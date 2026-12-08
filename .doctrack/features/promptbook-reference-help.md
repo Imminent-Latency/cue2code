@@ -19,11 +19,12 @@ files:
   - components/chat/index.ts
   - components/chat/promptbook-panel.tsx
   - components/chat/chat-composer.tsx
+  - components/chat/composer-sizing.ts
   - components/java-help.tsx
   - components/aoc-help.tsx
   - components/use-editor-chat.ts
   - components/chat-code-context.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/feature
@@ -58,13 +59,13 @@ flowchart TD
 - [[components/promptbook-reference-help/java-and-cpp-doc-providers|Java and C++ Doc Providers]] — Concrete `javaReferenceProvider` (Java 25 Oracle API + JLS index, `docs.oracle.com` allowlist) and `cppReferenceProvider` (C++26 `cppreference` + `eel.is` draft index), bridging to `readJavaReference` and `readCppReference`.
 - [[components/promptbook-reference-help/promptbook-threads-and-service|Promptbook Threads and Service]] — Multi-thread derivation (`derivePromptbookThreads`), undelivered-answer redaction (`publicJavaHelp`), auditor evidence/moment projections (`referenceEvidence`, `javaHelpMoments`), recording-anchored two-phase persistence (`askJavaHelp`, `deliverJavaHelp`, `markPendingJavaHelpStopped`), and the local-only `GET/POST /api/java-help` endpoint.
 - [[components/promptbook-reference-help/promptbook-panel-and-composer|Promptbook Panel and Composer]] — Shared `PromptbookPanel` and `ChatComposer` UI primitives, timed `JavaHelpChat` / `JavaHelpLog` (with `localStorage` crash recovery, 2s polling, and automatic delivery confirmation), and untimed `AocHelpChat` (with optimistic pending entries and archived thread clearing).
-- [[components/promptbook-reference-help/editor-chat-binding|Editor Chat Binding]] — `useEditorChat()` hook tracking source-matched Monaco cursor/selection state with `?` glyph / `CtrlCmd+Shift+H` `requestHelp()`, plus `ChatCodeContext` and `SavedCodeContext` rendering live and persisted attachments up to 12,000 characters.
+- [[components/promptbook-reference-help/editor-chat-binding|Editor Chat Binding]] — `useEditorChat()` hook tracking source-matched Monaco cursor/selection state with `CtrlCmd+Shift+H` / context-menu `requestHelp()`, plus `ChatCodeContext` and `SavedCodeContext` rendering live and persisted attachments up to 12,000 characters.
 
 ## Key Files
 - `lib/harnesses/reference-help/index.ts`, `lib/harnesses/reference-help/runner.ts`, `lib/harnesses/reference-help/policy.ts`, `lib/harnesses/reference-help/registry.ts`, `lib/harnesses/reference-help/doc-index.ts`, `lib/harnesses/reference-help/spoiler-guard.ts`, `lib/harnesses/reference-help/types.ts` — Core language-agnostic reference harness, prefetch indexer, anti-spoiler rules, and URL receipt verifier
 - `lib/harnesses/reference-help/providers/java.ts`, `lib/harnesses/reference-help/providers/cpp.ts` — Curated Java 25 and C++26 documentation providers
 - `lib/promptbook.ts`, `lib/java-help.ts`, `lib/java-help-service.ts`, `app/api/java-help/route.ts` — Thread derivation, evidence projections, recording-anchored persistence, and `/api/java-help` route
-- `components/chat/index.ts`, `components/chat/promptbook-panel.tsx`, `components/chat/chat-composer.tsx`, `components/java-help.tsx`, `components/aoc-help.tsx` — Promptbook UI panels, composer, timed assessment log, and AoC client
+- `components/chat/index.ts`, `components/chat/promptbook-panel.tsx`, `components/chat/chat-composer.tsx`, `components/chat/composer-sizing.ts`, `components/java-help.tsx`, `components/aoc-help.tsx` — Promptbook UI panels, auto-expanding composer, timed assessment log, and AoC client
 - `components/use-editor-chat.ts`, `components/chat-code-context.tsx` — Editor cursor/selection binding and attachment UI
 
 ## Dependencies

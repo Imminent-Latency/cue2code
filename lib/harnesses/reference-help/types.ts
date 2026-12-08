@@ -10,6 +10,7 @@ export const referenceResponseSchema = z.object({
   kind: z.enum(["reference", "clarification", "redirect"]),
   topics: z.array(z.string().max(120)).max(5),
   citedUrls: z.array(z.string().max(400)).max(6),
+  chatTitle: z.string().max(60).nullable(),
 });
 
 export type ReferenceResponsePayload = z.infer<typeof referenceResponseSchema>;

@@ -342,8 +342,10 @@ function ImportPreview() {
             <span className="small text-muted">
               {kindNames[r.kind] ?? r.kind} · {r.date ?? "Date unknown"}
             </span>
-            <h3>{r.title}</h3>
-            <p>{r.summary}</p>
+            <h3>
+              <CoachText inline>{r.title}</CoachText>
+            </h3>
+            <CoachText>{r.summary}</CoachText>
             {!r.available && (
               <p>Full source unavailable; needs review before importing.</p>
             )}
@@ -372,9 +374,10 @@ function ImportPreview() {
         {data.fluency.map((f, i) => (
           <details className="library-evidence" key={i}>
             <summary>
-              {f.skill} · {f.support}
+              <CoachText inline>{f.skill}</CoachText> ·{" "}
+              <CoachText inline>{f.support}</CoachText>
             </summary>
-            <p>{f.observation}</p>
+            <CoachText>{f.observation}</CoachText>
             <a
               className="text-button"
               href={sourceUrl(f.source)}
@@ -589,7 +592,15 @@ export function SavedSession({
                   </CoachText>
                   {[...e.strengths, ...e.gaps].map((f, n) => (
                     <p key={n}>
-                      <strong>{f.skill}:</strong> {f.observation}
+                      <strong>
+                        <CoachText inline sources={e.research?.sources}>
+                          {f.skill}
+                        </CoachText>
+                        :
+                      </strong>{" "}
+                      <CoachText inline sources={e.research?.sources}>
+                        {f.observation}
+                      </CoachText>
                     </p>
                   ))}
                   <ResearchSources research={e.research} />
@@ -660,7 +671,12 @@ export function SavedSession({
           ))}
           {next && (
             <>
-              <h3>Next practice: {next.title}</h3>
+              <h3>
+                Next practice:{" "}
+                <CoachText inline sources={next.research?.sources}>
+                  {next.title}
+                </CoachText>
+              </h3>
               <CoachText sources={next.research?.sources}>
                 {next.reason}
               </CoachText>
