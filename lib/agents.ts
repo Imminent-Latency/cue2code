@@ -80,7 +80,7 @@ export async function evaluate(
         attempt,
         override,
         {
-          ...learnerOptions(attempt, "evaluator", memory),
+          ...(await learnerOptions(attempt, "evaluator", memory)),
           disableResearch: true,
           skipEvidenceAudit: true,
           maxToolRounds: 2,

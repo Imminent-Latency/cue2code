@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import type { SqlDatabase, SqlStatement } from "./db";
 import type { Attempt } from "./types";
 import type {
   CoachingMemory,
@@ -9,6 +9,7 @@ import type {
   MemoryUse,
   SkillEvidence,
 } from "./learner-memory-types";
+import type { MemoryImage } from "./snapshot-types";
 
 const textValue = z.string().trim().min(1).max(1500);
 export const preferenceInput = z
@@ -244,11 +245,15 @@ export function evidenceFromAttempt(a: Attempt): SkillEvidence[] {
 
 export class LearnerMemory {
   constructor(
-    readonly db: DatabaseSync,
+    readonly db: SqlDatabase,
     readonly sandbox = false,
+    private readonly ensureReady?: () => Promise<void>,
   ) {}
-  initialize() {
-    this.db.exec(`
+  private async ready(): Promise<void> {
+    if (this.ensureReady) await this.ensureReady();
+  }
+  async initialize(): Promise<void> {
+    await this.db.exec(`
       CREATE TABLE IF NOT EXISTS coaching_memories(id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS coaching_memory_revisions(id TEXT NOT NULL, revision INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(id,revision));
       CREATE TABLE IF NOT EXISTS forgotten_memories(id TEXT PRIMARY KEY);
@@ -263,13 +268,13 @@ export class LearnerMemory {
     `);
     if (
       !this.sandbox &&
-      !this.db
-        .prepare("SELECT 1 FROM library_meta WHERE key='preferences_seeded'")
-        .get()
-    )
+      !(await this.db.get(
+        "SELECT 1 FROM library_meta WHERE key='preferences_seeded'",
+      ))
+    ) {
       for (const seed of seeds) {
-        if (!this.get(seed.id) && !this.forgotten(seed.id))
-          this.write({
+        if (!(await this.get(seed.id)) && !(await this.forgotten(seed.id))) {
+          await this.write({
             id: seed.id,
             revision: 1,
             text: seed.text,
@@ -283,60 +288,56 @@ export class LearnerMemory {
             createdAt: Date.now(),
             updatedAt: Date.now(),
           });
+        }
       }
-    this.db
-      .prepare(
-        "INSERT OR IGNORE INTO library_meta VALUES('preferences_seeded','true')",
-      )
-      .run();
-  }
-  private atomic<T>(fn: () => T): T {
-    this.db.exec("SAVEPOINT learner_memory");
-    try {
-      const result = fn();
-      this.db.exec("RELEASE learner_memory");
-      return result;
-    } catch (e) {
-      this.db.exec("ROLLBACK TO learner_memory; RELEASE learner_memory");
-      throw e;
     }
+    await this.db.run(
+      "INSERT OR IGNORE INTO library_meta VALUES('preferences_seeded','true')",
+    );
   }
-  private forgotten(id: string) {
-    return !!this.db
-      .prepare("SELECT 1 FROM forgotten_memories WHERE id=?")
-      .get(id);
+  private atomic<T>(fn: () => Promise<T>): Promise<T> {
+    return this.db.transaction(() => fn());
   }
-  get(id: string): CoachingMemory | undefined {
-    const row = this.db
-      .prepare("SELECT data FROM coaching_memories WHERE id=?")
-      .get(id) as { data: string } | undefined;
+  private async forgotten(id: string): Promise<boolean> {
+    return !!(await this.db.get(
+      "SELECT 1 FROM forgotten_memories WHERE id=?",
+      [id],
+    ));
+  }
+  async get(id: string): Promise<CoachingMemory | undefined> {
+    await this.ready();
+    const row = await this.db.get<{ data: string }>(
+      "SELECT data FROM coaching_memories WHERE id=?",
+      [id],
+    );
     return row ? JSON.parse(row.data) : undefined;
   }
-  list(): CoachingMemory[] {
-    return (
-      this.db
-        .prepare(
-          "SELECT data FROM coaching_memories ORDER BY json_extract(data,'$.updatedAt') DESC,id",
-        )
-        .all() as { data: string }[]
-    ).map((r) => JSON.parse(r.data));
+  async list(): Promise<CoachingMemory[]> {
+    await this.ready();
+    const rows = await this.db.all<{ data: string }>(
+      "SELECT data FROM coaching_memories ORDER BY json_extract(data,'$.updatedAt') DESC,id",
+    );
+    return rows.map((r) => JSON.parse(r.data));
   }
-  private write(memory: CoachingMemory) {
-    this.atomic(() => {
-      this.db
-        .prepare(
-          "INSERT INTO coaching_memories VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
-        )
-        .run(memory.id, JSON.stringify(memory));
-      this.db
-        .prepare("INSERT INTO coaching_memory_revisions VALUES(?,?,?)")
-        .run(memory.id, memory.revision, JSON.stringify(memory));
+  private async write(memory: CoachingMemory): Promise<CoachingMemory> {
+    await this.atomic(async () => {
+      await this.db.batch([
+        {
+          sql: "INSERT INTO coaching_memories VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+          args: [memory.id, JSON.stringify(memory)],
+        },
+        {
+          sql: "INSERT INTO coaching_memory_revisions VALUES(?,?,?)",
+          args: [memory.id, memory.revision, JSON.stringify(memory)],
+        },
+      ]);
     });
     return memory;
   }
-  add(input: unknown) {
+  async add(input: unknown): Promise<CoachingMemory> {
+    await this.ready();
     const p = preferenceInput.parse(input);
-    if (this.list().filter((m) => m.status === "active").length >= 20)
+    if ((await this.list()).filter((m) => m.status === "active").length >= 20)
       throw new Error(
         "Keep up to 20 active preferences. Edit or forget an existing preference first.",
       );
@@ -351,13 +352,14 @@ export class LearnerMemory {
       updatedAt: Date.now(),
     });
   }
-  edit(id: string, revision: number, input: unknown) {
+  async edit(id: string, revision: number, input: unknown): Promise<CoachingMemory> {
+    await this.ready();
     const p = preferenceInput.parse(input);
-    return this.atomic(() => {
-      const before = this.expect(id, revision);
+    return this.atomic(async () => {
+      const before = await this.expect(id, revision);
       if (
         before.status !== "active" &&
-        this.list().filter((m) => m.status === "active").length >= 20
+        (await this.list()).filter((m) => m.status === "active").length >= 20
       )
         throw new Error(
           "Keep up to 20 active preferences. Edit or forget an existing preference first.",
@@ -371,34 +373,39 @@ export class LearnerMemory {
       });
     });
   }
-  private expect(id: string, revision: number) {
-    const memory = this.get(id);
+  private async expect(id: string, revision: number): Promise<CoachingMemory> {
+    const memory = await this.get(id);
     if (!memory || memory.revision !== revision)
       throw new Error("This memory changed. Refresh it before saving.");
     return memory;
   }
-  forget(id: string, revision: number) {
-    this.atomic(() => {
-      this.expect(id, revision);
-      this.db.prepare("DELETE FROM coaching_memories WHERE id=?").run(id);
-      this.db
-        .prepare("DELETE FROM coaching_memory_revisions WHERE id=?")
-        .run(id);
-      this.db
-        .prepare("INSERT OR IGNORE INTO forgotten_memories VALUES(?)")
-        .run(id);
+  async forget(id: string, revision: number): Promise<void> {
+    await this.ready();
+    await this.atomic(async () => {
+      await this.expect(id, revision);
+      await this.db.batch([
+        { sql: "DELETE FROM coaching_memories WHERE id=?", args: [id] },
+        {
+          sql: "DELETE FROM coaching_memory_revisions WHERE id=?",
+          args: [id],
+        },
+        { sql: "INSERT OR IGNORE INTO forgotten_memories VALUES(?)", args: [id] },
+      ]);
     });
   }
-  revisions(id: string): CoachingMemory[] {
-    return (
-      this.db
-        .prepare(
-          "SELECT data FROM coaching_memory_revisions WHERE id=? ORDER BY revision DESC",
-        )
-        .all(id) as { data: string }[]
-    ).map((r) => JSON.parse(r.data));
+  async revisions(id: string): Promise<CoachingMemory[]> {
+    await this.ready();
+    const rows = await this.db.all<{ data: string }>(
+      "SELECT data FROM coaching_memory_revisions WHERE id=? ORDER BY revision DESC",
+      [id],
+    );
+    return rows.map((r) => JSON.parse(r.data));
   }
-  propose(a: Attempt, input: unknown) {
+  async propose(
+    a: Attempt,
+    input: unknown,
+  ): Promise<CoachingMemory | { status: "dismissed" | "already-recorded" | "suggestion-limit" }> {
+    await this.ready();
     if (
       !a.sealed ||
       ["active", "paused"].includes(a.phase) ||
@@ -415,11 +422,13 @@ export class LearnerMemory {
       throw new Error("A suggestion must quote a saved learner message.");
     const id =
       "suggestion-" + hash(`${a.id}:${p.messageId}:${p.quote.toLowerCase()}`);
-    if (this.forgotten(id)) return { status: "dismissed" };
-    if (this.get(id)) return this.get(id)!;
-    if (this.list().some((m) => m.text.toLowerCase() === p.text.toLowerCase()))
+    if (await this.forgotten(id)) return { status: "dismissed" };
+    const existing = await this.get(id);
+    if (existing) return existing;
+    const all = await this.list();
+    if (all.some((m) => m.text.toLowerCase() === p.text.toLowerCase()))
       return { status: "already-recorded" };
-    if (this.list().filter((m) => m.status === "proposed").length >= 20)
+    if (all.filter((m) => m.status === "proposed").length >= 20)
       return { status: "suggestion-limit" };
     return this.write({
       id,
@@ -438,28 +447,33 @@ export class LearnerMemory {
       updatedAt: Date.now(),
     });
   }
-  profile(scope: MemoryScope) {
-    return this.list()
+  async profile(scope: MemoryScope) {
+    return (await this.list())
       .filter(
         (m) =>
           m.status === "active" && (m.scope === "all" || m.scope === scope),
       )
       .map(({ id, revision, text, scope }) => ({ id, revision, text, scope }));
   }
-  indexAttempt(a: Attempt) {
+  async indexAttempt(a: Attempt): Promise<void> {
+    await this.ready();
     if (this.sandbox || a.demonstration) return;
-    this.atomic(() => {
-      this.db
-        .prepare("UPDATE skill_evidence SET current=0 WHERE attempt_id=?")
-        .run(a.id);
-      for (const evidence of evidenceFromAttempt(a)) this.index(evidence);
+    await this.atomic(async () => {
+      await this.db.run(
+        "UPDATE skill_evidence SET current=0 WHERE attempt_id=?",
+        [a.id],
+      );
+      for (const evidence of evidenceFromAttempt(a)) {
+        await this.index(evidence);
+      }
     });
   }
-  indexImported(rows: any[]) {
+  async indexImported(rows: any[]): Promise<void> {
+    await this.ready();
     if (this.sandbox) return;
-    this.atomic(() => {
-      for (const row of rows)
-        this.index({
+    await this.atomic(async () => {
+      for (const row of rows) {
+        await this.index({
           id: "imported:" + row.id,
           skillId: skillIdentity(row.skill ?? "Historical practice"),
           skill: row.skill ?? "Historical practice",
@@ -474,82 +488,96 @@ export class LearnerMemory {
             url: row.source,
           },
         });
+      }
     });
   }
-  private index(e: SkillEvidence) {
+  private async index(e: SkillEvidence): Promise<void> {
     if (
-      this.db.prepare("SELECT 1 FROM evidence_suppression WHERE id=?").get(e.id)
+      await this.db.get("SELECT 1 FROM evidence_suppression WHERE id=?", [e.id])
     )
       return;
-    const existing = this.db
-      .prepare("SELECT data FROM skill_evidence WHERE id=?")
-      .get(e.id);
+    const existing = await this.db.get<{ data: string }>(
+      "SELECT data FROM skill_evidence WHERE id=?",
+      [e.id],
+    );
     if (existing) {
-      this.db
-        .prepare("UPDATE skill_evidence SET current=? WHERE id=?")
-        .run(+e.current, e.id);
+      await this.db.run("UPDATE skill_evidence SET current=? WHERE id=?", [
+        +e.current,
+        e.id,
+      ]);
       return;
     }
-    this.db
-      .prepare("INSERT INTO skill_evidence VALUES(?,?,?,?,?,?)")
-      .run(
-        e.id,
-        e.source.attemptId ?? null,
-        e.skillId,
-        +e.current,
-        e.at,
-        JSON.stringify(e),
-      );
-    this.db
-      .prepare("INSERT INTO skill_evidence_search VALUES(?,?,?)")
-      .run(e.id, `${e.skillId} ${e.skill}`, e.observation);
+    await this.db.batch([
+      {
+        sql: "INSERT INTO skill_evidence VALUES(?,?,?,?,?,?)",
+        args: [
+          e.id,
+          e.source.attemptId ?? null,
+          e.skillId,
+          +e.current,
+          e.at,
+          JSON.stringify(e),
+        ],
+      },
+      {
+        sql: "INSERT INTO skill_evidence_search VALUES(?,?,?)",
+        args: [e.id, `${e.skillId} ${e.skill}`, e.observation],
+      },
+    ]);
   }
-  correctEvidence(
+  async correctEvidence(
     id: string,
     revision: number,
     text: string,
     excluded = false,
-  ) {
+  ): Promise<void> {
+    await this.ready();
     text = textValue.parse(text);
-    this.atomic(() => {
-      if (!this.db.prepare("SELECT 1 FROM skill_evidence WHERE id=?").get(id))
+    await this.atomic(async () => {
+      if (!(await this.db.get("SELECT 1 FROM skill_evidence WHERE id=?", [id])))
         throw new Error("Evidence not found.");
-      const latest =
-        this.db
-          .prepare(
-            "SELECT MAX(revision) AS revision FROM evidence_corrections WHERE id=?",
-          )
-          .get(id)?.revision ?? 0;
+      const latestRow = await this.db.get<{ revision: number | null }>(
+        "SELECT MAX(revision) AS revision FROM evidence_corrections WHERE id=?",
+        [id],
+      );
+      const latest = latestRow?.revision ?? 0;
       if (latest !== revision)
         throw new Error("This correction changed. Refresh before saving.");
-      this.db.prepare("INSERT INTO evidence_corrections VALUES(?,?,?)").run(
-        id,
-        revision + 1,
-        JSON.stringify({
-          revision: revision + 1,
-          text,
-          excluded,
-          at: Date.now(),
-        }),
-      );
-      const original = JSON.parse(
-        (
-          this.db
-            .prepare("SELECT data FROM skill_evidence WHERE id=?")
-            .get(id) as { data: string }
-        ).data,
-      ) as SkillEvidence;
-      this.db.prepare("DELETE FROM skill_evidence_search WHERE id=?").run(id);
-      this.db
-        .prepare("INSERT INTO skill_evidence_search VALUES(?,?,?)")
-        .run(
-          id,
-          `${original.skillId} ${original.skill}`,
-          `${original.observation}\nLearner correction: ${text}`,
-        );
+      const originalRow = (await this.db.get<{ data: string }>(
+        "SELECT data FROM skill_evidence WHERE id=?",
+        [id],
+      ))!;
+      const original = JSON.parse(originalRow.data) as SkillEvidence;
+      await this.db.batch([
+        {
+          sql: "INSERT INTO evidence_corrections VALUES(?,?,?)",
+          args: [
+            id,
+            revision + 1,
+            JSON.stringify({
+              revision: revision + 1,
+              text,
+              excluded,
+              at: Date.now(),
+            }),
+          ],
+        },
+        {
+          sql: "DELETE FROM skill_evidence_search WHERE id=?",
+          args: [id],
+        },
+        {
+          sql: "INSERT INTO skill_evidence_search VALUES(?,?,?)",
+          args: [
+            id,
+            `${original.skillId} ${original.skill}`,
+            `${original.observation}\nLearner correction: ${text}`,
+          ],
+        },
+      ]);
     });
   }
-  search(
+  async search(
     input: {
       query?: string;
       skillId?: string;
@@ -561,7 +589,8 @@ export class LearnerMemory {
       outcome?: string;
       currentOnly?: boolean;
     } = {},
-  ): SkillEvidence[] {
+  ): Promise<SkillEvidence[]> {
+    await this.ready();
     const tokens =
       (input.query ?? "").match(/[\p{L}\p{N}_]+/gu)?.slice(0, 12) ?? [];
     const filters = ["1=1"];
@@ -594,51 +623,174 @@ export class LearnerMemory {
     if (!input.includeExcluded)
       filters.push("COALESCE(json_extract(c.data,'$.excluded'),0)=0");
     args.push(Math.max(1, Math.min(200, input.limit ?? 20)));
-    const rows = this.db
-      .prepare(
-        `SELECT e.data,e.current,c.data AS correction FROM skill_evidence e
+    const rows = await this.db.all<{
+      data: string;
+      current: number;
+      correction?: string;
+    }>(
+      `SELECT e.data,e.current,c.data AS correction FROM skill_evidence e
       LEFT JOIN evidence_corrections c ON c.id=e.id AND c.revision=(SELECT MAX(revision) FROM evidence_corrections WHERE id=e.id)
       WHERE ${filters.join(" AND ")} ORDER BY e.at DESC,e.id LIMIT ?`,
-      )
-      .all(...args) as { data: string; current: number; correction?: string }[];
+      args,
+    );
     return rows.map((row) => ({
       ...JSON.parse(row.data),
       current: !!row.current,
       ...(row.correction ? { correction: JSON.parse(row.correction) } : {}),
     }));
   }
-  uses(): MemoryUse[] {
-    return (
-      this.db
-        .prepare("SELECT data FROM memory_uses ORDER BY at DESC LIMIT 30")
-        .all() as { data: string }[]
-    ).map((r) => {
+  async uses(): Promise<MemoryUse[]> {
+    await this.ready();
+    const rows = await this.db.all<{ data: string }>(
+      "SELECT data FROM memory_uses ORDER BY at DESC LIMIT 30",
+    );
+    const out: MemoryUse[] = [];
+    for (const r of rows) {
       const use = JSON.parse(r.data) as MemoryUse;
-      use.preferences = use.preferences.map((p) => ({
-        ...p,
-        text: this.revisions(p.id).find((m) => m.revision === p.revision)?.text,
-      }));
-      return use;
+      const prefs: MemoryUse["preferences"] = [];
+      for (const p of use.preferences) {
+        const revs = await this.revisions(p.id);
+        prefs.push({
+          ...p,
+          text: revs.find((m) => m.revision === p.revision)?.text,
+        });
+      }
+      use.preferences = prefs;
+      out.push(use);
+    }
+    return out;
+  }
+  async recordUse(use: Omit<MemoryUse, "id" | "at">): Promise<void> {
+    await this.ready();
+    const record = { ...use, id: randomUUID(), at: Date.now() };
+    await this.db.run("INSERT INTO memory_uses VALUES(?,?,?)", [
+      record.id,
+      record.at,
+      JSON.stringify(record),
+    ]);
+  }
+  async listPrescriptionUses(
+    limit = 40,
+  ): Promise<Array<{ id: string; prescription: unknown }>> {
+    await this.ready();
+    const rows = await this.db.all<{ id: string; data: string }>(
+      "SELECT id, data FROM memory_uses WHERE json_extract(data,'$.prescription') IS NOT NULL ORDER BY at DESC LIMIT ?",
+      [limit],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      prescription: JSON.parse(row.data).prescription,
+    }));
+  }
+  async getPrescriptionUseById(
+    prescriptionId: string,
+  ): Promise<unknown | undefined> {
+    await this.ready();
+    const row = await this.db.get<{ data: string }>(
+      "SELECT data FROM memory_uses WHERE json_extract(data,'$.prescription.id') = ? ORDER BY at DESC LIMIT 1",
+      [prescriptionId],
+    );
+    return row ? JSON.parse(row.data).prescription : undefined;
+  }
+  async markPrescriptionSpoilerRevealed(
+    prescriptionId: string,
+  ): Promise<boolean> {
+    await this.ready();
+    return this.atomic(async () => {
+      const row = await this.db.get<{ id: string; data: string }>(
+        "SELECT id, data FROM memory_uses WHERE json_extract(data,'$.prescription.id') = ? LIMIT 1",
+        [prescriptionId],
+      );
+      if (!row) return false;
+      const parsed = JSON.parse(row.data);
+      if (!parsed.prescription) return false;
+      parsed.prescription.selectionSpoilerRevealed = true;
+      await this.db.run("UPDATE memory_uses SET data = ? WHERE id = ?", [
+        JSON.stringify(parsed),
+        row.id,
+      ]);
+      return true;
     });
   }
-  recordUse(use: Omit<MemoryUse, "id" | "at">) {
-    const record = { ...use, id: randomUUID(), at: Date.now() };
-    this.db
-      .prepare("INSERT INTO memory_uses VALUES(?,?,?)")
-      .run(record.id, record.at, JSON.stringify(record));
+  async replaceAll(m: MemoryImage): Promise<void> {
+    await this.ready();
+    await this.atomic(async () => {
+      await this.db.exec(
+        "DELETE FROM coaching_memories; DELETE FROM coaching_memory_revisions; DELETE FROM forgotten_memories; DELETE FROM skill_evidence; DELETE FROM skill_evidence_search; DELETE FROM evidence_corrections; DELETE FROM memory_uses; DELETE FROM evidence_suppression;",
+      );
+      const stmts: SqlStatement[] = [];
+      for (const p of m.preferences) {
+        stmts.push({
+          sql: "INSERT INTO coaching_memories VALUES(?,?)",
+          args: [p.id, JSON.stringify(p)],
+        });
+      }
+      for (const p of m.preferenceRevisions) {
+        stmts.push({
+          sql: "INSERT INTO coaching_memory_revisions VALUES(?,?,?)",
+          args: [p.id, p.revision, p.data],
+        });
+      }
+      for (const p of m.forgotten) {
+        stmts.push({
+          sql: "INSERT INTO forgotten_memories VALUES(?)",
+          args: [p.id],
+        });
+      }
+      for (const e of m.evidence) {
+        stmts.push({
+          sql: "INSERT INTO skill_evidence VALUES(?,?,?,?,?,?)",
+          args: [e.id, e.attempt_id, e.skill_id, e.current, e.at, e.data],
+        });
+        const evidence = JSON.parse(e.data);
+        const correction = m.corrections
+          .filter((c) => c.id === e.id)
+          .sort((a, b) => b.revision - a.revision)[0];
+        stmts.push({
+          sql: "INSERT INTO skill_evidence_search VALUES(?,?,?)",
+          args: [
+            e.id,
+            evidence.skillId + " " + evidence.skill,
+            evidence.observation +
+              (correction ? " " + JSON.parse(correction.data).text : ""),
+          ],
+        });
+      }
+      for (const c of m.corrections) {
+        stmts.push({
+          sql: "INSERT INTO evidence_corrections VALUES(?,?,?)",
+          args: [c.id, c.revision, c.data],
+        });
+      }
+      for (const u of m.uses) {
+        stmts.push({
+          sql: "INSERT INTO memory_uses VALUES(?,?,?)",
+          args: [u.id, u.at, u.data],
+        });
+      }
+      for (const e of m.suppressed) {
+        stmts.push({
+          sql: "INSERT INTO evidence_suppression VALUES(?)",
+          args: [e.id],
+        });
+      }
+      for (let i = 0; i < stmts.length; i += 500) {
+        await this.db.batch(stmts.slice(i, i + 500));
+      }
+    });
   }
-  export() {
-    const rows = (table: string) =>
-      this.db.prepare(`SELECT * FROM ${table}`).all();
+  async export() {
+    await this.ready();
+    const rows = (table: string) => this.db.all(`SELECT * FROM ${table}`);
     return {
       version: 1,
-      preferences: this.list(),
-      preferenceRevisions: rows("coaching_memory_revisions"),
-      forgotten: rows("forgotten_memories"),
-      evidence: rows("skill_evidence"),
-      corrections: rows("evidence_corrections"),
-      uses: rows("memory_uses"),
-      suppressed: rows("evidence_suppression"),
+      preferences: await this.list(),
+      preferenceRevisions: await rows("coaching_memory_revisions"),
+      forgotten: await rows("forgotten_memories"),
+      evidence: await rows("skill_evidence"),
+      corrections: await rows("evidence_corrections"),
+      uses: await rows("memory_uses"),
+      suppressed: await rows("evidence_suppression"),
     };
   }
 }

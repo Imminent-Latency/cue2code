@@ -53,9 +53,9 @@ test("diagnostics persist incremental events, credentials are redacted, and test
   assert.equal(traceFile(), ":memory:");
   const dir = mkdtempSync(path.join(tmpdir(), "duo-traces-"));
   const file = path.join(dir, "diagnostics.sqlite");
-  const db = new TraceStore(file);
+  const db = await TraceStore.open(file);
   try {
-    const run = db.start({ role: "coach", mode: "test" });
+    const run = await db.start({ role: "coach", mode: "test" });
     run.event("input", {
       source: "class Solution {}",
       cookie: "private",
@@ -63,61 +63,60 @@ test("diagnostics persist incremental events, credentials are redacted, and test
       nested: { Authorization: "Bearer token" },
       payload: JSON.stringify({ api_key: "private" }),
     });
-    const reader = new TraceStore(file);
-    assert.equal(reader.detail(run.id).run.status, "running");
-    const data: any = reader.detail(run.id).events[1].data;
+    const reader = await TraceStore.open(file);
+    assert.equal((await reader.detail(run.id)).run.status, "running");
+    const data: any = (await reader.detail(run.id)).events[1].data;
     assert.equal(data.source, "class Solution {}");
     assert.equal(data.cookie, "[REDACTED]");
     assert.equal(data.inputTokens, 30);
     assert.equal(JSON.parse(data.payload).api_key, "[REDACTED]");
-    run.finish("failed", "Bearer topsecret");
-    assert.equal(reader.detail(run.id).run.status, "failed");
-    assert.ok(!JSON.stringify(reader.export()).includes("topsecret"));
+    await run.finish("failed", "Bearer topsecret");
+    assert.equal((await reader.detail(run.id)).run.status, "failed");
+    assert.ok(!JSON.stringify(await reader.export()).includes("topsecret"));
     assert.equal(
       redact("token sk-abcdefghijklmnopqrstuvwxyz"),
       "token [REDACTED]",
     );
-    reader.close();
+    await reader.close();
   } finally {
-    db.close();
+    await db.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
 test("run families preserve active calls, apply retention together, and recover crashed owners", async () => {
-  const db = new TraceStore(":memory:");
-  const parent = db.start({ role: "workflow", kind: "workflow" });
-  const child = db.start({ role: "research" }, parent);
-  parent.finish("succeeded");
-  assert.throws(() => db.clear(parent.id), /finish/);
-  assert.equal(db.clear(), 0);
-  db.db.prepare("UPDATE agent_runs SET endedAt=1 WHERE id=?").run(parent.id);
-  assert.equal(db.prune(), 0);
-  child.finish("succeeded");
-  assert.equal(db.prune(), 0); // recent child preserves old parent
-  db.db.prepare("UPDATE agent_runs SET endedAt=1").run();
-  assert.equal(db.prune(), 2);
+  const db = await TraceStore.open(":memory:");
+  const parent = await db.start({ role: "workflow", kind: "workflow" });
+  const child = await db.start({ role: "research" }, parent);
+  await parent.finish("succeeded");
+  await assert.rejects(() => db.clear(parent.id), /finish/);
+  assert.equal(await db.clear(), 0);
+  await db.db.run("UPDATE agent_runs SET endedAt=1 WHERE id=?", [parent.id]);
+  assert.equal(await db.prune(), 0);
+  await child.finish("succeeded");
+  assert.equal(await db.prune(), 0); // recent child preserves old parent
+  await db.db.run("UPDATE agent_runs SET endedAt=1");
+  assert.equal(await db.prune(), 2);
   assert.equal(
-    db.db.prepare("SELECT COUNT(*) n FROM agent_events").get()!.n,
+    (await db.db.get<{ n: number }>("SELECT COUNT(*) n FROM agent_events"))!.n,
     0,
   );
-  const interrupted = db.start({ role: "coach" });
+  const interrupted = await db.start({ role: "coach" });
   interrupted.event("message.delta", { text: "partial" });
-  db.db
-    .prepare(
-      "UPDATE agent_runs SET ownerInstance='previous-process' WHERE id=?",
-    )
-    .run(interrupted.id);
-  db.recover();
-  assert.equal(db.detail(interrupted.id).run.status, "interrupted");
-  assert.ok(JSON.stringify(db.export()).includes("partial"));
-  db.setRetention(null);
-  db.prune(Date.now() + 999999999999);
-  assert.equal(db.list().total, 1);
-  assert.equal(db.clear(interrupted.id), 1);
-  db.close();
+  await db.db.run(
+    "UPDATE agent_runs SET ownerInstance='previous-process' WHERE id=?",
+    [interrupted.id],
+  );
+  await db.recover();
+  assert.equal((await db.detail(interrupted.id)).run.status, "interrupted");
+  assert.ok(JSON.stringify(await db.export()).includes("partial"));
+  await db.setRetention(null);
+  await db.prune(Date.now() + 999999999999);
+  assert.equal((await db.list()).total, 1);
+  assert.equal(await db.clear(interrupted.id), 1);
+  await db.close();
 });
 test("overlapping workflows and async tool-triggered research retain their own parent and exact tool receipts", async () => {
-  const db = new TraceStore(":memory:");
+  const db = await TraceStore.open(":memory:");
   const r = runtime(db);
   let serial = 0;
   const pending = new Map<string, () => void>();
@@ -199,7 +198,7 @@ test("overlapping workflows and async tool-triggered research retain their own p
   for (const invoke of pending.values()) invoke();
   const results = await Promise.all([a, b]);
   for (const [index, res] of results.entries()) {
-    const d = db.detail(res.traceId!);
+    const d = await db.detail(res.traceId!);
     assert.equal(d.run.attemptId, index === 0 ? "a" : "b");
     assert.equal(d.family.length, 3);
     assert.equal(
@@ -215,11 +214,11 @@ test("overlapping workflows and async tool-triggered research retain their own p
     assert.ok(!JSON.stringify(d).includes('"secret"'));
     assert.ok(JSON.stringify(d).includes("Exact instructions"));
   }
-  db.close();
+  await db.close();
 });
 test("model failure, startup failure, interruption and timeout retain inputs and partial outputs", async () => {
   for (const behavior of ["startup", "json", "interrupt", "timeout"]) {
-    const db = new TraceStore(":memory:");
+    const db = await TraceStore.open(":memory:");
     const r = runtime(db);
     r.turnTimeoutMs = behavior === "timeout" ? 15 : 1000;
     if (behavior === "startup")
@@ -261,7 +260,7 @@ test("model failure, startup failure, interruption and timeout retain inputs and
         { audit: true },
       ),
     );
-    const run = db.list().runs[0];
+    const run = (await db.list()).runs[0];
     assert.equal(
       run.status,
       behavior === "timeout"
@@ -270,15 +269,15 @@ test("model failure, startup failure, interruption and timeout retain inputs and
           ? "interrupted"
           : "failed",
     );
-    const data = JSON.stringify(db.detail(run.id));
+    const data = JSON.stringify(await db.detail(run.id));
     assert.ok(data.includes("code"));
     assert.ok(!data.includes("private reasoning"));
     if (behavior !== "startup") assert.ok(data.includes("partial output"));
-    db.close();
+    await db.close();
   }
 });
 test("usage is latest cumulative total, audit repairs are linked, and application validation can fail after model success", async () => {
-  const db = new TraceStore(":memory:");
+  const db = await TraceStore.open(":memory:");
   const r = runtime(db);
   let n = 0,
     audits = 0;
@@ -349,18 +348,18 @@ test("usage is latest cumulative total, audit repairs are linked, and applicatio
     ),
     /citation/,
   );
-  const all = db.list().runs;
+  const all = (await db.list()).runs;
   assert.equal(all.length, 4);
   assert.equal(all.find((r) => r.kind === "workflow")!.status, "failed");
   const model = all.find((r) => r.kind === "model")!;
   assert.equal(model.status, "succeeded");
   assert.equal(model.usage!.totalTokens, 20);
-  const events = db.detail(model.id).events;
+  const events = (await db.detail(model.id)).events;
   assert.equal(events.filter((e) => e.kind === "audit.result").length, 2);
   assert.equal(events.filter((e) => e.kind === "turn.input").length, 2);
   assert.ok(events.some((e) => e.kind === "validation.failed"));
-  assert.equal(db.export(model.id).runs.length, 4);
-  db.close();
+  assert.equal((await db.export(model.id)).runs.length, 4);
+  await db.close();
 });
 test("diagnostics API protects local data and requires explicit clear intent", async () => {
   const req = (method: string, origin: string, body?: unknown) =>
@@ -406,11 +405,11 @@ test("UI trace presentation folds delta streams, pairs tools, unwraps JSON envel
   const file = path.join(dir, "diagnostics.sqlite");
   const prevTraceDb = process.env.DUO_TRACE_DATABASE;
   process.env.DUO_TRACE_DATABASE = file;
-  const db = new TraceStore(file);
+  const db = await TraceStore.open(file);
   try {
     // 1. Completed planner-like run with callId=0, double-encoded tool JSON,
     //    ACP-style usage updates between deltas and message.completed, and reasoning summary deltas.
-    const planner = db.start({
+    const planner = await db.start({
       role: "planner",
       kind: "model",
       mode: "test",
@@ -493,10 +492,10 @@ test("UI trace presentation folds delta streams, pairs tools, unwraps JSON envel
       },
       output: fullReply,
     });
-    planner.finish("succeeded");
+    await planner.finish("succeeded");
 
     // Raw DB detail and export remain completely untouched.
-    const rawDetail = db.detail(planner.id);
+    const rawDetail = await db.detail(planner.id);
     assert.equal(
       rawDetail.events.filter((e) => e.kind === "message.delta").length,
       3,
@@ -506,7 +505,7 @@ test("UI trace presentation folds delta streams, pairs tools, unwraps JSON envel
       1,
     );
     assert.equal(
-      db.export(planner.id).runs[0].events.length,
+      (await db.export(planner.id)).runs[0].events.length,
       rawDetail.events.length,
     );
 
@@ -555,7 +554,7 @@ test("UI trace presentation folds delta streams, pairs tools, unwraps JSON envel
     );
 
     // 2. Interrupted run without message.completed preserves collapsed message.stream & in-progress tool.
-    const partial = db.start({ role: "planner", mode: "test" });
+    const partial = await db.start({ role: "planner", mode: "test" });
     partial.event("message.delta", { ordinal: 1, text: '{"slug":"two-' });
     partial.event("message.delta", { ordinal: 1, text: 'sum"' });
     partial.event("tool.started", {
@@ -563,9 +562,9 @@ test("UI trace presentation folds delta streams, pairs tools, unwraps JSON envel
       tool: "inspect_problem",
       arguments: { slug: "two-sum" },
     });
-    partial.finish("interrupted", "Stopped mid-stream");
+    await partial.finish("interrupted", "Stopped mid-stream");
 
-    const partialView = presentTraceDetail(db.detail(partial.id));
+    const partialView = presentTraceDetail(await db.detail(partial.id));
     const stream = partialView.events.find((e) => e.kind === "message.stream");
     assert.ok(stream);
     assert.equal(stream.seqLabel, "2–3");
@@ -575,7 +574,7 @@ test("UI trace presentation folds delta streams, pairs tools, unwraps JSON envel
     assert.match(inFlight.summary ?? "", /inspect_problem.*in progress/);
 
     // 3. SDK/HTTP tool.started using `input` and tool.completed with `ok: false` pairs cleanly.
-    const sdkRun = db.start({ role: "reflection coach", kind: "model", mode: "test" });
+    const sdkRun = await db.start({ role: "reflection coach", kind: "model", mode: "test" });
     sdkRun.event("tool.started", {
       callId: "sdk_cell_1",
       tool: "run_notebook",
@@ -587,8 +586,8 @@ test("UI trace presentation folds delta streams, pairs tools, unwraps JSON envel
       ok: false,
       durationMs: 12,
     });
-    sdkRun.finish("failed", "ZeroDivisionError");
-    const sdkView = presentTraceDetail(db.detail(sdkRun.id));
+    await sdkRun.finish("failed", "ZeroDivisionError");
+    const sdkView = presentTraceDetail(await db.detail(sdkRun.id));
     const pairedSdk = sdkView.events.find((e) => e.kind === "tool.call");
     assert.ok(pairedSdk);
     assert.equal((pairedSdk.data as any).arguments?.code, "print(1 / 0)");
@@ -597,7 +596,7 @@ test("UI trace presentation folds delta streams, pairs tools, unwraps JSON envel
   } finally {
     if (prevTraceDb === undefined) delete process.env.DUO_TRACE_DATABASE;
     else process.env.DUO_TRACE_DATABASE = prevTraceDb;
-    db.close();
+    await db.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -642,10 +641,10 @@ test("idle-stall retries on a fresh thread, falls back to Sol after repeat Astra
     assert.deepEqual(res.value, { recovered: true });
     assert.equal(threadCount, 2);
     assert.deepEqual(interrupted, ["retry-1"]);
-    const detail = db.detail(res.traceId!);
+    const detail = await db.detail(res.traceId!);
     assert.ok(detail.events.some((e) => e.kind === "turn.idle_stall"));
     assert.ok(!detail.events.some((e) => e.kind === "model.fallback"));
-    db.close();
+    await db.close();
   }
 
   // 2. Two consecutive idle stalls on gpt-6.2-astra -> falls back to gpt-6.2-sol.
@@ -702,7 +701,7 @@ test("idle-stall retries on a fresh thread, falls back to Sol after repeat Astra
       "gpt-6.2-sol",
     ]);
     assert.equal(res.model, "gpt-6.2-sol");
-    const rawDetail = db.detail(res.traceId!);
+    const rawDetail = await db.detail(res.traceId!);
     assert.equal(rawDetail.run.model, "gpt-6.2-sol");
     assert.equal(
       rawDetail.events.filter((e) => e.kind === "turn.idle_stall").length,
@@ -721,7 +720,7 @@ test("idle-stall retries on a fresh thread, falls back to Sol after repeat Astra
       uiDetail.events.find((e) => e.kind === "model.fallback")?.summary ?? "",
       /gpt-6\.2-astra -> gpt-6\.2-sol/,
     );
-    db.close();
+    await db.close();
   }
 
   // 3. Slow dynamic tool pauses the idle timer so no false stall occurs.
@@ -787,9 +786,9 @@ test("idle-stall retries on a fresh thread, falls back to Sol after repeat Astra
     assert.deepEqual(res.value, { slowOk: true });
     assert.equal(threadCount, 1);
     assert.ok(
-      !db.detail(res.traceId!).events.some((e) => e.kind === "turn.idle_stall"),
+      !(await db.detail(res.traceId!)).events.some((e) => e.kind === "turn.idle_stall"),
     );
-    db.close();
+    await db.close();
   }
 });
 
@@ -844,15 +843,14 @@ test("mid-stream freeze triggers at midStreamIdleStallMs, resets research budget
       assert.equal(res.value.ok, true);
       assert.equal(threadCount, 2);
       assert.ok(Date.now() - started < 180);
-      const stall = db
-        .detail(res.traceId!)
+      const stall = (await db.detail(res.traceId!))
         .events.find((e) => e.kind === "turn.idle_stall");
       assert.ok(stall);
       assert.equal((stall.data as any).idleMs, 25);
       assert.equal((stall.data as any).partialOutput, '{"partial":');
     } finally {
       globalThis.fetch = oldFetch;
-      db.close();
+      await db.close();
     }
   }
 
@@ -932,7 +930,7 @@ test("mid-stream freeze triggers at midStreamIdleStallMs, resets research budget
     assert.equal(rpcCalls["account/read"], 1);
     assert.equal(rpcCalls["model/list"], 1);
     assert.equal(rpcCalls["thread/start"], 1);
-    db.close();
+    await db.close();
   }
 
   // 3. Stalled attempt preserves verified sources across retries and bounds recovery allowance; child audit inherits remaining deadline.
@@ -1079,7 +1077,7 @@ test("mid-stream freeze triggers at midStreamIdleStallMs, resets research budget
       assert.ok(auditTimeouts[0] <= 900); // Child audit received remaining parent deadline
     } finally {
       globalThis.fetch = oldFetch;
-      db.close();
+      await db.close();
     }
   }
 });
@@ -1107,7 +1105,7 @@ test("deadline starts before setup, fresh-thread revision keeps original input, 
         ),
       /took too long/i,
     );
-    db.close();
+    await db.close();
   }
 
   // 2. Search provenance: an abandoned thread's webSearch must not make a replacement thread count as searched.
@@ -1160,7 +1158,7 @@ test("deadline starts before setup, fresh-thread revision keeps original input, 
       /Search did not execute/,
     );
     assert.equal((r as any).technicalSearchCache.size, 0);
-    db.close();
+    await db.close();
   }
 
   // 3. Fresh-thread revision preserves originalInput, previousResponse, issues, and retrievedEvidence;
@@ -1323,7 +1321,7 @@ test("deadline starts before setup, fresh-thread revision keeps original input, 
     );
     assert.deepEqual(checkStrip.candidate, { message: "ok" });
     assert.deepEqual((checkStrip.candidateSchema as any).required, ["message"]);
-    db.close();
+    await db.close();
   }
 });
 
@@ -1486,7 +1484,7 @@ test("HTTP transport config, mid-stream grace threshold, job compaction, and res
     assert.equal(draftRevCount, 2);
     assert.equal(auditCount, 2);
   } finally {
-    db.close();
+    await db.close();
   }
 });
 
@@ -1591,8 +1589,7 @@ test("429 error notification triggers immediate Sol fallback, cooldown on subseq
     assert.deepEqual(startedModels, ["gpt-6.2-astra", "gpt-6.2-sol"]);
     assert.deepEqual(interruptedThreads, ["rl-1"]);
     assert.equal(first.model, "gpt-6.2-sol");
-    const firstFallback = db
-      .detail(first.traceId!)
+    const firstFallback = (await db.detail(first.traceId!))
       .events.find((e) => e.kind === "model.fallback");
     assert.equal((firstFallback?.data as any)?.reason, "rate-limit-429");
 
@@ -1614,8 +1611,7 @@ test("429 error notification triggers immediate Sol fallback, cooldown on subseq
     );
     assert.deepEqual(startedModels, ["gpt-6.2-sol"]);
     assert.equal(second.model, "gpt-6.2-sol");
-    const secondFallback = db
-      .detail(second.traceId!)
+    const secondFallback = (await db.detail(second.traceId!))
       .events.find((e) => e.kind === "model.fallback");
     assert.equal((secondFallback?.data as any)?.reason, "rate-limit-cooldown");
 
@@ -1790,8 +1786,7 @@ test("429 error notification triggers immediate Sol fallback, cooldown on subseq
     assert.ok(Date.now() - capStartedAt < 2000);
     assert.deepEqual(r3Models, ["gpt-6.2-astra", "gpt-6.2-sol"]);
     assert.equal(capFirst.model, "gpt-6.2-sol");
-    const capFallback = db
-      .detail(capFirst.traceId!)
+    const capFallback = (await db.detail(capFirst.traceId!))
       .events.find((e) => e.kind === "model.fallback");
     assert.equal((capFallback?.data as any)?.reason, "model-capacity");
 
@@ -1812,14 +1807,13 @@ test("429 error notification triggers immediate Sol fallback, cooldown on subseq
     );
     assert.deepEqual(r3Models, ["gpt-6.2-sol"]);
     assert.equal(capSecond.model, "gpt-6.2-sol");
-    const capCooldownFallback = db
-      .detail(capSecond.traceId!)
+    const capCooldownFallback = (await db.detail(capSecond.traceId!))
       .events.find((e) => e.kind === "model.fallback");
     assert.equal(
       (capCooldownFallback?.data as any)?.reason,
       "rate-limit-cooldown",
     );
   } finally {
-    db.close();
+    await db.close();
   }
 });

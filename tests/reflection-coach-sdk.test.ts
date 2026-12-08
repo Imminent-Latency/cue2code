@@ -438,8 +438,9 @@ test("runReflectionCoachSdk executes Monty cells, atomic rollback, except ValueE
           provFile,
         );
         const runtime = new OpenAiCompatRuntime();
-        const traceStore = new TraceStore(":memory:");
-        const out = await traced(
+        const traceStore = await TraceStore.open(":memory:");
+        try {
+          const out = await traced(
           { role: "coaching-eval", kind: "workflow", mode: "test" },
           async (trace) =>
             runReflectionCoachSdk({
@@ -507,6 +508,9 @@ test("runReflectionCoachSdk executes Monty cells, atomic rollback, except ValueE
         assert.equal(out.value.coachingSelectionNote, "Grounded focus after audit repair.");
         assert.equal("summary" in out.value.evaluation, false);
         assert.match(out.value.message, /how many speed values will it test\?/);
+        } finally {
+          await traceStore.close();
+        }
       },
     );
   } finally {

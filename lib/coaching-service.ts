@@ -35,7 +35,7 @@ export async function continueCoaching(
     editor?: import("./types").EditorChatContext;
   },
 ) {
-  let a = db.get(id);
+  let a = await db.get(id);
   if (a.phase !== "learn" || !a.sealed || !a.followup)
     throw new Error(
       "Preserve your first response in focused practice before coaching.",
@@ -73,7 +73,7 @@ export async function continueCoaching(
         role: "user",
         createdAt: Date.now(),
       });
-      db.save(a);
+      await db.save(a);
     }
   }
   const replyTo = message?.id ?? pendingCoaching(a)?.id ?? FIRST_RESPONSE;
@@ -86,7 +86,7 @@ export async function continueCoaching(
     const result = await deps.coach(a);
     throwIfAborted();
     const understanding = validateUnderstanding(a, result);
-    a = db.get(id);
+    a = await db.get(id);
     // Moving on is immediate, even while a model call is in flight.
     if (
       a.phase !== "learn" ||
@@ -109,14 +109,14 @@ export async function continueCoaching(
       research: result.research,
     });
     throwIfAborted();
-    db.save(a);
+    await db.save(a);
   }
   const revision = latestCoaching(a)?.id;
   if (deps.plan && readyToMoveOn(a) && a.followup!.plannedAfter !== revision) {
     throwIfAborted();
-    const next = await deps.plan(a, db.history());
+    const next = await deps.plan(a, await db.history());
     throwIfAborted();
-    a = db.get(id);
+    a = await db.get(id);
     if (
       a.phase !== "learn" ||
       latestCoaching(a)?.id !== revision ||
@@ -125,22 +125,22 @@ export async function continueCoaching(
       return;
     a.followup!.next = next;
     a.followup!.plannedAfter = revision;
-    db.save(a);
+    await db.save(a);
   }
 }
 
 /** Remove an unanswered user focused-practice turn so the learner can edit and resend it cleanly. */
-export function discardPendingCoachingMessage(
+export async function discardPendingCoachingMessage(
   db: AttemptStore,
   id: string,
   messageId?: string,
-): {
+): Promise<{
   id: string;
   text: string;
   editor?: import("./types").EditorChatContext;
-} | null {
-  return db.transaction(() => {
-    const a = db.get(id);
+} | null> {
+  return db.transaction(async () => {
+    const a = await db.get(id);
     if (a.phase !== "learn" || !a.followup?.messages?.length) return null;
     const last = a.followup.messages.at(-1);
     if (
@@ -154,7 +154,7 @@ export function discardPendingCoachingMessage(
       return null;
     }
     a.followup.messages.pop();
-    db.save(a);
+    await db.save(a);
     return { id: last.id, text: last.text, editor: last.editor };
   });
 }

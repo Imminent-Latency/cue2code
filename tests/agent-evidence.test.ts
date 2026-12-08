@@ -21,15 +21,15 @@ const fixture = JSON.parse(
     "utf8",
   ),
 );
-function attempt() {
-  const db = new AttemptStore(":memory:");
-  const base = db.create(
+async function attempt() {
+  const db = await AttemptStore.open(":memory:");
+  const base = await db.create(
     demoProblem,
     1500000,
     true,
     fixture.snapshots[0].event.at - 1000,
   );
-  db.db.close();
+  await db.close();
   return {
     ...base,
     id: "stock-audit-fixture",
@@ -152,7 +152,7 @@ const missing = (seq: number): AuditIssue => ({
 });
 
 test("failed Stock trace regression: verifier receives exact before/after snapshots, deduplicated and traceable", async () => {
-  const h = harness(attempt(), [[364, 487, 666, 697, 364]], (input) => {
+  const h = harness(await attempt(), [[364, 487, 666, 697, 364]], (input) => {
     const receipts = input.retrievedEvidence?.receipts ?? [];
     const missingEvidence = fixture.snapshots.filter(
       (s: any) =>
@@ -185,25 +185,23 @@ test("failed Stock trace regression: verifier receives exact before/after snapsh
     assert.deepEqual(result.research?.audit, { passes: 1, revised: false });
     assert.ok(h.configs.every((c) => c.model === "fixture"));
     assert.equal(h.r.evidenceContexts.size, 0);
-    const auditTrace = h.db
-      .detail(result.traceId!)
-      .family.find((r) => r.kind === "audit")!;
+    const auditTrace = (
+      await h.db.detail(result.traceId!)
+    ).family.find((r) => r.kind === "audit")!;
     assert.ok(
-      h.db
-        .detail(auditTrace.id)
-        .events.some(
-          (e) =>
-            e.kind === "request" &&
-            JSON.stringify(e.data).includes("retrievedEvidence"),
-        ),
+      (await h.db.detail(auditTrace.id)).events.some(
+        (e) =>
+          e.kind === "request" &&
+          JSON.stringify(e.data).includes("retrievedEvidence"),
+      ),
     );
   } finally {
-    h.db.close();
+    await h.db.close();
   }
 });
 
 test("missing recording evidence is supplied by the harness and rechecked without rewriting the coach reply", async () => {
-  const h = harness(attempt(), [[364]], (input) => {
+  const h = harness(await attempt(), [[364]], (input) => {
     const found = input.retrievedEvidence.receipts.some(
       (r: any) => r.result.event.seq === 697,
     );
@@ -216,15 +214,13 @@ test("missing recording evidence is supplied by the harness and rechecked withou
     assert.deepEqual(h.audits[0].candidate, h.audits[1].candidate);
     assert.deepEqual(result.research?.audit, { passes: 2, revised: false });
     assert.ok(
-      h.db
-        .detail(result.traceId!)
-        .events.some(
-          (e: any) =>
-            e.kind === "audit.evidence-supplied" && e.data.supplied[0] === 697,
-        ),
+      (await h.db.detail(result.traceId!)).events.some(
+        (e: any) =>
+          e.kind === "audit.evidence-supplied" && e.data.supplied[0] === 697,
+      ),
     );
   } finally {
-    h.db.close();
+    await h.db.close();
   }
 });
 
@@ -236,7 +232,7 @@ test("new snapshots fetched during a repair reach the next audit alongside earli
     sequences: [666],
   };
   const h = harness(
-    attempt(),
+    await attempt(),
     [
       [364, 666],
       [697, 364],
@@ -258,7 +254,7 @@ test("new snapshots fetched during a repair reach the next audit alongside earli
     assert.deepEqual(h.inputs[1].issues, [issue]);
     assert.deepEqual(result.research?.audit, { passes: 2, revised: true });
   } finally {
-    h.db.close();
+    await h.db.close();
   }
 });
 
@@ -271,7 +267,7 @@ test("contradictions still fail closed; unavailable events are reported without 
       message: "The code contradicts this claim.",
     },
   ]) {
-    const h = harness(attempt(), [[364], []], () => ({
+    const h = harness(await attempt(), [[364], []], () => ({
       ok: false,
       issues: [issue],
     }));
@@ -293,13 +289,13 @@ test("contradictions still fail closed; unavailable events are reported without 
       if (issue.kind === "missing-evidence")
         assert.equal(h.inputs[1].unavailableEvidence[0].seq, 99999);
     } finally {
-      h.db.close();
+      await h.db.close();
     }
   }
 });
 
-test("receipts stay scoped to their attempt, preserve fetched learner evidence, and omit repeated research excerpts", () => {
-  const a = attempt();
+test("receipts stay scoped to their attempt, preserve fetched learner evidence, and omit repeated research excerpts", async () => {
+  const a = await attempt();
   const aid = a.events.find((e) => e.seq === 487)!.assistanceId;
   a.javaHelp = [
     {
@@ -336,7 +332,7 @@ test("receipts stay scoped to their attempt, preserve fetched learner evidence, 
 
 test("reflection output validation repairs inconsistent fields before audit and stays bounded on repeated failure", async () => {
   for (const repeatFailure of [false, true]) {
-    const a = attempt();
+    const a = await attempt();
     const h = harness(
       a,
       [[364], []],
@@ -399,26 +395,24 @@ test("reflection output validation repairs inconsistent fields before audit and 
       assert.equal(h.inputs[1].issues[0].domain, "response");
       assert.match(h.inputs[1].issues[0].message, /uncertainty/);
       assert.equal(h.inputs[1].retrievedEvidence.receipts[0].input.seq, 364);
-      const model = h.db.list().runs.find((r) => r.kind === "model")!;
+      const model = (await h.db.list()).runs.find((r) => r.kind === "model")!;
       assert.equal(
-        h.db
-          .detail(model.id)
-          .events.filter(
-            (e: any) =>
-              e.kind === "validation.failed" &&
-              e.data.stage === "response-validation",
-          ).length,
+        (await h.db.detail(model.id)).events.filter(
+          (e: any) =>
+            e.kind === "validation.failed" &&
+            e.data.stage === "response-validation",
+        ).length,
         repeatFailure ? 2 : 1,
       );
       assert.equal(h.r.evidenceContexts.size, 0);
     } finally {
-      h.db.close();
+      await h.db.close();
     }
   }
 });
 
 test("attempt-backed auditor thread receives scoped read-only tools", async () => {
-  const h = harness(attempt(), [[364]], () => ({ ok: true, issues: [] }));
+  const h = harness(await attempt(), [[364]], () => ({ ok: true, issues: [] }));
   try {
     await h.run();
     const auditConfig = h.configs.find((c) =>
@@ -430,6 +424,6 @@ test("attempt-backed auditor thread receives scoped read-only tools", async () =
       ["replay_seq", "diff_seqs", "read_jobs", "verify_trace_math"],
     );
   } finally {
-    h.db.close();
+    await h.db.close();
   }
 });

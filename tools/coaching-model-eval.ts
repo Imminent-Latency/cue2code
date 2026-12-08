@@ -828,7 +828,7 @@ async function main() {
         ? Math.max(0, Math.round(v))
         : 0;
 
-    const extractTraceMetrics = (rootId: string): EvalTraceMetrics => {
+    const extractTraceMetrics = async (rootId: string): Promise<EvalTraceMetrics> => {
       const out = emptyTraceMetrics();
       out.rootId = rootId;
       out.usageKnown = false;
@@ -845,7 +845,8 @@ async function main() {
         }
       > = {};
       try {
-        const fam = traces().detail(rootId).family;
+        const traceDb = await traces();
+        const fam = (await traceDb.detail(rootId)).family;
         for (const r of fam) {
           if (r.kind === "workflow" || r.kind === "coaching-eval") continue;
           if (r.kind === "audit") out.auditPasses++;
@@ -905,7 +906,7 @@ async function main() {
             roleBucket.totalTokens = (roleBucket.totalTokens ?? 0) + tot;
           }
           try {
-            const events = traces().detail(r.id).events;
+            const events = (await traceDb.detail(r.id)).events;
             for (const ev of events) {
               const evData = ev.data as Record<string, any> | undefined;
               if (ev.kind === "tool.completed") {
@@ -1174,7 +1175,7 @@ async function main() {
                       research: refOut.research,
                       durationMs: Date.now() - turnStarted,
                       traceMetrics: rootTraceId
-                        ? extractTraceMetrics(rootTraceId)
+                        ? await extractTraceMetrics(rootTraceId)
                         : emptyTraceMetrics(),
                     };
                   } catch (err) {
@@ -1185,7 +1186,7 @@ async function main() {
                     Object.assign(attached, {
                       durationMs: Date.now() - turnStarted,
                       traceMetrics: rootTraceId
-                        ? extractTraceMetrics(rootTraceId)
+                        ? await extractTraceMetrics(rootTraceId)
                         : emptyTraceMetrics(),
                     });
                     throw attached;
@@ -1423,7 +1424,7 @@ async function main() {
 
             const durationMs = Date.now() - startedAt;
             const traceMetrics = rootTraceId
-              ? extractTraceMetrics(rootTraceId)
+              ? await extractTraceMetrics(rootTraceId)
               : emptyTraceMetrics();
 
             if (!runRes) {

@@ -51,16 +51,23 @@ export const learnerTools = [
   },
 ];
 export class LearnerContext {
-  readonly profile;
-  readonly initialEvidence: SkillEvidence[];
   readonly evidenceIds = new Set<string>();
   private calls = 0;
   private suggestions: z.infer<typeof suggestionSchema>[] = [];
-  constructor(
+  private constructor(
     readonly memory: LearnerMemory,
     readonly role: AgentRole,
     readonly attempt: Attempt,
+    readonly profile: Awaited<ReturnType<LearnerMemory["profile"]>>,
+    readonly initialEvidence: SkillEvidence[],
   ) {
+    for (const e of this.initialEvidence) this.evidenceIds.add(e.id);
+  }
+  static async create(
+    memory: LearnerMemory,
+    role: AgentRole,
+    attempt: Attempt,
+  ): Promise<LearnerContext> {
     if (!canUseLearnerContext(role, attempt) || memory.sandbox)
       throw new Error("Learner history is unavailable in this mode.");
     const scope: MemoryScope =
@@ -69,7 +76,7 @@ export class LearnerContext {
         : role === "planner"
           ? "planning"
           : "reflection";
-    this.profile = memory.profile(scope);
+    const profile = await memory.profile(scope);
     const topics = [
       attempt.problem.title,
       attempt.evaluations.findLast((ev) => Boolean(ev.exercise?.skill?.trim()))
@@ -78,24 +85,25 @@ export class LearnerContext {
         typeof t === "string" ? t : t.name,
       ),
     ].join(" ");
-    this.initialEvidence = memory.search({
+    const initialEvidence = await memory.search({
       query: topics,
       excludeAttempt: attempt.id,
       limit: 6,
     });
-    for (const e of this.initialEvidence) this.evidenceIds.add(e.id);
+    return new LearnerContext(memory, role, attempt, profile, initialEvidence);
   }
-  input() {
+  async input() {
     return {
       preferences: this.profile,
       historicalEvidence: this.initialEvidence,
-      currentAssessmentCorrections: this.memory
-        .search({
+      currentAssessmentCorrections: (
+        await this.memory.search({
           attemptId: this.attempt.id,
           includeSuperseded: true,
           includeExcluded: true,
           limit: 200,
         })
+      )
         .filter((e) => e.correction)
         .map((e) => ({
           evidenceId: e.id,
@@ -104,12 +112,12 @@ export class LearnerContext {
         })),
     };
   }
-  handle(name: string, raw: unknown) {
+  async handle(name: string, raw: unknown) {
     if (++this.calls > 6)
       throw new Error("Learner history lookup limit reached for this reply.");
     if (name === "find_skill_evidence") {
       const input = evidenceSearchSchema.parse(raw);
-      const records = this.memory.search({
+      const records = await this.memory.search({
         query: input.query,
         skillId: input.skillId ?? undefined,
         excludeAttempt: this.attempt.id,
@@ -142,11 +150,11 @@ export class LearnerContext {
     }
     throw new Error("This tool is unavailable to this role.");
   }
-  finish() {
+  async finish() {
     // Candidate preferences never enter the active profile in the same or later run without user approval.
     for (const suggestion of this.suggestions)
-      this.memory.propose(this.attempt, suggestion);
-    this.memory.recordUse({
+      await this.memory.propose(this.attempt, suggestion);
+    await this.memory.recordUse({
       role: this.role,
       attemptId: this.attempt.id,
       preferences: this.profile.map(({ id, revision }) => ({ id, revision })),

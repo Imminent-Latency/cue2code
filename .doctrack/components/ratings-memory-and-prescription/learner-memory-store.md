@@ -7,7 +7,7 @@ files:
   - lib/learner-context.ts
   - app/api/memory/route.ts
   - components/coach-memory.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 status: active
 tags:
   - doctrack/type/component
@@ -51,10 +51,10 @@ flowchart TD
   5. Appends `":epoch:" + a.evidenceEpoch` to IDs when `evidenceEpoch` is set.
 
 ### SQLite Schema & Persistence (`LearnerMemory` in `lib/learner-memory.ts`)
-- **Tables**: `coaching_memories`, `coaching_memory_revisions(id, revision)`, `forgotten_memories`, `skill_evidence(id, attempt_id, skill_id, current, at, data)`, `skill_evidence_search` (`fts5` virtual table on `id UNINDEXED, skill, observation`), `evidence_corrections(id, revision, data)`, `memory_uses`, `evidence_suppression`, and `library_meta`.
-- **Seeding**: On `initialize()` (when `!sandbox` and `library_meta` lacks `preferences_seeded`), seeds 3 default `project-preference` items (`pref-conversation`, `pref-formatting`, `pref-moving-on`) unless already present or in `forgotten_memories`.
+- **Adapter & Tables**: Shares `AttemptStore`'s async `SqlDatabase` (`lib/db/`), creating `coaching_memories`, `coaching_memory_revisions(id, revision)`, `forgotten_memories`, `skill_evidence(id, attempt_id, skill_id, current, at, data)`, `skill_evidence_search` (`fts5` virtual table on `id UNINDEXED, skill, observation`), `evidence_corrections(id, revision, data)`, `memory_uses`, `evidence_suppression`, and `library_meta`.
+- **Seeding**: On async `initialize()` (when `!sandbox` and `library_meta` lacks `preferences_seeded`), seeds 3 default `project-preference` items (`pref-conversation`, `pref-formatting`, `pref-moving-on`) unless already present or in `forgotten_memories`.
 - **Optimistic Concurrency & Caps**:
-  - All mutations wrap writes in `SAVEPOINT learner_memory`.
+  - All mutations wrap async writes in reentrant `db.transaction()` (executing as `SAVEPOINT` when nested inside an outer transaction such as `save_attempt`).
   - Active preferences capped at `20` (`add()`, `edit()`); `proposed` suggestions capped at `20` (`propose()`).
   - `edit()`, `forget()`, and `correctEvidence()` verify matching `revision` (`expect()` / `MAX(revision)`), throwing on conflict.
   - `forget()` deletes from `coaching_memories` and `coaching_memory_revisions` and records ID in `forgotten_memories` so seeded defaults or identical suggestions (`"suggestion-" + sha256(attemptId:messageId:quoteLower)`) stay dismissed.

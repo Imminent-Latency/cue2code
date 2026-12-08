@@ -174,8 +174,8 @@ test("readCppReference resolves eel.is single-quoted anchors and cppreference un
 });
 
 test("CppResearch enforces primary-first lock, source receipts, and resolves C++ symbols via clangd", async () => {
-  const db = new AttemptStore(":memory:");
-  const a = db.create(
+  const db = await AttemptStore.open(":memory:");
+  const a = await db.create(
     {
       ...demoProblem,
       cppStarter: `class Solution {\npublic:\n    int f(vector<int>& nums) {\n        return static_cast<int>(nums.size());\n    }\n};\n`,
@@ -236,7 +236,7 @@ test("CppResearch enforces primary-first lock, source receipts, and resolves C++
     );
   } finally {
     globalThis.fetch = oldFetch;
-    db.db.close();
+    await db.close();
     await cppLsp().close();
   }
 });
@@ -393,11 +393,11 @@ test("C++26 attempt lifecycle, editor context validation, snapshots, test parame
     }),
   );
 
-  const db = new AttemptStore(":memory:");
-  const sandbox = new AttemptStore(":memory:", true);
-  sandbox.create(demoProblem, 60000, true, Date.now(), "cpp");
+  const db = await AttemptStore.open(":memory:");
+  const sandbox = await AttemptStore.open(":memory:", true);
+  await sandbox.create(demoProblem, 60000, true, Date.now(), "cpp");
   const snap = parseSnapshot(
-    captureSnapshot(
+    await captureSnapshot(
       db,
       sandbox,
       { settings: null, browser: { "duo-preferred-language": "cpp" }, pagesPreview: null },
@@ -417,7 +417,7 @@ test("C++26 attempt lifecycle, editor context validation, snapshots, test parame
     isPaidOnly: false,
     topicTags: [{ name: "Hash Table", slug: "hash-table" }],
   };
-  db.ratings.upsertCatalogPage([candidate]);
+  await db.ratings.upsertCatalogPage([candidate]);
   const cppOnlyProblem = {
     ...demoProblem,
     ...candidate,
@@ -426,7 +426,7 @@ test("C++26 attempt lifecycle, editor context validation, snapshots, test parame
     cppStarter: "class Solution { public: vector<int> twoSum(vector<int>& nums, int target) { return {}; } };",
     locked: false,
   };
-  startPrescription(db, false, {
+  await startPrescription(db, false, {
     choice,
     skipDrain: true,
     run: async (input: any, tools, selectedChoice, language) => {
@@ -451,10 +451,10 @@ test("C++26 attempt lifecycle, editor context validation, snapshots, test parame
   }, "cpp");
   let status;
   for (let i = 0; i < 100; i++) {
-    status = prescriptionStatus(db, choice, "cpp");
+    status = await prescriptionStatus(db, choice, "cpp");
     if (status.job?.state !== "running") break;
     for (const req of status.job?.requests ?? []) {
-      answerCatalogRequest(
+      await answerCatalogRequest(
         db,
         status.job!.id,
         req.id,
@@ -465,11 +465,11 @@ test("C++26 attempt lifecycle, editor context validation, snapshots, test parame
   }
   assert.equal(status?.job?.state, "complete", status?.job?.error ?? "");
   assert.equal(status?.prescription?.language, "cpp");
-  assert.equal(savedPrescription(db, choice, "java"), undefined);
-  assert.equal(savedPrescription(db, choice, "cpp")?.slug, "two-sum");
+  assert.equal(await savedPrescription(db, choice, "java"), undefined);
+  assert.equal((await savedPrescription(db, choice, "cpp"))?.slug, "two-sum");
 
-  db.db.close();
-  sandbox.db.close();
+  await db.close();
+  await sandbox.close();
 });
 
 test("CppResearch deduplicates repeated read_cpp_reference calls without exhausting the lookup cap", async () => {

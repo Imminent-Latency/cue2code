@@ -22,9 +22,9 @@ function makeResearch(traceId: string): ResearchBundle {
   };
 }
 
-function makeFixtureAttempt(traceId: string): Attempt {
-  const attempts = new AttemptStore(":memory:", true);
-  const a = attempts.create(demoProblem, 60_000, true);
+async function makeFixtureAttempt(traceId: string): Promise<Attempt> {
+  const attempts = await AttemptStore.open(":memory:", true);
+  const a = await attempts.create(demoProblem, 60_000, true);
   a.evaluations = [
     {
       summary: "Good hash map insight.",
@@ -81,23 +81,24 @@ function makeFixtureAttempt(traceId: string): Attempt {
   return a;
 }
 
-test("AiFeedbackStore upserts sentiment + optional written rationale, captures trace/model, and exports JSONL", () => {
-  const log = new TraceStore(":memory:");
-  const span = log.start({
-    role: "coach",
-    kind: "coach-reply",
-    mode: "practice",
-    model: "claude-sonnet-4-6",
-    effort: "high",
-  });
-  const runId = span.id;
-  span.finish("succeeded");
+test("AiFeedbackStore upserts sentiment + optional written rationale, captures trace/model, and exports JSONL", async () => {
+  const log = await TraceStore.open(":memory:");
+  try {
+    const span = await log.start({
+      role: "coach",
+      kind: "coach-reply",
+      mode: "practice",
+      model: "claude-sonnet-4-6",
+      effort: "high",
+    });
+    const runId = span.id;
+    await span.finish("succeeded");
 
-  const attempt = makeFixtureAttempt(runId);
-  const feedback = new AiFeedbackStore(log);
+    const attempt = await makeFixtureAttempt(runId);
+    const feedback = await AiFeedbackStore.open(log);
 
   // First click selects sentiment with no written note yet.
-  const initial = feedback.upsert(
+  const initial = await feedback.upsert(
     {
       sentiment: "great",
       target: { kind: "coaching-session", attemptId: attempt.id },
@@ -114,7 +115,7 @@ test("AiFeedbackStore upserts sentiment + optional written rationale, captures t
   assert.equal(initial.effort, "high");
 
   // Follow-up submit on same subjectKey updates note & sentiment in place (1 row, same id/createdAt).
-  const updated = feedback.upsert(
+  const updated = await feedback.upsert(
     {
       sentiment: "good",
       note: "Clear guidance on O(n) space tradeoff.",
@@ -129,7 +130,7 @@ test("AiFeedbackStore upserts sentiment + optional written rationale, captures t
   assert.equal(updated.note, "Clear guidance on O(n) space tradeoff.");
 
   // Add feedback on other AI interaction kinds too.
-  feedback.upsert(
+  await feedback.upsert(
     {
       sentiment: "mixed",
       note: "Question felt repetitive.",
@@ -141,7 +142,7 @@ test("AiFeedbackStore upserts sentiment + optional written rationale, captures t
     },
     { attempt: () => attempt, mode: () => "practice", settings: () => ({}) },
   );
-  feedback.upsert(
+  await feedback.upsert(
     {
       sentiment: "poor",
       note: "Incorrect recommendation timing.",
@@ -156,7 +157,7 @@ test("AiFeedbackStore upserts sentiment + optional written rationale, captures t
     },
     { mode: () => "practice", settings: () => ({}) },
   );
-  feedback.upsert(
+  await feedback.upsert(
     {
       sentiment: "great",
       target: {
@@ -185,35 +186,37 @@ test("AiFeedbackStore upserts sentiment + optional written rationale, captures t
     },
   );
 
-  const listAll = feedback.list();
+  const listAll = await feedback.list();
   assert.equal(listAll.total, 4);
   assert.equal(listAll.countsBySentiment.good, 1);
   assert.equal(listAll.countsBySentiment.mixed, 1);
   assert.equal(listAll.countsBySentiment.poor, 1);
   assert.equal(listAll.countsBySentiment.great, 1);
 
-  const filteredPoor = feedback.list({ sentiment: "poor" });
+  const filteredPoor = await feedback.list({ sentiment: "poor" });
   assert.equal(filteredPoor.total, 1);
   assert.equal(filteredPoor.items[0].kind, "prescription-coach");
 
-  const byKeys = feedback.forSubjectKeys([
+  const byKeys = await feedback.forSubjectKeys([
     `coaching-session:${attempt.id}`,
     `reflection-message:${attempt.id}:r-msg-1`,
   ]);
   assert.equal(Object.keys(byKeys).length, 2);
 
-  const jsonlLines = feedback
-    .exportJsonl()
+  const jsonlLines = (await feedback.exportJsonl())
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line));
   assert.equal(jsonlLines.length, 4);
   assert.equal(jsonlLines[0].bundle.format, "cue2code-ai-feedback");
+  } finally {
+    await log.close();
+  }
 });
 
 test("/api/feedback POST and GET endpoints upsert, filter, and download JSONL", async () => {
-  const s = store();
-  const a = s.create(demoProblem, 60_000, true);
+  const s = await store();
+  const a = await s.create(demoProblem, 60_000, true);
   a.reflection = {
     messages: [
       {
@@ -224,7 +227,7 @@ test("/api/feedback POST and GET endpoints upsert, filter, and download JSONL", 
       },
     ],
   };
-  s.save(a);
+  await s.save(a);
 
   const postRes = await POST(
     new Request("http://127.0.0.1:4318/api/feedback", {

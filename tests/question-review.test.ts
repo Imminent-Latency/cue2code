@@ -145,8 +145,8 @@ test("independent answering, coverage expansion and review artifacts are bounded
   const a = reflectionFixture(),
     original = structuredClone(a);
   const { run, calls } = runner({ missing: true });
-  const db = new TraceStore(":memory:");
-  const root = db.start({ role: "reflect", kind: "workflow", attemptId: a.id });
+  const db = await TraceStore.open(":memory:");
+  const root = await db.start({ role: "reflect", kind: "workflow", attemptId: a.id });
   try {
     const result = await traceScope.run(root, () => reviewQuestions(a, run));
     assert.deepEqual(a, original);
@@ -161,14 +161,14 @@ test("independent answering, coverage expansion and review artifacts are bounded
       2,
     );
     assert.ok(
-      db
-        .detail(result.traceId!)
-        .events.some((e) => e.kind === "questions.review"),
+      (await db.detail(result.traceId!)).events.some(
+        (e) => e.kind === "questions.review",
+      ),
     );
     assert.deepEqual(questionReviewSchema.parse(result), result);
   } finally {
-    root.finish("succeeded");
-    db.close();
+    await root.finish("succeeded");
+    await db.close();
   }
 });
 test("a rejected candidate never reaches the coach and never becomes skill evidence", async () => {
@@ -396,13 +396,13 @@ test("duplicate answers and uncovered topics fail before they can guide coaching
   );
 });
 test("a completed investigation survives reply failure, snapshot export and concurrent intake", async () => {
-  const db = new AttemptStore(":memory:"),
-    sandbox = new AttemptStore(":memory:", true);
+  const db = await AttemptStore.open(":memory:"),
+    sandbox = await AttemptStore.open(":memory:", true);
   try {
     const now = Date.now() - 2000;
-    const a = db.create(demoProblem, 60000, false, now);
-    db.transition(a.id, "finish", now + 1000);
-    db.transition(a.id, "seal", now + 1000);
+    const a = await db.create(demoProblem, 60000, false, now);
+    await db.transition(a.id, "finish", now + 1000);
+    await db.transition(a.id, "seal", now + 1000);
     let reviewed: QuestionReview | undefined;
     await assert.rejects(
       prepareReflection(db, a.id, async (observed, saveReview) => {
@@ -419,24 +419,24 @@ test("a completed investigation survives reply failure, snapshot export and conc
             digest: "fixture-digest",
           },
         ];
-        const current = db.get(a.id);
+        const current = await db.get(a.id);
         current.reflection = {
           messages: [
             { id: "intake", role: "user", text: "O(n)", createdAt: now + 1100 },
           ],
         };
-        db.save(current);
+        await db.save(current);
         saveReview!(reviewed);
         throw Error("Coach failed after review");
       }),
       /Coach failed/,
     );
-    const saved = db.get(a.id);
+    const saved = await db.get(a.id);
     assert.equal(saved.reflection!.messages[0].id, "intake");
     assert.deepEqual(saved.reflection!.questionReview, reviewed);
     assert.equal(saved.evaluations.length, 0);
     const snap = parseSnapshot(
-      captureSnapshot(
+      await captureSnapshot(
         db,
         sandbox,
         { settings: null, browser: {}, pagesPreview: null },
@@ -448,8 +448,8 @@ test("a completed investigation survives reply failure, snapshot export and conc
       reviewed,
     );
   } finally {
-    db.db.close();
-    sandbox.db.close();
+    await db.close();
+    await sandbox.close();
   }
 });
 test("diagnostic review is readable and stage progress does not reveal raw prompts", async () => {
@@ -460,20 +460,20 @@ test("diagnostic review is readable and stage progress does not reveal raw promp
   assert.match(html, /Question and evidence review/);
   assert.match(html, /Original analyst answer/);
   assert.match(html, /Analyst trace/);
-  const db = new TraceStore(":memory:");
+  const db = await TraceStore.open(":memory:");
   try {
-    const run = db.start({
+    const run = await db.start({
       role: "reflection coach",
       kind: "question-analysis",
     });
     const data = projectActivity(
-      [{ ...db.detail(run.id).run, events: [] }],
+      [{ ...(await db.detail(run.id)).run, events: [] }],
       false,
     )!;
     assert.equal(data.label, "Answering questions from evidence");
     assert.equal(data.steps[0].output, undefined);
   } finally {
-    db.close();
+    await db.close();
   }
 });
 
@@ -940,12 +940,12 @@ test("coaching roles, learner-only verified context, coach selection notes and s
   assert.equal(pq3.coachingRole, "worth-sharing");
   assert.ok(pq3.finding);
 
-  const db = new AttemptStore(":memory:");
+  const db = await AttemptStore.open(":memory:");
   try {
     const now = Date.now() - 2000;
-    const created = db.create(demoProblem, 60000, true, now);
-    db.transition(created.id, "finish", now + 500);
-    db.transition(created.id, "seal", now + 500);
+    const created = await db.create(demoProblem, 60000, true, now);
+    await db.transition(created.id, "finish", now + 500);
+    await db.transition(created.id, "seal", now + 500);
     await continueReflection(
       db,
       created.id,
@@ -1006,7 +1006,7 @@ test("coaching roles, learner-only verified context, coach selection notes and s
       }),
       { id: "intake", text: "New to me. O(n) and O(n)." },
     );
-    const saved = db.get(created.id);
+    const saved = await db.get(created.id);
     const savedReview = saved.evaluations[0].questionReview!;
     const replyId = saved.reflection!.messages.at(-1)!.id;
     assert.deepEqual(
@@ -1029,7 +1029,7 @@ test("coaching roles, learner-only verified context, coach selection notes and s
     assert.match(html, /worth sharing/);
     assert.match(html, /Used in coaching/);
   } finally {
-    db.db.close();
+    await db.close();
   }
 });
 
@@ -1044,18 +1044,18 @@ test("persisted questionReviewSchema and snapshots remain compatible when missin
   );
   assert.doesNotMatch(html, /missing .* evidence/);
 
-  const db = new AttemptStore(":memory:"),
-    sandbox = new AttemptStore(":memory:", true);
+  const db = await AttemptStore.open(":memory:"),
+    sandbox = await AttemptStore.open(":memory:", true);
   try {
     const now = Date.now() - 2000;
-    const a = db.create(demoProblem, 60000, false, now);
-    db.transition(a.id, "finish", now + 1000);
-    db.transition(a.id, "seal", now + 1000);
-    const saved = db.get(a.id);
+    const a = await db.create(demoProblem, 60000, false, now);
+    await db.transition(a.id, "finish", now + 1000);
+    await db.transition(a.id, "seal", now + 1000);
+    const saved = await db.get(a.id);
     saved.reflection = { messages: [], questionReview: legacy };
-    db.save(saved);
+    await db.save(saved);
     const snap = parseSnapshot(
-      captureSnapshot(
+      await captureSnapshot(
         db,
         sandbox,
         { settings: null, browser: {}, pagesPreview: null },
@@ -1067,8 +1067,8 @@ test("persisted questionReviewSchema and snapshots remain compatible when missin
       legacy,
     );
   } finally {
-    db.db.close();
-    sandbox.db.close();
+    await db.close();
+    await sandbox.close();
   }
 });
 

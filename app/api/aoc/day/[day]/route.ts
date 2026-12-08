@@ -20,14 +20,17 @@ export async function GET(
     }
     let defaultLang: "java" | "cpp" = "java";
     try {
-      defaultLang = resolveProfileLanguage(database(), activeProfileId());
+      defaultLang = await resolveProfileLanguage(
+        await database(),
+        activeProfileId(),
+      );
     } catch {
       defaultLang = "java";
     }
-    const store = aocDatabase();
-    const day = store.getDay(dayNum, defaultLang, AOC_YEAR);
-    const javaProject = store.ensureProjectForDay(dayNum, "java", AOC_YEAR);
-    const cppProject = store.ensureProjectForDay(dayNum, "cpp", AOC_YEAR);
+    const store = await aocDatabase();
+    const day = await store.getDay(dayNum, defaultLang, AOC_YEAR);
+    const javaProject = await store.ensureProjectForDay(dayNum, "java", AOC_YEAR);
+    const cppProject = await store.ensureProjectForDay(dayNum, "cpp", AOC_YEAR);
     return json({
       day,
       starters: {

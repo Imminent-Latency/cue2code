@@ -29,23 +29,54 @@ const SCREENSHOT_DATA_URL_RE =
 
 export class ReviewFlags {
   private readonly screenshotDir: string;
+  private initPromise?: Promise<void>;
+  private initializing = false;
 
   constructor(
-    readonly log: TraceStore = traces(),
+    readonly log: TraceStore,
     screenshotDir?: string,
   ) {
     this.screenshotDir = screenshotDir
       ? path.resolve(/* turbopackIgnore: true */ screenshotDir)
-      : log.file === ":memory:"
+      : log.file === ":memory:" || log.file === ":custom:"
         ? path.join(os.tmpdir(), "cue2code-test-review-screenshots")
         : path.join(
             path.dirname(/* turbopackIgnore: true */ log.file),
             "review-screenshots",
           );
-    log.db.exec(`CREATE TABLE IF NOT EXISTS review_flags (
-      id TEXT PRIMARY KEY, createdAt INTEGER NOT NULL, status TEXT NOT NULL,
-      requestHash TEXT NOT NULL, summary TEXT NOT NULL, bundle TEXT NOT NULL);
-      CREATE INDEX IF NOT EXISTS review_flags_created ON review_flags(createdAt DESC);`);
+  }
+
+  static async open(
+    log?: TraceStore,
+    screenshotDir?: string,
+  ): Promise<ReviewFlags> {
+    const resolved = log ?? (await traces());
+    return new ReviewFlags(resolved, screenshotDir).ready();
+  }
+
+  async ready(): Promise<this> {
+    if (this.initializing) return this;
+    if (!this.initPromise) {
+      this.initPromise = this.initialize().catch((err) => {
+        this.initPromise = undefined;
+        throw err;
+      });
+    }
+    await this.initPromise;
+    return this;
+  }
+
+  private async initialize(): Promise<void> {
+    this.initializing = true;
+    try {
+      await this.log.ready();
+      await this.log.db.exec(`CREATE TABLE IF NOT EXISTS review_flags (
+        id TEXT PRIMARY KEY, createdAt INTEGER NOT NULL, status TEXT NOT NULL,
+        requestHash TEXT NOT NULL, summary TEXT NOT NULL, bundle TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS review_flags_created ON review_flags(createdAt DESC);`);
+    } finally {
+      this.initializing = false;
+    }
   }
 
   getScreenshot(id: string): { bytes: Buffer; mime: string } | null {
@@ -69,10 +100,13 @@ export class ReviewFlags {
     }
     return null;
   }
-  get(id: string): ReviewFlag {
-    const row = this.log.db
-      .prepare("SELECT status,summary,bundle FROM review_flags WHERE id=?")
-      .get(id);
+  async get(id: string): Promise<ReviewFlag> {
+    await this.ready();
+    const row = await this.log.db.get<{
+      status: "open" | "resolved";
+      summary: string;
+      bundle: string;
+    }>("SELECT status,summary,bundle FROM review_flags WHERE id=?", [id]);
     if (!row) throw new Error("Review flag not found.");
     return {
       ...JSON.parse(String(row.summary)),
@@ -80,27 +114,28 @@ export class ReviewFlags {
       bundle: JSON.parse(String(row.bundle)),
     };
   }
-  list(status?: "open" | "resolved", offset = 0) {
+  async list(status?: "open" | "resolved", offset = 0) {
+    await this.ready();
     const args = status ? [status] : [];
     const where = status ? "WHERE status=?" : "";
+    const rows = await this.log.db.all<{ status: string; summary: string }>(
+      `SELECT status,summary FROM review_flags ${where} ORDER BY createdAt DESC,rowid DESC LIMIT 50 OFFSET ?`,
+      [...args, offset],
+    );
+    const totalRow = await this.log.db.get<{ n: number }>(
+      `SELECT COUNT(*) n FROM review_flags ${where}`,
+      args,
+    );
     return {
-      flags: this.log.db
-        .prepare(
-          `SELECT status,summary FROM review_flags ${where} ORDER BY createdAt DESC,rowid DESC LIMIT 50 OFFSET ?`,
-        )
-        .all(...args, offset)
-        .map((r) => ({
-          ...JSON.parse(String(r.summary)),
-          status: r.status,
-        })) as ReviewFlagSummary[],
-      total: Number(
-        this.log.db
-          .prepare(`SELECT COUNT(*) n FROM review_flags ${where}`)
-          .get(...args)!.n,
-      ),
+      flags: rows.map((r) => ({
+        ...JSON.parse(String(r.summary)),
+        status: r.status,
+      })) as ReviewFlagSummary[],
+      total: Number(totalRow!.n),
     };
   }
-  forAttempt(attemptId: string): AttemptReviewFlag[] {
+  async forAttempt(attemptId: string): Promise<AttemptReviewFlag[]> {
+    await this.ready();
     const parseJson = <T>(raw: unknown): T | null => {
       if (typeof raw !== "string" || !raw) return null;
       try {
@@ -109,58 +144,69 @@ export class ReviewFlags {
         return null;
       }
     };
-    return this.log.db
-      .prepare(
-        `SELECT
-          status,
-          summary,
-          json_extract(bundle, '$.target.messageId') AS messageId,
-          json_extract(bundle, '$.target.createdAt') AS evaluationCreatedAt,
-          COALESCE(
-            json_extract(bundle, '$.target.traceId'),
-            json_extract(bundle, '$.context.selectedItem.research.traceId'),
-            json_extract(bundle, '$.context.run.id')
-          ) AS traceId,
-          json_extract(bundle, '$.context.focus') AS focusJson,
-          json_extract(bundle, '$.context.editor') AS editorJson
-        FROM review_flags
-        WHERE json_extract(summary, '$.attemptId') = ?
-        ORDER BY createdAt ASC, rowid ASC`,
-      )
-      .all(attemptId)
-      .map((r) => ({
-        ...(JSON.parse(String(r.summary)) as ReviewFlagSummary),
-        status: r.status as "open" | "resolved",
-        ...(typeof r.messageId === "string" ? { messageId: r.messageId } : {}),
-        ...(typeof r.evaluationCreatedAt === "number"
-          ? { evaluationCreatedAt: r.evaluationCreatedAt }
-          : {}),
-        ...(typeof r.traceId === "string" ? { traceId: r.traceId } : {}),
-        focus: parseJson(r.focusJson),
-        editor: parseJson(r.editorJson),
-      }));
+    const rows = await this.log.db.all<{
+      status: string;
+      summary: string;
+      messageId: unknown;
+      evaluationCreatedAt: unknown;
+      traceId: unknown;
+      focusJson: unknown;
+      editorJson: unknown;
+    }>(
+      `SELECT
+        status,
+        summary,
+        json_extract(bundle, '$.target.messageId') AS messageId,
+        json_extract(bundle, '$.target.createdAt') AS evaluationCreatedAt,
+        COALESCE(
+          json_extract(bundle, '$.target.traceId'),
+          json_extract(bundle, '$.context.selectedItem.research.traceId'),
+          json_extract(bundle, '$.context.run.id')
+        ) AS traceId,
+        json_extract(bundle, '$.context.focus') AS focusJson,
+        json_extract(bundle, '$.context.editor') AS editorJson
+      FROM review_flags
+      WHERE json_extract(summary, '$.attemptId') = ?
+      ORDER BY createdAt ASC, rowid ASC`,
+      [attemptId],
+    );
+    return rows.map((r) => ({
+      ...(JSON.parse(String(r.summary)) as ReviewFlagSummary),
+      status: r.status as "open" | "resolved",
+      ...(typeof r.messageId === "string" ? { messageId: r.messageId } : {}),
+      ...(typeof r.evaluationCreatedAt === "number"
+        ? { evaluationCreatedAt: r.evaluationCreatedAt }
+        : {}),
+      ...(typeof r.traceId === "string" ? { traceId: r.traceId } : {}),
+      focus: parseJson(r.focusJson),
+      editor: parseJson(r.editorJson),
+    }));
   }
-  setStatus(id: string, status: "open" | "resolved") {
-    this.get(id);
-    this.log.db
-      .prepare("UPDATE review_flags SET status=? WHERE id=?")
-      .run(status, id);
+  async setStatus(id: string, status: "open" | "resolved") {
+    await this.ready();
+    await this.get(id);
+    await this.log.db.run("UPDATE review_flags SET status=? WHERE id=?", [
+      status,
+      id,
+    ]);
     return this.get(id);
   }
-  create(
+  async create(
     raw: unknown,
     deps: {
-      attempt?: (id: string) => Attempt;
-      prescription?: (id: string) => unknown;
+      attempt?: (id: string) => Attempt | Promise<Attempt>;
+      prescription?: (id: string) => unknown | Promise<unknown>;
       settings?: () => unknown;
       mode?: (id?: string) => "practice" | "test";
     } = {},
   ) {
+    await this.ready();
     const input = reviewFlagInputSchema.parse(raw);
     const hash = traceHash(input);
-    const previous = this.log.db
-      .prepare("SELECT requestHash FROM review_flags WHERE id=?")
-      .get(input.id);
+    const previous = await this.log.db.get<{ requestHash: string }>(
+      "SELECT requestHash FROM review_flags WHERE id=?",
+      [input.id],
+    );
     if (previous) {
       if (previous.requestHash !== hash)
         throw new Error(
@@ -178,7 +224,7 @@ export class ReviewFlags {
       hasScreenshot = false,
       selectedLabel: string | undefined;
     let mode: "practice" | "test" =
-      deps.mode?.() ?? (database().memory.sandbox ? "test" : "practice");
+      deps.mode?.() ?? ((await database()).memory.sandbox ? "test" : "practice");
     if (target.kind === "page-report") {
       selectedLabel = target.selectedElement?.label;
       const sem = target.selectedElement?.semantic;
@@ -234,24 +280,24 @@ export class ReviewFlags {
       if (candidateAttemptId && UUID_RE.test(candidateAttemptId)) {
         attemptId = candidateAttemptId;
         try {
+          const attemptStore = deps.attempt
+            ? undefined
+            : await store(candidateAttemptId);
           const a = structuredClone(
             deps.attempt
-              ? deps.attempt(candidateAttemptId)
-              : store(candidateAttemptId).get(candidateAttemptId),
+              ? await deps.attempt(candidateAttemptId)
+              : await attemptStore!.get(candidateAttemptId),
           );
           mode =
             deps.mode?.(candidateAttemptId) ??
-            (a.demonstration || store(candidateAttemptId).memory.sandbox
+            (a.demonstration ||
+            (attemptStore ?? (await store(candidateAttemptId))).memory.sandbox
               ? "test"
               : "practice");
           title = a.problem.title;
           contextPayload.attempt = a;
           if (!traceId) {
-            traceId = this.log.db
-              .prepare(
-                "SELECT id FROM agent_runs WHERE attemptId=? ORDER BY startedAt DESC,rowid DESC LIMIT 1",
-              )
-              .get(candidateAttemptId)?.id as string | undefined;
+            traceId = await this.log.latestRunIdForAttempt(candidateAttemptId);
           }
         } catch {
           /* Stale or unavailable attempt ID; keep raw page/code snapshot. */
@@ -260,7 +306,9 @@ export class ReviewFlags {
         title = `AoC Day ${candidateAocDay}`;
         mode = "practice";
         try {
-          contextPayload.aocDay = aocDatabase().getDay(candidateAocDay);
+          contextPayload.aocDay = await (
+            await aocDatabase()
+          ).getDay(candidateAocDay);
         } catch {
           /* Ignore missing AoC record in isolated test runs. */
         }
@@ -268,8 +316,8 @@ export class ReviewFlags {
         try {
           const p = prescriptionSchema.parse(
             deps.prescription
-              ? deps.prescription(candidatePrescriptionId)
-              : prescription(candidatePrescriptionId),
+              ? await deps.prescription(candidatePrescriptionId)
+              : await prescription(candidatePrescriptionId),
           );
           title = p.title;
           contextPayload.prescription = p;
@@ -291,14 +339,14 @@ export class ReviewFlags {
     } else if (target.kind === "prescription") {
       const p = prescriptionSchema.parse(
         deps.prescription
-          ? deps.prescription(target.prescriptionId)
-          : prescription(target.prescriptionId),
+          ? await deps.prescription(target.prescriptionId)
+          : await prescription(target.prescriptionId),
       );
       context = { prescription: p };
       title = p.title;
       traceId = p.traceId;
     } else if (target.kind === "agent-run") {
-      const detail = this.log.detail(target.traceId);
+      const detail = await this.log.detail(target.traceId);
       traceId = target.traceId;
       mode = detail.run.mode;
       attemptId = detail.run.attemptId ?? undefined;
@@ -306,14 +354,16 @@ export class ReviewFlags {
       context = { run: detail.run };
     } else {
       attemptId = target.attemptId;
+      const attemptStore = deps.attempt ? undefined : await store(attemptId);
       const a = structuredClone(
         deps.attempt
-          ? deps.attempt(attemptId)
-          : store(attemptId).get(attemptId),
+          ? await deps.attempt(attemptId)
+          : await attemptStore!.get(attemptId),
       );
       mode =
         deps.mode?.(attemptId) ??
-        (a.demonstration || store(attemptId).memory.sandbox
+        (a.demonstration ||
+        (attemptStore ?? (await store(attemptId))).memory.sandbox
           ? "test"
           : "practice");
       title = a.problem.title;
@@ -370,11 +420,7 @@ export class ReviewFlags {
             throw new Error("The captured replay does not match that event.");
         }
         visibleSource = target.source;
-        traceId = this.log.db
-          .prepare(
-            "SELECT id FROM agent_runs WHERE attemptId=? AND kind='workflow' ORDER BY startedAt DESC,rowid DESC LIMIT 1",
-          )
-          .get(attemptId)?.id as string | undefined;
+        traceId = await this.log.latestRunIdForAttempt(attemptId, "workflow");
       } else if (item?.focus) {
         visibleSource = replay(a, item.focus.pauseSeq ?? item.focus.endSeq);
       }
@@ -408,7 +454,7 @@ export class ReviewFlags {
       "No trace was attached to this item. Older replies may predate tracing.";
     if (traceId) {
       try {
-        const data = this.log.export(traceId);
+        const data = await this.log.export(traceId);
         captured = data;
         traceCount = data.runs.length;
         traceState = "captured";
@@ -461,18 +507,16 @@ export class ReviewFlags {
         "This review bundle exceeds 64 MB. Flag a smaller context or export the attempt separately.",
       );
     // One insert makes retries idempotent without changing the original capture.
-    this.log.db
-      .prepare("INSERT INTO review_flags VALUES(?,?,'open',?,?,?)")
-      .run(input.id, at, hash, JSON.stringify(redact(summary)), encoded);
+    await this.log.db.run(
+      "INSERT INTO review_flags VALUES(?,?,'open',?,?,?)",
+      [input.id, at, hash, JSON.stringify(redact(summary)), encoded],
+    );
     return this.get(input.id);
   }
 }
-function prescription(id: string) {
-  const row = database()
-    .db.prepare(
-      "SELECT data FROM memory_uses WHERE json_extract(data,'$.prescription.id')=? ORDER BY at DESC LIMIT 1",
-    )
-    .get(id);
-  if (!row) throw new Error("That recommendation is no longer available.");
-  return JSON.parse(String(row.data)).prescription;
+async function prescription(id: string) {
+  const db = await database();
+  const p = await db.memory.getPrescriptionUseById(id);
+  if (!p) throw new Error("That recommendation is no longer available.");
+  return p;
 }

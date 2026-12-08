@@ -240,7 +240,7 @@ public:
   assert.match(cppFallback.code, /struct ListNode/);
 });
 
-test("analyzeLeetCodeSupport clears known types and reports truly unresolved custom types; AttemptStore persists supportCode", () => {
+test("analyzeLeetCodeSupport clears known types and reports truly unresolved custom types; AttemptStore persists supportCode", async () => {
   const known = analyzeLeetCodeSupport(
     `/**
  * public class ListNode { int val; ListNode next; }
@@ -263,7 +263,7 @@ class Solution {
   );
   assert.deepEqual(exotic.unresolvedTypes, ["CustomWidget", "WidgetSpec"]);
 
-  const db = new AttemptStore(":memory:");
+  const db = await AttemptStore.open(":memory:");
   try {
     const linkedProblem = {
       ...demoProblem,
@@ -287,12 +287,12 @@ class Solution {
     }
 }`,
     };
-    const attempt = db.create(linkedProblem, 60_000, false, undefined, "java");
+    const attempt = await db.create(linkedProblem, 60_000, false, undefined, "java");
     assert.ok(
       attempt.problem.supportCode?.java?.includes("class ListNode"),
       "Expected AttemptStore.create to persist extracted ListNode supportCode",
     );
   } finally {
-    db.db.close();
+    await db.close();
   }
 });
