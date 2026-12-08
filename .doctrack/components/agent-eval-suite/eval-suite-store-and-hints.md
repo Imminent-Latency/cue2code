@@ -57,13 +57,13 @@ flowchart TD
 - **Human-in-the-Loop Labels (`readHumanLabels`, `saveHumanLabel`, `deleteHumanLabel`, `computeHumanLabelSummary`)**:
   - Stores `{ key, verdict: "pass" | "fail", note?, updatedAt }` in `human-labels.json` per run and computes agreement rate and Cohen's kappa (`cohensKappa`) against automated `coachOk` / `justifiedReady` verdicts.
 - **Trace Inspection (`listEvalTraces`, `getEvalTraceDetail`)**:
-  - Lists root runs from `traces.sqlite` enriched with `report.json` case labels, token sums (excluding `workflow` and `question-review` wrapper rows), and audit pass counts.
-  - `buildTraceDigest()` runs `presentTraceDetail()` and synthesizes `stageUsage` and ordered `EvalTraceStep[]` (parsing SDK `run_notebook` cell feedback via `parseCellFeedback()`, recovering Phase-2 SDK drafts from `message.completed` on audit failure, expanding multi-stage `question-review` pipelines, and listing `audit.hydrator` + `audit` child runs).
+  - Lists root runs from `traces.sqlite` enriched with `report.json` case labels, canonical `extractTraceUsageTokens()` token sums (excluding `workflow` and `question-review` wrapper rows), and audit pass counts.
+  - `buildTraceDigest()` runs `presentTraceDetail()` and synthesizes `stageUsage` (using `extractTraceUsageTokens()` across Codex, Anthropic/Claude ACP cache breakdowns, and Agy `thoughtTokens`) and ordered `EvalTraceStep[]` (parsing SDK `run_notebook` cell feedback via `parseCellFeedback()`, recovering Phase-2 SDK drafts from `message.completed` on audit failure, expanding multi-stage `question-review` pipelines, and listing `audit.hydrator` + `audit` child runs).
 - **Design Docs (`listRecommendations`, `getRecommendation`)**: Serves an allowlisted set of 4 markdown docs (`UNIFIED_AGENT_HARNESS_ARCHITECTURE.md`, `STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md`, `AGENT_EVALS_DESIGN.md`, `PYTHON_COACH_SDK_DESIGN.md`).
 
 ### Model Picker Hints (`lib/eval-model-hints.ts`)
 - **`aggregateEvalModelHints()`**: Scans up to 30 most recent `opening`/`checkpoint` runs (combining newest per `modelSpec::mode`) for warm approval rate, p50 duration, and tokens per approved turn, then overlays metrics from up to 16 recent full `auditor` runs (`totalItems >= 20`) plus up to 12 specialized `reference-help` (`totalItems >= 10`), `debrief` (`totalItems >= 6`), and `rating` (`totalItems >= 6`) runs (`referenceSummaryText`, `debriefSummaryText`, `ratingSummaryText`, `evaluationSummaryText`).
-- **`addAliasKeys()`**: Registers normalized alias keys across `ollama/<id>`, `openai-compat/ollama/<id>`, `openai-compat/ollama-cloud/<id>`, and unprefixed IDs so `AgentSettings` catalog lookups match regardless of provider prefix.
+- **`addAliasKeys()`**: Strips optional `@effort` suffixes (`@low|medium|high|minimal|xhigh|max|ultra`) and registers normalized alias keys across `ollama/<id>`, `openai-compat/ollama/<id>`, `openai-compat/ollama-cloud/<id>`, `agy-acp/<id>`, `claude-acp/<id>`, and unprefixed IDs so `AgentSettings` catalog lookups match regardless of provider prefix or effort suffix.
 - **`collectEvalModelHints()`**: Caches results in memory keyed by `${getEvalsRootDir()}::${id:mtimeMs...}` and invokes `getEvalRunDetail(id, undefined, { skipTraces: true })` to avoid opening SQLite trace DBs during settings requests.
 
 ## Relationships
