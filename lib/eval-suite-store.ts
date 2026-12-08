@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { extractTraceUsageTokens } from "./agent-traces";
 import { presentTraceDetail } from "./agent-trace-presentation";
 import type { TraceDetail, TraceEvent, TraceRun } from "./agent-trace-types";
 import type {
@@ -1840,7 +1841,7 @@ export function listEvalTraces(
       if (!["workflow", "question-review"].includes(String(row.kind)) && row.usage) {
         try {
           const u = JSON.parse(String(row.usage));
-          entry.tokens += Number(u?.totalTokens ?? u?.total_tokens ?? 0);
+          entry.tokens += extractTraceUsageTokens(u).totalTokens;
         } catch {}
       }
     }
@@ -1945,6 +1946,7 @@ function shortTraceModel(model: string): string {
   return model
     .replace(/^ollama\//, "")
     .replace(/^claude-acp\//, "")
+    .replace(/^agy-acp\//, "")
     .replace(/^openai-compat\/ollama-cloud\//, "")
     .replace(":1017", "");
 }
@@ -2330,14 +2332,12 @@ function buildTraceDigest(
     };
     entry.calls++;
     entry.durationMs += Math.max(0, (r.endedAt ?? r.startedAt) - r.startedAt);
-    const u: any = r.usage ?? {};
-    entry.inputTokens += Number(u.inputTokens ?? u.input_tokens ?? 0);
-    entry.cachedInputTokens += Number(u.cachedInputTokens ?? u.cached_input_tokens ?? 0);
-    entry.outputTokens += Number(u.outputTokens ?? u.output_tokens ?? 0);
-    entry.reasoningTokens += Number(
-      u.reasoningOutputTokens ?? u.reasoningTokens ?? u.reasoning_tokens ?? 0,
-    );
-    entry.totalTokens += Number(u.totalTokens ?? u.total_tokens ?? 0);
+    const parsedUsage = extractTraceUsageTokens(r.usage as any);
+    entry.inputTokens += parsedUsage.inputTokens;
+    entry.cachedInputTokens += parsedUsage.cachedInputTokens;
+    entry.outputTokens += parsedUsage.outputTokens;
+    entry.reasoningTokens += parsedUsage.reasoningTokens;
+    entry.totalTokens += parsedUsage.totalTokens;
     stageMap.set(key, entry);
   }
 
@@ -2356,7 +2356,7 @@ function buildTraceDigest(
       model: selectedRun.model ?? "",
       status: selectedRun.status,
       durationMs: Math.max(0, (selectedRun.endedAt ?? selectedRun.startedAt) - selectedRun.startedAt),
-      totalTokens: Number((selectedRun.usage as any)?.totalTokens ?? (selectedRun.usage as any)?.total_tokens ?? 0),
+      totalTokens: extractTraceUsageTokens(selectedRun.usage as any).totalTokens,
     });
     appendPresentedEventsToSteps(selectedPresentedEvents, steps, counters, isSdk, true);
     if (selectedRun.error) {
@@ -2398,7 +2398,7 @@ function buildTraceDigest(
         model: ar.model ?? "",
         status: ar.status,
         durationMs: Math.max(0, (ar.endedAt ?? ar.startedAt) - ar.startedAt),
-        totalTokens: Number((ar.usage as any)?.totalTokens ?? (ar.usage as any)?.total_tokens ?? 0),
+        totalTokens: extractTraceUsageTokens(ar.usage as any).totalTokens,
       });
       const arEvs = ar.id === selectedRun.id ? selectedPresentedEvents : loadPresentedEvents(ar);
       appendPresentedEventsToSteps(arEvs, steps, counters, isSdk, true);
@@ -2423,7 +2423,7 @@ function buildTraceDigest(
         model: sr.model ?? "",
         status: sr.status,
         durationMs: Math.max(0, (sr.endedAt ?? sr.startedAt) - sr.startedAt),
-        totalTokens: Number((sr.usage as any)?.totalTokens ?? (sr.usage as any)?.total_tokens ?? 0),
+        totalTokens: extractTraceUsageTokens(sr.usage as any).totalTokens,
       });
       const srEvs = sr.id === selectedRun.id ? selectedPresentedEvents : loadPresentedEvents(sr);
       appendPresentedEventsToSteps(srEvs, steps, counters, isSdk, true);

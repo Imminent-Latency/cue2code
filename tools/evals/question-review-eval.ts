@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { withAbortSignal } from "../../lib/agent-abort";
+import { extractTraceUsageTokens } from "../../lib/agent-traces";
 import {
   attemptVerdictSummary,
   discoverLocalEvalAttempts,
@@ -432,30 +433,32 @@ export async function runQuestionReviewEval(params: {
             const traceDb = await traces();
             const fam = (await traceDb.detail(rootTraceId)).family;
             for (const r of fam) {
-              const u = r.usage as any;
-              if (u) {
-                inputTokens += Number(u.inputTokens ?? 0);
-                cachedInputTokens += Number(u.cachedInputTokens ?? 0);
-                outputTokens += Number(u.outputTokens ?? 0);
-                reasoningTokens += Number(
-                  u.reasoningOutputTokens ?? u.reasoningTokens ?? 0,
-                );
-                totalTokens += Number(u.totalTokens ?? 0);
+              if (!["workflow", "question-review"].includes(r.kind) && r.usage) {
+                const parsed = extractTraceUsageTokens(r.usage as any);
+                inputTokens += parsed.inputTokens;
+                cachedInputTokens += parsed.cachedInputTokens;
+                outputTokens += parsed.outputTokens;
+                reasoningTokens += parsed.reasoningTokens;
+                totalTokens += parsed.totalTokens;
               }
               const evs = (await traceDb.detail(r.id)).events;
               for (const e of evs) {
+                const d: any =
+                  typeof e.data === "string"
+                    ? (() => {
+                        try {
+                          return JSON.parse(e.data);
+                        } catch {
+                          return {};
+                        }
+                      })()
+                    : e.data && typeof e.data === "object"
+                      ? e.data
+                      : {};
                 if (e.kind === "tool.completed") {
                   toolCalls++;
-                  let d: any = {};
-                  try {
-                    d = e.data ? JSON.parse(String(e.data)) : {};
-                  } catch {}
                   if (d.tool === "run_notebook") notebookCalls++;
                 } else if (e.kind === "question-review.sanitized") {
-                  let d: any = {};
-                  try {
-                    d = e.data ? JSON.parse(String(e.data)) : {};
-                  } catch {}
                   if (Array.isArray(d.notes)) sanitizedCount += d.notes.length;
                   else sanitizedCount++;
                 }
@@ -533,6 +536,10 @@ export async function runQuestionReviewEval(params: {
           );
 
         let totalTokens = 0;
+        let inputTokens = 0;
+        let cachedInputTokens = 0;
+        let outputTokens = 0;
+        let reasoningTokens = 0;
         let toolCalls = 0;
         let notebookCalls = 0;
         let sanitizedCount = 0;
@@ -541,18 +548,34 @@ export async function runQuestionReviewEval(params: {
             const traceDb = await traces();
             const fam = (await traceDb.detail(rootTraceId)).family;
             for (const r of fam) {
-              const u = r.usage as any;
-              if (u) totalTokens += Number(u.totalTokens ?? 0);
+              if (!["workflow", "question-review"].includes(r.kind) && r.usage) {
+                const parsed = extractTraceUsageTokens(r.usage as any);
+                inputTokens += parsed.inputTokens;
+                cachedInputTokens += parsed.cachedInputTokens;
+                outputTokens += parsed.outputTokens;
+                reasoningTokens += parsed.reasoningTokens;
+                totalTokens += parsed.totalTokens;
+              }
               const evs = (await traceDb.detail(r.id)).events;
               for (const e of evs) {
+                const d: any =
+                  typeof e.data === "string"
+                    ? (() => {
+                        try {
+                          return JSON.parse(e.data);
+                        } catch {
+                          return {};
+                        }
+                      })()
+                    : e.data && typeof e.data === "object"
+                      ? e.data
+                      : {};
                 if (e.kind === "tool.completed") {
                   toolCalls++;
-                  try {
-                    const d = e.data ? JSON.parse(String(e.data)) : {};
-                    if (d.tool === "run_notebook") notebookCalls++;
-                  } catch {}
+                  if (d.tool === "run_notebook") notebookCalls++;
                 } else if (e.kind === "question-review.sanitized") {
-                  sanitizedCount++;
+                  if (Array.isArray(d.notes)) sanitizedCount += d.notes.length;
+                  else sanitizedCount++;
                 }
               }
             }
@@ -587,10 +610,10 @@ export async function runQuestionReviewEval(params: {
           traceMetrics: {
             rootId: rootTraceId,
             totalTokens,
-            inputTokens: 0,
-            cachedInputTokens: 0,
-            outputTokens: 0,
-            reasoningTokens: 0,
+            inputTokens,
+            cachedInputTokens,
+            outputTokens,
+            reasoningTokens,
             toolCalls,
             notebookCalls,
             auditPasses: 0,

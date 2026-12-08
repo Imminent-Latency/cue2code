@@ -696,7 +696,7 @@ export class AgentRuntime {
     const includeAcp = (options?.includeAcp ?? true) && this.includeAcpModels;
     const includeOpenAiCompat = options?.includeOpenAiCompat ?? true;
     const [acpStatuses, openaiCompatStatuses] = await Promise.all([
-      includeAcp ? this.acp.statuses(["claude-acp"]).catch(() => []) : [],
+      includeAcp ? this.acp.statuses(["claude-acp", "agy-acp"]).catch(() => []) : [],
       includeOpenAiCompat
         ? this.openaiCompat.statuses().catch(() => [])
         : [],
@@ -1125,7 +1125,7 @@ export class AgentRuntime {
               : []),
             ...activeResearchTools.filter((t) => {
               if (
-                usingOpenAiCompat &&
+                (usingOpenAiCompat || acpProvider === "agy-acp") &&
                 (t.name === "search_java_reference" ||
                   t.name === "search_cpp_reference")
               ) {

@@ -1,6 +1,7 @@
 import {isRemoteJudgeId} from './client.mjs';
+import {ALLOWED_ORIGINS} from './origins.mjs';
 const terminal=new Set(['complete','unknown','failed']);
-const allowedOrigins=new Set(['http://127.0.0.1:4318','http://localhost:4318']);
+const allowedOrigins=new Set(ALLOWED_ORIGINS);
 const recordPrefix='job:';
 const authWindowKey='ui:authWindow';
 function clampInt(value,fallback,min,max){return Number.isFinite(value)?Math.min(max,Math.max(min,Math.round(value))):fallback;}
