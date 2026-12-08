@@ -144,16 +144,18 @@ test("learner reasoning inside Java questions is usable evidence; delivered assi
   assert.throws(() => validateReflection(a, r), /missing learner evidence/);
 });
 
-function saveRecording(db: AttemptStore, a: Attempt) {
-  db.save(a);
-  for (const e of a.events)
-    db.db
-      .prepare("INSERT INTO events VALUES(?,?,?)")
-      .run(a.id, e.seq, JSON.stringify(e));
-  for (const c of a.checkpoints)
-    db.db
-      .prepare("INSERT INTO checkpoints VALUES(?,?,?)")
-      .run(a.id, c.seq, c.source);
+async function saveRecording(db: AttemptStore, a: Attempt) {
+  await db.save(a);
+  await db.db.batch([
+    ...a.events.map((e) => ({
+      sql: "INSERT INTO events VALUES(?,?,?)",
+      args: [a.id, e.seq, JSON.stringify(e)],
+    })),
+    ...a.checkpoints.map((c) => ({
+      sql: "INSERT INTO checkpoints VALUES(?,?,?)",
+      args: [a.id, c.seq, c.source],
+    })),
+  ]);
 }
 
 test("real stock excerpt links timestamped reference questions to the later sorting deletion without asserting intent", () => {
@@ -330,7 +332,7 @@ test("offering optimization requires an explicit future target while remaining r
   assert.doesNotThrow(() => validateReflection(a, r));
 });
 
-test("current corrections and open revisits are searchable separately from historical interpretations and survive snapshots", () => {
+test("current corrections and open revisits are searchable separately from historical interpretations and survive snapshots", async () => {
   const a = withLearner(),
     r = response();
   a.demonstration = false;
@@ -376,63 +378,59 @@ test("current corrections and open revisits are searchable separately from histo
     records.some((e) => e.outcome === "needs-practice"),
     false,
   );
-  const db = new AttemptStore(":memory:"),
-    sandbox = new AttemptStore(":memory:", true),
-    restored = new AttemptStore(":memory:");
+  const db = await AttemptStore.open(":memory:"),
+    sandbox = await AttemptStore.open(":memory:", true),
+    restored = await AttemptStore.open(":memory:");
   try {
-    saveRecording(db, a);
+    await saveRecording(db, a);
     assert.equal(
-      db.memory
-        .search({ attemptId: a.id })
+      (await db.memory.search({ attemptId: a.id }))
         .filter((e) => e.outcome === "revisit").length,
       1,
     );
     const snap = parseSnapshot(
-      captureSnapshot(
+      await captureSnapshot(
         db,
         sandbox,
         { settings: null, browser: {}, pagesPreview: null },
         "Development fixture",
       ),
     );
-    replaceLibrary(restored, snap.practice);
-    assert.deepEqual(restored.get(a.id).evaluations, a.evaluations);
+    await replaceLibrary(restored, snap.practice);
+    assert.deepEqual((await restored.get(a.id)).evaluations, a.evaluations);
     assert.equal(
-      restored.memory
-        .search({ attemptId: a.id })
+      (await restored.memory.search({ attemptId: a.id }))
         .filter((e) => e.outcome === "revisit").length,
       1,
     );
-    const updated = restored.get(a.id);
+    const updated = await restored.get(a.id);
     const next = structuredClone(updated.evaluations.at(-1)!);
     next.createdAt = 3;
     next.development!.revisits[0].status = "dismissed";
     next.development!.revisits[0].learnerEvidence = [quote];
     updated.evaluations.push(next);
-    restored.save(updated);
+    await restored.save(updated);
     assert.equal(
-      restored.memory
-        .search({ attemptId: a.id })
+      (await restored.memory.search({ attemptId: a.id }))
         .filter((e) => e.outcome === "revisit").length,
       0,
     );
     assert.ok(
-      restored.memory
-        .search({ attemptId: a.id, includeSuperseded: true })
+      (await restored.memory.search({ attemptId: a.id, includeSuperseded: true }))
         .some((e) => e.outcome === "revisit-dismissed"),
     );
   } finally {
-    db.db.close();
-    sandbox.db.close();
-    restored.db.close();
+    await db.close();
+    await sandbox.close();
+    await restored.close();
   }
 });
 
 test("private preparation and subsequent replies retain development with immutable earlier revisions", async () => {
   const a = withLearner();
   a.reflection = { messages: [] };
-  const db = new AttemptStore(":memory:", true);
-  saveRecording(db, a);
+  const db = await AttemptStore.open(":memory:", true);
+  await saveRecording(db, a);
   const r = response();
   revisit(r);
   try {
@@ -441,14 +439,14 @@ test("private preparation and subsequent replies retain development with immutab
       model: "fixture",
     }));
     assert.equal(
-      db.get(a.id).reflection?.analysis?.development?.revisits.length,
+      (await db.get(a.id)).reflection?.analysis?.development?.revisits.length,
       1,
     );
     await continueReflection(db, a.id, async () => ({
       result: r,
       model: "fixture",
     }));
-    const before = structuredClone(db.get(a.id).evaluations[0]);
+    const before = structuredClone((await db.get(a.id)).evaluations[0]);
     const updated = structuredClone(r);
     updated.evaluation.development!.approaches[0].intent = {
       status: "corrected",
@@ -461,13 +459,13 @@ test("private preparation and subsequent replies retain development with immutab
       async () => ({ result: updated, model: "fixture" }),
       { id: quote.messageId, text: quote.quote },
     );
-    assert.deepEqual(db.get(a.id).evaluations[0], before);
+    assert.deepEqual((await db.get(a.id)).evaluations[0], before);
     assert.equal(
-      db.get(a.id).evaluations[1].development?.approaches[0].intent.status,
+      (await db.get(a.id)).evaluations[1].development?.approaches[0].intent.status,
       "corrected",
     );
   } finally {
-    db.db.close();
+    await db.close();
   }
 });
 

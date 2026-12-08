@@ -430,7 +430,8 @@ export async function runQuestionReviewEval(params: {
 
         if (rootTraceId) {
           try {
-            const fam = traces().detail(rootTraceId).family;
+            const traceDb = await traces();
+            const fam = (await traceDb.detail(rootTraceId)).family;
             for (const r of fam) {
               if (!["workflow", "question-review"].includes(r.kind) && r.usage) {
                 const parsed = extractTraceUsageTokens(r.usage as any);
@@ -440,7 +441,7 @@ export async function runQuestionReviewEval(params: {
                 reasoningTokens += parsed.reasoningTokens;
                 totalTokens += parsed.totalTokens;
               }
-              const evs = traces().detail(r.id).events;
+              const evs = (await traceDb.detail(r.id)).events;
               for (const e of evs) {
                 const d: any =
                   typeof e.data === "string"
@@ -544,7 +545,8 @@ export async function runQuestionReviewEval(params: {
         let sanitizedCount = 0;
         if (rootTraceId) {
           try {
-            const fam = traces().detail(rootTraceId).family;
+            const traceDb = await traces();
+            const fam = (await traceDb.detail(rootTraceId)).family;
             for (const r of fam) {
               if (!["workflow", "question-review"].includes(r.kind) && r.usage) {
                 const parsed = extractTraceUsageTokens(r.usage as any);
@@ -554,7 +556,7 @@ export async function runQuestionReviewEval(params: {
                 reasoningTokens += parsed.reasoningTokens;
                 totalTokens += parsed.totalTokens;
               }
-              const evs = traces().detail(r.id).events;
+              const evs = (await traceDb.detail(r.id)).events;
               for (const e of evs) {
                 const d: any =
                   typeof e.data === "string"

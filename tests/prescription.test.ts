@@ -82,10 +82,10 @@ async function drive(
         },
 ) {
   for (let tick = 0; tick < 100; tick++) {
-    const state = prescriptionStatus(db, choice);
+    const state = await prescriptionStatus(db, choice);
     if (state.job?.state !== "running") return state;
     for (const request of state.job.requests)
-      answerCatalogRequest(
+      await answerCatalogRequest(
         db,
         state.job.id,
         request.id,
@@ -97,10 +97,10 @@ async function drive(
 }
 
 test("agent chooses from deterministic shortlist without search_problems, verifies access, and survives snapshot restore", async () => {
-  const db = new AttemptStore(":memory:");
-  const sandbox = new AttemptStore(":memory:", true);
+  const db = await AttemptStore.open(":memory:");
+  const sandbox = await AttemptStore.open(":memory:", true);
   let calls = 0;
-  startPrescription(db, false, {
+  await startPrescription(db, false, {
     choice,
     skipDrain: true,
     run: async (input: any, tools, selectedChoice) => {
@@ -123,37 +123,37 @@ test("agent chooses from deterministic shortlist without search_problems, verifi
   assert.equal(status.prescription?.minutes, 15);
   assert.ok(status.prescription?.intent);
   assert.ok(status.prescription?.evidence[0].url);
-  assert.equal(db.memory.uses()[0].attemptId, undefined);
-  assert.equal(db.history().length, 0);
-  startPrescription(db, false, { choice, skipDrain: true, run: validRun });
+  assert.equal((await db.memory.uses())[0].attemptId, undefined);
+  assert.equal((await db.history()).length, 0);
+  await startPrescription(db, false, { choice, skipDrain: true, run: validRun });
   assert.equal(calls, 1);
   const snap = parseSnapshot(
-    captureSnapshot(
+    await captureSnapshot(
       db,
       sandbox,
       { settings: null, browser: {}, pagesPreview: null },
       "Fixture",
     ),
   );
-  const restored = new AttemptStore(":memory:");
-  replaceLibrary(restored, snap.practice);
-  assert.deepEqual(savedPrescription(restored, choice), status.prescription);
-  db.db.close();
-  sandbox.db.close();
-  restored.db.close();
+  const restored = await AttemptStore.open(":memory:");
+  await replaceLibrary(restored, snap.practice);
+  assert.deepEqual(await savedPrescription(restored, choice), status.prescription);
+  await db.close();
+  await sandbox.close();
+  await restored.close();
 });
 
 test("cold start allows empty evidenceIds when intent is attached without inventing evidence", async () => {
-  const db = new AttemptStore(":memory:");
-  db.db.exec(
+  const db = await AttemptStore.open(":memory:");
+  await db.db.exec(
     "DELETE FROM skill_evidence; DELETE FROM skill_evidence_search; DELETE FROM historical_evidence; DELETE FROM coaching_memories;",
   );
   assert.equal(recommend([]), null);
-  startPrescription(db, false, { choice, skipDrain: true, run: validRun });
+  await startPrescription(db, false, { choice, skipDrain: true, run: validRun });
   const status = await drive(db);
   assert.equal(status.job?.state, "complete", status.job?.error ?? "");
   assert.deepEqual(status.prescription?.evidence, []);
-  db.db.close();
+  await db.close();
 });
 
 test("F19: unverified choices, invented evidence and inaccessible problems never become prescriptions", async () => {
@@ -164,7 +164,7 @@ test("F19: unverified choices, invented evidence and inaccessible problems never
     "no-java",
     "identity",
   ]) {
-    const db = new AttemptStore(":memory:");
+    const db = await AttemptStore.open(":memory:");
     const run: Run = async (input, tools, selectedChoice) => {
       if (kind === "unverified")
         return {
@@ -184,7 +184,7 @@ test("F19: unverified choices, invented evidence and inaccessible problems never
         (r.value as any).evidenceIds = ["invented-record"];
       return r;
     };
-    startPrescription(db, false, { choice, skipDrain: true, run });
+    await startPrescription(db, false, { choice, skipDrain: true, run });
     const result = await drive(db, () => ({
       ...problem,
       locked: kind === "locked",
@@ -193,36 +193,36 @@ test("F19: unverified choices, invented evidence and inaccessible problems never
     }));
     assert.equal(result.job?.state, "failed", kind);
     assert.equal(result.prescription, undefined);
-    assert.equal(db.memory.uses().length, 0);
-    db.db.close();
+    assert.equal((await db.memory.uses()).length, 0);
+    await db.close();
   }
 });
 
 test("only active preferences and nonexcluded corrected evidence reach the planner; planning preference invalidates cache", async () => {
-  const db = new AttemptStore(":memory:");
-  const suggested = db.memory.list()[0];
+  const db = await AttemptStore.open(":memory:");
+  const suggested = (await db.memory.list())[0];
   suggested.status = "proposed";
-  db.db
-    .prepare("UPDATE coaching_memories SET data=? WHERE id=?")
-    .run(JSON.stringify(suggested), suggested.id);
-  const [excluded, corrected] = db.memory.search();
-  db.memory.correctEvidence(
+  await db.db.run(
+    "UPDATE coaching_memories SET data=? WHERE id=?",
+    [JSON.stringify(suggested), suggested.id],
+  );
+  const [excluded, corrected] = await db.memory.search();
+  await db.memory.correctEvidence(
     excluded.id,
     0,
     "Exclude this erroneous interpretation",
     true,
   );
-  db.memory.correctEvidence(
+  await db.memory.correctEvidence(
     corrected.id,
     0,
     "This was explained independently",
   );
   const run: Run = async (input: any, tools, selectedChoice) => {
-    assert.ok(
-      input.activePreferences.every(
-        (p: any) => db.memory.get(p.id)?.status === "active",
-      ),
+    const activeChecks = await Promise.all(
+      input.activePreferences.map(async (p: any) => (await db.memory.get(p.id))?.status === "active"),
     );
+    assert.ok(activeChecks.every(Boolean));
     assert.ok(!input.activePreferences.some((p: any) => p.id === suggested.id));
     assert.ok(!input.evidence.some((e: any) => e.id === excluded.id));
     const { records } = (await tools.handle("find_skill_evidence", {
@@ -236,25 +236,25 @@ test("only active preferences and nonexcluded corrected evidence reach the plann
     );
     return validRun(input, tools, selectedChoice);
   };
-  startPrescription(db, false, { choice, skipDrain: true, run });
+  await startPrescription(db, false, { choice, skipDrain: true, run });
   const checked = await drive(db);
   assert.equal(checked.job?.state, "complete", checked.job?.error ?? "");
   // Non-planning evidence edits do NOT churn contextKey, whereas planning preferences DO invalidate
-  assert.ok(savedPrescription(db, choice));
-  db.memory.add({ text: "Prefer concise graph drills", scope: "planning" });
-  assert.equal(savedPrescription(db, choice), undefined);
-  db.db.close();
+  assert.ok(await savedPrescription(db, choice));
+  await db.memory.add({ text: "Prefer concise graph drills", scope: "planning" });
+  assert.equal(await savedPrescription(db, choice), undefined);
+  await db.close();
 });
 
 test("another choice excludes prior suggestion, supports batch-2 fallback, and preserves evidence", async () => {
-  const db = new AttemptStore(":memory:");
-  const before = db.memory.search();
-  startPrescription(db, false, { choice, skipDrain: true, run: validRun });
+  const db = await AttemptStore.open(":memory:");
+  const before = await db.memory.search();
+  await startPrescription(db, false, { choice, skipDrain: true, run: validRun });
   const first = await drive(db);
   const firstSlug = first.prescription!.slug;
   assert.ok(["contains-duplicate", "ransom-note"].includes(firstSlug));
 
-  startPrescription(db, true, {
+  await startPrescription(db, true, {
     choice,
     skipDrain: true,
     run: async (input: any, tools, selectedChoice) => {
@@ -270,31 +270,31 @@ test("another choice excludes prior suggestion, supports batch-2 fallback, and p
   const second = await drive(db);
   assert.equal(second.job?.state, "complete", second.job?.error ?? "");
   assert.notEqual(second.prescription?.slug, firstSlug);
-  assert.deepEqual(db.memory.search(), before);
-  db.db.close();
+  assert.deepEqual(await db.memory.search(), before);
+  await db.close();
 });
 
 test("history changes during generation cannot save stale advice; active/unsettled attempts gate prescriptions", async () => {
-  const db = new AttemptStore(":memory:");
-  startPrescription(db, false, {
+  const db = await AttemptStore.open(":memory:");
+  await startPrescription(db, false, {
     choice,
     skipDrain: true,
     run: async (...args) => {
       const result = await validRun(...args);
-      db.memory.add({ text: "Prefer brief reasons", scope: "planning" });
+      await db.memory.add({ text: "Prefer brief reasons", scope: "planning" });
       return result;
     },
   });
   const status = await drive(db);
   assert.equal(status.job?.state, "failed");
   assert.match(status.job!.error!, /changed/);
-  const a = db.create({ ...problem, titleSlug: "ransom-note" }, 60000, false);
-  assert.equal(recommend(db.history())?.basedOn, a.id);
-  assert.throws(
+  const a = await db.create({ ...problem, titleSlug: "ransom-note" }, 60000, false);
+  assert.equal(recommend(await db.history())?.basedOn, a.id);
+  await assert.rejects(
     () => startPrescription(db, false, { choice, skipDrain: true, run: validRun }),
     /current learning session/,
   );
-  db.db.close();
+  await db.close();
 });
 
 test("planner runtime exposes only scoped prescription tools, honors Low, and cleans up", async () => {
@@ -366,19 +366,24 @@ test("a library reset cancels pending catalog work without saving stale prescrip
   const dir = mkdtempSync(path.join(tmpdir(), "duo-prescription-"));
   const prior = process.env.DUO_DATABASE;
   process.env.DUO_DATABASE = path.join(dir, "practice.sqlite");
-  const db = new AttemptStore(":memory:");
+  const db = await AttemptStore.open(":memory:");
   try {
-    startPrescription(db, false, { choice, skipDrain: true, run: validRun });
-    assert.equal(prescriptionStatus(db, choice).job?.requests.length, 1);
+    await startPrescription(db, false, { choice, skipDrain: true, run: validRun });
+    let pendingStatus = await prescriptionStatus(db, choice);
+    for (let i = 0; i < 20 && !pendingStatus.job?.requests.length; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+      pendingStatus = await prescriptionStatus(db, choice);
+    }
+    assert.equal(pendingStatus.job?.requests.length, 1);
     advanceGeneration();
-    assert.equal(prescriptionStatus(db, choice).job?.state, "failed");
+    assert.equal((await prescriptionStatus(db, choice)).job?.state, "failed");
     await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(db.memory.uses().length, 0);
-    startPrescription(db, false, { choice, skipDrain: true, run: validRun });
+    assert.equal((await db.memory.uses()).length, 0);
+    await startPrescription(db, false, { choice, skipDrain: true, run: validRun });
     const state = await drive(db);
     assert.equal(state.job?.state, "complete", state.job?.error ?? "");
   } finally {
-    db.db.close();
+    await db.close();
     rmSync(dir, { recursive: true, force: true });
     if (prior === undefined) delete process.env.DUO_DATABASE;
     else process.env.DUO_DATABASE = prior;
@@ -386,10 +391,14 @@ test("a library reset cancels pending catalog work without saving stale prescrip
 });
 
 test("catalog failures are retryable and a successful retry leaves attempts untouched", async () => {
-  const db = new AttemptStore(":memory:");
-  startPrescription(db, false, { choice, skipDrain: true, run: validRun });
-  const state = prescriptionStatus(db, choice);
-  answerCatalogRequest(
+  const db = await AttemptStore.open(":memory:");
+  await startPrescription(db, false, { choice, skipDrain: true, run: validRun });
+  let state = await prescriptionStatus(db, choice);
+  for (let i = 0; i < 20 && !state.job?.requests.length; i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    state = await prescriptionStatus(db, choice);
+  }
+  await answerCatalogRequest(
     db,
     state.job!.id,
     state.job!.requests[0].id,
@@ -397,21 +406,21 @@ test("catalog failures are retryable and a successful retry leaves attempts unto
     "Browser bridge unavailable",
   );
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(prescriptionStatus(db, choice).job?.state, "failed");
-  assert.equal(db.memory.uses().length, 0);
-  startPrescription(db, false, { choice, skipDrain: true, run: validRun });
+  assert.equal((await prescriptionStatus(db, choice)).job?.state, "failed");
+  assert.equal((await db.memory.uses()).length, 0);
+  await startPrescription(db, false, { choice, skipDrain: true, run: validRun });
   assert.equal((await drive(db)).job?.state, "complete");
-  assert.equal(db.history().length, 0);
-  db.db.close();
+  assert.equal((await db.history()).length, 0);
+  await db.close();
 });
 
 test("explicit revisit targets reach the planner after reflection completion and excluded targets do not", async () => {
   const { developmentFixture } = await import("../tools/reflection-fixture");
   for (const excluded of [false, true]) {
-    const db = new AttemptStore(":memory:");
-    const a = db.create(demoProblem, 60000, false);
-    db.transition(a.id, "finish");
-    const saved = db.get(a.id);
+    const db = await AttemptStore.open(":memory:");
+    const a = await db.create(demoProblem, 60000, false);
+    await db.transition(a.id, "finish");
+    const saved = await db.get(a.id);
     saved.phase = "complete";
     saved.learningExit = { reason: "manual", at: Date.now() };
     const development = developmentFixture();
@@ -448,13 +457,18 @@ test("explicit revisit targets reach the planner after reflection completion and
         evidenceThrough: saved.lastSeq,
       },
     ];
-    db.save(saved);
-    const target = db.memory
-      .search({ attemptId: a.id })
-      .find((e) => e.outcome === "revisit")!;
+    await db.save(saved);
+    const target = (await db.memory.search({ attemptId: a.id })).find(
+      (e) => e.outcome === "revisit",
+    )!;
     if (excluded)
-      db.memory.correctEvidence(target.id, 0, "Do not use this target.", true);
-    db.memory.indexImported(
+      await db.memory.correctEvidence(
+        target.id,
+        0,
+        "Do not use this target.",
+        true,
+      );
+    await db.memory.indexImported(
       Array.from({ length: 205 }, (_, i) => ({
         id: `newer-${i}`,
         skill: `Recent topic ${i}`,
@@ -463,12 +477,12 @@ test("explicit revisit targets reach the planner after reflection completion and
       })),
     );
     assert.equal(
-      db.memory.search({ limit: 200 }).some((e) => e.id === target.id),
+      (await db.memory.search({ limit: 200 })).some((e) => e.id === target.id),
       false,
     );
 
     let inspected = false;
-    startPrescription(db, false, {
+    await startPrescription(db, false, {
       choice,
       skipDrain: true,
       run: async (input: any, ...rest) => {
@@ -487,12 +501,12 @@ test("explicit revisit targets reach the planner after reflection completion and
     const status = await drive(db);
     assert.equal(status.job?.state, "complete", status.job?.error ?? "");
     assert.equal(inspected, true);
-    db.db.close();
+    await db.close();
   }
 });
 
 test("inspect_problem attaches supportAnalysis and persists planner supportCode onto prescription", async () => {
-  const db = new AttemptStore(":memory:");
+  const db = await AttemptStore.open(":memory:");
   const customStarter = `class Solution {
     public CustomGridCell nextCell(CustomGridCell cell) {
         return cell;
@@ -505,7 +519,7 @@ test("inspect_problem attaches supportAnalysis and persists planner supportCode 
     javaStarter: customStarter,
   };
   let inspectedToolOut: any;
-  startPrescription(db, false, {
+  await startPrescription(db, false, {
     choice,
     skipDrain: true,
     run: async (input: any, tools, selectedChoice) => {
@@ -539,26 +553,26 @@ test("inspect_problem attaches supportAnalysis and persists planner supportCode 
     state.prescription?.supportCode?.java ?? "",
     /class CustomGridCell/,
   );
-  db.db.close();
+  await db.close();
 });
 
 test("savedPrescription invalidates after launching/completing the prescribed attempt without falling back to skipped rows", async () => {
-  const db = new AttemptStore(":memory:");
-  startPrescription(db, false, { choice, skipDrain: true, run: validRun });
+  const db = await AttemptStore.open(":memory:");
+  await startPrescription(db, false, { choice, skipDrain: true, run: validRun });
   const first = await drive(db);
   assert.equal(first.job?.state, "complete", first.job?.error ?? "");
 
-  startPrescription(db, true, { choice, skipDrain: true, run: validRun });
+  await startPrescription(db, true, { choice, skipDrain: true, run: validRun });
   const second = await drive(db);
   assert.equal(second.job?.state, "complete", second.job?.error ?? "");
   const p = second.prescription!;
-  assert.equal(savedPrescription(db, choice)?.id, p.id);
+  assert.equal((await savedPrescription(db, choice))?.id, p.id);
 
   const launchProblem =
     p.slug === altProblem.titleSlug
       ? altProblem
       : { ...problem, titleSlug: p.slug, title: p.title };
-  const attempt = db.create(
+  const attempt = await db.create(
     launchProblem,
     (p.minutes ?? 15) * 60_000,
     false,
@@ -574,39 +588,39 @@ test("savedPrescription invalidates after launching/completing the prescribed at
       rated: true,
     },
   );
-  db.transition(attempt.id, "finish");
-  const finished = db.get(attempt.id);
+  await db.transition(attempt.id, "finish");
+  const finished = await db.get(attempt.id);
   finished.phase = "complete";
-  db.save(finished);
+  await db.save(finished);
 
-  assert.equal(savedPrescription(db, choice), undefined);
-  db.db.close();
+  assert.equal(await savedPrescription(db, choice), undefined);
+  await db.close();
 });
 
 test("savedPrescription invalidates after a newer non-prescribed practice attempt but ignores demonstration attempts", async () => {
-  const db = new AttemptStore(":memory:");
-  startPrescription(db, false, { choice, skipDrain: true, run: validRun });
+  const db = await AttemptStore.open(":memory:");
+  await startPrescription(db, false, { choice, skipDrain: true, run: validRun });
   const status = await drive(db);
   assert.equal(status.job?.state, "complete", status.job?.error ?? "");
   const p = status.prescription!;
-  assert.equal(savedPrescription(db, choice)?.id, p.id);
+  assert.equal((await savedPrescription(db, choice))?.id, p.id);
 
-  db.create(
+  await db.create(
     demoProblem,
     15 * 60_000,
     true,
     p.createdAt + 1000,
     "java",
   );
-  assert.equal(savedPrescription(db, choice)?.id, p.id);
+  assert.equal((await savedPrescription(db, choice))?.id, p.id);
 
-  db.create(
+  await db.create(
     { ...problem, titleSlug: "two-sum", title: "Two Sum" },
     15 * 60_000,
     false,
     p.createdAt + 2000,
     "java",
   );
-  assert.equal(savedPrescription(db, choice), undefined);
-  db.db.close();
+  assert.equal(await savedPrescription(db, choice), undefined);
+  await db.close();
 });

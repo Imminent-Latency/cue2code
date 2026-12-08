@@ -180,9 +180,9 @@ const postSchema = z.discriminatedUnion("action", [
   }),
 ]);
 
-function defaultLang() {
+async function defaultLang() {
   try {
-    return resolveProfileLanguage(database(), activeProfileId());
+    return await resolveProfileLanguage(await database(), activeProfileId());
   } catch {
     return "java" as const;
   }
@@ -191,11 +191,11 @@ function defaultLang() {
 export async function GET(req: Request) {
   try {
     localRequest(req);
-    const store = aocDatabase();
+    const store = await aocDatabase();
     return json({
       year: AOC_YEAR,
-      calendar: store.getCalendar(AOC_YEAR),
-      days: store.listDaySummaries(AOC_YEAR),
+      calendar: await store.getCalendar(AOC_YEAR),
+      days: await store.listDaySummaries(AOC_YEAR),
       toolchain: probeAocToolchains(),
     });
   } catch (e) {
@@ -208,15 +208,15 @@ export async function POST(req: Request) {
     localRequest(req);
     const body = postSchema.parse(await req.json());
     localRequest(req);
-    const store = aocDatabase();
+    const store = await aocDatabase();
 
     if (body.action === "save-calendar") {
-      const calendar = store.saveCalendar(body.calendar);
-      return json({ calendar, days: store.listDaySummaries(AOC_YEAR) });
+      const calendar = await store.saveCalendar(body.calendar);
+      return json({ calendar, days: await store.listDaySummaries(AOC_YEAR) });
     }
 
     if (body.action === "fetch-public-calendar") {
-      const existing = store.getCalendar(AOC_YEAR);
+      const existing = await store.getCalendar(AOC_YEAR);
       if (
         !body.force &&
         existing.fetchedAt > 0 &&
@@ -224,30 +224,31 @@ export async function POST(req: Request) {
       ) {
         return json({
           calendar: existing,
-          days: store.listDaySummaries(AOC_YEAR),
+          days: await store.listDaySummaries(AOC_YEAR),
           cached: true,
         });
       }
       const fetched = await fetchPublicAocCalendar();
-      const calendar = store.saveCalendar(fetched);
+      const calendar = await store.saveCalendar(fetched);
       return json({
         calendar,
-        days: store.listDaySummaries(AOC_YEAR),
+        days: await store.listDaySummaries(AOC_YEAR),
         cached: false,
       });
     }
 
     if (body.action === "save-day") {
-      const day = store.saveFetchedDay(
+      const day = await store.saveFetchedDay(
         body.payload,
         body.sourceMode,
-        defaultLang(),
+        await defaultLang(),
       );
-      return json({ day, days: store.listDaySummaries(AOC_YEAR) });
+      return json({ day, days: await store.listDaySummaries(AOC_YEAR) });
     }
 
     if (body.action === "fetch-public-day") {
-      const existing = store.getDay(body.day, defaultLang(), AOC_YEAR);
+      const lang = await defaultLang();
+      const existing = await store.getDay(body.day, lang, AOC_YEAR);
       if (
         !body.force &&
         existing.part1Html &&
@@ -260,12 +261,12 @@ export async function POST(req: Request) {
       if (!fetched.part1Html) {
         throw httpError("Could not parse puzzle description for this day.", 502);
       }
-      const day = store.saveFetchedDay(fetched, "public", defaultLang());
+      const day = await store.saveFetchedDay(fetched, "public", lang);
       return json({ day, cached: false });
     }
 
     if (body.action === "save-input") {
-      const day = store.saveInput(body.day, body.input, body.source, AOC_YEAR);
+      const day = await store.saveInput(body.day, body.input, body.source, AOC_YEAR);
       return json({
         day,
         projects: {
@@ -276,7 +277,7 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "save-code") {
-      const day = store.saveCode(
+      const day = await store.saveCode(
         body.day,
         body.language,
         body.source,
@@ -287,21 +288,21 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "reset-code") {
-      const day = store.resetCode(body.day, body.language, AOC_YEAR, {
+      const day = await store.resetCode(body.day, body.language, AOC_YEAR, {
         sessionId: body.sessionId,
       });
       return json({ day });
     }
 
     if (body.action === "save-examples") {
-      const day = store.saveExamples(body.day, body.examples, AOC_YEAR, {
+      const day = await store.saveExamples(body.day, body.examples, AOC_YEAR, {
         sessionId: body.sessionId,
       });
       return json({ day });
     }
 
     if (body.action === "record-submission") {
-      const day = store.recordSubmission(
+      const day = await store.recordSubmission(
         body.day,
         {
           id: body.submission.id || crypto.randomUUID(),
@@ -323,11 +324,11 @@ export async function POST(req: Request) {
           sessionId: body.sessionId ?? body.submission.sessionId,
         },
       );
-      return json({ day, days: store.listDaySummaries(AOC_YEAR) });
+      return json({ day, days: await store.listDaySummaries(AOC_YEAR) });
     }
 
     if (body.action === "fs-write") {
-      const project = store.putProjectFile(
+      const project = await store.putProjectFile(
         body.day,
         body.language,
         body.path,
@@ -336,8 +337,8 @@ export async function POST(req: Request) {
       );
       const day =
         body.path.trim() === "input.txt"
-          ? store.getDay(body.day, body.language, AOC_YEAR)
-          : store.saveCode(
+          ? await store.getDay(body.day, body.language, AOC_YEAR)
+          : await store.saveCode(
               body.day,
               body.language,
               body.content,
@@ -347,7 +348,7 @@ export async function POST(req: Request) {
       return json({
         project,
         day,
-        days: store.listDaySummaries(AOC_YEAR),
+        days: await store.listDaySummaries(AOC_YEAR),
       });
     }
 
@@ -359,7 +360,7 @@ export async function POST(req: Request) {
         body.content,
         AOC_YEAR,
       );
-      return json({ project, days: store.listDaySummaries(AOC_YEAR) });
+      return json({ project, days: await store.listDaySummaries(AOC_YEAR) });
     }
 
     if (body.action === "fs-create-folder") {
@@ -369,22 +370,22 @@ export async function POST(req: Request) {
         body.path,
         AOC_YEAR,
       );
-      return json({ project, days: store.listDaySummaries(AOC_YEAR) });
+      return json({ project, days: await store.listDaySummaries(AOC_YEAR) });
     }
 
     if (body.action === "fs-rename") {
-      const project = store.renameProjectPath(
+      const project = await store.renameProjectPath(
         body.day,
         body.language,
         body.oldPath,
         body.newPath,
         AOC_YEAR,
       );
-      const day = store.getDay(body.day, defaultLang(), AOC_YEAR);
+      const day = await store.getDay(body.day, await defaultLang(), AOC_YEAR);
       return json({
         project,
         day,
-        days: store.listDaySummaries(AOC_YEAR),
+        days: await store.listDaySummaries(AOC_YEAR),
       });
     }
 
@@ -395,25 +396,25 @@ export async function POST(req: Request) {
         body.path,
         AOC_YEAR,
       );
-      return json({ project, days: store.listDaySummaries(AOC_YEAR) });
+      return json({ project, days: await store.listDaySummaries(AOC_YEAR) });
     }
 
     if (body.action === "fs-reset-day") {
-      const project = store.resetDayStarter(body.day, body.language, AOC_YEAR, {
+      const project = await store.resetDayStarter(body.day, body.language, AOC_YEAR, {
         sessionId: body.sessionId,
       });
-      const day = store.getDay(body.day, body.language, AOC_YEAR);
-      return json({ project, day, days: store.listDaySummaries(AOC_YEAR) });
+      const day = await store.getDay(body.day, body.language, AOC_YEAR);
+      return json({ project, day, days: await store.listDaySummaries(AOC_YEAR) });
     }
 
     if (body.action === "set-entry-file") {
-      const day = store.setDayEntryFile(
+      const day = await store.setDayEntryFile(
         body.day,
         body.language,
         body.entryPath,
         AOC_YEAR,
       );
-      return json({ day, days: store.listDaySummaries(AOC_YEAR) });
+      return json({ day, days: await store.listDaySummaries(AOC_YEAR) });
     }
 
     throw httpError("Unsupported AoC action.", 400);

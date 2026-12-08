@@ -74,20 +74,20 @@ export async function POST(req: Request) {
       return json({ stopped: stopAocRun(body.runId) });
     }
 
-    const store = aocDatabase();
+    const store = await aocDatabase();
 
     if (body.action === "run-terminal") {
-      const project = store.ensureProjectForDay(
+      const project = await store.ensureProjectForDay(
         body.day,
         body.language,
         AOC_YEAR,
       );
-      const dayRecord = store.getDay(body.day, body.language, AOC_YEAR);
+      const dayRecord = await store.getDay(body.day, body.language, AOC_YEAR);
       const entryPath =
         body.entryPath ??
         dayRecord.entryFiles?.[body.language] ??
         defaultEntryPath(body.language, body.day);
-      store.setDayEntryFile(body.day, body.language, entryPath, AOC_YEAR);
+      await store.setDayEntryFile(body.day, body.language, entryPath, AOC_YEAR);
 
       const encoder = new TextEncoder();
       const stream = new ReadableStream({
@@ -116,7 +116,7 @@ export async function POST(req: Request) {
               signal: req.signal,
               onEvent: (event) => send(event),
             });
-            const updatedDay = store.appendRuns(body.day, [result], AOC_YEAR, {
+            const updatedDay = await store.appendRuns(body.day, [result], AOC_YEAR, {
               sessionId: body.sessionId,
               activeFile: body.activeFile,
               language: body.language,
@@ -151,7 +151,7 @@ export async function POST(req: Request) {
 
     if (body.files && resolvedEntry) {
       if (body.files[resolvedEntry] !== undefined) {
-        store.putProjectFile(
+        await store.putProjectFile(
           body.day,
           body.language,
           resolvedEntry,
@@ -159,7 +159,7 @@ export async function POST(req: Request) {
           AOC_YEAR,
         );
       }
-      store.setDayEntryFile(body.day, body.language, resolvedEntry, AOC_YEAR);
+      await store.setDayEntryFile(body.day, body.language, resolvedEntry, AOC_YEAR);
     }
 
     const codeToSave =
@@ -167,7 +167,7 @@ export async function POST(req: Request) {
       body.source ??
       "";
     if (codeToSave || body.source !== undefined) {
-      store.saveCode(body.day, body.language, codeToSave, body.part, AOC_YEAR);
+      await store.saveCode(body.day, body.language, codeToSave, body.part, AOC_YEAR);
     }
 
     const results = await runAocBatch({
@@ -186,12 +186,12 @@ export async function POST(req: Request) {
 
     const day =
       results.length > 0
-        ? store.appendRuns(body.day, results, AOC_YEAR, {
+        ? await store.appendRuns(body.day, results, AOC_YEAR, {
             sessionId: body.sessionId,
             activeFile: body.activeFile,
             language: body.language,
           })
-        : store.getDay(body.day, body.language, AOC_YEAR);
+        : await store.getDay(body.day, body.language, AOC_YEAR);
 
     return json({
       results:

@@ -940,7 +940,8 @@ export async function runDebriefEval(params: {
 
         if (rootTraceId) {
           try {
-            const fam = traces().detail(rootTraceId).family;
+            const traceDb = await traces();
+            const fam = (await traceDb.detail(rootTraceId)).family;
             for (const r of fam) {
               if (r.kind === "audit") auditCalls++;
               if (r.kind !== "workflow" && r.usage) {
@@ -951,7 +952,7 @@ export async function runDebriefEval(params: {
                 reasoningTokens += parsed.reasoningTokens;
                 totalTokens += parsed.totalTokens;
               }
-              for (const e of traces().detail(r.id).events) {
+              for (const e of (await traceDb.detail(r.id)).events) {
                 if (e.kind === "tool.completed") toolCalls++;
               }
             }
