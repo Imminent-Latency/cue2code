@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { Sparkles, Send, Square } from "lucide-react";
 import { Button } from "./ui";
+import CoachText from "./coach-text";
 import { AiFeedbackPrompt } from "./feedback";
 import { api } from "@/lib/browser";
 import type { LanguageId } from "@/lib/languages";
@@ -198,7 +199,7 @@ export default function PrescriptionCoachDrawer({
           data-report-region="prescription"
           data-report-label="Recommendation adjustment reply"
         >
-          <p className="small">{reply}</p>
+          <CoachText className="small">{reply}</CoachText>
           {lastExchange && (
             <AiFeedbackPrompt
               variant="inline"

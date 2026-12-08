@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import DOMPurify from "dompurify";
-import { SegmentedControl, Select } from "@mantine/core";
+import { Popover, SegmentedControl, Select } from "@mantine/core";
 import {
   ArrowLeft,
   BookMarked,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   Download,
   ExternalLink,
   FolderTree,
@@ -18,6 +19,7 @@ import {
   RefreshCw,
   RotateCcw,
   Send,
+  SlidersHorizontal,
   Square,
   Star,
   Terminal,
@@ -149,6 +151,7 @@ export default function AocWorkbench({
   onSyncBridgeAction,
   onDayUpdated,
   onRefreshToolchain,
+  onLanguageChange,
 }: {
   initialDay: AocDayRecord;
   starters: { java: string; cpp: string };
@@ -159,6 +162,7 @@ export default function AocWorkbench({
   onSyncBridgeAction: () => void;
   onDayUpdated: (day: AocDayRecord) => void;
   onRefreshToolchain: () => Promise<void>;
+  onLanguageChange?: (language: LanguageId) => void;
 }) {
   const [day, setDay] = useState<AocDayRecord>(initialDay);
   const [language, setLanguage] = useState<LanguageId>(
@@ -203,6 +207,7 @@ export default function AocWorkbench({
   const [timeoutMs, setTimeoutMs] = useState<number>(15_000);
   const [cppOpt, setCppOpt] = useState<"O2" | "O0">("O2");
   const [argsInput, setArgsInput] = useState("");
+  const [runConfigOpen, setRunConfigOpen] = useState(false);
   const [terminalCleared, setTerminalCleared] = useState(false);
   const [terminalLive, setTerminalLive] = useState<TerminalLiveRun | null>(
     null,
@@ -333,6 +338,10 @@ export default function AocWorkbench({
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialDay.day]);
+
+  useEffect(() => {
+    onLanguageChange?.(language);
+  }, [language, onLanguageChange]);
 
   useEffect(() => {
     if (language === "cpp") {
@@ -1206,6 +1215,27 @@ export default function AocWorkbench({
     />
   );
 
+  const workspaceTextFiles = useMemo(
+    () =>
+      Object.keys(activeProject.files)
+        .filter((p) => p.toLowerCase().endsWith(".txt"))
+        .sort((a, b) =>
+          a === "input.txt" ? -1 : b === "input.txt" ? 1 : a.localeCompare(b),
+        )
+        .slice(0, 4),
+    [activeProject.files],
+  );
+  const entryShortName = activeEntryPath.split("/").pop() ?? activeEntryPath;
+  const hasCustomRunConfig =
+    Boolean(argsInput.trim()) ||
+    timeoutMs !== 15_000 ||
+    (language === "cpp" && cppOpt !== "O2");
+  const runConfigSummary = `${activeEntryPath} · ${
+    argsInput.trim() ? `args: ${argsInput.trim()}` : "stdin: input.txt"
+  } · ${timeoutMs / 1000}s${language === "cpp" ? ` · -${cppOpt}` : ""}${
+    activeToolchain?.available ? "" : ` · ${langCfg.shortLabel} missing`
+  }`;
+
   const centerEditor = (
     <EditorSurface
       multiFileTabs={features.multiFileTabs}
@@ -1217,64 +1247,202 @@ export default function AocWorkbench({
       onCloseTab={closeTab}
       headerControls={
         <div className="aoc-editor-controls">
-          {features.runEntrySelector && (
-            <Select
-              aria-label="Run entry file"
-              size="xs"
-              w={158}
-              allowDeselect={false}
-              leftSection={<Play size={11} className="aoc-run-select-icon" />}
-              leftSectionWidth={24}
-              leftSectionPointerEvents="none"
-              value={activeEntryPath}
-              onChange={(v) => v && void handleSetEntryFile(v)}
-              renderOption={({ option }) => (
-                <span className="aoc-run-select-option">
-                  <Play size={11} className="aoc-run-select-icon" />
-                  <span>{option.label}</span>
+          <Popover
+            opened={runConfigOpen}
+            onChange={setRunConfigOpen}
+            position="bottom-end"
+            width={340}
+            shadow="md"
+            withinPortal
+          >
+            <Popover.Target>
+              <button
+                type="button"
+                className={
+                  "aoc-run-config-btn" +
+                  (hasCustomRunConfig ? " is-customized" : "") +
+                  (!activeToolchain?.available ? " is-warning" : "")
+                }
+                aria-label="Run configuration"
+                aria-expanded={runConfigOpen}
+                aria-haspopup="dialog"
+                title={`Run configuration: ${runConfigSummary}`}
+                onClick={() => setRunConfigOpen((o) => !o)}
+              >
+                <Play size={11} className="aoc-run-select-icon" />
+                <span className="aoc-run-config-name">{entryShortName}</span>
+                {hasCustomRunConfig && (
+                  <span className="aoc-run-config-dot" aria-hidden="true" />
+                )}
+                <ChevronDown size={13} className="aoc-run-config-caret" />
+              </button>
+            </Popover.Target>
+            <Popover.Dropdown className="aoc-run-config-popover">
+              <div className="aoc-run-config-head">
+                <strong>
+                  <SlidersHorizontal size={13} /> Run Configuration
+                </strong>
+                <span
+                  className={
+                    "aoc-run-config-toolchain" +
+                    (activeToolchain?.available ? "" : " is-warning")
+                  }
+                  title={activeToolchain?.detail}
+                >
+                  {activeToolchain?.available
+                    ? langCfg.profileLabel
+                    : `${langCfg.shortLabel} missing`}
                 </span>
+              </div>
+
+              {features.runEntrySelector && (
+                <div className="aoc-run-config-field">
+                  <label htmlFor="aoc-run-config-entry">Entry file</label>
+                  <Select
+                    id="aoc-run-config-entry"
+                    aria-label="Run entry file"
+                    size="xs"
+                    allowDeselect={false}
+                    leftSection={
+                      <Play size={11} className="aoc-run-select-icon" />
+                    }
+                    leftSectionWidth={24}
+                    leftSectionPointerEvents="none"
+                    value={activeEntryPath}
+                    onChange={(v) => v && void handleSetEntryFile(v)}
+                    comboboxProps={{ withinPortal: true }}
+                    renderOption={({ option }) => (
+                      <span className="aoc-run-select-option">
+                        <Play size={11} className="aoc-run-select-icon" />
+                        <span>{option.label}</span>
+                      </span>
+                    )}
+                    data={
+                      runnableEntries.length > 0
+                        ? runnableEntries.map((p) => ({
+                            value: p,
+                            label: p,
+                          }))
+                        : [{ value: activeEntryPath, label: activeEntryPath }]
+                    }
+                  />
+                </div>
               )}
-              data={
-                runnableEntries.length > 0
-                  ? runnableEntries.map((p) => ({
-                      value: p,
-                      label: p,
-                    }))
-                  : [{ value: activeEntryPath, label: activeEntryPath }]
-              }
-            />
-          )}
-          <span className="aoc-toolchain-badge" title={activeToolchain?.detail}>
-            {activeToolchain?.available
-              ? langCfg.shortLabel
-              : `${langCfg.shortLabel} missing`}
-          </span>
-          {language === "cpp" && (
-            <SegmentedControl
-              aria-label="C++ optimization level"
-              size="xs"
-              value={cppOpt}
-              onChange={(v) => setCppOpt(v as "O2" | "O0")}
-              data={[
-                { value: "O2", label: "-O2" },
-                { value: "O0", label: "-O0" },
-              ]}
-            />
-          )}
-          <Select
-            aria-label="Execution timeout"
-            size="xs"
-            w={76}
-            allowDeselect={false}
-            value={String(timeoutMs)}
-            onChange={(v) => setTimeoutMs(Number(v || 15_000))}
-            data={[
-              { value: "5000", label: "5s" },
-              { value: "15000", label: "15s" },
-              { value: "30000", label: "30s" },
-              { value: "60000", label: "60s" },
-            ]}
-          />
+
+              <div className="aoc-run-config-field">
+                <label htmlFor="aoc-run-config-args">Program arguments</label>
+                <TextInput
+                  id="aoc-run-config-args"
+                  aria-label="Program arguments"
+                  placeholder="input.txt (default)"
+                  value={argsInput}
+                  onChange={(e) => setArgsInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !runBusy) {
+                      e.preventDefault();
+                      setRunConfigOpen(false);
+                      void handleRunTerminal();
+                    }
+                  }}
+                />
+                <span className="aoc-run-config-hint">
+                  Passed as CLI args. If the first arg is a workspace file, it is
+                  also piped to stdin (defaults to input.txt).
+                </span>
+                {workspaceTextFiles.length > 0 && (
+                  <div className="aoc-run-config-chips">
+                    {workspaceTextFiles.map((file) => {
+                      const isActiveChip =
+                        file === "input.txt"
+                          ? !argsInput.trim()
+                          : argsInput.trim() === file;
+                      return (
+                        <button
+                          key={file}
+                          type="button"
+                          className={
+                            "aoc-run-config-chip" +
+                            (isActiveChip ? " active" : "")
+                          }
+                          onClick={() =>
+                            setArgsInput(file === "input.txt" ? "" : file)
+                          }
+                        >
+                          {file}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="aoc-run-config-field">
+                <label>Execution timeout</label>
+                <SegmentedControl
+                  aria-label="Execution timeout"
+                  size="xs"
+                  fullWidth
+                  value={String(timeoutMs)}
+                  onChange={(v) => setTimeoutMs(Number(v || 15_000))}
+                  data={[
+                    { value: "5000", label: "5s" },
+                    { value: "15000", label: "15s" },
+                    { value: "30000", label: "30s" },
+                    { value: "60000", label: "60s" },
+                  ]}
+                />
+              </div>
+
+              {language === "cpp" && (
+                <div className="aoc-run-config-field">
+                  <label>Compiler optimization</label>
+                  <SegmentedControl
+                    aria-label="C++ optimization level"
+                    size="xs"
+                    fullWidth
+                    value={cppOpt}
+                    onChange={(v) => setCppOpt(v as "O2" | "O0")}
+                    data={[
+                      { value: "O2", label: "-O2 (Fast)" },
+                      { value: "O0", label: "-O0 (Debug)" },
+                    ]}
+                  />
+                </div>
+              )}
+
+              <div className="aoc-run-config-footer">
+                <Button
+                  className="text-button"
+                  disabled={!hasCustomRunConfig}
+                  onClick={() => {
+                    setArgsInput("");
+                    setTimeoutMs(15_000);
+                    setCppOpt("O2");
+                  }}
+                >
+                  Reset defaults
+                </Button>
+                <Button
+                  className={runBusy ? "button secondary compact stop-agent" : "button primary compact"}
+                  onClick={() => {
+                    setRunConfigOpen(false);
+                    if (runBusy) void handleStopRun();
+                    else void handleRunTerminal();
+                  }}
+                >
+                  {runBusy ? (
+                    <>
+                      <Square size={11} fill="currentColor" /> Stop
+                    </>
+                  ) : (
+                    <>
+                      <Play size={12} /> Run
+                    </>
+                  )}
+                </Button>
+              </div>
+            </Popover.Dropdown>
+          </Popover>
           <ConfirmButton
             key={`${day.day}-${language}-${activeFile}`}
             label="Reset"
@@ -1472,8 +1640,6 @@ export default function AocWorkbench({
           }))}
           selectedRunId={selectedRunId}
           cleared={terminalCleared}
-          argsValue={argsInput}
-          argsPlaceholder="Args (default input.txt)"
           compileLabel={`Compiling ${langCfg.shortLabel}…`}
           readyTitle={`$ Ready in ${activeProject.rootDir}`}
           readyHint={
@@ -1485,7 +1651,6 @@ export default function AocWorkbench({
               by default.
             </>
           }
-          onArgsChange={setArgsInput}
           onRun={() => void handleRunTerminal()}
           onStop={() => void handleStopRun()}
           onClear={() => setTerminalCleared(true)}

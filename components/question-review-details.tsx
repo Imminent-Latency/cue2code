@@ -1,12 +1,15 @@
 import type { QuestionReview } from "@/lib/question-review";
 import { traceRouteHref } from "@/lib/routes";
 import CoachText from "./coach-text";
+import { AiFeedbackPrompt } from "./feedback";
 import { citationUrl } from "./research-sources";
 
 export default function QuestionReviewDetails({
   review,
+  attemptId,
 }: {
   review: QuestionReview;
+  attemptId?: string;
 }) {
   return (
     <section
@@ -24,13 +27,22 @@ export default function QuestionReviewDetails({
         These are internal investigation questions, not a checklist for you.
         Findings remain open to correction in the conversation.
       </p>
+      {attemptId && (
+        <AiFeedbackPrompt
+          variant="inline"
+          prompt="Was this question review helpful?"
+          target={{ kind: "question-review", attemptId }}
+        />
+      )}
       {review.limitations.map((s, i) => (
-        <p key={i}>{s}</p>
+        <CoachText key={i} sources={review.sources}>
+          {s}
+        </CoachText>
       ))}
       {review.coachNote && (
         <div className="diagnostic-event">
           <strong>Coach selection &amp; insights</strong>
-          <p>{review.coachNote}</p>
+          <CoachText sources={review.sources}>{review.coachNote}</CoachText>
           <small>
             Asked:{" "}
             {review.turnAskedIds?.length
@@ -49,7 +61,7 @@ export default function QuestionReviewDetails({
         {review.coverage.map((c) => (
           <div key={c.topic}>
             <strong>{c.topic.replaceAll("-", " ")}</strong>
-            <p>{c.rationale}</p>
+            <CoachText sources={review.sources}>{c.rationale}</CoachText>
             <small>
               {c.questionIds.join(", ") || "No further question needed"}
             </small>
@@ -69,7 +81,9 @@ export default function QuestionReviewDetails({
         }) => (
           <details key={q.id} className="diagnostic-event">
             <summary>
-              <span>{q.question}</span>
+              <span>
+                <CoachText inline>{q.question}</CoachText>
+              </span>
               <small>
                 {v.disposition.replaceAll("-", " ")}
                 {v.coachingRole
@@ -77,7 +91,7 @@ export default function QuestionReviewDetails({
                   : ""}
               </small>
             </summary>
-            <p>{q.purpose}</p>
+            <CoachText sources={review.sources}>{q.purpose}</CoachText>
             <small>
               {q.id} · {q.priority} priority · Updated in revision{" "}
               {updatedRevision}
@@ -97,17 +111,23 @@ export default function QuestionReviewDetails({
                 : ""}
             </p>
             <CoachText sources={review.sources}>{v.answer}</CoachText>
-            <p>{v.justification}</p>
+            <CoachText sources={review.sources}>{v.justification}</CoachText>
             {v.uncertainty && (
               <p>
                 <strong>Uncertainty: </strong>
-                {v.uncertainty}
+                <CoachText inline sources={review.sources}>
+                  {v.uncertainty}
+                </CoachText>
               </p>
             )}
             {v.alternatives.length > 0 && (
               <ul>
                 {v.alternatives.map((s, i) => (
-                  <li key={i}>{s}</li>
+                  <li key={i}>
+                    <CoachText inline sources={review.sources}>
+                      {s}
+                    </CoachText>
+                  </li>
                 ))}
               </ul>
             )}
@@ -163,7 +183,9 @@ export default function QuestionReviewDetails({
             <details>
               <summary>Original analyst answer (before verification)</summary>
               <CoachText sources={review.sources}>{candidate.answer}</CoachText>
-              <p>{candidate.justification}</p>
+              <CoachText sources={review.sources}>
+                {candidate.justification}
+              </CoachText>
             </details>
             <p>
               {analystTraceId && (
@@ -178,6 +200,17 @@ export default function QuestionReviewDetails({
                 </a>
               )}
             </p>
+            {attemptId && (
+              <AiFeedbackPrompt
+                variant="inline"
+                prompt="Was this question helpful?"
+                target={{
+                  kind: "question-review-item",
+                  attemptId,
+                  questionId: q.id,
+                }}
+              />
+            )}
           </details>
         ),
       )}

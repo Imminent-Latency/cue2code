@@ -13,6 +13,8 @@ import {
 } from "@/lib/promptbook";
 import type { EditorChatBinding } from "../use-editor-chat";
 
+const NEW_CHAT_OPTION_VALUE = "__promptbook_new_chat__";
+
 export function PromptbookPanel({
   language,
   embedded = false,
@@ -75,6 +77,22 @@ export function PromptbookPanel({
   const fallbackRef = useRef<HTMLTextAreaElement>(null);
   const inputRef = externalTextareaRef ?? fallbackRef;
   const activeThread = threads.find((t) => t.id === activeThreadId);
+  const hasDraftThread = threads.some((t) => t.isDraft);
+  const selectData = [
+    ...threads.map((t) => ({
+      value: t.id,
+      label: promptbookThreadLabel(t),
+    })),
+    ...(!hasDraftThread
+      ? [
+          {
+            value: NEW_CHAT_OPTION_VALUE,
+            label: "New chat",
+            disabled: newChatDisabled,
+          },
+        ]
+      : []),
+  ];
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "nearest" });
@@ -96,50 +114,41 @@ export function PromptbookPanel({
         </div>
       )}
       <div className="promptbook-bar">
-        {threads.length > 1 ? (
-          <Select
-            aria-label="Promptbook chat"
-            className="promptbook-thread-select"
-            size="xs"
-            allowDeselect={false}
-            disabled={threadSwitchDisabled}
-            value={activeThreadId}
-            onChange={(v) => {
-              if (!v) return;
+        <Select
+          aria-label="Promptbook chat"
+          className="promptbook-thread-select"
+          size="xs"
+          allowDeselect={false}
+          disabled={threadSwitchDisabled}
+          value={activeThreadId}
+          onChange={(v) => {
+            if (!v) return;
+            if (v === NEW_CHAT_OPTION_VALUE) {
+              if (!newChatDisabled) onNewChat();
+            } else {
               onSelectThread(v);
-              requestAnimationFrame(() => inputRef.current?.focus());
-            }}
-            data={threads.map((t) => ({
-              value: t.id,
-              label: promptbookThreadLabel(t),
-            }))}
-            title={activeThread && promptbookThreadLabel(activeThread)}
-            comboboxProps={{
-              withinPortal: true,
-              width: 300,
-              position: "bottom-start",
-            }}
-          />
-        ) : (
-          <span className="promptbook-bar-label">
-            {cfg.profileLabel} · API & syntax
-          </span>
-        )}
-        <div className="promptbook-bar-actions">
-          <Button
-            className="button ghost compact"
-            aria-label="New Promptbook chat"
-            title="Start a fresh chat with clean context"
-            disabled={newChatDisabled}
-            onClick={() => {
-              onNewChat();
-              requestAnimationFrame(() => inputRef.current?.focus());
-            }}
-          >
-            <Plus size={12} /> New chat
-          </Button>
-          {barActions}
-        </div>
+            }
+            requestAnimationFrame(() => inputRef.current?.focus());
+          }}
+          data={selectData}
+          renderOption={({ option }) =>
+            option.value === NEW_CHAT_OPTION_VALUE ? (
+              <span className="promptbook-new-chat-option">
+                <Plus size={13} />
+                <span>{option.label}</span>
+              </span>
+            ) : (
+              <span className="promptbook-thread-option">{option.label}</span>
+            )
+          }
+          title={activeThread && promptbookThreadLabel(activeThread)}
+          comboboxProps={{
+            withinPortal: true,
+            width: "target",
+            position: "bottom-start",
+          }}
+        />
+        {barActions && <div className="promptbook-bar-actions">{barActions}</div>}
       </div>
       {note && <div className="java-help-note">{note}</div>}
       <div className="java-help-messages">

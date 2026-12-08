@@ -162,6 +162,7 @@ export async function POST(req: Request) {
                 ...pendingEntry,
                 state: "ready",
                 answer: result.answer,
+                ...(result.chatTitle ? { chatTitle: result.chatTitle } : {}),
                 kind: result.kind,
                 topics: result.topics,
                 sources: result.sources,

@@ -963,6 +963,94 @@ export class TraceStore {
     }, "read");
   }
 
+  async rootIdsForAttemptKind(
+    attemptId: string,
+    kind: string,
+  ): Promise<string[]> {
+    await this.ready();
+    const rows = await this.db.all<{ rootId: string }>(
+      "SELECT DISTINCT rootId FROM agent_runs WHERE attemptId=? AND kind=? ORDER BY startedAt ASC, rowid ASC",
+      [attemptId, kind],
+    );
+    return rows.map((r) => String(r.rootId)).filter(Boolean);
+  }
+
+  async exportMany(ids: string[], profile?: { id: string; name: string }) {
+    await this.flush();
+    await this.ready();
+    await this._recover();
+    const cleanIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
+    if (cleanIds.length === 0) {
+      return this.db.transaction(async (tx) => {
+        const settingsRow = await this._settings(tx);
+        return {
+          format: "cue2code-agent-diagnostics",
+          version: 1,
+          exportedAt: Date.now(),
+          ...(profile
+            ? { profile: { id: profile.id, name: profile.name } }
+            : {}),
+          retentionDays: settingsRow.retentionDays,
+          runs: [],
+        };
+      }, "read");
+    }
+    return this.db.transaction(async (tx) => {
+      const idPlaceholders = cleanIds.map(() => "?").join(",");
+      const rootRows = await tx.all<{ rootId: string }>(
+        `SELECT DISTINCT rootId FROM agent_runs WHERE id IN (${idPlaceholders}) OR rootId IN (${idPlaceholders})`,
+        [...cleanIds, ...cleanIds],
+      );
+      const rootIds = rootRows.map((r) => String(r.rootId)).filter(Boolean);
+      if (rootIds.length === 0) {
+        throw new Error("No matching traces found.");
+      }
+      const rootPlaceholders = rootIds.map(() => "?").join(",");
+      const rows = await tx.all<any>(
+        `SELECT * FROM agent_runs WHERE rootId IN (${rootPlaceholders}) ORDER BY startedAt,rowid`,
+        rootIds,
+      );
+      const eventsByRun = new Map<string, TraceDetail["events"]>();
+      if (rows.length > 0) {
+        const eventRows = await tx.all<any>(
+          `SELECT e.runId, e.seq, e.at, e.kind, e.data
+           FROM agent_events e
+           INNER JOIN agent_runs r ON r.id = e.runId
+           WHERE r.rootId IN (${rootPlaceholders})
+           ORDER BY e.seq`,
+          rootIds,
+        );
+        for (const e of eventRows) {
+          let arr = eventsByRun.get(String(e.runId));
+          if (!arr) {
+            arr = [];
+            eventsByRun.set(String(e.runId), arr);
+          }
+          arr.push({
+            seq: e.seq,
+            at: e.at,
+            kind: e.kind,
+            data: JSON.parse(e.data),
+          });
+        }
+      }
+      const settingsRow = await this._settings(tx);
+      return {
+        format: "cue2code-agent-diagnostics",
+        version: 1,
+        exportedAt: Date.now(),
+        ...(profile
+          ? { profile: { id: profile.id, name: profile.name } }
+          : {}),
+        retentionDays: settingsRow.retentionDays,
+        runs: rows.map((r) => ({
+          ...this.decode(r),
+          events: eventsByRun.get(String(r.id)) ?? [],
+        })),
+      };
+    }, "read");
+  }
+
   async clear(id?: string) {
     await this.flush();
     await this.ready();

@@ -4,7 +4,7 @@ type: component
 files:
   - app/api/attempts/[id]/route.ts
   - components/assessment-menu.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -43,6 +43,7 @@ flowchart TD
 - **`GET /api/attempts/[id]`**: Returns `{ attempt: publicAttempt(store(id).get(id)), serverTime: Date.now() }` so the client `Recorder` can align its clock origin.
 - **`POST /api/attempts/[id]` Action Dispatch**:
   - **`"events"`**: Parses `{ events: z.array(eventSchema).max(2000) }`, appends via `store(id).append(id, body.events)`, and triggers `scheduleBackgroundSolvingCheck(store(id), id)`.
+  - **`"defer-reflection"`**: Cancels active agent/debrief work (`cancelActiveRun`, `cancelBackgroundDebrief`, `agent().interruptAttemptBackground`), then calls `deferReflection(store(id), id)` to set `a.reflection.coachingDeferred = true` once check-in is settled.
   - **`"complete"`**: Cancels active agent/debrief work (`cancelActiveRun(agentRunKey(id))`, `cancelBackgroundDebrief(id)`, `agent().interruptAttemptBackground(id)`), then transitions to `"complete"` with optional `reason` (`"sufficient" | "skipped" | "manual"`).
   - **`"pause" | "resume" | "finish" | "seal" | "learn" | "reflect"`**: Interrupts background agent tasks on `"finish"`/`"seal"`, runs `store(id).transition(id, action)`, and triggers `scheduleBackgroundSolvingCheck` on `"pause"`.
   - **`"job"`**: Parses `jobSchema`. For new jobs, requires `a.phase === "active"` and verifies `job.seq <= a.lastSeq && job.source === replay(a, job.seq)`. For existing jobs, forbids changing `source`, `seq`, `kind`, or `input`. Computes SHA-256 of `job.source` (rejecting mismatched `job.sourceSha256`), merges `{ ...existing, ...job, sourceSha256: sha }`, saves, and schedules background solving check.

@@ -5,7 +5,7 @@ related_features:
   - workspace-shell-and-routing
   - advent-of-code-workbench
   - promptbook-reference-help
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/concept
@@ -19,8 +19,8 @@ tags:
 Cue2Code delivers an IntelliJ/VS Code-grade IDE for **Java 25** and **C++26** across both single-file timed LeetCode assessments and multi-file Advent of Code workspaces, built on four coordinated layers:
 1. **Language Registry & Dockable Workbench Shell**: `LANGUAGE_CONFIGS` (`lib/languages.ts`) parameterizes `"java"` and `"cpp"` across starters, filenames, and prompts, while `WorkbenchShell` + `useWorkbenchLayout` (`lib/workbench-layout.ts`) composes preset-driven (`"leetcode"`, `"aoc"`, `"sandbox"`) 3-zone dockable panels around a central `EditorSurface`, keeping inactive dock tabs and collapsed `SplitPane` halves mounted (`display: none`) so Monaco, LSP state, and Promptbook chats never reset.
 2. **Dual Compiler-Backed LSP Engines with Coordinate Shifting**: Java 25 runs client-side in a CheerpJ 5.0 Web Worker (`JavaEngine` in `lib/java.ts` running `javacs` via `BrowserJarLauncher`, proven in [[references/imported/spikes-java-browser-README|Java Browser LSP Spike README]]), while C++26 runs server-side in a persistent `clangd` (`-std=c++26`) child process (`CppEngine` -> `/api/cpp/lsp` -> `CppLspServer` in `lib/cpp-lsp.ts`) warmed with a `CPP_PREAMBLE` PCH. Both engines support single-file LeetCode helper-type wrapping (`wrapJavaForLsp` / `wrapCppForLsp` with transparent position/range unshifting) as well as multi-file disk/project synchronization, auto-import synthesis (`javaCompletions`, `importQuickFixes`), and `findRunnableGutterLines` (`lib/runnable-lines.ts`).
-3. **Comment-Only Spellchecking & Dual-Lane Gutters**: `CodeEditor` (`components/code-editor.tsx`) pairs an `nspell` Web Worker (`installSpelling`) restricted to `commentWords` with dual-lane glyph decorations (`editor-gutter-lane-spacer` on `Left`/`Center`) so runnable play icons and Promptbook `?` triggers never collide.
-4. **Snapshot-Verified Promptbook & Agent Symbol Binding**: `useEditorChat` (`components/use-editor-chat.ts`) binds source-matched cursor/selection context (<=12,000 chars) via `?` or `CtrlCmd+Shift+H`, validated server-side against persisted `replay()` / `coachedCode` snapshots (`validateEditorContext`), while coaching agents inspect live symbol metadata through `/api/agent/symbols` (`requestJavaSymbol` browser bridge vs. `requestCppSymbol` server `clangd`).
+3. **Comment-Only Spellchecking & Compact Single-Lane Gutters**: `CodeEditor` (`components/code-editor.tsx`) pairs an `nspell` Web Worker (`installSpelling`) restricted to `commentWords` with compact gutter defaults (`lineNumbersMinChars: 3`, `lineDecorationsWidth: 6`, `folding: false`) and enables a single left glyph lane only when runnable entry points exist.
+4. **Snapshot-Verified Promptbook & Agent Symbol Binding**: `useEditorChat` (`components/use-editor-chat.ts`) binds source-matched cursor/selection context (<=12,000 chars) via `CtrlCmd+Shift+H`, editor context menu, or composer attach, validated server-side against persisted `replay()` / `coachedCode` snapshots (`validateEditorContext`), while coaching agents inspect live symbol metadata through `/api/agent/symbols` (`requestJavaSymbol` browser bridge vs. `requestCppSymbol` server `clangd`).
 
 ## Where it appears
 

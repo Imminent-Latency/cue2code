@@ -215,7 +215,7 @@ export default function CoachMemory({
                   </span>
                   <span>Revision {memory.revision}</span>
                 </div>
-                <p className="memory-row-text">{memory.text}</p>
+                <CoachText className="memory-row-text">{memory.text}</CoachText>
                 <div className="memory-row-footer">
                   <details className="memory-disclosure">
                     <summary>Why this is here</summary>
@@ -338,7 +338,9 @@ export default function CoachMemory({
             ).map((evidence) => (
               <li key={evidence.id} className="memory-row">
                 <div className="memory-row-head">
-                  <strong className="memory-row-title">{evidence.skill}</strong>
+                  <strong className="memory-row-title">
+                    <CoachText inline>{evidence.skill}</CoachText>
+                  </strong>
                   <Group gap={6} className="memory-row-badges">
                     <Badge
                       size="md"
@@ -479,8 +481,10 @@ export default function CoachMemory({
                       <div className="memory-disclosure-body">
                         {use.preferences.map((p) => (
                           <p className="memory-quote" key={p.id}>
-                            {p.text ?? "Forgotten preference"} · revision{" "}
-                            {p.revision}
+                            <CoachText inline>
+                              {p.text ?? "Forgotten preference"}
+                            </CoachText>{" "}
+                            · revision {p.revision}
                           </p>
                         ))}
                         <p className="memory-caption memory-ids">
@@ -669,13 +673,9 @@ export default function CoachMemory({
                         <Text size="sm" fw={600} c="var(--text)">
                           Revision {r.revision} · {date(r.updatedAt)}
                         </Text>
-                        <Text
-                          size="sm"
-                          c="var(--text)"
-                          style={{ whiteSpace: "pre-wrap" }}
-                        >
-                          {r.text}
-                        </Text>
+                        <div className="memory-prose">
+                          <CoachText>{r.text}</CoachText>
+                        </div>
                         <Text size="xs" c="dimmed">
                           {r.status === "proposed"
                             ? "Suggested, not active"

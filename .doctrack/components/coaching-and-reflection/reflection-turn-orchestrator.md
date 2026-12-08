@@ -12,7 +12,7 @@ files:
   - lib/harnesses/reflection-turn/runner.ts
   - lib/harnesses/reflection-turn/schema.ts
   - app/api/agent/route.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -63,6 +63,7 @@ flowchart TD
   - Validates `message.focus` (`validateReplayFocus`) and `message.editor` (`validateEditorContext`, `sameEditorContext` for idempotent retries). Blocks sending a new user message if `pendingReflection(a)` already exists.
   - Computes `replyTo = message?.id ?? pendingReflection(a)?.id ?? "opening"` and short-circuits if an assistant message with `replyTo` already exists.
   - Manages `a.reflection.pendingDraft` with a 15-minute TTL (`15 * 60_000`): valid matching drafts seed `resumeFrom` on retry; failed or expired drafts are cleared.
+  - **`deferReflection` (`lib/reflection-service.ts`)**: Requires sealed `"review" | "learn"` with settled check-in (`isCheckInSettled(a)`) and marks `a.reflection.coachingDeferred = true` while leaving `phase` open; `closeLearning` clears `coachingDeferred = false` when completing.
   - Appends a slim `Evaluation` (`debriefStatus: hasInlineDebrief ? "ready" : "pending"`) plus the assistant message (`evaluationRevision`), and writes `askedMessageIds` / `surfacedMessageIds` back onto `questionReview.questions`.
 - **Pending Message Rollback**: `discardPendingReflectionMessage` pops an unanswered non-intake trailing user message, clears its `pendingDraft`, and restores `questionReview` from the prior evaluation if `throughMessageIds` included the discarded ID.
 - **Background Debrief Coordination**: Tracks `globalThis.duoBackgroundDebriefs` (`Map<string, { controller, promise }>`). `shouldWarmupDebrief(a)` returns `true` when the latest evaluation is neither ready nor `"failed"` and either `lastTurn.status === "ready"` or at least 2 checks in `lastTurn.checks` are `"explained" | "inferred"`.
@@ -77,7 +78,7 @@ flowchart TD
 - **Validation (`validateReflection`)**:
   - Enforces all citations are verbatim substrings of learner/help messages, all `recordingEvidence` and `focus` sequences exist in `{0, ...a.events.map(e => e.seq)}`, and `status === "ready"` requires `development.baselineApproachId` plus every check in `["explained", "inferred"]`.
   - Enforces `development` invariants: unique approach/revisit IDs, `recorded` approaches require `focus`, `learner-proposed` approaches require `learnerEvidence`, `optimization.status === "demonstrated"` requires `learnerEvidence` on the target approach, `"offered"` optimization requires an open `"optimization" | "independent-recall"` revisit, open revisits from `previous?.revisits` cannot be dropped silently, and changing `baselineApproachId` or reverting `status` from `"ready"` requires a `baselineCorrection` citation from a **new** learner message after the prior `"ready"` reply.
-- **UI Control Projection (`buildReflectionControlsState`)**: Computes `openReflectionChecks`, `hasDirectCoachQuestion` (`/\*\*Question(?::|\*\*)/i` or trailing `?`), `hasCompletionPermission`, `coachConfirmedDone`, `showOptimizationCard`, `showContinuationCard`, `finishPrimary`, and `optionalRevisitActions`.
+- **UI Control Projection (`buildReflectionControlsState`)**: Computes `openReflectionChecks`, `hasDirectCoachQuestion` (`/\*\*Question(?::|\*\*)/i` or trailing `?`), `hasCompletionPermission`, `coachConfirmedDone`, `showOptimizationCard`, `finishPrimary` (`coachConfirmedDone && unansweredChecks.length === 0`), `showFinishButton` (`finishPrimary && !showOptimizationCard`), `optionalRevisitActions`, and `showContinuationCard` (only shown when `!ready && !closed && !busy && !pending && Boolean(last) && !directQuestionActive` AND `showFinishButton || unansweredChecks.length > 0 || optionalRevisitActions.length > 0`).
 - **Playback Math**: `recordingDuration`, `timeAtSequence`, `focusTimes`, `replayPauseSequence`, `coachReplayState`, and `playbackPosition` (800ms loop tail) compute pause-excluded replay windows.
 
 ### Policy & Turn Orchestrator (`lib/reflection-policy.ts`, `lib/harnesses/reflection-turn/`)

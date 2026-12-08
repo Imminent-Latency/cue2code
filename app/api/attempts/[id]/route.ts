@@ -7,6 +7,7 @@ import { candidateMoments, replay } from "@/lib/recording";
 import type { Attempt } from "@/lib/types";
 import {
   cancelBackgroundDebrief,
+  deferReflection,
   saveReflectionIntake,
   skipReflectionCheckIn,
 } from "@/lib/reflection-service";
@@ -75,6 +76,11 @@ export async function POST(req: Request, ctx: Context) {
         .parse(raw);
       a = await db.append(id, body.events);
       scheduleBackgroundSolvingCheck(db, id);
+    } else if (action === "defer-reflection") {
+      cancelActiveRun(agentRunKey(id));
+      cancelBackgroundDebrief(id);
+      agent().interruptAttemptBackground(id);
+      a = await deferReflection(db, id);
     } else if (action === "complete") {
       cancelActiveRun(agentRunKey(id));
       cancelBackgroundDebrief(id);

@@ -17,6 +17,7 @@ import {
   getAocConnectionPendingStatus,
   getConnectionAlert,
   getConnectionPendingStatus,
+  getResumeAttemptBlocker,
   getStartProblemBlocker,
   readCachedAgentStatus,
   readCachedBridgeConnection,
@@ -423,8 +424,14 @@ test("getStartProblemBlocker blocks until connections and active language engine
     reason: "",
   });
 
-  // Java loading / not loaded / failed states block starting.
-  for (const state of ["Not loaded", "Warming Java…", "Loading Java runtime…"]) {
+  // Java loading / not loaded / sleeping / checking states block starting.
+  for (const state of [
+    "Not loaded",
+    "Java sleeping",
+    "Checking Java…",
+    "Warming Java…",
+    "Loading Java runtime…",
+  ]) {
     const b = getStartProblemBlocker({ ...base, javaStatus: state });
     assert.equal(b.blocked, true);
     assert.equal(b.pending, true);
@@ -436,9 +443,38 @@ test("getStartProblemBlocker blocks until connections and active language engine
   assert.equal(javaErr.blocked, true);
   assert.equal(javaErr.pending, false);
   assert.equal(javaErr.canRetryEngine, true);
+  assert.equal(
+    javaErr.reason,
+    "Java unavailable. Retry loading Java before starting.",
+  );
+
+  // Non-default error details are surfaced; default description is omitted.
+  const javaErrWithDetail = getStartProblemBlocker({
+    ...base,
+    javaStatus: "Java unavailable",
+    javaDetail: "Network error (stage: runtime)",
+  });
+  assert.equal(
+    javaErrWithDetail.reason,
+    "Java unavailable (Network error (stage: runtime)). Retry loading Java before starting.",
+  );
+  const javaErrDefaultDetail = getStartProblemBlocker({
+    ...base,
+    javaStatus: "Java unavailable",
+    javaDetail: "Java 25 preview API profile · runtime downloaded on demand",
+  });
+  assert.equal(
+    javaErrDefaultDetail.reason,
+    "Java unavailable. Retry loading Java before starting.",
+  );
 
   // C++26 loading blocks; C++26 ready or optional clangd unavailable allows.
-  for (const state of ["Not loaded", "Warming C++26…"]) {
+  for (const state of [
+    "Not loaded",
+    "C++26 sleeping",
+    "Checking C++26…",
+    "Warming C++26…",
+  ]) {
     const b = getStartProblemBlocker({
       ...base,
       sessionLanguage: "cpp",
@@ -499,6 +535,85 @@ test("getStartProblemBlocker blocks until connections and active language engine
   const wsSource = readFileSync("components/workspace.tsx", "utf8");
   assert.match(wsSource, /useState\("Not loaded"\)/);
   assert.doesNotMatch(wsSource, /setPreferredLanguage\(serverLang\);\s*warmLanguage/);
+
+  // Sleeping and health-check states are excluded from global pending toast banners.
+  for (const idleJava of ["Java sleeping", "Checking Java…"]) {
+    assert.equal(
+      getConnectionPendingStatus({
+        connection: readyConn,
+        agentStatus: { signedIn: true },
+        language: "java",
+        javaStatus: idleJava,
+        cppStatus: "Not loaded",
+      }),
+      null,
+    );
+  }
+  for (const idleCpp of ["C++26 sleeping", "Checking C++26…"]) {
+    assert.equal(
+      getConnectionPendingStatus({
+        connection: readyConn,
+        agentStatus: { signedIn: true },
+        language: "cpp",
+        javaStatus: "Not loaded",
+        cppStatus: idleCpp,
+      }),
+      null,
+    );
+  }
+
+  // getResumeAttemptBlocker gates unpausing on verified/ready engine state.
+  assert.deepEqual(
+    getResumeAttemptBlocker({
+      language: "java",
+      javaStatus: "Java ready",
+      cppStatus: "Not loaded",
+      busy: false,
+    }),
+    { blocked: false, pending: false, reason: "" },
+  );
+  for (const pendingState of ["Not loaded", "Java sleeping", "Checking Java…", "Warming Java…"]) {
+    const res = getResumeAttemptBlocker({
+      language: "java",
+      javaStatus: pendingState,
+      cppStatus: "Not loaded",
+      busy: false,
+    });
+    assert.equal(res.blocked, true);
+    assert.equal(res.pending, true);
+  }
+  const resumeErr = getResumeAttemptBlocker({
+    language: "java",
+    javaStatus: "Java unavailable",
+    javaDetail: "Health check failed",
+    cppStatus: "Not loaded",
+    busy: false,
+  });
+  assert.equal(resumeErr.blocked, true);
+  assert.equal(resumeErr.pending, false);
+  assert.equal(resumeErr.canRetryEngine, true);
+  assert.equal(
+    resumeErr.reason,
+    "Java unavailable (Health check failed). Retry loading Java before resuming.",
+  );
+  assert.equal(
+    getResumeAttemptBlocker({
+      language: "cpp",
+      javaStatus: "Not loaded",
+      cppStatus: "C++26 sleeping",
+      busy: false,
+    }).blocked,
+    true,
+  );
+  assert.equal(
+    getResumeAttemptBlocker({
+      language: "cpp",
+      javaStatus: "Not loaded",
+      cppStatus: "C++26 unavailable",
+      busy: false,
+    }).blocked,
+    false,
+  );
 });
 
 test("sortToastQueue orders by highest priority first, then most recent first", () => {

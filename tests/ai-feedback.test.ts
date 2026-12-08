@@ -272,3 +272,251 @@ test("/api/feedback POST and GET endpoints upsert, filter, and download JSONL", 
   const jsonlBody = await exportRes.text();
   assert.match(jsonlBody, /"Super clear explanation"/);
 });
+
+test("AiFeedbackStore captures all reflection turns + question-review traces and supports QR targets", async () => {
+  const log = await TraceStore.open(":memory:");
+  try {
+    const attemptStore = await AttemptStore.open(":memory:", true);
+    const a = await attemptStore.create(demoProblem, 60_000, true);
+
+    const qrRoot = await log.start({
+      role: "prepare",
+      kind: "workflow",
+      mode: "practice",
+      attemptId: a.id,
+    });
+    const qrWorkflow = await log.start(
+      {
+        role: "reflection coach",
+        kind: "question-review",
+        mode: "practice",
+        attemptId: a.id,
+        model: "openai-compat/ollama-cloud/glm-5.3-flash",
+        effort: "low",
+      },
+      qrRoot,
+    );
+    const qrAnalyst = await log.start(
+      {
+        role: "reflection coach",
+        kind: "question-analysis",
+        mode: "practice",
+        attemptId: a.id,
+        model: "openai-compat/ollama-cloud/glm-5.3-flash",
+        effort: "low",
+      },
+      qrWorkflow,
+    );
+    await qrAnalyst.finish("succeeded");
+    const qrJudge = await log.start(
+      {
+        role: "reflection coach",
+        kind: "question-judgment",
+        mode: "practice",
+        attemptId: a.id,
+        model: "openai-compat/ollama-cloud/glm-5.3-flash",
+        effort: "low",
+      },
+      qrWorkflow,
+    );
+    await qrJudge.finish("succeeded");
+    await qrWorkflow.finish("succeeded");
+    await qrRoot.finish("succeeded");
+
+    const turn1Root = await log.start({
+      role: "reflect",
+      kind: "workflow",
+      mode: "practice",
+      attemptId: a.id,
+    });
+    const turn1Coach = await log.start(
+      {
+        role: "reflection coach",
+        kind: "model",
+        mode: "practice",
+        attemptId: a.id,
+        model: "agy-acp/gemini-4-hydrogen",
+        effort: "low",
+      },
+      turn1Root,
+    );
+    await turn1Coach.finish("succeeded");
+    await turn1Root.finish("succeeded");
+
+    const turn2Root = await log.start({
+      role: "reflect",
+      kind: "workflow",
+      mode: "practice",
+      attemptId: a.id,
+    });
+    const turn2Coach = await log.start(
+      {
+        role: "reflection coach",
+        kind: "model",
+        mode: "practice",
+        attemptId: a.id,
+        model: "agy-acp/gemini-4-hydrogen",
+        effort: "low",
+      },
+      turn2Root,
+    );
+    await turn2Coach.finish("succeeded");
+    await turn2Root.finish("succeeded");
+
+    const sampleQr = {
+      version: "question-evidence-1",
+      revision: 1,
+      inputHash: "h1",
+      recordingHash: "r1",
+      throughMessageIds: [],
+      createdAt: 1000,
+      model: "openai-compat/ollama-cloud/glm-5.3-flash",
+      effort: "low",
+      traceId: qrRoot.id,
+      sources: [],
+      coverageComplete: true,
+      coverage: [],
+      limitations: [],
+      questions: [
+        {
+          question: {
+            id: "q-sort-order",
+            topic: "correctness",
+            kind: "understanding",
+            question: "Did you plan to sort the output lists before returning?",
+            purpose: "Check missing sorting step.",
+            priority: "high",
+            anchors: { sequences: [], learner: [], assistanceIds: [], sourceUrls: [] },
+          },
+          candidate: {
+            questionId: "q-sort-order",
+            decision: "accept",
+            classification: "observed",
+            answer: "The final code omits sorting on the result lists.",
+            justification: "Output requires ascending order.",
+            uncertainty: null,
+            alternatives: [],
+            technicalClaims: [],
+            supporting: { sequences: [0], learner: [], assistanceIds: [], sourceUrls: [] },
+            conflicting: { sequences: [], learner: [], assistanceIds: [], sourceUrls: [] },
+          },
+          verdict: {
+            questionId: "q-sort-order",
+            decision: "accept",
+            classification: "observed",
+            answer: "The final code omits sorting on the result lists.",
+            justification: "Output requires ascending order.",
+            uncertainty: null,
+            alternatives: [],
+            technicalClaims: [],
+            supporting: { sequences: [0], learner: [], assistanceIds: [], sourceUrls: [] },
+            conflicting: { sequences: [], learner: [], assistanceIds: [], sourceUrls: [] },
+            missingEvidence: "none",
+            disposition: "resolved-internally",
+            coachingRole: "worth-sharing",
+          },
+          updatedRevision: 1,
+          askedMessageIds: [],
+          surfacedMessageIds: [],
+          analystTraceId: qrAnalyst.id,
+          judgeTraceId: qrJudge.id,
+        },
+      ],
+    } as any;
+
+    a.reflection = {
+      messages: [
+        {
+          id: "msg-1",
+          role: "assistant",
+          text: "Your core set update loop is sound.",
+          createdAt: 1200,
+          research: makeResearch(turn1Coach.id),
+        },
+        {
+          id: "msg-2",
+          role: "assistant",
+          text: "Good catch on sorting the result lists.",
+          createdAt: 1400,
+          research: makeResearch(turn2Coach.id),
+        },
+      ],
+      questionReview: sampleQr,
+    };
+
+    const feedback = await AiFeedbackStore.open(log);
+    const deps = { attempt: () => a, mode: () => "practice" as const, settings: () => ({}) };
+
+    const sessionSummary = await feedback.upsert(
+      {
+        sentiment: "mixed",
+        note: "Turn 1 questioned working code.",
+        target: { kind: "reflection-session", attemptId: a.id },
+      },
+      deps,
+    );
+    assert.equal(sessionSummary.traceState, "captured");
+    assert.equal(sessionSummary.traceCount, 8);
+    const sessionDetail = await feedback.get(sessionSummary.id);
+    const sessionRunIds = new Set(
+      ((sessionDetail.bundle.traces as any).runs as any[]).map((r) => r.id),
+    );
+    assert.ok(sessionRunIds.has(turn1Coach.id));
+    assert.ok(sessionRunIds.has(turn2Coach.id));
+    assert.ok(sessionRunIds.has(qrAnalyst.id));
+    assert.ok(sessionRunIds.has(qrJudge.id));
+
+    const msgSummary = await feedback.upsert(
+      {
+        sentiment: "poor",
+        note: "Quoted internal machinery.",
+        target: { kind: "reflection-message", attemptId: a.id, messageId: "msg-1" },
+      },
+      deps,
+    );
+    const msgDetail = await feedback.get(msgSummary.id);
+    assert.ok((msgDetail.bundle.context as any).questionReview);
+    const msgRunIds = new Set(
+      ((msgDetail.bundle.traces as any).runs as any[]).map((r) => r.id),
+    );
+    assert.ok(msgRunIds.has(turn1Coach.id));
+    assert.ok(msgRunIds.has(qrJudge.id));
+
+    const qrSummary = await feedback.upsert(
+      {
+        sentiment: "good",
+        note: "Caught missing sort.",
+        target: { kind: "question-review", attemptId: a.id },
+      },
+      deps,
+    );
+    assert.equal(qrSummary.kind, "question-review");
+    assert.equal(qrSummary.subjectKey, `question-review:${a.id}`);
+    assert.equal(qrSummary.traceState, "captured");
+    assert.equal(qrSummary.model, "openai-compat/ollama-cloud/glm-5.3-flash");
+
+    const itemSummary = await feedback.upsert(
+      {
+        sentiment: "great",
+        note: "Spot on finding.",
+        target: {
+          kind: "question-review-item",
+          attemptId: a.id,
+          questionId: "q-sort-order",
+        },
+      },
+      deps,
+    );
+    assert.equal(itemSummary.kind, "question-review-item");
+    assert.equal(itemSummary.subjectKey, `question-review-item:${a.id}:q-sort-order`);
+    assert.equal(itemSummary.traceId, qrJudge.id);
+    const itemDetail = await feedback.get(itemSummary.id);
+    assert.equal((itemDetail.bundle.context as any).entry.question.id, "q-sort-order");
+
+    const jsonl = await feedback.exportJsonl();
+    assert.match(jsonl, /"question-review"/);
+    assert.match(jsonl, /"question-review-item"/);
+  } finally {
+    await log.close();
+  }
+});

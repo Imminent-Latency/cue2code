@@ -8,6 +8,7 @@ import { cpp } from "@/lib/cpp";
 import { importForCompletion, importQuickFixes } from "@/lib/java-imports";
 import { javaCompletions } from "@/lib/java-completions";
 import type { Edit, EditorContextDraft } from "@/lib/types";
+import { minimalTextChange } from "@/lib/editor-context";
 import { javaSnippets } from "@/lib/java-snippets";
 import { cppSnippets, shouldOfferSnippets } from "@/lib/cpp-snippets";
 import { languageConfig, type LanguageId } from "@/lib/languages";
@@ -84,7 +85,6 @@ export default function CodeEditor({
   const workspaceRef = useRef({ filePath, workspaceFiles, disableLsp });
   workspaceRef.current = { filePath, workspaceFiles, disableLsp };
   const refreshChat = useRef<(() => void) | undefined>(undefined);
-  const refreshGlyph = useRef<(() => void) | undefined>(undefined);
   const refreshRunGlyphs = useRef<(() => void) | undefined>(undefined);
   const triggerDiagnostics = useRef<(() => void) | undefined>(undefined);
   const diagnosticCallback = useRef(onDiagnostics);
@@ -176,45 +176,13 @@ export default function CodeEditor({
       if (context && !chat.current.helpDisabled)
         chat.current.onAskHelp?.(context);
     };
-    const wrapper = document.createElement("div");
-    wrapper.className = "editor-help-glyph";
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = "?";
-    wrapper.appendChild(button);
-    button.addEventListener("mousedown", (e) => e.preventDefault());
-    button.addEventListener("click", ask);
-    const widget: Monaco.editor.IGlyphMarginWidget = {
-      getId: () => `duo.help.${editor.getId()}`,
-      getDomNode: () => wrapper,
-      getPosition: () => {
-        const line = editor.getPosition()?.lineNumber ?? 1;
-        return {
-          lane: monaco.editor.GlyphMarginLane.Center,
-          zIndex: 10,
-          range: new monaco.Range(line, 1, line, 1),
-        };
-      },
-    };
-    if (chat.current.onAskHelp) editor.addGlyphMarginWidget(widget);
-    const updateGlyph = (context?: EditorContextDraft) => {
-      button.disabled = chat.current.helpDisabled;
-      const title = context?.selection
-        ? "Ask Promptbook about selected code"
-        : "Ask Promptbook at cursor";
-      button.setAttribute("aria-label", title);
-      button.title = `${title} · ⌘⇧H / Ctrl+Shift+H`;
-      if (chat.current.onAskHelp) editor.layoutGlyphMarginWidget(widget);
-    };
     const update = () => {
       const context = capture();
       const model = editor.getModel();
       if (context && model)
         chat.current.onContextChange?.(context, model.getValue());
-      updateGlyph(context);
     };
     refreshChat.current = update;
-    refreshGlyph.current = () => updateGlyph(capture());
     disposables.push(
       editor.onDidChangeCursorSelection(update),
       editor.onDidChangeModelContent(update),
@@ -235,9 +203,6 @@ export default function CodeEditor({
     disposables.push({
       dispose: () => {
         refreshChat.current = undefined;
-        refreshGlyph.current = undefined;
-        if (chat.current.onAskHelp) editor.removeGlyphMarginWidget(widget);
-        wrapper.remove();
       },
     });
     update();
@@ -252,7 +217,6 @@ export default function CodeEditor({
       button: HTMLButtonElement;
       wrapper: HTMLDivElement;
     }> = [];
-    let laneSpacerIds: string[] = [];
     let lastSignature = "";
 
     const buildPlaySvg = () => {
@@ -281,22 +245,11 @@ export default function CodeEditor({
       activeWidgets = [];
     };
 
-    const clearLaneSpacers = (model: Monaco.editor.ITextModel | null) => {
-      if (model && !model.isDisposed() && laneSpacerIds.length > 0) {
-        laneSpacerIds = model.deltaDecorations(laneSpacerIds, []);
-      } else {
-        laneSpacerIds = [];
-      }
-    };
-
     const syncRunGlyphs = () => {
       const model = editor.getModel();
       if (!model || model.isDisposed()) return;
 
-      const hasAsk = !!chat.current.onAskHelp;
       const hasRunner = !!runRef.current.onRunFile;
-      editor.updateOptions({ glyphMargin: hasAsk || hasRunner });
-
       const targets = hasRunner
         ? findRunnableGutterLines(
             model.getValue(),
@@ -304,10 +257,11 @@ export default function CodeEditor({
             latest.current.filePath,
           )
         : [];
+      editor.updateOptions({ glyphMargin: hasRunner && targets.length > 0 });
       const busy = !!runRef.current.runBusy;
-      const signature =
-        targets.map((t) => `${t.line}:${t.kind}:${t.label}`).join("|") +
-        `::${hasAsk ? "ask" : "noask"}`;
+      const signature = targets
+        .map((t) => `${t.line}:${t.kind}:${t.label}`)
+        .join("|");
 
       if (signature === lastSignature) {
         for (const item of activeWidgets) {
@@ -366,36 +320,6 @@ export default function CodeEditor({
         editor.addGlyphMarginWidget(widget);
         activeWidgets.push({ widget, button, wrapper });
       }
-
-      if (targets.length > 0 && hasAsk) {
-        const range = new monaco.Range(1, 1, 1, 1);
-        laneSpacerIds = model.deltaDecorations(laneSpacerIds, [
-          {
-            range,
-            options: {
-              glyphMarginClassName: "editor-gutter-lane-spacer",
-              zIndex: -1,
-              glyphMargin: {
-                position: monaco.editor.GlyphMarginLane.Left,
-                persistLane: true,
-              },
-            },
-          },
-          {
-            range,
-            options: {
-              glyphMarginClassName: "editor-gutter-lane-spacer",
-              zIndex: -1,
-              glyphMargin: {
-                position: monaco.editor.GlyphMarginLane.Center,
-                persistLane: true,
-              },
-            },
-          },
-        ]);
-      } else {
-        clearLaneSpacers(model);
-      }
     };
 
     refreshRunGlyphs.current = syncRunGlyphs;
@@ -405,7 +329,6 @@ export default function CodeEditor({
         dispose: () => {
           refreshRunGlyphs.current = undefined;
           clearWidgets();
-          clearLaneSpacers(editor.getModel());
         },
       },
     );
@@ -1038,7 +961,10 @@ export default function CodeEditor({
   };
   const options: Monaco.editor.IStandaloneEditorConstructionOptions = {
     readOnly,
-    glyphMargin: !!onAskHelp || !!onRunFile,
+    glyphMargin: false,
+    lineNumbersMinChars: 3,
+    lineDecorationsWidth: 6,
+    folding: false,
     editContext: false,
     minimap: { enabled: false },
     fontSize: 14,
@@ -1126,9 +1052,6 @@ export default function CodeEditor({
   useEffect(() => {
     triggerDiagnostics.current?.();
   }, [supportContext?.initialSource, supportContext?.supportCode, workspaceRevision, filePath]);
-  useEffect(() => {
-    refreshGlyph.current?.();
-  }, [helpDisabled]);
   const hasOnRunFile = Boolean(onRunFile);
   useEffect(() => {
     refreshRunGlyphs.current?.();
@@ -1139,36 +1062,69 @@ export default function CodeEditor({
     if (!editor) return;
     const target =
       "getModifiedEditor" in editor ? editor.getModifiedEditor() : editor;
+    const selection = target.getSelection();
     const position = target.getPosition();
-    if (position) target.setPosition(position);
+    if (selection && !selection.isEmpty() && position) {
+      target.setPosition(position);
+    }
   }, [selectionResetKey]);
   useEffect(() => {
     const editor = current.current;
     if (!editor) return;
+    const target =
+      "getModifiedEditor" in editor ? editor.getModifiedEditor() : editor;
+    const scrollTop = target.getScrollTop();
+    const scrollLeft = target.getScrollLeft();
+    const applyModelValue = (
+      model: Monaco.editor.ITextModel,
+      nextValue: string,
+    ) => {
+      const prevValue = model.getValue();
+      if (prevValue === nextValue) return false;
+      const change = minimalTextChange(prevValue, nextValue);
+      if (!change) return false;
+      const start = model.getPositionAt(change.startOffset);
+      const end = model.getPositionAt(change.endOffset);
+      model.applyEdits([
+        {
+          range: {
+            startLineNumber: start.lineNumber,
+            startColumn: start.column,
+            endLineNumber: end.lineNumber,
+            endColumn: end.column,
+          },
+          text: change.text,
+        },
+      ]);
+      return true;
+    };
     let synced = false;
     applying.current = true;
     try {
       if ("getOriginalEditor" in editor) {
         const models = editor.getModel();
-        if (models && models.original.getValue() !== diffFrom) {
-          models.original.setValue(diffFrom ?? "");
+        if (models && applyModelValue(models.original, diffFrom ?? "")) {
           synced = true;
         }
-        if (models && models.modified.getValue() !== value) {
-          models.modified.setValue(value);
+        if (models && applyModelValue(models.modified, value)) {
           synced = true;
         }
       } else {
         editor.updateOptions({ readOnly });
         if (editor.getValue() !== value) {
-          editor.setValue(value);
-          synced = true;
+          const model = editor.getModel();
+          if (readOnly && model) {
+            if (applyModelValue(model, value)) synced = true;
+          } else {
+            editor.setValue(value);
+            synced = true;
+          }
         }
       }
       if (revealLine) {
-        const target =
-          "getModifiedEditor" in editor ? editor.getModifiedEditor() : editor;
         target.revealLineInCenterIfOutsideViewport(revealLine);
+      } else if (synced && (readOnly || "getOriginalEditor" in editor)) {
+        target.setScrollPosition({ scrollTop, scrollLeft });
       }
     } finally {
       applying.current = false;

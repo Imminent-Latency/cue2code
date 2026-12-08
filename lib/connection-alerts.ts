@@ -10,6 +10,19 @@ import type { LanguageId } from "./languages";
 export const JAVA_ERROR_RE =
   /unavailable|took too long|could not load|timed out/i;
 export const CPP_ERROR_RE = /unavailable/i;
+export const JAVA_IDLE_STATES = new Set(["Not loaded", "Java sleeping"]);
+export const CPP_IDLE_STATES = new Set(["Not loaded", "C++26 sleeping"]);
+export const JAVA_QUIET_PENDING_STATES = new Set(["Checking Java…"]);
+export const CPP_QUIET_PENDING_STATES = new Set(["Checking C++26…"]);
+
+function formatJavaDetailSuffix(javaStatus: string, javaDetail?: string): string {
+  const trimmedDetail = javaDetail?.trim() ?? "";
+  return trimmedDetail &&
+    trimmedDetail !== javaStatus &&
+    !/preview API profile/i.test(trimmedDetail)
+    ? ` (${trimmedDetail})`
+    : "";
+}
 
 export const SESSION_BRIDGE_CACHE_KEY = "cue2code-session-bridge";
 export const SESSION_AGENT_CACHE_KEY = "cue2code-session-agent";
@@ -127,6 +140,7 @@ export function getStartProblemBlocker({
   connection,
   agentStatus,
   javaStatus,
+  javaDetail,
   cppStatus,
   busy,
   hasValidMinutes,
@@ -136,6 +150,7 @@ export function getStartProblemBlocker({
   connection: BridgeConnection;
   agentStatus: { signedIn?: boolean } | undefined;
   javaStatus: string;
+  javaDetail?: string;
   cppStatus: string;
   busy: boolean;
   hasValidMinutes: boolean;
@@ -166,18 +181,21 @@ export function getStartProblemBlocker({
   }
   if (sessionLanguage === "java") {
     if (JAVA_ERROR_RE.test(javaStatus)) {
+      const detailSuffix = formatJavaDetailSuffix(javaStatus, javaDetail);
       return {
         blocked: true,
         pending: false,
         canRetryEngine: true,
-        reason: `${javaStatus}. Retry loading Java before starting.`,
+        reason: `${javaStatus}${detailSuffix}. Retry loading Java before starting.`,
       };
     }
     if (javaStatus !== "Java ready") {
       return {
         blocked: true,
         pending: true,
-        reason: javaStatus === "Not loaded" ? "Starting Java engine…" : javaStatus,
+        reason: JAVA_IDLE_STATES.has(javaStatus)
+          ? "Starting Java engine…"
+          : javaStatus,
       };
     }
   }
@@ -186,8 +204,59 @@ export function getStartProblemBlocker({
       return {
         blocked: true,
         pending: true,
-        reason:
-          cppStatus === "Not loaded" ? "Starting C++26 toolchain…" : cppStatus,
+        reason: CPP_IDLE_STATES.has(cppStatus)
+          ? "Starting C++26 toolchain…"
+          : cppStatus,
+      };
+    }
+  }
+  return { blocked: false, pending: false, reason: "" };
+}
+
+export function getResumeAttemptBlocker({
+  language,
+  javaStatus,
+  javaDetail,
+  cppStatus,
+  busy,
+}: {
+  language: LanguageId;
+  javaStatus: string;
+  javaDetail?: string;
+  cppStatus: string;
+  busy: boolean;
+}): StartProblemBlocker {
+  if (busy) {
+    return { blocked: true, pending: true, reason: "Working…" };
+  }
+  if (language === "java") {
+    if (JAVA_ERROR_RE.test(javaStatus)) {
+      const detailSuffix = formatJavaDetailSuffix(javaStatus, javaDetail);
+      return {
+        blocked: true,
+        pending: false,
+        canRetryEngine: true,
+        reason: `${javaStatus}${detailSuffix}. Retry loading Java before resuming.`,
+      };
+    }
+    if (javaStatus !== "Java ready") {
+      return {
+        blocked: true,
+        pending: true,
+        reason: JAVA_IDLE_STATES.has(javaStatus)
+          ? "Starting Java engine…"
+          : javaStatus,
+      };
+    }
+  }
+  if (language === "cpp") {
+    if (cppStatus !== "C++26 ready" && !CPP_ERROR_RE.test(cppStatus)) {
+      return {
+        blocked: true,
+        pending: true,
+        reason: CPP_IDLE_STATES.has(cppStatus)
+          ? "Starting C++26 toolchain…"
+          : cppStatus,
       };
     }
   }
@@ -330,7 +399,8 @@ export function getConnectionPendingStatus({
   if (
     language === "java" &&
     javaStatus &&
-    javaStatus !== "Not loaded" &&
+    !JAVA_IDLE_STATES.has(javaStatus) &&
+    !JAVA_QUIET_PENDING_STATES.has(javaStatus) &&
     javaStatus !== "Java ready" &&
     !JAVA_ERROR_RE.test(javaStatus)
   ) {
@@ -341,7 +411,8 @@ export function getConnectionPendingStatus({
   if (
     language === "cpp" &&
     cppStatus &&
-    cppStatus !== "Not loaded" &&
+    !CPP_IDLE_STATES.has(cppStatus) &&
+    !CPP_QUIET_PENDING_STATES.has(cppStatus) &&
     cppStatus !== "C++26 ready" &&
     !CPP_ERROR_RE.test(cppStatus)
   ) {

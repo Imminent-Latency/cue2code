@@ -127,5 +127,6 @@ export function closeLearning(
     latestDevelopment(a)?.optimization.status === "offered"
   )
     a.reflection.optimizationDeferredAt = now;
+  if (a.reflection) a.reflection.coachingDeferred = false;
   a.phase = "complete";
 }

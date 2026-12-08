@@ -135,7 +135,7 @@ function IssueList({ issues }: { issues: Extract<EvalTraceStep, { type: "audit" 
           <CoachText>{iss.message}</CoachText>
           {iss.repairHint && (
             <small className="eval-muted">
-              Hint: {iss.repairHint}
+              Hint: <CoachText inline>{iss.repairHint}</CoachText>
             </small>
           )}
         </div>
@@ -363,7 +363,7 @@ function StepCard({
             </div>
             {step.summary && (
               <p className="eval-reply-summary">
-                <strong>Summary:</strong> {step.summary}
+                <strong>Summary:</strong> <CoachText inline>{step.summary}</CoachText>
               </p>
             )}
             {step.checks && (
@@ -490,7 +490,7 @@ function StepCard({
           ),
           meta: <span>#{step.seq}</span>,
         })}
-        {step.summary && <p className="eval-reply-summary">{step.summary}</p>}
+        {step.summary && <CoachText className="eval-reply-summary">{step.summary}</CoachText>}
         {step.missingTopics && step.missingTopics.length > 0 && (
           <p className="eval-muted">Missing: {step.missingTopics.join(", ")}</p>
         )}
@@ -524,7 +524,9 @@ function RawEventAccordion({
                 {e.seqLabel ?? e.seq}. {e.kind}
               </strong>
               {e.summary && (
-                <span className="diagnostic-event-summary">{e.summary}</span>
+                <span className="diagnostic-event-summary">
+                  <CoachText inline>{e.summary}</CoachText>
+                </span>
               )}
             </span>
             <small className="diagnostic-event-time">

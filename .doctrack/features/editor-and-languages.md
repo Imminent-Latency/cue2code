@@ -26,7 +26,7 @@ files:
   - lib/java-research.ts
   - lib/cpp-reference.ts
   - lib/cpp-research.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/feature
@@ -58,7 +58,7 @@ flowchart TD
 ```
 
 ## Components
-- [[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]] — `CodeEditor` standalone/diff wrapper, custom `"duo-dark"` theme, edit-origin capture (`editor`/`paste`/`undo`/`redo`), debounced diagnostics, completion/code-action/hover wiring, Promptbook `?` glyph + `CtrlCmd+Shift+H` context (`validateEditorContext`), and IntelliJ-style runnable gutter detection (`findRunnableGutterLines`).
+- [[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]] — `CodeEditor` standalone/diff wrapper, custom `"duo-dark"` theme, compact gutter options, edit-origin capture (`editor`/`paste`/`undo`/`redo`), debounced diagnostics, completion/code-action/hover wiring, Promptbook `CtrlCmd+Shift+H` / context menu (`validateEditorContext`), and IntelliJ-style runnable gutter detection (`findRunnableGutterLines`).
 - [[components/editor-and-languages/java-browser-lsp|Java Browser LSP]] — Client-side `JavaEngine` running `javacs` inside a CheerpJ 5.0 Web Worker (`/java/worker.js`), synthetic LeetCode helper-type wrapping/unshifting, auto-import completion synthesis (`javaCompletions`), unresolved-type quick fixes (`importQuickFixes`), and `spikes/java-browser/` JAR preparation scripts.
 - [[components/editor-and-languages/cpp-clangd-lsp|C++ Clangd LSP]] — `CppEngine` + `POST/GET /api/cpp/lsp` + `CppLspServer` managing a persistent local `clangd` (`-std=c++26`) process with pre-warmed C++26 preamble (`CPP_PREAMBLE`), single-file LeetCode wrapping, and multi-file AoC project synchronization.
 - [[components/editor-and-languages/language-registry-and-runnables|Language Registry and Snippets]] — `LANGUAGE_CONFIGS` (`"java"` / `"cpp"`), normalization and starter-code helpers, plus `javaSnippets` and `cppSnippets` (`shouldOfferSnippets`).
@@ -96,4 +96,4 @@ flowchart TD
 ## Notes
 - **Coordinate Shifting**: Both `JavaEngine` and `CppLspServer` wrap LeetCode starter code with synthetic helper definitions (`ListNode`, `TreeNode`, etc.) and shift positions/ranges back before returning diagnostics, completions, quick fixes, hover, or definitions to Monaco.
 - **Snapshot Verification**: `validateEditorContext` strictly validates `EditorChatContext` against persisted recording replay or saved `coachedCode` rather than the unsaved live Monaco model.
-- **Gutter Dual-Lane Layout**: When both Promptbook `?` (`onAskHelp`) and runnable targets (`onRunFile`) are active, `mountRunGlyphs` inserts `editor-gutter-lane-spacer` decorations on `Left` and `Center` glyph lanes so play icons and help icons do not overlap.
+- **Gutter Single-Lane Layout**: `CodeEditor` uses compact gutter defaults (`lineNumbersMinChars: 3`, `lineDecorationsWidth: 6`, `folding: false`, `glyphMargin: false`), enabling a single left glyph lane (`GlyphMarginLane.Left`) only when `onRunFile` detects runnable targets (`findRunnableGutterLines`). Promptbook triggers live in `CtrlCmd+Shift+H`, the right-click menu, and the composer bar rather than an editor gutter column.

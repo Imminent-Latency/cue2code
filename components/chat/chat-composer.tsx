@@ -1,10 +1,18 @@
 "use client";
 
-import type { ReactNode, RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Send, Square } from "lucide-react";
 import { Button, Textarea } from "../ui";
 import { ChatCodeContext } from "../chat-code-context";
 import type { EditorChatBinding } from "../use-editor-chat";
+import { computeComposerHeight } from "./composer-sizing";
 
 export function ChatComposer({
   value,
@@ -56,9 +64,123 @@ export function ChatComposer({
   actionSlot?: ReactNode;
 }) {
   const effectiveSubmitDisabled = submitDisabled ?? (disabled || !value.trim());
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const localTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const setTextareaNode = useCallback(
+    (node: HTMLTextAreaElement | null) => {
+      localTextareaRef.current = node;
+      if (textareaRef) {
+        textareaRef.current = node;
+      }
+    },
+    [textareaRef],
+  );
+
+  const syncHeight = useCallback(() => {
+    const el = localTextareaRef.current;
+    const form = formRef.current;
+    if (!el || !form) return;
+
+    const cs = window.getComputedStyle(el);
+    const borderY =
+      (parseFloat(cs.borderTopWidth) || 0) +
+      (parseFloat(cs.borderBottomWidth) || 0);
+    const paddingY =
+      (parseFloat(cs.paddingTop) || 0) +
+      (parseFloat(cs.paddingBottom) || 0);
+    const fontSize = parseFloat(cs.fontSize) || 13;
+    const lineHeight = parseFloat(cs.lineHeight) || fontSize * 1.7;
+    const cssMinHeight = parseFloat(cs.minHeight) || 0;
+    const minRows = rows ?? 2;
+    const minHeight = Math.max(
+      cssMinHeight,
+      Math.ceil(lineHeight * minRows + paddingY + borderY),
+    );
+
+    const container = form.closest<HTMLElement>(
+      ".reflection-conversation, .java-help-chat",
+    );
+    const containerHeight =
+      container && container.clientHeight > 0
+        ? container.clientHeight
+        : window.innerHeight;
+    const chromeHeight = container
+      ? Math.max(0, form.offsetHeight - el.offsetHeight)
+      : 0;
+    const scroller = container
+      ? (form.previousElementSibling as HTMLElement | null)
+      : null;
+    const wasAtBottom = Boolean(
+      scroller &&
+        scroller.scrollHeight > scroller.clientHeight &&
+        scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 24,
+    );
+    const prevHeight = el.offsetHeight;
+
+    el.style.height = "0px";
+    el.style.overflowY = "hidden";
+    const scrollHeight = el.scrollHeight;
+
+    const { height, maxHeight, overflowY } = computeComposerHeight({
+      scrollHeight,
+      borderY,
+      minHeight,
+      containerHeight,
+      chromeHeight,
+    });
+    el.style.maxHeight = `${maxHeight}px`;
+    el.style.height = `${height}px`;
+    el.style.overflowY = overflowY;
+
+    if (wasAtBottom && scroller && height > prevHeight) {
+      scroller.scrollTop = scroller.scrollHeight;
+    }
+  }, [rows]);
+
+  useLayoutEffect(() => {
+    syncHeight();
+  }, [
+    syncHeight,
+    value,
+    editor?.current?.cursor.line,
+    editor?.selection?.text,
+  ]);
+
+  useEffect(() => {
+    window.addEventListener("resize", syncHeight);
+    const el = localTextareaRef.current;
+    const form = formRef.current;
+    const container =
+      form?.closest<HTMLElement>(".reflection-conversation, .java-help-chat") ??
+      null;
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== "undefined" && el) {
+      let lastContainerHeight = container?.clientHeight ?? 0;
+      let lastWidth = el.clientWidth;
+      observer = new ResizeObserver(() => {
+        const nextContainerHeight = container?.clientHeight ?? 0;
+        const nextWidth = el.clientWidth;
+        if (
+          nextContainerHeight !== lastContainerHeight ||
+          nextWidth !== lastWidth
+        ) {
+          lastContainerHeight = nextContainerHeight;
+          lastWidth = nextWidth;
+          syncHeight();
+        }
+      });
+      observer.observe(el);
+      if (container) observer.observe(container);
+    }
+    return () => {
+      window.removeEventListener("resize", syncHeight);
+      observer?.disconnect();
+    };
+  }, [syncHeight]);
 
   return (
     <form
+      ref={formRef}
       className={className}
       onSubmit={(e) => {
         e.preventDefault();
@@ -76,7 +198,7 @@ export function ChatComposer({
         />
       )}
       <Textarea
-        ref={textareaRef}
+        ref={setTextareaNode}
         id={id}
         aria-label={ariaLabel}
         placeholder={placeholder}

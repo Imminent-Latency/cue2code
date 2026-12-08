@@ -259,6 +259,7 @@ export class AiFeedbackStore {
       deps.mode?.() ?? ((await database()).memory.sandbox ? "test" : "practice");
     let attemptId: string | undefined;
     let traceId: string | undefined;
+    const extraTraceIds: string[] = [];
     let model: string | undefined;
     let effort: string | undefined;
     let context: unknown;
@@ -367,11 +368,24 @@ export class AiFeedbackStore {
           attempt.reflection?.messages?.filter((m) => m.role === "assistant") ??
           [];
         const lastReflect = assistantMsgs.at(-1);
+        const qr =
+          attempt.reflection?.questionReview ??
+          attempt.evaluations.findLast((e) => e.questionReview)?.questionReview;
         traceId =
           lastReflect?.research?.traceId ??
-          attempt.evaluations.at(-1)?.research?.traceId;
-        model = attempt.evaluations.at(-1)?.model;
-        effort = attempt.evaluations.at(-1)?.effort;
+          attempt.evaluations.at(-1)?.research?.traceId ??
+          qr?.traceId;
+        for (const m of assistantMsgs) {
+          if (m.research?.traceId) extraTraceIds.push(m.research.traceId);
+        }
+        const latestEvalTraceId = attempt.evaluations.at(-1)?.research?.traceId;
+        if (latestEvalTraceId) extraTraceIds.push(latestEvalTraceId);
+        if (qr?.traceId) extraTraceIds.push(qr.traceId);
+        extraTraceIds.push(
+          ...(await this.log.rootIdsForAttemptKind(attempt.id, "question-review")),
+        );
+        model = attempt.evaluations.at(-1)?.model ?? qr?.model;
+        effort = attempt.evaluations.at(-1)?.effort ?? qr?.effort;
         context = {
           attemptId: attempt.id,
           problem: attempt.problem,
@@ -383,12 +397,69 @@ export class AiFeedbackStore {
         const msg = attempt.reflection?.messages?.find(
           (m) => m.id === target.messageId && m.role === "assistant",
         );
+        const qr =
+          attempt.reflection?.questionReview ??
+          attempt.evaluations.findLast((e) => e.questionReview)?.questionReview;
         traceId = msg?.research?.traceId;
+        if (qr?.traceId) extraTraceIds.push(qr.traceId);
+        extraTraceIds.push(
+          ...(await this.log.rootIdsForAttemptKind(attempt.id, "question-review")),
+        );
         context = {
           attemptId: attempt.id,
           problem: attempt.problem,
           selectedMessage: msg ?? { id: target.messageId },
           reflectionMessages: attempt.reflection?.messages ?? [],
+          questionReview: qr ?? null,
+        };
+      } else if (target.kind === "question-review") {
+        const qr =
+          attempt.reflection?.questionReview ??
+          attempt.evaluations.findLast((e) => e.questionReview)?.questionReview;
+        traceId = qr?.traceId;
+        model = qr?.model;
+        effort = qr?.effort;
+        extraTraceIds.push(
+          ...(await this.log.rootIdsForAttemptKind(attempt.id, "question-review")),
+        );
+        context = {
+          attemptId: attempt.id,
+          problem: attempt.problem,
+          language: attempt.language,
+          questionReview: qr ?? null,
+        };
+      } else if (target.kind === "question-review-item") {
+        const qr =
+          attempt.reflection?.questionReview ??
+          attempt.evaluations.findLast((e) => e.questionReview)?.questionReview;
+        const entry = qr?.questions.find(
+          (q) => q.question.id === target.questionId,
+        );
+        traceId = entry?.judgeTraceId ?? entry?.analystTraceId ?? qr?.traceId;
+        model = qr?.model;
+        effort = qr?.effort;
+        for (const id of [
+          entry?.analystTraceId,
+          entry?.judgeTraceId,
+          qr?.traceId,
+        ]) {
+          if (id) extraTraceIds.push(id);
+        }
+        context = {
+          attemptId: attempt.id,
+          problem: attempt.problem,
+          language: attempt.language,
+          questionId: target.questionId,
+          entry: entry ?? { question: { id: target.questionId } },
+          reviewMeta: qr
+            ? {
+                revision: qr.revision,
+                model: qr.model,
+                effort: qr.effort,
+                traceId: qr.traceId,
+                coverageComplete: qr.coverageComplete,
+              }
+            : null,
         };
       } else if (target.kind === "debrief-evaluation") {
         const ev =
@@ -421,14 +492,29 @@ export class AiFeedbackStore {
     let traceState: AiFeedbackSummary["traceState"] = "none";
     let traceCount = 0;
     let traceNote = "No trace was attached to this AI interaction.";
-    if (traceId) {
+    const traceIds = Array.from(
+      new Set(
+        [traceId, ...extraTraceIds].filter((id): id is string => Boolean(id)),
+      ),
+    );
+    if (traceIds.length > 0) {
       try {
-        const exported = await this.log.export(traceId);
+        const exported =
+          traceIds.length === 1
+            ? await this.log.export(traceIds[0])
+            : await this.log.exportMany(traceIds);
         capturedTraces = exported;
         traceCount = exported.runs.length;
         traceState = "captured";
-        traceNote = "Independent copy of the run family for human eval datasets.";
-        const modelRun = exported.runs.find((r) => Boolean(r.model));
+        traceNote =
+          traceIds.length > 1
+            ? "Independent copy of the linked run families for human eval datasets."
+            : "Independent copy of the run family for human eval datasets.";
+        const preferredRun = traceId
+          ? exported.runs.find((r) => r.id === traceId && Boolean(r.model))
+          : undefined;
+        const modelRun =
+          preferredRun ?? exported.runs.find((r) => Boolean(r.model));
         if (!model && modelRun?.model) model = modelRun.model;
         if (!effort && modelRun?.effort) effort = modelRun.effort;
       } catch {

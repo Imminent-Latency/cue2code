@@ -1471,7 +1471,7 @@ hr {
 .coach-composer textarea {
   width: 100%;
   min-height: 110px;
-  resize: vertical;
+  resize: none;
   background: #0d171b;
   font-size: 13px;
   line-height: 1.7;
@@ -6386,24 +6386,62 @@ body:has(.reflection-workspace) .toast-stack {
 /* Slim pane headings so the recording and conversation get the height. The
    conversation tabs row matches the recording heading's 44px. */
 .reflection-workspace .reflection-editor-heading {
+  height: 44px;
   min-height: 44px;
-  padding: var(--space-1) var(--space-4);
+  padding: 0 var(--space-4) 0 0;
+  align-items: stretch;
   gap: var(--space-2);
+  border-bottom: 0;
+  background: linear-gradient(to top, var(--line) 1px, transparent 1px), #10181c;
 }
 .reflection-tabs-bar {
   display: flex;
   align-items: stretch;
+  height: 44px;
   min-height: 44px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 0;
+  background: linear-gradient(to top, var(--line) 1px, transparent 1px), #10181c;
   flex-shrink: 0;
+}
+.reflection-tabs-bar > .mantine-Tabs-list {
+  padding: 0;
+  gap: 0;
+  align-items: stretch;
+  height: 100%;
 }
 .reflection-tabs-bar > .mantine-Tabs-list::before {
   display: none;
+}
+.reflection-tabs-bar > .mantine-Tabs-list > .mantine-Tabs-tab {
+  height: 100%;
+  border: 0;
+  border-right: 1px solid transparent;
+  border-radius: 0;
+  padding: 0 14px;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  font-weight: 500;
+  background: transparent;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.reflection-tabs-bar > .mantine-Tabs-list > .mantine-Tabs-tab:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.035);
+}
+.reflection-tabs-bar > .mantine-Tabs-list > .mantine-Tabs-tab[data-active] {
+  background: #172126;
+  color: var(--text);
+  border-right-color: var(--line);
+  box-shadow: inset 0 2px 0 var(--mint);
+}
+.reflection-tabs-bar > .mantine-Tabs-list > .mantine-Tabs-tab[data-active]:not(:first-child) {
+  border-left: 1px solid var(--line);
 }
 /* Compare changes and Follow coach: one toggle group at the heading's end. */
 .reflection-view-toggles {
   display: flex;
   align-items: center;
+  align-self: center;
   gap: var(--space-2);
   margin-left: auto;
   flex-shrink: 0;
@@ -6432,6 +6470,8 @@ body:has(.reflection-workspace) .toast-stack {
   white-space: nowrap;
 }
 .reflection-workspace .reflection-editor-heading > span {
+  align-self: center;
+  margin-left: var(--space-2);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -6439,35 +6479,47 @@ body:has(.reflection-workspace) .toast-stack {
 }
 .reflection-pane-switch {
   display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-sm);
-  background: #10181c;
-  border: 1px solid var(--line);
+  align-items: stretch;
+  gap: 0;
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
   flex-shrink: 0;
 }
 .reflection-pane-tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 10px;
+  height: 100%;
+  padding: 0 14px;
   border: 0;
-  border-radius: calc(var(--radius-sm) - 2px);
+  border-right: 1px solid transparent;
+  border-radius: 0;
   background: transparent;
   color: var(--muted);
   font-size: var(--type-caption);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  transition: color 120ms ease, background-color 120ms ease;
 }
 .reflection-pane-tab:hover {
   color: var(--text);
+  background: rgba(255, 255, 255, 0.035);
 }
 .reflection-pane-tab.active {
-  background: #20332c;
-  color: #c9eed6;
+  background: #13191d;
+  color: var(--text);
+  border-right-color: var(--line);
+  box-shadow: inset 0 2px 0 var(--mint);
+}
+.reflection-pane-tab.active:not(:first-child) {
+  border-left: 1px solid var(--line);
+}
+.reflection-pane-tab.active:hover {
+  background: #13191d;
 }
 .reflection-pane-tab.active svg {
   color: var(--mint);
@@ -6891,7 +6943,8 @@ body:has(.reflection-workspace) .toast-stack {
 }
 @media (max-width: 900px) {
   .reflection-workspace .reflection-editor-heading {
-    padding-inline: var(--space-3);
+    padding-right: var(--space-3);
+    padding-left: 0;
   }
   /* The view toggles keep their room; the caption is the first to go. */
   .reflection-workspace .reflection-editor-heading > span {
@@ -7074,6 +7127,17 @@ body:has(.reflection-workspace) .toast-stack {
   justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-4);
+}
+.reflection-leave-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.reflection-leave-actions > .text-button {
+  margin-right: auto;
 }
 @media (max-width: 900px) {
   .sidebar-footer {
@@ -9708,6 +9772,7 @@ button.eval-step-head:focus-visible {
   gap: 12px;
   flex-wrap: wrap;
   padding: 0 2px;
+  font-variant-numeric: tabular-nums;
 }
 .aoc-meta-row .small {
   display: inline-flex;
@@ -9773,6 +9838,21 @@ button.eval-step-head:focus-visible {
   font-weight: 600;
   color: var(--text);
   line-height: 1.35;
+}
+.aoc-unlock-countdown {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.25;
+}
+.aoc-unlock-label {
+  font-size: var(--type-caption);
+  font-weight: 500;
+  color: var(--muted);
+}
+.aoc-unlock-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .aoc-day-card-foot {
   display: flex;
@@ -9900,6 +9980,138 @@ button.eval-step-head:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.aoc-run-config-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  max-width: 190px;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.aoc-run-config-btn:hover,
+.aoc-run-config-btn[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: #3a4f57;
+}
+.aoc-run-config-btn.is-customized {
+  border-color: rgba(184, 234, 203, 0.45);
+}
+.aoc-run-config-btn.is-warning {
+  border-color: rgba(232, 196, 139, 0.5);
+}
+.aoc-run-config-btn:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: -2px;
+}
+.aoc-run-config-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aoc-run-config-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--mint);
+  flex-shrink: 0;
+}
+.aoc-run-config-caret {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.aoc-run-config-popover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: #141d22;
+  border: 1px solid #2e4249;
+}
+.aoc-run-config-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+.aoc-run-config-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.aoc-run-config-toolchain {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(184, 234, 203, 0.12);
+  color: var(--mint);
+  white-space: nowrap;
+}
+.aoc-run-config-toolchain.is-warning {
+  background: rgba(232, 196, 139, 0.14);
+  color: var(--amber);
+}
+.aoc-run-config-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.aoc-run-config-field > label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.aoc-run-config-hint {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.aoc-run-config-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+.aoc-run-config-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mantine-font-family-monospace, monospace);
+  font-size: 11px;
+  cursor: pointer;
+}
+.aoc-run-config-chip:hover {
+  color: var(--text);
+  border-color: #3a4f57;
+}
+.aoc-run-config-chip.active {
+  background: rgba(184, 234, 203, 0.14);
+  border-color: rgba(184, 234, 203, 0.45);
+  color: var(--mint);
+}
+.aoc-run-config-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+}
 .aoc-reset-confirm {
   display: inline-flex;
   align-items: center;
@@ -9986,11 +10198,13 @@ button.eval-step-head:focus-visible {
 /* Multi-file AoC IDE Explorer & Tabs */
 .aoc-file-tabs {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  align-items: stretch;
+  gap: 0;
+  height: 100%;
   flex: 1;
   min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: thin;
   scrollbar-color: #33454c transparent;
   /* Fade the trailing edge so tabs cut off by the header controls read as "more". */
@@ -9999,37 +10213,56 @@ button.eval-step-head:focus-visible {
 }
 .aoc-open-tab {
   display: inline-flex;
-  align-items: center;
-  border-radius: var(--radius-sm);
-  border: 1px solid transparent;
+  align-items: stretch;
+  border-radius: 0;
+  border: 0;
+  border-right: 1px solid rgba(41, 51, 56, 0.7);
   background: transparent;
   color: var(--muted);
   flex-shrink: 0;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.aoc-open-tab:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.035);
 }
 .aoc-open-tab.active {
-  background: #1c282e;
-  border-color: #2f434a;
-  color: #dff0e8;
+  background: #13191d;
+  border-right-color: var(--line);
+  color: var(--text);
+  box-shadow: inset 0 2px 0 var(--mint);
+}
+.aoc-open-tab.active:hover {
+  background: #13191d;
+}
+.aoc-open-tab.active .aoc-open-tab-btn svg {
+  color: var(--mint);
 }
 .aoc-open-tab-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
+  height: 100%;
+  padding: 0 10px 0 12px;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
   font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+}
+.aoc-open-tab:not(:has(.aoc-open-tab-close)) .aoc-open-tab-btn {
+  padding-right: 12px;
 }
 .aoc-open-tab-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  align-self: center;
   width: 20px;
   height: 20px;
-  margin-right: var(--space-1);
+  margin-right: 6px;
   border: 0;
   border-radius: 4px;
   background: transparent;
@@ -10337,6 +10570,8 @@ button.eval-step-head:focus-visible {
 .aoc-terminal-history {
   flex: 0 1 190px;
   min-width: 150px;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
 .aoc-terminal-screen {
   flex: 1;
@@ -10483,16 +10718,37 @@ button.eval-step-head:focus-visible {
   border: 0;
   border-radius: 0;
 }
-.wb-editor-header {
+.wb-center-pane > .pane-title.wb-editor-header {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
   gap: 8px;
-  padding-inline: 10px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 10px 0 0;
+  border-bottom: 0;
+  background: linear-gradient(to top, var(--line) 1px, transparent 1px), #10181c;
 }
-.wb-editor-header > span:last-child {
+.wb-center-pane > .pane-title.wb-editor-header > span:last-child {
   font-size: inherit;
   letter-spacing: normal;
+}
+.wb-center-pane > .pane-title.wb-editor-header > .file-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 14px;
+  background: #13191d;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  border-right: 1px solid var(--line);
+  box-shadow: inset 0 2px 0 var(--mint);
+  flex-shrink: 0;
+}
+.wb-center-pane > .pane-title.wb-editor-header > .file-tab svg {
+  color: var(--mint);
 }
 /* Status bar: save + language-check state grouped on the left, file meta on the right. */
 .wb-center-pane .editor-status {
@@ -10531,6 +10787,7 @@ button.eval-step-head:focus-visible {
 .wb-editor-controls {
   display: flex;
   align-items: center;
+  align-self: center;
   gap: 8px;
   flex-wrap: nowrap;
   flex-shrink: 0;
@@ -10725,31 +10982,40 @@ button.eval-step-head:focus-visible {
 }
 .wb-dock-header {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
   gap: var(--space-2);
+  height: 38px;
   min-height: 38px;
-  padding: 0 var(--space-1) 0 var(--space-2);
-  border-bottom: 1px solid var(--line);
-  background: #10181c;
+  padding: 0 var(--space-1) 0 0;
+  border-bottom: 0;
+  background: linear-gradient(to top, var(--line) 1px, transparent 1px), #10181c;
   flex-shrink: 0;
+}
+.wb-dock-header.wb-drop-active {
+  background: rgba(156, 224, 190, 0.14);
+  box-shadow: inset 0 0 0 1px var(--mint);
 }
 .wb-dock-tabs {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  align-items: stretch;
+  gap: 0;
   flex: 1;
   min-width: 0;
+  height: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 .wb-dock-tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
-  border-radius: 6px;
-  border: 1px solid transparent;
+  height: 100%;
+  padding: 0 12px;
+  border-radius: 0;
+  border: 0;
+  border-right: 1px solid transparent;
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -10758,22 +11024,37 @@ button.eval-step-head:focus-visible {
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
+  transition: color 120ms ease, background-color 120ms ease;
 }
 .wb-dock-tab:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.035);
 }
 .wb-dock-tab.active {
-  background: #1a272d;
-  border-color: #2f434a;
-  color: #dff0e8;
+  background: var(--panel);
+  border-right-color: var(--line);
+  color: var(--text);
+  box-shadow: inset 0 2px 0 var(--mint);
+}
+.wb-dock-tab.active:not(:first-child) {
+  border-left: 1px solid var(--line);
+}
+.wb-dock-tab.active:hover {
+  background: var(--panel);
+}
+.wb-dock-tab.active svg {
+  color: var(--mint);
 }
 .wb-dock-tab.wb-drop-before {
   box-shadow: inset 2px 0 0 var(--mint);
 }
+.wb-dock-tab.active.wb-drop-before {
+  box-shadow: inset 2px 0 0 var(--mint), inset 0 2px 0 var(--mint);
+}
 .wb-dock-actions {
   display: inline-flex;
   align-items: center;
+  align-self: center;
   gap: 4px;
   flex-shrink: 0;
 }
@@ -10869,6 +11150,24 @@ button.eval-step-head:focus-visible {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+.promptbook-thread-option {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.promptbook-new-chat-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mint);
+  font-weight: 500;
+}
+.mantine-Select-option:has(.promptbook-new-chat-option) {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  padding-top: 6px;
 }
 .wb-dock-window .problem-description {
   flex: 1;
@@ -11641,4 +11940,68 @@ body.report-picking-active .toast-stack {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+.coach-prose-inline {
+  display: inline;
+  font: inherit;
+  color: inherit;
+  line-height: inherit;
+}
+.coach-prose-inline .coach-inline-p + .coach-inline-p::before,
+.coach-prose-inline .coach-inline-li + .coach-inline-li::before {
+  content: " ";
+}
+.coach-prose-inline code {
+  font-size: 0.92em;
+  color: #c0ddca;
+  background: #22352c;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.coach-prose-inline a {
+  color: var(--accent, #a8e7c5);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.coach-prose-inline strong {
+  font-weight: 600;
+}
+.coach-prose.recommendation-description {
+  font-size: var(--type-body);
+  line-height: 1.6;
+  color: #a6b9ae;
+  margin: 0 0 var(--space-3);
+}
+.coach-prose.recommendation-description p {
+  margin: 0 0 var(--space-2);
+}
+.prescription-coach-reply .coach-prose {
+  font-size: var(--type-caption);
+  line-height: 1.55;
+}
+.agent-thinking-summary .coach-prose {
+  white-space: normal;
+  font-size: var(--type-caption);
+  line-height: 1.55;
+}
+.agent-thinking-summary .coach-prose p {
+  margin: 0 0 var(--space-2);
+}
+.question-review-details .coach-prose,
+.research-claim .coach-prose,
+.eval-judge-card .coach-prose,
+.eval-audit-issue .coach-prose,
+.eval-check-pill-card .coach-prose,
+.eval-reply-summary .coach-prose {
+  font-size: inherit;
+  line-height: 1.55;
+}
+.question-review-details .coach-prose p,
+.research-claim .coach-prose p,
+.eval-judge-card .coach-prose p,
+.eval-audit-issue .coach-prose p,
+.eval-check-pill-card .coach-prose p,
+.eval-reply-summary .coach-prose p {
+  margin: 0 0 6px;
 }

@@ -262,3 +262,33 @@ public:
     await server.close();
   }
 });
+
+test("CppLspServer ping() verifies live clangd and restarts if exited, and cooldown() respects minIdleMs", async () => {
+  const server = new CppLspServer();
+  try {
+    const status = await server.prepare();
+    if (!status.ready) return;
+
+    // Recent activity skips cooldown when minIdleMs is positive.
+    const kept = server.cooldown(60_000);
+    assert.equal(kept.ready, true);
+    assert.equal(kept.state, "C++26 ready");
+
+    // Live ping succeeds.
+    const pinged = await server.ping();
+    assert.equal(pinged.ready, true);
+    assert.equal(pinged.state, "C++26 ready");
+
+    // Zero minIdleMs puts clangd into sleeping cold state.
+    const slept = server.cooldown(0);
+    assert.equal(slept.ready, false);
+    assert.equal(slept.state, "C++26 sleeping");
+
+    // Ping after cooldown warms a fresh clangd process back up.
+    const woken = await server.ping();
+    assert.equal(woken.ready, true);
+    assert.equal(woken.state, "C++26 ready");
+  } finally {
+    await server.close();
+  }
+});

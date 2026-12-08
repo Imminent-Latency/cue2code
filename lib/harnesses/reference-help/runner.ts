@@ -2,6 +2,7 @@ import { z } from "zod";
 import { throwIfAborted } from "../../agent-abort";
 import type { ToolDeclaration } from "../../harness/types";
 import type { ResearchBundle, ResearchSource } from "../../research-types";
+import { normalizePromptbookChatTitle } from "../../promptbook";
 import { prefetchReferenceDocs } from "./doc-index";
 import { buildReferencePolicy } from "./policy";
 import { getReferenceProvider, listReferenceProviders } from "./registry";
@@ -24,8 +25,12 @@ const MAX_TOOL_ROUNDS = 2;
 
 function parseReferenceTurnValue(raw: unknown) {
   const normalized =
-    raw && typeof raw === "object" && !Array.isArray(raw) && !("citedUrls" in raw)
-      ? { ...(raw as Record<string, unknown>), citedUrls: [] }
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? {
+          citedUrls: [],
+          chatTitle: null,
+          ...(raw as Record<string, unknown>),
+        }
       : raw;
   return referenceResponseSchema.parse(normalized);
 }
@@ -277,6 +282,7 @@ export async function answerReferenceHelp(
         kind: "redirect",
         topics: ["assessment-policy"],
         citedUrls: [],
+        chatTitle: null,
       };
     }
   }
@@ -335,6 +341,8 @@ export async function answerReferenceHelp(
     audit: { passes: 0, revised: false },
   };
 
+  const chatTitle = normalizePromptbookChatTitle(parsed.chatTitle);
+
   return {
     answer: receiptCheck.cleanedAnswer,
     kind: parsed.kind,
@@ -343,6 +351,7 @@ export async function answerReferenceHelp(
     model: turnRes.model,
     effort: turnRes.effort,
     research,
+    ...(chatTitle ? { chatTitle } : {}),
     meta: {
       languageId: provider.id,
       prefetchedUrls,

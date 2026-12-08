@@ -7,7 +7,9 @@ import { publicJavaHelp, referenceEvidence } from "../lib/java-help";
 import { javaReferenceUrl } from "../lib/java-reference";
 import {
   DEFAULT_PROMPTBOOK_THREAD_ID,
+  autoTitleFromQuestion,
   derivePromptbookThreads,
+  normalizePromptbookChatTitle,
   normalizePromptbookThreadId,
   promptbookThreadLabel,
 } from "../lib/promptbook";
@@ -242,20 +244,42 @@ test("Promptbook threads organize chronological chats and isolate LLM history pe
   assert.equal(emptyThreads.length, 1);
   assert.equal(emptyThreads[0].id, DEFAULT_PROMPTBOOK_THREAD_ID);
   assert.equal(emptyThreads[0].isDraft, true);
-  assert.equal(promptbookThreadLabel(emptyThreads[0]), "Chat 1 · New chat");
+  assert.equal(promptbookThreadLabel(emptyThreads[0]), "New chat");
+
+  assert.equal(normalizePromptbookChatTitle('  "Java `record` syntax:"  '), "Java `record` syntax");
+  assert.equal(normalizePromptbookChatTitle("   "), undefined);
+  assert.equal(
+    autoTitleFromQuestion("remind me how to create a java record"),
+    "Create a java record",
+  );
+  assert.equal(
+    autoTitleFromQuestion("how do you read from a file in java again?"),
+    "Read from a file in java",
+  );
+  assert.equal(
+    autoTitleFromQuestion("What does HashSet.add return?"),
+    "HashSet.add return",
+  );
+  assert.equal(
+    autoTitleFromQuestion("Can you explain std::vector::reserve?"),
+    "std::vector::reserve",
+  );
 
   const derived = derivePromptbookThreads(
     [
-      { id: "q1", question: "What does HashSet.add return?", askedAt: 100 },
-      { id: "q2", threadId: "t2", question: "How to sort int[] descending?", askedAt: 200 },
+      { id: "q1", question: "What does HashSet.add return?", askedAt: 100, chatTitle: "Java `record` syntax:" },
+      { id: "q2", threadId: "t2", question: "how to sort int[] descending?", askedAt: 200 },
       { id: "q3", question: "What about HashMap.put?", askedAt: 300 },
     ],
     ["draft-3", "t2"],
   );
   assert.equal(derived.length, 3);
   assert.equal(derived[0].id, DEFAULT_PROMPTBOOK_THREAD_ID);
+  assert.equal(derived[0].label, "Java `record` syntax");
+  assert.equal(promptbookThreadLabel(derived[0]), "Java `record` syntax (2)");
   assert.equal(derived[0].count, 2);
   assert.equal(derived[1].id, "t2");
+  assert.equal(derived[1].label, "Sort int[] descending");
   assert.equal(derived[1].count, 1);
   assert.equal(derived[2].id, "draft-3");
   assert.equal(derived[2].isDraft, true);

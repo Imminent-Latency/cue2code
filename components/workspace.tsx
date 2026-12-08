@@ -91,16 +91,26 @@ import {
 import { api, bridge, mergeJob, Recorder } from "@/lib/browser";
 import { clearProfileBrowserData } from "@/lib/browser-data";
 import {
+  CPP_ERROR_RE,
+  CPP_IDLE_STATES,
   getAocConnectionAlert,
   getAocConnectionPendingStatus,
   getConnectionAlert,
   getConnectionPendingStatus,
+  getResumeAttemptBlocker,
   getStartProblemBlocker,
+  JAVA_ERROR_RE,
+  JAVA_IDLE_STATES,
   readCachedAgentStatus,
   readCachedBridgeConnection,
   writeCachedAgentStatus,
   writeCachedBridgeConnection,
 } from "@/lib/connection-alerts";
+import {
+  ENGINE_RESUME_MAX_AGE_MS,
+  EngineLifecycleController,
+  type ManagedCodingEngine,
+} from "@/lib/engine-lifecycle";
 import {
   CPP_MIN_BRIDGE_VERSION,
   initialBridgeState,
@@ -118,7 +128,7 @@ import {
   watchAocLogin,
   type AocConnection,
 } from "@/lib/aoc-bridge";
-import { java } from "@/lib/java";
+import { DEFAULT_JAVA_DETAIL, java } from "@/lib/java";
 import { cpp } from "@/lib/cpp";
 import {
   attemptLanguage,
@@ -290,7 +300,9 @@ export default function Workspace({
   const [preferredLanguage, setPreferredLanguage] =
     useState<LanguageId>("java");
   const [sessionLanguage, setSessionLanguage] = useState<LanguageId>("java");
+  const [aocLanguage, setAocLanguage] = useState<LanguageId>("java");
   const [javaStatus, setJavaStatus] = useState("Not loaded");
+  const [javaDetail, setJavaDetail] = useState(DEFAULT_JAVA_DETAIL);
   const [cppStatus, setCppStatus] = useState("Not loaded");
   const [cppDetail, setCppDetail] = useState("C++26 · local clangd LSP");
   const [statusHydrated, setStatusHydrated] = useState(false);
@@ -369,17 +381,30 @@ export default function Workspace({
   }, []);
   const warmLanguage = useCallback((next: LanguageId) => {
     if (next === "cpp") {
-      if (!cpp().ready)
-        void cpp()
-          .prepare()
-          .catch(() => {});
+      void cpp()
+        .verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS })
+        .catch(() => {});
     } else {
-      if (!java().ready)
-        void java()
-          .prepare()
-          .catch(() => {});
+      void java()
+        .verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS })
+        .catch(() => {});
     }
   }, []);
+  const verifyLanguage = useCallback(
+    (next: LanguageId, opts?: { force?: boolean; maxAgeMs?: number }) =>
+      next === "cpp" ? cpp().verify(opts) : java().verify(opts),
+    [],
+  );
+  const engineLifecycleRef = useRef<EngineLifecycleController | null>(null);
+  const lifecycleStateRef = useRef<{
+    activeLanguage: LanguageId;
+    shouldAutoWarm: boolean;
+    isPausedAttempt: boolean;
+  }>({
+    activeLanguage: "java",
+    shouldAutoWarm: false,
+    isPausedAttempt: false,
+  });
   const saveProfileLanguage = async (next: LanguageId) => {
     const res = await api("/api/profiles", {
       action: "set-language",
@@ -667,7 +692,10 @@ export default function Workspace({
     void runBridgeProbe().then(applyConnection);
     const engine = java();
     const cppEngine = cpp();
-    const listener = () => setJavaStatus(engine.state);
+    const listener = () => {
+      setJavaStatus(engine.state);
+      setJavaDetail(engine.detail);
+    };
     const cppListener = () => {
       setCppStatus(cppEngine.state);
       setCppDetail(cppEngine.detail);
@@ -689,6 +717,87 @@ export default function Workspace({
       releaseLock.current?.();
     };
   }, [reload, open]);
+  useEffect(() => {
+    const wrapEngine = (lang: LanguageId): ManagedCodingEngine => {
+      if (lang === "cpp") {
+        const eng = cpp();
+        return {
+          get ready() {
+            return eng.ready;
+          },
+          get state() {
+            return eng.state;
+          },
+          isError: () => CPP_ERROR_RE.test(eng.state),
+          isIdle: () => CPP_IDLE_STATES.has(eng.state),
+          prepare: () => eng.prepare(),
+          verify: (opts) => eng.verify(opts),
+          cooldown: (minIdleMs) => eng.cooldown(minIdleMs),
+        };
+      }
+      const eng = java();
+      return {
+        get ready() {
+          return eng.ready;
+        },
+        get state() {
+          return eng.state;
+        },
+        isError: () => JAVA_ERROR_RE.test(eng.state),
+        isIdle: () => JAVA_IDLE_STATES.has(eng.state),
+        prepare: () => eng.prepare(),
+        verify: (opts) => eng.verify(opts),
+        cooldown: () => eng.cooldown(),
+      };
+    };
+
+    const controller = new EngineLifecycleController({
+      getActiveLanguage: () => lifecycleStateRef.current.activeLanguage,
+      shouldAutoWarm: () => lifecycleStateRef.current.shouldAutoWarm,
+      isPausedAttempt: () => lifecycleStateRef.current.isPausedAttempt,
+      isWindowActive: () => !document.hidden && document.hasFocus(),
+      getEngine: wrapEngine,
+      allEngines: () => [wrapEngine("java"), wrapEngine("cpp")],
+    });
+    engineLifecycleRef.current = controller;
+
+    const handleVisibility = () => {
+      if (document.hidden) controller.onInactive();
+      else controller.onActive();
+    };
+    const handleFocus = () => controller.onActive();
+    const handleBlur = () => controller.onInactive();
+    const handleFreeze = () => controller.onFreeze();
+    const handleResumeOrShow = () => {
+      if (!document.hidden && document.hasFocus()) controller.onActive();
+    };
+
+    window.addEventListener("focus", handleFocus);
+    window.addEventListener("blur", handleBlur);
+    window.addEventListener("pageshow", handleResumeOrShow);
+    document.addEventListener("visibilitychange", handleVisibility);
+    document.addEventListener("freeze", handleFreeze);
+    document.addEventListener("resume", handleResumeOrShow);
+
+    if (document.hidden || !document.hasFocus()) {
+      controller.onInactive();
+    } else {
+      controller.onStateChange();
+    }
+
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("blur", handleBlur);
+      window.removeEventListener("pageshow", handleResumeOrShow);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      document.removeEventListener("freeze", handleFreeze);
+      document.removeEventListener("resume", handleResumeOrShow);
+      controller.dispose();
+      if (engineLifecycleRef.current === controller) {
+        engineLifecycleRef.current = null;
+      }
+    };
+  }, []);
   useEffect(() => {
     const interval = setInterval(() => {
       if (
@@ -801,10 +910,10 @@ export default function Workspace({
           await r.flush();
           if (attemptLanguage(r.attempt) === "cpp") {
             await cpp()
-              .prepare()
+              .verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS })
               .catch(() => {});
           } else {
-            await java().prepare();
+            await java().verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS });
           }
           // Warming the language engine must never resume an assessment in a background window.
           if (document.hidden || !document.hasFocus()) return;
@@ -1443,6 +1552,7 @@ export default function Workspace({
       connection: connectionRef.current,
       agentStatus,
       javaStatus: java().state,
+      javaDetail: java().lastError || java().detail,
       cppStatus: cpp().state,
       busy: false,
       hasValidMinutes: minutes >= 1 && minutes <= 90,
@@ -1455,10 +1565,10 @@ export default function Workspace({
     try {
       if (sessionLanguage === "cpp") {
         await cpp()
-          .prepare()
+          .verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS })
           .catch(() => {});
       } else {
-        await java().prepare();
+        await java().verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS });
       }
       const { attempt: a, serverTime } = await api("/api/state", {
         problem: selected,
@@ -1735,7 +1845,11 @@ export default function Workspace({
     if (!attempt) return;
     const { attempt: a } = await api("/api/attempts/" + attempt.id, body);
     const work = agentWork.current;
-    if (a.phase === "complete" && work && work.id === a.id) {
+    if (
+      (a.phase === "complete" || a.reflection?.coachingDeferred) &&
+      work &&
+      work.id === a.id
+    ) {
       clearInterval(work.poll);
       work.controller.abort();
       agentWork.current = undefined;
@@ -1863,7 +1977,17 @@ export default function Workspace({
     ? sessionLanguage
     : attempt && view === "attempt"
       ? attemptLanguage(attempt)
-      : preferredLanguage;
+      : view === "aoc" && aocDayOpen
+        ? aocLanguage
+        : preferredLanguage;
+  lifecycleStateRef.current = {
+    activeLanguage,
+    shouldAutoWarm: Boolean(state && !showOnboarding),
+    isPausedAttempt: Boolean(view === "attempt" && attempt?.phase === "paused"),
+  };
+  useEffect(() => {
+    engineLifecycleRef.current?.onStateChange();
+  }, [state, showOnboarding, activeLanguage, view, attempt?.phase]);
   const connectionAlert = getConnectionAlert({
     connection,
     agentStatus,
@@ -2401,6 +2525,7 @@ export default function Workspace({
             onBridgeAction={connectAoc}
             onRecheckBridge={() => void checkAocBridge({ manual: true })}
             onOpenConnections={() => navigate("settings", "connections")}
+            onLanguageChange={setAocLanguage}
             onActiveDayChange={(dayNum) => {
               setAocDay(dayNum ?? undefined);
               if (viewRef.current === "aoc") {
@@ -2515,6 +2640,7 @@ export default function Workspace({
                   agentStatus={agentStatus}
                   busy={!!busy}
                   javaStatus={javaStatus}
+                  javaDetail={javaDetail}
                   cppStatus={cppStatus}
                   cppDetail={cppDetail}
                   onBridgeAction={connect}
@@ -2524,10 +2650,10 @@ export default function Workspace({
                   onRefreshRuntimes={refreshRuntimes}
                   onChooseModels={() => navigate("settings", "general")}
                   onWarmJava={() => {
-                    void java().prepare().catch(showError);
+                    void java().verify({ force: true }).catch(showError);
                   }}
                   onWarmCpp={() => {
-                    void cpp().prepare().catch(showError);
+                    void cpp().verify({ force: true }).catch(showError);
                   }}
                   onOpenDemo={() => {
                     setSelectedPrescription(undefined);
@@ -2574,6 +2700,14 @@ export default function Workspace({
               onFinish={() => finish(false)}
               onHome={() => navigate("today")}
               onJudge={judge}
+              javaStatus={javaStatus}
+              javaDetail={javaDetail}
+              cppStatus={cppStatus}
+              onRetryEngine={() =>
+                void verifyLanguage(attemptLanguage(attempt), {
+                  force: true,
+                }).catch(() => {})
+              }
               saveStatus={
                 otherTab ? "This attempt is open in another tab" : saveStatus
               }
@@ -2663,6 +2797,7 @@ export default function Workspace({
             connection,
             agentStatus,
             javaStatus,
+            javaDetail,
             cppStatus,
             busy: !!busy,
             hasValidMinutes,
@@ -2819,6 +2954,10 @@ function Assessment({
   onFinish,
   onHome,
   onJudge,
+  javaStatus,
+  javaDetail,
+  cppStatus,
+  onRetryEngine,
   saveStatus,
   onAssistance,
   onRecordHelp,
@@ -2833,6 +2972,10 @@ function Assessment({
   onFinish: () => void;
   onHome: () => void;
   onJudge: (k: "run" | "submit", i: string) => void;
+  javaStatus: string;
+  javaDetail: string;
+  cppStatus: string;
+  onRetryEngine: () => void;
   saveStatus: string;
   onAssistance: (detail: string) => Promise<void>;
   onRecordHelp: RecordHelp;
@@ -2864,6 +3007,17 @@ function Assessment({
   const [diagnosticDetail, setDiagnosticDetail] = useState("");
   const [diagnosticsRetry, setDiagnosticsRetry] = useState(0);
   const paused = attempt.phase === "paused";
+  const resumeBlocker = paused
+    ? getResumeAttemptBlocker({
+        language: lang.id,
+        javaStatus,
+        javaDetail,
+        cppStatus,
+        busy,
+      })
+    : { blocked: false, pending: false, reason: "" };
+  const cppUnavailable =
+    lang.id === "cpp" && cppStatus === "C++26 unavailable";
   const parameterCount = testParameters(attempt.problem).length;
   const validInput =
     Boolean(input.trim()) &&
@@ -2908,7 +3062,7 @@ function Assessment({
           <strong>{duration(remaining)}</strong>
           <Button
             onClick={onPause}
-            disabled={busy || remaining <= 0}
+            disabled={busy || remaining <= 0 || (paused && resumeBlocker.blocked)}
             aria-label={paused ? "Resume assessment" : "Pause assessment"}
             title={paused ? "Resume" : "Pause"}
           >
@@ -3196,10 +3350,37 @@ function Assessment({
             stay covered until you resume.
           </p>
           <strong>{duration(remaining)} remaining</strong>
+          {resumeBlocker.blocked && resumeBlocker.reason ? (
+            resumeBlocker.pending ? (
+              <p className="small prepare-status" role="status">
+                <LoaderCircle className="spin" size={14} />{" "}
+                {resumeBlocker.reason}
+              </p>
+            ) : (
+              <p className="small prepare-status error-text" role="alert">
+                <span>{resumeBlocker.reason}</span>
+                {resumeBlocker.canRetryEngine && (
+                  <Button
+                    className="button secondary compact"
+                    onClick={onRetryEngine}
+                  >
+                    Retry
+                  </Button>
+                )}
+              </p>
+            )
+          ) : (
+            cppUnavailable && (
+              <p className="small prepare-status">
+                Local clangd checks unavailable; syntax highlighting and
+                LeetCode judging still work.
+              </p>
+            )
+          )}
           <Button
             className="button primary"
             onClick={onPause}
-            disabled={busy}
+            disabled={busy || resumeBlocker.blocked}
             autoFocus
           >
             Resume assessment <Play size={16} />
@@ -3312,7 +3493,11 @@ function Review({
           data-report-trace-id={evaluation?.research?.traceId}
         >
           <h3>Assessment feedback: {a.problem.title}</h3>
-          {evaluation?.summary && <CoachText>{evaluation.summary}</CoachText>}
+          {evaluation?.summary && (
+            <CoachText sources={evaluation.research?.sources}>
+              {evaluation.summary}
+            </CoachText>
+          )}
           <Findings evaluation={evaluation} />
           {/* Sources, the agent-run link and the rating share one footer row. */}
           <div className="learning-summary-meta">
@@ -3411,8 +3596,14 @@ function Findings({
           <div className="finding" key={i}>
             <CheckCircle2 size={17} />
             <div>
-              <strong>{f.skill}</strong>
-              <CoachText>{f.observation}</CoachText>
+              <strong>
+                <CoachText inline sources={evaluation?.research?.sources}>
+                  {f.skill}
+                </CoachText>
+              </strong>
+              <CoachText sources={evaluation?.research?.sources}>
+                {f.observation}
+              </CoachText>
               {f.evidence.length > 0 && (
                 <small>
                   Evidence:{" "}
@@ -3436,8 +3627,14 @@ function Findings({
           <div className="finding" key={i}>
             <Target size={17} />
             <div>
-              <strong>{f.skill}</strong>
-              <CoachText>{f.observation}</CoachText>
+              <strong>
+                <CoachText inline sources={evaluation?.research?.sources}>
+                  {f.skill}
+                </CoachText>
+              </strong>
+              <CoachText sources={evaluation?.research?.sources}>
+                {f.observation}
+              </CoachText>
               {f.evidence.length > 0 && (
                 <small>
                   Evidence:{" "}

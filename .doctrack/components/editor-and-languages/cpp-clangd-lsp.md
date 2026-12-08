@@ -5,7 +5,7 @@ files:
   - lib/cpp.ts
   - lib/cpp-lsp.ts
   - app/api/cpp/lsp/route.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 status: active
 tags:
   - doctrack/type/component
@@ -22,14 +22,16 @@ Bridges the browser Monaco editor to a persistent server-side `clangd` child pro
 
 ### `lib/cpp.ts`
 - **`CppEngine`** (singleton exported via **`cpp()`**):
-  - Client-side coordinator tracking `state`, `detail`, `ready`, `startup`, and `listeners`.
-  - **`prepare()`**: Deduplicates concurrent startup calls and sends `{ method: "prepare" }` to `/api/cpp/lsp` via `api()` (`lib/browser.ts`).
-  - **`request(method, data)`**: Ensures `prepare()` has completed (except for `"prepare"` / `"restart"`), forwards `{ method, ...data }` to `/api/cpp/lsp`, and updates `ready` / `state` on `"restart"`.
+  - Client-side coordinator tracking `state`, `detail`, `ready`, `lastVerifiedAt`, `startup`, and `listeners`, plus `CPP_SLEEPING_STATE` (`"C++26 sleeping"`) and `CPP_CHECKING_STATE` (`"Checking C++26…"`).
+  - **`prepare()`**: Deduplicates concurrent startup calls (or active `verifying` checks) and sends `{ method: "prepare" }` to `/api/cpp/lsp` via `api()` (`lib/browser.ts`).
+  - **`verify({ force?, maxAgeMs? })`**: Returns immediately when within `maxAgeMs`, prepares if not ready, or sends `{ method: "ping" }` to confirm the server `clangd` process is responsive.
+  - **`cooldown(minIdleMs?)`**: Sends `{ method: "cooldown", minIdleMs }` to transition idle `clangd` processes into `"C++26 sleeping"`.
+  - **`request(method, data)`**: Ensures `prepare()` has completed (except for `"prepare"` / `"restart"`), forwards `{ method, ...data }` to `/api/cpp/lsp`, updates `lastVerifiedAt`, and updates `ready` / `state` on `"restart"`.
 
 ### `app/api/cpp/lsp/route.ts`
 - **Runtime**: `export const runtime = "nodejs"`.
-- **Security & Validation**: Enforces `localRequest(req)` (`lib/http.ts`) on both `GET` and `POST`. Validates POST payloads with Zod discriminated union `bodySchema` across `"prepare"`, `"restart"`, `"diagnostics"`, `"completion"`, `"codeActions"`, and `"inspect"`, bounding `text` (`200KB`), `workspaceFiles` values (`500KB`), and `diagnostics` arrays (`50` items).
-- **Handlers**: `GET` returns `{ status: cppLsp().status() }`; `POST` dispatches to `cppLsp()` with optional `workspace` (`{ filePath, files: workspaceFiles }`) and `supportContext`.
+- **Security & Validation**: Enforces `localRequest(req)` (`lib/http.ts`) on both `GET` and `POST`. Validates POST payloads with Zod discriminated union `bodySchema` across `"prepare"`, `"restart"`, `"ping"`, `"cooldown"`, `"diagnostics"`, `"completion"`, `"codeActions"`, and `"inspect"`, bounding `text` (`200KB`), `workspaceFiles` values (`500KB`), and `diagnostics` arrays (`50` items).
+- **Handlers**: `GET` returns `{ status: cppLsp().status() }`; `POST` dispatches `"ping"` to `cppLsp().ping()`, `"cooldown"` to `cppLsp().cooldown(minIdleMs)`, and LSP methods to `cppLsp()` with optional `workspace` (`{ filePath, files: workspaceFiles }`) and `supportContext`.
 
 ### `lib/cpp-lsp.ts`
 - **`CPP_PREAMBLE`**: Written to "leetcode_preamble.hpp" and injected via `-include`. Includes standard C++ headers plus `__has_include`-guarded C++23/26 headers (`<expected>`, `<flat_map>`, `<flat_set>`, `<format>`, `<generator>`, `<mdspan>`, `<print>`, `<spanstream>`, `<stacktrace>`) and `using namespace std;`.
@@ -41,6 +43,7 @@ Bridges the browser Monaco editor to a persistent server-side `clangd` child pro
   - **Dual Workspace Modes**:
     - *Single-file LeetCode* (`!workspace?.filePath`): Calls `wrapCppForLsp` (`lib/leetcode-support.ts`, also exposed via `extractLeetCodeCommentedTypes`) to prepend support types (`ListNode`, `TreeNode`, etc.) and offsets incoming/outgoing ranges by `lineOffset`. `completion()` strips `#include <...>` `additionalTextEdits` since `CPP_PREAMBLE` provides stdlib headers. `inspect()` uses a separate "inspect.cpp" document (`inspectUri`) to query `hover`, `signatureHelp`, and `definition` without disturbing "solution.cpp" diagnostics.
     - *Multi-file Project* (`workspace?.filePath`): Normalizes paths via `normalizeProjectPath` (`lib/aoc-project.ts`), enforces `projectDir` containment, syncs ".cpp/.cc/.cxx/.hpp/.hh/.hxx/.h" files on disk (`syncProjectFiles`, `ensureProjectDoc`), and manages per-file `didOpen`/`didChange`/`didClose` and `projectDiagnostics`.
+  - **`ping()` / `cooldown(minIdleMs?)`**: `ping()` verifies the running `clangd` process via `textDocument/documentSymbol` (`5000ms` timeout) inside `queue`, restarting via `prepare()` if exited or unresponsive; `cooldown(minIdleMs)` stops `clangd` into `"C++26 sleeping"` when no tab recorded activity within `minIdleMs`.
   - **`diagnostics()`**: Awaits `textDocument/publishDiagnostics` via `diagWaiter` (`12000ms` timeout, superseding stale waiters) or returns cached diagnostics if unchanged at `version >= targetVersion`.
   - **`completion()`**: Retries once after `250ms` when empty within `5000ms` of `readyAt`.
 

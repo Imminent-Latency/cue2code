@@ -10,6 +10,30 @@ const workspaceFiles = new Map();
 const openDocs = new Map();
 const diagnosticsByUri = new Map();
 const diagRevByUri = new Map();
+let lastStage = "runtime";
+let fatalEmitted = false;
+const recentStderr = [];
+
+function recordStderr(text) {
+  if (typeof text !== "string" || !text.trim()) return;
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    recentStderr.push(trimmed);
+    while (recentStderr.length > 8) recentStderr.shift();
+  }
+  while (recentStderr.length > 1 && recentStderr.join(" | ").length > 500) {
+    recentStderr.shift();
+  }
+}
+
+function formatWorkerError(error) {
+  const raw = error instanceof Error ? error.message : String(error ?? "");
+  const cleaned = raw.replace(/^(?:Error:\s*)+/i, "").trim() || "Unknown Java error";
+  const stderrTail = recentStderr.length > 0 ? `; stderr: ${recentStderr.join(" | ")}` : "";
+  const formatted = `${cleaned} (stage: ${lastStage})${stderrTail}`;
+  return formatted.length > 320 ? `${formatted.slice(0, 317)}…` : formatted;
+}
 
 function fileUriForPath(filePath) {
   if (!filePath || typeof filePath !== "string") return defaultUri;
@@ -18,15 +42,28 @@ function fileUriForPath(filePath) {
 }
 
 const emit = (type, detail = {}) => postMessage({ type, ...detail });
+const emitFatal = (error) => {
+  if (fatalEmitted) return;
+  fatalEmitted = true;
+  emit("error", { message: formatWorkerError(error) });
+};
 const ready = (async () => {
+  lastStage = "runtime";
   emit("status", { message: "Loading Java runtime…" });
   importScripts("https://cjrtnc.leaningtech.com/5.0/loader.js");
-  const jar = createJarTransport(() => {});
+  const jar = createJarTransport((type) => {
+    if (type === "java-ready") {
+      lastStage = "javacs";
+      emit("status", { message: "Starting Java language server…" });
+    }
+  });
   jarBridge = jar.bridge;
   await cheerpjInit({ version: 25, status: "none", natives: jar.natives });
+  lastStage = "jvm";
+  emit("status", { message: "Starting Java VM…" });
   cheerpjRunJar("/app/java/browser-javacs.jar")
     .then((code) => jar.exited(code))
-    .catch((error) => emit("error", { message: String(error) }));
+    .catch((error) => emitFatal(error));
   client = new BrowserLanguageClient(jar.bridge, (type, data) => {
     if (
       type === "notification" &&
@@ -38,26 +75,35 @@ const ready = (async () => {
         diagRevByUri.set(targetUri, (diagRevByUri.get(targetUri) ?? 0) + 1);
       }
     }
-    if (type === "transport-error") emit("error", { message: data.message });
+    if (type === "stderr" || type === "engine-log") {
+      recordStderr(data?.message);
+    }
+    if (type === "transport-error") emitFatal(data.message);
   });
-  await client.request("initialize", {
-    processId: null,
-    rootUri: "file:///files/project",
-    workspaceFolders: [{ uri: "file:///files/project", name: "assessment" }],
-    capabilities: {
-      textDocument: {
-        completion: {
-          completionItem: {
-            snippetSupport: true,
-            resolveSupport: {
-              properties: ["documentation", "detail", "additionalTextEdits"],
+  await client.request(
+    "initialize",
+    {
+      processId: null,
+      rootUri: "file:///files/project",
+      workspaceFolders: [{ uri: "file:///files/project", name: "assessment" }],
+      capabilities: {
+        textDocument: {
+          completion: {
+            completionItem: {
+              snippetSupport: true,
+              resolveSupport: {
+                properties: ["documentation", "detail", "additionalTextEdits"],
+              },
             },
           },
         },
       },
     },
-  });
+    90000,
+  );
   await client.notify("initialized", {});
+  lastStage = "warmup";
+  emit("status", { message: "Warming Java index…" });
   // Pay the initial index cost before the assessment clock starts.
   const warmupText =
     "import java.util.*; class Solution { void warm(){ new ArrayList<String>().size(); } }";
@@ -71,14 +117,19 @@ const ready = (async () => {
       text: warmupText,
     },
   });
-  await client.request("textDocument/completion", {
-    textDocument: { uri: defaultUri },
-    position: { line: 0, character: 70 },
-    context: { triggerKind: 1 },
-  });
+  await client.request(
+    "textDocument/completion",
+    {
+      textDocument: { uri: defaultUri },
+      position: { line: 0, character: 70 },
+      context: { triggerKind: 1 },
+    },
+    60000,
+  );
+  lastStage = "ready";
   emit("ready");
 })();
-ready.catch((error) => emit("error", { message: String(error) }));
+ready.catch((error) => emitFatal(error));
 
 async function syncWorkspace(nextFilesObj, activeUri) {
   if (!nextFilesObj || typeof nextFilesObj !== "object") return;
@@ -149,9 +200,44 @@ async function syncWorkspace(nextFilesObj, activeUri) {
   }
 }
 
+async function resetWorkspaceToDefault(text) {
+  const canWriteFs = Boolean(jarBridge && typeof jarBridge.send === "function");
+  const changes = [];
+
+  for (const [oldPath] of workspaceFiles) {
+    workspaceFiles.delete(oldPath);
+    const docUri = fileUriForPath(oldPath);
+    if (canWriteFs) {
+      await jarBridge.send(`\u0000FS:DELETE:${oldPath}`);
+    }
+    changes.push({ uri: docUri, type: 3 });
+    if (openDocs.has(docUri)) {
+      openDocs.delete(docUri);
+      diagnosticsByUri.delete(docUri);
+      diagRevByUri.delete(docUri);
+      await client.notify("textDocument/didClose", {
+        textDocument: { uri: docUri },
+      });
+    }
+  }
+
+  if (!openDocs.has(defaultUri)) {
+    if (canWriteFs) {
+      await jarBridge.send(
+        `\u0000FS:WRITE:Solution.java\n${typeof text === "string" ? text : "class Solution {}"}`,
+      );
+    }
+    changes.push({ uri: defaultUri, type: 1 });
+  }
+
+  if (changes.length > 0) {
+    await client.notify("workspace/didChangeWatchedFiles", { changes });
+  }
+}
+
 async function ensureDocSynced(targetUri, text) {
   const existing = openDocs.get(targetUri);
-  if (!existing && targetUri !== defaultUri) {
+  if (!existing) {
     const nextVer = ++version;
     openDocs.set(targetUri, { version: nextVer, text });
     await client.notify("textDocument/didOpen", {
@@ -178,9 +264,46 @@ onmessage = ({ data }) => {
     .then(async () => {
       await ready;
       try {
+        if (data.method === "ping") {
+          if (jarBridge && typeof jarBridge.status === "function") {
+            const status = await jarBridge.status();
+            if (
+              typeof status === "string" &&
+              (status.startsWith("failed:") || status.includes("returned"))
+            ) {
+              throw new Error(status);
+            }
+          }
+          const pingUri = openDocs.keys().next().value ?? defaultUri;
+          try {
+            await client.request(
+              "textDocument/documentSymbol",
+              { textDocument: { uri: pingUri } },
+              5000,
+            );
+          } catch (error) {
+            if (!String(error).includes('"code":-32603')) {
+              throw error;
+            }
+          }
+          postMessage({ id: data.id, result: { ok: true } });
+          return;
+        }
         const targetUri = fileUriForPath(data.filePath);
+        const isDocMethod =
+          data.method === "diagnostics" ||
+          data.method === "change" ||
+          data.method === "completion" ||
+          data.method === "codeActions" ||
+          data.method === "inspect";
         if (data.workspaceFiles) {
           await syncWorkspace(data.workspaceFiles, targetUri);
+        } else if (
+          isDocMethod &&
+          targetUri === defaultUri &&
+          (workspaceFiles.size > 0 || !openDocs.has(defaultUri))
+        ) {
+          await resetWorkspaceToDefault(data.text);
         }
         if (data.method === "syncWorkspace") {
           postMessage({ id: data.id, result: true });

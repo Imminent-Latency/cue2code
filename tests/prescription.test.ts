@@ -6,7 +6,11 @@ import {
   prescriptionStatus,
   answerCatalogRequest,
   savedPrescription,
+  prescriptionPolicyFor,
+  selectInitialEvidence,
+  detectPrescriptionReasonLeaks,
 } from "../lib/prescription";
+import type { SkillEvidence } from "../lib/learner-memory-types";
 import {
   captureSnapshot,
   parseSnapshot,
@@ -60,7 +64,7 @@ const validRun: Run = async (input: any, tools, selectedChoice) => {
     value: {
       slug: pick.slug,
       reason:
-        "Practice implementation fluency with a clean, grounded baseline challenge from your shortlist.",
+        "Practice implementation fluency with a clean, grounded baseline challenge.",
       kind: "new-challenge",
       minutes: 15,
       difficultyModifier: 0,
@@ -622,5 +626,136 @@ test("savedPrescription invalidates after a newer non-prescribed practice attemp
     "java",
   );
   assert.equal(await savedPrescription(db, choice), undefined);
+  await db.close();
+});
+
+test("prescriptionPolicyFor enforces strict spoiler-free and jargon-free reasons", () => {
+  for (const lang of ["java", "cpp"] as const) {
+    const policy = prescriptionPolicyFor(lang);
+    assert.doesNotMatch(policy, /Assign Cookies/);
+    assert.doesNotMatch(policy, /Building on your earlier/);
+    assert.match(policy, /evidenceIds: \[\]/);
+    assert.match(policy, /targetDomainAttempts === 0/);
+    assert.match(policy, /NEVER reveal or hint at the algorithm/);
+    assert.match(policy, /NEVER mention internal system jargon/);
+  }
+});
+
+test("detectPrescriptionReasonLeaks and generatePrescription sanitize spoiled breadth rationales", async () => {
+  const spoiledReason =
+    "Building on your earlier **Assign Cookies** session, this is a first look at the Sorting & Intervals domain with a clean implementation focus: sort, then walk the sorted order and count how each boundary contributes to the answer. The statement is crisp, the Java starter compiles as-is, and the scale (n up to 5·10⁴) invites an O(n log n) sort-and-count approach consistent with the Pacing Director's breadth slot at your current band. It is self-contained greedy/counting reasoning similar to what you handled recently, without relying on heavier structures like the alternate queued-reconstruction candidate would.";
+
+  const intent = {
+    slotIndex: 1,
+    slotKind: "breadth" as const,
+    targetDomain: "sorting-intervals" as const,
+    targetFacet: "implementation" as const,
+    targetDifficultyBand: [1005, 1060] as [number, number],
+  };
+
+  const leaks = detectPrescriptionReasonLeaks(spoiledReason, intent);
+  assert.ok(leaks.includes("domain-leak"), leaks.join(","));
+  assert.ok(leaks.includes("complexity-spoiler"), leaks.join(","));
+  assert.ok(leaks.includes("algorithm-spoiler"), leaks.join(","));
+  assert.ok(leaks.includes("internal-meta-leak"), leaks.join(","));
+
+  const db = await AttemptStore.open(":memory:");
+  await startPrescription(db, false, {
+    choice,
+    skipDrain: true,
+    override: { slotOverride: "breadth", domainOverride: "sorting-intervals" },
+    run: async (input: any, tools, selectedChoice) => {
+      const pick = input.shortlist[0];
+      await tools.handle("inspect_problem", { slug: pick.slug });
+      return {
+        value: {
+          slug: pick.slug,
+          reason: spoiledReason,
+          kind: "new-challenge",
+          minutes: 20,
+          difficultyModifier: 0,
+          disguiseVerified: true,
+          evidenceIds: input.evidence.slice(0, 2).map((e: any) => e.id),
+        },
+        ...selectedChoice,
+      };
+    },
+  });
+  const status = await drive(db);
+  assert.equal(status.job?.state, "complete", status.job?.error ?? "");
+  assert.doesNotMatch(
+    status.prescription!.reason,
+    /Sorting & Intervals|sort,|O\(n log n\)|Pacing Director|breadth slot|queued-reconstruction/i,
+  );
+  assert.deepEqual(status.prescription!.evidence, []);
+  await db.close();
+});
+
+test("selectInitialEvidence preserves distinct approach decisions up to cap and keeps revisits", () => {
+  const mk = (
+    id: string,
+    skillId: string,
+    skill: string,
+    approachId?: string,
+    outcome = "confirmed",
+  ): SkillEvidence => ({
+    id,
+    skillId,
+    skill,
+    kind: "assessment",
+    observation: `Obs ${id}`,
+    outcome,
+    support: "test",
+    at: 1000,
+    current: true,
+    source: {
+      attemptId: "att-1",
+      label: "Assign Cookies",
+      ...(approachId ? { approachId } : {}),
+    },
+  });
+
+  const revisits = [mk("rev-1", "topic.shared", "Counting edge case", undefined, "revisit")];
+  const recent = [
+    mk("imp-1", "topic.impl", "Implementation decisions", "cookie-heap-sort"),
+    mk("imp-2", "topic.impl", "Implementation decisions", "two-max-heaps"),
+    mk("imp-3", "topic.impl", "Implementation decisions", "sort-and-walk"),
+    mk("imp-4", "topic.impl", "Implementation decisions", "bucket-match"),
+    mk("imp-5", "topic.impl", "Implementation decisions", "fifth-approach"),
+    mk("str-1", "topic.shared", "Counting edge case", undefined, "strength"),
+    mk("str-2", "topic.shared", "Counting edge case", undefined, "strength"),
+  ];
+
+  const selected = selectInitialEvidence(recent, revisits);
+  assert.ok(selected.has("rev-1"));
+  assert.ok(selected.has("imp-1"));
+  assert.ok(selected.has("imp-2"));
+  assert.ok(selected.has("imp-3"));
+  assert.ok(selected.has("imp-4"));
+  assert.equal(selected.has("imp-5"), false, "Implementation decisions capped at 4");
+  assert.ok(selected.has("str-1"), "Revisit should not block recent observation");
+  assert.equal(selected.has("str-2"), false, "Non-impl skills deduplicate 1 per skillId");
+});
+
+test("generatePrescription passes directorContext to planner run input", async () => {
+  const db = await AttemptStore.open(":memory:");
+  let capturedDirectorContext: any;
+  await startPrescription(db, false, {
+    choice,
+    skipDrain: true,
+    run: async (input: any, tools, selectedChoice) => {
+      capturedDirectorContext = input.directorContext;
+      return validRun(input, tools, selectedChoice);
+    },
+  });
+  const status = await drive(db);
+  assert.equal(status.job?.state, "complete", status.job?.error ?? "");
+  assert.ok(capturedDirectorContext);
+  assert.equal(typeof capturedDirectorContext.targetDomainLabel, "string");
+  assert.equal(capturedDirectorContext.targetDomainAttempts, 0);
+  assert.equal(capturedDirectorContext.targetDomainLastDay, null);
+  assert.equal(capturedDirectorContext.prescribedCount, 0);
+  assert.equal(typeof capturedDirectorContext.globalRating, "number");
+  assert.match(capturedDirectorContext.slotRationale, /untried domain/i);
   await db.close();
 });

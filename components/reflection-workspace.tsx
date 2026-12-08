@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Select, Tabs } from "@mantine/core";
+import { Modal, Select, Tabs } from "@mantine/core";
 import {
   ArrowLeft,
   ArrowRight,
@@ -200,6 +200,10 @@ export default function ReflectionWorkspace({
   const chatEditor = useEditorChat(code, lang.id);
   const [sessionFeedbackModalOpen, setSessionFeedbackModalOpen] =
     useState(false);
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [leavingAction, setLeavingAction] = useState<"defer" | "skip" | null>(
+    null,
+  );
   const { itemsByKey: feedbackByKey, ensureAttempt } = useAiFeedbackLookup();
   useEffect(() => {
     ensureAttempt(a.id);
@@ -222,10 +226,6 @@ export default function ReflectionWorkspace({
       ? focused.startSeq
       : Math.max(0, seq - 1);
   const event = a.events.find((e) => e.seq === seq);
-  const editedLine = event?.edits?.length
-    ? code.slice(0, Math.min(code.length, event.edits[0].offset)).split("\n")
-        .length
-    : undefined;
   const safe = (fn: () => Promise<void>) => void fn().catch(onError);
   const hasReflectionReply = messages.some(
     (m) => m.role === "assistant" && m.kind !== "intake",
@@ -251,6 +251,40 @@ export default function ReflectionWorkspace({
       return;
     }
     completeAndExitReflection();
+  };
+  const deferAndExitReflection = () =>
+    safe(async () => {
+      if (leavingAction || movingOn) return;
+      setLeavingAction("defer");
+      setPlaying(false);
+      try {
+        if (!closed) await onMutate({ action: "defer-reflection" });
+        setLeaveModalOpen(false);
+        onHome();
+      } finally {
+        setLeavingAction(null);
+      }
+    });
+  const skipAndExitReflection = () =>
+    safe(async () => {
+      if (leavingAction || movingOn) return;
+      setLeavingAction("skip");
+      setPlaying(false);
+      try {
+        if (!closed) await onMutate({ action: "complete" });
+        setLeaveModalOpen(false);
+        onHome();
+      } finally {
+        setLeavingAction(null);
+      }
+    });
+  const handleBackClick = () => {
+    if (closed || intakeActive) {
+      setPlaying(false);
+      onHome();
+      return;
+    }
+    setLeaveModalOpen(true);
   };
   const handleStop = async (discardPending = true) => {
     const res = await onStopAgent?.({ discardPending, scope: "reflection" });
@@ -339,7 +373,8 @@ export default function ReflectionWorkspace({
     setPreferencesReady(true);
   }, []);
   useEffect(() => {
-    if (busy || waitingJudge || closed || last) return;
+    if (busy || waitingJudge || closed || last || leavingAction || movingOn)
+      return;
     const action = preparing
       ? "prepare"
       : a.reflection?.intake
@@ -353,6 +388,8 @@ export default function ReflectionWorkspace({
     waitingJudge,
     closed,
     last,
+    leavingAction,
+    movingOn,
     preparing,
     a.reflection?.intake,
     onAgent,
@@ -443,7 +480,7 @@ export default function ReflectionWorkspace({
         <Button
           className="icon-button"
           aria-label="Back to today"
-          onClick={onHome}
+          onClick={handleBackClick}
         >
           <ArrowLeft size={18} />
         </Button>
@@ -574,7 +611,11 @@ export default function ReflectionWorkspace({
             {focused && (
               <div className="reflection-focus" role="status">
                 <Flag size={14} />
-                <span>{focused.label}</span>
+                <span>
+                  <CoachText inline sources={evaluation?.research?.sources}>
+                    {focused.label}
+                  </CoachText>
+                </span>
                 <small>
                   {time(timeAtSequence(a, focused.startSeq))}
                   {focused.startSeq !== focused.endSeq
@@ -634,7 +675,6 @@ export default function ReflectionWorkspace({
                 helpDisabled={
                   intakeActive || closed || busy || sending || !!pending
                 }
-                revealLine={editedLine}
                 diffFrom={diff ? replay(a, compareSeq) : undefined}
               />
             </div>
@@ -1058,21 +1098,15 @@ export default function ReflectionWorkspace({
                               ? "You can finish this reflection now, or explore optional practice:"
                               : "You can finish this reflection now."
                             : controls.unansweredChecks.length
-                              ? "Optional topics to explore next, or finish this reflection anytime:"
-                              : "Keep talking, or finish this reflection anytime:"}
+                              ? "Optional topics to explore next:"
+                              : "Optional practice to explore:"}
                         </p>
                         <div className="reflection-choice-actions">
                           {controls.finishPrimary && controls.showFinishButton && (
                             <Button
                               className="button primary"
-                              disabled={busy || sending || !!pending}
-                              onClick={() =>
-                                safe(async () => {
-                                  setPlaying(false);
-                                  await onMutate({ action: "complete" });
-                                  onHome();
-                                })
-                              }
+                              disabled={busy || sending || movingOn || !!pending}
+                              onClick={handleMoveOn}
                             >
                               Finish reflection
                             </Button>
@@ -1094,24 +1128,9 @@ export default function ReflectionWorkspace({
                               disabled={busy || sending || !!pending}
                               onClick={() => void send(rev.prompt)}
                             >
-                              {rev.label}
+                              <CoachText inline>{rev.label}</CoachText>
                             </Button>
                           ))}
-                          {!controls.finishPrimary && controls.showFinishButton && (
-                            <Button
-                              className="button secondary"
-                              disabled={busy || sending || !!pending}
-                              onClick={() =>
-                                safe(async () => {
-                                  setPlaying(false);
-                                  await onMutate({ action: "complete" });
-                                  onHome();
-                                })
-                              }
-                            >
-                              Finish reflection
-                            </Button>
-                          )}
                         </div>
                       </div>
                     )}
@@ -1215,9 +1234,9 @@ export default function ReflectionWorkspace({
                       hint={
                         busy
                           ? "Coach is working · Click Stop to interrupt"
-                          : hasDraft
-                            ? "Enter to send · Shift+Enter for a new line"
-                            : "Type to reply, or click Move on"
+                          : ready && !hasDraft
+                            ? "Type to reply, or click Move on"
+                            : "Enter to send · Shift+Enter for a new line"
                       }
                       actionSlot={
                         busy || stopping ? (
@@ -1230,25 +1249,23 @@ export default function ReflectionWorkspace({
                             <Square size={12} fill="currentColor" />{" "}
                             {stopping ? "Stopping…" : "Stop"}
                           </Button>
-                        ) : hasDraft ? (
+                        ) : ready && !hasDraft ? (
                           <Button
                             className="button primary"
-                            type="submit"
-                            disabled={sending || !!pending}
-                          >
-                            <Send size={15} /> Send
-                          </Button>
-                        ) : (
-                          <Button
-                            className={
-                              ready ? "button primary" : "button secondary"
-                            }
                             type="button"
                             disabled={sending || movingOn}
                             onClick={handleMoveOn}
                           >
                             {movingOn ? "Moving on…" : "Move on"}{" "}
                             <ArrowRight size={15} />
+                          </Button>
+                        ) : (
+                          <Button
+                            className="button primary"
+                            type="submit"
+                            disabled={!hasDraft || sending || !!pending}
+                          >
+                            <Send size={15} /> Send
                           </Button>
                         )
                       }
@@ -1344,8 +1361,17 @@ export default function ReflectionWorkspace({
                           <h3>What you demonstrated</h3>
                           {evaluation.strengths.map((f, i) => (
                             <div key={i} className="reflection-takeaway">
-                              <strong>{f.skill}</strong>
-                              <CoachText>{f.observation}</CoachText>
+                              <strong>
+                                <CoachText
+                                  inline
+                                  sources={evaluation.research?.sources}
+                                >
+                                  {f.skill}
+                                </CoachText>
+                              </strong>
+                              <CoachText sources={evaluation.research?.sources}>
+                                {f.observation}
+                              </CoachText>
                             </div>
                           ))}
                           <h3>
@@ -1355,8 +1381,17 @@ export default function ReflectionWorkspace({
                           </h3>
                           {evaluation.gaps.map((f, i) => (
                             <div key={i} className="reflection-takeaway">
-                              <strong>{f.skill}</strong>
-                              <CoachText>{f.observation}</CoachText>
+                              <strong>
+                                <CoachText
+                                  inline
+                                  sources={evaluation.research?.sources}
+                                >
+                                  {f.skill}
+                                </CoachText>
+                              </strong>
+                              <CoachText sources={evaluation.research?.sources}>
+                                {f.observation}
+                              </CoachText>
                             </div>
                           ))}
                         </>
@@ -1389,6 +1424,7 @@ export default function ReflectionWorkspace({
                           </summary>
                           <QuestionReviewDetails
                             review={evaluation.questionReview}
+                            attemptId={a.id}
                           />
                         </details>
                       )}
@@ -1420,6 +1456,54 @@ export default function ReflectionWorkspace({
           )
         }
       />
+      <Modal
+        opened={leaveModalOpen}
+        onClose={() => !leavingAction && setLeaveModalOpen(false)}
+        title="Leave reflection?"
+        centered
+        size={480}
+        className="duo-prepare-modal"
+        returnFocus
+      >
+        <p className="modal-intro">
+          {ready
+            ? "You already have enough context to move on. Would you like to come back to this reflection later, or finish it now?"
+            : "Would you like to be able to come back to this reflection later, or skip it and move on?"}
+        </p>
+        <div className="reflection-leave-actions">
+          <Button
+            className="text-button"
+            type="button"
+            disabled={!!leavingAction}
+            onClick={() => setLeaveModalOpen(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            className="button secondary"
+            type="button"
+            disabled={!!leavingAction || movingOn}
+            onClick={skipAndExitReflection}
+          >
+            {leavingAction === "skip"
+              ? ready
+                ? "Finishing…"
+                : "Skipping…"
+              : ready
+                ? "Finish reflection"
+                : "Skip this reflection"}
+          </Button>
+          <Button
+            className="button primary"
+            type="button"
+            disabled={!!leavingAction || movingOn}
+            onClick={deferAndExitReflection}
+            autoFocus
+          >
+            {leavingAction === "defer" ? "Saving…" : "Come back later"}
+          </Button>
+        </div>
+      </Modal>
       <SessionFeedbackModal
         opened={sessionFeedbackModalOpen}
         title="Reflection feedback"

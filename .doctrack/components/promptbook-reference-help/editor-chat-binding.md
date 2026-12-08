@@ -4,7 +4,7 @@ type: component
 files:
   - components/use-editor-chat.ts
   - components/chat-code-context.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -22,7 +22,7 @@ Binds live Monaco cursor position and explicit code selections (`useEditorChat`)
 ```mermaid
 flowchart LR
     ED[monaco-code-editor] -->|cursor / selection| HOOK[useEditorChat]
-    ED -->|"? glyph / CtrlCmd+Shift+H"| REQ[requestHelp]
+    ED -->|"CtrlCmd+Shift+H / Menu"| REQ[requestHelp]
     REQ --> HOOK
     HOOK --> CCC[ChatCodeContext]
     HOOK -->|context snapshot| SVC[promptbook-threads-and-service]

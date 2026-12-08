@@ -22,6 +22,7 @@ import type {
 } from "@/lib/agent-trace-types";
 import QuestionReviewDetails from "./question-review-details";
 import { questionReviewSchema } from "@/lib/question-review";
+import CoachText from "./coach-text";
 
 type Listing = {
   runs: TraceRun[];
@@ -624,7 +625,7 @@ export function WorkflowTracesView({
                           </strong>
                           {e.summary && (
                             <span className="diagnostic-event-summary">
-                              {e.summary}
+                              <CoachText inline>{e.summary}</CoachText>
                             </span>
                           )}
                         </span>
@@ -1025,9 +1026,36 @@ function DiagnosticEventBody({
         {streamInfo && (
           <div className="diagnostic-section-note">{streamInfo}</div>
         )}
-        <pre>{d.output !== undefined ? formatBlock(d.output) : d.text}</pre>
+        {d.output !== undefined ? (
+          <pre>{formatBlock(d.output)}</pre>
+        ) : (
+          <CoachText>{d.text}</CoachText>
+        )}
       </div>
     );
+  }
+
+  if (
+    event.kind === "reasoning.summary.completed" ||
+    event.kind === "reasoning.summary.stream"
+  ) {
+    const summaryParts = Array.isArray(d.summary)
+      ? d.summary.filter((s): s is string => typeof s === "string")
+      : [];
+    const summaryText = summaryParts.length
+      ? summaryParts.join("\n\n")
+      : typeof d.text === "string"
+        ? d.text
+        : "";
+    if (summaryText.trim()) {
+      return (
+        <div className="diagnostic-event-sections">
+          <div className="agent-thinking-summary">
+            <CoachText>{summaryText}</CoachText>
+          </div>
+        </div>
+      );
+    }
   }
 
   if (event.kind === "request" && typeof d.instructions === "string") {

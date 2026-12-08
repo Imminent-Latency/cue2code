@@ -5,10 +5,12 @@ files:
   - lib/java.ts
   - lib/java-completions.ts
   - lib/java-imports.ts
+  - lib/engine-lifecycle.ts
+  - public/java/worker.js
   - spikes/java-browser/tools/prepare.mjs
   - spikes/java-browser/public/worker.js
   - spikes/java-browser/public/lsp-client.js
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 status: active
 tags:
   - doctrack/type/component
@@ -24,15 +26,32 @@ Runs a client-side Java 25 language server (`javacs` inside a CheerpJ 5.0 Web Wo
 ## Architecture & Key Symbols
 
 ### `lib/java.ts`
+- **`DEFAULT_JAVA_DETAIL`**: `"Java 25 preview API profile · runtime downloaded on demand"`.
 - **`JavaEngine`** (singleton exported via **`java()`**):
-  - **`prepare()`**: Lazily spawns `new Worker("/java/worker.js")` (CheerpJ 5.0 + `browser-javacs.jar` + `java-language-server.jar` runtime) with a `90000ms` startup timeout; emits status strings (`"Warming Java…"`, `"Java ready"`, `"Java unavailable"`, etc.) to `listeners`.
-  - **`stop(error?)`**: Cancels startup, terminates the Web Worker, resets `ready` / `startup`, and rejects all `pending` requests.
+  - Tracks **`state`**, **`detail`** (defaults to `DEFAULT_JAVA_DETAIL`), and **`lastError`** so worker failure causes, stderr tails, and startup stages are preserved for UI surfaces (`ConnectionsView`, Prepare Modal) instead of collapsing into generic `"Java unavailable"` strings.
+  - **`prepare()`**: Lazily spawns `new Worker("/java/worker.js")` (CheerpJ 5.0 + `browser-javacs.jar` + `java-language-server.jar` runtime) with a `120000ms` startup timeout; ignores callbacks from stale terminated workers via `this.worker === worker` guards, emits intermediate status strings + details to `listeners`, and preserves `this.stop()` default error (`"Java checks restarted"`) on `worker.onerror`.
+  - **`stop(error?)`**: Increments `generation`, clears `verifying` / `lastVerifiedAt`, cancels startup, terminates the Web Worker, resets `ready` / `startup`, and rejects all `pending` requests.
+  - **`cooldown()`**: Stops any running/warming worker and transitions non-error states cleanly to `JAVA_SLEEPING_STATE` (`"Java sleeping"`) to reclaim memory while the window is inactive for extended periods.
+  - **`verify({ force?, maxAgeMs? })`**: Deduplicates concurrent checks via `verifying`, returns immediately when `ready && worker` and within `maxAgeMs`, or runs a `6500ms` live `pingWorker` check (`JAVA_CHECKING_STATE` `"Checking Java…"`) without flashing `"Java request timed out"`; if unresponsive (and `generation` has not changed due to intentional `cooldown()`), stops the hung worker and restarts via `prepare()`.
   - **`request(method, data)`**:
-    - Calls `await this.prepare()` and strips `supportContext`, `filePath`, and `workspaceFiles` into the worker payload.
+    - Calls `await this.prepare()`, verifies `this.worker` is still active before queuing, updates `lastVerifiedAt` on completion, and strips `supportContext`, `filePath`, and `workspaceFiles` into the worker payload.
     - When `typeof payload.text === "string"` and `supportContext` is present, calls `wrapJavaForLsp(payload.text, supportContext)` (`lib/leetcode-support.ts`) to inject synthetic LeetCode helper classes (`ListNode`, `TreeNode`, etc.) and shifts outgoing `position`, `range`, and `diagnostics[].range` via `shiftJavaPosition` / `shiftJavaRange`.
     - Tracks `this.lastWrap` on `"completion"` requests so subsequent `"resolve"` requests unshift against the same offset mapping.
-    - Uses `50000ms` timeout for `"inspect"` and `20000ms` for all other methods (`"diagnostics"`, `"completion"`, `"resolve"`, `"codeActions"`).
+    - Uses `50000ms` timeout for `"inspect"`, `30000ms` for `"diagnostics"`, and `20000ms` for all other methods (`"completion"`, `"resolve"`, `"codeActions"`), with `worker.postMessage` error cleanup and stale-worker timeout guards.
   - **`mapJavaResponse` / `unshiftCompletionItem`**: Strips synthetic-line diagnostics/edits (`isSyntheticJavaLine`) and translates `textEdit`, `additionalTextEdits`, `diagnostics`, `codeActions` ("file:///files/project/Solution.java"), `hover.range`, and `definition` ranges back to user buffer coordinates via `unshiftJavaRange`.
+
+### `lib/engine-lifecycle.ts`
+- **`EngineLifecycleController`** (`ENGINE_IDLE_COOLDOWN_MS = 300000`, `ENGINE_VERIFY_AWAY_MS = 60000`, `ENGINE_RESUME_MAX_AGE_MS = 10000`):
+  - Warms the active coding engine automatically while the page is focused/visible (`shouldAutoWarm` true and `!isError()`), leaving background-opened tabs cold until focused.
+  - Starts a 5-minute cooldown timer on `blur`/`visibilitychange` hidden/`freeze` (`onInactive()` / `onFreeze()`), cooling down all managed engines after 5 minutes away and canceling if the user returns sooner.
+  - Runs live `verify({ force: true })` upon refocus/unfreeze after `>= 60s` away (or `>= 10s` while an assessment is paused, or immediately after a browser `freeze` event) so suspended/throttled tabs never trust stale `ready` flags.
+
+### `public/java/worker.js`
+- **Health check (`method: "ping"`)**: Verifies `jarBridge.status()` and issues a `5000ms` `textDocument/documentSymbol` request against an open document (tolerating JSON-RPC `-32603`) without resetting AoC workspace state.
+
+### `public/java/worker.js`
+- **Startup stages & diagnostics**: Tracks `lastStage` (`"runtime"` → `"jvm"` → `"javacs"` → `"warmup"` → `"ready"`), emits status updates on `cheerpjInit` and `java-ready`, captures the last 8 `stderr`/`engine-log` lines (`recentStderr`) via `BrowserLanguageClient`, and includes stage + stderr context in emitted `{ type: "error", message }` events (`emitFatal`). Uses explicit `90000ms` timeout for `initialize` and `60000ms` for warmup completion.
+- **Workspace switching (`syncWorkspace` / `resetWorkspaceToDefault`)**: Supports multi-file AoC projects and cleanly resets back to `"Solution.java"` (`defaultUri`) when returning to single-file LeetCode document requests (`resetWorkspaceToDefault`), deleting lingering AoC workspace files, closing open AoC docs, re-creating virtual `"file:///files/project/Solution.java"`, and allowing `ensureDocSynced` to re-send `textDocument/didOpen` whenever `!openDocs.has(targetUri)`.
 
 ### `lib/java-completions.ts`
 - **`javaCompletions(request, text, position, cancelled)`**:

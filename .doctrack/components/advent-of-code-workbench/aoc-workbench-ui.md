@@ -5,7 +5,7 @@ files:
   - components/aoc-view.tsx
   - components/aoc-file-tree.tsx
   - components/aoc-workbench.tsx
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -26,7 +26,7 @@ Implements the Advent of Code 2026 client experience: the 12-day calendar dashbo
   - Auto-syncs calendar on mount or when bridge auth state flips (`connection.kind === "ready" && !calendar.isSignedIn`), using `bridge("aocCalendar", { year: AOC_YEAR })` + `POST /api/aoc` (`save-calendar`) when signed in or `fetch-public-calendar` otherwise.
   - Synchronizes with canonical path routing (`/aoc` vs `/aoc/day/{day}` via `activeDayNumber` and `onActiveDayChange`): `openDay(dayNum)` calls `GET /api/aoc/day/${dayNum}` to hydrate `AocDayRecord`, starter code, and both `java`/`cpp` `AocProjectSnapshot`s, then swaps into `<AocWorkbench />`.
   - Runs a 1-second timer (`tickNow`) for live unlock countdowns (`formatCountdown`), computes `displayedStars`, displays per-day `Input` / `Java 25` / `C++26` pills, and surfaces errors via `useManagedToast("aoc-view-error", ...)`.
-  - Layout: `PageHeader` actions (star pill, `Sync calendar`, bridge action) stay on one row (`.aoc-header-actions` nowrap; the heading stacks below 900px). `.aoc-meta-row` holds only the next-unlock countdown and the adventofcode.com link. The countdown text and locked-card `Unlocks in …` titles carry `suppressHydrationWarning` because the server-rendered clock always differs from the client by a second. `.aoc-calendar-grid` uses `minmax(168px, 1fr)` (6 columns at 1440, 12 days in two rows); cards are content-sized, no fixed min-height.
+  - Layout: `PageHeader` actions (star pill, `Sync calendar`, bridge action) stay on one row (`.aoc-header-actions` nowrap; the heading stacks below 900px). `.aoc-meta-row` holds only the `tabular-nums` next-unlock countdown and the adventofcode.com link. Locked next-day cards render the countdown as a stacked `.aoc-unlock-countdown` (`Unlocks in` label above `tabular-nums nowrap` `.aoc-unlock-time`), preventing proportional-digit width changes from wrapping lines and resizing `.aoc-calendar-grid` rows every second. The countdown text and locked-card titles carry `suppressHydrationWarning` because the server-rendered clock differs from the client by a second. `.aoc-calendar-grid` uses `minmax(168px, 1fr)` (6 columns at 1440, 12 days in two rows); cards are content-sized, no fixed min-height.
 
 ### `components/aoc-file-tree.tsx` — Disk Workspace Explorer Adapter
 - **`AocFileTree`**: Thin wrapper over shared `<FileExplorer />` from `components/workbench`:
@@ -38,11 +38,11 @@ Built on `<WorkbenchShell />` using `resolveWorkbenchFeatures("aoc")` and `useWo
 - **Dock Windows (`WorkbenchWindowDef[]`)**:
   - `puzzle` (`defaultZone: "left"`, tab titled `Puzzle`): Renders `DOMPurify`-sanitized `part1Html` and `part2Html` (`sanitizeAocHtml` rewrites relative `/...` links to `https://adventofcode.com/...` with `target="_blank"`), solved answer pills, Part 2 lock banner, and a compact `Refresh` header action (`.aoc-pane-action`, 24px to match the dock icon buttons).
   - `files` (`defaultZone: "left"`): Renders `<AocFileTree />`.
-  - `terminal` (`defaultZone: "bottom"`): Renders `<TerminalPane />` showing live streaming phase/stdout/stderr (`terminalLive`), historical run selector (`day.runs`, labelled `<time> · <entry file name>` so the fixed-width selector never clips the time; the language is named only when there is no entry path), CLI args input (`Args (default input.txt)`), Run/Stop/Clear controls, and `Fetch input.txt` toolbar button when bridge is ready.
+  - `terminal` (`defaultZone: "bottom"`): Renders `<TerminalPane />` showing live streaming phase/stdout/stderr (`terminalLive`), Run/Stop/Clear controls, `Fetch input.txt` toolbar button when bridge is ready, and right-aligned historical run selector (`day.runs`, labelled `<time> · <entry file name>` so the fixed-width selector never clips the time; the language is named only when there is no entry path). CLI args/stdin live inside the consolidated Run Configuration popover while `<TerminalPane />` still renders a dynamic `readyHint` showing which input file (`input.txt` or overridden arg) runs by default.
   - `submissions` (`defaultZone: "bottom"`): Houses the **Submit Part 1 / Part 2** form directly inside the Submissions tab (alongside a `Use last line: ...` quick-fill button from the latest `ok` terminal run, live `computeSubmissionGuardrails` feedback with `Known > min` / `Known < max` bounds and cooldown/duplicate/already-solved blocks, and reverse-chronological submission history with `verdictBadgeClass` / `verdictLabel`).
   - `help` (`defaultZone: "right"`, `defaultCollapsed: true`): Embeds `<AocHelpChat />` (Promptbook reference assistant) bound to `useEditorChat` (`chatEditor`), `activePart`, `activeFile`, `activeEntryPath`, and `sessionId`.
 - **Center `<EditorSurface />` & Language Tooling**:
-  - Supports multi-file tabs (`openTabs[language]`), run entry selector (`runnableEntries` from `listRunnableEntries`), toolchain status badge, C++ `-O2`/`-O0` toggle, execution timeout selector (`5s`/`15s`/`30s`/`60s`), and `ConfirmButton` reset (`fs-reset-day`).
+  - Supports multi-file tabs (`openTabs[language]`), an IntelliJ-style consolidated **Run Configuration** `<Popover>` (`.aoc-run-config-btn` showing entry filename + customized indicator dot, opening controls for `Entry file`, `Program arguments` + workspace `.txt` quick-select chips, `Execution timeout` `5s`/`15s`/`30s`/`60s`, C++ `-O2`/`-O0` compiler optimization, toolchain status badge, and `Reset defaults` / `Run`), and `ConfirmButton` reset (`fs-reset-day`).
   - Lazy-loads `<CodeEditor />` (`ssr: false`), prepares `java()` / `cpp()` LSP runtimes (`lib/java.ts`, `lib/cpp.ts`), passes `lspWorkspaceFiles` + `workspaceRevision`, supports gutter `onRunFile` (`handleRunFromGutter`), and debounces edits (`500ms` -> `POST /api/aoc` `fs-write`).
 - **NDJSON Streaming Execution (`handleRunTerminal`)**:
   - Flushes pending saves, posts `action: "run-terminal"` to `/api/aoc/run`, reads the `ReadableStream` line-by-line, incrementally updates `terminalLive` on `status`/`stdout`/`stderr` events, and applies `{ type: "done", result, day }` on completion.

@@ -118,11 +118,15 @@ function WindowHoverPreview({
           –#{item.endSeq}
         </span>
       </div>
-      <strong className="timeline-tooltip-title">{item.label}</strong>
+      <strong className="timeline-tooltip-title">
+        <CoachText inline>{item.label}</CoachText>
+      </strong>
       <p className="timeline-tooltip-body">
-        {item.summary.length > 210
-          ? item.summary.slice(0, 207) + "…"
-          : item.summary}
+        <CoachText inline>
+          {item.summary.length > 210
+            ? item.summary.slice(0, 207) + "…"
+            : item.summary}
+        </CoachText>
       </p>
       <div className="timeline-tooltip-meta">
         {item.kind === "solving-window" && (
@@ -170,17 +174,23 @@ function FlagHoverPreview({
         </span>
         <span className="timeline-tooltip-time">{spanText}</span>
       </div>
-      <strong className="timeline-tooltip-title">{item.label}</strong>
+      <strong className="timeline-tooltip-title">
+        <CoachText inline>{item.label}</CoachText>
+      </strong>
       <p className="timeline-tooltip-body">
-        {item.observation.length > 190
-          ? item.observation.slice(0, 187) + "…"
-          : item.observation}
+        <CoachText inline>
+          {item.observation.length > 190
+            ? item.observation.slice(0, 187) + "…"
+            : item.observation}
+        </CoachText>
       </p>
       {item.interpretation && (
         <p className="timeline-tooltip-sub">
-          {item.interpretation.length > 165
-            ? item.interpretation.slice(0, 162) + "…"
-            : item.interpretation}
+          <CoachText inline>
+            {item.interpretation.length > 165
+              ? item.interpretation.slice(0, 162) + "…"
+              : item.interpretation}
+          </CoachText>
         </p>
       )}
       <div className="timeline-tooltip-meta">
@@ -859,7 +869,9 @@ export function TimelineOverlayTrack({
                         }
                       >
                         <span>
-                          {w.displayWidthPct >= 16 ? w.label : w.shortLabel}
+                          <CoachText inline>
+                            {w.displayWidthPct >= 16 ? w.label : w.shortLabel}
+                          </CoachText>
                         </span>
                       </button>
                     </Tooltip>
@@ -954,7 +966,7 @@ export function TimelineOverlayTrack({
               ) : (
                 <Compass size={12} />
               )}
-              {w.label}
+              <CoachText inline>{w.label}</CoachText>
             </Button>
           ))}
           {projection.flags.map((f) => (
@@ -969,7 +981,7 @@ export function TimelineOverlayTrack({
               onClick={() => onSelect(f)}
             >
               <FlagPinIcon kind={f.kind} />
-              {f.label}
+              <CoachText inline>{f.label}</CoachText>
             </Button>
           ))}
           {!projection.windows.length && !projection.flags.length && (
@@ -1028,6 +1040,8 @@ export function TimelineInspectorCard({
     item.itemType === "window"
       ? item.traceId
       : (item.reviewFlag?.traceId ?? item.javaHelp?.traceId);
+  const evalSources = attempt.evaluations.at(-1)?.research?.sources;
+  const qrSources = attempt.evaluations.at(-1)?.questionReview?.sources;
 
   return (
     <section
@@ -1042,7 +1056,14 @@ export function TimelineInspectorCard({
               : "Evaluated approach"
             : item.badgeLabel}
         </span>
-        <strong className="timeline-inspector-title">{item.label}</strong>
+        <strong className="timeline-inspector-title">
+          <CoachText
+            inline
+            sources={item.itemType === "window" ? item.sources : evalSources}
+          >
+            {item.label}
+          </CoachText>
+        </strong>
         <span className="timeline-inspector-span">
           {formatTime(item.startMs)}
           {hasRange ? `–${formatTime(item.endMs)}` : ""} · #{item.startSeq}
@@ -1177,7 +1198,9 @@ export function TimelineInspectorCard({
                   {item.observations.map((obs, i) => (
                     <li key={i}>
                       <span className="timeline-subtag">{obs.kind}</span>{" "}
-                      {obs.statement}{" "}
+                      <CoachText inline sources={item.sources}>
+                        {obs.statement}
+                      </CoachText>{" "}
                       {obs.sequences.map((s) => (
                         <button
                           key={s}
@@ -1204,8 +1227,17 @@ export function TimelineInspectorCard({
                       <span className="timeline-subtag">
                         {q.topic} · {q.kind}
                       </span>{" "}
-                      <strong>{q.question}</strong>:{" "}
-                      <span className="muted-inline">{q.purpose}</span>{" "}
+                      <strong>
+                        <CoachText inline sources={item.sources}>
+                          {q.question}
+                        </CoachText>
+                      </strong>
+                      :{" "}
+                      <span className="muted-inline">
+                        <CoachText inline sources={item.sources}>
+                          {q.purpose}
+                        </CoachText>
+                      </span>{" "}
                       {q.sequences.map((s) => (
                         <button
                           key={s}
@@ -1246,12 +1278,17 @@ export function TimelineInspectorCard({
         {item.itemType === "window" && item.kind === "approach-window" && (
           <>
             <p>
-              <strong>Observed stage:</strong> {item.summary}
+              <strong>Observed stage:</strong>{" "}
+              <CoachText inline sources={evalSources}>
+                {item.summary}
+              </CoachText>
             </p>
             {item.intentStatement && (
               <p>
                 <strong>Intent ({item.intentStatus}):</strong>{" "}
-                {item.intentStatement}
+                <CoachText inline sources={evalSources}>
+                  {item.intentStatement}
+                </CoachText>
                 {item.isBaseline ? " · Assessed baseline" : ""}
               </p>
             )}
@@ -1262,15 +1299,23 @@ export function TimelineInspectorCard({
           (item.kind === "coach-moment" || item.kind === "heuristic-moment") && (
             <>
               <p>
-                <strong>Observed:</strong> {item.observation}
+                <strong>Observed:</strong>{" "}
+                <CoachText inline sources={evalSources}>
+                  {item.observation}
+                </CoachText>
                 {item.confidence ? ` (confidence: ${item.confidence})` : ""}
               </p>
               {item.interpretation && (
                 <p>
-                  <strong>Platform assessment:</strong> {item.interpretation}
+                  <strong>Platform assessment:</strong>{" "}
+                  <CoachText inline sources={evalSources}>
+                    {item.interpretation}
+                  </CoachText>
                 </p>
               )}
-              {item.question && <CoachText>{item.question}</CoachText>}
+              {item.question && (
+                <CoachText sources={evalSources}>{item.question}</CoachText>
+              )}
             </>
           )}
 
@@ -1334,7 +1379,9 @@ export function TimelineInspectorCard({
             {item.annotation.interpretation && (
               <p>
                 <strong>Saved interpretation:</strong>{" "}
-                {item.annotation.interpretation}
+                <CoachText inline sources={evalSources}>
+                  {item.annotation.interpretation}
+                </CoachText>
               </p>
             )}
           </>
@@ -1382,12 +1429,40 @@ export function TimelineInspectorCard({
                     )}
                   </div>
                   <p className="timeline-verdict-q">
-                    <strong>{v.id}:</strong> {v.question}
+                    <strong>{v.id}:</strong>{" "}
+                    <CoachText
+                      inline
+                      sources={
+                        qrSources ??
+                        (item.itemType === "window" ? item.sources : undefined)
+                      }
+                    >
+                      {v.question}
+                    </CoachText>
                   </p>
-                  <p className="timeline-verdict-a">{v.answer}</p>
+                  <CoachText
+                    className="timeline-verdict-a"
+                    sources={
+                      qrSources ??
+                      (item.itemType === "window" ? item.sources : undefined)
+                    }
+                  >
+                    {v.answer}
+                  </CoachText>
                   {v.uncertainty && (
                     <p className="muted-inline">
-                      Uncertainty: {v.uncertainty}
+                      Uncertainty:{" "}
+                      <CoachText
+                        inline
+                        sources={
+                          qrSources ??
+                          (item.itemType === "window"
+                            ? item.sources
+                            : undefined)
+                        }
+                      >
+                        {v.uncertainty}
+                      </CoachText>
                     </p>
                   )}
                   {v.sequences.length > 0 && (
