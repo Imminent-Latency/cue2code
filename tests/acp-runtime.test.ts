@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -13,8 +13,10 @@ import {
   finishAcpTurn,
   formatAcpJsonRpcError,
   isAcpModelId,
+  mergeAcpTurnUsage,
   parseAcpModelId,
   redactAcpDiagnostic,
+  resolveAcpAdapterSpec,
 } from "../lib/acp-runtime";
 import { AgentRuntime } from "../lib/agents";
 import {
@@ -148,6 +150,30 @@ test("choosePermissionOption allows only registered Cue2Code MCP tools or scoped
   );
   assert.deepEqual(
     choosePermissionOption(
+      { toolCall: { name: "mcp_cue2code_read_evidence" }, options },
+      allowed,
+      false,
+    ),
+    { outcome: "selected", optionId: "allow-1" },
+  );
+  assert.deepEqual(
+    choosePermissionOption(
+      { toolCall: { title: "Run mcp_cue2code_read_evidence" }, options },
+      allowed,
+      false,
+    ),
+    { outcome: "selected", optionId: "allow-1" },
+  );
+  assert.deepEqual(
+    choosePermissionOption(
+      { toolCall: { name: "mcp_cue2code_unlisted" }, options },
+      allowed,
+      false,
+    ),
+    { outcome: "selected", optionId: "reject-1" },
+  );
+  assert.deepEqual(
+    choosePermissionOption(
       { toolCall: { name: "Bash" }, options },
       allowed,
       true,
@@ -182,8 +208,11 @@ test("parseAcpModelId distinguishes ACP provider models from native Codex models
     provider: "codex-acp",
     rawModel: "gpt-6.1-sol",
   });
-  assert.equal(parseAcpModelId("agy-acp/gemini-4-neon"), null);
-  assert.equal(isAcpModelId("agy-acp/gemini-4-neon"), false);
+  assert.deepEqual(parseAcpModelId("agy-acp/gemini-4-neon"), {
+    provider: "agy-acp",
+    rawModel: "gemini-4-neon",
+  });
+  assert.equal(isAcpModelId("agy-acp/gemini-4-neon"), true);
 
   const profiles = availableTeamProfiles([
     { model: "gpt-6-astra", name: "Astra", efforts: ["low", "high"] },
@@ -197,11 +226,25 @@ test("parseAcpModelId distinguishes ACP provider models from native Codex models
     profiles.map((p) => p.id),
     ["openai-low", "claude-low"],
   );
+
+  const geminiProfiles = availableTeamProfiles([
+    { model: "agy-acp/gemini-4-neon", name: "Antigravity · Gemini 4 Neon", efforts: ["low", "high"] },
+    { model: "agy-acp/gemini-4-hydrogen", name: "Antigravity · Gemini 4 Hydrogen", efforts: ["low", "high"] },
+  ]);
+  assert.deepEqual(
+    geminiProfiles.map((p) => p.id),
+    ["gemini-low"],
+  );
+  assert.equal(geminiProfiles[0]!.recommended, true);
+  assert.equal(geminiProfiles[0]!.features.reflection.model, "agy-acp/gemini-4-hydrogen");
+  assert.equal(geminiProfiles[0]!.features.auditor.model, "agy-acp/gemini-4-hydrogen");
+  assert.equal(geminiProfiles[0]!.features.reference.model, "agy-acp/gemini-4-hydrogen");
+  assert.equal(geminiProfiles[0]!.features.planning.model, "agy-acp/gemini-4-hydrogen");
   const openaiTeam = profiles.find((p) => p.id === "openai-low")!;
   assert.equal(openaiTeam.features.reflection.model, "gpt-6.2-astra");
   assert.equal(openaiTeam.features.evaluation.model, "gpt-6.2-astra");
   assert.equal(openaiTeam.features.coaching.model, "gpt-6.2-astra");
-  assert.equal(openaiTeam.features.reference.model, "gpt-6.2-sol");
+  assert.equal(openaiTeam.features.reference.model, "gpt-6.2-astra");
   assert.equal(openaiTeam.features.planning.model, "gpt-6.2-sol");
 
   const fallbackProfiles = availableTeamProfiles([
@@ -216,10 +259,10 @@ test("parseAcpModelId distinguishes ACP provider models from native Codex models
   assert.equal(fallbackOpenai.features.planning.model, "gpt-6.1-sol");
 
   const claudeTeam = profiles.find((p) => p.id === "claude-low")!;
-  assert.equal(claudeTeam.features.reflection.model, "claude-acp/opus");
-  assert.equal(claudeTeam.features.coaching.model, "claude-acp/opus");
+  assert.equal(claudeTeam.features.reflection.model, "claude-acp/sonnet");
+  assert.equal(claudeTeam.features.coaching.model, "claude-acp/sonnet");
   assert.equal(claudeTeam.features.evaluation.model, "claude-acp/sonnet");
-  assert.equal(claudeTeam.features.auditor.model, "claude-acp/opus");
+  assert.equal(claudeTeam.features.auditor.model, "claude-acp/sonnet");
   assert.equal(claudeTeam.features.reference.model, "claude-acp/sonnet");
   assert.equal(claudeTeam.features.planning.model, "claude-acp/sonnet");
 });
@@ -294,8 +337,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   }
   if (msg.id === pendingBashId && msg.result) {
     const bashDenied = msg.result.outcome?.optionId === "deny";
-    const allowedTools = sessionParams?._meta?.claudeCode?.options?.allowedTools ?? [];
-    const claudeToolsOk = allowedTools.includes("mcp__cue2code__custom_lookup");
+    const claudeOpts = sessionParams?._meta?.claudeCode?.options ?? {};
+    const allowedTools = claudeOpts.allowedTools ?? [];
+    const claudeToolsOk =
+      allowedTools.includes("mcp__cue2code__custom_lookup") &&
+      claudeOpts.strictMcpConfig === true &&
+      claudeOpts.persistSession === false;
     const mcp = sessionParams.mcpServers?.[0];
     if (!mcp) {
       send({
@@ -537,4 +584,236 @@ process.stdin.on("data", (chunk) => {
     runtime.close();
     rmSync(tempDir, { recursive: true, force: true });
   }
+});
+
+test("AcpRuntimePool agy-acp creates cue2code-sandbox agent, negotiates MCP 2025-11-25, sends systemPrompt.append, and rejects searchDomains", async () => {
+  const tempDir = mkdtempSync(path.join(tmpdir(), "duo-agy-acp-e2e-"));
+  const workspaceDir = path.join(tempDir, "ws");
+  const fixtureScript = path.join(tempDir, "fixture-agy-acp.mjs");
+  writeFileSync(
+    fixtureScript,
+    `
+import { createInterface } from "node:readline";
+import { spawn } from "node:child_process";
+
+let sessionParams = null;
+let activePromptId = null;
+const send = (msg) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...msg }) + "\\n");
+
+createInterface({ input: process.stdin }).on("line", (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.method === "initialize") {
+    send({
+      id: msg.id,
+      result: {
+        protocolVersion: 1,
+        agentCapabilities: {
+          sessionCapabilities: { close: {} },
+          _meta: { antigravity: { tier: true, systemPrompt: { append: true } } },
+        },
+        agentInfo: { name: "Antigravity ACP Server", version: "1.5.25" },
+      },
+    });
+    return;
+  }
+  if (msg.method === "session/new") {
+    sessionParams = msg.params;
+    send({
+      id: msg.id,
+      result: {
+        sessionId: "agy-session-1",
+        configOptions: [
+          { id: "model", category: "model", options: [{ value: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" }] },
+          { id: "thought_level", category: "thought_level", options: [{ value: "low", name: "Low" }] },
+        ],
+        _meta: { antigravity: { tier: { name: "Google AI Ultra" } } },
+      },
+    });
+    return;
+  }
+  if (msg.method === "session/set_config_option" || msg.method === "session/close") {
+    send({ id: msg.id, result: {} });
+    return;
+  }
+  if (msg.method === "session/prompt") {
+    activePromptId = msg.id;
+    const mcp = sessionParams?.mcpServers?.[0];
+    if (!mcp) {
+      send({
+        method: "session/update",
+        params: {
+          sessionId: "agy-session-1",
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: JSON.stringify({ hasMcp: false }) },
+          },
+        },
+      });
+      send({ id: activePromptId, result: { stopReason: "end_turn" } });
+      return;
+    }
+    const child = spawn(mcp.command, mcp.args, { stdio: ["pipe", "pipe", "ignore"] });
+    const rl = createInterface({ input: child.stdout });
+    let negotiatedProto = "";
+    rl.on("line", (replyLine) => {
+      const reply = JSON.parse(replyLine);
+      if (reply.id === 1) {
+        negotiatedProto = reply.result?.protocolVersion ?? "";
+        child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "custom_lookup", arguments: { key: "agy" } } }) + "\\n");
+      } else if (reply.id === 2) {
+        const parsedTool = JSON.parse(reply.result.content[0].text);
+        const appendText = String(sessionParams?._meta?.antigravity?.systemPrompt?.append ?? "");
+        const out = {
+          hasAppend: appendText.includes("CRITICAL OUTPUT CONTRACT"),
+          negotiatedProto,
+          toolResult: parsedTool,
+        };
+        send({
+          method: "session/update",
+          params: {
+            sessionId: "agy-session-1",
+            update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify(out) } },
+          },
+        });
+        send({ id: activePromptId, result: { stopReason: "end_turn" } });
+        child.stdin.end();
+      }
+    });
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25" } }) + "\\n");
+  }
+});
+`,
+  );
+
+  const pool = new AcpRuntimePool(workspaceDir, (id) =>
+    id === "agy-acp"
+      ? {
+          id: "agy-acp",
+          label: "Fixture Antigravity ACP",
+          shortPrefix: "Antigravity",
+          command: process.execPath,
+          args: [fixtureScript],
+        }
+      : null,
+  );
+
+  try {
+    const statuses = await pool.statuses(["agy-acp"]);
+    assert.equal(statuses.length, 1);
+    assert.equal(statuses[0]!.signedIn, true);
+    assert.equal(statuses[0]!.plan, "Google AI Ultra");
+
+    const sandboxAgentFile = path.join(workspaceDir, ".agents", "agents", "cue2code-sandbox.md");
+    assert.equal(existsSync(sandboxAgentFile), true);
+    const agentContent = readFileSync(sandboxAgentFile, "utf8");
+    assert.match(agentContent, /commandExecutionPolicy:\s*off/);
+    assert.match(agentContent, /tools:\s*\[\]/);
+
+    await assert.rejects(
+      () =>
+        pool.openSession({
+          modelId: "agy-acp/gemini-4-hydrogen",
+          effort: "low",
+          baseInstructions: "Search",
+          outputSchema: { type: "object" },
+          dynamicTools: [],
+          handleTool: async () => ({ ok: true, data: {} }),
+          searchDomains: ["docs.oracle.com"],
+        }),
+      /strict sandbox mode/i,
+    );
+
+    const runtime = new AgentRuntime(() => ({
+      ...lowSettings("agy-acp/gemini-4-hydrogen"),
+      preset: "custom",
+    }));
+    runtime.acp = pool;
+    runtime.includeAcpModels = true;
+    runtime.connect = async () => {
+      throw new Error("no codex");
+    };
+    try {
+      const out = await runtime.run(
+        "reflection coach",
+        "Lookup key.",
+        { test: true },
+        {
+          type: "object",
+          properties: {
+            hasAppend: { type: "boolean" },
+            negotiatedProto: { type: "string" },
+            toolResult: {},
+          },
+        },
+        undefined,
+        undefined,
+        {
+          skipEvidenceAudit: true,
+          tools: {
+            definitions: [
+              {
+                type: "function",
+                name: "custom_lookup",
+                description: "Lookup a test key",
+                inputSchema: {
+                  type: "object",
+                  properties: { key: { type: "string" } },
+                  required: ["key"],
+                  additionalProperties: false,
+                },
+              },
+            ],
+            handle: async (_name, input: any) => ({
+              echoedKey: input.key,
+              count: 99,
+            }),
+          },
+        },
+      );
+      assert.equal(out.model, "agy-acp/gemini-4-hydrogen");
+      assert.equal(out.value.hasAppend, true);
+      assert.equal(out.value.negotiatedProto, "2025-11-25");
+      assert.deepEqual(out.value.toolResult, { echoedKey: "agy", count: 99 });
+    } finally {
+      runtime.close();
+    }
+  } finally {
+    pool.broker.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("resolveAcpAdapterSpec isolates claude-acp MCP servers and mergeAcpTurnUsage accumulates turns without context-frame clobbering", () => {
+  const claudeSpec = resolveAcpAdapterSpec("claude-acp");
+  if (claudeSpec) {
+    assert.equal(claudeSpec.env?.ENABLE_CLAUDEAI_MCP_SERVERS, "false");
+    assert.equal(claudeSpec.env?.ENABLE_TOOL_SEARCH, "false");
+  }
+
+  assert.equal(
+    mergeAcpTurnUsage(undefined, { sessionUpdate: "usage_update", used: 4069, size: 1048576 }),
+    undefined,
+  );
+  const turn1 = mergeAcpTurnUsage(undefined, {
+    inputTokens: 1000,
+    outputTokens: 50,
+    cachedReadTokens: 200,
+    thoughtTokens: 15,
+    totalTokens: 1050,
+  });
+  const turn2 = mergeAcpTurnUsage(turn1, {
+    inputTokens: 1200,
+    outputTokens: 30,
+    cachedReadTokens: 800,
+    thoughtTokens: 10,
+    totalTokens: 1230,
+  });
+  assert.deepEqual(turn2, {
+    inputTokens: 2200,
+    outputTokens: 80,
+    cachedReadTokens: 1000,
+    thoughtTokens: 25,
+    totalTokens: 2280,
+  });
 });

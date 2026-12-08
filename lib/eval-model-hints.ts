@@ -26,17 +26,27 @@ function addAliasKeys(
     const clean = spec?.trim();
     if (!clean) return;
     keys.add(clean);
+    const strippedEffort = clean.replace(
+      /@(low|medium|high|minimal|xhigh|max|ultra)$/i,
+      "",
+    ).trim();
+    if (strippedEffort && strippedEffort !== clean) {
+      keys.add(strippedEffort);
+    }
     // Normalize `ollama/...` <-> `openai-compat/...` aliases so catalog lookups match.
-    if (clean.startsWith("ollama/")) {
-      const rest = clean.slice("ollama/".length);
-      keys.add(`openai-compat/${clean}`);
-      keys.add(`openai-compat/ollama-cloud/${rest}`);
-    } else if (clean.startsWith("openai-compat/ollama-cloud/")) {
-      const rest = clean.slice("openai-compat/ollama-cloud/".length);
-      keys.add(`ollama/${rest}`);
-      keys.add(`openai-compat/ollama/${rest}`);
-    } else if (clean.startsWith("openai-compat/")) {
-      keys.add(clean.slice("openai-compat/".length));
+    for (const candidate of new Set([clean, strippedEffort])) {
+      if (!candidate) continue;
+      if (candidate.startsWith("ollama/")) {
+        const rest = candidate.slice("ollama/".length);
+        keys.add(`openai-compat/${candidate}`);
+        keys.add(`openai-compat/ollama-cloud/${rest}`);
+      } else if (candidate.startsWith("openai-compat/ollama-cloud/")) {
+        const rest = candidate.slice("openai-compat/ollama-cloud/".length);
+        keys.add(`ollama/${rest}`);
+        keys.add(`openai-compat/ollama/${rest}`);
+      } else if (candidate.startsWith("openai-compat/")) {
+        keys.add(candidate.slice("openai-compat/".length));
+      }
     }
   };
   push(modelSpec);

@@ -51,10 +51,13 @@ test("runAgyStructuredJudge spawns agy with isolated cwd, schema embedded in -p=
       dir,
       `
       const fs = require("node:fs");
+      const path = require("node:path");
+      const sandboxAgentPath = path.join(process.cwd(), ".agents", "agents", "cue2code-sandbox.md");
       fs.writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify({
         argv: process.argv.slice(2),
         cwd: process.cwd(),
         cwdEntries: fs.readdirSync(process.cwd()),
+        sandboxAgentText: fs.existsSync(sandboxAgentPath) ? fs.readFileSync(sandboxAgentPath, "utf8") : null,
       }));
       process.stdout.write(JSON.stringify({
         status: "SUCCESS",
@@ -92,7 +95,11 @@ test("runAgyStructuredJudge spawns agy with isolated cwd, schema embedded in -p=
     assert.equal(out.usage.cacheReadTokens, 300);
 
     const captured = JSON.parse(readFileSync(capturePath, "utf8"));
-    assert.deepEqual(captured.cwdEntries, []);
+    assert.deepEqual(captured.cwdEntries, [".agents"]);
+    assert.ok(String(captured.sandboxAgentText ?? "").includes("tools: []"));
+    assert.ok(captured.argv.includes("--agent"));
+    assert.ok(captured.argv.includes("cue2code-sandbox"));
+    assert.ok(captured.argv.includes("--sandbox"));
     assert.ok(captured.argv.includes("--model"));
     assert.ok(captured.argv.includes("gemini-4-neon-low"));
     assert.ok(captured.argv.includes("--disable-slash-commands"));

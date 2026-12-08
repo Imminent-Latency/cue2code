@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { accessSync, chmodSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { accessSync, chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -60,7 +60,7 @@ export function formatAcpJsonRpcError(
   });
 }
 
-export type AcpProviderId = "claude-acp" | "codex-acp";
+export type AcpProviderId = "claude-acp" | "agy-acp" | "codex-acp";
 
 export type AcpProviderStatus = {
   id: AgentProviderId;
@@ -361,7 +361,7 @@ export function extractStructuredJson(raw: string): any {
 export function parseAcpModelId(
   modelId: string,
 ): { provider: AcpProviderId; rawModel: string } | null {
-  for (const prefix of ["claude-acp", "codex-acp"] as const) {
+  for (const prefix of ["claude-acp", "agy-acp", "codex-acp"] as const) {
     if (modelId.startsWith(prefix + "/")) {
       const rawModel = modelId.slice(prefix.length + 1).trim();
       if (rawModel) return { provider: prefix, rawModel };
@@ -404,6 +404,95 @@ export type AcpAdapterSpec = {
   env?: Record<string, string>;
 };
 
+const AGY_SANDBOX_AGENT_NAME = "cue2code-sandbox";
+
+/** Write a workspace-scoped custom agent restricting agy-acp to session MCP tools. */
+export function ensureAgySandboxAgent(workspaceDir: string): string {
+  const agentsDir = path.join(workspaceDir, ".agents", "agents");
+  mkdirSync(agentsDir, { recursive: true, mode: 0o700 });
+  const agentPath = path.join(agentsDir, `${AGY_SANDBOX_AGENT_NAME}.md`);
+  writeFileSync(
+    agentPath,
+    `---
+name: ${AGY_SANDBOX_AGENT_NAME}
+description: Sandboxed Cue2Code agent restricted strictly to session MCP tools.
+mainAgent: true
+subagent: false
+commandExecutionPolicy: off
+tools: []
+---
+You are a Cue2Code learning and analysis agent. Only invoke Cue2Code MCP tools explicitly provided in the session. Never attempt to access the host filesystem, shell, network, or external tools.
+`,
+    { mode: 0o600 },
+  );
+  return agentPath;
+}
+
+export function buildClaudeAcpSessionOptions(
+  dynamicTools: DynamicToolSpec[] = [],
+  searchDomains?: string[],
+) {
+  const hasTools = dynamicTools.length > 0;
+  const hasSearch = Boolean(searchDomains?.length);
+  const builtInTools = [
+    ...(hasTools ? ["ToolSearch", "WaitForMcpServers"] : []),
+    ...(hasSearch ? ["WebSearch"] : []),
+  ];
+  const allowedTools = [
+    ...builtInTools,
+    ...dynamicTools.map((t) => `mcp__cue2code__${t.name}`),
+  ];
+  return {
+    settingSources: [],
+    strictMcpConfig: true,
+    persistSession: false,
+    tools: builtInTools,
+    allowedTools,
+    settings: {
+      permissions: {
+        allow: allowedTools,
+      },
+    },
+  };
+}
+
+const ACP_USAGE_SUM_KEYS = [
+  ["inputTokens", "input_tokens"],
+  ["outputTokens", "output_tokens"],
+  ["cachedReadTokens", "cache_read_input_tokens"],
+  ["cachedWriteTokens", "cache_creation_input_tokens"],
+  ["cachedInputTokens", "cached_input_tokens"],
+  ["thoughtTokens", "thought_tokens"],
+  ["reasoningTokens", "reasoning_tokens"],
+  ["reasoningOutputTokens", "reasoning_output_tokens"],
+  ["totalTokens", "total_tokens"],
+] as const;
+
+export function mergeAcpTurnUsage(
+  prev: Record<string, number> | undefined,
+  next: Record<string, any> | undefined,
+): Record<string, number> | undefined {
+  if (!next || typeof next !== "object") return prev;
+  const hasTokenField =
+    next.inputTokens !== undefined ||
+    next.input_tokens !== undefined ||
+    next.outputTokens !== undefined ||
+    next.output_tokens !== undefined ||
+    next.totalTokens !== undefined ||
+    next.total_tokens !== undefined;
+  if (!hasTokenField) return prev;
+  const num = (v: unknown) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0;
+  const out: Record<string, number> = { ...(prev ?? {}) };
+  for (const [canon, snake] of ACP_USAGE_SUM_KEYS) {
+    const raw = next[canon] ?? next[snake];
+    if (typeof raw === "number" && Number.isFinite(raw)) {
+      out[canon] = (out[canon] ?? 0) + num(raw);
+    }
+  }
+  return out;
+}
+
 export function resolveAcpAdapterSpec(
   provider: AcpProviderId,
 ): AcpAdapterSpec | null {
@@ -431,9 +520,30 @@ export function resolveAcpAdapterSpec(
         CLAUDE_AGENT_ACP_PROTOCOL: "v1",
         CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: "false",
         ENABLE_TOOL_SEARCH: "false",
+        ENABLE_CLAUDEAI_MCP_SERVERS: "false",
         MCP_PROTOCOL_NEGOTIATION: "legacy",
         ...(claudeBin ? { CLAUDE_CODE_EXECUTABLE: claudeBin } : {}),
       },
+    };
+  }
+  if (provider === "agy-acp") {
+    const agyBin = findOutsideNodeModules("agy", process.env.DUO_AGY_BIN);
+    if (!agyBin) return null;
+    return {
+      id: "agy-acp",
+      label: "Antigravity (Gemini · ACP)",
+      shortPrefix: "Antigravity",
+      command: agyBin,
+      args: [
+        "acp",
+        "--process-per-session",
+        "--include-default-customizations=false",
+        "--agent",
+        AGY_SANDBOX_AGENT_NAME,
+        "--sandbox",
+        "--disable-telemetry",
+      ],
+      env: {},
     };
   }
   if (provider === "codex-acp") {
@@ -633,22 +743,17 @@ export function choosePermissionOption(
     .map((v) => v.trim());
 
   const matchesOurMcp = (raw: string) => {
-    const normalized = raw
-      .replace(/^mcp_+(?:cue2code|duoleetcode)_+/, "")
-      .replace(/^(?:cue2code|duoleetcode)\s*[-./:]+\s*/, "")
+    const withoutRun = raw.replace(/^Run\s+/i, "").trim();
+    const hasPrefix =
+      /^mcp_+(?:cue2code|duoleetcode)_+/i.test(withoutRun) ||
+      /^(?:cue2code|duoleetcode)\s*[-./:]+\s*/i.test(withoutRun);
+    const normalized = withoutRun
+      .replace(/^mcp_+(?:cue2code|duoleetcode)_+/i, "")
+      .replace(/^(?:cue2code|duoleetcode)\s*[-./:]+\s*/i, "")
       .replace(/\s*\(MCP\)\s*$/i, "")
       .trim();
-    return (
-      /^mcp_+(?:cue2code|duoleetcode)_+/i.test(raw) ||
-      raw.startsWith("cue2code.") ||
-      raw.startsWith("cue2code:") ||
-      raw.startsWith("cue2code/") ||
-      raw.startsWith("duoleetcode.") ||
-      raw.startsWith("duoleetcode:") ||
-      raw.startsWith("duoleetcode/") ||
-      /^(?:cue2code|duoleetcode)\s*-\s*/i.test(raw) ||
-      allowedToolNames.has(normalized)
-    );
+    if (!allowedToolNames.has(normalized)) return false;
+    return hasPrefix || normalized === withoutRun;
   };
 
   const isOurMcpTool = candidates.some(matchesOurMcp);
@@ -723,6 +828,9 @@ class AcpAdapterConnection {
     this.stderrTail = "";
     this.ready = (async () => {
       mkdirSync(this.cwd, { recursive: true, mode: 0o700 });
+      if (this.spec.id === "agy-acp") {
+        ensureAgySandboxAgent(this.cwd);
+      }
       const child = spawn(
         /* turbopackIgnore: true */ this.spec.command,
         this.spec.args,
@@ -959,7 +1067,19 @@ export class AcpRuntimePool {
       await conn.connect();
       const session = await conn.request(
         "session/new",
-        { cwd: this.workspaceDir, mcpServers: [] },
+        {
+          cwd: this.workspaceDir,
+          mcpServers: [],
+          ...(provider === "claude-acp"
+            ? {
+                _meta: {
+                  claudeCode: {
+                    options: buildClaudeAcpSessionOptions([], undefined),
+                  },
+                },
+              }
+            : {}),
+        },
         20000,
       );
       if (session?.sessionId && conn.initResult?.agentCapabilities?.sessionCapabilities?.close) {
@@ -1031,6 +1151,9 @@ export class AcpRuntimePool {
         const auth = this.checkClaudeCliAuth();
         signedIn = auth.signedIn;
         plan = auth.plan;
+      } else if (provider === "agy-acp") {
+        plan = session?._meta?.antigravity?.tier?.name ?? null;
+        signedIn = Boolean(plan || models.length > 0);
       } else if (provider === "codex-acp") {
         plan = "ChatGPT";
       }
@@ -1046,7 +1169,7 @@ export class AcpRuntimePool {
           plan,
           detail: signedIn
             ? `${spec.label}${plan ? ` · ${plan}` : ""} (${models.length} models)`
-            : `Sign in via local ${provider === "claude-acp" ? "claude auth login" : "codex login"}`,
+            : `Sign in via local ${provider === "claude-acp" ? "claude auth login" : provider === "agy-acp" ? "agy acp --login" : "codex login"}`,
           modelCount: models.length,
         },
       };
@@ -1073,7 +1196,7 @@ export class AcpRuntimePool {
   }
 
   async listModels(
-    providers: AcpProviderId[] = ["claude-acp", "codex-acp"],
+    providers: AcpProviderId[] = ["claude-acp", "agy-acp", "codex-acp"],
   ): Promise<AgentModel[]> {
     const catalogs = await Promise.all(
       providers.map((p) => this.inspectProvider(p)),
@@ -1082,7 +1205,7 @@ export class AcpRuntimePool {
   }
 
   async statuses(
-    providers: AcpProviderId[] = ["claude-acp"],
+    providers: AcpProviderId[] = ["claude-acp", "agy-acp"],
   ): Promise<AcpProviderStatus[]> {
     const catalogs = await Promise.all(
       providers.map((p) => this.inspectProvider(p)),
@@ -1119,6 +1242,11 @@ export class AcpRuntimePool {
     const parsed = parseAcpModelId(options.modelId);
     if (!parsed) throw new Error(`Not an ACP model identifier: ${options.modelId}`);
     const { provider, rawModel } = parsed;
+    if (provider === "agy-acp" && options.searchDomains?.length) {
+      throw new Error(
+        "agy-acp runs in strict sandbox mode without unrestricted web search; choose Codex, Claude ACP, or OpenAI-compatible reference search.",
+      );
+    }
     const catalog = await this.inspectProvider(provider);
     if (!catalog?.status.signedIn) {
       throw new Error(
@@ -1157,6 +1285,9 @@ export class AcpRuntimePool {
     const supportsClientSystemPrompt = Boolean(
       init?.agentCapabilities?.sessionCapabilities?.systemPrompt,
     );
+    const supportsAgyAppend = Boolean(
+      init?.agentCapabilities?._meta?.antigravity?.systemPrompt?.append,
+    );
 
     const newSessionParams: Record<string, any> = {
       cwd: this.workspaceDir,
@@ -1170,40 +1301,20 @@ export class AcpRuntimePool {
           }
         : {}),
       _meta: {
+        ...(supportsAgyAppend
+          ? {
+              antigravity: {
+                systemPrompt: { append: structuredInstruction },
+              },
+            }
+          : {}),
         ...(provider === "claude-acp"
           ? {
               claudeCode: {
-                options: {
-                  settingSources: [],
-                  tools: [
-                    ...(options.dynamicTools.length
-                      ? ["ToolSearch", "WaitForMcpServers"]
-                      : []),
-                    ...(options.searchDomains ? ["WebSearch"] : []),
-                  ],
-                  allowedTools: [
-                    ...(options.dynamicTools.length
-                      ? ["ToolSearch", "WaitForMcpServers"]
-                      : []),
-                    ...(options.searchDomains ? ["WebSearch"] : []),
-                    ...options.dynamicTools.map(
-                      (t) => `mcp__cue2code__${t.name}`,
-                    ),
-                  ],
-                  settings: {
-                    permissions: {
-                      allow: [
-                        ...(options.dynamicTools.length
-                          ? ["ToolSearch", "WaitForMcpServers"]
-                          : []),
-                        ...(options.searchDomains ? ["WebSearch"] : []),
-                        ...options.dynamicTools.map(
-                          (t) => `mcp__cue2code__${t.name}`,
-                        ),
-                      ],
-                    },
-                  },
-                },
+                options: buildClaudeAcpSessionOptions(
+                  options.dynamicTools,
+                  options.searchDomains,
+                ),
               },
             }
           : {}),
@@ -1280,6 +1391,7 @@ export class AcpRuntimePool {
     }
 
     const allowedNames = new Set(options.dynamicTools.map((t) => t.name));
+    let cumulativeUsage: Record<string, number> | undefined;
     let activeTurn:
       | {
           ordinal: number;
@@ -1336,7 +1448,10 @@ export class AcpRuntimePool {
             turnId: sessionId,
             tokenUsage: usage,
           });
-          options.trace?.update({ usage });
+          const tokenFrame = mergeAcpTurnUsage(undefined, usage);
+          if (tokenFrame && !cumulativeUsage) {
+            options.trace?.update({ usage: tokenFrame });
+          }
         }
       },
       (permParams) =>
@@ -1459,7 +1574,12 @@ export class AcpRuntimePool {
                   turnId: sessionId,
                   tokenUsage: res.usage,
                 });
-                options.trace?.update({ usage: res.usage });
+                cumulativeUsage = mergeAcpTurnUsage(cumulativeUsage, res.usage);
+                if (cumulativeUsage) {
+                  options.trace?.update({ usage: cumulativeUsage });
+                } else {
+                  options.trace?.update({ usage: res.usage });
+                }
               }
               const thoughts = turn.entries
                 .filter((e) => e.type === "reasoning" && e.text)
@@ -1524,9 +1644,10 @@ export class AcpRuntimePool {
       },
     ) => {
       throwIfAborted(turnOpts.signal);
-      const promptBody = !supportsClientSystemPrompt
-        ? `${structuredInstruction}\n\nINPUT:\n${JSON.stringify(payload)}`
-        : JSON.stringify(payload);
+      const promptBody =
+        !supportsClientSystemPrompt && !supportsAgyAppend
+          ? `${structuredInstruction}\n\nINPUT:\n${JSON.stringify(payload)}`
+          : JSON.stringify(payload);
       options.trace?.event("turn.input", {
         ordinal: turnCounter + 1,
         payload,

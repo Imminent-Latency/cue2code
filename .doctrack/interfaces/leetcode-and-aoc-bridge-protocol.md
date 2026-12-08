@@ -2,8 +2,11 @@
 type: interface
 implementors:
   - spikes/leetcode/extension/bridge.mjs
+  - spikes/leetcode/extension/acp-relay.mjs
+  - spikes/leetcode/extension/origins.mjs
   - spikes/leetcode/extension/background.mjs
   - lib/browser.ts
+  - lib/extension-acp-client.ts
   - lib/leetcode-bridge.ts
   - lib/aoc-bridge.ts
 consumers:
@@ -11,7 +14,8 @@ consumers:
   - features/advent-of-code-workbench
   - features/assessment-and-recording
   - features/workspace-shell-and-routing
-last_updated: 2026-12-05
+  - features/agent-runtime-and-harness
+last_updated: 2026-12-06
 status: active
 tags:
   - doctrack/type/interface
@@ -76,7 +80,13 @@ flowchart LR
 - **Minimum version constants**:
   - `CPP_MIN_BRIDGE_VERSION = "0.1.7"` (`lib/leetcode-bridge.ts`)
   - `AOC_MIN_BRIDGE_VERSION = "0.1.10"` (`lib/aoc-bridge.ts`)
+  - `ACP_COMPANION_MIN_BRIDGE_VERSION = "0.2.0"` (`lib/extension-acp-client.ts`, with `ping.acpRelay === true` and `ping.nativeMessagingPermission !== false`)
   - `LEETCODE_LOGIN_URL = "https://leetcode.com/accounts/login/"`, `LEETCODE_HOME_URL = "https://leetcode.com/"`, `AOC_LOGIN_URL = "https://adventofcode.com/2026/auth/login"`
+
+### Extension ACP Native Messaging Relay (`cue2code-acp-v1`)
+- **Port & Native Host**: External port `name: "cue2code-acp-v1"` connects Chrome Native Messaging host `"com.cue2code.acp"` (`tools/cue2code-acp-host.mjs` installed via `tools/setup-acp-companion.mjs`) with zero local webservers or open TCP ports.
+- **Browser → Host envelopes (`<= 512 * 1024` bytes)**: `select_provider` (`{ provider, apiKey? }`), `acp` (allowlisted `initialize`, `session/new`, `session/prompt`, `session/cancel`, `session/close`, `session/set_config_option`, `session/set_model`), and `browser_tool_result` (`{ id, ok, data, error }`).
+- **Host → Browser envelopes**: `bridge_ready`, `provider_ready`, `permission_decision` (`allowed` | `denied`), `browser_tool` (`{ id, sessionId, name, arguments }`), `acp`, and `bridge_error`. Host enforces tool allowlists, `agy-acp` `cue2code-sandbox` isolation, `codex-acp` `read-only` mode, and `claude-acp` BYOK `ANTHROPIC_API_KEY` mode independently of page input.
 
 ### Supported Bridge Operations (`spikes/leetcode/extension/bridge.mjs` & `background.mjs`)
 
