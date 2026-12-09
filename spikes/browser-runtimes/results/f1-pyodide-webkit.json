@@ -1,0 +1,117 @@
+{
+  "spike": "f1-pyodide",
+  "browser": "webkit",
+  "browserVersion": "27.2",
+  "url": "http://127.0.0.1:4371/f1-pyodide.html",
+  "startedAt": "2026-12-08T23:34:27.441Z",
+  "endedAt": "2026-12-08T23:34:32.104Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "pyodideVersion": "314.0.8"
+  },
+  "network": {
+    "requestCount": 10,
+    "totalTransferBytes": 6376827,
+    "totalDecodedBytes": 13676430,
+    "wasmFiles": [
+      {
+        "url": "/node_modules/pyodide/pyodide.asm.wasm",
+        "transferMB": 3.38,
+        "decodedMB": 9.15
+      }
+    ]
+  },
+  "timing": {
+    "coldInitMs": 1065,
+    "firstOpMs": 3,
+    "loop1MMs": 169.1,
+    "loop5MMs": 830.06,
+    "warmCount": 10,
+    "warmMedianMs": 1,
+    "warmP95Ms": 1,
+    "warmMaxMs": 1,
+    "cancelRecoveryMs": 1923,
+    "respawnMs": 1121
+  },
+  "heartbeat": {
+    "samples": 38,
+    "maxDelayMs": 6,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 0,
+    "peakWasmMemMB": 0
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": false,
+    "needsWasmGC": false,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [
+    {
+      "name": "py314-version-and-stdlib",
+      "passed": true,
+      "elapsedMs": 3,
+      "detail": "{\"ok\":true,\"runMs\":2.4,\"stdout\":\"ver=3.14 fib=55 top=1 pos=1 cnt=2 first=42\",\"error\":\"\"}"
+    },
+    {
+      "name": "sortedcontainers-sortedlist",
+      "passed": true,
+      "elapsedMs": 13,
+      "detail": "{\"ok\":true,\"runMs\":11.78,\"stdout\":\"idx=2 items=[10, 20, 25, 30, 40] keys=['a', 'b']\",\"error\":\"\"}"
+    },
+    {
+      "name": "multi-file-import",
+      "passed": true,
+      "elapsedMs": 1,
+      "detail": "{\"ok\":true,\"runMs\":0.92,\"stdout\":\"5050\",\"error\":\"\"}"
+    },
+    {
+      "name": "stdin-and-file-io",
+      "passed": true,
+      "elapsedMs": 2,
+      "detail": "{\"ok\":true,\"runMs\":1.16,\"stdout\":\"sum=60 file=line1+line2\",\"error\":\"\"}"
+    },
+    {
+      "name": "compute-loop-1m",
+      "passed": true,
+      "elapsedMs": 169,
+      "detail": "{\"ok\":true,\"runMs\":169.1,\"stdout\":\"14652405217401414720\",\"error\":\"\"}"
+    },
+    {
+      "name": "compute-loop-5m",
+      "passed": true,
+      "elapsedMs": 830,
+      "detail": "{\"ok\":true,\"runMs\":830.06,\"stdout\":\"9056385979202211648\",\"error\":\"\"}"
+    },
+    {
+      "name": "syntax-error-diagnostic",
+      "passed": true,
+      "elapsedMs": 3,
+      "detail": "{\"ok\":false,\"runMs\":3.12,\"stdout\":\"\",\"error\":\"Traceback (most recent call last):\\n  File \\\"/lib/python314.zip/_pyodide/_base.py\\\", line 619, in eval_code_async\\n    await CodeRunner(\\n    ...<10 lines>...\\n    .run_async(globals, locals)\\n  File \\\"/lib/python314.zip/_pyodid\"}"
+    },
+    {
+      "name": "warm-run-10x",
+      "passed": true,
+      "elapsedMs": 1,
+      "detail": "{\"warmCount\":10,\"warmMedianMs\":1,\"warmP95Ms\":1,\"warmMaxMs\":1}"
+    },
+    {
+      "name": "infinite-loop-kill-respawn",
+      "passed": true,
+      "elapsedMs": 1923,
+      "detail": "{\"outcome\":\"timed-out\",\"cancelMs\":1923,\"respawnMs\":1121,\"after\":\"alive\"}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

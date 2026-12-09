@@ -16,7 +16,7 @@ export const cppSnippets = [
   },
   {
     label: "println",
-    detail: "Formatted print line (C++23/26)",
+    detail: "Formatted print line (C++23)",
     insertText: 'std::println("${1:{}}", ${2});$0',
   },
   {

@@ -5,7 +5,7 @@ files:
   - lib/languages.ts
   - lib/java-snippets.ts
   - lib/cpp-snippets.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -16,7 +16,7 @@ tags:
 # Language Registry and Snippets
 
 ## Responsibility
-Centralizes supported programming language metadata, normalization helpers, starter-code resolution, and live-template completion snippets for Java 25 and C++26 across the IDE, recording, and Promptbook subsystems.
+Centralizes supported programming language metadata, normalization helpers, starter-code resolution, and live-template completion snippets for Java 25 and C++23 across the IDE, recording, and Promptbook subsystems.
 
 ## Architecture & Key Symbols
 
@@ -27,7 +27,7 @@ Centralizes supported programming language metadata, normalization helpers, star
   - `languageIdSchema`: Zod enum (`z.enum(["java", "cpp"])`) used to validate persisted/API language parameters.
   - `PREFERRED_LANGUAGE_KEY`: `"duo-preferred-language"` (`localStorage` persistence key).
   - `LanguageConfig`: Maps `id` to UI labels (`label`, `shortLabel`, `badge`, `profileLabel`), external slugs (`leetcodeSlug`), Monaco language ID (`monacoLanguage`), virtual file path (`filename`: `"Solution.java"` | `"solution.cpp"`), markdown code fence (`fence`), Promptbook label (`helpLabel` sourced from `PROMPTBOOK_NAME` in `lib/promptbook.ts`), and example prompts (`examplePrompt`, `outsideHelpExample`).
-- **Registry**: `LANGUAGE_CONFIGS: Record<LanguageId, LanguageConfig>` defines `"java"` (`"Java 25"`, `"Solution.java"`) and `"cpp"` (`"C++26"`, `"solution.cpp"`).
+- **Registry**: `LANGUAGE_CONFIGS: Record<LanguageId, LanguageConfig>` defines `"java"` (`"Java 25"`, `"Solution.java"`) and `"cpp"` (`"C++23"`, `"solution.cpp"`).
 - **Helpers**:
   - `normalizeLanguage(lang?)`: Defaults any unknown or nullish input to `"java"` (`"cpp"` only when exact match).
   - `attemptLanguage(attempt?)`: Extracts and normalizes `attempt?.language`.
@@ -38,7 +38,7 @@ Centralizes supported programming language metadata, normalization helpers, star
 ### `lib/java-snippets.ts` & `lib/cpp-snippets.ts`
 Template snippets complement semantic LSP completions without pretending to be language syntax:
 - **`javaSnippets`** (`lib/java-snippets.ts`): Array of `{ label, detail, insertText }` using Monaco snippet tab-stop syntax (`${1}`, `$0`): `sout` (`System.out.println`), `souf` (`System.out.printf`), `serr` (`System.err.println`), `fori` (indexed `for`), `foreach` (enhanced `for`).
-- **`cppSnippets`** (`lib/cpp-snippets.ts`): Array of `{ label, detail, insertText }`: `cout` (`std::cout << ... << '\n'`), `cerr` (`std::cerr`), `println` (`std::println` for C++23/26), `fori` (`++i` indexed `for`), `fora` (`for (const auto& x : container)`), `all` (`v.begin(), v.end()`).
+- **`cppSnippets`** (`lib/cpp-snippets.ts`): Array of `{ label, detail, insertText }`: `cout` (`std::cout << ... << '\n'`), `cerr` (`std::cerr`), `println` (`std::println` for C++23), `fori` (`++i` indexed `for`), `fora` (`for (const auto& x : container)`), `all` (`v.begin(), v.end()`).
 - **`shouldOfferSnippets(linePrefix)`** (`lib/cpp-snippets.ts`): Suppresses C++ snippet suggestions after member/scope accessors (`/(?:->|::|\.)\s*$/`) so member completion lists stay focused on semantic clangd results.
 
 ## Internal Logic

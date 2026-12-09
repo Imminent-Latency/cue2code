@@ -133,7 +133,7 @@ export type CppLspStatus = {
   state: string;
   version?: string;
   binary?: string;
-  standard: "c++26";
+  standard: "c++23";
   detail?: string;
 };
 
@@ -182,7 +182,7 @@ export class CppLspServer {
   private latestStatus: CppLspStatus = {
     ready: false,
     state: "Not loaded",
-    standard: "c++26",
+    standard: "c++23",
   };
   private readyAt = 0;
   private lastActivityAt = 0;
@@ -207,7 +207,7 @@ export class CppLspServer {
     writeFileSync(
       path.join(this.tempDir, "compile_flags.txt"),
       [
-        "-std=c++26",
+        "-std=c++23",
         "-Wall",
         "-Wextra",
         "-Wno-unused-parameter",
@@ -298,7 +298,7 @@ export class CppLspServer {
 
   private writeFrame(payload: unknown) {
     if (!this.proc || !this.proc.stdin.writable) {
-      throw new Error("C++26 language server is not running.");
+      throw new Error("C++23 language server is not running.");
     }
     const json = JSON.stringify(payload);
     const bytes = Buffer.byteLength(json, "utf8");
@@ -328,7 +328,7 @@ export class CppLspServer {
     });
   }
 
-  private teardownProcess(reason = "C++26 language server stopped") {
+  private teardownProcess(reason = "C++23 language server stopped") {
     if (this.diagWaiter) {
       const waiter = this.diagWaiter;
       this.diagWaiter = undefined;
@@ -372,8 +372,8 @@ export class CppLspServer {
           const detail = err instanceof Error ? err.message : String(err);
           this.latestStatus = {
             ready: false,
-            state: "C++26 unavailable",
-            standard: "c++26",
+            state: "C++23 unavailable",
+            standard: "c++23",
             binary,
             detail: `Could not launch ${binary}: ${detail}`,
           };
@@ -383,10 +383,10 @@ export class CppLspServer {
         this.ensureTempWorkspace();
         this.latestStatus = {
           ready: false,
-          state: "Warming C++26…",
+          state: "Warming C++23…",
           version: versionLine,
           binary,
-          standard: "c++26",
+          standard: "c++23",
         };
 
         const proc = spawn(
@@ -408,10 +408,10 @@ export class CppLspServer {
             this.teardownProcess("clangd process exited");
             this.latestStatus = {
               ready: false,
-              state: "C++26 unavailable",
+              state: "C++23 unavailable",
               version: versionLine,
               binary,
-              standard: "c++26",
+              standard: "c++23",
               detail: "clangd process exited unexpectedly.",
             };
           }
@@ -421,10 +421,10 @@ export class CppLspServer {
             this.teardownProcess(err.message);
             this.latestStatus = {
               ready: false,
-              state: "C++26 unavailable",
+              state: "C++23 unavailable",
               version: versionLine,
               binary,
-              standard: "c++26",
+              standard: "c++23",
               detail: err.message,
             };
           }
@@ -496,23 +496,23 @@ export class CppLspServer {
         this.lastActivityAt = this.readyAt;
         this.latestStatus = {
           ready: true,
-          state: "C++26 ready",
+          state: "C++23 ready",
           version: versionLine,
           binary,
-          standard: "c++26",
-          detail: `${versionLine} · -std=c++26`,
+          standard: "c++23",
+          detail: `${versionLine} · -std=c++23`,
         };
         return this.status();
       } catch (err) {
-        if (this.latestStatus.state === "C++26 sleeping") {
+        if (this.latestStatus.state === "C++23 sleeping") {
           throw err;
         }
         this.teardownProcess();
         const detail = err instanceof Error ? err.message : String(err);
         this.latestStatus = {
           ready: false,
-          state: "C++26 unavailable",
-          standard: "c++26",
+          state: "C++23 unavailable",
+          standard: "c++23",
           detail,
         };
         throw err;
@@ -611,7 +611,7 @@ export class CppLspServer {
     rawFilePath: string,
     text: string,
   ): { uri: string; targetVersion: number; changed: boolean } {
-    if (!this.projectDir) throw new Error("C++26 workspace is not initialized.");
+    if (!this.projectDir) throw new Error("C++23 workspace is not initialized.");
     const norm = normalizeProjectPath(rawFilePath);
     const dest = path.resolve(this.projectDir, norm);
     if (!dest.startsWith(this.projectDir + path.sep)) {
@@ -1012,11 +1012,11 @@ export class CppLspServer {
     ) {
       return this.status();
     }
-    this.teardownProcess("C++26 paused while window was inactive");
+    this.teardownProcess("C++23 paused while window was inactive");
     this.latestStatus = {
       ready: false,
-      state: "C++26 sleeping",
-      standard: "c++26",
+      state: "C++23 sleeping",
+      standard: "c++23",
       detail: "Paused while window was inactive · warms automatically when active",
     };
     return this.status();
@@ -1028,7 +1028,7 @@ export class CppLspServer {
   }
 
   private closeSync() {
-    this.teardownProcess("C++26 language server closed");
+    this.teardownProcess("C++23 language server closed");
     if (this.tempDir) {
       try {
         rmSync(this.tempDir, { recursive: true, force: true });

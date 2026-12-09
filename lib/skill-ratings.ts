@@ -1,7 +1,7 @@
 // Browser-safe pure implementation of Skill Ratings v9 & Prescription / Onboarding v2.
 // Keep zero Node built-in imports here so both Next.js Server and Client modules can import it.
 
-import type { LanguageId } from "./languages";
+import { starterForLanguage, type LanguageId } from "./languages";
 import type { Attempt } from "./types";
 
 export const DOMAINS = [
@@ -2178,12 +2178,13 @@ export function validateInspectedStarter(
     locked: boolean;
     javaStarter?: string | null;
     cppStarter?: string | null;
+    starters?: Partial<Record<LanguageId, string | null>> | null;
     content: string;
     systemdesign?: boolean;
   },
   language: LanguageId,
 ): { available: boolean; starter?: string; reason?: string } {
-  const starter = language === "cpp" ? rawProblem.cppStarter : rawProblem.javaStarter;
+  const starter = starterForLanguage(rawProblem, language);
   if (rawProblem.locked || !starter || !rawProblem.content.trim() || rawProblem.systemdesign) {
     return { available: false, reason: `Locked or no ${language} starter.` };
   }

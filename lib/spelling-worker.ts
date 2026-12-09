@@ -28,7 +28,7 @@ self.onmessage = async ({ data }) => {
     const result =
       data.method === "suggest"
         ? spell.suggest(normalize(data.word)).slice(0, 5)
-        : commentWords(data.source)
+        : commentWords(data.source, data.language)
             .filter(
               ({ word }) =>
                 !spell.correct(normalize(word)) &&

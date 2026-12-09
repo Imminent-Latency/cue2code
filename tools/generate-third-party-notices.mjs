@@ -1,0 +1,251 @@
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import path from "node:path";
+
+const AUDIT_PACKAGES = [
+  {
+    pkg: "pyodide",
+    language: "Python 3.14",
+    licenseOverride: "MPL-2.0 (Pyodide) + PSF-2.0 (CPython stdlib) + MIT/NCSA (Emscripten)",
+    upstream: "https://github.com/pyodide/pyodide",
+    notes: "Unmodified upstream runtime assets self-hosted under public/runtimes/python/pyodide/.",
+  },
+  {
+    pkg: "ty_wasm",
+    language: "Python 3.14 LSP",
+    upstream: "https://github.com/astral-sh/ty",
+    notes: "Astral ty Python type checker & LSP WebAssembly module.",
+  },
+  {
+    pkg: "@astral-sh/ruff-wasm-web",
+    language: "Python 3.14 Lint",
+    upstream: "https://github.com/astral-sh/ruff",
+    notes: "Astral ruff Python linter & syntax checker WebAssembly module.",
+  },
+  {
+    pkg: "sortedcontainers",
+    language: "Python 3.14 Stdlib Extension",
+    versionOverride: "2.4.0",
+    licenseOverride: "Apache-2.0",
+    upstream: "https://github.com/grantjenks/python-sortedcontainers",
+    notes: "Pure-Python SortedList / SortedDict / SortedSet mounted in Pyodide /site-packages.",
+  },
+  {
+    pkg: "quickjs-emscripten",
+    language: "JavaScript / TypeScript Exec",
+    upstream: "https://github.com/justjake/quickjs-emscripten",
+    notes: "Emscripten WASM bindings for QuickJS-NG.",
+  },
+  {
+    pkg: "@jitl/quickjs-ng-wasmfile-release-sync",
+    language: "JavaScript / TypeScript Exec",
+    upstream: "https://github.com/quickjs-ng/quickjs",
+    notes: "QuickJS-NG ES2024 JavaScript engine compiled to WebAssembly.",
+  },
+  {
+    pkg: "sucrase",
+    language: "TypeScript Transpile",
+    upstream: "https://github.com/alangpierce/sucrase",
+    notes: "Fast TypeScript syntax stripping for single-file execution.",
+  },
+  {
+    pkg: "esbuild-wasm",
+    language: "JS / TS Multi-File Bundler",
+    upstream: "https://github.com/evanw/esbuild",
+    notes: "Optional multi-file ES module bundler for browser JS/TS projects.",
+  },
+  {
+    pkg: "@tsrs/wasm",
+    language: "TypeScript 7 Checker",
+    upstream: "https://github.com/oxc-project/tsrs",
+    notes: "Rust port targeting TypeScript 7 compiler diagnostics in WebAssembly.",
+  },
+  {
+    pkg: "monaco-editor",
+    language: "Editor & Built-in TS 5.9.3 LSP",
+    upstream: "https://github.com/microsoft/monaco-editor",
+    notes: "Bundles Microsoft TypeScript 5.9.3 (Apache-2.0) LanguageService for instant JS/TS completions & hover.",
+  },
+  {
+    pkg: "lodash",
+    language: "JS / TS LeetCode Runtime Lib",
+    upstream: "https://github.com/lodash/lodash",
+    notes: "Exposed on globalThis._ matching LeetCode Node 26 environment.",
+  },
+  {
+    pkg: "@datastructures-js/priority-queue",
+    language: "JS / TS LeetCode Runtime Lib",
+    upstream: "https://github.com/datastructures-js/priority-queue",
+    notes: "LeetCode Node 26 built-in data structures library.",
+  },
+  {
+    pkg: "@datastructures-js/heap",
+    language: "JS / TS LeetCode Runtime Lib",
+    upstream: "https://github.com/datastructures-js/heap",
+    notes: "LeetCode Node 26 built-in data structures library.",
+  },
+  {
+    pkg: "@datastructures-js/queue",
+    language: "JS / TS LeetCode Runtime Lib",
+    upstream: "https://github.com/datastructures-js/queue",
+    notes: "LeetCode Node 26 built-in data structures library.",
+  },
+  {
+    pkg: "@datastructures-js/deque",
+    language: "JS / TS LeetCode Runtime Lib",
+    upstream: "https://github.com/datastructures-js/deque",
+    notes: "LeetCode Node 26 built-in data structures library.",
+  },
+  {
+    pkg: "@datastructures-js/stack",
+    language: "JS / TS LeetCode Runtime Lib",
+    upstream: "https://github.com/datastructures-js/stack",
+    notes: "LeetCode Node 26 built-in data structures library.",
+  },
+  {
+    pkg: "@datastructures-js/linked-list",
+    language: "JS / TS LeetCode Runtime Lib",
+    upstream: "https://github.com/datastructures-js/linked-list",
+    notes: "LeetCode Node 26 built-in data structures library.",
+  },
+  {
+    pkg: "@datastructures-js/set",
+    language: "JS / TS LeetCode Runtime Lib",
+    upstream: "https://github.com/datastructures-js/set",
+    notes: "LeetCode Node 26 built-in data structures library.",
+  },
+  {
+    pkg: "@datastructures-js/binary-search-tree",
+    language: "JS / TS LeetCode Runtime Lib",
+    upstream: "https://github.com/datastructures-js/binary-search-tree",
+    notes: "LeetCode Node 26 built-in data structures library.",
+  },
+  {
+    pkg: "@datastructures-js/trie",
+    language: "JS / TS LeetCode Runtime Lib",
+    upstream: "https://github.com/datastructures-js/trie",
+    notes: "LeetCode Node 26 built-in data structures library.",
+  },
+  {
+    pkg: "@datastructures-js/graph",
+    language: "JS / TS LeetCode Runtime Lib",
+    upstream: "https://github.com/datastructures-js/graph",
+    notes: "LeetCode Node 26 built-in data structures library.",
+  },
+  {
+    pkg: "@algoproclub/clangd-wasm",
+    language: "C++23 Browser LSP",
+    upstream: "https://github.com/algoproclub/clangd-wasm",
+    notes: "Apache-2.0 WITH LLVM-exception; bundled headers.data includes Ubuntu GCC 15.2 libstdc++ (GPLv3 WITH GCC-exception-3.1) and glibc (LGPL-2.1) headers — full notices in public/runtimes/cpp/LICENSES.md.",
+  },
+  {
+    pkg: "@yowasp/clang",
+    language: "C++23 Browser Compiler/Exec",
+    upstream: "https://codeberg.org/YoWASP/clang",
+    notes: "ISC wrapper bundling LLVM/Clang/libc++ (Apache-2.0 WITH LLVM-exception) compiled to wasm32-unknown-wasip1.",
+  },
+  {
+    pkg: "@bjorn3/browser_wasi_shim",
+    language: "C++23 & Rust WASI Shim",
+    upstream: "https://github.com/bjorn3/browser_wasi_shim",
+    notes: "Pure JS WASI preview1 filesystem and stdio host for browser WASM execution.",
+  },
+  {
+    pkg: "@live-codes/java-wasm",
+    language: "Java 25 Browser Exec",
+    licenseOverride: "Apache-2.0 (TeaVM) + GPLv2 WITH Classpath-exception-2.0 (OpenJDK 25 javac/classlib)",
+    upstream: "https://github.com/live-codes/java-wasm",
+    notes: "Full TeaVM & OpenJDK 25 notice copied to public/runtimes/java/THIRD-PARTY-NOTICES.md.",
+  },
+];
+
+const CPP_LICENSES_MD = `# Third-Party Notices for Browser C++23 Clangd (\`@algoproclub/clangd-wasm\`)
+
+Notice: Upstream \`@algoproclub/clangd-wasm@0.2.0\` ships \`LICENSES/README.md\` noting that release CI left the sysroot notice directory unpopulated. Cue2Code explicitly bundles the required notices and source references below alongside \`/runtimes/cpp/\`.
+
+## 1. @algoproclub/clangd-wasm & LLVM / Clang / clangd
+- **License**: \`Apache-2.0 WITH LLVM-exception\`
+- **Upstream wrapper**: <https://github.com/algoproclub/clangd-wasm>
+- **LLVM / Clang source (LLVM 23.x)**: <https://github.com/llvm/llvm-project>
+
+## 2. Emscripten Runtime Glue (\`clangd-runtime.mjs\`)
+- **License**: \`MIT OR NCSA\` (University of Illinois / NCSA Open Source License)
+- **Upstream source**: <https://github.com/emscripten-core/emscripten>
+
+## 3. GNU libstdc++ Headers (\`headers.data\`, GCC / g++ 15.2 AArch64 sysroot)
+- **License**: \`GPL-3.0-or-later WITH GCC-exception-3.1\` (GNU General Public License v3 with GCC Runtime Library Exception 3.1)
+- **Corresponding source**: <https://gcc.gnu.org/git/gcc.git> and Ubuntu \`gcc-15\` source package (<https://launchpad.net/ubuntu/+source/gcc-15>)
+
+## 4. GNU C Library (glibc) Headers (\`headers.data\`)
+- **License**: \`LGPL-2.1-or-later\` (GNU Lesser General Public License v2.1 or later)
+- **Corresponding source**: <https://sourceware.org/git/glibc.git> and Ubuntu \`glibc\` source package (<https://launchpad.net/ubuntu/+source/glibc>)
+`;
+
+export async function generateThirdPartyNotices(rootDir = process.cwd()) {
+  const rows = [];
+  for (const item of AUDIT_PACKAGES) {
+    let version = item.versionOverride ?? "N/A";
+    let license = item.licenseOverride ?? "Unknown";
+    const pkgPath = path.join(rootDir, "node_modules", item.pkg, "package.json");
+    if (existsSync(pkgPath)) {
+      const meta = JSON.parse(await readFile(pkgPath, "utf8"));
+      version = meta.version ?? version;
+      if (!item.licenseOverride && meta.license) {
+        license = String(meta.license);
+      }
+    }
+    rows.push({ ...item, version, license });
+  }
+
+  const lines = [
+    "# Third-Party Software Notices (Cue2Code 6-Language Browser Runtimes)",
+    "",
+    "Cue2Code bundles client-side WebAssembly toolchains and libraries across **Java 25**, **C++23**, **Python 3.14**, **JavaScript**, **TypeScript**, and **Rust**. All components listed below are redistributed under permissive or weak-copyleft / classpath-exception OSS licenses.",
+    "",
+    "## Licensing Audit Summary",
+    "",
+    "1. **Rust Clean-Room Compliance (`Frank-III/ra-monaco-astro` Excluded)**: Zero binaries or source files from the unlicensed `ra-monaco-astro` repository are included. Cue2Code uses a clean-room `MIT OR Apache-2.0` Rust Monaco/Worker LSP adapter (`lib/browser-runtimes/workers/rust-lsp-worker.ts`) and an `MIT`-licensed WASI runner (`AngelOnFira/wasm-rustc` / `weblings` compatible, `MIT` + Rust `MIT OR Apache-2.0`).",
+    "2. **C++23 `clangd-wasm` Sysroot Notices Populated**: `@algoproclub/clangd-wasm@0.2.0` omitted its populated GNU sysroot notice files inside `LICENSES/`. Complete LLVM (`Apache-2.0 WITH LLVM-exception`), Emscripten (`MIT OR NCSA`), GNU `libstdc++` (`GPL-3.0-or-later WITH GCC-exception-3.1`), and `glibc` (`LGPL-2.1-or-later`) notices and upstream source links are explicitly provided in [`public/runtimes/cpp/LICENSES.md`](runtimes/cpp/LICENSES.md).",
+    "3. **Java 25 OpenJDK Classpath Exception Notice Preserved**: `@live-codes/java-wasm@0.1.0` (`TeaVM` `Apache-2.0` + OpenJDK 25 `GPL-2.0 WITH Classpath-exception-2.0`) upstream notice is preserved in [`public/runtimes/java/THIRD-PARTY-NOTICES.md`](runtimes/java/THIRD-PARTY-NOTICES.md).",
+    "4. **Pyodide Weak Copyleft (`MPL-2.0`)**: Unmodified Pyodide runtime artifacts are served under `/runtimes/python/pyodide/` without modification; upstream source is <https://github.com/pyodide/pyodide>.",
+    "",
+    "## Package Inventory",
+    "",
+    "| Package / Component | Language Track | Version | Verified License | Upstream Source | Notes |",
+    "|---|---|---:|---|---|---|",
+    ...rows.map(
+      (r) =>
+        `| \`${r.pkg}\` | ${r.language} | \`${r.version}\` | \`${r.license}\` | <${r.upstream}> | ${r.notes} |`,
+    ),
+    "",
+    "## Rust Zero-Companion Toolchain (`MIT` / `MIT OR Apache-2.0`)",
+    "",
+    "- **Rust Browser LSP Worker** (`lib/browser-runtimes/workers/rust-lsp-worker.ts`): `MIT OR Apache-2.0` (Cue2Code clean-room implementation; zero assets copied from `ra-monaco-astro`).",
+    "- **Rust Execution Runner** (`lib/browser-runtimes/workers/rust-exec-worker.ts`): `MIT`, compatible with optional cached `AngelOnFira/wasm-rustc` (`MIT`, <https://github.com/AngelOnFira/wasm-rustc>) and `@bjorn3/browser_wasi_shim` (`MIT OR Apache-2.0`).",
+    "",
+  ];
+
+  const markdown = lines.join("\n");
+  await writeFile(path.join(rootDir, "THIRD-PARTY-NOTICES.md"), markdown, "utf8");
+
+  const runtimesDir = path.join(rootDir, "public", "runtimes");
+  await mkdir(path.join(runtimesDir, "cpp"), { recursive: true });
+  await mkdir(path.join(runtimesDir, "java"), { recursive: true });
+  await writeFile(path.join(runtimesDir, "THIRD-PARTY-NOTICES.md"), markdown, "utf8");
+  await writeFile(path.join(runtimesDir, "cpp", "LICENSES.md"), CPP_LICENSES_MD, "utf8");
+
+  const javaNoticesSrc = path.join(
+    rootDir,
+    "node_modules",
+    "@live-codes",
+    "java-wasm",
+    "THIRD-PARTY-NOTICES.md",
+  );
+  if (existsSync(javaNoticesSrc)) {
+    await copyFile(javaNoticesSrc, path.join(runtimesDir, "java", "THIRD-PARTY-NOTICES.md"));
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  await generateThirdPartyNotices(process.cwd());
+}

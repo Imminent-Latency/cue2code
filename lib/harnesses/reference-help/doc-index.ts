@@ -20,6 +20,8 @@ const STOP_WORDS = new Set([
   "into",
   "java",
   "python",
+  "javascript",
+  "typescript",
   "rust",
   "cpp",
   "difference",

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AOC_YEAR } from "./aoc-types";
+import { languageIdSchema } from "./languages";
 
 export const feedbackSentiments = ["great", "good", "mixed", "poor"] as const;
 export type FeedbackSentiment = (typeof feedbackSentiments)[number];
@@ -111,7 +112,7 @@ export const aiFeedbackTargetSchema = z.discriminatedUnion("kind", [
     day: z.number().int().min(1).max(25),
     year: z.number().int().min(2015).max(2100).optional(),
     messageId: z.string().min(1).max(200),
-    language: z.enum(["java", "cpp"]).optional(),
+    language: languageIdSchema.optional(),
   }),
   z.object({
     kind: z.literal("prescription"),
@@ -123,7 +124,7 @@ export const aiFeedbackTargetSchema = z.discriminatedUnion("kind", [
     message: z.string().max(4000),
     reply: z.string().max(8000),
     slug: z.string().max(200).optional(),
-    language: z.enum(["java", "cpp"]).optional(),
+    language: languageIdSchema.optional(),
   }),
 ]);
 

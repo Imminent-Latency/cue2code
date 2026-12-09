@@ -31,6 +31,7 @@ import {
   type AocProjectSnapshot,
   type AocToolchainStatus,
 } from "@/lib/aoc-types";
+import type { LanguageId } from "@/lib/languages";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -57,7 +58,7 @@ export default function AocView({
   onRecheckBridge: () => void;
   onOpenConnections: () => void;
   onActiveDayChange: (day: number | null) => void;
-  onLanguageChange?: (language: "java" | "cpp") => void;
+  onLanguageChange?: (language: LanguageId) => void;
 }) {
   const [calendar, setCalendar] = useState<AocCalendar>(() =>
     defaultAocCalendar(),
@@ -69,8 +70,8 @@ export default function AocView({
   const [openingDay, setOpeningDay] = useState<number | null>(null);
   const [activeDay, setActiveDay] = useState<{
     record: AocDayRecord;
-    starters: { java: string; cpp: string };
-    projects: { java: AocProjectSnapshot; cpp: AocProjectSnapshot };
+    starters: Record<LanguageId, string>;
+    projects: Record<LanguageId, AocProjectSnapshot>;
   } | null>(null);
   const activeDayRef = useRef<number | null>(null);
   activeDayRef.current = activeDay?.record.day ?? null;
@@ -275,7 +276,7 @@ export default function AocView({
     <div className="page-content aoc-page">
       <PageHeader
         title="Advent of Code 2026"
-        description="Untimed winter puzzles, solved locally in Java 25 or C++26. Kept out of ratings, prescriptions and reflections."
+        description="Untimed winter puzzles, solved locally in Java 25 or C++23. Kept out of ratings, prescriptions and reflections."
         actions={
           <div className="aoc-header-actions">
             <div className="aoc-star-counter" title="Total stars earned in 2026">
@@ -417,7 +418,7 @@ export default function AocView({
                   {summary?.hasCode && summary.lastLanguage && (
                     <span className="aoc-mini-pill">
                       <Code2 size={11} />{" "}
-                      {summary.lastLanguage === "cpp" ? "C++26" : "Java 25"}
+                      {summary.lastLanguage === "cpp" ? "C++23" : "Java 25"}
                     </span>
                   )}
                   {!isLocked && !summary?.hasCode && (

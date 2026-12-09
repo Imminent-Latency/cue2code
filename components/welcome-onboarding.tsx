@@ -20,7 +20,12 @@ import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { ConnectionLine } from "./connections-view";
 import ProfileSwitcher, { type ProfilesPayloadDto } from "./profile-switcher";
 import { api } from "@/lib/browser";
-import { languageConfig, type LanguageId } from "@/lib/languages";
+import {
+  ALL_LANGUAGE_IDS,
+  languageConfig,
+  type LanguageId,
+} from "@/lib/languages";
+import { engineReadyForLanguage } from "@/lib/browser-lsp";
 import type { BridgeConnection } from "@/lib/leetcode-bridge";
 import {
   CATALOG_DIFFICULTY_FLOOR,
@@ -53,6 +58,7 @@ export type WelcomeOnboardingProps = {
   initialLanguage: LanguageId;
   javaStatus: string;
   cppStatus: string;
+  engineStatuses?: Partial<Record<LanguageId, { state: string; detail: string }>>;
   connection: BridgeConnection;
   agentStatus: any;
   profiles?: ProfilesPayloadDto;
@@ -79,6 +85,7 @@ export default function WelcomeOnboarding({
   initialLanguage,
   javaStatus,
   cppStatus,
+  engineStatuses,
   connection,
   agentStatus,
   profiles,
@@ -336,15 +343,17 @@ export default function WelcomeOnboarding({
                 </p>
               </div>
               <div className="onboarding-option-grid two-col">
-                {(["java", "cpp"] as const).map((langId) => {
+                {ALL_LANGUAGE_IDS.map((langId) => {
                   const cfg = languageConfig(langId);
                   const selected = language === langId;
                   const readyStatus =
-                    langId === "java" ? javaStatus : cppStatus;
-                  const isReady =
-                    langId === "java"
-                      ? javaStatus === "Java ready"
-                      : cppStatus === "C++26 ready";
+                    engineStatuses?.[langId]?.state ??
+                    (langId === "java"
+                      ? javaStatus
+                      : langId === "cpp"
+                        ? cppStatus
+                        : "Browser WASM · on demand");
+                  const isReady = engineReadyForLanguage(langId, readyStatus);
                   return (
                     <button
                       key={langId}
@@ -368,11 +377,7 @@ export default function WelcomeOnboarding({
                           </span>
                         )}
                       </div>
-                      <p>
-                        {langId === "java"
-                          ? "Browser JVM · Zero local setup"
-                          : "Local clangd LSP · -std=c++26"}
-                      </p>
+                      <p>{cfg.profileLabel}</p>
                       <div className="onboarding-option-meta">
                         <span className={isReady ? "status-ready" : ""}>
                           {readyStatus}

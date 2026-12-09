@@ -1,0 +1,104 @@
+{
+  "spike": "a1-algoproclub-clangd",
+  "browser": "firefox",
+  "browserVersion": "157.0",
+  "url": "http://127.0.0.1:4342/a1-algoproclub-clangd.html",
+  "startedAt": "2026-12-08T22:57:24.445Z",
+  "endedAt": "2026-12-08T22:57:28.478Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "supported": true,
+    "serverInfo": {
+      "name": "clangd-wasm"
+    },
+    "capabilities": [
+      "completionProvider",
+      "definitionProvider",
+      "documentFormattingProvider",
+      "hoverProvider",
+      "positionEncoding",
+      "referencesProvider",
+      "renameProvider",
+      "semanticTokensProvider",
+      "signatureHelpProvider",
+      "textDocumentSync"
+    ]
+  },
+  "network": {
+    "requestCount": 7,
+    "totalTransferBytes": 10087,
+    "totalDecodedBytes": 28812,
+    "wasmFiles": []
+  },
+  "timing": {
+    "coldInitMs": 706,
+    "firstOpMs": 1255,
+    "warmCount": 20,
+    "warmMedianMs": 41,
+    "warmP95Ms": 43,
+    "warmMaxMs": 43
+  },
+  "heartbeat": {
+    "samples": 28,
+    "maxDelayMs": 5,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 0,
+    "peakWasmMemMB": 0
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": false,
+    "needsWasmGC": false,
+    "needsWasmEH": false,
+    "needsJSPI": true
+  },
+  "fixtures": [
+    {
+      "name": "valid-cpp23-listnode-zero-diag",
+      "passed": true,
+      "elapsedMs": 1255,
+      "detail": "{\"errorCount\":0,\"errors\":[]}"
+    },
+    {
+      "name": "diagnostic-typo-line",
+      "passed": true,
+      "elapsedMs": 50,
+      "detail": "{\"diagnostics\":[{\"line\":3,\"msg\":\"No member named 'siz' in 'std::vector<int>'\"}]}"
+    },
+    {
+      "name": "completion-vector",
+      "passed": true,
+      "elapsedMs": 62,
+      "detail": "{\"count\":41,\"top\":[\" append_range(Rg &&rg)\",\" assign(size_type n, const value_type &val)\",\" assign(InputIterator first, InputIterator last)\",\" assign(initializer_list<value_type> l)\",\" assign_range(Rg &&rg)\",\" at(size_type n)\",\" back()\",\" begin()\"]}"
+    },
+    {
+      "name": "hover-size",
+      "passed": true,
+      "elapsedMs": 45,
+      "detail": "### instance-method `size`\n\nprovided by `<vector>`\n\n---\n→ `size_type (aka unsigned long)`\n\n---\n```cpp\n// In vector<int>\npublic: constexpr size_type size() const noexcept\n```"
+    },
+    {
+      "name": "quickfix-pointer-arrow",
+      "passed": true,
+      "elapsedMs": 47,
+      "detail": "{\"actionTitles\":[\"Apply fix: change '.' to '->'\"],\"diags\":[\"Member reference type 'vector<int> *' is a pointer; did you mean to use '->'? (fix available)\"]}"
+    },
+    {
+      "name": "warm-edit-20x",
+      "passed": true,
+      "elapsedMs": 41,
+      "detail": "{\"warmCount\":20,\"warmMedianMs\":41,\"warmP95Ms\":43,\"warmMaxMs\":43}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

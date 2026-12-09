@@ -1,0 +1,100 @@
+{
+  "spike": "c4-rust-jvms",
+  "browser": "chromium",
+  "browserVersion": "156.0.8078.4",
+  "url": "https://theseus-rs.github.io/ristretto/playground/",
+  "startedAt": "2026-12-08T22:50:10.377Z",
+  "endedAt": "2026-12-08T22:50:40.419Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "ristretto": {
+      "upstream": "https://github.com/theseus-rs/ristretto",
+      "target": "wasm32-wasip3 (browser playground)",
+      "license": "Apache-2.0 / MIT",
+      "capsOutput": "CAPS javac=true trees=true"
+    },
+    "bJvm": {
+      "upstream": "https://github.com/anematode/b-jvm",
+      "license": "MIT",
+      "jdkTarget": "JDK 23",
+      "prebuiltWasmExistsInRepo": false,
+      "note": "vendor/b-jvm/js/pages/dist/assets/bjvm_main.wasm is a dangling symlink to ../../build/bjvm_main.wasm (requires Emscripten + JDK 23 sysroot build from source; tail-call interpreter without javac bundled)."
+    }
+  },
+  "network": {
+    "requestCount": 14,
+    "totalTransferBytes": 26936034,
+    "totalDecodedBytes": 28344316,
+    "wasmFiles": [
+      {
+        "url": "https://theseus-rs.github.io/ristretto/runtime/e8bd3f0d898d65ab-jdk-25.zip",
+        "transferBytes": 22227496,
+        "decodedBytes": 22214760,
+        "contentType": "application/x-zip-compressed"
+      },
+      {
+        "url": "https://theseus-rs.github.io/ristretto/runtime/aaba76a37a8c5ef9-runner.core.wasm",
+        "transferBytes": 4411950,
+        "decodedBytes": 4409328,
+        "contentType": "application/wasm"
+      },
+      {
+        "url": "https://theseus-rs.github.io/ristretto/assets/runner.worker-D6xVCMVW.js",
+        "transferBytes": 93682,
+        "decodedBytes": 561834,
+        "contentType": "application/javascript; charset=utf-8"
+      },
+      {
+        "url": "blob:https://theseus-rs.github.io/4e595bd3-f447-4bc4-ba49-184538092bf7",
+        "transferBytes": 0,
+        "decodedBytes": 561834,
+        "contentType": "text/javascript"
+      },
+      {
+        "url": "https://theseus-rs.github.io/ristretto/assets/runtime-C2mlJA6V.js",
+        "transferBytes": 129771,
+        "decodedBytes": 387610,
+        "contentType": "application/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://theseus-rs.github.io/ristretto/assets/index-CTEHcz0k.js",
+        "transferBytes": 57197,
+        "decodedBytes": 164808,
+        "contentType": "application/javascript; charset=utf-8"
+      }
+    ],
+    "totalTransferMB": 25.69,
+    "totalDecodedMB": 27.03
+  },
+  "timing": {
+    "coldInitMs": 436,
+    "firstOpMs": 23098,
+    "warmMedianMs": 2709
+  },
+  "memory": {
+    "peakJsHeapMB": 5.35
+  },
+  "fixtures": [
+    {
+      "name": "ristretto-java25-features",
+      "passed": true,
+      "elapsedMs": 23098,
+      "detail": "JAVA=25.0.4.1 n=42 first=first big=18446744073709551616\n"
+    },
+    {
+      "name": "ristretto-caps-trees-reflection",
+      "passed": true,
+      "elapsedMs": 3361,
+      "detail": "CAPS javac=true trees=true\n"
+    },
+    {
+      "name": "ristretto-warm-loop",
+      "passed": true,
+      "elapsedMs": 2709,
+      "detail": "WARM=19999900000\n"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

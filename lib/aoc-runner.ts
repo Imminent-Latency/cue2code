@@ -29,6 +29,7 @@ import type {
   AocCppToolchainInfo,
   AocJavaToolchainInfo,
   AocRunResult,
+  AocSimpleToolchainInfo,
   AocToolchainStatus,
 } from "./aoc-types";
 
@@ -229,8 +230,8 @@ export function findCppToolchain(): AocCppToolchainInfo {
         available: true,
         cxxBin,
         version: firstLine,
-        standard: "c++26",
-        detail: `${firstLine} · -std=c++26`,
+        standard: "c++23",
+        detail: `${firstLine} · -std=c++23`,
       };
     } catch {
       /* Try next compiler candidate. */
@@ -240,15 +241,120 @@ export function findCppToolchain(): AocCppToolchainInfo {
   return {
     available: false,
     cxxBin: "clang++",
-    standard: "c++26",
+    standard: "c++23",
     detail: "No local C++ compiler (clang++/g++) found.",
   };
+}
+
+function findSimpleToolchain(
+  candidates: string[],
+  versionArgs: string[],
+  missingDetail: string,
+  suffix = "",
+): AocSimpleToolchainInfo {
+  const seen = new Set<string>();
+  for (const bin of candidates) {
+    if (!bin || seen.has(bin)) continue;
+    seen.add(bin);
+    if (path.isAbsolute(bin) && !existsSync(/* turbopackIgnore: true */ bin)) {
+      continue;
+    }
+    try {
+      const out = execFileSync(/* turbopackIgnore: true */ bin, versionArgs, {
+        encoding: "utf8",
+        timeout: 4000,
+        stdio: ["ignore", "pipe", "pipe"],
+      }).trim();
+      const firstLine = out.split(/\r?\n/)[0]?.trim() || bin;
+      return {
+        available: true,
+        bin,
+        version: firstLine,
+        detail: suffix ? `${firstLine} · ${suffix}` : firstLine,
+      };
+    } catch {
+      /* Try next candidate. */
+    }
+  }
+  return {
+    available: false,
+    bin: candidates[0] ?? "",
+    detail: missingDetail,
+  };
+}
+
+export function findPythonToolchain(): AocSimpleToolchainInfo {
+  return findSimpleToolchain(
+    [
+      process.env.DUO_PYTHON_BIN?.trim() ?? "",
+      "/opt/homebrew/bin/python3",
+      "/usr/local/bin/python3",
+      "python3",
+    ],
+    ["--version"],
+    "No local python3 found (browser Pyodide 3.14 still works).",
+  );
+}
+
+export function findNodeToolchain(): AocSimpleToolchainInfo {
+  return findSimpleToolchain(
+    [process.env.DUO_NODE_BIN?.trim() ?? "", process.execPath, "node"],
+    ["--version"],
+    "No local Node.js runtime found (browser QuickJS-NG WASM still works).",
+  );
+}
+
+export function findTsxToolchain(): AocSimpleToolchainInfo {
+  const localTsx = path.join(/* turbopackIgnore: true */ process.cwd(), "node_modules", ".bin", "tsx");
+  const tsxInfo = findSimpleToolchain(
+    [process.env.DUO_TSX_BIN?.trim() ?? "", localTsx, "tsx"],
+    ["--version"],
+    "",
+  );
+  if (tsxInfo.available) return tsxInfo;
+  const nodeInfo = findNodeToolchain();
+  if (nodeInfo.available) {
+    const major = Number.parseInt(
+      nodeInfo.version?.replace(/^v/i, "").split(".")[0] ?? "0",
+      10,
+    );
+    if (major >= 23) {
+      return {
+        available: true,
+        bin: nodeInfo.bin,
+        version: nodeInfo.version,
+        detail: `${nodeInfo.version ?? "Node"} (--experimental-strip-types)`,
+      };
+    }
+  }
+  return {
+    available: false,
+    bin: "tsx",
+    detail: "No local tsx or Node >=23 found (browser TS7 + QuickJS-NG WASM still works).",
+  };
+}
+
+export function findRustToolchain(): AocSimpleToolchainInfo {
+  return findSimpleToolchain(
+    [
+      process.env.DUO_RUSTC_BIN?.trim() ?? "",
+      path.join(os.homedir(), ".cargo", "bin", "rustc"),
+      "/opt/homebrew/bin/rustc",
+      "rustc",
+    ],
+    ["--version"],
+    "No local rustc found.",
+  );
 }
 
 export function probeAocToolchains(): AocToolchainStatus {
   return {
     java: findJavaToolchain(),
     cpp: findCppToolchain(),
+    python: findPythonToolchain(),
+    javascript: findNodeToolchain(),
+    typescript: findTsxToolchain(),
+    rust: findRustToolchain(),
   };
 }
 
@@ -1127,7 +1233,7 @@ async function runCppBatch(
     }
 
     const compileArgs = [
-      "-std=c++26",
+      "-std=c++23",
       optFlag,
       "-Wall",
       "-Wextra",
@@ -1727,7 +1833,7 @@ async function runCppTerminal(
         : []),
     ];
     const compileArgs = [
-      "-std=c++26",
+      "-std=c++23",
       optFlag,
       "-Wall",
       "-Wextra",
@@ -1861,6 +1967,460 @@ async function runCppTerminal(
   }
 }
 
+function buildLocalTerminalCommand(
+  language: LanguageId,
+  entryPath: string,
+): { available: boolean; bin: string; baseArgs: string[]; label: string; missingDetail: string } {
+  if (language === "python") {
+    const tool = findPythonToolchain();
+    return {
+      available: tool.available,
+      bin: tool.bin,
+      baseArgs: [entryPath],
+      label: `python3 ${entryPath}`,
+      missingDetail: tool.detail,
+    };
+  }
+  if (language === "javascript") {
+    const tool = findNodeToolchain();
+    return {
+      available: tool.available,
+      bin: tool.bin,
+      baseArgs: [entryPath],
+      label: `node ${entryPath}`,
+      missingDetail: tool.detail,
+    };
+  }
+  const tool = findTsxToolchain();
+  const isNodeStrip = path.basename(tool.bin).startsWith("node");
+  return {
+    available: tool.available,
+    bin: tool.bin,
+    baseArgs: isNodeStrip ? ["--experimental-strip-types", entryPath] : [entryPath],
+    label: `${isNodeStrip ? "node --experimental-strip-types" : "tsx"} ${entryPath}`,
+    missingDetail: tool.detail,
+  };
+}
+
+function materializeRequestWorkspace(
+  req: Pick<AocRunBatchRequest, "language" | "day" | "source" | "files" | "entryPath">,
+  tempDir: string,
+): string {
+  const defaultPath = defaultEntryPath(req.language, req.day ?? 1);
+  const entryPath = normalizeProjectPath(req.entryPath || defaultPath);
+  const rawFiles: Record<string, string> =
+    req.files && Object.keys(req.files).length > 0
+      ? { ...req.files }
+      : { [entryPath]: req.source ?? "" };
+  if (!(entryPath in rawFiles) && req.source !== undefined) {
+    rawFiles[entryPath] = req.source;
+  }
+  materializeFiles(tempDir, rawFiles);
+  return entryPath;
+}
+
+async function runScriptTerminal(
+  req: AocTerminalRunRequest,
+  runEntry: ActiveRunController,
+): Promise<AocRunResult> {
+  const entryPath = normalizeProjectPath(req.entryPath);
+  const args = req.args ?? [];
+  const cmdSpec = buildLocalTerminalCommand(req.language, entryPath);
+  if (!cmdSpec.available) {
+    return {
+      id: crypto.randomUUID(),
+      targetKind: "terminal",
+      targetLabel: entryPath,
+      part: req.part,
+      language: req.language,
+      status: "compile-error",
+      command: cmdSpec.label,
+      args,
+      entryPath,
+      stdout: "",
+      stderr: "",
+      compileError: cmdSpec.missingDetail,
+      compileMs: 0,
+      ranAt: Date.now(),
+    };
+  }
+  const projectDir = path.resolve(/* turbopackIgnore: true */ req.projectDir);
+  if (!existsSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ projectDir, entryPath))) {
+    return {
+      id: crypto.randomUUID(),
+      targetKind: "terminal",
+      targetLabel: entryPath,
+      part: req.part,
+      language: req.language,
+      status: "compile-error",
+      command: cmdSpec.label,
+      args,
+      entryPath,
+      stdout: "",
+      stderr: "",
+      compileError: `Entry file "${entryPath}" was not found in the workspace.`,
+      compileMs: 0,
+      ranAt: Date.now(),
+    };
+  }
+
+  req.onEvent?.({ type: "status", phase: "running", command: cmdSpec.label });
+  const timeoutMs = clampTimeout(req.timeoutMs);
+  const stdinFile = resolveTerminalStdinFile(projectDir, args);
+  const execOut = await runProcess(cmdSpec.bin, [...cmdSpec.baseArgs, ...args], {
+    cwd: projectDir,
+    env: {
+      AOC_PART: String(req.part),
+      AOC_DAY: String(req.day),
+    },
+    stdinFilePath: stdinFile,
+    timeoutMs,
+    runEntry,
+    signal: req.signal,
+    onStdout: (chunk) => req.onEvent?.({ type: "stdout", chunk }),
+    onStderr: (chunk) => req.onEvent?.({ type: "stderr", chunk }),
+  });
+  const status = execOut.timedOut
+    ? "timeout"
+    : execOut.aborted || execOut.code !== 0
+      ? "runtime-error"
+      : "ok";
+  return {
+    id: crypto.randomUUID(),
+    targetKind: "terminal",
+    targetLabel: entryPath,
+    part: req.part,
+    language: req.language,
+    status,
+    command: cmdSpec.label,
+    args,
+    entryPath,
+    exitCode: execOut.code,
+    ...(status === "ok" ? { answer: lastNonEmptyLine(execOut.stdout) ?? "" } : {}),
+    stdout: execOut.stdout,
+    stderr: execOut.aborted
+      ? "Execution stopped by user."
+      : execOut.timedOut
+        ? execOut.stderr.trim() || `Execution timed out after ${timeoutMs / 1000}s.`
+        : execOut.stderr.trim(),
+    runMs: execOut.elapsedMs,
+    stdoutTruncated: execOut.stdoutTruncated,
+    stderrTruncated: execOut.stderrTruncated,
+    ranAt: Date.now(),
+  };
+}
+
+async function runScriptBatch(
+  req: AocRunBatchRequest,
+  runEntry: ActiveRunController,
+): Promise<AocRunResult[]> {
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-aoc-script-"));
+  const entryPath = materializeRequestWorkspace(req, tempDir);
+  const cmdSpec = buildLocalTerminalCommand(req.language, entryPath);
+  if (!cmdSpec.available) {
+    try {
+      rmSync(tempDir, { recursive: true, force: true });
+    } catch {}
+    return req.targets.map((t) =>
+      makeCompileErrorResult(t, req.part, req.language, cmdSpec.missingDetail, 0),
+    );
+  }
+  const timeoutMs = clampTimeout(req.timeoutMs);
+  try {
+    const results: AocRunResult[] = [];
+    for (const target of req.targets) {
+      if (runEntry.aborted || req.signal?.aborted) break;
+      const execOut = await runProcess(cmdSpec.bin, cmdSpec.baseArgs, {
+        cwd: tempDir,
+        env: {
+          AOC_PART: String(req.part),
+          ...(req.day ? { AOC_DAY: String(req.day) } : {}),
+        },
+        stdinText: target.input,
+        timeoutMs,
+        runEntry,
+        signal: req.signal,
+      });
+      const cleanStderr = stripTempDir(execOut.stderr, tempDir).trim();
+      const status = execOut.timedOut
+        ? "timeout"
+        : execOut.aborted || execOut.code !== 0
+          ? "runtime-error"
+          : "ok";
+      const answer = status === "ok" ? (lastNonEmptyLine(execOut.stdout) ?? "") : undefined;
+      const expected = target.expected?.trim();
+      const matched =
+        status === "ok" && expected && expected.length > 0
+          ? answer === expected
+          : undefined;
+      results.push({
+        id: crypto.randomUUID(),
+        targetKind: target.kind,
+        targetId: target.id,
+        targetLabel: target.label,
+        part: req.part,
+        language: req.language,
+        status,
+        ...(answer !== undefined ? { answer } : {}),
+        ...(expected ? { expected, matched } : {}),
+        stdout: execOut.stdout,
+        stderr: execOut.aborted
+          ? "Run stopped by user."
+          : execOut.timedOut
+            ? cleanStderr || `Execution timed out after ${timeoutMs / 1000}s.`
+            : cleanStderr ||
+              (status === "runtime-error" ? `Exited with code ${execOut.code}.` : ""),
+        runMs: execOut.elapsedMs,
+        stdoutTruncated: execOut.stdoutTruncated,
+        stderrTruncated: execOut.stderrTruncated,
+        ranAt: Date.now(),
+      });
+    }
+    return results;
+  } finally {
+    try {
+      rmSync(tempDir, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
+async function compileRustBinary(
+  cwd: string,
+  entryPath: string,
+  opt: "O0" | "O2" | undefined,
+  runEntry: ActiveRunController,
+  signal?: AbortSignal,
+): Promise<{
+  ok: true;
+  binaryPath: string;
+  buildDir: string;
+  compileMs: number;
+} | {
+  ok: false;
+  error: string;
+  code: number | null;
+  compileMs: number;
+  buildDir: string;
+}> {
+  const rustTool = findRustToolchain();
+  const buildDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-aoc-rust-"));
+  if (!rustTool.available) {
+    return {
+      ok: false,
+      error: rustTool.detail,
+      code: null,
+      compileMs: 0,
+      buildDir,
+    };
+  }
+  const binaryPath = path.join(buildDir, process.platform === "win32" ? "solution.exe" : "solution");
+  const optFlag = opt === "O0" ? ["-C", "opt-level=0"] : ["-O"];
+  const compileOut = await runProcess(
+    rustTool.bin,
+    ["--edition", "2024", ...optFlag, entryPath, "-o", binaryPath],
+    {
+      cwd,
+      timeoutMs: COMPILE_TIMEOUT_MS,
+      runEntry,
+      signal,
+    },
+  );
+  if (compileOut.aborted) {
+    return {
+      ok: false,
+      error: "Compilation stopped by user.",
+      code: compileOut.code,
+      compileMs: compileOut.elapsedMs,
+      buildDir,
+    };
+  }
+  if (compileOut.timedOut || compileOut.code !== 0) {
+    return {
+      ok: false,
+      error: compileOut.timedOut
+        ? "Rust compiler timed out."
+        : stripTempDir((compileOut.stderr || compileOut.stdout || "Compilation failed.").trim(), cwd),
+      code: compileOut.code,
+      compileMs: compileOut.elapsedMs,
+      buildDir,
+    };
+  }
+  return { ok: true, binaryPath, buildDir, compileMs: compileOut.elapsedMs };
+}
+
+async function runRustTerminal(
+  req: AocTerminalRunRequest,
+  runEntry: ActiveRunController,
+): Promise<AocRunResult> {
+  const entryPath = normalizeProjectPath(req.entryPath);
+  const args = req.args ?? [];
+  const command = `rustc ${entryPath} && ./solution`;
+  const projectDir = path.resolve(/* turbopackIgnore: true */ req.projectDir);
+  if (!existsSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ projectDir, entryPath))) {
+    return {
+      id: crypto.randomUUID(),
+      targetKind: "terminal",
+      targetLabel: entryPath,
+      part: req.part,
+      language: "rust",
+      status: "compile-error",
+      command,
+      args,
+      entryPath,
+      stdout: "",
+      stderr: "",
+      compileError: `Entry file "${entryPath}" was not found in the workspace.`,
+      compileMs: 0,
+      ranAt: Date.now(),
+    };
+  }
+  req.onEvent?.({ type: "status", phase: "compiling", command });
+  const compiled = await compileRustBinary(projectDir, entryPath, req.optimization, runEntry, req.signal);
+  try {
+    if (!compiled.ok) {
+      return {
+        id: crypto.randomUUID(),
+        targetKind: "terminal",
+        targetLabel: entryPath,
+        part: req.part,
+        language: "rust",
+        status: "compile-error",
+        command,
+        args,
+        entryPath,
+        exitCode: compiled.code,
+        stdout: "",
+        stderr: "",
+        compileError: compiled.error,
+        compileMs: compiled.compileMs,
+        ranAt: Date.now(),
+      };
+    }
+    req.onEvent?.({
+      type: "status",
+      phase: "running",
+      command,
+      compileMs: compiled.compileMs,
+    });
+    const timeoutMs = clampTimeout(req.timeoutMs);
+    const stdinFile = resolveTerminalStdinFile(projectDir, args);
+    const execOut = await runProcess(compiled.binaryPath, args, {
+      cwd: projectDir,
+      env: { AOC_PART: String(req.part), AOC_DAY: String(req.day) },
+      stdinFilePath: stdinFile,
+      timeoutMs,
+      runEntry,
+      signal: req.signal,
+      onStdout: (chunk) => req.onEvent?.({ type: "stdout", chunk }),
+      onStderr: (chunk) => req.onEvent?.({ type: "stderr", chunk }),
+    });
+    const status = execOut.timedOut
+      ? "timeout"
+      : execOut.aborted || execOut.code !== 0
+        ? "runtime-error"
+        : "ok";
+    return {
+      id: crypto.randomUUID(),
+      targetKind: "terminal",
+      targetLabel: entryPath,
+      part: req.part,
+      language: "rust",
+      status,
+      command,
+      args,
+      entryPath,
+      exitCode: execOut.code,
+      ...(status === "ok" ? { answer: lastNonEmptyLine(execOut.stdout) ?? "" } : {}),
+      stdout: execOut.stdout,
+      stderr: execOut.aborted
+        ? "Execution stopped by user."
+        : execOut.timedOut
+          ? execOut.stderr.trim() || `Execution timed out after ${timeoutMs / 1000}s.`
+          : execOut.stderr.trim(),
+      compileMs: compiled.compileMs,
+      runMs: execOut.elapsedMs,
+      stdoutTruncated: execOut.stdoutTruncated,
+      stderrTruncated: execOut.stderrTruncated,
+      ranAt: Date.now(),
+    };
+  } finally {
+    try {
+      rmSync(compiled.buildDir, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
+async function runRustBatch(
+  req: AocRunBatchRequest,
+  runEntry: ActiveRunController,
+): Promise<AocRunResult[]> {
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-aoc-rust-src-"));
+  const entryPath = materializeRequestWorkspace(req, tempDir);
+  const compiled = await compileRustBinary(tempDir, entryPath, req.optimization, runEntry, req.signal);
+  const timeoutMs = clampTimeout(req.timeoutMs);
+  try {
+    if (!compiled.ok) {
+      return req.targets.map((t) =>
+        makeCompileErrorResult(t, req.part, "rust", compiled.error, compiled.compileMs),
+      );
+    }
+    const results: AocRunResult[] = [];
+    for (const target of req.targets) {
+      if (runEntry.aborted || req.signal?.aborted) break;
+      const execOut = await runProcess(compiled.binaryPath, [], {
+        cwd: tempDir,
+        env: {
+          AOC_PART: String(req.part),
+          ...(req.day ? { AOC_DAY: String(req.day) } : {}),
+        },
+        stdinText: target.input,
+        timeoutMs,
+        runEntry,
+        signal: req.signal,
+      });
+      const status = execOut.timedOut
+        ? "timeout"
+        : execOut.aborted || execOut.code !== 0
+          ? "runtime-error"
+          : "ok";
+      const answer = status === "ok" ? (lastNonEmptyLine(execOut.stdout) ?? "") : undefined;
+      const expected = target.expected?.trim();
+      const matched =
+        status === "ok" && expected && expected.length > 0 ? answer === expected : undefined;
+      results.push({
+        id: crypto.randomUUID(),
+        targetKind: target.kind,
+        targetId: target.id,
+        targetLabel: target.label,
+        part: req.part,
+        language: "rust",
+        status,
+        ...(answer !== undefined ? { answer } : {}),
+        ...(expected ? { expected, matched } : {}),
+        stdout: execOut.stdout,
+        stderr: execOut.aborted
+          ? "Run stopped by user."
+          : execOut.timedOut
+            ? execOut.stderr.trim() || `Execution timed out after ${timeoutMs / 1000}s.`
+            : execOut.stderr.trim(),
+        compileMs: compiled.compileMs,
+        runMs: execOut.elapsedMs,
+        stdoutTruncated: execOut.stdoutTruncated,
+        stderrTruncated: execOut.stderrTruncated,
+        ranAt: Date.now(),
+      });
+    }
+    return results;
+  } finally {
+    try {
+      rmSync(compiled.buildDir, { recursive: true, force: true });
+    } catch {}
+    try {
+      rmSync(tempDir, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
 export async function runAocTerminal(
   req: AocTerminalRunRequest,
 ): Promise<AocRunResult> {
@@ -1870,10 +2430,10 @@ export async function runAocTerminal(
   };
   activeRuns.set(req.runId, entry);
   try {
-    if (req.language === "cpp") {
-      return await runCppTerminal(req, entry);
-    }
-    return await runJavaTerminal(req, entry);
+    if (req.language === "cpp") return await runCppTerminal(req, entry);
+    if (req.language === "java") return await runJavaTerminal(req, entry);
+    if (req.language === "rust") return await runRustTerminal(req, entry);
+    return await runScriptTerminal(req, entry);
   } finally {
     if (activeRuns.get(req.runId) === entry) {
       activeRuns.delete(req.runId);
@@ -1893,10 +2453,10 @@ export async function runAocBatch(
   };
   activeRuns.set(req.runId, entry);
   try {
-    if (req.language === "cpp") {
-      return await runCppBatch(req, entry);
-    }
-    return await runJavaBatch(req, entry);
+    if (req.language === "cpp") return await runCppBatch(req, entry);
+    if (req.language === "java") return await runJavaBatch(req, entry);
+    if (req.language === "rust") return await runRustBatch(req, entry);
+    return await runScriptBatch(req, entry);
   } finally {
     if (activeRuns.get(req.runId) === entry) {
       activeRuns.delete(req.runId);

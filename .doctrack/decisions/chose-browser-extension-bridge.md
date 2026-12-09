@@ -6,7 +6,7 @@ related_features:
   - leetcode-bridge-and-catalog
   - advent-of-code-workbench
   - assessment-and-recording
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -62,7 +62,7 @@ sequenceDiagram
 
 ## Consequences
 - **Chromium browser requirement for live judging**: Authenticated LeetCode Run/Submit and personal AoC input/submit require a Chromium-based browser with `spikes/leetcode/extension` loaded (non-Chromium browsers classify as `"unsupported-browser"` in `lib/leetcode-bridge.ts` and `lib/aoc-bridge.ts`, though public AoC calendar/day reading and offline `demoProblem` sandbox still work).
-- **One-time developer-mode load & reload discipline**: Users must load the unpacked `spikes/leetcode/extension` directory and reload it after extension updates (`prepare-extension.mjs` syncs `client.mjs` and `aoc-client.mjs`). Client probes inspect version capabilities (`0.1.4` fallback, `0.1.7` minimum for C++26 LeetCode judging, `0.1.10` minimum for AoC 2026).
+- **One-time developer-mode load & reload discipline**: Users must load the unpacked `spikes/leetcode/extension` directory and reload it after extension updates (`prepare-extension.mjs` syncs `client.mjs` and `aoc-client.mjs`). Client probes inspect version capabilities (`0.1.4` fallback, `0.1.7` minimum for C++23 LeetCode judging, `0.1.10` minimum for AoC 2026).
 - **Clear failure diagnostics without secret leakage**: Non-OK responses are inspected inside the worker (`rejectionDetail()` capped at 8,192 bytes) and surfaced only as typed states (`signed-out`, `verification-required`, `rate-limited`, `permissions-missing`, `extension-outdated`) rather than raw HTML or cookie data.
 
 ## Related Documentation

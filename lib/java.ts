@@ -44,6 +44,8 @@ export class JavaEngine {
     if (detail !== undefined) this.detail = detail;
     for (const listener of this.listeners) listener();
   }
+  isError = () => /unavailable|could not load|too long|failed/i.test(this.state);
+  isIdle = () => this.state === "Not loaded" || this.state === JAVA_SLEEPING_STATE;
   prepare() {
     if (this.verifying) return this.verifying;
     if (this.startup) return this.startup;
@@ -211,7 +213,7 @@ export class JavaEngine {
     );
     return job;
   }
-  async request(method: string, data: Record<string, unknown>) {
+  async request(method: string, data: Record<string, unknown> = {}) {
     await this.prepare();
     const worker = this.worker;
     if (!worker) {

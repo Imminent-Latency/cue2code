@@ -30,11 +30,11 @@ Provides the client-side Monaco editor and inline diff viewer (`CodeEditor`), wi
 - **LSP Diagnostics (`scheduleDiagnostics`)**:
   - Debounced `450ms`; bypassed when `readOnly` without `onDiagnostics`, or cleared to `"Plain text"` when `disableLsp` is true.
   - Enforces single-flight (`checking` + `checkAgain`) and version-guard (`version !== model.getVersionId()`).
-  - Routes `"diagnostics"` to `cpp().request` (`markerOwner: "clangd"`, `source: "C++26"`) or `java().request` (`markerOwner: "javacs"`, `source: "Java"`).
+  - Routes `"diagnostics"` to `cpp().request` (`markerOwner: "clangd"`, `source: "C++23"`) or `java().request` (`markerOwner: "javacs"`, `source: "Java"`).
   - Supports manual restart via `diagnosticsRetry` (`cpp().request("restart", {})` or `java().stop()`).
 - **Completions & Code Actions**:
   - `registerCompletionItemProvider`: trigger characters `[".", ">", ":"]` (C++) and `["."]` (Java). Merges `cppSnippets`/`javaSnippets` (gated by `shouldOfferSnippets` in C++); if a snippet label matches the exact word prefix, short-circuits to snippets. Otherwise queries `cpp().request("completion", ...)` or `javaCompletions(...)` (`lib/java-completions.ts`). Strips leading `• ` prefixes from clangd labels, resolves Java auto-imports via `importForCompletion` (`additionalTextEdits`), and supports lazy `resolveCompletionItem` for Java items via `java().request("resolve", ...)`.
-  - `registerCodeActionProvider` + `duo.quick-fix` context menu action (precondition `!editorReadonly && duo.onDiagnostic`): requests `codeActions` for `"C++26"` markers (clangd fixes) or Java `compiler.err.cant.resolve` / `compiler.err.cant.resolve.location` markers (`importQuickFixes`).
+  - `registerCodeActionProvider` + `duo.quick-fix` context menu action (precondition `!editorReadonly && duo.onDiagnostic`): requests `codeActions` for `"C++23"` markers (clangd fixes) or Java `compiler.err.cant.resolve` / `compiler.err.cant.resolve.location` markers (`importQuickFixes`).
   - C++ `registerHoverProvider`: queries `cpp().request("inspect", ...)`.
 - **Promptbook Context (`mountChat`) & Report Context**:
   - Captures `EditorContextDraft` (`file`, `cursor`, `selection`), binds `CtrlCmd+Shift+H` (`duo.ask-help`) and the `"Ask Promptbook about this code"` context menu action, and triggers `onContextChange` / `onAskHelp`.

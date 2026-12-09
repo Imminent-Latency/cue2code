@@ -7,7 +7,7 @@ files:
   - lib/history-seed.ts
   - app/api/catalog-sync/route.ts
   - app/api/library/route.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -43,7 +43,7 @@ Implements server-side LeetCode catalog pagination sync (`lib/catalog-sync.ts`, 
   - Exports `historySeed`: 3 provenance-labeled imported coaching records (`recall-2026-10-29-map`, `recall-2026-10-29-sort`, `recall-2026-10-29-range`) from `2026-10-29` (`profile: "Java 8"`, `provenance: "Imported coaching notes"`, `durationMs: null`) rendered in the `Earlier` tab without incrementing attempt counts.
 
 ### `lib/leetcode-support.ts`
-Extracts hidden/commented LeetCode support types (`ListNode`, `TreeNode`, `Node`, interactive/API parent classes and interfaces) so local Java (`jdtls`) and C++26 (`clangd`) language servers type-check `Solution` buffers cleanly without modifying user-submitted source:
+Extracts hidden/commented LeetCode support types (`ListNode`, `TreeNode`, `Node`, interactive/API parent classes and interfaces) so local Java (`jdtls`) and C++23 (`clangd`) language servers type-check `Solution` buffers cleanly without modifying user-submitted source:
 - **Java Extraction & Normalization**:
   - `extractJavaSupportTypes(source, opts?)`: Scans (1) comment payloads (`/* ... */` and consecutive `//`) in active `source` and `opts.initialSource` via `JAVA_TYPE_HEADER_RE` + `balanceBracesEnd`, (2) `opts.supportCode`, (3) `class Solution extends <Parent>` (mapping `VersionControl`, `GuessGame`, `Reader4`, `Relation`, `SolBase` from `CANONICAL_JAVA_HELPERS` or synthesizing stub methods via `extractJavaCommentedApiMethods`), and (4) active identifiers referencing any of 20 `CANONICAL_JAVA_HELPERS` or `Node` (`inferCanonicalNodeJava` inspects `neighbors`, `random`, `prev`+`child`, `topLeft`/`isLeaf`, `left`/`right`, or falls back to `children`).
   - `normalizeJavaHelperDeclaration(raw)`: Strips line comments, removes top-level `public` modifier, stubs bodyless concrete methods (`throw new UnsupportedOperationException();`), and qualifies bare `JAVA_UTIL_TYPES` (`List`, `Map`, `HashMap`, `Set`, `Queue`, `PriorityQueue`, etc.) as `java.util.<Name>` outside literals/comments.

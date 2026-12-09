@@ -25,6 +25,7 @@ export function installSpelling(
         const words = await client.request<SpellingWord[]>({
           method: "check",
           source: model.getValue(),
+          language,
           ignored: [...ignored],
         });
         if (disposed || model.isDisposed() || model.getVersionId() !== version)

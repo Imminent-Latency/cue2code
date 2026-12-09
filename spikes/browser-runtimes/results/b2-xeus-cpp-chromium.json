@@ -1,0 +1,245 @@
+{
+  "spike": "b2-xeus-cpp",
+  "browser": "chromium",
+  "browserVersion": "156.0.8078.4",
+  "url": "https://compiler-research.org/xeus-cpp-wasm/lab/index.html",
+  "startedAt": "2026-12-08T22:39:35.403Z",
+  "endedAt": "2026-12-08T22:39:45.311Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "upstream": "https://github.com/compiler-research/xeus-cpp-wasm",
+    "launcherCards": [
+      {
+        "title": "C++17",
+        "category": "Notebook"
+      },
+      {
+        "title": "C++20",
+        "category": "Notebook"
+      },
+      {
+        "title": "C++23",
+        "category": "Notebook"
+      },
+      {
+        "title": "C11",
+        "category": "Notebook"
+      },
+      {
+        "title": "C17",
+        "category": "Notebook"
+      },
+      {
+        "title": "C23",
+        "category": "Notebook"
+      },
+      {
+        "title": "C++17",
+        "category": "Console"
+      },
+      {
+        "title": "C++20",
+        "category": "Console"
+      },
+      {
+        "title": "C++23",
+        "category": "Console"
+      },
+      {
+        "title": "C11",
+        "category": "Console"
+      },
+      {
+        "title": "C17",
+        "category": "Console"
+      },
+      {
+        "title": "C23",
+        "category": "Console"
+      },
+      {
+        "title": "Create a new text file",
+        "category": "Other"
+      },
+      {
+        "title": "Create a new markdown file",
+        "category": "Other"
+      },
+      {
+        "title": "Live updating code documentation from the active kernel",
+        "category": "Other"
+      }
+    ],
+    "selectedCard": "C++23"
+  },
+  "network": {
+    "requestCount": 137,
+    "totalTransferBytes": 8552009,
+    "totalDecodedBytes": 114932584,
+    "wasmFiles": [
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/xeus/xeus-kernel/kernel_packages/cppinterop-1.7.0-h2072262_7.tar.gz",
+        "transferBytes": 0,
+        "decodedBytes": 21064897,
+        "contentType": "application/gzip"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/xeus/xeus-kernel/kernel_packages/boost-cpp-1.87.0-h7a4561d_1.tar.gz",
+        "transferBytes": 0,
+        "decodedBytes": 16927600,
+        "contentType": "application/gzip"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/extensions/@jupyterlite/xeus-extension/static/565.98d2d17d040e4973ffa3.js?v=98d2d17d040e4973ffa3",
+        "transferBytes": 3436440,
+        "decodedBytes": 9122194,
+        "contentType": "application/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/xeus/xeus-kernel/kernel_packages/openblas-0.3.26-he2bab3c_14.tar.gz",
+        "transferBytes": 0,
+        "decodedBytes": 6695232,
+        "contentType": "application/gzip"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/xeus/xeus-kernel/kernel_packages/python-3.13.1-h_c8de616_5_cp313.tar.gz",
+        "transferBytes": 0,
+        "decodedBytes": 6547215,
+        "contentType": "application/gzip"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/extensions/@jupyterlite/xeus-extension/static/78.cecf66866a52fd34d6b9.js?v=cecf66866a52fd34d6b9",
+        "transferBytes": 1716562,
+        "decodedBytes": 4558436,
+        "contentType": "application/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/extensions/@jupyterlite/xeus-extension/static/652.a3240670b29e4bbdc11d.js?v=a3240670b29e4bbdc11d",
+        "transferBytes": 1674098,
+        "decodedBytes": 4385823,
+        "contentType": "application/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/xeus/xeus-kernel/kernel_packages/xwidgets-0.29.1-h2072262_0.tar.gz",
+        "transferBytes": 0,
+        "decodedBytes": 3834925,
+        "contentType": "application/gzip"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/xeus/xeus-kernel/bin/xcpp.data",
+        "transferBytes": 0,
+        "decodedBytes": 3524416,
+        "contentType": "application/octet-stream"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/xeus/xeus-kernel/bin/xcpp.wasm",
+        "transferBytes": 0,
+        "decodedBytes": 3309233,
+        "contentType": "application/wasm"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/build/jlab_core.8f86ffc.js",
+        "transferBytes": 576658,
+        "decodedBytes": 2589840,
+        "contentType": "application/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/extensions/@jupyterlite/xeus-extension/static/unpack-DRTIF6WM.wasm",
+        "transferBytes": 0,
+        "decodedBytes": 1518377,
+        "contentType": "application/wasm"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/prefix-dev/parselmouth/main/files/compressed_mapping.json",
+        "transferBytes": 228936,
+        "decodedBytes": 983379,
+        "contentType": "text/plain; charset=utf-8"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/xeus/xeus-kernel/kernel_packages/symengine-0.14.0-h07d2894_6.tar.gz",
+        "transferBytes": 0,
+        "decodedBytes": 982240,
+        "contentType": "application/gzip"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/xeus/xeus-kernel/bin/xcpp.js",
+        "transferBytes": 0,
+        "decodedBytes": 806557,
+        "contentType": "application/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/xeus/xeus-kernel/kernel_packages/clang-resource-headers-20.1.8-hc286ada_0.tar.gz",
+        "transferBytes": 0,
+        "decodedBytes": 624145,
+        "contentType": "application/gzip"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/xeus/xeus-kernel/kernel_packages/xeus-5.2.4-h2072262_1.tar.gz",
+        "transferBytes": 0,
+        "decodedBytes": 449014,
+        "contentType": "application/gzip"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/xeus/xeus-kernel/kernel_packages/pip-25.2-pyh145f28c_0.tar.gz",
+        "transferBytes": 0,
+        "decodedBytes": 336144,
+        "contentType": "application/gzip"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/xeus/xeus-kernel/kernel_packages/xtensor-blas-0.23.0-h2072262_1.tar.gz",
+        "transferBytes": 0,
+        "decodedBytes": 309654,
+        "contentType": "application/gzip"
+      },
+      {
+        "url": "https://compiler-research.org/xeus-cpp-wasm/xeus/xeus-kernel/kernel_packages/xtensor-0.27.1-h2072262_0.tar.gz",
+        "transferBytes": 0,
+        "decodedBytes": 274985,
+        "contentType": "application/gzip"
+      }
+    ],
+    "totalTransferMB": 8.16,
+    "totalDecodedMB": 109.61
+  },
+  "timing": {
+    "coldInitMs": 2997,
+    "firstOpMs": 5095,
+    "warmCell1Ms": 597,
+    "warmCell2Ms": 831,
+    "warmMedianMs": 232
+  },
+  "memory": {
+    "peakJsHeapMB": 39.2
+  },
+  "fixtures": [
+    {
+      "name": "cpp23-headers",
+      "passed": true,
+      "elapsedMs": 5095,
+      "detail": "__cplusplus=202302\n"
+    },
+    {
+      "name": "cpp23-ranges-and-sort",
+      "passed": true,
+      "elapsedMs": 597,
+      "detail": "sum=50\n"
+    },
+    {
+      "name": "cpp23-expected-format-check",
+      "passed": true,
+      "elapsedMs": 831,
+      "detail": "expected=42\nfmt=42\n"
+    },
+    {
+      "name": "warm-compute-loop",
+      "passed": true,
+      "elapsedMs": 232,
+      "detail": "loop=5000050000\n"
+    }
+  ],
+  "consoleErrors": [
+    "exec: : Function not implemented"
+  ],
+  "requestFailures": []
+}
