@@ -447,6 +447,15 @@ flowchart TD
 | tools/trace-smoke.ts | agent-eval-suite | cli-eval-runners |
 | tools/prepare-pages-history.ts | agent-eval-suite | cli-eval-runners |
 | tools/validate-pages-history.ts | agent-eval-suite | cli-eval-runners |
+| lib/cue2code-intellisense.ts | editor-and-languages | monaco-code-editor |
+| packages/vfs/src/index.ts | editor-and-languages | modular-ide-platform |
+| packages/runtimes/src/index.ts | editor-and-languages | modular-ide-platform |
+| packages/intellisense/src/index.ts | editor-and-languages | modular-ide-platform |
+| packages/languages/src/index.ts | editor-and-languages | modular-ide-platform |
+| packages/code-editor/src/index.ts | editor-and-languages | monaco-code-editor |
+| packages/workbench/src/index.ts | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/agents/src/index.ts | agent-runtime-and-harness | modular-ide-platform |
+| packages/ide/src/index.ts | editor-and-languages | modular-ide-platform |
 
 ## Init Progress
 

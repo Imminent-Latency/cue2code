@@ -792,7 +792,10 @@ test("reflection workspace removes early-exit continuation copy, renders Send un
   assert.match(wsSource, /"Skip this reflection"/);
   assert.doesNotMatch(wsSource, /revealLine=\{editedLine\}/);
 
-  const editorSource = readFileSync("components/code-editor.tsx", "utf8");
+  const editorSource = readFileSync(
+    "packages/code-editor/src/code-editor.tsx",
+    "utf8",
+  );
   assert.match(editorSource, /minimalTextChange/);
   assert.match(editorSource, /model\.applyEdits/);
   assert.match(editorSource, /setScrollPosition\(\{ scrollTop, scrollLeft \}\)/);
