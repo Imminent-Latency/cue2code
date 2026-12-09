@@ -93,9 +93,9 @@ test('judge diagnostics send no executable payload and never repeat a rejected P
   for(const {url,options} of requests){assert.match(url,/two-sum\/(interpret_solution|submit)\/$/);assert.deepEqual(JSON.parse(options.body),{});}
   assert.ok(result.every(r=>r.error.includes('CSRF')));assert.doesNotMatch(JSON.stringify(result),/private/);
 });
-test('package has no tabs/offscreen/content script capability and only LeetCode + AoC network access',async()=>{
+test('package has minimal core permissions, lazy optional permissions, and only LeetCode + AoC optional access',async()=>{
   const manifest=JSON.parse(await readFile(new URL('../extension/manifest.json',import.meta.url),'utf8'));
-  assert.deepEqual(manifest.permissions,['cookies','storage','declarativeNetRequestWithHostAccess','nativeMessaging']);assert.deepEqual(manifest.host_permissions,['https://leetcode.com/*','https://adventofcode.com/*']);assert.equal(manifest.content_scripts,undefined);
+  assert.deepEqual(manifest.permissions,['storage']);assert.deepEqual(manifest.optional_permissions,['cookies','declarativeNetRequestWithHostAccess','nativeMessaging']);assert.equal(manifest.host_permissions,undefined);assert.deepEqual(manifest.optional_host_permissions,['https://leetcode.com/*','https://adventofcode.com/*']);assert.equal(manifest.content_scripts,undefined);
 });
 const fixtureExtensionId='a'.repeat(32);
 test('judge header rules cannot affect other sites, tabs, operations or methods',()=>{

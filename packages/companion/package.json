@@ -1,0 +1,16 @@
+{
+  "name": "@cue2code/companion",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone zero-extension local bridge server (WebSocket + pairing token) for Cue2Code IDE.",
+  "main": "./src/server.mjs",
+  "bin": {
+    "cue2code-companion": "./src/cli.mjs"
+  },
+  "exports": {
+    ".": "./src/server.mjs",
+    "./protocol": "./src/protocol.mjs",
+    "./security": "./src/security.mjs"
+  }
+}
