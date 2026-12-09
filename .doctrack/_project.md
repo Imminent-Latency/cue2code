@@ -124,6 +124,7 @@ flowchart TD
 | tools/practice-server.mjs | storage-and-profiles | practice-server-lifecycle |
 | tools/recover-data.ts | storage-and-profiles | practice-server-lifecycle |
 | tools/prepare-app.mjs | storage-and-profiles | practice-server-lifecycle |
+| tools/run-tests.mjs | storage-and-profiles | practice-server-lifecycle |
 | app/api/state/route.ts | storage-and-profiles | practice-server-lifecycle |
 | lib/http.ts | storage-and-profiles | http-and-validation |
 | lib/validation.ts | storage-and-profiles | http-and-validation |

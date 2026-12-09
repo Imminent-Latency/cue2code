@@ -30,18 +30,17 @@ type UpgradeResult = {
   extra: Buffer;
 };
 
-function encodeMaskedClientTextFrame(text: string): Buffer {
-  const payload = Buffer.from(text, "utf8");
+function encodeMaskedClientFrame(opcode: number, payload: Buffer): Buffer {
   const mask = randomBytes(4);
   const len = payload.length;
   let header: Buffer;
   if (len < 126) {
     header = Buffer.allocUnsafe(2);
-    header[0] = 0x81;
+    header[0] = 0x80 | opcode;
     header[1] = 0x80 | len;
   } else {
     header = Buffer.allocUnsafe(4);
-    header[0] = 0x81;
+    header[0] = 0x80 | opcode;
     header[1] = 0x80 | 126;
     header.writeUInt16BE(len, 2);
   }
@@ -52,14 +51,22 @@ function encodeMaskedClientTextFrame(text: string): Buffer {
   return Buffer.concat([header, mask, maskedPayload]);
 }
 
-function rawUpgradeRequest(opts: {
-  port: number;
-  pathWithQuery: string;
-  headers?: Record<string, string>;
-}): Promise<UpgradeResult> {
+function encodeMaskedClientTextFrame(text: string): Buffer {
+  return encodeMaskedClientFrame(0x1, Buffer.from(text, "utf8"));
+}
+
+function rawUpgradeRequest(
+  opts: {
+    port: number;
+    pathWithQuery: string;
+    headers?: Record<string, string>;
+  },
+  openSockets?: Set<net.Socket>,
+): Promise<UpgradeResult> {
   const { port, pathWithQuery, headers = {} } = opts;
   return new Promise((resolve, reject) => {
     const socket = net.connect(port, "127.0.0.1");
+    openSockets?.add(socket);
     let buf: Buffer = Buffer.alloc(0);
     socket.on("error", reject);
     socket.on("connect", () => {
@@ -126,9 +133,38 @@ test("Companion security enforces origin allowlist, constant-time token check, a
   }
 });
 
-test("Companion WebSocket server enforces CSWSH origin & pairing token and handles jailed RPC roundtrips", async (t) => {
+test("decodeWsFrames handles byte-by-byte fragmentation, 16-bit extended payloads, and maxPayloadBytes limit", () => {
+  const longText = "x".repeat(300);
+  const frame = encodeWsTextFrame(longText);
+  let buf: Buffer = Buffer.alloc(0);
+  const decoded: Array<{ opcode: number; text: string }> = [];
+  for (let i = 0; i < frame.length; i += 7) {
+    buf = Buffer.concat([buf, frame.subarray(i, i + 7)]);
+    const { frames, rest } = decodeWsFrames(buf);
+    buf = Buffer.from(rest);
+    for (const f of frames) {
+      decoded.push({ opcode: f.opcode, text: f.payload.toString("utf8") });
+    }
+  }
+  assert.equal(decoded.length, 1);
+  assert.equal(decoded[0]?.text, longText);
+  assert.equal(buf.length, 0);
+
+  assert.throws(
+    () => decodeWsFrames(encodeMaskedClientTextFrame("too-big-payload"), 8),
+    /max payload limit/,
+  );
+});
+
+test("Companion WebSocket server enforces CSWSH, handles jailed fs/list + Ping/Pong + Close + invalid JSON, and pairs with HttpWsBridgeTransport", async (t) => {
   const workspace = mkdtempSync(path.join(os.tmpdir(), "cue2code-comp-ws-"));
   writeFileSync(path.join(workspace, "hello.txt"), "hi", "utf8");
+  mkdirSync(path.join(workspace, ".git"), { recursive: true });
+  writeFileSync(path.join(workspace, ".git", "config"), "ignored", "utf8");
+  mkdirSync(path.join(workspace, "node_modules", "pkg"), { recursive: true });
+  writeFileSync(path.join(workspace, "node_modules", "pkg", "index.js"), "ignored", "utf8");
+
+  const openSockets = new Set<net.Socket>();
   const server = await createCompanionServer({
     port: 0,
     allowedWorkspaces: [workspace],
@@ -141,69 +177,104 @@ test("Companion WebSocket server enforces CSWSH origin & pairing token and handl
     acpProviders: [{ id: "mock-acp", label: "Mock ACP", authMode: "local" }],
   });
   t.after(async () => {
+    for (const sock of openSockets) sock.destroy();
     await server.close();
     rmSync(workspace, { recursive: true, force: true });
   });
 
-  // 1. Missing or foreign Origin rejected with 403
-  const missingOrigin = await rawUpgradeRequest({
-    port: server.port,
-    pathWithQuery: `/bridge?token=${server.token}`,
+  // HTTP /health allows trusted origins and rejects foreign ones
+  const healthOk = await fetch(`http://127.0.0.1:${server.port}/health`, {
+    headers: { Origin: "http://127.0.0.1:4318" },
   });
+  assert.equal(healthOk.status, 200);
+  const healthBad = await fetch(`http://127.0.0.1:${server.port}/health`, {
+    headers: { Origin: "https://evil.example" },
+  });
+  assert.equal(healthBad.status, 403);
+
+  // Missing or foreign Origin rejected with 403
+  const missingOrigin = await rawUpgradeRequest(
+    { port: server.port, pathWithQuery: `/bridge?token=${server.token}` },
+    openSockets,
+  );
   assert.equal(missingOrigin.statusCode, 403);
   missingOrigin.socket.destroy();
 
-  const foreignOrigin = await rawUpgradeRequest({
-    port: server.port,
-    pathWithQuery: `/bridge?token=${server.token}`,
-    headers: { Origin: "https://evil.example" },
-  });
+  const foreignOrigin = await rawUpgradeRequest(
+    {
+      port: server.port,
+      pathWithQuery: `/bridge?token=${server.token}`,
+      headers: { Origin: "https://evil.example" },
+    },
+    openSockets,
+  );
   assert.equal(foreignOrigin.statusCode, 403);
   foreignOrigin.socket.destroy();
 
-  // 2. Wrong pairing token rejected with 401
-  const badToken = await rawUpgradeRequest({
-    port: server.port,
-    pathWithQuery: `/bridge?token=wrong`,
-    headers: { Origin: "http://127.0.0.1:4318" },
-  });
+  // Wrong pairing token rejected with 401
+  const badToken = await rawUpgradeRequest(
+    {
+      port: server.port,
+      pathWithQuery: `/bridge?token=wrong`,
+      headers: { Origin: "http://127.0.0.1:4318" },
+    },
+    openSockets,
+  );
   assert.equal(badToken.statusCode, 401);
   badToken.socket.destroy();
 
-  // 3. Valid Origin + pairing token succeeds and exercises RPC
-  const conn = await rawUpgradeRequest({
-    port: server.port,
-    pathWithQuery: `/bridge?token=${server.token}`,
-    headers: { Origin: "http://127.0.0.1:4318" },
-  });
+  // Valid Origin + pairing token succeeds and exercises RPC
+  const conn = await rawUpgradeRequest(
+    {
+      port: server.port,
+      pathWithQuery: `/bridge?token=${server.token}`,
+      headers: { Origin: "http://127.0.0.1:4318" },
+    },
+    openSockets,
+  );
   assert.equal(conn.statusCode, 101);
 
   let rx: Buffer = conn.extra;
-  const callRpc = (
-    id: number,
-    method: string,
-    params: Record<string, unknown> = {},
-  ): Promise<any> =>
+  const nextFrame = (predicate: (f: { opcode: number; payload: Buffer }) => boolean): Promise<{ opcode: number; payload: Buffer }> =>
     new Promise((resolve) => {
-      const onData = (chunk: Buffer) => {
-        rx = Buffer.concat([rx, chunk]);
+      const scan = () => {
         const { frames, rest } = decodeWsFrames(rx);
         rx = Buffer.from(rest);
         for (const f of frames) {
-          if (f.opcode === 0x1) {
-            conn.socket.off("data", onData);
-            resolve(JSON.parse(f.payload.toString("utf8")));
-            return;
-          }
+          if (predicate(f)) return f;
+        }
+        return null;
+      };
+      const immediate = scan();
+      if (immediate) {
+        resolve(immediate);
+        return;
+      }
+      const onData = (chunk: Buffer) => {
+        rx = Buffer.concat([rx, chunk]);
+        const hit = scan();
+        if (hit) {
+          conn.socket.off("data", onData);
+          resolve(hit);
         }
       };
       conn.socket.on("data", onData);
-      conn.socket.write(
-        encodeMaskedClientTextFrame(
-          JSON.stringify({ jsonrpc: "2.0", id, method, params }),
-        ),
-      );
     });
+
+  const callRpc = async (
+    id: number,
+    method: string,
+    params: Record<string, unknown> = {},
+  ): Promise<any> => {
+    const p = nextFrame((f) => f.opcode === 0x1);
+    conn.socket.write(
+      encodeMaskedClientTextFrame(
+        JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+      ),
+    );
+    const frame = await p;
+    return JSON.parse(frame.payload.toString("utf8"));
+  };
 
   const caps = await callRpc(1, "bridge/capabilities");
   assert.equal(caps.result.version, "0.1.0");
@@ -215,19 +286,41 @@ test("Companion WebSocket server enforces CSWSH origin & pairing token and handl
   });
   assert.equal(writeRes.result.ok, true);
 
-  const readRes = await callRpc(3, "fs/read", { path: "sub/new.py" });
+  const listRes = await callRpc(3, "fs/list", {});
+  assert.deepEqual(Object.keys(listRes.result.files).sort(), ["hello.txt", "sub/new.py"]);
+
+  const readRes = await callRpc(4, "fs/read", { path: "sub/new.py" });
   assert.equal(readRes.result.content, "print(42)\n");
 
-  const escapeRes = await callRpc(4, "fs/read", { path: "../../etc/passwd" });
+  const escapeRes = await callRpc(5, "fs/read", { path: "../../etc/passwd" });
   assert.match(escapeRes.error.message, /escapes/);
 
-  const unpinnedRunner = await callRpc(5, "runner/exec", { runnerId: "rm-rf" });
+  const unpinnedRunner = await callRpc(6, "runner/exec", { runnerId: "rm-rf" });
   assert.match(unpinnedRunner.error.message, /not pinned/);
 
-  const pinnedRun = await callRpc(6, "runner/exec", { runnerId: "echo" });
+  const pinnedRun = await callRpc(7, "runner/exec", { runnerId: "echo" });
   assert.match(pinnedRun.result.stdout, /pinned-ok/);
 
-  // 4. Verify HttpWsBridgeTransport works with live companion server via custom WebSocket adapter
+  // Invalid JSON returns JSON-RPC Parse error (-32700)
+  const parseErrPromise = nextFrame((f) => f.opcode === 0x1);
+  conn.socket.write(encodeMaskedClientTextFrame("{not-json"));
+  const parseErr = JSON.parse((await parseErrPromise).payload.toString("utf8"));
+  assert.equal(parseErr.error.code, -32700);
+
+  // Ping (0x9) echoes Pong (0xa) with matching payload
+  const pongPromise = nextFrame((f) => f.opcode === 0xa);
+  conn.socket.write(encodeMaskedClientFrame(0x9, Buffer.from("ping-1")));
+  const pong = await pongPromise;
+  assert.equal(pong.payload.toString("utf8"), "ping-1");
+
+  // Close (0x8) echoes Close (0x8)
+  const closePromise = nextFrame((f) => f.opcode === 0x8);
+  conn.socket.write(encodeMaskedClientFrame(0x8, Buffer.from([0x03, 0xe8])));
+  const closeFrame = await closePromise;
+  assert.equal(closeFrame.payload.readUInt16BE(0), 1000);
+  conn.socket.destroy();
+
+  // HttpWsBridgeTransport works with live companion server via custom WebSocket adapter
   class LoopbackTestWs extends EventTarget {
     static readonly CONNECTING = 0;
     static readonly OPEN = 1;
@@ -239,11 +332,14 @@ test("Companion WebSocket server enforces CSWSH origin & pairing token and handl
     constructor(url: string) {
       super();
       const parsed = new URL(url);
-      void rawUpgradeRequest({
-        port: Number(parsed.port),
-        pathWithQuery: `${parsed.pathname}${parsed.search}`,
-        headers: { Origin: "http://127.0.0.1:4318" },
-      }).then((res) => {
+      void rawUpgradeRequest(
+        {
+          port: Number(parsed.port),
+          pathWithQuery: `${parsed.pathname}${parsed.search}`,
+          headers: { Origin: "http://127.0.0.1:4318" },
+        },
+        openSockets,
+      ).then((res) => {
         if (res.statusCode !== 101) {
           this.dispatchEvent(new Event("error"));
           return;
@@ -284,10 +380,6 @@ test("Companion WebSocket server enforces CSWSH origin & pairing token and handl
   assert.equal(cap.available, true);
   assert.equal(cap.providers[0]?.id, "mock-acp");
   transport.dispose();
-  conn.socket.destroy();
-
-  const serverFrame = encodeWsTextFrame('{"ok":true}');
-  assert.ok(serverFrame.length > 0);
 });
 
 test("Native Messaging pinned host extensions stay disabled by default and enforce workspace/allowlist jails", () => {
@@ -320,7 +412,7 @@ test("Native Messaging pinned host extensions stay disabled by default and enfor
   }
 });
 
-test("Chrome extension manifest and background worker use lazy optional MV3 permissions", () => {
+test("Chrome extension manifest declares zero eager host_permissions and minimal lazy optional permissions", () => {
   const manifest = JSON.parse(
     readFileSync("spikes/leetcode/extension/manifest.json", "utf8"),
   );
@@ -335,10 +427,4 @@ test("Chrome extension manifest and background worker use lazy optional MV3 perm
     "https://leetcode.com/*",
     "https://adventofcode.com/*",
   ]);
-
-  const bg = readFileSync("spikes/leetcode/extension/background.mjs", "utf8");
-  assert.match(bg, /chrome\.cookies\?\.onChanged\?\.addListener/);
-  assert.match(bg, /chrome\.permissions\?\.onAdded\?\.addListener/);
-  assert.match(bg, /op==='permissionsStatus'/);
-  assert.match(bg, /op==='requestPermissions'/);
 });

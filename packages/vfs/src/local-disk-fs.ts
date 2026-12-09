@@ -86,7 +86,13 @@ export class LocalDiskFileSystem implements FileSystemProvider {
   async stat(path: string): Promise<FileStat | null> {
     const clean = normalizeOptionalDirPath(path);
     if (!clean) return { kind: "directory", size: 0, mtimeMs: 0 };
-    const { dir, name } = await this.resolveParent(clean);
+    let dir: FileSystemDirectoryHandle;
+    let name: string;
+    try {
+      ({ dir, name } = await this.resolveParent(clean));
+    } catch {
+      return null;
+    }
     try {
       const fh = await dir.getFileHandle(name);
       const file = await fh.getFile();

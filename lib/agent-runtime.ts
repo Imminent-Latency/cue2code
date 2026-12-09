@@ -328,6 +328,7 @@ export class AgentRuntime {
   acp = new AcpRuntimePool();
   openaiCompat = new OpenAiCompatRuntime();
   includeAcpModels = !process.env.NODE_TEST_CONTEXT;
+  includeOpenAiCompatModels = !process.env.NODE_TEST_CONTEXT;
   model = baselineAgentModel();
   interruptAttemptBackground(attemptId: string) {
     const cancel = this.backgroundInterrupts.get(attemptId);
@@ -694,7 +695,8 @@ export class AgentRuntime {
       }
     }
     const includeAcp = (options?.includeAcp ?? true) && this.includeAcpModels;
-    const includeOpenAiCompat = options?.includeOpenAiCompat ?? true;
+    const includeOpenAiCompat =
+      options?.includeOpenAiCompat ?? this.includeOpenAiCompatModels;
     const [acpStatuses, openaiCompatStatuses] = await Promise.all([
       includeAcp ? this.acp.statuses(["claude-acp", "agy-acp"]).catch(() => []) : [],
       includeOpenAiCompat
@@ -738,7 +740,8 @@ export class AgentRuntime {
     const models: AgentModel[] = [];
     const includeCodex = options?.includeCodex ?? true;
     const includeAcp = (options?.includeAcp ?? true) && this.includeAcpModels;
-    const includeOpenAiCompat = options?.includeOpenAiCompat ?? true;
+    const includeOpenAiCompat =
+      options?.includeOpenAiCompat ?? this.includeOpenAiCompatModels;
     if (includeCodex) {
       if (
         this.codexModelsCache &&
