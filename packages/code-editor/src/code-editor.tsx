@@ -101,8 +101,9 @@ export function CoreCodeEditor({
   editorRef,
   dataAttributes,
 }: CoreCodeEditorProps) {
-  if (!monacoLoaderConfigured) {
-    loader.config({ paths: { vs: monacoVsPath } });
+  const monacoLoader = (loader as any)?.default ?? loader;
+  if (!monacoLoaderConfigured && typeof monacoLoader?.config === "function") {
+    monacoLoader.config({ paths: { vs: monacoVsPath } });
     monacoLoaderConfigured = true;
   }
 
@@ -604,7 +605,7 @@ export function CoreCodeEditor({
   useEffect(() => {
     let cancelled = false;
     const disposables: { dispose: () => void }[] = [];
-    void loader.init().then((monaco) => {
+    void monacoLoader.init().then((monaco: typeof Monaco) => {
       if (cancelled || !container.current) return;
       ensureEditorTheme(monaco, prefsRef.current.theme, customThemes);
       const activePlugin = registry.get(language);

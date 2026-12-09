@@ -255,6 +255,12 @@ export class WorkbenchExtensionHost {
     return [...this.virtualTabs.values()];
   }
 
+  closeVirtualTab(id: string): void {
+    if (this.virtualTabs.delete(id)) {
+      this.notify();
+    }
+  }
+
   createContext(): WorkbenchExtensionContext {
     return {
       editor: {

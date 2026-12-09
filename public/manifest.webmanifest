@@ -1,0 +1,23 @@
+{
+  "name": "Cue2Code IDE",
+  "short_name": "Cue2Code IDE",
+  "description": "Zero-companion 6-language browser WASM IDE (Java 25, C++23, Python 3.14, JS, TS 7, Rust).",
+  "start_url": "/ide",
+  "scope": "/ide",
+  "display": "standalone",
+  "background_color": "#13191d",
+  "theme_color": "#13191d",
+  "file_handlers": [
+    {
+      "action": "/ide",
+      "accept": {
+        "text/x-java-source": [".java"],
+        "text/x-c++src": [".cpp", ".cc", ".cxx", ".hpp", ".h"],
+        "text/x-python": [".py"],
+        "text/javascript": [".js", ".mjs"],
+        "application/typescript": [".ts"],
+        "text/rust": [".rs"]
+      }
+    }
+  ]
+}

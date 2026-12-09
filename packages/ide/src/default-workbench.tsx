@@ -12,7 +12,12 @@ import {
   type EditorPreferences,
 } from "@cue2code/code-editor";
 import { RuntimeRegistry } from "@cue2code/runtimes";
-import { MemoryFileSystem, type FileSystemProvider } from "@cue2code/vfs";
+import {
+  LocalDiskFileSystem,
+  MemoryFileSystem,
+  type FileSystemProvider,
+} from "@cue2code/vfs";
+import { OfflineAssetManager, usePwaStatus } from "@cue2code/vfs/pwa";
 import {
   createPolicy,
   EditorSurface,
@@ -25,10 +30,37 @@ import {
   WorkbenchToolbar,
   type ExtensionPolicy,
   type TerminalRunRecord,
+  type VirtualEditorTab,
   type WorkbenchExtension,
   type WorkbenchMode,
   type WorkbenchWindowDef,
 } from "@cue2code/workbench";
+import { createSearchExtension } from "@cue2code/workbench/ext/search";
+import { createOutlineExtension } from "@cue2code/workbench/ext/outline";
+import {
+  CommandPaletteModal,
+  createCommandPaletteExtension,
+} from "@cue2code/workbench/ext/command-palette";
+import {
+  createSettingsExtension,
+  loadEditorPreferences,
+  saveEditorPreferences,
+} from "@cue2code/workbench/ext/settings";
+import {
+  createStatusBarExtension,
+  WorkbenchStatusBar,
+} from "@cue2code/workbench/ext/status-bar";
+import { type AgentProvider } from "@cue2code/agents";
+import { createAiAssistantExtension } from "@cue2code/agents/ext/ai-assistant";
+
+export type EnabledBuiltinExtensions = {
+  search?: boolean;
+  outline?: boolean;
+  commandPalette?: boolean;
+  settings?: boolean;
+  statusBar?: boolean;
+  aiAssistant?: boolean;
+};
 
 export type DefaultWorkbenchConfigOptions = {
   languages?: BuiltinLanguageId[];
@@ -40,7 +72,7 @@ export type DefaultWorkbenchConfigOptions = {
 };
 
 export type DefaultWorkbenchRuntime = {
-  vfs: MemoryFileSystem;
+  vfs: FileSystemProvider;
   intellisense: IntelliSenseRegistry;
   runtimes: RuntimeRegistry;
   policy: ExtensionPolicy;
@@ -60,11 +92,7 @@ export function createDefaultWorkbenchConfig(
     runtimes.register(pack.runtime);
   }
 
-  const vfs =
-    options.vfs instanceof MemoryFileSystem
-      ? options.vfs
-      : new MemoryFileSystem(options.initialFiles ?? {});
-
+  const vfs = options.vfs ?? new MemoryFileSystem(options.initialFiles ?? {});
   const policy = options.policy ?? createPolicy(options.mode ?? "ide");
   const extensionHost =
     options.extensionHost ??
@@ -83,30 +111,7 @@ export function createDefaultWorkbenchConfig(
   };
 }
 
-export type DefaultWorkbenchProps = {
-  title?: string;
-  initialLanguage?: BuiltinLanguageId;
-  initialFiles?: Record<string, string>;
-  languages?: BuiltinLanguageId[];
-  mode?: WorkbenchMode;
-  preferences?: Partial<EditorPreferences>;
-  extensions?: WorkbenchExtension[];
-  onRun?: (req: {
-    language: BuiltinLanguageId;
-    entryPath: string;
-    files: Record<string, string>;
-    stdin: string;
-  }) => Promise<{
-    status: TerminalRunRecord["status"];
-    stdout: string;
-    stderr: string;
-    compileError?: string;
-    runMs?: number;
-  }>;
-  trailingActions?: React.ReactNode;
-};
-
-const STARTER_BY_LANGUAGE: Record<
+export const STARTER_BY_LANGUAGE: Record<
   BuiltinLanguageId,
   { path: string; code: string }
 > = {
@@ -136,7 +141,7 @@ const STARTER_BY_LANGUAGE: Record<
   },
 };
 
-function inferLangFromPath(
+export function inferLangFromPath(
   filePath: string,
   fallback: BuiltinLanguageId,
 ): BuiltinLanguageId {
@@ -152,17 +157,49 @@ function inferLangFromPath(
   return fallback;
 }
 
+export type DefaultWorkbenchProps = {
+  title?: string;
+  initialLanguage?: BuiltinLanguageId;
+  initialFiles?: Record<string, string>;
+  languages?: BuiltinLanguageId[];
+  mode?: WorkbenchMode;
+  preferences?: Partial<EditorPreferences>;
+  extensions?: WorkbenchExtension[];
+  enabledExtensions?: EnabledBuiltinExtensions;
+  agentProvider?: AgentProvider;
+  pwa?: boolean;
+  onRun?: (req: {
+    language: BuiltinLanguageId;
+    entryPath: string;
+    files: Record<string, string>;
+    stdin: string;
+  }) => Promise<{
+    status: TerminalRunRecord["status"];
+    stdout: string;
+    stderr: string;
+    compileError?: string;
+    runMs?: number;
+  }>;
+  trailingActions?: React.ReactNode;
+};
+
 export function DefaultWorkbench({
   title = "Cue2Code IDE",
   initialLanguage = "python",
   initialFiles,
   languages,
   mode = "ide",
-  preferences,
+  preferences: initialPrefsOverride,
+  extensions: customExtensions = [],
+  enabledExtensions,
+  agentProvider,
+  pwa = true,
   onRun,
   trailingActions,
 }: DefaultWorkbenchProps) {
   const starter = STARTER_BY_LANGUAGE[initialLanguage];
+  const [selectedLanguage, setSelectedLanguage] =
+    useState<BuiltinLanguageId>(initialLanguage);
   const [files, setFiles] = useState<Record<string, string>>(
     () => initialFiles ?? { [starter.path]: starter.code },
   );
@@ -172,13 +209,47 @@ export function DefaultWorkbench({
       starter.path,
   );
   const [openTabs, setOpenTabs] = useState<string[]>(() => [activeFile]);
+  const [splitFile, setSplitFile] = useState<string | null>(null);
+  const [activeVirtualTabId, setActiveVirtualTabId] = useState<string>();
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [argsValue, setArgsValue] = useState("");
   const [runs, setRuns] = useState<TerminalRunRecord[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [diagErrors, setDiagErrors] = useState(0);
   const [diagStatus, setDiagStatus] = useState("Ready");
+  const [offlineCaching, setOfflineCaching] = useState(false);
+  const [cachedLabel, setCachedLabel] = useState<string>("");
+  const [prefs, setPrefs] = useState<EditorPreferences>(() => ({
+    ...loadEditorPreferences(undefined),
+    ...(initialPrefsOverride ?? {}),
+  }));
+  const [canOpenLocalDir, setCanOpenLocalDir] = useState(false);
+
+  useEffect(() => {
+    setPrefs({
+      ...loadEditorPreferences(),
+      ...(initialPrefsOverride ?? {}),
+    });
+    setCanOpenLocalDir(
+      typeof window !== "undefined" &&
+        typeof (window as any).showDirectoryPicker === "function",
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const editorRef = useRef<CodeEditorHandle | null>(null);
+  const filesRef = useRef(files);
+  filesRef.current = files;
+  const activeFileRef = useRef(activeFile);
+  activeFileRef.current = activeFile;
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  const diskFsRef = useRef<LocalDiskFileSystem | null>(null);
+  const layoutOpenWindowRef = useRef<(id: string) => void>(() => {});
+
+  const pwaStatus = usePwaStatus({ enabled: pwa });
+  const assetManager = useMemo(() => new OfflineAssetManager(), []);
 
   const runtime = useMemo(
     () => createDefaultWorkbenchConfig({ languages, mode, initialFiles: files }),
@@ -186,21 +257,155 @@ export function DefaultWorkbench({
     [],
   );
 
+  const activeLang = inferLangFromPath(activeFile, selectedLanguage);
+  const activeValue = files[activeFile] ?? "";
+
+  // Keep in-memory VFS and mounted extensions (Search/Outline) synced with React file state.
   useEffect(() => {
+    if (diskFsRef.current) return;
+    const vfs = runtime.vfs;
+    void (async () => {
+      const existing = await vfs.listFiles();
+      for (const oldPath of Object.keys(existing)) {
+        if (!(oldPath in files)) {
+          await vfs.delete(oldPath).catch(() => {});
+        }
+      }
+      for (const [fPath, content] of Object.entries(files)) {
+        if (existing[fPath] !== content) {
+          await vfs.writeFile(fPath, content);
+        }
+      }
+      runtime.extensionHost.emitContentChange({
+        value: files[activeFile] ?? "",
+        edits: [],
+        origin: "vfs-sync",
+        filePath: activeFile,
+      });
+    })();
+  }, [activeFile, files, runtime]);
+
+  const handleOpenFile = useCallback((filePath: string) => {
+    setActiveVirtualTabId(undefined);
+    setActiveFile(filePath);
+    setOpenTabs((prev) => (prev.includes(filePath) ? prev : [...prev, filePath]));
+  }, []);
+
+  const handlePrefsChange = useCallback((next: EditorPreferences) => {
+    setPrefs(next);
+    saveEditorPreferences(next);
+  }, []);
+
+  const handleSwitchStarterLanguage = useCallback((lang: BuiltinLanguageId) => {
+    setSelectedLanguage(lang);
+    const tpl = STARTER_BY_LANGUAGE[lang];
+    setFiles((prev) => (tpl.path in prev ? prev : { ...prev, [tpl.path]: tpl.code }));
+    setActiveVirtualTabId(undefined);
+    setActiveFile(tpl.path);
+    setOpenTabs((prev) => (prev.includes(tpl.path) ? prev : [...prev, tpl.path]));
+  }, []);
+
+  const handleOpenLocalFolder = useCallback(async () => {
+    const picker = (window as any)?.showDirectoryPicker;
+    if (typeof picker !== "function") return;
+    try {
+      const dirHandle = await picker();
+      const disk = new LocalDiskFileSystem(dirHandle);
+      diskFsRef.current = disk;
+      const diskFiles = await disk.listFiles();
+      const entries = Object.keys(diskFiles);
+      if (entries.length > 0) {
+        setFiles(diskFiles);
+        setActiveFile(entries[0]!);
+        setOpenTabs(entries.slice(0, 6));
+      }
+    } catch {
+      /* user cancelled directory picker */
+    }
+  }, []);
+
+  // Wire host bindings & register built-in + custom extensions once
+  const [hostTick, setHostTick] = useState(0);
+  useEffect(() => {
+    const host = runtime.extensionHost;
+    host.bindHost({
+      getEditorHandle: () => editorRef.current,
+      getActiveDocument: () => {
+        const path = activeFileRef.current;
+        const lang = inferLangFromPath(path, selectedLanguage);
+        return {
+          filePath: path,
+          language: lang,
+          content: filesRef.current[path] ?? "",
+        };
+      },
+      getFileSystem: () => diskFsRef.current ?? runtime.vfs,
+      onOpenFile: handleOpenFile,
+      onOpenPane: (id) => layoutOpenWindowRef.current(id),
+    });
+
+    const opts = enabledExtensions ?? {};
+    const toActivate: WorkbenchExtension[] = [];
+    if (opts.search !== false) toActivate.push(createSearchExtension());
+    if (opts.outline !== false) toActivate.push(createOutlineExtension());
+    if (opts.commandPalette !== false) {
+      toActivate.push(
+        createCommandPaletteExtension({ onOpenPalette: () => setPaletteOpen(true) }),
+      );
+    }
+    if (opts.settings !== false) {
+      toActivate.push(
+        createSettingsExtension({
+          getPreferences: () => prefsRef.current,
+          onChangePreferences: handlePrefsChange,
+        }),
+      );
+    }
+    if (opts.statusBar !== false) {
+      toActivate.push(createStatusBarExtension());
+    }
+    if (opts.aiAssistant !== false && runtime.policy.can("aiAssist")) {
+      toActivate.push(createAiAssistantExtension({ provider: agentProvider }));
+    }
+    for (const ext of customExtensions) toActivate.push(ext);
+
+    for (const ext of toActivate) {
+      host.activate(ext);
+    }
+
+    let prevVTabCount = host.getVirtualTabs().length;
+    const unsub = host.subscribe(() => {
+      setHostTick((n) => n + 1);
+      const vtabs = host.getVirtualTabs();
+      if (vtabs.length > prevVTabCount) {
+        setActiveVirtualTabId(vtabs[vtabs.length - 1]!.id);
+      }
+      prevVTabCount = vtabs.length;
+    });
+    setHostTick((n) => n + 1);
+
     return () => {
+      unsub();
+      host.disposeAll();
       for (const engine of runtime.intellisense.allEngines()) {
         engine.stop?.();
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runtime]);
 
-  const activeLang = inferLangFromPath(activeFile, initialLanguage);
-  const activeValue = files[activeFile] ?? "";
-
-  const handleOpenFile = useCallback((filePath: string) => {
-    setActiveFile(filePath);
-    setOpenTabs((prev) => (prev.includes(filePath) ? prev : [...prev, filePath]));
-  }, []);
+  // Command palette shortcut (Cmd+K / Ctrl+K / Cmd+P / Ctrl+P)
+  useEffect(() => {
+    if (enabledExtensions?.commandPalette === false) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === "k" || e.key.toLowerCase() === "p")) {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [enabledExtensions?.commandPalette]);
 
   const handleRun = useCallback(async () => {
     if (!onRun || busy) return;
@@ -228,8 +433,32 @@ export function DefaultWorkbench({
     }
   }, [activeFile, activeLang, argsValue, busy, files, onRun]);
 
-  const windows: WorkbenchWindowDef[] = useMemo(
-    () => [
+  const virtualTabs: VirtualEditorTab[] = useMemo(() => {
+    void hostTick;
+    return runtime.extensionHost.getVirtualTabs();
+  }, [hostTick, runtime]);
+
+  const statusItems = useMemo(() => {
+    void hostTick;
+    const items = runtime.extensionHost.getStatusBarItems();
+    return [
+      ...items,
+      ...(pwa
+        ? [
+            {
+              id: "pwa-offline",
+              alignment: "left" as const,
+              priority: 50,
+              text: pwaStatus.online ? "Online (Cache Ready)" : "Offline Mode",
+              tone: pwaStatus.online ? ("ok" as const) : ("warning" as const),
+            },
+          ]
+        : []),
+    ];
+  }, [hostTick, pwa, pwaStatus.online, runtime]);
+
+  const windows: WorkbenchWindowDef[] = useMemo(() => {
+    const base: WorkbenchWindowDef[] = [
       {
         id: "files",
         title: "Files",
@@ -281,9 +510,25 @@ export function DefaultWorkbench({
           />
         ),
       },
-    ],
-    [activeFile, argsValue, busy, files, handleOpenFile, handleRun, runs, selectedRunId],
-  );
+    ];
+    void hostTick;
+    const seen = new Set(base.map((w) => w.id));
+    for (const pane of runtime.extensionHost.getDockPanes()) {
+      if (seen.has(pane.id)) continue;
+      seen.add(pane.id);
+      base.push({
+        id: pane.id,
+        title: pane.title,
+        icon: pane.icon,
+        defaultZone: pane.defaultZone,
+        allowedZones: pane.allowedZones,
+        badge: pane.badge,
+        headerActions: pane.headerActions,
+        render: pane.render,
+      });
+    }
+    return base;
+  }, [activeFile, argsValue, busy, files, handleOpenFile, handleRun, hostTick, runs, runtime, selectedRunId]);
 
   const features = useMemo(() => resolveWorkbenchFeatures("sandbox"), []);
   const layoutController = useWorkbenchLayout({
@@ -291,75 +536,218 @@ export function DefaultWorkbench({
     windows,
     features,
   });
+  layoutOpenWindowRef.current = layoutController.openWindow;
 
   return (
-    <WorkbenchShell
-      className="wb-workbench"
-      layoutController={layoutController}
-      features={features}
-      windows={windows}
-      splitStorageKeys={{
-        left: "cue2code.default-ide.split.left",
-        right: "cue2code.default-ide.split.right",
-        bottom: "cue2code.default-ide.split.bottom",
-      }}
-      toolbar={
-        <WorkbenchToolbar
-          title={title}
-          actions={
-            onRun ? (
-              <button
-                type="button"
-                className="button primary compact"
-                disabled={busy}
-                onClick={handleRun}
-              >
-                {busy ? "Running…" : "Run"}
-              </button>
-            ) : null
-          }
-          trailingActions={trailingActions}
-        />
-      }
-      center={
-        <EditorSurface
-          multiFileTabs
-          openTabs={openTabs}
-          activeFile={activeFile}
-          onSelectTab={handleOpenFile}
-          onCloseTab={(tab) => {
-            setOpenTabs((prev) => {
-              const remaining = prev.filter((t) => t !== tab);
-              if (tab === activeFile && remaining.length > 0) {
-                setActiveFile(remaining[0]!);
-              }
-              return remaining;
-            });
-          }}
-          saveStatus="Saved"
-          diagnosticErrors={diagErrors}
-          diagnosticStatus={diagStatus}
-          statusMeta={activeFile}
-          editor={
-            <CoreCodeEditor
-              editorRef={editorRef}
-              value={activeValue}
-              language={activeLang}
-              filePath={activeFile}
-              workspaceFiles={files}
-              registry={runtime.intellisense}
-              preferences={preferences}
-              onDiagnostics={(count, status) => {
-                setDiagErrors(count);
-                setDiagStatus(status);
-              }}
-              onEdit={(nextValue) => {
-                setFiles((prev) => ({ ...prev, [activeFile]: nextValue }));
-              }}
-            />
-          }
-        />
-      }
-    />
+    <>
+      <WorkbenchShell
+        className="wb-workbench"
+        layoutController={layoutController}
+        extensionHost={runtime.extensionHost}
+        features={features}
+        windows={windows}
+        splitStorageKeys={{
+          left: "cue2code.default-ide.split.left",
+          right: "cue2code.default-ide.split.right",
+          bottom: "cue2code.default-ide.split.bottom",
+        }}
+        statusBar={
+          enabledExtensions?.statusBar !== false ? (
+            <WorkbenchStatusBar items={statusItems} />
+          ) : undefined
+        }
+        toolbar={
+          <WorkbenchToolbar
+            title={title}
+            center={
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <select
+                  aria-label="Language starter"
+                  value={activeLang}
+                  onChange={(e) =>
+                    handleSwitchStarterLanguage(e.target.value as BuiltinLanguageId)
+                  }
+                  style={{
+                    background: "#0d1418",
+                    color: "var(--wb-text)",
+                    border: "1px solid var(--wb-border)",
+                    borderRadius: 4,
+                    padding: "3px 8px",
+                    fontSize: 12,
+                  }}
+                >
+                  {(languages ?? [
+                    "python",
+                    "javascript",
+                    "typescript",
+                    "java",
+                    "cpp",
+                    "rust",
+                  ]).map((id) => (
+                    <option key={id} value={id}>
+                      {id.toUpperCase()}
+                    </option>
+                  ))}
+                </select>
+                {canOpenLocalDir && (
+                  <button
+                    type="button"
+                    className="button ghost compact"
+                    onClick={() => void handleOpenLocalFolder()}
+                  >
+                    Open Folder
+                  </button>
+                )}
+              </div>
+            }
+            actions={
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                {onRun && (
+                  <button
+                    type="button"
+                    className="button primary compact"
+                    disabled={busy}
+                    onClick={handleRun}
+                  >
+                    {busy ? "Running…" : "Run"}
+                  </button>
+                )}
+                {pwa && (
+                  <button
+                    type="button"
+                    className="button ghost compact"
+                    disabled={offlineCaching}
+                    onClick={async () => {
+                      setOfflineCaching(true);
+                      try {
+                        const res = await assetManager.cacheLanguageAssets(activeLang);
+                        setCachedLabel(`${activeLang}: ${res.cached} cached`);
+                      } finally {
+                        setOfflineCaching(false);
+                      }
+                    }}
+                  >
+                    {offlineCaching ? "Caching…" : cachedLabel || "Cache Offline"}
+                  </button>
+                )}
+                {pwa && pwaStatus.installable && !pwaStatus.installed && (
+                  <button
+                    type="button"
+                    className="button ghost compact"
+                    onClick={() => void pwaStatus.promptInstall()}
+                  >
+                    Install IDE
+                  </button>
+                )}
+              </div>
+            }
+            trailingActions={trailingActions}
+          />
+        }
+        center={
+          <EditorSurface
+            multiFileTabs
+            openTabs={openTabs}
+            activeFile={activeFile}
+            onSelectTab={handleOpenFile}
+            onCloseTab={(tab) => {
+              setOpenTabs((prev) => {
+                const remaining = prev.filter((t) => t !== tab);
+                if (tab === activeFile && remaining.length > 0) {
+                  setActiveFile(remaining[0]!);
+                }
+                return remaining;
+              });
+            }}
+            virtualTabs={virtualTabs}
+            activeVirtualTabId={activeVirtualTabId}
+            onSelectVirtualTab={setActiveVirtualTabId}
+            onCloseVirtualTab={(id) => {
+              runtime.extensionHost.closeVirtualTab(id);
+              if (activeVirtualTabId === id) setActiveVirtualTabId(undefined);
+            }}
+            renderVirtualTab={(tab) => {
+              const renderer = runtime.extensionHost.tabRenderers.get(tab.type);
+              return renderer ? (
+                renderer.render(tab, {
+                  close: () => {
+                    runtime.extensionHost.closeVirtualTab(tab.id);
+                    setActiveVirtualTabId(undefined);
+                  },
+                })
+              ) : (
+                <div className="wb-ext-pane">No renderer for tab type {tab.type}</div>
+              );
+            }}
+            onToggleSplit={() => {
+              setSplitFile((prev) =>
+                prev ? null : openTabs.find((t) => t !== activeFile) ?? activeFile,
+              );
+            }}
+            splitRight={
+              splitFile
+                ? {
+                    activeFile: splitFile,
+                    openTabs,
+                    onSelectTab: setSplitFile,
+                    onCloseSplit: () => setSplitFile(null),
+                    editor: (
+                      <CoreCodeEditor
+                        value={files[splitFile] ?? ""}
+                        language={inferLangFromPath(splitFile, selectedLanguage)}
+                        filePath={splitFile}
+                        workspaceFiles={files}
+                        registry={runtime.intellisense}
+                        preferences={prefs}
+                        onEdit={(nextVal) => {
+                          setFiles((prev) => ({ ...prev, [splitFile]: nextVal }));
+                        }}
+                      />
+                    ),
+                  }
+                : null
+            }
+            saveStatus="Saved"
+            diagnosticErrors={diagErrors}
+            diagnosticStatus={diagStatus}
+            statusMeta={activeFile}
+            editor={
+              <CoreCodeEditor
+                editorRef={editorRef}
+                value={activeValue}
+                language={activeLang}
+                filePath={activeFile}
+                workspaceFiles={files}
+                registry={runtime.intellisense}
+                preferences={prefs}
+                onDiagnostics={(count, status) => {
+                  setDiagErrors(count);
+                  setDiagStatus(status);
+                }}
+                onEdit={(nextValue) => {
+                  setFiles((prev) => ({ ...prev, [activeFile]: nextValue }));
+                  runtime.extensionHost.emitContentChange({
+                    value: nextValue,
+                    edits: [],
+                    origin: "editor",
+                    filePath: activeFile,
+                  });
+                }}
+                onSelectionContext={(selCtx) => {
+                  runtime.extensionHost.emitSelectionChange(selCtx);
+                }}
+              />
+            }
+          />
+        }
+      />
+      <CommandPaletteModal
+        open={paletteOpen}
+        commands={runtime.extensionHost.getCommands()}
+        files={Object.keys(files)}
+        onSelectFile={handleOpenFile}
+        onClose={() => setPaletteOpen(false)}
+      />
+    </>
   );
 }
