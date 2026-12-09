@@ -2478,7 +2478,7 @@ export function computePrescriptionContextKey(args: {
   });
 }
 
-/** F5: Language-aware starter validation (Java & C++26 parity). */
+/** F5: Language-aware starter validation (Java & C++23 parity). */
 export function validateInspectedStarter(
   rawProblem: { titleSlug: string; locked: boolean; javaStarter?: string | null; cppStarter?: string | null; content: string; systemdesign?: boolean },
   language: LanguageId,
@@ -3972,7 +3972,7 @@ test("v9 F1 & F2: timebox math (standardMinutes, ΔD_time, ±5m manual cap, maxM
   assert.deepEqual(filteredByTime.map((p) => p.slug), ["quick-easy"]);
 });
 
-test("v9 F3, F5, F6, F7, F8: welcomeDismissed vs bundled historySeed, C++26 parity, 48 band-verified seeds + mute fallback, fast onboarding", () => {
+test("v9 F3, F5, F6, F7, F8: welcomeDismissed vs bundled historySeed, C++23 parity, 48 band-verified seeds + mute fallback, fast onboarding", () => {
   // F3: Fresh DB with 3 bundled historySeed notes still shows Welcome until welcomeDismissed
   assert.equal(shouldShowWelcomePicker({ welcomeDismissed: false, prescribedCount: 0, bundledImportCount: 3, userImportCount: 0 }), true);
   assert.equal(shouldShowWelcomePicker({ welcomeDismissed: false, prescribedCount: 0, bundledImportCount: 3, userImportCount: 5 }), true);

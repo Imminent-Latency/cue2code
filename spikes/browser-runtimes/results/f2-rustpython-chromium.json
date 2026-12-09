@@ -1,0 +1,67 @@
+{
+  "spike": "f2-rustpython",
+  "browser": "chromium",
+  "browserVersion": "156.0.8078.4",
+  "url": "https://rustpython.github.io/demo/",
+  "startedAt": "2026-12-08T23:27:09.203Z",
+  "endedAt": "2026-12-08T23:27:14.834Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "upstream": "https://github.com/RustPython/RustPython",
+    "license": "MIT",
+    "pythonVersionLine": "ver=3.15 sys=3.15.0.alpha",
+    "supportsPep695": true
+  },
+  "network": {
+    "requestCount": 7,
+    "totalTransferBytes": 29450549,
+    "totalDecodedBytes": 30031464,
+    "wasmFiles": [
+      {
+        "url": "https://rustpython.github.io/demo/028db2fc99b207a97dc2.module.wasm",
+        "transferBytes": 29186678,
+        "decodedBytes": 29170188,
+        "contentType": "application/wasm"
+      },
+      {
+        "url": "https://rustpython.github.io/demo/index.js",
+        "transferBytes": 243040,
+        "decodedBytes": 819330,
+        "contentType": "application/javascript; charset=utf-8"
+      }
+    ],
+    "totalTransferMB": 28.09,
+    "totalDecodedMB": 28.64
+  },
+  "timing": {
+    "coldInitMs": 5095,
+    "firstOpMs": 21,
+    "warmMedianMs": 370
+  },
+  "memory": {
+    "peakJsHeapMB": 5.48
+  },
+  "fixtures": [
+    {
+      "name": "version-and-stdlib",
+      "passed": true,
+      "elapsedMs": 21,
+      "detail": "{\"ok\":true,\"out\":\"ver=3.15 sys=3.15.0.alpha\\ntop=1 pos=1 cnt=2\\n\"}"
+    },
+    {
+      "name": "py312-type-param-check",
+      "passed": true,
+      "elapsedMs": 2,
+      "detail": "{\"ok\":true,\"out\":\"42\\n\"}"
+    },
+    {
+      "name": "compute-loop-1m",
+      "passed": true,
+      "elapsedMs": 370,
+      "detail": "{\"ok\":true,\"out\":\"14652405217401414720\\n\"}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

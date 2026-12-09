@@ -182,11 +182,14 @@ export class Bridge {
   }
   async start({kind,slug:problemSlug,code,input,idempotencyKey,lang='java'}){
     if(!['run','submit'].includes(kind))throw new Error('Invalid judge operation');
-    if(!['java','cpp'].includes(lang))throw new Error('Unsupported language');
+    const canonicalKey=lang==='python3'?'python':lang;
+    const slugMap={java:'java',cpp:'cpp',python:'python3',javascript:'javascript',typescript:'typescript',rust:'rust'};
+    const leetcodeLang=slugMap[canonicalKey];
+    if(!leetcodeLang)throw new Error('Unsupported language');
     slug(problemSlug);string(code,100000,'source');key(idempotencyKey);
     if(kind==='run'&&input!==undefined)string(input,100000,'test input');
     const fpPayload={kind,slug:problemSlug,code,input:kind==='run'?input:undefined};
-    if(lang!=='java')fpPayload.lang=lang;
+    if(leetcodeLang!=='java')fpPayload.lang=leetcodeLang;
     const fingerprint=await hash(JSON.stringify(fpPayload));
     const records=await this.storage.get(null),existing=records[recordPrefix+idempotencyKey];
     const account=await this.auth();
@@ -198,14 +201,14 @@ export class Bridge {
     if(Object.values(records).some(j=>j.account===account.username&&j.state==='judging'))throw new Error('Finish checking the active judge request first.');
     if(Object.keys(records).filter(k=>k.startsWith(recordPrefix)).length>=100)throw new Error('The local extension journal is full. Export your results before clearing extension data.');
     const problem=await this.client.problem(problemSlug);
-    const starter=lang==='cpp'?problem.cppStarter:problem.javaStarter;
-    if(problem.locked||!starter)throw new Error(`This account cannot access a ${lang==='cpp'?'C++':'Java'} starter for this problem.`);
+    const starter=problem.starters?.[canonicalKey]??(canonicalKey==='cpp'?problem.cppStarter:canonicalKey==='java'?problem.javaStarter:null);
+    if(problem.locked||!starter)throw new Error(`This account cannot access a ${canonicalKey} starter for this problem.`);
     const testInput=kind==='run'?(input??problem.exampleInputs.raw):undefined;
     if(kind==='run')string(testInput,100000,'test input');
-    const job={id:idempotencyKey,fingerprint,account:account.username,kind,lang,slug:problemSlug,title:problem.title,questionId:problem.questionId,sourceSha256:await hash(code),sourceBytes:new TextEncoder().encode(code).length,inputSha256:testInput?await hash(testInput):undefined,createdAt:new Date().toISOString(),state:'sending',remoteId:null};
+    const job={id:idempotencyKey,fingerprint,account:account.username,kind,lang:leetcodeLang,slug:problemSlug,title:problem.title,questionId:problem.questionId,sourceSha256:await hash(code),sourceBytes:new TextEncoder().encode(code).length,inputSha256:testInput?await hash(testInput):undefined,createdAt:new Date().toISOString(),state:'sending',remoteId:null};
     await this.save(job); // Journal before POST; never automatically replay a write.
     try{
-      const response=await this.client.execute(kind,problem,code,testInput,lang);
+      const response=await this.client.execute(kind,problem,code,testInput,leetcodeLang);
       const id=kind==='run'?response.interpret_id:response.submission_id;
       if(response.error)throw new Error(/too soon|too many|wait|rate limit/i.test(String(response.error))?'LeetCode asked us to wait before starting another judge request.':'LeetCode returned an error instead of a judge job.');
       if(id===undefined||id===null)throw new Error('LeetCode did not return a judge ID.');

@@ -45,10 +45,18 @@ export class LeetCodeClient {
     if(!metadata?.systemdesign && args.length && lines.length%args.length===0){
       for(let i=0;i<lines.length;i+=args.length)cases.push({inputs:args.map((a,index)=>({name:a.name,type:a.type,raw:lines[i+index]}))});
     }
-    return {...q,metadata,javaStarter:q.codeSnippets?.find(s=>s.langSlug==='java')?.code||null,cppStarter:q.codeSnippets?.find(s=>s.langSlug==='cpp')?.code||null,exampleInputs:{raw,cases,format:'leetcode-raw'},locked:!q.content};
+    const starters={
+      java:q.codeSnippets?.find(s=>s.langSlug==='java')?.code||null,
+      cpp:q.codeSnippets?.find(s=>s.langSlug==='cpp')?.code||null,
+      python:q.codeSnippets?.find(s=>s.langSlug==='python3')?.code||null,
+      javascript:q.codeSnippets?.find(s=>s.langSlug==='javascript')?.code||null,
+      typescript:q.codeSnippets?.find(s=>s.langSlug==='typescript')?.code||null,
+      rust:q.codeSnippets?.find(s=>s.langSlug==='rust')?.code||null,
+    };
+    return {...q,metadata,javaStarter:starters.java,cppStarter:starters.cpp,starters,exampleInputs:{raw,cases,format:'leetcode-raw'},locked:!q.content};
   }
   async execute(kind,problem,code,input,lang='java'){
-    if(!['java','cpp'].includes(lang))throw new Error('Unsupported language');
+    if(!['java','cpp','python3','javascript','typescript','rust'].includes(lang))throw new Error('Unsupported language');
     const body={lang,question_id:problem.questionId,typed_code:code,test_mode:false};
     if(kind==='run')body.data_input=input;
     else body.judge_type='large';

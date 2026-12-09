@@ -1,0 +1,119 @@
+{
+  "spike": "g2-pyrefly",
+  "browser": "chromium",
+  "browserVersion": "156.0.8078.4",
+  "url": "https://pyrefly.org/sandbox/",
+  "startedAt": "2026-12-08T23:28:31.991Z",
+  "endedAt": "2026-12-08T23:28:35.403Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "upstream": "https://github.com/facebook/pyrefly",
+    "license": "MIT"
+  },
+  "network": {
+    "requestCount": 28,
+    "totalTransferBytes": 10527982,
+    "totalDecodedBytes": 17062673,
+    "wasmFiles": [
+      {
+        "url": "https://pyrefly.org/5c2bf2f1053f1381.wasm",
+        "transferBytes": 7995085,
+        "decodedBytes": 7990459,
+        "contentType": "application/wasm"
+      },
+      {
+        "url": "https://pyrefly.org/assets/js/9121.39211910.js",
+        "transferBytes": 797441,
+        "decodedBytes": 3086734,
+        "contentType": "application/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://pyrefly.org/lunr-index-1796739890244.json",
+        "transferBytes": 665883,
+        "decodedBytes": 2703401,
+        "contentType": "application/json; charset=utf-8"
+      },
+      {
+        "url": "https://pyrefly.org/search-doc-1796739890244.json",
+        "transferBytes": 261968,
+        "decodedBytes": 895797,
+        "contentType": "application/json; charset=utf-8"
+      },
+      {
+        "url": "https://pyrefly.org/assets/js/main.b8abaf3e.js",
+        "transferBytes": 170987,
+        "decodedBytes": 558242,
+        "contentType": "application/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://www.googletagmanager.com/gtag/js?id=G-GSX14JC495",
+        "transferBytes": 166578,
+        "decodedBytes": 478642,
+        "contentType": "application/javascript; charset=UTF-8"
+      },
+      {
+        "url": "https://pyrefly.org/assets/fonts/Inter_18pt-Bold-934ca051dc94cbb687794d463871639f.ttf",
+        "transferBytes": 170162,
+        "decodedBytes": 344152,
+        "contentType": "font/ttf"
+      },
+      {
+        "url": "https://pyrefly.org/assets/fonts/Inter_18pt-Regular-86c330c66f7333ff6202209becd04687.ttf",
+        "transferBytes": 165774,
+        "decodedBytes": 342680,
+        "contentType": "font/ttf"
+      },
+      {
+        "url": "https://pyrefly.org/editor.worker.js",
+        "transferBytes": 155,
+        "decodedBytes": 221710,
+        "contentType": "application/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://pyrefly.org/assets/css/styles.618e63de.css",
+        "transferBytes": 42134,
+        "decodedBytes": 212105,
+        "contentType": "text/css; charset=utf-8"
+      }
+    ],
+    "totalTransferMB": 10.04,
+    "totalDecodedMB": 16.27
+  },
+  "timing": {
+    "coldInitMs": 3148,
+    "firstOpMs": 107,
+    "warmMedianMs": 42
+  },
+  "memory": {
+    "peakJsHeapMB": 35.33
+  },
+  "fixtures": [
+    {
+      "name": "pyrefly-sandbox-type-error",
+      "passed": true,
+      "elapsedMs": 107,
+      "detail": "squiggles=2"
+    },
+    {
+      "name": "pyrefly-sandbox-warm-clear",
+      "passed": true,
+      "elapsedMs": 42,
+      "detail": "cleared squiggles"
+    }
+  ],
+  "consoleErrors": [
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED"
+  ],
+  "requestFailures": [
+    {
+      "url": "https://staticdocs.thefacebook.com/ping",
+      "errorText": "net::ERR_NAME_NOT_RESOLVED"
+    },
+    {
+      "url": "https://staticdocs.thefacebook.com/ping",
+      "errorText": "net::ERR_NAME_NOT_RESOLVED"
+    }
+  ]
+}

@@ -231,7 +231,7 @@ export async function requestCppSymbol(
     ...snapshot.args,
     sourceHash: snapshot.sourceHash,
     language: "cpp",
-    languageProfile: "C++26",
+    languageProfile: "C++23",
     hover: result.hover ?? null,
     signatures: result.signatures ?? null,
     definition: result.definition ?? null,

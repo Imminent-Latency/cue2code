@@ -1,0 +1,90 @@
+{
+  "spike": "h3a-monaco-ts",
+  "browser": "firefox",
+  "browserVersion": "157.0",
+  "url": "http://127.0.0.1:4380/h3a-monaco-ts.html",
+  "startedAt": "2026-12-08T23:34:45.725Z",
+  "endedAt": "2026-12-08T23:34:47.170Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "tsVersion": "5.9.3",
+    "libCount": 100
+  },
+  "network": {
+    "requestCount": 6,
+    "totalTransferBytes": 1358691,
+    "totalDecodedBytes": 6731189,
+    "wasmFiles": []
+  },
+  "timing": {
+    "coldInitMs": 336,
+    "firstOpMs": 25,
+    "warmCount": 20,
+    "warmMedianMs": 1,
+    "warmP95Ms": 2,
+    "warmMaxMs": 22
+  },
+  "heartbeat": {
+    "samples": 4,
+    "maxDelayMs": 10,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 0,
+    "peakWasmMemMB": 0
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": false,
+    "needsWasmGC": false,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [
+    {
+      "name": "valid-leetcode-ts-zero-diag",
+      "passed": true,
+      "elapsedMs": 25,
+      "detail": "[]"
+    },
+    {
+      "name": "type-error-diagnostic",
+      "passed": true,
+      "elapsedMs": 5,
+      "detail": "[\"TS2322: Type 'number' is not assignable to type 'string'.\",\"TS2339: Property 'nonExistent' does not exist on type 'string'.\"]"
+    },
+    {
+      "name": "completion-min-priority-queue",
+      "passed": true,
+      "elapsedMs": 5,
+      "detail": "{\"count\":5,\"entries\":[\"dequeue\",\"enqueue\",\"front\",\"isEmpty\",\"size\"]}"
+    },
+    {
+      "name": "hover-quickinfo",
+      "passed": true,
+      "elapsedMs": 11,
+      "detail": "(method) MinPriorityQueue<number>.front(): number"
+    },
+    {
+      "name": "multi-file-cross-module-check",
+      "passed": true,
+      "elapsedMs": 14,
+      "detail": "{\"okCount\":0,\"bad\":[{\"code\":2345,\"category\":1,\"message\":\"Argument of type 'string' is not assignable to parameter of type 'number'.\"}]}"
+    },
+    {
+      "name": "warm-edit-20x",
+      "passed": true,
+      "elapsedMs": 1,
+      "detail": "{\"warmCount\":20,\"warmMedianMs\":1,\"warmP95Ms\":2,\"warmMaxMs\":22}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

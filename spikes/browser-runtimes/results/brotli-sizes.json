@@ -1,0 +1,299 @@
+{
+  "measuredAt": "2026-12-08T22:54:29.186Z",
+  "groups": [
+    {
+      "id": "b1-yowasp-clang",
+      "label": "YoWASP/clang (@yowasp/clang)",
+      "fileCount": 6,
+      "rawMB": 99.56,
+      "gzipMB": 25.69,
+      "brotliQ6MB": 19.93,
+      "topFiles": [
+        {
+          "file": "node_modules/@yowasp/clang/gen/llvm.core.wasm",
+          "rawMB": 71.02,
+          "gzipMB": 21.55,
+          "brotliMB": 16.83
+        },
+        {
+          "file": "node_modules/@yowasp/clang/gen/llvm-resources.tar",
+          "rawMB": 28.26,
+          "gzipMB": 4.1,
+          "brotliMB": 3.07
+        },
+        {
+          "file": "node_modules/@yowasp/clang/gen/bundle.js",
+          "rawMB": 0.24,
+          "gzipMB": 0.02,
+          "brotliMB": 0.02
+        },
+        {
+          "file": "node_modules/@yowasp/clang/gen/llvm.core2.wasm",
+          "rawMB": 0.04,
+          "gzipMB": 0.01,
+          "brotliMB": 0.01
+        },
+        {
+          "file": "node_modules/@yowasp/clang/gen/llvm.core3.wasm",
+          "rawMB": 0.01,
+          "gzipMB": 0,
+          "brotliMB": 0
+        },
+        {
+          "file": "node_modules/@yowasp/clang/gen/llvm.core4.wasm",
+          "rawMB": 0,
+          "gzipMB": 0,
+          "brotliMB": 0
+        }
+      ]
+    },
+    {
+      "id": "a1-algoproclub-clangd",
+      "label": "@algoproclub/clangd-wasm assets + worker",
+      "fileCount": 7,
+      "rawMB": 61.86,
+      "gzipMB": 16.52,
+      "brotliQ6MB": 12.64,
+      "topFiles": [
+        {
+          "file": "node_modules/@algoproclub/clangd-wasm/assets/headers.data",
+          "rawMB": 29.6,
+          "gzipMB": 4.66,
+          "brotliMB": 3.86
+        },
+        {
+          "file": "node_modules/@algoproclub/clangd-wasm/assets/clangd.wasm",
+          "rawMB": 26.29,
+          "gzipMB": 9.04,
+          "brotliMB": 7.42
+        },
+        {
+          "file": "node_modules/@algoproclub/clangd-wasm/assets/system.index",
+          "rawMB": 5.53,
+          "gzipMB": 2.74,
+          "brotliMB": 1.29
+        },
+        {
+          "file": "node_modules/@algoproclub/clangd-wasm/assets/clangd-runtime.mjs",
+          "rawMB": 0.3,
+          "gzipMB": 0.06,
+          "brotliMB": 0.05
+        },
+        {
+          "file": "build/a1/clangd.shared-worker.js",
+          "rawMB": 0.13,
+          "gzipMB": 0.02,
+          "brotliMB": 0.02
+        },
+        {
+          "file": "build/a1/browser.mjs",
+          "rawMB": 0.01,
+          "gzipMB": 0,
+          "brotliMB": 0
+        }
+      ]
+    },
+    {
+      "id": "a2-clangd-in-browser",
+      "label": "guyutongxue/clangd-in-browser",
+      "fileCount": 2,
+      "rawMB": 120.82,
+      "gzipMB": 24,
+      "brotliQ6MB": 18.29,
+      "topFiles": [
+        {
+          "file": "build/a2/clangd.wasm",
+          "rawMB": 120.69,
+          "gzipMB": 23.97,
+          "brotliMB": 18.25
+        },
+        {
+          "file": "build/a2/clangd.js",
+          "rawMB": 0.14,
+          "gzipMB": 0.04,
+          "brotliMB": 0.03
+        }
+      ]
+    },
+    {
+      "id": "a3-libclang-wasm",
+      "label": "TheComputerM/libclang-wasm",
+      "fileCount": 2,
+      "rawMB": 60.76,
+      "gzipMB": 14.27,
+      "brotliQ6MB": 10.76,
+      "topFiles": [
+        {
+          "file": "build/a3/libclang.wasm",
+          "rawMB": 60.5,
+          "gzipMB": 14.2,
+          "brotliMB": 10.7
+        },
+        {
+          "file": "build/a3/libclang.mjs",
+          "rawMB": 0.26,
+          "gzipMB": 0.06,
+          "brotliMB": 0.06
+        }
+      ]
+    },
+    {
+      "id": "c1-teavm-javac",
+      "label": "@live-codes/java-wasm (TeaVM javac)",
+      "fileCount": 8,
+      "rawMB": 7.76,
+      "gzipMB": 4.21,
+      "brotliQ6MB": 3.95,
+      "topFiles": [
+        {
+          "file": "node_modules/@live-codes/java-wasm/dist/teavm/compiler.wasm",
+          "rawMB": 5.21,
+          "gzipMB": 1.75,
+          "brotliMB": 1.48
+        },
+        {
+          "file": "node_modules/@live-codes/java-wasm/dist/teavm/runtime-classlib-teavm.bin",
+          "rawMB": 2.26,
+          "gzipMB": 2.22,
+          "brotliMB": 2.23
+        },
+        {
+          "file": "node_modules/@live-codes/java-wasm/dist/teavm/compile-classlib-teavm.bin",
+          "rawMB": 0.21,
+          "gzipMB": 0.21,
+          "brotliMB": 0.21
+        },
+        {
+          "file": "node_modules/@live-codes/java-wasm/dist/teavm/compiler.wasm-deobfuscator.wasm",
+          "rawMB": 0.04,
+          "gzipMB": 0.02,
+          "brotliMB": 0.01
+        },
+        {
+          "file": "node_modules/@live-codes/java-wasm/dist/teavm/compiler.wasm-runtime.js",
+          "rawMB": 0.02,
+          "gzipMB": 0.01,
+          "brotliMB": 0.01
+        },
+        {
+          "file": "node_modules/@live-codes/java-wasm/dist/worker-java.js",
+          "rawMB": 0.02,
+          "gzipMB": 0.01,
+          "brotliMB": 0.01
+        }
+      ]
+    },
+    {
+      "id": "c2-graalvm-hello",
+      "label": "GraalVM 25 EA Web Image (HelloWasm)",
+      "fileCount": 2,
+      "rawMB": 1.37,
+      "gzipMB": 0.49,
+      "brotliQ6MB": 0.43,
+      "topFiles": [
+        {
+          "file": "build/c2/hello-wasm.js.wasm",
+          "rawMB": 1.27,
+          "gzipMB": 0.46,
+          "brotliMB": 0.41
+        },
+        {
+          "file": "build/c2/hello-wasm.js",
+          "rawMB": 0.1,
+          "gzipMB": 0.02,
+          "brotliMB": 0.02
+        }
+      ]
+    },
+    {
+      "id": "c2-graalvm-javac-probe",
+      "label": "GraalVM 25 EA Web Image (JavacProbe)",
+      "fileCount": 2,
+      "rawMB": 7.81,
+      "gzipMB": 2.97,
+      "brotliQ6MB": 2.54,
+      "topFiles": [
+        {
+          "file": "build/c2/javac-probe.js.wasm",
+          "rawMB": 7.71,
+          "gzipMB": 2.95,
+          "brotliMB": 2.52
+        },
+        {
+          "file": "build/c2/javac-probe.js",
+          "rawMB": 0.11,
+          "gzipMB": 0.02,
+          "brotliMB": 0.02
+        }
+      ]
+    },
+    {
+      "id": "c2-graalvm-javacs",
+      "label": "GraalVM 25 EA Web Image (javacs-wasm)",
+      "fileCount": 2,
+      "rawMB": 8.15,
+      "gzipMB": 3.08,
+      "brotliQ6MB": 2.62,
+      "topFiles": [
+        {
+          "file": "build/c2/javacs-wasm.js.wasm",
+          "rawMB": 8.05,
+          "gzipMB": 3.06,
+          "brotliMB": 2.6
+        },
+        {
+          "file": "build/c2/javacs-wasm.js",
+          "rawMB": 0.11,
+          "gzipMB": 0.02,
+          "brotliMB": 0.02
+        }
+      ]
+    },
+    {
+      "id": "d1-rust-analyzer",
+      "label": "rust-analyzer-wasm (ra-monaco-astro)",
+      "fileCount": 8,
+      "rawMB": 23.95,
+      "gzipMB": 4.18,
+      "brotliQ6MB": 3.28,
+      "topFiles": [
+        {
+          "file": "vendor/ra-monaco-astro/src/lib/fake_core.rs",
+          "rawMB": 11.66,
+          "gzipMB": 1.16,
+          "brotliMB": 0.94
+        },
+        {
+          "file": "vendor/ra-monaco-astro/src/lib/wasm_demo/wasm_demo_bg.wasm",
+          "rawMB": 8.44,
+          "gzipMB": 2.27,
+          "brotliMB": 1.72
+        },
+        {
+          "file": "vendor/ra-monaco-astro/src/lib/fake_std.rs",
+          "rawMB": 2.58,
+          "gzipMB": 0.49,
+          "brotliMB": 0.41
+        },
+        {
+          "file": "vendor/ra-monaco-astro/src/lib/fake_alloc.rs",
+          "rawMB": 1.26,
+          "gzipMB": 0.26,
+          "brotliMB": 0.21
+        },
+        {
+          "file": "vendor/ra-monaco-astro/src/lib/wasm_demo/wasm_demo.js",
+          "rawMB": 0.02,
+          "gzipMB": 0,
+          "brotliMB": 0
+        },
+        {
+          "file": "vendor/ra-monaco-astro/src/lib/wasm_demo/snippets/wasm-bindgen-rayon-7afa899f36665473/src/workerHelpers.js",
+          "rawMB": 0,
+          "gzipMB": 0,
+          "brotliMB": 0
+        }
+      ]
+    }
+  ]
+}

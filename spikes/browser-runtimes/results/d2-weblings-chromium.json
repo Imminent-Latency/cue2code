@@ -1,0 +1,78 @@
+{
+  "spike": "d2-weblings",
+  "browser": "chromium",
+  "browserVersion": "156.0.8078.4",
+  "url": "https://weblings.forest-anderson.ca/",
+  "startedAt": "2026-12-08T22:54:07.705Z",
+  "endedAt": "2026-12-08T22:54:11.992Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "upstream": "https://github.com/AngelOnFira/weblings",
+    "pipeline": "rustc -> cranelift IR -> clif2wasm (waffle) -> riwl wasm linker -> browser WASM",
+    "requiresCOOPCOEP": false
+  },
+  "network": {
+    "requestCount": 19,
+    "totalTransferBytes": 46191696,
+    "totalDecodedBytes": 49295625,
+    "wasmFiles": [
+      {
+        "url": "https://weblings.forest-anderson.ca/rustc/sysroot-wasip1.bundle",
+        "transferBytes": 23707900,
+        "decodedBytes": 23704661,
+        "contentType": "application/octet-stream"
+      },
+      {
+        "url": "https://weblings.forest-anderson.ca/rustc/rustc.wasm",
+        "transferBytes": 20297002,
+        "decodedBytes": 20294173,
+        "contentType": "application/wasm"
+      },
+      {
+        "url": "https://weblings.forest-anderson.ca/weblings-ui-cdf752fcc7109ba3_bg.wasm",
+        "transferBytes": 2082688,
+        "decodedBytes": 4831551,
+        "contentType": "application/wasm"
+      },
+      {
+        "url": "https://weblings.forest-anderson.ca/rustlings/exercises.json",
+        "transferBytes": 45776,
+        "decodedBytes": 241107,
+        "contentType": "application/json; charset=utf-8"
+      }
+    ],
+    "totalTransferMB": 44.05,
+    "totalDecodedMB": 47.01
+  },
+  "timing": {
+    "coldInitMs": 3809,
+    "firstOpMs": 189,
+    "warmMedianMs": 70
+  },
+  "memory": {
+    "peakJsHeapMB": 2.37
+  },
+  "fixtures": [
+    {
+      "name": "rust-stdlib-collections-run",
+      "passed": true,
+      "elapsedMs": 189,
+      "detail": "{\"ok\":true,\"stdout\":\"rust-ok sum=50 top=3\",\"stderr\":\"\",\"exit\":0,\"runtimeError\":null,\"diagnostics\":[],\"compileMs\":161.79999995231628,\"linkMs\":13,\"linkPhases\":{\"total_ms\":13,\"load_ms\":7,\"resolve_ms\":3,\"layout_ms\":0,\"apply_ms\":1,\"emit_ms\":0},\"execMs\":1.0999999046325684,\"stages\":{\"setupMs\":0.3,\"rustcInstantiateMs\":7.7,\"com"
+    },
+    {
+      "name": "borrow-checker-diagnostic",
+      "passed": true,
+      "elapsedMs": 58,
+      "detail": "{\"ok\":false,\"errorCount\":1,\"warningCount\":0,\"compileMs\":53.200000047683716,\"text\":\"error[E0382]: borrow of moved value: `v`\\n --> program:4:22\\n  |\\n2 |     let v = vec![1, 2, 3];\\n  |         - move occurs because `v` has type `Vec<i32>`, which does not implement the `Copy` trait\\n3 |     let w = v;\\n  |             -"
+    },
+    {
+      "name": "warm-compute-loop",
+      "passed": true,
+      "elapsedMs": 70,
+      "detail": "{\"ok\":true,\"stdout\":\"sum=5000050000\",\"stderr\":\"\",\"exit\":0,\"runtimeError\":null,\"diagnostics\":[],\"compileMs\":47.200000047683716,\"linkMs\":14,\"linkPhases\":{\"total_ms\":14,\"load_ms\":9,\"resolve_ms\":3,\"layout_ms\":0,\"apply_ms\":1,\"emit_ms\":0},\"execMs\":1.7999999523162842,\"stages\":{\"setupMs\":0.1,\"rustcInstantiateMs\":2.1,\"compileMs"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

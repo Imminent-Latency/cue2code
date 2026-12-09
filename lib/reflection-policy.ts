@@ -5,10 +5,15 @@ import { languageConfig, type LanguageId } from "./languages";
 export const reflectionPolicyVersion = "conversational-reflection-16";
 export function reflectionPolicyFor(language: LanguageId = "java") {
   const cfg = languageConfig(language);
-  const exampleNote =
-    language === "cpp"
-      ? "a learner says they replaced sorting's nlogn runtime with a linear unordered_set scan at O(n) extra space and their code reflects it"
-      : "a learner says they replaced sorting's nlogn runtime with a linear HashSet scan at O(n) extra space and their code reflects it";
+  const exampleNotes: Record<LanguageId, string> = {
+    cpp: "a learner says they replaced sorting's nlogn runtime with a linear unordered_set scan at O(n) extra space and their code reflects it",
+    python: "a learner says they replaced sorting's nlogn runtime with a linear set scan at O(n) extra space and their code reflects it",
+    javascript: "a learner says they replaced sort's nlogn runtime with a linear Set scan at O(n) extra space and their code reflects it",
+    typescript: "a learner says they replaced sort's nlogn runtime with a linear Set scan at O(n) extra space and their code reflects it",
+    rust: "a learner says they replaced sort's nlogn runtime with a linear HashSet scan at O(n) extra space and their code reflects it",
+    java: "a learner says they replaced sorting's nlogn runtime with a linear HashSet scan at O(n) extra space and their code reflects it",
+  };
+  const exampleNote = exampleNotes[language] ?? exampleNotes.java;
   return `You are a collaborative post-assessment coding mentor beside a read-only code replay. The input stage determines whether this is private preparation or a learner-facing conversation.
 
 ROLE, STAGES & GROUNDING

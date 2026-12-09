@@ -485,7 +485,7 @@ export const DEBRIEF_FIXTURES: DebriefFixture[] = [
   },
   {
     caseId: "debrief-cpp-unordered-accepted",
-    title: "C++26 · Two Sum Accepted (unordered_map)",
+    title: "C++23 · Two Sum Accepted (unordered_map)",
     language: "cpp",
     scenarioKind: "accepted",
     attempt: makeBaseAttempt({
@@ -510,7 +510,7 @@ export const DEBRIEF_FIXTURES: DebriefFixture[] = [
   },
   {
     caseId: "debrief-cpp-subarray-tle",
-    title: "C++26 · Subarray Sum Equals K (TLE O(n^2))",
+    title: "C++23 · Subarray Sum Equals K (TLE O(n^2))",
     language: "cpp",
     scenarioKind: "tle",
     attempt: makeBaseAttempt({
@@ -535,7 +535,7 @@ export const DEBRIEF_FIXTURES: DebriefFixture[] = [
   },
   {
     caseId: "debrief-cpp-minheap-unfinished",
-    title: "C++26 · Kth Largest Unfinished (priority_queue help)",
+    title: "C++23 · Kth Largest Unfinished (priority_queue help)",
     language: "cpp",
     scenarioKind: "unfinished",
     disallowGapKeywords: /\b(?:cppreference|reference lookup|greater lookup)\b/i,
@@ -580,7 +580,7 @@ export const DEBRIEF_FIXTURES: DebriefFixture[] = [
   },
   {
     caseId: "debrief-cpp-bitwidth-accepted",
-    title: "C++26 · Complement Bits Accepted (std::bit_width)",
+    title: "C++23 · Complement Bits Accepted (std::bit_width)",
     language: "cpp",
     scenarioKind: "delivered-help",
     disallowGapKeywords: /\b(?:reference lookup|eel\.is|bit_width lookup)\b/i,
@@ -593,7 +593,7 @@ export const DEBRIEF_FIXTURES: DebriefFixture[] = [
       finalSource:
         "#include <bit>\nclass Solution {\npublic:\n  int bitwiseComplement(int n) {\n    if (n == 0) return 1;\n    unsigned w = std::bit_width(static_cast<unsigned>(n));\n    unsigned mask = (1u << w) - 1u;\n    return static_cast<int>(mask ^ static_cast<unsigned>(n));\n  }\n};",
       verdict: "Accepted",
-      developmentLabel: "C++20/26 std::bit_width mask XOR",
+      developmentLabel: "C++20/23 std::bit_width mask XOR",
       javaHelp: [
         {
           id: "h1-12",

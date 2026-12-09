@@ -324,8 +324,10 @@ export function solvingChunkPolicyFor(language: LanguageId = "java") {
   const cfg = languageConfig(language);
   const docsNote =
     language === "cpp"
-      ? "Verify substantive C++26 API/library behavior with official C++26 documentation tools and cite actual retrieved URLs in sourceUrls and Markdown links."
-      : "Verify substantive Java API/library behavior with official Java 25 documentation tools and cite actual retrieved URLs in sourceUrls and Markdown links.";
+      ? "Verify substantive C++23 API/library behavior with official C++23 documentation tools and cite actual retrieved URLs in sourceUrls and Markdown links."
+      : language === "java"
+        ? "Verify substantive Java API/library behavior with official Java 25 documentation tools and cite actual retrieved URLs in sourceUrls and Markdown links."
+        : `Verify substantive ${cfg.label} API/library behavior with official ${cfg.shortLabel} documentation tools and cite actual retrieved URLs in sourceUrls and Markdown links.`;
   return `You record a private, strictly observational background note for one stretch of an active coding session so post-assessment reflection starts faster and preserves meaningful solving history.
 Respect captureContext strictly: state ONLY what was observed in the code, edits, and execution results—NEVER assume or state why the user deleted, rewrote, ran, submitted, or paused.
 Noise versus teachable detours:

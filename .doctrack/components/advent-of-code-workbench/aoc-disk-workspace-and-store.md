@@ -6,7 +6,7 @@ files:
   - lib/aoc-project.ts
   - lib/aoc-workspace.ts
   - lib/aoc-store.ts
-last_updated: 2026-12-06
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -30,7 +30,7 @@ Defines the Advent of Code domain types, submission guardrails, multi-file proje
   - `AocDayRecord`: Year, day, `title`, `part1Html`, `part2Html?`, `stars`, `solvedAnswers: { part1?, part2? }`, `examples: AocExampleCase[]`, `puzzleInput?`, `puzzleInputSource?: "bridge" | "manual"`, `activeLanguage`, `activePart: 1 | 2`, `entryFiles?: { java?, cpp? }`, `sources`, `runs` (capped at `MAX_STORED_RUNS = 20`), `submissions`, `help`.
   - `AocDaySummary`: Dashboard summary row (`day`, `title`, `stars`, `hasPart2`, `hasInput`, `hasCode`, `runCount`, `lastLanguage?`).
   - `AocRunResult` (`AocRunStatus`: `"ok" | "compile-error" | "runtime-error" | "timeout"`), `AocSubmission` (`AocSubmissionVerdict`: `"correct" | "wrong" | "too-low" | "too-high" | "rate-limited" | "already-solved" | "unknown"`), `AocHelpEntry` (links `threadId?`, `research?: ResearchBundle`, `editor?: EditorChatContext`, `snapshotId?`, `sessionId?`).
-  - `AocToolchainStatus` (`AocJavaToolchainInfo`, `AocCppToolchainInfo` targeting `"c++26"`).
+  - `AocToolchainStatus` (`AocJavaToolchainInfo`, `AocCppToolchainInfo` targeting `"c++23"`).
 - **Telemetry & Snapshot Types**:
   - `AocActivityEventKind`: `"problem-opened" | "problem-left" | "run" | "test-run" | "examples-saved" | "help-asked" | "help-answered" | "help-failed" | "help-cleared" | "submission" | "solution-captured" | "workspace-reset"`.
   - `AocSessionLeaveReason`: `"navigate-back" | "switch-day" | "unmount" | "pagehide"`.

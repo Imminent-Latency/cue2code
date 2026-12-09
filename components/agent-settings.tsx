@@ -29,7 +29,11 @@ import {
   type AgentTeamProfile,
   type EvalModelHint,
 } from "@/lib/agent-settings";
-import type { LanguageId } from "@/lib/languages";
+import {
+  ALL_LANGUAGE_IDS,
+  languageConfig,
+  type LanguageId,
+} from "@/lib/languages";
 import type { UsageSummary } from "@/lib/agent-trace-types";
 
 export default function AgentSettings({
@@ -241,16 +245,18 @@ export default function AgentSettings({
                 </Text>
               )}
             </div>
-            <SegmentedControl
+            <Select
               aria-label="Practice language"
+              allowDeselect={false}
+              w={220}
               value={language}
               disabled={langBusy}
-              data={[
-                { value: "java", label: "Java 25" },
-                { value: "cpp", label: "C++26" },
-              ]}
+              data={ALL_LANGUAGE_IDS.map((id) => ({
+                value: id,
+                label: languageConfig(id).label,
+              }))}
               onChange={(value) => {
-                void handleLanguageChange(value as LanguageId);
+                if (value) void handleLanguageChange(value as LanguageId);
               }}
             />
           </div>

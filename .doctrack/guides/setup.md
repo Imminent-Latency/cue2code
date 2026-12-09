@@ -1,7 +1,7 @@
 ---
 type: guide
 doctrack_version: "3.0.0"
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/guide
@@ -17,7 +17,7 @@ Step-by-step installation and local environment setup for Cue2Code. For architec
 
 1. **Node.js 26+** (uses built-in `node:sqlite`), **npm**, and **Git**.
 2. **JDK 25** (needed once on a fresh clone to compile the in-browser Java 25 language server assets; optional afterwards because normal use runs inside CheerpJ).
-3. **`clangd` and `clang++`** (optional; needed for C++26 semantic completion and local Advent of Code C++ execution).
+3. **`clangd` and `clang++`** (optional; needed for C++23 semantic completion and local Advent of Code C++ execution).
 4. **A Chromium browser** (Chrome, Brave, Arc, Dia, or Edge) in a regular non-incognito profile.
 5. **AI runtime(s)** *(optional)*:
    - OpenAI Codex CLI (`codex login`)

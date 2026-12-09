@@ -293,7 +293,7 @@ test("profile HTTP routes, language validation on launch, and delete cleanup wor
     );
     assert.equal(missingCppRes.status, 400);
     const missingCppJson = await missingCppRes.json();
-    assert.match(missingCppJson.error, /C\+\+26 starter code/i);
+    assert.match(missingCppJson.error, /C\+\+23 starter code/i);
 
     const launchRes = await postState(
       makeRequest("/api/state", {

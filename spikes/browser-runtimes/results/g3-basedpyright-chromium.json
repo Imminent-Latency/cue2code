@@ -1,0 +1,86 @@
+{
+  "spike": "g3-basedpyright",
+  "browser": "chromium",
+  "browserVersion": "156.0.8078.4",
+  "url": "https://basedpyright.com/",
+  "startedAt": "2026-12-08T23:28:11.588Z",
+  "endedAt": "2026-12-08T23:28:16.507Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "upstream": "https://github.com/DetachHead/basedpyright",
+    "license": "MIT (+ Apache-2.0 typeshed)",
+    "npmLatest": "basedpyright@1.40.2 (note @typefox/pyright-browser@1.1.299 is unmaintained, ~1.9 MB pyright.worker.js)"
+  },
+  "network": {
+    "requestCount": 65,
+    "totalTransferBytes": 5046539,
+    "totalDecodedBytes": 29779997,
+    "wasmFiles": [
+      {
+        "url": "https://cdn.jsdelivr.net/npm/browser-basedpyright@1.40.2/dist/pyright.worker.js",
+        "transferBytes": 2717098,
+        "decodedBytes": 17982887,
+        "contentType": "application/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://basedpyright.com/_expo/static/js/web/AppEntry-639193c517dc830bece9ab3ba64c3e0e.js",
+        "transferBytes": 1102198,
+        "decodedBytes": 4672257,
+        "contentType": "application/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://cdn.jsdelivr.net/npm/monaco-editor@0.43.0/min/vs/editor/editor.main.js",
+        "transferBytes": 673894,
+        "decodedBytes": 3466949,
+        "contentType": "application/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://registry.npmjs.org/browser-basedpyright",
+        "transferBytes": 349286,
+        "decodedBytes": 2942691,
+        "contentType": "application/json"
+      },
+      {
+        "url": "https://cdn.jsdelivr.net/npm/monaco-editor@0.43.0/min/vs/base/worker/workerMain.js",
+        "transferBytes": 82705,
+        "decodedBytes": 327722,
+        "contentType": "application/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://cdn.jsdelivr.net/npm/monaco-editor@0.43.0/min/vs/editor/editor.main.css",
+        "transferBytes": 16312,
+        "decodedBytes": 111308,
+        "contentType": "text/css; charset=utf-8"
+      }
+    ],
+    "totalTransferMB": 4.81,
+    "totalDecodedMB": 28.4
+  },
+  "timing": {
+    "coldInitMs": 4071,
+    "firstOpMs": 384,
+    "warmMedianMs": 330
+  },
+  "memory": {
+    "peakJsHeapMB": 33.52
+  },
+  "fixtures": [
+    {
+      "name": "basedpyright-type-error",
+      "passed": true,
+      "elapsedMs": 384,
+      "detail": "squiggles=3"
+    },
+    {
+      "name": "basedpyright-warm-clear",
+      "passed": true,
+      "elapsedMs": 330,
+      "detail": "cleared squiggles"
+    }
+  ],
+  "consoleErrors": [
+    "Failed to get inlay hints: TypeError: Cannot read properties of null (reading 'map')\n    at Object.<anonymous> (https://basedpyright.com/_expo/static/js/web/AppEntry-639193c517dc830bece9ab3ba64c3e0e.js:1242:3090)\n    at Generator.next (<anonymous>)\n    at n (https://basedpyright.com/_expo/static/js/web/AppEntry-639193c517dc830bece9ab3ba64c3e0e.js:1116:70)\n    at v (https://basedpyright.com/_expo/s"
+  ],
+  "requestFailures": []
+}

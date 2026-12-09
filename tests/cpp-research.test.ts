@@ -36,7 +36,15 @@ test("C++ reference URLs bind standard/cppreference paths and reject arbitrary U
   assert.equal(
     cppReferenceUrl({
       source: "standard",
-      standard: "c++26",
+      path: "vector.overview",
+      section: null,
+    }).standard,
+    "c++23",
+  );
+  assert.equal(
+    cppReferenceUrl({
+      source: "standard",
+      standard: "c++23",
       path: "vector.overview",
       section: null,
     }).url,
@@ -45,7 +53,7 @@ test("C++ reference URLs bind standard/cppreference paths and reject arbitrary U
   assert.equal(
     cppReferenceUrl({
       source: "cppreference",
-      standard: "c++26",
+      standard: "c++23",
       path: "w/cpp/container/vector.html",
       section: null,
     }).url,
@@ -138,7 +146,7 @@ test("readCppReference resolves eel.is single-quoted anchors and cppreference un
 
     const eel = await readCppReference({
       source: "standard",
-      standard: "c++26",
+      standard: "c++23",
       path: "alg.sorting",
       section: "general",
     });
@@ -147,7 +155,7 @@ test("readCppReference resolves eel.is single-quoted anchors and cppreference un
 
     const sec = await readCppReference({
       source: "cppreference",
-      standard: "c++26",
+      standard: "c++23",
       path: "cpp/container/unordered_map/emplace",
       section: "Return value",
     });
@@ -160,7 +168,7 @@ test("readCppReference resolves eel.is single-quoted anchors and cppreference un
 
     const overview = await readCppReference({
       source: "cppreference",
-      standard: "c++26",
+      standard: "c++23",
       path: "cpp/container/unordered_map/emplace",
       section: null,
     });
@@ -192,7 +200,7 @@ test("CppResearch enforces primary-first lock, source receipts, and resolves C++
     const r = new CppResearch(a, async () => ({ results: [] }));
     await assert.rejects(
       r.handle("search_cpp_reference", {
-        standard: "c++26",
+        standard: "c++23",
         symbols: ["std::sort"],
         topic: "time complexity",
         tier: "secondary",
@@ -216,7 +224,7 @@ test("CppResearch enforces primary-first lock, source receipts, and resolves C++
       column: 38,
     })) as any;
     assert.equal(resolved.language, "cpp");
-    assert.equal(resolved.languageProfile, "C++26");
+    assert.equal(resolved.languageProfile, "C++23");
     assert.match(JSON.stringify(resolved.hover), /size/);
 
     assert.throws(
@@ -241,16 +249,16 @@ test("CppResearch enforces primary-first lock, source receipts, and resolves C++
   }
 });
 
-test("C++26 citations are clickable in CoachText and ResearchSources while invented URLs stay inert", () => {
+test("C++23 citations are clickable in CoachText and ResearchSources while invented URLs stay inert", () => {
   const url = "https://eel.is/c++draft/vector.overview";
   const b: ResearchBundle = {
     sources: [
       {
         id: "r1",
-        title: "C++26 ISO standard draft",
+        title: "C++23 ISO standard draft",
         url,
         kind: "official-docs",
-        version: "C++26",
+        version: "C++23",
         retrievedAt: Date.now(),
         excerpt: "vector overview excerpt.",
         digest: "test",
@@ -266,12 +274,12 @@ test("C++26 citations are clickable in CoachText and ResearchSources while inven
     ],
     symbols: [],
     lookups: [],
-    runtime: { language: "cpp", editorProfile: "C++26", executionProfile: null },
+    runtime: { language: "cpp", editorProfile: "C++23", executionProfile: null },
   };
   const html = renderToStaticMarkup(
     createElement(CoachText, {
       sources: b.sources,
-      children: `[C++26](${url}) [invented](https://eel.is/c++draft/fake)`,
+      children: `[C++23](${url}) [invented](https://eel.is/c++draft/fake)`,
     }),
   );
   assert.equal((html.match(/<a /g) ?? []).length, 1);
@@ -279,11 +287,11 @@ test("C++26 citations are clickable in CoachText and ResearchSources while inven
   const card = renderToStaticMarkup(
     createElement(ResearchSources, { research: b }),
   );
-  assert.match(card, /C\+\+26/);
+  assert.match(card, /C\+\+23/);
   assert.match(card, /eel\.is/);
 });
 
-test("AgentRuntime exposes C++26 research tools when language is cpp", async () => {
+test("AgentRuntime exposes C++23 research tools when language is cpp", async () => {
   const runtime = new AgentRuntime(() => lowSettings(baselineAgentModel()));
   runtime.connect = async () => {};
   runtime.status = async () => ({
@@ -339,7 +347,7 @@ test("AgentRuntime exposes C++26 research tools when language is cpp", async () 
   );
 });
 
-test("C++26 attempt lifecycle, editor context validation, snapshots, test parameter parsing, and prescription", async () => {
+test("C++23 attempt lifecycle, editor context validation, snapshots, test parameter parsing, and prescription", async () => {
   process.env.DUO_DATABASE = ":memory:";
   const res = await createAttempt(
     new Request("http://127.0.0.1:4318/api/state", {
@@ -431,14 +439,14 @@ test("C++26 attempt lifecycle, editor context validation, snapshots, test parame
     skipDrain: true,
     run: async (input: any, tools, selectedChoice, language) => {
       assert.equal(language, "cpp");
-      assert.equal(input.language, "C++26");
+      assert.equal(input.language, "C++23");
       const inspected = (await tools.handle("inspect_problem", { slug: "two-sum" })) as any;
       assert.equal(inspected.available, true);
       assert.ok(inspected.cppStarter);
       return {
         value: {
           slug: "two-sum",
-          reason: "Practice C++26 standard library containers and clean problem reading.",
+          reason: "Practice C++23 standard library containers and clean problem reading.",
           kind: "new-challenge",
           minutes: 15,
           difficultyModifier: 0,
@@ -489,7 +497,7 @@ test("CppResearch deduplicates repeated read_cpp_reference calls without exhaust
     for (let i = 0; i < 16; i++) {
       const res = (await r.handle("read_cpp_reference", {
         source: "cppreference",
-        standard: "c++26",
+        standard: "c++23",
         path: "cpp/container/unordered_map/find",
         section: "Complexity",
       })) as any;

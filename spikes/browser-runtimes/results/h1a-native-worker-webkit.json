@@ -1,0 +1,110 @@
+{
+  "spike": "h1a-native-worker",
+  "browser": "webkit",
+  "browserVersion": "27.2",
+  "url": "http://127.0.0.1:4377/h1a-native-worker.html",
+  "startedAt": "2026-12-08T23:34:40.047Z",
+  "endedAt": "2026-12-08T23:34:42.018Z",
+  "passed": true,
+  "error": null,
+  "metadata": {},
+  "network": {
+    "requestCount": 8,
+    "totalTransferBytes": 3884530,
+    "totalDecodedBytes": 14343481,
+    "wasmFiles": [
+      {
+        "url": "/node_modules/esbuild-wasm/esbuild.wasm",
+        "transferMB": 3.61,
+        "decodedMB": 13.33
+      }
+    ]
+  },
+  "timing": {
+    "coldInitMs": 406,
+    "firstOpMs": 1,
+    "sucraseTranspileMs": 3.24,
+    "esbuildMultiMs": 25.18,
+    "loop5MMs": 10.94,
+    "warmCount": 10,
+    "warmMedianMs": 0,
+    "warmP95Ms": 0,
+    "warmMaxMs": 0,
+    "cancelRecoveryMs": 902,
+    "respawnMs": 399
+  },
+  "heartbeat": {
+    "samples": 13,
+    "maxDelayMs": 19,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 0,
+    "peakWasmMemMB": 0
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": false,
+    "needsWasmGC": false,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [
+    {
+      "name": "es2024-and-leetcode-globals",
+      "passed": true,
+      "elapsedMs": 1,
+      "detail": "{\"ok\":true,\"transformMs\":0,\"execMs\":0.74,\"stdout\":\"{\\\"even\\\":[2,4],\\\"top\\\":10,\\\"chunks\\\":[[1,2],[3,4]]}\",\"error\":\"\"}"
+    },
+    {
+      "name": "ts-single-file-sucrase",
+      "passed": true,
+      "elapsedMs": 3,
+      "detail": "{\"ok\":true,\"transformMs\":3.24,\"execMs\":0.12,\"stdout\":\"ts=42\",\"error\":\"\"}"
+    },
+    {
+      "name": "ts-multi-file-esbuild",
+      "passed": true,
+      "elapsedMs": 25,
+      "detail": "{\"ok\":true,\"transformMs\":25.18,\"execMs\":0.04,\"stdout\":\"multi=5050\",\"error\":\"\"}"
+    },
+    {
+      "name": "virtual-fs-and-stdin",
+      "passed": true,
+      "elapsedMs": 0,
+      "detail": "{\"ok\":true,\"transformMs\":0,\"execMs\":0.14,\"stdout\":\"sum=60 file=line1+line2\",\"error\":\"\"}"
+    },
+    {
+      "name": "compute-loop-5m",
+      "passed": true,
+      "elapsedMs": 11,
+      "detail": "{\"ok\":true,\"transformMs\":0,\"execMs\":10.94,\"stdout\":\"-1220547936\",\"error\":\"\"}"
+    },
+    {
+      "name": "syntax-runtime-error",
+      "passed": true,
+      "elapsedMs": 0,
+      "detail": "{\"ok\":false,\"transformMs\":0,\"execMs\":0.12,\"stdout\":\"\",\"error\":\"boom-line\"}"
+    },
+    {
+      "name": "warm-ts-run-10x",
+      "passed": true,
+      "elapsedMs": 0,
+      "detail": "{\"warmCount\":10,\"warmMedianMs\":0,\"warmP95Ms\":0,\"warmMaxMs\":0}"
+    },
+    {
+      "name": "infinite-loop-kill-respawn",
+      "passed": true,
+      "elapsedMs": 902,
+      "detail": "{\"outcome\":\"timed-out\",\"cancelMs\":902,\"respawnMs\":399,\"after\":\"alive\"}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

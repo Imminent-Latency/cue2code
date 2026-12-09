@@ -1,11 +1,11 @@
 import { z } from "zod";
 import type { Attempt, EditorChatContext } from "./types";
 import { replay } from "./recording";
-import { languageConfig } from "./languages";
+import { CANONICAL_FILENAMES, languageConfig } from "./languages";
 
 const coordinate = z.number().int().positive();
 export const editorContextSchema = z.object({
-  file: z.enum(["Solution.java", "solution.cpp"]),
+  file: z.enum(CANONICAL_FILENAMES),
   source: z.enum(["recording", "coached"]),
   seq: z.number().int().nonnegative().optional(),
   cursor: z.object({

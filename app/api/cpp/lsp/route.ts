@@ -147,7 +147,7 @@ export async function POST(req: Request) {
         ),
       });
     }
-    throw new Error("Unsupported C++26 LSP operation.");
+    throw new Error("Unsupported C++23 LSP operation.");
   } catch (e) {
     return failure(e);
   }

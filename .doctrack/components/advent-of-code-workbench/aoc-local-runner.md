@@ -3,7 +3,7 @@ feature: advent-of-code-workbench
 type: component
 files:
   - lib/aoc-runner.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -14,13 +14,13 @@ tags:
 # AoC Local Runner
 
 ## Responsibility
-Discovers local Java (JDK 25+ preferred) and C++26 (`clang++`/`g++`) toolchains and compiles/executes Advent of Code projects in two modes: streamed terminal execution directly against the on-disk day workspace (`runAocTerminal`) and isolated temp-directory batch test/puzzle runs (`runAocBatch`), with process-group cancellation via `stopAocRun`.
+Discovers local Java (JDK 25+ preferred) and C++23 (`clang++`/`g++`) toolchains and compiles/executes Advent of Code projects in two modes: streamed terminal execution directly against the on-disk day workspace (`runAocTerminal`) and isolated temp-directory batch test/puzzle runs (`runAocBatch`), with process-group cancellation via `stopAocRun`.
 
 ## Architecture & Key Symbols
 
 ### Toolchain Discovery (`findJavaToolchain`, `findCppToolchain`, `probeAocToolchains`)
 - **`findJavaToolchain()`**: Probes candidates in priority order: `DUO_JAVA_HOME`, `JAVA_HOME`, `~/.sdkman/candidates/java/*` (sorted descending with `numeric: true` so newer JDKs win), macOS `/usr/libexec/java_home -v 25`, Homebrew `/opt/homebrew/opt/openjdk@25/bin/javac`, `/opt/homebrew/opt/openjdk/bin/javac`, `/usr/local/opt/openjdk/bin/javac`, and `"javac"` on `PATH`. Returns the first JDK with `major >= 25` (`isJava25: true`, enabling `--enable-preview --release 25`), or falls back to the first working JDK.
-- **`findCppToolchain()`**: Probes `DUO_CXX_BIN`, `/opt/homebrew/opt/llvm/bin/clang++`, `/usr/local/opt/llvm/bin/clang++`, `/usr/bin/clang++`, `"clang++"`, and `"g++"`, verifying `--version` and targeting `-std=c++26`.
+- **`findCppToolchain()`**: Probes `DUO_CXX_BIN`, `/opt/homebrew/opt/llvm/bin/clang++`, `/usr/local/opt/llvm/bin/clang++`, `/usr/bin/clang++`, `"clang++"`, and `"g++"`, verifying `--version` and targeting `-std=c++23`.
 - **`probeAocToolchains()`**: Returns `{ java: AocJavaToolchainInfo, cpp: AocCppToolchainInfo }`.
 
 ### Process Lifecycle & Cancellation (`runProcess`, `stopAocRun`, `killProcessGroup`)
@@ -38,7 +38,7 @@ Runs directly with `cwd: projectDir` (`dayNN/<language>`) while writing compiled
   - `{ type: "stdout", chunk }` / `{ type: "stderr", chunk }`
 - **Stdin Resolution (`resolveTerminalStdinFile`)**: If `args[0]` resolves to an existing regular file inside `projectDir`, feeds that file to child `stdin`; otherwise falls back to `<projectDir>/input.txt` if present.
 - **Java Terminal**: Discovers all ".java" files in `projectDir` (skipping `.git`, `.cue2code`, `node_modules`), compiles with `-sourcepath "src:."` (when `src/` exists), infers `entryClass` via `inferJavaMainClass`, and runs `java -Xmx1024m -cp <buildDir> <entryClass> ...args`. Extracts `answer` via `lastNonEmptyLine(stdout)` when exit code is `0`.
-- **C++ Terminal**: Collects ".cpp"/".cc"/".cxx" files excluding secondary `main()` definitions via `selectCppCompileSources`, compiles with `-std=c++26 -O2|-O0 -Wall -Wextra -Wno-unused-parameter -I <projectDir> [-I <projectDir>/src]`, and executes `<buildDir>/<baseBin> ...args`.
+- **C++ Terminal**: Collects ".cpp"/".cc"/".cxx" files excluding secondary `main()` definitions via `selectCppCompileSources`, compiles with `-std=c++23 -O2|-O0 -Wall -Wextra -Wno-unused-parameter -I <projectDir> [-I <projectDir>/src]`, and executes `<buildDir>/<baseBin> ...args`.
 
 ### Batch Target Mode (`runAocBatch` -> `runJavaBatch` / `runCppBatch`)
 Used for multi-target example/puzzle evaluation in an isolated `mkdtempSync` sandbox (`cue2code-aoc-java-*` / `cue2code-aoc-cpp-*`):

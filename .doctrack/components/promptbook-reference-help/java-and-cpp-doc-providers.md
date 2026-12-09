@@ -4,7 +4,7 @@ type: component
 files:
   - lib/harnesses/reference-help/providers/java.ts
   - lib/harnesses/reference-help/providers/cpp.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -15,7 +15,7 @@ tags:
 # Java and C++ Doc Providers
 
 ## Responsibility
-Implements the concrete `ReferenceLanguageProvider` plugins for **Java 25** (`javaReferenceProvider`) and **C++26** (`cppReferenceProvider`), supplying local curated doc indexes for candidate scoring/prefetch, strict official URL allowlists, solution entry-point regexes, and `readDoc` delegation to Cue2Code's verified language reference tools.
+Implements the concrete `ReferenceLanguageProvider` plugins for **Java 25** (`javaReferenceProvider`) and **C++23** (`cppReferenceProvider`), supplying local curated doc indexes for candidate scoring/prefetch, strict official URL allowlists, solution entry-point regexes, and `readDoc` delegation to Cue2Code's verified language reference tools.
 
 ## Provider Resolution Flow
 
@@ -42,12 +42,12 @@ flowchart TD
   - `scoreCandidate` builds a lowercased haystack from `question`, `editor?.selection?.text`, and `editor?.cursor?.lineText`, awarding `+10` for word-boundary `title` matches, `+14` for dotted alias matches (e.g., `map.getordefault`), and `+6` for plain alias matches, returning the top 3 candidates as Java 25 `fetchArgs`.
 
 ### `cppReferenceProvider` (`lib/harnesses/reference-help/providers/cpp.ts`)
-- **Identity & Runtime**: `id: "cpp"`, `displayName: "C++26"`, `shortName: "C++"`, `fence: "cpp"`, `defaultVersion: "c++26"`, `runtimeInfo: { language: "cpp", editorProfile: "C++26", executionProfile: null }`.
+- **Identity & Runtime**: `id: "cpp"`, `displayName: "C++23"`, `shortName: "C++"`, `fence: "cpp"`, `defaultVersion: "c++23"`, `runtimeInfo: { language: "cpp", editorProfile: "C++23", executionProfile: null }`.
 - **Tool Binding**: Binds `cppReferenceTool` (`read_cpp_reference`) and `readCppReference` from `lib/cpp-reference.ts`.
-- **Policy Notes & Solution Patterns**: Matches the C++26 editor profile, warns against assuming LeetCode runtime support without evidence, and instructs including required headers and iterator/reference invalidation notes; defines `solutionEntryPatterns` for `class Solution` and LeetCode-style signatures taking `vector<`, `string`, `TreeNode`, or `ListNode`.
+- **Policy Notes & Solution Patterns**: Matches the C++23 editor profile, sticks to C++23 standard APIs/syntax (calling out features that require C++26), warns against assuming LeetCode runtime support without evidence, and instructs including required headers and iterator/reference invalidation notes; defines `solutionEntryPatterns` for `class Solution` and LeetCode-style signatures taking `vector<`, `string`, `TreeNode`, or `ListNode`.
 - **URL Allowlist (`isAllowedUrl`)**: Matches `^https://(?:eel\.is/c\+\+draft/|en\.cppreference\.com/(?:w/)?cpp/)/i`.
 - **Curated `CPP_DOC_INDEX` & Scoring**: Covers 36 entries across `cppreference` containers (`vector`, `unordered_map`, `unordered_map/emplace`, `unordered_set`, `map`, `set`, `deque`, `priority_queue`, `queue`, `stack`, `array`, `span`), strings (`basic_string`, `basic_string_view`, `byte`), algorithms/ranges (`sort`, `stable_sort`, `lower_bound`, `upper_bound`, `binary_search`, `nth_element`, `max_element`, `reverse`, `next_permutation`, `ranges/sort`), numeric/bit/utility (`accumulate`, `gcd`, `eel.is` standard draft `bit.pow.two`, `pair`, `tuple`, `optional`, `greater`, `distance`, `climits`), and language rules (`structured_binding`, `lambda`).
-  - `scoreCandidate` strips a leading `std::` from `title` for word-boundary matching (`+10` if `bare.length >= 3`), adds `+14` for `::`-qualified aliases and `+6` for bare aliases, and returns up to 3 top-scoring `fetchArgs` with `standard: "c++26"`.
+  - `scoreCandidate` strips a leading `std::` from `title` for word-boundary matching (`+10` if `bare.length >= 3`), adds `+14` for `::`-qualified aliases and `+6` for bare aliases, and returns up to 3 top-scoring `fetchArgs` with `standard: "c++23"`.
 
 ## Relationships
 - **Part of**: [[features/promptbook-reference-help|Promptbook Reference Help]]
