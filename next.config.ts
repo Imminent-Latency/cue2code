@@ -1,6 +1,16 @@
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
+  transpilePackages: [
+    "@cue2code/vfs",
+    "@cue2code/runtimes",
+    "@cue2code/intellisense",
+    "@cue2code/languages",
+    "@cue2code/code-editor",
+    "@cue2code/workbench",
+    "@cue2code/agents",
+    "@cue2code/ide",
+  ],
   serverExternalPackages: ["node:sqlite", "@pydantic/monty"],
   devIndicators: false,
   outputFileTracingExcludes: {

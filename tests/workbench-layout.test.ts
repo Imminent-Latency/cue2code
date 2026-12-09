@@ -219,7 +219,14 @@ test("AocWorkbench and LeetCode Workspace wire WorkbenchShell + EditorSurface wi
   assert.doesNotMatch(lcSrc, /workspace-panel-actions/);
 
   const shellSrc = readFileSync(
-    path.join(root, "components", "workbench", "workbench-shell.tsx"),
+    path.join(
+      root,
+      "packages",
+      "workbench",
+      "src",
+      "components",
+      "workbench-shell.tsx",
+    ),
     "utf8",
   );
   assert.match(

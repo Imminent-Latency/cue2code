@@ -195,7 +195,14 @@ test("AocWorkbench mounts inside WorkbenchShell (assessment-content > assessment
     "utf8",
   );
   const shell = readFileSync(
-    path.join(root, "components", "workbench", "workbench-shell.tsx"),
+    path.join(
+      root,
+      "packages",
+      "workbench",
+      "src",
+      "components",
+      "workbench-shell.tsx",
+    ),
     "utf8",
   );
   const tree = readFileSync(
@@ -203,7 +210,14 @@ test("AocWorkbench mounts inside WorkbenchShell (assessment-content > assessment
     "utf8",
   );
   const explorer = readFileSync(
-    path.join(root, "components", "workbench", "file-explorer.tsx"),
+    path.join(
+      root,
+      "packages",
+      "workbench",
+      "src",
+      "components",
+      "file-explorer.tsx",
+    ),
     "utf8",
   );
   const css = readFileSync(path.join(root, "app", "globals.css"), "utf8");
