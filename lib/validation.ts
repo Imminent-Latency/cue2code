@@ -40,6 +40,9 @@ export const problemSchema = z.object({
   content: z.string().max(200000),
   javaStarter: z.string().max(200000),
   cppStarter: z.string().max(200000).nullable().optional(),
+  starters: z
+    .record(z.string(), z.string().max(200000).nullable())
+    .optional(),
   exampleInputs: z.object({ raw: z.string().max(100000) }),
   metadata: z
     .object({
@@ -63,6 +66,10 @@ export const problemSchema = z.object({
     .object({
       java: z.string().max(20000).optional(),
       cpp: z.string().max(20000).optional(),
+      python: z.string().max(20000).optional(),
+      javascript: z.string().max(20000).optional(),
+      typescript: z.string().max(20000).optional(),
+      rust: z.string().max(20000).optional(),
     })
     .optional(),
 });

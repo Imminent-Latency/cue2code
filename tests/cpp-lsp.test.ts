@@ -42,12 +42,13 @@ public:
   assert.equal(extractLeetCodeCommentedTypes(alreadyDefined), "");
 });
 
-test("CppLspServer supports C++26 diagnostics, exact line offsets, completion, and hover", async () => {
+test("CppLspServer supports C++23 diagnostics, exact line offsets, completion, and hover", async () => {
   const lsp = new CppLspServer();
   try {
     const status = await lsp.prepare();
     assert.equal(status.ready, true);
-    assert.equal(status.standard, "c++26");
+    assert.equal(status.standard, "c++23");
+    assert.match(status.detail ?? "", /-std=c\+\+23/);
 
     const validWithListNode = `/**
  * Definition for singly-linked list.
@@ -68,6 +69,11 @@ public:
 };`;
     const okDiags = await lsp.diagnostics(validWithListNode);
     assert.deepEqual(okDiags, []);
+
+    const stdDiags = await lsp.diagnostics(
+      `class Solution {\npublic:\n    static_assert(__cplusplus == 202302L);\n    int solve() { return 0; }\n};`,
+    );
+    assert.deepEqual(stdDiags, []);
 
     // Intentional error on line 14 (0-based line 13) after commented ListNode block.
     const invalid = validWithListNode.replace("nums.size()", "nums.siz()");
@@ -272,22 +278,22 @@ test("CppLspServer ping() verifies live clangd and restarts if exited, and coold
     // Recent activity skips cooldown when minIdleMs is positive.
     const kept = server.cooldown(60_000);
     assert.equal(kept.ready, true);
-    assert.equal(kept.state, "C++26 ready");
+    assert.equal(kept.state, "C++23 ready");
 
     // Live ping succeeds.
     const pinged = await server.ping();
     assert.equal(pinged.ready, true);
-    assert.equal(pinged.state, "C++26 ready");
+    assert.equal(pinged.state, "C++23 ready");
 
     // Zero minIdleMs puts clangd into sleeping cold state.
     const slept = server.cooldown(0);
     assert.equal(slept.ready, false);
-    assert.equal(slept.state, "C++26 sleeping");
+    assert.equal(slept.state, "C++23 sleeping");
 
     // Ping after cooldown warms a fresh clangd process back up.
     const woken = await server.ping();
     assert.equal(woken.ready, true);
-    assert.equal(woken.state, "C++26 ready");
+    assert.equal(woken.state, "C++23 ready");
   } finally {
     await server.close();
   }

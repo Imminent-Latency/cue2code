@@ -1,0 +1,89 @@
+{
+  "spike": "d1-rust-analyzer",
+  "browser": "firefox",
+  "browserVersion": "157.0",
+  "url": "http://127.0.0.1:4352/d1-rust-analyzer.html?coi=require-corp",
+  "startedAt": "2026-12-08T23:00:05.805Z",
+  "endedAt": "2026-12-08T23:00:11.226Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "typeMismatchDiagnostics": []
+  },
+  "network": {
+    "requestCount": 10,
+    "totalTransferBytes": 18274989,
+    "totalDecodedBytes": 25121059,
+    "wasmFiles": [
+      {
+        "url": "/vendor/ra-monaco-astro/src/lib/wasm_demo/wasm_demo_bg.wasm",
+        "transferMB": 1.93,
+        "decodedMB": 8.44
+      }
+    ]
+  },
+  "timing": {
+    "coldInitMs": 197,
+    "firstOpMs": 3956,
+    "warmCount": 20,
+    "warmMedianMs": 12,
+    "warmP95Ms": 12,
+    "warmMaxMs": 16
+  },
+  "heartbeat": {
+    "samples": 43,
+    "maxDelayMs": 5,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 0,
+    "peakWasmMemMB": 0
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": true,
+    "needsWasmGC": false,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [
+    {
+      "name": "valid-collections-init",
+      "passed": true,
+      "elapsedMs": 3956,
+      "detail": "{\"diagnostics\":[],\"highlights\":[{\"tag\":\"keyword\",\"range\":{\"startLineNumber\":1,\"startColumn\":1,\"endLineNumber\":1,\"endColumn\":4}},{\"tag\":\"none\",\"range\":{\"startLineNumber\":1,\"startColumn\":4,\"endLineNumber\":1,\"endColumn\":5}},{\"tag\":\"module\",\"range\":{\"startLineNumb"
+    },
+    {
+      "name": "diagnostic-syntax-and-unresolved",
+      "passed": true,
+      "elapsedMs": 31,
+      "detail": "{\"typeMismatchCount\":0,\"syntaxDiags\":[{\"message\":\"Syntax Error: expected expression\",\"startLineNumber\":2,\"startColumn\":33,\"endLineNumber\":2,\"endColumn\":33,\"severity\":8},{\"message\":\"Syntax Error: expected SEMICOLON\",\"startLineNumber\":2,\"startColumn\":34,\"endLineNumber\":2,\"endColumn\":34,\"severity\":8}]}"
+    },
+    {
+      "name": "completion-vec",
+      "passed": true,
+      "elapsedMs": 71,
+      "detail": "{\"count\":179,\"top\":[\"into_raw_parts()\",\"into_raw_parts_with_alloc()\",\"into_boxed_slice()\",\"leak()\",\"max(…) (as Ord)\",\"min(…) (as Ord)\",\"clamp(…) (as Ord)\",\"into_iter() (as IntoIterator)\"]}"
+    },
+    {
+      "name": "hover-struct",
+      "passed": true,
+      "elapsedMs": 17,
+      "detail": "{\"range\":{\"startLineNumber\":3,\"startColumn\":33,\"endLineNumber\":12,\"endColumn\":2},\"contents\":[{\"value\":\"```rust\\ni32\\n```\"}]}"
+    },
+    {
+      "name": "warm-edit-20x",
+      "passed": true,
+      "elapsedMs": 12,
+      "detail": "{\"warmCount\":20,\"warmMedianMs\":12,\"warmP95Ms\":12,\"warmMaxMs\":16}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

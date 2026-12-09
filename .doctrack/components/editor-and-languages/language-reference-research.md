@@ -6,7 +6,7 @@ files:
   - lib/java-research.ts
   - lib/cpp-reference.ts
   - lib/cpp-research.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -30,7 +30,7 @@ Provides allowlisted, cached official documentation readers for Promptbook (`rea
   - `javaReferenceUrl` / `readJavaReference` / `clearJavaReferenceCache` / `javaReferenceTool` (`read_java_reference`):
   - Restricts paths to `.html` (API) or `jls-\d+\.html` (JLS) on `docs.oracle.com` (SE 8 legacy vs versioned SE 11–25 URLs). Fetches with `redirect: "error"`, `10s` timeout, `2.5MB` HTML limit, section-anchor slicing, HTML stripping, `18000`-char cap, and a `200`-entry in-memory cache.
 - **C++ Reference Reader (`lib/cpp-reference.ts`)**:
-  - `cppStandardSchema`: `"c++11" | "c++14" | "c++17" | "c++20" | "c++23" | "c++26"` (defaults to `"c++26"`).
+  - `cppStandardSchema`: `"c++11" | "c++14" | "c++17" | "c++20" | "c++23" | "c++26"` (defaults to `"c++23"`).
   - `cppReferenceUrl` / `readCppReference` / `clearCppReferenceCache` / `cppReferenceTool` (`read_cpp_reference`):
   - Restricts `source: "standard"` to `https://eel.is/c++draft/{path}` and `source: "cppreference"` to `https://en.cppreference.com/cpp/{path}`. Extracts `<h2/h3>` sections or `t-dcl-begin` declaration tables for `cppreference` and `</section>` for `eel.is`, cached up to `200` entries.
 

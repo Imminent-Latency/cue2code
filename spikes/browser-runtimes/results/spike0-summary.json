@@ -1,0 +1,373 @@
+{
+  "runs": [
+    {
+      "coi": "require-corp",
+      "browser": "chromium",
+      "passed": true,
+      "browserFlags": {
+        "crossOriginIsolated": true,
+        "hasSharedArrayBuffer": true,
+        "hasSharedWorker": true,
+        "hasWebLocks": true,
+        "hasWasmGC": true,
+        "hasWasmEH": true,
+        "hasJSPI": true,
+        "needsSharedArrayBuffer": false,
+        "needsWasmGC": false,
+        "needsWasmEH": false,
+        "needsJSPI": false
+      },
+      "fixtures": [
+        {
+          "name": "coi-worker-require-corp",
+          "passed": true,
+          "elapsedMs": 9,
+          "detail": "{\"ok\":true,\"crossOriginIsolated\":true,\"workerHasSab\":true,\"atomicsOk\":true}"
+        },
+        {
+          "name": "wasm-features",
+          "passed": true,
+          "elapsedMs": 0,
+          "detail": "{\"crossOriginIsolated\":true,\"hasSharedArrayBuffer\":true,\"hasSharedWorker\":true,\"hasWebLocks\":true,\"hasWasmGC\":true,\"hasWasmEH\":true,\"hasJSPI\":true,\"needsSharedArrayBuffer\":false,\"needsWasmGC\":false,\"needsWasmEH\":false,\"needsJSPI\":false}"
+        },
+        {
+          "name": "popup-require-corp",
+          "passed": true,
+          "elapsedMs": 13,
+          "detail": "{\"opened\":true,\"postMessage\":true,\"hasOpener\":true,\"closedOk\":true}"
+        }
+      ],
+      "error": null
+    },
+    {
+      "coi": "require-corp",
+      "browser": "firefox",
+      "passed": true,
+      "browserFlags": {
+        "crossOriginIsolated": true,
+        "hasSharedArrayBuffer": true,
+        "hasSharedWorker": true,
+        "hasWebLocks": true,
+        "hasWasmGC": true,
+        "hasWasmEH": true,
+        "hasJSPI": true,
+        "needsSharedArrayBuffer": false,
+        "needsWasmGC": false,
+        "needsWasmEH": false,
+        "needsJSPI": false
+      },
+      "fixtures": [
+        {
+          "name": "coi-worker-require-corp",
+          "passed": true,
+          "elapsedMs": 8,
+          "detail": "{\"ok\":true,\"crossOriginIsolated\":true,\"workerHasSab\":true,\"atomicsOk\":true}"
+        },
+        {
+          "name": "wasm-features",
+          "passed": true,
+          "elapsedMs": 0,
+          "detail": "{\"crossOriginIsolated\":true,\"hasSharedArrayBuffer\":true,\"hasSharedWorker\":true,\"hasWebLocks\":true,\"hasWasmGC\":true,\"hasWasmEH\":true,\"hasJSPI\":true,\"needsSharedArrayBuffer\":false,\"needsWasmGC\":false,\"needsWasmEH\":false,\"needsJSPI\":false}"
+        },
+        {
+          "name": "popup-require-corp",
+          "passed": true,
+          "elapsedMs": 74,
+          "detail": "{\"opened\":true,\"postMessage\":true,\"hasOpener\":true,\"closedOk\":true}"
+        }
+      ],
+      "error": null
+    },
+    {
+      "coi": "require-corp",
+      "browser": "webkit",
+      "passed": true,
+      "browserFlags": {
+        "crossOriginIsolated": true,
+        "hasSharedArrayBuffer": true,
+        "hasSharedWorker": true,
+        "hasWebLocks": true,
+        "hasWasmGC": true,
+        "hasWasmEH": true,
+        "hasJSPI": true,
+        "needsSharedArrayBuffer": false,
+        "needsWasmGC": false,
+        "needsWasmEH": false,
+        "needsJSPI": false
+      },
+      "fixtures": [
+        {
+          "name": "coi-worker-require-corp",
+          "passed": true,
+          "elapsedMs": 5,
+          "detail": "{\"ok\":true,\"crossOriginIsolated\":true,\"workerHasSab\":true,\"atomicsOk\":true}"
+        },
+        {
+          "name": "wasm-features",
+          "passed": true,
+          "elapsedMs": 0,
+          "detail": "{\"crossOriginIsolated\":true,\"hasSharedArrayBuffer\":true,\"hasSharedWorker\":true,\"hasWebLocks\":true,\"hasWasmGC\":true,\"hasWasmEH\":true,\"hasJSPI\":true,\"needsSharedArrayBuffer\":false,\"needsWasmGC\":false,\"needsWasmEH\":false,\"needsJSPI\":false}"
+        },
+        {
+          "name": "popup-require-corp",
+          "passed": true,
+          "elapsedMs": 12,
+          "detail": "{\"opened\":true,\"postMessage\":true,\"hasOpener\":true,\"closedOk\":true}"
+        }
+      ],
+      "error": null
+    },
+    {
+      "coi": "credentialless",
+      "browser": "chromium",
+      "passed": true,
+      "browserFlags": {
+        "crossOriginIsolated": true,
+        "hasSharedArrayBuffer": true,
+        "hasSharedWorker": true,
+        "hasWebLocks": true,
+        "hasWasmGC": true,
+        "hasWasmEH": true,
+        "hasJSPI": true,
+        "needsSharedArrayBuffer": false,
+        "needsWasmGC": false,
+        "needsWasmEH": false,
+        "needsJSPI": false
+      },
+      "fixtures": [
+        {
+          "name": "coi-worker-credentialless",
+          "passed": true,
+          "elapsedMs": 3,
+          "detail": "{\"ok\":true,\"crossOriginIsolated\":true,\"workerHasSab\":true,\"atomicsOk\":true}"
+        },
+        {
+          "name": "wasm-features",
+          "passed": true,
+          "elapsedMs": 0,
+          "detail": "{\"crossOriginIsolated\":true,\"hasSharedArrayBuffer\":true,\"hasSharedWorker\":true,\"hasWebLocks\":true,\"hasWasmGC\":true,\"hasWasmEH\":true,\"hasJSPI\":true,\"needsSharedArrayBuffer\":false,\"needsWasmGC\":false,\"needsWasmEH\":false,\"needsJSPI\":false}"
+        },
+        {
+          "name": "popup-credentialless",
+          "passed": true,
+          "elapsedMs": 9,
+          "detail": "{\"opened\":true,\"postMessage\":true,\"hasOpener\":true,\"closedOk\":true}"
+        }
+      ],
+      "error": null
+    },
+    {
+      "coi": "credentialless",
+      "browser": "firefox",
+      "passed": true,
+      "browserFlags": {
+        "crossOriginIsolated": true,
+        "hasSharedArrayBuffer": true,
+        "hasSharedWorker": true,
+        "hasWebLocks": true,
+        "hasWasmGC": true,
+        "hasWasmEH": true,
+        "hasJSPI": true,
+        "needsSharedArrayBuffer": false,
+        "needsWasmGC": false,
+        "needsWasmEH": false,
+        "needsJSPI": false
+      },
+      "fixtures": [
+        {
+          "name": "coi-worker-credentialless",
+          "passed": true,
+          "elapsedMs": 7,
+          "detail": "{\"ok\":true,\"crossOriginIsolated\":true,\"workerHasSab\":true,\"atomicsOk\":true}"
+        },
+        {
+          "name": "wasm-features",
+          "passed": true,
+          "elapsedMs": 0,
+          "detail": "{\"crossOriginIsolated\":true,\"hasSharedArrayBuffer\":true,\"hasSharedWorker\":true,\"hasWebLocks\":true,\"hasWasmGC\":true,\"hasWasmEH\":true,\"hasJSPI\":true,\"needsSharedArrayBuffer\":false,\"needsWasmGC\":false,\"needsWasmEH\":false,\"needsJSPI\":false}"
+        },
+        {
+          "name": "popup-credentialless",
+          "passed": true,
+          "elapsedMs": 61,
+          "detail": "{\"opened\":true,\"postMessage\":true,\"hasOpener\":true,\"closedOk\":true}"
+        }
+      ],
+      "error": null
+    },
+    {
+      "coi": "credentialless",
+      "browser": "webkit",
+      "passed": false,
+      "browserFlags": {
+        "crossOriginIsolated": false,
+        "hasSharedArrayBuffer": false,
+        "hasSharedWorker": true,
+        "hasWebLocks": true,
+        "hasWasmGC": true,
+        "hasWasmEH": true,
+        "hasJSPI": true,
+        "needsSharedArrayBuffer": false,
+        "needsWasmGC": false,
+        "needsWasmEH": false,
+        "needsJSPI": false
+      },
+      "fixtures": [
+        {
+          "name": "coi-worker-credentialless",
+          "passed": false,
+          "elapsedMs": 4,
+          "detail": "{\"ok\":true,\"crossOriginIsolated\":true,\"workerHasSab\":false,\"atomicsOk\":false}",
+          "error": "SharedArrayBuffer unavailable under COI"
+        },
+        {
+          "name": "wasm-features",
+          "passed": true,
+          "elapsedMs": 0,
+          "detail": "{\"crossOriginIsolated\":false,\"hasSharedArrayBuffer\":false,\"hasSharedWorker\":true,\"hasWebLocks\":true,\"hasWasmGC\":true,\"hasWasmEH\":true,\"hasJSPI\":true,\"needsSharedArrayBuffer\":false,\"needsWasmGC\":false,\"needsWasmEH\":false,\"needsJSPI\":false}"
+        },
+        {
+          "name": "popup-credentialless",
+          "passed": true,
+          "elapsedMs": 12,
+          "detail": "{\"opened\":true,\"postMessage\":true,\"hasOpener\":true,\"closedOk\":true}"
+        }
+      ],
+      "error": null
+    },
+    {
+      "coi": "none",
+      "browser": "chromium",
+      "passed": true,
+      "browserFlags": {
+        "crossOriginIsolated": false,
+        "hasSharedArrayBuffer": false,
+        "hasSharedWorker": true,
+        "hasWebLocks": true,
+        "hasWasmGC": true,
+        "hasWasmEH": true,
+        "hasJSPI": true,
+        "needsSharedArrayBuffer": false,
+        "needsWasmGC": false,
+        "needsWasmEH": false,
+        "needsJSPI": false
+      },
+      "fixtures": [
+        {
+          "name": "coi-worker-none",
+          "passed": true,
+          "elapsedMs": 4,
+          "detail": "{\"ok\":true,\"crossOriginIsolated\":false,\"workerHasSab\":false,\"atomicsOk\":false}"
+        },
+        {
+          "name": "wasm-features",
+          "passed": true,
+          "elapsedMs": 0,
+          "detail": "{\"crossOriginIsolated\":false,\"hasSharedArrayBuffer\":false,\"hasSharedWorker\":true,\"hasWebLocks\":true,\"hasWasmGC\":true,\"hasWasmEH\":true,\"hasJSPI\":true,\"needsSharedArrayBuffer\":false,\"needsWasmGC\":false,\"needsWasmEH\":false,\"needsJSPI\":false}"
+        },
+        {
+          "name": "popup-none",
+          "passed": true,
+          "elapsedMs": 5,
+          "detail": "{\"opened\":true,\"postMessage\":true,\"hasOpener\":true,\"closedOk\":true}"
+        }
+      ],
+      "error": null
+    },
+    {
+      "coi": "none",
+      "browser": "firefox",
+      "passed": true,
+      "browserFlags": {
+        "crossOriginIsolated": false,
+        "hasSharedArrayBuffer": false,
+        "hasSharedWorker": true,
+        "hasWebLocks": true,
+        "hasWasmGC": true,
+        "hasWasmEH": true,
+        "hasJSPI": true,
+        "needsSharedArrayBuffer": false,
+        "needsWasmGC": false,
+        "needsWasmEH": false,
+        "needsJSPI": false
+      },
+      "fixtures": [
+        {
+          "name": "coi-worker-none",
+          "passed": true,
+          "elapsedMs": 6,
+          "detail": "{\"ok\":true,\"crossOriginIsolated\":false,\"workerHasSab\":false,\"atomicsOk\":false}"
+        },
+        {
+          "name": "wasm-features",
+          "passed": true,
+          "elapsedMs": 0,
+          "detail": "{\"crossOriginIsolated\":false,\"hasSharedArrayBuffer\":false,\"hasSharedWorker\":true,\"hasWebLocks\":true,\"hasWasmGC\":true,\"hasWasmEH\":true,\"hasJSPI\":true,\"needsSharedArrayBuffer\":false,\"needsWasmGC\":false,\"needsWasmEH\":false,\"needsJSPI\":false}"
+        },
+        {
+          "name": "popup-none",
+          "passed": true,
+          "elapsedMs": 69,
+          "detail": "{\"opened\":true,\"postMessage\":true,\"hasOpener\":true,\"closedOk\":true}"
+        }
+      ],
+      "error": null
+    },
+    {
+      "coi": "none",
+      "browser": "webkit",
+      "passed": true,
+      "browserFlags": {
+        "crossOriginIsolated": false,
+        "hasSharedArrayBuffer": false,
+        "hasSharedWorker": true,
+        "hasWebLocks": true,
+        "hasWasmGC": true,
+        "hasWasmEH": true,
+        "hasJSPI": true,
+        "needsSharedArrayBuffer": false,
+        "needsWasmGC": false,
+        "needsWasmEH": false,
+        "needsJSPI": false
+      },
+      "fixtures": [
+        {
+          "name": "coi-worker-none",
+          "passed": true,
+          "elapsedMs": 4,
+          "detail": "{\"ok\":true,\"crossOriginIsolated\":true,\"workerHasSab\":false,\"atomicsOk\":false}"
+        },
+        {
+          "name": "wasm-features",
+          "passed": true,
+          "elapsedMs": 0,
+          "detail": "{\"crossOriginIsolated\":false,\"hasSharedArrayBuffer\":false,\"hasSharedWorker\":true,\"hasWebLocks\":true,\"hasWasmGC\":true,\"hasWasmEH\":true,\"hasJSPI\":true,\"needsSharedArrayBuffer\":false,\"needsWasmGC\":false,\"needsWasmEH\":false,\"needsJSPI\":false}"
+        },
+        {
+          "name": "popup-none",
+          "passed": true,
+          "elapsedMs": 12,
+          "detail": "{\"opened\":true,\"postMessage\":true,\"hasOpener\":true,\"closedOk\":true}"
+        }
+      ],
+      "error": null
+    }
+  ],
+  "extensionCheck": {
+    "tested": true,
+    "swLoaded": true,
+    "extId": "lodbloofininlhaelhppdkahkfiglmbm",
+    "pageCheck": {
+      "crossOriginIsolated": true,
+      "hasChromeRuntime": true,
+      "pingResult": {
+        "res": {
+          "ok": false,
+          "error": "Untrusted caller",
+          "errorCode": "UNTRUSTED_CALLER"
+        },
+        "lastError": null
+      }
+    }
+  }
+}

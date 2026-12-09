@@ -1,0 +1,117 @@
+{
+  "spike": "h1b-quickjs-ng",
+  "browser": "firefox",
+  "browserVersion": "157.0",
+  "url": "http://127.0.0.1:4378/h1b-quickjs-ng.html",
+  "startedAt": "2026-12-08T23:34:42.034Z",
+  "endedAt": "2026-12-08T23:34:44.069Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "package": "quickjs-emscripten@0.32.0 + @jitl/quickjs-ng-wasmfile-release-sync@0.32.0",
+    "hasObjectGroupBy": true
+  },
+  "network": {
+    "requestCount": 9,
+    "totalTransferBytes": 353200,
+    "totalDecodedBytes": 928326,
+    "wasmFiles": [
+      {
+        "url": "/build/h/emscripten-module.wasm",
+        "transferMB": 0.23,
+        "decodedMB": 0.5
+      }
+    ]
+  },
+  "timing": {
+    "coldInitMs": 45,
+    "firstOpMs": 2,
+    "loop100kBigIntMs": 42.54,
+    "loop5MMs": 381.32,
+    "warmCount": 10,
+    "warmMedianMs": 1,
+    "warmP95Ms": 1,
+    "warmMaxMs": 1,
+    "cancelRecoveryMs": 201
+  },
+  "heartbeat": {
+    "samples": 6,
+    "maxDelayMs": 10,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 0,
+    "peakWasmMemMB": 0
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": false,
+    "needsWasmGC": false,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [
+    {
+      "name": "es2024-check",
+      "passed": true,
+      "elapsedMs": 2,
+      "detail": "{\"ok\":true,\"execMs\":0.52,\"stdout\":\"{\\\"hasGroupBy\\\":true,\\\"sorted\\\":[1,2,3],\\\"even\\\":[2,4],\\\"big\\\":\\\"1152921504606846976\\\"}\",\"error\":\"\",\"followUp\":null}"
+    },
+    {
+      "name": "leetcode-globals-pq-lodash",
+      "passed": true,
+      "elapsedMs": 22,
+      "detail": "{\"ok\":true,\"execMs\":0.28,\"stdout\":\"{\\\"top\\\":10,\\\"chunks\\\":[[1,2],[3,4]]}\",\"error\":\"\",\"followUp\":null}"
+    },
+    {
+      "name": "ts-single-file-sucrase",
+      "passed": true,
+      "elapsedMs": 5,
+      "detail": "{\"ok\":true,\"execMs\":0.24,\"stdout\":\"ts=42\",\"error\":\"\",\"followUp\":null}"
+    },
+    {
+      "name": "multi-file-module-loader",
+      "passed": true,
+      "elapsedMs": 1,
+      "detail": "{\"ok\":true,\"execMs\":0.18,\"stdout\":\"multi=5050\",\"error\":\"\",\"followUp\":null}"
+    },
+    {
+      "name": "compute-loop-100k",
+      "passed": true,
+      "elapsedMs": 43,
+      "detail": "{\"ok\":true,\"execMs\":42.54,\"stdout\":\"16294958837993731552\",\"error\":\"\",\"followUp\":null}"
+    },
+    {
+      "name": "compute-loop-5m-number",
+      "passed": true,
+      "elapsedMs": 382,
+      "detail": "{\"ok\":true,\"execMs\":381.32,\"stdout\":\"-1220547936\",\"error\":\"\",\"followUp\":null}"
+    },
+    {
+      "name": "memory-limit-guard-16mb",
+      "passed": true,
+      "elapsedMs": 18,
+      "detail": "{\"ok\":false,\"execMs\":17.72,\"stdout\":\"\",\"error\":\"{\\\"name\\\":\\\"InternalError\\\",\\\"message\\\":\\\"out of memory\\\",\\\"stack\\\":\\\"    at <eval> (main.js:1:34)\\\\n\\\"}\",\"followUp\":null}"
+    },
+    {
+      "name": "warm-run-10x",
+      "passed": true,
+      "elapsedMs": 1,
+      "detail": "{\"warmCount\":10,\"warmMedianMs\":1,\"warmP95Ms\":1,\"warmMaxMs\":1}"
+    },
+    {
+      "name": "interrupt-handler-infinite-loop",
+      "passed": true,
+      "elapsedMs": 201,
+      "detail": "{\"ok\":false,\"execMs\":200.1,\"stdout\":\"\",\"error\":\"{\\\"name\\\":\\\"InternalError\\\",\\\"message\\\":\\\"interrupted\\\",\\\"stack\\\":\\\"    at <eval> (main.js:1:1)\\\\n\\\"}\",\"followUp\":{\"ok\":true,\"value\":42}}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

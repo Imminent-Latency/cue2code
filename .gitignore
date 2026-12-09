@@ -24,5 +24,13 @@ public/java/*.jar
 public/java/lsp-client.js
 public/java/jar-transport.js
 public/monaco/
+public/runtimes/
 public/spell/
 *.tsbuildinfo
+
+spikes/browser-runtimes/node_modules/
+spikes/browser-runtimes/vendor/
+spikes/browser-runtimes/build/
+spikes/browser-runtimes/.wasmer/
+spikes/browser-runtimes/public/
+spikes/browser-runtimes/results/*.png

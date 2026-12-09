@@ -6,7 +6,7 @@ files:
   - lib/spelling.ts
   - lib/spelling-client.ts
   - lib/spelling-worker.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -37,7 +37,7 @@ Provides non-intrusive, background Web Worker spellchecking exclusively for pros
   - Collects all code identifiers (`/[A-Za-z_$][\w$]*/g`) outside comments/literals so variable/class names mentioned in comments are never flagged.
   - Strips fenced/inline markdown code, Javadoc `{@code|@link|@literal ...}`, URLs, emails, HTML tags, and `@tags` from comment text.
   - Extracts candidate words (`3–40` chars, excluding digits/`_`/`$`, camelCase `[a-z][A-Z]`, ALLCAPS `^[A-Z]+$`, and code `identifiers`).
-- **`codingVocabulary`**: Curated list of CS/Java/C++26 terms (`leetcode`, `javacs`, `clangd`, `libcxx`, `hashmap`, `memoization`, `nullptr`, `constexpr`, `mdspan`, `println`, etc.).
+- **`codingVocabulary`**: Curated list of CS/Java/C++23 terms (`leetcode`, `javacs`, `clangd`, `libcxx`, `hashmap`, `memoization`, `nullptr`, `constexpr`, `mdspan`, `println`, etc.).
 
 ### `lib/spelling-client.ts` & `lib/spelling-worker.ts`
 - **`SpellingClient`** (`lib/spelling-client.ts`): Lazily spawns `new Worker("/spell/worker.js")`, correlates messages by numeric `id`, enforces a `15000ms` timeout (calling `dispose()` on timeout/error), and rejects pending calls on termination.

@@ -93,6 +93,8 @@ import { clearProfileBrowserData } from "@/lib/browser-data";
 import {
   CPP_ERROR_RE,
   CPP_IDLE_STATES,
+  ENGINE_ERROR_RE,
+  ENGINE_IDLE_STATES,
   getAocConnectionAlert,
   getAocConnectionPendingStatus,
   getConnectionAlert,
@@ -130,7 +132,9 @@ import {
 } from "@/lib/aoc-bridge";
 import { DEFAULT_JAVA_DETAIL, java } from "@/lib/java";
 import { cpp } from "@/lib/cpp";
+import { getLanguageEngine } from "@/lib/browser-lsp";
 import {
+  ALL_LANGUAGE_IDS,
   attemptLanguage,
   languageConfig,
   normalizeLanguage,
@@ -304,7 +308,10 @@ export default function Workspace({
   const [javaStatus, setJavaStatus] = useState("Not loaded");
   const [javaDetail, setJavaDetail] = useState(DEFAULT_JAVA_DETAIL);
   const [cppStatus, setCppStatus] = useState("Not loaded");
-  const [cppDetail, setCppDetail] = useState("C++26 · local clangd LSP");
+  const [cppDetail, setCppDetail] = useState("C++23 · browser clangd-wasm + local fallback");
+  const [engineStatuses, setEngineStatuses] = useState<
+    Partial<Record<LanguageId, { state: string; detail: string }>>
+  >({});
   const [statusHydrated, setStatusHydrated] = useState(false);
   const [busy, setBusy] = useState("");
   const [agentStopping, setAgentStopping] = useState(false);
@@ -380,19 +387,13 @@ export default function Workspace({
     writeCachedAgentStatus(next);
   }, []);
   const warmLanguage = useCallback((next: LanguageId) => {
-    if (next === "cpp") {
-      void cpp()
-        .verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS })
-        .catch(() => {});
-    } else {
-      void java()
-        .verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS })
-        .catch(() => {});
-    }
+    void getLanguageEngine(next)
+      .verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS })
+      .catch(() => {});
   }, []);
   const verifyLanguage = useCallback(
     (next: LanguageId, opts?: { force?: boolean; maxAgeMs?: number }) =>
-      next === "cpp" ? cpp().verify(opts) : java().verify(opts),
+      getLanguageEngine(next).verify(opts),
     [],
   );
   const engineLifecycleRef = useRef<EngineLifecycleController | null>(null);
@@ -690,28 +691,33 @@ export default function Workspace({
       .then(applyAgentStatus)
       .catch(() => applyAgentStatus({ signedIn: false }));
     void runBridgeProbe().then(applyConnection);
-    const engine = java();
-    const cppEngine = cpp();
-    const listener = () => {
-      setJavaStatus(engine.state);
-      setJavaDetail(engine.detail);
-    };
-    const cppListener = () => {
-      setCppStatus(cppEngine.state);
-      setCppDetail(cppEngine.detail);
-    };
-    engine.listeners.add(listener);
-    cppEngine.listeners.add(cppListener);
-    listener();
-    cppListener();
+    const engineCleanups: Array<() => void> = [];
+    for (const langId of ALL_LANGUAGE_IDS) {
+      const eng = getLanguageEngine(langId);
+      const syncEngine = () => {
+        if (langId === "java") {
+          setJavaStatus(eng.state);
+          setJavaDetail(eng.detail);
+        } else if (langId === "cpp") {
+          setCppStatus(eng.state);
+          setCppDetail(eng.detail);
+        }
+        setEngineStatuses((prev) => ({
+          ...prev,
+          [langId]: { state: eng.state, detail: eng.detail },
+        }));
+      };
+      eng.listeners.add(syncEngine);
+      syncEngine();
+      engineCleanups.push(() => eng.listeners.delete(syncEngine));
+    }
     const interval = setInterval(
       () => setNow(recorder.current?.now() ?? Date.now()),
       250,
     );
     return () => {
       clearInterval(interval);
-      engine.listeners.delete(listener);
-      cppEngine.listeners.delete(cppListener);
+      for (const cleanup of engineCleanups) cleanup();
       stopLoginWatchRef.current?.();
       stopAocLoginWatchRef.current?.();
       releaseLock.current?.();
@@ -719,23 +725,7 @@ export default function Workspace({
   }, [reload, open]);
   useEffect(() => {
     const wrapEngine = (lang: LanguageId): ManagedCodingEngine => {
-      if (lang === "cpp") {
-        const eng = cpp();
-        return {
-          get ready() {
-            return eng.ready;
-          },
-          get state() {
-            return eng.state;
-          },
-          isError: () => CPP_ERROR_RE.test(eng.state),
-          isIdle: () => CPP_IDLE_STATES.has(eng.state),
-          prepare: () => eng.prepare(),
-          verify: (opts) => eng.verify(opts),
-          cooldown: (minIdleMs) => eng.cooldown(minIdleMs),
-        };
-      }
-      const eng = java();
+      const eng = getLanguageEngine(lang);
       return {
         get ready() {
           return eng.ready;
@@ -743,11 +733,21 @@ export default function Workspace({
         get state() {
           return eng.state;
         },
-        isError: () => JAVA_ERROR_RE.test(eng.state),
-        isIdle: () => JAVA_IDLE_STATES.has(eng.state),
+        isError: () =>
+          lang === "cpp"
+            ? CPP_ERROR_RE.test(eng.state)
+            : lang === "java"
+              ? JAVA_ERROR_RE.test(eng.state)
+              : ENGINE_ERROR_RE.test(eng.state),
+        isIdle: () =>
+          lang === "cpp"
+            ? CPP_IDLE_STATES.has(eng.state)
+            : lang === "java"
+              ? JAVA_IDLE_STATES.has(eng.state)
+              : ENGINE_IDLE_STATES.has(eng.state),
         prepare: () => eng.prepare(),
         verify: (opts) => eng.verify(opts),
-        cooldown: () => eng.cooldown(),
+        cooldown: (minIdleMs) => eng.cooldown(minIdleMs),
       };
     };
 
@@ -757,7 +757,7 @@ export default function Workspace({
       isPausedAttempt: () => lifecycleStateRef.current.isPausedAttempt,
       isWindowActive: () => !document.hidden && document.hasFocus(),
       getEngine: wrapEngine,
-      allEngines: () => [wrapEngine("java"), wrapEngine("cpp")],
+      allEngines: () => ALL_LANGUAGE_IDS.map(wrapEngine),
     });
     engineLifecycleRef.current = controller;
 
@@ -908,12 +908,13 @@ export default function Workspace({
       try {
         if (action === "resume") {
           await r.flush();
-          if (attemptLanguage(r.attempt) === "cpp") {
-            await cpp()
+          const resumeLang = attemptLanguage(r.attempt);
+          if (resumeLang === "java") {
+            await java().verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS });
+          } else {
+            await getLanguageEngine(resumeLang)
               .verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS })
               .catch(() => {});
-          } else {
-            await java().verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS });
           }
           // Warming the language engine must never resume an assessment in a background window.
           if (document.hidden || !document.hasFocus()) return;
@@ -1563,12 +1564,12 @@ export default function Workspace({
     }
     setBusy("Starting assessment");
     try {
-      if (sessionLanguage === "cpp") {
-        await cpp()
+      if (sessionLanguage === "java") {
+        await java().verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS });
+      } else {
+        await getLanguageEngine(sessionLanguage)
           .verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS })
           .catch(() => {});
-      } else {
-        await java().verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS });
       }
       const { attempt: a, serverTime } = await api("/api/state", {
         problem: selected,
@@ -1643,7 +1644,7 @@ export default function Workspace({
       }
       if (!isBridgeVersionAtLeast(pingVersion, CPP_MIN_BRIDGE_VERSION)) {
         setError(
-          `C++26 requires Cue2Code Local Bridge v${CPP_MIN_BRIDGE_VERSION}+ (loaded: ${pingVersion ? `v${pingVersion}` : "unknown"}). In chrome://extensions, remove the older Cue2Code Local Bridge and click "Load unpacked" on spikes/leetcode/extension from this branch, then retry.`,
+          `C++23 requires Cue2Code Local Bridge v${CPP_MIN_BRIDGE_VERSION}+ (loaded: ${pingVersion ? `v${pingVersion}` : "unknown"}). In chrome://extensions, remove the older Cue2Code Local Bridge and click "Load unpacked" on spikes/leetcode/extension from this branch, then retry.`,
         );
         return;
       }
@@ -1994,6 +1995,7 @@ export default function Workspace({
     language: activeLanguage,
     javaStatus,
     cppStatus,
+    engineStatus: engineStatuses[activeLanguage]?.state,
   });
   const connectionPending = getConnectionPendingStatus({
     connection,
@@ -2001,6 +2003,7 @@ export default function Workspace({
     language: activeLanguage,
     javaStatus,
     cppStatus,
+    engineStatus: engineStatuses[activeLanguage]?.state,
   });
   const aocConnectionAlert = getAocConnectionAlert(aocConnection);
   const aocConnectionPending = getAocConnectionPendingStatus(aocConnection);
@@ -2117,11 +2120,11 @@ export default function Workspace({
           contentKey: `cpp-bridge:${connection.version ?? "unknown"}`,
           durationMs: null,
           dismissible: true,
-          dismissLabel: "Dismiss C++26 bridge warning",
+          dismissLabel: "Dismiss C++23 bridge warning",
           content: (
             <>
               <span>
-                C++26 requires Cue2Code Local Bridge v{CPP_MIN_BRIDGE_VERSION}+
+                C++23 requires Cue2Code Local Bridge v{CPP_MIN_BRIDGE_VERSION}+
                 (loaded: {connection.version ? `v${connection.version}` : "unknown"}).
                 Reload unpacked from spikes/leetcode/extension.{" "}
               </span>
@@ -2250,6 +2253,7 @@ export default function Workspace({
         initialLanguage={preferredLanguage}
         javaStatus={javaStatus}
         cppStatus={cppStatus}
+        engineStatuses={engineStatuses}
         connection={connection}
         agentStatus={agentStatus}
         profiles={profiles}
@@ -2643,6 +2647,7 @@ export default function Workspace({
                   javaDetail={javaDetail}
                   cppStatus={cppStatus}
                   cppDetail={cppDetail}
+                  engineStatuses={engineStatuses}
                   onBridgeAction={connect}
                   onRecheckBridge={() => void checkBridge({ manual: true })}
                   onAocBridgeAction={connectAoc}
@@ -2654,6 +2659,11 @@ export default function Workspace({
                   }}
                   onWarmCpp={() => {
                     void cpp().verify({ force: true }).catch(showError);
+                  }}
+                  onWarmEngine={(langId) => {
+                    void getLanguageEngine(langId)
+                      .verify({ force: true })
+                      .catch(showError);
                   }}
                   onOpenDemo={() => {
                     setSelectedPrescription(undefined);
@@ -2789,7 +2799,7 @@ export default function Workspace({
                 )
               : [15, 25, 40];
           const cppUnavailable =
-            sessionLanguage === "cpp" && cppStatus === "C++26 unavailable";
+            sessionLanguage === "cpp" && cppStatus === "C++23 unavailable";
           const hasValidMinutes = minutes >= 1 && minutes <= 90;
           const startBlocker = getStartProblemBlocker({
             sessionLanguage,
@@ -2799,6 +2809,7 @@ export default function Workspace({
             javaStatus,
             javaDetail,
             cppStatus,
+            engineStatus: getLanguageEngine(sessionLanguage).state,
             busy: !!busy,
             hasValidMinutes,
           });
@@ -3013,11 +3024,12 @@ function Assessment({
         javaStatus,
         javaDetail,
         cppStatus,
+        engineStatus: getLanguageEngine(lang.id).state,
         busy,
       })
     : { blocked: false, pending: false, reason: "" };
   const cppUnavailable =
-    lang.id === "cpp" && cppStatus === "C++26 unavailable";
+    lang.id === "cpp" && cppStatus === "C++23 unavailable";
   const parameterCount = testParameters(attempt.problem).length;
   const validInput =
     Boolean(input.trim()) &&
@@ -3171,8 +3183,7 @@ function Assessment({
         diagnosticStatus={diagnosticStatus}
         diagnosticDetail={diagnosticDetail}
         retryLabel={
-          diagnosticStatus === "Java checks unavailable" ||
-          diagnosticStatus === "C++26 checks unavailable"
+          /unavailable/i.test(diagnosticStatus)
             ? `Retry ${lang.shortLabel} checks`
             : undefined
         }

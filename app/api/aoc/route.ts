@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { failure, httpError, json, localRequest } from "@/lib/http";
-import { languageIdSchema } from "@/lib/languages";
+import { ALL_LANGUAGE_IDS, languageIdSchema } from "@/lib/languages";
 import { activeProfileId } from "@/lib/practice-storage.mjs";
 import { resolveProfileLanguage } from "@/lib/profiles";
 import { database } from "@/lib/store";
@@ -267,12 +267,12 @@ export async function POST(req: Request) {
 
     if (body.action === "save-input") {
       const day = await store.saveInput(body.day, body.input, body.source, AOC_YEAR);
+      const projects = Object.fromEntries(
+        ALL_LANGUAGE_IDS.map((lang) => [lang, store.getProject(body.day, lang, AOC_YEAR)]),
+      );
       return json({
         day,
-        projects: {
-          java: store.getProject(body.day, "java", AOC_YEAR),
-          cpp: store.getProject(body.day, "cpp", AOC_YEAR),
-        },
+        projects,
       });
     }
 

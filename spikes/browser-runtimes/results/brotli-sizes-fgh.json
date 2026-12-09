@@ -1,0 +1,149 @@
+{
+  "measuredAt": "2026-12-08T23:34:20.877Z",
+  "groups": [
+    {
+      "id": "f1-pyodide",
+      "label": "Pyodide 314.0.8 (CPython 3.14.2 core runtime)",
+      "fileCount": 5,
+      "rawMB": 12.9,
+      "gzipMB": 6.05,
+      "br6MB": 5.64,
+      "rawKB": 13213.4,
+      "gzipKB": 6194.4,
+      "br6KB": 5780.5,
+      "savingsVsRawPct": 56.3
+    },
+    {
+      "id": "f1-sortedcontainers",
+      "label": "sortedcontainers@2.4.0 bundle",
+      "fileCount": 1,
+      "rawMB": 0.12,
+      "gzipMB": 0.02,
+      "br6MB": 0.02,
+      "rawKB": 123.2,
+      "gzipKB": 21.6,
+      "br6KB": 18.6,
+      "savingsVsRawPct": 84.9
+    },
+    {
+      "id": "g1-ty-wasm",
+      "label": "Astral ty_wasm@0.0.0",
+      "fileCount": 2,
+      "rawMB": 14.13,
+      "gzipMB": 5.7,
+      "br6MB": 4.7,
+      "rawKB": 14466,
+      "gzipKB": 5838.8,
+      "br6KB": 4811.4,
+      "savingsVsRawPct": 66.7
+    },
+    {
+      "id": "g4-ruff-wasm",
+      "label": "@astral-sh/ruff-wasm-web@0.17.6",
+      "fileCount": 2,
+      "rawMB": 9.68,
+      "gzipMB": 3.49,
+      "br6MB": 2.8,
+      "rawKB": 9914,
+      "gzipKB": 3577.2,
+      "br6KB": 2867.3,
+      "savingsVsRawPct": 71.1
+    },
+    {
+      "id": "h1a-leetcode-js-libs",
+      "label": "LeetCode JS runtime libs (lodash + @datastructures-js/*)",
+      "fileCount": 1,
+      "rawMB": 0.08,
+      "gzipMB": 0.03,
+      "br6MB": 0.03,
+      "rawKB": 82,
+      "gzipKB": 28.4,
+      "br6KB": 27.6,
+      "savingsVsRawPct": 66.3
+    },
+    {
+      "id": "h1a-sucrase",
+      "label": "Sucrase bundled browser TS stripper",
+      "fileCount": 1,
+      "rawMB": 0.2,
+      "gzipMB": 0.05,
+      "br6MB": 0.04,
+      "rawKB": 202.2,
+      "gzipKB": 47,
+      "br6KB": 43.9,
+      "savingsVsRawPct": 78.3
+    },
+    {
+      "id": "h1a-esbuild-wasm",
+      "label": "esbuild-wasm@0.28.0 browser runtime",
+      "fileCount": 2,
+      "rawMB": 13.38,
+      "gzipMB": 3.62,
+      "br6MB": 3,
+      "rawKB": 13702.9,
+      "gzipKB": 3707.7,
+      "br6KB": 3070.9,
+      "savingsVsRawPct": 77.6
+    },
+    {
+      "id": "h1b-quickjs-ng",
+      "label": "quickjs-ng WASM (@jitl/quickjs-ng-wasmfile-release-sync)",
+      "fileCount": 2,
+      "rawMB": 0.59,
+      "gzipMB": 0.25,
+      "br6MB": 0.24,
+      "rawKB": 601.9,
+      "gzipKB": 260.7,
+      "br6KB": 245.4,
+      "savingsVsRawPct": 59.2
+    },
+    {
+      "id": "h3a-monaco-ts",
+      "label": "Monaco built-in TypeScript 5.9.3 LanguageService",
+      "fileCount": 1,
+      "rawMB": 6.4,
+      "gzipMB": 1.39,
+      "br6MB": 1.12,
+      "rawKB": 6554.9,
+      "gzipKB": 1420.2,
+      "br6KB": 1143.5,
+      "savingsVsRawPct": 82.6
+    },
+    {
+      "id": "h3b-tsrs-wasm",
+      "label": "@tsrs/wasm@7.1.0-rc.2",
+      "fileCount": 3,
+      "rawMB": 9.73,
+      "gzipMB": 2.85,
+      "br6MB": 2.26,
+      "rawKB": 9967.9,
+      "gzipKB": 2917.8,
+      "br6KB": 2314.7,
+      "savingsVsRawPct": 76.8
+    },
+    {
+      "id": "h3c-ts-wasip1-wasm",
+      "label": "@typescript/typescript-wasip1-wasm@7.1.0-dev.20261030.1 + TS 7 libs",
+      "fileCount": 2,
+      "rawMB": 53.95,
+      "gzipMB": 13.26,
+      "br6MB": 11.04,
+      "rawKB": 55248.7,
+      "gzipKB": 13578.4,
+      "br6KB": 11300.7,
+      "savingsVsRawPct": 79.5
+    },
+    {
+      "id": "h3c-tsgo-wasm-deprecated",
+      "label": "tsgo-wasm@7.0.2 (deprecated GOOS=js)",
+      "fileCount": 1,
+      "rawMB": 46.75,
+      "gzipMB": 10.37,
+      "br6MB": 8.59,
+      "rawKB": 47871.8,
+      "gzipKB": 10615.5,
+      "br6KB": 8791.1,
+      "savingsVsRawPct": 81.6
+    }
+  ]
+}

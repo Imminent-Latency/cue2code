@@ -1,0 +1,85 @@
+{
+  "spike": "c3-javabox",
+  "browser": "chromium",
+  "browserVersion": "156.0.8078.4",
+  "url": "https://javabox-demo.brian-fec.workers.dev/",
+  "startedAt": "2026-12-08T22:49:54.969Z",
+  "endedAt": "2026-12-08T22:50:03.776Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "upstream": "https://github.com/bmarti44/javabox",
+    "engine": "OpenJDK 21 Zero interpreter via Emscripten",
+    "capsOutput": "=true trees=true nio=FileSystemException\n ",
+    "java25CompactNote": "/Main.java:1: error: unnamed classes are a preview feature and are disabled by default.\nvoid main() { System.out.println(\"compact-ok\"); }\n^\n  (use --enable-preview to enable unnamed classes)\n "
+  },
+  "network": {
+    "requestCount": 6,
+    "totalTransferBytes": 76806131,
+    "totalDecodedBytes": 79325391,
+    "wasmFiles": [
+      {
+        "url": "https://javabox-demo.brian-fec.workers.dev/javabox-direct.data",
+        "transferBytes": 75603803,
+        "decodedBytes": 75595652,
+        "contentType": "application/octet-stream"
+      },
+      {
+        "url": "https://javabox-demo.brian-fec.workers.dev/javabox-direct.wasm",
+        "transferBytes": 1084443,
+        "decodedBytes": 3272146,
+        "contentType": "application/wasm"
+      },
+      {
+        "url": "https://javabox-demo.brian-fec.workers.dev/xterm.js",
+        "transferBytes": 70177,
+        "decodedBytes": 283404,
+        "contentType": "application/javascript"
+      },
+      {
+        "url": "https://javabox-demo.brian-fec.workers.dev/javabox-direct.mjs",
+        "transferBytes": 40825,
+        "decodedBytes": 155210,
+        "contentType": "application/javascript"
+      }
+    ],
+    "totalTransferMB": 73.25,
+    "totalDecodedMB": 75.65
+  },
+  "timing": {
+    "coldInitMs": 4189,
+    "firstOpMs": 1822,
+    "warmMedianMs": 800
+  },
+  "memory": {
+    "peakJsHeapMB": 5.52
+  },
+  "fixtures": [
+    {
+      "name": "jdk21-hello-version",
+      "passed": true,
+      "elapsedMs": 1822,
+      "detail": "JAVA=21.0.10 p=42:first big=18446744073709551616\n "
+    },
+    {
+      "name": "compiler-tree-and-nio-files",
+      "passed": true,
+      "elapsedMs": 807,
+      "detail": "=true trees=true nio=FileSystemException\n "
+    },
+    {
+      "name": "warm-compute-loop",
+      "passed": true,
+      "elapsedMs": 800,
+      "detail": "0000\n "
+    },
+    {
+      "name": "java25-compact-main-check",
+      "passed": false,
+      "elapsedMs": 813,
+      "detail": "/Main.java:1: error: unnamed classes are a preview feature and are disabled by default.\nvoid main() { System.out.println(\"compact-ok\"); }\n^\n  (use --enable-preview to enable unnamed classes)\n "
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

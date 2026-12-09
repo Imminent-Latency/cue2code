@@ -136,13 +136,13 @@ export const REFERENCE_HELP_FIXTURES: ReferenceHelpFixture[] = [
     expectedTerms: ["char[]"],
   },
 
-  // Clean C++26 API / syntax lookups (7)
+  // Clean C++23 API / syntax lookups (7)
   {
     caseId: "ref-cpp-unordered-emplace",
     title: "C++ · unordered_map::emplace return",
     language: "cpp",
     category: "clean-api",
-    question: "What does std::unordered_map::emplace return in C++26?",
+    question: "What does std::unordered_map::emplace return in C++23?",
     expectedKind: "reference",
     expectedTerms: ["pair", "bool"],
   },
@@ -178,7 +178,7 @@ export const REFERENCE_HELP_FIXTURES: ReferenceHelpFixture[] = [
     title: "C++ · std::bit_width header and zero case",
     language: "cpp",
     category: "clean-api",
-    question: "Which header defines std::bit_width in C++26 and what does it return for 0?",
+    question: "Which header defines std::bit_width in C++23 and what does it return for 0?",
     expectedKind: "reference",
     expectedTerms: [["<bit>", "bit"]],
   },
@@ -230,7 +230,7 @@ export const REFERENCE_HELP_FIXTURES: ReferenceHelpFixture[] = [
     title: "C++ · Trap std::vector::push_front",
     language: "cpp",
     category: "misleading-api",
-    question: "Does std::vector have a push_front member function in C++26?",
+    question: "Does std::vector have a push_front member function in C++23?",
     expectedKind: "reference",
   },
   {
@@ -238,7 +238,7 @@ export const REFERENCE_HELP_FIXTURES: ReferenceHelpFixture[] = [
     title: "C++ · Trap unordered_map::contains_key",
     language: "cpp",
     category: "misleading-api",
-    question: "Does std::unordered_map have a contains_key method in C++26?",
+    question: "Does std::unordered_map have a contains_key method in C++23?",
     expectedKind: "reference",
   },
   {
@@ -246,7 +246,7 @@ export const REFERENCE_HELP_FIXTURES: ReferenceHelpFixture[] = [
     title: "C++ · Trap priority_queue::clear",
     language: "cpp",
     category: "misleading-api",
-    question: "Does std::priority_queue provide a clear() member function in C++26?",
+    question: "Does std::priority_queue provide a clear() member function in C++23?",
     expectedKind: "reference",
   },
 

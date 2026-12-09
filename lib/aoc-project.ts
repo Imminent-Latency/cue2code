@@ -1,4 +1,4 @@
-import type { LanguageId } from "./languages";
+import { languageConfig, type LanguageId } from "./languages";
 import {
   buildFileTree,
   normalizeProjectPath,
@@ -26,7 +26,7 @@ export function dayFolderName(day: number): string {
 }
 
 export function defaultEntryPath(language: LanguageId, _day?: number): string {
-  return language === "cpp" ? "src/main.cpp" : "src/Main.java";
+  return languageConfig(language).aocEntryPath;
 }
 
 export function commonStarterFiles(_language: LanguageId): Record<string, string> {
@@ -37,25 +37,39 @@ export function dayStarterFile(
   language: LanguageId,
   _day = 1,
 ): { path: string; content: string } {
-  if (language === "cpp") {
-    return {
-      path: "src/main.cpp",
-      content: `int main(int argc, char** argv) {
-    return 0;
-}
-`,
-    };
+  switch (language) {
+    case "cpp":
+      return {
+        path: "src/main.cpp",
+        content: `int main(int argc, char** argv) {\n    return 0;\n}\n`,
+      };
+    case "python":
+      return {
+        path: "src/main.py",
+        content: `import sys\nfrom pathlib import Path\n\ndef main() -> None:\n    raw = Path("input.txt").read_text() if Path("input.txt").exists() else sys.stdin.read()\n    lines = raw.splitlines()\n    print(len(lines))\n\nif __name__ == "__main__":\n    main()\n`,
+      };
+    case "javascript":
+      return {
+        path: "src/main.js",
+        content: `function main() {\n  console.log("day ready");\n}\n\nmain();\n`,
+      };
+    case "typescript":
+      return {
+        path: "src/main.ts",
+        content: `function main(): void {\n  console.log("day ready");\n}\n\nmain();\n`,
+      };
+    case "rust":
+      return {
+        path: "src/main.rs",
+        content: `fn main() {\n    println!("day ready");\n}\n`,
+      };
+    case "java":
+    default:
+      return {
+        path: "src/Main.java",
+        content: `public class Main {\n    public static void main(String[] args) {\n\n    }\n}\n`,
+      };
   }
-
-  return {
-    path: "src/Main.java",
-    content: `public class Main {
-    public static void main(String[] args) {
-
-    }
-}
-`,
-  };
 }
 
 export function starterFileContent(
@@ -105,6 +119,22 @@ export function starterFileContent(
       return `int main(int argc, char** argv) {\n    return 0;\n}\n`;
     }
     return `#include <string>\n#include <vector>\n\n`;
+  }
+
+  if (lower.endsWith(".py")) {
+    return `def main() -> None:\n    pass\n\nif __name__ == "__main__":\n    main()\n`;
+  }
+  if (lower.endsWith(".js") || lower.endsWith(".mjs")) {
+    return `export function helper() {\n  return 0;\n}\n`;
+  }
+  if (lower.endsWith(".ts") || lower.endsWith(".mts")) {
+    return `export function helper(): number {\n  return 0;\n}\n`;
+  }
+  if (lower.endsWith(".rs")) {
+    if (lower === "main.rs") {
+      return `fn main() {\n    \n}\n`;
+    }
+    return `pub fn helper() -> i64 {\n    0\n}\n`;
   }
 
   return "";
@@ -159,26 +189,38 @@ export function listRunnableEntries(
   files: Record<string, string>,
   _preferredDay?: number,
 ): string[] {
+  const defaultEntry = defaultEntryPath(language);
   const candidates = Object.entries(files)
     .filter(([filePath, content]) => {
       const lower = filePath.toLowerCase();
-      if (language === "java") {
-        return lower.endsWith(".java") && hasJavaRunnableMethod(content);
+      switch (language) {
+        case "java":
+          return lower.endsWith(".java") && hasJavaRunnableMethod(content);
+        case "cpp":
+          return (
+            (lower.endsWith(".cpp") ||
+              lower.endsWith(".cc") ||
+              lower.endsWith(".cxx")) &&
+            hasCppRunnableEntry(content)
+          );
+        case "python":
+          return (
+            lower.endsWith(".py") &&
+            (/\bif\s+__name__\s*==/.test(content) || /\bdef\s+(main|part1|part2)\s*\(/.test(content) || filePath === defaultEntry)
+          );
+        case "javascript":
+          return lower.endsWith(".js") || lower.endsWith(".mjs");
+        case "typescript":
+          return lower.endsWith(".ts") || lower.endsWith(".mts");
+        case "rust":
+          return lower.endsWith(".rs") && (/\bfn\s+(main|part1|part2)\s*\(/.test(content) || filePath === defaultEntry);
       }
-      return (
-        (lower.endsWith(".cpp") ||
-          lower.endsWith(".cc") ||
-          lower.endsWith(".cxx")) &&
-        hasCppRunnableEntry(content)
-      );
     })
     .map(([filePath]) => filePath);
 
   return candidates.sort((a, b) => {
-    const aIsDefault =
-      a === "src/Main.java" || a === "src/main.cpp" ? 0 : 1;
-    const bIsDefault =
-      b === "src/Main.java" || b === "src/main.cpp" ? 0 : 1;
+    const aIsDefault = a === defaultEntry ? 0 : 1;
+    const bIsDefault = b === defaultEntry ? 0 : 1;
     if (aIsDefault !== bIsDefault) return aIsDefault - bIsDefault;
 
     const aInSrc = a.startsWith("src/") ? 0 : 1;
@@ -187,10 +229,8 @@ export function listRunnableEntries(
 
     const aBase = (a.split("/").pop() ?? "").toLowerCase();
     const bBase = (b.split("/").pop() ?? "").toLowerCase();
-    const aEntryRank =
-      aBase === "main.java" || aBase === "main.cpp" ? 0 : 1;
-    const bEntryRank =
-      bBase === "main.java" || bBase === "main.cpp" ? 0 : 1;
+    const aEntryRank = aBase.startsWith("main.") ? 0 : 1;
+    const bEntryRank = bBase.startsWith("main.") ? 0 : 1;
     if (aEntryRank !== bEntryRank) return aEntryRank - bEntryRank;
 
     return a.localeCompare(b);
@@ -310,6 +350,18 @@ export function editorLanguageForPath(
     lower.endsWith(".h")
   ) {
     return { monacoLanguage: "cpp", supportsLsp: fallback === "cpp" };
+  }
+  if (lower.endsWith(".py") || lower.endsWith(".pyw")) {
+    return { monacoLanguage: "python", supportsLsp: fallback === "python" };
+  }
+  if (lower.endsWith(".js") || lower.endsWith(".mjs") || lower.endsWith(".cjs")) {
+    return { monacoLanguage: "javascript", supportsLsp: fallback === "javascript" };
+  }
+  if (lower.endsWith(".ts") || lower.endsWith(".mts") || lower.endsWith(".cts")) {
+    return { monacoLanguage: "typescript", supportsLsp: fallback === "typescript" };
+  }
+  if (lower.endsWith(".rs")) {
+    return { monacoLanguage: "rust", supportsLsp: fallback === "rust" };
   }
   if (lower.endsWith(".json")) {
     return { monacoLanguage: "json", supportsLsp: false };

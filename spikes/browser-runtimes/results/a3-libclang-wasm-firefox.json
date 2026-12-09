@@ -1,0 +1,89 @@
+{
+  "spike": "a3-libclang-wasm",
+  "browser": "firefox",
+  "browserVersion": "157.0",
+  "url": "http://127.0.0.1:4346/a3-libclang-wasm.html",
+  "startedAt": "2026-12-08T22:58:43.024Z",
+  "endedAt": "2026-12-08T22:58:45.100Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "hasStdlibHeaders": false
+  },
+  "network": {
+    "requestCount": 5,
+    "totalTransferBytes": 13128437,
+    "totalDecodedBytes": 63723040,
+    "wasmFiles": [
+      {
+        "url": "/build/a3/libclang.wasm",
+        "transferMB": 12.45,
+        "decodedMB": 60.5
+      }
+    ]
+  },
+  "timing": {
+    "coldInitMs": 640,
+    "firstOpMs": 3,
+    "warmCount": 20,
+    "warmMedianMs": 1,
+    "warmP95Ms": 1,
+    "warmMaxMs": 1
+  },
+  "heartbeat": {
+    "samples": 6,
+    "maxDelayMs": 13,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 0,
+    "peakWasmMemMB": 20.88
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": false,
+    "needsWasmGC": false,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [
+    {
+      "name": "headerless-cpp23-zero-diag",
+      "passed": true,
+      "elapsedMs": 3,
+      "detail": "{\"rc\":0,\"numDiag\":0}"
+    },
+    {
+      "name": "diagnostic-error-count",
+      "passed": true,
+      "elapsedMs": 2,
+      "detail": "{\"rc\":0,\"numDiag\":1}"
+    },
+    {
+      "name": "stdlib-vector-missing-expected",
+      "passed": true,
+      "elapsedMs": 2,
+      "detail": "{\"numDiag\":1,\"note\":\"Expected failure due to missing C++ sysroot headers\"}"
+    },
+    {
+      "name": "code-complete-user-struct",
+      "passed": true,
+      "elapsedMs": 1,
+      "detail": "{\"ccPtr\":5990784,\"numResults\":6}"
+    },
+    {
+      "name": "warm-reparse-20x",
+      "passed": true,
+      "elapsedMs": 1,
+      "detail": "{\"warmCount\":20,\"warmMedianMs\":1,\"warmP95Ms\":1,\"warmMaxMs\":1}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

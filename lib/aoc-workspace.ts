@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import type { LanguageId } from "./languages";
+import { ALL_LANGUAGE_IDS, type LanguageId } from "./languages";
 import {
   dayFolderName,
   dayStarterFile,
@@ -401,7 +401,7 @@ export function workspaceHasCustomCode(
   year = AOC_YEAR,
   rootBase = aocWorkspacesRoot(),
 ): boolean {
-  for (const language of ["java", "cpp"] as const) {
+  for (const language of ALL_LANGUAGE_IDS) {
     const rootDir = projectDirFor(day, language, year, rootBase);
     if (!existsSync(rootDir)) continue;
     const files: Record<string, string> = {};

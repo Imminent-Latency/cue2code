@@ -12,7 +12,7 @@ export const agentFeatures = [
     id: "reference",
     role: "java reference",
     label: "Promptbook",
-    description: "Look up Java 25 or C++26 APIs and syntax during practice.",
+    description: "Look up Java 25 or C++23 APIs and syntax during practice.",
   },
   {
     id: "reflection",

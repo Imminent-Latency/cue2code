@@ -7,7 +7,7 @@ files:
   - lib/agent-symbols.ts
   - app/api/agent/symbols/route.ts
   - components/use-agent-symbols.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -57,7 +57,7 @@ sequenceDiagram
   - Tracks live browser pollers in `globalThis.duoSymbolHeartbeats` (`hasActiveSymbolBridge`, TTL `5_000ms`). If `noBridgeTimeout` (`1500ms` from `agent-runtime-core`) is set and no poller is active, the job fails fast unless a `GET /api/agent/symbols` poll arrives in time and promotes the timer to `fullTimeoutMs` (`20000ms`).
   - `completeSymbolJob()` verifies `attemptId` and `sourceHash` match, rejects responses > `60000` chars, requires non-empty `hover`, `signatures`, or `definition`, and resolves `JavaSymbolEvidence` with `javaProfile: 25`.
   - Respects `browserSymbolsDisabled(disableOption)` (`disableOption || DUO_DISABLE_BROWSER_SYMBOLS === "1"`).
-- **Direct C++ Inspection (`requestCppSymbol`)**: Invokes `cppLsp().inspect()` on the server with 0-based coordinates and `supportContext`, returning `JavaSymbolEvidence` tagged `language: "cpp"`, `languageProfile: "C++26"`.
+- **Direct C++ Inspection (`requestCppSymbol`)**: Invokes `cppLsp().inspect()` on the server with 0-based coordinates and `supportContext`, returning `JavaSymbolEvidence` tagged `language: "cpp"`, `languageProfile: "C++23"`.
 - **Endpoint & Hook (`/api/agent/symbols`, `useAgentSymbols`)**: Local-only (`localRequest`) `GET`/`POST` routes paired with a 500ms polling React hook that calls `java().request("inspect", ...)` and deduplicates in-flight `job.id`s.
 
 ## Relationships

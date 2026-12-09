@@ -820,6 +820,7 @@ async function generatePrescription(
             locked: z.boolean(),
             javaStarter: z.string().nullable().optional(),
             cppStarter: z.string().nullable().optional(),
+            starters: z.record(z.string(), z.string().nullable()).optional(),
             content: z.string().default(""),
             metadata: z.object({ systemdesign: z.boolean().optional() }).nullable().optional(),
           })
@@ -833,6 +834,7 @@ async function generatePrescription(
             locked: rawInfo.locked,
             javaStarter: rawInfo.javaStarter,
             cppStarter: rawInfo.cppStarter,
+            starters: rawInfo.starters,
             content: rawInfo.content,
             systemdesign: rawInfo.metadata?.systemdesign,
           },

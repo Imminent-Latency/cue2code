@@ -56,9 +56,13 @@ import {
   type AocRunResult,
   type AocToolchainStatus,
 } from "@/lib/aoc-types";
-import { languageConfig, type LanguageId } from "@/lib/languages";
-import { java } from "@/lib/java";
-import { cpp } from "@/lib/cpp";
+import {
+  ALL_LANGUAGE_IDS,
+  languageConfig,
+  type LanguageId,
+} from "@/lib/languages";
+import { getLanguageEngine } from "@/lib/browser-lsp";
+import { runInBrowser } from "@/lib/browser-runtimes/runner";
 
 const CodeEditor = dynamic(() => import("./code-editor"), { ssr: false });
 
@@ -141,6 +145,50 @@ function resolveEntryForDay(
   return firstFile ?? fallback;
 }
 
+function buildEntryRecord(
+  dayNum: number,
+  projects: Record<LanguageId, AocProjectSnapshot>,
+  dayRecord?: AocDayRecord,
+): Record<LanguageId, string> {
+  return Object.fromEntries(
+    ALL_LANGUAGE_IDS.map((id) => [
+      id,
+      resolveEntryForDay(dayNum, id, projects[id], dayRecord),
+    ]),
+  ) as Record<LanguageId, string>;
+}
+
+function buildTabsRecord(
+  entries: Record<LanguageId, string>,
+): Record<LanguageId, string[]> {
+  return Object.fromEntries(
+    ALL_LANGUAGE_IDS.map((id) => [id, [entries[id]]]),
+  ) as Record<LanguageId, string[]>;
+}
+
+function filterLspWorkspaceFiles(
+  language: LanguageId,
+  files: Record<string, string>,
+): Record<string, string> {
+  const re =
+    language === "java"
+      ? /\.java$/i
+      : language === "cpp"
+        ? /\.(cpp|cc|cxx|hpp|hh|hxx|h)$/i
+        : language === "python"
+          ? /\.py$/i
+          : language === "javascript"
+            ? /\.(js|mjs|cjs)$/i
+            : language === "typescript"
+              ? /\.(ts|mts|cts|tsx)$/i
+              : /\.rs$/i;
+  const out: Record<string, string> = {};
+  for (const [p, content] of Object.entries(files)) {
+    if (re.test(p)) out[p] = content;
+  }
+  return out;
+}
+
 export default function AocWorkbench({
   initialDay,
   starters,
@@ -154,8 +202,8 @@ export default function AocWorkbench({
   onLanguageChange,
 }: {
   initialDay: AocDayRecord;
-  starters: { java: string; cpp: string };
-  initialProjects: { java: AocProjectSnapshot; cpp: AocProjectSnapshot };
+  starters: Record<LanguageId, string>;
+  initialProjects: Record<LanguageId, AocProjectSnapshot>;
   connection: AocConnection;
   toolchain?: AocToolchainStatus;
   onBack: () => void;
@@ -169,26 +217,21 @@ export default function AocWorkbench({
     initialDay.activeLanguage ?? "java",
   );
   const [activePart, setActivePart] = useState<1 | 2>(initialDay.activePart ?? 1);
-  const [projects, setProjects] = useState<{
-    java: AocProjectSnapshot;
-    cpp: AocProjectSnapshot;
-  }>(initialProjects);
-  const [entryFiles, setEntryFiles] = useState<Record<LanguageId, string>>(() => ({
-    java: resolveEntryForDay(initialDay.day, "java", initialProjects.java, initialDay),
-    cpp: resolveEntryForDay(initialDay.day, "cpp", initialProjects.cpp, initialDay),
-  }));
-  const [activeFiles, setActiveFiles] = useState<Record<LanguageId, string>>(() => ({
-    java: resolveEntryForDay(initialDay.day, "java", initialProjects.java, initialDay),
-    cpp: resolveEntryForDay(initialDay.day, "cpp", initialProjects.cpp, initialDay),
-  }));
-  const [openTabs, setOpenTabs] = useState<Record<LanguageId, string[]>>(() => ({
-    java: [
-      resolveEntryForDay(initialDay.day, "java", initialProjects.java, initialDay),
-    ],
-    cpp: [
-      resolveEntryForDay(initialDay.day, "cpp", initialProjects.cpp, initialDay),
-    ],
-  }));
+  const [projects, setProjects] =
+    useState<Record<LanguageId, AocProjectSnapshot>>(initialProjects);
+  const [entryFiles, setEntryFiles] = useState<Record<LanguageId, string>>(() =>
+    buildEntryRecord(initialDay.day, initialProjects, initialDay),
+  );
+  const [activeFiles, setActiveFiles] = useState<Record<LanguageId, string>>(() =>
+    buildEntryRecord(initialDay.day, initialProjects, initialDay),
+  );
+  const [openTabs, setOpenTabs] = useState<Record<LanguageId, string[]>>(() =>
+    buildTabsRecord(
+      buildEntryRecord(initialDay.day, initialProjects, initialDay),
+    ),
+  );
+  const [execMode, setExecMode] = useState<"browser" | "local">("browser");
+  const browserAbortRef = useRef<AbortController | null>(null);
   const [workspaceRevision, setWorkspaceRevision] = useState(0);
   const [saveState, setSaveState] = useState("Saved locally");
   const features = useMemo(() => resolveWorkbenchFeatures("aoc"), []);
@@ -267,20 +310,10 @@ export default function AocWorkbench({
     () => new Set(runnableEntries),
     [runnableEntries],
   );
-  const lspWorkspaceFiles = useMemo(() => {
-    const out: Record<string, string> = {};
-    for (const [p, content] of Object.entries(activeProject.files)) {
-      if (language === "java" && p.toLowerCase().endsWith(".java")) {
-        out[p] = content;
-      } else if (
-        language === "cpp" &&
-        /\.(cpp|cc|cxx|hpp|hh|hxx|h)$/i.test(p)
-      ) {
-        out[p] = content;
-      }
-    }
-    return out;
-  }, [activeProject.files, language]);
+  const lspWorkspaceFiles = useMemo(
+    () => filterLspWorkspaceFiles(language, activeProject.files),
+    [activeProject.files, language],
+  );
   const editorLang = editorLanguageForPath(activeFile, language);
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
@@ -313,21 +346,14 @@ export default function AocWorkbench({
     setLanguage(nextLang);
     setActivePart(initialDay.activePart ?? 1);
     setProjects(initialProjects);
-    const jEntry = resolveEntryForDay(
+    const nextEntries = buildEntryRecord(
       initialDay.day,
-      "java",
-      initialProjects.java,
+      initialProjects,
       initialDay,
     );
-    const cEntry = resolveEntryForDay(
-      initialDay.day,
-      "cpp",
-      initialProjects.cpp,
-      initialDay,
-    );
-    setEntryFiles({ java: jEntry, cpp: cEntry });
-    setActiveFiles({ java: jEntry, cpp: cEntry });
-    setOpenTabs({ java: [jEntry], cpp: [cEntry] });
+    setEntryFiles(nextEntries);
+    setActiveFiles(nextEntries);
+    setOpenTabs(buildTabsRecord(nextEntries));
     setWorkspaceRevision((r) => r + 1);
     setTerminalCleared(false);
     setTerminalLive(null);
@@ -344,18 +370,9 @@ export default function AocWorkbench({
   }, [language, onLanguageChange]);
 
   useEffect(() => {
-    if (language === "cpp") {
-      if (!cpp().ready) {
-        void cpp()
-          .prepare()
-          .catch(() => {});
-      }
-    } else {
-      if (!java().ready) {
-        void java()
-          .prepare()
-          .catch(() => {});
-      }
+    const eng = getLanguageEngine(language);
+    if (!eng.ready) {
+      void eng.prepare().catch(() => {});
     }
   }, [language]);
 
@@ -591,16 +608,21 @@ export default function AocWorkbench({
       });
       setDay(res.day);
       onDayUpdated(res.day);
-      setProjects((prev) => ({
-        java: {
-          ...prev.java,
-          files: { ...prev.java.files, "input.txt": data.input },
-        },
-        cpp: {
-          ...prev.cpp,
-          files: { ...prev.cpp.files, "input.txt": data.input },
-        },
-      }));
+      if (res.projects) {
+        setProjects(res.projects);
+      } else {
+        setProjects((prev) =>
+          Object.fromEntries(
+            ALL_LANGUAGE_IDS.map((id) => [
+              id,
+              {
+                ...prev[id],
+                files: { ...prev[id].files, "input.txt": data.input },
+              },
+            ]),
+          ) as unknown as Record<LanguageId, AocProjectSnapshot>,
+        );
+      }
       setWorkspaceRevision((r) => r + 1);
       setNotice("Synced personal puzzle input to input.txt.");
     } catch (e) {
@@ -649,10 +671,13 @@ export default function AocWorkbench({
     const targetEntryPath = entryPathOverride ?? activeEntryPath;
     const parsedArgs = parseShellArgs(argsInput);
     const runId = crypto.randomUUID();
-    const fallbackCmd =
-      language === "cpp"
+    const useBrowser =
+      execMode === "browser" || (!toolchain?.[language]?.available && language !== "rust");
+    const fallbackCmd = useBrowser
+      ? `wasm(${langCfg.shortLabel}) ${targetEntryPath}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`
+      : language === "cpp" || language === "rust"
         ? `./${targetEntryPath.split("/").pop()?.replace(/\.[^.]+$/, "") || "main"}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`
-        : `java ${targetEntryPath}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`;
+        : `${language === "python" ? "python3" : language === "javascript" ? "node" : language === "typescript" ? "tsx" : "java"} ${targetEntryPath}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`;
 
     setActiveRunId(runId);
     setRunBusy(true);
@@ -666,6 +691,72 @@ export default function AocWorkbench({
       stdout: "",
       stderr: "",
     });
+
+    if (useBrowser) {
+      const controller = new AbortController();
+      browserAbortRef.current = controller;
+      try {
+        const argInputFile = parsedArgs[0];
+        const stdinText =
+          (argInputFile && activeProject.files[argInputFile]) ||
+          activeProject.files["input.txt"] ||
+          day.puzzleInput ||
+          "";
+        const targetCode = activeProject.files[targetEntryPath] ?? currentSource;
+        const wasmRes = await runInBrowser({
+          language,
+          code: targetCode,
+          entryPath: targetEntryPath,
+          files: activeProject.files,
+          stdin: stdinText,
+          args: parsedArgs,
+          timeoutMs,
+          optimization: cppOpt,
+          signal: controller.signal,
+        });
+        const nonEmptyLines = wasmRes.stdout
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        const answer =
+          wasmRes.status === "ok" ? (nonEmptyLines.at(-1) ?? "") : undefined;
+        const localRun: AocRunResult = {
+          id: runId,
+          targetKind: "terminal",
+          targetLabel: targetEntryPath,
+          part: activePart,
+          language,
+          status: wasmRes.status,
+          command: fallbackCmd,
+          args: parsedArgs,
+          entryPath: targetEntryPath,
+          exitCode: wasmRes.exitCode,
+          ...(answer !== undefined ? { answer } : {}),
+          stdout: wasmRes.stdout,
+          stderr: wasmRes.stderr,
+          compileError: wasmRes.compileError,
+          compileMs: wasmRes.compileMs,
+          runMs: wasmRes.runMs,
+          ranAt: Date.now(),
+          sessionId: visitIdRef.current || undefined,
+        };
+        setDay((prev) => {
+          const next = { ...prev, runs: [...prev.runs, localRun] };
+          onDayUpdated(next);
+          return next;
+        });
+        setSelectedRunId(localRun.id);
+        setTerminalLive(null);
+      } catch (e) {
+        setError(errorText(e));
+        setTerminalLive(null);
+      } finally {
+        browserAbortRef.current = null;
+        setRunBusy(false);
+        setActiveRunId(undefined);
+      }
+      return;
+    }
 
     try {
       const response = await fetch("/api/aoc/run", {
@@ -954,6 +1045,10 @@ export default function AocWorkbench({
   };
 
   const handleStopRun = async () => {
+    if (browserAbortRef.current) {
+      browserAbortRef.current.abort();
+      return;
+    }
     if (!activeRunId) return;
     try {
       await api("/api/aoc/run", { action: "stop", runId: activeRunId });
@@ -1043,8 +1138,7 @@ export default function AocWorkbench({
     [day.part2Html],
   );
 
-  const activeToolchain =
-    language === "cpp" ? toolchain?.cpp : toolchain?.java;
+  const activeToolchain = toolchain?.[language];
   const part2Unlocked = Boolean(day.part2Html || day.stars >= 1);
 
   useManagedToast(
@@ -1171,12 +1265,14 @@ export default function AocWorkbench({
             ]}
           />
 
-          <SegmentedControl
+          <Select
             aria-label="Coding language"
             size="xs"
+            w={148}
+            allowDeselect={false}
             value={language}
             onChange={(val) => {
-              const nextLang = val as LanguageId;
+              const nextLang = (val ?? "java") as LanguageId;
               if (nextLang === language) return;
               void flushCodeSave(day.day, language, currentSource, activePart);
               setLanguage(nextLang);
@@ -1185,10 +1281,10 @@ export default function AocWorkbench({
               );
               setDiagnosticErrors(0);
             }}
-            data={[
-              { value: "java", label: "Java 25" },
-              { value: "cpp", label: "C++26" },
-            ]}
+            data={ALL_LANGUAGE_IDS.map((id) => ({
+              value: id,
+              label: languageConfig(id).shortLabel,
+            }))}
           />
         </>
       }
@@ -1226,14 +1322,21 @@ export default function AocWorkbench({
     [activeProject.files],
   );
   const entryShortName = activeEntryPath.split("/").pop() ?? activeEntryPath;
+  const usingBrowserExec =
+    execMode === "browser" || (!activeToolchain?.available && language !== "rust");
   const hasCustomRunConfig =
     Boolean(argsInput.trim()) ||
     timeoutMs !== 15_000 ||
+    execMode !== "browser" ||
     (language === "cpp" && cppOpt !== "O2");
   const runConfigSummary = `${activeEntryPath} · ${
+    usingBrowserExec ? "Browser WASM" : "Local toolchain"
+  } · ${
     argsInput.trim() ? `args: ${argsInput.trim()}` : "stdin: input.txt"
   } · ${timeoutMs / 1000}s${language === "cpp" ? ` · -${cppOpt}` : ""}${
-    activeToolchain?.available ? "" : ` · ${langCfg.shortLabel} missing`
+    !usingBrowserExec && !activeToolchain?.available
+      ? ` · ${langCfg.shortLabel} missing`
+      : ""
   }`;
 
   const centerEditor = (
@@ -1261,7 +1364,9 @@ export default function AocWorkbench({
                 className={
                   "aoc-run-config-btn" +
                   (hasCustomRunConfig ? " is-customized" : "") +
-                  (!activeToolchain?.available ? " is-warning" : "")
+                  (!usingBrowserExec && !activeToolchain?.available
+                    ? " is-warning"
+                    : "")
                 }
                 aria-label="Run configuration"
                 aria-expanded={runConfigOpen}
@@ -1285,14 +1390,42 @@ export default function AocWorkbench({
                 <span
                   className={
                     "aoc-run-config-toolchain" +
-                    (activeToolchain?.available ? "" : " is-warning")
+                    (!usingBrowserExec && !activeToolchain?.available
+                      ? " is-warning"
+                      : "")
                   }
-                  title={activeToolchain?.detail}
+                  title={
+                    usingBrowserExec
+                      ? `Browser WASM · ${langCfg.profileLabel}`
+                      : activeToolchain?.detail
+                  }
                 >
-                  {activeToolchain?.available
-                    ? langCfg.profileLabel
-                    : `${langCfg.shortLabel} missing`}
+                  {usingBrowserExec
+                    ? `WASM · ${langCfg.profileLabel}`
+                    : activeToolchain?.available
+                      ? langCfg.profileLabel
+                      : `${langCfg.shortLabel} missing`}
                 </span>
+              </div>
+
+              <div className="aoc-run-config-field">
+                <label>Execution runtime</label>
+                <SegmentedControl
+                  aria-label="Execution runtime"
+                  size="xs"
+                  fullWidth
+                  value={execMode}
+                  onChange={(v) => setExecMode((v as "browser" | "local") || "browser")}
+                  data={[
+                    { value: "browser", label: "Browser WASM" },
+                    {
+                      value: "local",
+                      label: activeToolchain?.available
+                        ? "Local binary"
+                        : "Local (missing)",
+                    },
+                  ]}
+                />
               </div>
 
               {features.runEntrySelector && (
@@ -1417,6 +1550,7 @@ export default function AocWorkbench({
                   onClick={() => {
                     setArgsInput("");
                     setTimeoutMs(15_000);
+                    setExecMode("browser");
                     setCppOpt("O2");
                   }}
                 >
@@ -1529,8 +1663,7 @@ export default function AocWorkbench({
       diagnosticStatus={diagnosticStatus}
       diagnosticDetail={diagnosticDetail}
       retryLabel={
-        diagnosticStatus === "Java checks unavailable" ||
-        diagnosticStatus === "C++26 checks unavailable"
+        /unavailable/i.test(diagnosticStatus)
           ? `Retry ${langCfg.shortLabel} checks`
           : undefined
       }

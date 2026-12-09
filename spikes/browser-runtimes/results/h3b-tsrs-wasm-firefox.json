@@ -1,0 +1,85 @@
+{
+  "spike": "h3b-tsrs-wasm",
+  "browser": "firefox",
+  "browserVersion": "157.0",
+  "url": "http://127.0.0.1:4382/h3b-tsrs-wasm.html",
+  "startedAt": "2026-12-08T23:34:48.311Z",
+  "endedAt": "2026-12-08T23:34:51.794Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "package": "@tsrs/wasm@7.1.0-rc.2",
+    "version": "Version 7.1.1-rc (tsrs 7.1.0-rc.2, microsoft/TypeScript@752806420946)",
+    "lspCapabilities": "Diagnostics / emit only (no completion or hover LSP)"
+  },
+  "network": {
+    "requestCount": 8,
+    "totalTransferBytes": 2706714,
+    "totalDecodedBytes": 10223431,
+    "wasmFiles": [
+      {
+        "url": "/node_modules/@tsrs/wasm/tsrs.wasm",
+        "transferMB": 2.57,
+        "decodedMB": 9.72
+      }
+    ]
+  },
+  "timing": {
+    "coldInitMs": 173,
+    "firstOpMs": 108,
+    "warmCount": 20,
+    "warmMedianMs": 89,
+    "warmP95Ms": 92,
+    "warmMaxMs": 93
+  },
+  "heartbeat": {
+    "samples": 21,
+    "maxDelayMs": 10,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 0,
+    "peakWasmMemMB": 126.88
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": false,
+    "needsWasmGC": false,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [
+    {
+      "name": "valid-leetcode-ts-zero-diag",
+      "passed": true,
+      "elapsedMs": 108,
+      "detail": "{\"exitCode\":0,\"diagCount\":0,\"sample\":[]}"
+    },
+    {
+      "name": "type-error-diagnostic",
+      "passed": true,
+      "elapsedMs": 89,
+      "detail": "[\"TS2322: Type 'number' is not assignable to type 'string'.\",\"TS2339: Property 'nonExistent' does not exist on type 'string'.\"]"
+    },
+    {
+      "name": "multi-file-cross-module-check",
+      "passed": true,
+      "elapsedMs": 186,
+      "detail": "{\"okExit\":0,\"badExit\":2,\"badCount\":1}"
+    },
+    {
+      "name": "warm-tsc-20x",
+      "passed": true,
+      "elapsedMs": 89,
+      "detail": "{\"warmCount\":20,\"warmMedianMs\":89,\"warmP95Ms\":92,\"warmMaxMs\":93}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

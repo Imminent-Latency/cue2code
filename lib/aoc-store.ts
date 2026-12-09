@@ -8,7 +8,7 @@ import {
   type SqlDatabase,
   type SqlStatement,
 } from "./db";
-import type { LanguageId } from "./languages";
+import { ALL_LANGUAGE_IDS, languageConfig, type LanguageId } from "./languages";
 import {
   dayFolderName,
   dayStarterFile,
@@ -60,7 +60,7 @@ import { normalizePromptbookThreadId } from "./promptbook";
 
 const MAX_STORED_RUNS = 20;
 const MAX_EVENT_TEXT_CHARS = 32_768;
-const CODE_FILE_RE = /\.(java|cpp|cc|cxx|hpp|hh|hxx|h)$/i;
+const CODE_FILE_RE = /\.(java|cpp|cc|cxx|hpp|hh|hxx|h|py|js|mjs|ts|mts|rs)$/i;
 
 function sha256Hex(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
@@ -442,6 +442,10 @@ export class AocStore {
       sources: {
         java: aocStarterSource("java", day),
         cpp: aocStarterSource("cpp", day),
+        python: aocStarterSource("python", day),
+        javascript: aocStarterSource("javascript", day),
+        typescript: aocStarterSource("typescript", day),
+        rust: aocStarterSource("rust", day),
       },
       runs: [],
       submissions: [],
@@ -465,6 +469,10 @@ export class AocStore {
         sources: {
           java: existing.sources?.java ?? aocStarterSource("java", day),
           cpp: existing.sources?.cpp ?? aocStarterSource("cpp", day),
+          python: existing.sources?.python ?? aocStarterSource("python", day),
+          javascript: existing.sources?.javascript ?? aocStarterSource("javascript", day),
+          typescript: existing.sources?.typescript ?? aocStarterSource("typescript", day),
+          rust: existing.sources?.rust ?? aocStarterSource("rust", day),
         },
         runs: existing.runs ?? [],
         submissions: existing.submissions ?? [],
@@ -1232,8 +1240,7 @@ export class AocStore {
           legacySrc &&
           !isStarterEquivalent(language, day, legacySrc)
         ) {
-          const fallbackName =
-            language === "cpp" ? "solution.cpp" : "Solution.java";
+          const fallbackName = languageConfig(language).filename;
           legacyCustomFiles[fallbackName] = legacySrc;
         }
 

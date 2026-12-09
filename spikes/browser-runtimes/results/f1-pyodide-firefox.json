@@ -1,0 +1,119 @@
+{
+  "spike": "f1-pyodide",
+  "browser": "firefox",
+  "browserVersion": "157.0",
+  "url": "http://127.0.0.1:4370/f1-pyodide.html",
+  "startedAt": "2026-12-08T23:34:21.071Z",
+  "endedAt": "2026-12-08T23:34:27.243Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "pyodideVersion": "314.0.8"
+  },
+  "network": {
+    "requestCount": 11,
+    "totalTransferBytes": 6338341,
+    "totalDecodedBytes": 13676439,
+    "wasmFiles": [
+      {
+        "url": "/node_modules/pyodide/pyodide.asm.wasm",
+        "transferMB": 3.35,
+        "decodedMB": 9.15
+      }
+    ]
+  },
+  "timing": {
+    "coldInitMs": 1044,
+    "firstOpMs": 2,
+    "loop1MMs": 309.06,
+    "loop5MMs": 1528.62,
+    "warmCount": 10,
+    "warmMedianMs": 1,
+    "warmP95Ms": 1,
+    "warmMaxMs": 1,
+    "cancelRecoveryMs": 1799,
+    "respawnMs": 996
+  },
+  "heartbeat": {
+    "samples": 44,
+    "maxDelayMs": 10,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 0,
+    "peakWasmMemMB": 0
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": false,
+    "needsWasmGC": false,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [
+    {
+      "name": "py314-version-and-stdlib",
+      "passed": true,
+      "elapsedMs": 2,
+      "detail": "{\"ok\":true,\"runMs\":1.84,\"stdout\":\"ver=3.14 fib=55 top=1 pos=1 cnt=2 first=42\",\"error\":\"\"}"
+    },
+    {
+      "name": "sortedcontainers-sortedlist",
+      "passed": true,
+      "elapsedMs": 16,
+      "detail": "{\"ok\":true,\"runMs\":14.86,\"stdout\":\"idx=2 items=[10, 20, 25, 30, 40] keys=['a', 'b']\",\"error\":\"\"}"
+    },
+    {
+      "name": "multi-file-import",
+      "passed": true,
+      "elapsedMs": 2,
+      "detail": "{\"ok\":true,\"runMs\":1.48,\"stdout\":\"5050\",\"error\":\"\"}"
+    },
+    {
+      "name": "stdin-and-file-io",
+      "passed": true,
+      "elapsedMs": 1,
+      "detail": "{\"ok\":true,\"runMs\":1,\"stdout\":\"sum=60 file=line1+line2\",\"error\":\"\"}"
+    },
+    {
+      "name": "compute-loop-1m",
+      "passed": true,
+      "elapsedMs": 309,
+      "detail": "{\"ok\":true,\"runMs\":309.06,\"stdout\":\"14652405217401414720\",\"error\":\"\"}"
+    },
+    {
+      "name": "compute-loop-5m",
+      "passed": true,
+      "elapsedMs": 1529,
+      "detail": "{\"ok\":true,\"runMs\":1528.62,\"stdout\":\"9056385979202211648\",\"error\":\"\"}"
+    },
+    {
+      "name": "syntax-error-diagnostic",
+      "passed": true,
+      "elapsedMs": 3,
+      "detail": "{\"ok\":false,\"runMs\":2.42,\"stdout\":\"\",\"error\":\"Traceback (most recent call last):\\n  File \\\"/lib/python314.zip/_pyodide/_base.py\\\", line 619, in eval_code_async\\n    await CodeRunner(\\n    ...<10 lines>...\\n    .run_async(globals, locals)\\n  File \\\"/lib/python314.zip/_pyodid\"}"
+    },
+    {
+      "name": "warm-run-10x",
+      "passed": true,
+      "elapsedMs": 1,
+      "detail": "{\"warmCount\":10,\"warmMedianMs\":1,\"warmP95Ms\":1,\"warmMaxMs\":1}"
+    },
+    {
+      "name": "infinite-loop-kill-respawn",
+      "passed": true,
+      "elapsedMs": 1799,
+      "detail": "{\"outcome\":\"timed-out\",\"cancelMs\":1799,\"respawnMs\":996,\"after\":\"alive\"}"
+    }
+  ],
+  "consoleErrors": [
+    "[JavaScript Error: \"uncaught exception: undefined\" {file: \"http://127.0.0.1:4370/node_modules/pyodide/pyodide.asm.mjs\" line: 1}]"
+  ],
+  "requestFailures": []
+}

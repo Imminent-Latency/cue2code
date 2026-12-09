@@ -332,10 +332,18 @@ test("defaultLanguage persists across Low and Custom presets and normalizes defa
     assert.equal(resolveDefaultLanguage(resetJava), "java");
     assert.deepEqual(resetJava, lowSettings("baseline"));
 
-    assert.throws(() =>
+    assert.equal(
       agentSettingsSchema.parse({
         ...lowSettings("baseline"),
         defaultLanguage: "python",
+      }).defaultLanguage,
+      "python",
+    );
+
+    assert.throws(() =>
+      agentSettingsSchema.parse({
+        ...lowSettings("baseline"),
+        defaultLanguage: "haskell",
       }),
     );
   } finally {
