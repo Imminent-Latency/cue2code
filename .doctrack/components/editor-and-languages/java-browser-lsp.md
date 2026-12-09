@@ -10,7 +10,7 @@ files:
   - spikes/java-browser/tools/prepare.mjs
   - spikes/java-browser/public/worker.js
   - spikes/java-browser/public/lsp-client.js
-last_updated: 2026-12-06
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -61,7 +61,9 @@ Runs a client-side Java 25 language server (`javacs` inside a CheerpJ 5.0 Web Wo
 ### `lib/java-imports.ts`
 - **`maskJavaNonCode(source)`**: Replaces Java text blocks (`"""..."""`), block/line comments, strings, and char literals with spaces while preserving `\r`/`\n`.
 - **`importForCompletion(source, qualified, line)`**: Validates `java.*` / `javax.*` (excluding `java.lang.*`), skips if cursor is on an `import`/`package` line, avoids duplicate exact, wildcard (`pkg.*`), or conflicting simple-name imports, skips same-package declarations, and computes `{ offset, text }` immediately after the last `import` (or `package`) preserving CRLF vs LF.
-- **`importQuickFixes(source, actions, line)`**: Filters `javacs` `codeActions` strictly to `Import 'java.../javax...'` actions with single-file "file:///files/project/Solution.java" edits and regenerates safe insertion edits via `importForCompletion`.
+- **`resolveJavaDocumentUri(targetFileOrUri?)`**: Resolves active relative workspace paths ("src/utils/Grid.java") to `"file:///files/project/..."` URIs matching `/java/worker.js` ("file:///files/project/Solution.java" when omitted).
+- **`resolveJavaAutoImport(language, source, item, line)`**: Gates class completion auto-import strictly on `language === "java"`, preventing accidental Java `import ...;` insertions into Python, Rust, C++, or JS/TS buffers.
+- **`importQuickFixes(source, actions, line, targetFileOrUri?)`**: Filters `javacs` `codeActions` strictly to `Import 'java.../javax...'` actions matching `resolveJavaDocumentUri(targetFileOrUri)` and regenerates safe insertion edits via `importForCompletion`.
 
 ### `spikes/java-browser/` (Build Tooling & Spike Runtime)
 - **`spikes/java-browser/tools/prepare.mjs`**: Requires a local JDK 25 (`JAVA_HOME` or SDKMAN `25.0.4.1+1-tem`) at build time only. Downloads & SHA256-verifies Eclipse JDT LS `1.64.0-202610301801`, compiles `BrowserJdtBridge.java` (`--release 8`), `ModuleOpensProbe.java` and `BrowserJarLauncher.java` (`--release 17`), clones & detaches `georgewfraser/java-language-server` at pinned commit `58daaa29...`, applies `patchJavacs` (`patch-javacs.mjs`), builds with Maven `3.9.11`, and copies `java-language-server.jar`, `gson-2.8.9.jar`, and `protobuf-java-3.25.5.jar` into `spikes/java-browser/public/`.

@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { java } from "@/lib/java";
 import { cpp } from "@/lib/cpp";
 import { getLanguageEngine } from "@/lib/browser-lsp";
-import { importForCompletion, importQuickFixes } from "@/lib/java-imports";
+import { importQuickFixes, resolveJavaAutoImport } from "@/lib/java-imports";
 import { javaCompletions } from "@/lib/java-completions";
 import type { Edit, EditorContextDraft } from "@/lib/types";
 import { minimalTextChange } from "@/lib/editor-context";
@@ -17,6 +17,48 @@ import { LEETCODE_JS_TS_DTS, type SupportContext } from "@/lib/leetcode-support"
 import { installSpelling } from "./editor-spelling";
 
 let monacoTsConfigured = false;
+let duoDarkThemeDefined = false;
+let nextEditorInstanceId = 1;
+
+function ensureDuoDarkTheme(monaco: typeof Monaco) {
+  if (!duoDarkThemeDefined) {
+    monaco.editor.defineTheme("duo-dark", {
+      base: "vs-dark",
+      inherit: true,
+      rules: [
+        { token: "comment", foreground: "7B878C" },
+        { token: "keyword", foreground: "CBACF5" },
+        { token: "string", foreground: "B8D7A7" },
+        { token: "number", foreground: "E5B785" },
+      ],
+      colors: {
+        "editor.background": "#13191d",
+        "editor.foreground": "#d6dfe4",
+        "editorLineNumber.foreground": "#536269",
+        "editorLineNumber.activeForeground": "#c6d3d9",
+        "editor.lineHighlightBackground": "#1b2429",
+        "editor.selectionBackground": "#315549",
+        "editorCursor.foreground": "#b3edcf",
+        "editorWidget.background": "#1e292f",
+        "editorSuggestWidget.background": "#1e292f",
+        "editorSuggestWidget.selectedBackground": "#31463e",
+        "editorHoverWidget.background": "#1e292f",
+        "editorHoverWidget.foreground": "#d6dfe4",
+        "editorHoverWidget.border": "#405259",
+        "editorHoverWidget.statusBarBackground": "#172128",
+        "menu.background": "#1e292f",
+        "menu.foreground": "#d6dfe4",
+        "menu.selectionBackground": "#31463e",
+        "menu.selectionForeground": "#e3e9e9",
+        "menu.border": "#405259",
+        "menu.separatorBackground": "#405259",
+      },
+    });
+    duoDarkThemeDefined = true;
+  }
+  monaco.editor.setTheme("duo-dark");
+}
+
 function configureMonacoJsTsDefaults(monaco: typeof Monaco) {
   if (monacoTsConfigured) return;
   const tsLang = (monaco.languages as any).typescript;
@@ -36,9 +78,11 @@ function configureMonacoJsTsDefaults(monaco: typeof Monaco) {
   };
   tsLang.typescriptDefaults.setCompilerOptions(opts);
   tsLang.javascriptDefaults.setCompilerOptions(opts);
+  tsLang.typescriptDefaults.setEagerModelSync?.(true);
+  tsLang.javascriptDefaults.setEagerModelSync?.(true);
   tsLang.typescriptDefaults.setDiagnosticsOptions({
-    noSemanticValidation: false,
-    noSyntaxValidation: false,
+    noSemanticValidation: true,
+    noSyntaxValidation: true,
   });
   tsLang.javascriptDefaults.setDiagnosticsOptions({
     noSemanticValidation: true,
@@ -46,6 +90,16 @@ function configureMonacoJsTsDefaults(monaco: typeof Monaco) {
   });
   tsLang.typescriptDefaults.addExtraLib(LEETCODE_JS_TS_DTS, "ts:leetcode.d.ts");
   tsLang.javascriptDefaults.addExtraLib(LEETCODE_JS_TS_DTS, "js:leetcode.d.ts");
+}
+
+function isJsTsWorkspaceFile(filePath: string): boolean {
+  return /\.(?:js|mjs|cjs|ts|mts|cts|d\.ts)$/i.test(filePath);
+}
+
+function monacoLangForJsTsPath(filePath: string, fallback: string): string {
+  if (/\.(?:js|mjs|cjs)$/i.test(filePath)) return "javascript";
+  if (/\.(?:ts|mts|cts|d\.ts)$/i.test(filePath)) return "typescript";
+  return fallback;
 }
 loader.config({ paths: { vs: "/monaco/vs" } });
 type Props = {
@@ -119,6 +173,8 @@ export default function CodeEditor({
   const refreshChat = useRef<(() => void) | undefined>(undefined);
   const refreshRunGlyphs = useRef<(() => void) | undefined>(undefined);
   const triggerDiagnostics = useRef<(() => void) | undefined>(undefined);
+  const syncWorkspaceModels = useRef<(() => void) | undefined>(undefined);
+  const editorInstanceId = useRef(nextEditorInstanceId++);
   const diagnosticCallback = useRef(onDiagnostics);
   diagnosticCallback.current = onDiagnostics;
   const retryDiagnostics = useRef<(() => void) | undefined>(undefined);
@@ -185,7 +241,7 @@ export default function CodeEditor({
         selection = editor.getSelection();
       if (!model || !cursor) return;
       return {
-        file: languageConfig(latest.current.language).filename,
+        file: latest.current.filePath ?? languageConfig(latest.current.language).filename,
         cursor: {
           line: cursor.lineNumber,
           column: cursor.column,
@@ -371,39 +427,6 @@ export default function CodeEditor({
     monaco: typeof Monaco,
     disposables: { dispose: () => void }[],
   ) => {
-    monaco.editor.defineTheme("duo-dark", {
-      base: "vs-dark",
-      inherit: true,
-      rules: [
-        { token: "comment", foreground: "7B878C" },
-        { token: "keyword", foreground: "CBACF5" },
-        { token: "string", foreground: "B8D7A7" },
-        { token: "number", foreground: "E5B785" },
-      ],
-      colors: {
-        "editor.background": "#13191d",
-        "editor.foreground": "#d6dfe4",
-        "editorLineNumber.foreground": "#536269",
-        "editorLineNumber.activeForeground": "#c6d3d9",
-        "editor.lineHighlightBackground": "#1b2429",
-        "editor.selectionBackground": "#315549",
-        "editorCursor.foreground": "#b3edcf",
-        "editorWidget.background": "#1e292f",
-        "editorSuggestWidget.background": "#1e292f",
-        "editorSuggestWidget.selectedBackground": "#31463e",
-        "editorHoverWidget.background": "#1e292f",
-        "editorHoverWidget.foreground": "#d6dfe4",
-        "editorHoverWidget.border": "#405259",
-        "editorHoverWidget.statusBarBackground": "#172128",
-        "menu.background": "#1e292f",
-        "menu.foreground": "#d6dfe4",
-        "menu.selectionBackground": "#31463e",
-        "menu.selectionForeground": "#e3e9e9",
-        "menu.border": "#405259",
-        "menu.separatorBackground": "#405259",
-      },
-    });
-    monaco.editor.setTheme("duo-dark");
     disposables.push(
       monaco.editor.addKeybindingRule({
         keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.Period,
@@ -446,6 +469,31 @@ export default function CodeEditor({
     let checking = false;
     let checkAgain = false;
     let diagnosticTimer: ReturnType<typeof setTimeout>;
+    const reportJsMarkers = () => {
+      const model = editor.getModel();
+      if (disposed || !model || model.isDisposed() || workspaceRef.current.disableLsp) {
+        return;
+      }
+      const jsMarkers = monaco.editor
+        .getModelMarkers({ resource: model.uri })
+        .filter((m) => m.severity === monaco.MarkerSeverity.Error);
+      diagnosticCallback.current?.(
+        jsMarkers.length,
+        jsMarkers.length
+          ? `${jsMarkers.length} ${diagLabel} ${jsMarkers.length === 1 ? "error" : "errors"}`
+          : `No ${diagLabel} errors`,
+      );
+    };
+    if (isJs) {
+      disposables.push(
+        monaco.editor.onDidChangeMarkers((resources) => {
+          const uri = editor.getModel()?.uri.toString();
+          if (uri && resources.some((resource) => resource.toString() === uri)) {
+            reportJsMarkers();
+          }
+        }),
+      );
+    }
     const scheduleDiagnostics = () => {
       clearTimeout(diagnosticTimer);
       const model = editor.getModel();
@@ -463,18 +511,8 @@ export default function CodeEditor({
         return;
       }
       if (isJs) {
-        diagnosticTimer = setTimeout(() => {
-          if (disposed || model.isDisposed()) return;
-          const jsMarkers = monaco.editor
-            .getModelMarkers({ resource: model.uri })
-            .filter((m) => m.severity === monaco.MarkerSeverity.Error);
-          diagnosticCallback.current?.(
-            jsMarkers.length,
-            jsMarkers.length
-              ? `${jsMarkers.length} ${diagLabel} ${jsMarkers.length === 1 ? "error" : "errors"}`
-              : `No ${diagLabel} errors`,
-          );
-        }, 300);
+        reportJsMarkers();
+        diagnosticTimer = setTimeout(reportJsMarkers, 300);
         return;
       }
       if (checking) {
@@ -482,7 +520,6 @@ export default function CodeEditor({
         return;
       }
       const version = model.getVersionId();
-      monaco.editor.setModelMarkers(model, markerOwner, []);
       diagnosticCallback.current?.(0, `Checking ${diagLabel}…`);
       diagnosticTimer = setTimeout(async () => {
         checking = true;
@@ -722,6 +759,7 @@ export default function CodeEditor({
                 source,
                 result,
                 selection.startLineNumber - 1,
+                workspaceRef.current.filePath,
               ).map((fix) => {
                 const pos = model.getPositionAt(fix.offset);
                 return {
@@ -854,16 +892,12 @@ export default function CodeEditor({
       const cleanLabel = isCpp
         ? String(item.label ?? "").replace(/^\s*(?:•\s*)?/, "")
         : String(item.label ?? "");
-      const autoImport =
-        !isCpp &&
-        (item._autoImport ??
-          ([7, 8].includes(item.kind) && !item.data?.memberName
-            ? importForCompletion(
-                model.getValue(),
-                item.data?.className ?? item.detail ?? "",
-                pos.lineNumber - 1,
-              )
-            : undefined));
+      const autoImport = resolveJavaAutoImport(
+        lang.id,
+        model.getValue(),
+        item,
+        pos.lineNumber - 1,
+      );
       const importPosition = autoImport
         ? model.getPositionAt(autoImport.offset)
         : undefined;
@@ -965,7 +999,7 @@ export default function CodeEditor({
                   sortText: "0" + s.label,
                 }))
             : [];
-          if (usesBuiltInTsCompletions || snippets.some((s) => s.label === word.word))
+          if (usesBuiltInTsCompletions)
             return { suggestions: snippets };
           try {
             const result = !isJava
@@ -1069,6 +1103,8 @@ export default function CodeEditor({
     const disposables: { dispose: () => void }[] = [];
     void loader.init().then((monaco) => {
       if (cancelled || !container.current) return;
+      ensureDuoDarkTheme(monaco);
+      const isJsOrTs = lang.id === "javascript" || lang.id === "typescript";
       if (latest.current.diffFrom !== undefined) {
         const original = monaco.editor.createModel(
           latest.current.diffFrom,
@@ -1089,6 +1125,109 @@ export default function CodeEditor({
         current.current = editor;
         mountChat(editor.getModifiedEditor(), monaco, disposables);
         disposables.push(editor, original, modified);
+      } else if (isJsOrTs) {
+        configureMonacoJsTsDefaults(monaco);
+        const jsTsModels = new Map<string, Monaco.editor.ITextModel>();
+        const uriForPath = (rawPath?: string) => {
+          const clean = (rawPath ?? lang.filename)
+            .replace(/\\/g, "/")
+            .replace(/^\/+/, "");
+          return monaco.Uri.file(
+            `/cue2code-${editorInstanceId.current}/${clean || lang.filename}`,
+          );
+        };
+        const getOrCreateModel = (
+          uri: Monaco.Uri,
+          content: string,
+          modelLang: string,
+        ) => {
+          const key = uri.toString();
+          let m = jsTsModels.get(key) ?? monaco.editor.getModel(uri) ?? undefined;
+          if (!m) {
+            m = monaco.editor.createModel(content, modelLang, uri);
+          } else if (m.getValue() !== content) {
+            m.setValue(content);
+          }
+          jsTsModels.set(key, m);
+          return m;
+        };
+        const initialUri = uriForPath(latest.current.filePath);
+        const initialModel = getOrCreateModel(
+          initialUri,
+          latest.current.value,
+          latest.current.monacoLanguage,
+        );
+        const editor = monaco.editor.create(container.current, {
+          ...options,
+          readOnly: latest.current.readOnly,
+          model: initialModel,
+          theme: "duo-dark",
+        });
+        const syncModels = () => {
+          if (cancelled || editor.getModel() === null) return;
+          const ws = workspaceRef.current;
+          const activeUri = uriForPath(ws.filePath);
+          const activeKey = activeUri.toString();
+          const keepKeys = new Set<string>([activeKey]);
+          if (ws.workspaceFiles) {
+            for (const [relPath, fileContent] of Object.entries(ws.workspaceFiles)) {
+              if (!isJsTsWorkspaceFile(relPath)) continue;
+              const uri = uriForPath(relPath);
+              const key = uri.toString();
+              keepKeys.add(key);
+              if (key !== activeKey) {
+                getOrCreateModel(
+                  uri,
+                  fileContent,
+                  monacoLangForJsTsPath(relPath, latest.current.monacoLanguage),
+                );
+              }
+            }
+          }
+          const currentActive = editor.getModel();
+          if (!currentActive || currentActive.uri.toString() !== activeKey) {
+            const nextModel = getOrCreateModel(
+              activeUri,
+              latest.current.value,
+              latest.current.monacoLanguage,
+            );
+            applying.current = true;
+            try {
+              editor.setModel(nextModel);
+            } finally {
+              applying.current = false;
+            }
+            triggerDiagnostics.current?.();
+            refreshRunGlyphs.current?.();
+            refreshChat.current?.();
+          }
+          for (const [key, m] of jsTsModels.entries()) {
+            if (!keepKeys.has(key)) {
+              jsTsModels.delete(key);
+              if (!m.isDisposed() && editor.getModel() !== m) {
+                m.dispose();
+              }
+            }
+          }
+        };
+        syncWorkspaceModels.current = syncModels;
+        syncModels();
+        current.current = editor;
+        mount(editor, monaco, disposables);
+        mountChat(editor, monaco, disposables);
+        mountRunGlyphs(editor, monaco, disposables);
+        disposables.push(
+          editor,
+          {
+            dispose: () => {
+              syncWorkspaceModels.current = undefined;
+              for (const m of jsTsModels.values()) {
+                if (!m.isDisposed()) m.dispose();
+              }
+              jsTsModels.clear();
+            },
+          },
+        );
       } else {
         const model = monaco.editor.createModel(
           latest.current.value,
@@ -1098,7 +1237,7 @@ export default function CodeEditor({
           ...options,
           readOnly: latest.current.readOnly,
           model,
-          theme: "vs-dark",
+          theme: "duo-dark",
         });
         current.current = editor;
         mount(editor, monaco, disposables);
@@ -1119,6 +1258,9 @@ export default function CodeEditor({
       for (const disposable of disposables) disposable.dispose();
     };
   }, [diffFrom !== undefined, lang.id, resolvedMonacoLanguage]);
+  useEffect(() => {
+    syncWorkspaceModels.current?.();
+  }, [filePath, workspaceFiles, workspaceRevision, lang.id, diffFrom !== undefined]);
   useEffect(() => {
     if (diagnosticsRetry) retryDiagnostics.current?.();
   }, [diagnosticsRetry]);

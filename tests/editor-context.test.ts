@@ -2,7 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AttemptStore } from "../lib/store";
 import { demoProblem } from "../lib/demo";
-import { validateEditorContext } from "../lib/editor-context";
+import {
+  validateEditorContext,
+  workspaceEditorContextSchema,
+} from "../lib/editor-context";
 import { askJavaHelp } from "../lib/java-help-service";
 import type { EditorChatContext } from "../lib/types";
 
@@ -172,4 +175,18 @@ test("coached context uses separately saved work and cannot be passed off as ass
   );
   assert.equal(a.initialSource, source);
   await db.close();
+});
+
+test("workspaceEditorContextSchema allows valid AoC relative paths while rejecting traversal", () => {
+  const base = {
+    source: "coached" as const,
+    cursor: { line: 1, column: 1, lineText: "package utils;" },
+  };
+  assert.equal(
+    workspaceEditorContextSchema.parse({ ...base, file: "src/utils/Grid.java" }).file,
+    "src/utils/Grid.java",
+  );
+  assert.throws(() =>
+    workspaceEditorContextSchema.parse({ ...base, file: "../secret.java" }),
+  );
 });
