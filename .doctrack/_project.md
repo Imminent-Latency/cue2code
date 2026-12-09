@@ -124,6 +124,7 @@ flowchart TD
 | tools/practice-server.mjs | storage-and-profiles | practice-server-lifecycle |
 | tools/recover-data.ts | storage-and-profiles | practice-server-lifecycle |
 | tools/prepare-app.mjs | storage-and-profiles | practice-server-lifecycle |
+| tools/run-tests.mjs | storage-and-profiles | practice-server-lifecycle |
 | app/api/state/route.ts | storage-and-profiles | practice-server-lifecycle |
 | lib/http.ts | storage-and-profiles | http-and-validation |
 | lib/validation.ts | storage-and-profiles | http-and-validation |
@@ -447,6 +448,34 @@ flowchart TD
 | tools/trace-smoke.ts | agent-eval-suite | cli-eval-runners |
 | tools/prepare-pages-history.ts | agent-eval-suite | cli-eval-runners |
 | tools/validate-pages-history.ts | agent-eval-suite | cli-eval-runners |
+| lib/cue2code-intellisense.ts | editor-and-languages | monaco-code-editor |
+| packages/vfs/src/index.ts | editor-and-languages | modular-ide-platform |
+| packages/runtimes/src/index.ts | editor-and-languages | modular-ide-platform |
+| packages/intellisense/src/index.ts | editor-and-languages | modular-ide-platform |
+| packages/languages/src/index.ts | editor-and-languages | modular-ide-platform |
+| packages/code-editor/src/index.ts | editor-and-languages | monaco-code-editor |
+| packages/workbench/src/index.ts | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/agents/src/index.ts | agent-runtime-and-harness | modular-ide-platform |
+| packages/ide/src/index.ts | editor-and-languages | modular-ide-platform |
+| packages/languages/src/python/symbols.ts | editor-and-languages | modular-ide-platform |
+| packages/languages/src/jsts/stdlib-dts.ts | editor-and-languages | modular-ide-platform |
+| lib/rust-lsp.ts | editor-and-languages | modular-ide-platform |
+| app/api/rust/lsp/route.ts | editor-and-languages | modular-ide-platform |
+| app/ide/page.tsx | workspace-shell-and-routing | modular-dockable-workbench |
+| components/standalone-ide.tsx | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/vfs/src/pwa.ts | editor-and-languages | modular-ide-platform |
+| packages/workbench/src/ext/search.tsx | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/workbench/src/ext/outline.tsx | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/workbench/src/ext/command-palette.tsx | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/workbench/src/ext/settings.tsx | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/workbench/src/ext/status-bar.tsx | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/agents/src/ext/ai-assistant.tsx | agent-runtime-and-harness | modular-ide-platform |
+| public/ide-sw.js | workspace-shell-and-routing | modular-dockable-workbench |
+| public/manifest.webmanifest | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/companion/src/server.mjs | leetcode-bridge-and-catalog | modular-ide-platform |
+| packages/companion/src/security.mjs | leetcode-bridge-and-catalog | modular-ide-platform |
+| packages/companion/src/protocol.mjs | leetcode-bridge-and-catalog | modular-ide-platform |
+| packages/companion/src/cli.mjs | leetcode-bridge-and-catalog | modular-ide-platform |
 
 ## Init Progress
 

@@ -435,6 +435,7 @@ test("startup recovery rolls back an interrupted operation before the app opens"
         encoding: "utf8",
         env: {
           ...process.env,
+          CUE_DATA_DIR: e.home,
           DUO_DATA_DIR: e.home,
           DUO_DATABASE: "",
           DUO_SETTINGS_FILE: path.join(e.home, "settings.json"),
@@ -491,6 +492,7 @@ test("active snapshots are reviewable, restore paused and cannot resend pending 
 test("data API previews, blocks stale apply and stale tabs, preserves recovery snapshots, and isolates tests", async () => {
   const home = mkdtempSync(path.join(os.tmpdir(), "duo-data-api-")),
     previous = { ...process.env };
+  process.env.CUE_DATA_DIR = home;
   process.env.DUO_DATA_DIR = home;
   process.env.DUO_DATABASE = path.join(home, "practice.sqlite");
   process.env.DUO_SETTINGS_FILE = path.join(home, "settings.json");

@@ -8,6 +8,8 @@ files:
   - app/[...slug]/page.tsx
   - app/not-found.tsx
   - lib/routes.ts
+  - app/ide/page.tsx
+  - components/standalone-ide.tsx
   - components/app-provider.tsx
   - app/mantine.css
   - app/globals.css
@@ -69,7 +71,8 @@ flowchart TD
 - [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]] — Persistent `Workspace` root orchestrating client `history.pushState`/`popstate` navigation, Web Lock attempt ownership, `Recorder` auto-pause/flush loops, bridge/runtime polling, profile switching teardown, live `Assessment` + post-attempt `Review`, and the pure `TodayView`.
 - [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]] — Preset-driven (`leetcode`, `aoc`, `sandbox`) 3-zone dockable IDE (`WorkbenchShell`, `useWorkbenchLayout`, `lib/workbench-layout.ts`), `WorkbenchToolbar`, and responsive `SplitPane` dividers.
 - [[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]] — Safe relative path normalization (`lib/file-tree.ts`) and interactive `FileExplorer` with inline CRUD, drag-and-drop reparenting, folder auto-expand, and portal context menus.
-- [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]] — Center `EditorSurface` (single/multi-file tabs + save/diagnostics footer), `TerminalPane` (streaming live runs + historical run selector), and Mantine-backed shared primitives (`components/ui.tsx`).
+- [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]] — Center `EditorSurface` (single/multi-file tabs, split editor groups, virtual tabs, + save/diagnostics footer), `TerminalPane` (streaming live runs + historical run selector), and Mantine-backed shared primitives (`components/ui.tsx`).
+- **Built-in IDE Extensions, AI Assistant & Offline/PWA Sandbox (Phase 4)** (`packages/workbench/src/ext/*`, `packages/agents/src/ext/ai-assistant.tsx`, `packages/vfs/src/pwa.ts`, `packages/ide`): Toggleable built-in `search`, `outline`, `command-palette`, `settings`, and `status-bar` extensions, policy-gated right-dock AI assistant, selective offline WASM caching + optional PWA (`/ide` standalone sandbox via `app/ide/page.tsx`).
 - [[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]] — Priority-sorted `ToastProvider`/`useManagedToast`/`ToastDeck` (`lib/toast-queue.ts`, `components/overlay-toast.tsx`) with RAF countdown rings, wheel/button deck cycling, and content-keyed dismissal.
 - [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]] — 4-step `WelcomeOnboarding` setup wizard, `SettingsView` hub (`General`, `Connections`, `Data & snapshots`), and `ConnectionsView` / `ConnectionLine` diagnostics.
 

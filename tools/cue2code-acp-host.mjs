@@ -9,8 +9,11 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -887,12 +890,33 @@ function main() {
           await handleAcpFromBrowser(envelope.message);
           return;
         }
+        if (envelope.type === "pinned_extension") {
+          try {
+            const result = pinnedHost.handle(envelope.method, envelope.params);
+            sendNative({
+              type: "pinned_extension_result",
+              id: envelope.id,
+              ok: true,
+              result,
+            });
+          } catch (err) {
+            sendNative({
+              type: "pinned_extension_result",
+              id: envelope.id,
+              ok: false,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+          return;
+        }
         shutdown("Unsupported browser envelope");
       })
       .catch((err) => {
         shutdown(err instanceof Error ? err.message : "Host failure");
       });
   });
+
+  const pinnedHost = createPinnedHostExtensions(config);
 
   process.stdin.on("data", (bytes) => {
     try {
@@ -917,6 +941,91 @@ function main() {
       authMode: p.authMode ?? "local-cli",
     })),
   });
+}
+
+function assertPinnedPath(targetPath, allowedRoots) {
+  if (typeof targetPath !== "string" || !targetPath.trim() || targetPath.includes("\0")) {
+    throw new Error("Invalid workspace file path.");
+  }
+  if (!Array.isArray(allowedRoots) || allowedRoots.length === 0) {
+    throw new Error("Workspace access is disabled by host configuration.");
+  }
+  const abs = path.resolve(targetPath);
+  const realTarget = existsSync(abs) ? realpathSync(abs) : abs;
+  for (const root of allowedRoots) {
+    const rootReal = existsSync(root) ? realpathSync(root) : path.resolve(root);
+    const prefix = rootReal.endsWith(path.sep) ? rootReal : rootReal + path.sep;
+    if (realTarget === rootReal || realTarget.startsWith(prefix)) {
+      return realTarget;
+    }
+  }
+  throw new Error(`Path escapes allowed host workspace roots: ${targetPath}`);
+}
+
+export function createPinnedHostExtensions(config = {}) {
+  const allowedWorkspaces = Array.isArray(config?.allowedWorkspaces)
+    ? config.allowedWorkspaces
+    : [];
+  const lspServers =
+    config?.lspServers && typeof config.lspServers === "object"
+      ? config.lspServers
+      : {};
+  const runners =
+    config?.runners && typeof config.runners === "object" ? config.runners : {};
+
+  return {
+    capabilities() {
+      return {
+        fsEnabled: allowedWorkspaces.length > 0,
+        lspServers: Object.keys(lspServers),
+        runners: Object.keys(runners),
+      };
+    },
+    handle(method, params = {}) {
+      if (method === "fs/list") {
+        if (allowedWorkspaces.length === 0) {
+          throw new Error("fs/list is disabled unless allowedWorkspaces is configured.");
+        }
+        const root = assertPinnedPath(
+          typeof params.root === "string" && params.root.trim()
+            ? params.root
+            : allowedWorkspaces[0],
+          allowedWorkspaces,
+        );
+        const entries = readdirSync(root).map((name) => {
+          const st = statSync(path.join(root, name));
+          return { name, kind: st.isDirectory() ? "directory" : "file" };
+        });
+        return { root, entries };
+      }
+      if (method === "fs/read") {
+        const root = allowedWorkspaces[0] ?? "";
+        const raw = String(params.path ?? "");
+        const target = assertPinnedPath(
+          path.isAbsolute(raw) ? raw : path.join(root, raw),
+          allowedWorkspaces,
+        );
+        return { path: target, content: readFileSync(target, "utf8") };
+      }
+      if (method === "lsp/probe") {
+        const id = String(params.serverId ?? "");
+        const spec = lspServers[id];
+        if (!spec || typeof spec.command !== "string") {
+          throw new Error(`LSP server "${id}" is not pinned in host config.`);
+        }
+        return { id, command: spec.command, available: true };
+      }
+      if (method === "runner/probe") {
+        const id = String(params.runnerId ?? "");
+        const spec = runners[id];
+        if (!spec || typeof spec.command !== "string") {
+          throw new Error(`Runner "${id}" is not pinned in host config.`);
+        }
+        return { id, command: spec.command, available: true };
+      }
+      throw new Error(`Unsupported pinned extension method: ${method}`);
+    },
+  };
 }
 
 if (

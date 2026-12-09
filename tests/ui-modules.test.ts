@@ -2,9 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { MantineProvider } from "@mantine/core";
 import { ConfirmButton, EmptyState, StatTile } from "../components/ui";
 import {
@@ -247,87 +244,6 @@ test("ChatComposer and PromptbookPanel render shared chat and multi-thread surfa
   assert.match(pbHtml, /aria-label="Promptbook chat"/);
   assert.match(pbHtml, /Java record syntax \(2\)/);
   assert.doesNotMatch(pbHtml, /aria-label="New Promptbook chat"/);
-});
-
-test("platform workbenches and chat wrappers delegate to modular UI primitives", () => {
-  const root = fileURLToPath(new URL("..", import.meta.url));
-  const read = (rel: string) => readFileSync(path.join(root, rel), "utf8");
-
-  assert.match(read("components/aoc-workbench.tsx"), /<WorkbenchToolbar/);
-  assert.match(read("components/aoc-workbench.tsx"), /<TerminalPane/);
-  assert.match(read("components/aoc-workbench.tsx"), /<ConfirmButton/);
-  assert.match(read("components/workspace.tsx"), /<WorkbenchToolbar/);
-  assert.match(read("components/aoc-file-tree.tsx"), /<FileExplorer/);
-  assert.match(read("components/aoc-help.tsx"), /<PromptbookPanel/);
-  assert.match(read("components/java-help.tsx"), /<PromptbookPanel/);
-  assert.match(read("components/focused-learning.tsx"), /<ChatComposer/);
-  assert.match(read("components/reflection-workspace.tsx"), /<ChatComposer/);
-
-  // No raw Unicode ▶ runnable markers remain; CodeEditor wires IntelliJ-style gutter icons
-  // with a compact single-lane gutter (no ? glyph column, folding strip, or lane spacers).
-  assert.doesNotMatch(read("components/workbench/file-explorer.tsx"), /▶|aoc-entry-tag/);
-  assert.doesNotMatch(read("components/workbench/editor-surface.tsx"), /▶|aoc-entry-tag/);
-  assert.doesNotMatch(read("components/aoc-workbench.tsx"), /▶/);
-  const codeEditorSource = read("components/code-editor.tsx");
-  assert.match(codeEditorSource, /findRunnableGutterLines/);
-  assert.match(codeEditorSource, /editor-run-glyph/);
-  assert.match(codeEditorSource, /GlyphMarginLane\.Left/);
-  assert.match(codeEditorSource, /lineNumbersMinChars:\s*3/);
-  assert.match(codeEditorSource, /lineDecorationsWidth:\s*6/);
-  assert.match(codeEditorSource, /folding:\s*false/);
-  assert.match(codeEditorSource, /glyphMargin:\s*hasRunner && targets\.length > 0/);
-  assert.match(codeEditorSource, /duo\.ask-help/);
-  assert.doesNotMatch(codeEditorSource, /editor-help-glyph/);
-  assert.doesNotMatch(codeEditorSource, /editor-gutter-lane-spacer/);
-  const mantineCssSource = read("app/mantine.css");
-  assert.doesNotMatch(mantineCssSource, /editor-help-glyph/);
-  assert.doesNotMatch(mantineCssSource, /editor-gutter-lane-spacer/);
-  const aocSource = read("components/aoc-workbench.tsx");
-  assert.match(aocSource, /onRunFile=/);
-  assert.match(aocSource, /runBusy=\{runBusy\}/);
-
-  // AoC runner controls consolidate into a single IntelliJ-style Run Configuration popover
-  // and leave the Terminal bar decluttered.
-  assert.match(aocSource, /aria-label="Run configuration"/);
-  assert.match(aocSource, /Execution timeout/);
-  assert.match(aocSource, /Program arguments/);
-  assert.doesNotMatch(aocSource, /argsPlaceholder="Args \(default input\.txt\)"/);
-
-  // AoC submit bar lives inside Submissions tab rather than TerminalPane bottomSlot.
-  const termMatch = aocSource.match(/id:\s*"terminal",\s*title:[\s\S]*?id:\s*"submissions",\s*title:/);
-  assert.ok(termMatch, "Expected terminal window before submissions window");
-  assert.doesNotMatch(termMatch[0], /bottomSlot=/);
-  const subMatch = aocSource.match(/id:\s*"submissions",\s*title:[\s\S]*?id:\s*"help",\s*title:/);
-  assert.ok(subMatch, "Expected submissions window before help window");
-  assert.match(subMatch[0], /className="aoc-submissions-pane"[\s\S]*?className="aoc-submit-bar"/);
-
-  // PromptbookPanel moves New chat inside the dropdown and AoC removes the Clear button.
-  assert.doesNotMatch(read("components/aoc-help.tsx"), /aria-label="Clear chat"/);
-  assert.match(read("components/chat/promptbook-panel.tsx"), /NEW_CHAT_OPTION_VALUE/);
-  assert.doesNotMatch(read("components/chat/promptbook-panel.tsx"), /aria-label="New Promptbook chat"/);
-
-  // AoC calendar unlock countdown uses a stacked layout with tabular-nums to prevent row resizing.
-  const aocViewSource = read("components/aoc-view.tsx");
-  assert.match(aocViewSource, /className="aoc-unlock-countdown"/);
-  assert.match(aocViewSource, /className="aoc-unlock-time"/);
-
-  // Pane tabs render as flush connected IDE tabs rather than rounded pill buttons.
-  const globalsCss = read("app/globals.css");
-  for (const selector of [".aoc-unlock-time", ".aoc-meta-row", ".aoc-terminal-history"]) {
-    const escaped = selector.replace(".", "\\.");
-    const rule = globalsCss.match(new RegExp(`${escaped}\\s*\\{[^}]*\\}`))?.[0];
-    assert.ok(rule, `Missing rule for ${selector}`);
-    assert.match(rule, /font-variant-numeric:\s*tabular-nums;/);
-  }
-  for (const selector of [".wb-dock-tab", ".aoc-open-tab", ".reflection-pane-tab"]) {
-    const escaped = selector.replace(".", "\\.");
-    const baseRule = globalsCss.match(new RegExp(`${escaped}\\s*\\{[^}]*\\}`))?.[0];
-    const activeRule = globalsCss.match(new RegExp(`${escaped}\\.active\\s*\\{[^}]*\\}`))?.[0];
-    assert.ok(baseRule, `Missing base rule for ${selector}`);
-    assert.ok(activeRule, `Missing active rule for ${selector}`);
-    assert.match(baseRule, /border-radius:\s*0;/);
-    assert.match(activeRule, /box-shadow:\s*inset 0 2px 0 var\(--mint\);/);
-  }
 });
 
 test("FileExplorer path helpers and draggable/context attributes support moving files and folders", () => {

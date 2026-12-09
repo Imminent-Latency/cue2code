@@ -2,6 +2,9 @@
   "name": "cue2code",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "leetcode:extension": "node spikes/leetcode/tools/prepare-extension.mjs",
     "leetcode:test": "node --test spikes/leetcode/tests/*.test.mjs",
@@ -14,7 +17,7 @@
     "build": "node tools/prepare-app.mjs && next build",
     "start": "node tools/practice-server.mjs start",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "node tools/run-tests.mjs",
     "agent:smoke": "tsx tools/agent-smoke.ts",
     "acp:smoke": "tsx tools/acp-smoke.ts",
     "acp:companion:install": "node tools/setup-acp-companion.mjs",

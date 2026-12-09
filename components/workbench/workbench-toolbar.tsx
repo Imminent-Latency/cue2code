@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { WorkbenchToolbar as CoreWorkbenchToolbar } from "@cue2code/workbench";
 import { ReportProblemButton } from "@/components/report-problem";
 
 export function WorkbenchToolbar({
@@ -21,21 +22,16 @@ export function WorkbenchToolbar({
   className?: string;
 }) {
   return (
-    <header
-      className={
-        className ? `assessment-toolbar ${className}` : "assessment-toolbar"
-      }
-    >
-      {leading}
-      <div className="workspace-problem-title">
-        <h1 title={titleTooltip}>{title}</h1>
-        {badges}
-      </div>
-      {center}
-      <div className="workspace-judge-actions">
-        {actions}
-        <ReportProblemButton compact />
-      </div>
-    </header>
+    <CoreWorkbenchToolbar
+      leading={leading}
+      title={title}
+      titleTooltip={titleTooltip}
+      badges={badges}
+      center={center}
+      actions={actions}
+      trailingActions={<ReportProblemButton compact />}
+      baseClassName="assessment-toolbar"
+      className={className}
+    />
   );
 }

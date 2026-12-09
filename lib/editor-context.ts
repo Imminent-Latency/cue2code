@@ -103,33 +103,4 @@ export function sameEditorContext(
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/**
- * Returns the minimal single replacement span transforming `prev` into `next`,
- * or `null` when both strings are identical. Coordinates are UTF-16 offsets.
- */
-export function minimalTextChange(
-  prev: string,
-  next: string,
-): { startOffset: number; endOffset: number; text: string } | null {
-  if (prev === next) return null;
-  const maxPrefix = Math.min(prev.length, next.length);
-  let start = 0;
-  while (start < maxPrefix && prev.charCodeAt(start) === next.charCodeAt(start)) {
-    start++;
-  }
-  let prevEnd = prev.length;
-  let nextEnd = next.length;
-  while (
-    prevEnd > start &&
-    nextEnd > start &&
-    prev.charCodeAt(prevEnd - 1) === next.charCodeAt(nextEnd - 1)
-  ) {
-    prevEnd--;
-    nextEnd--;
-  }
-  return {
-    startOffset: start,
-    endOffset: prevEnd,
-    text: next.slice(start, nextEnd),
-  };
-}
+export { minimalTextChange } from "@cue2code/code-editor";

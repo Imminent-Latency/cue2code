@@ -1,7 +1,7 @@
 ---
 type: guide
 doctrack_version: "3.0.0"
-last_updated: 2026-12-05
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/guide
@@ -19,13 +19,13 @@ Step-by-step verification commands for Cue2Code across TypeScript, unit/integrat
    ```bash
    npm run typecheck
    ```
-2. **Main test suite (tests/*.test.ts)**:
+2. **Main test suite (`npm test`)**:
    ```bash
    npm test
    ```
-   Runs all Node `--test` files via `tsx`. Single test file example:
+   Invokes [tools/run-tests.mjs](tools/run-tests.mjs) to run all Node `--test` files under `tests/` via `tsx` inside a fresh temporary directory with scrubbed host credentials (`OLLAMA_API_KEY`, `OPENROUTER_API_KEY`, `DUO_AGENT_MODEL`) and isolated temp paths for `CUE_DATA_DIR`, `DUO_DATA_DIR`, `DUO_SETTINGS_FILE`, `DUO_OPENAI_PROVIDERS_FILE`, and `DUO_EVALS_DIR`. Single test file example:
    ```bash
-   npx tsx --test tests/routes.test.ts
+   npm test -- tests/routes.test.ts
    ```
 3. **Production Next.js build**:
    ```bash
@@ -34,6 +34,11 @@ Step-by-step verification commands for Cue2Code across TypeScript, unit/integrat
 4. **Extension unit tests**:
    ```bash
    npm run leetcode:test
+   ```
+5. **Playwright browser E2E verification**:
+   ```bash
+   node tools/verify-ide-e2e.mjs
+   node tools/verify-six-languages-e2e.mjs
    ```
 
 ## Subsystems & live smoke probes

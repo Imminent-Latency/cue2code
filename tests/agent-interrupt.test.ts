@@ -865,10 +865,12 @@ test("7. POST /api/java-help stop mid-flight cancels lookup, marks failed cleanl
 });
 
 test("8. POST /api/prescription stop-coach cancels in-flight steering run without mutating prescription or memory", async () => {
+  const prevCueDataDir = process.env.CUE_DATA_DIR;
   const prevDataDir = process.env.DUO_DATA_DIR;
   const prevDb = process.env.DUO_DATABASE;
   const prevSettings = process.env.DUO_SETTINGS_FILE;
   const root = mkdtempSync(path.join(tmpdir(), "duo-rx-stop-"));
+  process.env.CUE_DATA_DIR = root;
   process.env.DUO_DATA_DIR = root;
   process.env.DUO_DATABASE = path.join(root, "practice.sqlite");
   process.env.DUO_SETTINGS_FILE = path.join(root, "agent-settings.json");
@@ -916,6 +918,8 @@ test("8. POST /api/prescription stop-coach cancels in-flight steering run withou
   } finally {
     runtime.run = originalRun;
     await closeProfileStores("default");
+    if (prevCueDataDir === undefined) delete process.env.CUE_DATA_DIR;
+    else process.env.CUE_DATA_DIR = prevCueDataDir;
     if (prevDataDir === undefined) delete process.env.DUO_DATA_DIR;
     else process.env.DUO_DATA_DIR = prevDataDir;
     if (prevDb === undefined) delete process.env.DUO_DATABASE;

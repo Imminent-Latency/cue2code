@@ -964,6 +964,184 @@ export class CppLspServer {
     });
   }
 
+  async queryMethod(
+    method:
+      | "hover"
+      | "signatureHelp"
+      | "definition"
+      | "references"
+      | "documentSymbols"
+      | "format"
+      | "prepareRename"
+      | "rename",
+    text: string,
+    params: {
+      position?: LspPosition;
+      includeDeclaration?: boolean;
+      options?: { tabSize?: number; insertSpaces?: boolean };
+      newName?: string;
+    } = {},
+    supportContext?: SupportContext,
+    workspace?: CppWorkspaceContext,
+  ) {
+    return this.enqueue(async () => {
+      let targetUri = this.solutionUri;
+      let lineOffset = 0;
+      if (workspace?.filePath) {
+        const activeRel = normalizeProjectPath(workspace.filePath);
+        this.syncProjectFiles(
+          { ...(workspace.files ?? {}), [activeRel]: text },
+          activeRel,
+        );
+        targetUri = this.ensureProjectDoc(activeRel, text).uri;
+      } else {
+        const wrappedInfo = wrapCppForLsp(text, supportContext);
+        lineOffset = wrappedInfo.lineOffset;
+        this.syncSolutionDoc(wrappedInfo.text);
+      }
+      const pos = params.position
+        ? {
+            line: params.position.line + lineOffset,
+            character: params.position.character,
+          }
+        : undefined;
+      const projectPrefix = this.projectDir
+        ? "file://" + this.projectDir + "/"
+        : "";
+      const mapUriAndRange = (loc: any) => {
+        if (!loc || typeof loc !== "object") return loc;
+        const out = { ...loc };
+        if (
+          projectPrefix &&
+          typeof out.uri === "string" &&
+          out.uri.startsWith(projectPrefix)
+        ) {
+          out.uri = "file:///" + out.uri.slice(projectPrefix.length);
+        } else if (out.uri === this.inspectUri || out.uri === this.solutionUri) {
+          out.uri = "file:///solution.cpp";
+          if (out.range && out.range.start.line >= lineOffset) {
+            out.range = shiftLspRange(out.range, -lineOffset);
+          }
+        }
+        return out;
+      };
+
+      if (method === "hover") {
+        const raw = await this.requestRpc(
+          "textDocument/hover",
+          { textDocument: { uri: targetUri }, position: pos },
+          15000,
+        ).catch(() => null);
+        return raw?.range && raw.range.start.line >= lineOffset
+          ? { ...raw, range: shiftLspRange(raw.range, -lineOffset) }
+          : (raw ?? null);
+      }
+      if (method === "signatureHelp") {
+        return this.requestRpc(
+          "textDocument/signatureHelp",
+          { textDocument: { uri: targetUri }, position: pos },
+          15000,
+        ).catch(() => null);
+      }
+      if (method === "definition" || method === "references") {
+        const rpcName =
+          method === "definition"
+            ? "textDocument/definition"
+            : "textDocument/references";
+        const rpcParams =
+          method === "definition"
+            ? { textDocument: { uri: targetUri }, position: pos }
+            : {
+                textDocument: { uri: targetUri },
+                position: pos,
+                context: {
+                  includeDeclaration: Boolean(params.includeDeclaration),
+                },
+              };
+        const raw = await this.requestRpc(rpcName, rpcParams, 15000).catch(
+          () => [],
+        );
+        return Array.isArray(raw) ? raw.map(mapUriAndRange) : raw ? mapUriAndRange(raw) : null;
+      }
+      if (method === "documentSymbols") {
+        const raw = await this.requestRpc(
+          "textDocument/documentSymbol",
+          { textDocument: { uri: targetUri } },
+          15000,
+        ).catch(() => []);
+        if (!Array.isArray(raw)) return [];
+        const shiftSym = (sym: any): any => {
+          if (!sym) return null;
+          const r = sym.range ?? sym.location?.range;
+          if (r?.start?.line < lineOffset) return null;
+          return {
+            ...sym,
+            ...(sym.range ? { range: shiftLspRange(sym.range, -lineOffset) } : {}),
+            ...(sym.selectionRange
+              ? { selectionRange: shiftLspRange(sym.selectionRange, -lineOffset) }
+              : {}),
+            ...(Array.isArray(sym.children)
+              ? { children: sym.children.map(shiftSym).filter(Boolean) }
+              : {}),
+          };
+        };
+        return raw.map(shiftSym).filter(Boolean);
+      }
+      if (method === "format") {
+        const raw = await this.requestRpc(
+          "textDocument/formatting",
+          {
+            textDocument: { uri: targetUri },
+            options: {
+              tabSize: Number(params.options?.tabSize ?? 4),
+              insertSpaces: params.options?.insertSpaces !== false,
+            },
+          },
+          15000,
+        ).catch(() => []);
+        if (!Array.isArray(raw)) return [];
+        return raw
+          .filter((e: any) => e?.range?.start?.line >= lineOffset)
+          .map((e: any) => shiftLspEdit(e, -lineOffset));
+      }
+      if (method === "prepareRename") {
+        const raw = await this.requestRpc(
+          "textDocument/prepareRename",
+          { textDocument: { uri: targetUri }, position: pos },
+          15000,
+        ).catch(() => null);
+        return raw?.range && raw.range.start.line >= lineOffset
+          ? { ...raw, range: shiftLspRange(raw.range, -lineOffset) }
+          : (raw ?? null);
+      }
+      if (method === "rename") {
+        const raw = await this.requestRpc(
+          "textDocument/rename",
+          {
+            textDocument: { uri: targetUri },
+            position: pos,
+            newName: String(params.newName ?? ""),
+          },
+          15000,
+        ).catch(() => null);
+        if (!raw?.changes) return raw ?? null;
+        const changes: Record<string, any[]> = {};
+        for (const [uri, edits] of Object.entries(raw.changes)) {
+          if (!Array.isArray(edits)) continue;
+          const cleanUri =
+            projectPrefix && uri.startsWith(projectPrefix)
+              ? "file:///" + uri.slice(projectPrefix.length)
+              : uri;
+          changes[cleanUri] = edits
+            .filter((e: any) => e?.range?.start?.line >= lineOffset)
+            .map((e: any) => shiftLspEdit(e, -lineOffset));
+        }
+        return { ...raw, changes };
+      }
+      return null;
+    });
+  }
+
   async ping(): Promise<CppLspStatus> {
     if (
       !this.proc ||
