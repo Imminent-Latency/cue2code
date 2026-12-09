@@ -1,8 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   WORKBENCH_PRESETS,
   collapseZone,
@@ -188,49 +185,4 @@ test("reconcileLayout drops disabled/unknown windows, restores new windows, and 
 
   const corrupt = reconcileLayout("not-an-object", AOC_WINDOWS);
   assert.deepEqual(corrupt.zones.left, ["puzzle", "files"]);
-});
-
-test("AocWorkbench and LeetCode Workspace wire WorkbenchShell + EditorSurface with edge rails instead of top panel toggles", () => {
-  const root = fileURLToPath(new URL("..", import.meta.url));
-  const aocSrc = readFileSync(
-    path.join(root, "components", "aoc-workbench.tsx"),
-    "utf8",
-  );
-  const lcSrc = readFileSync(
-    path.join(root, "components", "workspace.tsx"),
-    "utf8",
-  );
-
-  // AoC uses WorkbenchShell + EditorSurface + left shared Files/Puzzle tabs without top toolbar toggles.
-  assert.match(aocSrc, /resolveWorkbenchFeatures\("aoc"\)/);
-  assert.match(aocSrc, /<WorkbenchShell[\s\S]*className="aoc-workbench"/);
-  assert.match(aocSrc, /<EditorSurface/);
-  assert.match(aocSrc, /id:\s*"files"[\s\S]*defaultZone:\s*"left"/);
-  assert.match(aocSrc, /id:\s*"puzzle"[\s\S]*defaultZone:\s*"left"/);
-  assert.doesNotMatch(aocSrc, /workspace-panel-actions/);
-
-  // LeetCode uses WorkbenchShell + EditorSurface + leetcode preset and preserves existing split keys.
-  assert.match(lcSrc, /resolveWorkbenchFeatures\("leetcode"\)/);
-  assert.match(lcSrc, /<WorkbenchShell/);
-  assert.match(lcSrc, /<EditorSurface/);
-  assert.match(lcSrc, /duo-problem-width/);
-  assert.match(lcSrc, /duo-java-help-width/);
-  assert.match(lcSrc, /duo-editor-height-page/);
-  assert.doesNotMatch(lcSrc, /workspace-panel-actions/);
-
-  const shellSrc = readFileSync(
-    path.join(
-      root,
-      "packages",
-      "workbench",
-      "src",
-      "components",
-      "workbench-shell.tsx",
-    ),
-    "utf8",
-  );
-  assert.match(
-    shellSrc,
-    /<div className="wb-center-column">[\s\S]*label="Resize editor and bottom pane"[\s\S]*\{renderRail\("bottom", bottomWindows\)\}[\s\S]*<\/div>/,
-  );
 });

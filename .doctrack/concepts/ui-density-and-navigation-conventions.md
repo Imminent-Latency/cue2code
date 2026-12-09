@@ -78,7 +78,7 @@ graph LR
 - [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]] records the choices made for the surfaces added in early December 2026 and the alternatives rejected.
 - [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]: level-2 tabs are part of the URL; level-3 switches are local state and are not deep-linkable.
 - Presentation changes must not change behaviour: no changes to data flow, API calls or route contracts, and every capability stays reachable.
-- Tests assert on class names and literal markup in component source (`tests/ui-modules.test.ts`, `tests/overlay-toast.test.ts`, `tests/report-problem.test.ts`, `tests/reflection-ux.test.ts`); check them before renaming a class or string.
+- UI tests assert on rendered component output (`renderToStaticMarkup` in `tests/ui-modules.test.ts`, `tests/overlay-toast.test.ts`, `tests/report-problem.test.ts`); check them when changing rendered labels or ARIA attributes.
 
 ## How it is verified
 - UI work is checked on a second dev server on another port with a read-only copy of the data directory, because the owner's practice server serves the production build and `next build` would rewrite it underneath. The browser script lets only GET requests through, so nothing is written and no model call starts.

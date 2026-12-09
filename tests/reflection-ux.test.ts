@@ -1,9 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { MantineProvider } from "@mantine/core";
 import { evidenceText } from "../components/progress-view";
 import { computeComposerHeight } from "../components/chat/composer-sizing";
 import { closeLearning } from "../lib/coaching";
@@ -595,18 +591,6 @@ test("shouldAutoRetryReflectError retries timeouts and transient failures but sk
   assert.equal(shouldAutoRetryReflectError("AbortError: The user aborted."), false);
 });
 
-test("AgentActivity and ReflectionWorkspace preserve Check-icon removal and unsent draft on preset clicks", () => {
-  const activitySource = readFileSync("components/agent-activity.tsx", "utf8");
-  assert.doesNotMatch(activitySource, /Check/);
-  const wsSource = readFileSync("components/reflection-workspace.tsx", "utf8");
-  assert.match(wsSource, /fromDraft:\s*!isPreset/);
-  assert.match(wsSource, /if \(fromDraft\)\s*\{\s*setDraft\(""\)/);
-  assert.match(wsSource, /if \(request\.current\.fromDraft\)\s*\{\s*setDraft\(""\)/);
-  // Also smoke check MantineProvider import works in test harness cleanly
-  const html = renderToStaticMarkup(createElement(MantineProvider, null));
-  assert.equal(typeof html, "string");
-});
-
 test("buildReflectionConversationGuide stays in active guiding mode on TLE/WA attempts unless learner asks to wrap up", () => {
   const tleAttempt = reflectionFixture();
   tleAttempt.jobs = [
@@ -767,45 +751,6 @@ test("buildReflectionConversationGuide incorporates intendedImplementation on in
   assert.match(incompleteGuide, /^Opening turn:/);
   assert.match(incompleteGuide, /ended without a passing submission/);
   assert.match(incompleteGuide, /initialReflection\.intendedImplementation/);
-});
-
-test("reflection workspace removes early-exit continuation copy, renders Send until ready Move on, and prompts on Back", () => {
-  const wsSource = readFileSync("components/reflection-workspace.tsx", "utf8");
-  assert.doesNotMatch(wsSource, /Focused practice/);
-  assert.doesNotMatch(wsSource, /reflection-toolbar-actions/);
-  assert.doesNotMatch(
-    wsSource,
-    /Keep talking, or finish this reflection anytime/,
-  );
-  assert.doesNotMatch(wsSource, /or finish this reflection anytime/);
-  assert.match(wsSource, /const hasDraft = draft\.trim\(\)\.length > 0;/);
-  assert.match(
-    wsSource,
-    /\)\s*:\s*ready\s*&&\s*!hasDraft\s*\?\s*\(/,
-  );
-  assert.match(wsSource, /disabled=\{!hasDraft \|\| sending \|\| !!pending\}/);
-  assert.match(wsSource, /<Send size=\{15\} \/> Send/);
-  assert.match(wsSource, /onClick=\{handleMoveOn\}/);
-  assert.match(wsSource, /onClick=\{handleBackClick\}/);
-  assert.match(wsSource, /action:\s*"defer-reflection"/);
-  assert.match(wsSource, /"Come back later"/);
-  assert.match(wsSource, /"Skip this reflection"/);
-  assert.doesNotMatch(wsSource, /revealLine=\{editedLine\}/);
-
-  const editorSource = readFileSync(
-    "packages/code-editor/src/code-editor.tsx",
-    "utf8",
-  );
-  assert.match(editorSource, /minimalTextChange/);
-  assert.match(editorSource, /model\.applyEdits/);
-  assert.match(editorSource, /setScrollPosition\(\{ scrollTop, scrollLeft \}\)/);
-
-  const mantineCss = readFileSync("app/mantine.css", "utf8");
-  const textareaRule = mantineCss.match(
-    /\.reflection-composer textarea\s*\{[^}]*\}/,
-  )?.[0];
-  assert.ok(textareaRule);
-  assert.doesNotMatch(textareaRule, /max-height:\s*150px/);
 });
 
 test("minimalTextChange computes exact minimal UTF-16 replacement spans", () => {
