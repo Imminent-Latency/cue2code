@@ -8,7 +8,7 @@ import {
   throwIfAborted,
   withAbortSignal,
 } from "@/lib/agent-abort";
-import { editorContextSchema } from "@/lib/editor-context";
+import { workspaceEditorContextSchema } from "@/lib/editor-context";
 import { failure, json, localRequest } from "@/lib/http";
 import { languageIdSchema } from "@/lib/languages";
 import { normalizePromptbookThreadId } from "@/lib/promptbook";
@@ -33,7 +33,7 @@ const postSchema = z.discriminatedUnion("action", [
     threadId: z.string().min(1).max(120).optional(),
     language: languageIdSchema,
     question: z.string().trim().min(1).max(5000),
-    editor: editorContextSchema.optional(),
+    editor: workspaceEditorContextSchema.optional(),
     part: z.union([z.literal(1), z.literal(2)]).optional(),
     activeFile: z.string().min(1).max(180).optional(),
     entryPath: z.string().min(1).max(180).optional(),

@@ -45,6 +45,7 @@ function workerUrlFor(language: LanguageId): string | null {
     case "rust":
       return "/runtimes/rust/exec-worker.js";
     case "java":
+      return "/runtimes/java/exec-worker.js";
     default:
       return null;
   }
@@ -80,136 +81,21 @@ function getOrSpawnHost(key: string, workerUrl: string): WorkerHost {
   return host;
 }
 
-async function runTeaVmJava(req: BrowserRunRequest): Promise<BrowserRunResponse> {
-  const timeoutMs = Math.max(1000, req.timeoutMs ?? 15_000);
-  const res = await fetch("/runtimes/java/dist/worker-java.js");
-  if (!res.ok) {
-    throw new Error(`Failed to fetch Java WASM worker: ${res.status}`);
-  }
-  const blob = new Blob([await res.text()], { type: "text/javascript" });
-  const blobUrl = URL.createObjectURL(blob);
-  const worker = new Worker(blobUrl);
-
-  return new Promise<BrowserRunResponse>((resolve) => {
-    let settled = false;
-    const t0 = performance.now();
-    const finish = (payload: BrowserRunResponse) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      worker.terminate();
-      URL.revokeObjectURL(blobUrl);
-      resolve(payload);
-    };
-
-    const timer = setTimeout(() => {
-      finish({
-        ok: false,
-        status: "timeout",
-        exitCode: null,
-        stdout: "",
-        stderr: `Timed out after ${timeoutMs}ms in browser TeaVM runtime.`,
-        compileMs: 0,
-        runMs: Math.round(performance.now() - t0),
-        engine: engineLabelFor("java"),
-      });
-    }, timeoutMs);
-
-    if (req.signal) {
-      if (req.signal.aborted) {
-        finish({
-          ok: false,
-          status: "timeout",
-          exitCode: null,
-          stdout: "",
-          stderr: "Run aborted.",
-          compileMs: 0,
-          runMs: 0,
-          engine: engineLabelFor("java"),
-        });
-        return;
-      }
-      req.signal.addEventListener(
-        "abort",
-        () =>
-          finish({
-            ok: false,
-            status: "timeout",
-            exitCode: null,
-            stdout: "",
-            stderr: "Run stopped by user.",
-            compileMs: 0,
-            runMs: Math.round(performance.now() - t0),
-            engine: engineLabelFor("java"),
-          }),
-        { once: true },
-      );
-    }
-
-    worker.onmessage = ({ data }) => {
-      if (data?.type === "initialized") {
-        worker.postMessage({
-          cmd: "run",
-          source: req.code,
-          input: req.stdin ?? "",
-          platform: "posix",
-        });
-      } else if (data?.type === "init-error") {
-        finish({
-          ok: false,
-          status: "runtime-error",
-          exitCode: 1,
-          stdout: "",
-          stderr: String(data.error ?? "Java browser runtime initialization failed"),
-          compileMs: 0,
-          runMs: Math.round(performance.now() - t0),
-          engine: engineLabelFor("java"),
-        });
-      } else if (data?.type === "result") {
-        const ok = Boolean(data.ok) && Number(data.exitCode ?? 1) === 0;
-        const stderr = String(data.stderr || data.error || "");
-        const isCompileErr = !ok && /error:/i.test(stderr) && Number(data.runMs ?? 0) === 0;
-        finish({
-          ok,
-          status: ok ? "ok" : isCompileErr ? "compile-error" : "runtime-error",
-          exitCode: Number(data.exitCode ?? (ok ? 0 : 1)),
-          stdout: String(data.stdout ?? ""),
-          stderr: isCompileErr ? "" : stderr,
-          ...(isCompileErr ? { compileError: stderr } : {}),
-          compileMs: Number(data.compileMs ?? 0) + Number(data.generateMs ?? 0),
-          runMs: Number(data.runMs ?? Math.round(performance.now() - t0)),
-          engine: engineLabelFor("java"),
-        });
-      }
-    };
-
-    worker.onerror = (ev) => {
-      finish({
-        ok: false,
-        status: "runtime-error",
-        exitCode: 1,
-        stdout: "",
-        stderr: ev instanceof ErrorEvent && ev.message ? ev.message : "Java worker failed",
-        compileMs: 0,
-        runMs: Math.round(performance.now() - t0),
-        engine: engineLabelFor("java"),
-      });
-    };
-
-    worker.postMessage({
-      cmd: "init",
-      baseUrl: new URL("/runtimes/java/dist/teavm/", window.location.origin).href,
-      persistFiles: false,
-    });
-  });
-}
-
 export async function runInBrowser(req: BrowserRunRequest): Promise<BrowserRunResponse> {
-  if (req.language === "java") {
-    return runTeaVmJava(req);
-  }
   const url = workerUrlFor(req.language);
   const engine = engineLabelFor(req.language);
+  if (req.signal?.aborted) {
+    return {
+      ok: false,
+      status: "timeout",
+      exitCode: null,
+      stdout: "",
+      stderr: "Run aborted.",
+      compileMs: 0,
+      runMs: 0,
+      engine,
+    };
+  }
   if (!url) {
     return {
       ok: false,

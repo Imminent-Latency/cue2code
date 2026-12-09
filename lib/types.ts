@@ -1,5 +1,5 @@
 import type { ResearchBundle } from "./research-types";
-import type { CanonicalFilename, LanguageId } from "./languages";
+import type { LanguageId } from "./languages";
 export type Phase = "active" | "paused" | "review" | "learn" | "complete";
 export type Exposure = "new" | "revisit" | "solved" | "unknown";
 export type Edit = { offset: number; length: number; text: string };
@@ -11,7 +11,7 @@ export type EditorSelection = {
   text: string;
 };
 export type EditorContextDraft = {
-  file: CanonicalFilename;
+  file: string;
   cursor: { line: number; column: number; lineText: string };
   selection?: EditorSelection;
 };

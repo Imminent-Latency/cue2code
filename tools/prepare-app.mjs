@@ -226,6 +226,7 @@ await cp(
 
 // 2f. Bundle all Web Workers for Python, JS, TS, C++, Rust
 const workerBuilds = [
+  ["lib/browser-runtimes/workers/java-exec-worker.ts", "public/runtimes/java/exec-worker.js"],
   ["lib/browser-runtimes/workers/python-lsp-worker.ts", "public/runtimes/python/lsp-worker.js"],
   ["lib/browser-runtimes/workers/python-exec-worker.ts", "public/runtimes/python/exec-worker.js"],
   ["lib/browser-runtimes/workers/js-exec-worker.ts", "public/runtimes/js/exec-worker.js"],

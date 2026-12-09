@@ -5,7 +5,7 @@ files:
   - lib/cpp.ts
   - lib/cpp-lsp.ts
   - app/api/cpp/lsp/route.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -22,7 +22,9 @@ Bridges the browser Monaco editor to a persistent server-side `clangd` child pro
 
 ### `lib/cpp.ts`
 - **`CppEngine`** (singleton exported via **`cpp()`**):
-  - Client-side coordinator tracking `state`, `detail`, `ready`, `lastVerifiedAt`, `startup`, and `listeners`, plus `CPP_SLEEPING_STATE` (`"C++23 sleeping"`) and `CPP_CHECKING_STATE` (`"Checking C++23…"`).
+  - Browser-first coordinator preferring `@algoproclub/clangd-wasm` (`SharedWorker` + JSPI) with automatic fallback to `POST/GET /api/cpp/lsp` (`CppLspServer` for unsupported browsers or multi-file AoC projects).
+  - Serializes browser LSP calls through `enqueueBrowser`, stabilizes the helper prelude via `resolveStableBrowserCppPrelude` (avoiding worker restarts on comments or normal edits unless a support struct name is redeclared), strips `#include <...>` completion edits in single-file mode (`sanitizeBrowserCppCompletionResult`), and extracts both `changes` and `documentChanges` in `codeActions` (`extractBrowserCppCodeActionEdits`).
+  - Tracks `state`, `detail`, `ready`, `lastVerifiedAt`, `startup`, and `listeners`, plus `CPP_SLEEPING_STATE` (`"C++23 sleeping"`) and `CPP_CHECKING_STATE` (`"Checking C++23…"`).
   - **`prepare()`**: Deduplicates concurrent startup calls (or active `verifying` checks) and sends `{ method: "prepare" }` to `/api/cpp/lsp` via `api()` (`lib/browser.ts`).
   - **`verify({ force?, maxAgeMs? })`**: Returns immediately when within `maxAgeMs`, prepares if not ready, or sends `{ method: "ping" }` to confirm the server `clangd` process is responsive.
   - **`cooldown(minIdleMs?)`**: Sends `{ method: "cooldown", minIdleMs }` to transition idle `clangd` processes into `"C++23 sleeping"`.

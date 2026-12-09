@@ -78,6 +78,7 @@ flowchart TD
 - [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector over Inline Flags]]
 - [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]]
 - [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
+- [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]]
 
 ### Interfaces
 - [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
@@ -183,6 +184,7 @@ flowchart TD
 | lib/browser-runtimes/workers/js-exec-worker.ts | editor-and-languages | browser-wasm-runners |
 | lib/browser-runtimes/workers/ts-check-worker.ts | editor-and-languages | browser-wasm-runners |
 | lib/browser-runtimes/workers/cpp-exec-worker.ts | editor-and-languages | browser-wasm-runners |
+| lib/browser-runtimes/workers/java-exec-worker.ts | editor-and-languages | browser-wasm-runners |
 | lib/browser-runtimes/workers/rust-lsp-worker.ts | editor-and-languages | browser-wasm-runners |
 | lib/browser-runtimes/workers/rust-exec-worker.ts | editor-and-languages | browser-wasm-runners |
 | tools/generate-third-party-notices.mjs | storage-and-profiles | practice-server-lifecycle |

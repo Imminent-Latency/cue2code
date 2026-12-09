@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { importForCompletion, importQuickFixes } from "../lib/java-imports";
+import {
+  importForCompletion,
+  importQuickFixes,
+  resolveJavaAutoImport,
+} from "../lib/java-imports";
 test("class suggestions add a qualified Java import in the single-file workspace", () => {
   assert.deepEqual(
     importForCompletion("class Solution {\n  HashM", "java.util.HashMap", 1),
@@ -108,4 +112,43 @@ test("existing imports, java.lang, import lines and comments are handled", () =>
     importForCompletion("class Solution { Mine", "unverified.Custom", 0),
     undefined,
   );
+});
+
+test("multi-file Java import quick fixes match active document URI and auto-import is Java-only", () => {
+  const source = "package utils;\n\npublic class Grid {\n    HashMap<String, Integer> counts;\n}\n";
+  const aocProposal = [
+    {
+      title: "Import 'java.util.HashMap'",
+      edit: {
+        changes: {
+          "file:///files/project/src/utils/Grid.java": [
+            { newText: "import java.util.HashMap;\n" },
+          ],
+        },
+      },
+    },
+  ];
+  assert.deepEqual(importQuickFixes(source, aocProposal, 3, "src/utils/Grid.java"), [
+    {
+      title: "Import 'java.util.HashMap'",
+      offset: 15,
+      text: "import java.util.HashMap;\n",
+    },
+  ]);
+
+  const classCompletion = {
+    kind: 7,
+    detail: "java.util.HashMap",
+    data: { className: "java.util.HashMap" },
+  };
+  assert.deepEqual(
+    resolveJavaAutoImport("java", "class Main {\n  HashM\n}", classCompletion, 1),
+    { offset: 0, text: "import java.util.HashMap;\n" },
+  );
+  for (const nonJava of ["python", "rust", "cpp", "javascript", "typescript"] as const) {
+    assert.equal(
+      resolveJavaAutoImport(nonJava, "# code", classCompletion, 0),
+      undefined,
+    );
+  }
 });
