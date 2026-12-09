@@ -1,15 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MantineProvider } from "@mantine/core";
 import { IntelliSenseRegistry } from "@cue2code/intellisense";
 import { RuntimeRegistry } from "@cue2code/runtimes";
 import { registerAllLanguages } from "@cue2code/languages";
-import {
-  MemoryFileSystem,
-  MemoryStorageAdapter,
-} from "@cue2code/vfs";
+import { MemoryStorageAdapter } from "@cue2code/vfs";
 import { OfflineAssetManager } from "@cue2code/vfs/pwa";
 import {
   createPolicy,
@@ -34,7 +33,7 @@ import { createStatusBarExtension } from "@cue2code/workbench/ext/status-bar";
 import { createAiAssistantExtension } from "@cue2code/agents/ext/ai-assistant";
 import { DefaultWorkbench } from "@cue2code/ide";
 
-test("searchFiles handles plain text, case sensitivity, regex, and maxResults", () => {
+test("searchFiles handles plain text, case sensitivity, regex, invalid regex, and maxResults", () => {
   const files = {
     "a.py": "def Solve():\n    return 1\n",
     "b.py": "# solve helper\nx = solve()\n",
@@ -42,6 +41,10 @@ test("searchFiles handles plain text, case sensitivity, regex, and maxResults", 
   assert.equal(searchFiles(files, "solve").length, 3);
   assert.equal(searchFiles(files, "Solve", { caseSensitive: true }).length, 1);
   assert.equal(searchFiles(files, "^def\\s+\\w+", { regex: true }).length, 1);
+  // Invalid regex never throws
+  assert.deepEqual(searchFiles(files, "[unclosed", { regex: true }), []);
+  // maxResults caps returned matches
+  assert.equal(searchFiles(files, "solve", { maxResults: 2 }).length, 2);
 });
 
 test("filterPaletteItems performs fuzzy matching and ranks substring hits first", () => {
@@ -66,7 +69,7 @@ test("EditorPreferences persist roundtrip via StorageAdapter", () => {
   assert.equal(reloaded.minimap, true);
 });
 
-test("All 5 built-in extensions activate in IDE mode and AI assistant respects assessment policy", () => {
+test("All built-in extensions activate in IDE mode, support subscribe/deactivate/commands, and respect assessment policy", () => {
   const intellisense = new IntelliSenseRegistry();
   const runtimes = new RuntimeRegistry();
   registerAllLanguages(intellisense, runtimes);
@@ -76,6 +79,11 @@ test("All 5 built-in extensions activate in IDE mode and AI assistant respects a
     policy: createPolicy("ide"),
     intellisense,
     runtimes,
+  });
+
+  let notifications = 0;
+  const unsub = ideHost.subscribe(() => {
+    notifications += 1;
   });
 
   assert.equal(ideHost.activate(createSearchExtension()), true);
@@ -95,12 +103,41 @@ test("All 5 built-in extensions activate in IDE mode and AI assistant respects a
   assert.equal(ideHost.activate(createStatusBarExtension()), true);
   assert.equal(ideHost.activate(createAiAssistantExtension()), true);
 
+  assert.ok(notifications >= 6);
   assert.ok(ideHost.dockPanes.has("search"));
   assert.ok(ideHost.dockPanes.has("outline"));
   assert.ok(ideHost.dockPanes.has("settings"));
   assert.ok(ideHost.dockPanes.has("ai-assistant"));
   assert.ok(ideHost.commands.has("workbench.palette.open"));
   assert.ok(ideHost.tabRenderers.has("settings"));
+
+  // Command execution and deactivate() cleanup
+  let cleaned = false;
+  let ran = false;
+  ideHost.activate({
+    id: "custom.temp",
+    activate(ctx) {
+      const disposeCmd = ctx.ui.registerCommand({
+        id: "custom.temp.cmd",
+        title: "Temp",
+        run: () => {
+          ran = true;
+        },
+      });
+      return () => {
+        cleaned = true;
+        disposeCmd();
+      };
+    },
+  });
+  const cmd = ideHost.getCommands().find((c) => c.id === "custom.temp.cmd");
+  assert.ok(cmd);
+  void cmd.run();
+  assert.equal(ran, true);
+  ideHost.deactivate("custom.temp");
+  assert.equal(cleaned, true);
+  assert.equal(ideHost.commands.has("custom.temp.cmd"), false);
+  unsub();
 
   // Timed assessment policy blocks AI assistant & settings virtual tab
   const assessHost = new WorkbenchExtensionHost({
@@ -157,7 +194,7 @@ test("OfflineAssetManager caches and reports language runtime status via CacheSt
   assert.equal(afterClear[0]?.ready, false);
 });
 
-test("EditorSurface renders split editor groups & virtual tabs and DefaultWorkbench SSR mounts cleanly", () => {
+test("EditorSurface renders split editor groups & virtual tabs and DefaultWorkbench SSR respects mode/enabledExtensions", () => {
   const splitHtml = renderToStaticMarkup(
     createElement(
       MantineProvider,
@@ -201,6 +238,113 @@ test("EditorSurface renders split editor groups & virtual tabs and DefaultWorkbe
   assert.match(ideHtml, /main\.js/);
   // pwa: false omits Offline Cache button
   assert.doesNotMatch(ideHtml, /Cache Offline/);
-  const fs = new MemoryFileSystem({ "a.ts": "export const x = 1;" });
-  assert.equal(fs.id, "memory");
+
+  // Assessment mode and disabled extensions omit restricted panes/buttons
+  const assessHtml = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(DefaultWorkbench, {
+        initialLanguage: "python",
+        mode: "assessment",
+        pwa: false,
+        enabledExtensions: {
+          search: false,
+          outline: false,
+          settings: false,
+          aiAssistant: true,
+          statusBar: false,
+        },
+      }),
+    ),
+  );
+  assert.doesNotMatch(assessHtml, /aria-label="Open Assistant"|wb-status-bar/);
+});
+
+test("public/ide-sw.js caches /runtimes/ & /monaco/, skips /api/ & POST, and falls back offline on /ide", async () => {
+  const swSrc = readFileSync("public/ide-sw.js", "utf8");
+  const swListeners = new Map<string, (ev: any) => void>();
+  const cacheStore = new Map<string, { status: number; body: string }>();
+  const mockCache = {
+    async match(req: { url: string }) {
+      const hit = cacheStore.get(req.url);
+      if (!hit) return undefined;
+      return {
+        ok: hit.status >= 200 && hit.status < 300,
+        status: hit.status,
+        body: hit.body,
+        clone() {
+          return this;
+        },
+      };
+    },
+    async put(req: { url: string }, res: { status: number; body: string }) {
+      cacheStore.set(req.url, { status: res.status, body: res.body });
+    },
+  };
+  let fetchResponder: (req: { url: string }) => Promise<any> = async (req) => ({
+    ok: true,
+    status: 200,
+    body: `fresh:${req.url}`,
+    clone() {
+      return this;
+    },
+  });
+
+  const ctx = vm.createContext({
+    URL,
+    caches: {
+      open: async () => mockCache,
+      match: (req: { url: string }) => mockCache.match(req),
+    },
+    fetch: (req: any) => fetchResponder(req),
+    self: {
+      skipWaiting: async () => {},
+      clients: { claim: async () => {} },
+      addEventListener: (type: string, fn: (ev: any) => void) => {
+        swListeners.set(type, fn);
+      },
+    },
+  });
+  vm.runInContext(swSrc, ctx);
+  const onFetch = swListeners.get("fetch");
+  assert.ok(onFetch);
+
+  const dispatch = (url: string, method = "GET"): Promise<any> | null => {
+    let respondedWith: Promise<any> | null = null;
+    onFetch({
+      request: { url, method },
+      respondWith: (p: Promise<any>) => {
+        respondedWith = p;
+      },
+    });
+    return respondedWith;
+  };
+
+  // /api/* and non-GET must not be intercepted
+  assert.equal(dispatch("http://127.0.0.1:4318/api/state"), null);
+  assert.equal(dispatch("http://127.0.0.1:4318/runtimes/a.wasm", "POST"), null);
+
+  // /runtimes/* caches ok responses and serves cache hits thereafter
+  const r1 = await dispatch("http://127.0.0.1:4318/runtimes/py/mod.wasm")!;
+  assert.equal(r1.body, "fresh:http://127.0.0.1:4318/runtimes/py/mod.wasm");
+  assert.equal(cacheStore.has("http://127.0.0.1:4318/runtimes/py/mod.wasm"), true);
+  fetchResponder = async () => {
+    throw new Error("should serve from cache");
+  };
+  const r1Cached = await dispatch("http://127.0.0.1:4318/runtimes/py/mod.wasm")!;
+  assert.equal(r1Cached.body, "fresh:http://127.0.0.1:4318/runtimes/py/mod.wasm");
+
+  // Non-200 /monaco/* response is not cached
+  fetchResponder = async () => ({ ok: false, status: 500, body: "err", clone() { return this; } });
+  await dispatch("http://127.0.0.1:4318/monaco/bad.js")!;
+  assert.equal(cacheStore.has("http://127.0.0.1:4318/monaco/bad.js"), false);
+
+  // /ide uses network-first with cache fallback when offline
+  await mockCache.put({ url: "http://127.0.0.1:4318/ide" }, { status: 200, body: "cached-ide" });
+  fetchResponder = async () => {
+    throw new Error("offline");
+  };
+  const ideOffline = await dispatch("http://127.0.0.1:4318/ide")!;
+  assert.equal(ideOffline.body, "cached-ide");
 });

@@ -87,12 +87,14 @@ const sampleJavaOnlyProblem = {
 };
 
 async function withTempProfileEnv(fn: (root: string) => Promise<void>) {
+  const prevCueDataDir = process.env.CUE_DATA_DIR;
   const prevDataDir = process.env.DUO_DATA_DIR;
   const prevDb = process.env.DUO_DATABASE;
   const prevBackupDir = process.env.DUO_BACKUP_DIR;
   const prevSettings = process.env.DUO_SETTINGS_FILE;
   const prevMode = process.env.DUO_MODE;
   const root = mkdtempSync(path.join(os.tmpdir(), "duo-profiles-test-"));
+  process.env.CUE_DATA_DIR = root;
   process.env.DUO_DATA_DIR = root;
   delete process.env.DUO_DATABASE;
   delete process.env.DUO_BACKUP_DIR;
@@ -111,6 +113,8 @@ async function withTempProfileEnv(fn: (root: string) => Promise<void>) {
       await closeProfileStores(id);
       await closeProfileTraceStores(id);
     }
+    if (prevCueDataDir === undefined) delete process.env.CUE_DATA_DIR;
+    else process.env.CUE_DATA_DIR = prevCueDataDir;
     if (prevDataDir === undefined) delete process.env.DUO_DATA_DIR;
     else process.env.DUO_DATA_DIR = prevDataDir;
     if (prevDb === undefined) delete process.env.DUO_DATABASE;
@@ -761,6 +765,7 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
           encoding: "utf8",
           env: {
             ...process.env,
+            CUE_DATA_DIR: root,
             DUO_DATA_DIR: root,
             DUO_DATABASE: "",
             DUO_SETTINGS_FILE: path.join(root, "agent-settings.json"),
@@ -799,7 +804,10 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
       );
 
       // Unit checks for browser scoping & cleanup helpers (mocked localStorage).
-      const prevStorage = (globalThis as { localStorage?: Storage }).localStorage;
+      const prevStorageDesc = Object.getOwnPropertyDescriptor(
+        globalThis,
+        "localStorage",
+      );
       const plainStorage: Record<string, any> = {
         "duo-problem-width": "38",
         [`duo-reflection-intake-${secondAttempt.id}`]: '{"id":"1"}',
@@ -812,7 +820,11 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
           delete plainStorage[k];
         },
       };
-      (globalThis as { localStorage?: unknown }).localStorage = plainStorage;
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        writable: true,
+        value: plainStorage,
+      });
       try {
         assert.deepEqual(captureBrowserData([secondAttempt.id]), {
           "duo-problem-width": "38",
@@ -856,10 +868,10 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
         assert.equal(plainStorage["duo-open-attempt"], defaultAttempt.id);
         assert.equal(plainStorage["duo-problem-width"], "38");
       } finally {
-        if (prevStorage === undefined) {
-          delete (globalThis as { localStorage?: Storage }).localStorage;
+        if (prevStorageDesc) {
+          Object.defineProperty(globalThis, "localStorage", prevStorageDesc);
         } else {
-          (globalThis as { localStorage?: Storage }).localStorage = prevStorage;
+          Reflect.deleteProperty(globalThis, "localStorage");
         }
       }
     } finally {
