@@ -10,7 +10,6 @@ import { api } from "@/lib/browser";
 import { languageConfig, type LanguageId } from "@/lib/languages";
 import {
   DEFAULT_PROMPTBOOK_THREAD_ID,
-  PROMPTBOOK_NAME,
   derivePromptbookThreads,
   normalizePromptbookThreadId,
 } from "@/lib/promptbook";
@@ -62,18 +61,24 @@ export function JavaHelpLog({
           data-report-message-id={h.id}
           data-report-trace-id={h.research?.traceId}
         >
-          <span className="reflection-speaker">
-            You · {cfg.profileLabel} reference
-            {threadNum ? ` · Chat ${threadNum}` : ""}
-          </span>
-          <CoachText>{h.question}</CoachText>
-          <SavedCodeContext context={h.editor} />
+          <div className="promptbook-user-row">
+            {threadNum && (
+              <span className="promptbook-meta-tag">Chat {threadNum}</span>
+            )}
+            <div className="promptbook-user-bubble">
+              <CoachText>{h.question}</CoachText>
+              <SavedCodeContext context={h.editor} />
+            </div>
+          </div>
           {h.answer ? (
             <>
-              <span className="reflection-speaker">
-                {PROMPTBOOK_NAME}
-                {h.kind === "redirect" ? " · Coaching deferred" : ""}
-              </span>
+              {h.kind === "redirect" && (
+                <div className="promptbook-redirect-row">
+                  <span className="promptbook-redirect-note">
+                    Coaching deferred
+                  </span>
+                </div>
+              )}
               <CoachText sources={h.research?.sources}>{h.answer}</CoachText>
               <ResearchSources research={h.research} />
               {attemptId && (

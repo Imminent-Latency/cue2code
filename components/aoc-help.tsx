@@ -10,7 +10,6 @@ import { api } from "@/lib/browser";
 import { languageConfig, type LanguageId } from "@/lib/languages";
 import {
   DEFAULT_PROMPTBOOK_THREAD_ID,
-  PROMPTBOOK_NAME,
   derivePromptbookThreads,
   normalizePromptbookThreadId,
 } from "@/lib/promptbook";
@@ -225,17 +224,21 @@ export default function AocHelpChat({
             data-report-message-id={h.id}
             data-report-trace-id={h.research?.traceId}
           >
-            <span className="reflection-speaker">
-              You · {entryCfg.profileLabel} reference
-            </span>
-            <CoachText>{h.question}</CoachText>
-            <SavedCodeContext context={h.editor} />
+            <div className="promptbook-user-row">
+              <div className="promptbook-user-bubble">
+                <CoachText>{h.question}</CoachText>
+                <SavedCodeContext context={h.editor} />
+              </div>
+            </div>
             {h.answer ? (
               <>
-                <span className="reflection-speaker">
-                  {PROMPTBOOK_NAME}
-                  {h.kind === "redirect" ? " · Reference boundary" : ""}
-                </span>
+                {h.kind === "redirect" && (
+                  <div className="promptbook-redirect-row">
+                    <span className="promptbook-redirect-note">
+                      Reference boundary
+                    </span>
+                  </div>
+                )}
                 <CoachText sources={h.research?.sources}>{h.answer}</CoachText>
                 <ResearchSources research={h.research} />
                 <AiFeedbackPrompt

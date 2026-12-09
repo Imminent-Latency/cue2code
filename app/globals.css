@@ -6878,12 +6878,6 @@ body:has(.reflection-workspace) .toast-stack {
 .reflection-chat .java-help-exchange:first-of-type {
   padding-top: 0;
 }
-.reflection-chat .java-help-exchange .reflection-speaker {
-  margin: var(--space-2) 0 var(--space-1);
-}
-.reflection-chat .java-help-exchange > .reflection-speaker:first-child {
-  margin-top: 0;
-}
 .reflection-chat .java-help-exchange .coach-prose {
   font-size: var(--type-body);
   line-height: 1.65;
