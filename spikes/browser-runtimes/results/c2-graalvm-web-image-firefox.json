@@ -1,0 +1,76 @@
+{
+  "spike": "c2-graalvm-web-image",
+  "browser": "firefox",
+  "browserVersion": "157.0",
+  "url": "http://127.0.0.1:4350/c2-graalvm-web-image.html",
+  "startedAt": "2026-12-08T23:00:03.174Z",
+  "endedAt": "2026-12-08T23:00:04.671Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "graalCe25SupportsSvmWasm": false,
+    "graalCe25Error": "Error: Unknown name in option specification: tool:svm-wasm",
+    "graalEaVersion": "Oracle GraalVM 25.7.0-dev+4.1 (25.0.5.1+4-LTS EA)",
+    "closedWorldLimitation": "AOT-compiled to WasmGC; cannot dynamically load arbitrary user .class bytecode at runtime.",
+    "javacProbeOutput": "javac=com.sun.tools.javac.api.JavacTool@69330021"
+  },
+  "network": {
+    "requestCount": 7,
+    "totalTransferBytes": 3361963,
+    "totalDecodedBytes": 9636566,
+    "wasmFiles": [
+      {
+        "url": "/build/c2/hello-wasm.js.wasm",
+        "transferMB": 0.44,
+        "decodedMB": 1.27
+      },
+      {
+        "url": "/build/c2/javac-probe.js.wasm",
+        "transferMB": 2.72,
+        "decodedMB": 7.71
+      }
+    ]
+  },
+  "timing": {
+    "coldInitMs": 56,
+    "firstOpMs": 56
+  },
+  "heartbeat": {
+    "samples": 3,
+    "maxDelayMs": 3,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 0,
+    "peakWasmMemMB": 0
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": false,
+    "needsWasmGC": true,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [
+    {
+      "name": "hello-wasm-execute",
+      "passed": true,
+      "elapsedMs": 56,
+      "detail": "{\"elapsedMs\":56,\"out\":\"ok\",\"err\":\"\"}"
+    },
+    {
+      "name": "javac-probe-toolprovider",
+      "passed": true,
+      "elapsedMs": 314,
+      "detail": "{\"elapsedMs\":314,\"out\":\"javac=com.sun.tools.javac.api.JavacTool@69330021\",\"err\":\"\"}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

@@ -215,7 +215,7 @@ test("getConnectionAlert suppresses checking/loading states and summarizes broke
       agentStatus: { signedIn: true },
       language: "java",
       javaStatus: "Java ready",
-      cppStatus: "C++26 ready",
+      cppStatus: "C++23 ready",
     }),
     null,
   );
@@ -235,15 +235,15 @@ test("getConnectionAlert suppresses checking/loading states and summarizes broke
     assert.equal(alert.issues.length, 1);
   }
 
-  // Outdated bridge on C++26 triggers upgrade alert.
+  // Outdated bridge on C++23 triggers upgrade alert.
   const cppBridgeAlert = getConnectionAlert({
     connection: makeBridge({ kind: "ready", bridgeReachable: true, isSignedIn: true, version: "0.1.6" }),
     agentStatus: { signedIn: true },
     language: "cpp",
     javaStatus: "Not loaded",
-    cppStatus: "C++26 ready",
+    cppStatus: "C++23 ready",
   });
-  assert.match(cppBridgeAlert?.message ?? "", /C\+\+26/);
+  assert.match(cppBridgeAlert?.message ?? "", /C\+\+23/);
 
   // Multi-issue aggregation (missing AI + failed Java + signed-out LeetCode).
   const multi = getConnectionAlert({
@@ -260,13 +260,13 @@ test("getConnectionAlert suppresses checking/loading states and summarizes broke
   assert.match(multi.message, /No AI runtime is connected/);
   assert.match(multi.message, /Java engine failed to load/);
 
-  // C++ toolchain failure only fires when C++26 is active language.
+  // C++ toolchain failure only fires when C++23 is active language.
   const cppFailWhileJava = getConnectionAlert({
     connection: makeBridge({ kind: "ready", bridgeReachable: true, isSignedIn: true, version: "0.1.8" }),
     agentStatus: { signedIn: true },
     language: "java",
     javaStatus: "Java ready",
-    cppStatus: "C++26 unavailable",
+    cppStatus: "C++23 unavailable",
   });
   assert.equal(cppFailWhileJava, null);
 
@@ -275,7 +275,7 @@ test("getConnectionAlert suppresses checking/loading states and summarizes broke
     agentStatus: { signedIn: true },
     language: "cpp",
     javaStatus: "Not loaded",
-    cppStatus: "C++26 unavailable",
+    cppStatus: "C++23 unavailable",
   });
   assert.match(cppFailWhileCpp?.message ?? "", /clangd/);
 });
@@ -336,18 +336,18 @@ test("getConnectionPendingStatus tracks establishing and warming states until re
   assert.equal(getConnectionPendingStatus(failedJava), null);
   assert.match(getConnectionAlert(failedJava)?.message ?? "", /Java engine/);
 
-  // C++26 startup transitions cleanly from warming to failed alert.
+  // C++23 startup transitions cleanly from warming to failed alert.
   const cppWarming = {
     connection: makeBridge({ kind: "ready", bridgeReachable: true, isSignedIn: true, version: "0.1.8" }),
     agentStatus: { signedIn: true },
     language: "cpp" as const,
     javaStatus: "Not loaded",
-    cppStatus: "Warming C++26…",
+    cppStatus: "Warming C++23…",
   };
-  assert.equal(getConnectionPendingStatus(cppWarming)?.message, "Warming C++26…");
+  assert.equal(getConnectionPendingStatus(cppWarming)?.message, "Warming C++23…");
   assert.equal(getConnectionAlert(cppWarming), null);
 
-  const cppFailed = { ...cppWarming, cppStatus: "C++26 unavailable" };
+  const cppFailed = { ...cppWarming, cppStatus: "C++23 unavailable" };
   assert.equal(getConnectionPendingStatus(cppFailed), null);
   assert.match(getConnectionAlert(cppFailed)?.message ?? "", /clangd/);
 });
@@ -468,12 +468,12 @@ test("getStartProblemBlocker blocks until connections and active language engine
     "Java unavailable. Retry loading Java before starting.",
   );
 
-  // C++26 loading blocks; C++26 ready or optional clangd unavailable allows.
+  // C++23 loading blocks; C++23 ready or optional clangd unavailable allows.
   for (const state of [
     "Not loaded",
-    "C++26 sleeping",
-    "Checking C++26…",
-    "Warming C++26…",
+    "C++23 sleeping",
+    "Checking C++23…",
+    "Warming C++23…",
   ]) {
     const b = getStartProblemBlocker({
       ...base,
@@ -487,7 +487,7 @@ test("getStartProblemBlocker blocks until connections and active language engine
     getStartProblemBlocker({
       ...base,
       sessionLanguage: "cpp",
-      cppStatus: "C++26 ready",
+      cppStatus: "C++23 ready",
     }).blocked,
     false,
   );
@@ -495,7 +495,7 @@ test("getStartProblemBlocker blocks until connections and active language engine
     getStartProblemBlocker({
       ...base,
       sessionLanguage: "cpp",
-      cppStatus: "C++26 unavailable",
+      cppStatus: "C++23 unavailable",
     }).blocked,
     false,
   );
@@ -549,7 +549,7 @@ test("getStartProblemBlocker blocks until connections and active language engine
       null,
     );
   }
-  for (const idleCpp of ["C++26 sleeping", "Checking C++26…"]) {
+  for (const idleCpp of ["C++23 sleeping", "Checking C++23…"]) {
     assert.equal(
       getConnectionPendingStatus({
         connection: readyConn,
@@ -600,7 +600,7 @@ test("getStartProblemBlocker blocks until connections and active language engine
     getResumeAttemptBlocker({
       language: "cpp",
       javaStatus: "Not loaded",
-      cppStatus: "C++26 sleeping",
+      cppStatus: "C++23 sleeping",
       busy: false,
     }).blocked,
     true,
@@ -609,7 +609,7 @@ test("getStartProblemBlocker blocks until connections and active language engine
     getResumeAttemptBlocker({
       language: "cpp",
       javaStatus: "Not loaded",
-      cppStatus: "C++26 unavailable",
+      cppStatus: "C++23 unavailable",
       busy: false,
     }).blocked,
     false,

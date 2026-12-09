@@ -79,20 +79,20 @@ function scoreCandidate(entry: CppIndexEntry, haystack: string): number {
 
 export const cppReferenceProvider: ReferenceLanguageProvider = {
   id: "cpp",
-  displayName: "C++26",
+  displayName: "C++23",
   shortName: "C++",
   fence: "cpp",
   toolName: cppReferenceTool.name,
   toolDescription: cppReferenceTool.description,
   toolInputSchema: cppReferenceTool.inputSchema as Record<string, unknown>,
-  defaultVersion: "c++26",
+  defaultVersion: "c++23",
   runtimeInfo: {
     language: "cpp",
-    editorProfile: "C++26",
+    editorProfile: "C++23",
     executionProfile: null,
   },
   policyNotes:
-    "The reference profile is C++26 matching this editor; do not claim a library feature or standard version is supported by LeetCode's runtime without evidence. Include required headers and iterator/reference invalidation notes when relevant.",
+    "The reference profile is C++23 matching this editor; stick to C++23 standard APIs/syntax (call out if a feature requires C++26) and do not claim a library feature or standard version is supported by LeetCode's runtime without evidence. Include required headers and iterator/reference invalidation notes when relevant.",
   solutionEntryPatterns: [
     /\bclass\s+Solution\b/,
     /\b(?:vector|int|bool|string|long\s+long|double)\s+[a-z][A-Za-z0-9_]*\s*\([^)]*(?:vector<|string\b|TreeNode|ListNode)[^)]*\)\s*\{/,
@@ -123,14 +123,14 @@ export const cppReferenceProvider: ReferenceLanguageProvider = {
     return scored.map(({ entry, score }) => {
       const fetchArgs = {
         source: entry.source,
-        standard: "c++26",
+        standard: "c++23",
         path: entry.path,
         section: null,
       };
       const resolved = cppReferenceUrl(fetchArgs);
       return {
         id: `cpp:${entry.source}:${entry.path}`,
-        title: `C++26 · ${entry.title}`,
+        title: `C++23 · ${entry.title}`,
         url: resolved.url,
         fetchArgs,
         priority: score,

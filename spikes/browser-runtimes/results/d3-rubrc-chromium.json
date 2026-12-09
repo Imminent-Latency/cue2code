@@ -1,0 +1,143 @@
+{
+  "spike": "d3-rubrc",
+  "browser": "chromium",
+  "browserVersion": "156.0.8078.4",
+  "url": "https://rubrc.pages.dev/",
+  "startedAt": "2026-12-08T22:53:31.800Z",
+  "endedAt": "2026-12-08T22:54:48.911Z",
+  "passed": false,
+  "error": null,
+  "metadata": {
+    "upstream": "https://github.com/oligamiq/rubrc",
+    "architecture": "wasi_virt_layer composing vfs, vfs-shell, rustc_opt, cargo_opt, llvm_opt, lsp_opt (rust-analyzer) + clang",
+    "requiresCOOPCOEP": true
+  },
+  "network": {
+    "requestCount": 82,
+    "totalTransferBytes": 78144833,
+    "totalDecodedBytes": 87860824,
+    "wasmFiles": [
+      {
+        "url": "https://rubrc.pages.dev/assets/vfs.core-G3YEEGQv.wasm.br.part-000",
+        "transferBytes": 25168886,
+        "decodedBytes": 25165824,
+        "contentType": ""
+      },
+      {
+        "url": "https://rubrc.pages.dev/assets/vfs.core-G3YEEGQv.wasm.br.part-001",
+        "transferBytes": 25168871,
+        "decodedBytes": 25165824,
+        "contentType": ""
+      },
+      {
+        "url": "https://oligamiq.github.io/rust_wasm/v0.2.0/wasm32-wasip1.tar.br",
+        "transferBytes": 18890568,
+        "decodedBytes": 18879640,
+        "contentType": "application/octet-stream"
+      },
+      {
+        "url": "https://rubrc.pages.dev/assets/vfs.core-G3YEEGQv.wasm.br.part-002",
+        "transferBytes": 5584573,
+        "decodedBytes": 5583525,
+        "contentType": ""
+      },
+      {
+        "url": "https://rubrc.pages.dev/assets/editor.api-D26iW1m9.js",
+        "transferBytes": 594088,
+        "decodedBytes": 2258069,
+        "contentType": "text/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://rubrc.pages.dev/assets/monaco-vscode-extensions-service-override-evE8n2ko.js",
+        "transferBytes": 613081,
+        "decodedBytes": 2248938,
+        "contentType": "text/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://rubrc.pages.dev/assets/standaloneServices-CRFbKdNm.js",
+        "transferBytes": 527559,
+        "decodedBytes": 1927585,
+        "contentType": "text/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://rubrc.pages.dev/assets/dist-C0-g2n8h.js",
+        "transferBytes": 233922,
+        "decodedBytes": 934195,
+        "contentType": "text/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://rubrc.pages.dev/assets/editorResolverService-DwK1216g.js",
+        "transferBytes": 219470,
+        "decodedBytes": 892409,
+        "contentType": "text/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://rubrc.pages.dev/assets/configuration.service-BtDWlyWF.js",
+        "transferBytes": 195121,
+        "decodedBytes": 731743,
+        "contentType": "text/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://rubrc.pages.dev/assets/App-fTdpCUsO.js",
+        "transferBytes": 161666,
+        "decodedBytes": 686782,
+        "contentType": "text/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://rubrc.pages.dev/assets/extension.api-CtQybf-F.js",
+        "transferBytes": 178739,
+        "decodedBytes": 671245,
+        "contentType": "text/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://rubrc.pages.dev/assets/editor.worker-SaMjm6gF.js",
+        "transferBytes": 564,
+        "decodedBytes": 366895,
+        "contentType": "text/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://rubrc.pages.dev/assets/util_cmd-Bxy799I_.js",
+        "transferBytes": 564,
+        "decodedBytes": 247991,
+        "contentType": "text/javascript; charset=utf-8"
+      },
+      {
+        "url": "https://rubrc.pages.dev/assets/webview-C2C_D4mV.js",
+        "transferBytes": 60754,
+        "decodedBytes": 236735,
+        "contentType": "text/javascript; charset=utf-8"
+      }
+    ],
+    "totalTransferMB": 74.52,
+    "totalDecodedMB": 83.79
+  },
+  "timing": {
+    "coldInitMs": 8185,
+    "firstOpMs": 60194
+  },
+  "memory": {
+    "peakJsHeapMB": 31.55
+  },
+  "fixtures": [
+    {
+      "name": "rubrc-shell-rustc-version",
+      "passed": false,
+      "elapsedMs": 60194,
+      "detail": ".json\n├── src\n│   └── main.rs\n└── sysroot\n2 directories, 3 files\nseq | grep 2 | head -n5\n2\n12\n20\n21\n22\nload_sysroot wasm32-wasip1\nLoading sysroot: wasm32-wasip1 ...\nLoaded 31 files (70.6 MB total) - Speed: 50.8 MB/s\nSysroot 'wasm32-wasip1' loaded successfully (31 files, 70.6 MB total) in 1.4s.\n/ $  "
+    },
+    {
+      "name": "rubrc-rustc-compile-probe",
+      "passed": true,
+      "elapsedMs": 8547,
+      "detail": "s:  arch, basename, cat, cd, clear, cp, dir, dirname, echo, env, exit, false, grep, head, help, link, ln, ls, mkdir, mv, pwd, rm, r\nmdir, seq, sl, sleep, tail, tee, touch, tree, true, uname, unlink, wc, whoami, yes\n  External:  cargo, clang, download, llvm, rust-analyzer, rustc\n  Session:   load_src, load_sysroot\n/ $  "
+    },
+    {
+      "name": "rubrc-monaco-editor-mounted",
+      "passed": true,
+      "elapsedMs": 1,
+      "detail": "monaco view-lines=12"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

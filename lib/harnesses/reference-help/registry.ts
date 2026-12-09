@@ -1,5 +1,9 @@
 import { cppReferenceProvider } from "./providers/cpp";
 import { javaReferenceProvider } from "./providers/java";
+import { javascriptReferenceProvider } from "./providers/javascript";
+import { pythonReferenceProvider } from "./providers/python";
+import { rustReferenceProvider } from "./providers/rust";
+import { typescriptReferenceProvider } from "./providers/typescript";
 import type { ReferenceLanguageProvider } from "./types";
 
 const providers = new Map<string, ReferenceLanguageProvider>();
@@ -46,3 +50,7 @@ export function listReferenceProviders(): ReferenceLanguageProvider[] {
 
 registerReferenceProvider(javaReferenceProvider);
 registerReferenceProvider(cppReferenceProvider);
+registerReferenceProvider(pythonReferenceProvider);
+registerReferenceProvider(javascriptReferenceProvider);
+registerReferenceProvider(typescriptReferenceProvider);
+registerReferenceProvider(rustReferenceProvider);

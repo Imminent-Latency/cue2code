@@ -5,7 +5,7 @@ files:
   - lib/leetcode-bridge.ts
   - lib/connection-alerts.ts
   - lib/browser.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -31,7 +31,7 @@ Provides the typed client RPC wrapper (`bridge()` in `lib/browser.ts`), LeetCode
 ### `lib/leetcode-bridge.ts`
 - **Constants & Version Comparison**:
   - `LEETCODE_LOGIN_URL` (`https://leetcode.com/accounts/login/`), `LEETCODE_HOME_URL` (`https://leetcode.com/`), `CPP_MIN_BRIDGE_VERSION` (`"0.1.7"`).
-  - `isBridgeVersionAtLeast(version, minimum)`: Dot-separated numeric version comparison used to gate C++26 LeetCode execution on extension `>= 0.1.7`.
+  - `isBridgeVersionAtLeast(version, minimum)`: Dot-separated numeric version comparison used to gate C++23 LeetCode execution on extension `>= 0.1.7`.
 - **State Model (`BridgeStateKind`, `BridgeConnection`)**:
   - 10 state kinds: `"checking" | "ready" | "signed-out" | "extension-missing" | "unsupported-browser" | "untrusted-origin" | "permissions-missing" | "verification-required" | "rate-limited" | "network-error"`.
   - `initialBridgeState(now?)` returns `"checking"` state.
@@ -49,7 +49,7 @@ Provides the typed client RPC wrapper (`bridge()` in `lib/browser.ts`), LeetCode
   - `readCachedBridgeConnection` / `writeCachedBridgeConnection` (`key: "cue2code-session-bridge"`, ignores `"checking"`).
   - `readCachedAgentStatus` / `writeCachedAgentStatus` (`key: "cue2code-session-agent"`).
 - **Start Gating (`getStartProblemBlocker`)**:
-  - Evaluates `busy`, `hasValidMinutes` (1–90), non-demo `connection.kind === "checking" || agentStatus === undefined`, non-demo `!connection.isSignedIn`, Java engine state (`JAVA_ERROR_RE`: `/unavailable|took too long|could not load|timed out/i`, vs `"Java ready"`), and C++26 state (`CPP_ERROR_RE`: `/unavailable/i`, vs `"C++26 ready"`). Note: when `cppStatus` matches `CPP_ERROR_RE`, starting is not blocked because local clangd is optional/degraded, whereas `JAVA_ERROR_RE` blocks with `canRetryEngine: true`.
+  - Evaluates `busy`, `hasValidMinutes` (1–90), non-demo `connection.kind === "checking" || agentStatus === undefined`, non-demo `!connection.isSignedIn`, Java engine state (`JAVA_ERROR_RE`: `/unavailable|took too long|could not load|timed out/i`, vs `"Java ready"`), and C++23 state (`CPP_ERROR_RE`: `/unavailable/i`, vs `"C++23 ready"`). Note: when `cppStatus` matches `CPP_ERROR_RE`, starting is not blocked because local clangd is optional/degraded, whereas `JAVA_ERROR_RE` blocks with `canRetryEngine: true`.
 - **Alert & Pending Builders**:
   - `getConnectionAlert({ connection, agentStatus, language, javaStatus, cppStatus })`: Aggregates `ConnectionIssue` items (`bridge:{kind}`, `bridge:cpp-version`, `agent:signed-out`, `toolchain:java`, `toolchain:cpp`) targeting `"connections"`.
   - `getConnectionPendingStatus(...)`: Returns transient pending status (`bridge:checking`, `agent:checking`, `toolchain:java-starting`, `toolchain:cpp-starting`).

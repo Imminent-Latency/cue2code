@@ -4,7 +4,7 @@ type: component
 files:
   - components/workspace.tsx
   - components/today-view.tsx
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/component
@@ -31,7 +31,7 @@ Acts as the persistent client coordinator (`Workspace`) that owns global navigat
   - `Recorder` & timers: `250ms` interval ticks `setNow(recorder.current?.now() ?? Date.now())`; `800ms` interval flushes buffered events while `phase` is `"active"` or `"paused"`.
   - `changePause(action, reason)`: Pauses on `visibilitychange` (`tab-hidden`), `window.blur` (`window-blur`), `beforeunload`, or manual click. On `"resume"`, flushes recorder, warms the language engine (`cpp().prepare()` / `java().prepare()`), and aborts resume if `!document.hasFocus() || document.hidden`. While paused, logs throttled (`5000ms`) `pause-activity` events for `pointerdown`, `keydown`, `wheel`.
   - `finish(expired, accepted?)`: Triggered manually, when `clockRemaining(attempt, now) <= 0`, or automatically when `acceptedSubmission(attempt.jobs)` detects an accepted LeetCode submission. Records `finish`, flushes, calls `POST /api/attempts/{id}` (`action: "finish"` then `"seal"`), and reloads state.
-  - Judge polling & `judge(kind, input)`: Verifies `CPP_MIN_BRIDGE_VERSION` for C++26, sends `bridge("start", ...)` with `idempotencyKey`, and polls `"sending" | "judging" | "unknown"` jobs every `2500ms` via `bridge("job")` + `bridge("verify")` + `mergeJob`.
+  - Judge polling & `judge(kind, input)`: Verifies `CPP_MIN_BRIDGE_VERSION` for C++23, sends `bridge("start", ...)` with `idempotencyKey`, and polls `"sending" | "judging" | "unknown"` jobs every `2500ms` via `bridge("job")` + `bridge("verify")` + `mergeJob`.
 - **Agent Execution & Profiles**:
   - `runAgent(action, message?)`: Manages `agentWork.current` (`AbortController`, `1500ms` attempt polling for non-`"evaluate"` actions), seals attempt if unsealed, invokes `/api/agent`, and retries `"reflect"` once after `1500ms` when `shouldAutoRetryReflectError(msg)` matches.
   - `stopAgent(opts)`: Aborts `agentWork.current` and posts `{ action: "stop", id, discardPending, messageId, scope }`.

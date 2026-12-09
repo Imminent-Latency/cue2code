@@ -249,7 +249,7 @@ export const AGENT_ROSTER: readonly AgentDefinition[] = [
   {
     id: "reference",
     name: "Promptbook",
-    tagline: "Language-agnostic Java 25 & C++26 API lookups",
+    tagline: "Language-agnostic Java 25 & C++23 API lookups",
     description:
       "Answers targeted API and syntax questions in LeetCode and AoC using parallel doc prefetch and deterministic URL & anti-spoiler guards with zero LLM audit latency.",
     featureIds: ["reference"],
@@ -265,7 +265,7 @@ export const AGENT_ROSTER: readonly AgentDefinition[] = [
         {
           id: "ask",
           label: "Editor question",
-          sublabel: "Java 25 / C++26",
+          sublabel: "Java 25 / C++23",
           tone: "workflow",
           x: 16,
           y: 30,
@@ -450,7 +450,7 @@ export const WORKFLOW_DEFINITIONS: readonly WorkflowMeta[] = [
     shortLabel: "Reference help",
     agentId: "reference",
     description:
-      "In-editor Java 25 / C++26 reference lookups with verification.",
+      "In-editor Java 25 / C++23 reference lookups with verification.",
   },
   {
     role: "problem prescription",

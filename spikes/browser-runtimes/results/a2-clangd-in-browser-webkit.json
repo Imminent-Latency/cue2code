@@ -1,0 +1,76 @@
+{
+  "spike": "a2-clangd-in-browser",
+  "browser": "webkit",
+  "browserVersion": "27.2",
+  "url": "http://127.0.0.1:4345/a2-clangd-in-browser.html?coi=require-corp",
+  "startedAt": "2026-12-08T22:57:39.853Z",
+  "endedAt": "2026-12-08T22:58:42.876Z",
+  "passed": false,
+  "error": "@http://127.0.0.1:4345/a2-clangd-in-browser.html:90:60",
+  "metadata": {
+    "serverInfo": {
+      "name": "clangd",
+      "version": "clangd version 21.1.0 (https://github.com/llvm/llvm-project 3623fe661ae35c6c80ac221f14d85be76aa870f1) unix i386-unknown-linux-gnu; target=wasm32-wasi"
+    },
+    "clangdConfig": "-std=c++23 with wasm32-wasi libc++"
+  },
+  "network": {
+    "requestCount": 6,
+    "totalTransferBytes": 25194373,
+    "totalDecodedBytes": 126718334,
+    "wasmFiles": [
+      {
+        "url": "/build/a2/clangd.wasm",
+        "transferMB": 23.98,
+        "decodedMB": 120.69
+      }
+    ]
+  },
+  "timing": {
+    "coldInitMs": 2492
+  },
+  "heartbeat": {
+    "samples": 600,
+    "maxDelayMs": 20,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 0,
+    "peakWasmMemMB": 0
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": true,
+    "needsWasmGC": false,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [],
+  "consoleErrors": [
+    "[a2-clangd stderr] I[14:57:42.761] clangd version 21.1.0 (https://github.com/llvm/llvm-project 3623fe661ae35c6c80ac221f14d85be76aa870f1)",
+    "[a2-clangd stderr] I[14:57:42.764] Features: unix",
+    "[a2-clangd stderr] I[14:57:42.764] PID: 42",
+    "[a2-clangd stderr] I[14:57:42.764] Working directory: /",
+    "[a2-clangd stderr] I[14:57:42.764] argv[0]: /usr/bin/clangd",
+    "[a2-clangd stderr] I[14:57:42.764] Starting LSP over stdin/stdout",
+    "[a2-clangd stderr] I[14:57:42.767] <-- initialize(1)",
+    "[a2-clangd stderr] I[14:57:42.768] --> reply:initialize(1) 1 ms",
+    "[a2-clangd stderr] I[14:57:42.769] <-- initialized",
+    "[a2-clangd stderr] I[14:57:42.769] <-- textDocument/didOpen",
+    "[a2-clangd stderr] I[14:57:42.772] Loading config file at /home/web_user/.clangd",
+    "[a2-clangd stderr] I[14:57:42.774] --> textDocument/publishDiagnostics",
+    "[a2-clangd stderr] I[14:57:42.775] Failed to find compilation database for /home/web_user/main.cpp",
+    "[a2-clangd stderr] I[14:57:42.775] ASTWorker building file /home/web_user/main.cpp version 1 with command clangd fallback",
+    "[a2-clangd stderr] [/home/web_user]",
+    "[a2-clangd stderr] clang -xc++ -std=c++23 -Wall -Wextra -include /home/web_user/prelude.hpp --target=wasm32-wasi -isystem/usr/include/c++/v1 -isystem/usr/include/wasm32-wasi/c++/v1 -isystem/usr/include -isystem/usr/include/wasm32-wasi -resource-dir=lib/clang/21 -- /home/web_user/main.cpp",
+    "[a2-clangd stderr] I[14:57:52.239] Built preamble of size 19299388 for file /home/web_user/main.cpp version 1 in 9.46 seconds",
+    "[a2-clangd stderr] I[14:57:52.248] Indexing c++23 standard library in the context of /home/web_user/main.cpp"
+  ],
+  "requestFailures": []
+}

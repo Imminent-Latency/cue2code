@@ -1,0 +1,65 @@
+{
+  "spike": "spike0-none",
+  "browser": "firefox",
+  "browserVersion": "157.0",
+  "url": "http://127.0.0.1:4319/spike0-coi.html?coi=none",
+  "startedAt": "2026-12-08T22:33:30.319Z",
+  "endedAt": "2026-12-08T22:33:31.793Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "coiMode": "none",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:157.0) Gecko/20100101 Firefox/157.0"
+  },
+  "network": {
+    "requestCount": 4,
+    "totalTransferBytes": 3737,
+    "totalDecodedBytes": 8514,
+    "wasmFiles": []
+  },
+  "timing": {},
+  "heartbeat": {
+    "samples": 0,
+    "maxDelayMs": 0,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 0,
+    "peakWasmMemMB": 0
+  },
+  "browserFlags": {
+    "crossOriginIsolated": false,
+    "hasSharedArrayBuffer": false,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": false,
+    "needsWasmGC": false,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [
+    {
+      "name": "coi-worker-none",
+      "passed": true,
+      "elapsedMs": 6,
+      "detail": "{\"ok\":true,\"crossOriginIsolated\":false,\"workerHasSab\":false,\"atomicsOk\":false}"
+    },
+    {
+      "name": "wasm-features",
+      "passed": true,
+      "elapsedMs": 0,
+      "detail": "{\"crossOriginIsolated\":false,\"hasSharedArrayBuffer\":false,\"hasSharedWorker\":true,\"hasWebLocks\":true,\"hasWasmGC\":true,\"hasWasmEH\":true,\"hasJSPI\":true,\"needsSharedArrayBuffer\":false,\"needsWasmGC\":false,\"needsWasmEH\":false,\"needsJSPI\":false}"
+    },
+    {
+      "name": "popup-none",
+      "passed": true,
+      "elapsedMs": 69,
+      "detail": "{\"opened\":true,\"postMessage\":true,\"hasOpener\":true,\"closedOk\":true}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

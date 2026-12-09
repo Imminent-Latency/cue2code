@@ -1,4 +1,5 @@
 import { maskJavaNonCode } from "./java-imports";
+import type { LanguageId } from "./languages";
 
 export type SupportContext = {
   initialSource?: string;
@@ -1051,11 +1052,276 @@ export function wrapCppForLsp(
   };
 }
 
+export type LineOffsetWrapResult = {
+  text: string;
+  lineOffset: number;
+  definedTypes: string[];
+};
+
+export const PYTHON_PREAMBLE_STUB = `from typing import Optional, List, Dict, Set, Tuple, Deque, Any
+from collections import defaultdict, Counter, deque
+import heapq, bisect, math, functools, itertools
+
+class ListNode:
+    def __init__(self, val: int = 0, next: Optional["ListNode"] = None) -> None:
+        self.val = val
+        self.next = next
+
+class TreeNode:
+    def __init__(
+        self,
+        val: int = 0,
+        left: Optional["TreeNode"] = None,
+        right: Optional["TreeNode"] = None,
+    ) -> None:
+        self.val = val
+        self.left = left
+        self.right = right
+`;
+
+export function wrapPythonForLsp(
+  source: string,
+  _opts?: SupportContext,
+): LineOffsetWrapResult {
+  const needsTyping = !/\bfrom\s+typing\s+import\b/.test(source);
+  const needsListNode = /\bListNode\b/.test(source) && !/\bclass\s+ListNode\b/.test(source);
+  const needsTreeNode = /\bTreeNode\b/.test(source) && !/\bclass\s+TreeNode\b/.test(source);
+  if (!needsTyping && !needsListNode && !needsTreeNode) {
+    return { text: source, lineOffset: 0, definedTypes: [] };
+  }
+  const chunks: string[] = [];
+  const definedTypes: string[] = [];
+  if (needsTyping) {
+    chunks.push(
+      "from typing import Optional, List, Dict, Set, Tuple, Deque, Any",
+      "from collections import defaultdict, Counter, deque",
+      "import heapq, bisect, math, functools, itertools",
+    );
+  }
+  if (needsListNode) {
+    definedTypes.push("ListNode");
+    chunks.push(
+      "class ListNode:",
+      '    def __init__(self, val: int = 0, next: Optional["ListNode"] = None) -> None:',
+      "        self.val = val",
+      "        self.next = next",
+    );
+  }
+  if (needsTreeNode) {
+    definedTypes.push("TreeNode");
+    chunks.push(
+      "class TreeNode:",
+      '    def __init__(self, val: int = 0, left: Optional["TreeNode"] = None, right: Optional["TreeNode"] = None) -> None:',
+      "        self.val = val",
+      "        self.left = left",
+      "        self.right = right",
+    );
+  }
+  const prefix = chunks.join("\n") + "\n";
+  return {
+    text: prefix + source,
+    lineOffset: chunks.length,
+    definedTypes,
+  };
+}
+
+export function wrapRustForLsp(
+  source: string,
+  _opts?: SupportContext,
+): LineOffsetWrapResult {
+  const chunks: string[] = [];
+  const definedTypes: string[] = [];
+  if (!/\bstd::collections\b/.test(source)) {
+    chunks.push("use std::collections::{HashMap, HashSet, BinaryHeap, VecDeque, BTreeMap, BTreeSet};", "use std::cmp::{Reverse, Ordering};");
+  }
+  if (/\bListNode\b/.test(source) && !/\bstruct\s+ListNode\b/.test(source)) {
+    definedTypes.push("ListNode");
+    chunks.push(
+      "#[derive(PartialEq, Eq, Clone, Debug)]",
+      "pub struct ListNode { pub val: i32, pub next: Option<Box<ListNode>> }",
+    );
+  }
+  if (/\bTreeNode\b/.test(source) && !/\bstruct\s+TreeNode\b/.test(source)) {
+    definedTypes.push("TreeNode");
+    chunks.push(
+      "#[derive(Debug, PartialEq, Eq)]",
+      "pub struct TreeNode { pub val: i32, pub left: Option<std::rc::Rc<std::cell::RefCell<TreeNode>>>, pub right: Option<std::rc::Rc<std::cell::RefCell<TreeNode>>> }",
+    );
+  }
+  if (!chunks.length) {
+    return { text: source, lineOffset: 0, definedTypes: [] };
+  }
+  return {
+    text: chunks.join("\n") + "\n" + source,
+    lineOffset: chunks.length,
+    definedTypes,
+  };
+}
+
+export const LEETCODE_JS_TS_DTS = `declare class ListNode {
+  val: number;
+  next: ListNode | null;
+  constructor(val?: number, next?: ListNode | null);
+}
+declare class TreeNode {
+  val: number;
+  left: TreeNode | null;
+  right: TreeNode | null;
+  constructor(val?: number, left?: TreeNode | null, right?: TreeNode | null);
+}
+declare class _Node {
+  val: number;
+  neighbors: _Node[];
+  next?: _Node | null;
+  random?: _Node | null;
+  children?: _Node[];
+  constructor(val?: number);
+}
+declare class PriorityQueue<T> {
+  constructor(compare: (a: T, b: T) => number, values?: T[]);
+  enqueue(element: T): PriorityQueue<T>;
+  push(element: T): PriorityQueue<T>;
+  dequeue(): T | null;
+  pop(): T | null;
+  front(): T | null;
+  back(): T | null;
+  size(): number;
+  isEmpty(): boolean;
+  toArray(): T[];
+  clear(): void;
+}
+declare class MinPriorityQueue<T = number> {
+  constructor(getPriority?: (value: T) => number, values?: T[]);
+  enqueue(element: T, priority?: number): MinPriorityQueue<T>;
+  dequeue(): T | null;
+  front(): T | null;
+  back(): T | null;
+  size(): number;
+  isEmpty(): boolean;
+  toArray(): T[];
+  clear(): void;
+}
+declare class MaxPriorityQueue<T = number> {
+  constructor(getPriority?: (value: T) => number, values?: T[]);
+  enqueue(element: T, priority?: number): MaxPriorityQueue<T>;
+  dequeue(): T | null;
+  front(): T | null;
+  back(): T | null;
+  size(): number;
+  isEmpty(): boolean;
+  toArray(): T[];
+  clear(): void;
+}
+declare class Heap<T> {
+  constructor(compare: (a: T, b: T) => number, values?: T[]);
+  insert(value: T): Heap<T>;
+  push(value: T): Heap<T>;
+  extractRoot(): T | null;
+  pop(): T | null;
+  root(): T | null;
+  top(): T | null;
+  size(): number;
+  isEmpty(): boolean;
+  clear(): void;
+}
+declare class MinHeap<T = number> extends Heap<T> { constructor(values?: T[]); }
+declare class MaxHeap<T = number> extends Heap<T> { constructor(values?: T[]); }
+declare class Queue<T> {
+  constructor(elements?: T[]);
+  enqueue(element: T): Queue<T>;
+  push(element: T): Queue<T>;
+  dequeue(): T | null;
+  pop(): T | null;
+  front(): T | null;
+  back(): T | null;
+  size(): number;
+  isEmpty(): boolean;
+  toArray(): T[];
+  clear(): void;
+}
+declare class Deque<T> {
+  constructor(elements?: T[]);
+  pushFront(element: T): Deque<T>;
+  pushBack(element: T): Deque<T>;
+  popFront(): T | null;
+  popBack(): T | null;
+  front(): T | null;
+  back(): T | null;
+  size(): number;
+  isEmpty(): boolean;
+  toArray(): T[];
+  clear(): void;
+}
+declare class Stack<T> {
+  constructor(elements?: T[]);
+  push(element: T): Stack<T>;
+  pop(): T | null;
+  peek(): T | null;
+  size(): number;
+  isEmpty(): boolean;
+  toArray(): T[];
+  clear(): void;
+}
+declare class LinkedListNode<T = any> { constructor(value: T, next?: LinkedListNode<T> | null); getValue(): T; getNext(): LinkedListNode<T> | null; }
+declare class LinkedList<T = any> { head(): LinkedListNode<T> | null; insertFirst(value: T): LinkedListNode<T>; insertLast(value: T): LinkedListNode<T>; count(): number; isEmpty(): boolean; toArray(): T[]; }
+declare class DoublyLinkedListNode<T = any> { constructor(value: T); getValue(): T; getNext(): DoublyLinkedListNode<T> | null; getPrev(): DoublyLinkedListNode<T> | null; }
+declare class DoublyLinkedList<T = any> { head(): DoublyLinkedListNode<T> | null; tail(): DoublyLinkedListNode<T> | null; insertFirst(value: T): DoublyLinkedListNode<T>; insertLast(value: T): DoublyLinkedListNode<T>; count(): number; isEmpty(): boolean; toArray(): T[]; }
+declare class EnhancedSet<T = any> extends Set<T> {}
+declare class BinarySearchTreeNode<T = number> { getValue(): T; getLeft(): BinarySearchTreeNode<T> | null; getRight(): BinarySearchTreeNode<T> | null; }
+declare class BinarySearchTree<T = number> { insert(value: T): BinarySearchTreeNode<T>; has(value: T): boolean; find(value: T): BinarySearchTreeNode<T> | null; min(): BinarySearchTreeNode<T> | null; max(): BinarySearchTreeNode<T> | null; remove(value: T): boolean; count(): number; }
+declare class AvlTree<T = number> extends BinarySearchTree<T> {}
+declare class TrieNode { hasChild(ch: string): boolean; getChild(ch: string): TrieNode | null; isEndOfWord(): boolean; }
+declare class Trie { insert(word: string): Trie; has(word: string): boolean; find(word: string): TrieNode | null; remove(word: string): boolean; wordsCount(): number; }
+declare class Graph { addVertex(key: any, value?: any): Graph; addEdge(src: any, dest: any, weight?: number): Graph; hasVertex(key: any): boolean; hasEdge(src: any, dest: any): boolean; }
+declare class DirectedGraph extends Graph {}
+declare const _: {
+  chunk<T>(arr: readonly T[], size?: number): T[][];
+  uniq<T>(arr: readonly T[]): T[];
+  sortBy<T>(arr: readonly T[], iteratees?: any): T[];
+  groupBy<T>(arr: readonly T[], iteratee?: any): Record<string, T[]>;
+  countBy<T>(arr: readonly T[], iteratee?: any): Record<string, number>;
+  sum(arr: readonly number[]): number;
+  sumBy<T>(arr: readonly T[], iteratee: ((v: T) => number) | string): number;
+  min<T>(arr: readonly T[]): T | undefined;
+  max<T>(arr: readonly T[]): T | undefined;
+  range(start: number, end?: number, step?: number): number[];
+  memoize<F extends (...args: any[]) => any>(fn: F, resolver?: (...args: any[]) => any): F;
+  cloneDeep<T>(val: T): T;
+  isEqual(a: any, b: any): boolean;
+};
+`;
+
 export function analyzeLeetCodeSupport(
   starter: string,
-  language: "java" | "cpp",
+  language: LanguageId,
   content?: string,
 ): SupportAnalysis {
+  if (language === "python") {
+    const res = wrapPythonForLsp(starter, { content });
+    return {
+      extractedCode: res.definedTypes.length ? PYTHON_PREAMBLE_STUB : "",
+      definedTypes: res.definedTypes,
+      unresolvedTypes: [],
+    };
+  }
+  if (language === "javascript" || language === "typescript") {
+    const defs = ["ListNode", "TreeNode", "MinPriorityQueue", "MaxPriorityQueue", "PriorityQueue", "Heap", "Queue", "Deque", "Stack"].filter((t) =>
+      new RegExp(`\\b${t}\\b`).test(starter),
+    );
+    return {
+      extractedCode: LEETCODE_JS_TS_DTS,
+      definedTypes: defs,
+      unresolvedTypes: [],
+    };
+  }
+  if (language === "rust") {
+    const res = wrapRustForLsp(starter, { content });
+    return {
+      extractedCode: res.text !== starter ? res.text.slice(0, res.text.length - starter.length) : "",
+      definedTypes: res.definedTypes,
+      unresolvedTypes: [],
+    };
+  }
   if (language === "cpp") {
     const { code, definedTypes } = extractCppSupportTypes(starter, { content });
     const nonComment = stripCommentsFromCpp(starter);

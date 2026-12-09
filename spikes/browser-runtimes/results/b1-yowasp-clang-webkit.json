@@ -1,0 +1,128 @@
+{
+  "spike": "b1-yowasp-clang",
+  "browser": "webkit",
+  "browserVersion": "27.2",
+  "url": "http://127.0.0.1:4341/b1-yowasp-clang.html",
+  "startedAt": "2026-12-08T22:56:32.917Z",
+  "endedAt": "2026-12-08T22:57:24.385Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "license": "Apache-2.0 WITH LLVM-exception / ISC wrapper",
+    "upstreamUrl": "https://codeberg.org/YoWASP/clang",
+    "upstreamVersion": "@yowasp/clang@22.0.0-git20695-13 (LLVM 22.1.6)",
+    "selfHostable": true,
+    "notes": "Bundled libc++abi is built with -fno-exceptions; C++ code must compile with -fno-exceptions.",
+    "cppExceptionsSupported": false,
+    "cppExceptionsError": "wasm-ld: error: /tmp/main-62bf3f.o: undefined symbol: __cxa_allocate_exception\nwasm-ld: error: /tmp/main-62bf3f.o: undefined symbol: __cxa_throw\n"
+  },
+  "network": {
+    "requestCount": 18,
+    "totalTransferBytes": 26975792,
+    "totalDecodedBytes": 104466940,
+    "wasmFiles": [
+      {
+        "url": "/node_modules/@yowasp/clang/gen/llvm-resources.tar",
+        "transferMB": 4.1,
+        "decodedMB": 28.26
+      },
+      {
+        "url": "/node_modules/@yowasp/clang/gen/llvm.core.wasm",
+        "transferMB": 21.56,
+        "decodedMB": 71.02
+      },
+      {
+        "url": "/node_modules/@yowasp/clang/gen/llvm.core2.wasm",
+        "transferMB": 0.01,
+        "decodedMB": 0.04
+      },
+      {
+        "url": "/node_modules/@yowasp/clang/gen/llvm.core3.wasm",
+        "transferMB": 0,
+        "decodedMB": 0.01
+      },
+      {
+        "url": "/node_modules/@yowasp/clang/gen/llvm.core4.wasm",
+        "transferMB": 0,
+        "decodedMB": 0
+      }
+    ]
+  },
+  "timing": {
+    "coldInitMs": 3536,
+    "firstOpMs": 2770,
+    "warmCount": 10,
+    "warmMedianMs": 696,
+    "warmP95Ms": 742,
+    "warmMaxMs": 742,
+    "cancelRecoveryMs": 3706
+  },
+  "heartbeat": {
+    "samples": 484,
+    "maxDelayMs": 5,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 0,
+    "peakWasmMemMB": 0
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": false,
+    "needsWasmGC": false,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [
+    {
+      "name": "cpp23-stdlib",
+      "passed": true,
+      "elapsedMs": 2770,
+      "detail": "{\"compiled\":true,\"compileMs\":2766,\"runMs\":3,\"exitCode\":0,\"stdout\":\"cpp23=202302 sum=50\\n\",\"stderr\":\"\"}"
+    },
+    {
+      "name": "multi-file",
+      "passed": true,
+      "elapsedMs": 732,
+      "detail": "{\"compiled\":true,\"compileMs\":728,\"runMs\":4,\"exitCode\":0,\"stdout\":\"5050\\n\",\"stderr\":\"\"}"
+    },
+    {
+      "name": "stdin-vfs-argv",
+      "passed": true,
+      "elapsedMs": 786,
+      "detail": "{\"compiled\":true,\"compileMs\":779,\"runMs\":7,\"exitCode\":0,\"stdout\":\"argc=2 stdin=25 file=25\\n\",\"stderr\":\"\"}"
+    },
+    {
+      "name": "stdout-stderr",
+      "passed": true,
+      "elapsedMs": 738,
+      "detail": "{\"compiled\":true,\"compileMs\":735,\"runMs\":2,\"exitCode\":0,\"stdout\":\"line-one\\nline-two\\n\",\"stderr\":\"warn-msg\\n\"}"
+    },
+    {
+      "name": "compute-o2",
+      "passed": true,
+      "elapsedMs": 770,
+      "detail": "{\"compiled\":true,\"compileMs\":759,\"runMs\":11,\"exitCode\":0,\"stdout\":\"9056385979202211648\\n\",\"stderr\":\"\"}"
+    },
+    {
+      "name": "compile-error",
+      "passed": true,
+      "elapsedMs": 311,
+      "detail": "{\"compiled\":false,\"compileMs\":311,\"stderr\":\"main.cpp:4:14: error: no member named 'nonexistent_size' in 'std::vector<int>'\\n    4 |     return v.nonexistent_size();\\n      |            ~ ^\\n1 error generated.\\n\"}"
+    },
+    {
+      "name": "infinite-loop-kill-respawn",
+      "passed": true,
+      "elapsedMs": 3706,
+      "detail": "{\"timedOut\":true,\"cancelRecoveryMs\":3706}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

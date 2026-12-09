@@ -5,16 +5,48 @@ import type * as Monaco from "monaco-editor";
 import { useEffect, useRef } from "react";
 import { java } from "@/lib/java";
 import { cpp } from "@/lib/cpp";
+import { getLanguageEngine } from "@/lib/browser-lsp";
 import { importForCompletion, importQuickFixes } from "@/lib/java-imports";
 import { javaCompletions } from "@/lib/java-completions";
 import type { Edit, EditorContextDraft } from "@/lib/types";
 import { minimalTextChange } from "@/lib/editor-context";
-import { javaSnippets } from "@/lib/java-snippets";
-import { cppSnippets, shouldOfferSnippets } from "@/lib/cpp-snippets";
+import { snippetsForLanguage, shouldOfferSnippets } from "@/lib/language-snippets";
 import { languageConfig, type LanguageId } from "@/lib/languages";
 import { findRunnableGutterLines } from "@/lib/runnable-lines";
-import type { SupportContext } from "@/lib/leetcode-support";
+import { LEETCODE_JS_TS_DTS, type SupportContext } from "@/lib/leetcode-support";
 import { installSpelling } from "./editor-spelling";
+
+let monacoTsConfigured = false;
+function configureMonacoJsTsDefaults(monaco: typeof Monaco) {
+  if (monacoTsConfigured) return;
+  const tsLang = (monaco.languages as any).typescript;
+  if (!tsLang?.typescriptDefaults || !tsLang?.javascriptDefaults) return;
+  monacoTsConfigured = true;
+  const opts = {
+    target: tsLang.ScriptTarget.ES2024,
+    module: tsLang.ModuleKind.ESNext,
+    moduleResolution: tsLang.ModuleResolutionKind.NodeJs,
+    allowNonTsExtensions: true,
+    allowJs: true,
+    strict: false,
+    alwaysStrict: true,
+    strictBindCallApply: true,
+    strictFunctionTypes: true,
+    noEmit: true,
+  };
+  tsLang.typescriptDefaults.setCompilerOptions(opts);
+  tsLang.javascriptDefaults.setCompilerOptions(opts);
+  tsLang.typescriptDefaults.setDiagnosticsOptions({
+    noSemanticValidation: false,
+    noSyntaxValidation: false,
+  });
+  tsLang.javascriptDefaults.setDiagnosticsOptions({
+    noSemanticValidation: true,
+    noSyntaxValidation: false,
+  });
+  tsLang.typescriptDefaults.addExtraLib(LEETCODE_JS_TS_DTS, "ts:leetcode.d.ts");
+  tsLang.javascriptDefaults.addExtraLib(LEETCODE_JS_TS_DTS, "js:leetcode.d.ts");
+}
 loader.config({ paths: { vs: "/monaco/vs" } });
 type Props = {
   value: string;
@@ -379,8 +411,27 @@ export default function CodeEditor({
       }),
     );
     const isCpp = lang.id === "cpp";
-    const markerOwner = isCpp ? "clangd" : "javacs";
-    const diagLabel = isCpp ? "C++26" : "Java";
+    const isJava = lang.id === "java";
+    const isJs = lang.id === "javascript";
+    const isTs = lang.id === "typescript";
+    const isPy = lang.id === "python";
+    const isRust = lang.id === "rust";
+    if (isJs || isTs) {
+      configureMonacoJsTsDefaults(monaco);
+    }
+    const markerOwner = isCpp
+      ? "clangd"
+      : isJava
+        ? "javacs"
+        : isPy
+          ? "ty_wasm"
+          : isRust
+            ? "rust_lsp"
+            : isTs
+              ? "ts7"
+              : "javascript";
+    const diagLabel = isCpp ? "C++23" : isJava ? "Java" : lang.shortLabel;
+    const activeEngine = getLanguageEngine(lang.id);
     const requestEngine = (method: string, data: Record<string, unknown>) => {
       const ws = workspaceRef.current;
       const withContext = {
@@ -389,9 +440,7 @@ export default function CodeEditor({
         ...(ws.filePath ? { filePath: ws.filePath } : {}),
         ...(ws.workspaceFiles ? { workspaceFiles: ws.workspaceFiles } : {}),
       };
-      return isCpp
-        ? cpp().request(method, withContext)
-        : java().request(method, withContext);
+      return activeEngine.request(method, withContext);
     };
     let disposed = false;
     let checking = false;
@@ -409,8 +458,23 @@ export default function CodeEditor({
       )
         return;
       if (workspaceRef.current.disableLsp) {
-        monaco.editor.setModelMarkers(model, markerOwner, []);
+        if (!isJs) monaco.editor.setModelMarkers(model, markerOwner, []);
         diagnosticCallback.current?.(0, "Plain text");
+        return;
+      }
+      if (isJs) {
+        diagnosticTimer = setTimeout(() => {
+          if (disposed || model.isDisposed()) return;
+          const jsMarkers = monaco.editor
+            .getModelMarkers({ resource: model.uri })
+            .filter((m) => m.severity === monaco.MarkerSeverity.Error);
+          diagnosticCallback.current?.(
+            jsMarkers.length,
+            jsMarkers.length
+              ? `${jsMarkers.length} ${diagLabel} ${jsMarkers.length === 1 ? "error" : "errors"}`
+              : `No ${diagLabel} errors`,
+          );
+        }, 300);
         return;
       }
       if (checking) {
@@ -423,9 +487,10 @@ export default function CodeEditor({
       diagnosticTimer = setTimeout(async () => {
         checking = true;
         try {
-          const diagnostics = await requestEngine("diagnostics", {
-            text: model.getValue(),
-          });
+          const diagnostics = await requestEngine(
+            isTs ? "check" : "diagnostics",
+            { text: model.getValue() },
+          );
           if (
             disposed ||
             model.isDisposed() ||
@@ -480,16 +545,16 @@ export default function CodeEditor({
       }, 450);
     };
     retryDiagnostics.current = () => {
-      if (isCpp) {
-        void cpp()
+      if (isJava) {
+        java().stop();
+        scheduleDiagnostics();
+      } else {
+        void activeEngine
           .request("restart", {})
           .catch(() => {})
           .finally(() => {
             if (!disposed) scheduleDiagnostics();
           });
-      } else {
-        java().stop();
-        scheduleDiagnostics();
       }
     };
     triggerDiagnostics.current = scheduleDiagnostics;
@@ -552,8 +617,9 @@ export default function CodeEditor({
         r.end.line + 1,
         r.end.character + 1,
       );
-    disposables.push(
-      monaco.languages.registerCodeActionProvider(lang.monacoLanguage, {
+    if (isCpp || isJava) {
+      disposables.push(
+        monaco.languages.registerCodeActionProvider(lang.monacoLanguage, {
         async provideCodeActions(model, selection, context, token) {
           const empty = { actions: [], dispose() {} };
           if (
@@ -573,7 +639,7 @@ export default function CodeEditor({
           });
           if (isCpp) {
             const markers = context.markers.filter(
-              (marker) => marker.source === "C++26",
+              (marker) => marker.source === "C++23",
             );
             if (!markers.length) return empty;
             try {
@@ -688,10 +754,11 @@ export default function CodeEditor({
           }
         },
       }),
-    );
-    if (isCpp) {
+      );
+    }
+    if (isCpp || isPy || isRust) {
       disposables.push(
-        monaco.languages.registerHoverProvider("cpp", {
+        monaco.languages.registerHoverProvider(lang.monacoLanguage, {
           async provideHover(model, position, token) {
             if (model !== editor.getModel()) return null;
             const version = model.getVersionId();
@@ -852,10 +919,16 @@ export default function CodeEditor({
         _position: pos,
       } as Monaco.languages.CompletionItem;
     };
-    const activeSnippets = isCpp ? cppSnippets : javaSnippets;
+    const activeSnippets = snippetsForLanguage(lang.id);
+    const usesBuiltInTsCompletions = isJs || isTs;
+    const triggerCharacters = isCpp
+      ? [".", ">", ":"]
+      : isRust
+        ? [".", ":"]
+        : ["."];
     disposables.push(
       monaco.languages.registerCompletionItemProvider(lang.monacoLanguage, {
-        triggerCharacters: isCpp ? [".", ">", ":"] : ["."],
+        triggerCharacters: usesBuiltInTsCompletions ? [] : triggerCharacters,
         provideCompletionItems: async (
           model: Monaco.editor.ITextModel,
           pos: Monaco.Position,
@@ -892,10 +965,10 @@ export default function CodeEditor({
                   sortText: "0" + s.label,
                 }))
             : [];
-          if (snippets.some((s) => s.label === word.word))
+          if (usesBuiltInTsCompletions || snippets.some((s) => s.label === word.word))
             return { suggestions: snippets };
           try {
-            const result = isCpp
+            const result = !isJava
               ? await requestEngine("completion", {
                   text: model.getValue(),
                   position: { line: pos.lineNumber - 1, character: pos.column - 1 },
@@ -936,7 +1009,7 @@ export default function CodeEditor({
           token: Monaco.CancellationToken,
         ) => {
           const meta = item as any;
-          if (isCpp || !meta._lsp?.data) return item;
+          if (!isJava || !meta._lsp?.data) return item;
           try {
             const resolved = await java().request("resolve", {
               item: meta._lsp,

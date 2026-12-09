@@ -1,5 +1,5 @@
 import type { ResearchBundle } from "./research-types";
-import type { LanguageId } from "./languages";
+import type { CanonicalFilename, LanguageId } from "./languages";
 export type Phase = "active" | "paused" | "review" | "learn" | "complete";
 export type Exposure = "new" | "revisit" | "solved" | "unknown";
 export type Edit = { offset: number; length: number; text: string };
@@ -11,7 +11,7 @@ export type EditorSelection = {
   text: string;
 };
 export type EditorContextDraft = {
-  file: "Solution.java" | "solution.cpp";
+  file: CanonicalFilename;
   cursor: { line: number; column: number; lineText: string };
   selection?: EditorSelection;
 };
@@ -71,6 +71,7 @@ export type Problem = {
   content: string;
   javaStarter: string;
   cppStarter?: string | null;
+  starters?: Partial<Record<LanguageId, string | null>>;
   exampleInputs: { raw: string };
   metadata?: {
     params?: { name: string; type: string }[];
@@ -79,10 +80,7 @@ export type Problem = {
   topicTags?: { name: string; slug?: string }[];
   acRate?: number;
   locked?: boolean;
-  supportCode?: {
-    java?: string;
-    cpp?: string;
-  };
+  supportCode?: Partial<Record<LanguageId, string>>;
 };
 export type JudgeJob = {
   id: string;

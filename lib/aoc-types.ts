@@ -130,8 +130,8 @@ export type AocDayRecord = {
   fetchedAt?: number;
   activeLanguage: LanguageId;
   activePart: 1 | 2;
-  entryFiles?: { java?: string; cpp?: string };
-  sources: { java: string; cpp: string };
+  entryFiles?: Partial<Record<LanguageId, string>>;
+  sources: Partial<Record<LanguageId, string>> & { java: string; cpp: string };
   runs: AocRunResult[];
   submissions: AocSubmission[];
   help: AocHelpEntry[];
@@ -162,13 +162,24 @@ export type AocCppToolchainInfo = {
   available: boolean;
   cxxBin: string;
   version?: string;
-  standard: "c++26";
+  standard: "c++23";
+  detail: string;
+};
+
+export type AocSimpleToolchainInfo = {
+  available: boolean;
+  bin: string;
+  version?: string;
   detail: string;
 };
 
 export type AocToolchainStatus = {
   java: AocJavaToolchainInfo;
   cpp: AocCppToolchainInfo;
+  python?: AocSimpleToolchainInfo;
+  javascript?: AocSimpleToolchainInfo;
+  typescript?: AocSimpleToolchainInfo;
+  rust?: AocSimpleToolchainInfo;
 };
 
 export type AocActivityEventKind =

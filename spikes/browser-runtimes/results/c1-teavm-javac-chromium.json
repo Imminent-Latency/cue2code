@@ -1,0 +1,132 @@
+{
+  "spike": "c1-teavm-javac",
+  "browser": "chromium",
+  "browserVersion": "156.0.8078.4",
+  "url": "http://127.0.0.1:4325/c1-teavm-javac.html",
+  "startedAt": "2026-12-08T22:44:23.402Z",
+  "endedAt": "2026-12-08T22:44:30.584Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "package": "@live-codes/java-wasm@0.1.0",
+    "multiFileVfsSupported": false,
+    "nioFilesSupported": false
+  },
+  "network": {
+    "requestCount": 11,
+    "totalTransferBytes": 4317384,
+    "totalDecodedBytes": 8181586,
+    "wasmFiles": [
+      {
+        "url": "/node_modules/@live-codes/java-wasm/dist/teavm/compiler.wasm",
+        "transferMB": 1.64,
+        "decodedMB": 5.21
+      },
+      {
+        "url": "/node_modules/@live-codes/java-wasm/dist/teavm/compile-classlib-teavm.bin",
+        "transferMB": 0.21,
+        "decodedMB": 0.21
+      },
+      {
+        "url": "/node_modules/@live-codes/java-wasm/dist/teavm/runtime-classlib-teavm.bin",
+        "transferMB": 2.23,
+        "decodedMB": 2.26
+      },
+      {
+        "url": "/node_modules/@live-codes/java-wasm/dist/teavm/compiler.wasm-deobfuscator.wasm",
+        "transferMB": 0.02,
+        "decodedMB": 0.04
+      }
+    ]
+  },
+  "timing": {
+    "coldInitMs": 268,
+    "firstOpMs": 401,
+    "warmCount": 10,
+    "warmMedianMs": 209,
+    "warmP95Ms": 243,
+    "warmMaxMs": 243,
+    "cancelRecoveryMs": 1920,
+    "respawnMs": 418
+  },
+  "heartbeat": {
+    "samples": 68,
+    "maxDelayMs": 2,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 9.54,
+    "peakWasmMemMB": 0
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": false,
+    "needsWasmGC": false,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [
+    {
+      "name": "java25-features",
+      "passed": true,
+      "elapsedMs": 401,
+      "detail": "{\"ok\":true,\"exitCode\":0,\"compileMs\":46.96000003814697,\"generateMs\":347.914999961853,\"runMs\":0.4200000762939453,\"stdout\":\"n=42 first=first\\n\",\"stderr\":\"\",\"error\":\"\"}"
+    },
+    {
+      "name": "compact-main-jep512",
+      "passed": true,
+      "elapsedMs": 245,
+      "detail": "{\"ok\":true,\"exitCode\":0,\"compileMs\":17.820000171661377,\"generateMs\":223.29999995231628,\"runMs\":0.13499999046325684,\"stdout\":\"compact-ok\\n\",\"stderr\":\"\",\"error\":\"\"}"
+    },
+    {
+      "name": "two-classes-single-source",
+      "passed": true,
+      "elapsedMs": 221,
+      "detail": "{\"ok\":true,\"exitCode\":0,\"compileMs\":3.6449999809265137,\"generateMs\":213.81500005722046,\"runMs\":0.22499990463256836,\"stdout\":\"5050\\n\",\"stderr\":\"\",\"error\":\"\"}"
+    },
+    {
+      "name": "stdin-scanner",
+      "passed": true,
+      "elapsedMs": 700,
+      "detail": "{\"ok\":true,\"exitCode\":0,\"compileMs\":5.804999828338623,\"generateMs\":684.6950001716614,\"runMs\":4.039999961853027,\"stdout\":\"stdin=60\\n\",\"stderr\":\"\",\"error\":\"\"}"
+    },
+    {
+      "name": "nio-files-read-capability",
+      "passed": true,
+      "elapsedMs": 710,
+      "detail": "{\"ok\":false,\"exitCode\":1,\"stdout\":\"\",\"stderr\":\"dereferencing a null pointer\\nRuntimeError: dereferencing a null pointer\\n    at java.lang.Throwable::getLocalizedMessage (wasm://wasm/00202e32:wasm-function[64]:0x9e9f)\\n    at java.\",\"error\":\"dereferencing a null pointer\\nRuntimeError: dereferencing a null pointer\\n    at java.lang.Throwable::getLocalizedMessage (wasm://wasm/00202e32:wasm-function[64]:0x9e9f)\\n    at java.lang.Throwable::toString (wasm://wasm/00\"}"
+    },
+    {
+      "name": "compute-loop-5m",
+      "passed": true,
+      "elapsedMs": 216,
+      "detail": "{\"ok\":true,\"exitCode\":0,\"compileMs\":3.3400001525878906,\"generateMs\":203.86500000953674,\"runMs\":5.409999847412109,\"stdout\":\"9056385979202211648\\n\",\"stderr\":\"\",\"error\":\"\"}"
+    },
+    {
+      "name": "compile-error",
+      "passed": true,
+      "elapsedMs": 7,
+      "detail": "{\"ok\":false,\"exitCode\":1,\"compileMs\":6.0299999713897705,\"stdout\":\"\",\"stderr\":\"Main.java:3: cannot find symbol\\n  symbol:   variable missingSymbol\\n  location: class Main\",\"error\":\"Main.java:3: cannot find symbol\\n  symbol:   variable missingSymbol\\n  location: class Main\"}"
+    },
+    {
+      "name": "warm-run-10x",
+      "passed": true,
+      "elapsedMs": 209,
+      "detail": "{\"warmCount\":10,\"warmMedianMs\":209,\"warmP95Ms\":243,\"warmMaxMs\":243}"
+    },
+    {
+      "name": "infinite-loop-kill-respawn",
+      "passed": true,
+      "elapsedMs": 1920,
+      "detail": "{\"outcome\":\"timed-out\",\"cancelMs\":1920,\"respawnMs\":418,\"after\":\"alive\"}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

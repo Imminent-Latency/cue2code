@@ -29,7 +29,7 @@ files:
   - app/api/ratings/route.ts
   - app/api/review-flags/route.ts
   - app/api/state/route.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-08
 status: active
 tags:
   - doctrack/type/spec
@@ -66,7 +66,7 @@ flowchart LR
 | `/api/attempts/[id]` | `GET`, `POST` | [[features/assessment-and-recording|assessment-and-recording]] | Fetch attempt detail; append recorded edit/pause/job events or finish |
 | `/api/catalog-sync` | `GET`, `POST` | [[features/leetcode-bridge-and-catalog|leetcode-bridge-and-catalog]] | Inspect/write LeetCode problem catalog metadata |
 | `/api/library` | `GET`, `POST` | [[features/leetcode-bridge-and-catalog|leetcode-bridge-and-catalog]] | Query/seed practice problem library & imported attempt history |
-| `/api/cpp/lsp` | `GET`, `POST` | [[features/editor-and-languages|editor-and-languages]] | `clangd` C++26 availability check & LSP completion/hover/diagnostics RPC |
+| `/api/cpp/lsp` | `GET`, `POST` | [[features/editor-and-languages|editor-and-languages]] | `clangd` C++23 availability check & LSP completion/hover/diagnostics RPC |
 | `/api/agent` | `GET`, `POST` | [[features/coaching-and-reflection|coaching-and-reflection]] | Agent auth status; reflection turns, intake, focused coaching, question review, stop |
 | `/api/agent/activity` | `GET` | [[features/diagnostics-feedback-and-reports|diagnostics-feedback-and-reports]] | Poll live in-flight reasoning/tool progress (`AgentActivityData`) |
 | `/api/agent/providers` | `GET`, `POST` | [[features/agent-runtime-and-harness|agent-runtime-and-harness]] | Configure & probe OpenAI-compatible provider endpoints |

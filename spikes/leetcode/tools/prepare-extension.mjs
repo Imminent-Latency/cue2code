@@ -39,7 +39,7 @@ const connectableMatches=[...new Set([...DEFAULT_CONNECTABLE_MATCHES,...extraOri
 const manifest={
   manifest_version:3,
   name:'Cue2Code Local Bridge',
-  version:'0.2.0',
+  version:'0.3.0',
   description:'Use your existing LeetCode and Advent of Code sessions and local ACP agents from Cue2Code without opening tabs or exporting login cookies.',
   minimum_chrome_version:'120',
   incognito:'not_allowed',

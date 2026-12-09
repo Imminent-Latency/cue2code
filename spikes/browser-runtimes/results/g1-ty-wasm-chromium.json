@@ -1,0 +1,95 @@
+{
+  "spike": "g1-ty-wasm",
+  "browser": "chromium",
+  "browserVersion": "156.0.8078.4",
+  "url": "http://127.0.0.1:4361/g1-ty-wasm.html",
+  "startedAt": "2026-12-08T23:28:31.132Z",
+  "endedAt": "2026-12-08T23:28:31.789Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "package": "ty_wasm@0.0.0"
+  },
+  "network": {
+    "requestCount": 6,
+    "totalTransferBytes": 5577421,
+    "totalDecodedBytes": 14831883,
+    "wasmFiles": [
+      {
+        "url": "/node_modules/ty_wasm/ty_wasm_bg.wasm",
+        "transferMB": 5.3,
+        "decodedMB": 14.04
+      }
+    ]
+  },
+  "timing": {
+    "coldInitMs": 183,
+    "firstOpMs": 147,
+    "warmCount": 20,
+    "warmMedianMs": 1,
+    "warmP95Ms": 2,
+    "warmMaxMs": 2
+  },
+  "heartbeat": {
+    "samples": 3,
+    "maxDelayMs": 1,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 9.54,
+    "peakWasmMemMB": 0
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": false,
+    "needsWasmGC": false,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [
+    {
+      "name": "valid-python-listnode-zero-diag",
+      "passed": true,
+      "elapsedMs": 147,
+      "detail": "{\"errorCount\":0,\"diagnostics\":[]}"
+    },
+    {
+      "name": "diagnostic-type-and-symbol",
+      "passed": true,
+      "elapsedMs": 10,
+      "detail": "[\"invalid-assignment: Object of type `Literal[\\\"not_an_int\\\"]` is not assignable to `int`\",\"unresolved-reference: Name `missing_symbol` used when not defined\"]"
+    },
+    {
+      "name": "completion-list-methods",
+      "passed": true,
+      "elapsedMs": 15,
+      "detail": "{\"count\":51,\"top\":[\"append\",\"clear\",\"copy\",\"count\",\"extend\",\"index\",\"insert\",\"pop\",\"remove\",\"reverse\"]}"
+    },
+    {
+      "name": "hover-type-info",
+      "passed": true,
+      "elapsedMs": 3,
+      "detail": "```python\nlist[int]\n```"
+    },
+    {
+      "name": "multi-file-import-typecheck",
+      "passed": true,
+      "elapsedMs": 11,
+      "detail": "{\"okErrCount\":0,\"badErrs\":[\"Argument to function `helper` is incorrect: Expected `int`, found `Literal[\\\"bad\\\"]`\"]}"
+    },
+    {
+      "name": "warm-edit-20x",
+      "passed": true,
+      "elapsedMs": 1,
+      "detail": "{\"warmCount\":20,\"warmMedianMs\":1,\"warmP95Ms\":2,\"warmMaxMs\":2}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

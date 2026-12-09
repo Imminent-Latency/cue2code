@@ -77,8 +77,16 @@ export function maskCommentsAndLiterals(
     const ch = source[i];
     const next = source[i + 1];
 
+    // Line comment # ... for Python
+    if (language === "python" && ch === "#") {
+      while (i < n && source[i] !== "\n") {
+        blank(i++);
+      }
+      continue;
+    }
+
     // Line comment // ...
-    if (ch === "/" && next === "/") {
+    if (language !== "python" && ch === "/" && next === "/") {
       blank(i++);
       blank(i++);
       while (i < n && source[i] !== "\n") {
@@ -88,7 +96,7 @@ export function maskCommentsAndLiterals(
     }
 
     // Block comment /* ... */
-    if (ch === "/" && next === "*") {
+    if (language !== "python" && ch === "/" && next === "*") {
       blank(i++);
       blank(i++);
       while (i < n) {
@@ -144,13 +152,16 @@ export function maskCommentsAndLiterals(
       }
     }
 
-    // Java text block """ ... """
+    // Triple-quoted strings (Java """...""", Python """...""" and '''...''')
     if (
-      language === "java" &&
-      ch === '"' &&
-      source[i + 1] === '"' &&
-      source[i + 2] === '"'
+      (language === "java" || language === "python") &&
+      ((ch === '"' && source[i + 1] === '"' && source[i + 2] === '"') ||
+        (language === "python" &&
+          ch === "'" &&
+          source[i + 1] === "'" &&
+          source[i + 2] === "'"))
     ) {
+      const quote = ch;
       blank(i++);
       blank(i++);
       blank(i++);
@@ -161,9 +172,9 @@ export function maskCommentsAndLiterals(
           continue;
         }
         if (
-          source[i] === '"' &&
-          source[i + 1] === '"' &&
-          source[i + 2] === '"'
+          source[i] === quote &&
+          source[i + 1] === quote &&
+          source[i + 2] === quote
         ) {
           blank(i++);
           blank(i++);
@@ -171,6 +182,22 @@ export function maskCommentsAndLiterals(
           break;
         }
         blank(i++);
+      }
+      continue;
+    }
+
+    // JS/TS template literal ` ... `
+    if ((language === "javascript" || language === "typescript") && ch === "`") {
+      blank(i++);
+      while (i < n) {
+        if (source[i] === "\\") {
+          blank(i++);
+          if (i < n) blank(i++);
+          continue;
+        }
+        const cur = source[i];
+        blank(i++);
+        if (cur === "`") break;
       }
       continue;
     }
@@ -579,6 +606,75 @@ function dedupAndSortTargets(
   return Array.from(byLine.values()).sort((a, b) => a.line - b.line);
 }
 
+function findPythonRunnableLines(source: string): RunnableGutterTarget[] {
+  const masked = maskCommentsAndLiterals(source, "python");
+  const lines = masked.split("\n");
+  const targets: RunnableGutterTarget[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^def\s+(main|part1|part2)\s*\(/.test(line)) {
+      const sym = /^def\s+(main|part1|part2)\b/.exec(line)![1];
+      targets.push({
+        line: i + 1,
+        kind: "method",
+        symbol: sym,
+        label: `Run '${sym}()'`,
+      });
+    } else if (/^if\s+__name__\s*==\s*/.test(line) && /__main__/.test(source.split("\n")[i] ?? "")) {
+      targets.push({
+        line: i + 1,
+        kind: "method",
+        symbol: "main",
+        label: "Run '__main__'",
+      });
+    }
+  }
+  return dedupAndSortTargets(targets);
+}
+
+function findJsTsRunnableLines(
+  source: string,
+  language: "javascript" | "typescript",
+): RunnableGutterTarget[] {
+  const masked = maskCommentsAndLiterals(source, language);
+  const lines = masked.split("\n");
+  const targets: RunnableGutterTarget[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s+(main|part1|part2)\s*\(/.exec(
+      lines[i].trim(),
+    );
+    if (m) {
+      targets.push({
+        line: i + 1,
+        kind: "method",
+        symbol: m[1],
+        label: `Run '${m[1]}()'`,
+      });
+    }
+  }
+  return dedupAndSortTargets(targets);
+}
+
+function findRustRunnableLines(source: string): RunnableGutterTarget[] {
+  const masked = maskCommentsAndLiterals(source, "rust");
+  const lines = masked.split("\n");
+  const targets: RunnableGutterTarget[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(?:pub\s+)?(?:async\s+)?fn\s+(main|part1|part2)\s*\(/.exec(
+      lines[i].trim(),
+    );
+    if (m) {
+      targets.push({
+        line: i + 1,
+        kind: "method",
+        symbol: m[1],
+        label: `Run '${m[1]}()'`,
+      });
+    }
+  }
+  return dedupAndSortTargets(targets);
+}
+
 /**
  * Identify IntelliJ-style runnable class and method declaration lines for the
  * editor gutter. Returns 1-based line numbers sorted ascending.
@@ -602,16 +698,32 @@ export function findRunnableGutterLines(
       ) {
         return [];
       }
+    } else if (language === "python") {
+      if (!lower.endsWith(".py") && !lower.endsWith(".pyw")) return [];
+    } else if (language === "javascript") {
+      if (!lower.endsWith(".js") && !lower.endsWith(".mjs") && !lower.endsWith(".cjs")) return [];
+    } else if (language === "typescript") {
+      if (!lower.endsWith(".ts") && !lower.endsWith(".mts") && !lower.endsWith(".cts")) return [];
+    } else if (language === "rust") {
+      if (!lower.endsWith(".rs")) return [];
     } else {
       return [];
     }
   }
 
-  if (language === "java") {
-    return findJavaRunnableLines(source);
+  switch (language) {
+    case "java":
+      return findJavaRunnableLines(source);
+    case "cpp":
+      return findCppRunnableLines(source);
+    case "python":
+      return findPythonRunnableLines(source);
+    case "javascript":
+    case "typescript":
+      return findJsTsRunnableLines(source, language);
+    case "rust":
+      return findRustRunnableLines(source);
+    default:
+      return [];
   }
-  if (language === "cpp") {
-    return findCppRunnableLines(source);
-  }
-  return [];
 }

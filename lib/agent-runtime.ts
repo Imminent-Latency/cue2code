@@ -1133,11 +1133,16 @@ export class AgentRuntime {
               }
               if (t.name === "resolve_java_symbol")
                 return Boolean(
-                  attempt &&
+                  language === "java" &&
+                    attempt &&
                     !browserSymbolsDisabled(options?.disableBrowserSymbols),
                 );
               if (t.name === "resolve_cpp_symbol")
-                return Boolean(attempt && !options?.disableBrowserSymbols);
+                return Boolean(
+                  language === "cpp" &&
+                    attempt &&
+                    !browserSymbolsDisabled(options?.disableBrowserSymbols),
+                );
               return true;
             }),
             ...(attempt && !options?.omitReadEvidence
@@ -2238,9 +2243,27 @@ export class AgentRuntime {
     if (cached && Date.now() - cached.at < 30 * 60_000) {
       return { results: cached.results.map((r) => ({ ...r })) };
     }
+    const topicLabels: Record<LanguageId, string> = {
+      java: "Java",
+      cpp: "C++23",
+      python: "Python 3.14",
+      javascript: "JavaScript",
+      typescript: "TypeScript",
+      rust: "Rust",
+    };
     const domains =
-      language === "cpp" ? cppSearchDomains(tier) : searchDomains(tier);
-    const topicLabel = language === "cpp" ? "C++26" : "Java";
+      language === "cpp"
+        ? cppSearchDomains(tier)
+        : language === "python"
+          ? ["docs.python.org", "grantjenks.com"]
+          : language === "javascript"
+            ? ["developer.mozilla.org"]
+            : language === "typescript"
+              ? ["www.typescriptlang.org", "developer.mozilla.org"]
+              : language === "rust"
+                ? ["doc.rust-lang.org"]
+                : searchDomains(tier);
+    const topicLabel = topicLabels[language] ?? "Java";
     const result = await this.run(
       "java reference",
       `Search for the supplied public ${topicLabel} API/topic using web search. Restrict searches and returned links to these domains: ${domains.join(", ")}. Return at most eight useful exact page URLs and titles. Perform a real search, do not invent results. No answer synthesis, no code, no additional tools.`,

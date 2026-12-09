@@ -1,0 +1,83 @@
+{
+  "spike": "g4-ruff-wasm",
+  "browser": "chromium",
+  "browserVersion": "156.0.8078.4",
+  "url": "http://127.0.0.1:4362/g4-ruff-wasm.html",
+  "startedAt": "2026-12-08T23:28:06.151Z",
+  "endedAt": "2026-12-08T23:28:06.813Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "version": "0.17.6"
+  },
+  "network": {
+    "requestCount": 5,
+    "totalTransferBytes": 3460967,
+    "totalDecodedBytes": 10165124,
+    "wasmFiles": [
+      {
+        "url": "/node_modules/@astral-sh/ruff-wasm-web/ruff_wasm_bg.wasm",
+        "transferMB": 3.29,
+        "decodedMB": 9.66
+      }
+    ]
+  },
+  "timing": {
+    "coldInitMs": 161,
+    "firstOpMs": 50,
+    "warmCount": 20,
+    "warmMedianMs": 0,
+    "warmP95Ms": 0,
+    "warmMaxMs": 0
+  },
+  "heartbeat": {
+    "samples": 1,
+    "maxDelayMs": 0,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 9.54,
+    "peakWasmMemMB": 0
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": false,
+    "needsWasmGC": false,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [
+    {
+      "name": "valid-python-zero-syntax-err",
+      "passed": true,
+      "elapsedMs": 50,
+      "detail": "{\"lintCount\":20,\"sample\":[{\"code\":\"UP035\",\"message\":\"`typing.List` is deprecated, use `list` instead\",\"tags\":[\"deprecated\"],\"annotations\":[{\"primary\":true,\"message\":null,\"location\":{\"path\":\"<filename>\",\"start_location\":{\"row\":1,\"column\":1},\"end_location\":{\"row\":1,\"column\":57}}}],\"subDiagnostics\":[],\"start_location\":{\"row\":1,\"column\":1},\"end_location\":{\"row\":1,\"column\":57},\"fix\":null},{\"code\":\"UP035\",\"message\":\"`typing.Dict` is deprecated, use `dict` instead\",\"tags\":[\"deprecated\"],\"annotations\":[{\"primary\":true,\"message\":null,\"location\":{\"path\":\"<filename>\",\"start_location\":{\"row\":1,\"column\":1},\"end_location\":{\"row\":1,\"column\":57}}}],\"subDiagnostics\":[],\"start_location\":{\"row\":1,\"column\":1},\"end_location\":{\"row\":1,\"column\":57},\"fix\":null},{\"code\":\"UP035\",\"message\":\"`typing.Set` is deprecated, use `set` instead\",\"tags\":[\"deprecated\"],\"annotations\":[{\"primary\":true,\"message\":null,\"location\":{\"path\":\"<filename>\",\"start_location\":{\"row\":1,\"column\":1},\"end_location\":{\"row\":1,\"column\":57}}}],\"subDiagnostics\":[],\"start_location\":{\"row\":1,\"column\":1},\"end_location\":{\"row\":1,\"column\":57},\"fix\":null}]}"
+    },
+    {
+      "name": "lint-and-undefined-name",
+      "passed": true,
+      "elapsedMs": 0,
+      "detail": "[\"F821:Undefined name `undefined_var`\",\"F401:`unused_mod` imported but unused\",\"I001:Import block is un-sorted or un-formatted\"]"
+    },
+    {
+      "name": "syntax-error-check",
+      "passed": true,
+      "elapsedMs": 0,
+      "detail": "[{\"code\":\"invalid-syntax\",\"message\":\"Expected a parameter or the end of the parameter list\",\"tags\":[],\"annotations\":[{\"primary\":true,\"message\":null,\"location\":{\"path\":\"<filename>\",\"start_location\":{\"row\":1,\"column\":12},\"end_location\":{\"row\":1,\"column\":13}}}],\"subDiagnostics\":[],\"start_location\":{\"row\":1,\"column\":12},\"end_location\":{\"row\":1,\"column\":13},\"fix\":null},{\"code\":\"invalid-syntax\",\"message\":\"Expected `)`, found newline\",\"tags\":[],\"annotations\":[{\"primary\":true,\"message\":null,\"location\":{\"path\":\"<filename>\",\"start_location\":{\"row\":1,\"column\":13},\"end_location\":{\"row\":2,\"column\":1}}}],\"subDiagnostics\":[],\"start_location\":{\"row\":1,\"column\":13},\"end_location\":{\"row\":2,\"column\":1},\"fix\":null}]"
+    },
+    {
+      "name": "warm-check-20x",
+      "passed": true,
+      "elapsedMs": 0,
+      "detail": "{\"warmCount\":20,\"warmMedianMs\":0,\"warmP95Ms\":0,\"warmMaxMs\":0}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

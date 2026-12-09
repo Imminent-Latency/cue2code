@@ -17,6 +17,7 @@ import { compactJobsForPrompt } from "./implementation-evidence";
 import { referenceEvidence } from "./java-help";
 import { JavaResearch, technicalClaimsSchema } from "./java-research";
 import { languageConfig, type LanguageId } from "./languages";
+import { getReferenceProvider } from "./harnesses/reference-help/registry";
 import type { OpenAiCompatRuntime } from "./openai-compat-runtime";
 import { applyEdits, replay } from "./recording";
 import {
@@ -1383,7 +1384,7 @@ export async function runReflectionCoachSdk(params: {
     query: string,
     tier: "official" | "secondary",
     choice: AgentChoice,
-    lang: "java" | "cpp",
+    lang: LanguageId,
     remainingMs: number,
   ) => Promise<{ results: Array<{ title: string; url: string }> }>;
   finalAuditAllowanceMs: number;
@@ -1608,9 +1609,27 @@ export async function runReflectionCoachSdk(params: {
         try {
           const res = await research.handle("read_cpp_reference", {
             ...mapped,
-            standard: "c++26",
+            standard: "c++23",
           });
           return normalizeMontyValue(res);
+        } catch (err) {
+          if (
+            err instanceof AgentInterruptedError ||
+            (err instanceof Error && err.name === "ValueError")
+          ) {
+            throw err;
+          }
+          return {
+            ok: false,
+            error: err instanceof Error ? err.message : String(err),
+          };
+        }
+      }
+      if (lang === "python" || lang === "javascript" || lang === "typescript" || lang === "rust") {
+        try {
+          const provider = getReferenceProvider(lang);
+          const doc = await provider.readDoc({ path: target });
+          return normalizeMontyValue(doc);
         } catch (err) {
           if (
             err instanceof AgentInterruptedError ||
@@ -1665,6 +1684,12 @@ export async function runReflectionCoachSdk(params: {
             endLine: Number(a.end_line ?? 120),
           });
           return normalizeMontyValue(res);
+        }
+        if (lang !== "java") {
+          return {
+            ok: false,
+            error: `Stdlib source inspection is not configured for ${lang}; use read_doc instead.`,
+          };
         }
         const versionRaw = Number(a.version ?? 25);
         const version = [8, 11, 17, 21, 25].includes(versionRaw) ? versionRaw : 25;

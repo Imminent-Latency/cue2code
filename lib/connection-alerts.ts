@@ -7,13 +7,32 @@ import {
 import type { AocConnection } from "./aoc-bridge";
 import type { LanguageId } from "./languages";
 
+export const ENGINE_ERROR_RE =
+  /unavailable|took too long|could not load|timed out|failed/i;
 export const JAVA_ERROR_RE =
   /unavailable|took too long|could not load|timed out/i;
 export const CPP_ERROR_RE = /unavailable/i;
 export const JAVA_IDLE_STATES = new Set(["Not loaded", "Java sleeping"]);
-export const CPP_IDLE_STATES = new Set(["Not loaded", "C++26 sleeping"]);
+export const CPP_IDLE_STATES = new Set(["Not loaded", "C++23 sleeping"]);
 export const JAVA_QUIET_PENDING_STATES = new Set(["Checking Java…"]);
-export const CPP_QUIET_PENDING_STATES = new Set(["Checking C++26…"]);
+export const CPP_QUIET_PENDING_STATES = new Set(["Checking C++23…"]);
+export const ENGINE_READY_STATES: Partial<Record<LanguageId, string>> = {
+  java: "Java ready",
+  cpp: "C++23 ready",
+  python: "Python 3.14 ready",
+  javascript: "JS ready",
+  typescript: "TS 7 ready",
+  rust: "Rust ready",
+};
+export const ENGINE_IDLE_STATES = new Set([
+  "Not loaded",
+  "Java sleeping",
+  "C++23 sleeping",
+  "Python sleeping",
+  "JS sleeping",
+  "TS 7 sleeping",
+  "Rust sleeping",
+]);
 
 function formatJavaDetailSuffix(javaStatus: string, javaDetail?: string): string {
   const trimmedDetail = javaDetail?.trim() ?? "";
@@ -134,6 +153,31 @@ export function writeCachedAgentStatus(
   } catch {}
 }
 
+function checkBrowserEngineBlocker(
+  language: LanguageId,
+  engineStatus: string | undefined,
+  action: "starting" | "resuming",
+): StartProblemBlocker | null {
+  if (!engineStatus) return null;
+  const readyState = ENGINE_READY_STATES[language];
+  if (ENGINE_ERROR_RE.test(engineStatus)) {
+    return {
+      blocked: true,
+      pending: false,
+      canRetryEngine: true,
+      reason: `${engineStatus}. Retry loading engine before ${action}.`,
+    };
+  }
+  if (readyState && engineStatus !== readyState && !ENGINE_IDLE_STATES.has(engineStatus)) {
+    return {
+      blocked: true,
+      pending: true,
+      reason: engineStatus,
+    };
+  }
+  return null;
+}
+
 export function getStartProblemBlocker({
   sessionLanguage,
   isDemo,
@@ -142,6 +186,7 @@ export function getStartProblemBlocker({
   javaStatus,
   javaDetail,
   cppStatus,
+  engineStatus,
   busy,
   hasValidMinutes,
 }: {
@@ -152,6 +197,7 @@ export function getStartProblemBlocker({
   javaStatus: string;
   javaDetail?: string;
   cppStatus: string;
+  engineStatus?: string;
   busy: boolean;
   hasValidMinutes: boolean;
 }): StartProblemBlocker {
@@ -200,15 +246,19 @@ export function getStartProblemBlocker({
     }
   }
   if (sessionLanguage === "cpp") {
-    if (cppStatus !== "C++26 ready" && !CPP_ERROR_RE.test(cppStatus)) {
+    if (cppStatus !== "C++23 ready" && !CPP_ERROR_RE.test(cppStatus)) {
       return {
         blocked: true,
         pending: true,
         reason: CPP_IDLE_STATES.has(cppStatus)
-          ? "Starting C++26 toolchain…"
+          ? "Starting C++23 toolchain…"
           : cppStatus,
       };
     }
+  }
+  if (sessionLanguage !== "java" && sessionLanguage !== "cpp") {
+    const blocker = checkBrowserEngineBlocker(sessionLanguage, engineStatus, "starting");
+    if (blocker) return blocker;
   }
   return { blocked: false, pending: false, reason: "" };
 }
@@ -218,12 +268,14 @@ export function getResumeAttemptBlocker({
   javaStatus,
   javaDetail,
   cppStatus,
+  engineStatus,
   busy,
 }: {
   language: LanguageId;
   javaStatus: string;
   javaDetail?: string;
   cppStatus: string;
+  engineStatus?: string;
   busy: boolean;
 }): StartProblemBlocker {
   if (busy) {
@@ -250,15 +302,19 @@ export function getResumeAttemptBlocker({
     }
   }
   if (language === "cpp") {
-    if (cppStatus !== "C++26 ready" && !CPP_ERROR_RE.test(cppStatus)) {
+    if (cppStatus !== "C++23 ready" && !CPP_ERROR_RE.test(cppStatus)) {
       return {
         blocked: true,
         pending: true,
         reason: CPP_IDLE_STATES.has(cppStatus)
-          ? "Starting C++26 toolchain…"
+          ? "Starting C++23 toolchain…"
           : cppStatus,
       };
     }
+  }
+  if (language !== "java" && language !== "cpp") {
+    const blocker = checkBrowserEngineBlocker(language, engineStatus, "resuming");
+    if (blocker) return blocker;
   }
   return { blocked: false, pending: false, reason: "" };
 }
@@ -300,12 +356,14 @@ export function getConnectionAlert({
   language,
   javaStatus,
   cppStatus,
+  engineStatus,
 }: {
   connection: BridgeConnection;
   agentStatus: { signedIn?: boolean } | undefined;
   language: LanguageId;
   javaStatus: string;
   cppStatus: string;
+  engineStatus?: string;
 }): ConnectionAlert | null {
   const issues: ConnectionIssue[] = [];
 
@@ -325,7 +383,7 @@ export function getConnectionAlert({
   ) {
     issues.push({
       id: "bridge:cpp-version",
-      label: "Cue2Code Local Bridge needs an update for C++26",
+      label: "Cue2Code Local Bridge needs an update for C++23",
       target: "connections",
     });
   }
@@ -349,7 +407,21 @@ export function getConnectionAlert({
   if (language === "cpp" && CPP_ERROR_RE.test(cppStatus)) {
     issues.push({
       id: "toolchain:cpp",
-      label: "C++26 local toolchain (clangd) is unavailable",
+      label: "C++23 local toolchain (clangd) is unavailable",
+      target: "connections",
+    });
+  }
+
+  const readyState = ENGINE_READY_STATES[language];
+  if (
+    language !== "java" &&
+    language !== "cpp" &&
+    engineStatus &&
+    ENGINE_ERROR_RE.test(engineStatus)
+  ) {
+    issues.push({
+      id: `toolchain:${language}`,
+      label: `${readyState ?? language} runtime failed to load`,
       target: "connections",
     });
   }
@@ -376,12 +448,14 @@ export function getConnectionPendingStatus({
   language,
   javaStatus,
   cppStatus,
+  engineStatus,
 }: {
   connection: BridgeConnection;
   agentStatus: { signedIn?: boolean } | undefined;
   language: LanguageId;
   javaStatus: string;
   cppStatus: string;
+  engineStatus?: string;
 }): ConnectionPendingStatus | null {
   const keys: string[] = [];
   const items: string[] = [];
@@ -413,11 +487,23 @@ export function getConnectionPendingStatus({
     cppStatus &&
     !CPP_IDLE_STATES.has(cppStatus) &&
     !CPP_QUIET_PENDING_STATES.has(cppStatus) &&
-    cppStatus !== "C++26 ready" &&
+    cppStatus !== "C++23 ready" &&
     !CPP_ERROR_RE.test(cppStatus)
   ) {
     keys.push("toolchain:cpp-starting");
     items.push(cppStatus);
+  }
+
+  if (
+    language !== "java" &&
+    language !== "cpp" &&
+    engineStatus &&
+    !ENGINE_IDLE_STATES.has(engineStatus) &&
+    engineStatus !== ENGINE_READY_STATES[language] &&
+    !ENGINE_ERROR_RE.test(engineStatus)
+  ) {
+    keys.push(`toolchain:${language}-starting`);
+    items.push(engineStatus);
   }
 
   if (items.length === 0) return null;

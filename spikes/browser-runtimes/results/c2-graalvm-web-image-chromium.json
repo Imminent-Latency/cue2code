@@ -1,0 +1,76 @@
+{
+  "spike": "c2-graalvm-web-image",
+  "browser": "chromium",
+  "browserVersion": "156.0.8078.4",
+  "url": "http://127.0.0.1:4326/c2-graalvm-web-image.html",
+  "startedAt": "2026-12-08T22:52:05.312Z",
+  "endedAt": "2026-12-08T22:52:05.990Z",
+  "passed": true,
+  "error": null,
+  "metadata": {
+    "graalCe25SupportsSvmWasm": false,
+    "graalCe25Error": "Error: Unknown name in option specification: tool:svm-wasm",
+    "graalEaVersion": "Oracle GraalVM 25.7.0-dev+4.1 (25.0.5.1+4-LTS EA)",
+    "closedWorldLimitation": "AOT-compiled to WasmGC; cannot dynamically load arbitrary user .class bytecode at runtime.",
+    "javacProbeOutput": "javac=com.sun.tools.javac.api.JavacTool@4598ecc8"
+  },
+  "network": {
+    "requestCount": 6,
+    "totalTransferBytes": 3363315,
+    "totalDecodedBytes": 9636557,
+    "wasmFiles": [
+      {
+        "url": "/build/c2/hello-wasm.js.wasm",
+        "transferMB": 0.44,
+        "decodedMB": 1.27
+      },
+      {
+        "url": "/build/c2/javac-probe.js.wasm",
+        "transferMB": 2.72,
+        "decodedMB": 7.71
+      }
+    ]
+  },
+  "timing": {
+    "coldInitMs": 52,
+    "firstOpMs": 52
+  },
+  "heartbeat": {
+    "samples": 1,
+    "maxDelayMs": 1,
+    "delaysOver50ms": 0
+  },
+  "memory": {
+    "peakJsHeapMB": 12.9,
+    "peakWasmMemMB": 0
+  },
+  "browserFlags": {
+    "crossOriginIsolated": true,
+    "hasSharedArrayBuffer": true,
+    "hasSharedWorker": true,
+    "hasWebLocks": true,
+    "hasWasmGC": true,
+    "hasWasmEH": true,
+    "hasJSPI": true,
+    "needsSharedArrayBuffer": false,
+    "needsWasmGC": true,
+    "needsWasmEH": false,
+    "needsJSPI": false
+  },
+  "fixtures": [
+    {
+      "name": "hello-wasm-execute",
+      "passed": true,
+      "elapsedMs": 52,
+      "detail": "{\"elapsedMs\":52,\"out\":\"ok\",\"err\":\"\"}"
+    },
+    {
+      "name": "javac-probe-toolprovider",
+      "passed": true,
+      "elapsedMs": 170,
+      "detail": "{\"elapsedMs\":170,\"out\":\"javac=com.sun.tools.javac.api.JavacTool@4598ecc8\",\"err\":\"\"}"
+    }
+  ],
+  "consoleErrors": [],
+  "requestFailures": []
+}

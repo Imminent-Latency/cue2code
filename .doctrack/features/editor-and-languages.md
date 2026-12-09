@@ -16,17 +16,35 @@ files:
   - lib/cpp-lsp.ts
   - app/api/cpp/lsp/route.ts
   - lib/languages.ts
+  - lib/language-snippets.ts
   - lib/java-snippets.ts
   - lib/cpp-snippets.ts
-  - components/editor-spelling.ts
-  - lib/spelling.ts
-  - lib/spelling-client.ts
-  - lib/spelling-worker.ts
+  - lib/browser-lsp/index.ts
+  - lib/browser-lsp/types.ts
+  - lib/browser-lsp/worker-rpc.ts
+  - lib/browser-lsp/python-engine.ts
+  - lib/browser-lsp/jsts-engine.ts
+  - lib/browser-lsp/rust-engine.ts
+  - lib/browser-runtimes/asset-cache.ts
+  - lib/browser-runtimes/runner.ts
+  - lib/browser-runtimes/workers/python-lsp-worker.ts
+  - lib/browser-runtimes/workers/python-exec-worker.ts
+  - lib/browser-runtimes/workers/js-exec-worker.ts
+  - lib/browser-runtimes/workers/ts-check-worker.ts
+  - lib/browser-runtimes/workers/cpp-exec-worker.ts
+  - lib/browser-runtimes/workers/rust-lsp-worker.ts
+  - lib/browser-runtimes/workers/rust-exec-worker.ts
+  - tools/generate-third-party-notices.mjs
+  - lib/harnesses/reference-help/providers/web-doc-provider.ts
+  - lib/harnesses/reference-help/providers/python.ts
+  - lib/harnesses/reference-help/providers/javascript.ts
+  - lib/harnesses/reference-help/providers/typescript.ts
+  - lib/harnesses/reference-help/providers/rust.ts
   - lib/java-reference.ts
   - lib/java-research.ts
   - lib/cpp-reference.ts
   - lib/cpp-research.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/feature
@@ -37,7 +55,7 @@ tags:
 # Editor and Languages
 
 ## Purpose
-Delivers Cue2Code's multi-language IDE experience for **Java 25** and **C++26** inside Monaco, pairing real compiler-backed language servers (in-browser CheerpJ `javacs` for Java, server-side `clangd` for C++26) with runnable entry-point detection, comment-only spellchecking, snapshot-validated Promptbook editor context, and verified official documentation/source research tools for coaching and reference agents.
+Delivers Cue2Code's multi-language IDE experience for **all 6 languages** (**Java 25**, **C++23**, **Python 3.14**, **JavaScript ES2024**, **TypeScript 7**, and **Rust**) inside Monaco, pairing zero-companion browser WASM language servers (`javacs`, `@algoproclub/clangd-wasm` with local `clangd` fallback, `ty_wasm` + `ruff-wasm-web`, Monaco ES2024 JS/TS + `@tsrs/wasm` `--strict false`, and clean-room `MIT OR Apache-2.0` Rust stdlib LSP) with runnable entry-point detection, comment-only spellchecking, snapshot-validated Promptbook editor context, and verified official documentation/source research tools.
 
 ## Architecture
 
@@ -60,8 +78,9 @@ flowchart TD
 ## Components
 - [[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]] — `CodeEditor` standalone/diff wrapper, custom `"duo-dark"` theme, compact gutter options, edit-origin capture (`editor`/`paste`/`undo`/`redo`), debounced diagnostics, completion/code-action/hover wiring, Promptbook `CtrlCmd+Shift+H` / context menu (`validateEditorContext`), and IntelliJ-style runnable gutter detection (`findRunnableGutterLines`).
 - [[components/editor-and-languages/java-browser-lsp|Java Browser LSP]] — Client-side `JavaEngine` running `javacs` inside a CheerpJ 5.0 Web Worker (`/java/worker.js`), synthetic LeetCode helper-type wrapping/unshifting, auto-import completion synthesis (`javaCompletions`), unresolved-type quick fixes (`importQuickFixes`), and `spikes/java-browser/` JAR preparation scripts.
-- [[components/editor-and-languages/cpp-clangd-lsp|C++ Clangd LSP]] — `CppEngine` + `POST/GET /api/cpp/lsp` + `CppLspServer` managing a persistent local `clangd` (`-std=c++26`) process with pre-warmed C++26 preamble (`CPP_PREAMBLE`), single-file LeetCode wrapping, and multi-file AoC project synchronization.
-- [[components/editor-and-languages/language-registry-and-runnables|Language Registry and Snippets]] — `LANGUAGE_CONFIGS` (`"java"` / `"cpp"`), normalization and starter-code helpers, plus `javaSnippets` and `cppSnippets` (`shouldOfferSnippets`).
+- [[components/editor-and-languages/cpp-clangd-lsp|C++ Clangd LSP]] — `CppEngine` supporting browser-first `@algoproclub/clangd-wasm` SharedWorker (`JSPI`) with automatic fallback to `POST/GET /api/cpp/lsp` (`CppLspServer` `-std=c++23`), single-file LeetCode wrapping, and multi-file AoC synchronization.
+- [[components/editor-and-languages/language-registry-and-runnables|Language Registry and Snippets]] — `ALL_LANGUAGE_IDS` / `LANGUAGE_CONFIGS` (`"java"`, `"cpp"`, `"python"`, `"javascript"`, `"typescript"`, `"rust"`), normalization (`python3`, `js`, `ts`, `rs`), `starterForLanguage`, and 6-language snippets (`snippetsForLanguage` in `lib/language-snippets.ts`).
+- **Six-Language Browser LSP & WASM Runners** (`lib/browser-lsp/`, `lib/browser-runtimes/`): Unified `getLanguageEngine(id)` / `LanguageLspEngine` registry + `WorkerLspEngine` RPC bridge (`/runtimes/{python/lsp,ts/check,rust/lsp}-worker.js`) and unified `runInBrowser()` runner across Pyodide 3.14 (+ `sortedcontainers`), QuickJS-NG WASM (+ `@datastructures-js/*` & `lodash` & Sucrase), `@yowasp/clang`, and `@live-codes/java-wasm` TeaVM OpenJDK 25.
 - [[components/editor-and-languages/comment-spellchecker|Comment Spellchecker]] — `installSpelling` + `SpellingClient` + `nspell` Web Worker (`/spell/worker.js`) checking only comment prose (`commentWords`) with a curated `codingVocabulary` allowlist and Quick Fix suggestions/session ignores.
 - [[components/editor-and-languages/language-reference-research|Language Reference and Research]] — Allowlisted official doc readers (`read_java_reference`, `read_cpp_reference`) and verified multi-tier research harnesses (`JavaResearch`, `CppResearch`) enforcing source-receipt integrity on coaching `technicalClaims`.
 
@@ -69,7 +88,7 @@ flowchart TD
 - `components/code-editor.tsx` — Client Monaco editor & inline diff editor component (`CodeEditor`)
 - `lib/languages.ts` — Canonical `LanguageId` (`"java" | "cpp"`), `LANGUAGE_CONFIGS`, and normalization helpers
 - `lib/editor-context.ts` — Snapshot-verified `validateEditorContext` for Promptbook cursor/selection attachments
-- `lib/runnable-lines.ts` — Lexical masking (`maskCommentsAndLiterals`) and `findRunnableGutterLines` for Java 25 & C++26 `main` entry points
+- `lib/runnable-lines.ts` — Lexical masking (`maskCommentsAndLiterals`) and `findRunnableGutterLines` for Java 25 & C++23 `main` entry points
 - `lib/java.ts` & `lib/java-completions.ts` & `lib/java-imports.ts` — Browser `JavaEngine` and auto-import completion/quick-fix adapters
 - `lib/cpp.ts` & `lib/cpp-lsp.ts` & `app/api/cpp/lsp/route.ts` — Client `CppEngine`, local HTTP JSON-RPC route, and `CppLspServer`
 - `components/editor-spelling.ts`, `lib/spelling.ts`, `lib/spelling-client.ts`, `lib/spelling-worker.ts` — Comment-only `nspell` Web Worker spellchecker
@@ -78,7 +97,7 @@ flowchart TD
 ## Dependencies
 - **Internal**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/assessment-and-recording|Assessment and Recording]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/advent-of-code-workbench|Advent of Code Workbench]]
 - **Concepts**: [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]
-- **Decisions**: [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]
+- **Decisions**: [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
 - **Interfaces**: [[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]
 - **References**: [[references/imported/spikes-java-browser-README|Java Browser LSP Spike README]]
 - **External**: `@monaco-editor/loader`, `monaco-editor`, `nspell`, `zod`, CheerpJ 5.0 runtime + `javacs`, local `clangd` binary

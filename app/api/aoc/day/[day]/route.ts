@@ -1,4 +1,5 @@
 import { failure, httpError, json, localRequest } from "@/lib/http";
+import { ALL_LANGUAGE_IDS, type LanguageId } from "@/lib/languages";
 import { activeProfileId } from "@/lib/practice-storage.mjs";
 import { resolveProfileLanguage } from "@/lib/profiles";
 import { database } from "@/lib/store";
@@ -18,7 +19,7 @@ export async function GET(
     if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > 25) {
       throw httpError("Invalid Advent of Code day.", 400);
     }
-    let defaultLang: "java" | "cpp" = "java";
+    let defaultLang: LanguageId = "java";
     try {
       defaultLang = await resolveProfileLanguage(
         await database(),
@@ -29,18 +30,21 @@ export async function GET(
     }
     const store = await aocDatabase();
     const day = await store.getDay(dayNum, defaultLang, AOC_YEAR);
-    const javaProject = await store.ensureProjectForDay(dayNum, "java", AOC_YEAR);
-    const cppProject = await store.ensureProjectForDay(dayNum, "cpp", AOC_YEAR);
+    const starters = Object.fromEntries(
+      ALL_LANGUAGE_IDS.map((lang) => [lang, aocStarterSource(lang, dayNum)]),
+    ) as Record<LanguageId, string>;
+    const projects = Object.fromEntries(
+      await Promise.all(
+        ALL_LANGUAGE_IDS.map(async (lang) => [
+          lang,
+          await store.ensureProjectForDay(dayNum, lang, AOC_YEAR),
+        ]),
+      ),
+    ) as Record<LanguageId, Awaited<ReturnType<typeof store.ensureProjectForDay>>>;
     return json({
       day,
-      starters: {
-        java: aocStarterSource("java", dayNum),
-        cpp: aocStarterSource("cpp", dayNum),
-      },
-      projects: {
-        java: javaProject,
-        cpp: cppProject,
-      },
+      starters,
+      projects,
     });
   } catch (e) {
     return failure(e);

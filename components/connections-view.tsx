@@ -15,8 +15,20 @@ import {
 } from "lucide-react";
 import type { BridgeConnection } from "@/lib/leetcode-bridge";
 import type { AocConnection } from "@/lib/aoc-bridge";
-import { JAVA_ERROR_RE } from "@/lib/connection-alerts";
+import {
+  ENGINE_ERROR_RE,
+  ENGINE_READY_STATES,
+  JAVA_ERROR_RE,
+} from "@/lib/connection-alerts";
+import { languageConfig, type LanguageId } from "@/lib/languages";
 import OpenAiProvidersCard from "./openai-providers-card";
+
+const BROWSER_EXTRA_LANGUAGES: LanguageId[] = [
+  "python",
+  "javascript",
+  "typescript",
+  "rust",
+];
 
 // Settings › Connections. Pure view: all state and side effects stay in Workspace.
 export type ConnectionsViewProps = {
@@ -28,6 +40,7 @@ export type ConnectionsViewProps = {
   javaDetail?: string;
   cppStatus: string;
   cppDetail: string;
+  engineStatuses?: Partial<Record<LanguageId, { state: string; detail: string }>>;
   onBridgeAction: () => void;
   onRecheckBridge: () => void;
   onAocBridgeAction?: () => void;
@@ -36,6 +49,7 @@ export type ConnectionsViewProps = {
   onChooseModels: () => void;
   onWarmJava: () => void;
   onWarmCpp: () => void;
+  onWarmEngine?: (lang: LanguageId) => void;
   onOpenDemo: () => void;
 };
 
@@ -48,6 +62,7 @@ export default function ConnectionsView({
   javaDetail = "Java 25 preview API profile · runtime downloaded on demand",
   cppStatus,
   cppDetail,
+  engineStatuses,
   onBridgeAction,
   onRecheckBridge,
   onAocBridgeAction,
@@ -56,6 +71,7 @@ export default function ConnectionsView({
   onChooseModels,
   onWarmJava,
   onWarmCpp,
+  onWarmEngine,
   onOpenDemo,
 }: ConnectionsViewProps) {
   // LeetCode and Advent of Code share one browser bridge. When both report the
@@ -312,19 +328,19 @@ export default function ConnectionsView({
             <Code2 size={18} />
           </span>
           <div className="connection-main">
-            <h2>C++26 local toolchain</h2>
+            <h2>C++23 WASM &amp; local toolchain</h2>
             <p>
-              Semantic completion, hover signatures, and diagnostics from your
-              local clangd process using ‑std=c++26.
+              Semantic completion, hover signatures, and diagnostics from browser
+              clangd-wasm or local clangd using ‑std=c++23.
             </p>
           </div>
           <div className="connection-status">
             <ConnectionLine
-              ok={cppStatus === "C++26 ready"}
+              ok={cppStatus === "C++23 ready"}
               tone={
-                cppStatus === "C++26 ready"
+                cppStatus === "C++23 ready"
                   ? "ok"
-                  : cppStatus === "C++26 unavailable"
+                  : cppStatus === "C++23 unavailable"
                     ? "warn"
                     : "pending"
               }
@@ -332,14 +348,69 @@ export default function ConnectionsView({
               detail={cppDetail}
             />
             <p className="connection-note">
-              Requires clangd on this machine (or DUO_CLANGD_BIN). Run and
-              Submit use LeetCode’s judge.
+              Browser clangd-wasm + YoWASP Clang run offline once cached; local
+              clangd (or DUO_CLANGD_BIN) acts as fallback. Run and Submit use
+              LeetCode’s judge.
             </p>
           </div>
           <div className="connection-actions">
             <Button className="button secondary" onClick={onWarmCpp}>
-              Warm up C++26 <RotateCcw size={15} />
+              Warm up C++23 <RotateCcw size={15} />
             </Button>
+          </div>
+        </Panel>
+        <Panel className="panel connection-card">
+          <span className="connection-icon" aria-hidden="true">
+            <Code2 size={18} />
+          </span>
+          <div className="connection-main">
+            <h2>Python, JS, TypeScript &amp; Rust in your browser</h2>
+            <p>
+              Zero-companion WASM runtimes (Pyodide 3.14 + ty/ruff, QuickJS-NG,
+              @tsrs/wasm TS 7, clean-room MIT Rust LSP).
+            </p>
+          </div>
+          <div className="connection-status">
+            {BROWSER_EXTRA_LANGUAGES.map((langId) => {
+              const cfg = languageConfig(langId);
+              const entry = engineStatuses?.[langId];
+              const label = entry?.state || "Not loaded";
+              const ready = label === ENGINE_READY_STATES[langId];
+              const isErr = ENGINE_ERROR_RE.test(label);
+              return (
+                <ConnectionLine
+                  key={langId}
+                  ok={ready}
+                  tone={ready ? "ok" : isErr ? "warn" : "pending"}
+                  label={`${cfg.shortLabel}: ${label}`}
+                  detail={entry?.detail || cfg.profileLabel}
+                />
+              );
+            })}
+            <p className="connection-note">
+              Bundled WASM assets are cached automatically after first warm-up.{" "}
+              <a
+                href="/runtimes/THIRD-PARTY-NOTICES.md"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Third-Party Runtime Notices
+              </a>
+            </p>
+          </div>
+          <div className="connection-actions">
+            {onWarmEngine && (
+              <Button
+                className="button secondary"
+                onClick={() => {
+                  for (const langId of BROWSER_EXTRA_LANGUAGES) {
+                    onWarmEngine(langId);
+                  }
+                }}
+              >
+                Warm up WASM runtimes <RotateCcw size={15} />
+              </Button>
+            )}
           </div>
         </Panel>
         <Panel className="panel connection-card">

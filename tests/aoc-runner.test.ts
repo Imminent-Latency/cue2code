@@ -121,13 +121,15 @@ public class Solution {
   assert.equal(timedOut[0].status, "timeout");
 });
 
-test("C++26 local runner executes part1/part2, supports preamble + stdout, and strips temp paths from compile errors", async (t) => {
+test("C++23 local runner executes part1/part2, supports preamble + stdout, and strips temp paths from compile errors", async (t) => {
   if (!cppTool.available) {
     t.skip("No local C++ compiler available");
     return;
   }
+  assert.equal(cppTool.standard, "c++23");
 
-  const src = `class Solution {
+  const src = `static_assert(__cplusplus == 202302L);
+class Solution {
 public:
     long long part1(string_view input) {
         cout << "len=" << input.size() << "\\n";
@@ -183,7 +185,7 @@ public:
   assert.doesNotMatch(ce[0].compileError ?? "", /cue2code-aoc-cpp-/);
 });
 
-test("C++26 local runner supports int main() fallback and stopAocRun cancellation", async (t) => {
+test("C++23 local runner supports int main() fallback and stopAocRun cancellation", async (t) => {
   if (!cppTool.available) {
     t.skip("No local C++ compiler available");
     return;

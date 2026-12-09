@@ -4,7 +4,7 @@ type: index
 doctrack_version: "3.0.0"
 monorepo: false
 initialized: 2026-12-05
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 tags:
   - doctrack/type/index
   - doctrack/status/active
@@ -43,14 +43,14 @@ flowchart TD
 |---------|------|-------------|--------|
 | storage-and-profiles | [[features/storage-and-profiles|Storage and Profiles]] | Local-first SQLite persistence, multi-profile/sandbox isolation, verified snapshots, crash recovery, and local-only HTTP boundaries | active |
 | workspace-shell-and-routing | [[features/workspace-shell-and-routing|Workspace Shell and Routing]] | Persistent Next.js App Router shell, canonical path routing without unmount, forced-dark Mantine theme, modular dockable IDE workbench, file explorer, overlay toast deck, and onboarding/settings hub | active |
-| editor-and-languages | [[features/editor-and-languages|Editor and Languages]] | Multi-language Monaco IDE (Java 25 & C++26), browser CheerpJ javacs & local clangd LSPs, runnable entry-point detection, comment spellchecker, Promptbook editor context, and verified API/stdlib research harnesses | active |
-| leetcode-bridge-and-catalog | [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] | MV3 Chrome extension bridge for LeetCode/AoC sessions, problem catalog, catalog sync, Java/C++ helper support extraction, and practice library/history | active |
+| editor-and-languages | [[features/editor-and-languages|Editor and Languages]] | Multi-language Monaco IDE across 6 languages (Java 25, C++23, Python 3.14, JS ES2024, TS 7, Rust), browser WASM LSPs & runners, runnable detection, comment spellchecker, Promptbook context, and research harnesses | active |
+| leetcode-bridge-and-catalog | [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] | MV3 Chrome extension bridge for LeetCode/AoC sessions, problem catalog, catalog sync, 6-language starter & helper support extraction, and practice library/history | active |
 | assessment-and-recording | [[features/assessment-and-recording|Assessment and Recording]] | Timed assessment lifecycle, UTF-16 event recording & checkpointed replay, active solving-time/pause accounting, test-case & judge workbench, DAW timeline projection, and background solving-chunk segmentation | active |
 | agent-runtime-and-harness | [[features/agent-runtime-and-harness|Agent Runtime and Harness]] | Multi-provider agent execution (Codex app-server, ACP, OpenAI-compat HTTP), Low/Custom routing, unified tool batch dispatching, two-stage Evidence Auditor repair loop, cooperative abort, and Java/C++ LSP symbol resolution | active |
 | coaching-and-reflection | [[features/coaching-and-reflection|Coaching and Reflection]] | Pre-reflection intake, 3-stage forensic Question Review, 4-rung Socratic reflection turns (classic & Monty Python SDK), background debrief synthesis, focused conceptual coaching, and replay-synchronized UI | active |
-| promptbook-reference-help | [[features/promptbook-reference-help|Promptbook Reference Help]] | Spoiler-guarded Java 25 & C++26 API/syntax reference harness, official doc prefetch & receipt verification, multi-thread recording-anchored persistence, Promptbook UI panels, and Monaco cursor/selection binding | active |
+| promptbook-reference-help | [[features/promptbook-reference-help|Promptbook Reference Help]] | Spoiler-guarded 6-language API & syntax reference harness, official doc prefetch & receipt verification, multi-thread recording-anchored persistence, Promptbook UI panels, and Monaco cursor/selection binding | active |
 | ratings-memory-and-prescription | [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] | Persistent FTS5 learner memory & preferences, 13-domain hierarchical Glicko/Bradley-Terry skill ratings & FSRS concept retention ledger, background rating attribution worker, anti-spoiler problem prescription & steering, and Progress visualizations (tridecagon radar, trajectory, heatmap, session insights) | active |
-| advent-of-code-workbench | [[features/advent-of-code-workbench|Advent of Code Workbench]] | Untimed local-first Advent of Code 2026 workbench with per-day Java 25 / C++26 disk workspaces, NDJSON streaming runner, browser extension bridge, submission guardrails, and telemetry snapshots | active |
+| advent-of-code-workbench | [[features/advent-of-code-workbench|Advent of Code Workbench]] | Untimed local-first Advent of Code 2026 workbench with per-day 6-language disk workspaces, browser WASM & NDJSON streaming runners, browser extension bridge, submission guardrails, and telemetry snapshots | active |
 | diagnostics-feedback-and-reports | [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] | Profile-isolated SQLite agent trace & usage ledger, workflow DAG/waterfall visuals, live activity polling, 4-point human AI feedback with JSONL export, global DOM/screenshot problem reporting, and `/agents/...` observability hub | active |
 | agent-eval-suite | [[features/agent-eval-suite|Agent Eval Suite]] | Isolated 8-mode CLI benchmarking, multi-turn learner rollouts, `agy` LLM-as-judge, `/evals` analytics dashboard, human spot-labeling, and model-picker hints | active |
 
@@ -77,6 +77,7 @@ flowchart TD
 - [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]
 - [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector over Inline Flags]]
 - [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]]
+- [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
 
 ### Interfaces
 - [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
@@ -166,8 +167,26 @@ flowchart TD
 | lib/cpp-lsp.ts | editor-and-languages | cpp-clangd-lsp |
 | app/api/cpp/lsp/route.ts | editor-and-languages | cpp-clangd-lsp |
 | lib/languages.ts | editor-and-languages | language-registry-and-runnables |
+| lib/language-snippets.ts | editor-and-languages | language-registry-and-runnables |
 | lib/java-snippets.ts | editor-and-languages | language-registry-and-runnables |
 | lib/cpp-snippets.ts | editor-and-languages | language-registry-and-runnables |
+| lib/browser-lsp/index.ts | editor-and-languages | browser-lsp-engines |
+| lib/browser-lsp/types.ts | editor-and-languages | browser-lsp-engines |
+| lib/browser-lsp/worker-rpc.ts | editor-and-languages | browser-lsp-engines |
+| lib/browser-lsp/python-engine.ts | editor-and-languages | browser-lsp-engines |
+| lib/browser-lsp/jsts-engine.ts | editor-and-languages | browser-lsp-engines |
+| lib/browser-lsp/rust-engine.ts | editor-and-languages | browser-lsp-engines |
+| lib/browser-runtimes/asset-cache.ts | editor-and-languages | browser-wasm-runners |
+| lib/browser-runtimes/runner.ts | editor-and-languages | browser-wasm-runners |
+| lib/browser-runtimes/workers/python-lsp-worker.ts | editor-and-languages | browser-wasm-runners |
+| lib/browser-runtimes/workers/python-exec-worker.ts | editor-and-languages | browser-wasm-runners |
+| lib/browser-runtimes/workers/js-exec-worker.ts | editor-and-languages | browser-wasm-runners |
+| lib/browser-runtimes/workers/ts-check-worker.ts | editor-and-languages | browser-wasm-runners |
+| lib/browser-runtimes/workers/cpp-exec-worker.ts | editor-and-languages | browser-wasm-runners |
+| lib/browser-runtimes/workers/rust-lsp-worker.ts | editor-and-languages | browser-wasm-runners |
+| lib/browser-runtimes/workers/rust-exec-worker.ts | editor-and-languages | browser-wasm-runners |
+| tools/generate-third-party-notices.mjs | storage-and-profiles | practice-server-lifecycle |
+| tools/verify-six-languages-e2e.mjs | agent-eval-suite | cli-eval-runners |
 | components/editor-spelling.ts | editor-and-languages | comment-spellchecker |
 | lib/spelling.ts | editor-and-languages | comment-spellchecker |
 | lib/spelling-client.ts | editor-and-languages | comment-spellchecker |
@@ -295,6 +314,11 @@ flowchart TD
 | lib/harnesses/reference-help/types.ts | promptbook-reference-help | reference-help-harness |
 | lib/harnesses/reference-help/providers/java.ts | promptbook-reference-help | java-and-cpp-doc-providers |
 | lib/harnesses/reference-help/providers/cpp.ts | promptbook-reference-help | java-and-cpp-doc-providers |
+| lib/harnesses/reference-help/providers/web-doc-provider.ts | promptbook-reference-help | reference-help-harness |
+| lib/harnesses/reference-help/providers/python.ts | promptbook-reference-help | six-language-doc-providers |
+| lib/harnesses/reference-help/providers/javascript.ts | promptbook-reference-help | six-language-doc-providers |
+| lib/harnesses/reference-help/providers/typescript.ts | promptbook-reference-help | six-language-doc-providers |
+| lib/harnesses/reference-help/providers/rust.ts | promptbook-reference-help | six-language-doc-providers |
 | lib/promptbook.ts | promptbook-reference-help | promptbook-threads-and-service |
 | lib/java-help.ts | promptbook-reference-help | promptbook-threads-and-service |
 | lib/java-help-service.ts | promptbook-reference-help | promptbook-threads-and-service |
