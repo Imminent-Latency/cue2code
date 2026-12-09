@@ -44,7 +44,7 @@ flowchart TD
 - **`components/chat/index.ts`**: Barrel re-exporting `ChatComposer` and `PromptbookPanel`.
 - **`PromptbookPanel`**:
   - Renders optional standalone header (`BookMarked` icon, `PROMPTBOOK_NAME`, close button when `!embedded`) and `.promptbook-bar` showing a full-width Mantine `Select` (`promptbookThreadLabel`; the active label is repeated in `title`, dropdown matches `"target"` width at `bottom-start`) that always displays the active chat's auto-generated title (`label (count)`) or `"New chat"` and embeds a `+ New chat` action item at the bottom of the list when no draft thread exists yet, plus optional caller-supplied `barActions`.
-  - Inside `.java-help-chat`, each `.java-help-exchange` is a wrapping flex row so `"Inspect agent run"` and the activity toggle share one meta line (an expanded activity takes the full width); the first exchange has no top padding.
+  - Inside `.java-help-chat`, each `.java-help-exchange` is a wrapping flex row so `"Inspect agent run"` and the activity toggle share one meta line (an expanded activity takes the full width); the first exchange has no top padding and the last exchange omits the bottom divider. Learner questions and attached `SavedCodeContext` chips render inside a right-aligned tinted chat bubble (`.promptbook-user-row` / `.promptbook-user-bubble`), while Promptbook replies render unboxed across the pane without `"You · ..."` or `"Promptbook"` speaker headers.
   - Auto-scrolls the message container via `scrollIntoView({ block: "nearest" })` whenever `scrollKey` updates, shows language-aware empty-state examples (`cfg.examplePrompt`), renders `error` (`role="alert"`), and delegates input to `ChatComposer` (`maxLength: 5000`, `submitLabel: "Ask"`).
 - **`ChatComposer` & `computeComposerHeight()` (`composer-sizing.ts`)**:
   - Shared form component used by Promptbook and coaching/reflection panels.
@@ -54,7 +54,8 @@ flowchart TD
 ### Timed Assessment Client (`components/java-help.tsx`)
 - **`JavaHelpLog`**:
   - Renders `JavaHelp` exchanges with `data-report-region="reference-help"` / `attemptId` / `messageId` / `traceId` attributes for diagnostic report capture, calling `useAiFeedbackLookup().ensureAttempt(attemptId)`.
-  - Uses `SavedCodeContext` for historical code attachments, `CoachText` + `ResearchSources` (falling back to plain `h.sources` links when `h.research` is absent), `AgentActivity`, `AiFeedbackPrompt` (`kind: "reference-help"`), and optional `"Jump to this lookup"` button (used in post-attempt review/timeline views where `onJump` is passed).
+  - Wraps each learner question and historical `SavedCodeContext` in `.promptbook-user-row` / `.promptbook-user-bubble` (optionally preceded by a `.promptbook-meta-tag` `Chat N` label when `showThreadTags` is true across multiple threads) and omits speaker headers, showing a `.promptbook-redirect-note` pill (`"Coaching deferred"`) only on `kind === "redirect"` answers.
+  - Uses `CoachText` + `ResearchSources` (falling back to plain `h.sources` links when `h.research` is absent), `AgentActivity`, `AiFeedbackPrompt` (`kind: "reference-help"`), and optional `"Jump to this lookup"` button (used in post-attempt review/timeline views where `onJump` is passed).
 - **`JavaHelpChat`**:
   - **Thread Selection**: Initializes `activeThreadId` to the most recently updated thread derived from `initial` (resetting on `attemptId` change), and pins the active view to any `pending`, `ready` (undelivered), or `localRequest` entry's thread while disabling thread switching (`busyThreadSwitch`).
   - **Local Crash Recovery**: Persists `localRequest` (`{ id, threadId, question, seq, editor }`) under `localStorage` key `duo-java-help-${attemptId}`, exposing `"Retry saved question"` and `"Ask a different question"` actions if a turn was interrupted before completion.
@@ -66,7 +67,7 @@ flowchart TD
   - Untimed AoC Promptbook panel targeting `/api/aoc/help` (`GET`, `POST` actions `"ask"`, `"stop"`), resetting active thread to latest on `day` change and relying on thread switching / `+ New chat` inside the dropdown rather than a `Clear` header button.
   - Optimistically appends a `pending` `AocHelpEntry` with `{ ...editor.context(), source: "coached" }` and optional AoC metadata (`part`, `activeFile`, `entryPath`, `sessionId`) before `POST /api/aoc/help`.
   - Panel note reads `"Untimed AoC workspace · no coaching record or ratings."` (the language label lives in the bar).
-  - Renders `AiFeedbackPrompt` with `kind: "aoc-reference-help"`, `day`, `messageId`, and `language`.
+  - Renders each exchange without speaker headers using the shared `.promptbook-user-row` / `.promptbook-user-bubble` user bubble, showing a `.promptbook-redirect-note` badge (`"Reference boundary"`) only on `kind === "redirect"` answers, and renders `AiFeedbackPrompt` with `kind: "aoc-reference-help"`, `day`, `messageId`, and `language`.
 
 ## Relationships
 - **Part of**: [[features/promptbook-reference-help|Promptbook Reference Help]]

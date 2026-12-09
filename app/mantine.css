@@ -1427,12 +1427,12 @@
   padding: 14px 0;
   border-bottom: 1px solid var(--line);
 }
-.java-help-exchange .reflection-speaker {
-  display: block;
-  margin: 10px 0 6px;
-}
 .java-help-messages > .java-help-exchange:first-child {
   padding-top: 0;
+}
+.java-help-messages > .java-help-exchange:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 /* Promptbook panel: "Inspect agent run" and the activity toggle share one meta
    row (as in the reflection pane); an expanded activity takes the full width. */
@@ -1453,12 +1453,69 @@
 .java-help-chat .java-help-exchange > .agent-chat-activity:has(> .agent-activity-content) {
   flex-basis: 100%;
 }
-.java-help-exchange > .reflection-speaker:first-child {
-  margin-top: 0;
-}
 .java-help-exchange .coach-prose {
   font-size: 13px;
   line-height: 1.65;
+  color: #c3cfd2;
+}
+.promptbook-user-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  margin-bottom: var(--space-3);
+}
+.promptbook-user-bubble {
+  max-width: 92%;
+  padding: 10px 13px;
+  border-radius: 12px 12px 4px 12px;
+  background: #1f332b;
+  border: 1px solid #314f41;
+  color: var(--text);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.18);
+}
+.java-help-exchange .promptbook-user-bubble .coach-prose,
+.reflection-chat .java-help-exchange .promptbook-user-bubble .coach-prose {
+  color: var(--text);
+}
+.promptbook-user-bubble .coach-prose p {
+  color: var(--text);
+}
+.promptbook-user-bubble .coach-prose > :first-child {
+  margin-top: 0;
+}
+.promptbook-user-bubble .coach-prose > :last-child {
+  margin-bottom: 0;
+}
+.promptbook-user-bubble .chat-code-context {
+  margin-top: 8px;
+}
+.java-help-exchange .promptbook-user-bubble .chat-code-context details,
+.java-help-exchange .promptbook-user-bubble .chat-code-context.saved {
+  margin: 0;
+  background: rgba(16, 22, 25, 0.45);
+  border-color: rgba(184, 234, 203, 0.22);
+}
+.promptbook-meta-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+.promptbook-redirect-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.promptbook-redirect-note {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 196, 139, 0.35);
+  background: rgba(232, 196, 139, 0.1);
+  color: var(--amber);
+  font-size: 11px;
+  font-weight: 600;
 }
 .java-help-sources {
   display: flex;

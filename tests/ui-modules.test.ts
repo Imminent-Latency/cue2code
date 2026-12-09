@@ -11,13 +11,17 @@ import {
   WorkbenchToolbar,
 } from "../components/workbench";
 import { ChatComposer, PromptbookPanel } from "../components/chat";
+import { JavaHelpLog } from "../components/java-help";
+import AocHelpChat from "../components/aoc-help";
 import type { EditorChatBinding } from "../components/use-editor-chat";
 import ProblemPrescription from "../components/problem-prescription";
 import CoachText from "../components/coach-text";
 import QuestionReviewDetails from "../components/question-review-details";
 import { computeMovedPath, parentFolderPath } from "../lib/file-tree";
 import { prescriptionPolicyFor } from "../lib/prescription";
+import type { AocHelpEntry } from "../lib/aoc-types";
 import type { ResearchSource } from "../lib/research-types";
+import type { JavaHelp } from "../lib/types";
 
 function render(node: ReturnType<typeof createElement>): string {
   return renderToStaticMarkup(createElement(MantineProvider, null, node));
@@ -561,4 +565,126 @@ test("CoachText inline renders phrasing Markdown safely, and ProblemPrescription
   assert.match(qrHtml, /<em>minor<\/em>/);
   assert.match(qrHtml, /<em>partially<\/em>/);
   assert.match(qrHtml, /<code>Arrays\.copyOf\(\)<\/code>/);
+});
+
+test("Promptbook exchanges highlight user messages as chat bubbles without speaker headers", () => {
+  const entries: JavaHelp[] = [
+    {
+      id: "h1",
+      threadId: "t1",
+      question: "How do I declare a Java record?",
+      requestSeq: 1,
+      askedAt: 100,
+      state: "ready",
+      kind: "reference",
+      answer: "Use `record Name(Type field) {}`.",
+      editor: {
+        file: "Solution.java",
+        cursor: { line: 3, column: 20, lineText: "record Pair(int a, int b) {}" },
+        source: "recording",
+        seq: 4,
+      },
+    },
+    {
+      id: "h2",
+      threadId: "t2",
+      question: "Can you solve the problem for me?",
+      requestSeq: 2,
+      askedAt: 200,
+      state: "ready",
+      kind: "redirect",
+      answer: "Use the review chat after submitting.",
+    },
+  ];
+
+  const multiThreadHtml = render(
+    createElement(JavaHelpLog, {
+      entries,
+      language: "java",
+      showThreadTags: true,
+    }),
+  );
+  assert.match(
+    multiThreadHtml,
+    /class="promptbook-user-row"[\s\S]*?class="promptbook-user-bubble"[\s\S]*?How do I declare a Java record\?[\s\S]*?class="chat-code-context saved"/,
+  );
+  assert.doesNotMatch(multiThreadHtml, /class="reflection-speaker"/);
+  assert.doesNotMatch(multiThreadHtml, /You ·/);
+  assert.doesNotMatch(multiThreadHtml, /Java 25 reference/);
+  assert.doesNotMatch(multiThreadHtml, />Promptbook(?: ·|<)/);
+  assert.match(
+    multiThreadHtml,
+    /<span class="promptbook-redirect-note">Coaching deferred<\/span>/,
+  );
+  assert.match(
+    multiThreadHtml,
+    /<span class="promptbook-meta-tag">Chat 1<\/span>/,
+  );
+  assert.match(
+    multiThreadHtml,
+    /<span class="promptbook-meta-tag">Chat 2<\/span>/,
+  );
+
+  const singlePaneHtml = render(
+    createElement(JavaHelpLog, {
+      entries: [entries[0]!],
+      language: "java",
+      showThreadTags: false,
+    }),
+  );
+  assert.doesNotMatch(singlePaneHtml, /promptbook-meta-tag/);
+  assert.doesNotMatch(singlePaneHtml, /promptbook-redirect-note/);
+
+  const aocEntries: AocHelpEntry[] = [
+    {
+      id: "a1",
+      threadId: "t1",
+      language: "java",
+      question: "How do I read all lines from a file?",
+      askedAt: 100,
+      state: "ready",
+      kind: "reference",
+      answer: "Use `Files.readAllLines(Path.of(\"input.txt\"))`.",
+      editor: {
+        file: "src/Main.java",
+        cursor: { line: 10, column: 5, lineText: "Files.readAllLines(...)" },
+        source: "coached",
+      },
+    },
+    {
+      id: "a2",
+      threadId: "t1",
+      language: "java",
+      question: "Write the entire Day 1 solver for me",
+      askedAt: 200,
+      state: "ready",
+      kind: "redirect",
+      answer:
+        "I can help with Java APIs and syntax, not full puzzle solutions.",
+    },
+  ];
+  const aocHtml = render(
+    createElement(AocHelpChat, {
+      day: 1,
+      language: "java",
+      open: true,
+      embedded: true,
+      entries: aocEntries,
+      onChange: () => {},
+      onClose: () => {},
+      editor: mockEditorBinding,
+    }),
+  );
+  assert.match(
+    aocHtml,
+    /class="promptbook-user-row"[\s\S]*?class="promptbook-user-bubble"[\s\S]*?How do I read all lines from a file\?[\s\S]*?class="chat-code-context saved"/,
+  );
+  assert.match(
+    aocHtml,
+    /<span class="promptbook-redirect-note">Reference boundary<\/span>/,
+  );
+  assert.doesNotMatch(aocHtml, /class="reflection-speaker"/);
+  assert.doesNotMatch(aocHtml, /You ·/);
+  assert.doesNotMatch(aocHtml, /Java 25 reference/);
+  assert.doesNotMatch(aocHtml, />Promptbook(?: ·|<)/);
 });
