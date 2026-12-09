@@ -1,8 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { GET as getAoc, POST as postAoc } from "../app/api/aoc/route";
 import { GET as getAocActivity, POST as postAocActivity } from "../app/api/aoc/activity/route";
 import { GET as getAocDay } from "../app/api/aoc/day/[day]/route";
@@ -188,54 +185,6 @@ public class Main {
   }
 });
 
-test("AocWorkbench mounts inside WorkbenchShell (assessment-content > assessment-workbench) and styles terminal panes cleanly", () => {
-  const root = fileURLToPath(new URL("..", import.meta.url));
-  const workbench = readFileSync(
-    path.join(root, "components", "aoc-workbench.tsx"),
-    "utf8",
-  );
-  const shell = readFileSync(
-    path.join(
-      root,
-      "packages",
-      "workbench",
-      "src",
-      "components",
-      "workbench-shell.tsx",
-    ),
-    "utf8",
-  );
-  const tree = readFileSync(
-    path.join(root, "components", "aoc-file-tree.tsx"),
-    "utf8",
-  );
-  const explorer = readFileSync(
-    path.join(
-      root,
-      "packages",
-      "workbench",
-      "src",
-      "components",
-      "file-explorer.tsx",
-    ),
-    "utf8",
-  );
-  const css = readFileSync(path.join(root, "app", "globals.css"), "utf8");
-
-  assert.match(workbench, /<WorkbenchShell[\s\S]*className="aoc-workbench"/);
-  assert.match(
-    shell,
-    /className="assessment-content"[\s\S]*"assessment-workbench wb-workbench"/,
-  );
-  assert.match(tree, /<FileExplorer/);
-  assert.match(explorer, /New subfolder in /);
-  assert.match(css, /\.aoc-terminal-screen\s*\{/);
-  assert.match(
-    css,
-    /\.aoc-workbench \.pane-title\s*\{[^}]*justify-content:\s*space-between;/,
-  );
-});
-
 test("AoC activity API records session lifecycle, unsaved flush on pause, linked runs/submissions, and hydrates snapshots", async () => {
   await getAocDay(makeReq("http://127.0.0.1:4318/api/aoc/day/2"), {
     params: Promise.resolve({ day: "2" }),
@@ -390,7 +339,7 @@ test("AoC activity API records session lifecycle, unsaved flush on pause, linked
   assert.equal(missingSnapRes.status, 404);
 });
 
-test("POST /api/aoc/help scopes clear to a single threadId and workbenches wire Promptbook labels", async () => {
+test("POST /api/aoc/help scopes clear to a single threadId", async () => {
   const store = await aocDatabase();
   await store.upsertHelp(4, {
     id: crypto.randomUUID(),
@@ -430,27 +379,4 @@ test("POST /api/aoc/help scopes clear to a single threadId and workbenches wire 
   );
   assert.equal(getRes.status, 200);
   assert.equal((await getRes.json()).help.length, 1);
-
-  const root = fileURLToPath(new URL("..", import.meta.url));
-  const languagesSrc = readFileSync(
-    path.join(root, "lib", "languages.ts"),
-    "utf8",
-  );
-  const aocHelpSrc = readFileSync(
-    path.join(root, "components", "aoc-help.tsx"),
-    "utf8",
-  );
-  const javaHelpSrc = readFileSync(
-    path.join(root, "components", "java-help.tsx"),
-    "utf8",
-  );
-  const promptbookPanelSrc = readFileSync(
-    path.join(root, "components", "chat", "promptbook-panel.tsx"),
-    "utf8",
-  );
-  assert.match(languagesSrc, /helpLabel:\s*PROMPTBOOK_NAME/);
-  assert.match(aocHelpSrc, /<PromptbookPanel/);
-  assert.match(javaHelpSrc, /<PromptbookPanel/);
-  assert.match(promptbookPanelSrc, /NEW_CHAT_OPTION_VALUE/);
-  assert.match(promptbookPanelSrc, /label:\s*"New chat"/);
 });

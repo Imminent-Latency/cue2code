@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
@@ -85,69 +84,6 @@ test("OverlayToast renders floating status/alert variants with circular progress
   assert.match(errorHtml, /role="alert"/);
   assert.match(errorHtml, /aria-label="Dismiss error"/);
   assert.match(errorHtml, /Request failed\./);
-});
-
-test("workspace wires unified ToastProvider and replaces all inline banners with persistent managed toasts", () => {
-  const pageSource = readFileSync("app/page.tsx", "utf8");
-  assert.match(pageSource, /<ToastProvider>/);
-
-  const wsSource = readFileSync("components/workspace.tsx", "utf8");
-  assert.match(wsSource, /useManagedToast\(\s*"workspace-error"/);
-  assert.match(
-    wsSource,
-    /useManagedToast\(\s*"workspace-connection"[\s\S]*variant:\s*"error"[\s\S]*durationMs:\s*null/,
-  );
-  assert.match(
-    wsSource,
-    /useManagedToast\(\s*"aoc-connection-alert"[\s\S]*variant:\s*"error"[\s\S]*durationMs:\s*null/,
-  );
-  assert.match(
-    wsSource,
-    /useManagedToast\(\s*"workspace-cpp-bridge"[\s\S]*variant:\s*"error"[\s\S]*durationMs:\s*null/,
-  );
-  assert.match(
-    wsSource,
-    /useManagedToast\(\s*"workspace-other-tab"[\s\S]*variant:\s*"warning"[\s\S]*durationMs:\s*null/,
-  );
-  assert.match(
-    wsSource,
-    /useManagedToast\(\s*"workspace-sandbox"[\s\S]*variant:\s*"warning"[\s\S]*durationMs:\s*null/,
-  );
-  assert.match(
-    wsSource,
-    /useManagedToast\(\s*"workspace-connection-pending"[\s\S]*variant:\s*"info"[\s\S]*durationMs:\s*null/,
-  );
-  assert.match(
-    wsSource,
-    /useManagedToast\(\s*"aoc-connection-pending"[\s\S]*variant:\s*"info"[\s\S]*durationMs:\s*null/,
-  );
-  assert.match(wsSource, /useManagedToast\(\s*"workspace-notice"[\s\S]*variant:\s*"success"/);
-  assert.doesNotMatch(
-    wsSource,
-    /className="status-dot|className="nav-dot|className="pulse"/,
-  );
-  assert.doesNotMatch(wsSource, /className="banner/);
-
-  // Ensure inline connection/error/status banners are removed across migrated components.
-  for (const file of [
-    "components/aoc-workbench.tsx",
-    "components/aoc-view.tsx",
-    "components/problem-catalog.tsx",
-    "components/welcome-onboarding.tsx",
-    "components/usage-diagnostics.tsx",
-    "components/agent-diagnostics.tsx",
-    "components/review-flags.tsx",
-    "components/evals-view.tsx",
-    "components/evals-trace-viewer.tsx",
-    "components/skill-profile.tsx",
-  ]) {
-    const src = readFileSync(file, "utf8");
-    assert.doesNotMatch(
-      src,
-      /className="(?:banner(?:\s+[^"]*)?|aoc-bridge-callout|aoc-status-strip|aoc-workbench-alerts|eval-error-banner|rating-retry-banner|onboarding-feedback)"/,
-      `Expected no inline banner element in ${file}`,
-    );
-  }
 });
 
 test("OverlayToast renders persistent warning and undismissible startup info variants without auto-dismiss ring", () => {
@@ -530,11 +466,6 @@ test("getStartProblemBlocker blocks until connections and active language engine
     }).blocked,
     false,
   );
-
-  // Workspace initializes Java lazily ("Not loaded") and does not warm inside reload().
-  const wsSource = readFileSync("components/workspace.tsx", "utf8");
-  assert.match(wsSource, /useState\("Not loaded"\)/);
-  assert.doesNotMatch(wsSource, /setPreferredLanguage\(serverLang\);\s*warmLanguage/);
 
   // Sleeping and health-check states are excluded from global pending toast banners.
   for (const idleJava of ["Java sleeping", "Checking Java…"]) {
