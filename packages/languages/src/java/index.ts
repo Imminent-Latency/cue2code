@@ -67,7 +67,13 @@ export function createJavaIntelligencePlugin(
       diagnostics: true,
       completion: true,
       completionResolve: true,
+      hover: true,
+      signatureHelp: true,
+      definition: true,
+      references: true,
+      documentSymbols: true,
       codeActions: true,
+      format: true,
     },
     snippets: javaSnippets,
     commentWordScanner: (source) =>

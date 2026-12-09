@@ -3,12 +3,16 @@ import {
   identityCoordinateMap,
   isCStyleComment,
   WorkerLspEngine,
-  type DocumentTransform,
+  type FallbackLspTransport,
   type LanguageHostHooks,
   type LanguageIntelligencePlugin,
+  type LanguageLspEngine,
   type SnippetDef,
 } from "@cue2code/intellisense";
-import { defaultWorkerPoolRunner, type LanguageRuntimePlugin } from "@cue2code/runtimes";
+import {
+  defaultWorkerPoolRunner,
+  type LanguageRuntimePlugin,
+} from "@cue2code/runtimes";
 import { findRustRunnableLines, maskRustSource } from "./runnable";
 
 export { findRustRunnableLines, maskRustSource };
@@ -30,70 +34,148 @@ export const rustSnippets: SnippetDef[] = [
   {
     label: "minheap",
     detail: "Min-heap using BinaryHeap<Reverse<T>>",
-    insertText: "let mut heap = BinaryHeap::new();\nheap.push(Reverse(${1:val}));$0",
+    insertText:
+      "let mut heap = BinaryHeap::new();\nheap.push(Reverse(${1:val}));$0",
   },
 ];
 
-export function createRustEngine(
-  hooks: { documentTransform?: DocumentTransform } = {},
-): WorkerLspEngine {
-  return new WorkerLspEngine({
-    name: "Rust LSP",
-    workerUrl: "/runtimes/rust/lsp-worker.js",
-    readyState: RUST_READY_STATE,
-    readyDetail: "Rust 2024 · stdlib completions, hover & syntax diagnostics",
-    warmingState: "Warming Rust…",
-    warmingDetail: "Starting browser Rust language service…",
-    checkingState: "Checking Rust…",
-    sleepingState: RUST_SLEEPING_STATE,
-    sleepingDetail: "Paused while window was inactive · warms automatically when active",
-    unavailableState: RUST_UNAVAILABLE_STATE,
-    idleDetail: "Rust 2024 · browser stdlib LSP (MIT OR Apache-2.0)",
-    transformRequest(method, data) {
-      const rawText = String(data.text ?? "");
-      const workspaceFiles =
-        (data.workspaceFiles as Record<string, string> | undefined) ?? undefined;
-      const supportContext = data.supportContext;
+class HybridRustEngine extends WorkerLspEngine {
+  private readonly fallbackTransport?: FallbackLspTransport;
+  private nativeChecked = false;
+  private nativeAvailable = false;
 
-      const isSingleFile = !workspaceFiles || Object.keys(workspaceFiles).length <= 1;
-      const transformed =
-        supportContext !== undefined && isSingleFile && hooks.documentTransform
-          ? hooks.documentTransform.transform({
-              text: rawText,
-              workspaceFiles,
-              hostContext: supportContext,
-            })
-          : { text: rawText, map: identityCoordinateMap() };
+  constructor(hooks: LanguageHostHooks = {}) {
+    super({
+      name: "Rust LSP",
+      workerUrl: "/runtimes/rust/lsp-worker.js",
+      readyState: RUST_READY_STATE,
+      readyDetail: "Rust 2024 · stdlib completions, hover & syntax diagnostics",
+      warmingState: "Warming Rust…",
+      warmingDetail: "Starting browser Rust language service…",
+      checkingState: "Checking Rust…",
+      sleepingState: RUST_SLEEPING_STATE,
+      sleepingDetail:
+        "Paused while window was inactive · warms automatically when active",
+      unavailableState: RUST_UNAVAILABLE_STATE,
+      idleDetail: "Rust 2024 · browser stdlib LSP (MIT OR Apache-2.0)",
+      transformRequest(method, data) {
+        const rawText = String(data.text ?? "");
+        const filePath =
+          typeof data.filePath === "string" ? data.filePath : "solution.rs";
+        const workspaceFiles =
+          (data.workspaceFiles as Record<string, string> | undefined) ?? undefined;
+        const supportContext = data.supportContext;
 
-      const pos = data.position as { line: number; character: number } | undefined;
-      const shiftedPos = pos ? transformed.map.toEnginePosition(pos) : undefined;
+        const isSingleFile =
+          !workspaceFiles || Object.keys(workspaceFiles).length <= 1;
+        const transformed =
+          supportContext !== undefined && isSingleFile && hooks.documentTransform
+            ? hooks.documentTransform.transform({
+                text: rawText,
+                workspaceFiles,
+                hostContext: supportContext,
+              })
+            : { text: rawText, map: identityCoordinateMap() };
 
-      return {
-        payload: {
-          content: transformed.text,
-          ...(shiftedPos
-            ? { line: shiftedPos.line, character: shiftedPos.character }
-            : {}),
-        },
-        unshift(res) {
-          if (method === "diagnostics" && res && Array.isArray(res.diagnostics)) {
-            return res.diagnostics
-              .filter(
-                (d: any) => !transformed.map.isSyntheticLine(d?.range?.start?.line ?? 0),
-              )
-              .map((d: any) => ({
-                ...d,
-                range: transformed.map.toUserRange(d.range),
-              }));
+        const pos = data.position as
+          | { line: number; character: number }
+          | undefined;
+        const shiftedPos = pos
+          ? transformed.map.toEnginePosition(pos)
+          : undefined;
+
+        return {
+          payload: {
+            content: transformed.text,
+            filePath,
+            ...(workspaceFiles ? { workspaceFiles } : {}),
+            ...(shiftedPos
+              ? { line: shiftedPos.line, character: shiftedPos.character }
+              : {}),
+          },
+          unshift(res) {
+            if (method === "diagnostics" && res && Array.isArray(res.diagnostics)) {
+              return res.diagnostics
+                .filter(
+                  (d: any) =>
+                    !transformed.map.isSyntheticLine(d?.range?.start?.line ?? 0),
+                )
+                .map((d: any) => ({
+                  ...d,
+                  range: transformed.map.toUserRange(d.range),
+                }));
+            }
+            if (method === "completion" && res && Array.isArray(res.items)) {
+              return res.items;
+            }
+            if (
+              (method === "definition" || method === "references") &&
+              Array.isArray(res)
+            ) {
+              return res
+                .filter(
+                  (l: any) =>
+                    !l?.range?.start ||
+                    !transformed.map.isSyntheticLine(l.range.start.line),
+                )
+                .map((l: any) => ({
+                  ...l,
+                  range: transformed.map.toUserRange(l.range),
+                }));
+            }
+            if (method === "documentSymbols" && Array.isArray(res)) {
+              return res
+                .filter(
+                  (s: any) =>
+                    !s?.range?.start ||
+                    !transformed.map.isSyntheticLine(s.range.start.line),
+                )
+                .map((s: any) => ({
+                  ...s,
+                  range: transformed.map.toUserRange(s.range),
+                  selectionRange: transformed.map.toUserRange(s.selectionRange),
+                }));
+            }
+            return res;
+          },
+        };
+      },
+    });
+    this.fallbackTransport = hooks.fallbackTransport;
+  }
+
+  override async request(
+    method: string,
+    data: Record<string, unknown> = {},
+    signal?: AbortSignal,
+  ) {
+    if (this.fallbackTransport) {
+      if (!this.nativeChecked) {
+        this.nativeChecked = true;
+        try {
+          const probe = await this.fallbackTransport("prepare", {}, signal);
+          this.nativeAvailable = Boolean(probe?.status?.available && probe?.status?.ready);
+        } catch {
+          this.nativeAvailable = false;
+        }
+      }
+      if (this.nativeAvailable) {
+        try {
+          const native = await this.fallbackTransport(method, data, signal);
+          if (native?.available && native.result !== undefined) {
+            return native.result;
           }
-          if (method === "completion" && res && Array.isArray(res.items)) {
-            return res.items;
-          }
-          return res;
-        },
-      };
-    },
-  });
+        } catch {
+          /* fall back to browser clean-room worker */
+        }
+      }
+    }
+    return super.request(method, data, signal);
+  }
+}
+
+export function createRustEngine(hooks: LanguageHostHooks = {}): LanguageLspEngine {
+  return new HybridRustEngine(hooks);
 }
 
 export function createRustIntelligencePlugin(
@@ -114,6 +196,9 @@ export function createRustIntelligencePlugin(
       diagnostics: true,
       completion: true,
       hover: true,
+      signatureHelp: true,
+      definition: true,
+      documentSymbols: true,
     },
     snippets: rustSnippets,
     commentWordScanner: (source) =>
@@ -124,7 +209,10 @@ export function createRustIntelligencePlugin(
     },
     createEngine: (hooks) =>
       createRustEngine({
-        documentTransform: hooks.documentTransform ?? defaultHooks.documentTransform,
+        documentTransform:
+          hooks.documentTransform ?? defaultHooks.documentTransform,
+        fallbackTransport:
+          hooks.fallbackTransport ?? defaultHooks.fallbackTransport,
       }),
   };
 }
@@ -132,19 +220,16 @@ export function createRustIntelligencePlugin(
 export function createRustRuntimePlugin(
   runner = defaultWorkerPoolRunner,
 ): LanguageRuntimePlugin {
-  const engineLabel = "wasm-rustc WASI fallback";
   return {
     id: "rust",
-    label: "Rust (Local / WASI fallback)",
-    engineLabel,
-    workerUrl: "/runtimes/rust/exec-worker.js",
-    hostKey: "rust",
+    label: "Rust (2024)",
+    engineLabel: "Rust local rustc runner (AoC)",
     offlineCapable: false,
     run: (req) =>
       runner.run(req, {
         workerUrl: "/runtimes/rust/exec-worker.js",
         hostKey: "rust",
-        engineLabel,
+        engineLabel: "Rust",
       }),
   };
 }

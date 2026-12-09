@@ -176,6 +176,11 @@ export function cue2codeIntelliSenseRegistry(): IntelliSenseRegistry {
     },
     rust: {
       isWorkspaceMultiFile: isMultiFile,
+      fallbackTransport: async (method: string, params: Record<string, unknown>) =>
+        api("/api/rust/lsp", {
+          method: "POST",
+          body: JSON.stringify({ method, ...params }),
+        }),
       documentTransform: {
         transform(input: DocumentTransformInput) {
           const supportContext = input.hostContext as SupportContext | undefined;

@@ -295,7 +295,13 @@ onmessage = ({ data }) => {
           data.method === "change" ||
           data.method === "completion" ||
           data.method === "codeActions" ||
-          data.method === "inspect";
+          data.method === "inspect" ||
+          data.method === "hover" ||
+          data.method === "signatureHelp" ||
+          data.method === "definition" ||
+          data.method === "references" ||
+          data.method === "documentSymbols" ||
+          data.method === "format";
         if (data.workspaceFiles) {
           await syncWorkspace(data.workspaceFiles, targetUri);
         } else if (
@@ -372,6 +378,82 @@ onmessage = ({ data }) => {
             15000,
           );
           postMessage({ id: data.id, result });
+        } else if (data.method === "hover") {
+          currentText = data.text;
+          await ensureDocSynced(targetUri, data.text);
+          const result = await client.request(
+            "textDocument/hover",
+            { textDocument: { uri: targetUri }, position: data.position },
+            15000,
+          );
+          postMessage({ id: data.id, result: result ?? null });
+        } else if (data.method === "signatureHelp") {
+          currentText = data.text;
+          await ensureDocSynced(targetUri, data.text);
+          const result = await client.request(
+            "textDocument/signatureHelp",
+            { textDocument: { uri: targetUri }, position: data.position },
+            15000,
+          );
+          postMessage({ id: data.id, result: result ?? null });
+        } else if (data.method === "definition") {
+          currentText = data.text;
+          await ensureDocSynced(targetUri, data.text);
+          const result = await client.request(
+            "textDocument/definition",
+            { textDocument: { uri: targetUri }, position: data.position },
+            15000,
+          );
+          postMessage({ id: data.id, result: result ?? null });
+        } else if (data.method === "references") {
+          currentText = data.text;
+          await ensureDocSynced(targetUri, data.text);
+          try {
+            const result = await client.request(
+              "textDocument/references",
+              {
+                textDocument: { uri: targetUri },
+                position: data.position,
+                context: { includeDeclaration: Boolean(data.includeDeclaration) },
+              },
+              15000,
+            );
+            postMessage({ id: data.id, result: Array.isArray(result) ? result : [] });
+          } catch {
+            postMessage({ id: data.id, result: [] });
+          }
+        } else if (data.method === "documentSymbols") {
+          currentText = data.text;
+          await ensureDocSynced(targetUri, data.text);
+          try {
+            const result = await client.request(
+              "textDocument/documentSymbol",
+              { textDocument: { uri: targetUri } },
+              15000,
+            );
+            postMessage({ id: data.id, result: Array.isArray(result) ? result : [] });
+          } catch {
+            postMessage({ id: data.id, result: [] });
+          }
+        } else if (data.method === "format") {
+          currentText = data.text;
+          await ensureDocSynced(targetUri, data.text);
+          try {
+            const result = await client.request(
+              "textDocument/formatting",
+              {
+                textDocument: { uri: targetUri },
+                options: {
+                  tabSize: Number(data.options?.tabSize ?? 4),
+                  insertSpaces: data.options?.insertSpaces !== false,
+                },
+              },
+              15000,
+            );
+            postMessage({ id: data.id, result: Array.isArray(result) ? result : [] });
+          } catch {
+            postMessage({ id: data.id, result: [] });
+          }
         } else if (data.method === "inspect") {
           const previousDoc = openDocs.get(targetUri)?.text ?? currentText;
           try {
