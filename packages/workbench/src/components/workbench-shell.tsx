@@ -11,7 +11,8 @@ import {
   PanelRightClose,
   RotateCcw,
 } from "lucide-react";
-import { useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useState, type DragEvent, type ReactNode } from "react";
+import type { WorkbenchExtensionHost } from "../extensions";
 import {
   DOCK_ZONES,
   isZoneAllowed,
@@ -50,6 +51,7 @@ export function WorkbenchShell({
   windows,
   features,
   layoutController,
+  extensionHost,
   splitStorageKeys,
   splitStorage,
   splitInitials,
@@ -63,15 +65,40 @@ export function WorkbenchShell({
   windows: WorkbenchWindowDef[];
   features: WorkbenchFeatures;
   layoutController: WorkbenchLayoutController;
+  extensionHost?: WorkbenchExtensionHost;
   splitStorageKeys: { left: string; right: string; bottom: string };
   splitStorage?: StorageAdapter;
   splitInitials?: { left?: number; right?: number; bottom?: number };
 }) {
+  const [, setHostRev] = useState(0);
+  useEffect(() => {
+    if (!extensionHost) return;
+    return extensionHost.subscribe(() => setHostRev((n) => n + 1));
+  }, [extensionHost]);
+
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropZone, setDropZone] = useState<DockZone | null>(null);
   const [dropTabId, setDropTabId] = useState<string | null>(null);
 
-  const enabledWindows = windows.filter((w) => !w.disabled);
+  const mergedWindows: WorkbenchWindowDef[] = [...windows];
+  if (extensionHost) {
+    const existingIds = new Set(mergedWindows.map((w) => w.id));
+    for (const pane of extensionHost.getDockPanes()) {
+      if (existingIds.has(pane.id)) continue;
+      mergedWindows.push({
+        id: pane.id,
+        title: pane.title,
+        icon: pane.icon,
+        defaultZone: pane.defaultZone,
+        allowedZones: pane.allowedZones,
+        badge: pane.badge,
+        headerActions: pane.headerActions,
+        render: pane.render,
+      });
+    }
+  }
+
+  const enabledWindows = mergedWindows.filter((w) => !w.disabled);
   const windowMap = new Map(enabledWindows.map((w) => [w.id, w]));
   const { layout } = layoutController;
 

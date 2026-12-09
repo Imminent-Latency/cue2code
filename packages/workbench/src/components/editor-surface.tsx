@@ -1,8 +1,18 @@
 "use client";
 
 import { Button, Paper } from "@mantine/core";
-import { Code2, X } from "lucide-react";
+import { Code2, Columns2, FileText, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import type { VirtualEditorTab } from "../extensions";
+
+export type SplitRightGroupProps = {
+  activeFile?: string;
+  openTabs?: string[];
+  onSelectTab?: (path: string) => void;
+  onCloseTab?: (path: string) => void;
+  onCloseSplit: () => void;
+  editor: ReactNode;
+};
 
 export function EditorSurface({
   multiFileTabs,
@@ -12,6 +22,14 @@ export function EditorSurface({
   activeEntryPath: _activeEntryPath,
   onSelectTab,
   onCloseTab,
+  virtualTabs = [],
+  activeVirtualTabId,
+  onSelectVirtualTab,
+  onCloseVirtualTab,
+  renderVirtualTab,
+  splitRight,
+  onToggleSplit,
+  breadcrumbs,
   headerControls,
   editor,
   saveStatus,
@@ -29,6 +47,14 @@ export function EditorSurface({
   activeEntryPath?: string;
   onSelectTab?: (path: string) => void;
   onCloseTab?: (path: string) => void;
+  virtualTabs?: VirtualEditorTab[];
+  activeVirtualTabId?: string;
+  onSelectVirtualTab?: (id: string) => void;
+  onCloseVirtualTab?: (id: string) => void;
+  renderVirtualTab?: (tab: VirtualEditorTab) => ReactNode;
+  splitRight?: SplitRightGroupProps | null;
+  onToggleSplit?: () => void;
+  breadcrumbs?: ReactNode;
   headerControls?: ReactNode;
   editor: ReactNode;
   saveStatus: string;
@@ -49,7 +75,13 @@ export function EditorSurface({
     if (start < strip.scrollLeft) strip.scrollLeft = start;
     else if (end > strip.scrollLeft + strip.clientWidth)
       strip.scrollLeft = end - strip.clientWidth;
-  }, [activeFile, openTabs.length]);
+  }, [activeFile, activeVirtualTabId, openTabs.length, virtualTabs.length]);
+
+  const activeVirtualTab = activeVirtualTabId
+    ? virtualTabs.find((t) => t.id === activeVirtualTabId)
+    : undefined;
+
+  const hasHeaderRight = Boolean(headerControls || onToggleSplit);
 
   return (
     <Paper className="panel coding-pane wb-center-pane">
@@ -63,7 +95,7 @@ export function EditorSurface({
           >
             {openTabs.map((tabPath) => {
               const labelName = tabPath.split("/").pop() ?? tabPath;
-              const isActiveTab = tabPath === activeFile;
+              const isActiveTab = !activeVirtualTab && tabPath === activeFile;
               return (
                 <div
                   key={tabPath}
@@ -93,18 +125,133 @@ export function EditorSurface({
                 </div>
               );
             })}
+            {virtualTabs.map((vtab) => {
+              const isActiveV = activeVirtualTab?.id === vtab.id;
+              return (
+                <div
+                  key={`vtab:${vtab.id}`}
+                  className={
+                    "aoc-open-tab wb-virtual-tab" + (isActiveV ? " active" : "")
+                  }
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isActiveV}
+                    className="aoc-open-tab-btn"
+                    title={vtab.title}
+                    onClick={() => onSelectVirtualTab?.(vtab.id)}
+                  >
+                    <FileText size={13} />
+                    <span>{vtab.title}</span>
+                  </button>
+                  {onCloseVirtualTab && (
+                    <button
+                      type="button"
+                      className="aoc-open-tab-close"
+                      aria-label={`Close ${vtab.title}`}
+                      onClick={() => onCloseVirtualTab(vtab.id)}
+                    >
+                      <X size={11} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         ) : (
           <span className="file-tab">
             <Code2 size={16} /> {singleFileLabel}
           </span>
         )}
-        {headerControls && (
-          <div className="wb-editor-controls">{headerControls}</div>
+        {hasHeaderRight && (
+          <div className="wb-editor-controls">
+            {headerControls}
+            {onToggleSplit && (
+              <button
+                type="button"
+                className="wb-dock-action-btn"
+                title={splitRight ? "Close split editor" : "Split editor right"}
+                aria-label={splitRight ? "Close split editor" : "Split editor right"}
+                onClick={onToggleSplit}
+              >
+                <Columns2 size={14} />
+              </button>
+            )}
+          </div>
         )}
       </div>
+      {breadcrumbs}
       <div className="editor-section">
-        <div className="editor-area">{editor}</div>
+        {splitRight ? (
+          <div className="wb-editor-groups">
+            <div className="wb-editor-group">
+              <div
+                className="editor-area"
+                style={{ display: activeVirtualTab ? "none" : undefined }}
+              >
+                {editor}
+              </div>
+              {activeVirtualTab && renderVirtualTab && (
+                <div className="editor-area" style={{ overflow: "auto" }}>
+                  {renderVirtualTab(activeVirtualTab)}
+                </div>
+              )}
+            </div>
+            <div className="wb-editor-group" aria-label="Split editor group">
+              <div className="wb-editor-header" style={{ height: 30, minHeight: 30 }}>
+                <div className="aoc-file-tabs" role="tablist">
+                  {(splitRight.openTabs ?? (splitRight.activeFile ? [splitRight.activeFile] : [])).map(
+                    (tabPath) => {
+                      const labelName = tabPath.split("/").pop() ?? tabPath;
+                      const isActive = tabPath === splitRight.activeFile;
+                      return (
+                        <div
+                          key={`split:${tabPath}`}
+                          className={"aoc-open-tab" + (isActive ? " active" : "")}
+                        >
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={isActive}
+                            className="aoc-open-tab-btn"
+                            onClick={() => splitRight.onSelectTab?.(tabPath)}
+                          >
+                            <Code2 size={12} />
+                            <span>{labelName}</span>
+                          </button>
+                        </div>
+                      );
+                    },
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="wb-dock-action-btn"
+                  aria-label="Close split editor pane"
+                  onClick={splitRight.onCloseSplit}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+              <div className="editor-area">{splitRight.editor}</div>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div
+              className="editor-area"
+              style={{ display: activeVirtualTab ? "none" : undefined }}
+            >
+              {editor}
+            </div>
+            {activeVirtualTab && renderVirtualTab && (
+              <div className="editor-area" style={{ overflow: "auto" }}>
+                {renderVirtualTab(activeVirtualTab)}
+              </div>
+            )}
+          </>
+        )}
         <div className="editor-status">
           <span>{saveStatus}</span>
           <span className={diagnosticErrors ? "error-text" : ""} role="status">

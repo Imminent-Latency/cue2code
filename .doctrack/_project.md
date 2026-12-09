@@ -460,6 +460,17 @@ flowchart TD
 | packages/languages/src/jsts/stdlib-dts.ts | editor-and-languages | modular-ide-platform |
 | lib/rust-lsp.ts | editor-and-languages | modular-ide-platform |
 | app/api/rust/lsp/route.ts | editor-and-languages | modular-ide-platform |
+| app/ide/page.tsx | workspace-shell-and-routing | modular-dockable-workbench |
+| components/standalone-ide.tsx | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/vfs/src/pwa.ts | editor-and-languages | modular-ide-platform |
+| packages/workbench/src/ext/search.tsx | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/workbench/src/ext/outline.tsx | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/workbench/src/ext/command-palette.tsx | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/workbench/src/ext/settings.tsx | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/workbench/src/ext/status-bar.tsx | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/agents/src/ext/ai-assistant.tsx | agent-runtime-and-harness | modular-ide-platform |
+| public/ide-sw.js | workspace-shell-and-routing | modular-dockable-workbench |
+| public/manifest.webmanifest | workspace-shell-and-routing | modular-dockable-workbench |
 
 ## Init Progress
 
