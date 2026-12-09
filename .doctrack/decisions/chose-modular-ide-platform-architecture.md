@@ -43,12 +43,12 @@ Cue2Code's Monaco editor, 6-language browser WASM LSP/runner stack, and modular 
    - **Optional A — PWA Install**: 1-click installable window + OS `file_handlers` (`launchQueue`), disabled via `pwa: false` when embedded.
    - **Optional B — `LocalBridgeTransport`**: Swappable between `HttpWsBridgeTransport` (local Next.js server or Phase 5 `@cue2code/companion` CLI, zero Chrome extension) and `ChromeExtensionBridgeTransport` (zero-daemon Native Messaging).
    - **Optional C — Cue2Code Domain Extension**: Cue2Code-only `leetcode.com` / `adventofcode.com` cookie & judge bridging.
-4. **Phased execution**:
-   - Phase 0/1: Architecture ADR + immediate P0 stabilization PR (`fix/editor-runtime-intellisense-p0`) before file moves.
-   - Phase 2: Core 8-package extraction (`packages/*`) + Cue2Code migration with strict zero-`@/` import boundaries.
-   - Phase 3: Full IDE IntelliSense pass across all 6 languages + Hybrid Rust (`/api/rust/lsp` + upgraded browser worker).
-   - Phase 4: Center Editor Groups, built-in IDE extensions, AI Assistant extension, offline/PWA support, and standalone browser sandbox.
-   - Phase 5: Standalone `@cue2code/companion` CLI and security-reviewed Native Messaging host expansion for allowlisted local LSPs/CLIs/FS.
+4. **Phased execution (Implemented Phases 0–5)**:
+   - Phase 0/1: Architecture ADR + immediate P0 stabilization PR (`fix/editor-runtime-intellisense-p0`) merged to `main`.
+   - Phase 2: Core 8-package extraction + Cue2Code migration with strict zero-`@/lib` import boundaries.
+   - Phase 3: Full IDE IntelliSense pass across all 6 languages + Hybrid Rust (`/api/rust/lsp` + upgraded clean-room browser worker).
+   - Phase 4: Center Editor Groups, 5 toggleable built-in IDE extensions, policy-gated AI Assistant extension, offline/PWA support, `<DefaultWorkbench />`, and standalone `/ide` sandbox route.
+   - Phase 5: Standalone `@cue2code/companion` loopback WebSocket CLI (`Origin` + pairing token + symlink-safe workspace/command jail), opt-in pinned Native Messaging extensions in `tools/cue2code-acp-host.mjs`, and lazy MV3 `optional_permissions` in `spikes/leetcode/extension/`.
 
 ## Alternatives Considered
 - **15+ separate packages upfront (`packages/lang-*`, `packages/ext-*`)**: Rejected for Phases 2–4 due to workspace config boilerplate while contracts settle; subpath exports inside isolated folders preserve identical tree-shaking and allow a mechanical split later.

@@ -471,6 +471,10 @@ flowchart TD
 | packages/agents/src/ext/ai-assistant.tsx | agent-runtime-and-harness | modular-ide-platform |
 | public/ide-sw.js | workspace-shell-and-routing | modular-dockable-workbench |
 | public/manifest.webmanifest | workspace-shell-and-routing | modular-dockable-workbench |
+| packages/companion/src/server.mjs | leetcode-bridge-and-catalog | modular-ide-platform |
+| packages/companion/src/security.mjs | leetcode-bridge-and-catalog | modular-ide-platform |
+| packages/companion/src/protocol.mjs | leetcode-bridge-and-catalog | modular-ide-platform |
+| packages/companion/src/cli.mjs | leetcode-bridge-and-catalog | modular-ide-platform |
 
 ## Init Progress
 
