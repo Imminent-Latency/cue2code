@@ -28,7 +28,9 @@ test("legacy WAL records migrate into isolated libraries, with recoverable repla
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
   };
+  change("CUE_DATA_DIR", home);
   change("DUO_DATA_DIR", home);
+  change("DUO_SETTINGS_FILE", path.join(home, "agent-settings.json"));
   change("DUO_DATABASE");
   change("DUO_BACKUP_DIR");
   change("DUO_MODE");
@@ -180,7 +182,9 @@ test("legacy WAL records migrate into isolated libraries, with recoverable repla
   } finally {
     await legacy.close();
     for (const key of [
+      "CUE_DATA_DIR",
       "DUO_DATA_DIR",
+      "DUO_SETTINGS_FILE",
       "DUO_DATABASE",
       "DUO_BACKUP_DIR",
       "DUO_MODE",

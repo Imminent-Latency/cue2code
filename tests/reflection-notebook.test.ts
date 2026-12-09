@@ -391,9 +391,11 @@ test("ReflectionNotebook: WASM backend smoke test & timing", async () => {
     assert.deepEqual(res.result, [42, 4]);
     const cp = await nb.checkpoint();
     assert.ok(cp.dumpBytes > 0);
-    console.log(
-      `[wasm smoke] createMs=${createMs}ms, evalMs=${evalMs}ms, dumpBytes=${cp.dumpBytes}`,
-    );
+    if (process.env.DEBUG_NOTEBOOK_TESTS) {
+      console.log(
+        `[wasm smoke] createMs=${createMs}ms, evalMs=${evalMs}ms, dumpBytes=${cp.dumpBytes}`,
+      );
+    }
   } finally {
     await nb.close();
   }
@@ -427,9 +429,11 @@ test("compactNotebookContext reduces prompt payload size by >90%", () => {
       solvingChunks: stock.solvingChunks ?? [],
     }).length;
     const stockCompact = JSON.stringify(compactNotebookContext(stock)).length;
-    console.log(
-      `[compactContext Stock] full=${(stockFull / 1024).toFixed(1)}KB -> compact=${(stockCompact / 1024).toFixed(1)}KB (${((1 - stockCompact / stockFull) * 100).toFixed(1)}% smaller)`,
-    );
+    if (process.env.DEBUG_NOTEBOOK_TESTS) {
+      console.log(
+        `[compactContext Stock] full=${(stockFull / 1024).toFixed(1)}KB -> compact=${(stockCompact / 1024).toFixed(1)}KB (${((1 - stockCompact / stockFull) * 100).toFixed(1)}% smaller)`,
+      );
+    }
     assert.ok(stockCompact < 15_000);
   }
 });

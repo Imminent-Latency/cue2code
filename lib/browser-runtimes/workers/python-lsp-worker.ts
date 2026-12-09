@@ -7,6 +7,7 @@ const dynamicImport = (url: string): Promise<any> =>
 
 let workspace: any = null;
 let PositionCtor: any = null;
+let RangeCtor: any = null;
 let ruffWorkspace: any = null;
 const fileHandles = new Map<string, any>();
 const builtinHandles = new Map<string, any>();
@@ -20,6 +21,7 @@ const readyPromise = (async () => {
   const ty = await dynamicImport("/runtimes/python/ty/ty_wasm.js");
   await ty.default("/runtimes/python/ty/ty_wasm_bg.wasm");
   PositionCtor = ty.Position;
+  RangeCtor = ty.Range;
   workspace = new ty.Workspace("/", ty.PositionEncoding.Utf16, {});
 
   try {
@@ -85,17 +87,29 @@ function syncWorkspaceFiles(
   return syncFile(activePath, activeContent);
 }
 
-function toZeroBasedRange(r: any) {
+function safeFree(obj: any) {
+  if (obj && typeof obj === "object" && obj.__wbg_ptr) {
+    obj.free?.();
+  }
+}
+
+function toZeroBasedPosition(p: any) {
   return {
-    start: {
-      line: Math.max(0, Number(r.start.line ?? 1) - 1),
-      character: Math.max(0, Number(r.start.column ?? 1) - 1),
-    },
-    end: {
-      line: Math.max(0, Number(r.end.line ?? 1) - 1),
-      character: Math.max(0, Number(r.end.column ?? 1) - 1),
-    },
+    line: Math.max(0, Number(p?.line ?? 1) - 1),
+    character: Math.max(0, Number(p?.column ?? 1) - 1),
   };
+}
+
+function toZeroBasedRange(r: any) {
+  const startPos = r?.start;
+  const endPos = r?.end;
+  const out = {
+    start: toZeroBasedPosition(startPos),
+    end: toZeroBasedPosition(endPos),
+  };
+  safeFree(startPos);
+  safeFree(endPos);
+  return out;
 }
 
 function mapRuffLocation(
@@ -116,6 +130,40 @@ function mapRuffLocation(
   };
 }
 
+function rangesOverlap(a: any, b: any): boolean {
+  if (!a?.start || !b?.start) return false;
+  if (a.end.line < b.start.line || b.end.line < a.start.line) return false;
+  if (a.end.line === b.start.line && a.end.character < b.start.character) return false;
+  if (b.end.line === a.start.line && b.end.character < a.start.character) return false;
+  return true;
+}
+
+function mapLocationLinks(links: any[]) {
+  return links.map((link: any) => {
+    const sel = link.selection_range ?? link.full_range;
+    const mapped = {
+      uri: String(link.path ?? ""),
+      range: toZeroBasedRange(sel),
+    };
+    safeFree(sel);
+    safeFree(link);
+    return mapped;
+  });
+}
+
+function freeTextEdits(rawEdits: any[]) {
+  return rawEdits.map((e: any) => {
+    const range = e.range;
+    const mapped = {
+      range: toZeroBasedRange(range),
+      newText: String(e.new_text ?? ""),
+    };
+    safeFree(range);
+    safeFree(e);
+    return mapped;
+  });
+}
+
 ctx.onmessage = async (event: MessageEvent) => {
   const msg = event.data;
   try {
@@ -127,11 +175,10 @@ ctx.onmessage = async (event: MessageEvent) => {
     }
 
     if (msg.type === "diagnostics") {
-      const workspaceFiles = msg.workspaceFiles as Record<string, string> | undefined;
       const { handle } = syncWorkspaceFiles(
         msg.path,
         String(msg.content ?? ""),
-        workspaceFiles,
+        msg.workspaceFiles as Record<string, string> | undefined,
       );
       const diagnostics: any[] = [];
       for (const d of workspace.checkFile(handle)) {
@@ -182,24 +229,13 @@ ctx.onmessage = async (event: MessageEvent) => {
         String(msg.content ?? ""),
         msg.workspaceFiles as Record<string, string> | undefined,
       );
-      // Position is 1-indexed in ty_wasm and consumed by value inside wasm-bindgen.
       const pos = new PositionCtor((msg.line ?? 0) + 1, (msg.character ?? 0) + 1);
       const rawItems = workspace.completions(handle, pos);
       const items = rawItems.map((c: any) => {
         const rawEdits = Array.isArray(c.additional_text_edits)
           ? c.additional_text_edits
           : undefined;
-        const additionalTextEdits = rawEdits
-          ? rawEdits.map((e: any) => {
-              const mapped = {
-                range: toZeroBasedRange(e.range),
-                newText: String(e.new_text ?? ""),
-              };
-              e.range?.free?.();
-              e.free?.();
-              return mapped;
-            })
-          : undefined;
+        const additionalTextEdits = rawEdits ? freeTextEdits(rawEdits) : undefined;
         const detail =
           c.detail ?? (c.module_name ? `from ${c.module_name}` : undefined);
         const out = {
@@ -212,14 +248,15 @@ ctx.onmessage = async (event: MessageEvent) => {
             ? { additionalTextEdits }
             : {}),
         };
-        c.free();
+        safeFree(c);
         return out;
       });
+      safeFree(pos);
       ctx.postMessage({ id: msg.id, ok: true, result: { items } });
       return;
     }
 
-    if (msg.type === "inspect") {
+    if (msg.type === "hover" || msg.type === "inspect") {
       const { handle } = syncWorkspaceFiles(
         msg.path,
         String(msg.content ?? ""),
@@ -228,11 +265,289 @@ ctx.onmessage = async (event: MessageEvent) => {
       const pos = new PositionCtor((msg.line ?? 0) + 1, (msg.character ?? 0) + 1);
       const h = workspace.hover(handle, pos);
       const markdown = h ? String(h.markdown ?? "") : "";
-      if (h) h.free();
+      const hRange = h?.range;
+      const range = hRange ? toZeroBasedRange(hRange) : undefined;
+      safeFree(hRange);
+      safeFree(h);
+      safeFree(pos);
       ctx.postMessage({
         id: msg.id,
         ok: true,
-        result: { hover: markdown ? { contents: [{ value: markdown }] } : null },
+        result: {
+          hover: markdown
+            ? { contents: [{ value: markdown }], ...(range ? { range } : {}) }
+            : null,
+        },
+      });
+      return;
+    }
+
+    if (msg.type === "signatureHelp") {
+      const { handle } = syncWorkspaceFiles(
+        msg.path,
+        String(msg.content ?? ""),
+        msg.workspaceFiles as Record<string, string> | undefined,
+      );
+      const pos = new PositionCtor((msg.line ?? 0) + 1, (msg.character ?? 0) + 1);
+      const sigHelp = workspace.signatureHelp(handle, pos);
+      safeFree(pos);
+      if (!sigHelp) {
+        ctx.postMessage({ id: msg.id, ok: true, result: null });
+        return;
+      }
+      const activeSignature = Number(sigHelp.active_signature ?? 0);
+      const rawSigs = Array.isArray(sigHelp.signatures) ? sigHelp.signatures : [];
+      let activeParameter = 0;
+      const signatures = rawSigs.map((s: any, idx: number) => {
+        if (idx === activeSignature && typeof s.active_parameter === "number") {
+          activeParameter = s.active_parameter;
+        }
+        const params = Array.isArray(s.parameters)
+          ? s.parameters.map((p: any) => {
+              const out = {
+                label: String(p.label ?? ""),
+                ...(p.documentation ? { documentation: String(p.documentation) } : {}),
+              };
+              safeFree(p);
+              return out;
+            })
+          : [];
+        const out = {
+          label: String(s.label ?? ""),
+          ...(s.documentation ? { documentation: String(s.documentation) } : {}),
+          parameters: params,
+        };
+        safeFree(s);
+        return out;
+      });
+      safeFree(sigHelp);
+      ctx.postMessage({
+        id: msg.id,
+        ok: true,
+        result:
+          signatures.length > 0
+            ? { signatures, activeSignature, activeParameter }
+            : null,
+      });
+      return;
+    }
+
+    if (msg.type === "definition" || msg.type === "references") {
+      const { handle } = syncWorkspaceFiles(
+        msg.path,
+        String(msg.content ?? ""),
+        msg.workspaceFiles as Record<string, string> | undefined,
+      );
+      const pos = new PositionCtor((msg.line ?? 0) + 1, (msg.character ?? 0) + 1);
+      const links =
+        msg.type === "definition"
+          ? workspace.gotoDefinition(handle, pos)
+          : workspace.gotoReferences(handle, pos);
+      safeFree(pos);
+      const mapped = Array.isArray(links) ? mapLocationLinks(links) : [];
+      ctx.postMessage({ id: msg.id, ok: true, result: mapped });
+      return;
+    }
+
+    if (msg.type === "inlayHints") {
+      const { handle } = syncWorkspaceFiles(
+        msg.path,
+        String(msg.content ?? ""),
+        msg.workspaceFiles as Record<string, string> | undefined,
+      );
+      const r = msg.range ?? { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+      const startPos = new PositionCtor((r.start?.line ?? 0) + 1, (r.start?.character ?? 0) + 1);
+      const endPos = new PositionCtor((r.end?.line ?? 0) + 1, (r.end?.character ?? 0) + 1);
+      const wasmRange = new RangeCtor(startPos, endPos);
+      const rawHints = workspace.inlayHints(handle, wasmRange);
+      safeFree(wasmRange);
+      const hints = Array.isArray(rawHints)
+        ? rawHints.map((h: any) => {
+            const parts = Array.isArray(h.label) ? h.label : [];
+            const label = parts
+              .map((p: any) => {
+                const txt = String(p.label ?? "");
+                safeFree(p);
+                return txt;
+              })
+              .join("");
+            const hPos = h.position;
+            const out = {
+              position: toZeroBasedPosition(hPos),
+              label,
+              ...(typeof h.kind === "number" ? { kind: h.kind } : {}),
+            };
+            safeFree(hPos);
+            safeFree(h);
+            return out;
+          })
+        : [];
+      ctx.postMessage({ id: msg.id, ok: true, result: hints });
+      return;
+    }
+
+    if (msg.type === "prepareRename") {
+      const { handle } = syncWorkspaceFiles(
+        msg.path,
+        String(msg.content ?? ""),
+        msg.workspaceFiles as Record<string, string> | undefined,
+      );
+      const pos = new PositionCtor((msg.line ?? 0) + 1, (msg.character ?? 0) + 1);
+      const range = workspace.prepareRename(handle, pos);
+      safeFree(pos);
+      if (!range) {
+        ctx.postMessage({ id: msg.id, ok: true, result: null });
+        return;
+      }
+      const mapped = toZeroBasedRange(range);
+      safeFree(range);
+      ctx.postMessage({ id: msg.id, ok: true, result: { range: mapped } });
+      return;
+    }
+
+    if (msg.type === "rename") {
+      const { handle } = syncWorkspaceFiles(
+        msg.path,
+        String(msg.content ?? ""),
+        msg.workspaceFiles as Record<string, string> | undefined,
+      );
+      const pos = new PositionCtor((msg.line ?? 0) + 1, (msg.character ?? 0) + 1);
+      const rawEdits = workspace.rename(handle, pos, String(msg.newName ?? ""));
+      safeFree(pos);
+      const edits = Array.isArray(rawEdits)
+        ? rawEdits.map((e: any) => {
+            const eRange = e.range;
+            const mapped = {
+              uri: String(e.path ?? ""),
+              range: toZeroBasedRange(eRange),
+              newText: String(e.new_text ?? ""),
+            };
+            safeFree(eRange);
+            safeFree(e);
+            return mapped;
+          })
+        : [];
+      ctx.postMessage({ id: msg.id, ok: true, result: { edits } });
+      return;
+    }
+
+    if (msg.type === "codeActions") {
+      const content = String(msg.content ?? "");
+      const { handle } = syncWorkspaceFiles(
+        msg.path,
+        content,
+        msg.workspaceFiles as Record<string, string> | undefined,
+      );
+      const reqRange = msg.range ?? { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+      const actions: Array<{ title: string; kind: string; edits: any[] }> = [];
+
+      for (const d of workspace.checkFile(handle)) {
+        const range = d.toRange(workspace);
+        const mappedRange = range ? toZeroBasedRange(range) : null;
+        if (mappedRange && rangesOverlap(mappedRange, reqRange)) {
+          const caList = workspace.codeActions(handle, d);
+          if (Array.isArray(caList)) {
+            for (const ca of caList) {
+              const edits = Array.isArray(ca.edits) ? freeTextEdits(ca.edits) : [];
+              if (edits.length > 0) {
+                actions.push({
+                  title: String(ca.title ?? "Apply fix"),
+                  kind: "quickfix",
+                  edits,
+                });
+              }
+              ca.free?.();
+            }
+          }
+        }
+        range?.free?.();
+        d.free();
+      }
+
+      if (ruffWorkspace && content) {
+        try {
+          const ruffList = ruffWorkspace.check(content);
+          if (Array.isArray(ruffList)) {
+            for (const item of ruffList) {
+              const fix = item?.fix;
+              const diagRange = mapRuffLocation(item);
+              if (!fix || !diagRange || !rangesOverlap(diagRange, reqRange)) continue;
+              const edits = Array.isArray(fix.edits)
+                ? fix.edits.map((e: any) => ({
+                    range: {
+                      start: {
+                        line: Math.max(0, Number(e.location?.row ?? 1) - 1),
+                        character: Math.max(0, Number(e.location?.column ?? 1) - 1),
+                      },
+                      end: {
+                        line: Math.max(0, Number(e.end_location?.row ?? 1) - 1),
+                        character: Math.max(0, Number(e.end_location?.column ?? 1) - 1),
+                      },
+                    },
+                    newText: String(e.content ?? ""),
+                  }))
+                : [];
+              if (edits.length > 0) {
+                actions.push({
+                  title: String(fix.message || `Fix ${item.code ?? "lint"}`),
+                  kind: "quickfix",
+                  edits,
+                });
+              }
+            }
+          }
+        } catch {
+          /* non-fatal ruff fix error */
+        }
+      }
+
+      ctx.postMessage({ id: msg.id, ok: true, result: actions });
+      return;
+    }
+
+    if (msg.type === "format") {
+      const content = String(msg.content ?? "");
+      let formatted: string | null = null;
+      if (ruffWorkspace) {
+        try {
+          formatted = String(ruffWorkspace.format(content));
+        } catch {
+          formatted = null;
+        }
+      }
+      if (formatted === null) {
+        try {
+          const { handle } = syncWorkspaceFiles(
+            msg.path,
+            content,
+            msg.workspaceFiles as Record<string, string> | undefined,
+          );
+          const maybe = workspace.format(handle);
+          if (typeof maybe === "string") formatted = maybe;
+        } catch {
+          formatted = null;
+        }
+      }
+      if (formatted === null || formatted === content) {
+        ctx.postMessage({ id: msg.id, ok: true, result: [] });
+        return;
+      }
+      const lines = content.split("\n");
+      ctx.postMessage({
+        id: msg.id,
+        ok: true,
+        result: [
+          {
+            range: {
+              start: { line: 0, character: 0 },
+              end: {
+                line: Math.max(0, lines.length - 1),
+                character: (lines[lines.length - 1] ?? "").length,
+              },
+            },
+            newText: formatted,
+          },
+        ],
       });
       return;
     }

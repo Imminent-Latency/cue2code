@@ -7,6 +7,11 @@ files:
   - spikes/leetcode/aoc-client.mjs
   - spikes/leetcode/extension/manifest.json
   - spikes/leetcode/extension/background.mjs
+  - packages/companion/src/server.mjs
+  - packages/companion/src/security.mjs
+  - packages/companion/src/protocol.mjs
+  - packages/companion/src/cli.mjs
+  - tools/cue2code-acp-host.mjs
   - spikes/leetcode/extension/bridge.mjs
   - spikes/leetcode/extension/browser-session.mjs
   - spikes/leetcode/extension/client.mjs
@@ -56,7 +61,7 @@ flowchart TD
 ```
 
 ### Components
-- [[components/leetcode-bridge-and-catalog/chrome-extension-bridge|Chrome Extension Bridge]] — MV3 service worker (`background.mjs`, `bridge.mjs`, `browser-session.mjs`, `judge-headers.mjs`), canonical GraphQL/HTML clients (`client.mjs`, `aoc-client.mjs`), and `prepare-extension.mjs` build sync.
+- [[components/leetcode-bridge-and-catalog/chrome-extension-bridge|Chrome Extension Bridge]] — MV3 service worker with lazy `optional_permissions` / `optional_host_permissions` (`background.mjs`, `bridge.mjs`, `browser-session.mjs`, `judge-headers.mjs`), canonical GraphQL/HTML clients (`client.mjs`, `aoc-client.mjs`), `prepare-extension.mjs` build sync, and optional `@cue2code/companion` loopback CLI + `tools/cue2code-acp-host.mjs` pinned-config local bridge.
 - [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]] — Typed `chrome.runtime.sendMessage` client (`lib/browser.ts`), connection state probe + auth popup watcher (`lib/leetcode-bridge.ts`), and start-blocker / alert builders (`lib/connection-alerts.ts`).
 - [[components/leetcode-bridge-and-catalog/catalog-sync-and-support|Catalog Sync and Support]] — Catalog page ingestion (`lib/catalog-sync.ts`, `app/api/catalog-sync/route.ts`), library export/backup/import-preview API (`app/api/library/route.ts`), imported coaching seeds (`lib/history-seed.ts`), and Java/C++ helper extraction & LSP line-offset wrapping (`lib/leetcode-support.ts`).
 - [[components/leetcode-bridge-and-catalog/problem-catalog-ui|Problem Catalog UI]] — Debounced problem search/difficulty/pagination view (`components/problem-catalog.tsx`) and `DOMPurify`-sanitized, example-card-grouped problem statement renderer (`components/problem-description.tsx`).

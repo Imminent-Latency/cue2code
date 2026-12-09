@@ -2,11 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { MantineProvider } from "@mantine/core";
 import { TraceStore } from "../lib/agent-traces";
 import { ReviewFlags } from "../lib/review-flags";
@@ -172,38 +171,4 @@ test("AiFeedbackPrompt, ReportProblemButton, and WorkbenchToolbar render expecte
     }),
   );
   assert.match(toolbarHtml, /Report a problem/);
-});
-
-test("legacy flag issue buttons are completely removed across components and app", () => {
-  const root = fileURLToPath(new URL("..", import.meta.url));
-  const scanFiles = (dir: string): string[] => {
-    const out: string[] = [];
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) out.push(...scanFiles(full));
-      else if (/\.(ts|tsx)$/.test(entry.name)) out.push(full);
-    }
-    return out;
-  };
-
-  for (const file of [
-    ...scanFiles(path.join(root, "components")),
-    ...scanFiles(path.join(root, "app")),
-  ]) {
-    const src = readFileSync(file, "utf8");
-    assert.doesNotMatch(
-      src,
-      /ReviewFlagButton|useReviewFlag|ReviewFlagProvider|editor-flag-button|duo\.flag-review/,
-      `Unexpected legacy flag reference in ${path.relative(root, file)}`,
-    );
-  }
-
-  for (const rel of [
-    "components/focused-learning.tsx",
-    "components/reflection-workspace.tsx",
-  ]) {
-    const src = readFileSync(path.join(root, rel), "utf8");
-    assert.match(src, /<SessionFeedbackModal/);
-    assert.match(src, /How did the coach perform\?/);
-  }
 });

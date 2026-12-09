@@ -93,9 +93,9 @@ test('judge diagnostics send no executable payload and never repeat a rejected P
   for(const {url,options} of requests){assert.match(url,/two-sum\/(interpret_solution|submit)\/$/);assert.deepEqual(JSON.parse(options.body),{});}
   assert.ok(result.every(r=>r.error.includes('CSRF')));assert.doesNotMatch(JSON.stringify(result),/private/);
 });
-test('package has no tabs/offscreen/content script capability and only LeetCode + AoC network access',async()=>{
+test('package has minimal core permissions, lazy optional permissions, and only LeetCode + AoC optional access',async()=>{
   const manifest=JSON.parse(await readFile(new URL('../extension/manifest.json',import.meta.url),'utf8'));
-  assert.deepEqual(manifest.permissions,['cookies','storage','declarativeNetRequestWithHostAccess','nativeMessaging']);assert.deepEqual(manifest.host_permissions,['https://leetcode.com/*','https://adventofcode.com/*']);assert.equal(manifest.content_scripts,undefined);
+  assert.deepEqual(manifest.permissions,['storage']);assert.deepEqual(manifest.optional_permissions,['cookies','declarativeNetRequestWithHostAccess','nativeMessaging']);assert.equal(manifest.host_permissions,undefined);assert.deepEqual(manifest.optional_host_permissions,['https://leetcode.com/*','https://adventofcode.com/*']);assert.equal(manifest.content_scripts,undefined);
 });
 const fixtureExtensionId='a'.repeat(32);
 test('judge header rules cannot affect other sites, tabs, operations or methods',()=>{
@@ -418,4 +418,90 @@ test('createAcpRelay enforces origin, port name, single connection, envelope saf
   assert.equal(page2.disconnected,true);
   assert.equal(nativePorts[1].disconnected,true);
   assert.equal(relay.isActive(),false);
+});
+
+test('background worker handles permissionsStatus, requestPermissions scopes, and lazy cookie listener attachment',async()=>{
+  const prevChrome=Object.getOwnPropertyDescriptor(globalThis,'chrome');
+  const grantedPerms=new Set();
+  const cookieChangedListeners=[];
+  const permAddedListeners=[];
+  const extMsgListeners=[];
+  const mockStorage={
+    _m:{},
+    async get(k){return typeof k==='string'?{[k]:this._m[k]}:{};},
+    async set(obj){Object.assign(this._m,obj);},
+    async remove(k){delete this._m[k];}
+  };
+  const keyFor=q=>JSON.stringify({p:[...(q.permissions||[])].sort(),o:[...(q.origins||[])].sort()});
+  let exposeCookiesApi=false;
+  const mockChrome={
+    runtime:{
+      id:'test-ext-id',
+      lastError:null,
+      getManifest:()=>({version:'0.5.0'}),
+      onConnectExternal:{addListener:()=>{}},
+      onMessageExternal:{addListener:fn=>extMsgListeners.push(fn)},
+      connectNative:()=>createFakePort()
+    },
+    storage:{local:mockStorage},
+    windows:{create:async()=>({id:1}),remove:async()=>{}},
+    tabs:{query:async()=>[]},
+    permissions:{
+      onAdded:{addListener:fn=>permAddedListeners.push(fn)},
+      async contains(q){
+        if(q.origins?.includes('https://leetcode.com/*'))return grantedPerms.has('leetcode');
+        if(q.origins?.includes('https://adventofcode.com/*'))return grantedPerms.has('aoc');
+        if(q.permissions?.includes('nativeMessaging'))return grantedPerms.has('nativeMessaging');
+        if(q.permissions?.includes('declarativeNetRequestWithHostAccess'))return grantedPerms.has('leetcode')||grantedPerms.has('aoc');
+        return grantedPerms.has(keyFor(q));
+      },
+      async request(q){
+        if(q.origins?.includes('https://leetcode.com/*')){grantedPerms.add('leetcode');exposeCookiesApi=true;return true;}
+        if(q.origins?.includes('https://adventofcode.com/*')){grantedPerms.add('aoc');exposeCookiesApi=true;return true;}
+        if(q.permissions?.includes('nativeMessaging')){grantedPerms.add('nativeMessaging');return true;}
+        return false;
+      }
+    },
+    get cookies(){
+      return exposeCookiesApi
+        ? {get:async()=>null,onChanged:{addListener:fn=>cookieChangedListeners.push(fn)}}
+        : undefined;
+    },
+    declarativeNetRequest:{updateSessionRules:async()=>{}}
+  };
+  Object.defineProperty(globalThis,'chrome',{configurable:true,writable:true,value:mockChrome});
+  try{
+    await import(`../extension/background.mjs?test=${Date.now()}`);
+    assert.equal(extMsgListeners.length,1);
+    const onMsg=extMsgListeners[0];
+    const callBg=(msg,caller=sender)=>new Promise(resolve=>onMsg(msg,caller,resolve));
+
+    const badCaller=await callBg({protocol:1,op:'permissionsStatus'},{url:'https://evil.example/'});
+    assert.equal(badCaller.ok,false);
+    assert.equal(badCaller.errorCode,'UNTRUSTED_CALLER');
+
+    const initialStatus=await callBg({protocol:1,op:'permissionsStatus'});
+    assert.equal(initialStatus.ok,true);
+    assert.equal(initialStatus.data.leetcodePermission,false);
+    assert.equal(initialStatus.data.nativeMessagingPermission,false);
+    assert.equal(cookieChangedListeners.length,0);
+
+    const invalidScope=await callBg({protocol:1,op:'requestPermissions',args:{scope:'unknown'}});
+    assert.equal(invalidScope.ok,false);
+    assert.equal(invalidScope.errorCode,'INVALID_SCOPE');
+
+    const grantLc=await callBg({protocol:1,op:'requestPermissions',args:{scope:'leetcode'}});
+    assert.equal(grantLc.ok,true);
+    assert.equal(grantLc.data.granted,true);
+    assert.equal(grantLc.data.capabilities.leetcodePermission,true);
+    assert.equal(grantLc.data.capabilities.judgeHeaderPermission,true);
+    assert.equal(cookieChangedListeners.length,1);
+
+    const grantNm=await callBg({protocol:1,op:'requestPermissions',args:{scope:'nativeMessaging'}});
+    assert.equal(grantNm.ok,true);
+    assert.equal(grantNm.data.capabilities.nativeMessagingPermission,true);
+  }finally{
+    if(prevChrome)Object.defineProperty(globalThis,'chrome',prevChrome);
+    else Reflect.deleteProperty(globalThis,'chrome');
+  }
 });

@@ -28,6 +28,25 @@ import {
 import { demoProblem } from "../lib/demo";
 import type { Attempt } from "../lib/types";
 
+function isolatedProviderEnv(
+  file: string,
+  extra: Record<string, string | undefined> = {},
+): Record<string, string | undefined> {
+  return {
+    DUO_OPENAI_PROVIDERS_FILE: file,
+    OLLAMA_API_KEY: undefined,
+    OPENROUTER_API_KEY: undefined,
+    OLLAMA_LOCAL_ENABLED: undefined,
+    OLLAMA_CLOUD_BASE_URL: undefined,
+    OPENROUTER_BASE_URL: undefined,
+    OLLAMA_HOST: undefined,
+    OPENAI_COMPAT_BASE_URL: undefined,
+    OPENAI_COMPAT_API_KEY: undefined,
+    OPENAI_COMPAT_MODELS: undefined,
+    ...extra,
+  };
+}
+
 function withEnv(
   patch: Record<string, string | undefined>,
   fn: () => Promise<void> | void,
@@ -481,7 +500,7 @@ test("OpenAiCompatRuntime respects AbortSignal during HTTP requests", async () =
       },
       async (baseUrl) => {
         await withEnv(
-          { DUO_OPENAI_PROVIDERS_FILE: file },
+          isolatedProviderEnv(file),
           async () => {
             upsertOpenAiCompatProvider(
               {
@@ -623,7 +642,7 @@ test("AgentRuntime.run executes validateOutput + evidence audit + revision loop 
       },
       async (baseUrl) => {
         await withEnv(
-          { DUO_OPENAI_PROVIDERS_FILE: file },
+          isolatedProviderEnv(file),
           async () => {
             upsertOpenAiCompatProvider(
               {
@@ -723,7 +742,7 @@ test("OpenAiCompatRuntime executes inline JSON tool call emitted in content and 
         );
       },
       async (baseUrl) => {
-        await withEnv({ DUO_OPENAI_PROVIDERS_FILE: file }, async () => {
+        await withEnv(isolatedProviderEnv(file), async () => {
           upsertOpenAiCompatProvider(
             {
               id: "ollama-cloud",
@@ -886,7 +905,7 @@ test("OpenAiCompatRuntime breaks 2-round no-op loops and AgentRuntime separates 
         );
       },
       async (baseUrl) => {
-        await withEnv({ DUO_OPENAI_PROVIDERS_FILE: file }, async () => {
+        await withEnv(isolatedProviderEnv(file), async () => {
           upsertOpenAiCompatProvider(
             {
               id: "ollama-cloud",
@@ -989,7 +1008,7 @@ test("openai-compat fast-fails hard quota 429 errors without retrying while retr
         );
       },
       async (baseUrl) => {
-        await withEnv({ DUO_OPENAI_PROVIDERS_FILE: file }, async () => {
+        await withEnv(isolatedProviderEnv(file), async () => {
           upsertOpenAiCompatProvider(
             {
               id: "ollama-cloud",

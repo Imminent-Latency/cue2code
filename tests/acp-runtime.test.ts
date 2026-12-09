@@ -419,6 +419,18 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     assert.equal(models.length, 1);
     assert.equal(models[0].model, "claude-acp/claude-test");
 
+    // Regression: even if host OLLAMA_API_KEY is present, NODE_TEST_CONTEXT keeps
+    // includeOpenAiCompatModels off unless explicitly enabled or requested.
+    const prevOllamaKey = process.env.OLLAMA_API_KEY;
+    process.env.OLLAMA_API_KEY = "test-isolated-ollama-key";
+    try {
+      const isolatedModels = await runtime.models();
+      assert.equal(isolatedModels.length, 1);
+    } finally {
+      if (prevOllamaKey === undefined) delete process.env.OLLAMA_API_KEY;
+      else process.env.OLLAMA_API_KEY = prevOllamaKey;
+    }
+
     const out = await runtime.run(
       "reflection coach",
       "Return the lookup output.",

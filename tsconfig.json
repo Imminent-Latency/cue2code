@@ -19,6 +19,23 @@
       }
     ],
     "paths": {
+      "@cue2code/vfs": ["./packages/vfs/src/index.ts"],
+      "@cue2code/vfs/*": ["./packages/vfs/src/*"],
+      "@cue2code/runtimes": ["./packages/runtimes/src/index.ts"],
+      "@cue2code/runtimes/*": ["./packages/runtimes/src/*"],
+      "@cue2code/intellisense": ["./packages/intellisense/src/index.ts"],
+      "@cue2code/intellisense/*": ["./packages/intellisense/src/*"],
+      "@cue2code/languages": ["./packages/languages/src/index.ts"],
+      "@cue2code/languages/*": ["./packages/languages/src/*/index.ts", "./packages/languages/src/*"],
+      "@cue2code/code-editor": ["./packages/code-editor/src/index.ts"],
+      "@cue2code/code-editor/*": ["./packages/code-editor/src/*"],
+      "@cue2code/workbench": ["./packages/workbench/src/index.ts"],
+      "@cue2code/workbench/workbench.css": ["./packages/workbench/src/workbench.css"],
+      "@cue2code/workbench/*": ["./packages/workbench/src/*"],
+      "@cue2code/agents": ["./packages/agents/src/index.ts"],
+      "@cue2code/agents/*": ["./packages/agents/src/*"],
+      "@cue2code/ide": ["./packages/ide/src/index.ts"],
+      "@cue2code/ide/*": ["./packages/ide/src/*"],
       "@/*": ["./*"]
     }
   },

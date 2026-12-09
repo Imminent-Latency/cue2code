@@ -72,6 +72,43 @@ const bodySchema = z.discriminatedUnion("method", [
     workspaceFiles: z.record(z.string(), z.string().max(500000)).optional(),
     supportContext: supportContextSchema,
   }),
+  z.object({
+    method: z.enum([
+      "hover",
+      "signatureHelp",
+      "definition",
+      "references",
+      "prepareRename",
+    ]),
+    text: z.string().max(200000),
+    position: positionSchema,
+    includeDeclaration: z.boolean().optional(),
+    filePath: z.string().max(180).optional(),
+    workspaceFiles: z.record(z.string(), z.string().max(500000)).optional(),
+    supportContext: supportContextSchema,
+  }),
+  z.object({
+    method: z.literal("rename"),
+    text: z.string().max(200000),
+    position: positionSchema,
+    newName: z.string().min(1).max(200),
+    filePath: z.string().max(180).optional(),
+    workspaceFiles: z.record(z.string(), z.string().max(500000)).optional(),
+    supportContext: supportContextSchema,
+  }),
+  z.object({
+    method: z.enum(["documentSymbols", "format"]),
+    text: z.string().max(200000),
+    options: z
+      .object({
+        tabSize: z.number().int().min(1).max(16).optional(),
+        insertSpaces: z.boolean().optional(),
+      })
+      .optional(),
+    filePath: z.string().max(180).optional(),
+    workspaceFiles: z.record(z.string(), z.string().max(500000)).optional(),
+    supportContext: supportContextSchema,
+  }),
 ]);
 
 export async function GET(req: Request) {
@@ -142,6 +179,32 @@ export async function POST(req: Request) {
         result: await server.inspect(
           body.text,
           body.position,
+          body.supportContext,
+          workspace(body),
+        ),
+      });
+    }
+    if (
+      body.method === "hover" ||
+      body.method === "signatureHelp" ||
+      body.method === "definition" ||
+      body.method === "references" ||
+      body.method === "documentSymbols" ||
+      body.method === "format" ||
+      body.method === "prepareRename" ||
+      body.method === "rename"
+    ) {
+      return json({
+        result: await server.queryMethod(
+          body.method,
+          body.text,
+          {
+            position: "position" in body ? body.position : undefined,
+            includeDeclaration:
+              "includeDeclaration" in body ? body.includeDeclaration : undefined,
+            options: "options" in body ? body.options : undefined,
+            newName: "newName" in body ? body.newName : undefined,
+          },
           body.supportContext,
           workspace(body),
         ),
