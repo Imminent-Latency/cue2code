@@ -72,7 +72,7 @@ export function useEditorChat(source: string, language: LanguageId = "java") {
       throw new Error(
         "Select fewer lines (up to 12,000 characters) before sending.",
       );
-    return { file: languageConfig(language).filename, cursor, selection };
+    return { file: current?.file ?? languageConfig(language).filename, cursor, selection };
   };
   return {
     current,

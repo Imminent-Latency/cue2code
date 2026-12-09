@@ -32,6 +32,7 @@ files:
   - lib/browser-runtimes/workers/js-exec-worker.ts
   - lib/browser-runtimes/workers/ts-check-worker.ts
   - lib/browser-runtimes/workers/cpp-exec-worker.ts
+  - lib/browser-runtimes/workers/java-exec-worker.ts
   - lib/browser-runtimes/workers/rust-lsp-worker.ts
   - lib/browser-runtimes/workers/rust-exec-worker.ts
   - tools/generate-third-party-notices.mjs
@@ -80,7 +81,7 @@ flowchart TD
 - [[components/editor-and-languages/java-browser-lsp|Java Browser LSP]] — Client-side `JavaEngine` running `javacs` inside a CheerpJ 5.0 Web Worker (`/java/worker.js`), synthetic LeetCode helper-type wrapping/unshifting, auto-import completion synthesis (`javaCompletions`), unresolved-type quick fixes (`importQuickFixes`), and `spikes/java-browser/` JAR preparation scripts.
 - [[components/editor-and-languages/cpp-clangd-lsp|C++ Clangd LSP]] — `CppEngine` supporting browser-first `@algoproclub/clangd-wasm` SharedWorker (`JSPI`) with automatic fallback to `POST/GET /api/cpp/lsp` (`CppLspServer` `-std=c++23`), single-file LeetCode wrapping, and multi-file AoC synchronization.
 - [[components/editor-and-languages/language-registry-and-runnables|Language Registry and Snippets]] — `ALL_LANGUAGE_IDS` / `LANGUAGE_CONFIGS` (`"java"`, `"cpp"`, `"python"`, `"javascript"`, `"typescript"`, `"rust"`), normalization (`python3`, `js`, `ts`, `rs`), `starterForLanguage`, and 6-language snippets (`snippetsForLanguage` in `lib/language-snippets.ts`).
-- **Six-Language Browser LSP & WASM Runners** (`lib/browser-lsp/`, `lib/browser-runtimes/`): Unified `getLanguageEngine(id)` / `LanguageLspEngine` registry + `WorkerLspEngine` RPC bridge (`/runtimes/{python/lsp,ts/check,rust/lsp}-worker.js`) and unified `runInBrowser()` runner across Pyodide 3.14 (+ `sortedcontainers`), QuickJS-NG WASM (+ `@datastructures-js/*` & `lodash` & Sucrase), `@yowasp/clang`, and `@live-codes/java-wasm` TeaVM OpenJDK 25.
+- **Six-Language Browser LSP & WASM Runners** (`lib/browser-lsp/`, `lib/browser-runtimes/`): Unified `getLanguageEngine(id)` / `LanguageLspEngine` registry + `WorkerLspEngine` RPC bridge (`lib/browser-runtimes/workers/python-lsp-worker.ts`, `ts-check-worker.ts`, `rust-lsp-worker.ts`, with `python-lsp-worker.ts` mounting `sortedcontainers`, pruning closed files, and converting 1-indexed `ty_wasm` ranges / 0-indexed `CompletionKind`s cleanly) and unified `runInBrowser()` runner across Pyodide 3.14 (+ `sortedcontainers`), QuickJS-NG WASM (+ `@datastructures-js/*` & `lodash` & Sucrase), `@yowasp/clang` (masked exception guard, `selectCppCompileSources`, nested WASI `Directory` trees), and `@live-codes/java-wasm` TeaVM OpenJDK 25 (`lib/browser-runtimes/workers/java-exec-worker.ts` supporting multi-file packages, `TEAVMFS1` non-Java VFS, and `args`).
 - [[components/editor-and-languages/comment-spellchecker|Comment Spellchecker]] — `installSpelling` + `SpellingClient` + `nspell` Web Worker (`/spell/worker.js`) checking only comment prose (`commentWords`) with a curated `codingVocabulary` allowlist and Quick Fix suggestions/session ignores.
 - [[components/editor-and-languages/language-reference-research|Language Reference and Research]] — Allowlisted official doc readers (`read_java_reference`, `read_cpp_reference`) and verified multi-tier research harnesses (`JavaResearch`, `CppResearch`) enforcing source-receipt integrity on coaching `technicalClaims`.
 
@@ -97,7 +98,7 @@ flowchart TD
 ## Dependencies
 - **Internal**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/assessment-and-recording|Assessment and Recording]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/advent-of-code-workbench|Advent of Code Workbench]]
 - **Concepts**: [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]
-- **Decisions**: [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
+- **Decisions**: [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]], [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]]
 - **Interfaces**: [[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]
 - **References**: [[references/imported/spikes-java-browser-README|Java Browser LSP Spike README]]
 - **External**: `@monaco-editor/loader`, `monaco-editor`, `nspell`, `zod`, CheerpJ 5.0 runtime + `javacs`, local `clangd` binary

@@ -7,8 +7,14 @@ import {
   dayStarterFile,
   defaultEntryPath,
   editorLanguageForPath,
+  selectCppCompileSources,
   starterFileContent,
 } from "../lib/aoc-project";
+import {
+  buildWasiDirectoryMap,
+  hasCppExceptionSyntax,
+} from "../lib/browser-runtimes/workers/cpp-exec-worker";
+import { encodeTeavmFs } from "../lib/browser-runtimes/workers/java-exec-worker";
 import {
   getConnectionAlert,
   getConnectionPendingStatus,
@@ -232,4 +238,42 @@ test("licensing compliance artifacts and clean-room Rust policy are intact", () 
     existsSync(path.join(root, "spikes", "browser-runtimes", "vendor", "ra-monaco-astro")),
     false,
   );
+});
+
+test("Java/C++ WASM workers handle multi-file filtering, masked exceptions, nested WASI dirs, and TeaVM FS", () => {
+  const root = process.cwd();
+  assert.equal(
+    existsSync(path.join(root, "lib", "browser-runtimes", "workers", "java-exec-worker.ts")),
+    true,
+  );
+  const prepareScript = readFileSync(path.join(root, "tools", "prepare-app.mjs"), "utf8");
+  assert.match(prepareScript, /java-exec-worker\.ts/);
+
+  // C++ exception guard ignores comments/strings and catches actual throw/try syntax.
+  assert.equal(
+    hasCppExceptionSyntax(`// Note: try { throw 1; } catch (...) {}\nconst char* s = "throw";\nint main() { return 0; }`),
+    false,
+  );
+  assert.equal(hasCppExceptionSyntax(`int main() { throw 1; }`), true);
+
+  // Secondary main() files are excluded cleanly.
+  assert.deepEqual(
+    selectCppCompileSources("src/main.cpp", {
+      "src/main.cpp": "int main() { return 0; }",
+      "src/helper.cpp": "int helper() { return 42; }",
+      "src/part2.cpp": "int main() { return 1; }",
+    }),
+    ["src/main.cpp", "src/helper.cpp"],
+  );
+
+  // Nested WASI directory tree materializes subdirectories cleanly.
+  const dirMap = buildWasiDirectoryMap({ "data/in.txt": "hello\n", "root.txt": "ok" });
+  assert.ok(dirMap.has("root.txt"));
+  const dataDir = dirMap.get("data") as any;
+  assert.ok(dataDir?.contents?.has("in.txt"));
+
+  // TeaVM VFS encoder emits TEAVMFS1 header, nested dirs, and file payloads.
+  const fsPayload = encodeTeavmFs({ "data/in.txt": "abc" });
+  assert.ok(fsPayload?.startsWith("TEAVMFS1\n"));
+  assert.ok(fsPayload?.includes("data/in.txtabc"));
 });

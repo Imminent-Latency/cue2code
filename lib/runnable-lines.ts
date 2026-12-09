@@ -218,8 +218,21 @@ export function maskCommentsAndLiterals(
       continue;
     }
 
-    // Char literal '...'
+    // Char literal '...' (distinguish Rust lifetimes/labels like 'a or 'static from closed char literals)
     if (ch === "'") {
+      if (language === "rust") {
+        const charMatch =
+          /^'(?:\\(?:[nrt0\\'"]|x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]{1,6}\})|[^'\\\r\n])'/.exec(
+            source.slice(i, i + 16),
+          );
+        if (charMatch) {
+          for (let k = 0; k < charMatch[0].length; k++) blank(i++);
+        } else {
+          out[i] = ch;
+          i++;
+        }
+        continue;
+      }
       blank(i++);
       while (i < n) {
         if (source[i] === "\\") {
@@ -639,16 +652,17 @@ function findJsTsRunnableLines(
   const masked = maskCommentsAndLiterals(source, language);
   const lines = masked.split("\n");
   const targets: RunnableGutterTarget[] = [];
+  const fnRe =
+    /^(?:export\s+(?:default\s+)?)?(?:(?:async\s+)?function\s+(main|part1|part2)\s*\(|(?:const|let|var)\s+(main|part1|part2)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:(?:\([^)]*\)(?:\s*:\s*(?:[^={]|=(?!>))+?)?|[A-Za-z_$][\w$]*)\s*=>|function\b))/;
   for (let i = 0; i < lines.length; i++) {
-    const m = /^(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s+(main|part1|part2)\s*\(/.exec(
-      lines[i].trim(),
-    );
-    if (m) {
+    const m = fnRe.exec(lines[i].trim());
+    const symbol = m?.[1] ?? m?.[2] ?? m?.[3];
+    if (symbol) {
       targets.push({
         line: i + 1,
         kind: "method",
-        symbol: m[1],
-        label: `Run '${m[1]}()'`,
+        symbol,
+        label: `Run '${symbol}()'`,
       });
     }
   }

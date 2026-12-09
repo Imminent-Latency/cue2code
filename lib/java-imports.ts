@@ -1,5 +1,43 @@
+import type { LanguageId } from "./languages";
+
 // javacs supplies qualified class names but does not attach import edits.
-// This adapter handles the single-file Java workspace; it never guesses a type.
+// This adapter handles workspace Java files; it never guesses a type.
+const DEFAULT_JAVA_URI = "file:///files/project/Solution.java";
+
+export function resolveJavaDocumentUri(targetFileOrUri?: string): string {
+  if (!targetFileOrUri || typeof targetFileOrUri !== "string") {
+    return DEFAULT_JAVA_URI;
+  }
+  if (targetFileOrUri.startsWith("file://")) {
+    return targetFileOrUri;
+  }
+  const rel = targetFileOrUri.replace(/\\/g, "/").replace(/^\/+/, "");
+  return rel ? `file:///files/project/${rel}` : DEFAULT_JAVA_URI;
+}
+
+export function resolveJavaAutoImport(
+  language: LanguageId,
+  source: string,
+  item: {
+    kind?: number;
+    data?: { memberName?: string; className?: string };
+    detail?: string;
+    _autoImport?: { offset: number; text: string };
+  },
+  line: number,
+): { offset: number; text: string } | undefined {
+  if (language !== "java") return undefined;
+  if (item._autoImport !== undefined) return item._autoImport;
+  if (![7, 8].includes(item.kind ?? -1) || item.data?.memberName) {
+    return undefined;
+  }
+  return importForCompletion(
+    source,
+    item.data?.className ?? item.detail ?? "",
+    line,
+  );
+}
+
 export function maskJavaNonCode(source: string) {
   return source.replace(
     /"""[\s\S]*?(?:"""|$)|\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\r\n]*|"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)/g,
@@ -54,8 +92,10 @@ export function importQuickFixes(
   source: string,
   actions: unknown,
   line: number,
+  targetFileOrUri?: string,
 ) {
   if (!Array.isArray(actions)) return [];
+  const targetUri = resolveJavaDocumentUri(targetFileOrUri);
   const seen = new Set<string>();
   return actions.flatMap((action) => {
     const match =
@@ -64,7 +104,7 @@ export function importQuickFixes(
         : null;
     if (!match || seen.has(match[1])) return [];
     const changes = action.edit?.changes;
-    const edits = changes?.["file:///files/project/Solution.java"];
+    const edits = changes?.[targetUri];
     if (
       !changes ||
       Object.keys(changes).length !== 1 ||

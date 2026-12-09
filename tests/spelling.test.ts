@@ -65,3 +65,15 @@ test("bundled English dictionary offers corrections without changing technical v
   assert.equal(spell.correct("memoization"), true);
   assert.equal(spell.correct("runtime"), true);
 });
+
+test("Rust lifetimes do not swallow trailing comments during spellchecking", () => {
+  const rustSource = `fn parse<'a>(input: &'a str) -> &'a str { // mispelled comment
+    let ch = 'x';
+    input
+}
+fn hold(_x: &'static str) {} /* anothr typo */
+`;
+  const words = commentWords(rustSource, "rust").map((w) => w.word);
+  assert.ok(words.includes("mispelled"));
+  assert.ok(words.includes("anothr"));
+});

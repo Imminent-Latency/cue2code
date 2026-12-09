@@ -7,6 +7,11 @@ import {
   wrapCppForLsp,
 } from "../lib/cpp-lsp";
 import { shouldOfferSnippets } from "../lib/cpp-snippets";
+import {
+  extractBrowserCppCodeActionEdits,
+  resolveStableBrowserCppPrelude,
+  sanitizeBrowserCppCompletionResult,
+} from "../lib/cpp";
 import { GET, POST } from "../app/api/cpp/lsp/route";
 
 test("extractLeetCodeCommentedTypes extracts commented LeetCode structs without duplicating defined ones", () => {
@@ -297,4 +302,74 @@ test("CppLspServer ping() verifies live clangd and restarts if exited, and coold
   } finally {
     await server.close();
   }
+});
+
+test("browser clangd helpers stabilize prelude, strip single-file includes, and extract documentChanges", () => {
+  const starter = `/**
+ * struct ListNode {
+ *     int val;
+ *     ListNode *next;
+ * };
+ */
+class Solution {
+public:
+    ListNode* reverseList(ListNode* head) { return head; }
+};`;
+  const r1 = resolveStableBrowserCppPrelude(starter, { initialSource: starter });
+  const editedCommentAndBody = `${starter}\n// user note added\n// struct Fake { int x; };`;
+  const r2 = resolveStableBrowserCppPrelude(
+    editedCommentAndBody,
+    { initialSource: starter },
+    r1.cache,
+  );
+  assert.equal(r2.prelude, r1.prelude);
+
+  // Uncommenting/redeclaring ListNode updates the prelude safely without duplicating ListNode.
+  const redefined = `struct ListNode { int val; };\nclass Solution {};`;
+  const r3 = resolveStableBrowserCppPrelude(
+    redefined,
+    { initialSource: starter },
+    r2.cache,
+  );
+  assert.notEqual(r3.prelude, r1.prelude);
+  assert.equal(/\bstruct ListNode\b/.test(r3.prelude), false);
+
+  const rawCompletions = {
+    isIncomplete: false,
+    items: [
+      {
+        label: "vector",
+        additionalTextEdits: [
+          { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }, newText: "#include <vector>\n" },
+          { range: { start: { line: 1, character: 0 }, end: { line: 1, character: 0 } }, newText: "std::" },
+        ],
+      },
+    ],
+  };
+  const singleFile = sanitizeBrowserCppCompletionResult(rawCompletions, false);
+  assert.equal(singleFile.items[0].additionalTextEdits.length, 1);
+  assert.equal(singleFile.items[0].additionalTextEdits[0].newText, "std::");
+
+  const workspaceMode = sanitizeBrowserCppCompletionResult(rawCompletions, true);
+  assert.equal(workspaceMode.items[0].additionalTextEdits.length, 2);
+
+  const edits = extractBrowserCppCodeActionEdits(
+    {
+      title: "Fix",
+      edit: {
+        documentChanges: [
+          {
+            textDocument: { uri: "file:///workspace/main.cpp", version: 1 },
+            edits: [{ newText: "std::vector<int>" }],
+          },
+          {
+            textDocument: { uri: "file:///workspace/other.cpp", version: 1 },
+            edits: [{ newText: "ignore" }],
+          },
+        ],
+      },
+    },
+    "file:///workspace/main.cpp",
+  );
+  assert.deepEqual(edits, [{ newText: "std::vector<int>" }]);
 });

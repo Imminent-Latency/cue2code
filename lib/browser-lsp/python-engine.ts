@@ -85,7 +85,33 @@ export function python(): WorkerLspEngine {
               }));
           }
           if (method === "completion" && res && Array.isArray(res.items)) {
-            return res.items;
+            if (wrap.lineOffset <= 0) return res.items;
+            return res.items.map((item: any) => {
+              if (!Array.isArray(item?.additionalTextEdits)) return item;
+              return {
+                ...item,
+                additionalTextEdits: item.additionalTextEdits
+                  .filter(
+                    (e: any) => (e?.range?.start?.line ?? 0) >= wrap.lineOffset,
+                  )
+                  .map((e: any) => ({
+                    ...e,
+                    range: unshiftRangeUp(e.range, wrap.lineOffset),
+                  })),
+              };
+            });
+          }
+          if (method === "inspect" && res?.hover?.range && wrap.lineOffset > 0) {
+            return {
+              ...res,
+              hover: {
+                ...res.hover,
+                range:
+                  (res.hover.range.start?.line ?? 0) >= wrap.lineOffset
+                    ? unshiftRangeUp(res.hover.range, wrap.lineOffset)
+                    : undefined,
+              },
+            };
           }
           return res;
         },

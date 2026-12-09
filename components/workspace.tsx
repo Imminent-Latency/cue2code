@@ -2918,7 +2918,7 @@ export default function Workspace({
               ) : (
                 cppUnavailable && (
                   <p className="small prepare-status">
-                    Local clangd checks unavailable; syntax highlighting and
+                    C++23 checks unavailable; syntax highlighting and
                     LeetCode judging still work.
                   </p>
                 )
@@ -3383,7 +3383,7 @@ function Assessment({
           ) : (
             cppUnavailable && (
               <p className="small prepare-status">
-                Local clangd checks unavailable; syntax highlighting and
+                C++23 checks unavailable; syntax highlighting and
                 LeetCode judging still work.
               </p>
             )

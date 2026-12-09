@@ -23,6 +23,18 @@ export const editorContextSchema = z.object({
     })
     .optional(),
 });
+
+export const workspaceEditorContextSchema = editorContextSchema.extend({
+  file: z
+    .string()
+    .trim()
+    .min(1)
+    .max(260)
+    .refine(
+      (f) => !f.includes("..") && !/[\r\n\0]/.test(f),
+      "Invalid workspace file path",
+    ),
+});
 // Normalize and verify against the saved snapshot, never the latest editor text.
 // Positions use Monaco's one-based UTF-16 coordinates; end positions are exclusive.
 export function validateEditorContext(
