@@ -171,6 +171,24 @@ try {
       workspaceFiles: {},
     });
 
+    const pyLspSorted = await callModuleWorker("/runtimes/python/lsp-worker.js", {
+      id: "pylsp_sorted",
+      type: "diagnostics",
+      path: "/sorted.py",
+      content: "from sortedcontainers import SortedList\nsl = SortedList([1, 2])\nsl.add(3)\n",
+      workspaceFiles: {},
+    });
+
+    const pyComp = await callModuleWorker("/runtimes/python/lsp-worker.js", {
+      id: "pycomp1",
+      type: "completion",
+      path: "/comp.py",
+      content: "from collections import deq",
+      line: 0,
+      character: 27,
+      workspaceFiles: {},
+    });
+
     const jsExec = await callModuleWorker("/runtimes/js/exec-worker.js", {
       id: "js1",
       type: "run",
@@ -212,9 +230,12 @@ try {
       {
         id: "cpp1",
         type: "run",
-        code: "#include <algorithm>\n#include <iostream>\n#include <ranges>\n#include <vector>\nint main(){ std::vector<int> v{3,1,2}; std::ranges::sort(v); std::cout << v[0] << v[1] << v[2] << '\\n'; }",
-        entryPath: "main.cpp",
-        files: {},
+        code: "// try { throw 1; } catch (...) {}\n#include <algorithm>\n#include <fstream>\n#include <iostream>\n#include <ranges>\n#include <string>\n#include <vector>\nint main(){ std::ifstream f(\"data/in.txt\"); std::string s; std::getline(f, s); std::vector<int> v{3,1,2}; std::ranges::sort(v); std::cout << v[0] << v[1] << v[2] << ':' << s << '\\n'; }",
+        entryPath: "src/main.cpp",
+        files: {
+          "src/other.cpp": "int main() { return 99; }",
+          "data/in.txt": "nested_ok",
+        },
         stdinText: "",
         args: [],
         optimization: "O2",
@@ -223,8 +244,22 @@ try {
     );
     const clangdMod = await import("/runtimes/cpp/clangd/browser.mjs");
 
-    const javaExec = await callJavaWorker(
-      'public class Main { public static void main(String[] args) { System.out.println("java25:" + (6 * 7)); } }',
+    const javaExec = await callModuleWorker(
+      "/runtimes/java/exec-worker.js",
+      {
+        id: "java1",
+        type: "run",
+        entryPath: "src/Main.java",
+        code: 'import utils.Adder;\nimport java.nio.file.*;\npublic class Main { public static void main(String[] args) throws Exception { System.out.println("java25:" + Adder.add(40, 2) + ":" + Files.readString(Path.of("input.txt")).trim() + ":" + String.join(",", args)); } }',
+        files: {
+          "src/utils/Adder.java": "package utils;\npublic class Adder { public static int add(int a, int b) { return a + b; } }\n",
+          "input.txt": "file_ok",
+        },
+        stdinText: "",
+        args: ["arg1", "arg2"],
+        timeoutMs: 30_000,
+      },
+      90_000,
     );
 
     const rustDiag = await callModuleWorker("/runtimes/rust/lsp-worker.js", {
@@ -255,6 +290,8 @@ try {
     return {
       pyExec,
       pyLsp,
+      pyLspSorted,
+      pyComp,
       jsExec,
       tsCheckErr,
       tsCheckOk,
@@ -277,6 +314,13 @@ try {
 
   assert.equal(results.pyLsp.ok, true, JSON.stringify(results.pyLsp));
   assert.ok(results.pyLsp.result.diagnostics.length > 0, "Expected ty_wasm diagnostics");
+  assert.equal(results.pyLsp.result.diagnostics[0].range.start.line, 0, "Expected 0-indexed Python diagnostic line");
+  assert.equal(results.pyLspSorted.ok, true, JSON.stringify(results.pyLspSorted));
+  assert.deepEqual(results.pyLspSorted.result.diagnostics, [], "Expected 0 diagnostics with mounted sortedcontainers");
+  assert.equal(results.pyComp.ok, true, JSON.stringify(results.pyComp));
+  const dequeComp = results.pyComp.result.items.find((i) => i.label === "deque");
+  assert.ok(dequeComp, "Expected deque completion from ty_wasm");
+  assert.equal(dequeComp.kind, 7, "Expected 1-indexed LSP Class kind (7) for ty_wasm Class");
 
   assert.equal(results.jsExec.ok, true, JSON.stringify(results.jsExec));
   assert.match(results.jsExec.result.stdout, /2 2/);
@@ -290,12 +334,13 @@ try {
 
   assert.equal(results.cppExec.ok, true, JSON.stringify(results.cppExec));
   assert.equal(results.cppExec.result.ok, true, JSON.stringify(results.cppExec));
-  assert.match(results.cppExec.result.stdout, /123/);
+  assert.match(results.cppExec.result.stdout, /123:nested_ok/);
   assert.equal(results.clangdExports.hasOpen, true);
   assert.equal(results.clangdExports.hasSupport, true);
 
   assert.equal(results.javaExec.ok, true, JSON.stringify(results.javaExec));
-  assert.match(results.javaExec.stdout, /java25:42/);
+  assert.equal(results.javaExec.result.ok, true, JSON.stringify(results.javaExec));
+  assert.match(results.javaExec.result.stdout, /java25:42:file_ok:arg1,arg2/);
 
   assert.equal(results.rustDiag.ok, true);
   assert.ok(results.rustDiag.result.diagnostics.length > 0);

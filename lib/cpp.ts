@@ -55,6 +55,109 @@ type BrowserClangdSession = {
   diagWaiters: Array<{ predicate: (p: any) => boolean; resolve: (p: any) => void }>;
 };
 
+export type BrowserCppPreludeCache = {
+  key: string;
+  code: string;
+  definedTypes: string[];
+};
+
+const INCLUDE_EDIT_RE = /^\s*#include\s+<[^>]+>\s*$/;
+
+function stripCppCommentsAndStrings(source: string): string {
+  return source
+    .replace(/R"([^()\s\\]{0,16})\([\s\S]*?\)\1"/g, " ")
+    .replace(/"(?:\\[\s\S]|[^"\\\r\n])*"/g, " ")
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/\/\/[^\r\n]*/g, " ");
+}
+
+export function resolveStableBrowserCppPrelude(
+  text: string,
+  supportContext?: SupportContext,
+  cache?: BrowserCppPreludeCache | null,
+): { prelude: string; cache: BrowserCppPreludeCache } {
+  const key = JSON.stringify([
+    supportContext?.initialSource ?? "",
+    supportContext?.supportCode ?? "",
+    supportContext?.content ?? "",
+  ]);
+  const nextCache: BrowserCppPreludeCache =
+    cache && cache.key === key
+      ? cache
+      : {
+          key,
+          ...(supportContext
+            ? extractCppSupportTypes(
+                supportContext.initialSource ?? "",
+                supportContext,
+              )
+            : { code: "", definedTypes: [] }),
+        };
+
+  if (nextCache.definedTypes.length > 0 && supportContext) {
+    const activeDefined = new Set<string>();
+    const nonComment = stripCppCommentsAndStrings(text);
+    for (const m of nonComment.matchAll(/\b(?:struct|class)\s+([A-Za-z_]\w*)\b/g)) {
+      if (m[1] !== "Solution") activeDefined.add(m[1]);
+    }
+    if (nextCache.definedTypes.some((name) => activeDefined.has(name))) {
+      return {
+        prelude:
+          BROWSER_CPP_PRELUDE +
+          extractCppSupportTypes(text, supportContext).code,
+        cache: nextCache,
+      };
+    }
+  }
+
+  return { prelude: BROWSER_CPP_PRELUDE + nextCache.code, cache: nextCache };
+}
+
+export function sanitizeBrowserCppCompletionResult(
+  result: any,
+  isWorkspaceFile: boolean,
+): any {
+  if (!result || isWorkspaceFile) return result;
+  const sanitizeItem = (item: any) => {
+    if (!item || !Array.isArray(item.additionalTextEdits)) return item;
+    return {
+      ...item,
+      additionalTextEdits: item.additionalTextEdits.filter(
+        (e: any) => !INCLUDE_EDIT_RE.test(String(e?.newText ?? "")),
+      ),
+    };
+  };
+  if (Array.isArray(result)) {
+    return result.map(sanitizeItem);
+  }
+  if (Array.isArray(result.items)) {
+    return {
+      ...result,
+      items: result.items.map(sanitizeItem),
+    };
+  }
+  return result;
+}
+
+export function extractBrowserCppCodeActionEdits(
+  action: any,
+  targetUri: string,
+): any[] {
+  const direct = action?.edit?.changes?.[targetUri];
+  if (Array.isArray(direct)) return direct;
+  const docChanges = action?.edit?.documentChanges;
+  if (Array.isArray(docChanges)) {
+    const edits: any[] = [];
+    for (const dc of docChanges) {
+      if (dc?.textDocument?.uri === targetUri && Array.isArray(dc.edits)) {
+        edits.push(...dc.edits);
+      }
+    }
+    return edits;
+  }
+  return [];
+}
+
 export class CppEngine {
   state = "Not loaded";
   detail = "C++23 · browser clangd-wasm + local fallback";
@@ -66,7 +169,18 @@ export class CppEngine {
   private generation = 0;
   private mode: "none" | "browser" | "server" = "none";
   private browserSession: BrowserClangdSession | null = null;
+  private browserQueue: Promise<unknown> = Promise.resolve();
+  private preludeCache: BrowserCppPreludeCache | null = null;
   listeners = new Set<() => void>();
+
+  private enqueueBrowser<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.browserQueue.then(fn, fn);
+    this.browserQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
 
   update(state: string, detail?: string) {
     this.state = state;
@@ -295,6 +409,7 @@ export class CppEngine {
     this.ready = false;
     this.mode = "none";
     this.startup = undefined;
+    this.preludeCache = null;
     this.disposeBrowserSession();
     this.update("Not loaded");
   }
@@ -417,52 +532,62 @@ export class CppEngine {
     }
 
     if (this.mode === "browser" && this.browserSession) {
-      const text = String(data.text ?? "");
-      const supportContext = data.supportContext as SupportContext | undefined;
-      const desiredPrelude =
-        BROWSER_CPP_PRELUDE +
-        (supportContext ? extractCppSupportTypes(text, supportContext).code : "");
+      const gen = this.generation;
+      const isWorkspaceFile = Boolean(isMultiFile || data.filePath);
+      return await this.enqueueBrowser(async () => {
+        if (this.generation !== gen || this.mode !== "browser" || !this.browserSession) {
+          throw new Error("C++23 browser session closed");
+        }
+        const text = String(data.text ?? "");
+        const supportContext = data.supportContext as SupportContext | undefined;
+        const resolved = resolveStableBrowserCppPrelude(
+          text,
+          supportContext,
+          this.preludeCache,
+        );
+        this.preludeCache = resolved.cache;
 
-      if (desiredPrelude !== this.browserSession.prelude) {
-        this.disposeBrowserSession();
-        await this.startBrowserSession(desiredPrelude);
-      }
+        if (resolved.prelude !== this.browserSession.prelude) {
+          this.disposeBrowserSession();
+          await this.startBrowserSession(resolved.prelude);
+        }
 
-      const s = this.browserSession!;
-      this.syncBrowserDocument(s, text);
-      this.lastVerifiedAt = Date.now();
+        const s = this.browserSession!;
+        this.syncBrowserDocument(s, text);
+        this.lastVerifiedAt = Date.now();
 
-      if (method === "diagnostics") {
-        return await this.waitBrowserDiagnostics(s, s.version);
-      }
-      if (method === "completion") {
-        const res = await this.rpcBrowser(s, "textDocument/completion", {
-          textDocument: { uri: s.uri },
-          position: data.position,
-        });
-        return res;
-      }
-      if (method === "inspect") {
-        const hover = await this.rpcBrowser(s, "textDocument/hover", {
-          textDocument: { uri: s.uri },
-          position: data.position,
-        });
-        return { hover, signatures: null, definition: null };
-      }
-      if (method === "codeActions") {
-        const actions = await this.rpcBrowser(s, "textDocument/codeAction", {
-          textDocument: { uri: s.uri },
-          range: data.range,
-          context: { diagnostics: data.diagnostics ?? [] },
-        });
-        return Array.isArray(actions)
-          ? actions.map((a: any) => ({
-              title: a.title,
-              edits: a.edit?.changes?.[s.uri] ?? [],
-            }))
-          : [];
-      }
-      return null;
+        if (method === "diagnostics") {
+          return await this.waitBrowserDiagnostics(s, s.version);
+        }
+        if (method === "completion") {
+          const res = await this.rpcBrowser(s, "textDocument/completion", {
+            textDocument: { uri: s.uri },
+            position: data.position,
+          });
+          return sanitizeBrowserCppCompletionResult(res, isWorkspaceFile);
+        }
+        if (method === "inspect") {
+          const hover = await this.rpcBrowser(s, "textDocument/hover", {
+            textDocument: { uri: s.uri },
+            position: data.position,
+          });
+          return { hover, signatures: null, definition: null };
+        }
+        if (method === "codeActions") {
+          const actions = await this.rpcBrowser(s, "textDocument/codeAction", {
+            textDocument: { uri: s.uri },
+            range: data.range,
+            context: { diagnostics: data.diagnostics ?? [] },
+          });
+          return Array.isArray(actions)
+            ? actions.map((a: any) => ({
+                title: a.title,
+                edits: extractBrowserCppCodeActionEdits(a, s.uri),
+              }))
+            : [];
+        }
+        return null;
+      });
     }
 
     const res = await api("/api/cpp/lsp", { method, ...data });

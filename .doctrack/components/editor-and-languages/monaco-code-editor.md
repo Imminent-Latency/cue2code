@@ -5,7 +5,7 @@ files:
   - components/code-editor.tsx
   - lib/editor-context.ts
   - lib/runnable-lines.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -25,26 +25,26 @@ Provides the client-side Monaco editor and inline diff viewer (`CodeEditor`), wi
 - **Component**: `CodeEditor(props)` renders either:
   - `monaco.editor.createDiffEditor` (`renderSideBySide: false`, `readOnly: true`) when `diffFrom !== undefined`, mounting `mountChat` on the modified editor.
   - `monaco.editor.create` with `mount`, `mountChat`, and `mountRunGlyphs` when editing or viewing a single buffer.
-- **Editor Options & Theme**: Defines `"duo-dark"` (`vs-dark` base with dark slate/teal palette, `useShadowDOM: false` so overflow menus preserve theme CSS variables, `wordBasedSuggestions: "off"`, `snippetSuggestions: "top"`, `editContext: false`, compact gutter defaults `glyphMargin: false`, `lineNumbersMinChars: 3`, `lineDecorationsWidth: 6`, `folding: false`). Unbinds `CtrlCmd+Period` from `editor.action.quickFix`.
+- **Editor Options & Theme**: Uses idempotent `ensureDuoDarkTheme` before creating either `createDiffEditor` or `editor.create` (`"duo-dark"`, `vs-dark` base with dark slate/teal palette, `useShadowDOM: false` so overflow menus preserve theme CSS variables, `wordBasedSuggestions: "off"`, `snippetSuggestions: "top"`, `editContext: false`, compact gutter defaults `glyphMargin: false`, `lineNumbersMinChars: 3`, `lineDecorationsWidth: 6`, `folding: false`). Disables Monaco's built-in TypeScript validation when `@tsrs/wasm` (`markerOwner: "ts7"`) is active, maintains per-instance `/cue2code-<id>/...` multi-file JS/TS models for relative imports, and unbinds `CtrlCmd+Period` from `editor.action.quickFix`.
 - **Edit Recording & Non-Jumping Replay Sync**: Captures `onDidChangeModelContent` (suppressed while `applying.current` is syncing external `value` props) and a DOM `paste` capture listener to emit `(value, Edit[], origin)` where `origin` is `"undo" | "redo" | "paste" | "editor"`. For read-only replay and diff updates (`readOnly` or `createDiffEditor`), applies minimal UTF-16 diffs via `minimalTextChange` + `model.applyEdits` rather than `model.setValue` and restores `{ scrollTop, scrollLeft }` via `target.setScrollPosition` unless `revealLine` is explicitly passed; editable file switches continue using `editor.setValue`. Similarly, `selectionResetKey` only updates position when a non-empty selection is active.
 - **LSP Diagnostics (`scheduleDiagnostics`)**:
-  - Debounced `450ms`; bypassed when `readOnly` without `onDiagnostics`, or cleared to `"Plain text"` when `disableLsp` is true.
+  - Debounced `450ms`; bypassed when `readOnly` without `onDiagnostics`, or cleared to `"Plain text"` when `disableLsp` is true. Keeps existing markers intact until new results arrive to prevent keystroke flicker, and subscribes to `monaco.editor.onDidChangeMarkers` for asynchronous JS worker status updates.
   - Enforces single-flight (`checking` + `checkAgain`) and version-guard (`version !== model.getVersionId()`).
-  - Routes `"diagnostics"` to `cpp().request` (`markerOwner: "clangd"`, `source: "C++23"`) or `java().request` (`markerOwner: "javacs"`, `source: "Java"`).
-  - Supports manual restart via `diagnosticsRetry` (`cpp().request("restart", {})` or `java().stop()`).
+  - Routes `"diagnostics"` (or `"check"` for TS) to `getLanguageEngine(lang.id)` (`"clangd"`, `"javacs"`, `"ty_wasm"`, `"rust_lsp"`, `"ts7"`).
+  - Supports manual restart via `diagnosticsRetry` (`activeEngine.request("restart", {})` or `java().stop()`).
 - **Completions & Code Actions**:
-  - `registerCompletionItemProvider`: trigger characters `[".", ">", ":"]` (C++) and `["."]` (Java). Merges `cppSnippets`/`javaSnippets` (gated by `shouldOfferSnippets` in C++); if a snippet label matches the exact word prefix, short-circuits to snippets. Otherwise queries `cpp().request("completion", ...)` or `javaCompletions(...)` (`lib/java-completions.ts`). Strips leading `• ` prefixes from clangd labels, resolves Java auto-imports via `importForCompletion` (`additionalTextEdits`), and supports lazy `resolveCompletionItem` for Java items via `java().request("resolve", ...)`.
-  - `registerCodeActionProvider` + `duo.quick-fix` context menu action (precondition `!editorReadonly && duo.onDiagnostic`): requests `codeActions` for `"C++23"` markers (clangd fixes) or Java `compiler.err.cant.resolve` / `compiler.err.cant.resolve.location` markers (`importQuickFixes`).
-  - C++ `registerHoverProvider`: queries `cpp().request("inspect", ...)`.
+  - `registerCompletionItemProvider`: trigger characters `[".", ">", ":"]` (C++), `[".", ":"]` (Rust), and `["."]` (others). Merges language snippets alongside semantic completions without exact-match snippet shadowing. Queries `activeEngine.request("completion", ...)` or `javaCompletions(...)` (`lib/java-completions.ts`). Strips leading `• ` prefixes from clangd labels, resolves Java-only auto-imports via `resolveJavaAutoImport`, and supports lazy `resolveCompletionItem` for Java items via `java().request("resolve", ...)`.
+  - `registerCodeActionProvider` + `duo.quick-fix` context menu action (precondition `!editorReadonly && duo.onDiagnostic`): requests `codeActions` for `"C++23"` markers (clangd fixes) or Java `compiler.err.cant.resolve` / `compiler.err.cant.resolve.location` markers (`importQuickFixes(..., filePath)`).
+  - Hover provider: queries `activeEngine.request("inspect", ...)` for C++, Python, and Rust.
 - **Promptbook Context (`mountChat`) & Report Context**:
-  - Captures `EditorContextDraft` (`file`, `cursor`, `selection`), binds `CtrlCmd+Shift+H` (`duo.ask-help`) and the `"Ask Promptbook about this code"` context menu action, and triggers `onContextChange` / `onAskHelp`.
+  - Captures `EditorContextDraft` (`file` preserving `filePath ?? canonicalFilename`, `cursor`, `selection`), binds `CtrlCmd+Shift+H` (`duo.ask-help`) and the `"Ask Promptbook about this code"` context menu action, and triggers `onContextChange` / `onAskHelp`.
   - Registers diagnostic snapshot via `useRegisterReportContext("code-editor:${lang.id}", ...)` (`components/report-problem.tsx`).
 - **Comment Spellchecking & Runnable Gutter**:
   - Calls `installSpelling(editor, monaco, lang.id)` from [[components/editor-and-languages/comment-spellchecker|Comment Spellchecker]].
   - `mountRunGlyphs` calls `findRunnableGutterLines` to mount single left-lane play button `IGlyphMarginWidget`s (`.editor-run-glyph`) and enables `glyphMargin` strictly when `onRunFile` is present and runnable targets exist (`hasRunner && targets.length > 0`), keeping all other buffers free of glyph-margin columns or lane spacers.
 
 ### `lib/editor-context.ts`
-- **`editorContextSchema`**: Zod schema for `{ file, source: "recording" | "coached", seq?, cursor, selection? }`.
+- **`editorContextSchema` & `workspaceEditorContextSchema`**: `editorContextSchema` enforces canonical single-file filenames (`CANONICAL_FILENAMES`) for LeetCode snapshots, while `workspaceEditorContextSchema` permits safe relative workspace paths for AoC Promptbook queries (`/api/aoc/help`).
 - **`validateEditorContext(a, input, expectedSeq?)`**: Verifies incoming Promptbook editor context against the persisted snapshot (`replay(a, context.seq)` for `"recording"`, or `a.followup.coachedCode` for `"coached"`)—never the unsaved live buffer. Checks UTF-16 1-based line/column bounds, exact `lineText`, and exact `selection.text` slice.
 - **`sameEditorContext(a?, b?)`**: Structural equality check via `JSON.stringify`.
 - **`minimalTextChange(prev, next)`**: Computes the minimal UTF-16 `{ startOffset, endOffset, text }` replacement span transforming `prev` into `next` (or `null` when equal) so read-only replay updates can use `model.applyEdits` without flushing cursor/scroll state.
@@ -56,6 +56,7 @@ Provides the client-side Monaco editor and inline diff viewer (`CodeEditor`), wi
   - Optional extension guard (".java" for Java; ".cpp"/".cc"/".cxx" for C++).
   - **Java (`findJavaRunnableLines`)**: Maintains a `JavaScope` stack (`type` vs `block`), blanks `@Annotation(...)` headers, allows Java 25 parameterless `void main()` plus `String[]` / `String...` / `String args[]` signatures, rejects non-static `main` in `interface` or `abstract` types, emits both `method` and enclosing `class` gutter targets, and drains unclosed scopes so mid-typing edits retain class play icons.
   - **C++ (`findCppRunnableLines`)**: Tracks `extern { ... }` vs non-extern brace depth (`nonExternDepth === 0`), strips `[[attributes]]`, matches `int main(...)` and `auto main(...) -> int` (with optional `noexcept(...)`), and emits `Run 'main()'`.
+  - **Rust (`findRustRunnableLines`) & JS/TS (`findJsTsRunnableLines`)**: Distinguishes Rust lifetimes (`'a`, `'static`) from closed char literals in `maskCommentsAndLiterals`, and detects both `function main/part1/part2(...)` and `const`/`let`/`var` arrow/function-expression bindings (including async/typed forms) in JS/TS.
   - **`dedupAndSortTargets`**: Deduplicates by 1-based line, preferring `"method"` over `"class"` on same-line declarations.
 
 ## Internal Logic

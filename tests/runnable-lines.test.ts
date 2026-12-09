@@ -231,3 +231,41 @@ auto main() noexcept -> int {
   assert.deepEqual(findRunnableGutterLines(stdMain, "cpp", "src/helpers.hpp"), []);
   assert.deepEqual(findRunnableGutterLines(stdMain, "java", "input.txt"), []);
 });
+
+test("Rust lifetime tokens ('a, 'static) do not swallow lines and JS/TS detects arrow main/part1/part2", () => {
+  const rustWithLifetimes = `struct Slice<'a>(&'a str);
+
+fn longest<'a, 'b>(x: &'a str, y: &'b str) -> &'a str {
+    let ch = 'z';
+    let esc = '\\n';
+    if x.len() > y.len() { x } else { y }
+}
+
+pub async fn main() {
+    println!("ready");
+}
+
+fn part1(input: &str) -> usize {
+    input.len()
+}
+`;
+  assert.deepEqual(findRunnableGutterLines(rustWithLifetimes, "rust", "src/main.rs"), [
+    { line: 9, kind: "method", symbol: "main", label: "Run 'main()'" },
+    { line: 13, kind: "method", symbol: "part1", label: "Run 'part1()'" },
+  ]);
+
+  const tsArrows = `const main = async (input: string): Promise<void> => {
+  console.log(input);
+};
+
+export const part1 = () => 42;
+const part2 = function () {
+  return 7;
+};
+`;
+  assert.deepEqual(findRunnableGutterLines(tsArrows, "typescript", "src/main.ts"), [
+    { line: 1, kind: "method", symbol: "main", label: "Run 'main()'" },
+    { line: 5, kind: "method", symbol: "part1", label: "Run 'part1()'" },
+    { line: 6, kind: "method", symbol: "part2", label: "Run 'part2()'" },
+  ]);
+});

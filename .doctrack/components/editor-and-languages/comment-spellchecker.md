@@ -6,7 +6,7 @@ files:
   - lib/spelling.ts
   - lib/spelling-client.ts
   - lib/spelling-worker.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -32,8 +32,8 @@ Provides non-intrusive, background Web Worker spellchecking exclusively for pros
 
 ### `lib/spelling.ts`
 - **`SpellingWord`**: `{ word: string; offset: number; length: number }` (UTF-16 offsets).
-- **`commentWords(source)`**:
-  - Scans literals (Java `"""..."""`, C++ `R"delim(...)delim"`, `"..."`, `'...'`) and comments (`//...`, `/*...*/`), blanking non-newline chars so UTF-16 offsets remain invariant.
+- **`commentWords(source, language)`**:
+  - Scans literals (Python triple quotes, JS/TS template strings, Rust raw strings and closed char literals without misparsing `'a`/`'static` lifetimes, Java `"""..."""`, C++ `R"delim(...)delim"`, `"..."`, `'...'`) and comments (`//...`, `/*...*/`, Python `#...`), blanking non-newline chars so UTF-16 offsets remain invariant.
   - Collects all code identifiers (`/[A-Za-z_$][\w$]*/g`) outside comments/literals so variable/class names mentioned in comments are never flagged.
   - Strips fenced/inline markdown code, Javadoc `{@code|@link|@literal ...}`, URLs, emails, HTML tags, and `@tags` from comment text.
   - Extracts candidate words (`3–40` chars, excluding digits/`_`/`$`, camelCase `[a-z][A-Z]`, ALLCAPS `^[A-Z]+$`, and code `identifiers`).
