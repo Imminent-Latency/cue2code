@@ -456,6 +456,10 @@ flowchart TD
 | packages/workbench/src/index.ts | workspace-shell-and-routing | modular-dockable-workbench |
 | packages/agents/src/index.ts | agent-runtime-and-harness | modular-ide-platform |
 | packages/ide/src/index.ts | editor-and-languages | modular-ide-platform |
+| packages/languages/src/python/symbols.ts | editor-and-languages | modular-ide-platform |
+| packages/languages/src/jsts/stdlib-dts.ts | editor-and-languages | modular-ide-platform |
+| lib/rust-lsp.ts | editor-and-languages | modular-ide-platform |
+| app/api/rust/lsp/route.ts | editor-and-languages | modular-ide-platform |
 
 ## Init Progress
 

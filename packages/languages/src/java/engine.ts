@@ -387,6 +387,57 @@ function mapJavaResponse(method: string, result: any, map: CoordinateMap) {
       };
     });
   }
+  const mapLoc = (loc: any) => {
+    if (!loc || typeof loc !== "object") return loc;
+    const range = loc.range ?? loc.targetSelectionRange;
+    if (!range?.start) return loc;
+    if (map.isSyntheticLine(range.start.line)) {
+      return {
+        ...loc,
+        range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
+      };
+    }
+    return { ...loc, range: map.toUserRange(range) };
+  };
+  if (method === "hover") {
+    if (result?.range) {
+      return map.isSyntheticLine(result.range.start.line)
+        ? { ...result, range: undefined }
+        : { ...result, range: map.toUserRange(result.range) };
+    }
+    return result;
+  }
+  if (method === "definition" || method === "references") {
+    if (Array.isArray(result)) {
+      return result
+        .filter((l: any) => !l?.range?.start || !map.isSyntheticLine(l.range.start.line))
+        .map(mapLoc);
+    }
+    return mapLoc(result);
+  }
+  if (method === "documentSymbols" && Array.isArray(result)) {
+    const mapSym = (sym: any): any => {
+      if (!sym) return null;
+      const range = sym.range ?? sym.location?.range;
+      if (range?.start && map.isSyntheticLine(range.start.line)) return null;
+      return {
+        ...sym,
+        ...(sym.range ? { range: map.toUserRange(sym.range) } : {}),
+        ...(sym.selectionRange
+          ? { selectionRange: map.toUserRange(sym.selectionRange) }
+          : {}),
+        ...(Array.isArray(sym.children)
+          ? { children: sym.children.map(mapSym).filter(Boolean) }
+          : {}),
+      };
+    };
+    return result.map(mapSym).filter(Boolean);
+  }
+  if (method === "format" && Array.isArray(result)) {
+    return result
+      .filter((e: any) => !e?.range?.start || !map.isSyntheticLine(e.range.start.line))
+      .map((e: any) => (e?.range ? { ...e, range: map.toUserRange(e.range) } : e));
+  }
   if (method === "inspect" && typeof result === "object") {
     const out = { ...result };
     if (out.hover?.range) {
@@ -394,20 +445,10 @@ function mapJavaResponse(method: string, result: any, map: CoordinateMap) {
         ? { ...out.hover, range: undefined }
         : { ...out.hover, range: map.toUserRange(out.hover.range) };
     }
-    const mapDef = (loc: any) => {
-      if (!loc || typeof loc !== "object" || !loc.range?.start) return loc;
-      if (map.isSyntheticLine(loc.range.start.line)) {
-        return {
-          ...loc,
-          range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
-        };
-      }
-      return { ...loc, range: map.toUserRange(loc.range) };
-    };
     if (Array.isArray(out.definition)) {
-      out.definition = out.definition.map(mapDef);
+      out.definition = out.definition.map(mapLoc);
     } else if (out.definition) {
-      out.definition = mapDef(out.definition);
+      out.definition = mapLoc(out.definition);
     }
     return out;
   }

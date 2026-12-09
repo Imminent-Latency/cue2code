@@ -10,8 +10,9 @@ import {
 } from "@cue2code/intellisense";
 import { defaultWorkerPoolRunner, type LanguageRuntimePlugin } from "@cue2code/runtimes";
 import { findJsTsRunnableLines, maskJsTsSource } from "./runnable";
+import { DEFAULT_JSTS_STDLIB_DTS } from "./stdlib-dts";
 
-export { findJsTsRunnableLines, maskJsTsSource };
+export { DEFAULT_JSTS_STDLIB_DTS, findJsTsRunnableLines, maskJsTsSource };
 
 export const JS_READY_STATE = "JS ready";
 export const TS_READY_STATE = "TS 7 ready";
@@ -79,6 +80,14 @@ export function configureMonacoJsTsDefaults(monaco: any, extraLibs: ExtraLib[] =
       noSemanticValidation: true,
       noSyntaxValidation: false,
     });
+    tsLang.typescriptDefaults.addExtraLib(
+      DEFAULT_JSTS_STDLIB_DTS,
+      "ts:cue2code-stdlib.d.ts",
+    );
+    tsLang.javascriptDefaults.addExtraLib(
+      DEFAULT_JSTS_STDLIB_DTS,
+      "js:cue2code-stdlib.d.ts",
+    );
   }
 
   for (const lib of extraLibs) {

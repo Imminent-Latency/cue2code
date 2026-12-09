@@ -600,12 +600,59 @@ export class CppEngine implements LanguageLspEngine {
           });
           return sanitizeBrowserCppCompletionResult(res, isWorkspaceFile);
         }
-        if (method === "inspect") {
+        if (method === "hover" || method === "inspect") {
           const hover = await this.rpcBrowser(s, "textDocument/hover", {
             textDocument: { uri: s.uri },
             position: data.position,
           });
+          if (method === "hover") return hover ?? null;
           return { hover, signatures: null, definition: null };
+        }
+        if (method === "signatureHelp") {
+          return await this.rpcBrowser(s, "textDocument/signatureHelp", {
+            textDocument: { uri: s.uri },
+            position: data.position,
+          }).catch(() => null);
+        }
+        if (method === "definition") {
+          return await this.rpcBrowser(s, "textDocument/definition", {
+            textDocument: { uri: s.uri },
+            position: data.position,
+          }).catch(() => null);
+        }
+        if (method === "references") {
+          return await this.rpcBrowser(s, "textDocument/references", {
+            textDocument: { uri: s.uri },
+            position: data.position,
+            context: { includeDeclaration: Boolean(data.includeDeclaration) },
+          }).catch(() => []);
+        }
+        if (method === "documentSymbols") {
+          return await this.rpcBrowser(s, "textDocument/documentSymbol", {
+            textDocument: { uri: s.uri },
+          }).catch(() => []);
+        }
+        if (method === "prepareRename") {
+          return await this.rpcBrowser(s, "textDocument/prepareRename", {
+            textDocument: { uri: s.uri },
+            position: data.position,
+          }).catch(() => null);
+        }
+        if (method === "rename") {
+          return await this.rpcBrowser(s, "textDocument/rename", {
+            textDocument: { uri: s.uri },
+            position: data.position,
+            newName: String(data.newName ?? ""),
+          }).catch(() => null);
+        }
+        if (method === "format") {
+          return await this.rpcBrowser(s, "textDocument/formatting", {
+            textDocument: { uri: s.uri },
+            options: {
+              tabSize: Number((data.options as any)?.tabSize ?? 4),
+              insertSpaces: (data.options as any)?.insertSpaces !== false,
+            },
+          }).catch(() => []);
         }
         if (method === "codeActions") {
           const actions = await this.rpcBrowser(s, "textDocument/codeAction", {
