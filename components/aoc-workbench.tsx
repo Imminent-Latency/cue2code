@@ -62,7 +62,10 @@ import {
   type LanguageId,
 } from "@/lib/languages";
 import { getLanguageEngine } from "@/lib/browser-lsp";
-import { runInBrowser } from "@/lib/browser-runtimes/runner";
+import {
+  runInBrowser,
+  shouldFallbackToLocalRust,
+} from "@/lib/browser-runtimes/runner";
 
 const CodeEditor = dynamic(() => import("./code-editor"), { ssr: false });
 
@@ -673,11 +676,13 @@ export default function AocWorkbench({
     const runId = crypto.randomUUID();
     const useBrowser =
       execMode === "browser" || !toolchain?.[language]?.available;
-    const fallbackCmd = useBrowser
-      ? `wasm(${langCfg.shortLabel}) ${targetEntryPath}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`
-      : language === "cpp" || language === "rust"
+    const localCmd =
+      language === "cpp" || language === "rust"
         ? `./${targetEntryPath.split("/").pop()?.replace(/\.[^.]+$/, "") || "main"}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`
         : `${language === "python" ? "python3" : language === "javascript" ? "node" : language === "typescript" ? "tsx" : "java"} ${targetEntryPath}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`;
+    const fallbackCmd = useBrowser
+      ? `wasm(${langCfg.shortLabel}) ${targetEntryPath}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`
+      : localCmd;
 
     setActiveRunId(runId);
     setRunBusy(true);
@@ -695,6 +700,7 @@ export default function AocWorkbench({
     if (useBrowser) {
       const controller = new AbortController();
       browserAbortRef.current = controller;
+      let fallBackToLocal = false;
       try {
         const argInputFile = parsedArgs[0];
         const stdinText =
@@ -714,48 +720,69 @@ export default function AocWorkbench({
           optimization: cppOpt,
           signal: controller.signal,
         });
-        const nonEmptyLines = wasmRes.stdout
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .filter(Boolean);
-        const answer =
-          wasmRes.status === "ok" ? (nonEmptyLines.at(-1) ?? "") : undefined;
-        const localRun: AocRunResult = {
-          id: runId,
-          targetKind: "terminal",
-          targetLabel: targetEntryPath,
-          part: activePart,
-          language,
-          status: wasmRes.status,
-          command: fallbackCmd,
-          args: parsedArgs,
-          entryPath: targetEntryPath,
-          exitCode: wasmRes.exitCode,
-          ...(answer !== undefined ? { answer } : {}),
-          stdout: wasmRes.stdout,
-          stderr: wasmRes.stderr,
-          compileError: wasmRes.compileError,
-          compileMs: wasmRes.compileMs,
-          runMs: wasmRes.runMs,
-          ranAt: Date.now(),
-          sessionId: visitIdRef.current || undefined,
-        };
-        setDay((prev) => {
-          const next = { ...prev, runs: [...prev.runs, localRun] };
-          onDayUpdated(next);
-          return next;
-        });
-        setSelectedRunId(localRun.id);
-        setTerminalLive(null);
+        if (
+          language === "rust" &&
+          !wasmRes.ok &&
+          !controller.signal.aborted &&
+          shouldFallbackToLocalRust(wasmRes.compileError) &&
+          toolchain?.rust?.available
+        ) {
+          fallBackToLocal = true;
+          setNotice(
+            "Browser Rust compiler hit a backend limitation — automatically retrying with local rustc…",
+          );
+          setTerminalLive({
+            phase: "compiling",
+            command: localCmd,
+            stdout: "",
+            stderr: "",
+          });
+        } else {
+          const nonEmptyLines = wasmRes.stdout
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean);
+          const answer =
+            wasmRes.status === "ok" ? (nonEmptyLines.at(-1) ?? "") : undefined;
+          const localRun: AocRunResult = {
+            id: runId,
+            targetKind: "terminal",
+            targetLabel: targetEntryPath,
+            part: activePart,
+            language,
+            status: wasmRes.status,
+            command: fallbackCmd,
+            args: parsedArgs,
+            entryPath: targetEntryPath,
+            exitCode: wasmRes.exitCode,
+            ...(answer !== undefined ? { answer } : {}),
+            stdout: wasmRes.stdout,
+            stderr: wasmRes.stderr,
+            compileError: wasmRes.compileError,
+            compileMs: wasmRes.compileMs,
+            runMs: wasmRes.runMs,
+            ranAt: Date.now(),
+            sessionId: visitIdRef.current || undefined,
+          };
+          setDay((prev) => {
+            const next = { ...prev, runs: [...prev.runs, localRun] };
+            onDayUpdated(next);
+            return next;
+          });
+          setSelectedRunId(localRun.id);
+          setTerminalLive(null);
+        }
       } catch (e) {
         setError(errorText(e));
         setTerminalLive(null);
       } finally {
         browserAbortRef.current = null;
-        setRunBusy(false);
-        setActiveRunId(undefined);
+        if (!fallBackToLocal) {
+          setRunBusy(false);
+          setActiveRunId(undefined);
+        }
       }
-      return;
+      if (!fallBackToLocal) return;
     }
 
     try {

@@ -2,11 +2,11 @@
 
 import "@cue2code/workbench/workbench.css";
 import { DefaultWorkbench } from "@cue2code/ide";
-import { runInBrowser } from "@/lib/browser-runtimes/runner";
+import {
+  runInBrowser,
+  shouldFallbackToLocalRust,
+} from "@/lib/browser-runtimes/runner";
 import type { LanguageId } from "@/lib/languages";
-
-const RUST_FALLBACK_REASON_RE =
-  /wasm emission failed:.*unimplemented|not staged \(HTTP 404\)|fetch failed/i;
 
 async function tryLocalRustFallback(req: {
   entryPath: string;
@@ -52,8 +52,7 @@ export default function StandaloneIde() {
           if (
             req.language === "rust" &&
             !result.ok &&
-            result.compileError &&
-            RUST_FALLBACK_REASON_RE.test(result.compileError)
+            shouldFallbackToLocalRust(result.compileError)
           ) {
             const localRes = await tryLocalRustFallback(req);
             if (localRes) {

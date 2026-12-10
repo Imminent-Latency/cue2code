@@ -275,3 +275,14 @@ export async function runInBrowser(req: BrowserRunRequest): Promise<BrowserRunRe
     });
   });
 }
+
+const RUST_LOCAL_FALLBACK_RE =
+  /wasm emission failed:.*unimplemented|clif2wasm.*unimplemented|not staged \(HTTP 404\)|fetch failed|Failed to fetch/i;
+
+/**
+ * Returns true when a browser `rustc.wasm` failure stems from an unimplemented
+ * Cranelift WASM lowering or missing browser artifacts rather than user syntax/borrow errors.
+ */
+export function shouldFallbackToLocalRust(compileError?: string): boolean {
+  return Boolean(compileError && RUST_LOCAL_FALLBACK_RE.test(compileError));
+}

@@ -16,6 +16,7 @@ import {
 } from "@cue2code/rustc-wasm";
 import { Directory, File } from "@bjorn3/browser_wasi_shim";
 import { POST as rustRunPost } from "@/app/api/rust/run/route";
+import { shouldFallbackToLocalRust } from "@/lib/browser-runtimes/runner";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const encoder = new TextEncoder();
@@ -238,4 +239,32 @@ test("staged rustc.wasm + sysroot-wasip1.bundle passes runtime conformance suite
   assert.ok(passed.includes("wasi-io"));
   assert.ok(passed.includes("metadata-diagnostics"));
   assert.ok(passed.includes("leetcode-lib-snippet"));
+});
+
+test("shouldFallbackToLocalRust detects clif2wasm and unstaged asset errors only", () => {
+  assert.equal(
+    shouldFallbackToLocalRust(
+      "error: wasm emission failed: translating function parse_num: lowering uextend.i16: extend to i16 unimplemented",
+    ),
+    true,
+  );
+  const formattedUnimpl = formatRustCompileError(
+    {
+      diagnostics: [],
+      linkPhases: null,
+      cleanedLog: "error: wasm emission failed: ireduce i16 -> i8 unimplemented",
+    },
+    1,
+  );
+  assert.equal(shouldFallbackToLocalRust(formattedUnimpl), true);
+  assert.equal(
+    shouldFallbackToLocalRust("Browser Rust compiler (/runtimes/rust/rustc.wasm) not staged (HTTP 404)"),
+    true,
+  );
+  assert.equal(shouldFallbackToLocalRust("TypeError: Failed to fetch"), true);
+
+  assert.equal(shouldFallbackToLocalRust("error[E0382]: borrow of moved value: `v`"), false);
+  assert.equal(shouldFallbackToLocalRust("error[E0308]: mismatched types"), false);
+  assert.equal(shouldFallbackToLocalRust(""), false);
+  assert.equal(shouldFallbackToLocalRust(undefined), false);
 });
