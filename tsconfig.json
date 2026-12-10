@@ -36,6 +36,10 @@
       "@cue2code/agents/*": ["./packages/agents/src/*"],
       "@cue2code/ide": ["./packages/ide/src/index.ts"],
       "@cue2code/ide/*": ["./packages/ide/src/*"],
+      "@cue2code/rustc-wasm": ["./toolchains/rustc-wasm/src/index.ts"],
+      "@cue2code/rustc-wasm/*": ["./toolchains/rustc-wasm/src/*"],
+      "@cue2code/java-lsp-wasm": ["./toolchains/java-lsp-wasm/src/index.ts"],
+      "@cue2code/java-lsp-wasm/*": ["./toolchains/java-lsp-wasm/src/*"],
       "@/*": ["./*"]
     }
   },
@@ -46,5 +50,14 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "spikes", ".local"]
+  "exclude": [
+    "node_modules",
+    "spikes",
+    ".local",
+    "toolchains/*/build",
+    "toolchains/*/.gradle",
+    "toolchains/*/dist",
+    "toolchains/*/javac/build",
+    "toolchains/*/lsp/build"
+  ]
 }

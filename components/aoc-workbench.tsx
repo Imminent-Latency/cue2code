@@ -672,7 +672,7 @@ export default function AocWorkbench({
     const parsedArgs = parseShellArgs(argsInput);
     const runId = crypto.randomUUID();
     const useBrowser =
-      execMode === "browser" || (!toolchain?.[language]?.available && language !== "rust");
+      execMode === "browser" || !toolchain?.[language]?.available;
     const fallbackCmd = useBrowser
       ? `wasm(${langCfg.shortLabel}) ${targetEntryPath}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`
       : language === "cpp" || language === "rust"
@@ -1323,7 +1323,7 @@ export default function AocWorkbench({
   );
   const entryShortName = activeEntryPath.split("/").pop() ?? activeEntryPath;
   const usingBrowserExec =
-    execMode === "browser" || (!activeToolchain?.available && language !== "rust");
+    execMode === "browser" || !activeToolchain?.available;
   const hasCustomRunConfig =
     Boolean(argsInput.trim()) ||
     timeoutMs !== 15_000 ||

@@ -69,12 +69,16 @@ export const DEFAULT_RUNTIME_ASSETS: Record<string, RuntimeAssetSpec> = {
   rust: {
     languageId: "rust",
     runtimeDir: "/runtimes/rust",
-    licenseNoticePath: "/runtimes/THIRD-PARTY-NOTICES.md",
+    licenseNoticePath: "/runtimes/rust/LICENSES.md",
     offlinePrecacheUrls: [
       "/runtimes/rust/lsp-worker.js",
       "/runtimes/rust/exec-worker.js",
+      "/runtimes/rust/rustc.wasm",
+      "/runtimes/rust/sysroot-wasip1.bundle",
+      "/runtimes/rust/artifacts-meta.json",
     ],
-    description: "Rust clean-room MIT/Apache-2.0 LSP worker + WASI fallback",
+    description:
+      "Rust 2024 browser WASM compiler/runner (@cue2code/rustc-wasm) + clean-room LSP",
   },
 };
 

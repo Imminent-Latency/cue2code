@@ -181,6 +181,28 @@ Notice: Upstream \`@algoproclub/clangd-wasm@0.2.0\` ships \`LICENSES/README.md\`
 - **Corresponding source**: <https://sourceware.org/git/glibc.git> and Ubuntu \`glibc\` source package (<https://launchpad.net/ubuntu/+source/glibc>)
 `;
 
+const RUST_LICENSES_MD = `# Third-Party Notices for Browser Rust 2024 (\`@cue2code/rustc-wasm\`)
+
+Notice: Cue2Code stages pinned WebAssembly compiler and sysroot artifacts from \`AngelOnFira/wasm-rustc\` (\`artifacts-test-7\`) alongside \`public/runtimes/rust/\`.
+
+## 1. @cue2code/rustc-wasm, AngelOnFira/wasm-rustc & weblings (clif2wasm, riwl)
+- **License**: \`MIT\`
+- **Copyright**: \`Copyright (c) 2026 Forest Anderson\` & Cue2Code Contributors
+- **Upstream**: <https://github.com/AngelOnFira/wasm-rustc>, <https://github.com/AngelOnFira/weblings>, <https://github.com/AngelOnFira/rust/tree/riw-wasm20>
+
+## 2. Rust Compiler (rustc) & Standard Library (std, core, alloc)
+- **License**: \`MIT OR Apache-2.0\`
+- **Upstream**: <https://github.com/rust-lang/rust>, <https://github.com/bjorn3/rust>
+
+## 3. Cranelift & Waffle
+- **License**: \`Apache-2.0 WITH LLVM-exception\` (Cranelift), \`Apache-2.0\` (Waffle)
+- **Upstream**: <https://github.com/bytecodealliance/wasmtime>, <https://github.com/bytecodealliance/waffle>
+
+## 4. WASI SDK (wasi-libc / wasm32-wasip1 sysroot) & browser_wasi_shim
+- **License**: \`Apache-2.0 WITH LLVM-exception\` / \`MIT\` / \`BSD-2-Clause\` (\`wasi-sdk-32\`), \`MIT OR Apache-2.0\` (\`@bjorn3/browser_wasi_shim\`)
+- **Upstream**: <https://github.com/WebAssembly/wasi-sdk>, <https://github.com/bjorn3/browser_wasi_shim>
+`;
+
 export async function generateThirdPartyNotices(rootDir = process.cwd()) {
   const rows = [];
   for (const item of AUDIT_PACKAGES) {
@@ -204,7 +226,7 @@ export async function generateThirdPartyNotices(rootDir = process.cwd()) {
     "",
     "## Licensing Audit Summary",
     "",
-    "1. **Rust Clean-Room Compliance (`Frank-III/ra-monaco-astro` Excluded)**: Zero binaries or source files from the unlicensed `ra-monaco-astro` repository are included. Cue2Code uses a clean-room `MIT OR Apache-2.0` Rust Monaco/Worker LSP adapter (`lib/browser-runtimes/workers/rust-lsp-worker.ts`) and an `MIT`-licensed WASI runner (`AngelOnFira/wasm-rustc` / `weblings` compatible, `MIT` + Rust `MIT OR Apache-2.0`).",
+    "1. **Rust Clean-Room Compliance (`Frank-III/ra-monaco-astro` Excluded)**: Zero binaries or source files from the unlicensed `ra-monaco-astro` repository are included. Cue2Code uses a clean-room `MIT OR Apache-2.0` Rust Monaco/Worker LSP adapter (`lib/browser-runtimes/workers/rust-lsp-worker.ts`) and `@cue2code/rustc-wasm` (`MIT`, <https://github.com/AngelOnFira/wasm-rustc> + `MIT OR Apache-2.0` Rust sysroot + Apache-2.0/MIT Cranelift/Waffle/WASI) — full notices in [`public/runtimes/rust/LICENSES.md`](runtimes/rust/LICENSES.md).",
     "2. **C++23 `clangd-wasm` Sysroot Notices Populated**: `@algoproclub/clangd-wasm@0.2.0` omitted its populated GNU sysroot notice files inside `LICENSES/`. Complete LLVM (`Apache-2.0 WITH LLVM-exception`), Emscripten (`MIT OR NCSA`), GNU `libstdc++` (`GPL-3.0-or-later WITH GCC-exception-3.1`), and `glibc` (`LGPL-2.1-or-later`) notices and upstream source links are explicitly provided in [`public/runtimes/cpp/LICENSES.md`](runtimes/cpp/LICENSES.md).",
     "3. **Java 25 OpenJDK Classpath Exception Notice Preserved**: `@live-codes/java-wasm@0.1.0` (`TeaVM` `Apache-2.0` + OpenJDK 25 `GPL-2.0 WITH Classpath-exception-2.0`) upstream notice is preserved in [`public/runtimes/java/THIRD-PARTY-NOTICES.md`](runtimes/java/THIRD-PARTY-NOTICES.md).",
     "4. **Pyodide Weak Copyleft (`MPL-2.0`)**: Unmodified Pyodide runtime artifacts are served under `/runtimes/python/pyodide/` without modification; upstream source is <https://github.com/pyodide/pyodide>.",
@@ -221,7 +243,7 @@ export async function generateThirdPartyNotices(rootDir = process.cwd()) {
     "## Rust Zero-Companion Toolchain (`MIT` / `MIT OR Apache-2.0`)",
     "",
     "- **Rust Browser LSP Worker** (`lib/browser-runtimes/workers/rust-lsp-worker.ts`): `MIT OR Apache-2.0` (Cue2Code clean-room implementation; zero assets copied from `ra-monaco-astro`).",
-    "- **Rust Execution Runner** (`lib/browser-runtimes/workers/rust-exec-worker.ts`): `MIT`, compatible with optional cached `AngelOnFira/wasm-rustc` (`MIT`, <https://github.com/AngelOnFira/wasm-rustc>) and `@bjorn3/browser_wasi_shim` (`MIT OR Apache-2.0`).",
+    "- **Rust Execution Runner** (`@cue2code/rustc-wasm`, `lib/browser-runtimes/workers/rust-exec-worker.ts`): `MIT`, running `AngelOnFira/wasm-rustc@artifacts-test-7` (`MIT`, <https://github.com/AngelOnFira/wasm-rustc>, Rust `std` `MIT OR Apache-2.0`) with `@bjorn3/browser_wasi_shim` (`MIT OR Apache-2.0`). Full notices in `public/runtimes/rust/LICENSES.md`.",
     "",
   ];
 
@@ -231,8 +253,10 @@ export async function generateThirdPartyNotices(rootDir = process.cwd()) {
   const runtimesDir = path.join(rootDir, "public", "runtimes");
   await mkdir(path.join(runtimesDir, "cpp"), { recursive: true });
   await mkdir(path.join(runtimesDir, "java"), { recursive: true });
+  await mkdir(path.join(runtimesDir, "rust"), { recursive: true });
   await writeFile(path.join(runtimesDir, "THIRD-PARTY-NOTICES.md"), markdown, "utf8");
   await writeFile(path.join(runtimesDir, "cpp", "LICENSES.md"), CPP_LICENSES_MD, "utf8");
+  await writeFile(path.join(runtimesDir, "rust", "LICENSES.md"), RUST_LICENSES_MD, "utf8");
 
   const javaNoticesSrc = path.join(
     rootDir,
