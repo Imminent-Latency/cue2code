@@ -157,6 +157,14 @@ const AUDIT_PACKAGES = [
     upstream: "https://github.com/live-codes/java-wasm",
     notes: "Full TeaVM & OpenJDK 25 notice copied to public/runtimes/java/THIRD-PARTY-NOTICES.md.",
   },
+  {
+    pkg: "@cue2code/java-lsp-wasm",
+    language: "Java 25 Browser LSP",
+    versionOverride: "0.1.0",
+    licenseOverride: "Apache-2.0 (TeaVM 0.14.1 + shims) + GPL-2.0-only WITH Classpath-exception-2.0 (OpenJDK 25 javac & java.base stubs)",
+    upstream: "https://github.com/Vsprocessing/teavm-javac",
+    notes: "Compiles OpenJDK 25 jdk.compiler to WasmGC with stripped java.base API stubs (see public/runtimes/java/THIRD-PARTY-NOTICES.md).",
+  },
 ];
 
 const CPP_LICENSES_MD = `# Third-Party Notices for Browser C++23 Clangd (\`@algoproclub/clangd-wasm\`)
@@ -228,7 +236,7 @@ export async function generateThirdPartyNotices(rootDir = process.cwd()) {
     "",
     "1. **Rust Clean-Room Compliance (`Frank-III/ra-monaco-astro` Excluded)**: Zero binaries or source files from the unlicensed `ra-monaco-astro` repository are included. Cue2Code uses a clean-room `MIT OR Apache-2.0` Rust Monaco/Worker LSP adapter (`lib/browser-runtimes/workers/rust-lsp-worker.ts`) and `@cue2code/rustc-wasm` (`MIT`, <https://github.com/AngelOnFira/wasm-rustc> + `MIT OR Apache-2.0` Rust sysroot + Apache-2.0/MIT Cranelift/Waffle/WASI) — full notices in [`public/runtimes/rust/LICENSES.md`](runtimes/rust/LICENSES.md).",
     "2. **C++23 `clangd-wasm` Sysroot Notices Populated**: `@algoproclub/clangd-wasm@0.2.0` omitted its populated GNU sysroot notice files inside `LICENSES/`. Complete LLVM (`Apache-2.0 WITH LLVM-exception`), Emscripten (`MIT OR NCSA`), GNU `libstdc++` (`GPL-3.0-or-later WITH GCC-exception-3.1`), and `glibc` (`LGPL-2.1-or-later`) notices and upstream source links are explicitly provided in [`public/runtimes/cpp/LICENSES.md`](runtimes/cpp/LICENSES.md).",
-    "3. **Java 25 OpenJDK Classpath Exception Notice Preserved**: `@live-codes/java-wasm@0.1.0` (`TeaVM` `Apache-2.0` + OpenJDK 25 `GPL-2.0 WITH Classpath-exception-2.0`) upstream notice is preserved in [`public/runtimes/java/THIRD-PARTY-NOTICES.md`](runtimes/java/THIRD-PARTY-NOTICES.md).",
+    "3. **Java 25 Open-Source Stack (`Apache-2.0` + `GPL-2.0 WITH Classpath-exception-2.0`)**: `@cue2code/java-lsp-wasm` (TeaVM 0.14.1 WasmGC + OpenJDK 25 `jdk.compiler` & stripped `java.base` API stubs) replaces CheerpJ with 100% open-source self-hosted assets; `@live-codes/java-wasm@0.1.0` (`TeaVM` `Apache-2.0` + OpenJDK 25 `GPL-2.0 WITH Classpath-exception-2.0`) upstream notice is preserved in [`public/runtimes/java/THIRD-PARTY-NOTICES.md`](runtimes/java/THIRD-PARTY-NOTICES.md).",
     "4. **Pyodide Weak Copyleft (`MPL-2.0`)**: Unmodified Pyodide runtime artifacts are served under `/runtimes/python/pyodide/` without modification; upstream source is <https://github.com/pyodide/pyodide>.",
     "",
     "## Package Inventory",

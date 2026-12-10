@@ -6,6 +6,11 @@ export const DEFAULT_RUNTIME_ASSETS: Record<string, RuntimeAssetSpec> = {
     runtimeDir: "/runtimes/java",
     licenseNoticePath: "/runtimes/java/THIRD-PARTY-NOTICES.md",
     offlinePrecacheUrls: [
+      "/runtimes/java/lsp-worker.js",
+      "/runtimes/java/lsp/java-lsp.wasm-runtime.js",
+      "/runtimes/java/lsp/java-lsp.wasm",
+      "/runtimes/java/lsp/jdk25-api-stubs.bin",
+      "/runtimes/java/lsp/jdk25-class-index.json",
       "/runtimes/java/exec-worker.js",
       "/runtimes/java/dist/teavm/compiler.wasm",
       "/runtimes/java/dist/teavm/compiler.wasm-runtime.js",
@@ -13,7 +18,7 @@ export const DEFAULT_RUNTIME_ASSETS: Record<string, RuntimeAssetSpec> = {
       "/runtimes/java/dist/teavm/compile-classlib-teavm.bin",
       "/runtimes/java/dist/teavm/runtime-classlib-teavm.bin",
     ],
-    description: "Java 25 TeaVM OpenJDK 25 browser runner + CheerpJ javacs worker",
+    description: "Java 25 OpenJDK 25 TeaVM WasmGC LSP + TeaVM OpenJDK 25 browser runner",
   },
   cpp: {
     languageId: "cpp",

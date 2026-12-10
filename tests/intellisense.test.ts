@@ -220,83 +220,67 @@ test("Rust API route handles GET probe cleanly and rejects foreign origins on PO
   server.close();
 });
 
-test("public/java/worker.js dispatches all 6 Phase 3 LSP methods cleanly in VM", async () => {
-  const workerSrc = readFileSync("public/java/worker.js", "utf8");
-  const rpcCalls: Array<{ method: string; params: any }> = [];
-  const replies: any[] = [];
-  class MockClient {
-    async notify() {}
-    async request(method: string, params: any) {
-      rpcCalls.push({ method, params });
-      if (method === "textDocument/hover") {
-        return { contents: { value: "int Solution.solve()" } };
-      }
-      if (method === "textDocument/signatureHelp") {
-        return { signatures: [{ label: "solve(int n)" }], activeParameter: 0 };
-      }
-      if (method === "textDocument/definition") {
-        return [{ uri: "file:///files/project/Solution.java", range: { start: { line: 1, character: 4 }, end: { line: 1, character: 9 } } }];
-      }
-      if (method === "textDocument/references") {
-        return [{ uri: "file:///files/project/Solution.java", range: { start: { line: 2, character: 8 }, end: { line: 2, character: 13 } } }];
-      }
-      if (method === "textDocument/documentSymbol") {
-        return [{ name: "Solution", kind: 5, range: { start: { line: 0, character: 0 }, end: { line: 3, character: 1 } }, selectionRange: { start: { line: 0, character: 6 }, end: { line: 0, character: 14 } } }];
-      }
-      if (method === "textDocument/formatting") {
-        return [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } }, newText: "class" }];
-      }
-      return [];
-    }
-  }
-  const ctx = vm.createContext({
-    importScripts() {},
-    createJarTransport: () => ({ natives: {}, bridge: {} }),
-    cheerpjInit: async () => {},
-    cheerpjRunJar: () => new Promise(() => {}),
-    BrowserLanguageClient: MockClient,
-    postMessage: (msg: any) => replies.push(msg),
+test("java-lsp-worker dispatches all Phase 3 LSP methods cleanly", async () => {
+  const { createJavaWorkerHandler } = await import(
+    "../lib/browser-runtimes/workers/java-lsp-worker"
+  );
+  const calls: string[] = [];
+  const handler = createJavaWorkerHandler({
+    setSdk() {},
+    setClassIndex() {},
+    setFile() {},
+    deleteFile() {},
+    clearFiles() {},
+    diagnosticsJson: () => "[]",
+    completionJson: () => '{"isIncomplete":false,"items":[]}',
+    codeActionsJson: () => "[]",
+    hoverJson: () => {
+      calls.push("hover");
+      return JSON.stringify({ contents: { value: "int Solution.solve()" } });
+    },
+    signatureHelpJson: () => {
+      calls.push("signatureHelp");
+      return JSON.stringify({ signatures: [{ label: "solve(int n)" }], activeParameter: 0 });
+    },
+    definitionJson: () => {
+      calls.push("definition");
+      return JSON.stringify([{ uri: "file:///files/project/Solution.java", range: { start: { line: 1, character: 4 }, end: { line: 1, character: 9 } } }]);
+    },
+    referencesJson: () => {
+      calls.push("references");
+      return JSON.stringify([{ uri: "file:///files/project/Solution.java", range: { start: { line: 2, character: 8 }, end: { line: 2, character: 13 } } }]);
+    },
+    documentSymbolsJson: () => {
+      calls.push("documentSymbols");
+      return JSON.stringify([{ name: "Solution", kind: 5, range: { start: { line: 0, character: 0 }, end: { line: 3, character: 1 } }, selectionRange: { start: { line: 0, character: 6 }, end: { line: 0, character: 14 } } }]);
+    },
+    formatJson: () => {
+      calls.push("format");
+      return JSON.stringify([{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } }, newText: "class" }]);
+    },
   });
-  vm.runInContext(workerSrc, ctx);
 
-  const send = async (id: number, method: string, extra: Record<string, unknown> = {}) => {
-    ctx.onmessage({
-      data: { id, method, text: "class Solution { void solve(int n) {} }", ...extra },
-    });
-    await vm.runInContext("queue", ctx);
-    const reply = replies.find((r) => r.id === id);
-    assert.ok(reply, `Expected reply for ${method}`);
-    assert.equal(reply.error, undefined);
-    return reply.result;
-  };
-
-  const hover = await send(101, "hover", { position: { line: 0, character: 22 } });
+  const text = "class Solution { void solve(int n) {} }";
+  const hover = await handler({ method: "hover", text, position: { line: 0, character: 22 } });
   assert.equal(hover.contents.value, "int Solution.solve()");
 
-  const sig = await send(102, "signatureHelp", { position: { line: 0, character: 28 } });
+  const sig = await handler({ method: "signatureHelp", text, position: { line: 0, character: 28 } });
   assert.equal(sig.signatures[0].label, "solve(int n)");
 
-  const def = await send(103, "definition", { position: { line: 0, character: 22 } });
+  const def = await handler({ method: "definition", text, position: { line: 0, character: 22 } });
   assert.equal(def[0].range.start.line, 1);
 
-  const refs = await send(104, "references", { position: { line: 0, character: 22 }, includeDeclaration: true });
+  const refs = await handler({ method: "references", text, position: { line: 0, character: 22 }, includeDeclaration: true });
   assert.equal(refs[0].range.start.line, 2);
 
-  const syms = await send(105, "documentSymbols");
+  const syms = await handler({ method: "documentSymbols", text });
   assert.equal(syms[0].name, "Solution");
 
-  const fmt = await send(106, "format", { options: { tabSize: 2, insertSpaces: true } });
+  const fmt = await handler({ method: "format", text, options: { tabSize: 2, insertSpaces: true } });
   assert.equal(fmt[0].newText, "class");
 
-  for (const lspMethod of [
-    "textDocument/hover",
-    "textDocument/signatureHelp",
-    "textDocument/definition",
-    "textDocument/references",
-    "textDocument/documentSymbol",
-    "textDocument/formatting",
-  ]) {
-    assert.ok(rpcCalls.some((c) => c.method === lspMethod), `Expected ${lspMethod} RPC`);
+  for (const method of ["hover", "signatureHelp", "definition", "references", "documentSymbols", "format"]) {
+    assert.ok(calls.includes(method), `Expected ${method} analyzer call`);
   }
 });
 

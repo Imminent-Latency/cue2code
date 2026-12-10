@@ -59,7 +59,7 @@ export default function ConnectionsView({
   agentStatus,
   busy,
   javaStatus,
-  javaDetail = "Java 25 preview API profile · runtime downloaded on demand",
+  javaDetail = "Java 25 · OpenJDK 25 javac WasmGC LSP (offline-capable)",
   cppStatus,
   cppDetail,
   engineStatuses,
@@ -295,8 +295,9 @@ export default function ConnectionsView({
           <div className="connection-main">
             <h2>Java in your browser</h2>
             <p>
-              Semantic completion from javacs, running in a browser JVM. No
-              local language-server process required.
+              Semantic completion from OpenJDK 25 javac compiled to WebAssembly
+              (zero proprietary runtime). No local language-server process
+              required.
             </p>
           </div>
           <div className="connection-status">
