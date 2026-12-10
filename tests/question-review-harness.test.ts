@@ -1003,18 +1003,18 @@ test("makeReviewStageRunner normalizes Stage-1 anchors and Stage-3 missingQuesti
 });
 
 test("questionReviewNotebookEnabled defaults off so Question Review uses parallel tools", () => {
-  const prev = process.env.DUO_QR_NOTEBOOK;
+  const prev = process.env.C2C_QR_NOTEBOOK;
   try {
-    delete process.env.DUO_QR_NOTEBOOK;
+    delete process.env.C2C_QR_NOTEBOOK;
     assert.equal(questionReviewNotebookEnabled(), false);
     assert.equal(questionReviewNotebookEnabled(true), true);
     assert.equal(questionReviewNotebookEnabled(false), false);
 
-    process.env.DUO_QR_NOTEBOOK = "1";
+    process.env.C2C_QR_NOTEBOOK = "1";
     assert.equal(questionReviewNotebookEnabled(), true);
     assert.equal(questionReviewNotebookEnabled(false), false);
   } finally {
-    if (prev === undefined) delete process.env.DUO_QR_NOTEBOOK;
-    else process.env.DUO_QR_NOTEBOOK = prev;
+    if (prev === undefined) delete process.env.C2C_QR_NOTEBOOK;
+    else process.env.C2C_QR_NOTEBOOK = prev;
   }
 });

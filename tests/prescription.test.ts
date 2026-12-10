@@ -367,9 +367,9 @@ test("planner runtime exposes only scoped prescription tools, honors Low, and cl
 });
 
 test("a library reset cancels pending catalog work without saving stale prescriptions", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-prescription-"));
-  const prior = process.env.DUO_DATABASE;
-  process.env.DUO_DATABASE = path.join(dir, "practice.sqlite");
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-prescription-"));
+  const prior = process.env.C2C_DATABASE;
+  process.env.C2C_DATABASE = path.join(dir, "practice.sqlite");
   const db = await AttemptStore.open(":memory:");
   try {
     await startPrescription(db, false, { choice, skipDrain: true, run: validRun });
@@ -389,8 +389,8 @@ test("a library reset cancels pending catalog work without saving stale prescrip
   } finally {
     await db.close();
     rmSync(dir, { recursive: true, force: true });
-    if (prior === undefined) delete process.env.DUO_DATABASE;
-    else process.env.DUO_DATABASE = prior;
+    if (prior === undefined) delete process.env.C2C_DATABASE;
+    else process.env.C2C_DATABASE = prior;
   }
 });
 

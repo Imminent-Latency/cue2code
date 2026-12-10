@@ -36,7 +36,7 @@ flowchart TD
 ## Internal Logic
 
 ### Single-Turn Case Extraction & Deterministic Scoring (`lib/coaching-eval.ts`)
-- **Attempt Discovery (`discoverLocalEvalAttempts`)**: Reads `profiles.json` under `defaultDataDir()` (`DUO_DATA_DIR` or OS app-data dir), opens `practice.sqlite` and `diagnostics.sqlite` read-only, hydrates `workSegments`, `events`, and `checkpoints` onto each non-demonstration attempt containing assistant reflection messages, and attaches historical `HistoricalTraceMetrics` (duration, tokens, tool calls, audit passes).
+- **Attempt Discovery (`discoverLocalEvalAttempts`)**: Reads `profiles.json` under `defaultDataDir()` (`C2C_DATA_DIR` or OS app-data dir), opens `practice.sqlite` and `diagnostics.sqlite` read-only, hydrates `workSegments`, `events`, and `checkpoints` onto each non-demonstration attempt containing assistant reflection messages, and attaches historical `HistoricalTraceMetrics` (duration, tokens, tool calls, audit passes).
 - **Anti-Leakage Prefix Sanitization (`extractEvalCasesFromAttempt`, `selectCleanPrefixQuestionReview`, `sanitizePrefixQuestionReview`, `clearQuestionReviewHistory`)**:
   - Slices `reflection.messages` and `evaluations` prior to each target assistant turn (`sealed: true`, `phase: "review"`, `pendingDraft: undefined`).
   - `selectCleanPrefixQuestionReview()` accepts a historical `QuestionReview` **only** if its unpruned `throughMessageIds` are strictly a subset of `priorMessages` (preventing future-turn justification/answer leakage), then strips `coachNote`, resets `turnAskedIds`/`turnSurfacedIds`, and filters `askedMessageIds`/`surfacedMessageIds` and learner anchor quotes to prior message IDs.
@@ -55,7 +55,7 @@ flowchart TD
 ### Isolated `agy` CLI Structured Judge & Simulator (`lib/agy-judge.ts`)
 - **Spec Parsing (`isAgyJudgeSpec`, `parseAgyJudgeSpec`)**: Recognizes `"agy"` or `"agy/<model>[@low|medium|high|xhigh|max]"`, defaulting to `DEFAULT_AGY_JUDGE_MODEL` / `DEFAULT_AGY_SIMULATOR_MODEL` (`"gemini-4-neon-low"`).
 - **Sandboxed Subprocess Execution (`runAgyStructuredPrompt`, `runAgyStructuredJudge`)**:
-  - Sanitizes the Zod JSON schema via `sanitizeJsonSchemaForOpenAi()`, creates an isolated `mkdtempSync` working directory (`duo-agy-judge-`), and spawns `DUO_AGY_BIN ?? "agy"` with `--output-format json --disable-slash-commands --print-timeout`.
+  - Sanitizes the Zod JSON schema via `sanitizeJsonSchemaForOpenAi()`, creates an isolated `mkdtempSync` working directory (`c2c-agy-judge-`), and spawns `C2C_AGY_BIN ?? "agy"` with `--output-format json --disable-slash-commands --print-timeout`.
   - Supports cooperative cancellation (`AgentInterruptedError`, `SIGTERM` → 2s → `SIGKILL`), hard timeout (`timeoutMs + 10_000`), and a 1-retry schema repair loop if `envelope.structured_output` / `extractStructuredJson(envelope.response)` fails `zodSchema.parse()`. Aggregates token usage (`inputTokens`, `outputTokens`, `thinkingTokens`, `cacheReadTokens`) across retries and redacts secrets on error.
 
 ## Relationships

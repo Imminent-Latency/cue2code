@@ -39,6 +39,7 @@ import {
 import { useEditorChat } from "./use-editor-chat";
 import AocHelpChat from "./aoc-help";
 import AocFileTree from "./aoc-file-tree";
+import { migrateLegacyDuoStorage } from "@/lib/browser-data";
 import { api, apiKeepalive, bridge } from "@/lib/browser";
 import type { AocConnection } from "@/lib/aoc-bridge";
 import {
@@ -413,6 +414,7 @@ export default function AocWorkbench({
   );
 
   useEffect(() => {
+    migrateLegacyDuoStorage();
     return () => {
       clearTimeout(saveTimerRef.current);
     };
@@ -1980,9 +1982,9 @@ export default function AocWorkbench({
       features={features}
       layoutController={layoutController}
       splitStorageKeys={{
-        left: "duo-aoc-problem-width",
-        right: "duo-aoc-help-width",
-        bottom: "duo-aoc-editor-height",
+        left: "c2c-aoc-problem-width",
+        right: "c2c-aoc-help-width",
+        bottom: "c2c-aoc-editor-height",
       }}
       splitInitials={{ left: 38, right: 74, bottom: 62 }}
     />

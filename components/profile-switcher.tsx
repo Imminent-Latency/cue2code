@@ -226,7 +226,7 @@ export default function ProfileSwitcher({
         onClose={() => !busy && setCreateOpen(false)}
         title="Create a profile"
         size={420}
-        className="duo-prepare-modal"
+        className="c2c-prepare-modal"
       >
         <p className="modal-intro">
           Start with a clean learning history, skill rating, and guided setup.
@@ -270,7 +270,7 @@ export default function ProfileSwitcher({
         onClose={() => !busy && setManageOpen(false)}
         title="Manage profiles"
         size={520}
-        className="duo-prepare-modal"
+        className="c2c-prepare-modal"
       >
         <p className="modal-intro">
           Each profile keeps its own practice sessions, skill ratings, language,

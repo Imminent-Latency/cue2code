@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { c2cEnv } from "../lib/env.mjs";
 import {
   bootstrapLegacy,
   dailyBackup,
@@ -39,7 +40,7 @@ if (command === "restore") {
 } else if (command === "backup") {
   console.log("Verified practice backup:", await manualBackup());
 } else {
-  const testing = command === "test" || process.env.DUO_MODE === "test";
+  const testing = command === "test" || c2cEnv("MODE") === "test";
   // Test startup does not open or migrate the personal database.
   if (!testing) {
     const recovery = spawnSync(
@@ -77,7 +78,7 @@ if (command === "restore") {
     return out;
   };
   const localEnv = loadLocalEnvFile(path.join(process.cwd(), ".envrc.local"));
-  const port = process.env.DUO_PORT || "4318";
+  const port = c2cEnv("PORT") || "4318";
   if (command === "start") {
     console.log(`
 Open http://127.0.0.1:${port}/ in your browser. Press Ctrl+C here to stop.
@@ -102,7 +103,7 @@ For a local demo, choose Open a demo assessment in Connections.`);
     ],
     {
       stdio: "inherit",
-      env: { ...localEnv, ...process.env, DUO_MODE: testing ? "test" : "practice" },
+      env: { ...localEnv, ...process.env, C2C_MODE: testing ? "test" : "practice" },
     },
   );
   const takeBackup = () => {

@@ -438,19 +438,19 @@ test("compactNotebookContext reduces prompt payload size by >90%", () => {
   }
 });
 
-test("reflectionNotebookEnabled defaults on and respects DUO_REFLECTION_NOTEBOOK=0 and explicit overrides", () => {
-  const prev = process.env.DUO_REFLECTION_NOTEBOOK;
+test("reflectionNotebookEnabled defaults on and respects C2C_REFLECTION_NOTEBOOK=0 and explicit overrides", () => {
+  const prev = process.env.C2C_REFLECTION_NOTEBOOK;
   try {
-    delete process.env.DUO_REFLECTION_NOTEBOOK;
+    delete process.env.C2C_REFLECTION_NOTEBOOK;
     assert.equal(reflectionNotebookEnabled(), true);
     assert.equal(reflectionNotebookEnabled(false), false);
 
-    process.env.DUO_REFLECTION_NOTEBOOK = "0";
+    process.env.C2C_REFLECTION_NOTEBOOK = "0";
     assert.equal(reflectionNotebookEnabled(), false);
     assert.equal(reflectionNotebookEnabled(true), true);
   } finally {
-    if (prev === undefined) delete process.env.DUO_REFLECTION_NOTEBOOK;
-    else process.env.DUO_REFLECTION_NOTEBOOK = prev;
+    if (prev === undefined) delete process.env.C2C_REFLECTION_NOTEBOOK;
+    else process.env.C2C_REFLECTION_NOTEBOOK = prev;
   }
 });
 

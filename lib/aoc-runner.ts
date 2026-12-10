@@ -17,6 +17,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { c2cEnv } from "./env.mjs";
 import type { LanguageId } from "./languages";
 import { CPP_PREAMBLE } from "./cpp-lsp";
 import {
@@ -117,7 +118,7 @@ export function findJavaToolchain(): AocJavaToolchainInfo {
     candidates.push(path.join(trimmed, "bin", "javac"));
   };
 
-  pushHome(process.env.DUO_JAVA_HOME);
+  pushHome(c2cEnv("JAVA_HOME"));
   pushHome(process.env.JAVA_HOME);
 
   // Scan SDKMAN candidates first for JDK 25+ since PATH may default to an older JDK.
@@ -204,7 +205,7 @@ export function findJavaToolchain(): AocJavaToolchainInfo {
 
 export function findCppToolchain(): AocCppToolchainInfo {
   const candidates = [
-    process.env.DUO_CXX_BIN?.trim(),
+    c2cEnv("CXX_BIN")?.trim(),
     "/opt/homebrew/opt/llvm/bin/clang++",
     "/usr/local/opt/llvm/bin/clang++",
     "/usr/bin/clang++",
@@ -286,7 +287,7 @@ function findSimpleToolchain(
 export function findPythonToolchain(): AocSimpleToolchainInfo {
   return findSimpleToolchain(
     [
-      process.env.DUO_PYTHON_BIN?.trim() ?? "",
+      c2cEnv("PYTHON_BIN")?.trim() ?? "",
       "/opt/homebrew/bin/python3",
       "/usr/local/bin/python3",
       "python3",
@@ -298,7 +299,7 @@ export function findPythonToolchain(): AocSimpleToolchainInfo {
 
 export function findNodeToolchain(): AocSimpleToolchainInfo {
   return findSimpleToolchain(
-    [process.env.DUO_NODE_BIN?.trim() ?? "", process.execPath, "node"],
+    [c2cEnv("NODE_BIN")?.trim() ?? "", process.execPath, "node"],
     ["--version"],
     "No local Node.js runtime found (browser QuickJS-NG WASM still works).",
   );
@@ -307,7 +308,7 @@ export function findNodeToolchain(): AocSimpleToolchainInfo {
 export function findTsxToolchain(): AocSimpleToolchainInfo {
   const localTsx = path.join(/* turbopackIgnore: true */ process.cwd(), "node_modules", ".bin", "tsx");
   const tsxInfo = findSimpleToolchain(
-    [process.env.DUO_TSX_BIN?.trim() ?? "", localTsx, "tsx"],
+    [c2cEnv("TSX_BIN")?.trim() ?? "", localTsx, "tsx"],
     ["--version"],
     "",
   );
@@ -337,7 +338,7 @@ export function findTsxToolchain(): AocSimpleToolchainInfo {
 export function findRustToolchain(): AocSimpleToolchainInfo {
   return findSimpleToolchain(
     [
-      process.env.DUO_RUSTC_BIN?.trim() ?? "",
+      c2cEnv("RUSTC_BIN")?.trim() ?? "",
       path.join(os.homedir(), ".cargo", "bin", "rustc"),
       "/opt/homebrew/bin/rustc",
       "rustc",

@@ -348,7 +348,7 @@ test("AgentRuntime exposes C++23 research tools when language is cpp", async () 
 });
 
 test("C++23 attempt lifecycle, editor context validation, snapshots, test parameter parsing, and prescription", async () => {
-  process.env.DUO_DATABASE = ":memory:";
+  process.env.C2C_DATABASE = ":memory:";
   const res = await createAttempt(
     new Request("http://127.0.0.1:4318/api/state", {
       method: "POST",
@@ -408,12 +408,12 @@ test("C++23 attempt lifecycle, editor context validation, snapshots, test parame
     await captureSnapshot(
       db,
       sandbox,
-      { settings: null, browser: { "duo-preferred-language": "cpp" }, pagesPreview: null },
+      { settings: null, browser: { "c2c-preferred-language": "cpp" }, pagesPreview: null },
       "C++ Snapshot",
     ),
   );
   assert.equal(snap.sandbox.attempts[0].language, "cpp");
-  assert.equal(snap.browser["duo-preferred-language"], "cpp");
+  assert.equal(snap.browser["c2c-preferred-language"], "cpp");
 
   const choice = { model: "fixture-planner", effort: "low" };
   const candidate = {

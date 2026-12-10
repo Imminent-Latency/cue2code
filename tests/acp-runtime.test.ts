@@ -420,7 +420,7 @@ test("parseAcpModelId distinguishes ACP provider models from native Codex models
 });
 
 test("AcpRuntimePool + AgentRuntime execute end-to-end ACP turns with MCP Unix-socket tools, JSON fence repair, and permission guard", async () => {
-  const tempDir = mkdtempSync(path.join(tmpdir(), "duo-acp-e2e-"));
+  const tempDir = mkdtempSync(path.join(tmpdir(), "c2c-acp-e2e-"));
   const fixtureScript = path.join(tempDir, "fixture-acp-agent.mjs");
   writeFileSync(
     fixtureScript,
@@ -751,7 +751,7 @@ process.stdin.on("data", (chunk) => {
 });
 
 test("AcpRuntimePool agy-acp creates cue2code-sandbox agent, negotiates MCP 2025-11-25, sends systemPrompt.append, and rejects searchDomains", async () => {
-  const tempDir = mkdtempSync(path.join(tmpdir(), "duo-agy-acp-e2e-"));
+  const tempDir = mkdtempSync(path.join(tmpdir(), "c2c-agy-acp-e2e-"));
   const workspaceDir = path.join(tempDir, "ws");
   const fixtureScript = path.join(tempDir, "fixture-agy-acp.mjs");
   writeFileSync(

@@ -186,7 +186,7 @@ export default function DataManagement({
   const deleteDisabledReason = sandboxMode
     ? "Account deletion is unavailable in test mode."
     : lockedToEnvDatabase
-      ? "Account deletion is unavailable while DUO_DATABASE is set."
+      ? "Account deletion is unavailable while C2C_DATABASE is set."
       : isDefaultProfile
         ? "The Default account cannot be deleted. Use Start fresh above to clear its data."
         : !profileId || !onDeleteProfile

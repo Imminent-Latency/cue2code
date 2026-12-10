@@ -1,5 +1,6 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { c2cEnv } from "./env.mjs";
 import {
   getStorageProvider,
   openNodeSqlite,
@@ -139,7 +140,7 @@ export class AttemptStore {
       }
       const filename = this.filenameForSeedCheck ?? ":memory:";
       const isNonDefaultProfileFile =
-        !process.env.DUO_DATABASE &&
+        !c2cEnv("DATABASE") &&
         filename !== ":memory:" &&
         activeProfileId() !== DEFAULT_PROFILE_ID &&
         path.resolve(filename) === path.resolve(practiceFileFor(activeProfileId()));

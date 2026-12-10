@@ -9,8 +9,8 @@ import { aocHelpRunKey, registerActiveRun } from "../lib/agent-abort";
 import { aocDatabase } from "../lib/aoc-store";
 import { findJavaToolchain } from "../lib/aoc-runner";
 
-process.env.DUO_DATABASE = ":memory:";
-process.env.DUO_AOC_DATABASE = ":memory:";
+process.env.C2C_DATABASE = ":memory:";
+process.env.C2C_AOC_DATABASE = ":memory:";
 
 const localHeaders = {
   host: "127.0.0.1:4318",

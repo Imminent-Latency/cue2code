@@ -12,13 +12,15 @@ export async function api(
     method: body ? "POST" : "GET",
     headers: {
       ...(body ? { "Content-Type": "application/json" } : {}),
-      ...(dataGeneration ? { "X-Duo-Data-Generation": dataGeneration } : {}),
+      ...(dataGeneration ? { "X-C2C-Data-Generation": dataGeneration } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
     signal: options?.signal,
   });
   const data = await r.json();
-  const nextGeneration = r.headers.get("X-Duo-Data-Generation");
+  const nextGeneration =
+    r.headers.get("X-C2C-Data-Generation") ??
+    r.headers.get("X-Duo-Data-Generation");
   if (
     dataGeneration &&
     nextGeneration &&
@@ -40,7 +42,7 @@ export function apiKeepalive(url: string, body: unknown): void {
     keepalive: true,
     headers: {
       "Content-Type": "application/json",
-      ...(dataGeneration ? { "X-Duo-Data-Generation": dataGeneration } : {}),
+      ...(dataGeneration ? { "X-C2C-Data-Generation": dataGeneration } : {}),
     },
     body: JSON.stringify(body),
   }).catch(() => {});

@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { migrateLegacyDuoStorage } from "@/lib/browser-data";
 import {
   Button,
   createTheme,
@@ -52,7 +54,7 @@ const theme = createTheme({
   components: {
     Button: Button.extend({
       defaultProps: { size: "sm", radius: "md" },
-      classNames: { label: "duo-button-label" },
+      classNames: { label: "c2c-button-label" },
     }),
     TextInput: TextInput.extend({ defaultProps: { size: "sm" } }),
     Textarea: Textarea.extend({ defaultProps: { size: "sm" } }),
@@ -62,7 +64,7 @@ const theme = createTheme({
     Paper: Paper.extend({ defaultProps: { radius: "lg", withBorder: true } }),
     NavLink: NavLink.extend({
       defaultProps: { variant: "light" },
-      classNames: { root: "duo-nav-link" },
+      classNames: { root: "c2c-nav-link" },
     }),
     Menu: Menu.extend({
       defaultProps: {
@@ -87,6 +89,10 @@ export default function AppProvider({
 }: {
   children: React.ReactNode;
 }) {
+  useState(() => {
+    migrateLegacyDuoStorage();
+    return true;
+  });
   return (
     <MantineProvider theme={theme} forceColorScheme="dark">
       {children}

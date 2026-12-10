@@ -7,6 +7,7 @@ import { AiFeedbackPrompt, useAiFeedbackLookup } from "./feedback";
 import AgentActivity from "./agent-activity";
 import ResearchSources from "./research-sources";
 import { api } from "@/lib/browser";
+import { migrateLegacyDuoStorage } from "@/lib/browser-data";
 import { languageConfig, type LanguageId } from "@/lib/languages";
 import {
   DEFAULT_PROMPTBOOK_THREAD_ID,
@@ -225,7 +226,7 @@ export default function JavaHelpChat({
   useEffect(() => {
     if (open) input.current?.focus();
   }, [open, editor.focusRequest]);
-  const key = `duo-java-help-${attemptId}`;
+  const key = `c2c-java-help-${attemptId}`;
   const remember = (value: typeof localRequest) => {
     setLocalRequest(value);
     try {
@@ -239,6 +240,7 @@ export default function JavaHelpChat({
     return r.help as JavaHelp[];
   };
   useEffect(() => {
+    migrateLegacyDuoStorage();
     try {
       const saved = JSON.parse(localStorage.getItem(key) ?? "null");
       if (saved?.id && saved.question) setLocalRequest(saved);

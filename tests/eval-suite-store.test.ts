@@ -24,7 +24,7 @@ import {
 import { GET as EVAL_TRACE_GET } from "../app/api/evals/trace/route";
 
 async function seedFixtureEvalDir() {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-eval-suite-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-eval-suite-"));
   const evalsDir = path.join(dir, "evals");
   const docsDir = path.join(dir, "docs");
   mkdirSync(evalsDir, { recursive: true });
@@ -210,10 +210,10 @@ async function seedFixtureEvalDir() {
 
 test("eval-suite-store discovers runs, rejects path traversal, computes McNemar, and parses SDK trace digests", async () => {
   const { dir, evalsDir, docsDir, baseId, candId, rootTraceId } = await seedFixtureEvalDir();
-  const prevEvals = process.env.DUO_EVALS_DIR;
-  const prevDocs = process.env.DUO_EVALS_DOCS_DIR;
-  process.env.DUO_EVALS_DIR = evalsDir;
-  process.env.DUO_EVALS_DOCS_DIR = docsDir;
+  const prevEvals = process.env.C2C_EVALS_DIR;
+  const prevDocs = process.env.C2C_EVALS_DOCS_DIR;
+  process.env.C2C_EVALS_DIR = evalsDir;
+  process.env.C2C_EVALS_DOCS_DIR = docsDir;
 
   try {
     // 1. Path traversal guard
@@ -765,10 +765,10 @@ test("eval-suite-store discovers runs, rejects path traversal, computes McNemar,
     assert.equal(ratLb.models.length, 1);
     assert.equal(ratLb.models[0]?.ratingGatesPassed, 5);
   } finally {
-    if (prevEvals === undefined) delete process.env.DUO_EVALS_DIR;
-    else process.env.DUO_EVALS_DIR = prevEvals;
-    if (prevDocs === undefined) delete process.env.DUO_EVALS_DOCS_DIR;
-    else process.env.DUO_EVALS_DOCS_DIR = prevDocs;
+    if (prevEvals === undefined) delete process.env.C2C_EVALS_DIR;
+    else process.env.C2C_EVALS_DIR = prevEvals;
+    if (prevDocs === undefined) delete process.env.C2C_EVALS_DOCS_DIR;
+    else process.env.C2C_EVALS_DOCS_DIR = prevDocs;
     rmSync(dir, { recursive: true, force: true });
   }
 });

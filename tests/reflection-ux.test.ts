@@ -25,7 +25,7 @@ import {
 } from "../lib/reflection";
 import { reflectionFixture, developmentFixture } from "../tools/reflection-fixture";
 
-process.env.DUO_DATABASE = ":memory:";
+process.env.C2C_DATABASE = ":memory:";
 
 function sampleChecks(
   statuses: Record<"approach" | "timeComplexity" | "spaceComplexity", "open" | "explained" | "inferred" | "needs-practice">,

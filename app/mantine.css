@@ -54,7 +54,7 @@
   --button-hover: #392328;
   --button-hover-color: #ffd4da;
 }
-.duo-button-label {
+.c2c-button-label {
   display: flex;
   gap: 9px;
 }
@@ -70,11 +70,11 @@
 .mantine-Input-input:focus {
   border-color: var(--mantine-color-mint-5);
 }
-.duo-textarea,
-.duo-text-input {
+.c2c-textarea,
+.c2c-text-input {
   min-width: 0;
 }
-.duo-textarea textarea {
+.c2c-textarea textarea {
   line-height: 1.7;
 }
 .mantine-InputWrapper-label {
@@ -100,98 +100,98 @@
   display: grid;
   gap: var(--space-1);
 }
-.duo-nav-link {
+.c2c-nav-link {
   min-height: 40px;
   border-radius: var(--mantine-radius-md);
   padding: var(--space-2) var(--space-3);
 }
-.duo-nav-link .mantine-NavLink-label {
+.c2c-nav-link .mantine-NavLink-label {
   font-size: var(--type-body);
   font-weight: 500;
 }
-.duo-nav-link[data-active] {
+.c2c-nav-link[data-active] {
   color: var(--mantine-color-mint-2);
   background: #203e33;
 }
-.library-tools .duo-text-input {
+.library-tools .c2c-text-input {
   flex: 1;
 }
 .library-tools .mantine-Select-root {
   width: 175px;
 }
-.duo-prepare-modal .mantine-Modal-content {
+.c2c-prepare-modal .mantine-Modal-content {
   border: 1px solid #3d564c;
 }
-.duo-prepare-modal .mantine-Modal-title {
+.c2c-prepare-modal .mantine-Modal-title {
   font-size: 24px;
   font-weight: 650;
   font-family: var(--heading);
   letter-spacing: -0.04em;
 }
-.duo-prepare-modal .mantine-Modal-body {
+.c2c-prepare-modal .mantine-Modal-body {
   padding: 4px 24px 24px;
 }
-.duo-prepare-modal .mantine-Modal-header {
+.c2c-prepare-modal .mantine-Modal-header {
   padding: 20px 24px 8px;
 }
-.duo-timebox {
+.c2c-timebox {
   display: flex;
   gap: 12px;
   align-items: center;
   margin: 0 0 16px;
 }
-.duo-timebox .mantine-SegmentedControl-root {
+.c2c-timebox .mantine-SegmentedControl-root {
   flex: 1;
 }
-.duo-timebox .mantine-NumberInput-root {
+.c2c-timebox .mantine-NumberInput-root {
   width: 100px;
 }
-.duo-prepare-modal .mantine-Checkbox-root {
+.c2c-prepare-modal .mantine-Checkbox-root {
   margin: 12px 0;
 }
-.duo-prepare-modal .mantine-Checkbox-label {
+.c2c-prepare-modal .mantine-Checkbox-label {
   font-size: 13px;
   line-height: 1.5;
 }
-.duo-test-tabs {
+.c2c-test-tabs {
   flex-shrink: 0;
 }
-.duo-test-tabs .mantine-Tabs-list {
+.c2c-test-tabs .mantine-Tabs-list {
   padding: 0 16px;
   align-items: center;
 }
-.duo-test-tabs .mantine-Tabs-tab {
+.c2c-test-tabs .mantine-Tabs-tab {
   height: 38px;
   font-size: 13px;
 }
-.duo-test-tabs .judge-label {
+.c2c-test-tabs .judge-label {
   margin-left: auto;
   color: var(--muted);
   font-size: 12px;
 }
-.duo-case-tabs .mantine-Tabs-list {
+.c2c-case-tabs .mantine-Tabs-list {
   gap: 5px;
   margin: 12px 0;
   align-items: center;
 }
-.duo-case-tabs .result-cases-bar .mantine-Tabs-list {
+.c2c-case-tabs .result-cases-bar .mantine-Tabs-list {
   margin: 0;
 }
-.duo-case-tabs .mantine-Tabs-tab {
+.c2c-case-tabs .mantine-Tabs-tab {
   font-size: 12px;
   padding: 8px 13px;
 }
-.duo-case-tabs .mantine-Tabs-tabLabel {
+.c2c-case-tabs .mantine-Tabs-tabLabel {
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
 /* Red/green status icons vanish on the filled active pill; use its text colour there. */
-.duo-case-tabs .mantine-Tabs-tab[data-active] .case-status-pass,
-.duo-case-tabs .mantine-Tabs-tab[data-active] .case-status-fail {
+.c2c-case-tabs .mantine-Tabs-tab[data-active] .case-status-pass,
+.c2c-case-tabs .mantine-Tabs-tab[data-active] .case-status-fail {
   color: currentColor;
 }
-.duo-case-tabs .mantine-Tabs-panel {
+.c2c-case-tabs .mantine-Tabs-panel {
   padding-top: 5px;
 }
 .case-fields .mantine-TextInput-root {
@@ -222,35 +222,35 @@
   line-height: 1.4;
   color: var(--mantine-color-dimmed);
 }
-.assistance-box .duo-text-input {
+.assistance-box .c2c-text-input {
   flex: 1;
 }
-.coach-composer .duo-textarea {
+.coach-composer .c2c-textarea {
   margin-top: 0;
   display: block;
 }
-.coach-composer .duo-textarea > div {
+.coach-composer .c2c-textarea > div {
   display: block;
 }
-.coach-composer .duo-textarea textarea {
+.coach-composer .c2c-textarea textarea {
   min-height: 110px;
 }
-.exercise-card .duo-textarea {
+.exercise-card .c2c-textarea {
   margin-bottom: 12px;
 }
 .mantine-Slider-root {
   margin: 12px 0 8px;
 }
 @media (max-width: 900px) {
-  .duo-nav-link .mantine-NavLink-body,
-  .duo-nav-link .mantine-NavLink-section[data-position="right"] {
+  .c2c-nav-link .mantine-NavLink-body,
+  .c2c-nav-link .mantine-NavLink-section[data-position="right"] {
     display: none;
   }
-  .duo-nav-link {
+  .c2c-nav-link {
     padding: 12px;
     justify-content: center;
   }
-  .duo-nav-link .mantine-NavLink-section {
+  .c2c-nav-link .mantine-NavLink-section {
     margin: 0;
   }
 }
@@ -261,13 +261,13 @@
   .library-tools .mantine-Select-root {
     width: 100%;
   }
-  .duo-timebox {
+  .c2c-timebox {
     flex-wrap: wrap;
   }
-  .duo-prepare-modal .mantine-Modal-body {
+  .c2c-prepare-modal .mantine-Modal-body {
     padding: 8px 20px 22px;
   }
-  .duo-test-tabs .judge-label {
+  .c2c-test-tabs .judge-label {
     display: none;
   }
 }
@@ -456,7 +456,7 @@
   flex-shrink: 0;
   font-weight: 500;
 }
-.reflection-flags .mantine-Button-root .duo-button-label {
+.reflection-flags .mantine-Button-root .c2c-button-label {
   gap: 6px;
 }
 .reflection-flags > span {
@@ -1571,7 +1571,7 @@
 .editor-run-glyph button:hover, .editor-run-glyph button:focus-visible { background:rgba(92, 216, 146, 0.16); border-color:rgba(92, 216, 146, 0.45); color:#8bf0b6; outline:none; }
 .editor-run-glyph button:active:not(:disabled) { transform:scale(0.94); }
 .editor-run-glyph button:disabled { opacity:.38; cursor:default; }
-.chat-code-context { min-width:0; font-size:var(--type-caption); color:var(--duo-muted, #98aeb7); }
+.chat-code-context { min-width:0; font-size:var(--type-caption); color:var(--c2c-muted, #98aeb7); }
 .chat-code-context-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; justify-content:space-between; }
 .chat-code-context .text-button { font-size:var(--type-caption); min-height:24px; padding:2px 4px; }
 .chat-code-context details, .chat-code-context.saved { border:1px solid #2c3d43; border-radius:var(--radius-sm); padding:6px var(--space-3); margin:6px 0; }

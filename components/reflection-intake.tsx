@@ -12,6 +12,7 @@ import {
 } from "@mantine/core";
 import { ArrowRight, Check, LoaderCircle } from "lucide-react";
 import type { Attempt } from "@/lib/types";
+import { migrateLegacyDuoStorage } from "@/lib/browser-data";
 import { attemptCompletionSummary } from "@/lib/assessment-completion";
 import {
   familiarityLabels,
@@ -44,8 +45,9 @@ export default function ReflectionIntakeForm({
   const [saving, setSaving] = useState<string | null>(null);
   const completion = attemptCompletionSummary(attempt);
   const incomplete = completion.incomplete;
-  const storageKey = `duo-reflection-intake-${attempt.id}`;
+  const storageKey = `c2c-reflection-intake-${attempt.id}`;
   useEffect(() => {
+    migrateLegacyDuoStorage();
     let saved;
     try {
       saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { z, type ZodType } from "zod";
+import { c2cEnv, c2cEnvRaw } from "../lib/env.mjs";
 import {
   discoverLocalEvalAttempts,
   extractEvalCasesFromAttempt,
@@ -166,20 +167,20 @@ Environment Variables (direnv .envrc / .envrc.local):
   OPENROUTER_API_KEY         API key for OpenRouter (https://openrouter.ai/api/v1)
   OLLAMA_LOCAL_ENABLED=1     Enable local Ollama probing (http://127.0.0.1:11434/v1)
   OPENAI_COMPAT_BASE_URL     Custom OpenAI-compatible base URL (with OPENAI_COMPAT_API_KEY)
-  DUO_EVAL_MODE              Default --mode (opening | checkpoint | rollout)
-  DUO_EVAL_MODELS            Default --models list (comma-separated)
-  DUO_EVAL_JUDGE             Default --judge spec (default: agy/${DEFAULT_AGY_JUDGE_MODEL})
-  DUO_EVAL_SIMULATOR         Default --simulator spec (default: agy/${DEFAULT_AGY_SIMULATOR_MODEL})
-  DUO_EVAL_MAX_TURNS         Default --max-turns (default: 8)
-  DUO_EVAL_AUDITOR           Default --auditor mode (default: self)
-  DUO_EVAL_SUITE             Default --suite (curated | koko | all)
-  DUO_EVAL_EFFORT            Default --effort (default: low)
-  DUO_EVAL_REVIEW_MODE       Default --review-mode (reuse | full)
-  DUO_EVAL_NOTEBOOK          Default --notebook (on | off)
-  DUO_EVAL_PROFILE           Default --profile filter
-  DUO_EVAL_MAX_CASES         Default --max-cases limit
-  DUO_EVAL_CONCURRENCY       Default --concurrency (1..6, default: 1)
-  DUO_EVAL_TIMEOUT_MS        Default --timeout-ms (default: 180000)
+  C2C_EVAL_MODE              Default --mode (opening | checkpoint | rollout)
+  C2C_EVAL_MODELS            Default --models list (comma-separated)
+  C2C_EVAL_JUDGE             Default --judge spec (default: agy/${DEFAULT_AGY_JUDGE_MODEL})
+  C2C_EVAL_SIMULATOR         Default --simulator spec (default: agy/${DEFAULT_AGY_SIMULATOR_MODEL})
+  C2C_EVAL_MAX_TURNS         Default --max-turns (default: 8)
+  C2C_EVAL_AUDITOR           Default --auditor mode (default: self)
+  C2C_EVAL_SUITE             Default --suite (curated | koko | all)
+  C2C_EVAL_EFFORT            Default --effort (default: low)
+  C2C_EVAL_REVIEW_MODE       Default --review-mode (reuse | full)
+  C2C_EVAL_NOTEBOOK          Default --notebook (on | off)
+  C2C_EVAL_PROFILE           Default --profile filter
+  C2C_EVAL_MAX_CASES         Default --max-cases limit
+  C2C_EVAL_CONCURRENCY       Default --concurrency (1..6, default: 1)
+  C2C_EVAL_TIMEOUT_MS        Default --timeout-ms (default: 180000)
 `);
 }
 
@@ -189,12 +190,12 @@ function normalizeJudgeValue(raw?: string): string | undefined {
   return val;
 }
 
-function parseEnvPositiveInt(name: string): number | undefined {
-  const raw = process.env[name]?.trim();
+function parseEnvPositiveInt(suffix: string): number | undefined {
+  const raw = c2cEnv(suffix)?.trim();
   if (!raw) return undefined;
   const n = Number(raw);
   if (!Number.isInteger(n) || n <= 0) {
-    throw new Error(`Invalid ${name}: ${raw}`);
+    throw new Error(`Invalid C2C_${suffix}: ${raw}`);
   }
   return n;
 }
@@ -220,49 +221,50 @@ function parseModeValue(raw: string): EvalMode {
 }
 
 function parseArgs(argv: string[]): ParsedArgs {
-  const envModeRaw = process.env.DUO_EVAL_MODE?.trim();
+  const envModeRaw = c2cEnv("EVAL_MODE")?.trim();
   const mode: EvalMode = envModeRaw ? parseModeValue(envModeRaw) : "opening";
-  const envSuite = process.env.DUO_EVAL_SUITE?.trim();
+  const envSuite = c2cEnv("EVAL_SUITE")?.trim();
   const suite: "curated" | "koko" | "all" =
     envSuite === "koko" || envSuite === "all" || envSuite === "curated"
       ? envSuite
       : "curated";
-  const envReview = process.env.DUO_EVAL_REVIEW_MODE?.trim();
+  const envReview = c2cEnv("EVAL_REVIEW_MODE")?.trim();
   const reviewMode: "reuse" | "full" =
     envReview === "full" || envReview === "reuse" ? envReview : "reuse";
-  const envNotebook = process.env.DUO_EVAL_NOTEBOOK?.trim().toLowerCase();
+  const envNotebook = c2cEnv("EVAL_NOTEBOOK")?.trim().toLowerCase();
   const notebookOverride =
     envNotebook === "on" ? true : envNotebook === "off" ? false : undefined;
-  const envTimeout = Number(process.env.DUO_EVAL_TIMEOUT_MS ?? "");
-  const envModels = (process.env.DUO_EVAL_MODELS ?? "")
+  const envTimeout = Number(c2cEnv("EVAL_TIMEOUT_MS") ?? "");
+  const envModels = (c2cEnv("EVAL_MODELS") ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+  const envJudgeRaw = c2cEnvRaw("EVAL_JUDGE");
   const envJudge =
-    process.env.DUO_EVAL_JUDGE !== undefined
-      ? normalizeJudgeValue(process.env.DUO_EVAL_JUDGE)
+    envJudgeRaw !== undefined
+      ? normalizeJudgeValue(envJudgeRaw)
       : `agy/${DEFAULT_AGY_JUDGE_MODEL}`;
 
   const out: ParsedArgs = {
     mode,
     models: envModels,
-    effort: process.env.DUO_EVAL_EFFORT?.trim() || "low",
+    effort: c2cEnv("EVAL_EFFORT")?.trim() || "low",
     suite,
-    profile: process.env.DUO_EVAL_PROFILE?.trim() || undefined,
-    maxCases: parseEnvPositiveInt("DUO_EVAL_MAX_CASES"),
-    maxTurns: parseEnvPositiveInt("DUO_EVAL_MAX_TURNS") ?? 8,
+    profile: c2cEnv("EVAL_PROFILE")?.trim() || undefined,
+    maxCases: parseEnvPositiveInt("EVAL_MAX_CASES"),
+    maxTurns: parseEnvPositiveInt("EVAL_MAX_TURNS") ?? 8,
     reviewMode,
     notebookOverride,
     notebook: notebookOverride ?? (mode === "question-review" ? false : true),
-    auditor: process.env.DUO_EVAL_AUDITOR?.trim() || "self",
+    auditor: c2cEnv("EVAL_AUDITOR")?.trim() || "self",
     simulator:
-      process.env.DUO_EVAL_SIMULATOR?.trim() ||
+      c2cEnv("EVAL_SIMULATOR")?.trim() ||
       `agy/${DEFAULT_AGY_SIMULATOR_MODEL}`,
     judge: envJudge,
     refreshPersonas: false,
-    repeats: Math.min(10, parseEnvPositiveInt("DUO_EVAL_REPEATS") ?? 1),
+    repeats: Math.min(10, parseEnvPositiveInt("EVAL_REPEATS") ?? 1),
     harness: "classic",
-    concurrency: Math.min(6, parseEnvPositiveInt("DUO_EVAL_CONCURRENCY") ?? 1),
+    concurrency: Math.min(6, parseEnvPositiveInt("EVAL_CONCURRENCY") ?? 1),
     timeoutMs:
       Number.isFinite(envTimeout) && envTimeout >= 1000
         ? Math.round(envTimeout)
@@ -665,11 +667,11 @@ async function main() {
 
   // CRITICAL: isolate all writes and settings away from user profile DBs/configs
   // BEFORE importing lib/agents or lib/agent-traces.
-  process.env.DUO_DATABASE = ":memory:";
-  process.env.DUO_TRACE_DATABASE = runDir
+  process.env.C2C_DATABASE = ":memory:";
+  process.env.C2C_TRACE_DATABASE = runDir
     ? path.join(runDir, "traces.sqlite")
     : ":memory:";
-  process.env.DUO_SETTINGS_FILE = path.join(
+  process.env.C2C_SETTINGS_FILE = path.join(
     runDir ?? tmpdir(),
     ".eval-isolated-settings.json",
   );
@@ -703,7 +705,7 @@ async function main() {
 
     if (!args.models.length) {
       throw new Error(
-        "Pass at least one model via --models=ollama/...,openrouter/...,gpt-6.2-sol (or set DUO_EVAL_MODELS in .envrc.local).",
+        "Pass at least one model via --models=ollama/...,openrouter/...,gpt-6.2-sol (or set C2C_EVAL_MODELS in .envrc.local).",
       );
     }
 

@@ -45,7 +45,7 @@ test("@cue2code/java-lsp-wasm path helpers and /api/java/lsp status endpoint wor
   assert.equal(normalizeJavaRelPath("file:///files/project/src/Main.java"), "src/Main.java");
   assert.equal(resolveJavaUri("src/utils/Adder.java"), "file:///files/project/src/utils/Adder.java");
 
-  const port = process.env.DUO_PORT || "4318";
+  const port = process.env.C2C_PORT || "4318";
   const res = await javaLspGet(
     new Request(`http://127.0.0.1:${port}/api/java/lsp`, {
       headers: { host: `127.0.0.1:${port}` },

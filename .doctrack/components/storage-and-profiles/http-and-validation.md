@@ -21,7 +21,7 @@ Enforces local-only request origin, content-type, recovery-journal, and multi-ta
 
 ```mermaid
 flowchart TD
-    REQ[Incoming Request] --> HOST{Host is 127.0.0.1 or localhost on DUO_PORT?}
+    REQ[Incoming Request] --> HOST{Host is 127.0.0.1 or localhost on C2C_PORT?}
     HOST -- No --> ERR1[Throw local-only error]
     HOST -- Yes --> ORIG{Origin absent or matches http://host?}
     ORIG -- No --> ERR2[Throw cross-origin error]
@@ -29,7 +29,7 @@ flowchart TD
     CT -- No --> ERR3[Throw JSON required error]
     CT -- Yes --> JRN{operationJournal exists?}
     JRN -- Yes --> ERR4[Throw recovery required error]
-    JRN -- No --> GEN{Mutating + mismatched X-Duo-Data-Generation?}
+    JRN -- No --> GEN{Mutating + mismatched X-C2C-Data-Generation?}
     GEN -- Yes --> ERR5[Throw reload required error]
     GEN -- No --> OK[Proceed to Route Handler]
 ```
@@ -38,12 +38,12 @@ flowchart TD
 
 ### Local HTTP Boundary & Response Helpers (`lib/http.ts`)
 - **`localRequest(req: Request)`**:
-  - Verifies `host` matches `127.0.0.1:${port}` or `localhost:${port}` (`DUO_PORT || "4318"`).
+  - Verifies `host` matches `127.0.0.1:${port}` or `localhost:${port}` (`C2C_PORT || "4318"`).
   - Rejects cross-origin `origin` headers (`origin !== http://${host}`).
   - Requires `content-type` starting with `application/json` on all non-`GET` requests.
   - Blocks all API traffic if `operationJournal()` (`.pending-operation.json`) exists on disk, instructing the user to restart so `tools/recover-data.ts` can complete rollback/recovery.
-  - On non-`GET` requests that carry `x-duo-data-generation`, checks equality with `dataGeneration()` to prevent stale tabs from writing after a snapshot restore/reset or profile data mutation.
-- **`json(data, status = 200)`**: Emits `Response.json` with `Cache-Control: no-store` and the current `X-Duo-Data-Generation` header.
+  - On non-`GET` requests that carry `x-c2c-data-generation`, checks equality with `dataGeneration()` to prevent stale tabs from writing after a snapshot restore/reset or profile data mutation.
+- **`json(data, status = 200)`**: Emits `Response.json` with `Cache-Control: no-store` and the current `X-C2C-Data-Generation` header.
 - **`httpError(message, status = 400)` & `failure(error)`**: Creates status-annotated `Error`s and serializes errors (status `400..599`, defaulting to `400`) via `json({ error }, status)`.
 
 ### Shared Domain Zod Schemas (`lib/validation.ts`)

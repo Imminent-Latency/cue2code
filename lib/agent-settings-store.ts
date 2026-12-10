@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { c2cEnv } from "./env.mjs";
 import {
   agentSettingsSchema,
   lowSettings,
@@ -10,9 +11,9 @@ import {
 } from "./agent-settings";
 
 export const baselineAgentModel = () =>
-  process.env.DUO_AGENT_MODEL ?? "gpt-6.2-sol";
+  c2cEnv("AGENT_MODEL") ?? "gpt-6.2-sol";
 const settingsFile = () =>
-  process.env.DUO_SETTINGS_FILE ||
+  c2cEnv("SETTINGS_FILE") ||
   path.join(process.cwd(), ".local", "agent-settings.json");
 function withNormalizedPreferences(
   base: AgentSettings,

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { c2cEnv } from "../lib/env.mjs";
 import { agent, reflect } from "../lib/agents";
 import { validateReflection } from "../lib/reflection";
 import type {
@@ -13,15 +14,18 @@ import type {
 import type { QuestionReview } from "../lib/question-review";
 import type { Attempt } from "../lib/types";
 
-if (process.env.DUO_DATABASE !== ":memory:")
+const traceDb = c2cEnv("TRACE_DATABASE");
+if (c2cEnv("DATABASE") !== ":memory:")
   throw Error(
-    "Run notebook-benchmark-eval with DUO_DATABASE=:memory: and an isolated DUO_TRACE_DATABASE.",
+    "Run notebook-benchmark-eval with C2C_DATABASE=:memory: and an isolated C2C_TRACE_DATABASE.",
   );
-if (!process.env.DUO_TRACE_DATABASE)
+if (!traceDb)
   throw Error(
-    "Set DUO_TRACE_DATABASE to an isolated sqlite file (e.g. .local/notebook-benchmark.sqlite).",
+    "Set C2C_TRACE_DATABASE to an isolated sqlite file (e.g. .local/notebook-benchmark.sqlite).",
   );
-process.env.DUO_DISABLE_BROWSER_SYMBOLS ??= "1";
+if (!c2cEnv("DISABLE_BROWSER_SYMBOLS")) {
+  process.env.C2C_DISABLE_BROWSER_SYMBOLS = "1";
+}
 
 function resolveMainLocal(filename: string): string {
   const candidates = [
@@ -97,7 +101,7 @@ if (!selected.length) throw Error(`Unknown checkpoint selection: ${selection}`);
 const outDir = path.resolve(process.cwd(), ".local");
 mkdirSync(outDir, { recursive: true });
 const reportPath =
-  process.env.DUO_EVAL_REPORT ??
+  c2cEnv("EVAL_REPORT") ??
   path.join(outDir, "notebook-benchmark-report.json");
 const ipynbPath = path.join(outDir, "notebook-benchmark.ipynb");
 
@@ -345,7 +349,7 @@ try {
     writeFileSync(ipynbPath, JSON.stringify(lastIpynb, null, 2) + "\n");
   }
 
-  const traceSummary = summarizeTraceDb(process.env.DUO_TRACE_DATABASE);
+  const traceSummary = summarizeTraceDb(traceDb);
 
   let baselineComparison: unknown = null;
   try {

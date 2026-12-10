@@ -113,6 +113,8 @@ flowchart TD
 | lib/store.ts                                               | storage-and-profiles             | sqlite-attempt-store              |
 | lib/types.ts                                               | storage-and-profiles             | sqlite-attempt-store              |
 | lib/demo.ts                                                | storage-and-profiles             | sqlite-attempt-store              |
+| lib/env.mjs                                                | storage-and-profiles             | profile-registry                  |
+| lib/env.d.ts                                               | storage-and-profiles             | profile-registry                  |
 | lib/profiles.ts                                            | storage-and-profiles             | profile-registry                  |
 | lib/practice-storage.mjs                                   | storage-and-profiles             | profile-registry                  |
 | lib/data-environment.ts                                    | storage-and-profiles             | profile-registry                  |

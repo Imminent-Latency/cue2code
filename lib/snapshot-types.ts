@@ -106,15 +106,38 @@ export function selectEverything(s: SnapshotData): DataSelection {
     pagesPreview: !!s.pagesPreview,
   };
 }
-export const REFLECTION_INTAKE_PREFIX = "duo-reflection-intake-";
+export const REFLECTION_INTAKE_PREFIX = "c2c-reflection-intake-";
+export const LEGACY_REFLECTION_INTAKE_PREFIX = "duo-reflection-intake-";
 export const browserPreferenceKeys = [
-  "duo-java-help-width",
-  "duo-problem-width",
-  "duo-editor-height-page",
-  "duo-reflection-split",
-  "duo-reflection-follow",
-  "duo-preferred-language",
+  "c2c-java-help-width",
+  "c2c-problem-width",
+  "c2c-editor-height-page",
+  "c2c-reflection-split",
+  "c2c-reflection-follow",
+  "c2c-preferred-language",
 ];
+export const LEGACY_BROWSER_PREFERENCE_KEY_MAP: Record<string, string> = {
+  "duo-java-help-width": "c2c-java-help-width",
+  "duo-problem-width": "c2c-problem-width",
+  "duo-editor-height-page": "c2c-editor-height-page",
+  "duo-reflection-split": "c2c-reflection-split",
+  "duo-reflection-follow": "c2c-reflection-follow",
+  "duo-preferred-language": "c2c-preferred-language",
+};
+export function normalizeBrowserDataKey(key: string): string | null {
+  if (browserPreferenceKeys.includes(key)) return key;
+  if (key in LEGACY_BROWSER_PREFERENCE_KEY_MAP) {
+    return LEGACY_BROWSER_PREFERENCE_KEY_MAP[key];
+  }
+  if (key.startsWith(REFLECTION_INTAKE_PREFIX)) {
+    const attemptId = key.slice(REFLECTION_INTAKE_PREFIX.length);
+    return attemptId ? key : null;
+  }
+  if (key.startsWith(LEGACY_REFLECTION_INTAKE_PREFIX)) {
+    const attemptId = key.slice(LEGACY_REFLECTION_INTAKE_PREFIX.length);
+    return attemptId ? `${REFLECTION_INTAKE_PREFIX}${attemptId}` : null;
+  }
+  return null;
+}
 export const isBrowserDataKey = (key: string) =>
-  browserPreferenceKeys.includes(key) ||
-  key.startsWith(REFLECTION_INTAKE_PREFIX);
+  normalizeBrowserDataKey(key) !== null;

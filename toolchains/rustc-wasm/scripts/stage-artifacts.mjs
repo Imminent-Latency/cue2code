@@ -47,8 +47,8 @@ export async function stageRustWasmArtifacts(rootDir = process.cwd()) {
   const destDir = path.join(rootDir, "public", "runtimes", "rust");
   await mkdir(destDir, { recursive: true });
 
-  if (process.env.CUE2CODE_SKIP_RUST_WASM === "1") {
-    console.log("[rustc-wasm] Skipping artifact staging (CUE2CODE_SKIP_RUST_WASM=1)");
+  if ((process.env.C2C_SKIP_RUST_WASM ?? process.env.CUE2CODE_SKIP_RUST_WASM) === "1") {
+    console.log("[rustc-wasm] Skipping artifact staging (C2C_SKIP_RUST_WASM=1)");
     return { skipped: true };
   }
 
@@ -56,7 +56,9 @@ export async function stageRustWasmArtifacts(rootDir = process.cwd()) {
   const lock = parseArtifactsLock(await readFile(lockPath, "utf8"));
   const metaPath = path.join(destDir, "artifacts-meta.json");
 
-  const overrideDir = process.env.CUE2CODE_RUST_ARTIFACTS_DIR?.trim();
+  const overrideDir =
+    process.env.C2C_RUST_ARTIFACTS_DIR?.trim() ||
+    process.env.CUE2CODE_RUST_ARTIFACTS_DIR?.trim();
   const localCacheDir = path.join(rootDir, ".local", "runtime-cache", "rust", lock.tag);
   const sharedRepoCacheDir = path.resolve(
     rootDir,

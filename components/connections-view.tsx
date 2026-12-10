@@ -450,7 +450,7 @@ export default function ConnectionsView({
                 <li>
                   <strong>C++23</strong>: completion, hover signatures and
                   diagnostics from browser clangd-wasm with YoWASP Clang
-                  (offline once cached), or local clangd (or DUO_CLANGD_BIN) as
+                  (offline once cached), or local clangd (or C2C_CLANGD_BIN) as
                   the fallback, using ‑std=c++23.
                 </li>
                 <li>

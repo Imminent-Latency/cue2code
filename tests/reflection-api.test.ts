@@ -7,7 +7,7 @@ import { store } from "../lib/store";
 import { demoProblem } from "../lib/demo";
 import { reviewTopics } from "../lib/question-review";
 import { nextAssessmentGate } from "../lib/skill-ratings";
-process.env.DUO_DATABASE = ":memory:";
+process.env.C2C_DATABASE = ":memory:";
 const request = (body: unknown) =>
   new Request("http://127.0.0.1:4318/api/agent", {
     method: "POST",

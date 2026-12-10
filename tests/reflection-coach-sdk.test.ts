@@ -333,10 +333,10 @@ test("validateProseDelivery rejects Phase-2 python fences, worksheet headers, an
 });
 
 test("runReflectionCoachSdk executes Monty cells, atomic rollback, except ValueError, Phase-2 checks, and 2-pass audit repair", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-sdk-e2e-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-sdk-e2e-"));
   const provFile = path.join(dir, "providers.json");
-  const prevEnv = process.env.DUO_OPENAI_PROVIDERS_FILE;
-  process.env.DUO_OPENAI_PROVIDERS_FILE = provFile;
+  const prevEnv = process.env.C2C_OPENAI_PROVIDERS_FILE;
+  process.env.C2C_OPENAI_PROVIDERS_FILE = provFile;
 
   const attempt = makeSdkAttempt(false);
   const turnSchema = reflectionOutputSchema.extend({
@@ -514,17 +514,17 @@ test("runReflectionCoachSdk executes Monty cells, atomic rollback, except ValueE
       },
     );
   } finally {
-    if (prevEnv === undefined) delete process.env.DUO_OPENAI_PROVIDERS_FILE;
-    else process.env.DUO_OPENAI_PROVIDERS_FILE = prevEnv;
+    if (prevEnv === undefined) delete process.env.C2C_OPENAI_PROVIDERS_FILE;
+    else process.env.C2C_OPENAI_PROVIDERS_FILE = prevEnv;
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("runReflectionCoachSdk stall detector aborts 2+ trivial no-op Python loops cleanly", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-sdk-stall-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-sdk-stall-"));
   const provFile = path.join(dir, "providers.json");
-  const prevEnv = process.env.DUO_OPENAI_PROVIDERS_FILE;
-  process.env.DUO_OPENAI_PROVIDERS_FILE = provFile;
+  const prevEnv = process.env.C2C_OPENAI_PROVIDERS_FILE;
+  process.env.C2C_OPENAI_PROVIDERS_FILE = provFile;
 
   const attempt = makeSdkAttempt(false);
   const turnSchema = reflectionOutputSchema.extend({
@@ -581,17 +581,17 @@ test("runReflectionCoachSdk stall detector aborts 2+ trivial no-op Python loops 
       },
     );
   } finally {
-    if (prevEnv === undefined) delete process.env.DUO_OPENAI_PROVIDERS_FILE;
-    else process.env.DUO_OPENAI_PROVIDERS_FILE = prevEnv;
+    if (prevEnv === undefined) delete process.env.C2C_OPENAI_PROVIDERS_FILE;
+    else process.env.C2C_OPENAI_PROVIDERS_FILE = prevEnv;
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("openTextReplSession unwraps unexpected run_notebook tool_calls into fenced python when content is empty", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-sdk-repl-tc-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-sdk-repl-tc-"));
   const provFile = path.join(dir, "providers.json");
-  const prevEnv = process.env.DUO_OPENAI_PROVIDERS_FILE;
-  process.env.DUO_OPENAI_PROVIDERS_FILE = provFile;
+  const prevEnv = process.env.C2C_OPENAI_PROVIDERS_FILE;
+  process.env.C2C_OPENAI_PROVIDERS_FILE = provFile;
 
   try {
     await withHttpServer(
@@ -648,8 +648,8 @@ test("openTextReplSession unwraps unexpected run_notebook tool_calls into fenced
       },
     );
   } finally {
-    if (prevEnv === undefined) delete process.env.DUO_OPENAI_PROVIDERS_FILE;
-    else process.env.DUO_OPENAI_PROVIDERS_FILE = prevEnv;
+    if (prevEnv === undefined) delete process.env.C2C_OPENAI_PROVIDERS_FILE;
+    else process.env.C2C_OPENAI_PROVIDERS_FILE = prevEnv;
     rmSync(dir, { recursive: true, force: true });
   }
 });

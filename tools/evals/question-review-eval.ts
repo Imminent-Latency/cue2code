@@ -341,7 +341,7 @@ export async function runQuestionReviewEval(params: {
     );
   }
 
-  // Import after DUO_DATABASE / DUO_TRACE_DATABASE env vars are set
+  // Import after C2C_DATABASE / C2C_TRACE_DATABASE env vars are set
   const [{ prepareQuestionReview }, { traces, traced }] = await Promise.all([
     import("../../lib/agents"),
     import("../../lib/agent-traces"),

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { c2cEnv } from "../../env.mjs";
 import { throwIfAborted } from "../../agent-abort";
 import { AgentEvidence } from "../../agent-evidence";
 import { agent, type AgentRuntime, type RuntimeToolContext } from "../../agent-runtime";
@@ -355,7 +356,7 @@ export function makeReviewStageRunner(
 }
 
 export function questionReviewNotebookEnabled(override?: boolean): boolean {
-  return override ?? process.env.DUO_QR_NOTEBOOK === "1";
+  return override ?? c2cEnv("QR_NOTEBOOK") === "1";
 }
 
 export async function prepareQuestionReview(

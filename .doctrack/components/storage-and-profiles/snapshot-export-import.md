@@ -59,7 +59,7 @@ sequenceDiagram
 - Full event-log replay per attempt: `a.lastSeq === a.events.length`, contiguous `e.seq === i + 1`, non-decreasing `e.at`, sequential `e.version === ++version` on `edit` events, exact `applyEdits()` match at every checkpoint `seq`, and final `source === a.source` / `version === a.version`.
 - Nested validation of `research` bundles, `understanding`, `checks`, `editor` contexts, and `focus` bounds (`startSeq <= endSeq <= a.lastSeq` and `pauseSeq` inside range).
 - Memory table consistency: unique IDs, matching `preferenceRevisions` for every active preference, `evidence` identity consistency (`id`, `skill_id`, `attempt_id`), `corrections` referencing existing `evidence`, `uses` receipt consistency, and zero personal memory/imported evidence inside `sandbox`.
-- `browserDataSchema` restricts keys via `isBrowserDataKey()` to `browserPreferenceKeys` (`duo-java-help-width`, `duo-problem-width`, `duo-editor-height-page`, `duo-reflection-split`, `duo-reflection-follow`, `duo-preferred-language`) and `duo-reflection-intake-*`.
+- `browserDataSchema` restricts keys via `isBrowserDataKey()` to `browserPreferenceKeys` (`c2c-java-help-width`, `c2c-problem-width`, `duo-editor-height-page`, `c2c-reflection-split`, `c2c-reflection-follow`, `c2c-preferred-language`) and `c2c-reflection-intake-*`.
 
 ### Dry-Run Projection & Crash-Safe Apply (`lib/snapshots.ts`, `app/api/data/route.ts`)
 - **`projectOperation()` & `projectLibrary()`**: Purely computes `projected` and `DataPreview` (`token = digest({ current, source, operation })`, `counts`, `notes`, `changed`).

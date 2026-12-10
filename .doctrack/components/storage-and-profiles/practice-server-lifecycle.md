@@ -34,7 +34,7 @@ sequenceDiagram
     REC-->>CLI: exit 0 (restored or clean)
     CLI->>STOR: bootstrapLegacy(.local/duoleetcode.sqlite)
     CLI->>STOR: dailyBackup()
-    CLI->>NEXT: spawn next dev/start (DUO_MODE=practice|test)
+    CLI->>NEXT: spawn next dev/start (C2C_MODE=practice|test)
     Note over CLI,NEXT: Periodic dailyBackup at +15s and every 60m
     NEXT->>API: GET /api/state (hydrate workspace)
     NEXT->>API: POST /api/state (launch practice or sandbox attempt)
@@ -48,15 +48,15 @@ sequenceDiagram
 
 ### Server Launcher & CLI (`tools/practice-server.mjs`)
 - **Practice/Dev/Test Server**:
-  - Determines `testing = command === "test" || process.env.DUO_MODE === "test"`.
+  - Determines `testing = command === "test" || process.env.C2C_MODE === "test"`.
   - In practice mode (`!testing`), runs `tools/recover-data.ts` synchronously via `tsx` (aborting startup on non-zero exit), migrates `.local/duoleetcode.sqlite` via `bootstrapLegacy()`, and takes an initial `dailyBackup()`. Test mode skips recovery, migration, and backups so test runs never touch personal databases.
-  - Spawns Next.js (`start` or `dev`) bound exclusively to `127.0.0.1` on `process.env.DUO_PORT || "4318"` with `DUO_MODE` set to `"test"` or `"practice"`.
+  - Spawns Next.js (`start` or `dev`) bound exclusively to `127.0.0.1` on `process.env.C2C_PORT || "4318"` with `C2C_MODE` set to `"test"` or `"practice"`.
   - Schedules `dailyBackup()` 15 seconds after launch and hourly (`60 * 60 * 1000` ms), forwarding `SIGINT` and `SIGTERM` to Next.js.
 - **`backup` Subcommand**: Invokes `manualBackup()` and logs the verified SQLite backup path.
 - **`restore <SNAPSHOT> <NEW_DATABASE>` Subcommand**: Resolves `protectedFiles` (`practiceFile()`, `sandboxFile()`, and every registered profile's `practiceFileFor`/`sandboxFileFor`), refuses to overwrite any live database, and writes a verified copy via `snapshot(source, target)`.
 
 ### Startup Crash Recovery (`tools/recover-data.ts`)
-- Scans either the `DUO_DATABASE` override or every profile in `readProfileRegistry().profiles`.
+- Scans either the `C2C_DATABASE` override or every profile in `readProfileRegistry().profiles`.
 - When `operationJournal(profile.id)` (`.pending-operation.json`) exists, parses and validates the pre-operation `SnapshotArchive` (`parseSnapshot()`), opens both `practice` and `sandbox` `AttemptStore` instances, restores `before.practice` and `before.sandbox` inside `transaction(() => replaceLibrary(...))`, restores `writeExtras(before, profileId)`, calls `advanceGeneration(profileId)`, deletes the journal, and closes both SQLite handles.
 
 ### Static Asset Staging (`tools/prepare-app.mjs`)

@@ -70,7 +70,7 @@ export function TextInput({
 }: Omit<ComponentPropsWithRef<"input">, "size">) {
   return (
     <MantineTextInput
-      className="duo-text-input"
+      className="c2c-text-input"
       classNames={{ input: className }}
       {...props}
     />
@@ -82,7 +82,7 @@ export function Textarea({
 }: ComponentPropsWithRef<"textarea">) {
   return (
     <MantineTextarea
-      className="duo-textarea"
+      className="c2c-textarea"
       classNames={{ input: className }}
       {...props}
     />

@@ -7,6 +7,7 @@ import {
   type SqlDatabase,
   type SqlExecutor,
 } from "./db";
+import { c2cEnv } from "./env.mjs";
 import {
   activeProfileId,
   diagnosticsFileFor,
@@ -291,12 +292,13 @@ function encode(value: unknown) {
       });
 }
 export function traceFile() {
+  const envDb = c2cEnv("DATABASE");
   return (
-    process.env.DUO_TRACE_DATABASE ||
-    (process.env.NODE_TEST_CONTEXT || process.env.DUO_DATABASE === ":memory:"
+    c2cEnv("TRACE_DATABASE") ||
+    (process.env.NODE_TEST_CONTEXT || envDb === ":memory:"
       ? ":memory:"
-      : process.env.DUO_DATABASE
-        ? `${path.resolve(process.env.DUO_DATABASE)}.diagnostics.sqlite`
+      : envDb
+        ? `${path.resolve(envDb)}.diagnostics.sqlite`
         : diagnosticsFileFor(activeProfileId(), sandboxMode()))
   );
 }

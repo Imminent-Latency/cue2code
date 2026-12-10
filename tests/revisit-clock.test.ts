@@ -7,7 +7,7 @@ import { demoProblem } from "../lib/demo";
 import { POST as attemptAction } from "../app/api/attempts/[id]/route";
 import { skipReflectionCheckIn } from "../lib/reflection-service";
 
-process.env.DUO_DATABASE = ":memory:";
+process.env.C2C_DATABASE = ":memory:";
 
 const postAttempt = (id: string, body: unknown) =>
   attemptAction(

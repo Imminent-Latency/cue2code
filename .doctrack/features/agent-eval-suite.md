@@ -96,10 +96,10 @@ flowchart TD
 - **External**: `node:sqlite` (`DatabaseSync`), `zod`, `agy` CLI, `react-markdown`, `remark-gfm`, `@mantine/core`, `lucide-react`
 
 ## API Surface & Guarantees
-- **Strict Live-Data Isolation**: All CLI runners under `tools/coaching-model-eval.ts` and `tools/evals/*` set `DUO_DATABASE=":memory:"` and `DUO_TRACE_DATABASE="<runDir>/traces.sqlite"` prior to runtime imports, preventing mutations to user `practice.sqlite` or `diagnostics.sqlite` files; API routes enforce `localRequest()` and `assertSafeRunId()`.
+- **Strict Live-Data Isolation**: All CLI runners under `tools/coaching-model-eval.ts` and `tools/evals/*` set `C2C_DATABASE=":memory:"` and `C2C_TRACE_DATABASE="<runDir>/traces.sqlite"` prior to runtime imports, preventing mutations to user `practice.sqlite` or `diagnostics.sqlite` files; API routes enforce `localRequest()` and `assertSafeRunId()`.
 - **Anti-Leakage Prefix Evaluation**: `extractEvalCasesFromAttempt()` and `selectCleanPrefixQuestionReview()` strictly verify `throughMessageIds ⊆ priorMessages` before reusing historical `QuestionReview` banks, while `stripAttemptForColdQuestionReview()` creates true cold-start snapshots.
 - **8-Mode Unified Harness Gates**: Leaderboards and `/evals` overview cards track production readiness gates across `auditor` (5 gates), `question-review` (2 gates), `reference-help` (5 gates), `debrief` (5 gates), `rating` (5 gates), plus `opening`, `checkpoint`, and `rollout` comparisons (`compareStageBVsStageC` with exact two-sided McNemar p-values).
 
 ## Notes
 - `tools/coaching-eval.ts` and `tools/question-review-eval.ts` are standalone legacy/targeted live checks under `tools/`, distinct from `lib/coaching-eval.ts` and `tools/evals/question-review-eval.ts`.
-- `.doctrack/` design doc serving in `lib/eval-suite-store.ts` exposes an allowlisted 4-document set (`ALLOWED_DOCS`) from `docs/` (or `DUO_EVALS_DOCS_DIR`).
+- `.doctrack/` design doc serving in `lib/eval-suite-store.ts` exposes an allowlisted 4-document set (`ALLOWED_DOCS`) from `docs/` (or `C2C_EVALS_DOCS_DIR`).

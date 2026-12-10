@@ -8,7 +8,7 @@ import { lowSettings } from "../lib/agent-settings";
 import { GET } from "../app/api/agent/activity/route";
 import { store } from "../lib/store";
 import { demoProblem } from "../lib/demo";
-process.env.DUO_DATABASE = ":memory:";
+process.env.C2C_DATABASE = ":memory:";
 test("activity pairs tools, retains provider summaries without duplication, and reflects audit/revision state", async () => {
   const db = await TraceStore.open(":memory:"),
     attemptId = randomUUID();

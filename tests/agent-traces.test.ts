@@ -51,7 +51,7 @@ function output(
 }
 test("diagnostics persist incremental events, credentials are redacted, and test defaults are isolated", async () => {
   assert.equal(traceFile(), ":memory:");
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-traces-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-traces-"));
   const file = path.join(dir, "diagnostics.sqlite");
   const db = await TraceStore.open(file);
   try {
@@ -401,10 +401,10 @@ test("diagnostics API protects local data and requires explicit clear intent", a
 });
 
 test("UI trace presentation folds delta streams, pairs tools, unwraps JSON envelopes, and leaves DB/raw/export intact", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-trace-view-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-trace-view-"));
   const file = path.join(dir, "diagnostics.sqlite");
-  const prevTraceDb = process.env.DUO_TRACE_DATABASE;
-  process.env.DUO_TRACE_DATABASE = file;
+  const prevTraceDb = process.env.C2C_TRACE_DATABASE;
+  process.env.C2C_TRACE_DATABASE = file;
   const db = await TraceStore.open(file);
   try {
     // 1. Completed planner-like run with callId=0, double-encoded tool JSON,
@@ -594,8 +594,8 @@ test("UI trace presentation folds delta streams, pairs tools, unwraps JSON envel
     assert.equal((pairedSdk.data as any).success, false);
     assert.match(pairedSdk.summary ?? "", /error/);
   } finally {
-    if (prevTraceDb === undefined) delete process.env.DUO_TRACE_DATABASE;
-    else process.env.DUO_TRACE_DATABASE = prevTraceDb;
+    if (prevTraceDb === undefined) delete process.env.C2C_TRACE_DATABASE;
+    else process.env.C2C_TRACE_DATABASE = prevTraceDb;
     await db.close();
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1327,20 +1327,20 @@ test("deadline starts before setup, fresh-thread revision keeps original input, 
 
 test("HTTP transport config, mid-stream grace threshold, job compaction, and resumeFrom extra repair turn", async () => {
   const { z } = await import("zod");
-  const prevTransport = process.env.DUO_CODEX_TRANSPORT;
+  const prevTransport = process.env.C2C_CODEX_TRANSPORT;
   try {
-    delete process.env.DUO_CODEX_TRANSPORT;
+    delete process.env.C2C_CODEX_TRANSPORT;
     assert.equal(codexModelProvider(), "openai_http");
     const httpArgs = codexAppServerArgs().join(" ");
     assert.match(httpArgs, /supports_websockets=false/);
     assert.match(httpArgs, /supports_standalone_web_search=true/);
 
-    process.env.DUO_CODEX_TRANSPORT = "websocket";
+    process.env.C2C_CODEX_TRANSPORT = "websocket";
     assert.equal(codexModelProvider(), "openai");
     assert.doesNotMatch(codexAppServerArgs().join(" "), /openai_http/);
   } finally {
-    if (prevTransport === undefined) delete process.env.DUO_CODEX_TRANSPORT;
-    else process.env.DUO_CODEX_TRANSPORT = prevTransport;
+    if (prevTransport === undefined) delete process.env.C2C_CODEX_TRANSPORT;
+    else process.env.C2C_CODEX_TRANSPORT = prevTransport;
   }
 
   // compactJobsForPrompt bounds huge judge payloads without mutating inputs

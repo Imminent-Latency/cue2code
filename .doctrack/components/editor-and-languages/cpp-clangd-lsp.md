@@ -37,7 +37,7 @@ Bridges the browser Monaco editor to a persistent server-side `clangd` child pro
 
 ### `lib/cpp-lsp.ts`
 - **`CPP_PREAMBLE`**: Written to "leetcode_preamble.hpp" and injected via `-include`. Includes standard C++ headers plus `__has_include`-guarded C++20/23 headers (`<expected>`, `<flat_map>`, `<flat_set>`, `<format>`, `<generator>`, `<mdspan>`, `<print>`, `<spanstream>`, `<stacktrace>`) and `using namespace std;`.
-- **`findClangdBinary()`**: Resolves `DUO_CLANGD_BIN`, `/opt/homebrew/opt/llvm/bin/clangd`, `/usr/local/opt/llvm/bin/clangd`, `/usr/bin/clangd`, or `"clangd"` on `PATH`.
+- **`findClangdBinary()`**: Resolves `C2C_CLANGD_BIN`, `/opt/homebrew/opt/llvm/bin/clangd`, `/usr/local/opt/llvm/bin/clangd`, `/usr/bin/clangd`, or `"clangd"` on `PATH`.
 - **`CppLspServer`** (singleton on `globalThis.duoCppLsp` via **`cppLsp()`**, re-applying `Object.setPrototypeOf` across Next.js HMR reloads):
   - **`ensureTempWorkspace()`**: Creates `os.tmpdir()/cue2code-clangd-*` with `project/`, `project/src/`, "leetcode_preamble.hpp", `compile_flags.txt` (`-std=c++23 -Wall -Wextra -Wno-unused-parameter -I ... -include ...`), "solution.cpp", and "inspect.cpp"; registers `process.once("exit")` cleanup.
   - **`prepare()`**: Verifies `clangd --version`, spawns `clangd --background-index=false --clang-tidy=false --pch-storage=memory --header-insertion=iwyu --log=error`, performs LSP `initialize`/`initialized`, opens "solution.cpp" with a warm-up `vector<int>` snippet, and issues a warm-up `textDocument/hover` (`20000ms` timeout) to prime the in-memory PCH.

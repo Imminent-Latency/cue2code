@@ -26,7 +26,7 @@ Provides the typed client RPC wrapper (`bridge()` in `lib/browser.ts`), LeetCode
   - Rejects immediately if `chrome.runtime.sendMessage` is unavailable (non-Chromium or unsupported browser).
   - Surfaces `chrome.runtime.lastError.message` on transport failure and propagates `response.errorCode ?? response.error?.code` onto the thrown `Error` object as `err.code`.
 - **`mergeJob(local: JudgeJob, remote: any): JudgeJob`**: Merges extension journal fields (`state`, `remoteId`, `result`, `summary`, `url`, `sourceSha256`, `sourceVerification`, `error`) into a local `JudgeJob`.
-- **Co-located Transport & Recovery Helpers**: Also exports `api(url, body?, options?)` and `apiKeepalive(url, body)` (tracking `X-Duo-Data-Generation` header mismatches to enforce reload on profile/library change) and `Recorder` (IndexedDB `"duoleetcode-recovery"` event buffer and `/api/attempts/{id}` batch flusher used by [[features/assessment-and-recording|Assessment and Recording]]).
+- **Co-located Transport & Recovery Helpers**: Also exports `api(url, body?, options?)` and `apiKeepalive(url, body)` (tracking `X-C2C-Data-Generation` header mismatches to enforce reload on profile/library change) and `Recorder` (IndexedDB `"duoleetcode-recovery"` event buffer and `/api/attempts/{id}` batch flusher used by [[features/assessment-and-recording|Assessment and Recording]]).
 
 ### `lib/leetcode-bridge.ts`
 - **Constants & Version Comparison**:

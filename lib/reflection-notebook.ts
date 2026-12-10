@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { c2cEnv } from "./env.mjs";
 import {
   CollectString,
   Monty,
@@ -132,7 +133,7 @@ const poolState = globalThis as typeof globalThis & {
 };
 
 export function reflectionNotebookEnabled(override?: boolean): boolean {
-  return override ?? process.env.DUO_REFLECTION_NOTEBOOK !== "0";
+  return override ?? c2cEnv("REFLECTION_NOTEBOOK") !== "0";
 }
 
 function checkpointCacheKey(attemptId: string, recordingHash: string): string {

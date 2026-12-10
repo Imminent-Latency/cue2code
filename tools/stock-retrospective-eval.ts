@@ -2,6 +2,7 @@
 // Never opens or mutates live practice data, snapshots, or agent settings.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
+import { c2cEnv } from "../lib/env.mjs";
 import { agent, reflect } from "../lib/agents";
 import { resolveAgentChoice } from "../lib/agent-settings";
 import {
@@ -12,11 +13,13 @@ import { validateReflection } from "../lib/reflection";
 import type { Attempt } from "../lib/types";
 import type { QuestionReview } from "../lib/question-review";
 
-if (process.env.DUO_DATABASE !== ":memory:")
+if (c2cEnv("DATABASE") !== ":memory:")
   throw Error(
-    "Run stock-retrospective-eval with DUO_DATABASE=:memory: and an isolated DUO_TRACE_DATABASE.",
+    "Run stock-retrospective-eval with C2C_DATABASE=:memory: and an isolated C2C_TRACE_DATABASE.",
   );
-process.env.DUO_DISABLE_BROWSER_SYMBOLS ??= "1";
+if (!c2cEnv("DISABLE_BROWSER_SYMBOLS")) {
+  process.env.C2C_DISABLE_BROWSER_SYMBOLS = "1";
+}
 
 const rawCapture = JSON.parse(
   readFileSync(
@@ -77,7 +80,7 @@ const choice = {
 };
 
 const reportPath =
-  process.env.DUO_EVAL_REPORT ?? ".local/stock-retrospective.json";
+  c2cEnv("EVAL_REPORT") ?? ".local/stock-retrospective.json";
 
 function summarizeBank(review: QuestionReview) {
   const byDecision: Record<string, number> = {};

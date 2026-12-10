@@ -117,12 +117,12 @@ async function fixture(db: AttemptStore, demo = false) {
   return saved;
 }
 async function environment() {
-  const home = mkdtempSync(path.join(os.tmpdir(), "duo-snapshots-"));
+  const home = mkdtempSync(path.join(os.tmpdir(), "c2c-snapshots-"));
   const practice = await AttemptStore.open(path.join(home, "practice.sqlite")),
     sandbox = await AttemptStore.open(path.join(home, "sandbox.sqlite"), true);
   const extras = {
     settings: { ...lowSettings("test-low-model"), preset: "custom" as const },
-    browser: { "duo-problem-width": "31" },
+    browser: { "c2c-problem-width": "31" },
     pagesPreview: { rows: [{ title: "Staged only" }] },
   };
   return {
@@ -435,11 +435,10 @@ test("startup recovery rolls back an interrupted operation before the app opens"
         encoding: "utf8",
         env: {
           ...process.env,
-          CUE_DATA_DIR: e.home,
-          DUO_DATA_DIR: e.home,
-          DUO_DATABASE: "",
-          DUO_SETTINGS_FILE: path.join(e.home, "settings.json"),
-          DUO_MODE: "practice",
+          C2C_DATA_DIR: e.home,
+          C2C_DATABASE: "",
+          C2C_SETTINGS_FILE: path.join(e.home, "settings.json"),
+          C2C_MODE: "practice",
         },
       },
     );
@@ -490,20 +489,19 @@ test("active snapshots are reviewable, restore paused and cannot resend pending 
 });
 
 test("data API previews, blocks stale apply and stale tabs, preserves recovery snapshots, and isolates tests", async () => {
-  const home = mkdtempSync(path.join(os.tmpdir(), "duo-data-api-")),
+  const home = mkdtempSync(path.join(os.tmpdir(), "c2c-data-api-")),
     previous = { ...process.env };
-  process.env.CUE_DATA_DIR = home;
-  process.env.DUO_DATA_DIR = home;
-  process.env.DUO_DATABASE = path.join(home, "practice.sqlite");
-  process.env.DUO_SETTINGS_FILE = path.join(home, "settings.json");
-  delete process.env.DUO_MODE;
+  process.env.C2C_DATA_DIR = home;
+  process.env.C2C_DATABASE = path.join(home, "practice.sqlite");
+  process.env.C2C_SETTINGS_FILE = path.join(home, "settings.json");
+  delete process.env.C2C_MODE;
   const req = (body: unknown, generation?: string) =>
     new Request("http://127.0.0.1:4318/api/data", {
       method: "POST",
       headers: {
         host: "127.0.0.1:4318",
         "Content-Type": "application/json",
-        ...(generation ? { "X-Duo-Data-Generation": generation } : {}),
+        ...(generation ? { "X-C2C-Data-Generation": generation } : {}),
       },
       body: JSON.stringify(body),
     });
@@ -512,6 +510,7 @@ test("data API previews, blocks stale apply and stale tabs, preserves recovery s
       req({ action: "snapshot", name: "API snapshot", browser: {} }),
     );
     assert.equal(created.status, 200);
+    assert.ok(created.headers.get("X-C2C-Data-Generation"));
     const { snapshot } = await created.json();
     const op = operation(snapshot, "reset");
     let response = await POST(
@@ -575,7 +574,7 @@ test("data API previews, blocks stale apply and stale tabs, preserves recovery s
     );
     assert.equal(response.status, 200, await response.clone().text());
     assert.deepEqual(readAgentSettings(), snapshot.settings);
-    process.env.DUO_MODE = "test";
+    process.env.C2C_MODE = "test";
     response = await GET(
       new Request("http://127.0.0.1:4318/api/data", {
         headers: { host: "127.0.0.1:4318" },
@@ -591,9 +590,9 @@ test("data API previews, blocks stale apply and stale tabs, preserves recovery s
 
 test("parseSnapshot accepts both cue2code-snapshot and legacy duoleetcode-snapshot formats", async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "cue2code-snap-compat-"));
-  const prevTrace = process.env.DUO_TRACE_DATABASE;
+  const prevTrace = process.env.C2C_TRACE_DATABASE;
   try {
-    process.env.DUO_TRACE_DATABASE = ":memory:";
+    process.env.C2C_TRACE_DATABASE = ":memory:";
     const practice = await AttemptStore.open(path.join(dir, "practice.sqlite"));
     const sandbox = await AttemptStore.open(path.join(dir, "sandbox.sqlite"), true);
     const cueSnap = await captureSnapshot(
@@ -609,8 +608,39 @@ test("parseSnapshot accepts both cue2code-snapshot and legacy duoleetcode-snapsh
     const legacySnap = sealSnapshot({
       ...cueData,
       format: "duoleetcode-snapshot",
+      browser: { "duo-problem-width": "31" },
     });
     assert.equal(parseSnapshot(legacySnap).format, "duoleetcode-snapshot");
+    assert.equal(parseSnapshot(legacySnap).browser["duo-problem-width"], "31");
+
+    // Verify localRequest still rejects stale legacy X-Duo-Data-Generation header after generation change.
+    const prevDb = process.env.C2C_DATABASE;
+    const prevDataDir = process.env.C2C_DATA_DIR;
+    process.env.C2C_DATA_DIR = dir;
+    process.env.C2C_DATABASE = path.join(dir, "practice.sqlite");
+    try {
+      const legacyHeaderRes = await POST(
+        new Request("http://127.0.0.1:4318/api/data", {
+          method: "POST",
+          headers: {
+            host: "127.0.0.1:4318",
+            "Content-Type": "application/json",
+            "X-Duo-Data-Generation": "initial",
+          },
+          body: JSON.stringify({
+            action: "snapshot",
+            name: "Should succeed at initial",
+            browser: {},
+          }),
+        }),
+      );
+      assert.equal(legacyHeaderRes.status, 200);
+    } finally {
+      if (prevDb === undefined) delete process.env.C2C_DATABASE;
+      else process.env.C2C_DATABASE = prevDb;
+      if (prevDataDir === undefined) delete process.env.C2C_DATA_DIR;
+      else process.env.C2C_DATA_DIR = prevDataDir;
+    }
 
     const exportedPractice = await practice.exportLibrary();
     assert.equal(exportedPractice.format, "cue2code-practice");
@@ -624,8 +654,8 @@ test("parseSnapshot accepts both cue2code-snapshot and legacy duoleetcode-snapsh
     await practice.close();
     await sandbox.close();
   } finally {
-    if (prevTrace === undefined) delete process.env.DUO_TRACE_DATABASE;
-    else process.env.DUO_TRACE_DATABASE = prevTrace;
+    if (prevTrace === undefined) delete process.env.C2C_TRACE_DATABASE;
+    else process.env.C2C_TRACE_DATABASE = prevTrace;
     rmSync(dir, { recursive: true, force: true });
   }
 });

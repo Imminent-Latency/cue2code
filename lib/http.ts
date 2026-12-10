@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
+import { c2cEnv } from "./env.mjs";
 import { dataGeneration, operationJournal } from "./data-environment";
 export function localRequest(req: Request) {
   const host = req.headers.get("host");
-  const port = process.env.DUO_PORT || "4318";
+  const port = c2cEnv("PORT") || "4318";
   if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`)
     throw new Error("This app accepts local requests only.");
   const origin = req.headers.get("origin");
@@ -17,7 +18,9 @@ export function localRequest(req: Request) {
     throw new Error(
       "A data operation needs recovery. Restart the app to restore its previous state.",
     );
-  const generation = req.headers.get("x-duo-data-generation");
+  const generation =
+    req.headers.get("x-c2c-data-generation") ??
+    req.headers.get("x-duo-data-generation");
   if (req.method !== "GET" && generation && generation !== dataGeneration())
     throw new Error(
       "Your library changed in another tab. Reload this page before making changes.",
@@ -28,7 +31,7 @@ export function json(data: unknown, status = 200) {
     status,
     headers: {
       "Cache-Control": "no-store",
-      "X-Duo-Data-Generation": dataGeneration(),
+      "X-C2C-Data-Generation": dataGeneration(),
     },
   });
 }

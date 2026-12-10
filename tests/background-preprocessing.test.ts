@@ -179,12 +179,12 @@ test("usage ledger tracks features and stages without double-counting and surviv
 });
 
 test("background settings default ON, normalize cleanly across presets, and gate pre-intake preparation", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-bg-settings-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-bg-settings-"));
   const file = path.join(dir, "settings.json");
-  const prevSettingsFile = process.env.DUO_SETTINGS_FILE;
-  const prevDb = process.env.DUO_DATABASE;
-  process.env.DUO_SETTINGS_FILE = file;
-  process.env.DUO_DATABASE = ":memory:";
+  const prevSettingsFile = process.env.C2C_SETTINGS_FILE;
+  const prevDb = process.env.C2C_DATABASE;
+  process.env.C2C_SETTINGS_FILE = file;
+  process.env.C2C_DATABASE = ":memory:";
   try {
     const initial = readAgentSettings(file, "baseline");
     assert.deepEqual(resolveBackgroundSettings(initial), {
@@ -277,10 +277,10 @@ test("background settings default ON, normalize cleanly across presets, and gate
     const usageJson = await okUsage.json();
     assert.equal(usageJson.windows.length, 5);
   } finally {
-    if (prevSettingsFile === undefined) delete process.env.DUO_SETTINGS_FILE;
-    else process.env.DUO_SETTINGS_FILE = prevSettingsFile;
-    if (prevDb === undefined) delete process.env.DUO_DATABASE;
-    else process.env.DUO_DATABASE = prevDb;
+    if (prevSettingsFile === undefined) delete process.env.C2C_SETTINGS_FILE;
+    else process.env.C2C_SETTINGS_FILE = prevSettingsFile;
+    if (prevDb === undefined) delete process.env.C2C_DATABASE;
+    else process.env.C2C_DATABASE = prevDb;
     rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { c2cEnv } from "./env.mjs";
 import {
   activeProfileId,
   DEFAULT_PROFILE_ID,
@@ -21,7 +22,7 @@ import type { LanguageId } from "./languages";
 import type { SnapshotData } from "./snapshot-types";
 
 export const snapshotHome = (profileId = activeProfileId()) =>
-  process.env.DUO_DATABASE
+  c2cEnv("DATABASE")
     ? path.resolve(practiceFile() + ".snapshots")
     : path.join(profileDir(profileId), "snapshots");
 export const operationJournal = (profileId = activeProfileId()) =>
@@ -48,7 +49,7 @@ export function readExtras(
 ) {
   const file = path.join(profileDir(profileId), "pages-import-preview.json");
   let settings = readAgentSettings();
-  if (!process.env.DUO_DATABASE && profileId !== DEFAULT_PROFILE_ID) {
+  if (!c2cEnv("DATABASE") && profileId !== DEFAULT_PROFILE_ID) {
     const { defaultLanguage: _ignored, ...rest } = settings;
     const nextDefault = activeLanguage
       ? normalizeDefaultLanguage(activeLanguage)
@@ -64,7 +65,7 @@ export function readExtras(
 }
 export function writeExtras(s: SnapshotData, profileId = activeProfileId()) {
   if (s.settings) {
-    if (!process.env.DUO_DATABASE && profileId !== DEFAULT_PROFILE_ID) {
+    if (!c2cEnv("DATABASE") && profileId !== DEFAULT_PROFILE_ID) {
       let preservedDefaultLanguage: AgentSettings["defaultLanguage"];
       try {
         preservedDefaultLanguage = normalizeDefaultLanguage(

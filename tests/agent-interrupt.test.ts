@@ -22,7 +22,7 @@ import { reviewTopics } from "../lib/question-review";
 import { saveReflectionIntake } from "../lib/reflection-service";
 import { closeProfileStores, database, store } from "../lib/store";
 
-process.env.DUO_DATABASE = ":memory:";
+process.env.C2C_DATABASE = ":memory:";
 
 const postReq = (pathname: string, body: unknown) =>
   new Request(`http://127.0.0.1:4318${pathname}`, {
@@ -278,7 +278,7 @@ test("1. AgentRuntime Codex turn cancellation via AbortSignal sends turn/interru
 });
 
 test("2. AcpRuntimePool cancellation via AbortSignal sends session/cancel and rejects with AgentInterruptedError", async () => {
-  const tempDir = mkdtempSync(path.join(tmpdir(), "duo-acp-abort-"));
+  const tempDir = mkdtempSync(path.join(tmpdir(), "c2c-acp-abort-"));
   const fixtureScript = path.join(tempDir, "fixture-acp-abort.mjs");
   const cancelLog = path.join(tempDir, "cancelled.txt");
   writeFileSync(
@@ -415,7 +415,7 @@ test("4 & 5. POST /api/agent stop mid-flight & idle recall in reflection, includ
 
   const runtime = agent();
   const originalRun = runtime.run;
-  const prevRefreshEnv = process.env.DUO_REFRESH_QUESTION_REVIEW_EVERY_TURN;
+  const prevRefreshEnv = process.env.C2C_REFRESH_QUESTION_REVIEW_EVERY_TURN;
   try {
     // 4a. Complete opening turn first so we have a baseline evaluation & questionReview
     runtime.run = async (_role, _ins, input, _sch, _att, _ch, opts) => {
@@ -440,7 +440,7 @@ test("4 & 5. POST /api/agent stop mid-flight & idle recall in reflection, includ
     assert.equal((await db.get(a.id)).reflection!.messages.length, 2); // intake + opening assistant
 
     // 4b. Send a bad follow-up user turn, let question-review taint questionReview & checkpoint pendingDraft, then hit stop mid-flight
-    process.env.DUO_REFRESH_QUESTION_REVIEW_EVERY_TURN = "1";
+    process.env.C2C_REFRESH_QUESTION_REVIEW_EVERY_TURN = "1";
     const badMsgId = crypto.randomUUID();
     let coachEntered!: () => void;
     const coachEnteredPromise = new Promise<void>((res) => {
@@ -658,9 +658,9 @@ test("4 & 5. POST /api/agent stop mid-flight & idle recall in reflection, includ
   } finally {
     runtime.run = originalRun;
     if (prevRefreshEnv === undefined) {
-      delete process.env.DUO_REFRESH_QUESTION_REVIEW_EVERY_TURN;
+      delete process.env.C2C_REFRESH_QUESTION_REVIEW_EVERY_TURN;
     } else {
-      process.env.DUO_REFRESH_QUESTION_REVIEW_EVERY_TURN = prevRefreshEnv;
+      process.env.C2C_REFRESH_QUESTION_REVIEW_EVERY_TURN = prevRefreshEnv;
     }
   }
 });
@@ -865,15 +865,13 @@ test("7. POST /api/java-help stop mid-flight cancels lookup, marks failed cleanl
 });
 
 test("8. POST /api/prescription stop-coach cancels in-flight steering run without mutating prescription or memory", async () => {
-  const prevCueDataDir = process.env.CUE_DATA_DIR;
-  const prevDataDir = process.env.DUO_DATA_DIR;
-  const prevDb = process.env.DUO_DATABASE;
-  const prevSettings = process.env.DUO_SETTINGS_FILE;
-  const root = mkdtempSync(path.join(tmpdir(), "duo-rx-stop-"));
-  process.env.CUE_DATA_DIR = root;
-  process.env.DUO_DATA_DIR = root;
-  process.env.DUO_DATABASE = path.join(root, "practice.sqlite");
-  process.env.DUO_SETTINGS_FILE = path.join(root, "agent-settings.json");
+  const prevDataDir = process.env.C2C_DATA_DIR;
+  const prevDb = process.env.C2C_DATABASE;
+  const prevSettings = process.env.C2C_SETTINGS_FILE;
+  const root = mkdtempSync(path.join(tmpdir(), "c2c-rx-stop-"));
+  process.env.C2C_DATA_DIR = root;
+  process.env.C2C_DATABASE = path.join(root, "practice.sqlite");
+  process.env.C2C_SETTINGS_FILE = path.join(root, "agent-settings.json");
 
   const runtime = agent();
   const originalRun = runtime.run;
@@ -918,14 +916,12 @@ test("8. POST /api/prescription stop-coach cancels in-flight steering run withou
   } finally {
     runtime.run = originalRun;
     await closeProfileStores("default");
-    if (prevCueDataDir === undefined) delete process.env.CUE_DATA_DIR;
-    else process.env.CUE_DATA_DIR = prevCueDataDir;
-    if (prevDataDir === undefined) delete process.env.DUO_DATA_DIR;
-    else process.env.DUO_DATA_DIR = prevDataDir;
-    if (prevDb === undefined) delete process.env.DUO_DATABASE;
-    else process.env.DUO_DATABASE = prevDb;
-    if (prevSettings === undefined) delete process.env.DUO_SETTINGS_FILE;
-    else process.env.DUO_SETTINGS_FILE = prevSettings;
+    if (prevDataDir === undefined) delete process.env.C2C_DATA_DIR;
+    else process.env.C2C_DATA_DIR = prevDataDir;
+    if (prevDb === undefined) delete process.env.C2C_DATABASE;
+    else process.env.C2C_DATABASE = prevDb;
+    if (prevSettings === undefined) delete process.env.C2C_SETTINGS_FILE;
+    else process.env.C2C_SETTINGS_FILE = prevSettings;
     rmSync(root, { recursive: true, force: true });
   }
 });

@@ -4,6 +4,7 @@ import { access, chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { c2cEnv } from "../lib/env.mjs";
 
 export const HOST_NAME = "com.cue2code.acp";
 
@@ -99,9 +100,9 @@ async function fileExists(targetPath) {
 export async function detectProviders({
   rootDir = repoRoot,
   allowLocalClaudeOauth = false,
-  agyBin = process.env.DUO_AGY_BIN,
-  codexBin = process.env.DUO_CODEX_BIN,
-  claudeBin = process.env.DUO_CLAUDE_BIN,
+  agyBin = c2cEnv("AGY_BIN"),
+  codexBin = c2cEnv("CODEX_BIN"),
+  claudeBin = c2cEnv("CLAUDE_BIN"),
 } = {}) {
   const providers = {};
 

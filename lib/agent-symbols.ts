@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { c2cEnv } from "./env.mjs";
 import { replay } from "./recording";
 import { cppLsp } from "./cpp-lsp";
 import type { SupportContext } from "./leetcode-support";
@@ -52,7 +53,7 @@ export function clearSymbolBridgeHeartbeats() {
   heartbeats.clear();
 }
 export function browserSymbolsDisabled(disableOption?: boolean) {
-  return Boolean(disableOption || process.env.DUO_DISABLE_BROWSER_SYMBOLS === "1");
+  return Boolean(disableOption || c2cEnv("DISABLE_BROWSER_SYMBOLS") === "1");
 }
 function rejectUnavailable(id: string, reject: (e: Error) => void) {
   jobs.delete(id);

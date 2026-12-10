@@ -4,6 +4,7 @@ import { accessSync, chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { c2cEnv } from "./env.mjs";
 import type { AgentTrace } from "./agent-traces";
 import { traceScope } from "./agent-traces";
 import type { AgentModel, AgentProviderId } from "./agent-settings";
@@ -508,7 +509,7 @@ export function resolveAcpAdapterSpec(
     }
     const claudeBin = findOutsideNodeModules(
       "claude",
-      process.env.DUO_CLAUDE_BIN,
+      c2cEnv("CLAUDE_BIN"),
     );
     return {
       id: "claude-acp",
@@ -527,7 +528,7 @@ export function resolveAcpAdapterSpec(
     };
   }
   if (provider === "agy-acp") {
-    const agyBin = findOutsideNodeModules("agy", process.env.DUO_AGY_BIN);
+    const agyBin = findOutsideNodeModules("agy", c2cEnv("AGY_BIN"));
     if (!agyBin) return null;
     return {
       id: "agy-acp",
@@ -551,7 +552,7 @@ export function resolveAcpAdapterSpec(
       process.cwd(),
       "node_modules/@agentclientprotocol/codex-acp/dist/index.js",
     );
-    const codexBin = findOutsideNodeModules("codex", process.env.DUO_CODEX_BIN);
+    const codexBin = findOutsideNodeModules("codex", c2cEnv("CODEX_BIN"));
     try {
       accessSync(entry);
     } catch {
@@ -587,7 +588,7 @@ export class AcpToolBroker {
   async ensureStarted(): Promise<string> {
     if (this.ready) return this.ready;
     this.ready = (async () => {
-      const dir = mkdtempSync(path.join(tmpdir(), "duo-acp-"));
+      const dir = mkdtempSync(path.join(tmpdir(), "c2c-acp-"));
       chmodSync(dir, 0o700);
       const sock = path.join(dir, "tools.sock");
       const server = createServer((socket) => {
@@ -1063,7 +1064,7 @@ export class AcpRuntimePool {
   private checkClaudeCliAuth(): { signedIn: boolean; plan: string | null } {
     const claudeBin = findOutsideNodeModules(
       "claude",
-      process.env.DUO_CLAUDE_BIN,
+      c2cEnv("CLAUDE_BIN"),
     );
     if (!claudeBin) {
       return {

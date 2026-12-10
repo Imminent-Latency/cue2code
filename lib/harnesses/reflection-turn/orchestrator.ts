@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { c2cEnv } from "../../env.mjs";
 import { throwIfAborted } from "../../agent-abort";
 import type { AgentEvidence } from "../../agent-evidence";
 import { agent, learnerOptions } from "../../agent-runtime";
@@ -173,7 +174,7 @@ export function canReuseFollowUpQuestionReview(
   stage: "preparation" | "conversation",
 ): QuestionReview | undefined {
   if (stage !== "conversation") return undefined;
-  if (process.env.DUO_REFRESH_QUESTION_REVIEW_EVERY_TURN === "1")
+  if (c2cEnv("REFRESH_QUESTION_REVIEW_EVERY_TURN") === "1")
     return undefined;
   if (!(a.reflection?.messages ?? []).some((m) => m.role === "assistant"))
     return undefined;

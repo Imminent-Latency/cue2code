@@ -269,7 +269,7 @@ export async function runAuditorEval(params: {
     localAttempts.map((r) => [r.attempt.id, r.attempt]),
   );
 
-  // Import after DUO_DATABASE / DUO_TRACE_DATABASE env vars are set
+  // Import after C2C_DATABASE / C2C_TRACE_DATABASE env vars are set
   const [{ agent }, { traces, traced }] = await Promise.all([
     import("../../lib/agents"),
     import("../../lib/agent-traces"),

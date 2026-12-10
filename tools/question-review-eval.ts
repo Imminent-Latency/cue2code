@@ -1,6 +1,7 @@
 // Detached live check of targeted updates. Never opens the practice database.
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import { c2cEnv } from "../lib/env.mjs";
 import { agent, reflect } from "../lib/agents";
 import { resolveAgentChoice } from "../lib/agent-settings";
 import {
@@ -9,9 +10,9 @@ import {
 } from "../lib/agent-settings-store";
 import { reflectionFixture } from "./reflection-fixture";
 
-if (process.env.DUO_DATABASE !== ":memory:")
+if (c2cEnv("DATABASE") !== ":memory:")
   throw Error(
-    "Run this fixture with DUO_DATABASE=:memory: and a separate trace database.",
+    "Run this fixture with C2C_DATABASE=:memory: and a separate trace database.",
   );
 const a = reflectionFixture();
 const choice = {
@@ -34,7 +35,7 @@ a.reflection = {
 };
 const report: any[] = [];
 const path =
-  process.env.DUO_EVAL_REPORT ?? ".local/question-review-update.json";
+  c2cEnv("EVAL_REPORT") ?? ".local/question-review-update.json";
 try {
   let started = Date.now();
   const first = await reflect(a, choice);

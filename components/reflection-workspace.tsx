@@ -68,6 +68,7 @@ import {
   reflectionReady,
   timeAtSequence,
 } from "@/lib/reflection";
+import { migrateLegacyDuoStorage } from "@/lib/browser-data";
 import { languageConfig } from "@/lib/languages";
 const CodeEditor = dynamic(() => import("./code-editor"), { ssr: false });
 const ProblemDescription = dynamic(() => import("./problem-description"), {
@@ -424,8 +425,9 @@ export default function ReflectionWorkspace({
   const canReplayFocus = (focus: ReplayFocus) =>
     coachReplayState(a, focus).playing;
   useEffect(() => {
+    migrateLegacyDuoStorage();
     try {
-      setFollow(localStorage.getItem("duo-reflection-follow") !== "false");
+      setFollow(localStorage.getItem("c2c-reflection-follow") !== "false");
     } catch {}
     setPreferencesReady(true);
   }, []);
@@ -576,7 +578,7 @@ export default function ReflectionWorkspace({
         </div>
       </header>
       <SplitPane
-        storageKey="duo-reflection-split"
+        storageKey="c2c-reflection-split"
         initial={65}
         label={
           intakeActive
@@ -656,7 +658,7 @@ export default function ReflectionWorkspace({
                       setFollow(next);
                       try {
                         localStorage.setItem(
-                          "duo-reflection-follow",
+                          "c2c-reflection-follow",
                           String(next),
                         );
                       } catch {}
@@ -1553,7 +1555,7 @@ export default function ReflectionWorkspace({
         title="Leave reflection?"
         centered
         size={480}
-        className="duo-prepare-modal"
+        className="c2c-prepare-modal"
         returnFocus
       >
         <p className="modal-intro">

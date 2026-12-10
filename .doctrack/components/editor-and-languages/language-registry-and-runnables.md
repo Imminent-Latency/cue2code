@@ -25,7 +25,7 @@ Centralizes supported programming language metadata, normalization helpers, star
   - `LanguageId`: `"java" | "cpp"`
   - `DEFAULT_LANGUAGE`: `"java"`
   - `languageIdSchema`: Zod enum (`z.enum(["java", "cpp"])`) used to validate persisted/API language parameters.
-  - `PREFERRED_LANGUAGE_KEY`: `"duo-preferred-language"` (`localStorage` persistence key).
+  - `PREFERRED_LANGUAGE_KEY`: `"c2c-preferred-language"` (`localStorage` persistence key).
   - `LanguageConfig`: Maps `id` to UI labels (`label`, `shortLabel`, `badge`, `profileLabel`), external slugs (`leetcodeSlug`), Monaco language ID (`monacoLanguage`), virtual file path (`filename`: `"Solution.java"` | `"solution.cpp"`), markdown code fence (`fence`), Promptbook label (`helpLabel` sourced from `PROMPTBOOK_NAME` in `lib/promptbook.ts`), and example prompts (`examplePrompt`, `outsideHelpExample`).
 - **Registry**: `LANGUAGE_CONFIGS: Record<LanguageId, LanguageConfig>` defines `"java"` (`"Java 25"`, `"Solution.java"`) and `"cpp"` (`"C++23"`, `"solution.cpp"`).
 - **Helpers**:

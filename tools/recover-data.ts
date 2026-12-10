@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
+import { c2cEnv } from "../lib/env.mjs";
 import { AttemptStore } from "../lib/store";
 import {
   activeProfileId,
@@ -41,7 +42,7 @@ async function recoverTarget(
 }
 
 async function main() {
-  if (process.env.DUO_DATABASE) {
+  if (c2cEnv("DATABASE")) {
     await recoverTarget(
       operationJournal(),
       practiceFile(),

@@ -5,14 +5,15 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { c2cEnv } from "../lib/env.mjs";
 
-if (process.env.DUO_DATABASE !== ":memory:") {
+if (c2cEnv("DATABASE") !== ":memory:") {
   throw new Error(
-    "Run tools/acp-workflow-eval.ts with DUO_DATABASE=:memory: and DUO_TRACE_DATABASE=.local/acp-workflow-eval.sqlite",
+    "Run tools/acp-workflow-eval.ts with C2C_DATABASE=:memory: and C2C_TRACE_DATABASE=.local/acp-workflow-eval.sqlite",
   );
 }
-if (!process.env.DUO_SETTINGS_FILE) {
-  process.env.DUO_SETTINGS_FILE = path.join(
+if (!c2cEnv("SETTINGS_FILE")) {
+  process.env.C2C_SETTINGS_FILE = path.join(
     tmpdir(),
     `acp-workflow-eval-settings-${process.pid}.json`,
   );

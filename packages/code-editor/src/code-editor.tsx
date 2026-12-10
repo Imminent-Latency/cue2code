@@ -14,8 +14,8 @@ import {
   type EditorThemeSpec,
 } from "./types";
 
-const DUO_DARK_THEME: EditorThemeSpec = {
-  id: "duo-dark",
+const C2C_DARK_THEME: EditorThemeSpec = {
+  id: "c2c-dark",
   base: "vs-dark",
   inherit: true,
   rules: [
@@ -57,7 +57,7 @@ function ensureEditorTheme(
   themeName: string,
   customThemes: EditorThemeSpec[] = [],
 ) {
-  const all = [DUO_DARK_THEME, ...customThemes];
+  const all = [C2C_DARK_THEME, ...customThemes];
   for (const spec of all) {
     if (!registeredThemes.has(spec.id)) {
       monaco.editor.defineTheme(spec.id, {
