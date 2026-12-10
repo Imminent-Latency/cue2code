@@ -220,16 +220,20 @@ export function createRustIntelligencePlugin(
 export function createRustRuntimePlugin(
   runner = defaultWorkerPoolRunner,
 ): LanguageRuntimePlugin {
+  const engineLabel = "@cue2code/rustc-wasm (Rust 2024, Cranelift + WASI)";
   return {
     id: "rust",
     label: "Rust (2024)",
-    engineLabel: "Rust local rustc runner (AoC)",
-    offlineCapable: false,
+    engineLabel,
+    workerUrl: "/runtimes/rust/exec-worker.js",
+    hostKey: "rust",
+    offlineCapable: true,
     run: (req) =>
       runner.run(req, {
         workerUrl: "/runtimes/rust/exec-worker.js",
         hostKey: "rust",
-        engineLabel: "Rust",
+        engineLabel,
+        coldBootTimeoutMs: 90_000,
       }),
   };
 }

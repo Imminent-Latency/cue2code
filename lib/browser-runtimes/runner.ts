@@ -32,6 +32,7 @@ type WorkerHost = {
 };
 
 const hosts = new Map<string, WorkerHost>();
+const warmedHosts = new Set<string>();
 
 function workerUrlFor(language: LanguageId): string | null {
   switch (language) {
@@ -64,7 +65,7 @@ function engineLabelFor(language: LanguageId): string {
     case "java":
       return "@live-codes/java-wasm (TeaVM OpenJDK 25)";
     case "rust":
-      return "wasm-rustc WASI fallback";
+      return "@cue2code/rustc-wasm (Rust 2024, Cranelift + WASI)";
   }
 }
 
@@ -135,12 +136,15 @@ export async function runInBrowser(req: BrowserRunRequest): Promise<BrowserRunRe
     };
 
     // QuickJS-NG interrupts internally at timeoutMs; allow +1500ms slack before hard Worker.terminate.
-    const hardTimeoutMs =
-      req.language === "javascript" || req.language === "typescript"
+    // Cold rustc.wasm (~20 MB compressed + ~24 MB sysroot) also gets generous cold download slack until "loaded".
+    const isColdRust = req.language === "rust" && !warmedHosts.has(hostKey);
+    const hardTimeoutMs = isColdRust
+      ? Math.max(timeoutMs + 1500, 90_000)
+      : req.language === "javascript" || req.language === "typescript"
         ? timeoutMs + 1500
         : timeoutMs;
 
-    const timer = setTimeout(() => {
+    let timer = setTimeout(() => {
       finish(
         {
           ok: false,
@@ -180,6 +184,26 @@ export async function runInBrowser(req: BrowserRunRequest): Promise<BrowserRunRe
     host.worker.onmessage = (event: MessageEvent) => {
       const msg = event.data;
       if (!msg || msg.id !== callId) return;
+      if (msg.type === "stage" && msg.stage === "loaded") {
+        warmedHosts.add(hostKey);
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          finish(
+            {
+              ok: false,
+              status: "timeout",
+              exitCode: null,
+              stdout: "",
+              stderr: `Timed out after ${timeoutMs}ms in browser runtime.`,
+              compileMs: 0,
+              runMs: Math.round(performance.now() - t0),
+              engine,
+            },
+            true,
+          );
+        }, timeoutMs + 500);
+        return;
+      }
       if (!msg.ok) {
         finish(
           {
@@ -198,6 +222,7 @@ export async function runInBrowser(req: BrowserRunRequest): Promise<BrowserRunRe
       }
 
       const r = msg.result ?? {};
+      warmedHosts.add(hostKey);
       const ok = Boolean(r.ok);
       const isTimeout = Boolean(r.timedOut);
       const hasCompileErr = Boolean(r.compileError);

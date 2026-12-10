@@ -73,6 +73,12 @@ try {
   const javaNotice = await javaNoticeRes.text();
   assert.match(javaNotice, /GNU General Public License, version 2, with the Classpath Exception/i);
   assert.match(javaNotice, /Apache License 2\.0/i);
+
+  const rustNoticeRes = await fetch(`${BASE_URL}/runtimes/rust/LICENSES.md`);
+  assert.equal(rustNoticeRes.status, 200);
+  const rustNotice = await rustNoticeRes.text();
+  assert.match(rustNotice, /AngelOnFira\/wasm-rustc/);
+  assert.match(rustNotice, /MIT OR Apache-2\.0/);
   console.log("PASS: Licensing notices HTTP 200 & required clauses verified");
 
   // 2. Launch headless Chromium and verify UI + all 6 live browser runtimes/LSP workers.
@@ -105,7 +111,7 @@ try {
           reject(new Error(`Worker error (${url}): ${ev.message || "unknown"}`));
         };
         w.onmessage = (ev) => {
-          if (ev.data?.id !== payload.id) return;
+          if (ev.data?.id !== payload.id || ev.data?.type === "stage") return;
           clearTimeout(timer);
           w.terminate();
           resolve(ev.data);
@@ -281,11 +287,40 @@ try {
       line: 0,
       character: 10,
     });
-    const rustExec = await callModuleWorker("/runtimes/rust/exec-worker.js", {
-      id: "rs_exec",
-      type: "run",
-      code: "fn main() {}",
-    });
+    const rustExec = await callModuleWorker(
+      "/runtimes/rust/exec-worker.js",
+      {
+        id: "rs_exec",
+        type: "run",
+        entryPath: "src/main.rs",
+        code: [
+          "use std::collections::{BinaryHeap, HashMap};",
+          "use std::io::Read;",
+          "fn main() {",
+          "    let mut m: HashMap<&str, i32> = HashMap::new();",
+          '    m.insert("x", 40);',
+          "    let mut pq = BinaryHeap::from(vec![2, 1]);",
+          "    let mut stdin_buf = String::new();",
+          "    std::io::stdin().read_to_string(&mut stdin_buf).unwrap();",
+          '    let file_txt = std::fs::read_to_string("input.txt").unwrap();',
+          '    println!("rust24:{}:{}:{}", m["x"] + pq.pop().unwrap(), stdin_buf.trim(), file_txt.trim());',
+          "}",
+        ].join("\n"),
+        files: { "input.txt": "wasi_ok" },
+        stdinText: "stdin_ok",
+      },
+      90_000,
+    );
+    const rustBorrowErr = await callModuleWorker(
+      "/runtimes/rust/exec-worker.js",
+      {
+        id: "rs_borrow",
+        type: "run",
+        entryPath: "src/main.rs",
+        code: 'fn main() { let v = vec![1, 2]; let _w = v; println!("{:?}", v); }\n',
+      },
+      90_000,
+    );
 
     return {
       pyExec,
@@ -306,6 +341,7 @@ try {
       rustComp,
       rustHover,
       rustExec,
+      rustBorrowErr,
     };
   });
 
@@ -348,8 +384,12 @@ try {
   assert.ok(results.rustComp.result.items.some((i) => i.label === "push"));
   assert.equal(results.rustHover.ok, true);
   assert.ok(results.rustHover.result.hover?.contents?.[0]?.value.includes("BinaryHeap"));
-  assert.equal(results.rustExec.ok, true);
-  assert.match(results.rustExec.result.compileError, /Local \(rustc\)/i);
+  assert.equal(results.rustExec.ok, true, JSON.stringify(results.rustExec));
+  assert.equal(results.rustExec.result.ok, true, JSON.stringify(results.rustExec));
+  assert.match(results.rustExec.result.stdout, /rust24:42:stdin_ok:wasi_ok/);
+  assert.equal(results.rustBorrowErr.ok, true, JSON.stringify(results.rustBorrowErr));
+  assert.equal(results.rustBorrowErr.result.ok, false);
+  assert.match(results.rustBorrowErr.result.compileError, /E0382/);
 
   assert.deepEqual(pageErrors, [], `Uncaught page errors: ${pageErrors.join("; ")}`);
   console.log("PASS: All 6 language browser WASM/LSP runtimes verified in live Chromium");

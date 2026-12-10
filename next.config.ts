@@ -10,11 +10,13 @@ const config: NextConfig = {
     "@cue2code/workbench",
     "@cue2code/agents",
     "@cue2code/ide",
+    "@cue2code/rustc-wasm",
+    "@cue2code/java-lsp-wasm",
   ],
   serverExternalPackages: ["node:sqlite", "@pydantic/monty"],
   devIndicators: false,
   outputFileTracingExcludes: {
-    "/**/*": ["./spikes/**", "./public/runtimes/**"],
+    "/**/*": ["./spikes/**", "./public/runtimes/**", "./toolchains/*/build/**", "./toolchains/*/*/build/**"],
   },
   async headers() {
     return [

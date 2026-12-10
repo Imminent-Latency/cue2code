@@ -5,6 +5,34 @@ import { DefaultWorkbench } from "@cue2code/ide";
 import { runInBrowser } from "@/lib/browser-runtimes/runner";
 import type { LanguageId } from "@/lib/languages";
 
+const RUST_FALLBACK_REASON_RE =
+  /wasm emission failed:.*unimplemented|not staged \(HTTP 404\)|fetch failed/i;
+
+async function tryLocalRustFallback(req: {
+  entryPath: string;
+  files: Record<string, string>;
+  stdin: string;
+}) {
+  try {
+    const res = await fetch("/api/rust/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: req.files[req.entryPath] ?? "",
+        entryPath: req.entryPath,
+        files: req.files,
+        stdin: req.stdin,
+      }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.engine === "local rustc (unavailable)") return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
 export default function StandaloneIde() {
   return (
     <div style={{ height: "100vh", width: "100vw", overflow: "hidden" }}>
@@ -13,15 +41,6 @@ export default function StandaloneIde() {
         initialLanguage="javascript"
         onRun={async (req) => {
           const started = performance.now();
-          if (req.language === "rust") {
-            return {
-              status: "error",
-              stdout: "",
-              stderr:
-                "Browser Rust execution requires a local rustc companion; LSP diagnostics and completions remain active.",
-              runMs: 0,
-            };
-          }
           const result = await runInBrowser({
             language: req.language as LanguageId,
             entryPath: req.entryPath,
@@ -29,6 +48,27 @@ export default function StandaloneIde() {
             files: req.files,
             stdin: req.stdin,
           });
+
+          if (
+            req.language === "rust" &&
+            !result.ok &&
+            result.compileError &&
+            RUST_FALLBACK_REASON_RE.test(result.compileError)
+          ) {
+            const localRes = await tryLocalRustFallback(req);
+            if (localRes) {
+              return {
+                status: localRes.ok ? "ok" : "error",
+                stdout: String(localRes.stdout ?? ""),
+                stderr: String(localRes.stderr ?? ""),
+                compileError: localRes.compileError
+                  ? String(localRes.compileError)
+                  : undefined,
+                runMs: Math.round(performance.now() - started),
+              };
+            }
+          }
+
           return {
             status: result.ok ? "ok" : "error",
             stdout: result.stdout ?? "",
