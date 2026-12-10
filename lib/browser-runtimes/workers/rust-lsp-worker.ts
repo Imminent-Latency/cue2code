@@ -1,8 +1,67 @@
 /// <reference lib="webworker" />
-// Clean-room MIT OR Apache-2.0 Rust browser LSP worker (zero code from unlicensed third-party repos).
+// Clean-room MIT OR Apache-2.0 Rust browser LSP worker + @cue2code/rustc-wasm `--emit metadata` diagnostics.
+
+import { checkRustWasm, parseRiwb1Bundle } from "@cue2code/rustc-wasm";
+import { fetchCachedRuntimeAsset } from "../asset-cache";
 
 const ctx =
   typeof self !== "undefined" ? (self as DedicatedWorkerGlobalScope) : null;
+
+const RUSTC_WASM_URL = "/runtimes/rust/rustc.wasm";
+const SYSROOT_BUNDLE_URL = "/runtimes/rust/sysroot-wasip1.bundle";
+
+let rustcToolchainPromise: Promise<{
+  rustcModule: WebAssembly.Module;
+  sysrootFiles: Map<string, Uint8Array>;
+}> | null = null;
+let metadataQueue: Promise<unknown> = Promise.resolve();
+
+async function ensureRustcToolchain(): Promise<{
+  rustcModule: WebAssembly.Module;
+  sysrootFiles: Map<string, Uint8Array>;
+}> {
+  if (!rustcToolchainPromise) {
+    rustcToolchainPromise = (async () => {
+      const [wasmRes, bundleRes] = await Promise.all([
+        fetchCachedRuntimeAsset(RUSTC_WASM_URL),
+        fetchCachedRuntimeAsset(SYSROOT_BUNDLE_URL),
+      ]);
+      if (!wasmRes.ok) {
+        throw new Error(`Rust compiler (${RUSTC_WASM_URL}) HTTP ${wasmRes.status}`);
+      }
+      if (!bundleRes.ok) {
+        throw new Error(`Rust sysroot (${SYSROOT_BUNDLE_URL}) HTTP ${bundleRes.status}`);
+      }
+      const [wasmBytes, bundleBytes] = await Promise.all([
+        wasmRes.arrayBuffer(),
+        bundleRes.arrayBuffer(),
+      ]);
+      return {
+        rustcModule: await WebAssembly.compile(wasmBytes),
+        sysrootFiles: parseRiwb1Bundle(new Uint8Array(bundleBytes)),
+      };
+    })().catch((err) => {
+      rustcToolchainPromise = null;
+      throw err;
+    });
+  }
+  return rustcToolchainPromise;
+}
+
+function enqueueMetadataCheck<T>(fn: () => Promise<T>): Promise<T> {
+  const next = metadataQueue.catch(() => {}).then(fn);
+  metadataQueue = next.catch(() => {});
+  return next;
+}
+
+function prepareRustCheckSource(source: string): string {
+  // LeetCode Rust snippets omit `pub struct Solution;` around `impl Solution`.
+  // Appending at EOF avoids shifting line/column diagnostics in user code.
+  if (/\bimpl\s+Solution\b/.test(source) && !/\b(?:pub\s+)?struct\s+Solution\b/.test(source)) {
+    return `${source}\n#[allow(dead_code)]\npub struct Solution;\n`;
+  }
+  return source;
+}
 
 type StdEntry = {
   label: string;
@@ -440,11 +499,51 @@ export function handleRustWorkerMessage(msg: any): any {
   throw new Error(`Unknown rust-lsp message: ${msg.type}`);
 }
 
+export async function handleRustWorkerMessageAsync(msg: any): Promise<any> {
+  if (msg.type === "diagnostics" && msg.syntaxOnly !== true) {
+    const source = String(msg.content ?? "");
+    const syntaxDiags = checkRustSyntax(source);
+    if (syntaxDiags.length > 0) {
+      return { diagnostics: syntaxDiags };
+    }
+    if (typeof fetch !== "function" || typeof WebAssembly === "undefined") {
+      return { diagnostics: syntaxDiags };
+    }
+    try {
+      const filePath = String(msg.filePath ?? "solution.rs");
+      const workspaceFiles = (msg.workspaceFiles ?? {}) as Record<string, string>;
+      const checkRes = await enqueueMetadataCheck(async () => {
+        const { rustcModule, sysrootFiles } = await ensureRustcToolchain();
+        return checkRustWasm({
+          rustcModule,
+          sysrootFiles,
+          code: prepareRustCheckSource(source),
+          entryPath: filePath,
+          files: workspaceFiles,
+        });
+      });
+      return {
+        diagnostics: checkRes.diagnostics.map((d) => ({
+          message: d.message,
+          severity: d.severity,
+          code: d.code,
+          source: "rustc",
+          range: d.range,
+        })),
+      };
+    } catch {
+      // Graceful fallback to instant clean-room syntax checks if WASM assets are unstaged.
+      return { diagnostics: syntaxDiags };
+    }
+  }
+  return handleRustWorkerMessage(msg);
+}
+
 if (ctx && typeof ctx.postMessage === "function") {
-  ctx.onmessage = (event: MessageEvent) => {
+  ctx.onmessage = async (event: MessageEvent) => {
     const msg = event.data;
     try {
-      const result = handleRustWorkerMessage(msg);
+      const result = await handleRustWorkerMessageAsync(msg);
       ctx.postMessage({ id: msg.id, ok: true, result });
     } catch (err) {
       ctx.postMessage({

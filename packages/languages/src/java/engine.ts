@@ -4,11 +4,12 @@ import {
   identityCoordinateMap,
   type CoordinateMap,
   type DocumentTransform,
+  type FallbackLspTransport,
   type LanguageLspEngine,
 } from "@cue2code/intellisense";
 
 export const DEFAULT_JAVA_DETAIL =
-  "Java 25 preview API profile · runtime downloaded on demand";
+  "Java 25 · OpenJDK 25 javac WasmGC LSP (offline-capable)";
 export const JAVA_SLEEPING_STATE = "Java sleeping";
 export const JAVA_SLEEPING_DETAIL =
   "Paused while window was inactive · warms automatically when active";
@@ -23,6 +24,7 @@ type Waiter = {
 export type JavaEngineOptions = {
   workerUrl?: string;
   documentTransform?: DocumentTransform;
+  fallbackTransport?: FallbackLspTransport;
 };
 
 export class JavaEngine implements LanguageLspEngine {
@@ -42,10 +44,13 @@ export class JavaEngine implements LanguageLspEngine {
   private lastMap: CoordinateMap = identityCoordinateMap();
   private readonly workerUrl: string;
   private readonly documentTransform?: DocumentTransform;
+  private readonly fallbackTransport?: FallbackLspTransport;
+  private fallbackActive = false;
 
   constructor(opts: JavaEngineOptions = {}) {
-    this.workerUrl = opts.workerUrl ?? "/java/worker.js";
+    this.workerUrl = opts.workerUrl ?? "/runtimes/java/lsp-worker.js";
     this.documentTransform = opts.documentTransform;
+    this.fallbackTransport = opts.fallbackTransport;
   }
 
   update(state: string, detail?: string) {
@@ -62,8 +67,9 @@ export class JavaEngine implements LanguageLspEngine {
     if (this.startup) return this.startup;
     const startup = new Promise<void>((resolve, reject) => {
       this.lastError = "";
-      this.update("Warming Java…", "Starting browser JVM worker…");
-      const worker = new Worker(this.workerUrl);
+      this.fallbackActive = false;
+      this.update("Warming Java…", "Starting OpenJDK 25 WasmGC language worker…");
+      const worker = new Worker(this.workerUrl, { type: "module" });
       this.worker = worker;
       const timeout = setTimeout(() => {
         if (this.worker !== worker) return;
@@ -133,10 +139,29 @@ export class JavaEngine implements LanguageLspEngine {
       };
     });
     this.startup = startup;
-    void startup.catch(() => {
+    const withFallback = startup.catch(async (err) => {
+      if (this.startup === startup && this.fallbackTransport) {
+        try {
+          const probe = (await this.fallbackTransport("prepare", {})) as
+            | { status?: { ready?: boolean; available?: boolean } }
+            | undefined;
+          if (probe?.status?.available && probe?.status?.ready) {
+            this.fallbackActive = true;
+            this.ready = true;
+            this.lastVerifiedAt = Date.now();
+            this.lastError = "";
+            this.update("Java ready", "Local JDK javacs LSP active (fallback)");
+            return;
+          }
+        } catch {
+          /* Preserve browser error when no local fallback is available. */
+        }
+      }
       if (this.startup === startup) this.stop();
+      throw err;
     });
-    return startup;
+    void withFallback.catch(() => {});
+    return withFallback;
   }
 
   stop(error = new Error("Java checks restarted")) {
@@ -238,6 +263,37 @@ export class JavaEngine implements LanguageLspEngine {
     }
     await this.prepare();
     if (signal?.aborted) throw new Error("Java request aborted");
+    if (this.fallbackActive && this.fallbackTransport) {
+      const { supportContext, filePath, workspaceFiles, ...rest } = data as Record<
+        string,
+        unknown
+      > & {
+        supportContext?: unknown;
+        filePath?: string;
+        workspaceFiles?: Record<string, string>;
+      };
+      const payload: Record<string, unknown> = {
+        ...rest,
+        ...(filePath !== undefined ? { filePath } : {}),
+        ...(workspaceFiles !== undefined ? { workspaceFiles } : {}),
+      };
+      let map = identityCoordinateMap();
+      if (typeof payload.text === "string" && supportContext !== undefined && this.documentTransform) {
+        const transformed = this.documentTransform.transform({
+          text: payload.text,
+          filePath,
+          workspaceFiles,
+          hostContext: supportContext,
+        });
+        payload.text = transformed.text;
+        map = transformed.map;
+        if (payload.position && typeof payload.position === "object" && "line" in payload.position) {
+          payload.position = map.toEnginePosition(payload.position as any);
+        }
+      }
+      const res = (await this.fallbackTransport(method, payload)) as { result?: any } | undefined;
+      return mapJavaResponse(method, res?.result ?? null, map);
+    }
     const worker = this.worker;
     if (!worker) {
       throw new Error(this.lastError || "Java worker is not running");

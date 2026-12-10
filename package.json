@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "toolchains/*"
   ],
   "scripts": {
     "leetcode:extension": "node spikes/leetcode/tools/prepare-extension.mjs",

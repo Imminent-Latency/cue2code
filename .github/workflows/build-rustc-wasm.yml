@@ -1,0 +1,266 @@
+name: Build Patched rustc.wasm Toolchain
+
+on:
+  push:
+    tags:
+      - "rustc-wasm-v*"
+  workflow_dispatch:
+    inputs:
+      rust_repo:
+        description: Fork carrying Cranelift wasm32-wasip1 backend + clif2wasm
+        default: AngelOnFira/rust
+        required: true
+      rust_ref:
+        description: Branch or commit ref to patch and build
+        default: riw-wasm20
+        required: true
+      tag:
+        description: Release tag override (defaults to rustc-wasm-<run_number> for manual runs)
+        default: ""
+        required: false
+      publish:
+        description: Publish a GitHub Release with tarballs and SHA256SUMS
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout repository (patches & conformance suite)
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Clone AngelOnFira/rust (full git history for download-ci-llvm)
+        run: |
+          git clone "https://github.com/${{ inputs.rust_repo || 'AngelOnFira/rust' }}" rust
+          git -C rust checkout "${{ inputs.rust_ref || 'riw-wasm20' }}"
+
+      - name: Apply Cue2Code clif2wasm patches
+        working-directory: rust
+        run: |
+          for p in ../repo/toolchains/rustc-wasm/patches/*.patch; do
+            echo "Applying patch: $p"
+            git apply --check "$p"
+            git apply "$p"
+          done
+
+      - name: Free disk space & add swap
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: false
+
+      - name: Setup swap (10 GB)
+        uses: thejerrybao/setup-swap-space@v1
+        with:
+          swap-size-gb: 10
+          remove-existing-swap-files: true
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config zstd clang
+
+      - name: Download WASI SDK 32
+        working-directory: rust
+        run: |
+          curl -fL -o wasi-sdk.tar.gz \
+            https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-32/wasi-sdk-32.0-x86_64-linux.tar.gz
+          tar -xzf wasi-sdk.tar.gz && rm wasi-sdk.tar.gz
+          echo "WASI_SDK_PATH=$PWD/wasi-sdk-32.0-x86_64-linux" >> "$GITHUB_ENV"
+          echo "WASI_SYSROOT=$PWD/wasi-sdk-32.0-x86_64-linux/share/wasi-sysroot" >> "$GITHUB_ENV"
+
+      - name: Configure riscv64 host stub target (required by shipped bootstrap.toml)
+        working-directory: rust
+        run: |
+          grep -q riscv64gc-unknown-none-elf bootstrap.toml || \
+            printf '\n[target."riscv64gc-unknown-none-elf"]\ncc = "clang"\nno-std = true\n' >> bootstrap.toml
+
+      - name: Run clif2wasm unit tests
+        working-directory: rust/compiler/rustc_codegen_cranelift/clif2wasm
+        run: cargo test
+
+      - name: Build rustc.wasm (cranelift, prebuilt CI LLVM)
+        working-directory: rust
+        run: env -u GITHUB_ACTIONS -u CI python3 x.py install
+
+      - name: Package rustc-wasm.tar.zst
+        run: |
+          mkdir -p out/pkg
+          RUSTC_WASM="$(find rust/build -type f -name 'rustc' -path '*wasm32-wasip1*' | head -n 1)"
+          if [ -z "$RUSTC_WASM" ]; then
+            RUSTC_WASM="$(find rust/build -type f -name 'rustc.wasm' | head -n 1)"
+          fi
+          test -n "$RUSTC_WASM"
+          cp "$RUSTC_WASM" out/pkg/rustc.wasm
+          tar --zstd -cf out/rustc-wasm.tar.zst -C out/pkg rustc.wasm
+
+      - name: Upload rustc-wasm tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustc-wasm-tar
+          path: out/rustc-wasm.tar.zst
+          retention-days: 7
+
+  wasip1-sysroot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Clone AngelOnFira/rust (full git history for download-ci-llvm)
+        run: |
+          git clone "https://github.com/${{ inputs.rust_repo || 'AngelOnFira/rust' }}" rust
+          git -C rust checkout "${{ inputs.rust_ref || 'riw-wasm20' }}"
+
+      - name: Apply Cue2Code clif2wasm patches
+        working-directory: rust
+        run: |
+          for p in ../repo/toolchains/rustc-wasm/patches/*.patch; do
+            git apply "$p"
+          done
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: false
+
+      - name: Setup swap (10 GB)
+        uses: thejerrybao/setup-swap-space@v1
+        with:
+          swap-size-gb: 10
+          remove-existing-swap-files: true
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config zstd
+
+      - name: Download WASI SDK 32
+        working-directory: rust
+        run: |
+          curl -fL -o wasi-sdk.tar.gz \
+            https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-32/wasi-sdk-32.0-x86_64-linux.tar.gz
+          tar -xzf wasi-sdk.tar.gz && rm wasi-sdk.tar.gz
+          echo "WASI_SDK_PATH=$PWD/wasi-sdk-32.0-x86_64-linux" >> "$GITHUB_ENV"
+          echo "WASI_SYSROOT=$PWD/wasi-sdk-32.0-x86_64-linux/share/wasi-sysroot" >> "$GITHUB_ENV"
+
+      - name: Build wasm32-wasip1 std sysroot (stage 1)
+        working-directory: rust
+        run: env -u GITHUB_ACTIONS -u CI python3 x.py build library --target wasm32-wasip1 --stage 1
+
+      - name: Package sysroot-wasip1.bundle (RIWB1) & tarball
+        run: |
+          node - <<'EOF'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const sysrootLib = fs.readdirSync("rust/build")
+            .map(h => path.join("rust/build", h, "stage1/lib/rustlib/wasm32-wasip1/lib"))
+            .find(p => fs.existsSync(p));
+          if (!sysrootLib) throw new Error("Missing wasm32-wasip1 stage1 sysroot lib dir");
+          const entries = [];
+          for (const f of fs.readdirSync(sysrootLib).sort()) {
+            const fp = path.join(sysrootLib, f);
+            if (!fs.statSync(fp).isFile()) continue;
+            entries.push({ p: `lib/rustlib/wasm32-wasip1/lib/${f}`, bytes: fs.readFileSync(fp) });
+          }
+          let offset = 0;
+          const index = JSON.stringify({
+            files: entries.map(e => { const m = { p: e.p, o: offset, l: e.bytes.byteLength }; offset += e.bytes.byteLength; return m; })
+          });
+          const indexBuf = Buffer.from(index, "utf8");
+          const header = Buffer.alloc(10);
+          header.write("RIWB1\n", 0, "utf8");
+          header.writeUInt32LE(indexBuf.byteLength, 6);
+          fs.mkdirSync("out/sysroot", { recursive: true });
+          fs.writeFileSync(
+            "out/sysroot/sysroot-wasip1.bundle",
+            Buffer.concat([header, indexBuf, ...entries.map(e => e.bytes)])
+          );
+          EOF
+          tar --zstd -cf out/wasip1-sysroot.tar.zst -C out/sysroot sysroot-wasip1.bundle
+
+      - name: Upload sysroot tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasip1-sysroot-tar
+          path: out/wasip1-sysroot.tar.zst
+          retention-days: 7
+
+  conformance-and-release:
+    needs: [build, wasip1-sysroot]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Decompress and run patched conformance suite
+        run: |
+          mkdir -p out/extracted
+          tar --zstd -xf out/rustc-wasm.tar.zst -C out/extracted
+          tar --zstd -xf out/wasip1-sysroot.tar.zst -C out/extracted
+          npx tsx toolchains/rustc-wasm/tests/conformance.mjs \
+            --rustc out/extracted/rustc.wasm \
+            --sysroot out/extracted/sysroot-wasip1.bundle \
+            --require-patched
+
+      - name: Generate SHA256SUMS
+        run: ( cd out && sha256sum rustc-wasm.tar.zst wasip1-sysroot.tar.zst > SHA256SUMS && cat SHA256SUMS )
+
+      - name: Upload SHA256SUMS
+        uses: actions/upload-artifact@v4
+        with:
+          name: SHA256SUMS
+          path: out/SHA256SUMS
+          retention-days: 30
+
+      - name: Publish Release
+        if: ${{ startsWith(github.ref, 'refs/tags/rustc-wasm-v') || inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          case "$TAG" in
+            rustc-wasm-v*) ;;
+            *) TAG="${{ inputs.tag || format('rustc-wasm-r{0}', github.run_number) }}" ;;
+          esac
+          gh release create "$TAG" \
+            --repo "${{ github.repository }}" \
+            --title "$TAG" \
+            --notes "Cue2Code patched rustc.wasm (Rust 2024 + clif2wasm narrow-int patches). Update toolchains/rustc-wasm/artifacts.lock with SHA256SUMS." \
+            out/rustc-wasm.tar.zst out/wasip1-sysroot.tar.zst out/SHA256SUMS

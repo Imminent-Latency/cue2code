@@ -1,0 +1,163 @@
+plugins {
+    id "java"
+    alias libs.plugins.teavm
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+dependencies {
+    implementation project(":javac")
+    compileOnly libs.teavm.core
+    compileOnly libs.teavm.jso
+    compileOnly libs.teavm.jso.apis
+    compileOnly libs.teavm.tooling
+    implementation libs.asm.core
+}
+
+sourceSets {
+    main {
+        java {
+            srcDirs = ["src/main/java", "src/patches/java"]
+        }
+        resources {
+            srcDirs = ["src/main/resources"]
+        }
+    }
+    tools {
+        java.srcDir "src/tools/java"
+        compileClasspath += sourceSets.main.output + configurations.runtimeClasspath
+        runtimeClasspath += sourceSets.main.output + configurations.runtimeClasspath
+    }
+    hostTest {
+        java.srcDir "src/test/java"
+        compileClasspath += sourceSets.main.output + configurations.runtimeClasspath
+        runtimeClasspath += sourceSets.main.output + configurations.runtimeClasspath
+    }
+}
+
+compileJava {
+    options.compilerArgs.addAll("--limit-modules", "java.base")
+}
+
+def distDir = layout.buildDirectory.dir("dist")
+def wasmGcOutputDir = layout.buildDirectory.dir("generated/teavm/wasm-gc")
+
+teavm {
+    all {
+        mainClass = "com.cue2code.javalsp.JavaLspLib"
+    }
+    wasmGC {
+        outOfProcess = true
+        processMemory = 4096
+        modularRuntime = true
+    }
+}
+
+def generateJdk25Stubs = tasks.register("generateJdk25Stubs", JavaExec) {
+    group "build"
+    description "Generates stripped OpenJDK 25 java.base API stubs and exported class index."
+    dependsOn compileJava, tasks.named("compileToolsJava")
+    classpath = sourceSets.tools.runtimeClasspath
+    mainClass = "com.cue2code.javalsp.tools.Jdk25StubsGenerator"
+    def stubsFile = distDir.map { it.file("jdk25-api-stubs.bin") }
+    def indexFile = distDir.map { it.file("jdk25-class-index.json") }
+    outputs.files stubsFile, indexFile
+    args {
+        [stubsFile.get().asFile.absolutePath, indexFile.get().asFile.absolutePath].iterator()
+    }
+}
+
+def runHostTests = tasks.register("runHostTests", JavaExec) {
+    group "verification"
+    description "Runs JavaLspCore parity test suite against OpenJDK 25 API stubs."
+    dependsOn generateJdk25Stubs, tasks.named("compileHostTestJava")
+    classpath = sourceSets.hostTest.runtimeClasspath
+    mainClass = "com.cue2code.javalsp.JavaLspCoreTest"
+    jvmArgs "--limit-modules", "java.base"
+    args {
+        [
+            distDir.get().file("jdk25-api-stubs.bin").asFile.absolutePath,
+            distDir.get().file("jdk25-class-index.json").asFile.absolutePath,
+        ].iterator()
+    }
+}
+
+def buildDist = tasks.register("buildDist") {
+    group "build"
+    description "Builds TeaVM WasmGC java-lsp module and JDK 25 stubs into build/dist."
+    dependsOn generateWasmGC, copyWasmGCRuntime, generateJdk25Stubs
+
+    inputs.dir wasmGcOutputDir
+    outputs.dir distDir
+
+    doLast {
+        def targetDir = distDir.get().asFile
+        targetDir.mkdirs()
+
+        def srcDir = wasmGcOutputDir.get().asFile
+        def wasmFiles = fileTree(srcDir) { include "*.wasm"; exclude "*deobfuscator*" }.files
+        if (wasmFiles.isEmpty()) {
+            throw new GradleException("No TeaVM WasmGC .wasm output found in ${srcDir}")
+        }
+        def mainWasm = wasmFiles.iterator().next()
+        def runtimeFiles = fileTree(srcDir) { include "*.wasm-runtime.js" }.files
+        if (runtimeFiles.isEmpty()) {
+            throw new GradleException("No .wasm-runtime.js output found in ${srcDir}")
+        }
+        def runtimeJs = runtimeFiles.iterator().next()
+
+        copy {
+            from runtimeJs
+            into targetDir
+            rename { "java-lsp.wasm-runtime.js" }
+        }
+
+        def outWasm = new File(targetDir, "java-lsp.wasm")
+        def wasmOpt = System.getenv("WASM_OPT") ?: "wasm-opt"
+        def hasWasmOpt = false
+        try {
+            def check = new ProcessBuilder(wasmOpt, "--version").start()
+            hasWasmOpt = (check.waitFor() == 0)
+        } catch (Throwable ignored) {
+            hasWasmOpt = false
+        }
+
+        if (hasWasmOpt) {
+            def proc = new ProcessBuilder(
+                    wasmOpt,
+                    "-O3",
+                    "--skip-pass=flatten",
+                    "--enable-gc",
+                    "--enable-strings",
+                    "--enable-reference-types",
+                    "--enable-exception-handling",
+                    "--enable-multivalue",
+                    "--enable-bulk-memory",
+                    "--enable-nontrapping-float-to-int",
+                    mainWasm.absolutePath,
+                    "-o",
+                    outWasm.absolutePath
+            ).redirectErrorStream(true).start()
+            proc.inputStream.eachLine { logger.lifecycle(it) }
+            if (proc.waitFor() == 0) {
+                return
+            }
+        }
+        copy {
+            from mainWasm
+            into targetDir
+            rename { "java-lsp.wasm" }
+        }
+    }
+}
+
+tasks.named("test") {
+    enabled = false
+}
+
+tasks.named("check") {
+    dependsOn runHostTests, buildDist
+}

@@ -10,11 +10,17 @@ files:
   - lib/editor-context.ts
   - lib/runnable-lines.ts
   - lib/java.ts
+  - lib/java-lsp.ts
+  - app/api/java/lsp/route.ts
   - lib/java-completions.ts
   - lib/java-imports.ts
-  - spikes/java-browser/tools/prepare.mjs
-  - spikes/java-browser/public/worker.js
-  - spikes/java-browser/public/lsp-client.js
+  - toolchains/java-lsp-wasm/src/index.ts
+  - toolchains/java-lsp-wasm/scripts/stage-artifacts.mjs
+  - toolchains/rustc-wasm/src/index.ts
+  - toolchains/rustc-wasm/scripts/stage-artifacts.mjs
+  - toolchains/rustc-wasm/tests/conformance.mjs
+  - app/api/rust/run/route.ts
+  - lib/browser-runtimes/workers/java-lsp-worker.ts
   - lib/cpp.ts
   - lib/cpp-lsp.ts
   - app/api/cpp/lsp/route.ts
@@ -59,7 +65,7 @@ tags:
 # Editor and Languages
 
 ## Purpose
-Delivers Cue2Code's multi-language IDE experience for **all 6 languages** (**Java 25**, **C++23**, **Python 3.14**, **JavaScript ES2024**, **TypeScript 7**, and **Rust**) inside Monaco, pairing zero-companion browser WASM language servers (`javacs`, `@algoproclub/clangd-wasm` with local `clangd` fallback, `ty_wasm` + `ruff-wasm-web`, Monaco ES2024 JS/TS + `@tsrs/wasm` `--strict false`, and clean-room `MIT OR Apache-2.0` Rust stdlib LSP) with runnable entry-point detection, comment-only spellchecking, snapshot-validated Promptbook editor context, and verified official documentation/source research tools.
+Delivers Cue2Code's multi-language IDE experience for **all 6 languages** (**Java 25**, **C++23**, **Python 3.14**, **JavaScript ES2024**, **TypeScript 7**, and **Rust**) inside Monaco, pairing zero-companion open-source browser WASM language servers (`@cue2code/java-lsp-wasm` TeaVM WasmGC OpenJDK 25 `javac` with optional `/api/java/lsp` fallback, `@algoproclub/clangd-wasm` with local `clangd` fallback, `ty_wasm` + `ruff-wasm-web`, Monaco ES2024 JS/TS + `@tsrs/wasm` `--strict false`, and clean-room `MIT OR Apache-2.0` Rust stdlib LSP + `@cue2code/rustc-wasm` `--emit metadata` borrow-checker/type diagnostics) with runnable entry-point detection, comment-only spellchecking, snapshot-validated Promptbook editor context, and verified official documentation/source research tools.
 
 ## Architecture
 
@@ -81,12 +87,12 @@ flowchart TD
 
 ## Components
 - [[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]] — `CodeEditor` standalone/diff wrapper, custom `"duo-dark"` theme, compact gutter options, edit-origin capture (`editor`/`paste`/`undo`/`redo`), debounced diagnostics, completion/code-action/hover wiring, Promptbook `CtrlCmd+Shift+H` / context menu (`validateEditorContext`), and IntelliJ-style runnable gutter detection (`findRunnableGutterLines`).
-- [[components/editor-and-languages/java-browser-lsp|Java Browser LSP]] — Client-side `JavaEngine` running `javacs` inside a CheerpJ 5.0 Web Worker (`/java/worker.js`), synthetic LeetCode helper-type wrapping/unshifting, auto-import completion synthesis (`javaCompletions`), unresolved-type quick fixes (`importQuickFixes`), and `spikes/java-browser/` JAR preparation scripts.
+- [[components/editor-and-languages/java-browser-lsp|Java Browser LSP]] — Open-source TeaVM WasmGC Java 25 LSP (`@cue2code/java-lsp-wasm`, `/runtimes/java/lsp-worker.js`) running OpenJDK 25 `javac` against a stripped 7,367-class `jdk25-api-stubs.bin` archive (zero CheerpJ), with optional `/api/java/lsp` local JDK `javacs` fallback, synthetic LeetCode helper-type wrapping/unshifting, auto-import completion synthesis (`javaCompletions`), and unresolved-type quick fixes (`importQuickFixes`).
 - [[components/editor-and-languages/cpp-clangd-lsp|C++ Clangd LSP]] — `CppEngine` supporting browser-first `@algoproclub/clangd-wasm` SharedWorker (`JSPI`) with automatic fallback to `POST/GET /api/cpp/lsp` (`CppLspServer` `-std=c++23`), single-file LeetCode wrapping, and multi-file AoC synchronization.
 - [[components/editor-and-languages/language-registry-and-runnables|Language Registry and Snippets]] — `ALL_LANGUAGE_IDS` / `LANGUAGE_CONFIGS` (`"java"`, `"cpp"`, `"python"`, `"javascript"`, `"typescript"`, `"rust"`), normalization (`python3`, `js`, `ts`, `rs`), `starterForLanguage`, and 6-language snippets (`snippetsForLanguage` in `lib/language-snippets.ts`).
-- **Six-Language Browser LSP & WASM Runners** (`lib/browser-lsp/`, `lib/browser-runtimes/`): Unified `getLanguageEngine(id)` / `LanguageLspEngine` registry + `WorkerLspEngine` RPC bridge (`lib/browser-runtimes/workers/python-lsp-worker.ts`, `ts-check-worker.ts`, `rust-lsp-worker.ts`, with `python-lsp-worker.ts` mounting `sortedcontainers`, pruning closed files, and converting 1-indexed `ty_wasm` ranges / 0-indexed `CompletionKind`s cleanly) and unified `runInBrowser()` runner across Pyodide 3.14 (+ `sortedcontainers`), QuickJS-NG WASM (+ `@datastructures-js/*` & `lodash` & Sucrase), `@yowasp/clang` (masked exception guard, `selectCppCompileSources`, nested WASI `Directory` trees), and `@live-codes/java-wasm` TeaVM OpenJDK 25 (`lib/browser-runtimes/workers/java-exec-worker.ts` supporting multi-file packages, `TEAVMFS1` non-Java VFS, and `args`).
-- **Modular Workspace Packages (Phase 2)** (`packages/{vfs,runtimes,intellisense,languages,code-editor,workbench,agents,ide}`): Decoupled zero-`@/` workspace packages consumed by Cue2Code via thin host adapters (`lib/cue2code-intellisense.ts`, `components/code-editor.tsx`, `components/workbench/*`, `lib/file-tree.ts`, `lib/workbench-layout.ts`, `lib/java.ts`, `lib/cpp.ts`, `lib/browser-lsp/*`), verified by `tests/package-boundaries.test.ts`.
-- **Full 6-Language IDE IntelliSense & Hybrid Rust (Phase 3)**: Extended `@cue2code/intellisense/monaco` with `signatureHelp`, `definition`, `references`, `documentSymbols`, `format`, `inlayHints`, `rename`, and `CancellationToken`/`AbortController` cancellation; added split Java worker handlers (`public/java/worker.js`), `ty_wasm` + `ruffWorkspace` formatting/fixes + Python AST/indentation `extractPythonDocumentSymbols`, C++ full LSP methods (`CppEngine`, `lib/cpp-lsp.ts`), `@datastructures-js/*` + `lodash` stdlib TypeScript declarations (`packages/languages/src/jsts/stdlib-dts.ts`), and Hybrid Rust (`lib/rust-lsp.ts` + `/api/rust/lsp` optional local `rust-analyzer` + upgraded clean-room MIT/Apache-2.0 `rust-lsp-worker.ts`).
+- **Six-Language Browser LSP & WASM Runners** (`lib/browser-lsp/`, `lib/browser-runtimes/`, `toolchains/*`): Unified `getLanguageEngine(id)` / `LanguageLspEngine` registry + `WorkerLspEngine` RPC bridge (`lib/browser-runtimes/workers/python-lsp-worker.ts`, `ts-check-worker.ts`, `java-lsp-worker.ts`, `rust-lsp-worker.ts`, with `rust-lsp-worker.ts` running instant clean-room syntax checks + lazy `rustc.wasm --emit metadata` borrow-checker/type diagnostics) and unified `runInBrowser()` runner across Pyodide 3.14 (+ `sortedcontainers`), QuickJS-NG WASM (+ `@datastructures-js/*` & `lodash` & Sucrase), `@yowasp/clang`, `@live-codes/java-wasm` TeaVM OpenJDK 25, and `@cue2code/rustc-wasm` (`rustc.wasm` + `sysroot-wasip1.bundle`, Cranelift wasm32-wasip1 + WASI runner in `rust-exec-worker.ts`, with `/api/rust/run` local fallback).
+- **Modular Workspace Packages (Phase 2)** (`packages/{vfs,runtimes,intellisense,languages,code-editor,workbench,agents,ide}`, `toolchains/{rustc-wasm,java-lsp-wasm}`): Decoupled zero-`@/` workspace packages and OSS toolchain packages consumed by Cue2Code via thin host adapters (`lib/cue2code-intellisense.ts`, `components/code-editor.tsx`, `components/workbench/*`, `lib/file-tree.ts`, `lib/workbench-layout.ts`, `lib/java.ts`, `lib/cpp.ts`, `lib/browser-lsp/*`), verified by `tests/package-boundaries.test.ts`.
+- **Full 6-Language IDE IntelliSense & Hybrid Rust (Phase 3)**: Extended `@cue2code/intellisense/monaco` with `signatureHelp`, `definition`, `references`, `documentSymbols`, `format`, `inlayHints`, `rename`, and `CancellationToken`/`AbortController` cancellation; migrated Java LSP off CheerpJ onto TeaVM WasmGC (`@cue2code/java-lsp-wasm`); added `ty_wasm` + `ruffWorkspace` formatting/fixes + Python AST/indentation `extractPythonDocumentSymbols`, C++ full LSP methods (`CppEngine`, `lib/cpp-lsp.ts`), `@datastructures-js/*` + `lodash` stdlib TypeScript declarations (`packages/languages/src/jsts/stdlib-dts.ts`), and Hybrid Rust (`lib/rust-lsp.ts` + `/api/rust/lsp` + `rust-lsp-worker.ts` with `rustc.wasm --emit metadata`).
 - **Built-in Extensions, Split Groups, AI Assistant & Standalone `/ide` (Phase 4)**: Upgraded `@cue2code/workbench` (`EditorSurface` split groups + virtual tabs, `WorkbenchExtensionHost` reactive panes), added toggleable built-in extensions (`packages/workbench/src/ext/search.tsx`, `outline.tsx`, `command-palette.tsx`, `settings.tsx`, `status-bar.tsx`), added policy-gated `packages/agents/src/ext/ai-assistant.tsx`, added `@cue2code/vfs/pwa` (`OfflineAssetManager`, `public/ide-sw.js`, `public/manifest.webmanifest`, `pwa: false` opt-out), and wired `<DefaultWorkbench />` + `/ide` (`app/ide/page.tsx`, `components/standalone-ide.tsx`).
 - [[components/editor-and-languages/comment-spellchecker|Comment Spellchecker]] — `installSpelling` + `SpellingClient` + `nspell` Web Worker (`/spell/worker.js`) checking only comment prose (`commentWords`) with a curated `codingVocabulary` allowlist and Quick Fix suggestions/session ignores.
 - [[components/editor-and-languages/language-reference-research|Language Reference and Research]] — Allowlisted official doc readers (`read_java_reference`, `read_cpp_reference`) and verified multi-tier research harnesses (`JavaResearch`, `CppResearch`) enforcing source-receipt integrity on coaching `technicalClaims`.
@@ -107,7 +113,7 @@ flowchart TD
 - **Decisions**: [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]], [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]]
 - **Interfaces**: [[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]
 - **References**: [[references/imported/spikes-java-browser-README|Java Browser LSP Spike README]]
-- **External**: `@monaco-editor/loader`, `monaco-editor`, `nspell`, `zod`, CheerpJ 5.0 runtime + `javacs`, local `clangd` binary
+- **External**: `@monaco-editor/loader`, `monaco-editor`, `nspell`, `zod`, TeaVM `0.14.1` WasmGC + OpenJDK 25 `javac` (`@cue2code/java-lsp-wasm`), `rustc.wasm` (`@cue2code/rustc-wasm`), local `clangd`/`rustc` optional fallback binaries
 
 ## API Surface
 - `CodeEditor` (`components/code-editor.tsx`)

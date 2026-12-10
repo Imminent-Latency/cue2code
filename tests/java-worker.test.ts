@@ -1,72 +1,47 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import vm from "node:vm";
 import {
   JAVA_CHECKING_STATE,
   JAVA_SLEEPING_STATE,
   JavaEngine,
 } from "../lib/java";
+import { createJavaWorkerHandler } from "../lib/browser-runtimes/workers/java-lsp-worker";
 
-test("diagnostics survive outline failures only with fresh compiler results, never stale results or timeouts", async () => {
-  const source = await readFile("public/java/worker.js", "utf8");
-  let emit: (type: string, data: any) => void;
-  let publish = true,
-    failure = false,
-    timeout = false;
+test("java-lsp-worker diagnostics propagates analyzer results and surfaces errors cleanly", async () => {
+  let shouldThrow = false;
   const markers = [{ message: "cannot find symbol", severity: 1 }];
-  const messages: any[] = [];
-  class Client {
-    constructor(_bridge: unknown, callback: typeof emit) {
-      emit = callback;
-    }
-    async notify(method: string) {
-      if (method === "textDocument/didSave" && publish)
-        emit("notification", {
-          method: "textDocument/publishDiagnostics",
-          params: {
-            uri: "file:///files/project/Solution.java",
-            diagnostics: markers,
-          },
-        });
-    }
-    async request(method: string) {
-      if (method === "textDocument/documentSymbol") {
-        if (timeout) throw Error("timed out");
-        if (failure) throw Error('{"code":-32603,"message":"outline failure"}');
-      }
-      return [];
-    }
-  }
-  const context = vm.createContext({
-    importScripts() {},
-    createJarTransport: () => ({ natives: {}, bridge: {} }),
-    cheerpjInit: async () => {},
-    cheerpjRunJar: () => new Promise(() => {}),
-    BrowserLanguageClient: Client,
-    postMessage: (message: unknown) => messages.push(message),
+  const handler = createJavaWorkerHandler({
+    setSdk() {},
+    setClassIndex() {},
+    setFile() {},
+    deleteFile() {},
+    clearFiles() {},
+    diagnosticsJson() {
+      if (shouldThrow) throw new Error("wasm analyzer failure");
+      return JSON.stringify(markers);
+    },
+    completionJson: () => '{"isIncomplete":false,"items":[]}',
+    codeActionsJson: () => "[]",
+    hoverJson: () => "null",
+    signatureHelpJson: () => "null",
+    definitionJson: () => "null",
+    referencesJson: () => "[]",
+    documentSymbolsJson: () => "[]",
+    formatJson: () => "[]",
   });
-  vm.runInContext(source, context);
-  const request = async (id: number) => {
-    context.onmessage({
-      data: { id, method: "diagnostics", text: "class Solution {}" },
-    });
-    await vm.runInContext("queue", context);
-    return messages.find((message) => message.id === id);
-  };
-  assert.deepEqual((await request(1)).result, markers);
-  failure = true;
-  assert.deepEqual((await request(2)).result, markers);
-  publish = false;
-  assert.match((await request(3)).error, /outline failure/);
-  failure = false;
-  assert.match((await request(4)).error, /did not publish/);
-  publish = true;
-  timeout = true;
-  assert.match((await request(5)).error, /timed out/);
+
+  assert.deepEqual(
+    await handler({ method: "diagnostics", text: "class Solution {}" }),
+    markers,
+  );
+  shouldThrow = true;
+  await assert.rejects(
+    handler({ method: "diagnostics", text: "class Solution {}" }),
+    /wasm analyzer failure/,
+  );
 });
 
-test("Java worker failure rejects outstanding requests and permits a fresh worker", async (t) => {
+test("Java worker rejects outstanding requests on stop and honors default WasmGC worker URL", async (t) => {
   const workers: FakeWorker[] = [];
   class FakeWorker {
     onmessage?: (event: any) => void;
@@ -195,145 +170,109 @@ ${source}`,
 });
 
 test("Java worker resets AoC workspace to Solution.java and reopens defaultUri on return to LeetCode", async () => {
-  const source = await readFile("public/java/worker.js", "utf8");
-  const sentControl: string[] = [];
-  const sentNotifies: Array<{ method: string; params: any }> = [];
-  const messages: any[] = [];
-  let emit: (type: string, data: any) => void;
-
-  class Client {
-    constructor(_bridge: unknown, callback: typeof emit) {
-      emit = callback;
-    }
-    async notify(method: string, params: any) {
-      sentNotifies.push({ method, params });
-      if (method === "textDocument/didSave") {
-        const uri = params.textDocument.uri;
-        emit("notification", {
-          method: "textDocument/publishDiagnostics",
-          params: {
-            uri,
-            diagnostics: uri.endsWith("/Solution.java")
-              ? [{ message: "fresh leetcode diag", severity: 1 }]
-              : [{ message: "aoc diag", severity: 4 }],
-          },
-        });
-      }
-    }
-    async request() {
-      return [];
-    }
-  }
-
-  const context = vm.createContext({
-    importScripts() {},
-    createJarTransport: () => ({
-      natives: {},
-      bridge: {
-        async send(msg: string) {
-          sentControl.push(msg);
-        },
-      },
-    }),
-    cheerpjInit: async () => {},
-    cheerpjRunJar: () => new Promise(() => {}),
-    BrowserLanguageClient: Client,
-    postMessage: (message: unknown) => messages.push(message),
-  });
-  vm.runInContext(source, context);
-
-  // 1. Run AoC diagnostics which closes/deletes Solution.java and opens src/Main.java.
-  context.onmessage({
-    data: {
-      id: 1,
-      method: "diagnostics",
-      filePath: "src/Main.java",
-      text: "public class Main {}",
-      workspaceFiles: { "src/Main.java": "public class Main {}" },
+  const ops: string[] = [];
+  const store = new Map<string, string>();
+  const handler = createJavaWorkerHandler({
+    setSdk() {},
+    setClassIndex() {},
+    setFile(p, c) {
+      ops.push(`set:${p}`);
+      store.set(p, c);
     },
+    deleteFile(p) {
+      ops.push(`del:${p}`);
+      store.delete(p);
+    },
+    clearFiles() {
+      store.clear();
+    },
+    diagnosticsJson(p) {
+      return JSON.stringify(
+        p === "Solution.java"
+          ? [{ message: "fresh leetcode diag", severity: 1 }]
+          : [{ message: "aoc diag", severity: 4 }],
+      );
+    },
+    completionJson: () => '{"isIncomplete":false,"items":[]}',
+    codeActionsJson: () => "[]",
+    hoverJson: () => "null",
+    signatureHelpJson: () => "null",
+    definitionJson: () => "null",
+    referencesJson: () => "[]",
+    documentSymbolsJson: () => "[]",
+    formatJson: () => "[]",
   });
-  await vm.runInContext("queue", context);
-  assert.deepEqual(messages.find((m) => m.id === 1)?.result, [
-    { message: "aoc diag", severity: 4 },
-  ]);
-  assert.ok(sentControl.includes("\u0000FS:DELETE:Solution.java"));
 
-  sentNotifies.length = 0;
-  sentControl.length = 0;
+  // 1. Run AoC diagnostics which enters workspace mode for src/Main.java.
+  const aocRes = await handler({
+    method: "diagnostics",
+    filePath: "src/Main.java",
+    text: "public class Main {}",
+    workspaceFiles: { "src/Main.java": "public class Main {}" },
+  });
+  assert.deepEqual(aocRes, [{ message: "aoc diag", severity: 4 }]);
+  ops.length = 0;
 
   // 2. Return to single-file LeetCode diagnostics (no filePath, no workspaceFiles).
-  context.onmessage({
-    data: {
-      id: 2,
-      method: "diagnostics",
-      text: "class Solution { int f() { return 0; } }",
-    },
+  const lcRes = await handler({
+    method: "diagnostics",
+    text: "class Solution { int f() { return 0; } }",
   });
-  await vm.runInContext("queue", context);
-
-  assert.deepEqual(messages.find((m) => m.id === 2)?.result, [
-    { message: "fresh leetcode diag", severity: 1 },
-  ]);
-  assert.ok(sentControl.includes("\u0000FS:DELETE:src/Main.java"));
-  assert.ok(sentControl.some((s) => s.startsWith("\u0000FS:WRITE:Solution.java\n")));
-  assert.ok(
-    sentNotifies.some(
-      (n) =>
-        n.method === "textDocument/didClose" &&
-        n.params?.textDocument?.uri === "file:///files/project/src/Main.java",
-    ),
-  );
-  assert.ok(
-    sentNotifies.some(
-      (n) =>
-        n.method === "textDocument/didOpen" &&
-        n.params?.textDocument?.uri === "file:///files/project/Solution.java",
-    ),
-  );
+  assert.deepEqual(lcRes, [{ message: "fresh leetcode diag", severity: 1 }]);
+  assert.ok(ops.includes("del:src/Main.java"));
+  assert.ok(ops.includes("set:Solution.java"));
 });
 
-test("Java worker includes stage and recent stderr in fatal error messages", async () => {
-  const source = await readFile("public/java/worker.js", "utf8");
-  const messages: any[] = [];
-  let emit: (type: string, data: any) => void;
-
-  class Client {
-    constructor(_bridge: unknown, callback: typeof emit) {
-      emit = callback;
-    }
-    async notify() {}
-    async request(method: string) {
-      if (method === "initialize") {
-        emit("stderr", { message: "Exception in thread main\nNoClassDefFoundError" });
-        emit("transport-error", { message: "Java application returned 1" });
-      }
-      return [];
-    }
-  }
-
-  let notifyJar: ((type: string) => void) | undefined;
-  const context = vm.createContext({
-    importScripts() {},
-    createJarTransport: (cb: (type: string) => void) => {
-      notifyJar = cb;
-      return { natives: {}, bridge: {} };
+test("Java worker inspect restores prior document text and ping preserves AoC workspace", async () => {
+  const store = new Map<string, string>();
+  let pingThrows = false;
+  const handler = createJavaWorkerHandler({
+    setSdk() {},
+    setClassIndex() {},
+    setFile(p, c) {
+      store.set(p, c);
     },
-    cheerpjInit: async () => {},
-    cheerpjRunJar: () => {
-      notifyJar?.("java-ready");
-      return new Promise(() => {});
+    deleteFile(p) {
+      store.delete(p);
     },
-    BrowserLanguageClient: Client,
-    postMessage: (message: unknown) => messages.push(message),
+    clearFiles() {
+      store.clear();
+    },
+    diagnosticsJson: () => "[]",
+    completionJson: () => '{"isIncomplete":false,"items":[]}',
+    codeActionsJson: () => "[]",
+    hoverJson: (p) => JSON.stringify({ contents: { value: store.get(p) ?? "" } }),
+    signatureHelpJson: () => "null",
+    definitionJson: () => "null",
+    referencesJson: () => "[]",
+    documentSymbolsJson: () => {
+      if (pingThrows) throw new Error("documentSymbol failed");
+      return "[]";
+    },
+    formatJson: () => "[]",
   });
-  vm.runInContext(source, context);
-  await vm.runInContext("ready", context);
 
-  const errMsg = messages.find((m) => m.type === "error");
-  assert.ok(errMsg, "expected worker error message");
-  assert.match(errMsg.message, /Java application returned 1/);
-  assert.match(errMsg.message, /stage: javacs/);
-  assert.match(errMsg.message, /NoClassDefFoundError/);
+  await handler({
+    method: "diagnostics",
+    filePath: "src/Main.java",
+    text: "public class Main {}",
+    workspaceFiles: { "src/Main.java": "public class Main {}" },
+  });
+  const pingOk = await handler({ method: "ping" });
+  assert.equal(pingOk.ok, true);
+  assert.equal(store.get("src/Main.java"), "public class Main {}");
+
+  const inspected = await handler({
+    method: "inspect",
+    filePath: "src/Main.java",
+    text: "public class Main { int x; }",
+    position: { line: 0, character: 0 },
+  });
+  assert.equal(inspected.hover.contents.value, "public class Main { int x; }");
+  assert.equal(store.get("src/Main.java"), "public class Main {}");
+
+  pingThrows = true;
+  await assert.rejects(handler({ method: "ping" }), /documentSymbol failed/);
 });
 
 test("JavaEngine preserves detail and lastError, ignores stale workers, and guards stop vs request", async (t) => {
@@ -396,96 +335,6 @@ test("JavaEngine preserves detail and lastError, ignores stale workers, and guar
   engine.stop(new Error("stopped cleanly"));
   await assert.rejects(reqPromise, /stopped cleanly/);
   assert.equal(engine.pending.size, 0);
-});
-
-test("Java worker ping verifies healthy javacs, accepts -32603, fails on exited bridge, and preserves AoC workspace", async () => {
-  const source = await readFile("public/java/worker.js", "utf8");
-  const messages: any[] = [];
-  const sentControl: string[] = [];
-  let bridgeStatus = "running javacs";
-  let symbolError: Error | null = null;
-  let emit: (type: string, data: any) => void;
-
-  class Client {
-    constructor(_bridge: unknown, callback: typeof emit) {
-      emit = callback;
-    }
-    async notify(method: string, params: any) {
-      if (method === "textDocument/didSave") {
-        emit("notification", {
-          method: "textDocument/publishDiagnostics",
-          params: { uri: params.textDocument.uri, diagnostics: [] },
-        });
-      }
-    }
-    async request(method: string) {
-      if (method === "textDocument/documentSymbol" && symbolError) {
-        throw symbolError;
-      }
-      return [];
-    }
-  }
-
-  const context = vm.createContext({
-    importScripts() {},
-    createJarTransport: () => ({
-      natives: {},
-      bridge: {
-        async status() {
-          return bridgeStatus;
-        },
-        async send(msg: string) {
-          sentControl.push(msg);
-        },
-      },
-    }),
-    cheerpjInit: async () => {},
-    cheerpjRunJar: () => new Promise(() => {}),
-    BrowserLanguageClient: Client,
-    postMessage: (message: unknown) => messages.push(message),
-  });
-  vm.runInContext(source, context);
-
-  // Open an AoC workspace first so we verify ping does not reset AoC files.
-  context.onmessage({
-    data: {
-      id: 1,
-      method: "diagnostics",
-      filePath: "src/Main.java",
-      text: "public class Main {}",
-      workspaceFiles: { "src/Main.java": "public class Main {}" },
-    },
-  });
-  await vm.runInContext("queue", context);
-  sentControl.length = 0;
-
-  // Healthy ping returns { ok: true } without touching AoC files.
-  context.onmessage({ data: { id: 2, method: "ping" } });
-  await vm.runInContext("queue", context);
-  assert.equal(messages.find((m) => m.id === 2)?.result?.ok, true);
-  assert.equal(sentControl.length, 0);
-
-  // JSON-RPC -32603 still counts as alive.
-  symbolError = new Error('{"code":-32603,"message":"outline failure"}');
-  context.onmessage({ data: { id: 3, method: "ping" } });
-  await vm.runInContext("queue", context);
-  assert.equal(messages.find((m) => m.id === 3)?.result?.ok, true);
-
-  // Timeout/transport error fails ping.
-  symbolError = new Error("timed out");
-  context.onmessage({ data: { id: 4, method: "ping" } });
-  await vm.runInContext("queue", context);
-  assert.match(messages.find((m) => m.id === 4)?.error ?? "", /timed out/);
-
-  // Exited bridge status fails ping even without symbolError.
-  symbolError = null;
-  bridgeStatus = "Java application returned 1";
-  context.onmessage({ data: { id: 5, method: "ping" } });
-  await vm.runInContext("queue", context);
-  assert.match(
-    messages.find((m) => m.id === 5)?.error ?? "",
-    /Java application returned 1/,
-  );
 });
 
 test("JavaEngine verify() respects maxAgeMs, auto-restarts unresponsive worker cleanly, and cooldown() avoids clobbering or respawning", async (t) => {
