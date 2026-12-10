@@ -150,6 +150,10 @@ import { useAgentSymbols } from "./use-agent-symbols";
 import { splitTestCases, testParameters } from "@/lib/test-cases";
 import { clockRemaining } from "@/lib/recording";
 import { demoProblem } from "@/lib/demo";
+import {
+  cacheLeetCodeProblem,
+  hydrateProblemFromCache,
+} from "@/lib/client-problem-cache";
 import type { Prescription } from "@/lib/prescription-types";
 import { isManualTimeboxRated } from "@/lib/skill-ratings";
 import { shouldAutoRetryReflectError } from "@/lib/agent-retry";
@@ -492,11 +496,38 @@ export default function Workspace({
     activeProfileId,
     reload,
   ]);
+  const hydrateAttempt = async (raw: Attempt): Promise<Attempt> => {
+    if (
+      active.current?.id === raw.id &&
+      active.current.problem.titleSlug === raw.problem.titleSlug &&
+      active.current.problem.content &&
+      !raw.problem.content
+    ) {
+      return {
+        ...raw,
+        problem: {
+          ...raw.problem,
+          content: active.current.problem.content,
+          exampleInputs: active.current.problem.exampleInputs,
+          javaStarter: active.current.problem.javaStarter,
+          ...(active.current.problem.cppStarter
+            ? { cppStarter: active.current.problem.cppStarter }
+            : {}),
+          ...(active.current.problem.starters
+            ? { starters: active.current.problem.starters }
+            : {}),
+        },
+      };
+    }
+    const problem = await hydrateProblemFromCache(raw.problem);
+    return problem === raw.problem ? raw : { ...raw, problem };
+  };
   const showError = (e: unknown) => setError(errorText(e));
   const refreshAttempt = async (isCurrent = () => true) => {
     if (!active.current) return;
     const id = active.current.id;
-    const { attempt: a } = await api("/api/attempts/" + id);
+    const { attempt: rawAttempt } = await api("/api/attempts/" + id);
+    const a = await hydrateAttempt(rawAttempt);
     if (active.current?.id === id && isCurrent()) {
       const current =
         recorder.current?.attempt.id === id
@@ -561,7 +592,36 @@ export default function Workspace({
       setBusy("Recovering your session");
       setError("");
       try {
-        const { attempt: a, serverTime } = await api("/api/attempts/" + id);
+        const { attempt: rawAttempt, serverTime } = await api("/api/attempts/" + id);
+        let hydratedProblem = await hydrateProblemFromCache(rawAttempt.problem);
+        if (
+          !hydratedProblem.content &&
+          hydratedProblem.titleSlug !== demoProblem.titleSlug &&
+          connectionRef.current.isSignedIn
+        ) {
+          try {
+            const fetched = await bridge("problem", {
+              slug: hydratedProblem.titleSlug,
+            });
+            if (fetched?.content) {
+              await cacheLeetCodeProblem(fetched).catch(() => {});
+              hydratedProblem = {
+                ...hydratedProblem,
+                content: fetched.content,
+                exampleInputs: fetched.exampleInputs,
+                javaStarter: fetched.javaStarter,
+                ...(fetched.cppStarter ? { cppStarter: fetched.cppStarter } : {}),
+                ...(fetched.starters ? { starters: fetched.starters } : {}),
+              };
+            }
+          } catch {
+            /* Keep metadata-only problem when bridge fetch is unavailable. */
+          }
+        }
+        const a =
+          hydratedProblem === rawAttempt.problem
+            ? rawAttempt
+            : { ...rawAttempt, problem: hydratedProblem };
         const owned = await acquire(id);
         const r = new Recorder(a, serverTime, setSaveStatus);
         recorder.current = r;
@@ -852,7 +912,8 @@ export default function Workspace({
         const result = await api("/api/attempts/" + a.id, { action: "finish" });
         if (!result.attempt.sealed)
           await api("/api/attempts/" + a.id, { action: "seal" });
-        const { attempt: done } = await api("/api/attempts/" + a.id);
+        const { attempt: doneRaw } = await api("/api/attempts/" + a.id);
+        const done = await hydrateAttempt(doneRaw);
         setAttempt(done);
         setSource(done.source);
         r.attempt = done;
@@ -1549,6 +1610,7 @@ export default function Workspace({
         );
       }
       const normalized: Problem = { ...p, javaStarter: p.javaStarter ?? "" };
+      await cacheLeetCodeProblem(normalized).catch(() => {});
       setSessionLanguage(preferredLanguage);
       warmLanguage(preferredLanguage);
       setSelected(normalized);
@@ -1558,7 +1620,8 @@ export default function Workspace({
       setBusy("");
     }
   };
-  const activateAttempt = async (a: Attempt, serverTime: number) => {
+  const activateAttempt = async (raw: Attempt, serverTime: number) => {
+    const a = await hydrateAttempt(raw);
     await acquire(a.id);
     const r = new Recorder(a, serverTime, setSaveStatus);
     recorder.current = r;
@@ -1776,10 +1839,19 @@ export default function Workspace({
       if (!attempt.sealed)
         await api("/api/attempts/" + attempt.id, { action: "seal" });
       if (!isCurrent() || controller.signal.aborted) return false;
+      const hydratedProblem = await hydrateProblemFromCache(attempt.problem);
+      const problemSnapshot = hydratedProblem.content
+        ? hydratedProblem
+        : undefined;
       try {
         await api(
           "/api/agent",
-          { action, id: attempt.id, message },
+          {
+            action,
+            id: attempt.id,
+            message,
+            ...(problemSnapshot ? { problemSnapshot } : {}),
+          },
           { signal: controller.signal },
         );
       } catch (firstErr) {
@@ -1816,7 +1888,12 @@ export default function Workspace({
           if (!isCurrent() || controller.signal.aborted) return false;
           await api(
             "/api/agent",
-            { action, id: attempt.id, message },
+            {
+              action,
+              id: attempt.id,
+              message,
+              ...(problemSnapshot ? { problemSnapshot } : {}),
+            },
             { signal: controller.signal },
           );
         } else {
@@ -1885,7 +1962,8 @@ export default function Workspace({
   };
   const mutation = async (body: unknown) => {
     if (!attempt) return;
-    const { attempt: a } = await api("/api/attempts/" + attempt.id, body);
+    const { attempt: rawAttempt } = await api("/api/attempts/" + attempt.id, body);
+    const a = await hydrateAttempt(rawAttempt);
     const work = agentWork.current;
     if (
       (a.phase === "complete" || a.reflection?.coachingDeferred) &&
@@ -3385,6 +3463,7 @@ function Assessment({
           attemptId={attempt.id}
           initial={attempt.javaHelp ?? []}
           language={lang.id}
+          problemSnapshot={attempt.problem}
           open={layoutController.isWindowOpen("help")}
           disabled={paused || busy || remaining <= 0}
           onRecord={onRecordHelp}

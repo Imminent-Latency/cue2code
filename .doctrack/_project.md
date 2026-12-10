@@ -53,6 +53,7 @@ flowchart TD
 | advent-of-code-workbench | [[features/advent-of-code-workbench|Advent of Code Workbench]] | Untimed local-first Advent of Code 2026 workbench with per-day 6-language disk workspaces, browser WASM & NDJSON streaming runners, browser extension bridge, submission guardrails, and telemetry snapshots | active |
 | diagnostics-feedback-and-reports | [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] | Profile-isolated SQLite agent trace & usage ledger, workflow DAG/waterfall visuals, live activity polling, 4-point human AI feedback with JSONL export, global DOM/screenshot problem reporting, and `/agents/...` observability hub | active |
 | agent-eval-suite | [[features/agent-eval-suite|Agent Eval Suite]] | Isolated 8-mode CLI benchmarking, multi-turn learner rollouts, `agy` LLM-as-judge, `/evals` analytics dashboard, human spot-labeling, and model-picker hints | active |
+| platform-runtime-and-blob-seams | [[features/platform-runtime-and-blob-seams|Platform Runtime and Blob Seams]] | Vendor-neutral `PlatformContext` hooks, capability gates, `BlobStore` screenshot abstraction, zero-verbatim problem storage + IndexedDB cache, and external WASM asset URL resolution | active |
 
 ## Knowledge Graph Entry Points
 
@@ -81,6 +82,7 @@ flowchart TD
 - [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]]
 - [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
 - [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]]
+- [[decisions/chose-pluggable-runtime-seams-and-client-problem-cache|Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings]]
 
 ### Interfaces
 - [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
@@ -502,6 +504,18 @@ flowchart TD
 | toolchains/rustc-wasm/tests/conformance.mjs                | editor-and-languages             | browser-wasm-runners              |
 | app/api/rust/run/route.ts                                  | editor-and-languages             | browser-wasm-runners              |
 | .github/workflows/build-rustc-wasm.yml                     | editor-and-languages             | browser-wasm-runners              |
+| lib/platform/types.ts                                      | platform-runtime-and-blob-seams  | platform-context-and-capabilities |
+| lib/platform/context.ts                                    | platform-runtime-and-blob-seams  | platform-context-and-capabilities |
+| lib/platform/capabilities.ts                               | platform-runtime-and-blob-seams  | platform-context-and-capabilities |
+| lib/platform/index.ts                                      | platform-runtime-and-blob-seams  | platform-context-and-capabilities |
+| lib/blob/types.ts                                          | platform-runtime-and-blob-seams  | blob-store-abstraction            |
+| lib/blob/node-fs.ts                                        | platform-runtime-and-blob-seams  | blob-store-abstraction            |
+| lib/blob/context.ts                                        | platform-runtime-and-blob-seams  | blob-store-abstraction            |
+| lib/blob/conformance.ts                                    | platform-runtime-and-blob-seams  | blob-store-abstraction            |
+| lib/blob/index.ts                                          | platform-runtime-and-blob-seams  | blob-store-abstraction            |
+| lib/problem-content.ts                                     | platform-runtime-and-blob-seams  | zero-verbatim-problem-policy      |
+| lib/client-problem-cache.ts                                | platform-runtime-and-blob-seams  | zero-verbatim-problem-policy      |
+| packages/runtimes/src/asset-urls.ts                        | platform-runtime-and-blob-seams  | browser-wasm-runners              |
 
 ## Init Progress
 

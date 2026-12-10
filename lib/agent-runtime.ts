@@ -12,6 +12,8 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { c2cEnv } from "./env.mjs";
+import { assertCapability, hasCapability } from "./platform/capabilities";
+import { getPlatformContext } from "./platform/context";
 import { browserSymbolsDisabled, requestJavaSymbol } from "./agent-symbols";
 import { AgentEvidence } from "./agent-evidence";
 import {
@@ -339,6 +341,10 @@ export class AgentRuntime {
     }
   }
   async connect() {
+    assertCapability(
+      "localCliAgents",
+      "Local CLI agent runtimes are disabled in this runtime.",
+    );
     if (this.ready) return this.ready;
     this.ready = (async () => {
       const cwd = path.join(process.cwd(), ".local", "agent-workspace");
@@ -664,58 +670,68 @@ export class AgentRuntime {
     codexSignedIn?: boolean;
     providers?: AcpProviderStatus[];
   }> {
+    const allowCli = hasCapability("localCliAgents");
     let codexSignedIn = false;
     let codexPlan: string | null = null;
-    let codexDetail = "Sign in with ChatGPT to use Codex models.";
-    if (
-      this.codexStatusCache &&
-      Date.now() - this.codexStatusCache.at < 30_000
-    ) {
-      codexSignedIn = this.codexStatusCache.signedIn;
-      codexPlan = this.codexStatusCache.plan;
-      codexDetail = this.codexStatusCache.detail;
-    } else {
-      try {
-        await this.connect();
-        const r = await this.rpc("account/read", { refreshToken: false });
-        codexSignedIn = r.account?.type === "chatgpt";
-        codexPlan = r.account?.planType ?? null;
-        codexDetail = codexSignedIn
-          ? `Local Codex · ChatGPT${codexPlan ? ` (${codexPlan})` : ""}`
-          : "Sign in with ChatGPT to use Codex models.";
-        if (codexSignedIn) {
-          this.codexStatusCache = {
-            at: Date.now(),
-            signedIn: codexSignedIn,
-            plan: codexPlan,
-            detail: codexDetail,
-          };
+    let codexDetail = allowCli
+      ? "Sign in with ChatGPT to use Codex models."
+      : "Local CLI agent runtimes are disabled in this runtime.";
+    if (allowCli) {
+      if (
+        this.codexStatusCache &&
+        Date.now() - this.codexStatusCache.at < 30_000
+      ) {
+        codexSignedIn = this.codexStatusCache.signedIn;
+        codexPlan = this.codexStatusCache.plan;
+        codexDetail = this.codexStatusCache.detail;
+      } else {
+        try {
+          await this.connect();
+          const r = await this.rpc("account/read", { refreshToken: false });
+          codexSignedIn = r.account?.type === "chatgpt";
+          codexPlan = r.account?.planType ?? null;
+          codexDetail = codexSignedIn
+            ? `Local Codex · ChatGPT${codexPlan ? ` (${codexPlan})` : ""}`
+            : "Sign in with ChatGPT to use Codex models.";
+          if (codexSignedIn) {
+            this.codexStatusCache = {
+              at: Date.now(),
+              signedIn: codexSignedIn,
+              plan: codexPlan,
+              detail: codexDetail,
+            };
+          }
+        } catch (e) {
+          codexDetail = e instanceof Error ? e.message : String(e);
         }
-      } catch (e) {
-        codexDetail = e instanceof Error ? e.message : String(e);
       }
     }
-    const includeAcp = (options?.includeAcp ?? true) && this.includeAcpModels;
+    const includeAcp =
+      allowCli && (options?.includeAcp ?? true) && this.includeAcpModels;
     const includeOpenAiCompat =
-      options?.includeOpenAiCompat ?? this.includeOpenAiCompatModels;
+      options?.includeOpenAiCompat ??
+      (this.includeOpenAiCompatModels ||
+        Boolean(getPlatformContext()?.readOpenAiCompatProviders));
     const [acpStatuses, openaiCompatStatuses] = await Promise.all([
       includeAcp ? this.acp.statuses(["claude-acp", "agy-acp"]).catch(() => []) : [],
       includeOpenAiCompat
         ? this.openaiCompat.statuses().catch(() => [])
         : [],
     ]);
-    const providers: AcpProviderStatus[] = [
-      {
-        id: "codex",
-        name: "Codex",
-        transport: "Local Codex · ChatGPT sign-in",
-        signedIn: codexSignedIn,
-        plan: codexPlan,
-        detail: codexDetail,
-      },
-      ...acpStatuses,
-      ...openaiCompatStatuses,
-    ];
+    const providers: AcpProviderStatus[] = allowCli
+      ? [
+          {
+            id: "codex",
+            name: "Codex",
+            transport: "Local Codex · ChatGPT sign-in",
+            signedIn: codexSignedIn,
+            plan: codexPlan,
+            detail: codexDetail,
+          },
+          ...acpStatuses,
+          ...openaiCompatStatuses,
+        ]
+      : [...openaiCompatStatuses];
     const activeSignedIn = providers.some((p) => p.signedIn);
     const connectedNames = providers
       .filter((p) => p.signedIn)
@@ -739,10 +755,14 @@ export class AgentRuntime {
     openAiCompatModelId?: string;
   }): Promise<AgentModel[]> {
     const models: AgentModel[] = [];
-    const includeCodex = options?.includeCodex ?? true;
-    const includeAcp = (options?.includeAcp ?? true) && this.includeAcpModels;
+    const allowCli = hasCapability("localCliAgents");
+    const includeCodex = allowCli && (options?.includeCodex ?? true);
+    const includeAcp =
+      allowCli && (options?.includeAcp ?? true) && this.includeAcpModels;
     const includeOpenAiCompat =
-      options?.includeOpenAiCompat ?? this.includeOpenAiCompatModels;
+      options?.includeOpenAiCompat ??
+      (this.includeOpenAiCompatModels ||
+        Boolean(getPlatformContext()?.readOpenAiCompatProviders));
     if (includeCodex) {
       if (
         this.codexModelsCache &&
@@ -808,6 +828,10 @@ export class AgentRuntime {
     return models;
   }
   async login() {
+    assertCapability(
+      "localCliAgents",
+      "Local Codex sign-in is disabled in this runtime.",
+    );
     this.codexStatusCache = undefined;
     this.codexModelsCache = undefined;
     await this.connect();
@@ -1049,6 +1073,12 @@ export class AgentRuntime {
     );
     const usingAcp = isAcpModelId(configuredChoice.model);
     const usingOpenAiCompat = isOpenAiCompatModelId(configuredChoice.model);
+    if (!usingOpenAiCompat) {
+      assertCapability(
+        "localCliAgents",
+        "Local CLI agents are disabled in this runtime.",
+      );
+    }
     if (!usingAcp && !usingOpenAiCompat) {
       await withSetupDeadline(this.connect());
       const status = await withSetupDeadline(
@@ -1352,6 +1382,15 @@ export class AgentRuntime {
                   ? { maxToolRounds: AUDITOR_MAX_ROUNDS }
                   : {}),
               trace,
+              role,
+              kind:
+                options?.traceKind ??
+                (options?.audit
+                  ? "audit"
+                  : options?.searchDomains
+                    ? "research"
+                    : "model"),
+              ...(attempt?.id ? { attemptId: attempt.id } : {}),
             })
           : this.acp!.openSession({
               modelId: choice.model,

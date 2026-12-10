@@ -18,6 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { c2cEnv } from "./env.mjs";
+import { hasCapability } from "./platform/capabilities";
 import type { LanguageId } from "./languages";
 import { CPP_PREAMBLE } from "./cpp-lsp";
 import {
@@ -349,6 +350,28 @@ export function findRustToolchain(): AocSimpleToolchainInfo {
 }
 
 export function probeAocToolchains(): AocToolchainStatus {
+  if (!hasCapability("localRunners")) {
+    const disabledDetail = "Local toolchains disabled in this runtime.";
+    return {
+      java: {
+        available: false,
+        javacBin: "",
+        javaBin: "",
+        isJava25: false,
+        detail: disabledDetail,
+      },
+      cpp: {
+        available: false,
+        cxxBin: "",
+        standard: "c++23",
+        detail: disabledDetail,
+      },
+      python: { available: false, bin: "", detail: disabledDetail },
+      javascript: { available: false, bin: "", detail: disabledDetail },
+      typescript: { available: false, bin: "", detail: disabledDetail },
+      rust: { available: false, bin: "", detail: disabledDetail },
+    };
+  }
   return {
     java: findJavaToolchain(),
     cpp: findCppToolchain(),

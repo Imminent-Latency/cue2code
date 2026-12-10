@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { traceHash, traced, currentTrace } from "./agent-traces";
 import { throwIfAborted } from "./agent-abort";
+import { getCapabilities } from "./platform/capabilities";
 import type { Attempt } from "./types";
 import type { ResearchBundle } from "./research-types";
 import { timedEvidence, pauseMetadata } from "./assessment-time";
@@ -411,9 +412,13 @@ export async function reviewQuestions(
         const groups: ReviewQuestion[][] = [];
         for (let i = 0; i < pending.length; i += 4)
           groups.push(pending.slice(i, i + 4).map((id) => questions.get(id)!));
-        for (let i = 0; i < groups.length; i += 3) {
+        const concurrency = Math.max(
+          1,
+          getCapabilities().questionReviewConcurrency,
+        );
+        for (let i = 0; i < groups.length; i += concurrency) {
           throwIfAborted();
-          const batch = groups.slice(i, i + 3);
+          const batch = groups.slice(i, i + concurrency);
           const branches = nb
             ? await Promise.all(
                 batch.map((_, offset) =>

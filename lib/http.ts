@@ -1,7 +1,12 @@
 import { existsSync } from "node:fs";
 import { c2cEnv } from "./env.mjs";
 import { dataGeneration, operationJournal } from "./data-environment";
-export function localRequest(req: Request) {
+import { getPlatformContext } from "./platform/context";
+export function localRequest(req: Request): Promise<void> | void {
+  const ctx = getPlatformContext();
+  if (ctx?.requestAuthorized) {
+    return ctx.requestAuthorized(req);
+  }
   const host = req.headers.get("host");
   const port = c2cEnv("PORT") || "4318";
   if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`)

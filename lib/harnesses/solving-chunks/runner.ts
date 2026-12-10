@@ -10,6 +10,8 @@ import {
 } from "../../implementation-evidence";
 import { referenceEvidence } from "../../java-help";
 import { attemptLanguage } from "../../languages";
+import { hasCapability } from "../../platform/capabilities";
+import { getPlatformContext, withLlmPriority } from "../../platform";
 import {
   buildSolvingChunkNote,
   detectSolvingMilestone,
@@ -147,46 +149,67 @@ export async function runBackgroundSolvingCheck(
   const settings = settingsOverride ?? readAgentSettings();
   const milestone = detectSolvingMilestone(a, now, settings);
   if (!milestone) return null;
+  const coord = getPlatformContext()?.runCoordinator;
+  const lock = coord
+    ? await coord.acquireLock(`solving-chunk:${id}`, 120_000)
+    : undefined;
+  if (coord && !lock) return null;
   solvingLocks.add(id);
   try {
-    return await traced(
-      {
-        role: "solving analysis",
-        kind: "workflow",
-        attemptId: a.id,
-        mode: a.demonstration || db.memory.sandbox ? "test" : "practice",
-      },
-      async (trace) => {
-        trace.event("chunk.milestone", milestone);
-        const note = await runner(a, milestone);
-        let savedNote: SolvingChunkNote | null = null;
-        await db.transaction(async () => {
-          const latest = await db.get(id);
-          if (
-            latest.sealed ||
-            !["active", "paused"].includes(latest.phase) ||
-            (latest.solvingChunks ?? []).some(
-              (c) => c.endSeq >= milestone.endSeq,
+    return await withLlmPriority("background", () =>
+      traced(
+        {
+          role: "solving analysis",
+          kind: "workflow",
+          attemptId: a.id,
+          mode: a.demonstration || db.memory.sandbox ? "test" : "practice",
+        },
+        async (trace) => {
+          trace.event("chunk.milestone", milestone);
+          const note = await runner(a, milestone);
+          let savedNote: SolvingChunkNote | null = null;
+          await db.transaction(async () => {
+            const latest = await db.get(id);
+            if (
+              latest.sealed ||
+              !["active", "paused"].includes(latest.phase) ||
+              (latest.solvingChunks ?? []).some(
+                (c) => c.endSeq >= milestone.endSeq,
+              )
             )
-          )
-            return;
-          latest.solvingChunks = [...(latest.solvingChunks ?? []), note];
-          await db.save(latest);
-          savedNote = note;
-        });
-        if (savedNote) trace.event("chunk.saved", savedNote);
-        return savedNote;
-      },
+              return;
+            latest.solvingChunks = [...(latest.solvingChunks ?? []), note];
+            await db.save(latest);
+            savedNote = note;
+          });
+          if (savedNote) trace.event("chunk.saved", savedNote);
+          return savedNote;
+        },
+      ),
     );
   } catch {
     // Silent failure: background solving analysis never disrupts active solving.
     return null;
   } finally {
     solvingLocks.delete(id);
+    await lock?.release().catch(() => {});
   }
 }
 
 export function scheduleBackgroundSolvingCheck(db: AttemptStore, id: string) {
+  if (!hasCapability("backgroundWarmups")) return;
+  const dispatcher = getPlatformContext()?.jobDispatcher;
+  if (dispatcher) {
+    const now = Date.now();
+    if (now - (solvingLastCheck.get(id) ?? 0) < 3000) return;
+    solvingLastCheck.set(id, now);
+    void dispatcher
+      .dispatch("solving-chunk", { attemptId: id }, async () => {
+        await runBackgroundSolvingCheck(db, id);
+      })
+      .catch(() => {});
+    return;
+  }
   if (process.env.NODE_TEST_CONTEXT) return;
   const now = Date.now();
   if (now - (solvingLastCheck.get(id) ?? 0) < 3000) return;

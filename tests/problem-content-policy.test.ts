@@ -1,0 +1,366 @@
+import "fake-indexeddb/auto";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { AttemptStore } from "../lib/store";
+import { AocStore } from "../lib/aoc-store";
+import { TraceStore, traced } from "../lib/agent-traces";
+import { AiFeedbackStore } from "../lib/ai-feedback";
+import { ReviewFlags } from "../lib/review-flags";
+import { demoProblem } from "../lib/demo";
+import { withPlatformContext } from "../lib/platform";
+import {
+  sha256Hex,
+  stripVerbatimProblemContentDeep,
+} from "../lib/problem-content";
+import {
+  cacheAocDay,
+  cacheLeetCodeProblem,
+  clearProblemCache,
+  getCachedAocDay,
+  getCachedLeetCodeProblem,
+  hydrateAocDayFromCache,
+  hydrateProblemFromCache,
+} from "../lib/client-problem-cache";
+import { POST as postAttempt } from "../app/api/attempts/[id]/route";
+import { createLocalSqliteStorageProvider, withStorageProvider } from "../lib/db";
+import type { Problem } from "../lib/types";
+
+const thirdPartyProblem: Problem = {
+  questionId: "999",
+  questionFrontendId: "999",
+  title: "Secret Grid Path",
+  titleSlug: "secret-grid-path",
+  difficulty: "Medium",
+  content: "<p>CONFIDENTIAL_LEETCODE_STATEMENT_XYZ with TreeNode root</p>",
+  javaStarter:
+    "class Solution { public int maxPath(TreeNode root) { return 0; } }",
+  cppStarter:
+    "class Solution { public: int maxPath(TreeNode* root) { return 0; } };",
+  starters: {
+    java: "class Solution { public int maxPath(TreeNode root) { return 0; } }",
+    cpp: "class Solution { public: int maxPath(TreeNode* root) { return 0; } };",
+  },
+  exampleInputs: { raw: "[1,2,3]\n[4,5,6]" },
+  acRate: 51.2,
+  topicTags: [{ name: "Tree", slug: "tree" }],
+};
+
+test("AttemptStore strips third-party LeetCode problems while keeping metadata, hashes, supportCode, user code, and revisits", async () => {
+  const store = await AttemptStore.open(":memory:");
+  try {
+    const a = await store.create(thirdPartyProblem, 25 * 60_000, true, 1000, "java");
+    assert.equal(a.problem.content, "");
+    assert.equal(a.problem.javaStarter, "");
+    assert.equal(a.problem.cppStarter, undefined);
+    assert.equal(a.problem.starters, undefined);
+    assert.equal(a.problem.exampleInputs.raw, "");
+    assert.equal(a.problem.contentSha256, sha256Hex(thirdPartyProblem.content));
+    assert.equal(a.problem.contentLength, thirdPartyProblem.content.length);
+    assert.ok(a.problem.supportCode?.java?.includes("class TreeNode"));
+    assert.equal(a.initialSource, thirdPartyProblem.javaStarter);
+    assert.equal(a.source, thirdPartyProblem.javaStarter);
+
+    // Raw DB row contains zero verbatim content or scraped example text.
+    const rawRow = await store.db.get<{ data: string }>(
+      "SELECT data FROM attempts WHERE id=?",
+      [a.id],
+    );
+    assert.ok(rawRow);
+    assert.equal(rawRow.data.includes("CONFIDENTIAL_LEETCODE_STATEMENT_XYZ"), false);
+    assert.equal(rawRow.data.includes("[4,5,6]"), false);
+
+    // Saving a transiently hydrated attempt still strips verbatim problem text in DB.
+    const hydratedInMem = { ...a, problem: thirdPartyProblem };
+    await store.save(hydratedInMem);
+    const reloaded = await store.get(a.id);
+    assert.equal(reloaded.problem.content, "");
+    assert.equal(reloaded.problem.contentSha256, sha256Hex(thirdPartyProblem.content));
+
+    // First-party demoProblem is preserved verbatim.
+    const demoAttempt = await store.create(demoProblem, 20 * 60_000, true, 2000, "java");
+    assert.equal(demoAttempt.problem.firstParty, true);
+    assert.equal(demoAttempt.problem.content, demoProblem.content);
+    assert.ok((demoAttempt.problem.starters?.java ?? "").length > 0);
+  } finally {
+    await store.close();
+  }
+});
+
+test("start-revisit succeeds from stored stripped attempts for both starter and last modes", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "c2c-revisit-strip-"));
+  const provider = createLocalSqliteStorageProvider(
+    (kind) => path.join(dir, `${kind}.sqlite`),
+    { scopeId: "test" },
+  );
+  try {
+    await withStorageProvider(provider, async () => {
+      const db = await AttemptStore.open(await provider.openDatabase("practice"));
+      const a = await db.create(thirdPartyProblem, 25 * 60_000, true, 1000, "java");
+      a.source = "// edited solution\n" + a.initialSource;
+      await db.save(a);
+      await db.transition(a.id, "finish", 2000);
+      await db.transition(a.id, "seal", 2500);
+
+      const makeReq = (body: unknown) =>
+        new Request(`http://127.0.0.1:4318/api/attempts/${a.id}`, {
+          method: "POST",
+          headers: {
+            host: "127.0.0.1:4318",
+            origin: "http://127.0.0.1:4318",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(body),
+        });
+
+      const resStarter = await postAttempt(
+        makeReq({ action: "start-revisit", startFrom: "starter" }),
+        { params: Promise.resolve({ id: a.id }) },
+      );
+      assert.equal(resStarter.status, 200);
+      const revStarter = (await resStarter.json()).attempt;
+      assert.equal(revStarter.initialSource, a.initialSource);
+
+      await db.transition(revStarter.id, "finish", 3000);
+      await db.transition(revStarter.id, "seal", 3500);
+
+      const resLast = await postAttempt(
+        makeReq({ action: "start-revisit", startFrom: "last" }),
+        { params: Promise.resolve({ id: a.id }) },
+      );
+      assert.equal(resLast.status, 200);
+      const revLast = (await resLast.json()).attempt;
+      assert.equal(revLast.initialSource, a.source);
+    });
+  } finally {
+    await provider.closeScope?.("test");
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("AocStore strips part1Html, part2Html, puzzleInput, scraped examples, and input.txt blobs", async () => {
+  const store = await AocStore.open(":memory:");
+  try {
+    await store.saveExamples(2, [
+      { id: "user-1", label: "My Test", input: "custom-in", expectedPart1: "7" },
+    ]);
+    const fetched = await store.saveFetchedDay(
+      {
+        day: 2,
+        title: "Elf Factory",
+        part1Html: "<article>SECRET_AOC_PART1</article>",
+        part2Html: "<article>SECRET_AOC_PART2</article>",
+        stars: 1,
+        examples: [{ id: "scraped-1", label: "Example", input: "SCRAPED_EX_INPUT" }],
+      },
+      "bridge",
+    );
+    assert.equal(fetched.part1Html, "");
+    assert.equal(fetched.part2Html, undefined);
+    assert.equal(fetched.hasPart2, true);
+    assert.equal(fetched.part1ContentSha256, sha256Hex("<article>SECRET_AOC_PART1</article>"));
+    assert.equal(fetched.part2ContentSha256, sha256Hex("<article>SECRET_AOC_PART2</article>"));
+    assert.deepEqual(fetched.examples.map((e) => e.id), ["user-1"]);
+
+    await store.ensureProjectForDay(2, "java");
+    await store.saveInput(2, "PERSONAL_SECRET_PUZZLE_INPUT\n", "bridge");
+    await store.captureWorkspaceSnapshot(2, "java");
+
+    const dayRow = await store.db.get<{ data: string }>(
+      "SELECT data FROM aoc_days WHERE day=2",
+    );
+    assert.ok(dayRow);
+    assert.equal(dayRow.data.includes("SECRET_AOC_PART1"), false);
+    assert.equal(dayRow.data.includes("SECRET_AOC_PART2"), false);
+    assert.equal(dayRow.data.includes("SCRAPED_EX_INPUT"), false);
+    assert.equal(dayRow.data.includes("PERSONAL_SECRET_PUZZLE_INPUT"), false);
+
+    const blobRows = await store.db.all<{ content: string }>(
+      "SELECT content FROM aoc_file_blobs",
+    );
+    assert.equal(
+      blobRows.some((r) => r.content.includes("PERSONAL_SECRET_PUZZLE_INPUT")),
+      false,
+    );
+  } finally {
+    await store.close();
+  }
+});
+
+test("TraceStore, AiFeedbackStore, and ReviewFlags strip verbatim problem content while preserving user code/chat and running tracePreprocessor", async () => {
+  const store = await TraceStore.open(":memory:");
+  const preprocessedEvents: string[] = [];
+  try {
+    await withPlatformContext(
+      {
+        tracePreprocessor: {
+          preprocess(ev) {
+            preprocessedEvents.push(`${ev.type}:${ev.role}:${ev.kind}`);
+            if (
+              ev.payload &&
+              typeof ev.payload === "object" &&
+              !Array.isArray(ev.payload)
+            ) {
+              return { ...(ev.payload as Record<string, unknown>), preprocessedTag: true };
+            }
+            return ev.payload;
+          },
+        },
+      },
+      async () => {
+        await traced({ role: "evaluator", kind: "model" }, async (trace) => {
+          trace.event("workflow.input", {
+            problem: thirdPartyProblem,
+            problemSnapshot: thirdPartyProblem,
+            aocProblemSnapshot: {
+              title: "Day 3",
+              part1Html: "<p>AOC_SECRET_HTML</p>",
+              examples: [{ input: "SECRET_EX" }],
+            },
+            messages: [{ role: "user", content: "MY_CHAT_MESSAGE_CONTENT" }],
+            files: [{ path: "Solution.java", content: "MY_USER_SOURCE_CONTENT" }],
+            encodedString: JSON.stringify({ problem: thirdPartyProblem }),
+          });
+        }, store);
+      },
+    );
+
+    const rows = await store.db.all<{ data: string }>("SELECT data FROM agent_events");
+    const serialized = rows.map((r) => r.data).join("\n");
+    assert.ok(preprocessedEvents.some((e) => e.startsWith("workflow.input:evaluator:")));
+    assert.equal(serialized.includes("preprocessedTag"), true);
+    assert.equal(serialized.includes("CONFIDENTIAL_LEETCODE_STATEMENT_XYZ"), false);
+    assert.equal(serialized.includes("AOC_SECRET_HTML"), false);
+    assert.equal(serialized.includes("[4,5,6]"), false);
+    assert.equal(serialized.includes("MY_CHAT_MESSAGE_CONTENT"), true);
+    assert.equal(serialized.includes("MY_USER_SOURCE_CONTENT"), true);
+
+    const directStripped = stripVerbatimProblemContentDeep({
+      problem: demoProblem,
+      userMessage: { role: "assistant", content: "Keep my message content" },
+    }) as { problem: Problem; userMessage: { content: string } };
+    assert.equal(directStripped.problem.content, demoProblem.content);
+    assert.equal(directStripped.userMessage.content, "Keep my message content");
+
+    const feedback = await AiFeedbackStore.open(store);
+    const fbSaved = await feedback.upsert(
+      {
+        id: "11111111-2222-4333-8444-555555555555",
+        sentiment: "good",
+        target: {
+          kind: "debrief-evaluation",
+          attemptId: "22222222-2222-4222-8222-222222222222",
+          createdAt: 1000,
+        },
+      },
+      {
+        mode: () => "practice",
+        settings: () => ({}),
+        attempt: async () =>
+          ({
+            id: "22222222-2222-4222-8222-222222222222",
+            language: "java",
+            problem: thirdPartyProblem,
+            budgetMs: 60000,
+            createdAt: 1000,
+            deadline: 61000,
+            phase: "review",
+            initialSource: "code",
+            source: "code",
+            version: 1,
+            lastSeq: 0,
+            pauses: [],
+            exposure: "new",
+            events: [],
+            checkpoints: [],
+            jobs: [],
+            evaluations: [{ createdAt: 1000, strengths: [], gaps: [], verdict: "ok" }],
+            annotations: [],
+          }) as never,
+      },
+    );
+    const fbBundle = (await feedback.get(fbSaved.id)).bundle;
+    assert.equal(
+      JSON.stringify(fbBundle).includes("CONFIDENTIAL_LEETCODE_STATEMENT_XYZ"),
+      false,
+    );
+
+    const flags = await ReviewFlags.open(store);
+    const rf = await flags.create(
+      {
+        id: "33333333-2222-4333-8444-555555555555",
+        category: "Other",
+        note: "Check stripping",
+        target: {
+          kind: "page-report",
+          url: "http://127.0.0.1:4318/",
+          viewport: { width: 1280, height: 800 },
+          capturedAt: 1000,
+          pageContext: { view: "attempt", problemTitle: thirdPartyProblem.title },
+          codeSnapshot: { language: "java", source: "MY_REPORTED_CODE" },
+        } as never,
+      },
+      { mode: () => "practice", settings: () => ({}) },
+    );
+    assert.equal((rf.bundle.context as { visibleSource?: string }).visibleSource, "MY_REPORTED_CODE");
+  } finally {
+    await store.close();
+  }
+});
+
+test("client-problem-cache stores, merges, and hydrates LeetCode and AoC content via IndexedDB", async () => {
+  await clearProblemCache();
+  await cacheLeetCodeProblem(thirdPartyProblem);
+  const lcEntry = await getCachedLeetCodeProblem(thirdPartyProblem.titleSlug);
+  assert.equal(lcEntry?.content, thirdPartyProblem.content);
+
+  const strippedProblem: Problem = {
+    ...thirdPartyProblem,
+    content: "",
+    javaStarter: "",
+    cppStarter: undefined,
+    starters: undefined,
+    exampleInputs: { raw: "" },
+    contentSha256: sha256Hex(thirdPartyProblem.content),
+  };
+  const hydratedLc = await hydrateProblemFromCache(strippedProblem);
+  assert.equal(hydratedLc.content, thirdPartyProblem.content);
+  assert.equal(hydratedLc.exampleInputs.raw, "[1,2,3]\n[4,5,6]");
+  assert.equal(hydratedLc.javaStarter, thirdPartyProblem.javaStarter);
+
+  await cacheAocDay(2026, 4, {
+    title: "Day 4: Snowy Docks",
+    part1Html: "<p>Part 1 HTML</p>",
+    part2Html: "<p>Part 2 HTML</p>",
+    examples: [{ id: "ex-1", label: "Ex 1", input: "1\n2" }],
+  });
+  await cacheAocDay(2026, 4, { puzzleInput: "MY_INPUT_DATA\n" });
+
+  const cachedAoc = await getCachedAocDay(2026, 4);
+  assert.equal(cachedAoc?.part1Html, "<p>Part 1 HTML</p>");
+  assert.equal(cachedAoc?.puzzleInput, "MY_INPUT_DATA\n");
+
+  const hydratedDay = await hydrateAocDayFromCache({
+    year: 2026,
+    day: 4,
+    title: "Day 4: Snowy Docks",
+    part1Html: "",
+    hasPart2: true,
+    stars: 1,
+    solvedAnswers: {},
+    examples: [{ id: "custom", label: "Custom", input: "custom-only" }],
+    hasPuzzleInput: true,
+    activeLanguage: "java",
+    activePart: 1,
+    sources: { java: "code", cpp: "code" },
+    runs: [],
+    submissions: [],
+    help: [],
+  });
+  assert.equal(hydratedDay.part1Html, "<p>Part 1 HTML</p>");
+  assert.equal(hydratedDay.part2Html, "<p>Part 2 HTML</p>");
+  assert.equal(hydratedDay.puzzleInput, "MY_INPUT_DATA\n");
+  assert.equal(hydratedDay.examples.length, 2);
+});

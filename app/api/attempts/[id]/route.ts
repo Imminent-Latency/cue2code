@@ -54,7 +54,7 @@ export const runtime = "nodejs";
 type Context = { params: Promise<{ id: string }> };
 export async function GET(req: Request, ctx: Context) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const { id } = await ctx.params;
     return json({
       attempt: publicAttempt(await (await store(id)).get(id)),
@@ -66,10 +66,10 @@ export async function GET(req: Request, ctx: Context) {
 }
 export async function POST(req: Request, ctx: Context) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const { id } = await ctx.params;
     const raw = await req.json();
-    localRequest(req);
+    await localRequest(req);
     const { action } = z.object({ action: z.string() }).parse(raw);
     let a: Attempt;
     const db = await store(id);
@@ -263,7 +263,7 @@ export async function POST(req: Request, ctx: Context) {
         {
           rated: false,
           initialSourceOverride:
-            body.startFrom === "starter" ? undefined : parent.source,
+            body.startFrom === "starter" ? parent.initialSource : parent.source,
           revisitOf: {
             attemptId: parent.id,
             clockSource: plan.clockSource,

@@ -8,7 +8,11 @@ import {
   type LanguageLspEngine,
   type SnippetDef,
 } from "@cue2code/intellisense";
-import { defaultWorkerPoolRunner, type LanguageRuntimePlugin } from "@cue2code/runtimes";
+import {
+  defaultWorkerPoolRunner,
+  runtimeWorkerUrl,
+  type LanguageRuntimePlugin,
+} from "@cue2code/runtimes";
 import { findJsTsRunnableLines, maskJsTsSource } from "./runnable";
 import { DEFAULT_JSTS_STDLIB_DTS } from "./stdlib-dts";
 
@@ -127,7 +131,7 @@ export function createTypeScriptEngine(
 ): WorkerLspEngine {
   return new WorkerLspEngine({
     name: "TypeScript 7 (@tsrs/wasm)",
-    workerUrl: "/runtimes/ts/check-worker.js",
+    workerUrl: runtimeWorkerUrl("/runtimes/ts/check-worker.js"),
     readyState: TS_READY_STATE,
     readyDetail: "TS 7.0 (--strict false) · @tsrs/wasm + Monaco LSP",
     warmingState: "Warming TS 7…",
@@ -233,12 +237,12 @@ export function createJavaScriptRuntimePlugin(
     id: "javascript",
     label: "JavaScript (QuickJS-NG WASM)",
     engineLabel,
-    workerUrl: "/runtimes/js/exec-worker.js",
+    workerUrl: runtimeWorkerUrl("/runtimes/js/exec-worker.js"),
     hostKey: "javascript",
     offlineCapable: true,
     run: (req) =>
       runner.run(req, {
-        workerUrl: "/runtimes/js/exec-worker.js",
+        workerUrl: runtimeWorkerUrl("/runtimes/js/exec-worker.js"),
         hostKey: "javascript",
         engineLabel,
         extraTimeoutSlackMs: 1500,
@@ -255,12 +259,12 @@ export function createTypeScriptRuntimePlugin(
     id: "typescript",
     label: "TypeScript 7 (Sucrase + QuickJS-NG WASM)",
     engineLabel,
-    workerUrl: "/runtimes/js/exec-worker.js",
+    workerUrl: runtimeWorkerUrl("/runtimes/js/exec-worker.js"),
     hostKey: "javascript",
     offlineCapable: true,
     run: (req) =>
       runner.run(req, {
-        workerUrl: "/runtimes/js/exec-worker.js",
+        workerUrl: runtimeWorkerUrl("/runtimes/js/exec-worker.js"),
         hostKey: "javascript",
         engineLabel,
         extraTimeoutSlackMs: 1500,

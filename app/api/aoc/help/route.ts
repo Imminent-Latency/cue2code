@@ -57,6 +57,14 @@ const postSchema = z.discriminatedUnion("action", [
     activeFile: z.string().min(1).max(180).optional(),
     entryPath: z.string().min(1).max(180).optional(),
     sessionId: z.string().min(1).max(120).optional(),
+    aocProblemSnapshot: z
+      .object({
+        title: z.string().max(300).optional(),
+        part1Html: z.string().max(500_000).optional(),
+        part2Html: z.string().max(500_000).optional(),
+        examples: z.array(z.unknown()).max(20).optional(),
+      })
+      .optional(),
   }),
   z.object({
     action: z.literal("stop"),
@@ -72,7 +80,7 @@ const postSchema = z.discriminatedUnion("action", [
 
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const rawDay = new URL(req.url).searchParams.get("day");
     const day = z.coerce.number().int().min(1).max(25).parse(rawDay);
     return json({ help: await reconcileOrphanedPending(await aocDatabase(), day) });
@@ -85,9 +93,9 @@ export async function POST(req: Request) {
   let lockedDay: number | undefined;
   let activeRun: ReturnType<typeof registerActiveRun> | undefined;
   try {
-    localRequest(req);
+    await localRequest(req);
     const body = postSchema.parse(await req.json());
-    localRequest(req);
+    await localRequest(req);
     const store = await aocDatabase();
 
     if (body.action === "stop") {

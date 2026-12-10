@@ -6,7 +6,7 @@ import { store } from "@/lib/store";
 export const runtime = "nodejs";
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const q = z
       .object({
         attemptId: z.string().uuid(),

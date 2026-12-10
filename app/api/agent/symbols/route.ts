@@ -9,7 +9,7 @@ import {
 export const runtime = "nodejs";
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const id = z.string().uuid().parse(new URL(req.url).searchParams.get("id"));
     recordSymbolBridgePoll(id);
     return json({ jobs: pendingSymbolJobs(id) });
@@ -19,7 +19,7 @@ export async function GET(req: Request) {
 }
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     completeSymbolJob(symbolReplySchema.parse(await req.json()));
     return json({ ok: true });
   } catch (e) {

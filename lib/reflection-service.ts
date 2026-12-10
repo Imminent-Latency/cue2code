@@ -2,6 +2,8 @@ import { reflectionPolicyVersion } from "./reflection-policy";
 import { randomUUID } from "node:crypto";
 import { currentAbortSignal, isAgentInterruptedError, throwIfAborted, withAbortSignal } from "./agent-abort";
 import { traceScope } from "./agent-traces";
+import { hasCapability } from "./platform/capabilities";
+import { getPlatformContext, withLlmPriority } from "./platform";
 import {
   sameEditorContext,
   validateEditorContext,
@@ -545,6 +547,7 @@ const globalDebrief = globalThis as typeof globalThis & {
 const backgroundDebriefs = (globalDebrief.duoBackgroundDebriefs ??= new Map());
 
 export function shouldWarmupDebrief(a: Attempt): boolean {
+  if (!hasCapability("backgroundWarmups")) return false;
   const lastEval = a.evaluations.at(-1);
   if (!lastEval) return false;
   if (isDebriefReady(lastEval)) return false;
@@ -582,11 +585,27 @@ export function scheduleBackgroundDebrief(
   id: string,
   runDebrief: DebriefRunner,
 ): void {
+  if (!hasCapability("backgroundWarmups")) return;
   if (backgroundDebriefs.has(id)) return;
   const controller = new AbortController();
+  const dispatcher = getPlatformContext()?.jobDispatcher;
+  if (dispatcher) {
+    void dispatcher
+      .dispatch("debrief-warmup", { attemptId: id }, async () => {
+        await withAbortSignal(controller.signal, () =>
+          withLlmPriority("background", () =>
+            synthesizeAttemptDebrief(db, id, runDebrief),
+          ),
+        );
+      })
+      .catch(() => {});
+    return;
+  }
   const promise = traceScope.exit(() =>
     withAbortSignal(controller.signal, () =>
-      synthesizeAttemptDebrief(db, id, runDebrief),
+      withLlmPriority("background", () =>
+        synthesizeAttemptDebrief(db, id, runDebrief),
+      ),
     ),
   )
     .catch((err) => {

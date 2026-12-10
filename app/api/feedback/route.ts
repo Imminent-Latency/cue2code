@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const params = Object.fromEntries(new URL(req.url).searchParams);
     const q = z
       .object({
@@ -73,7 +73,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const body = await req.json();
     if (body?.action !== "upsert") {
       throw new Error("Choose a supported feedback action.");

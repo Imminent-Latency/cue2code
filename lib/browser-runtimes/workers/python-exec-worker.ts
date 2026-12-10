@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { runtimeFetchInit, workerRuntimeAssetUrl } from "../asset-cache";
 
 const ctx = self as DedicatedWorkerGlobalScope;
 
@@ -9,16 +10,21 @@ let pyodide: any = null;
 let sortedLoaded = false;
 
 const readyPromise = (async () => {
-  const mod = await dynamicImport("/runtimes/python/pyodide/pyodide.mjs");
+  const mod = await dynamicImport(
+    workerRuntimeAssetUrl("/runtimes/python/pyodide/pyodide.mjs"),
+  );
   pyodide = await mod.loadPyodide({
-    indexURL: "/runtimes/python/pyodide/",
+    indexURL: `${workerRuntimeAssetUrl("/runtimes/python/pyodide")}/`,
   });
 })();
 
 async function ensureSortedContainers() {
   if (sortedLoaded) return;
   try {
-    const res = await fetch("/runtimes/python/sortedcontainers-files.json");
+    const sortedUrl = workerRuntimeAssetUrl(
+      "/runtimes/python/sortedcontainers-files.json",
+    );
+    const res = await fetch(sortedUrl, runtimeFetchInit(sortedUrl));
     if (!res.ok) return;
     const files: Record<string, string> = await res.json();
     for (const [relPath, body] of Object.entries(files)) {
