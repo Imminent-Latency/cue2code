@@ -5,6 +5,9 @@ files:
   - spikes/leetcode/client.mjs
   - spikes/leetcode/aoc-client.mjs
   - spikes/leetcode/extension/manifest.json
+  - spikes/leetcode/extension/permission-scopes.mjs
+  - spikes/leetcode/extension/setup.html
+  - spikes/leetcode/extension/setup.mjs
   - spikes/leetcode/extension/background.mjs
   - spikes/leetcode/extension/bridge.mjs
   - spikes/leetcode/extension/browser-session.mjs
@@ -14,7 +17,7 @@ files:
   - spikes/leetcode/extension/origins.mjs
   - spikes/leetcode/extension/acp-relay.mjs
   - spikes/leetcode/tools/prepare-extension.mjs
-last_updated: 2026-12-06
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -31,15 +34,19 @@ Implements the Manifest V3 Chrome extension service worker (`Cue2Code Local Brid
 
 ### `spikes/leetcode/extension/manifest.json`, `origins.mjs` & `spikes/leetcode/tools/prepare-extension.mjs`
 - **`manifest.json`**: MV3 service worker (`background.mjs`, `"type": "module"`), `"minimum_chrome_version": "120"`, `"incognito": "not_allowed"`, pinned RSA public `key` for deterministic extension ID derivation (`lodbloofininlhaelhppdkahkfiglmbm`).
-  - **Permissions**: `cookies`, `storage`, `declarativeNetRequestWithHostAccess`, `nativeMessaging`.
-  - **Host Permissions**: `https://leetcode.com/*`, `https://adventofcode.com/*`.
+  - **Permissions**: Install with `storage`. Cookie access, request rules and native messaging are optional.
+  - **Optional Host Permissions**: `https://leetcode.com/*`, `https://adventofcode.com/*`.
   - **Externally Connectable**: `http://127.0.0.1/*`, `http://localhost/*` plus any `--origin https://...` entries configured via `prepare-extension.mjs`.
   - **CSP**: `script-src 'self'; object-src 'none'; connect-src https://leetcode.com https://adventofcode.com`.
 - **`origins.mjs`**: Generated module exporting `ALLOWED_ORIGINS` (`http://127.0.0.1:4318`, `http://localhost:4318`, plus validated `--origin https://...` targets) consumed by `bridge.mjs`'s `checkSender()`.
-- **`prepare-extension.mjs`**: Build/sync utility run before loading the unpacked extension:
-  - Reads existing RSA SPKI public key from `extension/manifest.json` or generates a new 2048-bit RSA public key (`generateKeyPairSync('rsa', { modulusLength: 2048 })`, discarding private key).
+- **`prepare-extension.mjs`**: Contributor command to sync client sources or add a trusted origin. The checked-in extension is ready to load:
+  - Reads existing RSA SPKI public key from `extension/manifest.json`.
   - Computes the 32-character Chrome extension ID (`a`–`p` hex nibble mapping of `SHA-256` over the DER public key bytes).
-  - Rewrites `extension/manifest.json` and `extension/origins.mjs`, copies canonical `spikes/leetcode/client.mjs` → `spikes/leetcode/extension/client.mjs` and `spikes/leetcode/aoc-client.mjs` → `spikes/leetcode/extension/aoc-client.mjs`, and writes `spikes/leetcode/public/extension-config.js` exporting `extensionId`.
+  - Updates the manifest’s externally connectable matches and `extension/origins.mjs`, copies canonical `spikes/leetcode/client.mjs` → `spikes/leetcode/extension/client.mjs` and `spikes/leetcode/aoc-client.mjs` → `spikes/leetcode/extension/aoc-client.mjs`, and writes `spikes/leetcode/public/extension-config.js` exporting `extensionId`.
+
+### Bridge setup page
+
+`setup.html` and `setup.mjs` offer one permission button per site. The install event opens the page once. Users can reopen it from Extension options. Each click requests the shared site scope in `permission-scopes.mjs` directly from a user gesture and displays the result. The worker uses the same scopes for its existing permission RPC. See [[guides/setup|Setup]].
 
 ### `spikes/leetcode/extension/background.mjs` & `acp-relay.mjs`
 - Instantiates `JudgeHeaders` (`chrome.declarativeNetRequest`, `chrome.runtime.id`), `BrowserSession`, `AocBrowserSession`, `LeetCodeClient`, `AocClient`, `Bridge` (`chrome.storage.local`, `chrome.windows`, `chrome.tabs`), and `createAcpRelay` (`chrome.runtime.connectNative`).

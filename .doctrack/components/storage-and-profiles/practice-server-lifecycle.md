@@ -6,7 +6,7 @@ files:
   - tools/recover-data.ts
   - tools/prepare-app.mjs
   - app/api/state/route.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -17,7 +17,7 @@ tags:
 # Practice Server Lifecycle
 
 ## Responsibility
-Orchestrates local-first startup, crash recovery, legacy SQLite separation, periodic verified backups, CLI backup/restore, static editor/JVM/spellchecker asset staging, and the `/api/state` workspace bootstrap and attempt-launch endpoint.
+Orchestrates local-first startup, crash recovery, legacy SQLite separation, periodic verified backups, CLI backup/restore, static browser runtime, editor and spellchecker asset staging, and the `/api/state` workspace bootstrap and attempt-launch endpoint.
 
 ## Startup & Recovery Sequence
 
@@ -42,6 +42,10 @@ sequenceDiagram
 
 ## Internal Logic
 
+### Local and contributor entry points
+
+`npm run local` installs the lockfile (including build-time dependencies), stages assets during the production build and invokes `npm start`. An unbuilt checkout directs `npm start` to the local bootstrap before recovery. The launcher prints the browser URL and absolute unpacked-extension path. `npm run setup:dev` installs and stages the same assets and typechecks the checkout. See [[guides/setup|Local Setup]] and [[guides/development|Contributor Development]].
+
 ### Server Launcher & CLI (`tools/practice-server.mjs`)
 - **Practice/Dev/Test Server**:
   - Determines `testing = command === "test" || process.env.DUO_MODE === "test"`.
@@ -59,7 +63,7 @@ sequenceDiagram
 Stages client-side assets into `public/` prior to build/dev:
 - Copies English Hunspell dictionary files (`index.aff`, `index.dic`, `license`) from `dictionary-en` to `public/spell/`.
 - Bundles `lib/spelling-worker.ts` with `esbuild` (`platform: "browser"`, `format: "iife"`, `minify: true`) to `public/spell/worker.js`.
-- Copies browser JVM language-server assets (`browser-javacs.jar`, `java-language-server.jar`, `gson-2.8.9.jar`, `protobuf-java-3.25.5.jar`, `spikes/java-browser/public/lsp-client.js`, `spikes/java-browser/public/jar-transport.js`) from `spikes/java-browser/public/` to `public/java/`.
+- Stages the six language runtimes and bundles their workers into `public/runtimes/`. On the first run it extracts Python source from a checksum-pinned sortedcontainers wheel using Node. It stages the versioned Java bundle and the pinned Rust release. See [[decisions/version-java-lsp-for-local-setup|Version the Java browser bundle]].
 - Recursively copies `node_modules/monaco-editor/min/vs` to `public/monaco/vs`.
 
 ### Workspace State & Attempt Creation API (`app/api/state/route.ts`)

@@ -1,3 +1,7 @@
+# Contributor setup
+
+When asked to set up this repository for development, follow [CONTRIBUTING.md](CONTRIBUTING.md) in the target checkout. It covers worktree creation, the verified bootstrap, and starting an isolated sandbox. For personal practice, use the local launch command in [README.md](README.md#run-locally).
+
 # Doctrack
 
 This project maintains a knowledge graph in `.doctrack/` (Obsidian vault).

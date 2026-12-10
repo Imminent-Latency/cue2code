@@ -14,6 +14,10 @@ import {
 } from "../lib/practice-storage.mjs";
 
 const [command, ...args] = process.argv.slice(2);
+if (command === "start" && !existsSync(".next/BUILD_ID")) {
+  console.error("Cue2Code needs a production build. Run npm run local for first-time setup.");
+  process.exit(1);
+}
 if (command === "restore") {
   if (args.length !== 2)
     throw new Error("Usage: npm run practice:restore -- SNAPSHOT NEW_DATABASE");
@@ -73,6 +77,19 @@ if (command === "restore") {
     return out;
   };
   const localEnv = loadLocalEnvFile(path.join(process.cwd(), ".envrc.local"));
+  const port = process.env.DUO_PORT || "4318";
+  if (command === "start") {
+    console.log(`
+Open http://127.0.0.1:${port}/ in your browser. Press Ctrl+C here to stop.
+For LeetCode or Advent of Code, open chrome://extensions in a regular Chromium profile.
+Enable Developer mode, choose Load unpacked, and select this folder:
+  ${path.resolve("spikes/leetcode/extension")}
+In the bridge setup tab, allow the site you want. Then open Settings → Connections in Cue2Code.
+For a local demo, choose Open a demo assessment in Connections.`);
+    if (port !== "4318") {
+      console.log(`To use the bridge on this port, follow the custom origin steps in CONTRIBUTING.md for http://127.0.0.1:${port}.`);
+    }
+  }
   const next = spawn(
     process.execPath,
     [
@@ -81,7 +98,7 @@ if (command === "restore") {
       "--hostname",
       "127.0.0.1",
       "--port",
-      process.env.DUO_PORT || "4318",
+      port,
     ],
     {
       stdio: "inherit",
