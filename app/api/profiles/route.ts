@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { failure, json, localRequest } from "@/lib/http";
 import { languageIdSchema } from "@/lib/languages";
+import { assertCapability } from "@/lib/platform/capabilities";
 import { sandboxMode } from "@/lib/practice-storage.mjs";
 import {
   createProfile,
@@ -50,7 +51,8 @@ const profilePostSchema = z.discriminatedUnion("action", [
 
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
+    assertCapability("localProfiles", "Local profile management is disabled in this runtime.");
     return json(await listProfiles());
   } catch (e) {
     return failure(e);
@@ -59,12 +61,16 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const body = profilePostSchema.parse(await req.json());
-    localRequest(req);
+    await localRequest(req);
     if (body.action === "set-language") {
       return json(await setActiveProfileLanguage(body.language));
     }
+    assertCapability(
+      "localProfiles",
+      "Local profile management is disabled in this runtime.",
+    );
     if (sandboxMode()) {
       throw new Error("Profile changes are unavailable in test mode.");
     }

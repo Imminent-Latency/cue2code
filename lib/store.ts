@@ -24,6 +24,7 @@ import { historySeed } from "./history-seed";
 import { LearnerMemory } from "./learner-memory";
 import { applyEdits, sameEvent } from "./recording";
 import { closeLearning } from "./coaching";
+import { stripLeetCodeProblemForStorage } from "./problem-content";
 import { RatingStore } from "./rating-store";
 import {
   canTransitionToComplete,
@@ -287,10 +288,14 @@ export class AttemptStore {
       throw new Error("Only test sessions can be saved to the sandbox.");
     a.workSegments = workSegments(a);
     const { events, checkpoints, ...data } = a;
+    const strippedData = {
+      ...data,
+      problem: stripLeetCodeProblemForStorage(data.problem),
+    };
     await this.transaction(async () => {
       await this.db.run(
         "INSERT INTO attempts(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
-        [a.id, JSON.stringify(data)],
+        [a.id, JSON.stringify(strippedData)],
       );
       await this.memory.indexAttempt(a);
     });
@@ -351,7 +356,11 @@ export class AttemptStore {
   ): Promise<Attempt> {
     await this.ready();
     demonstration ||= this.isSandbox;
-    const starter = starterForLanguage(problem, language);
+    const starter =
+      starterForLanguage(problem, language) ||
+      (launchMeta?.revisitOf && launchMeta.initialSourceOverride
+        ? launchMeta.initialSourceOverride
+        : "");
     if (!starter)
       throw new Error(
         `This problem has no ${languageConfig(language).shortLabel} starter code.`,
@@ -430,10 +439,11 @@ export class AttemptStore {
       launchMeta.initialSourceOverride.length > 0
         ? launchMeta.initialSourceOverride
         : starter;
+    const storedProblem = stripLeetCodeProblemForStorage(enrichedProblem);
     const a: Attempt = {
       id: randomUUID(),
       language,
-      problem: enrichedProblem,
+      problem: storedProblem,
       budgetMs,
       createdAt: now,
       deadline: now + budgetMs,

@@ -6,7 +6,7 @@ import { activeProfileRecord } from "@/lib/practice-storage.mjs";
 export const runtime = "nodejs";
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const q = z
       .object({
         id: z.string().uuid().optional(),
@@ -60,7 +60,7 @@ export async function GET(req: Request) {
 }
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const data = z
       .discriminatedUnion("action", [
         z.object({
@@ -74,7 +74,7 @@ export async function POST(req: Request) {
         }),
       ])
       .parse(await req.json());
-    localRequest(req);
+    await localRequest(req);
     const db = await traces();
     return json({
       removed:

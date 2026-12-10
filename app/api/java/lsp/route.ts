@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { failure, json, localRequest } from "@/lib/http";
 import { javaLsp } from "@/lib/java-lsp";
+import { assertCapability } from "@/lib/platform/capabilities";
 
 export const runtime = "nodejs";
 
@@ -37,7 +38,8 @@ const bodySchema = z.object({
 
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
+    assertCapability("localLsp", "Local Java LSP is disabled in this runtime.");
     return json({ status: javaLsp().status() });
   } catch (e) {
     return failure(e);
@@ -46,7 +48,8 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
+    assertCapability("localLsp", "Local Java LSP is disabled in this runtime.");
     const body = bodySchema.parse(await req.json());
     const server = javaLsp();
     if (body.method === "prepare") {

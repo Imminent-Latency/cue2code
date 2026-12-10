@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
+import { getPlatformContext } from "./platform/context";
 
 export class AgentInterruptedError extends Error {
   readonly interrupted = true;
@@ -93,6 +94,19 @@ export function registerActiveRun(key: string): {
   const settled = new Promise<void>((resolve) => {
     resolveSettled = resolve;
   });
+  const coordAbort = getPlatformContext()?.runCoordinator?.registerAbort(key);
+  const onCoordAbort = () => {
+    if (!controller.signal.aborted) {
+      controller.abort(new AgentInterruptedError("Stopped by user.", true));
+    }
+  };
+  if (coordAbort) {
+    if (coordAbort.signal.aborted) {
+      onCoordAbort();
+    } else {
+      coordAbort.signal.addEventListener("abort", onCoordAbort, { once: true });
+    }
+  }
   activeRuns.set(key, { runId, controller, settled, resolveSettled });
   let released = false;
   return {
@@ -101,6 +115,10 @@ export function registerActiveRun(key: string): {
     release: () => {
       if (released) return;
       released = true;
+      if (coordAbort) {
+        coordAbort.signal.removeEventListener("abort", onCoordAbort);
+        void coordAbort.release().catch(() => {});
+      }
       if (activeRuns.get(key)?.runId === runId) {
         activeRuns.delete(key);
       }
@@ -111,6 +129,10 @@ export function registerActiveRun(key: string): {
 
 export function cancelActiveRun(key: string): boolean {
   const entry = activeRuns.get(key);
+  const coord = getPlatformContext()?.runCoordinator;
+  if (coord) {
+    void coord.requestAbort(key).catch(() => {});
+  }
   if (!entry) return false;
   if (!entry.controller.signal.aborted) {
     entry.controller.abort(new AgentInterruptedError("Stopped by user.", true));
@@ -123,7 +145,11 @@ export async function cancelAndWait(
   timeoutMs = 5000,
 ): Promise<boolean> {
   const entry = activeRuns.get(key);
-  if (!entry) return false;
+  const coord = getPlatformContext()?.runCoordinator;
+  const remoteRequested = coord
+    ? await coord.requestAbort(key).catch(() => false)
+    : false;
+  if (!entry) return remoteRequested;
   if (!entry.controller.signal.aborted) {
     entry.controller.abort(new AgentInterruptedError("Stopped by user.", true));
   }
@@ -140,4 +166,14 @@ export async function cancelAndWait(
     if (timer) clearTimeout(timer);
   }
   return true;
+}
+
+export async function isRunAborted(
+  key: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (signal?.aborted || currentAbortSignal()?.aborted) return true;
+  const coord = getPlatformContext()?.runCoordinator;
+  if (!coord) return false;
+  return coord.isAbortRequested(key).catch(() => false);
 }

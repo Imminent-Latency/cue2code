@@ -28,7 +28,7 @@ const bodySchema = z.discriminatedUnion("action", [
 ]);
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const db = await database();
     const memory = db.memory;
     const params = new URL(req.url).searchParams;
@@ -56,9 +56,9 @@ export async function GET(req: Request) {
 }
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const body = bodySchema.parse(await req.json());
-    localRequest(req);
+    await localRequest(req);
     const memory = (await database()).memory;
     if (body.action === "add")
       await memory.add({ text: body.text, scope: body.scope });

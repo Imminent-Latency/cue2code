@@ -74,7 +74,7 @@ const postSchema = z.discriminatedUnion("action", [
 
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const params = Object.fromEntries(new URL(req.url).searchParams);
     const q = z
       .object({
@@ -132,9 +132,9 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const body = postSchema.parse(await req.json());
-    localRequest(req);
+    await localRequest(req);
     const store = await aocDatabase();
 
     if (body.action === "session-open") {

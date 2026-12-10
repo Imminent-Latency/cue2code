@@ -71,7 +71,7 @@ const bodySchema = z.discriminatedUnion("action", [
 ]);
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const url = new URL(req.url);
     const db = await database();
     const rawLang = url.searchParams.get("language");
@@ -86,7 +86,7 @@ export async function GET(req: Request) {
 }
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     if (sandboxMode())
       throw new Error(
         "Open the practice app to get a personalized problem. Test sessions do not guide prescriptions.",
@@ -95,7 +95,7 @@ export async function POST(req: Request) {
     if (Buffer.byteLength(raw) > 400000)
       throw new Error("Catalog response is too large.");
     const body = bodySchema.parse(JSON.parse(raw));
-    localRequest(req);
+    await localRequest(req);
     const db = await database();
     if (body.action === "start")
       return json(

@@ -3,6 +3,7 @@ import type { AgentRuntime } from "./agent-runtime";
 import { traced, traces } from "./agent-traces";
 import type { AttemptStore } from "./store";
 import type { Attempt } from "./types";
+import { getPlatformContext, withLlmPriority } from "./platform";
 import type { AttemptGradedPayload, PracticeLaunchRow } from "./skill-ratings";
 import {
   attributionOutputSchema,
@@ -69,12 +70,19 @@ export async function drainPendingRatingJobs(
     if (existing) return existing;
   }
 
-  const run = (async () => {
+  const run = withLlmPriority("background", async () => {
+    const coord = getPlatformContext()?.runCoordinator;
+    const leaseMs = opts.leaseMs ?? 30_000;
+    const lockKey = `rating-drain:${db.db.location ?? ":default:"}`;
+    const lock = coord ? await coord.acquireLock(lockKey, leaseMs) : undefined;
+    if (coord && !lock) {
+      return { completedJobIds: [], failedJobIds: [] };
+    }
+    try {
     const traceStore = await traces();
     const gradeFn = opts.gradeFn ?? gradeAttemptWithAgent;
     const maxAttempts = opts.maxJobAttempts ?? 3;
     const nowBase = opts.now ?? Date.now();
-    const leaseMs = opts.leaseMs ?? 30_000;
     const baseBackoffMs =
       opts.retryBackoffMs ?? (process.env.NODE_TEST_CONTEXT ? 0 : 15_000);
     const ownerId = `drain-${randomUUID()}`;
@@ -174,7 +182,10 @@ export async function drainPendingRatingJobs(
     }
 
     return { completedJobIds, failedJobIds };
-  })();
+    } finally {
+      await lock?.release().catch(() => {});
+    }
+  });
 
   if (!opts.bypassSingleFlight) {
     activeDrains.set(db, run);
@@ -189,6 +200,19 @@ export async function drainPendingRatingJobs(
 }
 
 export function kickoffBackgroundRatingDrain(db: AttemptStore) {
+  const dispatcher = getPlatformContext()?.jobDispatcher;
+  if (dispatcher) {
+    void dispatcher
+      .dispatch(
+        "rating-drain",
+        { location: db.db.location ?? ":default:" },
+        async () => {
+          await drainPendingRatingJobs(db);
+        },
+      )
+      .catch(() => {});
+    return;
+  }
   if (process.env.NODE_TEST_CONTEXT) return;
   void drainPendingRatingJobs(db).catch(() => {});
 }

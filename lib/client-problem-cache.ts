@@ -1,0 +1,221 @@
+import { openDB, type IDBPDatabase } from "idb";
+import type { AocDayRecord, AocExampleCase } from "./aoc-types";
+import type { Problem } from "./types";
+
+const DB_NAME = "c2c-problem-cache";
+const DB_VERSION = 1;
+const LEETCODE_STORE = "leetcode";
+const AOC_STORE = "aoc";
+
+export interface CachedLeetCodeProblem {
+  titleSlug: string;
+  content: string;
+  exampleInputs: { raw: string };
+  javaStarter: string;
+  cppStarter?: string;
+  starters?: Problem["starters"];
+  cachedAt: number;
+}
+
+export interface CachedAocDay {
+  key?: string;
+  year?: number;
+  day?: number;
+  title?: string;
+  part1Html?: string;
+  part2Html?: string;
+  examples?: AocExampleCase[];
+  puzzleInput?: string;
+  cachedAt?: number;
+}
+
+function hasIndexedDb(): boolean {
+  return typeof indexedDB !== "undefined";
+}
+
+async function openCacheDb(): Promise<IDBPDatabase | null> {
+  if (!hasIndexedDb()) return null;
+  return openDB(DB_NAME, DB_VERSION, {
+    upgrade(db) {
+      if (!db.objectStoreNames.contains(LEETCODE_STORE)) {
+        db.createObjectStore(LEETCODE_STORE, { keyPath: "titleSlug" });
+      }
+      if (!db.objectStoreNames.contains(AOC_STORE)) {
+        db.createObjectStore(AOC_STORE, { keyPath: "key" });
+      }
+    },
+  });
+}
+
+function aocCacheKey(year: number, day: number): string {
+  return `${year}:${day}`;
+}
+
+/**
+ * Cache third-party LeetCode problem statement, scraped examples, and raw
+ * starters locally in IndexedDB so server storage remains metadata-only.
+ */
+export async function cacheLeetCodeProblem(problem: Problem): Promise<void> {
+  if (!problem.titleSlug) return;
+  const db = await openCacheDb();
+  if (!db) return;
+  try {
+    const existing = (await db.get(LEETCODE_STORE, problem.titleSlug)) as
+      | CachedLeetCodeProblem
+      | undefined;
+    const entry: CachedLeetCodeProblem = {
+      titleSlug: problem.titleSlug,
+      content: problem.content || existing?.content || "",
+      exampleInputs: problem.exampleInputs?.raw
+        ? { raw: problem.exampleInputs.raw }
+        : existing?.exampleInputs ?? { raw: "" },
+      javaStarter: problem.javaStarter || existing?.javaStarter || "",
+      ...(problem.cppStarter || existing?.cppStarter
+        ? { cppStarter: problem.cppStarter || existing?.cppStarter }
+        : {}),
+      ...(problem.starters || existing?.starters
+        ? { starters: problem.starters ?? existing?.starters }
+        : {}),
+      cachedAt: Date.now(),
+    };
+    await db.put(LEETCODE_STORE, entry);
+  } finally {
+    db.close();
+  }
+}
+
+export async function getCachedLeetCodeProblem(
+  titleSlug: string,
+): Promise<CachedLeetCodeProblem | undefined> {
+  if (!titleSlug) return undefined;
+  const db = await openCacheDb();
+  if (!db) return undefined;
+  try {
+    return (await db.get(LEETCODE_STORE, titleSlug)) as
+      | CachedLeetCodeProblem
+      | undefined;
+  } finally {
+    db.close();
+  }
+}
+
+/** Hydrate a stored metadata-only `Problem` from the browser's IndexedDB cache. */
+export async function hydrateProblemFromCache(
+  problem: Problem,
+): Promise<Problem> {
+  if (problem.content && problem.content.length > 0) return problem;
+  const cached = await getCachedLeetCodeProblem(problem.titleSlug).catch(
+    () => undefined,
+  );
+  if (!cached) return problem;
+  return {
+    ...problem,
+    ...(cached.content ? { content: cached.content } : {}),
+    ...(cached.exampleInputs?.raw
+      ? { exampleInputs: cached.exampleInputs }
+      : {}),
+    ...(cached.javaStarter ? { javaStarter: cached.javaStarter } : {}),
+    ...(cached.cppStarter ? { cppStarter: cached.cppStarter } : {}),
+    ...(cached.starters ? { starters: cached.starters } : {}),
+  };
+}
+
+/**
+ * Cache Advent of Code puzzle HTML, scraped examples, and personal puzzle input
+ * in IndexedDB. Merges into any existing cached entry so saving `puzzleInput`
+ * does not clear cached puzzle HTML or vice versa.
+ */
+export async function cacheAocDay(
+  year: number,
+  day: number,
+  update: CachedAocDay,
+): Promise<void> {
+  const db = await openCacheDb();
+  if (!db) return;
+  const key = aocCacheKey(year, day);
+  try {
+    const existing = (await db.get(AOC_STORE, key)) as CachedAocDay | undefined;
+    const merged: CachedAocDay = {
+      ...existing,
+      ...update,
+      key,
+      year,
+      day,
+      cachedAt: Date.now(),
+    };
+    if (!update.part1Html && existing?.part1Html) {
+      merged.part1Html = existing.part1Html;
+    }
+    if (!update.part2Html && existing?.part2Html) {
+      merged.part2Html = existing.part2Html;
+    }
+    if ((!update.examples || update.examples.length === 0) && existing?.examples?.length) {
+      merged.examples = existing.examples;
+    }
+    if (update.puzzleInput === undefined && existing?.puzzleInput !== undefined) {
+      merged.puzzleInput = existing.puzzleInput;
+    }
+    await db.put(AOC_STORE, merged);
+  } finally {
+    db.close();
+  }
+}
+
+export async function getCachedAocDay(
+  year: number,
+  day: number,
+): Promise<CachedAocDay | undefined> {
+  const db = await openCacheDb();
+  if (!db) return undefined;
+  try {
+    return (await db.get(AOC_STORE, aocCacheKey(year, day))) as
+      | CachedAocDay
+      | undefined;
+  } finally {
+    db.close();
+  }
+}
+
+/** Hydrate a stored metadata-only `AocDayRecord` from IndexedDB without losing user custom examples. */
+export async function hydrateAocDayFromCache(
+  day: AocDayRecord,
+): Promise<AocDayRecord> {
+  const cached = await getCachedAocDay(day.year, day.day).catch(() => undefined);
+  if (!cached) return day;
+
+  const mergedExamples: AocExampleCase[] = [...day.examples];
+  if (cached.examples?.length) {
+    const seenInputs = new Set(mergedExamples.map((e) => e.input));
+    for (const ex of cached.examples) {
+      if (!seenInputs.has(ex.input)) {
+        seenInputs.add(ex.input);
+        mergedExamples.push(ex);
+      }
+    }
+  }
+
+  return {
+    ...day,
+    part1Html: day.part1Html || cached.part1Html || "",
+    ...(day.part2Html || cached.part2Html
+      ? { part2Html: day.part2Html || cached.part2Html }
+      : {}),
+    examples: mergedExamples,
+    ...(day.puzzleInput !== undefined
+      ? { puzzleInput: day.puzzleInput }
+      : cached.puzzleInput !== undefined
+        ? { puzzleInput: cached.puzzleInput }
+        : {}),
+  };
+}
+
+export async function clearProblemCache(): Promise<void> {
+  const db = await openCacheDb();
+  if (!db) return;
+  try {
+    await db.clear(LEETCODE_STORE);
+    await db.clear(AOC_STORE);
+  } finally {
+    db.close();
+  }
+}

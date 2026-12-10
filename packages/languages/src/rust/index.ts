@@ -11,6 +11,7 @@ import {
 } from "@cue2code/intellisense";
 import {
   defaultWorkerPoolRunner,
+  runtimeWorkerUrl,
   type LanguageRuntimePlugin,
 } from "@cue2code/runtimes";
 import { findRustRunnableLines, maskRustSource } from "./runnable";
@@ -47,7 +48,7 @@ class HybridRustEngine extends WorkerLspEngine {
   constructor(hooks: LanguageHostHooks = {}) {
     super({
       name: "Rust LSP",
-      workerUrl: "/runtimes/rust/lsp-worker.js",
+      workerUrl: runtimeWorkerUrl("/runtimes/rust/lsp-worker.js"),
       readyState: RUST_READY_STATE,
       readyDetail:
         "Rust 2024 · stdlib completions, hover & rustc.wasm borrow/type diagnostics",
@@ -228,12 +229,12 @@ export function createRustRuntimePlugin(
     id: "rust",
     label: "Rust (2024)",
     engineLabel,
-    workerUrl: "/runtimes/rust/exec-worker.js",
+    workerUrl: runtimeWorkerUrl("/runtimes/rust/exec-worker.js"),
     hostKey: "rust",
     offlineCapable: true,
     run: (req) =>
       runner.run(req, {
-        workerUrl: "/runtimes/rust/exec-worker.js",
+        workerUrl: runtimeWorkerUrl("/runtimes/rust/exec-worker.js"),
         hostKey: "rust",
         engineLabel,
         coldBootTimeoutMs: 90_000,

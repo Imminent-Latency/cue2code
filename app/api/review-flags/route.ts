@@ -4,7 +4,7 @@ import { localRequest, json, failure } from "@/lib/http";
 export const runtime = "nodejs";
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const q = z
       .object({
         id: z.string().uuid().optional(),
@@ -16,7 +16,7 @@ export async function GET(req: Request) {
       .parse(Object.fromEntries(new URL(req.url).searchParams));
     const flags = await ReviewFlags.open();
     if (q.screenshot) {
-      const img = flags.getScreenshot(q.screenshot);
+      const img = await flags.getScreenshot(q.screenshot);
       if (!img) {
         return json({ error: "Screenshot not found." }, 404);
       }
@@ -41,7 +41,7 @@ export async function GET(req: Request) {
 }
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const body = await req.json();
     const flags = await ReviewFlags.open();
     if (body.action === "status") {

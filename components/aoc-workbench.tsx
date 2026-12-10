@@ -41,6 +41,10 @@ import AocHelpChat from "./aoc-help";
 import AocFileTree from "./aoc-file-tree";
 import { migrateLegacyDuoStorage } from "@/lib/browser-data";
 import { api, apiKeepalive, bridge } from "@/lib/browser";
+import {
+  cacheAocDay,
+  hydrateAocDayFromCache,
+} from "@/lib/client-problem-cache";
 import type { AocConnection } from "@/lib/aoc-bridge";
 import {
   defaultEntryPath,
@@ -565,19 +569,48 @@ export default function AocWorkbench({
             year: AOC_YEAR,
             day: day.day,
           });
+          await cacheAocDay(AOC_YEAR, day.day, {
+            title: fetched.title,
+            part1Html: fetched.part1Html,
+            part2Html: fetched.part2Html,
+            examples: fetched.examples,
+          }).catch(() => {});
           const res = await api("/api/aoc", {
             action: "save-day",
             payload: fetched,
             sourceMode: "bridge",
           });
-          updated = res.day;
+          updated = await hydrateAocDayFromCache({
+            ...res.day,
+            part1Html: fetched.part1Html,
+            ...(fetched.part2Html ? { part2Html: fetched.part2Html } : {}),
+            ...(fetched.examples?.length
+              ? {
+                  examples: [
+                    ...res.day.examples,
+                    ...fetched.examples.filter(
+                      (ex: { input: string }) =>
+                        !res.day.examples.some(
+                          (existing: { input: string }) => existing.input === ex.input,
+                        ),
+                    ),
+                  ],
+                }
+              : {}),
+          });
         } else {
           const res = await api("/api/aoc", {
             action: "fetch-public-day",
             day: day.day,
             force,
           });
-          updated = res.day;
+          await cacheAocDay(AOC_YEAR, day.day, {
+            title: res.day.title,
+            part1Html: res.day.part1Html,
+            part2Html: res.day.part2Html,
+            examples: res.day.examples,
+          }).catch(() => {});
+          updated = await hydrateAocDayFromCache(res.day);
         }
         setDay(updated);
         onDayUpdated(updated);
@@ -604,14 +637,21 @@ export default function AocWorkbench({
     setNotice("");
     try {
       const data = await bridge("aocInput", { year: AOC_YEAR, day: day.day });
+      await cacheAocDay(AOC_YEAR, day.day, { puzzleInput: data.input }).catch(
+        () => {},
+      );
       const res = await api("/api/aoc", {
         action: "save-input",
         day: day.day,
         input: data.input,
         source: "bridge",
       });
-      setDay(res.day);
-      onDayUpdated(res.day);
+      const hydrated = await hydrateAocDayFromCache({
+        ...res.day,
+        puzzleInput: data.input,
+      });
+      setDay(hydrated);
+      onDayUpdated(hydrated);
       if (res.projects) {
         setProjects(res.projects);
       } else {
@@ -652,8 +692,9 @@ export default function AocWorkbench({
         setWorkspaceRevision((r) => r + 1);
       }
       if (data.day) {
-        setDay(data.day);
-        onDayUpdated(data.day);
+        const hydrated = await hydrateAocDayFromCache(data.day);
+        setDay(hydrated);
+        onDayUpdated(hydrated);
       }
       setNotice("Reloaded workspace files from disk.");
     } catch (e) {
@@ -1958,6 +1999,12 @@ export default function AocWorkbench({
         <AocHelpChat
           day={day.day}
           language={language}
+          problemSnapshot={{
+            title: day.title,
+            ...(day.part1Html ? { part1Html: day.part1Html } : {}),
+            ...(day.part2Html ? { part2Html: day.part2Html } : {}),
+            ...(day.examples?.length ? { examples: day.examples } : {}),
+          }}
           open={layoutController.isWindowOpen("help")}
           entries={day.help}
           onChange={(help) => setDay((prev) => ({ ...prev, help }))}

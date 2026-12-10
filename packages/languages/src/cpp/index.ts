@@ -6,7 +6,11 @@ import {
   type LanguageIntelligencePlugin,
   type SnippetDef,
 } from "@cue2code/intellisense";
-import { defaultWorkerPoolRunner, type LanguageRuntimePlugin } from "@cue2code/runtimes";
+import {
+  defaultWorkerPoolRunner,
+  runtimeWorkerUrl,
+  type LanguageRuntimePlugin,
+} from "@cue2code/runtimes";
 import {
   BROWSER_CPP_PRELUDE,
   CPP_CHECKING_STATE,
@@ -99,12 +103,12 @@ export function createCppRuntimePlugin(
     id: "cpp",
     label: "C++23 (YoWASP Clang)",
     engineLabel,
-    workerUrl: "/runtimes/cpp/exec-worker.js",
+    workerUrl: runtimeWorkerUrl("/runtimes/cpp/exec-worker.js"),
     hostKey: "cpp",
     offlineCapable: true,
     run: (req) =>
       runner.run(req, {
-        workerUrl: "/runtimes/cpp/exec-worker.js",
+        workerUrl: runtimeWorkerUrl("/runtimes/cpp/exec-worker.js"),
         hostKey: "cpp",
         engineLabel,
       }),

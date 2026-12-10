@@ -8,6 +8,7 @@ import {
 import path from "node:path";
 import { z } from "zod";
 import { c2cEnv } from "./env.mjs";
+import { getPlatformContext } from "./platform/context";
 
 export type OpenAiCompatStructuredMode =
   | "auto"
@@ -279,9 +280,13 @@ function sanitizeModelList(models?: string[]): string[] | undefined {
 }
 
 export function readOpenAiCompatProviders(
-  file = providersStoreFile(),
+  file?: string,
 ): ResolvedOpenAiCompatProvider[] {
-  const savedList = readSavedProviderRecords(file);
+  if (file === undefined) {
+    const custom = getPlatformContext()?.readOpenAiCompatProviders;
+    if (custom) return custom();
+  }
+  const savedList = readSavedProviderRecords(file ?? providersStoreFile());
   const savedById = new Map(savedList.map((p) => [p.id, p]));
   const result: ResolvedOpenAiCompatProvider[] = [];
   const handled = new Set<string>();
@@ -362,7 +367,7 @@ export function readOpenAiCompatProviders(
 
 export function getOpenAiCompatProvider(
   id: string,
-  file = providersStoreFile(),
+  file?: string,
 ): ResolvedOpenAiCompatProvider | undefined {
   return readOpenAiCompatProviders(file).find((p) => p.id === id);
 }

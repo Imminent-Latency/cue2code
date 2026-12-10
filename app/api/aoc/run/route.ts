@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { failure, json, localRequest } from "@/lib/http";
 import { languageIdSchema } from "@/lib/languages";
+import { assertCapability } from "@/lib/platform/capabilities";
 import { aocDatabase } from "@/lib/aoc-store";
 import { defaultEntryPath } from "@/lib/aoc-project";
 import {
@@ -62,9 +63,13 @@ const bodySchema = z.discriminatedUnion("action", [
 
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
+    assertCapability(
+      "localRunners",
+      "Local AoC runners are disabled in this runtime.",
+    );
     const body = bodySchema.parse(await req.json());
-    localRequest(req);
+    await localRequest(req);
 
     if (body.action === "toolchain") {
       return json({ toolchain: probeAocToolchains() });
@@ -77,6 +82,10 @@ export async function POST(req: Request) {
     const store = await aocDatabase();
 
     if (body.action === "run-terminal") {
+      assertCapability(
+        "aocWorkspaces",
+        "Server-side AoC workspaces are disabled in this runtime.",
+      );
       const project = await store.ensureProjectForDay(
         body.day,
         body.language,
