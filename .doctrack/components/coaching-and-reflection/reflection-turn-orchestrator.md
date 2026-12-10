@@ -12,7 +12,7 @@ files:
   - lib/harnesses/reflection-turn/runner.ts
   - lib/harnesses/reflection-turn/schema.ts
   - app/api/agent/route.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -82,7 +82,7 @@ flowchart TD
 - **Playback Math**: `recordingDuration`, `timeAtSequence`, `focusTimes`, `replayPauseSequence`, `coachReplayState`, and `playbackPosition` (800ms loop tail) compute pause-excluded replay windows.
 
 ### Policy & Turn Orchestrator (`lib/reflection-policy.ts`, `lib/harnesses/reflection-turn/`)
-- `reflectionPolicyVersion = "conversational-reflection-16"`; `reflectionPolicyFor(language)` combines stage-specific grounding (active `elapsedMs` vs. pauses, reference help rules), the **4-Rung Contingent Altitude Ladder** (Rung 1 Constraint-Framed Strategy -> Rung 2 Learner-Led Diagnosis -> Rung 3 Concrete Micro-Example fallback -> Rung 4 Contrasting-Case Refutation) with **Wood's Shift Rule** (max 2 consecutive turns at Rung 3; fade up after 1–2 correct steps), check status definitions, natural prose constraints, and `developmentPolicy`.
+- `reflectionPolicyVersion = "conversational-reflection-16"`; `reflectionPolicyFor(language)` combines stage-specific grounding (active `elapsedMs` vs. pauses, reference help rules, plus prohibiting spoiling optional optimization mechanisms/formulas/data structures in opening `ready` replies—alluding only to the target bound or unused property until asked), the **4-Rung Contingent Altitude Ladder** (Rung 1 Constraint-Framed Strategy -> Rung 2 Learner-Led Diagnosis -> Rung 3 Concrete Micro-Example fallback -> Rung 4 Contrasting-Case Refutation) with **Wood's Shift Rule** (max 2 consecutive turns at Rung 3; fade up after 1–2 correct steps), check status definitions, natural prose constraints, and `developmentPolicy`.
 - `buildReflectionTurnPolicy()` layers `reflectionPolicyFor(language)`, `reviewedCoachingPolicy`, and `notebookPolicy` (only when `useNotebook && !useSdk`).
 - `buildReflectionConversationGuide()` tailors turn guidance based on opening vs. follow-up, `attemptCompletionSummary`, TLE vs. non-TLE unsolved attempts, open revisits vs. unanswered checks, and explicit wrap-up requests. `isMetaReflectionMessage()` detects pure wrap-up/meta prompts.
 - `canReuseFollowUpQuestionReview()` reuses `latestQuestionReview(a)` across follow-up conversation turns when `version === questionReviewVersion`, `recordingHash` matches, `coverageComplete === true`, and requested `model`/`effort` match (unless `DUO_REFRESH_QUESTION_REVIEW_EVERY_TURN === "1"`).

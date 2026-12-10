@@ -729,6 +729,9 @@ export class AcpToolBroker {
   }
 }
 
+const isCue2CodeServer = (s: unknown): boolean =>
+  typeof s === "string" && /^(?:cue2code|duoleetcode)$/i.test(s.trim());
+
 export function choosePermissionOption(
   params: Record<string, any>,
   allowedToolNames: Set<string>,
@@ -742,13 +745,43 @@ export function choosePermissionOption(
     .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
     .map((v) => v.trim());
 
+  const callInput = params?.toolCall?.rawInput ?? params?.toolCall?.args;
+  const isLazyMcpWrapper =
+    String(params?.toolCall?.name ?? "").trim() === "call_mcp_tool" ||
+    candidates.includes("call_mcp_tool");
+  const isMcpCallMetadata =
+    isLazyMcpWrapper ||
+    params?.toolCall?._meta?.is_mcp_tool_call === true ||
+    candidates.some(
+      (c) =>
+        /^mcp[._]+(?:cue2code|duoleetcode)[._]+/i.test(c) ||
+        /^(?:cue2code|duoleetcode)\s*[-./:]+\s*/i.test(c),
+    );
+
+  let isStructuredOurMcp = false;
+  if (isMcpCallMetadata && callInput && typeof callInput === "object") {
+    const serverName = isLazyMcpWrapper
+      ? (callInput.ServerName ?? callInput.serverName ?? callInput.server)
+      : (callInput.server ?? callInput.serverName ?? callInput.ServerName);
+    const toolName = isLazyMcpWrapper
+      ? (callInput.ToolName ?? callInput.toolName ?? callInput.tool)
+      : (callInput.tool ?? callInput.toolName ?? callInput.ToolName);
+    if (
+      isCue2CodeServer(serverName) &&
+      typeof toolName === "string" &&
+      allowedToolNames.has(toolName.trim())
+    ) {
+      isStructuredOurMcp = true;
+    }
+  }
+
   const matchesOurMcp = (raw: string) => {
     const withoutRun = raw.replace(/^Run\s+/i, "").trim();
     const hasPrefix =
-      /^mcp_+(?:cue2code|duoleetcode)_+/i.test(withoutRun) ||
+      /^mcp[._]+(?:cue2code|duoleetcode)[._]+/i.test(withoutRun) ||
       /^(?:cue2code|duoleetcode)\s*[-./:]+\s*/i.test(withoutRun);
     const normalized = withoutRun
-      .replace(/^mcp_+(?:cue2code|duoleetcode)_+/i, "")
+      .replace(/^mcp[._]+(?:cue2code|duoleetcode)[._]+/i, "")
       .replace(/^(?:cue2code|duoleetcode)\s*[-./:]+\s*/i, "")
       .replace(/\s*\(MCP\)\s*$/i, "")
       .trim();
@@ -756,7 +789,13 @@ export function choosePermissionOption(
     return hasPrefix || normalized === withoutRun;
   };
 
-  const isOurMcpTool = candidates.some(matchesOurMcp);
+  // agy-acp lazy MCP wrapper calls arrive as name="call_mcp_tool" with ServerName/ToolName
+  // inside rawInput/args and title="MCP Tool <name>" — only trust structured server+tool when wrapper is used.
+  const isOurMcpTool =
+    isStructuredOurMcp ||
+    (!isLazyMcpWrapper && candidates.some(matchesOurMcp)) ||
+    (allowedToolNames.size > 0 &&
+      candidates.some((c) => /^(?:ToolSearch|WaitForMcpServers)$/.test(c)));
   const isAllowedSearch =
     allowWebSearch &&
     (params?.toolCall?.kind === "search" ||
@@ -1454,12 +1493,47 @@ export class AcpRuntimePool {
           }
         }
       },
-      (permParams) =>
-        choosePermissionOption(
+      (permParams) => {
+        const result = choosePermissionOption(
           permParams,
           allowedNames,
           Boolean(options.searchDomains),
-        ),
+        );
+        const callInput = permParams?.toolCall?.rawInput ?? permParams?.toolCall?.args;
+        const selectedOptionId =
+          result.outcome === "selected" ? result.optionId : undefined;
+        const selectedOption =
+          selectedOptionId && Array.isArray(permParams?.options)
+            ? permParams.options.find(
+                (o: any) => o?.optionId === selectedOptionId,
+              )
+            : undefined;
+        const decision =
+          result.outcome === "cancelled"
+            ? "cancelled"
+            : String(selectedOption?.kind ?? "").startsWith("allow") ||
+                /allow/i.test(String(selectedOptionId ?? ""))
+              ? "allow"
+              : "reject";
+        const serverName =
+          callInput && typeof callInput === "object"
+            ? (callInput.ServerName ?? callInput.serverName ?? callInput.server)
+            : undefined;
+        const mcpTool =
+          callInput && typeof callInput === "object"
+            ? (callInput.ToolName ?? callInput.toolName ?? callInput.tool)
+            : undefined;
+        options.trace?.event("acp.permission", {
+          provider,
+          decision,
+          ...(selectedOptionId ? { optionId: selectedOptionId } : {}),
+          name: permParams?.toolCall?.name,
+          title: permParams?.toolCall?.title,
+          ...(typeof serverName === "string" ? { serverName } : {}),
+          ...(typeof mcpTool === "string" ? { mcpTool } : {}),
+        });
+        return result;
+      },
     );
 
     let turnCounter = 0;

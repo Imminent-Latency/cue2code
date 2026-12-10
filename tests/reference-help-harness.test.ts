@@ -15,6 +15,7 @@ import {
   verifyReferenceReceipts,
   type ReferenceLanguageProvider,
 } from "../lib/harnesses/reference-help";
+import { clearJavaReferenceCache, readJavaReference } from "../lib/java-reference";
 import { REFERENCE_HELP_FIXTURES } from "../tools/evals/reference-help-eval";
 
 function createMockPythonProvider(): ReferenceLanguageProvider {
@@ -454,4 +455,80 @@ test("anti-spoiler guard short-circuits direct asks, catches leaky disguised res
     },
   );
   assert.equal(untitledRes.chatTitle, undefined);
+});
+
+test("Java reference prefetch and missing-section fallback support queries for nonexistent array APIs", async () => {
+  const cands = javaReferenceProvider.resolveCandidates(
+    "is there a simple way to reverse an array?",
+  );
+  const paths = cands.map((c) => c.fetchArgs.path);
+  assert.ok(paths.includes("java.base/java/util/Arrays.html"), String(paths));
+  assert.ok(paths.includes("java.base/java/util/Collections.html"), String(paths));
+
+  const realFetch = globalThis.fetch;
+  clearJavaReferenceCache();
+  globalThis.fetch = (async () =>
+    new Response(
+      "<html><body><main><h1>Class Arrays</h1><p>Static methods for manipulating arrays (sorting, searching, copying).</p></main></body></html>",
+      { status: 200, headers: { "content-type": "text/html" } },
+    )) as typeof fetch;
+
+  try {
+    const overview = await readJavaReference({
+      document: "java.base",
+      path: "java/util/Arrays.html",
+      section: "reverse(int[])",
+      version: 25,
+    });
+    assert.equal(
+      overview.url,
+      "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Arrays.html",
+    );
+    assert.match(overview.note, /reverse\(int\[\]\)"?\s+was not found/i);
+    assert.match(overview.text, /Class Arrays/);
+
+    clearJavaReferenceCache();
+    let calls = 0;
+    const res = await answerReferenceHelp(
+      {
+        language: "java",
+        question: "is there a simple way to reverse an array?",
+      },
+      {
+        executeTurn: async ({ tools }) => {
+          calls += 1;
+          const toolRes = await tools.handle("read_java_reference", {
+            document: "java.base",
+            path: "java/util/Arrays.html",
+            section: "reverse(int[])",
+            version: 25,
+          });
+          assert.equal(toolRes.ok, true);
+          return {
+            value: {
+              answer:
+                "Java's `Arrays` class has no built-in `reverse(int[])` method. Reverse a primitive `int[]` with a two-index swap loop, or wrap elements in a `List<Integer>` and use `Collections.reverse(list)`.",
+              kind: "reference",
+              topics: ["Arrays", "Collections.reverse"],
+              citedUrls: [
+                "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Arrays.html",
+              ],
+              chatTitle: "Reversing a Java array",
+            },
+            model: "mock/fast",
+          };
+        },
+      },
+    );
+    assert.equal(calls, 1);
+    assert.equal(res.kind, "reference");
+    assert.ok(
+      res.sources.includes(
+        "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Arrays.html",
+      ),
+    );
+  } finally {
+    globalThis.fetch = realFetch;
+    clearJavaReferenceCache();
+  }
 });

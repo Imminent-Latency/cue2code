@@ -6,7 +6,7 @@ files:
   - lib/java-research.ts
   - lib/cpp-reference.ts
   - lib/cpp-research.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -28,7 +28,7 @@ Provides allowlisted, cached official documentation readers for Promptbook (`rea
 - **Java Reference Reader (`lib/java-reference.ts`)**:
   - `javaVersionSchema`: `8 | 11 | 17 | 21 | 25` (defaults to `25`).
   - `javaReferenceUrl` / `readJavaReference` / `clearJavaReferenceCache` / `javaReferenceTool` (`read_java_reference`):
-  - Restricts paths to `.html` (API) or `jls-\d+\.html` (JLS) on `docs.oracle.com` (SE 8 legacy vs versioned SE 11–25 URLs). Fetches with `redirect: "error"`, `10s` timeout, `2.5MB` HTML limit, section-anchor slicing, HTML stripping, `18000`-char cap, and a `200`-entry in-memory cache.
+  - `normalizeJavaReferenceInput` normalizes model-supplied module names (`document: "java.base"` -> `document: "api"` + `<module>/...`) and auto-prepends `java.base/` to bare `java/`/`javax/` paths on SE 11–25 before strict `.html` / JLS path validation on `docs.oracle.com`. Fetches with `redirect: "error"`, `10s` timeout, `2.5MB` HTML limit, section-anchor slicing (falling back cleanly to the class overview with an explicit missing-section note for `document: "api"` queries on nonexistent methods like `Arrays.reverse(int[])`), HTML stripping, `18000`-char cap, and a `200`-entry in-memory cache.
 - **C++ Reference Reader (`lib/cpp-reference.ts`)**:
   - `cppStandardSchema`: `"c++11" | "c++14" | "c++17" | "c++20" | "c++23" | "c++26"` (defaults to `"c++23"`).
   - `cppReferenceUrl` / `readCppReference` / `clearCppReferenceCache` / `cppReferenceTool` (`read_cpp_reference`):

@@ -309,6 +309,12 @@ export type Attempt = {
     selectionSpoilerRevealed?: boolean;
     rated?: boolean;
   };
+  revisitOf?: {
+    attemptId: string;
+    clockSource: "remaining" | "extended";
+    remainingMs: number;
+    direction?: string;
+  };
   learningExit?: LearningExit;
   previousLearningExits?: LearningExit[];
   reflection?: {

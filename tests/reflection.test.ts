@@ -19,6 +19,7 @@ import {
   reflectionResultSchema,
   type ReflectionResult,
 } from "../lib/reflection";
+import { reflectionPolicyFor } from "../lib/reflection-policy";
 import {
   reflectionFixture,
   developmentFixture,
@@ -795,4 +796,12 @@ test("validateReflection rejects raw seq ### leaks in message while allowing ord
   clean.message =
     "Your earlier draft built the right sets, and your final code just needs ascending output.";
   assert.equal(validateReflection(a, clean), clean);
+});
+
+test("reflectionPolicyFor prohibits spoiling optional optimization mechanisms in opening ready replies", () => {
+  const policy = reflectionPolicyFor("java");
+  assert.match(
+    policy,
+    /allude ONLY to that target bound or unused property.*never reveal the mechanism, formula, index trick, or replacement data structure/i,
+  );
 });
