@@ -35,7 +35,16 @@ async function tryLocalRustFallback(req: {
 
 export default function StandaloneIde() {
   return (
-    <div style={{ height: "100vh", width: "100vw", overflow: "hidden" }}>
+    <div
+      className="assessment-shell ide-standalone-shell"
+      style={{
+        height: "100dvh",
+        width: "100vw",
+        overflow: "hidden",
+        display: "flex",
+        flexDirection: "column",
+      }}
+    >
       <DefaultWorkbench
         title="Cue2Code Browser IDE"
         initialLanguage="javascript"

@@ -367,7 +367,9 @@ export default function WelcomeOnboarding({
                       onClick={() => selectLanguage(langId)}
                     >
                       <div className="onboarding-option-top">
-                        <strong>{cfg.label}</strong>
+                        {/* profileLabel carries the version/edition; a second
+                            line repeated the name for most languages. */}
+                        <strong>{cfg.profileLabel}</strong>
                         {selected && (
                           <span
                             className="onboarding-option-check"
@@ -377,7 +379,6 @@ export default function WelcomeOnboarding({
                           </span>
                         )}
                       </div>
-                      <p>{cfg.profileLabel}</p>
                       <div className="onboarding-option-meta">
                         <span className={isReady ? "status-ready" : ""}>
                           {readyStatus}

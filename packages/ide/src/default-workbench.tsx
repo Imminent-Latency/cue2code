@@ -1,6 +1,14 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Code2,
+  Download,
+  FolderOpen,
+  FolderTree,
+  Play,
+  Terminal,
+} from "lucide-react";
 import { IntelliSenseRegistry } from "@cue2code/intellisense";
 import {
   createAllLanguagePacks,
@@ -48,10 +56,21 @@ import {
 } from "@cue2code/workbench/ext/settings";
 import {
   createStatusBarExtension,
+  formatLanguageName,
   WorkbenchStatusBar,
 } from "@cue2code/workbench/ext/status-bar";
 import { type AgentProvider } from "@cue2code/agents";
 import { createAiAssistantExtension } from "@cue2code/agents/ext/ai-assistant";
+
+const LAYOUT_STORAGE_KEY = "cue2code.default-ide.layout";
+const DEFAULT_LANGUAGE_ORDER: BuiltinLanguageId[] = [
+  "python",
+  "javascript",
+  "typescript",
+  "java",
+  "cpp",
+  "rust",
+];
 
 export type EnabledBuiltinExtensions = {
   search?: boolean;
@@ -220,6 +239,7 @@ export function DefaultWorkbench({
   const [diagStatus, setDiagStatus] = useState("Ready");
   const [offlineCaching, setOfflineCaching] = useState(false);
   const [cachedLabel, setCachedLabel] = useState<string>("");
+  const [cachedLangs, setCachedLangs] = useState<BuiltinLanguageId[]>([]);
   const [prefs, setPrefs] = useState<EditorPreferences>(() => ({
     ...loadEditorPreferences(undefined),
     ...(initialPrefsOverride ?? {}),
@@ -443,14 +463,16 @@ export function DefaultWorkbench({
     const items = runtime.extensionHost.getStatusBarItems();
     return [
       ...items,
-      ...(pwa
+      // Only worth a status item when it changes what works: offline, only cached runtimes run.
+      ...(pwa && !pwaStatus.online
         ? [
             {
               id: "pwa-offline",
               alignment: "left" as const,
               priority: 50,
-              text: pwaStatus.online ? "Online (Cache Ready)" : "Offline Mode",
-              tone: pwaStatus.online ? ("ok" as const) : ("warning" as const),
+              text: "Offline",
+              tooltip: "No network: only runtimes saved for offline can run",
+              tone: "warning" as const,
             },
           ]
         : []),
@@ -462,7 +484,7 @@ export function DefaultWorkbench({
       {
         id: "files",
         title: "Files",
-        icon: <span>F</span>,
+        icon: <FolderTree size={14} />,
         defaultZone: "left",
         render: () => (
           <FileExplorer
@@ -491,7 +513,7 @@ export function DefaultWorkbench({
       {
         id: "terminal",
         title: "Terminal",
-        icon: <span>T</span>,
+        icon: <Terminal size={14} />,
         defaultZone: "bottom",
         render: () => (
           <TerminalPane
@@ -499,6 +521,11 @@ export function DefaultWorkbench({
             runs={runs}
             selectedRunId={selectedRunId}
             argsValue={argsValue}
+            argsPlaceholder="Input (stdin)"
+            argsLabel="Program input (stdin)"
+            // Run lives once, in the toolbar; the terminal keeps Stop and Clear.
+            showRun={false}
+            readyHint="Press Run in the toolbar, or Enter in the input field."
             onArgsChange={setArgsValue}
             onRun={handleRun}
             onStop={() => setBusy(false)}
@@ -522,6 +549,7 @@ export function DefaultWorkbench({
         icon: pane.icon,
         defaultZone: pane.defaultZone,
         allowedZones: pane.allowedZones,
+        defaultCollapsed: pane.defaultCollapsed,
         badge: pane.badge,
         headerActions: pane.headerActions,
         render: pane.render,
@@ -532,16 +560,34 @@ export function DefaultWorkbench({
 
   const features = useMemo(() => resolveWorkbenchFeatures("sandbox"), []);
   const layoutController = useWorkbenchLayout({
-    storageKey: "cue2code.default-ide.layout",
+    storageKey: LAYOUT_STORAGE_KEY,
     windows,
     features,
   });
   layoutOpenWindowRef.current = layoutController.openWindow;
 
+  // First visit on a narrow window: below ~900px the dock splits stack vertically, so the file tree
+  // would push the editor down. Start with the left dock collapsed (its rail still opens it) unless
+  // the user already has a saved layout.
+  const setZoneCollapsedRef = useRef(layoutController.setZoneCollapsed);
+  setZoneCollapsedRef.current = layoutController.setZoneCollapsed;
+  useEffect(() => {
+    try {
+      if (
+        window.innerWidth < 900 &&
+        window.localStorage.getItem(LAYOUT_STORAGE_KEY) === null
+      ) {
+        setZoneCollapsedRef.current("left", true);
+      }
+    } catch {
+      /* storage unavailable: keep the default layout */
+    }
+  }, []);
+
   return (
     <>
       <WorkbenchShell
-        className="wb-workbench"
+        className="wb-standalone-ide"
         layoutController={layoutController}
         extensionHost={runtime.extensionHost}
         features={features}
@@ -551,6 +597,9 @@ export function DefaultWorkbench({
           right: "cue2code.default-ide.split.right",
           bottom: "cue2code.default-ide.split.bottom",
         }}
+        // A narrow file tree, and a right dock that leaves the editor column wide enough (>= 720px
+        // at 1024) to stay side by side with the left dock when Settings or the assistant opens.
+        splitInitials={{ left: 24, right: 78 }}
         statusBar={
           enabledExtensions?.statusBar !== false ? (
             <WorkbenchStatusBar items={statusItems} />
@@ -558,82 +607,91 @@ export function DefaultWorkbench({
         }
         toolbar={
           <WorkbenchToolbar
+            leading={
+              <span className="wb-toolbar-brand-icon" aria-hidden="true">
+                <Code2 size={16} />
+              </span>
+            }
             title={title}
             center={
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <div className="wb-toolbar-group">
                 <select
                   aria-label="Language starter"
+                  className="wb-toolbar-select"
                   value={activeLang}
                   onChange={(e) =>
                     handleSwitchStarterLanguage(e.target.value as BuiltinLanguageId)
                   }
-                  style={{
-                    background: "#0d1418",
-                    color: "var(--wb-text)",
-                    border: "1px solid var(--wb-border)",
-                    borderRadius: 4,
-                    padding: "3px 8px",
-                    fontSize: 12,
-                  }}
                 >
-                  {(languages ?? [
-                    "python",
-                    "javascript",
-                    "typescript",
-                    "java",
-                    "cpp",
-                    "rust",
-                  ]).map((id) => (
+                  {(languages ?? DEFAULT_LANGUAGE_ORDER).map((id) => (
                     <option key={id} value={id}>
-                      {id.toUpperCase()}
+                      {formatLanguageName(id)}
                     </option>
                   ))}
                 </select>
-                {canOpenLocalDir && (
+                {onRun && (
                   <button
                     type="button"
-                    className="button ghost compact"
-                    onClick={() => void handleOpenLocalFolder()}
+                    className="wb-toolbar-btn primary"
+                    disabled={busy}
+                    title={`Run ${activeFile}`}
+                    onClick={handleRun}
                   >
-                    Open Folder
+                    <Play size={13} />
+                    {busy ? "Running…" : "Run"}
                   </button>
                 )}
               </div>
             }
             actions={
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                {onRun && (
+              <div className="wb-toolbar-group">
+                {canOpenLocalDir && (
                   <button
                     type="button"
-                    className="button primary compact"
-                    disabled={busy}
-                    onClick={handleRun}
+                    className="wb-toolbar-btn"
+                    title="Open a folder from this computer"
+                    onClick={() => void handleOpenLocalFolder()}
                   >
-                    {busy ? "Running…" : "Run"}
+                    <FolderOpen size={13} />
+                    Open Folder
                   </button>
                 )}
                 {pwa && (
                   <button
                     type="button"
-                    className="button ghost compact"
+                    className="wb-toolbar-btn"
                     disabled={offlineCaching}
+                    title={
+                      cachedLabel ||
+                      `Download the ${formatLanguageName(activeLang)} runtime so it runs without a network`
+                    }
                     onClick={async () => {
                       setOfflineCaching(true);
                       try {
                         const res = await assetManager.cacheLanguageAssets(activeLang);
-                        setCachedLabel(`${activeLang}: ${res.cached} cached`);
+                        setCachedLabel(
+                          `${formatLanguageName(activeLang)}: ${res.cached} files saved for offline`,
+                        );
+                        setCachedLangs((prev) =>
+                          prev.includes(activeLang) ? prev : [...prev, activeLang],
+                        );
                       } finally {
                         setOfflineCaching(false);
                       }
                     }}
                   >
-                    {offlineCaching ? "Caching…" : cachedLabel || "Cache Offline"}
+                    <Download size={13} />
+                    {offlineCaching
+                      ? "Saving…"
+                      : cachedLangs.includes(activeLang)
+                        ? "Saved Offline"
+                        : "Save Offline"}
                   </button>
                 )}
                 {pwa && pwaStatus.installable && !pwaStatus.installed && (
                   <button
                     type="button"
-                    className="button ghost compact"
+                    className="wb-toolbar-btn"
                     onClick={() => void pwaStatus.promptInstall()}
                   >
                     Install IDE
@@ -647,6 +705,8 @@ export function DefaultWorkbench({
         center={
           <EditorSurface
             multiFileTabs
+            // The global status bar carries diagnostics, cursor and language.
+            showStatus={false}
             openTabs={openTabs}
             activeFile={activeFile}
             onSelectTab={handleOpenFile}
@@ -720,9 +780,16 @@ export function DefaultWorkbench({
                 workspaceFiles={files}
                 registry={runtime.intellisense}
                 preferences={prefs}
-                onDiagnostics={(count, status) => {
+                onDiagnostics={(count, status, detail) => {
                   setDiagErrors(count);
                   setDiagStatus(status);
+                  // Feed the status bar too; it is the visible diagnostics line on /ide.
+                  runtime.extensionHost.emitDiagnosticsChange({
+                    count,
+                    status,
+                    detail,
+                    filePath: activeFile,
+                  });
                 }}
                 onEdit={(nextValue) => {
                   setFiles((prev) => ({ ...prev, [activeFile]: nextValue }));

@@ -8,7 +8,7 @@ files:
   - components/rating-trajectory.tsx
   - components/practice-heatmap.tsx
   - components/session-insights.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -43,15 +43,15 @@ flowchart TD
 ### Progress Shell & Earlier Practice (`components/progress-view.tsx`)
 - **`ProgressView`**: Hosts `PageTabs` for `overview`, `skills`, `sessions` (`PracticeLibrary`), and `earlier` (`EarlierPractice`), keeping `evidence` as a deep-link alias routed into `Skills > Evidence`.
 - **Overview Tab**: Displays `StatTile` counts (Assessments, Accepted, Days practiced via `buildPracticeHeatmap`, Reflections), `PracticeHeatmap`, `SessionInsightsGrid`, and `ProgressSkillSummary`.
-- **Skills Tab**: Uses `SectionSwitch` between `ratings` (`ProgressSkillProfile`), `recall` (`ProgressSkillProfile` in recall mode), and `evidence` (paginated `followups` list with `EVIDENCE_BATCH = 8` and `evidenceText()`).
+- **Skills Tab**: Uses `SectionSwitch` between `ratings` (`ProgressSkillProfile`), `recall` (`ProgressSkillProfile` in recall mode), and `evidence` (paginated `followups` list with `EVIDENCE_BATCH = 8` and `evidenceText()`). Renders per-view expectation copy (`SKILLS_VIEW_INTRO` inside `.progress-skills-toolbar .progress-intro`) explaining early rating dips/calibration on `ratings`, natural between-session decay on `recall`, and observation-only notes on `evidence`.
 - **`EarlierPractice`**: Renders imported historical notes (`FIRST_BATCH = 8` pagination, `SegmentedControl` provenance filter, expandable `<CoachText>` details, external source links).
 
 ### Rating Summary & Curriculum Preferences (`components/skill-profile.tsx`)
 - **`RatingsProfileDto`**: Client type matching `buildRatingProfile()`.
 - **`TodayRatingCard`**: Shows calibration progress bar (`prescribedGradedCount / calibrationTarget`) before reveal, or `globalMu ± globalSigma` + time/space complexity accuracy once revealed (`>= 4`). Displays `deferredReflections` quick-resume links and mounts a persistent `useManagedToast("skill-rating-retry")` warning when `failedJobCount > 0` with an inline `"Retry rating update"` button.
-- **`ProgressSkillSummary`**: Compact 4-column Overview strip summarizing global rating, time/space complexity accuracy, and `buildRecallQueue()` attention count.
+- **`ProgressSkillSummary`**: Compact 4-column Overview strip summarizing global rating, time/space complexity accuracy, and `buildRecallQueue()` attention count, plus a subtle `.skill-summary-note` caption reminding learners that early ratings swing and often dip during calibration.
 - **`ProgressSkillProfile`**:
-  - **Ratings View**: Global/Time/Space tiles, `RatingTrajectoryCard`, `DomainTridecagonChart` synchronized with a 13-row `domain-ratings-table` (`activeDomainId` hover state, `Rusty` and `Provisional` flags), and a `Practice focus & time cap` editor (`MultiSelect` up to 3 `focusDomains`, `mutedDomains`, `NumberInput` `maxMinutes` 10–45) posting `action: "set-preferences"` to `/api/ratings`.
+  - **Ratings View**: Global/Time/Space tiles, `RatingTrajectoryCard`, `DomainTridecagonChart` synchronized with a 13-row `domain-ratings-table` (`activeDomainId` hover state, `Rusty` and `Provisional` flags), a `Practice focus & time cap` editor (`MultiSelect` up to 3 `focusDomains`, `mutedDomains`, `NumberInput` `maxMinutes` 10–45) posting `action: "set-preferences"` to `/api/ratings`, and a collapsed `"About these ratings"` `<details className="ratings-about">` footer disclosure explaining the `1000 ± 220` starting prior, `Provisional` (`σ > 80`), targeted edge difficulty, and idle `Rusty` deductions. The editor's compact "Save curriculum preferences" button sits in the card heading (right), so the three fields keep one row down to 1024px; the domain table rows use `--space-1` vertical padding.
   - **Recall View**: Mounts `RecallAttentionSection` and an expandable 24-concept stability grid (`state`, `stabilityDays`, `retrievability %`).
 
 ### Interactive SVG Charts & Heatmap
@@ -63,7 +63,7 @@ flowchart TD
   - Uses `buildTrajectoryChartGeometry()` to draw the SVG `linePath`, `±1σ` `bandPath`, `1000` baseline, adaptive x-axis labels (`MIN_X_LABEL_GAP = 40`), and clickable/hoverable session nodes (`onOpen(attemptId)`).
   - `RecallAttentionSection` renders a proportional stacked bar (`applied`, `coached`, `probed`, `unseen`), rusty-domain warning pills, and the top-6 ranked `attentionItems` from `buildRecallQueue()`.
 - **`PracticeHeatmap` (`components/practice-heatmap.tsx`)**:
-  - Renders `buildPracticeHeatmap(attempts, now)` as a 53-column scrollable grid (`scrollLeft = scrollWidth` on mount), with month-span headers, `level-0..4` day cells, current/longest streak pills, and an interactive day inspector listing sessions (including `(cont.)` continuation days) clickable via `onOpen`.
+  - Renders `buildPracticeHeatmap(attempts, now)` as a 53-column scrollable grid (`scrollLeft = scrollWidth` on mount), with month-span headers (a month that starts in the final week spans one column, so its label is right-aligned to the grid edge instead of overflowing it), `level-0..4` day cells, current/longest streak pills, and an interactive day inspector listing sessions (including `(cont.)` continuation days) clickable via `onOpen`.
 - **`SessionInsightsGrid` (`components/session-insights.tsx`)**:
   - Renders 3 analytics cards from `PracticeInsightsDto`:
     1. **Time-to-solve & pacing**: avg/median active solving time, avg budget, difficulty-level meters, within-budget vs. timed-out pills.

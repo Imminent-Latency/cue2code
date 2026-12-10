@@ -61,17 +61,17 @@ Implements the Manifest V3 Chrome extension service worker (`Cue2Code Local Brid
 - **Serialized Execution Queue (`Bridge.queue`)**: Chains every `dispatch`, `onSessionCookieDetected`, and `onAocSessionCookieDetected` onto `this.queue` so concurrent Run/Submit/auth-close operations never race the `chrome.storage.local` journal.
 - **Auth Popup Management (`openAuthWindow`, `closeAuthWindow`)**:
   - Modes: `login` (`https://leetcode.com/accounts/login/`), `verify` (`https://leetcode.com/`), `aoc-login` (`https://adventofcode.com/2026/auth/login`).
-  - Persists active popup state under `ui:authWindow` (`windowId`, `mode`, `callerWindowId`, `callerTabId`); reuses/focuses an existing popup of the same mode, closes mismatched ones, and restores focus to the caller window/tab on close.
+  - Persists active popup state under `ui:authWindow` (`windowId`, `mode`, `callerWindowId`, `callerTabId`); reuses/focuses an existing popup of the same mode, closes mismatched ones, and restores focus to the caller window/tab on close (removing `ui:authWindow` when `storage.remove` exists, or clearing to `null`).
   - Auto-closes when `status` / `aocStatus` sees `isSignedIn: true`, or when `cookies.onChanged` detects the corresponding login cookie and verifies session status.
 - **RPC Operations (`handle`)**:
   - `ping` → `{ protocol: 1, transport: 'extension-service-worker', requiresLeetCodeTab: false }`.
   - `openAuthWindow`, `closeAuthWindow`, `status`, `list` (validates `skip >= 0`, `1 <= limit <= 100`, `search.length <= 100`, `difficulty`, `tag`, `orderBy`), `problem` (validates slug `/^[a-z0-9-]+$/`).
-  - `start`, `job` (`poll`), `verify`, `recent` (returns up to 20 `job:` records for the signed-in `account.username` sorted by `createdAt` desc).
+  - `start`, `job` (`poll`), `verify`, `recent` (returns up to 20 non-null `job:` records for the signed-in `account.username` sorted by `createdAt` desc).
   - AoC ops: `aocStatus`, `aocCalendar`, `aocDay`, `aocInput`, `aocSubmit` (all locked to `year === 2026`, `1 <= day <= 25`, `level` `1 | 2`, single-line answer `1..500` chars).
 - **Idempotent Judge Journal (`start`, `poll`, `verify`)**:
   - Keys records as `job:{idempotencyKey}` (`key` length `16..100`, `^[\w-]+$`).
   - Computes `fingerprint = SHA-256(JSON.stringify({ kind, slug, code, input }))` (including `lang` when `lang !== 'java'`). Replaying the same `idempotencyKey` returns the stored record (marking interrupted `sending` jobs as `unknown`) and rejects mismatched `account` or `fingerprint`.
-  - Enforces max `1` active `judging` job per account and max `100` `job:` records in `chrome.storage.local`.
+  - Enforces max `1` active `judging` job per account (scanning strictly `job:` keys and ignoring non-job/null storage entries such as `ui:authWindow`) and max `100` `job:` records in `chrome.storage.local`.
   - Writes `state: 'sending'` before issuing the `POST` (`client.execute`), transitions to `state: 'judging'` with `remoteId` on valid response (or `state: 'unknown'` on error — never auto-retries a write).
   - `poll(id)` filters remote `/check/` fields through `resultKeys` allowlist (`state`, `status_code`, `status_msg`, `correct_answer`, `code_answer`, `expected_code_answer`, `code_output`, `compare_result`, `total_correct`, `total_testcases`, `status_runtime`, `status_memory`, compile/runtime errors, `std_output*`, `elapsed_time`, `task_finish_time`), finalizing `SUCCESS`/`FAILURE` into `state: 'complete'` with `summary.verdict`.
   - `verify(id)` fetches `client.submission(job.remoteId)` via GraphQL and compares `SHA-256(remote.code)` against `job.sourceSha256` plus `questionId`.

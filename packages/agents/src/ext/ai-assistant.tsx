@@ -111,15 +111,8 @@ function AssistantPane({
             ctx.workspace.openFile(fPath);
             ctx.editor.revealRange({ startLine: lineNum, startColumn: 1 });
           }}
-          style={{
-            background: "var(--wb-accent-soft)",
-            color: "var(--wb-accent)",
-            border: 0,
-            borderRadius: 3,
-            padding: "0 4px",
-            cursor: "pointer",
-            fontSize: 12,
-          }}
+          className="wb-ai-ref"
+          title={`Open ${fPath} at line ${lineNum}`}
         >
           {m[0]}
         </button>,
@@ -130,28 +123,48 @@ function AssistantPane({
     return parts;
   };
 
+  const endpointHost = (() => {
+    try {
+      return new URL(byokUrl).host;
+    } catch {
+      return byokUrl;
+    }
+  })();
+  const visibleMessages = messages.filter(
+    (m) => m.role === "user" || m.content.length > 0,
+  );
+  const waiting =
+    busy && messages.length > 0 && messages[messages.length - 1]!.content === "";
+  const errorText =
+    error && !initialProvider && /failed to fetch|networkerror|load failed/i.test(error)
+      ? `Could not reach ${byokUrl}. Check that the server is running, or change the endpoint above.`
+      : error;
+
   return (
-    <div className="wb-ext-pane" aria-label="AI Assistant">
+    <div className="wb-ext-pane wb-ai-pane" aria-label="AI Assistant">
       {!initialProvider && (
-        <details style={{ fontSize: 11, color: "var(--wb-muted)" }}>
-          <summary style={{ cursor: "pointer" }}>
-            Endpoint: {byokModel} @ {byokUrl}
+        <details className="wb-ai-endpoint">
+          <summary title={`${byokModel} at ${byokUrl}`}>
+            {byokModel} · {endpointHost}
           </summary>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 6 }}>
+          <div className="wb-ai-endpoint-fields">
             <input
               aria-label="OpenAI-compatible Base URL"
+              className="wb-ext-input"
               value={byokUrl}
               onChange={(e) => setByokUrl(e.target.value)}
               placeholder="Base URL"
             />
             <input
               aria-label="Model ID"
+              className="wb-ext-input"
               value={byokModel}
               onChange={(e) => setByokModel(e.target.value)}
               placeholder="Model"
             />
             <input
               aria-label="API Key (optional)"
+              className="wb-ext-input"
               type="password"
               value={byokKey}
               onChange={(e) => setByokKey(e.target.value)}
@@ -160,54 +173,56 @@ function AssistantPane({
           </div>
         </details>
       )}
-      <div style={{ fontSize: 11, color: "var(--wb-muted)" }}>
-        Context: {activeDoc?.filePath ?? "none"} · {canEdit ? "Read + Edit enabled" : "Read-only policy"}
-      </div>
-      <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8 }}>
-        {messages.map((m) => (
-          <div
-            key={m.id}
-            style={{
-              padding: "6px 8px",
-              borderRadius: 4,
-              background: m.role === "user" ? "rgba(255,255,255,0.05)" : "#0d1418",
-              whiteSpace: "pre-wrap",
-              fontSize: 12,
-            }}
+      <p
+        className="wb-ext-meta"
+        title={canEdit ? "The assistant can read and edit files" : "The assistant can only read files"}
+      >
+        Context: {activeDoc?.filePath ?? "no file"} ·{" "}
+        {canEdit ? "can read and edit" : "read-only"}
+      </p>
+      <div className="wb-ai-thread" aria-live="polite">
+        {visibleMessages.length === 0 && !error ? (
+          <p
+            className="wb-ext-empty wb-ai-empty"
+            title="File references in replies, such as main.js:2, open in the editor"
           >
-            <strong style={{ color: "var(--wb-accent)", marginRight: 6 }}>
-              {m.role === "user" ? "You" : "Assistant"}
-            </strong>
-            {renderMessageContent(m.content)}
+            Ask about the open file.
+          </p>
+        ) : (
+          visibleMessages.map((m) => (
+            <div key={m.id} className={`wb-ai-msg ${m.role}`}>
+              {renderMessageContent(m.content)}
+            </div>
+          ))
+        )}
+        {waiting && <div className="wb-ai-msg pending">Thinking…</div>}
+        {errorText && (
+          <div className="wb-ai-error" role="alert">
+            {errorText}
           </div>
-        ))}
-        {error && <div style={{ color: "var(--wb-danger)", fontSize: 12 }}>{error}</div>}
+        )}
       </div>
       <form
+        className="wb-ai-composer"
         onSubmit={(e) => {
           e.preventDefault();
           void handleSend();
         }}
-        style={{ display: "flex", gap: 6 }}
       >
         <input
           type="text"
+          className="wb-ext-input"
           aria-label="Ask AI Assistant"
           placeholder="Ask about your code…"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           disabled={busy}
-          style={{
-            flex: 1,
-            background: "#0d1418",
-            color: "var(--wb-text)",
-            border: "1px solid var(--wb-border)",
-            borderRadius: 4,
-            padding: "5px 8px",
-            fontSize: 12,
-          }}
         />
-        <button type="submit" disabled={busy || !draft.trim()}>
+        <button
+          type="submit"
+          className="wb-ext-btn primary"
+          disabled={busy || !draft.trim()}
+        >
           {busy ? "…" : "Send"}
         </button>
       </form>

@@ -2,7 +2,9 @@ import { z } from "zod";
 import { traced } from "@/lib/agent-traces";
 import { answerJavaReference } from "@/lib/agents";
 import {
+  aocHelpRunKey,
   cancelAndWait,
+  hasActiveRun,
   isAgentInterruptedError,
   registerActiveRun,
   throwIfAborted,
@@ -23,7 +25,24 @@ const shared = globalThis as typeof globalThis & {
 };
 const locks = (shared.duoAocHelpLocks ??= new Set<number>());
 
-const aocHelpRunKey = (day: number) => `aoc-help:${day}`;
+async function reconcileOrphanedPending(
+  store: Awaited<ReturnType<typeof aocDatabase>>,
+  day: number,
+): Promise<AocHelpEntry[]> {
+  const help = await store.getHelp(day, AOC_YEAR);
+  if (
+    !locks.has(day) &&
+    !hasActiveRun(aocHelpRunKey(day)) &&
+    help.some((h) => h.state === "pending")
+  ) {
+    return store.markPendingHelpStopped(
+      day,
+      AOC_YEAR,
+      "Lookup interrupted before it finished.",
+    );
+  }
+  return help;
+}
 
 const postSchema = z.discriminatedUnion("action", [
   z.object({
@@ -56,7 +75,7 @@ export async function GET(req: Request) {
     localRequest(req);
     const rawDay = new URL(req.url).searchParams.get("day");
     const day = z.coerce.number().int().min(1).max(25).parse(rawDay);
-    return json({ help: await (await aocDatabase()).getHelp(day, AOC_YEAR) });
+    return json({ help: await reconcileOrphanedPending(await aocDatabase(), day) });
   } catch (e) {
     return failure(e);
   }
@@ -101,7 +120,14 @@ export async function POST(req: Request) {
     lockedDay = body.day;
     activeRun = registerActiveRun(aocHelpRunKey(body.day));
 
-    const existingHelp = await store.getHelp(body.day, AOC_YEAR);
+    const existingBeforeAsk = await store.getHelp(body.day, AOC_YEAR);
+    const existingHelp = existingBeforeAsk.some((h) => h.state === "pending")
+      ? await store.markPendingHelpStopped(
+          body.day,
+          AOC_YEAR,
+          "Lookup interrupted before it finished.",
+        )
+      : existingBeforeAsk;
     const pendingEntry: AocHelpEntry = {
       id: body.id,
       ...(body.threadId ? { threadId: body.threadId } : {}),

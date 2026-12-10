@@ -4,7 +4,7 @@ type: component
 files:
   - components/workspace.tsx
   - components/today-view.tsx
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -39,18 +39,18 @@ Acts as the persistent client coordinator (`Workspace`) that owns global navigat
 - **Connection Polling, Catalog Sync & Toasts**:
   - Polls LeetCode bridge (`runBridgeProbe`, `watchLeetCodeLogin`) on focus/visibility (1.5s/3s cooldown) and every `20_000ms` on Today/Catalog/Connections; probes AoC bridge (`runAocProbe`, `watchAocLogin`) on AoC/Connections views.
   - Background catalog sync (`useEffect`): When `state.ratings.catalogSync.needsRefresh` and outside backoff, fetches 100-item pages via `bridge("list")` and posts to `/api/catalog-sync`.
-  - Registers 10 managed toasts via `useManagedToast`: `workspace-error`, `workspace-connection`, `aoc-connection-alert`, `workspace-cpp-bridge`, `workspace-other-tab`, `workspace-sandbox`, `workspace-connection-pending`, `aoc-connection-pending`, `workspace-busy`, `workspace-notice`.
+  - Registers 10 managed toasts via `useManagedToast`: `workspace-error`, `workspace-connection`, `aoc-connection-alert`, `workspace-cpp-bridge`, `workspace-other-tab`, `workspace-sandbox`, `workspace-connection-pending`, `aoc-connection-pending`, `workspace-busy`, `workspace-notice`. On a live C++ assessment with an outdated bridge, `workspace-connection` is skipped when its only issue is `bridge:cpp-version`, because `workspace-cpp-bridge` already names the version and offers "Re-check bridge" and the Settings link. During post-attempt check-in and coaching (`inReviewOrCoaching`), `workspace-busy` is suppressed via `shouldSuppressInlineBusyToast` for inline-spinner states (`"Reviewing the evidence"`, `"Talking through your reasoning"`, `"Stopping"`).
 - **Shell Chrome**:
   - Topbar `.breadcrumb` is computed once (`breadcrumbSection` / `breadcrumbLeaf`): sections with nested pages read `Workspace › Section › Page` — Settings (`SETTINGS_PAGE_LABELS`), Agents (`AGENTS_TAB_LABELS`), Eval Suite (local `EVALS_TAB_LABELS`, mirroring the `PageTabs` labels in `evals-view.tsx`) and Progress (`PROGRESS_TAB_LABELS`); other sections show their label, attempts show `Assessment` / `Your session`. `.top-status` holds the `TEST MODE` tag and `<ReportProblemButton compact />`.
 - **Internal Subcomponents**:
-  - `Assessment`: Wraps `WorkbenchShell` (`inert={paused}`), `WorkbenchToolbar` (home button, problem title, difficulty/`TEST SESSION` badges, live timer + pause/resume button, Run tests, Submit + `AssessmentMenu`), `EditorSurface` + dynamic `CodeEditor`, optional `assistance-box`, three `WorkbenchWindowDef`s (`problem` → `ProblemDescription`, `tests` → Mantine `Tabs` for `TestCases` and `JudgeResults`, with the run count only on the dock badge (the inner `Results` tab carries no count), `help` → `JavaHelpChat`), and a blocking pause `Modal` (`zIndex={10000}`).
+  - `Assessment`: Wraps `WorkbenchShell` (`inert={paused}`), `WorkbenchToolbar` (home button, problem title, difficulty/`TEST SESSION` badges, live timer + pause/resume button, Run tests, Submit + `AssessmentMenu`), `EditorSurface` + dynamic `CodeEditor`, optional `assistance-box`, three `WorkbenchWindowDef`s (`problem` → `ProblemDescription`, `tests` → Mantine `Tabs` for `TestCases` and `JudgeResults`, with the run count only on the dock badge (the inner `Results` tab carries no count), `help` → `JavaHelpChat`), and a blocking pause `Modal` (`zIndex={10000}`). The prepare modal and the pause card share the `.prepare-status` line: a spinner while the engine warms, and on failure an error-coloured line whose long runtime detail wraps beside a top-aligned compact "Retry".
   - `Review`: Switches between `ReflectionWorkspace` and `FocusedLearning` (`showLearning` initialized from `phase === "learn"` or `phase === "complete" && !!followup`), rendering `Findings`, then `ResearchSources` and the `AiFeedbackPrompt` together in one `.learning-summary-meta` footer row, and an optional coached `CodeEditor` (`coached-workspace`).
   - `Findings`: Renders `Demonstrated` (`strengths`) and `Focus next` (`gaps`) evidence lists.
 
 ### `components/today-view.tsx`
 - **`TodayView`** (`TodayViewProps`): Stateless presentational view rendered for `{ view: "today" }`. Displays `PageHeader` with localized date chip (`now`), and a two-column `.today-grid`:
   - `.today-main`: `<ProblemPrescription>` (gated on `connection?.isSignedIn && agentStatus?.signedIn && !state?.sandboxMode`) and `<TodayRatingCard>` (hidden in `sandboxMode`).
-  - `.today-side`: `Progress` summary `Panel` showing zero-padded `completedCount` ("assessments finished") and answered reflection count, with `"View progress"` button.
+  - `.today-side`: `Progress` summary `Panel` showing zero-padded `completedCount` ("assessments finished") and answered reflection count (both render "—" until `state` has loaded, so a pending load does not read as a real zero), with `"View progress"` button.
 
 ## Internal Logic
 

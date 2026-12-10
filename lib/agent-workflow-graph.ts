@@ -1149,6 +1149,7 @@ export function buildWorkflowWaterfall(
 }
 
 export type AgentUsageStats = UsageTotals & {
+  uncachedInputTokens: number;
   successRate: number;
   cacheHitRate: number;
   avgDurationMs: number;
@@ -1157,11 +1158,8 @@ export type AgentUsageStats = UsageTotals & {
 export function summarizeAgentUsage(
   window: UsageWindowSummary | undefined,
   agentId: AgentId,
+  model?: string,
 ): AgentUsageStats {
-  const def = getAgentDefinition(agentId);
-  const useStages = Boolean(def.usageStages && def.usageStages.length > 0);
-  const targetKeys = new Set(useStages ? def.usageStages : def.usageFeatures);
-  const buckets = window ? (useStages ? window.byStage : window.byFeature) : [];
   const acc: UsageTotals = {
     calls: 0,
     succeededCalls: 0,
@@ -1173,8 +1171,7 @@ export function summarizeAgentUsage(
     totalTokens: 0,
     durationMs: 0,
   };
-  for (const bucket of buckets) {
-    if (!targetKeys.has(bucket.key)) continue;
+  const addBucket = (bucket: UsageTotals) => {
     acc.calls += bucket.calls;
     acc.succeededCalls += bucket.succeededCalls;
     acc.failedCalls += bucket.failedCalls;
@@ -1184,14 +1181,36 @@ export function summarizeAgentUsage(
     acc.reasoningTokens += bucket.reasoningTokens;
     acc.totalTokens += bucket.totalTokens;
     acc.durationMs += bucket.durationMs;
+  };
+  if (window?.byAgentModel !== undefined) {
+    for (const bucket of window.byAgentModel) {
+      if (bucket.agentId !== agentId) continue;
+      if (model !== undefined && bucket.model !== model) continue;
+      addBucket(bucket);
+    }
+  } else if (window && model === undefined) {
+    const def = getAgentDefinition(agentId);
+    const useStages = Boolean(def.usageStages && def.usageStages.length > 0);
+    const targetKeys = new Set(useStages ? def.usageStages : def.usageFeatures);
+    const buckets = useStages ? window.byStage : window.byFeature;
+    for (const bucket of buckets) {
+      if (!targetKeys.has(bucket.key)) continue;
+      addBucket(bucket);
+    }
   }
+  const clampedCached = Math.min(
+    acc.inputTokens,
+    Math.max(0, acc.cachedInputTokens),
+  );
+  const uncachedInputTokens = Math.max(0, acc.inputTokens - clampedCached);
   return {
     ...acc,
+    uncachedInputTokens,
     successRate:
       acc.calls > 0 ? Math.round((acc.succeededCalls / acc.calls) * 100) : 0,
     cacheHitRate:
       acc.inputTokens > 0
-        ? Math.min(100, Math.round((acc.cachedInputTokens / acc.inputTokens) * 100))
+        ? Math.min(100, Math.round((clampedCached / acc.inputTokens) * 100))
         : 0,
     avgDurationMs: acc.calls > 0 ? Math.round(acc.durationMs / acc.calls) : 0,
   };

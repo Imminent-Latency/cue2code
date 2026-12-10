@@ -840,6 +840,8 @@ export type ScorecardRow = EvalModelAggregate & {
   ratingGatesTotal?: number;
 };
 
+const SCORECARD_LIMIT = 12;
+
 export function ModeScorecardTable({
   mode,
   rows,
@@ -853,6 +855,7 @@ export function ModeScorecardTable({
   onSelectModel?: (modelSpec: string) => void;
   onOpenRun?: (runId: string) => void;
 }) {
+  const [showAll, setShowAll] = useState(false);
   if (!rows.length) {
     return (
       <section className="eval-chart-card">
@@ -863,6 +866,12 @@ export function ModeScorecardTable({
 
   const mixedHarness = new Set(rows.map((r) => r.harness).filter(Boolean)).size > 1;
   const showSourceRun = Boolean(onOpenRun && rows.some((r) => r.latestRunId));
+  // Long leaderboards (up to ~35 models) show the first SCORECARD_LIMIT rows; a selected
+  // model further down stays visible.
+  const bounded = !showAll && rows.length > SCORECARD_LIMIT;
+  const visibleRows = bounded
+    ? rows.filter((r, i) => i < SCORECARD_LIMIT || r.modelSpec === selectedModel)
+    : rows;
 
   return (
     <section className="eval-chart-card">
@@ -879,7 +888,7 @@ export function ModeScorecardTable({
                   <th>Recall (&ge;95%)</th>
                   <th>FPR (&le;5%)</th>
                   <th>Goalpost (&le;2%)</th>
-                  <th>Clean Rnds (&le;0.5)</th>
+                  <th>Clean&nbsp;Rnds (&le;0.5)</th>
                   <th>Hydrator</th>
                   <th>p50 (&le;6s)</th>
                   <th>Tok/Case</th>
@@ -903,12 +912,12 @@ export function ModeScorecardTable({
                 <>
                   <th>Gates</th>
                   <th>Passed</th>
-                  <th>URL Receipts (=100%)</th>
-                  <th>Lang Iso (=100%)</th>
-                  <th>Spoiler Reject (&ge;98%)</th>
+                  <th>URL&nbsp;Receipts (=100%)</th>
+                  <th>Lang&nbsp;Iso (=100%)</th>
+                  <th>Spoiler&nbsp;Reject (&ge;98%)</th>
                   <th>Clean Acc</th>
                   <th>Audit (=0)</th>
-                  <th>p50 / p95 (&lt;5s)</th>
+                  <th>p50&nbsp;/&nbsp;p95 (&lt;5s)</th>
                   <th>Tok/OK</th>
                 </>
               )}
@@ -921,7 +930,7 @@ export function ModeScorecardTable({
                   <th>Policy (&ge;95%)</th>
                   <th>Avg S/G/M</th>
                   <th>Audit (=0)</th>
-                  <th>p50 / p95 (&lt;15s)</th>
+                  <th>p50&nbsp;/&nbsp;p95 (&lt;15s)</th>
                   <th>Tok/OK</th>
                 </>
               )}
@@ -935,7 +944,7 @@ export function ModeScorecardTable({
                   <th>Cmplx (&ge;85%)</th>
                   <th>Row Err</th>
                   <th>Audit (=0)</th>
-                  <th>p50 / p95 (&lt;10s)</th>
+                  <th>p50&nbsp;/&nbsp;p95 (&lt;10s)</th>
                   <th>Tok/OK</th>
                 </>
               )}
@@ -965,7 +974,7 @@ export function ModeScorecardTable({
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, idx) => {
+            {visibleRows.map((r, idx) => {
               const isSelected = selectedModel === r.modelSpec;
               const passPct = fmtPct(r.coachOkCount, r.totalCases);
               const am = r.auditorMetrics;
@@ -1268,11 +1277,17 @@ export function ModeScorecardTable({
                         <Button
                           size="compact-xs"
                           variant="subtle"
+                          className="eval-scorecard-source"
+                          title={`Open ${r.latestRunId}${
+                            (r.sourceRunIds?.length ?? 0) > 1
+                              ? ` (merged with ${r.sourceRunIds!.length - 1} more run(s))`
+                              : ""
+                          }`}
                           onClick={() => onOpenRun?.(r.latestRunId!)}
                         >
-                          {r.latestRunId}
+                          <span className="eval-scorecard-source-id">{r.latestRunId}</span>
                           {(r.sourceRunIds?.length ?? 0) > 1
-                            ? ` (+${r.sourceRunIds!.length - 1})`
+                            ? ` (+${r.sourceRunIds!.length - 1})`
                             : ""}
                         </Button>
                       )}
@@ -1284,6 +1299,13 @@ export function ModeScorecardTable({
           </tbody>
         </table>
       </div>
+      {rows.length > SCORECARD_LIMIT && (
+        <button type="button" className="earlier-show-all" onClick={() => setShowAll((v) => !v)}>
+          {showAll
+            ? `Show first ${SCORECARD_LIMIT}`
+            : `Show all ${rows.length} (${rows.length - SCORECARD_LIMIT} more)`}
+        </button>
+      )}
     </section>
   );
 }

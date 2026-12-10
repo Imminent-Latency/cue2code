@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Select, Table } from "@mantine/core";
-import { RefreshCw } from "lucide-react";
+import { Info, RefreshCw } from "lucide-react";
 import { SectionSwitch } from "./ui";
 import { useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
@@ -72,6 +72,7 @@ function BucketTable({
           <col className="usage-col-calls" />
           <col className="usage-col-num" />
           <col className="usage-col-share" />
+          <col className="usage-col-num" />
           <col className="usage-col-wide" />
           <col className="usage-col-wide" />
           <col className="usage-col-time" />
@@ -83,7 +84,8 @@ function BucketTable({
             <Table.Th ta="right">Calls</Table.Th>
             <Table.Th ta="right">Total tokens</Table.Th>
             <Table.Th>Share</Table.Th>
-            <Table.Th ta="right">Input (cached)</Table.Th>
+            <Table.Th ta="right">Uncached in</Table.Th>
+            <Table.Th ta="right">Cache hit</Table.Th>
             <Table.Th ta="right">Output (reasoning)</Table.Th>
             <Table.Th ta="right">Time</Table.Th>
             <Table.Th ta="right">Avg / call</Table.Th>
@@ -94,6 +96,15 @@ function BucketTable({
             const share =
               windowTotalTokens > 0
                 ? Math.round((r.totalTokens / windowTotalTokens) * 100)
+                : 0;
+            const clampedCached = Math.min(
+              r.inputTokens,
+              Math.max(0, r.cachedInputTokens),
+            );
+            const uncachedIn = Math.max(0, r.inputTokens - clampedCached);
+            const cachePct =
+              r.inputTokens > 0 && clampedCached > 0
+                ? Math.min(100, Math.round((clampedCached / r.inputTokens) * 100))
                 : 0;
             return (
               <Table.Tr key={r.key}>
@@ -124,13 +135,11 @@ function BucketTable({
                     <span className="usage-share-pct">{share}%</span>
                   </span>
                 </Table.Td>
+                <Table.Td ta="right">{fmt(uncachedIn)}</Table.Td>
                 <Table.Td ta="right">
-                  {fmt(r.inputTokens)}
-                  {r.cachedInputTokens > 0 && (
-                    <span className="usage-sub">
-                      {" "}
-                      ({fmt(r.cachedInputTokens)})
-                    </span>
+                  {fmt(r.cachedInputTokens)}
+                  {cachePct > 0 && (
+                    <span className="usage-sub"> ({cachePct}%)</span>
                   )}
                 </Table.Td>
                 <Table.Td ta="right">
@@ -315,11 +324,7 @@ export default function UsageDiagnostics() {
   return (
     <div className="diag-view">
       <div className="diag-toolbar">
-        <p className="diag-view-lead">
-          Compact token and call totals across rolling plan windows. Clearing
-          raw diagnostic logs preserves these usage totals.
-        </p>
-        <div className="diag-filters">
+        <div className="diag-filter-row" role="group" aria-label="Filter usage">
           <Select
             aria-label="Usage time window"
             className="diag-filter"
@@ -346,6 +351,8 @@ export default function UsageDiagnostics() {
               { label: "All modes", value: "all" },
             ]}
           />
+        </div>
+        <div className="diag-filters">
           <Button
             variant="default"
             leftSection={<RefreshCw size={14} />}
@@ -363,64 +370,82 @@ export default function UsageDiagnostics() {
         </p>
       )}
 
-      {current && (
-        <>
-          <div className="usage-stats">
-            <Stat
-              label={`Calls (${current.label})`}
-              value={fmt(current.calls)}
-              detail={`${fmt(current.succeededCalls)} succeeded${
-                current.failedCalls > 0
-                  ? ` · ${fmt(current.failedCalls)} failed`
-                  : ""
-              }`}
-            />
-            <Stat
-              label="Total tokens"
-              value={fmt(current.totalTokens)}
-              detail={`${fmt(current.inputTokens)} in · ${fmt(current.outputTokens)} out`}
-            />
-            <Stat
-              label="Average per session"
-              value={
-                current.sessions ? `${current.avgCallsPerSession} calls` : "-"
-              }
-              detail={
-                current.sessions
-                  ? `${fmt(current.avgTokensPerSession)} tokens · ${fmt(current.sessions)} session${current.sessions === 1 ? "" : "s"}`
-                  : "No session-linked calls in window"
-              }
-            />
-            <Stat
-              label="Cumulative runtime"
-              value={fmtDuration(current.durationMs)}
-              detail={`${fmt(current.reasoningTokens)} reasoning · ${fmt(current.cachedInputTokens)} cached in`}
-            />
-          </div>
-
-          {current.calls > 0 && <TokenMix current={current} />}
-
-          <section className="usage-panel">
-            <div className="usage-breakdown-head">
-              <div className="usage-panel-heading">
-                <h3>{DIMENSIONS[dimension].title}</h3>
-                <p>{DIMENSIONS[dimension].subtitle}</p>
+      {current &&
+        (() => {
+          const comp = tokenComposition(current);
+          return (
+            <>
+              <div className="usage-stats">
+                <Stat
+                  label={`Calls (${current.label})`}
+                  value={fmt(current.calls)}
+                  detail={`${fmt(current.succeededCalls)} succeeded${
+                    current.failedCalls > 0
+                      ? ` · ${fmt(current.failedCalls)} failed`
+                      : ""
+                  }`}
+                />
+                <Stat
+                  label="Total tokens"
+                  value={fmt(current.totalTokens)}
+                  detail={`${fmt(comp.uncachedInputTokens)} in · ${fmt(comp.cachedInputTokens)} cached · ${fmt(current.outputTokens)} out`}
+                />
+                <Stat
+                  label="Average per session"
+                  value={
+                    current.sessions ? `${current.avgCallsPerSession} calls` : "—"
+                  }
+                  detail={
+                    current.sessions
+                      ? `${fmt(current.avgTokensPerSession)} tokens · ${fmt(current.sessions)} session${current.sessions === 1 ? "" : "s"}`
+                      : "No session-linked calls in window"
+                  }
+                />
+                <Stat
+                  label="Cumulative runtime"
+                  value={fmtDuration(current.durationMs)}
+                  detail={`${comp.cacheHitRate}% cache hit · ${fmt(current.reasoningTokens)} reasoning`}
+                />
               </div>
-              <SectionSwitch
-                aria-label="Usage share dimension"
-                value={dimension}
-                onChange={setDimension}
-                data={[
-                  { value: "feature", label: "By feature" },
-                  { value: "stage", label: "By stage" },
-                  { value: "model", label: "By model" },
-                ]}
-              />
-            </div>
-            <BucketTable rows={rows} windowTotalTokens={current.totalTokens} />
-          </section>
-        </>
-      )}
+
+              {current.calls > 0 && <TokenMix current={current} />}
+
+              <section className="usage-panel">
+                <div className="usage-breakdown-head">
+                  <div className="usage-panel-heading">
+                    <h3>{DIMENSIONS[dimension].title}</h3>
+                    <p>{DIMENSIONS[dimension].subtitle}</p>
+                  </div>
+                  <SectionSwitch
+                    aria-label="Usage share dimension"
+                    value={dimension}
+                    onChange={setDimension}
+                    data={[
+                      { value: "feature", label: "By feature" },
+                      { value: "stage", label: "By stage" },
+                      { value: "model", label: "By model" },
+                    ]}
+                  />
+                </div>
+                <BucketTable rows={rows} windowTotalTokens={current.totalTokens} />
+              </section>
+            </>
+          );
+        })()}
+      <div className="diagnostic-storage">
+        <details className="diagnostic-storage-about">
+          <summary>
+            <Info size={15} aria-hidden="true" />
+            About these totals
+          </summary>
+          <p>
+            Compact token and call totals across rolling plan windows. Clearing
+            raw diagnostic logs preserves these usage totals. Uncached in excludes
+            cache-hit input tokens (total tokens = uncached in + cache hit +
+            output; reasoning is included in output).
+          </p>
+        </details>
+      </div>
     </div>
   );
 }

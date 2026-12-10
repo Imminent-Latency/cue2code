@@ -58,35 +58,35 @@ flowchart LR
 
 ## Endpoint Inventory
 
-| Path | Methods | Owner Feature | Purpose |
-|------|---------|---------------|---------|
-| `/api/state` | `GET`, `POST` | [[features/storage-and-profiles|storage-and-profiles]] | Load app state, attempts, profiles, and start attempts |
-| `/api/profiles` | `GET`, `POST` | [[features/storage-and-profiles|storage-and-profiles]] | List, create, switch, rename, and delete learner profiles |
-| `/api/data` | `GET`, `POST` | [[features/storage-and-profiles|storage-and-profiles]] | Snapshot export (JSON/ZIP-like metadata) and validated restore/reset |
-| `/api/attempts/[id]` | `GET`, `POST` | [[features/assessment-and-recording|assessment-and-recording]] | Fetch attempt detail; append recorded edit/pause/job events or finish |
-| `/api/catalog-sync` | `GET`, `POST` | [[features/leetcode-bridge-and-catalog|leetcode-bridge-and-catalog]] | Inspect/write LeetCode problem catalog metadata |
-| `/api/library` | `GET`, `POST` | [[features/leetcode-bridge-and-catalog|leetcode-bridge-and-catalog]] | Query/seed practice problem library & imported attempt history |
-| `/api/cpp/lsp` | `GET`, `POST` | [[features/editor-and-languages|editor-and-languages]] | `clangd` C++23 availability check & LSP completion/hover/diagnostics RPC |
-| `/api/agent` | `GET`, `POST` | [[features/coaching-and-reflection|coaching-and-reflection]] | Agent auth status; reflection turns, intake, focused coaching, question review, stop |
-| `/api/agent/activity` | `GET` | [[features/diagnostics-feedback-and-reports|diagnostics-feedback-and-reports]] | Poll live in-flight reasoning/tool progress (`AgentActivityData`) |
-| `/api/agent/providers` | `GET`, `POST` | [[features/agent-runtime-and-harness|agent-runtime-and-harness]] | Configure & probe OpenAI-compatible provider endpoints |
-| `/api/agent/settings` | `GET`, `POST` | [[features/agent-runtime-and-harness|agent-runtime-and-harness]] | Read/update Low vs Custom feature model/effort settings + model hints |
-| `/api/agent/symbols` | `GET`, `POST` | [[features/agent-runtime-and-harness|agent-runtime-and-harness]] | Inspect LSP-resolved Java/C++ symbols collected during agent runs |
-| `/api/java-help` | `GET`, `POST` | [[features/promptbook-reference-help|promptbook-reference-help]] | Promptbook language reference chat turns, stop, clear, and thread switching |
-| `/api/memory` | `GET`, `POST` | [[features/ratings-memory-and-prescription|ratings-memory-and-prescription]] | Read/search/correct/delete Coach FTS5 learner memory & planning preferences |
-| `/api/ratings` | `GET`, `POST` | [[features/ratings-memory-and-prescription|ratings-memory-and-prescription]] | Domain skill ratings profile, FSRS concept ledger, and attribution drain retry |
-| `/api/prescription` | `GET`, `POST` | [[features/ratings-memory-and-prescription|ratings-memory-and-prescription]] | Next problem prescription, skip/refresh, and steering coach conversation |
-| `/api/aoc` | `GET`, `POST` | [[features/advent-of-code-workbench|advent-of-code-workbench]] | Calendar state, file CRUD/rename, entry file, puzzle/submission recording |
-| `/api/aoc/day/[day]` | `GET` | [[features/advent-of-code-workbench|advent-of-code-workbench]] | Load per-day AoC record, disk project tree, and language starters |
-| `/api/aoc/run` | `POST` | [[features/advent-of-code-workbench|advent-of-code-workbench]] | Stream NDJSON compile/run stdout/stderr, stop active process, or probe toolchain |
-| `/api/aoc/help` | `GET`, `POST` | [[features/promptbook-reference-help|promptbook-reference-help]] | Promptbook language help scoped to an AoC day and disk workspace |
-| `/api/aoc/activity` | `GET`, `POST` | [[features/advent-of-code-workbench|advent-of-code-workbench]] | Record/query lightweight AoC coding activity snapshots |
-| `/api/diagnostics` | `GET`, `POST` | [[features/diagnostics-feedback-and-reports|diagnostics-feedback-and-reports]] | Query/export/clear SQLite workflow traces and root-to-child execution trees |
-| `/api/feedback` | `GET`, `POST` | [[features/diagnostics-feedback-and-reports|diagnostics-feedback-and-reports]] | Store human AI ratings/notes and export JSONL datasets |
-| `/api/review-flags` | `GET`, `POST` | [[features/diagnostics-feedback-and-reports|diagnostics-feedback-and-reports]] | Save, query, resolve, and export global problem report bundles |
-| `/api/evals` | `GET` | [[features/agent-eval-suite|agent-eval-suite]] | List eval runs, load run/comparison matrices, leaderboards, and docs |
-| `/api/evals/labels` | `POST`, `DELETE` | [[features/agent-eval-suite|agent-eval-suite]] | Create or remove human spot-labels on eval cells and rollouts |
-| `/api/evals/trace` | `GET` | [[features/agent-eval-suite|agent-eval-suite]] | List and inspect per-run `traces.sqlite` execution traces |
+| Path                   | Methods          | Owner Feature                               | Purpose                            |                                                                                      |
+| ---------------------- | ---------------- | ------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------ |
+| `/api/state`           | `GET`, `POST`    | [[features/storage-and-profiles             | storage-and-profiles]]             | Load app state, attempts, profiles, and start attempts                               |
+| `/api/profiles`        | `GET`, `POST`    | [[features/storage-and-profiles             | storage-and-profiles]]             | List, create, switch, rename, and delete learner profiles                            |
+| `/api/data`            | `GET`, `POST`    | [[features/storage-and-profiles             | storage-and-profiles]]             | Snapshot export (JSON/ZIP-like metadata) and validated restore/reset                 |
+| `/api/attempts/[id]`   | `GET`, `POST`    | [[features/assessment-and-recording         | assessment-and-recording]]         | Fetch attempt detail; append recorded edit/pause/job events or finish                |
+| `/api/catalog-sync`    | `GET`, `POST`    | [[features/leetcode-bridge-and-catalog      | leetcode-bridge-and-catalog]]      | Inspect/write LeetCode problem catalog metadata                                      |
+| `/api/library`         | `GET`, `POST`    | [[features/leetcode-bridge-and-catalog      | leetcode-bridge-and-catalog]]      | Query/seed practice problem library & imported attempt history                       |
+| `/api/cpp/lsp`         | `GET`, `POST`    | [[features/editor-and-languages             | editor-and-languages]]             | `clangd` C++23 availability check & LSP completion/hover/diagnostics RPC             |
+| `/api/agent`           | `GET`, `POST`    | [[features/coaching-and-reflection          | coaching-and-reflection]]          | Agent auth status; reflection turns, intake, focused coaching, question review, stop |
+| `/api/agent/activity`  | `GET`            | [[features/diagnostics-feedback-and-reports | diagnostics-feedback-and-reports]] | Poll live in-flight reasoning/tool progress (`AgentActivityData`)                    |
+| `/api/agent/providers` | `GET`, `POST`    | [[features/agent-runtime-and-harness        | agent-runtime-and-harness]]        | Configure & probe OpenAI-compatible provider endpoints                               |
+| `/api/agent/settings`  | `GET`, `POST`    | [[features/agent-runtime-and-harness        | agent-runtime-and-harness]]        | Read/update Low vs Custom feature model/effort settings + model hints                |
+| `/api/agent/symbols`   | `GET`, `POST`    | [[features/agent-runtime-and-harness        | agent-runtime-and-harness]]        | Inspect LSP-resolved Java/C++ symbols collected during agent runs                    |
+| `/api/java-help`       | `GET`, `POST`    | [[features/promptbook-reference-help        | promptbook-reference-help]]        | Promptbook language reference chat turns, stop, clear, and thread switching          |
+| `/api/memory`          | `GET`, `POST`    | [[features/ratings-memory-and-prescription  | ratings-memory-and-prescription]]  | Read/search/correct/delete Coach FTS5 learner memory & planning preferences          |
+| `/api/ratings`         | `GET`, `POST`    | [[features/ratings-memory-and-prescription  | ratings-memory-and-prescription]]  | Domain skill ratings profile, FSRS concept ledger, and attribution drain retry       |
+| `/api/prescription`    | `GET`, `POST`    | [[features/ratings-memory-and-prescription  | ratings-memory-and-prescription]]  | Next problem prescription, skip/refresh, and steering coach conversation             |
+| `/api/aoc`             | `GET`, `POST`    | [[features/advent-of-code-workbench         | advent-of-code-workbench]]         | Calendar state, file CRUD/rename, entry file, puzzle/submission recording            |
+| `/api/aoc/day/[day]`   | `GET`            | [[features/advent-of-code-workbench         | advent-of-code-workbench]]         | Load per-day AoC record, disk project tree, and language starters                    |
+| `/api/aoc/run`         | `POST`           | [[features/advent-of-code-workbench         | advent-of-code-workbench]]         | Stream NDJSON compile/run stdout/stderr, stop active process, or probe toolchain     |
+| `/api/aoc/help`        | `GET`, `POST`    | [[features/promptbook-reference-help        | promptbook-reference-help]]        | Promptbook language help scoped to an AoC day and disk workspace                     |
+| `/api/aoc/activity`    | `GET`, `POST`    | [[features/advent-of-code-workbench         | advent-of-code-workbench]]         | Record/query lightweight AoC coding activity snapshots                               |
+| `/api/diagnostics`     | `GET`, `POST`    | [[features/diagnostics-feedback-and-reports | diagnostics-feedback-and-reports]] | Query/export/clear SQLite workflow traces and root-to-child execution trees          |
+| `/api/feedback`        | `GET`, `POST`    | [[features/diagnostics-feedback-and-reports | diagnostics-feedback-and-reports]] | Store human AI ratings/notes and export JSONL datasets                               |
+| `/api/review-flags`    | `GET`, `POST`    | [[features/diagnostics-feedback-and-reports | diagnostics-feedback-and-reports]] | Save, query, resolve, and export global problem report bundles                       |
+| `/api/evals`           | `GET`            | [[features/agent-eval-suite                 | agent-eval-suite]]                 | List eval runs, load run/comparison matrices, leaderboards, and docs                 |
+| `/api/evals/labels`    | `POST`, `DELETE` | [[features/agent-eval-suite                 | agent-eval-suite]]                 | Create or remove human spot-labels on eval cells and rollouts                        |
+| `/api/evals/trace`     | `GET`            | [[features/agent-eval-suite                 | agent-eval-suite]]                 | List and inspect per-run `traces.sqlite` execution traces                            |
 
 ## Contracts
 - [[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]

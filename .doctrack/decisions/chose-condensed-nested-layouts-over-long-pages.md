@@ -10,7 +10,7 @@ related_features:
   - coaching-and-reflection
   - promptbook-reference-help
   - agent-runtime-and-harness
-last_updated: 2026-12-07
+last_updated: 2026-12-09
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -62,7 +62,7 @@ Bring every new surface under the shared conventions by restructuring presentati
 - Reports and AI Feedback follow the Workflows pattern: filters left, actions right, help text in a footer disclosure, list and detail at one bounded height.
 - Roster cards show the short model name and effort; the full provider path is in the tooltip and the detail panel.
 - "Follow coach" moved from the right pane's tab row to the recording heading beside "Compare changes"; the Takeaways tab leads with the summary and ends with its feedback prompt; the marker chip strip offers "Show all N (M more)".
-- The per-reply feedback prompt is plain text buttons at 12px that measure their own width: one row at 400px and wider, prompt above buttons from 300px, 2×2 below.
+- The per-reply feedback prompt is plain text buttons at 12px that measure their own width: one row at 400px and wider, prompt above buttons from 300px, 2×2 below. (The fixed 400px threshold was replaced on 2026-12-08 by content-based wrapping; see [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]].)
 
 ```mermaid
 flowchart TD

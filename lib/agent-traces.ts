@@ -20,6 +20,7 @@ import type {
   UsageSummary,
   UsageTotals,
   UsageBucket,
+  AgentModelUsageBucket,
   UsageWindowKey,
 } from "./agent-trace-types";
 
@@ -99,6 +100,20 @@ function classifyUsage(
     else if (role === "planner") stage = "planner-selection";
   }
   return { feature, stage };
+}
+function agentIdForUsage(feature: string, stage: string): string | null {
+  if (stage === "audit") return "auditor";
+  if (
+    feature === "reflection" ||
+    feature === "pre-intake" ||
+    feature === "background-solving"
+  )
+    return "coach";
+  if (feature === "coaching") return "focused";
+  if (feature === "java-help") return "reference";
+  if (feature === "evaluation") return "evaluator";
+  if (feature === "planning") return "planner";
+  return null;
 }
 export function hasKnownUsage(usage: unknown): boolean {
   if (!usage || typeof usage !== "object" || Array.isArray(usage)) return false;
@@ -1197,6 +1212,7 @@ export class TraceStore {
         const features = new Map<string, UsageBucket>();
         const stages = new Map<string, UsageBucket>();
         const models = new Map<string, UsageBucket>();
+        const agentModels = new Map<string, AgentModelUsageBucket>();
         const sessions = new Set<string>();
         for (const r of subset) {
           addRow(totals, r);
@@ -1237,6 +1253,16 @@ export class TraceStore {
             models.set(mk, mb);
           }
           addRow(mb, r);
+          const agentId = agentIdForUsage(fk, sk);
+          if (agentId) {
+            const amKey = `${agentId}\0${mk}`;
+            let amb = agentModels.get(amKey);
+            if (!amb) {
+              amb = { ...emptyTotals(), agentId, model: mk };
+              agentModels.set(amKey, amb);
+            }
+            addRow(amb, r);
+          }
         }
         const sessionCount = sessions.size;
         return {
@@ -1257,6 +1283,9 @@ export class TraceStore {
             (a, b) => b.totalTokens - a.totalTokens || b.calls - a.calls,
           ),
           byModel: [...models.values()].sort(
+            (a, b) => b.totalTokens - a.totalTokens || b.calls - a.calls,
+          ),
+          byAgentModel: [...agentModels.values()].sort(
             (a, b) => b.totalTokens - a.totalTokens || b.calls - a.calls,
           ),
         };

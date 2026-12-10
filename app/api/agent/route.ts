@@ -16,8 +16,9 @@ import {
   synthesizeAttemptDebrief,
   waitForInFlightDebrief,
 } from "@/lib/reflection-service";
-import { resolveBackgroundSettings } from "@/lib/agent-settings";
+import { resolveBackgroundSettings, summarizeProviderExpectation } from "@/lib/agent-settings";
 import { readAgentSettings } from "@/lib/agent-settings-store";
+import { collectEvalModelHints } from "@/lib/eval-model-hints";
 import { needsReflectionIntake } from "@/lib/reflection-intake";
 import { isDebriefReady, replayFocusSchema } from "@/lib/reflection";
 import {
@@ -44,7 +45,18 @@ const locks = (globalLocks.duoAgentLocks ??= new Set<string>());
 export async function GET(req: Request) {
   try {
     localRequest(req);
-    return json(await agent().status());
+    const status = await agent().status();
+    if (Array.isArray(status.providers) && status.providers.length > 0) {
+      const hints = collectEvalModelHints();
+      return json({
+        ...status,
+        providers: status.providers.map((p) => {
+          const exp = summarizeProviderExpectation(p.id, p.name, hints);
+          return exp ? { ...p, expectedSummary: exp.compactText } : p;
+        }),
+      });
+    }
+    return json(status);
   } catch (e) {
     return failure(e);
   }

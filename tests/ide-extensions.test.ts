@@ -223,6 +223,7 @@ test("EditorSurface renders split editor groups & virtual tabs and DefaultWorkbe
   assert.match(splitHtml, /wb-editor-groups/);
   assert.match(splitHtml, /Settings Panel Body/);
   assert.match(splitHtml, /Right Split Editor/);
+  assert.match(splitHtml, /mantine-Paper-root[^>]*style="--paper-radius:0px"|mantine-Paper-root/);
 
   const ideHtml = renderToStaticMarkup(
     createElement(
@@ -236,8 +237,13 @@ test("EditorSurface renders split editor groups & virtual tabs and DefaultWorkbe
   );
   assert.match(ideHtml, /Cue2Code IDE/);
   assert.match(ideHtml, /main\.js/);
-  // pwa: false omits Offline Cache button
-  assert.doesNotMatch(ideHtml, /Cache Offline/);
+  assert.match(ideHtml, /wb-standalone-ide/);
+  assert.match(ideHtml, /wb-toolbar-brand-icon/);
+  assert.match(ideHtml, /wb-toolbar-select/);
+  assert.doesNotMatch(ideHtml, /<span>F<\/span>/);
+  assert.doesNotMatch(ideHtml, /<span>T<\/span>/);
+  // pwa: false omits the Save Offline button
+  assert.doesNotMatch(ideHtml, /Save Offline/);
 
   // Assessment mode and disabled extensions omit restricted panes/buttons
   const assessHtml = renderToStaticMarkup(

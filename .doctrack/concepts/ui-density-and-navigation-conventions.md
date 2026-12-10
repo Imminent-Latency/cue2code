@@ -9,7 +9,8 @@ related_features:
   - promptbook-reference-help
   - agent-runtime-and-harness
   - ratings-memory-and-prescription
-last_updated: 2026-12-07
+  - editor-and-languages
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/concept
@@ -20,7 +21,7 @@ tags:
 # UI Density and Navigation Conventions
 
 ## What it is
-The presentation rules every Cue2Code page follows. They were established over three UI quality passes (2026-11-26, 2026-11-30, 2026-12-07) and are enforced by review and by a screenshot walkthrough, not by code. New UI is expected to meet them when it ships; the third pass existed because a week of new surfaces (Eval Suite, Advent of Code, modular workbench, feedback, reports) had not.
+The presentation rules every Cue2Code page follows. They were established over four UI quality passes (2026-11-26, 2026-11-30, 2026-12-07, 2026-12-08) and are enforced by review and by a screenshot walkthrough, not by code. New UI is expected to meet them when it ships; the third pass existed because a week of new surfaces (Eval Suite, Advent of Code, modular workbench, feedback, reports) had not, and the fourth because the modular IDE platform (`/ide`, built-in extension panes), the six-language surfaces and the Advent of Code run configuration had not.
 
 **Spacing and type tokens (`app/globals.css` `:root`)**
 - Padding and gaps on every bordered surface come from `--space-1..6` (4/8/12/16/20/24px), `--space-8` (32px), `--space-10` (40px), `--panel-padding` (23px) and `--panel-padding-compact` (16px). Radii come from `--radius-sm`, `--radius-md`, `--radius-panel`.
@@ -39,6 +40,9 @@ The presentation rules every Cue2Code page follows. They were established over t
 - Long lists are bounded: either the first N rows followed by "Show all N (M more)" (class `earlier-show-all`), or a scrolling region with a fixed height.
 - A list beside its detail shares one bounded height and each side scrolls on its own (Agents › Workflows, Reports, AI Feedback; Eval Suite Results Matrix + inspector; Eval Suite Trace Inspector).
 - Repeating records (trace steps, provider forms) collapse to a one-line summary and expand on demand; failures start expanded.
+- Cards with the same anatomy merge into one card with a row per item (Settings › Connections "Editor languages": one row per language with its state, one line of detail and its own action, the long explanations behind a disclosure).
+- Leaderboards and scorecards show 12 rows, then "Show all N (M more)"; a row the reader selected stays visible. Charts on a run Overview show one at a time behind a level-3 switch.
+- Below 700px a stacked list and detail keep their bounded heights (list capped at 300px on top), so a selected record does not grow the page.
 - Wide tables scroll inside their own container with a visible edge cue. No page overflows horizontally at 1440, 1024 or 760px.
 
 **Toolbars, help copy and overlays**
@@ -46,8 +50,19 @@ The presentation rules every Cue2Code page follows. They were established over t
 - Explanatory copy lives in a footer disclosure ("About these logs", "About these reports", "About this dataset") rather than above the content.
 - The toast deck (`components/overlay-toast.tsx`) sits bottom-right of the main column on ordinary pages and top-right below the toolbar and pane-header rows in full-height session views, so it never covers the breadcrumb bar, page title, Run, Submit, Compare changes or Report a problem.
 - Truncation is allowed only where a `title` or an expanded state recovers the full text.
+- Detail panels are stacks of flush sections with one side padding; code, JSON, replies and thinking summaries inside them stop at 280px and scroll.
+- A prompt and its buttons share a row whenever both fit and the buttons drop below otherwise (the per-reply feedback prompt measures its content, not a fixed width).
+
+**One control per action, one line per status**
+- A view shows each action once. When the page toolbar carries Run, the terminal pane omits its own (`TerminalPane showRun={false}` on `/ide` and the Advent of Code day page; Stop and Clear stay in the terminal). Controls that configure an action attach to it: the Advent of Code run configuration is the second half of the toolbar's split button `[Run | entry file ▾]`.
+- A view shows each status once. Where a global status bar carries diagnostics, cursor and language, the editor pane's footer is omitted (`EditorSurface showStatus={false}` on `/ide`).
+- An explanation of each option lives in the option (a second line in the `Select` dropdown, as in Platform preset and the model pickers), not in a paragraph beside the control.
+- People see names, not ids: "JavaScript", "C++", "Python 3.14" rather than "JAVASCRIPT", "CPP", "TS" (`formatLanguageName` in the status-bar extension, `profileLabel` in onboarding).
+- Two notices that say the same thing collapse to the more specific one (the generic bridge alert is skipped while the C++23 bridge toast covers the same issue).
 
 **Shared primitives.** `PageHeader`, `PageTabs`, `PageTabPanel`, `SectionSwitch`, `EmptyState`, `StatTile`, `ConfirmButton` and `Button` in `components/ui.tsx`. Feature code uses these instead of raw Mantine buttons or parallel tab components (the provider card's actions were nearly invisible until they moved to the shared `Button`).
+
+**Package UI.** Code under `packages/` cannot import `components/ui.tsx` or anything else from the host app (`tests/package-boundaries.test.ts`), and `packages/agents` cannot use Mantine. Package UI is plain elements with `.wb-*` classes from `packages/workbench/src/workbench.css`, held to the same tokens and the same 12px floor. That file is the package's stand-alone copy of the shell styles; `/ide` loads `app/globals.css` and then `workbench.css`, which wins ties, so a shell rule changed in one file is mirrored in the other. A host changes what a shell pane shows through its props (`showRun`, `argsLabel`, `showStatus`), not through CSS that hides parts of it.
 
 ## Where it appears
 
@@ -61,11 +76,13 @@ graph LR
     CON --> PB[promptbook-reference-help]
     CON --> AR[agent-runtime-and-harness]
     CON --> RAT[ratings-memory-and-prescription]
+    CON --> ED[editor-and-languages]
     CON --> DEC[chose-condensed-nested-layouts-over-long-pages]
-    class CON,WS,EVAL,AOC,DIAG,COACH,PB,AR,RAT,DEC internal-link;
+    CON --> DEC2[chose-one-control-per-action-and-merged-row-cards]
+    class CON,WS,EVAL,AOC,DIAG,COACH,PB,AR,RAT,ED,DEC,DEC2 internal-link;
 ```
 
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]] — tokens and shared primitives ([[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]], [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]), toast placement ([[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]), workbench rails and docks ([[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]]), Settings ([[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]).
+- [[features/workspace-shell-and-routing|Workspace Shell and Routing]] — tokens and shared primitives ([[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]], [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]), toast placement ([[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]), workbench rails and docks ([[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]), the standalone IDE and its extension panes ([[components/workspace-shell-and-routing/modular-dockable-workbench|Modular Dockable Workbench]]), Settings ([[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]).
 - [[features/agent-eval-suite|Agent Eval Suite]] — catalog switch, bounded run list, shared-height matrix and inspector, folded trace story ([[components/agent-eval-suite/evals-dashboard-and-trace-viewer|Evals Dashboard and Trace Viewer]]).
 - [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] — list/detail pattern and footer disclosures ([[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]], [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]], [[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]]).
 - [[features/advent-of-code-workbench|Advent of Code Workbench]] — calendar grid and day workbench ([[components/advent-of-code-workbench/aoc-workbench-ui|AoC Workbench UI]]).
@@ -73,13 +90,15 @@ graph LR
 - [[features/promptbook-reference-help|Promptbook Reference Help]] — Promptbook bar and the feedback prompt's width-aware layouts ([[components/promptbook-reference-help/promptbook-panel-and-composer|Promptbook Panel and Composer]]).
 - [[features/agent-runtime-and-harness|Agent Runtime and Harness]] — collapsed provider rows and model pickers ([[components/agent-runtime-and-harness/openai-compat-runtime|OpenAI-Compat Runtime]], [[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]]).
 - [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] — Progress tabs and measured-width charts ([[components/ratings-memory-and-prescription/progress-and-skill-visuals|Progress and Skill Visuals]]).
+- [[features/editor-and-languages|Editor and Languages]] — readable language names in pickers, the status bar and the per-language runtime rows.
 
 ## Key decisions & contracts
 - [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]] records the choices made for the surfaces added in early December 2026 and the alternatives rejected.
+- [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]] records the fourth pass: the standalone IDE, the Advent of Code run controls, the merged editor-language card, the Eval Suite chart switch, and the alternatives rejected.
 - [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]: level-2 tabs are part of the URL; level-3 switches are local state and are not deep-linkable.
 - Presentation changes must not change behaviour: no changes to data flow, API calls or route contracts, and every capability stays reachable.
 - UI tests assert on rendered component output (`renderToStaticMarkup` in `tests/ui-modules.test.ts`, `tests/overlay-toast.test.ts`, `tests/report-problem.test.ts`); check them when changing rendered labels or ARIA attributes.
 
 ## How it is verified
-- UI work is checked on a second dev server on another port with a read-only copy of the data directory, because the owner's practice server serves the production build and `next build` would rewrite it underneath. The browser script lets only GET requests through, so nothing is written and no model call starts.
-- A walkthrough visits every route in `lib/routes.ts` by URL at 1440, 1024 and 760px and records page height, internal scroll regions, horizontal overflow, clipped elements, text below 12px (including SVG text at rendered size) and console errors. States the walkthrough cannot reach (open menus, populated lists where the data is empty, error and loading states) are rendered with fixtures.
+- UI work is checked on a second dev server on another port with a read-only copy of the data directory, because the owner's practice server serves the production build and `next build` would rewrite it underneath. The browser script lets only GET requests through, so nothing is written and no model call starts. The typefaces (DM Sans, Manrope) load from Google Fonts through the `@import` at the top of `app/globals.css` and set every text width, so the script lets those two font hosts through and aborts every other outside request; a screenshot without them measures a different layout.
+- A walkthrough visits every route in `lib/routes.ts` by URL at 1440, 1024 and 760px and records page height, internal scroll regions, horizontal overflow, clipped elements, text below 12px (including SVG text at rendered size) and console errors. The walkthrough waits for the app state request and for late-mounting views (reflection workspace, Advent of Code day, `/ide`) before it measures, because under load a page can still be showing Today with zero counts. States the walkthrough cannot reach (open menus, populated lists where the data is empty, error and loading states) are rendered with fixtures.

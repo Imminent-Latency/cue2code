@@ -329,9 +329,7 @@ export default function ProblemPrescription({
               <span>
                 <Timer size={15} /> {p.minutes} min suggested
               </span>
-              <span>
-                {p.kind === "revisit" ? "Useful revisit" : "Next challenge"}
-              </span>
+              {p.kind === "revisit" && <span>Useful revisit</span>}
             </div>
             {spoilerUnlocked ? (
               <details className="prescription-evidence">

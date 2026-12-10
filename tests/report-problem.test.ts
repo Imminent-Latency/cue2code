@@ -11,7 +11,12 @@ import { TraceStore } from "../lib/agent-traces";
 import { ReviewFlags } from "../lib/review-flags";
 import { computeHighlightPercentBox } from "../lib/page-inspector";
 import { GET, POST } from "../app/api/review-flags/route";
-import { AiFeedbackPrompt } from "../components/feedback";
+import {
+  AiFeedbackPrompt,
+  AiFeedbackProvider,
+  resolveInlineFeedbackMode,
+} from "../components/feedback";
+import type { AiFeedbackSummary } from "../lib/ai-feedback-types";
 import { ReportProblemButton } from "../components/report-problem";
 import { WorkbenchToolbar } from "../components/workbench";
 
@@ -171,4 +176,78 @@ test("AiFeedbackPrompt, ReportProblemButton, and WorkbenchToolbar render expecte
     }),
   );
   assert.match(toolbarHtml, /Report a problem/);
+});
+
+test("AiFeedbackPrompt inline collapses to saved summary on hydration and supports Edit mode", () => {
+  const rxId = randomUUID();
+  const subjectKey = `prescription:${rxId}`;
+  const savedItem: AiFeedbackSummary = {
+    id: randomUUID(),
+    subjectKey,
+    createdAt: 1796880000000,
+    updatedAt: 1796880001000,
+    kind: "prescription",
+    sentiment: "mixed",
+    score: 2,
+    polarity: "negative",
+    note: "This doesn't have to do with the problem itself",
+    title: "Arithmetic Subarrays",
+    mode: "practice",
+    traceState: "captured",
+    traceCount: 1,
+  };
+
+  // Before feedback is recorded: inline shows 4-button rating bar.
+  const unsavedHtml = render(
+    createElement(
+      AiFeedbackProvider,
+      null,
+      createElement(AiFeedbackPrompt, {
+        variant: "inline",
+        prompt: "How is this recommendation?",
+        target: { kind: "prescription", prescriptionId: rxId },
+      }),
+    ),
+  );
+  assert.match(unsavedHtml, /How is this recommendation\?/);
+  assert.match(unsavedHtml, /role="radiogroup"/);
+  assert.doesNotMatch(unsavedHtml, /ai-feedback-inline-row is-saved/);
+
+  // Once feedback is hydrated in context (e.g., on initial load or page refresh):
+  // inline immediately renders the compact saved summary row with Edit toggle.
+  const hydratedHtml = render(
+    createElement(
+      AiFeedbackProvider,
+      { initialItems: { [subjectKey]: savedItem } },
+      createElement(AiFeedbackPrompt, {
+        variant: "inline",
+        prompt: "How is this recommendation?",
+        target: { kind: "prescription", prescriptionId: rxId },
+      }),
+    ),
+  );
+  assert.match(hydratedHtml, /class="ai-feedback-inline-row is-saved"/);
+  assert.match(hydratedHtml, /Needs work/);
+  assert.match(hydratedHtml, /This doesn(?:&#x27;|&#39;|')t have to do with the problem/);
+  assert.match(hydratedHtml, />Edit<\/button>/);
+  assert.doesNotMatch(hydratedHtml, /role="radiogroup"/);
+
+  // Mode transitions: async hydration collapses when not editing/annotating,
+  // while active draft note editing keeps the composer open.
+  assert.equal(
+    resolveInlineFeedbackMode({ hasSaved: false, editing: false, noteOpen: false }),
+    "rating-bar",
+  );
+  assert.equal(
+    resolveInlineFeedbackMode({ hasSaved: true, editing: false, noteOpen: false }),
+    "saved-summary",
+  );
+  assert.equal(
+    resolveInlineFeedbackMode({ hasSaved: true, editing: false, noteOpen: true }),
+    "rating-bar",
+  );
+  assert.equal(
+    resolveInlineFeedbackMode({ hasSaved: true, editing: true, noteOpen: false }),
+    "rating-bar",
+  );
 });

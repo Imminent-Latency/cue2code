@@ -1090,6 +1090,7 @@ export class AocStore {
   async markPendingHelpStopped(
     day: number,
     year = AOC_YEAR,
+    reason = "Stopped by user.",
   ): Promise<AocHelpEntry[]> {
     return this.transaction(async () => {
       const current = await this.getDay(day, "java", year);
@@ -1102,7 +1103,7 @@ export class AocStore {
           const stopped: AocHelpEntry = {
             ...h,
             state: "failed",
-            error: "Stopped by user.",
+            error: reason,
           };
           await this.insertHelpEventIfMissingInTx({
             year,
@@ -1117,7 +1118,7 @@ export class AocStore {
             payload: {
               question: h.question,
               ...(h.threadId ? { threadId: h.threadId } : {}),
-              error: "Stopped by user.",
+              error: reason,
               durationMs: Math.max(0, now - h.askedAt),
               ...(h.activeFile ? { activeFile: h.activeFile } : {}),
               ...(h.entryPath ? { entryPath: h.entryPath } : {}),

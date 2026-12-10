@@ -85,6 +85,12 @@
   border-radius: var(--mantine-radius-lg);
   background: var(--mantine-color-dark-7);
 }
+.mantine-Paper-root.panel.wb-center-pane,
+.assessment-workbench .mantine-Paper-root.panel.coding-pane,
+.assessment-workbench .mantine-Paper-root.panel.problem-pane {
+  border: 0;
+  border-radius: 0;
+}
 .mantine-Paper-root.next-card,
 .mantine-Paper-root.session-check.ready {
   background: #173126;
@@ -467,6 +473,17 @@
 .timeline-chip-row > .reflection-flags {
   flex: 1 1 auto;
   min-width: 0;
+}
+/* Collapsed with chips past the edge: the strip ends on the last whole chip
+   and "Show all N (M more)" stands in for the rest (no sliced chip, no fade). */
+.reflection-flags.clipped {
+  overflow-x: hidden;
+  padding-right: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.reflection-flags.clipped > [data-overflow] {
+  visibility: hidden;
 }
 /* Expanded: wrapped rows, bounded to three so the recording keeps its room. */
 .reflection-flags.expanded {
@@ -1411,8 +1428,8 @@
 }
 .java-help-note {
   margin: 0;
-  padding: 12px 16px;
-  font-size: 12px;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--type-caption);
   line-height: 1.6;
   color: var(--muted);
   border-bottom: 1px solid var(--line);
@@ -1421,16 +1438,18 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 16px;
+  padding: var(--space-4);
 }
 .java-help-exchange {
-  padding: 14px 0;
+  padding: var(--space-4) 0;
   border-bottom: 1px solid var(--line);
 }
-.java-help-messages > .java-help-exchange:first-child {
+/* Exchanges are the only <article>s in the list (the scroll anchor and error
+   follow them as <div>/<p>), so *-of-type finds the real first and last. */
+.java-help-messages > .java-help-exchange:first-of-type {
   padding-top: 0;
 }
-.java-help-messages > .java-help-exchange:last-child {
+.java-help-messages > .java-help-exchange:last-of-type {
   border-bottom: 0;
   padding-bottom: 0;
 }
@@ -1458,17 +1477,22 @@
   line-height: 1.65;
   color: #c3cfd2;
 }
+.java-help-exchange .coach-prose pre {
+  padding: var(--space-3);
+  margin: var(--space-3) 0;
+}
 .promptbook-user-row {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: var(--space-1);
   margin-bottom: var(--space-3);
 }
 .promptbook-user-bubble {
-  max-width: 92%;
-  padding: 10px 13px;
-  border-radius: 12px 12px 4px 12px;
+  max-width: min(92%, 480px);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md) var(--radius-md) 3px var(--radius-md);
   background: #1f332b;
   border: 1px solid #314f41;
   color: var(--text);
@@ -1487,34 +1511,41 @@
 .promptbook-user-bubble .coach-prose > :last-child {
   margin-bottom: 0;
 }
-.promptbook-user-bubble .chat-code-context {
-  margin-top: 8px;
-}
-.java-help-exchange .promptbook-user-bubble .chat-code-context details,
+/* The saved code context is a footer line of the bubble, not a card inside it. */
 .java-help-exchange .promptbook-user-bubble .chat-code-context.saved {
-  margin: 0;
-  background: rgba(16, 22, 25, 0.45);
-  border-color: rgba(184, 234, 203, 0.22);
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) 0 0;
+  border: 0;
+  border-top: 1px solid rgba(184, 234, 203, 0.16);
+  border-radius: 0;
+  background: none;
+}
+.promptbook-user-bubble .chat-code-context.saved > summary {
+  color: #9fb9ad;
+}
+.promptbook-user-bubble .chat-code-context.saved pre {
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: rgba(16, 22, 25, 0.5);
 }
 .promptbook-meta-tag {
-  font-size: 11px;
+  font-size: var(--type-caption);
   font-weight: 600;
   color: var(--muted);
-  letter-spacing: 0.02em;
 }
 .promptbook-redirect-row {
   display: flex;
   align-items: center;
-  margin-bottom: 6px;
+  margin-bottom: var(--space-2);
 }
 .promptbook-redirect-note {
   display: inline-block;
-  padding: 2px 8px;
+  padding: 1px var(--space-2);
   border-radius: 999px;
   border: 1px solid rgba(232, 196, 139, 0.35);
   background: rgba(232, 196, 139, 0.1);
   color: var(--amber);
-  font-size: 11px;
+  font-size: var(--type-caption);
   font-weight: 600;
 }
 .java-help-sources {

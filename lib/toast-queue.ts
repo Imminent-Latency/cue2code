@@ -70,3 +70,16 @@ export function visibleCollapsedSlice<T>(
   }
   return result;
 }
+
+export const INLINE_PROGRESS_BUSY_LABELS = new Set([
+  "Reviewing the evidence",
+  "Talking through your reasoning",
+  "Stopping",
+]);
+
+export function shouldSuppressInlineBusyToast(opts: {
+  inReviewOrCoaching: boolean;
+  busy: string;
+}): boolean {
+  return opts.inReviewOrCoaching && INLINE_PROGRESS_BUSY_LABELS.has(opts.busy);
+}

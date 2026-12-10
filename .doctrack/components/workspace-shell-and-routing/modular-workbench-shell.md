@@ -8,7 +8,11 @@ files:
   - components/workbench/workbench-toolbar.tsx
   - components/workbench/use-workbench-layout.ts
   - components/split-pane.tsx
-last_updated: 2026-12-07
+  - packages/workbench/src/components/workbench-shell.tsx
+  - packages/workbench/src/components/workbench-toolbar.tsx
+  - packages/workbench/src/components/split-pane.tsx
+  - packages/workbench/src/workbench.css
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -56,7 +60,8 @@ Pure layout state machine and preset feature-flag resolver:
     3. Vertical `SplitPane` (`splitStorageKeys.bottom`, default `64%`) separating `center` from bottom dock.
   - **Bottom rail only when needed**: `.wb-rail-left` / `.wb-rail-right` are always shown (they are the only way to reopen a collapsed side dock), but `.wb-rail-bottom` renders only while the bottom dock is collapsed or empty (as a drop target). An expanded bottom dock already lists the same tabs, move menu, reset and collapse in its `.wb-dock-header`, so the rail would duplicate them (UI pass 2026-12-07). The rail's "Reset layout" button stays reachable through the dock header's move menu.
   - **Drag-and-Drop (`DND_MIME = "application/x-cue2code-wb-window"`)**: Rail buttons, dock headers, and individual dock tabs are draggable and droppable. Dropping on a rail or header appends to that zone; dropping on a tab inserts at `idx` (`wb-drop-before` indicator). Empty rails reveal `.is-empty-target` drop hints while dragging a compatible window.
-  - **Dock Header Controls**: Renders `activeWin.headerActions`, a Mantine `<Menu>` ("Dock in" / "Move to {Zone}" + "Reset layout") when `features.allowMoveWindows`, and a collapse button when `features.allowCollapseZones`. Both icon buttons (`.wb-dock-action-btn`) are 28×28 with `title` + `aria-label`; rail labels, count badges (`.wb-rail-badge`, `.wb-tab-badge`) and rail utility buttons use the 12px caption size.
+  - **Dock Header Controls**: Renders `activeWin.headerActions`, a Mantine `<Menu>` ("Dock in" / "Move to {Zone}" + "Reset layout") when `features.allowMoveWindows`, and a collapse button when `features.allowCollapseZones`. Both icon buttons (`.wb-dock-action-btn`) are 28×28 with `title` + `aria-label` (a pressed toggle such as the split-editor button is styled through `aria-pressed`); rail labels, count badges (`.wb-rail-badge`, `.wb-tab-badge`) and rail utility buttons use the 12px caption size. `.wb-dock-tabs` fades its trailing 16px like the editor tab strip, so a tab cut off by the dock actions in a narrow dock reads as "more" (UI pass 2026-12-08).
+  - **Two stylesheets**: the app styles the shell in `app/globals.css`; `packages/workbench/src/workbench.css` is the package's stand-alone copy, and `/ide` loads both (the package file loads later and wins ties). The shell, dock, rail and split-divider rules are kept identical in both (the divider is the app's 7px bar with a centred grip; `--wb-type-caption` falls back to 12px). The explorer, editor tab strip, terminal and editor status rules exist only in `globals.css`.
   - **Mount Preservation**: Inactive dock tab panels stay mounted with `style={{ display: visible ? "flex" : "none" }}` so embedded editors, test inputs, and Promptbook chat state survive tab switches.
   - Supports `inert` and `ariaHidden` on `.wb-workbench` (used when an active assessment is paused).
 

@@ -17,8 +17,15 @@ import type { EditorChatBinding } from "../components/use-editor-chat";
 import ProblemPrescription from "../components/problem-prescription";
 import CoachText from "../components/coach-text";
 import QuestionReviewDetails from "../components/question-review-details";
+import ProgressView, { SKILLS_VIEW_INTRO } from "../components/progress-view";
+import {
+  ProgressSkillProfile,
+  ProgressSkillSummary,
+  type RatingsProfileDto,
+} from "../components/skill-profile";
 import { computeMovedPath, parentFolderPath } from "../lib/file-tree";
 import { prescriptionPolicyFor } from "../lib/prescription";
+import { DOMAIN_LABELS, DOMAINS } from "../lib/skill-ratings";
 import type { AocHelpEntry } from "../lib/aoc-types";
 import type { ResearchSource } from "../lib/research-types";
 import type { JavaHelp } from "../lib/types";
@@ -397,6 +404,8 @@ test("ProblemPrescription renders breadth rationale honestly and gates selection
     },
   });
   assert.match(breadthHtml, /Breadth/);
+  assert.doesNotMatch(breadthHtml, /Next challenge/);
+  assert.match(renderRx({ kind: "revisit" }), /Useful revisit/);
   assert.match(breadthHtml, /Sorting &amp; Intervals/);
   assert.match(breadthHtml, /Implementation/);
   assert.match(
@@ -687,4 +696,133 @@ test("Promptbook exchanges highlight user messages as chat bubbles without speak
   assert.doesNotMatch(aocHtml, /You ·/);
   assert.doesNotMatch(aocHtml, /Java 25 reference/);
   assert.doesNotMatch(aocHtml, />Promptbook(?: ·|<)/);
+
+  // When an entry is pending, AocHelpChat exposes a working Stop control instead of a disabled Ask button.
+  const pendingAocHtml = render(
+    createElement(AocHelpChat, {
+      day: 1,
+      language: "java",
+      open: true,
+      embedded: true,
+      entries: [
+        {
+          id: "a-pending",
+          threadId: "t1",
+          language: "java",
+          question: "Still running lookup",
+          askedAt: 300,
+          state: "pending",
+        },
+      ],
+      onChange: () => {},
+      onClose: () => {},
+      editor: mockEditorBinding,
+    }),
+  );
+  assert.match(pendingAocHtml, /Stop/);
+  assert.match(pendingAocHtml, /Looking up the Java 25 reference/);
+});
+
+test("Progress Overview and Skills render calibration disclaimers and About these ratings disclosure", () => {
+  const sampleRatings: RatingsProfileDto = {
+    revealed: false,
+    prescribedCount: 1,
+    prescribedGradedCount: 1,
+    calibrationTarget: 4,
+    revealText: "1000 ± 220",
+    globalMu: 1000,
+    globalSigma: 220,
+    consecutiveMisses: 0,
+    complexityCalibration: {
+      time: { accurate: 1, inaccurate: 0, unsure: 0, formatted: "1 of 1 accurate, 0 unsure" },
+      space: { accurate: 0, inaccurate: 1, unsure: 0, formatted: "0 of 1 accurate, 0 unsure" },
+    },
+    domains: DOMAINS.map((id) => ({
+      id,
+      label: DOMAIN_LABELS[id],
+      implDisplay: 1000,
+      implLatent: 1000,
+      implSigma: 110,
+      implProvisional: true,
+      selDisplay: 1000,
+      selLatent: 1000,
+      selSigma: 110,
+      selProvisional: true,
+      rusty: false,
+      implAttempts: 0,
+      lastDay: null,
+    })),
+    concepts: [],
+    trajectory: [],
+    preferences: { focusDomains: [], mutedDomains: [] },
+    onboarding: {
+      startingTier: "foundations",
+      welcomeDismissed: true,
+      showWelcomePicker: false,
+    },
+    pendingJobCount: 0,
+    failedJobCount: 0,
+    gate: { allowed: true },
+    deferredReflections: [],
+    catalogSync: {
+      catalogCount: 50,
+      totalNum: 50,
+      nextSkip: 0,
+      lastCompletedAt: Date.now(),
+      needsRefresh: false,
+      consecutiveErrors: 0,
+      backoffUntil: null,
+    },
+  };
+
+  assert.match(SKILLS_VIEW_INTRO.ratings, /Don't be discouraged by early dips/);
+  assert.match(SKILLS_VIEW_INTRO.recall, /Recall naturally dips between sessions/);
+  assert.equal(SKILLS_VIEW_INTRO.evidence, "Observations, not mastery scores.");
+
+  const summaryHtml = render(
+    createElement(ProgressSkillSummary, {
+      ratings: sampleRatings,
+      onViewSkills: () => {},
+    }),
+  );
+  assert.match(
+    summaryHtml,
+    /<p class="skill-summary-note">Early ratings swing and often dip as the model calibrates from 1000 and probes weaker domains\.<\/p>/,
+  );
+
+  const skillsViewHtml = render(
+    createElement(ProgressView, {
+      state: {
+        attempts: [],
+        followups: [],
+        ratings: sampleRatings,
+        importedHistory: [],
+        profiles: { activeProfileId: "default", profiles: [] },
+      },
+      tab: "skills",
+      onTabChange: () => {},
+      onOpen: () => {},
+      onRefresh: async () => {},
+      onError: () => {},
+    }),
+  );
+  assert.match(
+    skillsViewHtml,
+    /<p class="progress-intro">Don(?:&#x27;|&#39;|')t be discouraged by early dips—ratings start at a neutral 1000 baseline and often drop while calibrating and finding weaker domains\.<\/p>/,
+  );
+  assert.match(skillsViewHtml, /<details class="ratings-about">/);
+  assert.match(skillsViewHtml, /About these ratings/);
+  assert.match(skillsViewHtml, /Neutral 1000 ± 220 start:/);
+  assert.match(skillsViewHtml, /Provisional/);
+  assert.match(skillsViewHtml, /Rusty/);
+
+  const recallOnlyHtml = render(
+    createElement(ProgressSkillProfile, {
+      ratings: sampleRatings,
+      view: "recall",
+      onRefresh: async () => {},
+      onError: () => {},
+    }),
+  );
+  assert.doesNotMatch(recallOnlyHtml, /class="ratings-about"/);
 });

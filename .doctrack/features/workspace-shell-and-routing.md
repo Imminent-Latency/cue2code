@@ -31,7 +31,15 @@ files:
   - components/welcome-onboarding.tsx
   - components/settings-view.tsx
   - components/connections-view.tsx
-last_updated: 2026-12-07
+  - packages/workbench/src/components/workbench-shell.tsx
+  - packages/workbench/src/components/workbench-toolbar.tsx
+  - packages/workbench/src/components/split-pane.tsx
+  - packages/workbench/src/components/editor-surface.tsx
+  - packages/workbench/src/components/terminal-pane.tsx
+  - packages/workbench/src/components/file-explorer.tsx
+  - packages/workbench/src/workbench.css
+  - packages/ide/src/default-workbench.tsx
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/feature
@@ -72,7 +80,7 @@ flowchart TD
 - [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]] — Preset-driven (`leetcode`, `aoc`, `sandbox`) 3-zone dockable IDE (`WorkbenchShell`, `useWorkbenchLayout`, `lib/workbench-layout.ts`), `WorkbenchToolbar`, and responsive `SplitPane` dividers.
 - [[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]] — Safe relative path normalization (`lib/file-tree.ts`) and interactive `FileExplorer` with inline CRUD, drag-and-drop reparenting, folder auto-expand, and portal context menus.
 - [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]] — Center `EditorSurface` (single/multi-file tabs, split editor groups, virtual tabs, + save/diagnostics footer), `TerminalPane` (streaming live runs + historical run selector), and Mantine-backed shared primitives (`components/ui.tsx`).
-- **Built-in IDE Extensions, AI Assistant & Offline/PWA Sandbox (Phase 4)** (`packages/workbench/src/ext/*`, `packages/agents/src/ext/ai-assistant.tsx`, `packages/vfs/src/pwa.ts`, `packages/ide`): Toggleable built-in `search`, `outline`, `command-palette`, `settings`, and `status-bar` extensions, policy-gated right-dock AI assistant, selective offline WASM caching + optional PWA (`/ide` standalone sandbox via `app/ide/page.tsx`).
+- [[components/workspace-shell-and-routing/modular-dockable-workbench|Modular Dockable Workbench]] — **Built-in IDE Extensions, AI Assistant & Offline/PWA Sandbox (Phase 4)** (`packages/workbench/src/ext/*`, `packages/agents/src/ext/ai-assistant.tsx`, `packages/vfs/src/pwa.ts`, `packages/ide`): Toggleable built-in `search`, `outline`, `command-palette`, `settings`, and `status-bar` extensions, policy-gated right-dock AI assistant, selective offline WASM caching + optional PWA (`/ide` standalone sandbox via `app/ide/page.tsx`).
 - [[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]] — Priority-sorted `ToastProvider`/`useManagedToast`/`ToastDeck` (`lib/toast-queue.ts`, `components/overlay-toast.tsx`) with RAF countdown rings, wheel/button deck cycling, and content-keyed dismissal.
 - [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]] — 4-step `WelcomeOnboarding` setup wizard, `SettingsView` hub (`General`, `Connections`, `Data & snapshots`), and `ConnectionsView` / `ConnectionLine` diagnostics.
 
@@ -91,7 +99,7 @@ flowchart TD
 ## Dependencies
 - **Internal**: [[features/storage-and-profiles|Storage and Profiles]], [[features/editor-and-languages|Editor and Languages]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]], [[features/assessment-and-recording|Assessment and Recording]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]], [[features/agent-eval-suite|Agent Eval Suite]]
 - **Concepts**: [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]], [[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]
-- **Decisions**: [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]], [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]]
+- **Decisions**: [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]], [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]], [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]]
 - **Interfaces**: [[interfaces/workspace-route-contract|Workspace Route Contract]]
 - **References**: [[references/imported/AGENTS|AGENTS.md]], [[references/imported/README|README.md]]
 - **External**: `next`, `react`, `@mantine/core`, `lucide-react`

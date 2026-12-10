@@ -30,6 +30,9 @@ const BROWSER_EXTRA_LANGUAGES: LanguageId[] = [
   "rust",
 ];
 
+// A language that is already warming has no warm-up action to offer.
+const RUNTIME_BUSY_RE = /^(Warming|Checking|Loading|Starting)\b/;
+
 // Settings › Connections. Pure view: all state and side effects stay in Workspace.
 export type ConnectionsViewProps = {
   connection: BridgeConnection;
@@ -84,6 +87,71 @@ export default function ConnectionsView({
     connection.kind === aocConnection.kind &&
     (connection.kind === "unsupported-browser" ||
       connection.kind === "untrusted-origin");
+  // Every editor language in one list: Java and C++ have their own engines,
+  // the other four share the browser WASM runtime loader.
+  type RuntimeTone = "ok" | "warn" | "pending";
+  const runtimeRows: {
+    id: LanguageId;
+    name: string;
+    status: string;
+    detail: string;
+    tone: RuntimeTone;
+    onWarm?: () => void;
+  }[] = [
+    {
+      id: "java",
+      name: languageConfig("java").label,
+      status: javaStatus,
+      detail: javaDetail,
+      tone:
+        javaStatus === "Java ready"
+          ? "ok"
+          : JAVA_ERROR_RE.test(javaStatus)
+            ? "warn"
+            : "pending",
+      onWarm: onWarmJava,
+    },
+    {
+      id: "cpp",
+      name: languageConfig("cpp").label,
+      status: cppStatus,
+      detail: cppDetail,
+      tone:
+        cppStatus === "C++23 ready"
+          ? "ok"
+          : cppStatus === "C++23 unavailable"
+            ? "warn"
+            : "pending",
+      onWarm: onWarmCpp,
+    },
+    ...BROWSER_EXTRA_LANGUAGES.map((langId) => {
+      const cfg = languageConfig(langId);
+      const entry = engineStatuses?.[langId];
+      const status = entry?.state || "Not loaded";
+      const tone: RuntimeTone =
+        status === ENGINE_READY_STATES[langId]
+          ? "ok"
+          : ENGINE_ERROR_RE.test(status)
+            ? "warn"
+            : "pending";
+      return {
+        id: langId,
+        name: cfg.label,
+        status,
+        detail: entry?.detail || cfg.profileLabel,
+        tone,
+        onWarm: onWarmEngine ? () => onWarmEngine(langId) : undefined,
+      };
+    }),
+  ];
+  const runtimeReady = runtimeRows.filter((r) => r.tone === "ok").length;
+  const runtimeFailing = runtimeRows.filter((r) => r.tone === "warn");
+  const warmAllRuntimes = () => {
+    onWarmJava();
+    onWarmCpp();
+    if (onWarmEngine)
+      for (const langId of BROWSER_EXTRA_LANGUAGES) onWarmEngine(langId);
+  };
   const bridgeAction = () => {
     onBridgeAction();
     if (sharedBridgeIssue) (onRecheckAocBridge ?? onAocBridgeAction)?.();
@@ -149,7 +217,6 @@ export default function ConnectionsView({
             open={
               connection.kind === "extension-missing" ||
               connection.kind === "permissions-missing" ||
-              connection.kind === "unsupported-browser" ||
               connection.kind === "untrusted-origin"
             }
           >
@@ -235,8 +302,8 @@ export default function ConnectionsView({
           <div className="connection-main">
             <h2>AI learning team</h2>
             <p>
-              Codex, Claude (Claude Agent SDK · ACP), and Antigravity
-              (Gemini · ACP). Choose models per feature in General.
+              Codex, Claude and Antigravity (Gemini) over ACP. Choose models
+              per feature in General.
             </p>
           </div>
           <div className="connection-status">
@@ -248,6 +315,7 @@ export default function ConnectionsView({
                   ok={!!p.signedIn}
                   label={`${p.name} · ${p.signedIn ? "Connected" : p.id === "openai-compat" ? "API key needed" : "Sign-in needed"}`}
                   detail={p.detail}
+                  expected={p.expectedSummary}
                 />
               ))
             ) : (
@@ -287,130 +355,121 @@ export default function ConnectionsView({
           </div>
         </Panel>
         <OpenAiProvidersCard onProvidersChanged={onRefreshRuntimes} />
-        <Panel className="panel connection-card">
+        <Panel className="panel connection-card runtime-card">
           <span className="connection-icon" aria-hidden="true">
             <Code2 size={18} />
           </span>
           <div className="connection-main">
-            <h2>Java in your browser</h2>
+            <h2>Editor languages</h2>
             <p>
-              Semantic completion from OpenJDK 25 javac compiled to WebAssembly
-              (zero proprietary runtime). No local language-server process
-              required.
+              Open-source browser WASM completion and diagnostics (zero
+              proprietary runtimes). Run and Submit use LeetCode’s judge.
             </p>
           </div>
           <div className="connection-status">
             <ConnectionLine
-              ok={javaStatus === "Java ready"}
+              ok={runtimeReady === runtimeRows.length}
               tone={
-                javaStatus === "Java ready"
-                  ? "ok"
-                  : JAVA_ERROR_RE.test(javaStatus)
-                    ? "warn"
+                runtimeFailing.length > 0
+                  ? "warn"
+                  : runtimeReady === runtimeRows.length
+                    ? "ok"
                     : "pending"
               }
-              label={javaStatus}
-              detail={javaDetail}
-            />
-            <p className="connection-note">
-              The runtime currently needs an internet connection. Run and Submit
-              use LeetCode’s judge.
-            </p>
-          </div>
-          <div className="connection-actions">
-            <Button className="button secondary" onClick={onWarmJava}>
-              Warm up Java <RotateCcw size={15} />
-            </Button>
-          </div>
-        </Panel>
-        <Panel className="panel connection-card">
-          <span className="connection-icon" aria-hidden="true">
-            <Code2 size={18} />
-          </span>
-          <div className="connection-main">
-            <h2>C++23 WASM &amp; local toolchain</h2>
-            <p>
-              Semantic completion, hover signatures, and diagnostics from browser
-              clangd-wasm or local clangd using ‑std=c++23.
-            </p>
-          </div>
-          <div className="connection-status">
-            <ConnectionLine
-              ok={cppStatus === "C++23 ready"}
-              tone={
-                cppStatus === "C++23 ready"
-                  ? "ok"
-                  : cppStatus === "C++23 unavailable"
-                    ? "warn"
-                    : "pending"
+              label={`${runtimeReady} of ${runtimeRows.length} languages ready`}
+              detail={
+                runtimeFailing.length > 0
+                  ? runtimeFailing.map((r) => r.status).join(" · ")
+                  : runtimeReady === runtimeRows.length
+                    ? "Every editor runtime is warm"
+                    : "The rest load on first use, or warm them up now"
               }
-              label={cppStatus}
-              detail={cppDetail}
             />
-            <p className="connection-note">
-              Browser clangd-wasm + YoWASP Clang run offline once cached; local
-              clangd (or DUO_CLANGD_BIN) acts as fallback. Run and Submit use
-              LeetCode’s judge.
-            </p>
           </div>
           <div className="connection-actions">
-            <Button className="button secondary" onClick={onWarmCpp}>
-              Warm up C++23 <RotateCcw size={15} />
+            <Button className="button secondary" onClick={warmAllRuntimes}>
+              Warm up all <RotateCcw size={15} />
             </Button>
           </div>
-        </Panel>
-        <Panel className="panel connection-card">
-          <span className="connection-icon" aria-hidden="true">
-            <Code2 size={18} />
-          </span>
-          <div className="connection-main">
-            <h2>Python, JS, TypeScript &amp; Rust in your browser</h2>
-            <p>
-              Zero-companion WASM runtimes (Pyodide 3.14 + ty/ruff, QuickJS-NG,
-              @tsrs/wasm TS 7, clean-room MIT Rust LSP).
-            </p>
-          </div>
-          <div className="connection-status">
-            {BROWSER_EXTRA_LANGUAGES.map((langId) => {
-              const cfg = languageConfig(langId);
-              const entry = engineStatuses?.[langId];
-              const label = entry?.state || "Not loaded";
-              const ready = label === ENGINE_READY_STATES[langId];
-              const isErr = ENGINE_ERROR_RE.test(label);
-              return (
-                <ConnectionLine
-                  key={langId}
-                  ok={ready}
-                  tone={ready ? "ok" : isErr ? "warn" : "pending"}
-                  label={`${cfg.shortLabel}: ${label}`}
-                  detail={entry?.detail || cfg.profileLabel}
-                />
-              );
-            })}
-            <p className="connection-note">
-              Bundled WASM assets are cached automatically after first warm-up.{" "}
-              <a
-                href="/runtimes/THIRD-PARTY-NOTICES.md"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Third-Party Runtime Notices
-              </a>
-            </p>
-          </div>
-          <div className="connection-actions">
-            {onWarmEngine && (
-              <Button
-                className="button secondary"
-                onClick={() => {
-                  for (const langId of BROWSER_EXTRA_LANGUAGES) {
-                    onWarmEngine(langId);
-                  }
-                }}
-              >
-                Warm up WASM runtimes <RotateCcw size={15} />
-              </Button>
-            )}
+          <div className="connection-setup connection-runtimes">
+            <ul
+              className="connection-runtime-list"
+              aria-label="Editor language runtimes"
+            >
+              {runtimeRows.map((row) => (
+                <li
+                  key={row.id}
+                  className="connection-runtime-row"
+                  data-tone={row.tone}
+                >
+                  <span
+                    className={
+                      row.tone === "ok"
+                        ? "connection-check"
+                        : `connection-check ${row.tone}`
+                    }
+                    aria-hidden="true"
+                  >
+                    {row.tone === "ok" ? (
+                      <Check size={14} />
+                    ) : row.tone === "warn" ? (
+                      <AlertTriangle size={13} />
+                    ) : (
+                      <Clock3 size={13} />
+                    )}
+                  </span>
+                  <strong className="connection-runtime-name">{row.name}</strong>
+                  <span className="connection-runtime-state">{row.status}</span>
+                  <span className="connection-runtime-detail" title={row.detail}>
+                    {row.detail}
+                  </span>
+                  {row.onWarm &&
+                  row.tone !== "ok" &&
+                  !RUNTIME_BUSY_RE.test(row.status) ? (
+                    <Button
+                      className="button secondary compact connection-runtime-warm"
+                      aria-label={`Warm up ${row.name}`}
+                      onClick={row.onWarm}
+                    >
+                      Warm up
+                    </Button>
+                  ) : (
+                    <span />
+                  )}
+                </li>
+              ))}
+            </ul>
+            <details className="connection-runtime-about">
+              <summary>About these runtimes</summary>
+              <ul>
+                <li>
+                  <strong>Java</strong>: semantic completion from javacs in a
+                  browser JVM, with no local language-server process. The
+                  runtime currently needs an internet connection.
+                </li>
+                <li>
+                  <strong>C++23</strong>: completion, hover signatures and
+                  diagnostics from browser clangd-wasm with YoWASP Clang
+                  (offline once cached), or local clangd (or DUO_CLANGD_BIN) as
+                  the fallback, using ‑std=c++23.
+                </li>
+                <li>
+                  <strong>Python, JS, TypeScript and Rust</strong>:
+                  zero-companion WASM runtimes (Pyodide 3.14 + ty/ruff,
+                  QuickJS-NG, @tsrs/wasm TS 7, clean-room MIT Rust LSP).
+                  Bundled assets are cached after the first warm-up.
+                </li>
+              </ul>
+              <p>
+                <a
+                  href="/runtimes/THIRD-PARTY-NOTICES.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Third-Party Runtime Notices
+                </a>
+              </p>
+            </details>
           </div>
         </Panel>
         <Panel className="panel connection-card">
@@ -449,11 +508,13 @@ export function ConnectionLine({
   tone,
   label,
   detail,
+  expected,
 }: {
   ok: boolean;
   tone?: "ok" | "warn" | "pending";
   label: string;
   detail: string;
+  expected?: string;
 }) {
   const resolvedTone = tone ?? (ok ? "ok" : "pending");
   return (
@@ -478,6 +539,9 @@ export function ConnectionLine({
       <div>
         <strong>{label}</strong>
         <small>{detail}</small>
+        {expected && (
+          <small className="connection-expected">Expected: {expected}</small>
+        )}
       </div>
     </div>
   );

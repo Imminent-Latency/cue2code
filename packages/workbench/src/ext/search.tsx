@@ -89,27 +89,20 @@ function SearchPane({ ctx }: { ctx: WorkbenchExtensionContext }) {
 
   return (
     <div className="wb-ext-pane" aria-label="Workspace search">
-      <div style={{ display: "flex", gap: 6 }}>
+      <div className="wb-ext-row">
         <input
           type="search"
+          className="wb-ext-input"
           aria-label="Search files"
           placeholder="Search across files…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          style={{
-            flex: 1,
-            background: "#0d1418",
-            color: "var(--wb-text)",
-            border: "1px solid var(--wb-border)",
-            borderRadius: 4,
-            padding: "4px 8px",
-            fontSize: 12,
-          }}
         />
         <button
           type="button"
-          className="wb-rail-util-btn"
+          className="wb-ext-toggle"
           aria-pressed={caseSensitive}
+          aria-label="Match case"
           onClick={() => setCaseSensitive((v) => !v)}
           title="Match case"
         >
@@ -117,48 +110,47 @@ function SearchPane({ ctx }: { ctx: WorkbenchExtensionContext }) {
         </button>
         <button
           type="button"
-          className="wb-rail-util-btn"
+          className="wb-ext-toggle"
           aria-pressed={useRegex}
+          aria-label="Use regular expression"
           onClick={() => setUseRegex((v) => !v)}
           title="Use regular expression"
         >
           .*
         </button>
       </div>
-      <div style={{ fontSize: 11, color: "var(--wb-muted)" }}>
-        {query.trim() ? `${matches.length} match${matches.length === 1 ? "" : "es"}` : "Type to search workspace files"}
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        {matches.map((m, idx) => (
-          <button
-            key={`${m.path}:${m.line}:${idx}`}
-            type="button"
-            onClick={() => {
-              ctx.workspace.openFile(m.path);
-              ctx.editor.revealRange({
-                startLine: m.line,
-                startColumn: m.column,
-              });
-            }}
-            style={{
-              textAlign: "left",
-              background: "transparent",
-              border: "1px solid transparent",
-              borderRadius: 4,
-              padding: "4px 6px",
-              cursor: "pointer",
-              color: "var(--wb-text)",
-            }}
-          >
-            <div style={{ fontSize: 11, color: "var(--wb-accent)" }}>
-              {m.path}:{m.line}
-            </div>
-            <div style={{ fontSize: 12, color: "var(--wb-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {m.preview}
-            </div>
-          </button>
-        ))}
-      </div>
+      <p className="wb-ext-meta" role="status">
+        {query.trim()
+          ? matches.length === 0
+            ? "No matches in workspace files."
+            : `${matches.length} match${matches.length === 1 ? "" : "es"}`
+          : "Type to search workspace files."}
+      </p>
+      {matches.length > 0 && (
+        <div className="wb-search-results">
+          {matches.map((m, idx) => (
+            <button
+              key={`${m.path}:${m.line}:${idx}`}
+              type="button"
+              className="wb-search-result"
+              title={`${m.path}:${m.line}  ${m.preview}`}
+              onClick={() => {
+                ctx.workspace.openFile(m.path);
+                ctx.editor.revealRange({
+                  startLine: m.line,
+                  startColumn: m.column,
+                });
+              }}
+            >
+              <span className="wb-search-result-path">
+                {m.path}
+                <span>:{m.line}</span>
+              </span>
+              <span className="wb-search-result-preview">{m.preview}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

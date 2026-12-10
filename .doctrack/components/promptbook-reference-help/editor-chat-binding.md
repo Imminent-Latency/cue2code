@@ -4,7 +4,7 @@ type: component
 files:
   - components/use-editor-chat.ts
   - components/chat-code-context.tsx
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -42,7 +42,7 @@ flowchart LR
 - Exports `EditorChatBinding = ReturnType<typeof useEditorChat>`.
 
 ### `ChatCodeContext` & `SavedCodeContext` (`components/chat-code-context.tsx`)
-- **`ChatCodeContext`**: Displays live cursor status (`Cursor L{line}:C{column} · line included` or `"Place your cursor in the editor to add context"`), toggles `"Attach line(s)..."` (`onAttach`) vs. `"Remove selection"` (`onRemove`), previews up to 12,000 chars of `selection.text` inside `<details>`, and shows a `role="alert"` error if `selection.text.length > 12000`.
+- **`ChatCodeContext`**: Displays live cursor status (`Cursor L{line}:C{column} · line included` or `"Click in the editor to add context"`), toggles `"Attach line(s)..."` (`onAttach`) vs. `"Remove selection"` (`onRemove`), previews up to 12,000 chars of `selection.text` inside `<details>`, and shows a `role="alert"` error if `selection.text.length > 12000`.
 - **`SavedCodeContext`**: Renders a collapsed `<details className="chat-code-context saved">` block for persisted `EditorChatContext` messages, labeling `file`, `L{line}:C{column}`, `Line(s) ...` or `Cursor line`, and provenance (`"Coached code"` vs. `"Snapshot ${context.seq}"`), with `selection?.text ?? cursor.lineText` inside `<code>`.
 
 ## Relationships

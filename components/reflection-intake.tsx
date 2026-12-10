@@ -148,7 +148,14 @@ export default function ReflectionIntakeForm({
           Quick check-in
         </Title>
         {incomplete && (
-          <Badge size="sm" variant="light" color="yellow" mt={6}>
+          <Badge
+            size="sm"
+            variant="light"
+            color="yellow"
+            mt={6}
+            maw="100%"
+            title={statusBadgeLabel}
+          >
             {statusBadgeLabel}
           </Badge>
         )}

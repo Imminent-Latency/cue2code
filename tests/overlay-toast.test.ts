@@ -26,6 +26,7 @@ import {
 } from "../lib/connection-alerts";
 import {
   resolveToastPriority,
+  shouldSuppressInlineBusyToast,
   sortToastQueue,
   stepToastIndex,
   visibleCollapsedSlice,
@@ -712,4 +713,32 @@ test("getAocConnectionAlert and getAocConnectionPendingStatus map AoC bridge sta
   assert.ok(alert);
   assert.match(alert.message, /Reload extension for AoC/);
   assert.equal(alert.linkLabel, "Fix in Settings → Connections");
+});
+
+test("shouldSuppressInlineBusyToast suppresses duplicate review/coaching busy toasts only where panes already show inline progress", () => {
+  for (const label of [
+    "Reviewing the evidence",
+    "Talking through your reasoning",
+    "Stopping",
+  ]) {
+    assert.equal(
+      shouldSuppressInlineBusyToast({ inReviewOrCoaching: true, busy: label }),
+      true,
+    );
+    assert.equal(
+      shouldSuppressInlineBusyToast({ inReviewOrCoaching: false, busy: label }),
+      false,
+    );
+  }
+
+  for (const label of [
+    "Coaching timed out — retrying automatically",
+    "Saving your attempt",
+    "Checking LeetCode bridge",
+  ]) {
+    assert.equal(
+      shouldSuppressInlineBusyToast({ inReviewOrCoaching: true, busy: label }),
+      false,
+    );
+  }
 });

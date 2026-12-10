@@ -42,7 +42,8 @@ const date = (value: number) => new Date(value).toLocaleString();
 // Long lists render a first batch with a "Show all" control (same treatment as
 // Progress › Earlier practice). Purely presentational; everything is fetched.
 const FIRST_BATCH = 8;
-// Receipts carry the full recommendation text, so fewer fit on one screen.
+// Receipts and evidence rows carry several lines each, so fewer fit on one
+// screen.
 const USES_FIRST_BATCH = 5;
 function ShowAllToggle({
   total,
@@ -334,7 +335,7 @@ export default function CoachMemory({
           <ul className="memory-list">
             {(allEvidence
               ? data.evidence
-              : data.evidence.slice(0, FIRST_BATCH)
+              : data.evidence.slice(0, USES_FIRST_BATCH)
             ).map((evidence) => (
               <li key={evidence.id} className="memory-row">
                 <div className="memory-row-head">
@@ -423,6 +424,7 @@ export default function CoachMemory({
               total={data.evidence.length}
               open={allEvidence}
               onToggle={() => setAllEvidence((v) => !v)}
+              first={USES_FIRST_BATCH}
             />
           </ul>
         )}

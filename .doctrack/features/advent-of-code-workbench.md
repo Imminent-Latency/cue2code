@@ -67,7 +67,7 @@ flowchart TD
 
 ## Dependencies
 - **Internal**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/editor-and-languages|Editor and Languages]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/storage-and-profiles|Storage and Profiles]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]]
-- **Decisions**: [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]], [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
+- **Decisions**: [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]], [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]], [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]]
 - **Interfaces**: [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]], [[interfaces/workspace-route-contract|Workspace Route Contract]]
 - **External**: `node:sqlite`, `zod`, `dompurify`, `@mantine/core`, `lucide-react`
 

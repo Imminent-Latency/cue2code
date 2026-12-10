@@ -4,7 +4,7 @@ type: component
 files:
   - lib/toast-queue.ts
   - components/overlay-toast.tsx
-last_updated: 2026-12-07
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -28,6 +28,7 @@ Provides a priority-ordered, deduplicated notification queue (`lib/toast-queue.t
   - `sortToastQueue(items)`: Deterministic comparator: higher `priority` → newer `updatedAt` → higher `seq` → lexicographical `id`.
   - `stepToastIndex(currentIndex, delta, total)`: Clamps navigation index to `[0, total - 1]`.
   - `visibleCollapsedSlice(sorted, activeIndex, maxDepth = 3)`: Returns up to `maxDepth` slices starting at `activeIndex` for the stacked deck view.
+  - `shouldSuppressInlineBusyToast({ inReviewOrCoaching, busy })`: Suppresses redundant `workspace-busy` toasts (`"Reviewing the evidence"`, `"Talking through your reasoning"`, `"Stopping"`) when check-in/coaching panes already render an inline progress spinner.
 
 ### `components/overlay-toast.tsx`
 - **Constants & SVG Math**:
@@ -46,7 +47,7 @@ Provides a priority-ordered, deduplicated notification queue (`lib/toast-queue.t
   - `upsert` preserves `updatedAt` and `seq` when `contentKey` and metadata have not changed, preventing deck reordering on parent re-renders.
   - When the top item signature (`id:seq`) changes, `activeIndex` resets to `0`.
   - `useManagedToast(id, config | null)` declaratively registers/updates a toast and cleans it up on `null` or unmount.
-- **Placement (`app/globals.css`)**: `.toast-stack` is fixed bottom-right (`right`/`bottom` from `--toast-deck-right` / `--toast-deck-bottom`, default `--space-6`; width `min(440px, 100vw − 108px)`, right-aligned), so it never covers the breadcrumb bar, the Report button or page headers. Collapsed peek cards stack upward (`translateY(-7px/-14px)` over a 14px top pad) with the pager bar below; toasts slide in from below. Full-height sessions (`body:has(.assessment-workbench)` for the live assessment and AoC day, `body:has(.reflection-workspace)`) move it top-right at `48px + 48px + --space-2`, below the toolbar (Run, Submit, Report) and pane-header row (Compare changes, file pickers, Reset) and clear of the right dock rail. While the report picker is open the ordinary-page deck steps up above the picker bar. Deck count and buttons use `--type-caption` (12px).
+- **Placement (`app/globals.css`)**: On standard pages, `.toast-stack` is fixed bottom-right (`right`/`bottom` from `--toast-deck-right` / `--toast-deck-bottom`, default `--space-6`; width `min(440px, 100vw − 108px)`, right-aligned), so it never covers the breadcrumb bar, the Report button, or page headers, and steps up above the report picker bar when `body.report-picking-active` is active. Full-height session views (`body:has(.assessment-workbench)` for LeetCode/AoC problem editors and `/ide`, `body:has(.reflection-workspace)` for check-in/coaching, and `body:has(.learning-page)` for focused practice) dock `.toast-stack` top-center inside the empty middle of the top toolbar strip (`top: 6px; left: 50%; transform: translateX(-50%)`) with compact `32px` pills and downward-stacking peek cards (`+5px`/`+10px`), stepping cleanly below the toolbar (`top: 52px`) at `max-width: 960px` so code, check-in questions, and chat messages remain unobstructed. Deck count and buttons use `--type-caption` (12px).
 
 ## Internal Logic
 

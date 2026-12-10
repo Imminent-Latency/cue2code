@@ -419,7 +419,7 @@ export default function JavaHelpChat({
       onNewChat={startNewChat}
       newChatDisabled={disabled || busyThreadSwitch || visibleEntries.length === 0}
       threadSwitchDisabled={busyThreadSwitch}
-      note="Timer keeps running · All Promptbook chats are saved with this attempt."
+      note="Timer keeps running · chats are saved with this attempt."
       hasVisibleMessages={visibleEntries.length > 0}
       scrollKey={`${resolvedThreadId}:${visibleEntries.length}:${visibleEntries.at(-1)?.deliveredAt ?? ""}`}
       error={error}

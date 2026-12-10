@@ -27,13 +27,6 @@ export default function QuestionReviewDetails({
         These are internal investigation questions, not a checklist for you.
         Findings remain open to correction in the conversation.
       </p>
-      {attemptId && (
-        <AiFeedbackPrompt
-          variant="inline"
-          prompt="Was this question review helpful?"
-          target={{ kind: "question-review", attemptId }}
-        />
-      )}
       {review.limitations.map((s, i) => (
         <CoachText key={i} sources={review.sources}>
           {s}
@@ -213,6 +206,14 @@ export default function QuestionReviewDetails({
             )}
           </details>
         ),
+      )}
+      {/* Rated after reading the questions it rates, like the takeaways. */}
+      {attemptId && (
+        <AiFeedbackPrompt
+          variant="inline"
+          prompt="Was this question review helpful?"
+          target={{ kind: "question-review", attemptId }}
+        />
       )}
     </section>
   );

@@ -543,6 +543,77 @@ test("AGENT_ROSTER, stageMeta, and TraceStore classify Phase 1-5 workflows clean
     assert.equal(wAll.byStage.find((s) => s.key === "evaluation-reply")?.totalTokens, 400);
     assert.equal(wAll.byFeature.find((f) => f.key === "java-help")?.totalTokens, 250);
     assert.equal(wAll.byStage.find((s) => s.key === "java-help-reply")?.totalTokens, 250);
+
+    // Verify non-overlapping byAgentModel partitioning, audit deduplication, and active-model filtering
+    const reflectRoot = await db.start({ role: "reflect", kind: "workflow", mode: "practice" });
+    const coachOld = await db.start(
+      { role: "reflection coach", kind: "model", model: "gpt-6.2-astra", mode: "practice" },
+      reflectRoot,
+    );
+    coachOld.update({
+      usage: { totalTokens: 1000, inputTokens: 900, cachedInputTokens: 600, outputTokens: 100 },
+    });
+    await coachOld.finish("succeeded");
+
+    const coachNew = await db.start(
+      { role: "reflection coach", kind: "model", model: "agy-acp/gemini-4-hydrogen", mode: "practice" },
+      reflectRoot,
+    );
+    coachNew.update({
+      usage: { totalTokens: 500, inputTokens: 400, cachedInputTokens: 100, outputTokens: 100 },
+    });
+    await coachNew.finish("succeeded");
+
+    const reflectAudit = await db.start(
+      { role: "reflection coach", kind: "audit", model: "openai-compat/ollama-cloud/inkling-2-small", mode: "practice" },
+      reflectRoot,
+    );
+    reflectAudit.update({
+      usage: { totalTokens: 300, inputTokens: 250, cachedInputTokens: 50, outputTokens: 50 },
+    });
+    await reflectAudit.finish("succeeded");
+    await reflectRoot.finish("succeeded");
+
+    const afterReflect = (await db.usageSummary("practice")).windows.find(
+      (w) => w.windowKey === "allTime",
+    )!;
+    // Coach includes both coach model calls (1000 + 500 = 1500), excluding the audit span (300).
+    const coachAll = summarizeAgentUsage(afterReflect, "coach");
+    assert.equal(coachAll.calls, 2);
+    assert.equal(coachAll.totalTokens, 1500);
+    assert.equal(coachAll.uncachedInputTokens, 600);
+    assert.equal(coachAll.cachedInputTokens, 700);
+    assert.equal(coachAll.outputTokens, 200);
+
+    // Filtered to current coach model: only gemini-4-hydrogen (500 tok: 300 uncached, 100 cached, 100 out).
+    const coachCurrent = summarizeAgentUsage(
+      afterReflect,
+      "coach",
+      "agy-acp/gemini-4-hydrogen",
+    );
+    assert.equal(coachCurrent.calls, 1);
+    assert.equal(coachCurrent.totalTokens, 500);
+    assert.equal(coachCurrent.uncachedInputTokens, 300);
+    assert.equal(coachCurrent.cachedInputTokens, 100);
+    assert.equal(coachCurrent.outputTokens, 100);
+    assert.equal(coachCurrent.cacheHitRate, 25);
+
+    // Unused model yields clean zeros rather than falling back to all-model totals.
+    const coachUnused = summarizeAgentUsage(afterReflect, "coach", "unused-model");
+    assert.equal(coachUnused.calls, 0);
+    assert.equal(coachUnused.totalTokens, 0);
+
+    // Auditor owns the audit span exclusively (300 tok on inkling-2-small).
+    const auditorInkling = summarizeAgentUsage(
+      afterReflect,
+      "auditor",
+      "openai-compat/ollama-cloud/inkling-2-small",
+    );
+    assert.equal(auditorInkling.calls, 1);
+    assert.equal(auditorInkling.totalTokens, 300);
+    assert.equal(auditorInkling.uncachedInputTokens, 200);
+    assert.equal(auditorInkling.cachedInputTokens, 50);
+    assert.equal(auditorInkling.outputTokens, 50);
   } finally {
     await db.close();
   }

@@ -48,6 +48,9 @@ import { Button } from "./ui";
 const FLAG_ROW_HEIGHT = 20;
 const FLAG_PIN_GAP = 22;
 const FLAG_MAX_ROWS = 3;
+// Half a pin (18px) plus its 2px ring: pins at 0% or 100% stay whole inside
+// the lane body, which clips its overflow.
+const FLAG_PIN_INSET = 11;
 
 const defaultFormatTime = (ms: number) =>
   `${Math.floor(Math.max(0, ms) / 60000)
@@ -544,7 +547,10 @@ export function TimelineOverlayTrack({
     if (!deckWidth) return projection.flags.map((f) => f.row as number);
     const lastX: number[] = [];
     return projection.flags.map((f) => {
-      const x = (f.leftPct / 100) * deckWidth;
+      const x = Math.min(
+        deckWidth - FLAG_PIN_INSET,
+        Math.max(FLAG_PIN_INSET, (f.leftPct / 100) * deckWidth),
+      );
       let row = lastX.findIndex((px) => x - px >= FLAG_PIN_GAP);
       if (row === -1)
         row =
@@ -568,8 +574,10 @@ export function TimelineOverlayTrack({
     const el = chipStripRef.current;
     if (!el || chipsOpen || typeof ResizeObserver === "undefined") return;
     const measure = () => {
-      // Unscrolled positions; a chip reaching into the faded edge counts.
-      const edge = el.getBoundingClientRect().right - 12;
+      // Unscrolled positions. Chips are in order, so once one runs past the
+      // edge every later one does too; those are hidden (not sliced) until
+      // "Show all" wraps the strip.
+      const edge = el.getBoundingClientRect().right;
       let hidden = 0;
       for (const chip of el.querySelectorAll(":scope > .timeline-chip"))
         if (chip.getBoundingClientRect().right + el.scrollLeft > edge) hidden++;
@@ -580,6 +588,8 @@ export function TimelineOverlayTrack({
     observer.observe(el);
     return () => observer.disconnect();
   }, [chipsOpen, chipCount]);
+  const chipOverflows = (index: number) =>
+    !chipsOpen && hiddenChips > 0 && index >= chipCount - hiddenChips;
   const hint = interactive
     ? "Drag to scrub · drag top brace to loop · click bar to inspect"
     : "Hover to preview · click to inspect";
@@ -918,7 +928,7 @@ export function TimelineOverlayTrack({
                           type="button"
                           className={`timeline-flag-pin ${f.kind} ${active ? "active" : ""}`}
                           style={{
-                            left: `${f.leftPct}%`,
+                            left: `clamp(${FLAG_PIN_INSET}px, ${f.leftPct}%, calc(100% - ${FLAG_PIN_INSET}px))`,
                             top: `${rowTop + 2}px`,
                           }}
                           aria-pressed={active}
@@ -947,10 +957,16 @@ export function TimelineOverlayTrack({
         <div
           ref={chipStripRef}
           id={chipStripId}
-          className={chipsOpen ? "reflection-flags expanded" : "reflection-flags"}
+          className={
+            chipsOpen
+              ? "reflection-flags expanded"
+              : hiddenChips > 0
+                ? "reflection-flags clipped"
+                : "reflection-flags"
+          }
           aria-label="Flagged moments and windows"
         >
-          {projection.windows.map((w) => (
+          {projection.windows.map((w, index) => (
             <Button
               key={w.id}
               className={
@@ -958,6 +974,7 @@ export function TimelineOverlayTrack({
                   ? "button primary timeline-chip"
                   : "button secondary timeline-chip window"
               }
+              data-overflow={chipOverflows(index) || undefined}
               aria-pressed={selectedId === w.id}
               onClick={() => onSelect(w)}
             >
@@ -969,13 +986,16 @@ export function TimelineOverlayTrack({
               <CoachText inline>{w.label}</CoachText>
             </Button>
           ))}
-          {projection.flags.map((f) => (
+          {projection.flags.map((f, index) => (
             <Button
               key={f.id}
               className={
                 selectedId === f.id
                   ? "button primary timeline-chip"
                   : `button secondary timeline-chip ${f.kind}`
+              }
+              data-overflow={
+                chipOverflows(projection.windows.length + index) || undefined
               }
               aria-pressed={selectedId === f.id}
               onClick={() => onSelect(f)}

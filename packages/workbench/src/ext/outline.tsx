@@ -31,33 +31,13 @@ export function OutlineBreadcrumbs({
   walk(symbols);
 
   return (
-    <div
-      className="wb-ext-breadcrumbs"
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 6,
-        padding: "3px 10px",
-        fontSize: 11,
-        color: "var(--wb-muted)",
-        borderBottom: "1px solid var(--wb-border)",
-        background: "var(--wb-bg)",
-      }}
-    >
+    <div className="wb-ext-breadcrumbs">
       <span>{filePath ?? "untitled"}</span>
       {activeChain.map((sym, i) => (
         <button
           key={`${sym.name}:${i}`}
           type="button"
           onClick={() => onRevealLine?.((sym.selectionRange?.start?.line ?? 0) + 1)}
-          style={{
-            background: "transparent",
-            border: 0,
-            color: "var(--wb-accent)",
-            cursor: "pointer",
-            padding: 0,
-            fontSize: 11,
-          }}
         >
           › {sym.name}
         </button>
@@ -106,30 +86,18 @@ function OutlinePane({ ctx }: { ctx: WorkbenchExtensionContext }) {
       <div key={`${sym.name}:${idx}`}>
         <button
           type="button"
+          className="wb-outline-item"
+          title={sym.detail ? `${sym.name} — ${sym.detail}` : sym.name}
           onClick={() =>
             ctx.editor.revealRange({
               startLine: (sym.selectionRange?.start?.line ?? 0) + 1,
               startColumn: (sym.selectionRange?.start?.character ?? 0) + 1,
             })
           }
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            width: "100%",
-            textAlign: "left",
-            background: "transparent",
-            border: 0,
-            color: "var(--wb-text)",
-            padding: `3px 6px 3px ${6 + depth * 12}px`,
-            fontSize: 12,
-            cursor: "pointer",
-          }}
+          style={{ paddingLeft: 8 + depth * 12 }}
         >
-          <span style={{ color: "var(--wb-accent)" }}>{sym.name}</span>
-          {sym.detail && (
-            <span style={{ color: "var(--wb-muted)", fontSize: 11 }}>{sym.detail}</span>
-          )}
+          <span>{sym.name}</span>
+          {sym.detail && <span className="wb-outline-detail">{sym.detail}</span>}
         </button>
         {sym.children?.length ? renderNodes(sym.children, depth + 1) : null}
       </div>
@@ -137,15 +105,13 @@ function OutlinePane({ ctx }: { ctx: WorkbenchExtensionContext }) {
 
   return (
     <div className="wb-ext-pane" aria-label="Document outline">
-      <div style={{ fontSize: 11, color: "var(--wb-muted)" }}>
+      <p className="wb-ext-meta" title={filePath}>
         {filePath ?? "No active document"}
-      </div>
+      </p>
       {symbols.length > 0 ? (
-        renderNodes(symbols)
+        <div className="wb-outline-tree">{renderNodes(symbols)}</div>
       ) : (
-        <div style={{ fontSize: 12, color: "var(--wb-muted)" }}>
-          No symbols detected in current file.
-        </div>
+        <p className="wb-ext-empty">No symbols found in this file.</p>
       )}
     </div>
   );

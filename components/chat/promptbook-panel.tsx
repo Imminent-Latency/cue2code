@@ -78,11 +78,8 @@ export function PromptbookPanel({
   const inputRef = externalTextareaRef ?? fallbackRef;
   const activeThread = threads.find((t) => t.id === activeThreadId);
   const hasDraftThread = threads.some((t) => t.isDraft);
+  // "New chat" leads the list so it stays visible when many threads scroll.
   const selectData = [
-    ...threads.map((t) => ({
-      value: t.id,
-      label: promptbookThreadLabel(t),
-    })),
     ...(!hasDraftThread
       ? [
           {
@@ -92,6 +89,10 @@ export function PromptbookPanel({
           },
         ]
       : []),
+    ...threads.map((t) => ({
+      value: t.id,
+      label: promptbookThreadLabel(t),
+    })),
   ];
 
   useEffect(() => {
@@ -138,10 +139,13 @@ export function PromptbookPanel({
                 <span>{option.label}</span>
               </span>
             ) : (
-              <span className="promptbook-thread-option">{option.label}</span>
+              <span className="promptbook-thread-option" title={option.label}>
+                {option.label}
+              </span>
             )
           }
           title={activeThread && promptbookThreadLabel(activeThread)}
+          maxDropdownHeight={320}
           comboboxProps={{
             withinPortal: true,
             width: "target",

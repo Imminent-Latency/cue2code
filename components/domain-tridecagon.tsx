@@ -257,7 +257,7 @@ export function DomainTridecagonChart({
           <h3>13-Domain Tridecagon Profile</h3>
           <span className="small text-muted">
             {ratings.revealed
-              ? `Implementation vs. problem selection around global ${ratings.globalMu}`
+              ? `Implementation vs. selection around global ${ratings.globalMu}`
               : "13 algorithmic domains unlock after calibration"}
           </span>
         </div>

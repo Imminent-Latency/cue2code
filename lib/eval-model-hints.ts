@@ -81,6 +81,7 @@ export function aggregateEvalModelHints(
       durations: number[];
       tokens: number[];
       auditRates: number[];
+      judgeScores: number[];
       sourceRunLabel: string;
     }
   >();
@@ -105,6 +106,7 @@ export function aggregateEvalModelHints(
         durations: [],
         tokens: [],
         auditRates: [],
+        judgeScores: [],
         sourceRunLabel: runSummary.label,
       };
       if (!cur.resolvedModel && ms.resolvedModel) cur.resolvedModel = ms.resolvedModel;
@@ -117,13 +119,48 @@ export function aggregateEvalModelHints(
       if (ms.auditPass1Rate !== null) {
         cur.auditRates.push(ms.auditPass1Rate);
       }
+      if (ms.avgJudgeScore !== null && ms.judgeScoredCount > 0) {
+        cur.judgeScores.push(ms.avgJudgeScore);
+      }
       acc.set(ms.modelSpec, cur);
+    }
+  }
+
+  // Also capture newest rollout judge scores (1-5) without altering single-turn approval/p50.
+  const rolloutRuns = runs
+    .filter((r) => r.mode === "rollout")
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const seenRolloutJudgeModels = new Set<string>();
+  for (const runSummary of rolloutRuns.slice(0, 16)) {
+    let detail;
+    try {
+      detail = loadDetail(runSummary.id);
+    } catch {
+      continue;
+    }
+    for (const ms of detail.modelSummaries) {
+      if (ms.avgJudgeScore === null || ms.judgeScoredCount <= 0) continue;
+      const key = ms.resolvedModel ?? ms.modelSpec;
+      if (seenRolloutJudgeModels.has(key) || seenRolloutJudgeModels.has(ms.modelSpec)) {
+        continue;
+      }
+      const cur = acc.get(ms.modelSpec);
+      if (!cur) continue;
+      seenRolloutJudgeModels.add(key);
+      seenRolloutJudgeModels.add(ms.modelSpec);
+      cur.judgeScores.push(ms.avgJudgeScore);
     }
   }
 
   for (const [model, stat] of acc.entries()) {
     const approvalRate =
       stat.warmTotal > 0 ? Math.round((stat.warmOk / stat.warmTotal) * 100) : null;
+    const judgeScore = stat.judgeScores.length
+      ? Math.round(
+          (stat.judgeScores.reduce((s, v) => s + v, 0) / stat.judgeScores.length) *
+            10,
+        ) / 10
+      : null;
     const medianDurationMs = stat.durations.length
       ? Math.round(
           stat.durations.reduce((s, v) => s + v, 0) / stat.durations.length,
@@ -157,6 +194,7 @@ export function aggregateEvalModelHints(
         warmOk: stat.warmOk,
         warmTotal: stat.warmTotal,
         approvalRate,
+        judgeScore,
         medianDurationMs,
         tokensPerApproved,
         auditPass1Rate,
@@ -237,6 +275,8 @@ export function aggregateEvalModelHints(
     minItems: number,
     label: string,
     field: "referenceSummaryText" | "debriefSummaryText" | "ratingSummaryText",
+    passField: "referencePassRate" | "debriefPassRate" | "ratingPassRate",
+    p50Field: "referenceP50Ms" | "debriefP50Ms" | "ratingP50Ms",
   ) => {
     const modeRuns = runs
       .filter((r) => r.mode === mode && r.totalItems >= minItems)
@@ -266,6 +306,8 @@ export function aggregateEvalModelHints(
           ? {
               ...existing,
               [field]: text,
+              [passField]: pct,
+              [p50Field]: ms.medianDurationMs,
             }
           : {
               model: ms.modelSpec,
@@ -278,6 +320,8 @@ export function aggregateEvalModelHints(
               sourceRunLabel: runSummary.label,
               summaryText: text,
               [field]: text,
+              [passField]: pct,
+              [p50Field]: ms.medianDurationMs,
             };
         const evalParts = [
           updated.debriefSummaryText,
@@ -291,9 +335,30 @@ export function aggregateEvalModelHints(
     }
   };
 
-  mergeSpecializedMode("reference-help", 10, "Ref", "referenceSummaryText");
-  mergeSpecializedMode("debrief", 6, "Debrief", "debriefSummaryText");
-  mergeSpecializedMode("rating", 6, "Rating", "ratingSummaryText");
+  mergeSpecializedMode(
+    "reference-help",
+    10,
+    "Ref",
+    "referenceSummaryText",
+    "referencePassRate",
+    "referenceP50Ms",
+  );
+  mergeSpecializedMode(
+    "debrief",
+    6,
+    "Debrief",
+    "debriefSummaryText",
+    "debriefPassRate",
+    "debriefP50Ms",
+  );
+  mergeSpecializedMode(
+    "rating",
+    6,
+    "Rating",
+    "ratingSummaryText",
+    "ratingPassRate",
+    "ratingP50Ms",
+  );
 
   return hints;
 }
