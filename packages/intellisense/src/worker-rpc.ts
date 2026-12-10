@@ -21,6 +21,7 @@ export type WorkerLspOptions = {
   unavailableState: string;
   idleDetail: string;
   initTimeoutMs?: number;
+  diagnosticsTimeoutMs?: number;
   transformRequest?: (
     method: string,
     data: Record<string, unknown>,
@@ -291,7 +292,9 @@ export class WorkerLspEngine implements LanguageLspEngine {
       worker,
       method,
       transformed.payload,
-      method === "diagnostics" || method === "check" ? 30_000 : 20_000,
+      method === "diagnostics" || method === "check"
+        ? (this.opts.diagnosticsTimeoutMs ?? 30_000)
+        : 20_000,
       signal,
     );
     this.lastVerifiedAt = Date.now();

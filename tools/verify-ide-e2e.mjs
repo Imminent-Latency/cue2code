@@ -61,6 +61,16 @@ try {
       { timeout: 15_000 },
     );
 
+    // Switch to Rust starter and run via browser WASM rustc.wasm (zero companion)
+    await page.selectOption("select[aria-label='Language starter']", "rust");
+    await page.waitForSelector("text=main.rs");
+    await page.click("button:has-text('Run')");
+    await page.waitForFunction(
+      () => document.body.innerText.includes("Hello from Cue2Code IDE (Rust)"),
+      null,
+      { timeout: 90_000 },
+    );
+
     // Switch to Python starter
     await page.selectOption("select[aria-label='Language starter']", "python");
     await page.waitForSelector("text=main.py");

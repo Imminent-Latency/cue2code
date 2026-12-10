@@ -159,6 +159,11 @@ flowchart TD
 | lib/editor-context.ts | editor-and-languages | monaco-code-editor |
 | lib/runnable-lines.ts | editor-and-languages | monaco-code-editor |
 | lib/java.ts | editor-and-languages | java-browser-lsp |
+| lib/java-lsp.ts | editor-and-languages | java-browser-lsp |
+| app/api/java/lsp/route.ts | editor-and-languages | java-browser-lsp |
+| lib/browser-runtimes/workers/java-lsp-worker.ts | editor-and-languages | java-browser-lsp |
+| toolchains/java-lsp-wasm/src/index.ts | editor-and-languages | java-browser-lsp |
+| toolchains/java-lsp-wasm/scripts/stage-artifacts.mjs | editor-and-languages | java-browser-lsp |
 | lib/java-completions.ts | editor-and-languages | java-browser-lsp |
 | lib/java-imports.ts | editor-and-languages | java-browser-lsp |
 | lib/engine-lifecycle.ts | editor-and-languages | java-browser-lsp |
@@ -476,6 +481,11 @@ flowchart TD
 | packages/companion/src/security.mjs | leetcode-bridge-and-catalog | modular-ide-platform |
 | packages/companion/src/protocol.mjs | leetcode-bridge-and-catalog | modular-ide-platform |
 | packages/companion/src/cli.mjs | leetcode-bridge-and-catalog | modular-ide-platform |
+| toolchains/rustc-wasm/src/index.ts | editor-and-languages | browser-wasm-runners |
+| toolchains/rustc-wasm/scripts/stage-artifacts.mjs | editor-and-languages | browser-wasm-runners |
+| toolchains/rustc-wasm/tests/conformance.mjs | editor-and-languages | browser-wasm-runners |
+| app/api/rust/run/route.ts | editor-and-languages | browser-wasm-runners |
+| .github/workflows/build-rustc-wasm.yml | editor-and-languages | browser-wasm-runners |
 
 ## Init Progress
 

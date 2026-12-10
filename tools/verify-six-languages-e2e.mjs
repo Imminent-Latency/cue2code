@@ -274,25 +274,76 @@ try {
       90_000,
     );
 
-    const rustDiag = await callModuleWorker("/runtimes/rust/lsp-worker.js", {
-      id: "rs_diag",
-      type: "diagnostics",
-      content: "fn main() { let v = vec![1, 2];\n",
+    const rustLsp = await new Promise((resolve, reject) => {
+      const w = new Worker("/runtimes/rust/lsp-worker.js", { type: "module" });
+      const pending = new Map();
+      const timer = setTimeout(() => {
+        w.terminate();
+        reject(new Error("Timeout waiting for rust-lsp-worker"));
+      }, 90_000);
+      w.onerror = (ev) => {
+        clearTimeout(timer);
+        w.terminate();
+        reject(new Error(`Worker error (rust-lsp-worker): ${ev.message || "unknown"}`));
+      };
+      w.onmessage = (ev) => {
+        const msg = ev.data;
+        if (!msg?.id || !pending.has(msg.id)) return;
+        const p = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.ok) p.res(msg.result);
+        else p.rej(new Error(msg.error || "rust-lsp-worker error"));
+      };
+      const rpc = (id, payload) =>
+        new Promise((res, rej) => {
+          pending.set(id, { res, rej });
+          w.postMessage({ id, ...payload });
+        });
+      (async () => {
+        try {
+          const rustDiag = await rpc("rs_diag", {
+            type: "diagnostics",
+            content: "fn main() { let v = vec![1, 2];\n",
+          });
+          const rustComp = await rpc("rs_comp", {
+            type: "completion",
+            content: "fn main() { let v = vec![1]; v. }",
+            line: 0,
+            character: 31,
+          });
+          const rustHover = await rpc("rs_hover", {
+            type: "inspect",
+            content: "let h = BinaryHeap::new();",
+            line: 0,
+            character: 10,
+          });
+          const rustMetaErr = await rpc("rs_meta_err", {
+            type: "diagnostics",
+            filePath: "src/main.rs",
+            content: 'fn main() {\n    let v = vec![1, 2];\n    let _w = v;\n    println!("{:?}", v);\n}\n',
+          });
+          const rustLeetCodeOk = await rpc("rs_lc_ok", {
+            type: "diagnostics",
+            filePath: "solution.rs",
+            content: "impl Solution {\n    pub fn two_sum(nums: Vec<i32>, target: i32) -> Vec<i32> {\n        let _ = (nums, target);\n        vec![]\n    }\n}\n",
+          });
+          clearTimeout(timer);
+          w.terminate();
+          resolve({
+            rustDiag: { ok: true, result: rustDiag },
+            rustComp: { ok: true, result: rustComp },
+            rustHover: { ok: true, result: rustHover },
+            rustMetaErr,
+            rustLeetCodeOk,
+          });
+        } catch (err) {
+          clearTimeout(timer);
+          w.terminate();
+          reject(err);
+        }
+      })();
     });
-    const rustComp = await callModuleWorker("/runtimes/rust/lsp-worker.js", {
-      id: "rs_comp",
-      type: "completion",
-      content: "fn main() { let v = vec![1]; v. }",
-      line: 0,
-      character: 31,
-    });
-    const rustHover = await callModuleWorker("/runtimes/rust/lsp-worker.js", {
-      id: "rs_hover",
-      type: "inspect",
-      content: "let h = BinaryHeap::new();",
-      line: 0,
-      character: 10,
-    });
+    const { rustDiag, rustComp, rustHover, rustMetaErr, rustLeetCodeOk } = rustLsp;
     const javaLsp = await new Promise((resolve, reject) => {
       const w = new Worker("/runtimes/java/lsp-worker.js", { type: "module" });
       const pending = new Map();
@@ -450,6 +501,8 @@ try {
       rustDiag,
       rustComp,
       rustHover,
+      rustMetaErr,
+      rustLeetCodeOk,
       rustExec,
       rustBorrowErr,
     };
@@ -504,6 +557,17 @@ try {
   assert.ok(results.rustComp.result.items.some((i) => i.label === "push"));
   assert.equal(results.rustHover.ok, true);
   assert.ok(results.rustHover.result.hover?.contents?.[0]?.value.includes("BinaryHeap"));
+  assert.ok(
+    results.rustMetaErr.diagnostics.some(
+      (d) => d.code === "E0382" && d.severity === 1 && d.source === "rustc",
+    ),
+    `Expected rustc E0382 metadata diagnostic, got: ${JSON.stringify(results.rustMetaErr)}`,
+  );
+  assert.equal(
+    results.rustLeetCodeOk.diagnostics.filter((d) => d.severity === 1).length,
+    0,
+    `Expected 0 error diagnostics for LeetCode impl Solution without fn main(), got: ${JSON.stringify(results.rustLeetCodeOk)}`,
+  );
   assert.equal(results.rustExec.ok, true, JSON.stringify(results.rustExec));
   assert.equal(results.rustExec.result.ok, true, JSON.stringify(results.rustExec));
   assert.match(results.rustExec.result.stdout, /rust24:42:stdin_ok:wasi_ok/);

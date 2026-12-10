@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { runRustConformanceSuite } from "../toolchains/rustc-wasm/tests/conformance.mjs";
 
 import {
   buildWasiDirMap,
@@ -221,4 +223,19 @@ test("POST /api/rust/run validates local requests and handles missing or availab
   } else {
     assert.ok(Boolean(data.compileError));
   }
+});
+
+test("staged rustc.wasm + sysroot-wasip1.bundle passes runtime conformance suite", async (t) => {
+  const rustcPath = path.join(ROOT, "public/runtimes/rust/rustc.wasm");
+  const sysrootPath = path.join(ROOT, "public/runtimes/rust/sysroot-wasip1.bundle");
+  if (!existsSync(rustcPath) || !existsSync(sysrootPath)) {
+    t.skip("Staged Rust WASM runtime artifacts not present (run npm run prepare-app)");
+    return;
+  }
+  const passed = await runRustConformanceSuite({ rustcPath, sysrootPath });
+  assert.ok(passed.includes("collections"));
+  assert.ok(passed.includes("multi-file-mod"));
+  assert.ok(passed.includes("wasi-io"));
+  assert.ok(passed.includes("metadata-diagnostics"));
+  assert.ok(passed.includes("leetcode-lib-snippet"));
 });
