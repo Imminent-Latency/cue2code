@@ -60,6 +60,10 @@ export type UsageBucket = UsageTotals & {
   key: string;
   label: string;
 };
+export type AgentModelUsageBucket = UsageTotals & {
+  agentId: string;
+  model: string;
+};
 export type UsageWindowKey =
   "last5h" | "last24h" | "last7d" | "last30d" | "allTime";
 export type UsageWindowSummary = UsageTotals & {
@@ -71,6 +75,7 @@ export type UsageWindowSummary = UsageTotals & {
   byFeature: UsageBucket[];
   byStage: UsageBucket[];
   byModel?: UsageBucket[];
+  byAgentModel?: AgentModelUsageBucket[];
 };
 export type UsageSummary = {
   generatedAt: number;

@@ -35,6 +35,8 @@ export function TerminalPane({
   cleared = false,
   argsValue,
   argsPlaceholder = "Args",
+  argsLabel = "Program arguments",
+  showRun = true,
   compileLabel = "Compiling…",
   readyTitle = "$ Ready",
   readyHint = "Click Run to execute.",
@@ -53,6 +55,10 @@ export function TerminalPane({
   cleared?: boolean;
   argsValue?: string;
   argsPlaceholder?: string;
+  /** Accessible name for the input (a host that feeds it to stdin can say so). */
+  argsLabel?: string;
+  /** Omit the idle Run button for hosts whose toolbar already has Run; Stop still shows while busy. */
+  showRun?: boolean;
   compileLabel?: string;
   readyTitle?: ReactNode;
   readyHint?: ReactNode;
@@ -80,7 +86,7 @@ export function TerminalPane({
         {onArgsChange && (
           <div className="aoc-terminal-args">
             <TextInput
-              aria-label="Program arguments"
+              aria-label={argsLabel}
               placeholder={argsPlaceholder}
               size="xs"
               value={argsValue ?? ""}
@@ -103,7 +109,7 @@ export function TerminalPane({
           >
             <Square size={11} fill="currentColor" /> Stop
           </Button>
-        ) : (
+        ) : showRun ? (
           <Button
             variant="filled"
             size="xs"
@@ -112,7 +118,7 @@ export function TerminalPane({
           >
             <Play size={12} /> Run
           </Button>
-        )}
+        ) : null}
         <Button
           variant="subtle"
           size="xs"

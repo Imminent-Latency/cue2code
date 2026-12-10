@@ -41,6 +41,7 @@ type FeedbackContextValue = {
   recordSaved: (item: AiFeedbackSummary) => void;
   ensureSubjectKeys: (keys: string[]) => void;
   ensureAttempt: (attemptId: string) => void;
+  reset: () => void;
 };
 
 const AiFeedbackContext = createContext<FeedbackContextValue>({
@@ -48,18 +49,38 @@ const AiFeedbackContext = createContext<FeedbackContextValue>({
   recordSaved: () => {},
   ensureSubjectKeys: () => {},
   ensureAttempt: () => {},
+  reset: () => {},
 });
 
 export function useAiFeedbackLookup() {
   return useContext(AiFeedbackContext);
 }
 
-export function AiFeedbackProvider({ children }: { children: ReactNode }) {
-  const [itemsByKey, setItemsByKey] = useState<
-    Record<string, AiFeedbackSummary>
-  >({});
+export function resolveInlineFeedbackMode({
+  hasSaved,
+  editing,
+  noteOpen,
+}: {
+  hasSaved: boolean;
+  editing: boolean;
+  noteOpen: boolean;
+}): "saved-summary" | "rating-bar" {
+  return hasSaved && !editing && !noteOpen ? "saved-summary" : "rating-bar";
+}
+
+export function AiFeedbackProvider({
+  children,
+  initialItems = {},
+}: {
+  children?: ReactNode;
+  initialItems?: Record<string, AiFeedbackSummary>;
+}) {
+  const [itemsByKey, setItemsByKey] =
+    useState<Record<string, AiFeedbackSummary>>(initialItems);
+  const [epoch, setEpoch] = useState(0);
+  const generationRef = useRef(0);
   const fetchedAttempts = useRef(new Set<string>());
-  const requestedKeys = useRef(new Set<string>());
+  const requestedKeys = useRef(new Set<string>(Object.keys(initialItems)));
 
   const mergeItems = useCallback((items: AiFeedbackSummary[]) => {
     if (items.length === 0) return;
@@ -76,41 +97,60 @@ export function AiFeedbackProvider({ children }: { children: ReactNode }) {
     setItemsByKey((prev) => ({ ...prev, [item.subjectKey]: item }));
   }, []);
 
+  const reset = useCallback(() => {
+    generationRef.current += 1;
+    fetchedAttempts.current.clear();
+    requestedKeys.current.clear();
+    setItemsByKey({});
+    setEpoch((e) => e + 1);
+  }, []);
+
   const ensureAttempt = useCallback(
     (attemptId: string) => {
+      // epoch in deps ensures mounted prompts re-fetch after profile reset.
+      void epoch;
       if (!attemptId || fetchedAttempts.current.has(attemptId)) return;
+      const gen = generationRef.current;
       fetchedAttempts.current.add(attemptId);
       void api(`/api/feedback?attemptId=${encodeURIComponent(attemptId)}`)
         .then((res) => {
+          if (gen !== generationRef.current) return;
           if (Array.isArray(res?.items)) {
             mergeItems(res.items as AiFeedbackSummary[]);
           }
         })
         .catch(() => {
-          fetchedAttempts.current.delete(attemptId);
+          if (gen === generationRef.current) {
+            fetchedAttempts.current.delete(attemptId);
+          }
         });
     },
-    [mergeItems],
+    [mergeItems, epoch],
   );
 
   const ensureSubjectKeys = useCallback(
     (keys: string[]) => {
+      void epoch;
       const missing = keys.filter((k) => k && !requestedKeys.current.has(k));
       if (missing.length === 0) return;
+      const gen = generationRef.current;
       for (const k of missing) requestedKeys.current.add(k);
       void api(
         `/api/feedback?subjectKeys=${encodeURIComponent(missing.slice(0, 120).join(","))}`,
       )
         .then((res) => {
+          if (gen !== generationRef.current) return;
           if (res?.bySubjectKey && typeof res.bySubjectKey === "object") {
             mergeItems(Object.values(res.bySubjectKey) as AiFeedbackSummary[]);
           }
         })
         .catch(() => {
-          for (const k of missing) requestedKeys.current.delete(k);
+          if (gen === generationRef.current) {
+            for (const k of missing) requestedKeys.current.delete(k);
+          }
         });
     },
-    [mergeItems],
+    [mergeItems, epoch],
   );
 
   const value = useMemo(
@@ -119,8 +159,9 @@ export function AiFeedbackProvider({ children }: { children: ReactNode }) {
       recordSaved,
       ensureSubjectKeys,
       ensureAttempt,
+      reset,
     }),
-    [itemsByKey, recordSaved, ensureSubjectKeys, ensureAttempt],
+    [itemsByKey, recordSaved, ensureSubjectKeys, ensureAttempt, reset],
   );
 
   return (
@@ -154,36 +195,55 @@ export function AiFeedbackPrompt({
   const contextSaved = itemsByKey[subjectKey];
 
   const [localSaved, setLocalSaved] = useState<AiFeedbackSummary>();
-  const saved = localSaved ?? contextSaved;
+  const saved =
+    (localSaved?.subjectKey === subjectKey ? localSaved : undefined) ??
+    contextSaved;
 
   const [selected, setSelected] = useState<FeedbackSentiment | undefined>(
     saved?.sentiment,
   );
   const [note, setNote] = useState<string>(saved?.note ?? "");
-  const [editing, setEditing] = useState<boolean>(!saved);
+  // Tracks user-initiated editing only so async saved-state hydration collapses immediately.
+  const [editing, setEditing] = useState<boolean>(false);
   const [noteOpen, setNoteOpen] = useState<boolean>(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const persistSeqRef = useRef(0);
+  const prevSubjectKeyRef = useRef(subjectKey);
+
+  useEffect(() => {
+    if (prevSubjectKeyRef.current === subjectKey) return;
+    prevSubjectKeyRef.current = subjectKey;
+    persistSeqRef.current += 1;
+    setLocalSaved(undefined);
+    setEditing(false);
+    setNoteOpen(false);
+    setSaving(false);
+    setError("");
+    setSelected(contextSaved?.sentiment);
+    setNote(contextSaved?.note ?? "");
+  }, [subjectKey, contextSaved]);
 
   useEffect(() => {
     ensureSubjectKeys([subjectKey]);
   }, [ensureSubjectKeys, subjectKey]);
 
   useEffect(() => {
-    if (saved) {
+    if (saved && !editing && !noteOpen) {
       setSelected(saved.sentiment);
       setNote(saved.note);
-      if (variant === "session" && !noteOpen) {
-        setEditing(false);
-      }
+    } else if (!saved && !editing && !noteOpen && !saving) {
+      setSelected(undefined);
+      setNote("");
     }
-  }, [saved, variant, noteOpen]);
+  }, [saved, editing, noteOpen, saving]);
 
   const persist = async (
     nextSentiment: FeedbackSentiment,
     nextNote: string,
     closeAfter = true,
   ) => {
+    const seq = ++persistSeqRef.current;
     setSaving(true);
     setError("");
     try {
@@ -195,6 +255,7 @@ export function AiFeedbackPrompt({
           target,
         },
       });
+      if (seq !== persistSeqRef.current) return;
       const item = res.item as AiFeedbackSummary;
       setLocalSaved(item);
       recordSaved(item);
@@ -205,9 +266,13 @@ export function AiFeedbackPrompt({
       }
       onSaved?.(item);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (seq === persistSeqRef.current) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setSaving(false);
+      if (seq === persistSeqRef.current) {
+        setSaving(false);
+      }
     }
   };
 
@@ -336,12 +401,17 @@ export function AiFeedbackPrompt({
   }
 
   // Compact inline rating for individual AI messages / recommendations / lookups
+  const inlineMode = resolveInlineFeedbackMode({
+    hasSaved: Boolean(saved),
+    editing,
+    noteOpen,
+  });
   return (
     <div
       className={`ai-feedback-inline ${className}`.trim()}
       data-feedback-subject={subjectKey}
     >
-      {saved && !noteOpen && !editing ? (
+      {inlineMode === "saved-summary" && saved ? (
         <div className="ai-feedback-inline-row is-saved">
           <span className="ai-feedback-saved-label">
             <Check size={12} />{" "}

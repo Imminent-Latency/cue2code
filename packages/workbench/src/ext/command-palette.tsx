@@ -29,6 +29,20 @@ function fuzzyScore(text: string, query: string): number {
   return qi === needle.length ? score : -1;
 }
 
+/** "Mod+Shift+F" → "⌘⇧F" on Apple platforms, "Ctrl+Shift+F" elsewhere. */
+export function formatKeybinding(binding: string, apple?: boolean): string {
+  const isApple =
+    apple ??
+    (typeof navigator !== "undefined" &&
+      /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || ""));
+  const parts = binding.split("+").map((p) => p.trim());
+  if (isApple) {
+    const map: Record<string, string> = { Mod: "⌘", Shift: "⇧", Alt: "⌥", Ctrl: "⌃" };
+    return parts.map((p) => map[p] ?? p.toUpperCase()).join("");
+  }
+  return parts.map((p) => (p === "Mod" ? "Ctrl" : p.length === 1 ? p.toUpperCase() : p)).join("+");
+}
+
 export function filterPaletteItems(
   items: PaletteEntry[],
   query: string,
@@ -106,31 +120,13 @@ export function CommandPaletteModal({
       role="dialog"
       aria-modal="true"
       aria-label="Command palette"
+      className="wb-palette-backdrop"
       onClick={onClose}
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.55)",
-        display: "flex",
-        alignItems: "flex-start",
-        justifyContent: "center",
-        paddingTop: 64,
-        zIndex: 1000,
-      }}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: "min(560px, 92vw)",
-          background: "#162026",
-          border: "1px solid var(--wb-border)",
-          borderRadius: 6,
-          overflow: "hidden",
-          boxShadow: "0 16px 40px rgba(0,0,0,0.5)",
-        }}
-      >
+      <div className="wb-palette" onClick={(e) => e.stopPropagation()}>
         <input
           type="text"
+          className="wb-palette-input"
           autoFocus
           aria-label="Type a command or file name"
           placeholder="Type a command or file name…"
@@ -154,53 +150,27 @@ export function CommandPaletteModal({
               void runSelected(selectedIdx);
             }
           }}
-          style={{
-            width: "100%",
-            border: 0,
-            borderBottom: "1px solid var(--wb-border)",
-            background: "#0d1418",
-            color: "var(--wb-text)",
-            padding: "10px 14px",
-            fontSize: 13,
-            outline: "none",
-          }}
         />
-        <div style={{ maxHeight: 300, overflowY: "auto" }}>
+        <div className="wb-palette-list">
           {filtered.length === 0 ? (
-            <div style={{ padding: "12px 14px", fontSize: 12, color: "var(--wb-muted)" }}>
-              No matching commands or files.
-            </div>
+            <p className="wb-palette-empty">No matching commands or files.</p>
           ) : (
             filtered.map((item, idx) => (
               <button
                 key={item.id}
                 type="button"
+                className={"wb-palette-item" + (idx === selectedIdx ? " selected" : "")}
                 onClick={() => void runSelected(idx)}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  width: "100%",
-                  textAlign: "left",
-                  border: 0,
-                  padding: "7px 14px",
-                  cursor: "pointer",
-                  background:
-                    idx === selectedIdx ? "var(--wb-accent-soft)" : "transparent",
-                  color: "var(--wb-text)",
-                  fontSize: 12,
+                onMouseMove={() => {
+                  if (idx !== selectedIdx) setSelectedIdx(idx);
                 }}
               >
-                <span>
-                  <span style={{ color: "var(--wb-muted)", marginRight: 8 }}>
-                    {item.category}
-                  </span>
+                <span className="wb-palette-category">{item.category}</span>
+                <span className="wb-palette-label" title={item.label}>
                   {item.label}
                 </span>
                 {item.keybinding && (
-                  <kbd style={{ fontSize: 11, color: "var(--wb-muted)" }}>
-                    {item.keybinding}
-                  </kbd>
+                  <kbd className="wb-palette-kbd">{formatKeybinding(item.keybinding)}</kbd>
                 )}
               </button>
             ))

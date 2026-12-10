@@ -56,6 +56,8 @@ export default function AocHelpChat({
   const askAbort = useRef<AbortController | undefined>(undefined);
   const userStopped = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
   useEffect(() => {
     setDraftThreadIds([]);
@@ -81,6 +83,26 @@ export default function AocHelpChat({
   useEffect(() => {
     if (open) input.current?.focus();
   }, [open, editor.focusRequest]);
+
+  const hasPending = Boolean(pending);
+  useEffect(() => {
+    if (!hasPending || working) return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await api(`/api/aoc/help?day=${day}`);
+        if (!cancelled) onChangeRef.current(res.help);
+      } catch {
+        /* Ignore polling errors while waiting for active run. */
+      }
+    };
+    void poll();
+    const timer = setInterval(() => void poll(), 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [day, hasPending, working]);
 
   const startNewChat = () => {
     if (working || stopping || !!pending || visibleEntries.length === 0) return;
@@ -198,7 +220,7 @@ export default function AocHelpChat({
         working || stopping || !!pending || visibleEntries.length === 0
       }
       threadSwitchDisabled={working || stopping || !!pending}
-      note={<span>Untimed AoC workspace · no coaching record or ratings.</span>}
+      note={<span>Untimed · no coaching record or ratings.</span>}
       hasVisibleMessages={visibleEntries.length > 0}
       scrollKey={`${resolvedThreadId}:${visibleEntries.length}:${visibleEntries.at(-1)?.state ?? ""}`}
       error={error}
@@ -206,7 +228,7 @@ export default function AocHelpChat({
       onDraftChange={setDraft}
       onAsk={() => void ask()}
       onStop={() => void stop()}
-      working={working}
+      working={working || hasPending}
       stopping={stopping}
       inputDisabled={working || stopping || !!pending}
       submitDisabled={!draft.trim() || !!pending}

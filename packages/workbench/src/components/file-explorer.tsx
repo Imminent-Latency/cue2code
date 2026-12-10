@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -144,6 +145,24 @@ export function FileExplorer({
       cancelFolderHoverExpand();
     };
   }, []);
+
+  // Fit the menu to the viewport using its real size: it opens at the pointer
+  // and shifts left/up only as far as needed to stay 8px inside the window.
+  useLayoutEffect(() => {
+    const el = contextMenuRef.current;
+    if (!contextMenu || !el) return;
+    const rect = el.getBoundingClientRect();
+    const left = Math.max(
+      8,
+      Math.min(contextMenu.x, window.innerWidth - rect.width - 8),
+    );
+    const top = Math.max(
+      8,
+      Math.min(contextMenu.y, window.innerHeight - rect.height - 8),
+    );
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+  }, [contextMenu]);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -369,11 +388,8 @@ export function FileExplorer({
   ) => {
     e.preventDefault();
     e.stopPropagation();
-    const vw = typeof window !== "undefined" ? window.innerWidth : 1200;
-    const vh = typeof window !== "undefined" ? window.innerHeight : 800;
-    const x = Math.max(8, Math.min(e.clientX, vw - 220));
-    const y = Math.max(8, Math.min(e.clientY, vh - 280));
-    setContextMenu({ x, y, target });
+    // Final placement is fitted to the menu's measured size after render.
+    setContextMenu({ x: e.clientX, y: e.clientY, target });
   };
 
   const copyRelativePath = async (relPath: string) => {
@@ -1266,6 +1282,13 @@ export function FileExplorer({
           </div>
         )}
         {renderInlineCreate("", 0)}
+        {tree.length === 0 && !creating && (
+          <p className="aoc-tree-empty">
+            {canCreateFile
+              ? "No files yet. Add one with New file above."
+              : "No files yet."}
+          </p>
+        )}
         {tree.map((node) => renderNode(node, 0))}
       </div>
       {(displayLabel || footerActions) && (

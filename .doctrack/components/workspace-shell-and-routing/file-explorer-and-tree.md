@@ -4,7 +4,8 @@ type: component
 files:
   - lib/file-tree.ts
   - components/workbench/file-explorer.tsx
-last_updated: 2026-12-07
+  - packages/workbench/src/components/file-explorer.tsx
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -42,7 +43,8 @@ Validates and constructs deterministic hierarchical project trees (`lib/file-tre
   - Validates moves via `computeMovedPath` before allowing drops on folders, sibling file rows (targeting `parentFolderPath`), header, or root scroll container (showing `"Drop here to move to project root"` hint).
   - Auto-expands collapsed folders after `550ms` hover (`scheduleFolderHoverExpand`).
 - **Portal Context Menu & Root Path Copy**:
-  - `openContextMenu(e, target)` clamps menu coordinates to viewport and renders via `createPortal(..., document.body)` with role `"menu"`, closing on outside `mousedown`, `Escape`, `scroll`, or `blur`.
+  - `openContextMenu(e, target)` opens the menu at the pointer and renders via `createPortal(..., document.body)` with role `"menu"`, closing on outside `mousedown`, `Escape`, `scroll`, or `blur`. A `useLayoutEffect` then fits it to the viewport from its measured size (shifting left/up only as far as needed to stay 8px inside), and `.aoc-tree-context-menu` scrolls within `100vh - 16px` (UI pass 2026-12-08; it used to clamp against a fixed 220×280 estimate, which lifted short menus far above the pointer).
+  - An empty project shows `.aoc-tree-empty` ("No files yet. Add one with New file above.", or "No files yet." when read-only) instead of a blank pane.
   - Exposes `"Open"`, `"Set as Run entry"` (for `runnableSet` files), `"New file…"`, `"New folder…"`, `"Expand/Collapse folder"`, `"Rename"`, `"Move to project root"`, `"Copy relative path"`, `"Reload from disk"`, and `"Delete"`.
   - Sizing (UI pass 2026-12-07): header label is an 11px uppercase caption, header icon buttons are 26×26 and row icon buttons 22×22 (row actions show on hover or keyboard focus), and the drop hint and footer path use the 12px caption size.
   - Footer button (`copyRootPath`) copies `rootDir ?? rootLabel` to clipboard with `1500ms` confirmation feedback.

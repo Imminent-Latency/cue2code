@@ -8,7 +8,7 @@ files:
   - components/chat/composer-sizing.ts
   - components/java-help.tsx
   - components/aoc-help.tsx
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -43,8 +43,8 @@ flowchart TD
 ### Shared Shell & Composer (`components/chat/index.ts`, `promptbook-panel.tsx`, `chat-composer.tsx`, `composer-sizing.ts`)
 - **`components/chat/index.ts`**: Barrel re-exporting `ChatComposer` and `PromptbookPanel`.
 - **`PromptbookPanel`**:
-  - Renders optional standalone header (`BookMarked` icon, `PROMPTBOOK_NAME`, close button when `!embedded`) and `.promptbook-bar` showing a full-width Mantine `Select` (`promptbookThreadLabel`; the active label is repeated in `title`, dropdown matches `"target"` width at `bottom-start`) that always displays the active chat's auto-generated title (`label (count)`) or `"New chat"` and embeds a `+ New chat` action item at the bottom of the list when no draft thread exists yet, plus optional caller-supplied `barActions`.
-  - Inside `.java-help-chat`, each `.java-help-exchange` is a wrapping flex row so `"Inspect agent run"` and the activity toggle share one meta line (an expanded activity takes the full width); the first exchange has no top padding and the last exchange omits the bottom divider. Learner questions and attached `SavedCodeContext` chips render inside a right-aligned tinted chat bubble (`.promptbook-user-row` / `.promptbook-user-bubble`), while Promptbook replies render unboxed across the pane without `"You · ..."` or `"Promptbook"` speaker headers.
+  - Renders optional standalone header (`BookMarked` icon, `PROMPTBOOK_NAME`, close button when `!embedded`) and `.promptbook-bar` showing a full-width Mantine `Select` (`promptbookThreadLabel`; the active label is repeated in `title`, dropdown matches `"target"` width at `bottom-start`, `maxDropdownHeight` 320) that always displays the active chat's auto-generated title (`label (count)`) or `"New chat"` and embeds a `+ New chat` action item at the top of the list when no draft thread exists yet (so it stays visible when many threads scroll; each truncated option carries its label as `title`), plus optional caller-supplied `barActions`.
+  - Inside `.java-help-chat`, each `.java-help-exchange` is a wrapping flex row so `"Inspect agent run"` and the activity toggle share one meta line (an expanded activity takes the full width); the first exchange has no top padding and the last exchange omits the bottom divider (`:first-of-type` / `:last-of-type`, because the scroll anchor `<div>` always follows the `<article>` exchanges). Learner questions render inside a right-aligned tinted chat bubble (`.promptbook-user-row` / `.promptbook-user-bubble`, `--radius-md` corners with a small bottom-right tail) whose attached `SavedCodeContext` is a divided footer line rather than a bordered card, while Promptbook replies render unboxed across the pane without `"You · ..."` or `"Promptbook"` speaker headers; reply code blocks use `--space-3` padding in the pane. The `Chat N` meta tag and the redirect pill are 12px.
   - Auto-scrolls the message container via `scrollIntoView({ block: "nearest" })` whenever `scrollKey` updates, shows language-aware empty-state examples (`cfg.examplePrompt`), renders `error` (`role="alert"`), and delegates input to `ChatComposer` (`maxLength: 5000`, `submitLabel: "Ask"`).
 - **`ChatComposer` & `computeComposerHeight()` (`composer-sizing.ts`)**:
   - Shared form component used by Promptbook and coaching/reflection panels.
@@ -66,7 +66,8 @@ flowchart TD
 - **`AocHelpChat`**:
   - Untimed AoC Promptbook panel targeting `/api/aoc/help` (`GET`, `POST` actions `"ask"`, `"stop"`), resetting active thread to latest on `day` change and relying on thread switching / `+ New chat` inside the dropdown rather than a `Clear` header button.
   - Optimistically appends a `pending` `AocHelpEntry` with `{ ...editor.context(), source: "coached" }` and optional AoC metadata (`part`, `activeFile`, `entryPath`, `sessionId`) before `POST /api/aoc/help`.
-  - Panel note reads `"Untimed AoC workspace · no coaching record or ratings."` (the language label lives in the bar).
+  - Passes `working={working || hasPending}` to `<PromptbookPanel>` so reloads while a lookup is pending still expose the **Stop** button (`POST /api/aoc/help` `{ action: "stop", day }`), and polls `GET /api/aoc/help?day=${day}` every `2000ms` whenever `pending && !working` until the entry settles. Both `GET /api/aoc/help` and `GET /api/aoc/day/[day]` reconcile orphaned `state: "pending"` entries (`!hasActiveRun(aocHelpRunKey(day))`) to `state: "failed"` (`"Lookup interrupted before it finished."`) via `markPendingHelpStopped`.
+  - Panel note reads `"Untimed · no coaching record or ratings."` (one line in a 300px dock; the language is named in the composer placeholder).
   - Renders each exchange without speaker headers using the shared `.promptbook-user-row` / `.promptbook-user-bubble` user bubble, showing a `.promptbook-redirect-note` badge (`"Reference boundary"`) only on `kind === "redirect"` answers, and renders `AiFeedbackPrompt` with `kind: "aoc-reference-help"`, `day`, `messageId`, and `language`.
 
 ## Relationships

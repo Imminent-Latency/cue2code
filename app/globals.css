@@ -617,6 +617,10 @@ hr {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+.connection-line small.connection-expected {
+  color: var(--mint);
+  opacity: 0.9;
+}
 /* Sign-in link lines up with the connection label (21px check + 10px gap). */
 .banner {
   margin: 14px 35px 0;
@@ -1308,17 +1312,28 @@ hr {
   margin: 7px 0;
 }
 .coach-prose code {
-  font-size: 0.92em;
+  font-size: max(12px, 0.92em);
   color: #c0ddca;
   background: #22352c;
-  padding: 2px 5px;
+  /* Tight side padding so a chip after "(" or before "," still reads as one
+     token with its punctuation; clone keeps the padding on wrapped lines. */
+  padding: 1px 3px;
   border-radius: 4px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
+/* Long lines scroll inside the block; the edge shading appears only on the side
+   that has more code (the cover gradients scroll with the content). */
 .coach-prose pre {
-  padding: 16px;
+  padding: var(--space-4);
   border: 1px solid var(--line);
-  background: #0d161a;
-  border-radius: 7px;
+  background:
+    linear-gradient(to right, #0d161a 40%, rgba(13, 22, 26, 0)) left / 28px 100% no-repeat local,
+    linear-gradient(to left, #0d161a 40%, rgba(13, 22, 26, 0)) right / 28px 100% no-repeat local,
+    linear-gradient(to right, rgba(184, 234, 203, 0.16), rgba(184, 234, 203, 0)) left / 12px 100% no-repeat scroll,
+    linear-gradient(to left, rgba(184, 234, 203, 0.16), rgba(184, 234, 203, 0)) right / 12px 100% no-repeat scroll,
+    #0d161a;
+  border-radius: var(--radius-md);
   overflow-x: auto;
   white-space: pre;
 }
@@ -1390,6 +1405,20 @@ hr {
 }
 .coach-prose .footnotes {
   font-size: 12px;
+}
+/* remark-gfm labels the footnote list with an h2; show it as a quiet section label instead of a
+   16px heading, and keep reference markers at the 12px floor. */
+.coach-prose .footnotes > h2 {
+  margin: 0 0 var(--space-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.coach-prose sup {
+  font-size: 12px;
+  line-height: 0;
 }
 .exercise-card > .coach-prose {
   margin-bottom: 28px;
@@ -2699,6 +2728,14 @@ hr {
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-2);
 }
+/* Run detail: related calls form a tree (child calls carry "↳"), so one call
+   per line instead of a ragged wrap. */
+.diagnostic-detail .diagnostic-family {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 2px;
+}
 .diagnostic-family .mantine-Button-root {
   height: auto;
   min-height: 26px;
@@ -2795,6 +2832,33 @@ hr {
   font-size: 12px;
   color: var(--muted);
 }
+/* Event-detail sections are flush bands: an error block, a reply or a thinking
+   summary takes the section padding instead of floating as its own card. */
+.diagnostic-event-sections pre.diagnostic-error {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 14px;
+  background: #1d1416;
+  font-size: 12px;
+  max-height: 280px;
+}
+.diagnostic-event-sections > .coach-prose,
+.diagnostic-event-sections > .agent-thinking-summary {
+  margin: 0;
+  border-radius: 0;
+  padding: var(--space-3) 14px;
+  max-height: 280px;
+  overflow-y: auto;
+  font-size: var(--type-caption);
+  line-height: 1.55;
+}
+.diagnostic-event-sections > .agent-thinking-summary {
+  background: transparent;
+}
+.diagnostic-event-sections > .coach-prose p {
+  margin-bottom: var(--space-2);
+}
 .diagnostic-event pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2846,6 +2910,43 @@ hr {
 }
 .diagnostic-event > .question-review-details {
   padding: 0 var(--space-3) var(--space-3);
+}
+/* Ratings close what they rate: the review's after its questions (behind a
+   divider), each question's after its trace links. */
+.question-review-details > .ai-feedback-inline {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+.question-review-details .diagnostic-event > .ai-feedback-inline {
+  margin-top: var(--space-2);
+}
+/* Wrapped metadata keeps the open card's inset on every line. */
+.question-review-details .diagnostic-event > small {
+  display: block;
+}
+/* Coverage and question cards are disclosures; flex summaries lose the
+   native marker, so draw the same chevron as the Takeaways disclosure. */
+.question-review-details details.diagnostic-event > summary::before {
+  content: "";
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  margin: 7px 0 0 2px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 120ms ease;
+}
+.question-review-details details.diagnostic-event[open] > summary::before {
+  transform: rotate(45deg);
+}
+.question-review-details details.diagnostic-event > summary {
+  justify-content: flex-start;
+}
+.question-review-details details.diagnostic-event > summary > span {
+  flex: 1;
+  min-width: 0;
 }
 .diagnostic-error {
   color: #f6a7a7;
@@ -2904,10 +3005,10 @@ hr {
   .diagnostic-list {
     max-height: 300px;
   }
+  /* Stacked under the list, the detail keeps its own bounded scroll so an
+     expanded run never turns the page into a several-thousand-pixel column. */
   .diagnostic-detail {
-    max-height: none;
     min-height: 0;
-    overflow: visible;
   }
   .diag-detail-empty {
     min-height: 72px;
@@ -2918,6 +3019,16 @@ hr {
   from {
     opacity: 0;
     transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes toast-slide-in-top {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
   }
   to {
     opacity: 1;
@@ -3493,11 +3604,13 @@ hr {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: var(--space-4);
 }
-/* Save sits in the field grid, bottom-aligned with the inputs. */
-.director-prefs-grid > .button {
-  grid-row: span 3;
-  align-self: end;
-  justify-self: start;
+/* Save sits in the card heading, so the fields keep one row down to 760px. */
+.director-prefs-panel > .section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
 }
 .domain-ratings-table {
   display: flex;
@@ -3510,7 +3623,7 @@ hr {
   grid-template-columns: minmax(0, 1fr) 84px 84px;
   align-items: center;
   gap: var(--space-3);
-  padding: 5px var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border-bottom: 1px solid var(--line);
   border-radius: var(--radius-sm);
   font-size: 13px;
@@ -3831,6 +3944,15 @@ hr {
   gap: var(--space-1);
   margin-left: auto;
 }
+.skill-summary-note {
+  flex: 1 0 100%;
+  margin: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  font-size: var(--type-caption);
+  line-height: 1.45;
+  color: var(--muted);
+}
 /* Skills: toolbar, tiles beside trajectory, radar beside domain table */
 .progress-skills-toolbar {
   display: flex;
@@ -3842,6 +3964,42 @@ hr {
 .progress-skills-toolbar .section-switch,
 .progress-skills-toolbar .progress-intro {
   margin: 0;
+}
+.progress-skills-toolbar .progress-intro {
+  flex: 1 1 320px;
+  min-width: 0;
+  line-height: 1.45;
+}
+.ratings-about {
+  color: var(--muted);
+  font-size: var(--type-caption);
+  max-width: 820px;
+}
+.ratings-about summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 30px;
+  cursor: pointer;
+}
+.ratings-about summary:hover {
+  color: var(--text);
+}
+.ratings-about svg {
+  color: var(--mint);
+  flex-shrink: 0;
+}
+.ratings-about ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  line-height: 1.55;
+}
+.ratings-about strong {
+  color: var(--text);
+  font-weight: 500;
 }
 .skills-ratings-top {
   display: grid;
@@ -4958,15 +5116,15 @@ section.library-record > .section-switch {
   line-height: inherit;
   vertical-align: baseline;
 }
-.feature-heading > .mantine-Badge-root {
-  flex-shrink: 0;
-  max-width: 100%;
+/* Feature configuration title with its preset badge beside it. */
+.feature-heading-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
 }
-.feature-heading {
-  flex-direction: row;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-3);
+.feature-heading-title > .mantine-Badge-root {
+  flex-shrink: 0;
 }
 .feature-table {
   display: flex;
@@ -5023,6 +5181,12 @@ section.library-record > .section-switch {
   gap: var(--space-1);
   min-width: 0;
 }
+/* One line; the full benchmark is in the title and the picker menu. */
+.feature-model-hint.mantine-Text-root {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* Picker options: model name, then its benchmark on a second line. */
 .model-option {
   display: flex;
@@ -5043,6 +5207,42 @@ section.library-record > .section-switch {
   font-size: var(--type-caption);
   line-height: 1.4;
   color: var(--muted);
+}
+.eval-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: var(--type-caption);
+  line-height: 1.3;
+  font-weight: 500;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+}
+.eval-pill.is-quality-high,
+.eval-pill.is-speed-fast {
+  border-color: #3d6b56;
+  background: rgba(184, 234, 203, 0.1);
+  color: var(--mint);
+}
+.eval-pill.is-quality-good,
+.eval-pill.is-speed-moderate {
+  border-color: #3b536b;
+  background: rgba(130, 179, 232, 0.1);
+  color: #a7ccf2;
+}
+.eval-pill.is-quality-fair,
+.eval-pill.is-speed-slow {
+  border-color: #6b5739;
+  background: rgba(232, 196, 139, 0.1);
+  color: var(--amber);
+}
+.eval-pill.is-quality-low {
+  border-color: #6e3a3f;
+  background: rgba(232, 139, 146, 0.11);
+  color: #f0a4aa;
 }
 .settings-model-dropdown .mantine-Select-groupLabel {
   font-size: var(--type-caption);
@@ -5166,11 +5366,8 @@ section.library-record > .section-switch {
   max-width: 820px;
   overflow-wrap: anywhere;
 }
-/* Notes share the status lines' text column (21px check + 10px gap); a
-   note-only status indents too while cards share columns (wide). */
-.connection-status > .connection-line ~ .connection-note {
-  padding-left: 31px;
-}
+/* A note-only status indents to the status lines' text column (21px check +
+   10px gap) while cards share columns (wide). */
 @media (min-width: 1241px) {
   .connection-status > .connection-note {
     padding-left: 31px;
@@ -5178,6 +5375,107 @@ section.library-record > .section-switch {
 }
 .connection-card .connection-actions:empty {
   display: none;
+}
+/* Editor languages: one row per language (name, state, detail, warm-up). */
+.connection-runtimes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.connection-runtime-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.connection-runtime-row {
+  display: grid;
+  grid-template-columns: 21px 112px minmax(0, 170px) minmax(0, 1fr) 92px;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: 40px;
+  padding: var(--space-1) var(--space-3);
+  color: var(--text);
+}
+.connection-runtime-row + .connection-runtime-row {
+  border-top: 1px solid var(--line);
+}
+.connection-runtime-row .connection-check {
+  margin-top: 0;
+}
+.connection-runtime-name {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.connection-runtime-state {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.connection-runtime-row[data-tone="warn"] .connection-runtime-state {
+  color: #f0c97d;
+}
+.connection-runtime-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--type-caption);
+  color: var(--muted);
+}
+.connection-runtime-warm.mantine-Button-root {
+  justify-self: end;
+  width: 100%;
+}
+.connection-runtime-about summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--text);
+}
+.connection-runtime-about ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  line-height: 1.6;
+  max-width: 820px;
+}
+.connection-runtime-about strong {
+  color: var(--text);
+  font-weight: 500;
+}
+.connection-runtime-about p {
+  margin: var(--space-2) 0 0;
+}
+@media (max-width: 900px) {
+  .connection-runtime-row {
+    grid-template-columns: 21px auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "check name state warm"
+      ". detail detail warm";
+    row-gap: 2px;
+    padding-block: var(--space-2);
+  }
+  .connection-runtime-row > .connection-check {
+    grid-area: check;
+  }
+  .connection-runtime-name {
+    grid-area: name;
+  }
+  .connection-runtime-state {
+    grid-area: state;
+  }
+  .connection-runtime-detail {
+    grid-area: detail;
+  }
+  .connection-runtime-row > :last-child {
+    grid-area: warm;
+  }
+  .connection-runtime-warm.mantine-Button-root {
+    width: auto;
+  }
 }
 /* OpenAI-compatible providers: one compact row per provider, expands to its form. */
 .provider-card .provider-setup {
@@ -5500,6 +5798,10 @@ section.library-record > .section-switch {
 .settings-dropdown {
   min-width: 200px;
 }
+.settings-preset-dropdown {
+  min-width: 300px;
+  max-width: min(360px, calc(100vw - 32px));
+}
 .settings-model-dropdown {
   min-width: 300px;
   max-width: min(440px, calc(100vw - 32px));
@@ -5538,14 +5840,6 @@ section.library-record > .section-switch {
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
-}
-.diag-view-lead {
-  flex: 1 1 360px;
-  min-width: 0;
-  max-width: 720px;
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
 }
 .diag-toolbar {
   display: flex;
@@ -5641,8 +5935,10 @@ section.library-record > .section-switch {
   font-size: var(--type-card-title);
   letter-spacing: -0.01em;
 }
+/* Code and JSON blocks in the run detail stop at 280px and scroll inside, like
+   the Eval Suite trace inspector. */
 .diagnostic-detail .diagnostic-event pre {
-  max-height: 420px;
+  max-height: 280px;
 }
 .review-flag-row-note {
   display: -webkit-box;
@@ -5764,7 +6060,7 @@ section.library-record > .section-switch {
   max-width: 100%;
 }
 .usage-table {
-  min-width: 720px;
+  min-width: 860px;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -6086,19 +6382,89 @@ section.library-record > .section-switch {
   width: auto;
   max-width: none;
 }
-/* Full-height session views (live assessment, AoC day, reflection): their
-   bottom edge holds the test/terminal controls and Continue reflection, so the
-   deck moves to the top-right, below the toolbar (Run, Submit, Report) and the
-   pane-header row (Compare changes, file pickers, Reset), clear of the right
-   dock rail. Matched from body because the deck mounts outside the shell. */
-body:has(.assessment-workbench) .toast-stack,
-body:has(.reflection-workspace) .toast-stack {
-  top: calc(48px + 48px + var(--space-2));
+/* Full-height session views (problem editor, AoC, check-in, coaching): dock
+   the toast stack top-center inside the empty middle of the top toolbar strip
+   so it never covers editor code, check-in questions, or chat messages.
+   Collapsed peek cards stack downward from the toolbar; narrow viewports step
+   cleanly below the toolbar so title and action buttons stay unobstructed. */
+:is(
+  body:has(.assessment-workbench),
+  body:has(.reflection-workspace),
+  body:has(.learning-page)
+) .toast-stack {
+  top: 6px;
   bottom: auto;
-  right: calc(34px + var(--space-3));
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  align-items: center;
+  width: min(440px, calc(100vw - 320px));
 }
-body:has(.reflection-workspace) .toast-stack {
-  right: var(--space-4);
+:is(
+  body:has(.assessment-workbench),
+  body:has(.reflection-workspace),
+  body:has(.learning-page)
+) .toast-stack .overlay-toast {
+  min-width: 0;
+  min-height: 32px;
+  padding: 6px 10px 6px 13px;
+  font-size: 12px;
+  line-height: 1.35;
+  animation-name: toast-slide-in-top;
+}
+:is(
+  body:has(.assessment-workbench),
+  body:has(.reflection-workspace),
+  body:has(.learning-page)
+) .toast-stack .overlay-toast.is-undismissible {
+  padding-right: 13px;
+}
+:is(
+  body:has(.assessment-workbench),
+  body:has(.reflection-workspace),
+  body:has(.learning-page)
+) .toast-stack .overlay-toast-dismiss {
+  width: 24px;
+  height: 24px;
+}
+:is(
+  body:has(.assessment-workbench),
+  body:has(.reflection-workspace),
+  body:has(.learning-page)
+) .toast-deck-stage {
+  padding-top: 0;
+  padding-bottom: 10px;
+}
+:is(
+  body:has(.assessment-workbench),
+  body:has(.reflection-workspace),
+  body:has(.learning-page)
+) .toast-deck-card.is-peek[data-depth="1"] {
+  transform: translateY(5px) scale(0.965);
+}
+:is(
+  body:has(.assessment-workbench),
+  body:has(.reflection-workspace),
+  body:has(.learning-page)
+) .toast-deck-card.is-peek[data-depth="2"] {
+  transform: translateY(10px) scale(0.93);
+}
+:is(
+  body:has(.assessment-workbench),
+  body:has(.reflection-workspace),
+  body:has(.learning-page)
+) .toast-expanded-list {
+  max-height: min(65vh, 480px);
+}
+@media (max-width: 960px) {
+  :is(
+    body:has(.assessment-workbench),
+    body:has(.reflection-workspace),
+    body:has(.learning-page)
+  ) .toast-stack {
+    top: 52px;
+    width: min(440px, calc(100vw - 24px));
+  }
 }
 @media (max-width: 650px) {
   .banner {
@@ -6265,12 +6631,33 @@ body:has(.reflection-workspace) .toast-stack {
 .duo-prepare-modal .prepare-option-note {
   margin: 0;
 }
-.duo-prepare-modal .prepare-status {
+.duo-prepare-modal .prepare-status,
+.assessment-pause-content .prepare-status {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   margin: 0 0 var(--space-3);
   color: var(--muted);
+}
+/* Engine failure: error colour, long runtime detail wraps beside a
+   top-aligned Retry instead of a vertically centred one. */
+.duo-prepare-modal .prepare-status.error-text,
+.assessment-pause-content .prepare-status.error-text {
+  align-items: flex-start;
+  color: #f1a598;
+}
+.prepare-status.error-text > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.prepare-status.error-text > .button {
+  flex: none;
+}
+.assessment-pause-content .prepare-status {
+  max-width: 420px;
+  margin: 0;
+  text-align: left;
 }
 .duo-prepare-modal .prepare-actions {
   display: flex;
@@ -6891,9 +7278,15 @@ body:has(.reflection-workspace) .toast-stack {
 }
 .reflection-development .reflection-choice-actions {
   margin: var(--space-1) 0;
+  column-gap: var(--space-4);
 }
 .reflection-development .reflection-takeaway > .mantine-Button-root {
   margin-top: var(--space-1);
+}
+/* "Replay this stage", "Add context or correct", "Discuss or correct" line
+   up with the text above them. */
+.reflection-development :is(.reflection-choice-actions, .reflection-takeaway) > .mantine-Button-root.text-button {
+  padding-inline: 0;
 }
 
 /* Focused practice (the follow-up page opened from the reflection header). */
@@ -7133,6 +7526,14 @@ body:has(.reflection-workspace) .toast-stack {
 .reflection-leave-actions > .text-button {
   margin-right: auto;
 }
+/* Cancel matches the other two buttons' height and type, and lines up with
+   the question above it. */
+.reflection-leave-actions > .mantine-Button-root.text-button {
+  height: 36px;
+  min-height: 36px;
+  padding-inline: 0;
+  font-size: var(--type-body);
+}
 @media (max-width: 900px) {
   .sidebar-footer {
     border-top: 0;
@@ -7270,7 +7671,7 @@ body:has(.reflection-workspace) .toast-stack {
   gap: 4px;
   padding: 3px 9px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--type-caption);
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: 0.02em;
@@ -7580,8 +7981,13 @@ body:has(.reflection-workspace) .toast-stack {
   .onboarding-card {
     padding: var(--space-5);
   }
-  .onboarding-option-grid.two-col,
   .onboarding-option-grid.three-col {
+    grid-template-columns: 1fr;
+  }
+}
+/* Six short language cards keep two columns until phone width. */
+@media (max-width: 520px) {
+  .onboarding-option-grid.two-col {
     grid-template-columns: 1fr;
   }
 }
@@ -7594,8 +8000,19 @@ body:has(.reflection-workspace) .toast-stack {
 .agents-roster-shell {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-4);
   min-width: 0;
+}
+.agents-roster-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.agents-roster-hint {
+  font-size: var(--type-caption);
+  color: var(--muted);
 }
 .agent-roster {
   display: grid;
@@ -7684,13 +8101,25 @@ body:has(.reflection-workspace) .toast-stack {
 }
 .agent-card-foot {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  gap: 3px;
   padding-top: var(--space-2);
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: var(--type-caption);
   font-variant-numeric: tabular-nums;
+}
+.agent-card-foot-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+.agent-card-tok-split {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.9;
 }
 .agent-detail-panel {
   display: flex;
@@ -8445,6 +8874,13 @@ body:has(.reflection-workspace) .toast-stack {
   width: 300px;
   max-width: 100%;
 }
+/* Mode group headings in the run dropdowns (Mantine's default is about 10px). */
+.mantine-Select-groupLabel.eval-select-group-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
 .eval-run-meta {
   display: flex;
   align-items: center;
@@ -8562,22 +8998,15 @@ body:has(.reflection-workspace) .toast-stack {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.eval-charts-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-4);
-  align-items: start;
-}
-@media (max-width: 1080px) {
-  .eval-charts-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.eval-charts-col {
+/* Overview charts: one at a time, picked with the chart switch. */
+.eval-charts-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-width: 0;
+}
+.eval-charts-panel > .section-switch {
+  margin-bottom: 0;
 }
 .eval-chart-card {
   background: var(--panel);
@@ -8774,7 +9203,7 @@ body:has(.reflection-workspace) .toast-stack {
 /* Matrix and inspector share one bounded height; each scrolls inside itself. */
 .eval-matrix-split {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(360px, 1fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr);
   gap: var(--space-4);
   height: clamp(480px, calc(100vh - 320px), 820px);
 }
@@ -9020,8 +9449,21 @@ body:has(.reflection-workspace) .toast-stack {
 .eval-judge-note,
 .eval-judge-rationale {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--type-caption);
+  line-height: 1.5;
   color: var(--muted);
+}
+/* The long judge rationale folds below the one-line Strength / Failure notes. */
+.eval-judge-rationale summary {
+  cursor: pointer;
+  font-weight: 600;
+  width: max-content;
+}
+.eval-judge-rationale summary:hover {
+  color: var(--text);
+}
+.eval-judge-rationale[open] summary {
+  margin-bottom: var(--space-1);
 }
 .eval-pair-columns {
   display: grid;
@@ -9759,21 +10201,18 @@ button.eval-step-head:focus-visible {
   color: var(--muted);
   opacity: 0.45;
 }
-.aoc-meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 0 2px;
-  font-variant-numeric: tabular-nums;
-}
-.aoc-meta-row .small {
+.aoc-site-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 12px;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+/* /aoc/day/N opened directly: shown in the session layout until the day loads. */
+.aoc-day-loading {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 0;
 }
 .aoc-calendar-grid {
   display: grid;
@@ -9807,6 +10246,11 @@ button.eval-step-head:focus-visible {
 .aoc-day-card.locked {
   opacity: 0.55;
   cursor: not-allowed;
+}
+/* The next day to unlock carries the live countdown; keep it readable. */
+.aoc-day-card.locked.next {
+  opacity: 0.85;
+  border-style: dashed;
 }
 .aoc-day-card-top {
   display: flex;
@@ -9965,31 +10409,77 @@ button.eval-step-head:focus-visible {
   flex-wrap: nowrap;
   min-width: 0;
 }
-.aoc-toolchain-badge {
-  font-size: var(--type-caption);
-  color: var(--muted);
-  max-width: 240px;
-  min-width: 0;
+/* Toolbar: Run (or Stop) and its run configuration form one split control. */
+.aoc-run-group {
+  display: inline-flex;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+.aoc-workbench .assessment-toolbar .aoc-run-group > .button {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.aoc-part-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.aoc-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
-  text-overflow: ellipsis;
+  clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+/* Toolbar selects and the Part switch match the 32px toolbar buttons. */
+.aoc-workbench .assessment-toolbar .mantine-Select-input {
+  height: 32px;
+  min-height: 32px;
+}
+.aoc-workbench .assessment-toolbar .mantine-SegmentedControl-root {
+  box-sizing: border-box;
+  height: 32px;
+  padding: 2px;
+}
+.aoc-workbench .assessment-toolbar .mantine-SegmentedControl-control {
+  height: 28px;
+}
+/* The locked Part 2 label holds an inline icon, which made its segment 1.5px taller than Part 1. */
+.aoc-workbench .assessment-toolbar .mantine-SegmentedControl-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding-block: 0;
+  line-height: 20px;
+}
+.aoc-workbench .assessment-toolbar .report-problem-btn.compact {
+  height: 32px;
 }
 .aoc-run-config-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 9px;
-  border-radius: var(--radius-sm);
+  height: 32px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.03);
+  border-left: 1px solid rgba(0, 0, 0, 0.35);
+  background: #172227;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--type-caption);
   font-weight: 500;
   cursor: pointer;
-  max-width: 190px;
+  max-width: 200px;
   transition: background-color 120ms ease, border-color 120ms ease;
+}
+@media (max-width: 860px) {
+  /* The entry file is still in the button title and the popover. */
+  .aoc-run-config-name {
+    display: none;
+  }
 }
 .aoc-run-config-btn:hover,
 .aoc-run-config-btn[aria-expanded="true"] {
@@ -10030,6 +10520,15 @@ button.eval-step-head:focus-visible {
   padding: var(--space-3);
   background: #141d22;
   border: 1px solid #2e4249;
+  /* Opens under the 48px toolbar; scroll instead of running off short viewports. */
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.aoc-run-config-popover .mantine-TextInput-input {
+  height: 30px;
+  min-height: 30px;
+  font-size: var(--type-caption);
 }
 .aoc-run-config-head {
   display: flex;
@@ -10043,13 +10542,16 @@ button.eval-step-head:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text);
 }
 .aoc-run-config-toolchain {
-  font-size: 11px;
-  padding: 2px 7px;
+  font-size: var(--type-caption);
+  padding: 2px var(--space-2);
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border-radius: 999px;
   background: rgba(184, 234, 203, 0.12);
   color: var(--mint);
@@ -10065,29 +10567,36 @@ button.eval-step-head:focus-visible {
   gap: 5px;
 }
 .aoc-run-config-field > label {
-  font-size: 11.5px;
+  font-size: var(--type-caption);
   font-weight: 600;
   color: var(--muted);
 }
 .aoc-run-config-hint {
-  font-size: 11px;
+  font-size: var(--type-caption);
   line-height: 1.4;
   color: var(--muted);
+}
+.aoc-run-config-hint.is-warning {
+  color: var(--amber);
 }
 .aoc-run-config-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: var(--space-1);
   margin-top: 2px;
 }
 .aoc-run-config-chip {
-  padding: 2px 7px;
+  max-width: 100%;
+  padding: 2px var(--space-2);
   border-radius: 999px;
   border: 1px solid var(--line);
   background: transparent;
   color: var(--muted);
   font-family: var(--mantine-font-family-monospace, monospace);
-  font-size: 11px;
+  font-size: var(--type-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
 }
 .aoc-run-config-chip:hover {
@@ -10249,6 +10758,13 @@ button.eval-step-head:focus-visible {
 .aoc-open-tab:not(:has(.aoc-open-tab-close)) .aoc-open-tab-btn {
   padding-right: 12px;
 }
+/* Long file names truncate; the tab's title carries the full path. */
+.aoc-open-tab-btn > span {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .aoc-open-tab-close {
   display: inline-flex;
   align-items: center;
@@ -10327,6 +10843,13 @@ button.eval-step-head:focus-visible {
   background: rgba(156, 224, 190, 0.05);
   color: #9dc6b2;
   font-size: var(--type-caption);
+}
+.aoc-tree-empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--muted);
+  font-size: var(--type-caption);
+  line-height: 1.5;
 }
 .aoc-tree-root-drop-hint.is-active {
   border-color: rgba(156, 224, 190, 0.8);
@@ -10417,6 +10940,8 @@ button.eval-step-head:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 1px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
 }
 .aoc-tree-context-item {
   display: flex;
@@ -10583,9 +11108,12 @@ button.eval-step-head:focus-visible {
 }
 .aoc-term-cmd {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-3);
+  /* In a narrow dock the status/timing drops under the command instead of
+     squeezing it into a one-word column. */
+  gap: 2px var(--space-3);
   color: #88a4af;
   margin-bottom: var(--space-2);
   padding-bottom: 6px;
@@ -10601,6 +11129,7 @@ button.eval-step-head:focus-visible {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+  margin-left: auto;
   font-size: var(--type-caption);
   white-space: nowrap;
 }
@@ -10744,6 +11273,11 @@ button.eval-step-head:focus-visible {
 .wb-center-pane > .pane-title.wb-editor-header > .file-tab svg {
   color: var(--mint);
 }
+/* Monaco paints its text unclipped while its stylesheet is still loading; keep it
+   out of the status bar. Overflow widgets are fixed-positioned, so nothing is lost. */
+.wb-center-pane .editor-area {
+  overflow: hidden;
+}
 /* Status bar: save + language-check state grouped on the left, file meta on the right. */
 .wb-center-pane .editor-status {
   justify-content: flex-start;
@@ -10785,6 +11319,48 @@ button.eval-step-head:focus-visible {
   gap: 8px;
   flex-wrap: nowrap;
   flex-shrink: 0;
+}
+/* Split editor: the header divides where the editor groups below divide, so
+   each group's tabs sit above its own editor and both editors start level. */
+.wb-center-pane > .pane-title.wb-editor-header.is-split {
+  padding: 0;
+  gap: 0;
+}
+.wb-editor-header-group {
+  display: flex;
+  align-items: stretch;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.wb-editor-header-group + .wb-editor-header-group {
+  gap: var(--space-2);
+  border-left: 1px solid var(--line);
+}
+/* Inset the trailing control with a margin, not segment padding, so the two
+   segments split exactly where the editor groups below split. */
+.wb-editor-header-group + .wb-editor-header-group > :last-child {
+  margin-right: 10px;
+}
+.wb-editor-groups {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.wb-editor-group {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.wb-editor-group + .wb-editor-group {
+  border-left: 1px solid var(--line);
+}
+.wb-editor-group > .editor-area {
+  min-height: 0;
 }
 .wb-meta-tag {
   font-size: 11px;
@@ -11000,6 +11576,9 @@ button.eval-step-head:focus-visible {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+  /* A tab cut off by the dock actions fades out instead of ending hard. */
+  mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+  padding-right: var(--space-4);
 }
 .wb-dock-tab {
   display: inline-flex;
@@ -11069,6 +11648,10 @@ button.eval-step-head:focus-visible {
   background: rgba(255, 255, 255, 0.08);
   color: var(--text);
 }
+.wb-dock-action-btn[aria-pressed="true"] {
+  background: rgba(156, 224, 190, 0.14);
+  color: var(--mint);
+}
 .wb-dock-action-btn:focus-visible,
 .wb-rail-btn:focus-visible,
 .wb-rail-util-btn:focus-visible,
@@ -11116,8 +11699,8 @@ button.eval-step-head:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 14px;
+  gap: var(--space-2);
+  padding: 6px var(--space-4);
   border-bottom: 1px solid var(--line);
   background: var(--surface);
   min-height: 34px;
@@ -11132,13 +11715,6 @@ button.eval-step-head:focus-visible {
   height: 26px;
   min-height: 26px;
 }
-.promptbook-bar-label {
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .promptbook-bar-actions {
   display: flex;
   align-items: center;
@@ -11147,6 +11723,8 @@ button.eval-step-head:focus-visible {
 }
 .promptbook-thread-option {
   display: block;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -11158,10 +11736,16 @@ button.eval-step-head:focus-visible {
   color: var(--mint);
   font-weight: 500;
 }
+/* Mantine's scroll content grows to the widest nowrap option, which clipped long
+   thread titles at the dropdown edge instead of ellipsising them. */
+.mantine-ScrollArea-content:has(.promptbook-thread-option) {
+  min-width: 0 !important;
+  width: 100% !important;
+}
 .mantine-Select-option:has(.promptbook-new-chat-option) {
-  border-top: 1px solid var(--line);
-  margin-top: 4px;
-  padding-top: 6px;
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  margin-bottom: var(--space-1);
 }
 .wb-dock-window .problem-description {
   flex: 1;
@@ -11254,9 +11838,20 @@ button.eval-step-head:focus-visible {
   margin-top: var(--space-2);
 }
 .eval-runs-auditor {
-  max-width: 130px;
+  max-width: 90px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.eval-runs-id {
+  display: block;
+  max-width: 270px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eval-scorecard-table.eval-runs-table th,
+.eval-scorecard-table.eval-runs-table td {
+  padding-inline: var(--space-2);
 }
 /* Run ID and Actions stay in view while the middle columns scroll. */
 .eval-runs-table th:first-child,
@@ -11290,8 +11885,8 @@ button.eval-step-head:focus-visible {
   background:
     linear-gradient(to right, var(--panel) 40%, rgba(0, 0, 0, 0)) left / 32px 100% no-repeat local,
     linear-gradient(to left, var(--panel) 40%, rgba(0, 0, 0, 0)) right / 32px 100% no-repeat local,
-    radial-gradient(farthest-side at 0 50%, rgba(184, 234, 203, 0.22), rgba(0, 0, 0, 0)) left / 12px 100% no-repeat scroll,
-    radial-gradient(farthest-side at 100% 50%, rgba(184, 234, 203, 0.22), rgba(0, 0, 0, 0)) right / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 0 50%, rgba(184, 234, 203, 0.38), rgba(0, 0, 0, 0)) left / 16px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgba(184, 234, 203, 0.38), rgba(0, 0, 0, 0)) right / 16px 100% no-repeat scroll,
     var(--panel);
 }
 .eval-scorecard-table {
@@ -11312,6 +11907,26 @@ button.eval-step-head:focus-visible {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--muted);
+}
+/* Headers wrap (before the threshold) only when the table would otherwise scroll. */
+.eval-chart-card .eval-scorecard-table th {
+  white-space: normal;
+  vertical-align: bottom;
+  line-height: 1.35;
+}
+.eval-scorecard-table .eval-scorecard-source {
+  padding-inline: var(--space-1);
+  margin-left: calc(-1 * var(--space-1));
+}
+.eval-scorecard-source-id {
+  display: inline-block;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eval-chart-card > .earlier-show-all {
+  padding: var(--space-3) var(--space-2) var(--space-1);
 }
 .eval-scorecard-table tbody tr:hover {
   background: rgba(255, 255, 255, 0.03);
@@ -11339,7 +11954,7 @@ button.eval-step-head:focus-visible {
 }
 .eval-auditor-case-col,
 .eval-matrix-case-col {
-  min-width: 220px;
+  min-width: 190px;
   max-width: 340px;
   white-space: normal;
   font-weight: 400;
@@ -11807,21 +12422,14 @@ body.report-picking-active .toast-stack {
   min-height: 22px;
 }
 /* Pull the borderless buttons back by their own padding so their text lines
-   up with the prompt when a narrow pane wraps them onto a second line. */
+   up with the prompt when a narrow pane wraps them onto a second line.
+   The buttons wrap as one group: prompt and buttons share a row whenever
+   both fit (the prompt text varies in length, so no fixed threshold), and
+   the whole group drops below the prompt otherwise; below 300px they go 2×2. */
 .ai-feedback-inline-pills {
   gap: 0;
   margin-left: -6px;
-}
-/* Narrow panes (reflection at 1024/760, Promptbook rail): a deliberate two-row
-   layout, prompt above one row of buttons; below 300px the buttons go 2×2. */
-@container ai-feedback-inline (max-width: 399px) {
-  .ai-feedback-inline-row:not(.is-saved) {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .ai-feedback-inline-pills {
-    flex-wrap: nowrap;
-  }
+  flex-wrap: nowrap;
 }
 @container ai-feedback-inline (max-width: 299px) {
   .ai-feedback-inline-pills {
@@ -11946,11 +12554,13 @@ body.report-picking-active .toast-stack {
   content: " ";
 }
 .coach-prose-inline code {
-  font-size: 0.92em;
+  font-size: max(12px, 0.92em);
   color: #c0ddca;
   background: #22352c;
-  padding: 1px 4px;
+  padding: 1px 3px;
   border-radius: 4px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 .coach-prose-inline a {
   color: var(--accent, #a8e7c5);

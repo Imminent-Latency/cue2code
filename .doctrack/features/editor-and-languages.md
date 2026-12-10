@@ -110,7 +110,7 @@ flowchart TD
 ## Dependencies
 - **Internal**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/assessment-and-recording|Assessment and Recording]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/advent-of-code-workbench|Advent of Code Workbench]]
 - **Concepts**: [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]
-- **Decisions**: [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]], [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]]
+- **Decisions**: [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]], [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]], [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]]
 - **Interfaces**: [[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]
 - **References**: [[references/imported/spikes-java-browser-README|Java Browser LSP Spike README]]
 - **External**: `@monaco-editor/loader`, `monaco-editor`, `nspell`, `zod`, TeaVM `0.14.1` WasmGC + OpenJDK 25 `javac` (`@cue2code/java-lsp-wasm`), `rustc.wasm` (`@cue2code/rustc-wasm`), local `clangd`/`rustc` optional fallback binaries

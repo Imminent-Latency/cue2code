@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@mantine/core";
+import { Button, Select } from "@mantine/core";
 import {
   Activity,
   Award,
@@ -117,6 +117,7 @@ export default function AgentsHub({
   >({});
   const [workflowFilterRoles, setWorkflowFilterRoles] = useState<string[]>([]);
   const [workflowFilterKey, setWorkflowFilterKey] = useState(0);
+  const [usageScope, setUsageScope] = useState<"active" | "all">("active");
 
   useEffect(() => {
     let live = true;
@@ -175,7 +176,14 @@ export default function AgentsHub({
     (w) => w.windowKey === "last30d",
   );
   const selectedDef = getAgentDefinition(selectedAgent);
-  const selectedStats = summarizeAgentUsage(thirtyDayWindow, selectedAgent);
+  const selectedModel =
+    agentSettings?.features?.[selectedDef.primaryFeatureId]?.model;
+  const selectedStats = summarizeAgentUsage(
+    thirtyDayWindow,
+    selectedAgent,
+    usageScope === "active" && selectedModel ? selectedModel : undefined,
+  );
+  const selectedAllStats = summarizeAgentUsage(thirtyDayWindow, selectedAgent);
   const selectedRecent = recentByAgent[selectedAgent];
   const background = resolveBackgroundSettings(agentSettings);
 
@@ -216,6 +224,23 @@ export default function AgentsHub({
       >
         <PageTabPanel value="agents">
           <div className="agents-roster-shell">
+            <div className="agents-roster-toolbar">
+              <Select
+                aria-label="Agent usage scope"
+                className="diag-filter"
+                size="xs"
+                allowDeselect={false}
+                value={usageScope}
+                onChange={(v) => v && setUsageScope(v as "active" | "all")}
+                data={[
+                  { value: "active", label: "Current model (30d)" },
+                  { value: "all", label: "All models (30d)" },
+                ]}
+              />
+              <span className="agents-roster-hint">
+                Tokens split as uncached in · cache hit · out
+              </span>
+            </div>
             <div
               className="agent-roster"
               role="radiogroup"
@@ -226,7 +251,28 @@ export default function AgentsHub({
                 const isSelected = selectedAgent === agent.id;
                 const choice =
                   agentSettings?.features?.[agent.primaryFeatureId];
-                const stats = summarizeAgentUsage(thirtyDayWindow, agent.id);
+                const activeModel = choice?.model;
+                const stats = summarizeAgentUsage(
+                  thirtyDayWindow,
+                  agent.id,
+                  usageScope === "active" && activeModel
+                    ? activeModel
+                    : undefined,
+                );
+                const allModelStats = summarizeAgentUsage(
+                  thirtyDayWindow,
+                  agent.id,
+                );
+                const earlierLine =
+                  usageScope === "active" &&
+                  activeModel &&
+                  allModelStats.calls > stats.calls
+                    ? ` (All models: ${allModelStats.calls} calls, ${allModelStats.totalTokens.toLocaleString()} tok)`
+                    : "";
+                const footTitle =
+                  stats.totalTokens > 0
+                    ? `${stats.uncachedInputTokens.toLocaleString()} uncached input · ${stats.cachedInputTokens.toLocaleString()} cache hit · ${stats.outputTokens.toLocaleString()} output${earlierLine}`
+                    : `Last 30 days${earlierLine}`;
                 return (
                   <div
                     key={agent.id}
@@ -263,13 +309,39 @@ export default function AgentsHub({
                         </span>
                       </div>
                     </div>
-                    <div className="agent-card-foot" title="Last 30 days">
-                      <span>30d: {stats.calls} calls</span>
-                      <span>
-                        {stats.totalTokens > 0
-                          ? `${formatCompactTokens(stats.totalTokens)} tok`
-                          : "No usage"}
-                      </span>
+                    <div className="agent-card-foot" title={footTitle}>
+                      <div className="agent-card-foot-top">
+                        <span>
+                          {usageScope === "active" && activeModel
+                            ? "Model 30d"
+                            : "All 30d"}
+                          : {stats.calls}{" "}
+                          {stats.calls === 1 ? "call" : "calls"}
+                        </span>
+                        <span>
+                          {stats.totalTokens > 0
+                            ? `${formatCompactTokens(stats.totalTokens)} tok`
+                            : "No usage"}
+                        </span>
+                      </div>
+                      {stats.totalTokens > 0 ? (
+                        <span className="agent-card-tok-split">
+                          {formatCompactTokens(stats.uncachedInputTokens)} in ·{" "}
+                          {formatCompactTokens(stats.cachedInputTokens)} cached ·{" "}
+                          {formatCompactTokens(stats.outputTokens)} out
+                        </span>
+                      ) : (
+                        usageScope === "active" &&
+                        activeModel &&
+                        allModelStats.calls > 0 && (
+                          <span className="agent-card-tok-split">
+                            {allModelStats.calls}{" "}
+                            {allModelStats.calls === 1 ? "call" : "calls"} (
+                            {formatCompactTokens(allModelStats.totalTokens)} tok)
+                            on earlier models
+                          </span>
+                        )
+                      )}
                     </div>
                   </div>
                 );
@@ -364,7 +436,11 @@ export default function AgentsHub({
                         </strong>
                         <span className="usage-stat-detail">
                           {selectedStats.calls === 0
-                            ? "No calls in 30 days"
+                            ? usageScope === "active" &&
+                              selectedModel &&
+                              selectedAllStats.calls > 0
+                              ? `${selectedAllStats.calls} on earlier models`
+                              : "No calls in 30 days"
                             : `${selectedStats.successRate}% succeeded${
                                 selectedStats.failedCalls > 0
                                   ? ` · ${selectedStats.failedCalls} failed`
@@ -372,14 +448,26 @@ export default function AgentsHub({
                               }`}
                         </span>
                       </div>
-                      <div className="usage-stat">
+                      <div
+                        className="usage-stat"
+                        title={
+                          selectedStats.totalTokens > 0
+                            ? `${selectedStats.uncachedInputTokens.toLocaleString()} uncached input · ${selectedStats.cachedInputTokens.toLocaleString()} cache hit · ${selectedStats.outputTokens.toLocaleString()} output${
+                                selectedStats.reasoningTokens > 0
+                                  ? ` (${selectedStats.reasoningTokens.toLocaleString()} reasoning)`
+                                  : ""
+                              }`
+                            : undefined
+                        }
+                      >
                         <span className="usage-stat-label">Tokens (30d)</span>
                         <strong className="usage-stat-value">
                           {formatCompactTokens(selectedStats.totalTokens)}
                         </strong>
                         <span className="usage-stat-detail">
-                          {formatCompactTokens(selectedStats.inputTokens)} in ·{" "}
-                          {formatCompactTokens(selectedStats.outputTokens)} out
+                          {selectedStats.totalTokens > 0
+                            ? `${formatCompactTokens(selectedStats.uncachedInputTokens)} in · ${formatCompactTokens(selectedStats.cachedInputTokens)} cached · ${formatCompactTokens(selectedStats.outputTokens)} out`
+                            : "No tokens in 30 days"}
                         </span>
                       </div>
                       <div className="usage-stat">
@@ -390,8 +478,9 @@ export default function AgentsHub({
                             : "—"}
                         </strong>
                         <span className="usage-stat-detail">
-                          {formatCompactTokens(selectedStats.cachedInputTokens)}{" "}
-                          cached input
+                          {selectedStats.calls > 0
+                            ? `${formatCompactTokens(selectedStats.cachedInputTokens)} of ${formatCompactTokens(selectedStats.inputTokens)} input`
+                            : "No input yet"}
                         </span>
                       </div>
                       <div className="usage-stat">

@@ -532,3 +532,13 @@ test('background worker handles permissionsStatus, requestPermissions scopes, an
     else Reflect.deleteProperty(globalThis,'chrome');
   }
 });
+
+test('start and recent ignore null ui:authWindow and non-job entries in storage',async()=>{
+  const s=setup();
+  await s.storage.set({'ui:authWindow':null,'misc:note':{state:'judging'}});
+  const started=await s.dispatch('start',{...args,kind:'run'});
+  assert.equal(started.state,'judging');
+  const recent=await s.dispatch('recent',{});
+  assert.equal(recent.length,1);
+  assert.equal(recent[0].id,args.idempotencyKey);
+});

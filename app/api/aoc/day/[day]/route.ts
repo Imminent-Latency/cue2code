@@ -1,4 +1,5 @@
 import { failure, httpError, json, localRequest } from "@/lib/http";
+import { aocHelpRunKey, hasActiveRun } from "@/lib/agent-abort";
 import { ALL_LANGUAGE_IDS, type LanguageId } from "@/lib/languages";
 import { activeProfileId } from "@/lib/practice-storage.mjs";
 import { resolveProfileLanguage } from "@/lib/profiles";
@@ -30,6 +31,16 @@ export async function GET(
     }
     const store = await aocDatabase();
     const day = await store.getDay(dayNum, defaultLang, AOC_YEAR);
+    if (
+      day.help.some((h) => h.state === "pending") &&
+      !hasActiveRun(aocHelpRunKey(dayNum))
+    ) {
+      day.help = await store.markPendingHelpStopped(
+        dayNum,
+        AOC_YEAR,
+        "Lookup interrupted before it finished.",
+      );
+    }
     const starters = Object.fromEntries(
       ALL_LANGUAGE_IDS.map((lang) => [lang, aocStarterSource(lang, dayNum)]),
     ) as Record<LanguageId, string>;

@@ -37,6 +37,13 @@ export const PROGRESS_TAB_LABELS: Record<ProgressTab, string> = {
   earlier: "Earlier practice",
 };
 type SkillsView = "ratings" | "recall" | "evidence";
+export const SKILLS_VIEW_INTRO: Record<SkillsView, string> = {
+  ratings:
+    "Don't be discouraged by early dips—ratings start at a neutral 1000 baseline and often drop while calibrating and finding weaker domains.",
+  recall:
+    "Recall naturally dips between sessions so concepts resurface before you forget them.",
+  evidence: "Observations, not mastery scores.",
+};
 const EVIDENCE_BATCH = 8;
 
 const date = (ms: number) =>
@@ -184,11 +191,7 @@ export default function ProgressView({
                 },
               ]}
             />
-            {view === "evidence" && (
-              <p className="progress-intro">
-                Observations, not mastery scores.
-              </p>
-            )}
+            <p className="progress-intro">{SKILLS_VIEW_INTRO[view]}</p>
           </div>
           {view !== "evidence" &&
             (ratings ? (

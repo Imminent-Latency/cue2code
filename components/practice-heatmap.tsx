@@ -75,25 +75,32 @@ export default function PracticeHeatmap({
           </div>
           <div className="heatmap-grid-column">
             <div className="heatmap-months" aria-hidden="true">
-              {heatmap.monthLabels.map((m, i) => (
-                <span
-                  key={m.weekIndex}
-                  className="heatmap-month-label"
-                  style={{
-                    gridRow: 1,
-                    gridColumn: `${m.weekIndex + 1} / span ${Math.max(
-                      1,
-                      Math.min(
-                        4,
-                        (heatmap.monthLabels[i + 1]?.weekIndex ?? weekCount) -
-                          m.weekIndex,
-                      ),
-                    )}`,
-                  }}
-                >
-                  {m.label}
-                </span>
-              ))}
+              {heatmap.monthLabels.map((m, i) => {
+                const span = Math.max(
+                  1,
+                  Math.min(
+                    4,
+                    (heatmap.monthLabels[i + 1]?.weekIndex ?? weekCount) -
+                      m.weekIndex,
+                  ),
+                );
+                // A month that starts in the final week has one column; align
+                // its label to the grid's right edge instead of past it.
+                const atEnd = m.weekIndex + span >= weekCount && span < 2;
+                return (
+                  <span
+                    key={m.weekIndex}
+                    className="heatmap-month-label"
+                    style={{
+                      gridRow: 1,
+                      gridColumn: `${m.weekIndex + 1} / span ${span}`,
+                      justifySelf: atEnd ? "end" : undefined,
+                    }}
+                  >
+                    {m.label}
+                  </span>
+                );
+              })}
             </div>
             <div
               className="heatmap-weeks"

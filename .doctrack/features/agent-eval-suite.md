@@ -44,7 +44,7 @@ files:
   - tools/trace-smoke.ts
   - tools/prepare-pages-history.ts
   - tools/validate-pages-history.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/feature
@@ -91,7 +91,7 @@ flowchart TD
 ## Dependencies
 - **Internal**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
 - **Concepts**: [[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]], [[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]
-- **Decisions**: [[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness Over SDK Rollout]]
+- **Decisions**: [[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness Over SDK Rollout]], [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]]
 - **References**: [[references/imported/AGENT_EVALS_DESIGN|Agent Evals Design]], [[references/imported/STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION|Stage-C SDK Pilot Results and Recommendation]], [[references/imported/UNIFIED_AGENT_HARNESS_ARCHITECTURE|Unified Agent Harness Architecture]]
 - **External**: `node:sqlite` (`DatabaseSync`), `zod`, `agy` CLI, `react-markdown`, `remark-gfm`, `@mantine/core`, `lucide-react`
 

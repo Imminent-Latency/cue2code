@@ -19,15 +19,21 @@ import {
   agentFeatures,
   agentPresets,
   availableTeamProfiles,
+  expectationForModel,
   normalizeAuditorFallbackPolicy,
   normalizeBackgroundSettings,
   normalizeDefaultLanguage,
   resolveAuditorFallbackPolicy,
   resolveBackgroundSettings,
+  summarizeFeatureSetExpectation,
+  type AgentFeature,
   type AgentModel,
   type AgentSettings as Settings,
   type AgentTeamProfile,
   type EvalModelHint,
+  type FeatureSetExpectation,
+  type QualityTier,
+  type SpeedTier,
 } from "@/lib/agent-settings";
 import {
   ALL_LANGUAGE_IDS,
@@ -35,6 +41,43 @@ import {
   type LanguageId,
 } from "@/lib/languages";
 import type { UsageSummary } from "@/lib/agent-trace-types";
+
+// What each platform preset does, shown as a second line in its menu.
+const PRESET_HINTS: Record<string, string> = {
+  recommended: "Best Low-effort model per feature, any provider",
+  low: "Every feature on the single baseline model",
+  balanced: "After medium/high comparison testing",
+  optimal: "After medium/high comparison testing",
+  thirsty: "After medium/high comparison testing",
+  custom: "Choose the model and effort for each feature",
+};
+// Captions that read better than the shared feature descriptions here.
+const FEATURE_CAPTIONS: Partial<Record<string, string>> = {
+  reference: "Look up language APIs and syntax during practice.",
+};
+
+function ExpectationPills({
+  qualityTier,
+  qualityLabel,
+  speedTier,
+  speedLabel,
+}: {
+  qualityTier: QualityTier;
+  qualityLabel: string;
+  speedTier?: SpeedTier;
+  speedLabel?: string;
+}) {
+  return (
+    <>
+      <span className={`eval-pill is-quality-${qualityTier}`}>
+        {qualityLabel} quality
+      </span>
+      {speedTier && speedLabel && (
+        <span className={`eval-pill is-speed-${speedTier}`}>{speedLabel}</span>
+      )}
+    </>
+  );
+}
 
 export default function AgentSettings({
   language = "java",
@@ -116,13 +159,33 @@ export default function AgentSettings({
     return [...groups.entries()].map(([group, items]) => ({ group, items }));
   })();
   const renderModelOption =
-    (kind: FeatureHintKind) =>
+    (featureId: AgentFeature) =>
     ({ option }: { option: { value: string; label: string } }) => {
-      const hintText = selectHintText(modelHints[option.value], kind);
+      const hint = modelHints[option.value];
+      const exp = expectationForModel(hint, featureId);
+      const kind: FeatureHintKind =
+        featureId === "auditor"
+          ? "auditor"
+          : featureId === "reference"
+            ? "reference"
+            : featureId === "evaluation"
+              ? "evaluation"
+              : "default";
+      const subText = exp?.metricText ?? selectHintText(hint, kind);
       return (
         <div className="model-option">
-          <span className="model-option-name">{option.label}</span>
-          {hintText && <span className="model-option-hint">{hintText}</span>}
+          <span className="model-option-name">
+            <span>{option.label}</span>
+            {exp && (
+              <ExpectationPills
+                qualityTier={exp.qualityTier}
+                qualityLabel={exp.qualityLabel}
+                speedTier={exp.speedTier}
+                speedLabel={exp.speedLabel}
+              />
+            )}
+          </span>
+          {subText && <span className="model-option-hint">{subText}</span>}
         </div>
       );
     };
@@ -136,12 +199,27 @@ export default function AgentSettings({
         settings.features[f.id].effort === profile.features[f.id].effort,
     );
   const activeProfile = teamProfiles.find(matchesProfile);
+  const activeProfileExp = activeProfile
+    ? summarizeFeatureSetExpectation(activeProfile.features, modelHints)
+    : undefined;
   const presetSelectValue =
     settings?.preset === "low"
       ? "low"
       : recommendedProfile && matchesProfile(recommendedProfile)
         ? "recommended"
         : "custom";
+  const presetExpectations: Partial<Record<string, FeatureSetExpectation>> = {
+    recommended: recommendedProfile
+      ? summarizeFeatureSetExpectation(recommendedProfile.features, modelHints)
+      : undefined,
+    low: baseline
+      ? summarizeFeatureSetExpectation(baseline.features, modelHints)
+      : undefined,
+    custom: settings
+      ? summarizeFeatureSetExpectation(settings.features, modelHints)
+      : undefined,
+  };
+  const activePresetExp = presetExpectations[presetSelectValue];
   const applyTeamProfile = (profile: AgentTeamProfile) => {
     if (!settings) return;
     setNotice("");
@@ -247,8 +325,8 @@ export default function AgentSettings({
             </div>
             <Select
               aria-label="Practice language"
+              className="settings-row-control"
               allowDeselect={false}
-              w={220}
               value={language}
               disabled={langBusy}
               data={ALL_LANGUAGE_IDS.map((id) => ({
@@ -272,11 +350,17 @@ export default function AgentSettings({
                   Platform preset
                 </Title>
                 <Text className="settings-help">
-                  Best Balance (Default) routes each feature to the top Low-effort
-                  model across connected providers; Low pins every feature to the
-                  single baseline model. Balanced, Optimal, and Thirsty follow
-                  after medium/high comparison testing.
+                  How each feature picks its model; Custom lets you choose per
+                  feature.
                 </Text>
+                {activePresetExp && (
+                  <Text
+                    className="settings-caption"
+                    title={`Expected across features: ${activePresetExp.compactText}`}
+                  >
+                    Expected: {activePresetExp.compactText}
+                  </Text>
+                )}
               </div>
               <Select
                 aria-label="Platform preset"
@@ -284,8 +368,35 @@ export default function AgentSettings({
                 value={presetSelectValue}
                 disabled={busy}
                 allowDeselect={false}
+                maxDropdownHeight={360}
                 comboboxProps={{
-                  classNames: { dropdown: "settings-dropdown" },
+                  classNames: {
+                    dropdown: "settings-dropdown settings-preset-dropdown",
+                  },
+                }}
+                renderOption={({ option }) => {
+                  const hint = PRESET_HINTS[option.value];
+                  const exp = presetExpectations[option.value];
+                  return (
+                    <div className="model-option">
+                      <span className="model-option-name">
+                        <span>{option.label}</span>
+                        {exp && (
+                          <ExpectationPills
+                            qualityTier={exp.qualityTier}
+                            qualityLabel={exp.qualityLabel}
+                            speedTier={exp.speedTier}
+                            speedLabel={exp.speedLabel}
+                          />
+                        )}
+                      </span>
+                      {(exp?.detailText || hint) && (
+                        <span className="model-option-hint">
+                          {exp?.detailText ?? hint}
+                        </span>
+                      )}
+                    </div>
+                  );
                 }}
                 data={[
                   ...(recommendedProfile
@@ -414,24 +525,23 @@ export default function AgentSettings({
                 })()}
             </Paper>
             <Paper withBorder className="settings-card">
-              <div className="settings-card-heading feature-heading">
-                <div>
+              <div className="settings-card-heading">
+                <div className="feature-heading-title">
                   <Title order={3} className="settings-section-title">
                     Feature configuration
                   </Title>
-                  <Text className="settings-help">
-                    Mix any discovered Codex, Claude, Antigravity (Gemini), or
-                    OpenAI-compatible model per feature. Changes apply to the
-                    next request; a running reply keeps its settings.
-                  </Text>
+                  <Badge variant="light">
+                    {recommendedProfile && matchesProfile(recommendedProfile)
+                      ? "Best Balance"
+                      : custom
+                        ? "Custom controls"
+                        : "Set by Low"}
+                  </Badge>
                 </div>
-                <Badge variant="light">
-                  {recommendedProfile && matchesProfile(recommendedProfile)
-                    ? "Best Balance"
-                    : custom
-                      ? "Custom controls"
-                      : "Set by Low"}
-                </Badge>
+                <Text className="settings-help">
+                  Any discovered model per feature. Changes apply to the next
+                  request; a running reply keeps its settings.
+                </Text>
               </div>
               <div className="feature-table">
                 {teamProfiles.length > 0 && (
@@ -443,8 +553,16 @@ export default function AgentSettings({
                       <Text className="settings-caption">
                         {activeProfile
                           ? activeProfile.philosophy
-                          : "Eval-tuned model pairings at Low effort. Applying one switches to Custom."}
+                          : "Eval-tuned pairings at Low effort. Applying one switches to Custom."}
                       </Text>
+                      {activeProfileExp && (
+                        <Text
+                          className="settings-caption"
+                          title={`Expected across roles: ${activeProfileExp.compactText}`}
+                        >
+                          Expected: {activeProfileExp.compactText}
+                        </Text>
+                      )}
                     </div>
                     <Select
                       aria-label="Team profile"
@@ -466,16 +584,35 @@ export default function AgentSettings({
                         const profile = teamProfiles.find(
                           (t) => t.id === option.value,
                         );
+                        const exp = profile
+                          ? summarizeFeatureSetExpectation(
+                              profile.features,
+                              modelHints,
+                            )
+                          : undefined;
                         return (
                           <div className="model-option">
                             <span className="model-option-name">
-                              {option.label}
+                              <span>{option.label}</span>
                               {profile && (
                                 <span className="model-option-tag">
                                   {profile.provider}
                                 </span>
                               )}
+                              {exp && (
+                                <ExpectationPills
+                                  qualityTier={exp.qualityTier}
+                                  qualityLabel={exp.qualityLabel}
+                                  speedTier={exp.speedTier}
+                                  speedLabel={exp.speedLabel}
+                                />
+                              )}
                             </span>
+                            {exp?.detailText && (
+                              <span className="model-option-hint">
+                                {exp.detailText}
+                              </span>
+                            )}
                             {profile && (
                               <span className="model-option-hint">
                                 {profile.philosophy}
@@ -512,6 +649,7 @@ export default function AgentSettings({
                           ? "evaluation"
                           : "default";
                   const hintText = selectHintText(hint, hintKind);
+                  const exp = expectationForModel(hint, feature.id);
                   return (
                     <div key={feature.id} className="feature-row">
                       <div className="feature-row-text">
@@ -519,12 +657,13 @@ export default function AgentSettings({
                           {feature.label}
                         </Title>
                         <Text className="settings-caption">
-                          {feature.description}
+                          {FEATURE_CAPTIONS[feature.id] ?? feature.description}
                         </Text>
                       </div>
                       <div className="feature-model">
                         <Select
                           aria-label={`${feature.label} model`}
+                          title={selectedModel ? undefined : choice.model}
                           value={choice.model}
                           disabled={!custom || busy}
                           styles={lockedInput}
@@ -537,7 +676,7 @@ export default function AgentSettings({
                                 "settings-dropdown settings-model-dropdown",
                             },
                           }}
-                          renderOption={renderModelOption(hintKind)}
+                          renderOption={renderModelOption(feature.id)}
                           data={[
                             ...groupedModels,
                             ...(!selectedModel
@@ -547,7 +686,11 @@ export default function AgentSettings({
                                     items: [
                                       {
                                         value: choice.model,
-                                        label: choice.model + " (unavailable)",
+                                        label:
+                                          choice.model.replace(
+                                            /^openai-compat\//,
+                                            "",
+                                          ) + " (unavailable)",
                                       },
                                     ],
                                   },
@@ -574,9 +717,24 @@ export default function AgentSettings({
                             });
                           }}
                         />
-                        {hintText && (
-                          <Text className="settings-caption feature-model-hint">
-                            {`Eval benchmark: ${hintText}`}
+                        {(exp || hintText || selectedModel) && (
+                          <Text
+                            className="settings-caption feature-model-hint"
+                            title={
+                              exp?.rawBenchmark
+                                ? `Eval benchmark: ${exp.rawBenchmark}`
+                                : exp
+                                  ? exp.compactText
+                                  : hintText
+                                    ? `Eval benchmark: ${hintText}`
+                                    : "No local eval benchmark recorded for this model yet"
+                            }
+                          >
+                            {exp
+                              ? exp.compactText
+                              : hintText
+                                ? `Eval: ${hintText}`
+                                : "Not benchmarked yet"}
                           </Text>
                         )}
                       </div>
@@ -618,8 +776,8 @@ export default function AgentSettings({
                         Auditor fallback policy
                       </Title>
                       <Text className="settings-caption">
-                        Fallback if a custom configuration omits an explicit
-                        evidence verification model.
+                        Used when a custom setup has no evidence verification
+                        model.
                       </Text>
                     </div>
                     <Select

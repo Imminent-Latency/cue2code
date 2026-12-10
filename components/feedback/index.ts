@@ -1,6 +1,7 @@
 export {
   AiFeedbackPrompt,
   AiFeedbackProvider,
+  resolveInlineFeedbackMode,
   SessionFeedbackModal,
   useAiFeedbackLookup,
 } from "./ai-feedback-prompt";

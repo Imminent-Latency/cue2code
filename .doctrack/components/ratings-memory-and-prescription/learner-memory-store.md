@@ -7,7 +7,7 @@ files:
   - lib/learner-context.ts
   - app/api/memory/route.ts
   - components/coach-memory.tsx
-last_updated: 2026-12-07
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -76,7 +76,7 @@ flowchart TD
 
 ### HTTP API & UI (`app/api/memory/route.ts`, `components/coach-memory.tsx`)
 - **`app/api/memory/route.ts`**: Local-only (`localRequest`) `GET` (single memory + revisions when `?id=`, otherwise `{ preferences, evidence, uses, sandbox, availableAttemptIds }` with `?q=` and `?older=`) and `POST` (`add`, `edit`, `forget`, `correct-evidence` via Zod discriminated union).
-- **`CoachMemory` (`components/coach-memory.tsx`)**: Renders either standalone `PageTabs` (`Preferences`, `Skill evidence`, `What the coach used`) or an embedded `section` panel (`CoachMemorySection`) for the Agents hub, with `FIRST_BATCH = 8` "Show all N (M more)" bounding (`USES_FIRST_BATCH = 5` for "What the coach used" receipts, whose recommendation reason is clamped to two lines via `.coach-memory-receipt-text` with the full text in the row `title`), revision-history modal (`Approve preference` for `proposed`), evidence correction/exclusion modal, and session deep-links (`onOpen`).
+- **`CoachMemory` (`components/coach-memory.tsx`)**: Renders either standalone `PageTabs` (`Preferences`, `Skill evidence`, `What the coach used`) or an embedded `section` panel (`CoachMemorySection`) for the Agents hub, with `FIRST_BATCH = 8` "Show all N (M more)" bounding for preferences (`USES_FIRST_BATCH = 5` for the multi-line "Skill evidence" rows and for "What the coach used" receipts, whose recommendation reason is clamped to two lines via `.coach-memory-receipt-text` with the full text in the row `title`), revision-history modal (`Approve preference` for `proposed`), evidence correction/exclusion modal, and session deep-links (`onOpen`).
 
 ## Relationships
 - **Part of**: [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]

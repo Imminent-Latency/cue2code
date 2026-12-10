@@ -51,6 +51,8 @@ const DEFAULT_OUTAGED_EXCLUSIONS = ["ollama/beam", "ollama/gpt-oss:20b"];
 // The run catalogue shows this many rows before "Show all N (M more)".
 const RUN_LIST_LIMIT = 15;
 
+type OverviewChart = "pass" | "failures" | "latency" | "outcomes";
+
 const MODE_LABELS: Record<EvalLeaderboardMode, string> = {
   auditor: "Auditor",
   "question-review": "Question Review",
@@ -101,12 +103,12 @@ const LEADERBOARD_PRESETS: Record<
   Array<{ value: string; label: string }>
 > = {
   auditor: [
-    { value: "auditor-60", label: "All 12 Models (60-Fixture)" },
+    { value: "auditor-60", label: "All Models (60-Fixture)" },
     { value: "latest", label: "All Auditor Runs" },
   ],
   "question-review": [
     { value: "qr-all8", label: "All 8 Cold Attempts (Top 4)" },
-    { value: "qr-stock", label: "Cold Stock (All 12)" },
+    { value: "qr-stock", label: "Cold Stock (All Models)" },
     { value: "latest", label: "All Non-Smoke QR" },
   ],
   "reference-help": [
@@ -176,6 +178,14 @@ function verdictLabel(
   if (verdict === "both-pass") return "Both Pass";
   if (verdict === "baseline-win") return names.baseWin;
   return "Both Fail";
+}
+
+// Long run ids differ mostly at the end ("…-ollama-new-1" vs "…-ollama-new-2-retry"), so
+// they are shortened in the middle; the full id is in the link's title.
+function middleTruncate(id: string, max = 29): string {
+  if (id.length <= max) return id;
+  const tail = Math.ceil((max - 1) / 2) + 2;
+  return `${id.slice(0, max - 1 - tail)}…${id.slice(-tail)}`;
 }
 
 function shortModel(m: string): string {
@@ -304,9 +314,10 @@ function JudgeBars({ judge }: { judge: Record<string, any> }) {
         </p>
       )}
       {judge.rationale && (
-        <CoachText className="eval-judge-rationale">
-          {judge.rationale}
-        </CoachText>
+        <details className="eval-judge-rationale">
+          <summary>Full rationale</summary>
+          <CoachText>{judge.rationale}</CoachText>
+        </details>
       )}
     </div>
   );
@@ -459,6 +470,8 @@ export default function EvalsView({
   const [browserSearch, setBrowserSearch] = useState("");
   const [catalogView, setCatalogView] = useState<"leaderboards" | "runs">("leaderboards");
   const [runsShowAll, setRunsShowAll] = useState(false);
+  // Overview shows one chart at a time (Pass rate / Failures / Latency / Outcomes).
+  const [chartView, setChartView] = useState<OverviewChart>("pass");
   const docArticleRef = useRef<HTMLElement | null>(null);
 
   // Single-run & Paired comparison state
@@ -849,6 +862,8 @@ export default function EvalsView({
             maxDropdownHeight={360}
             nothingFoundMessage="No matching runs"
             className="eval-run-select"
+            comboboxProps={{ width: 420, position: "bottom-start" }}
+            classNames={{ groupLabel: "eval-select-group-label" }}
             aria-label="Select eval run"
             title={selectedRunId || undefined}
             value={selectedRunId || null}
@@ -906,6 +921,8 @@ export default function EvalsView({
                 maxDropdownHeight={360}
                 nothingFoundMessage="No matching runs"
                 className="eval-run-select"
+                comboboxProps={{ width: 420, position: "bottom-start" }}
+                classNames={{ groupLabel: "eval-select-group-label" }}
                 aria-label="Baseline run"
                 value={baselineRunId}
                 data={groupedRunOptions}
@@ -918,6 +935,8 @@ export default function EvalsView({
                 maxDropdownHeight={360}
                 nothingFoundMessage="No matching runs"
                 className="eval-run-select"
+                comboboxProps={{ width: 420, position: "bottom-start" }}
+                classNames={{ groupLabel: "eval-select-group-label" }}
                 aria-label="Candidate run"
                 value={candidateRunId}
                 data={groupedRunOptions}
@@ -1039,6 +1058,7 @@ export default function EvalsView({
           ) : (
             <>
               <ModeScorecardTable
+                key={`${leaderboardMode}:${leaderboardPreset}`}
                 mode={leaderboardMode}
                 rows={leaderboard?.models ?? []}
                 selectedModel={modelFilter}
@@ -1113,11 +1133,11 @@ export default function EvalsView({
                         <td>
                           <button
                             type="button"
-                            className="eval-model-link"
-                            title="Open Overview"
+                            className="eval-model-link eval-runs-id"
+                            title={`${r.id} (open Overview)`}
                             onClick={() => openRun(r.id, "overview")}
                           >
-                            <strong>{r.id}</strong>
+                            <strong>{middleTruncate(r.id)}</strong>
                           </button>
                         </td>
                         <td>
@@ -1253,6 +1273,36 @@ export default function EvalsView({
       )}
     </>
   );
+
+  // One chart at a time behind a level-3 switch, so an Overview stays about one screen
+  // tall even for 12-model runs (two columns left half a column empty in 3-chart modes).
+  const chartGrid = (charts: {
+    pass: ReactNode;
+    failures: ReactNode;
+    latency: ReactNode;
+    outcomes?: ReactNode;
+  }) => {
+    const active: OverviewChart =
+      chartView === "outcomes" && !charts.outcomes ? "pass" : chartView;
+    return (
+      <div className="eval-charts-panel">
+        <SectionSwitch
+          aria-label="Overview chart"
+          value={active}
+          onChange={setChartView}
+          data={[
+            { value: "pass", label: "Pass rate" },
+            { value: "failures", label: "Failures" },
+            { value: "latency", label: "Latency vs tokens" },
+            ...(charts.outcomes
+              ? [{ value: "outcomes" as OverviewChart, label: "Rollout outcomes" }]
+              : []),
+          ]}
+        />
+        {charts[active]}
+      </div>
+    );
+  };
 
   const overviewPanel = (
     <>
@@ -1479,23 +1529,24 @@ export default function EvalsView({
             onSelectModel={(m) => setModelFilter(m)}
           />
 
-          <div className="eval-charts-grid">
-            <div className="eval-charts-col">
+          {chartGrid({
+            pass: (
               <ModelPassRateChart
                 models={runDetail.modelSummaries}
                 mode={summary.mode}
                 selectedModel={modelFilter}
                 onSelectModel={(m) => setModelFilter(m)}
               />
-              <FailureTaxonomyChart taxonomy={runDetail.failureTaxonomy} />
-            </div>
-            <div className="eval-charts-col">
+            ),
+            failures: <FailureTaxonomyChart taxonomy={runDetail.failureTaxonomy} />,
+            latency: (
               <LatencyVsTokensScatter models={runDetail.modelSummaries} mode={summary.mode} />
-              {summary.mode === "rollout" && (
+            ),
+            outcomes:
+              summary.mode === "rollout" ? (
                 <RolloutOutcomeChart models={runDetail.modelSummaries} />
-              )}
-            </div>
-          </div>
+              ) : undefined,
+          })}
         </div>
       )}
 
@@ -1527,26 +1578,27 @@ export default function EvalsView({
             })}
           </div>
 
-          <div className="eval-charts-grid">
-            <div className="eval-charts-col">
+          {chartGrid({
+            pass: (
               <ModelPassRateChart
                 models={[]}
                 comparison={comparison}
                 selectedModel={modelFilter}
                 onSelectModel={(m) => setModelFilter(m)}
               />
+            ),
+            failures: (
               <FailureTaxonomyChart
                 taxonomy={comparison.candidateTaxonomy}
                 comparison={comparison}
               />
-            </div>
-            <div className="eval-charts-col">
-              <LatencyVsTokensScatter models={[]} comparison={comparison} />
-              {comparison.pairedRollouts.length > 0 && (
+            ),
+            latency: <LatencyVsTokensScatter models={[]} comparison={comparison} />,
+            outcomes:
+              comparison.pairedRollouts.length > 0 ? (
                 <RolloutOutcomeChart models={[]} comparison={comparison} />
-              )}
-            </div>
-          </div>
+              ) : undefined,
+          })}
         </div>
       )}
 
@@ -1565,6 +1617,7 @@ export default function EvalsView({
           nothingFoundMessage="No matching trace runs"
           aria-label="Trace DB Run"
           className="eval-run-select is-trace"
+          classNames={{ groupLabel: "eval-select-group-label" }}
           title={activeTraceRun?.id}
           placeholder={
             activeTraceRun && !activeTraceRun.hasTracesDb

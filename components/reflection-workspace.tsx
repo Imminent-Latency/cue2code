@@ -469,7 +469,30 @@ export default function ReflectionWorkspace({
       }
       request.current = undefined;
     }
-    bottom.current?.scrollIntoView({ block: "nearest" });
+    const end = bottom.current;
+    end?.scrollIntoView({ block: "nearest" });
+    const list = end?.parentElement;
+    if (!end || !list) return;
+    // Reply activity rows and the session rating render after the messages;
+    // keep the end in view while they settle, unless the learner scrolls up.
+    let keepEnd = true;
+    let lastTop = list.scrollTop;
+    const onScroll = () => {
+      if (list.scrollTop < lastTop - 2) keepEnd = false;
+      lastTop = list.scrollTop;
+    };
+    list.addEventListener("scroll", onScroll, { passive: true });
+    const timers = [400, 1200, 2500].map((ms) =>
+      window.setTimeout(() => {
+        if (!keepEnd) return;
+        end.scrollIntoView({ block: "nearest" });
+        lastTop = list.scrollTop;
+      }, ms),
+    );
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      list.removeEventListener("scroll", onScroll);
+    };
   }, [messages.length]);
   useEffect(() => {
     if (!playing) return;
@@ -1277,8 +1300,11 @@ export default function ReflectionWorkspace({
                     <ChatComposer
                       className="reflection-composer"
                       label={
-                        <span className="small">
-                          Looking at {time(playhead)} · Your answer or a question
+                        <span
+                          className="small"
+                          title="Your message is attached to this replay moment"
+                        >
+                          Looking at {time(playhead)}
                         </span>
                       }
                       textareaRef={input}

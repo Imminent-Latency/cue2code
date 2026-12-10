@@ -29,6 +29,7 @@ import {
   DEFAULT_JSTS_STDLIB_DTS,
 } from "@cue2code/languages/jsts";
 import { createRustIntelligencePlugin } from "@cue2code/languages/rust";
+import { serializeHostContextKey } from "@cue2code/code-editor";
 import {
   handleRustWorkerMessage,
   parseRustDeclarations,
@@ -740,4 +741,14 @@ test("HybridRustEngine prefers native fallback when ready and declares all 6 plu
   assert.equal(tsPack.intelligence.id, "typescript");
   assert.match(DEFAULT_JSTS_STDLIB_DTS, /declare module "@datastructures-js\/priority-queue"/);
   assert.match(DEFAULT_JSTS_STDLIB_DTS, /declare module "lodash"/);
+});
+
+test("serializeHostContextKey produces identical keys across distinct object references with identical contents", () => {
+  const first = { initialSource: "class Solution {}", supportCode: "class TreeNode {}" };
+  const second = { initialSource: "class Solution {}", supportCode: "class TreeNode {}" };
+  const changed = { initialSource: "class Solution {}", supportCode: "class ListNode {}" };
+
+  assert.equal(serializeHostContextKey(undefined), "");
+  assert.equal(serializeHostContextKey(first), serializeHostContextKey(second));
+  assert.notEqual(serializeHostContextKey(first), serializeHostContextKey(changed));
 });

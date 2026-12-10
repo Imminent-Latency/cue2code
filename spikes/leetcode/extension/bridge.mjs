@@ -78,7 +78,7 @@ export class Bridge {
   async closeAuthWindow(sender){
     const existing=(await this.storage.get(authWindowKey))?.[authWindowKey];
     if(!existing)return {closed:false};
-    await this.storage.set({[authWindowKey]:null});
+    if(this.storage.remove)await this.storage.remove(authWindowKey);else await this.storage.set({[authWindowKey]:null});
     let closed=false;
     if(Number.isInteger(existing.windowId)&&this.windows?.remove){
       try{await this.windows.remove(existing.windowId);closed=true;}catch{}
@@ -136,7 +136,7 @@ export class Bridge {
     if(op==='verify')return this.verify(args.id);
     if(op==='recent'){
       const account=await this.auth();
-      return Object.entries(await this.storage.get(null)).filter(([k,v])=>k.startsWith(recordPrefix)&&v.account===account.username).map(([,v])=>v).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,20);
+      return Object.entries(await this.storage.get(null)).filter(([k,v])=>k.startsWith(recordPrefix)&&v&&v.account===account.username).map(([,v])=>v).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,20);
     }
     if(op==='aocStatus'){
       if(!this.aocClient)throw new Error('Advent of Code support is unavailable.');
@@ -198,7 +198,7 @@ export class Bridge {
       if(existing.state==='sending'){existing.state='unknown';existing.error='The previous request was interrupted. Check LeetCode before sending a new attempt.';await this.save(existing);}
       return existing;
     }
-    if(Object.values(records).some(j=>j.account===account.username&&j.state==='judging'))throw new Error('Finish checking the active judge request first.');
+    if(Object.entries(records).some(([k,j])=>k.startsWith(recordPrefix)&&j&&j.account===account.username&&j.state==='judging'))throw new Error('Finish checking the active judge request first.');
     if(Object.keys(records).filter(k=>k.startsWith(recordPrefix)).length>=100)throw new Error('The local extension journal is full. Export your results before clearing extension data.');
     const problem=await this.client.problem(problemSlug);
     const starter=problem.starters?.[canonicalKey]??(canonicalKey==='cpp'?problem.cppStarter:canonicalKey==='java'?problem.javaStarter:null);

@@ -159,6 +159,7 @@ export type EvalModelHint = {
   warmOk: number;
   warmTotal: number;
   approvalRate: number | null;
+  judgeScore?: number | null;
   medianDurationMs: number;
   tokensPerApproved: number | null;
   auditPass1Rate: number | null;
@@ -169,10 +170,449 @@ export type EvalModelHint = {
   auditorFpr?: number | null;
   auditorP50Ms?: number;
   referenceSummaryText?: string;
+  referencePassRate?: number | null;
+  referenceP50Ms?: number;
   debriefSummaryText?: string;
+  debriefPassRate?: number | null;
+  debriefP50Ms?: number;
   ratingSummaryText?: string;
+  ratingPassRate?: number | null;
+  ratingP50Ms?: number;
   evaluationSummaryText?: string;
 };
+
+export type QualityTier = "high" | "good" | "fair" | "low";
+export type SpeedTier = "fast" | "moderate" | "slow";
+
+export type ModelExpectation = {
+  qualityTier: QualityTier;
+  qualityLabel: "High" | "Good" | "Fair" | "Low";
+  qualityDetail: string;
+  qualityScore: number;
+  speedTier?: SpeedTier;
+  speedLabel?: "Fast" | "Moderate" | "Slow";
+  speedDetail?: string;
+  p50Ms: number;
+  metricText: string;
+  compactText: string;
+  rawBenchmark?: string;
+};
+
+export type FeatureSetExpectation = {
+  qualityTier: QualityTier;
+  qualityLabel: "High" | "Good" | "Fair" | "Low";
+  qualityScore: number;
+  speedTier?: SpeedTier;
+  speedLabel?: "Fast" | "Moderate" | "Slow";
+  benchmarkedRoles: number;
+  totalRoles: number;
+  timingSummary: string;
+  detailText: string;
+  compactText: string;
+};
+
+const QUALITY_LABELS: Record<QualityTier, ModelExpectation["qualityLabel"]> = {
+  high: "High",
+  good: "Good",
+  fair: "Fair",
+  low: "Low",
+};
+
+const SPEED_LABELS: Record<SpeedTier, NonNullable<ModelExpectation["speedLabel"]>> = {
+  fast: "Fast",
+  moderate: "Moderate",
+  slow: "Slow",
+};
+
+function speedFromMs(
+  rawMs: number | undefined,
+  fastMaxMs: number,
+  moderateMaxMs: number,
+): {
+  p50Ms: number;
+  speedTier?: SpeedTier;
+  speedLabel?: NonNullable<ModelExpectation["speedLabel"]>;
+  speedDetail?: string;
+} {
+  if (rawMs === undefined || !Number.isFinite(rawMs) || rawMs <= 0) {
+    return { p50Ms: 0 };
+  }
+  const p50Ms = Math.round(rawMs);
+  const speedTier: SpeedTier =
+    p50Ms <= fastMaxMs ? "fast" : p50Ms <= moderateMaxMs ? "moderate" : "slow";
+  return {
+    p50Ms,
+    speedTier,
+    speedLabel: SPEED_LABELS[speedTier],
+    speedDetail: `~${(p50Ms / 1000).toFixed(1)}s`,
+  };
+}
+
+function tierFromScore(
+  score: number,
+  highMin: number,
+  goodMin: number,
+  fairMin: number,
+): QualityTier {
+  if (score >= highMin) return "high";
+  if (score >= goodMin) return "good";
+  if (score >= fairMin) return "fair";
+  return "low";
+}
+
+function buildModelExpectation(
+  qualityTier: QualityTier,
+  qualityScore: number,
+  qualityDetail: string,
+  speed: ReturnType<typeof speedFromMs>,
+  rawBenchmark?: string,
+): ModelExpectation {
+  const qualityLabel = QUALITY_LABELS[qualityTier];
+  const metricText = speed.speedDetail
+    ? `${qualityDetail} · ${speed.speedDetail} p50`
+    : qualityDetail;
+  const compactText =
+    speed.speedLabel && speed.speedDetail
+      ? `${qualityLabel} quality (${qualityDetail}) · ${speed.speedLabel} (${speed.speedDetail})`
+      : `${qualityLabel} quality (${qualityDetail})`;
+  return {
+    qualityTier,
+    qualityLabel,
+    qualityDetail,
+    qualityScore: Math.max(0, Math.min(100, Math.round(qualityScore))),
+    ...(speed.speedTier ? { speedTier: speed.speedTier } : {}),
+    ...(speed.speedLabel ? { speedLabel: speed.speedLabel } : {}),
+    ...(speed.speedDetail ? { speedDetail: speed.speedDetail } : {}),
+    p50Ms: speed.p50Ms,
+    metricText,
+    compactText,
+    ...(rawBenchmark ? { rawBenchmark } : {}),
+  };
+}
+
+/**
+ * Derive a normalized quality tier, speed tier, and concise summaries from a model's
+ * saved eval hint for the requested Cue2Code feature role.
+ */
+export function expectationForModel(
+  hint: EvalModelHint | undefined,
+  feature: AgentFeature,
+): ModelExpectation | undefined {
+  if (!hint) return undefined;
+
+  if (feature === "reflection" || feature === "coaching") {
+    const app = hint.approvalRate;
+    const judge =
+      hint.judgeScore !== undefined &&
+      hint.judgeScore !== null &&
+      Number.isFinite(hint.judgeScore)
+        ? hint.judgeScore
+        : null;
+    if (app == null && judge == null) return undefined;
+    const score =
+      app != null && judge != null
+        ? Math.round(0.65 * app + 0.35 * (judge / 5) * 100)
+        : app != null
+          ? app
+          : Math.round((judge! / 5) * 100);
+    const tier: QualityTier =
+      app != null
+        ? app >= 90 && (judge == null || judge >= 4.0)
+          ? "high"
+          : app >= 80 || (app >= 90 && (judge ?? 0) >= 3.5)
+            ? "good"
+            : app >= 60
+              ? "fair"
+              : "low"
+        : tierFromScore(score, 80, 68, 50);
+    const detailParts: string[] = [];
+    if (judge != null) detailParts.push(`${judge.toFixed(1)}/5`);
+    if (app != null) detailParts.push(`${Math.round(app)}%`);
+    const speed = speedFromMs(hint.medianDurationMs, 22_000, 38_000);
+    return buildModelExpectation(
+      tier,
+      score,
+      detailParts.join(" · "),
+      speed,
+      hint.summaryText,
+    );
+  }
+
+  if (feature === "auditor") {
+    const recall = hint.auditorRecall;
+    if (recall == null || !Number.isFinite(recall)) return undefined;
+    const fpr =
+      hint.auditorFpr !== undefined &&
+      hint.auditorFpr !== null &&
+      Number.isFinite(hint.auditorFpr)
+        ? hint.auditorFpr
+        : null;
+    const score = Math.max(0, Math.round(recall - (fpr ?? 0) * 2));
+    const tier: QualityTier =
+      recall >= 98 && (fpr ?? 0) <= 3
+        ? "high"
+        : recall >= 92 && (fpr ?? 0) <= 8
+          ? "good"
+          : recall >= 80
+            ? "fair"
+            : "low";
+    const detail =
+      fpr != null
+        ? `${Math.round(recall)}% recall · ${fpr}% FPR`
+        : `${Math.round(recall)}% recall`;
+    const speed = speedFromMs(hint.auditorP50Ms, 4_000, 8_000);
+    return buildModelExpectation(
+      tier,
+      score,
+      detail,
+      speed,
+      hint.auditorSummaryText ?? hint.summaryText,
+    );
+  }
+
+  if (feature === "reference") {
+    const rate = hint.referencePassRate;
+    if (rate == null || !Number.isFinite(rate)) return undefined;
+    const score = Math.round(rate);
+    const tier = tierFromScore(score, 97, 88, 75);
+    const speed = speedFromMs(hint.referenceP50Ms, 3_000, 6_500);
+    return buildModelExpectation(
+      tier,
+      score,
+      `${score}%`,
+      speed,
+      hint.referenceSummaryText ?? hint.summaryText,
+    );
+  }
+
+  if (feature === "evaluation") {
+    const rates = [hint.debriefPassRate, hint.ratingPassRate].filter(
+      (v): v is number => typeof v === "number" && Number.isFinite(v),
+    );
+    if (rates.length === 0) return undefined;
+    const score = Math.round(
+      rates.reduce((s, v) => s + v, 0) / rates.length,
+    );
+    const tier = tierFromScore(score, 92, 80, 65);
+    const p50s = [hint.debriefP50Ms, hint.ratingP50Ms].filter(
+      (v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0,
+    );
+    const avgMs = p50s.length
+      ? p50s.reduce((s, v) => s + v, 0) / p50s.length
+      : undefined;
+    const speed = speedFromMs(avgMs, 6_000, 12_000);
+    return buildModelExpectation(
+      tier,
+      score,
+      `${score}%`,
+      speed,
+      hint.evaluationSummaryText ??
+        hint.debriefSummaryText ??
+        hint.ratingSummaryText ??
+        hint.summaryText,
+    );
+  }
+
+  // planning: prefer rating pass rate/p50 when available, otherwise reflection benchmark
+  if (hint.ratingPassRate != null && Number.isFinite(hint.ratingPassRate)) {
+    const score = Math.round(hint.ratingPassRate);
+    const tier = tierFromScore(score, 92, 80, 65);
+    const speed = speedFromMs(hint.ratingP50Ms, 2_500, 5_000);
+    return buildModelExpectation(
+      tier,
+      score,
+      `${score}%`,
+      speed,
+      hint.ratingSummaryText ?? hint.summaryText,
+    );
+  }
+  return expectationForModel(hint, "reflection");
+}
+
+/**
+ * Aggregate per-role expected quality and speed across a 6-feature preset or team profile.
+ */
+export function summarizeFeatureSetExpectation(
+  features: Record<AgentFeature, { model: string }>,
+  hints: Record<string, EvalModelHint>,
+): FeatureSetExpectation | undefined {
+  const byFeature: Partial<Record<AgentFeature, ModelExpectation>> = {};
+  const list: ModelExpectation[] = [];
+  for (const f of agentFeatures) {
+    const choice = features[f.id];
+    const exp = choice ? expectationForModel(hints[choice.model], f.id) : undefined;
+    if (exp) {
+      byFeature[f.id] = exp;
+      list.push(exp);
+    }
+  }
+  if (list.length === 0) return undefined;
+
+  const qualityScore = Math.round(
+    list.reduce((s, e) => s + e.qualityScore, 0) / list.length,
+  );
+  const qualityTier = tierFromScore(qualityScore, 90, 80, 65);
+  const qualityLabel = QUALITY_LABELS[qualityTier];
+
+  const speedPoints = list
+    .map((e) =>
+      e.speedTier === "fast" ? 3 : e.speedTier === "moderate" ? 2 : e.speedTier === "slow" ? 1 : 0,
+    )
+    .filter((v) => v > 0);
+  let speedTier: SpeedTier | undefined;
+  let speedLabel: FeatureSetExpectation["speedLabel"];
+  if (speedPoints.length > 0) {
+    const meanSpeed = speedPoints.reduce<number>((s, v) => s + v, 0) / speedPoints.length;
+    speedTier = meanSpeed >= 2.4 ? "fast" : meanSpeed >= 1.7 ? "moderate" : "slow";
+    speedLabel = SPEED_LABELS[speedTier];
+  }
+
+  const timingParts: string[] = [];
+  if (byFeature.reflection?.speedDetail) {
+    timingParts.push(`${byFeature.reflection.speedDetail} coach`);
+  }
+  if (byFeature.reference?.speedDetail) {
+    timingParts.push(`${byFeature.reference.speedDetail} ref`);
+  }
+  if (byFeature.auditor?.speedDetail) {
+    timingParts.push(`${byFeature.auditor.speedDetail} audit`);
+  }
+  const timingSummary = timingParts.join(" · ");
+  const detailText = timingSummary
+    ? `${qualityScore}% avg · ${timingSummary}`
+    : `${qualityScore}% avg`;
+  const compactText =
+    speedLabel && timingSummary
+      ? `${qualityLabel} quality (${qualityScore}%) · ${speedLabel} (${timingSummary})`
+      : speedLabel
+        ? `${qualityLabel} quality (${qualityScore}%) · ${speedLabel}`
+        : `${qualityLabel} quality (${qualityScore}%)`;
+
+  return {
+    qualityTier,
+    qualityLabel,
+    qualityScore,
+    ...(speedTier ? { speedTier } : {}),
+    ...(speedLabel ? { speedLabel } : {}),
+    benchmarkedRoles: list.length,
+    totalRoles: agentFeatures.length,
+    timingSummary,
+    detailText,
+    compactText,
+  };
+}
+
+function firstHintedModel(
+  candidates: string[],
+  hints: Record<string, EvalModelHint>,
+): string | undefined {
+  return candidates.find((id) => Boolean(hints[id]));
+}
+
+/**
+ * Summarize expected quality and speed for a connected provider using its vetted
+ * low-effort team assignment when saved eval hints exist.
+ */
+export function summarizeProviderExpectation(
+  providerId: string,
+  providerName: string,
+  hints: Record<string, EvalModelHint>,
+): FeatureSetExpectation | undefined {
+  let features: Record<AgentFeature, { model: string }> | undefined;
+
+  if (providerId === "agy-acp") {
+    const m = firstHintedModel(
+      ["agy-acp/gemini-4-hydrogen", "agy-acp/gemini-4-neon", "agy-acp/gemini-4-carbon"],
+      hints,
+    );
+    if (m) {
+      features = {
+        reference: { model: m },
+        reflection: { model: m },
+        auditor: { model: m },
+        evaluation: { model: m },
+        coaching: { model: m },
+        planning: { model: m },
+      };
+    }
+  } else if (providerId === "claude-acp") {
+    const deep = firstHintedModel(
+      ["claude-acp/sonnet", "claude-acp/opus", "claude-acp/claude-fable-5-2", "claude-acp/haiku"],
+      hints,
+    );
+    const fast = firstHintedModel(["claude-acp/haiku", "claude-acp/sonnet"], hints);
+    if (deep || fast) {
+      const primary = deep ?? fast!;
+      const secondary = fast ?? deep!;
+      features = {
+        reference: { model: secondary },
+        reflection: { model: primary },
+        auditor: { model: secondary },
+        evaluation: { model: primary },
+        coaching: { model: primary },
+        planning: { model: primary },
+      };
+    }
+  } else if (providerId === "codex" || providerId === "codex-acp") {
+    const deep = firstHintedModel(
+      ["gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol"],
+      hints,
+    );
+    const ref = firstHintedModel(
+      ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"],
+      hints,
+    );
+    if (deep || ref) {
+      const primary = deep ?? ref!;
+      features = {
+        reference: { model: ref ?? primary },
+        reflection: { model: primary },
+        auditor: { model: primary },
+        evaluation: { model: primary },
+        coaching: { model: primary },
+        planning: { model: primary },
+      };
+    }
+  } else if (providerId === "openai-compat" && /ollama/i.test(providerName)) {
+    const refl = firstHintedModel(
+      ["openai-compat/ollama-cloud/glm-5.3-flash", "openai-compat/ollama-cloud/gemma4:31b"],
+      hints,
+    );
+    const coach = firstHintedModel(
+      ["openai-compat/ollama-cloud/gemma4:31b", "openai-compat/ollama-cloud/glm-5.3-flash"],
+      hints,
+    );
+    const aud = firstHintedModel(
+      ["openai-compat/ollama-cloud/inkling-2-small", "openai-compat/ollama-cloud/glm-5.3-flash"],
+      hints,
+    );
+    const ref = firstHintedModel(
+      [
+        "openai-compat/ollama-cloud/gpt-oss:120b",
+        "openai-compat/ollama-cloud/deepseek-v4.1-flash:1017",
+        "openai-compat/ollama-cloud/gemma4:31b",
+      ],
+      hints,
+    );
+    const evalM = firstHintedModel(
+      ["openai-compat/ollama-cloud/inkling-2-small", "openai-compat/ollama-cloud/gemma4:31b"],
+      hints,
+    );
+    const anyM = refl ?? coach ?? aud ?? ref ?? evalM;
+    if (anyM) {
+      features = {
+        reference: { model: ref ?? anyM },
+        reflection: { model: refl ?? anyM },
+        auditor: { model: aud ?? anyM },
+        evaluation: { model: evalM ?? aud ?? anyM },
+        coaching: { model: coach ?? refl ?? anyM },
+        planning: { model: refl ?? anyM },
+      };
+    }
+  }
+
+  return features ? summarizeFeatureSetExpectation(features, hints) : undefined;
+}
 export function lowSettings(model: string): AgentSettings {
   return {
     version: 1,

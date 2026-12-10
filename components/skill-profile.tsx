@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   MultiSelect,
   NumberInput,
@@ -8,6 +8,7 @@ import {
 import {
   ArrowRight,
   ChevronDown,
+  Info,
   RefreshCw,
   ShieldCheck,
   Sliders,
@@ -285,6 +286,10 @@ export function ProgressSkillSummary({
       <Button className="text-button skill-summary-link" onClick={onViewSkills}>
         View skills <ArrowRight size={14} />
       </Button>
+      <p className="skill-summary-note">
+        Early ratings swing and often dip as the model calibrates from 1000 and
+        probes weaker domains.
+      </p>
     </Panel>
   );
 }
@@ -314,6 +319,13 @@ export function ProgressSkillProfile({
   );
   const [saving, setSaving] = useState(false);
   const [activeDomainId, setActiveDomainId] = useState<DomainId | null>(null);
+
+  const prefsSig = `${ratings.preferences.focusDomains.join(",")}|${ratings.preferences.mutedDomains.join(",")}|${ratings.preferences.maxMinutes ?? ""}`;
+  useEffect(() => {
+    setFocusDomains(ratings.preferences.focusDomains);
+    setMutedDomains(ratings.preferences.mutedDomains);
+    setMaxMinutes(ratings.preferences.maxMinutes ?? "");
+  }, [prefsSig]);
 
   const domainOptions = DOMAINS.map((id) => ({
     value: id,
@@ -484,11 +496,18 @@ export function ProgressSkillProfile({
               <h3>
                 <Sliders size={16} /> Practice focus &amp; time cap
               </h3>
+              <Button
+                className="button secondary compact"
+                disabled={saving}
+                onClick={() => void savePrefs()}
+              >
+                {saving ? "Saving preferences…" : "Save curriculum preferences"}
+              </Button>
             </div>
             <div className="director-prefs-grid">
               <MultiSelect
                 label="Focus domains (up to 3)"
-                description="Slot 0 Growth dedicates priority turns to eligible pinned domains."
+                description="The first Growth slot favours these domains."
                 placeholder={
                   focusDomains.length ? undefined : "No focus domains"
                 }
@@ -519,15 +538,43 @@ export function ProgressSkillProfile({
                 placeholder="No cap"
                 allowDecimal={false}
               />
-              <Button
-                className="button secondary"
-                disabled={saving}
-                onClick={() => void savePrefs()}
-              >
-                {saving ? "Saving preferences…" : "Save curriculum preferences"}
-              </Button>
             </div>
           </Panel>
+
+          <details className="ratings-about">
+            <summary>
+              <Info size={15} aria-hidden="true" />
+              About these ratings
+            </summary>
+            <ul>
+              <li>
+                <strong>Neutral 1000 ± 220 start:</strong> Every learner begins at
+                the same prior, and untouched domains inherit your global
+                rating. Early sessions can pull global or domain scores down as
+                the model calibrates to your true baseline and uncovers weaker
+                areas.
+              </li>
+              <li>
+                <strong>±σ uncertainty &amp; Provisional:</strong> Wide ±σ bands
+                mean larger early swings. Domains stay marked{" "}
+                <em>Provisional</em> while σ &gt; 80 (roughly your first 6–10
+                attempts in that domain) and settle as ±σ narrows.
+              </li>
+              <li>
+                <strong>Targeted challenge, not XP:</strong> Prescribed Growth,
+                Consolidation, Probe, and Stretch sessions aim near the edge of
+                your current level (~40–60% expected score), so misses and
+                short-term dips are normal parts of calibration.
+              </li>
+              <li>
+                <strong>Rusty domains &amp; recall:</strong> After 21 idle days
+                a domain&apos;s displayed score takes a temporary rust deduction
+                (marked <em>Rusty</em> at 45+ days) that clears once you
+                practice it again. Self-picked problems stay practice-only and do
+                not move ratings.
+              </li>
+            </ul>
+          </details>
         </>
       )}
 

@@ -64,6 +64,8 @@ export function ChatComposer({
   actionSlot?: ReactNode;
 }) {
   const effectiveSubmitDisabled = submitDisabled ?? (disabled || !value.trim());
+  // Narrow hosts may ellipsise the hint; the title recovers the full text.
+  const hintTitle = typeof hint === "string" ? hint : undefined;
   const formRef = useRef<HTMLFormElement | null>(null);
   const localTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const setTextareaNode = useCallback(
@@ -220,9 +222,9 @@ export function ChatComposer({
       />
       <div>
         {hintVariant === "small" ? (
-          <small>{hint}</small>
+          <small title={hintTitle}>{hint}</small>
         ) : (
-          <span>{hint}</span>
+          <span title={hintTitle}>{hint}</span>
         )}
         {actionSlot !== undefined ? (
           actionSlot

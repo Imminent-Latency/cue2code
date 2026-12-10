@@ -5,6 +5,7 @@ import { GET as getAocActivity, POST as postAocActivity } from "../app/api/aoc/a
 import { GET as getAocDay } from "../app/api/aoc/day/[day]/route";
 import { GET as getAocHelp, POST as postAocHelp } from "../app/api/aoc/help/route";
 import { POST as postAocRun } from "../app/api/aoc/run/route";
+import { aocHelpRunKey, registerActiveRun } from "../lib/agent-abort";
 import { aocDatabase } from "../lib/aoc-store";
 import { findJavaToolchain } from "../lib/aoc-runner";
 
@@ -379,4 +380,57 @@ test("POST /api/aoc/help scopes clear to a single threadId", async () => {
   );
   assert.equal(getRes.status, 200);
   assert.equal((await getRes.json()).help.length, 1);
+});
+
+test("GET /api/aoc/help and GET /api/aoc/day/[day] reconcile orphaned pending entries only when no run is active", async () => {
+  const store = await aocDatabase();
+  const activeId = crypto.randomUUID();
+  await store.upsertHelp(5, {
+    id: activeId,
+    threadId: "chat-live",
+    language: "java",
+    question: "Live lookup in progress",
+    askedAt: 1000,
+    state: "pending",
+  });
+
+  // While a run is actively registered for day 5, pending state is preserved.
+  const active = registerActiveRun(aocHelpRunKey(5));
+  try {
+    const liveRes = await getAocHelp(
+      makeReq("http://127.0.0.1:4318/api/aoc/help?day=5"),
+    );
+    assert.equal(liveRes.status, 200);
+    const liveJson = await liveRes.json();
+    assert.equal(liveJson.help[0].state, "pending");
+  } finally {
+    active.release();
+  }
+
+  // Once no run is active, GET /api/aoc/help reconciles the orphaned pending entry.
+  const orphanRes = await getAocHelp(
+    makeReq("http://127.0.0.1:4318/api/aoc/help?day=5"),
+  );
+  assert.equal(orphanRes.status, 200);
+  const orphanJson = await orphanRes.json();
+  assert.equal(orphanJson.help[0].state, "failed");
+  assert.match(orphanJson.help[0].error, /interrupted before it finished/i);
+
+  // Verify GET /api/aoc/day/[day] also reconciles orphaned pending entries on initial load.
+  await store.upsertHelp(6, {
+    id: crypto.randomUUID(),
+    threadId: "chat-day",
+    language: "java",
+    question: "Orphaned day lookup",
+    askedAt: 2000,
+    state: "pending",
+  });
+  const dayRes = await getAocDay(
+    makeReq("http://127.0.0.1:4318/api/aoc/day/6"),
+    { params: Promise.resolve({ day: "6" }) },
+  );
+  assert.equal(dayRes.status, 200);
+  const dayJson = await dayRes.json();
+  assert.equal(dayJson.day.help[0].state, "failed");
+  assert.match(dayJson.day.help[0].error, /interrupted before it finished/i);
 });

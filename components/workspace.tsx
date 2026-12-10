@@ -50,7 +50,7 @@ import SettingsView, {
   type SettingsPage,
 } from "./settings-view";
 import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
-import { AiFeedbackPrompt } from "./feedback";
+import { AiFeedbackPrompt, useAiFeedbackLookup } from "./feedback";
 import {
   ReportProblemButton,
   useRegisterReportContext,
@@ -150,6 +150,7 @@ import { demoProblem } from "@/lib/demo";
 import type { Prescription } from "@/lib/prescription-types";
 import { isManualTimeboxRated } from "@/lib/skill-ratings";
 import { shouldAutoRetryReflectError } from "@/lib/agent-retry";
+import { shouldSuppressInlineBusyToast } from "@/lib/toast-queue";
 import {
   formatAppRoute,
   parseAppRoute,
@@ -356,6 +357,14 @@ export default function Workspace({
     profiles?.profiles?.[0];
   const activeProfileId = activeProfile?.id ?? "default";
   activeProfileIdRef.current = activeProfileId;
+  const { reset: resetFeedbackCache } = useAiFeedbackLookup();
+  const feedbackScope = `${activeProfileId}:${Boolean(state?.sandboxMode)}`;
+  const prevFeedbackScopeRef = useRef(feedbackScope);
+  useEffect(() => {
+    if (prevFeedbackScopeRef.current === feedbackScope) return;
+    prevFeedbackScopeRef.current = feedbackScope;
+    resetFeedbackCache();
+  }, [feedbackScope, resetFeedbackCache]);
   const showOnboarding = Boolean(
     state &&
       !state.sandboxMode &&
@@ -2002,6 +2011,11 @@ export default function Workspace({
       (a: AttemptSummary) => a.endedAt !== undefined && !a.demonstration,
     ) ?? [];
   const live = attempt && ["active", "paused"].includes(attempt.phase);
+  const inReviewOrCoaching = Boolean(
+    view === "attempt" &&
+      attempt &&
+      !["active", "paused"].includes(attempt.phase),
+  );
   const activeLanguage = selected
     ? sessionLanguage
     : attempt && view === "attempt"
@@ -2076,9 +2090,16 @@ export default function Workspace({
         }
       : null,
   );
+  // The C++23 bridge toast below already names the version, Re-check and the
+  // Settings link; skip the generic notice when that is its only issue.
+  const connectionAlertDuplicatesCpp =
+    showCppBridgeToast && connectionAlert?.key === "bridge:cpp-version";
   useManagedToast(
     "workspace-connection",
-    !showOnboarding && showConnectionToast && connectionAlert
+    !showOnboarding &&
+      showConnectionToast &&
+      connectionAlert &&
+      !connectionAlertDuplicatesCpp
       ? {
           variant: "error",
           role: "alert",
@@ -2246,7 +2267,9 @@ export default function Workspace({
   );
   useManagedToast(
     "workspace-busy",
-    !showOnboarding && busy
+    !showOnboarding &&
+      busy &&
+      !shouldSuppressInlineBusyToast({ inReviewOrCoaching, busy })
       ? {
           variant: "working",
           role: "status",
@@ -2571,6 +2594,7 @@ export default function Workspace({
         )}
         {view === "history" && (
           <ProgressView
+            key={`${activeProfileId}:${Boolean(state?.sandboxMode)}`}
             state={state}
             tab={progressTab}
             onTabChange={(nextTab) => {
@@ -2659,6 +2683,7 @@ export default function Workspace({
             pages={{
               general: (
                 <AgentSettings
+                  key={`${activeProfileId}:${Boolean(state?.sandboxMode)}`}
                   language={preferredLanguage}
                   profileName={activeProfile?.name}
                   onLanguageChange={saveProfileLanguage}
@@ -3178,6 +3203,13 @@ function Assessment({
     />
   );
 
+  const supportContext = useMemo(
+    () => ({
+      initialSource: attempt.initialSource,
+      supportCode: attempt.problem.supportCode?.[lang.id],
+    }),
+    [attempt.initialSource, attempt.problem.supportCode, lang.id],
+  );
   const center = (
     <div
       style={{
@@ -3195,10 +3227,7 @@ function Assessment({
           <CodeEditor
             value={source}
             language={lang.id}
-            supportContext={{
-              initialSource: attempt.initialSource,
-              supportCode: attempt.problem.supportCode?.[lang.id],
-            }}
+            supportContext={supportContext}
             reviewTarget={{
               attemptId: attempt.id,
               source: "recording",
@@ -3494,6 +3523,13 @@ function Review({
   const coachedChat = useEditorChat(coached, reviewLang);
   const evaluation =
     a.evaluations[a.followup?.evaluationRevision ?? a.evaluations.length - 1];
+  const coachedSupportContext = useMemo(
+    () => ({
+      initialSource: a.initialSource,
+      supportCode: a.problem.supportCode?.[reviewLang],
+    }),
+    [a.initialSource, a.problem.supportCode, reviewLang],
+  );
   const safe = (fn: () => Promise<void>) => void fn().catch(onError);
   if (showLearning && (a.phase === "learn" || a.phase === "complete"))
     return (
@@ -3582,10 +3618,7 @@ function Review({
               <CodeEditor
                 value={coached}
                 language={reviewLang}
-                supportContext={{
-                  initialSource: a.initialSource,
-                  supportCode: a.problem.supportCode?.[reviewLang],
-                }}
+                supportContext={coachedSupportContext}
                 reviewTarget={{ attemptId: a.id, source: "coached" }}
                 onContextChange={coachedChat.onChange}
                 onAskHelp={coachedChat.requestHelp}

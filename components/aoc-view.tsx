@@ -31,7 +31,7 @@ import {
   type AocProjectSnapshot,
   type AocToolchainStatus,
 } from "@/lib/aoc-types";
-import type { LanguageId } from "@/lib/languages";
+import { languageConfig, type LanguageId } from "@/lib/languages";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -216,6 +216,18 @@ export default function AocView({
       : null,
   );
 
+  // Opening /aoc/day/N directly: the shell is already in its full-height session layout, so show a
+  // loading state there instead of flashing the calendar without its sidebar.
+  if (!activeDay && activeDayNumber !== undefined) {
+    return (
+      <div className="aoc-day-loading">
+        <EmptyState icon={<LoaderCircle className="spin" size={20} />}>
+          Opening Day {activeDayNumber}…
+        </EmptyState>
+      </div>
+    );
+  }
+
   if (activeDay) {
     return (
       <AocWorkbench
@@ -276,7 +288,20 @@ export default function AocView({
     <div className="page-content aoc-page">
       <PageHeader
         title="Advent of Code 2026"
-        description="Untimed winter puzzles, solved locally in Java 25 or C++23. Kept out of ratings, prescriptions and reflections."
+        description={
+          <>
+            Untimed winter puzzles, solved locally in six languages. Kept out
+            of ratings, prescriptions and reflections.{" "}
+            <a
+              className="aoc-site-link"
+              href={`https://adventofcode.com/${AOC_YEAR}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              adventofcode.com/{AOC_YEAR} <ExternalLink size={11} />
+            </a>
+          </>
+        }
         actions={
           <div className="aoc-header-actions">
             <div className="aoc-star-counter" title="Total stars earned in 2026">
@@ -310,23 +335,6 @@ export default function AocView({
         }
       />
 
-      <div className="aoc-meta-row">
-        <span className="small" suppressHydrationWarning>
-          {calendar.nextUnlockDay && remainingEta !== undefined && remainingEta > 0
-            ? `Day ${calendar.nextUnlockDay} unlocks in ${formatCountdown(remainingEta)}`
-            : ""}
-        </span>
-        <span className="small">
-          <a
-            href={`https://adventofcode.com/${AOC_YEAR}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            adventofcode.com/{AOC_YEAR} <ExternalLink size={11} />
-          </a>
-        </span>
-      </div>
-
       {loading ? (
         <EmptyState icon={<LoaderCircle className="spin" size={20} />}>
           Loading Advent of Code 2026…
@@ -341,6 +349,7 @@ export default function AocView({
             const cardClass = [
               "aoc-day-card",
               isLocked ? "locked" : "unlocked",
+              isLocked && calendar.nextUnlockDay === d.day ? "next" : "",
               stars === 2 ? "complete" : stars === 1 ? "partial" : "",
             ]
               .filter(Boolean)
@@ -418,7 +427,7 @@ export default function AocView({
                   {summary?.hasCode && summary.lastLanguage && (
                     <span className="aoc-mini-pill">
                       <Code2 size={11} />{" "}
-                      {summary.lastLanguage === "cpp" ? "C++23" : "Java 25"}
+                      {languageConfig(summary.lastLanguage).label}
                     </span>
                   )}
                   {!isLocked && !summary?.hasCode && (

@@ -7,6 +7,7 @@ import {
   agentFeatures,
   agentSettingsSchema,
   availableTeamProfiles,
+  expectationForModel,
   lowSettings,
   normalizeDefaultLanguage,
   recommendedDefaultProfile,
@@ -15,8 +16,11 @@ import {
   resolveAuditorChoice,
   resolveAuditorFallbackPolicy,
   resolveDefaultLanguage,
+  summarizeFeatureSetExpectation,
+  summarizeProviderExpectation,
   validateAgentChoice,
   type AgentSettings,
+  type EvalModelHint,
 } from "../lib/agent-settings";
 import {
   baselineAgentModel,
@@ -887,10 +891,16 @@ test("availableTeamProfiles includes eval-tuned profiles when Ollama Cloud model
   };
   const hints = aggregateEvalModelHints(runs, (id) => details[id]!);
   assert.equal(hints["openai-compat/ollama-cloud/gemma4:31b"]?.referenceSummaryText, "Ref 100% (36/36) · 2.6s p50");
+  assert.equal(hints["openai-compat/ollama-cloud/gemma4:31b"]?.referencePassRate, 100);
+  assert.equal(hints["openai-compat/ollama-cloud/gemma4:31b"]?.referenceP50Ms, 2600);
   assert.equal(
     hints["openai-compat/ollama-cloud/glm-5.3-flash"]?.evaluationSummaryText,
     "Debrief 100% (12/12) · 8.2s p50 | Rating 100% (14/14) · 1.4s p50",
   );
+  assert.equal(hints["openai-compat/ollama-cloud/glm-5.3-flash"]?.debriefPassRate, 100);
+  assert.equal(hints["openai-compat/ollama-cloud/glm-5.3-flash"]?.debriefP50Ms, 8200);
+  assert.equal(hints["openai-compat/ollama-cloud/glm-5.3-flash"]?.ratingPassRate, 100);
+  assert.equal(hints["openai-compat/ollama-cloud/glm-5.3-flash"]?.ratingP50Ms, 1400);
 });
 
 test("Best Balance Default and single-provider shortlist profiles exclude heavy Ollama flagships", () => {
@@ -988,4 +998,152 @@ test("Best Balance Default and single-provider shortlist profiles exclude heavy 
     recommendedDefaultSettings([], "gpt-6.2-sol"),
     lowSettings("gpt-6.2-sol"),
   );
+});
+
+test("expectationForModel, summarizeFeatureSetExpectation, and summarizeProviderExpectation classify quality and speed cleanly", () => {
+  const hydroHint: EvalModelHint = {
+    model: "agy-acp/gemini-4-hydrogen",
+    warmOk: 10,
+    warmTotal: 10,
+    approvalRate: 100,
+    judgeScore: 4.5,
+    medianDurationMs: 16_500,
+    tokensPerApproved: 95_000,
+    auditPass1Rate: 92,
+    sourceRunLabel: "open",
+    summaryText: "Warm 100% (10/10) · 16.5s p50 · 95K tok/ok",
+    auditorSummaryText: "Recall 100% · FPR 0% · 5.1s p50 · 23K tok/chk",
+    auditorRecall: 100,
+    auditorFpr: 0,
+    auditorP50Ms: 5_100,
+    referenceSummaryText: "Ref 100% (36/36) · 4.2s p50",
+    referencePassRate: 100,
+    referenceP50Ms: 4_200,
+    debriefPassRate: 100,
+    debriefP50Ms: 9_000,
+    ratingPassRate: 100,
+    ratingP50Ms: 3_300,
+  };
+  const inklingHint: EvalModelHint = {
+    model: "ollama/inkling-2-small",
+    warmOk: 5,
+    warmTotal: 6,
+    approvalRate: 83,
+    medianDurationMs: 67_600,
+    tokensPerApproved: 530_000,
+    auditPass1Rate: 100,
+    sourceRunLabel: "open",
+    summaryText: "Warm 83% (5/6) · 67.6s p50",
+    auditorSummaryText: "Recall 100% · FPR 0% · 2.5s p50 · 28K tok/chk",
+    auditorRecall: 100,
+    auditorFpr: 0,
+    auditorP50Ms: 2_500,
+    debriefPassRate: 100,
+    debriefP50Ms: 6_600,
+    ratingPassRate: 100,
+    ratingP50Ms: 1_700,
+  };
+  const ossHint: EvalModelHint = {
+    model: "ollama/gpt-oss:120b",
+    warmOk: 8,
+    warmTotal: 10,
+    approvalRate: 80,
+    medianDurationMs: 10_800,
+    tokensPerApproved: 194_000,
+    auditPass1Rate: 87.5,
+    sourceRunLabel: "open",
+    summaryText: "Warm 80% (8/10) · 10.8s p50",
+    referencePassRate: 100,
+    referenceP50Ms: 900,
+  };
+  const flashHint: EvalModelHint = {
+    model: "ollama/glm-5.3-flash",
+    warmOk: 9,
+    warmTotal: 10,
+    approvalRate: 90,
+    medianDurationMs: 22_200,
+    tokensPerApproved: 182_000,
+    auditPass1Rate: 100,
+    sourceRunLabel: "open",
+    summaryText: "Warm 90% (9/10) · 22.2s p50",
+    ratingPassRate: 100,
+    ratingP50Ms: 1_300,
+  };
+  const brokenHint: EvalModelHint = {
+    model: "ollama/broken",
+    warmOk: 0,
+    warmTotal: 10,
+    approvalRate: 0,
+    medianDurationMs: 0,
+    tokensPerApproved: null,
+    auditPass1Rate: null,
+    sourceRunLabel: "open",
+    summaryText: "Warm 0% (0/10)",
+  };
+
+  // Per-role model expectations
+  const reflExp = expectationForModel(hydroHint, "reflection")!;
+  assert.equal(reflExp.qualityLabel, "High");
+  assert.equal(reflExp.speedLabel, "Fast");
+  assert.equal(reflExp.compactText, "High quality (4.5/5 · 100%) · Fast (~16.5s)");
+
+  const audExp = expectationForModel(inklingHint, "auditor")!;
+  assert.equal(audExp.qualityLabel, "High");
+  assert.equal(audExp.speedLabel, "Fast");
+  assert.equal(audExp.compactText, "High quality (100% recall · 0% FPR) · Fast (~2.5s)");
+
+  const refExp = expectationForModel(ossHint, "reference")!;
+  assert.equal(refExp.qualityLabel, "High");
+  assert.equal(refExp.speedLabel, "Fast");
+  assert.equal(refExp.compactText, "High quality (100%) · Fast (~0.9s)");
+
+  const evalExp = expectationForModel(inklingHint, "evaluation")!;
+  assert.equal(evalExp.qualityLabel, "High");
+  assert.equal(evalExp.speedLabel, "Fast");
+  assert.equal(evalExp.compactText, "High quality (100%) · Fast (~4.2s)");
+
+  const planExp = expectationForModel(flashHint, "planning")!;
+  assert.equal(planExp.qualityLabel, "High");
+  assert.equal(planExp.speedLabel, "Fast");
+  assert.equal(planExp.compactText, "High quality (100%) · Fast (~1.3s)");
+
+  // Failed 0/10 model with 0ms duration never gets a "Fast" speed tier.
+  const brokenExp = expectationForModel(brokenHint, "reflection")!;
+  assert.equal(brokenExp.qualityLabel, "Low");
+  assert.equal(brokenExp.speedLabel, undefined);
+  assert.equal(brokenExp.compactText, "Low quality (0%)");
+
+  assert.equal(expectationForModel(undefined, "reflection"), undefined);
+
+  const hintsMap: Record<string, EvalModelHint> = {
+    "agy-acp/gemini-4-hydrogen": hydroHint,
+    "openai-compat/ollama-cloud/inkling-2-small": inklingHint,
+    "openai-compat/ollama-cloud/gpt-oss:120b": ossHint,
+    "openai-compat/ollama-cloud/glm-5.3-flash": flashHint,
+  };
+  const teamExp = summarizeFeatureSetExpectation(
+    {
+      reference: { model: "openai-compat/ollama-cloud/gpt-oss:120b" },
+      reflection: { model: "agy-acp/gemini-4-hydrogen" },
+      auditor: { model: "openai-compat/ollama-cloud/inkling-2-small" },
+      evaluation: { model: "openai-compat/ollama-cloud/inkling-2-small" },
+      coaching: { model: "agy-acp/gemini-4-hydrogen" },
+      planning: { model: "openai-compat/ollama-cloud/glm-5.3-flash" },
+    },
+    hintsMap,
+  )!;
+  assert.equal(teamExp.qualityLabel, "High");
+  assert.equal(teamExp.speedLabel, "Fast");
+  assert.equal(teamExp.benchmarkedRoles, 6);
+  assert.equal(teamExp.timingSummary, "~16.5s coach · ~0.9s ref · ~2.5s audit");
+
+  const agyProv = summarizeProviderExpectation("agy-acp", "Antigravity", hintsMap)!;
+  assert.equal(agyProv.qualityLabel, "High");
+  assert.equal(agyProv.timingSummary, "~16.5s coach · ~4.2s ref · ~5.1s audit");
+
+  const ollamaProv = summarizeProviderExpectation("openai-compat", "Ollama Cloud", hintsMap)!;
+  assert.equal(ollamaProv.qualityLabel, "High");
+
+  assert.equal(summarizeProviderExpectation("openai-compat", "OpenRouter", hintsMap), undefined);
+  assert.equal(summarizeProviderExpectation("agy-acp", "Antigravity", {}), undefined);
 });

@@ -10,7 +10,6 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronDown,
-  Download,
   ExternalLink,
   FolderTree,
   LoaderCircle,
@@ -1203,6 +1202,36 @@ export default function AocWorkbench({
     openTabs[language].length > 0 ? openTabs[language] : [activeFile]
   ).filter((p) => activeProject.files[p] !== undefined || p === activeFile);
 
+  const workspaceTextFiles = useMemo(
+    () =>
+      Object.keys(activeProject.files)
+        .filter((p) => p.toLowerCase().endsWith(".txt"))
+        .sort((a, b) =>
+          a === "input.txt" ? -1 : b === "input.txt" ? 1 : a.localeCompare(b),
+        )
+        .slice(0, 4),
+    [activeProject.files],
+  );
+  const entryShortName = activeEntryPath.split("/").pop() ?? activeEntryPath;
+  const starterPath = defaultEntryPath(language, day.day);
+  const starterFileName = starterPath.split("/").pop() ?? starterPath;
+  const usingBrowserExec =
+    execMode === "browser" || (!activeToolchain?.available && language !== "rust");
+  const hasCustomRunConfig =
+    Boolean(argsInput.trim()) ||
+    timeoutMs !== 15_000 ||
+    execMode !== "browser" ||
+    (language === "cpp" && cppOpt !== "O2");
+  const runConfigSummary = `${activeEntryPath} · ${
+    usingBrowserExec ? "Browser WASM" : "Local toolchain"
+  } · ${
+    argsInput.trim() ? `args: ${argsInput.trim()}` : "stdin: input.txt"
+  } · ${timeoutMs / 1000}s${language === "cpp" ? ` · -${cppOpt}` : ""}${
+    !usingBrowserExec && !activeToolchain?.available
+      ? ` · ${langCfg.shortLabel} missing`
+      : ""
+  }`;
+
   const toolbar = (
     <WorkbenchToolbar
       leading={
@@ -1287,7 +1316,17 @@ export default function AocWorkbench({
               { value: "1", label: "Part 1" },
               {
                 value: "2",
-                label: part2Unlocked ? "Part 2" : "Part 2 (Locked)",
+                label: part2Unlocked ? (
+                  "Part 2"
+                ) : (
+                  <span
+                    className="aoc-part-locked"
+                    title="Part 2 unlocks after the right Part 1 answer"
+                  >
+                    <Lock size={11} aria-hidden="true" />
+                    Part 2<span className="aoc-visually-hidden"> (locked)</span>
+                  </span>
+                ),
               },
             ]}
           />
@@ -1295,7 +1334,7 @@ export default function AocWorkbench({
           <Select
             aria-label="Coding language"
             size="xs"
-            w={148}
+            w={132}
             allowDeselect={false}
             value={language}
             onChange={(val) => {
@@ -1310,78 +1349,37 @@ export default function AocWorkbench({
             }}
             data={ALL_LANGUAGE_IDS.map((id) => ({
               value: id,
-              label: languageConfig(id).shortLabel,
+              label: languageConfig(id).label,
             }))}
           />
         </>
       }
       actions={
-        runBusy ? (
-          <Button
-            className="button secondary stop-agent"
-            onClick={() => void handleStopRun()}
-          >
-            <Square size={12} fill="currentColor" />
-            <span>Stop</span>
-          </Button>
-        ) : (
-          <Button
-            className="button primary"
-            onClick={() => void handleRunTerminal()}
-            title={`Compile and run ${activeEntryPath}`}
-          >
-            <Play size={14} />
-            <span>Run</span>
-          </Button>
-        )
-      }
-    />
-  );
-
-  const workspaceTextFiles = useMemo(
-    () =>
-      Object.keys(activeProject.files)
-        .filter((p) => p.toLowerCase().endsWith(".txt"))
-        .sort((a, b) =>
-          a === "input.txt" ? -1 : b === "input.txt" ? 1 : a.localeCompare(b),
-        )
-        .slice(0, 4),
-    [activeProject.files],
-  );
-  const entryShortName = activeEntryPath.split("/").pop() ?? activeEntryPath;
-  const usingBrowserExec =
-    execMode === "browser" || !activeToolchain?.available;
-  const hasCustomRunConfig =
-    Boolean(argsInput.trim()) ||
-    timeoutMs !== 15_000 ||
-    execMode !== "browser" ||
-    (language === "cpp" && cppOpt !== "O2");
-  const runConfigSummary = `${activeEntryPath} · ${
-    usingBrowserExec ? "Browser WASM" : "Local toolchain"
-  } · ${
-    argsInput.trim() ? `args: ${argsInput.trim()}` : "stdin: input.txt"
-  } · ${timeoutMs / 1000}s${language === "cpp" ? ` · -${cppOpt}` : ""}${
-    !usingBrowserExec && !activeToolchain?.available
-      ? ` · ${langCfg.shortLabel} missing`
-      : ""
-  }`;
-
-  const centerEditor = (
-    <EditorSurface
-      multiFileTabs={features.multiFileTabs}
-      singleFileLabel={activeFile}
-      openTabs={activeTabs}
-      activeFile={activeFile}
-      activeEntryPath={activeEntryPath}
-      onSelectTab={openFile}
-      onCloseTab={closeTab}
-      headerControls={
-        <div className="aoc-editor-controls">
+        <div className="aoc-run-group">
+          {runBusy ? (
+            <Button
+              className="button secondary stop-agent"
+              onClick={() => void handleStopRun()}
+            >
+              <Square size={12} fill="currentColor" />
+              <span>Stop</span>
+            </Button>
+          ) : (
+            <Button
+              className="button primary"
+              onClick={() => void handleRunTerminal()}
+              title={`Compile and run ${activeEntryPath}`}
+            >
+              <Play size={14} />
+              <span>Run</span>
+            </Button>
+          )}
           <Popover
             opened={runConfigOpen}
             onChange={setRunConfigOpen}
             position="bottom-end"
             width={340}
+            offset={6}
             shadow="md"
             withinPortal
           >
@@ -1401,7 +1399,6 @@ export default function AocWorkbench({
                 title={`Run configuration: ${runConfigSummary}`}
                 onClick={() => setRunConfigOpen((o) => !o)}
               >
-                <Play size={11} className="aoc-run-select-icon" />
                 <span className="aoc-run-config-name">{entryShortName}</span>
                 {hasCustomRunConfig && (
                   <span className="aoc-run-config-dot" aria-hidden="true" />
@@ -1412,7 +1409,7 @@ export default function AocWorkbench({
             <Popover.Dropdown className="aoc-run-config-popover">
               <div className="aoc-run-config-head">
                 <strong>
-                  <SlidersHorizontal size={13} /> Run Configuration
+                  <SlidersHorizontal size={13} /> Run configuration
                 </strong>
                 <span
                   className={
@@ -1453,6 +1450,14 @@ export default function AocWorkbench({
                     },
                   ]}
                 />
+                {execMode === "local" && !activeToolchain?.available && (
+                  <span className="aoc-run-config-hint is-warning">
+                    {langCfg.profileLabel} isn&apos;t installed on this machine,{" "}
+                    {usingBrowserExec
+                      ? "so runs use Browser WASM."
+                      : "so local runs will fail. Switch to Browser WASM."}
+                  </span>
+                )}
               </div>
 
               {features.runEntrySelector && (
@@ -1461,6 +1466,7 @@ export default function AocWorkbench({
                   <Select
                     id="aoc-run-config-entry"
                     aria-label="Run entry file"
+                    title={activeEntryPath}
                     size="xs"
                     allowDeselect={false}
                     leftSection={
@@ -1506,8 +1512,7 @@ export default function AocWorkbench({
                   }}
                 />
                 <span className="aoc-run-config-hint">
-                  Passed as CLI args. If the first arg is a workspace file, it is
-                  also piped to stdin (defaults to input.txt).
+                  A workspace file as the first argument is also piped to stdin.
                 </span>
                 {workspaceTextFiles.length > 0 && (
                   <div className="aoc-run-config-chips">
@@ -1520,6 +1525,7 @@ export default function AocWorkbench({
                         <button
                           key={file}
                           type="button"
+                          title={file}
                           className={
                             "aoc-run-config-chip" +
                             (isActiveChip ? " active" : "")
@@ -1604,16 +1610,32 @@ export default function AocWorkbench({
               </div>
             </Popover.Dropdown>
           </Popover>
+        </div>
+      }
+    />
+  );
+
+  const centerEditor = (
+    <EditorSurface
+      multiFileTabs={features.multiFileTabs}
+      singleFileLabel={activeFile}
+      openTabs={activeTabs}
+      activeFile={activeFile}
+      activeEntryPath={activeEntryPath}
+      onSelectTab={openFile}
+      onCloseTab={closeTab}
+      headerControls={
+        <div className="aoc-editor-controls">
           <ConfirmButton
             key={`${day.day}-${language}-${activeFile}`}
-            label="Reset"
+            label={`Reset ${starterFileName}`}
             confirmLabel="Confirm reset"
             icon={<RotateCcw size={13} />}
             disabled={
               activeProject.files[defaultEntryPath(language, day.day)] ===
               starters[language]
             }
-            title={`Reset Day ${day.day} starter (${defaultEntryPath(language, day.day)})`}
+            title={`Restore ${starterPath} to the Day ${day.day} starter code. Other files are kept.`}
             onConfirm={async () => {
               const res = await api("/api/aoc", {
                 action: "fs-reset-day",
@@ -1811,27 +1833,12 @@ export default function AocWorkbench({
               by default.
             </>
           }
+          // Run lives once, in the toolbar beside its run configuration; Stop still shows here.
+          showRun={false}
           onRun={() => void handleRunTerminal()}
           onStop={() => void handleStopRun()}
           onClear={() => setTerminalCleared(true)}
           onSelectRun={setSelectedRunId}
-          toolbarExtras={
-            connection.kind === "ready" ? (
-              <Button
-                className="button secondary compact"
-                disabled={fetchingInput}
-                onClick={() => void handleFetchPuzzleInput()}
-                title="Download your personal Advent of Code input into input.txt"
-              >
-                {fetchingInput ? (
-                  <RefreshCw size={12} className="spin" />
-                ) : (
-                  <Download size={12} />
-                )}{" "}
-                Fetch input.txt
-              </Button>
-            ) : undefined
-          }
         />
       ),
     },

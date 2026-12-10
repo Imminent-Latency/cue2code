@@ -46,7 +46,7 @@ export function ChatCodeContext({
         <small>
           {current
             ? `Cursor L${current.cursor.line}:C${current.cursor.column} · line included`
-            : "Place your cursor in the editor to add context"}
+            : "Click in the editor to add context"}
         </small>
         {!selection && current?.selection && (
           <Button type="button" className="text-button" onClick={onAttach}>

@@ -72,6 +72,14 @@ export function javaHelpRunKey(attemptId: string) {
   return `java-help:${attemptId}`;
 }
 
+export function aocHelpRunKey(day: number) {
+  return `aoc-help:${day}`;
+}
+
+export function hasActiveRun(key: string): boolean {
+  return activeRuns.has(key);
+}
+
 export const PRESCRIPTION_COACH_RUN_KEY = "prescription:coach";
 
 export function registerActiveRun(key: string): {

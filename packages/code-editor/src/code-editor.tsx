@@ -3,7 +3,7 @@
 import loader from "@monaco-editor/loader";
 import { attachIntelliSensePlugin } from "@cue2code/intellisense/monaco";
 import type * as Monaco from "monaco-editor";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { minimalTextChange } from "./diff-utils";
 import { installSpelling } from "./editor-spelling";
 import {
@@ -70,6 +70,16 @@ function ensureEditorTheme(
     }
   }
   monaco.editor.setTheme(themeName);
+}
+
+/** Serialize `hostContext` by value so inline object literals with identical contents do not re-trigger diagnostics. */
+export function serializeHostContextKey(hostContext: unknown): string {
+  if (hostContext === undefined) return "";
+  try {
+    return JSON.stringify(hostContext) ?? "";
+  } catch {
+    return String(hostContext);
+  }
 }
 
 export function CoreCodeEditor({
@@ -801,9 +811,14 @@ export function CoreCodeEditor({
     if (diagnosticsRetry) retryDiagnostics.current?.();
   }, [diagnosticsRetry]);
 
+  const hostContextKey = useMemo(
+    () => serializeHostContextKey(hostContext),
+    [hostContext],
+  );
+
   useEffect(() => {
     triggerDiagnostics.current?.();
-  }, [hostContext, workspaceRevision, filePath]);
+  }, [hostContextKey, workspaceRevision, filePath]);
 
   const hasRunner = Boolean(onRunTarget);
   useEffect(() => {
