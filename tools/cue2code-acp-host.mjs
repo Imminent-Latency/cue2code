@@ -96,6 +96,9 @@ function normalizeProviderMap(rawProviders) {
   return map;
 }
 
+const isCue2CodeServer = (s) =>
+  typeof s === "string" && /^(?:cue2code|duoleetcode)$/i.test(s.trim());
+
 export function chooseHostPermissionOption(params, allowedToolNames) {
   const candidates = [
     params?.toolCall?._meta?.claudeCode?.toolName,
@@ -105,24 +108,62 @@ export function chooseHostPermissionOption(params, allowedToolNames) {
     .filter((v) => typeof v === "string" && v.trim().length > 0)
     .map((v) => v.trim());
 
+  const callInput = params?.toolCall?.rawInput ?? params?.toolCall?.args;
+  const isLazyMcpWrapper =
+    String(params?.toolCall?.name ?? "").trim() === "call_mcp_tool" ||
+    candidates.includes("call_mcp_tool");
+  const isMcpCallMetadata =
+    isLazyMcpWrapper ||
+    params?.toolCall?._meta?.is_mcp_tool_call === true ||
+    candidates.some(
+      (c) =>
+        /^mcp[._]+(?:cue2code|duoleetcode)[._]+/i.test(c) ||
+        /^(?:cue2code|duoleetcode)\s*[-./:]+\s*/i.test(c),
+    );
+
   let matchedName = null;
-  for (const raw of candidates) {
-    const withoutRun = raw.replace(/^Run\s+/i, "").trim();
-    const hasPrefix =
-      /^mcp_+(?:cue2code|duoleetcode)_+/i.test(withoutRun) ||
-      /^(?:cue2code|duoleetcode)\s*[-./:]+\s*/i.test(withoutRun);
-    const normalized = withoutRun
-      .replace(/^mcp_+(?:cue2code|duoleetcode)_+/i, "")
-      .replace(/^(?:cue2code|duoleetcode)\s*[-./:]+\s*/i, "")
-      .replace(/\s*\(MCP\)\s*$/i, "")
-      .trim();
+  if (isMcpCallMetadata && callInput && typeof callInput === "object") {
+    const serverName = isLazyMcpWrapper
+      ? (callInput.ServerName ?? callInput.serverName ?? callInput.server)
+      : (callInput.server ?? callInput.serverName ?? callInput.ServerName);
+    const toolName = isLazyMcpWrapper
+      ? (callInput.ToolName ?? callInput.toolName ?? callInput.tool)
+      : (callInput.tool ?? callInput.toolName ?? callInput.ToolName);
     if (
-      allowedToolNames?.has(normalized) &&
-      (hasPrefix || normalized === withoutRun)
+      isCue2CodeServer(serverName) &&
+      typeof toolName === "string" &&
+      allowedToolNames?.has(toolName.trim())
     ) {
-      matchedName = normalized;
-      break;
+      matchedName = toolName.trim();
     }
+  }
+
+  if (!matchedName && !isLazyMcpWrapper) {
+    for (const raw of candidates) {
+      const withoutRun = raw.replace(/^Run\s+/i, "").trim();
+      const hasPrefix =
+        /^mcp[._]+(?:cue2code|duoleetcode)[._]+/i.test(withoutRun) ||
+        /^(?:cue2code|duoleetcode)\s*[-./:]+\s*/i.test(withoutRun);
+      const normalized = withoutRun
+        .replace(/^mcp[._]+(?:cue2code|duoleetcode)[._]+/i, "")
+        .replace(/^(?:cue2code|duoleetcode)\s*[-./:]+\s*/i, "")
+        .replace(/\s*\(MCP\)\s*$/i, "")
+        .trim();
+      if (
+        allowedToolNames?.has(normalized) &&
+        (hasPrefix || normalized === withoutRun)
+      ) {
+        matchedName = normalized;
+        break;
+      }
+    }
+  }
+
+  if (!matchedName && (allowedToolNames?.size ?? 0) > 0) {
+    const helper = candidates.find((c) =>
+      /^(?:ToolSearch|WaitForMcpServers)$/.test(c),
+    );
+    if (helper) matchedName = helper;
   }
 
   const options = Array.isArray(params?.options) ? params.options : [];

@@ -31,8 +31,8 @@ const JAVA_DOC_INDEX: JavaIndexEntry[] = [
   { document: "api", path: "java.base/java/util/Stack.html", title: "Stack", aliases: ["java.util.stack"] },
   { document: "api", path: "java.base/java/util/BitSet.html", title: "BitSet", aliases: ["bitset"] },
   // Utility helpers
-  { document: "api", path: "java.base/java/util/Arrays.html", title: "Arrays", aliases: ["arrays", "arrays.sort", "arrays.binarysearch", "arrays.fill", "arrays.copyof", "arrays.aslist", "arrays.equals", "arrays.deepequals", "arrays.stream"] },
-  { document: "api", path: "java.base/java/util/Collections.html", title: "Collections", aliases: ["collections", "collections.sort", "collections.binarysearch", "collections.reverseorder", "collections.reverse", "collections.swap", "collections.min", "collections.max", "collections.frequency"] },
+  { document: "api", path: "java.base/java/util/Arrays.html", title: "Arrays", aliases: ["arrays", "arrays.sort", "arrays.binarysearch", "arrays.fill", "arrays.copyof", "arrays.copyofrange", "copyofrange", "copy range", "arrays.aslist", "arrays.equals", "arrays.deepequals", "arrays.stream", "reverse array", "reverse an array", "sort array", "int[]"] },
+  { document: "api", path: "java.base/java/util/Collections.html", title: "Collections", aliases: ["collections", "collections.sort", "collections.binarysearch", "collections.reverseorder", "collections.reverse", "collections.swap", "collections.min", "collections.max", "collections.frequency", "reverse array", "reverse an array", "reverse list", "reverse a list"] },
   { document: "api", path: "java.base/java/util/Comparator.html", title: "Comparator", aliases: ["comparator", "comparingint", "comparinglong", "reverseorder", "thencomparing"] },
   { document: "api", path: "java.base/java/util/Objects.html", title: "Objects", aliases: ["objects.equals", "objects.hash", "objects.requirenonnull"] },
   { document: "api", path: "java.base/java/util/Optional.html", title: "Optional", aliases: ["optional", "orelse", "orelseget", "ispresent", "ifpresent"] },

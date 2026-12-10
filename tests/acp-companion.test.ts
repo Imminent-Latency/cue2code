@@ -110,6 +110,154 @@ test("chooseHostPermissionOption approves registered Cue2Code MCP tools only and
       outcome: { outcome: "selected", optionId: "deny" },
     },
   );
+  // agy-acp lazy MCP wrapper (`call_mcp_tool`)
+  assert.deepEqual(
+    chooseHostPermissionOption(
+      {
+        toolCall: {
+          name: "call_mcp_tool",
+          title: "MCP Tool replay_seq",
+          rawInput: { ServerName: "cue2code", ToolName: "replay_seq", Arguments: {} },
+        },
+        options,
+      },
+      allowed,
+    ),
+    {
+      decision: "allowed",
+      tool: "replay_seq",
+      outcome: { outcome: "selected", optionId: "allow" },
+    },
+  );
+  assert.deepEqual(
+    chooseHostPermissionOption(
+      {
+        toolCall: {
+          name: "call_mcp_tool",
+          title: "MCP Tool replay_seq",
+          args: { ServerName: "cue2code", ToolName: "replay_seq", Arguments: {} },
+        },
+        options,
+      },
+      allowed,
+    ),
+    {
+      decision: "allowed",
+      tool: "replay_seq",
+      outcome: { outcome: "selected", optionId: "allow" },
+    },
+  );
+  assert.deepEqual(
+    chooseHostPermissionOption(
+      {
+        toolCall: {
+          name: "call_mcp_tool",
+          title: "MCP Tool replay_seq",
+          rawInput: { ServerName: "doctrack_obsidian", ToolName: "replay_seq" },
+        },
+        options,
+      },
+      allowed,
+    ),
+    {
+      decision: "denied",
+      tool: "call_mcp_tool",
+      outcome: { outcome: "selected", optionId: "deny" },
+    },
+  );
+  assert.deepEqual(
+    chooseHostPermissionOption(
+      {
+        toolCall: {
+          name: "call_mcp_tool",
+          title: "MCP Tool unlisted",
+          rawInput: { ServerName: "cue2code", ToolName: "unlisted" },
+        },
+        options,
+      },
+      allowed,
+    ),
+    {
+      decision: "denied",
+      tool: "call_mcp_tool",
+      outcome: { outcome: "selected", optionId: "deny" },
+    },
+  );
+  // codex-acp dot-separated title + structured rawInput
+  assert.deepEqual(
+    chooseHostPermissionOption(
+      {
+        toolCall: {
+          title: "mcp.cue2code.replay_seq",
+          rawInput: { server: "cue2code", tool: "replay_seq", arguments: {} },
+        },
+        options,
+      },
+      allowed,
+    ),
+    {
+      decision: "allowed",
+      tool: "replay_seq",
+      outcome: { outcome: "selected", optionId: "allow" },
+    },
+  );
+  assert.deepEqual(
+    chooseHostPermissionOption(
+      {
+        toolCall: {
+          title: "mcp.other.replay_seq",
+          rawInput: { server: "other", tool: "replay_seq", arguments: {} },
+        },
+        options,
+      },
+      allowed,
+    ),
+    {
+      decision: "denied",
+      tool: "mcp.other.replay_seq",
+      outcome: { outcome: "selected", optionId: "deny" },
+    },
+  );
+  // claude-acp MCP helpers + spoofed non-MCP Bash call
+  assert.deepEqual(
+    chooseHostPermissionOption(
+      { toolCall: { name: "ToolSearch" }, options },
+      allowed,
+    ),
+    {
+      decision: "allowed",
+      tool: "ToolSearch",
+      outcome: { outcome: "selected", optionId: "allow" },
+    },
+  );
+  assert.deepEqual(
+    chooseHostPermissionOption(
+      { toolCall: { name: "ToolSearch" }, options },
+      new Set(),
+    ),
+    {
+      decision: "denied",
+      tool: "ToolSearch",
+      outcome: { outcome: "selected", optionId: "deny" },
+    },
+  );
+  assert.deepEqual(
+    chooseHostPermissionOption(
+      {
+        toolCall: {
+          name: "Bash",
+          rawInput: { server: "cue2code", tool: "replay_seq" },
+        },
+        options,
+      },
+      allowed,
+    ),
+    {
+      decision: "denied",
+      tool: "Bash",
+      outcome: { outcome: "selected", optionId: "deny" },
+    },
+  );
 });
 
 function spawnNativeHostHarness(configPath: string, originArg: string) {

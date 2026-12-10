@@ -1545,6 +1545,24 @@ export default function Workspace({
       setBusy("");
     }
   };
+  const activateAttempt = async (a: Attempt, serverTime: number) => {
+    await acquire(a.id);
+    const r = new Recorder(a, serverTime, setSaveStatus);
+    recorder.current = r;
+    setAttempt(a);
+    setSource(a.source);
+    setSelected(undefined);
+    setSelectedPrescription(undefined);
+    setTestSession(false);
+    setPrepareOptionsOpen(false);
+    setView("attempt");
+    syncBrowserUrl({ view: "attempt", attemptId: a.id }, "push");
+    localStorage.setItem(
+      openAttemptKey(storageMode.current, activeProfileIdRef.current),
+      a.id,
+    );
+    await reload();
+  };
   const start = async () => {
     if (!selected) return;
     const blocker = getStartProblemBlocker({
@@ -1588,22 +1606,32 @@ export default function Workspace({
             }
           : {}),
       });
-      await acquire(a.id);
-      const r = new Recorder(a, serverTime, setSaveStatus);
-      recorder.current = r;
-      setAttempt(a);
-      setSource(a.source);
-      setSelected(undefined);
-      setSelectedPrescription(undefined);
-      setTestSession(false);
-      setPrepareOptionsOpen(false);
-      setView("attempt");
-      syncBrowserUrl({ view: "attempt", attemptId: a.id }, "push");
-      localStorage.setItem(
-        openAttemptKey(storageMode.current, activeProfileIdRef.current),
-        a.id,
+      await activateAttempt(a, serverTime);
+    } catch (e) {
+      showError(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const startRevisit = async (
+    sourceAttempt: Attempt,
+    opts?: { budgetMs?: number; startFrom?: "last" | "starter" },
+  ) => {
+    const lang = attemptLanguage(sourceAttempt);
+    setBusy("Starting revisit");
+    try {
+      if (lang === "java") {
+        await java().verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS });
+      } else {
+        await getLanguageEngine(lang)
+          .verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS })
+          .catch(() => {});
+      }
+      const { attempt: next, serverTime } = await api(
+        "/api/attempts/" + sourceAttempt.id,
+        { action: "start-revisit", ...opts },
       );
-      await reload();
+      await activateAttempt(next, serverTime);
     } catch (e) {
       showError(e);
     } finally {
@@ -2762,6 +2790,7 @@ export default function Workspace({
               onError={showError}
               key={attempt.id}
               onHome={() => navigate("today")}
+              onRevisit={(opts) => startRevisit(attempt, opts)}
             />
           ))}
         {view === "attempt" && !attempt && !busy && (
@@ -3062,6 +3091,18 @@ function Assessment({
           <span className="difficulty">{attempt.problem.difficulty}</span>
           {attempt.demonstration && (
             <span className="workspace-demo">TEST SESSION</span>
+          )}
+          {attempt.revisitOf && (
+            <span
+              className="workspace-demo"
+              title={
+                attempt.revisitOf.direction
+                  ? `Unrated revisit: ${attempt.revisitOf.direction}`
+                  : "Unrated revisit from earlier reflection"
+              }
+            >
+              Revisit · unrated
+            </span>
           )}
         </>
       }
@@ -3421,6 +3462,7 @@ function Review({
   onStopAgent,
   onError,
   onHome,
+  onRevisit,
 }: {
   attempt: Attempt;
   busy: boolean;
@@ -3438,6 +3480,10 @@ function Review({
   >;
   onError: (e: unknown) => void;
   onHome: () => void;
+  onRevisit?: (opts?: {
+    budgetMs?: number;
+    startFrom?: "last" | "starter";
+  }) => Promise<void> | void;
 }) {
   const [showLearning, setShowLearning] = useState(
     a.phase === "learn" || (a.phase === "complete" && !!a.followup),
@@ -3583,6 +3629,7 @@ function Review({
       onStopAgent={onStopAgent}
       onError={onError}
       onHome={onHome}
+      onRevisit={onRevisit}
       onLearn={() =>
         safe(async () => {
           if (a.phase === "review" || a.phase === "complete")

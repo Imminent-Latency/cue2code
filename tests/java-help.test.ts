@@ -199,10 +199,39 @@ test("Java documentation tool accepts only official API/JLS paths", () => {
     "java.base/../../secret.html",
     "x.html?token=abc",
     "x%2f..%2fsecret.html",
-  ])
+  ]) {
     assert.throws(() =>
       javaReferenceUrl({ document: "api", path, section: null }),
     );
+    assert.throws(() =>
+      javaReferenceUrl({ document: "java.base", path, section: null }),
+    );
+  }
+  assert.equal(
+    javaReferenceUrl({
+      document: "java.base",
+      path: "java/util/Arrays.html",
+      section: null,
+    }).url,
+    "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Arrays.html",
+  );
+  assert.equal(
+    javaReferenceUrl({
+      document: "api",
+      path: "java/util/Arrays.html",
+      section: null,
+    }).url,
+    "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Arrays.html",
+  );
+  assert.equal(
+    javaReferenceUrl({
+      version: 8,
+      document: "api",
+      path: "java/util/Arrays.html",
+      section: null,
+    }).url,
+    "https://docs.oracle.com/javase/8/docs/api/java/util/Arrays.html",
+  );
 });
 test("help API rejects other origins before accessing attempts", async () => {
   const headers = {

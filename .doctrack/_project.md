@@ -233,6 +233,7 @@ flowchart TD
 | components/practice-library.tsx | leetcode-bridge-and-catalog | practice-library-and-history |
 | lib/recording.ts | assessment-and-recording | event-recorder-and-clock |
 | lib/assessment-time.ts | assessment-and-recording | event-recorder-and-clock |
+| lib/revisit-clock.ts | assessment-and-recording | attempt-api-and-lifecycle |
 | app/api/attempts/[id]/route.ts | assessment-and-recording | attempt-api-and-lifecycle |
 | components/assessment-menu.tsx | assessment-and-recording | attempt-api-and-lifecycle |
 | lib/test-cases.ts | assessment-and-recording | test-cases-and-judge-workbench |
