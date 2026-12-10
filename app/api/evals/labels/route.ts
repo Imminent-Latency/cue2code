@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const body = z
       .object({
         runId: z.string().min(1).max(120),
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const body = z
       .object({
         runId: z.string().min(1).max(120),

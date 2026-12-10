@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { database, type AttemptStore } from "@/lib/store";
 import { failure, json, localRequest } from "@/lib/http";
+import { assertCapability } from "@/lib/platform/capabilities";
 import {
   activeProfileRecord,
   DEFAULT_PROFILE_ID,
@@ -82,7 +83,11 @@ const schema = z.discriminatedUnion("action", [
 ]);
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
+    assertCapability(
+      "localSnapshots",
+      "Local snapshot management is disabled in this runtime.",
+    );
     if (sandboxMode())
       throw new Error("Open the practice app to manage both libraries.");
     const params = new URL(req.url).searchParams,
@@ -114,14 +119,18 @@ export async function GET(req: Request) {
 }
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
+    assertCapability(
+      "localSnapshots",
+      "Local snapshot management is disabled in this runtime.",
+    );
     if (sandboxMode())
       throw new Error("Open the practice app to manage both libraries.");
     const raw = await req.text();
     if (Buffer.byteLength(raw) > 64 * 1024 * 1024)
       throw new Error("Snapshot files are limited to 64 MB in this POC.");
     const body = schema.parse(JSON.parse(raw));
-    localRequest(req);
+    await localRequest(req);
     if (body.action === "upload") {
       const snapshot = parseSnapshot(body.archive);
       saveSnapshot(snapshotHome(), snapshot);

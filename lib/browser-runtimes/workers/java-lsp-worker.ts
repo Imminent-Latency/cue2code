@@ -2,7 +2,10 @@
 // Open-source OpenJDK 25 javac WasmGC Java LSP Web Worker (TeaVM 0.14.1, zero proprietary runtime).
 
 import { JAVA_LSP_ASSET_URLS, normalizeJavaRelPath } from "@cue2code/java-lsp-wasm";
-import { fetchCachedRuntimeAsset } from "../asset-cache";
+import {
+  fetchCachedRuntimeAsset,
+  workerRuntimeAssetUrl,
+} from "../asset-cache";
 
 export type JavaWasmAnalyzer = {
   setSdk(bytes: Int8Array): void;
@@ -263,22 +266,27 @@ if (ctx) {
     lastStage = "wasm-fetch";
     emit("status", { message: "Loading Java 25 WasmGC compiler…" });
     const origin = self.location?.origin ?? "";
-    const abs = (p: string) => (origin && origin !== "null" ? `${origin}${p}` : p);
+    const abs = (p: string) =>
+      /^https?:\/\//i.test(p) ? p : origin && origin !== "null" ? `${origin}${p}` : p;
+    const runtimeJsUrl = workerRuntimeAssetUrl(JAVA_LSP_ASSET_URLS.runtimeJs);
+    const wasmUrl = workerRuntimeAssetUrl(JAVA_LSP_ASSET_URLS.wasm);
+    const sdkStubsUrl = workerRuntimeAssetUrl(JAVA_LSP_ASSET_URLS.sdkStubs);
+    const classIndexUrl = workerRuntimeAssetUrl(JAVA_LSP_ASSET_URLS.classIndex);
 
     const [runtimeMod, wasmRes, stubsRes, indexRes] = await Promise.all([
-      dynamicImport(abs(JAVA_LSP_ASSET_URLS.runtimeJs)),
-      fetchCachedRuntimeAsset(JAVA_LSP_ASSET_URLS.wasm),
-      fetchCachedRuntimeAsset(JAVA_LSP_ASSET_URLS.sdkStubs),
-      fetchCachedRuntimeAsset(JAVA_LSP_ASSET_URLS.classIndex),
+      dynamicImport(abs(runtimeJsUrl)),
+      fetchCachedRuntimeAsset(wasmUrl),
+      fetchCachedRuntimeAsset(sdkStubsUrl),
+      fetchCachedRuntimeAsset(classIndexUrl),
     ]);
     if (!wasmRes.ok) {
-      throw new Error(`Failed to fetch ${JAVA_LSP_ASSET_URLS.wasm} (${wasmRes.status})`);
+      throw new Error(`Failed to fetch ${wasmUrl} (${wasmRes.status})`);
     }
     if (!stubsRes.ok) {
-      throw new Error(`Failed to fetch ${JAVA_LSP_ASSET_URLS.sdkStubs} (${stubsRes.status})`);
+      throw new Error(`Failed to fetch ${sdkStubsUrl} (${stubsRes.status})`);
     }
     if (!indexRes.ok) {
-      throw new Error(`Failed to fetch ${JAVA_LSP_ASSET_URLS.classIndex} (${indexRes.status})`);
+      throw new Error(`Failed to fetch ${classIndexUrl} (${indexRes.status})`);
     }
 
     lastStage = "wasm-init";

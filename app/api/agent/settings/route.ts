@@ -14,10 +14,11 @@ import {
 } from "@/lib/agent-settings-store";
 import { collectEvalModelHints } from "@/lib/eval-model-hints";
 import { failure, json, localRequest } from "@/lib/http";
+import { getPlatformContext } from "@/lib/platform/context";
 export const runtime = "nodejs";
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const baselineModel = baselineAgentModel();
     const models = await agent().models();
     return json({
@@ -33,7 +34,7 @@ export async function GET(req: Request) {
 }
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const settings = agentSettingsSchema.parse(await req.json());
     const models = await agent().models();
     for (const feature of agentFeatures)
@@ -41,8 +42,12 @@ export async function POST(req: Request) {
         resolveAgentChoice(settings, feature.role, baselineAgentModel()),
         models,
       );
-    localRequest(req);
-    return json({ settings: saveAgentSettings(settings) });
+    await localRequest(req);
+    const ctx = getPlatformContext();
+    const saved = ctx?.saveAgentSettings
+      ? await ctx.saveAgentSettings(settings)
+      : saveAgentSettings(settings);
+    return json({ settings: saved });
   } catch (e) {
     return failure(e);
   }

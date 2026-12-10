@@ -16,6 +16,7 @@ import {
   starterFileContent,
 } from "../lib/aoc-project";
 import { AocStore } from "../lib/aoc-store";
+import { sha256Hex } from "../lib/problem-content";
 import {
   findCppToolchain,
   findJavaToolchain,
@@ -149,9 +150,12 @@ public class Solution {
       "src/utils/math/GridMath.java",
     );
 
-    // Editing input.txt updates day.puzzleInput, and saveInput updates input.txt on disk.
+    // Editing input.txt updates metadata/hash without storing verbatim input in SQLite; saveInput updates input.txt on disk.
     await store.putProjectFile(1, "java", "input.txt", "10\n20\n");
-    assert.equal((await store.getDay(1, "java")).puzzleInput, "10\n20\n");
+    const dayAfterInput = await store.getDay(1, "java");
+    assert.equal(dayAfterInput.puzzleInput, undefined);
+    assert.equal(dayAfterInput.hasPuzzleInput, true);
+    assert.equal(dayAfterInput.puzzleInputSha256, sha256Hex("10\n20\n"));
     await store.saveInput(1, "99\n100\n", "manual");
     assert.equal(store.getProject(1, "java").files["input.txt"], "99\n100\n");
 

@@ -8,6 +8,8 @@ import {
   type SqlExecutor,
 } from "./db";
 import { c2cEnv } from "./env.mjs";
+import { getPlatformContext } from "./platform/context";
+import { stripVerbatimProblemContentDeep } from "./problem-content";
 import {
   activeProfileId,
   diagnosticsFileFor,
@@ -279,15 +281,28 @@ export const traceHash = (value: unknown) =>
   createHash("sha256")
     .update(JSON.stringify(value) ?? "null")
     .digest("hex");
-function encode(value: unknown) {
-  const text = JSON.stringify(redact(value)) ?? "null";
+function encode(
+  value: unknown,
+  meta?: { type: string; role: string; kind: string },
+) {
+  const preprocessor = getPlatformContext()?.tracePreprocessor;
+  const preprocessed = preprocessor
+    ? preprocessor.preprocess({
+        type: meta?.type ?? "event",
+        role: meta?.role ?? "",
+        kind: meta?.kind ?? "",
+        payload: value,
+      })
+    : value;
+  const stripped = stripVerbatimProblemContentDeep(preprocessed);
+  const text = JSON.stringify(redact(stripped)) ?? "null";
   const bytes = Buffer.byteLength(text);
   return bytes <= 16 * 1024 * 1024
     ? text
     : JSON.stringify({
         truncated: true,
         bytes,
-        sha256: traceHash(value),
+        sha256: traceHash(stripped),
         preview: text.slice(0, 64000),
       });
 }
@@ -308,6 +323,7 @@ export class TraceStore {
   private initPromise?: Promise<void>;
   private initializing = false;
   private writeQueue: Promise<void> = Promise.resolve();
+  private runMeta = new Map<string, { role: string; kind: string }>();
 
   constructor(dbOrFile: string | SqlDatabase = traceFile()) {
     this.file =
@@ -478,6 +494,9 @@ export class TraceStore {
     const attemptId = meta.attemptId ?? parent?.attemptId;
     const subjectId = meta.subjectId ?? parent?.subjectId;
     const now = Date.now();
+    const runRole = meta.role;
+    const runKind = meta.kind ?? "model";
+    this.runMeta.set(id, { role: runRole, kind: runKind });
     await this.db.batch([
       {
         sql: `INSERT INTO agent_runs VALUES(?,?,?,?,?,?,?,?,?,?,?,NULL,'running',NULL,NULL,NULL,?,?)`,
@@ -485,8 +504,8 @@ export class TraceStore {
           id,
           parent?.id ?? null,
           rootId,
-          meta.role,
-          meta.kind ?? "model",
+          runRole,
+          runKind,
           attemptId ?? null,
           subjectId ?? null,
           mode,
@@ -503,7 +522,10 @@ export class TraceStore {
           id,
           now,
           "run.started",
-          encode({ harnessVersion: "agent-trace-v1", ...meta }),
+          encode(
+            { harnessVersion: "agent-trace-v1", ...meta },
+            { type: "run.started", role: runRole, kind: runKind },
+          ),
           id,
         ],
       },
@@ -521,10 +543,11 @@ export class TraceStore {
     data: unknown,
     exec: SqlExecutor = this.db,
   ) {
+    const rm = this.runMeta.get(id) ?? { role: "", kind: "" };
     // A single SQL statement allocates sequence numbers across concurrent writers.
     await exec.run(
       `INSERT INTO agent_events SELECT ?,COALESCE(MAX(seq),0)+1,?,?,? FROM agent_events WHERE runId=?`,
-      [id, Date.now(), kind, encode(data), id],
+      [id, Date.now(), kind, encode(data, { type: kind, role: rm.role, kind: rm.kind }), id],
     );
   }
 
@@ -591,6 +614,7 @@ export class TraceStore {
         await this._syncUsage(id, tx);
       }
     });
+    this.runMeta.delete(id);
   }
 
   finish(

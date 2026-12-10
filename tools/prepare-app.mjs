@@ -1,4 +1,4 @@
-import { cp, mkdir, rename, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { unzipSync, strFromU8 } from "fflate";
 import { existsSync } from "node:fs";
@@ -208,6 +208,41 @@ await build({
   format: "esm",
   minify: true,
 });
+{
+  const browserOut = path.join(rtDir, "cpp/clangd/browser.mjs");
+  const browserSrc = await readFile(browserOut, "utf8");
+  let browserRewrites = 0;
+  const rewrittenBrowser = browserSrc.replace(
+    /new URL\((["'])\.\/clangd\.shared-worker\.js\1,\s*import\.meta\.url\)/g,
+    () => {
+      browserRewrites++;
+      return 'new URL("./clangd.shared-worker.js"+new URL(import.meta.url).search,import.meta.url)';
+    },
+  );
+  if (browserRewrites < 1) {
+    throw new Error("Expected clangd.shared-worker.js URL inside clangd browser.mjs");
+  }
+  await writeFile(browserOut, rewrittenBrowser, "utf8");
+
+  const workerOut = path.join(rtDir, "cpp/clangd/clangd.shared-worker.js");
+  const workerSrc = await readFile(workerOut, "utf8");
+  let workerAssetRewrites = 0;
+  const helper =
+    'function __c2cClangdAsset(rel){try{var b=new URL(self.location.href).searchParams.get("assetBase");if(b){return b.replace(/\\/+$/,"")+"/cpp/assets/"+rel.replace(/^\\.\\.\\/assets\\//,"");}}catch{}return new URL(rel,import.meta.url).href;}';
+  const rewrittenWorker = workerSrc.replace(
+    /new URL\((["'])(\.\.\/assets\/[^"']+)\1,\s*import\.meta\.url\)\.href/g,
+    (_m, _q, rel) => {
+      workerAssetRewrites++;
+      return `__c2cClangdAsset("${rel}")`;
+    },
+  );
+  if (workerAssetRewrites < 5) {
+    throw new Error(
+      `Expected at least 5 ../assets/ URLs inside clangd.shared-worker.js (found ${workerAssetRewrites})`,
+    );
+  }
+  await writeFile(workerOut, `${helper}\n${rewrittenWorker}`, "utf8");
+}
 await cp(
   path.join(rootDir, "node_modules/@algoproclub/clangd-wasm/assets"),
   path.join(rtDir, "cpp/assets"),

@@ -1,6 +1,7 @@
 "use client";
 
 import { RequestQueue, type DocumentTransform, type FallbackLspTransport, type LanguageLspEngine } from "@cue2code/intellisense";
+import { runtimeWorkerUrl } from "@cue2code/runtimes";
 
 export const CPP_SLEEPING_STATE = "C++23 sleeping";
 export const CPP_SLEEPING_DETAIL =
@@ -177,7 +178,9 @@ export class CppEngine implements LanguageLspEngine {
   listeners = new Set<() => void>();
 
   constructor(opts: CppEngineOptions = {}) {
-    this.browserModuleUrl = opts.browserModuleUrl ?? "/runtimes/cpp/clangd/browser.mjs";
+    this.browserModuleUrl =
+      opts.browserModuleUrl ??
+      runtimeWorkerUrl("/runtimes/cpp/clangd/browser.mjs");
     this.fallbackTransport = opts.fallbackTransport;
     this.preludeTransform = opts.preludeTransform;
   }

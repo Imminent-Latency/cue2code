@@ -14,7 +14,7 @@ export const runtime = "nodejs";
 
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const q = z
       .object({
         run: z.string().min(1).max(120).optional(),

@@ -23,7 +23,7 @@ import { z } from "zod";
 export const runtime = "nodejs";
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const practice = await database();
     const history = await practice.history();
     const sandbox = sandboxMode() ? [] : await (await database("sandbox")).list();
@@ -96,7 +96,7 @@ export async function GET(req: Request) {
 }
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const body = z
       .object({
         problem: problemSchema,
@@ -108,7 +108,7 @@ export async function POST(req: Request) {
         isPremium: z.boolean().default(false),
       })
       .parse(await req.json());
-    localRequest(req);
+    await localRequest(req);
     const demonstration =
       sandboxMode() ||
       body.demonstration ||

@@ -36,6 +36,9 @@ import { store } from "@/lib/store";
 import { localRequest, json, failure } from "@/lib/http";
 import { z } from "zod";
 import { editorContextSchema } from "@/lib/editor-context";
+import { hydrateTransientProblem } from "@/lib/problem-content";
+import { problemSchema } from "@/lib/validation";
+import type { Attempt } from "@/lib/types";
 export const runtime = "nodejs";
 export const maxDuration = 900;
 const globalLocks = globalThis as typeof globalThis & {
@@ -44,7 +47,7 @@ const globalLocks = globalThis as typeof globalThis & {
 const locks = (globalLocks.duoAgentLocks ??= new Set<string>());
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const status = await agent().status();
     if (Array.isArray(status.providers) && status.providers.length > 0) {
       const hints = collectEvalModelHints();
@@ -66,11 +69,12 @@ export async function POST(req: Request) {
   let owned = false;
   let activeRun: ReturnType<typeof registerActiveRun> | undefined;
   try {
-    localRequest(req);
+    await localRequest(req);
     const body = z
       .object({
         action: z.enum(["login", "evaluate", "debrief", "coach", "reflect", "prepare", "stop"]),
         id: z.string().uuid().optional(),
+        problemSnapshot: problemSchema.optional(),
         discardPending: z.boolean().optional(),
         messageId: z.string().uuid().optional(),
         scope: z.enum(["reflection", "coaching"]).optional(),
@@ -85,7 +89,7 @@ export async function POST(req: Request) {
             .optional(),
       })
       .parse(await req.json());
-    localRequest(req);
+    await localRequest(req);
     if (body.action === "login") return json(await agent().login());
     if (!body.id) throw new Error("Choose an attempt first.");
     if (body.action === "stop") {
@@ -123,6 +127,16 @@ export async function POST(req: Request) {
     let a = await db.get(body.id!);
     if (!["review", "learn", "complete"].includes(a.phase) || !a.sealed)
       throw new Error("Finish and save the independent assessment first.");
+    const withSnapshot = (attempt: Attempt): Attempt =>
+      body.problemSnapshot
+        ? {
+            ...attempt,
+            problem: hydrateTransientProblem(
+              attempt.problem,
+              body.problemSnapshot,
+            ),
+          }
+        : attempt;
     await withAbortSignal(activeRun.controller.signal, () =>
       traced(
         {
@@ -148,7 +162,7 @@ export async function POST(req: Request) {
                   db,
                   body.id!,
                   (a, saveReview) =>
-                    prepareQuestionReview(a, undefined, saveReview),
+                    prepareQuestionReview(withSnapshot(a), undefined, saveReview),
                 );
               }
             } else {
@@ -172,7 +186,7 @@ export async function POST(req: Request) {
                 body.id!,
                 (a, saveReview, onAuditFailed) =>
                   reflect(
-                    a,
+                    withSnapshot(a),
                     undefined,
                     "conversation",
                     db.memory,
@@ -206,7 +220,7 @@ export async function POST(req: Request) {
                           trigger: "background-warmup",
                         });
                         const res = await evaluate(
-                          attempt,
+                          withSnapshot(attempt),
                           db.memory,
                         );
                         bgTrace.event("workflow.saved", {
@@ -233,7 +247,7 @@ export async function POST(req: Request) {
               await synthesizeAttemptDebrief(
                 db,
                 body.id!,
-                (attempt) => evaluate(attempt, db.memory),
+                (attempt) => evaluate(withSnapshot(attempt), db.memory),
               );
             }
           } else {
@@ -241,7 +255,7 @@ export async function POST(req: Request) {
               db,
               body.id!,
               {
-                coach: (a) => coach(a, db.memory),
+                coach: (a) => coach(withSnapshot(a), db.memory),
               },
               body.message,
             );

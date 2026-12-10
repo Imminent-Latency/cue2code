@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { workerRuntimeAssetUrl } from "../asset-cache";
 
 const ctx = self as DedicatedWorkerGlobalScope;
 
@@ -10,8 +11,12 @@ let modPromise: Promise<{ module: any; tsc: any }> | null = null;
 function ensureTsrs() {
   if (!modPromise) {
     modPromise = (async () => {
-      const api = await dynamicImport("/runtimes/ts/tsrs/browser.js");
-      const module = await api.loadModule("/runtimes/ts/tsrs/tsrs.wasm");
+      const api = await dynamicImport(
+        workerRuntimeAssetUrl("/runtimes/ts/tsrs/browser.js"),
+      );
+      const module = await api.loadModule(
+        workerRuntimeAssetUrl("/runtimes/ts/tsrs/tsrs.wasm"),
+      );
       return { module, tsc: api.tsc };
     })();
   }

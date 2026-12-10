@@ -3,6 +3,7 @@ import {
   inferJavaMainClass,
   normalizeProjectPath,
 } from "../../aoc-project";
+import { runtimeFetchInit, workerRuntimeAssetUrl } from "../asset-cache";
 
 const ctx =
   typeof self !== "undefined" ? (self as DedicatedWorkerGlobalScope) : null;
@@ -12,7 +13,7 @@ const dynamicImport = (url: string): Promise<any> =>
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const TEAVM_BASE_URL = "/runtimes/java/dist/teavm/";
+const TEAVM_BASE_URL = `${workerRuntimeAssetUrl("/runtimes/java/dist/teavm")}/`;
 
 type DiagnosticItem = {
   type: string | null;
@@ -37,11 +38,11 @@ function ensureJavaCompiler() {
       const load = mod.load as (source: any, opts?: any) => Promise<any>;
       const compilerMod = await load(`${TEAVM_BASE_URL}compiler.wasm`);
       const compiler = compilerMod.exports.createCompiler();
+      const sdkUrl = `${TEAVM_BASE_URL}compile-classlib-teavm.bin`;
+      const classlibUrl = `${TEAVM_BASE_URL}runtime-classlib-teavm.bin`;
       const [sdkBuf, classlibBuf] = await Promise.all([
-        fetch(`${TEAVM_BASE_URL}compile-classlib-teavm.bin`).then((r) =>
-          r.arrayBuffer(),
-        ),
-        fetch(`${TEAVM_BASE_URL}runtime-classlib-teavm.bin`).then((r) =>
+        fetch(sdkUrl, runtimeFetchInit(sdkUrl)).then((r) => r.arrayBuffer()),
+        fetch(classlibUrl, runtimeFetchInit(classlibUrl)).then((r) =>
           r.arrayBuffer(),
         ),
       ]);

@@ -98,7 +98,7 @@ test("ReviewFlags persists page-report screenshot to disk and strips base64 from
     assert.equal(created.traceState, "captured");
     assert.equal((created.bundle.target as any).screenshotDataUrl, undefined);
 
-    const img = flags.getScreenshot(reportId);
+    const img = await flags.getScreenshot(reportId);
     assert.ok(img);
     assert.equal(img.mime, "image/png");
     assert.equal(img.bytes.toString("base64"), tinyPngBase64);

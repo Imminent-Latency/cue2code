@@ -7,6 +7,7 @@ import {
   type FallbackLspTransport,
   type LanguageLspEngine,
 } from "@cue2code/intellisense";
+import { runtimeWorkerUrl } from "@cue2code/runtimes";
 
 export const DEFAULT_JAVA_DETAIL =
   "Java 25 · OpenJDK 25 javac WasmGC LSP (offline-capable)";
@@ -48,7 +49,8 @@ export class JavaEngine implements LanguageLspEngine {
   private fallbackActive = false;
 
   constructor(opts: JavaEngineOptions = {}) {
-    this.workerUrl = opts.workerUrl ?? "/runtimes/java/lsp-worker.js";
+    this.workerUrl =
+      opts.workerUrl ?? runtimeWorkerUrl("/runtimes/java/lsp-worker.js");
     this.documentTransform = opts.documentTransform;
     this.fallbackTransport = opts.fallbackTransport;
   }

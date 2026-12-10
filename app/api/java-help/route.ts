@@ -11,6 +11,7 @@ import { publicJavaHelp } from "@/lib/java-help";
 import { failure, json, localRequest } from "@/lib/http";
 import { editorContextSchema } from "@/lib/editor-context";
 import { attemptLanguage } from "@/lib/languages";
+import { problemSchema } from "@/lib/validation";
 import {
   cancelAndWait,
   javaHelpRunKey,
@@ -25,7 +26,7 @@ const shared = globalThis as typeof globalThis & {
 const locks = (shared.duoReferenceLocks ??= new Set<string>());
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const id = z.string().uuid().parse(new URL(req.url).searchParams.get("id"));
     return json({ help: publicJavaHelp(await (await store(id)).get(id)) });
   } catch (e) {
@@ -36,7 +37,7 @@ export async function POST(req: Request) {
   let locked = "";
   let activeRun: ReturnType<typeof registerActiveRun> | undefined;
   try {
-    localRequest(req);
+    await localRequest(req);
     const body = z
       .discriminatedUnion("action", [
         z.object({
@@ -47,6 +48,7 @@ export async function POST(req: Request) {
           seq: z.number().int().positive(),
           question: z.string().trim().min(1).max(5000).optional(),
           editor: editorContextSchema.optional(),
+          problemSnapshot: problemSchema.optional(),
         }),
         z.object({
           action: z.literal("stop"),
@@ -54,7 +56,7 @@ export async function POST(req: Request) {
         }),
       ])
       .parse(await req.json());
-    localRequest(req);
+    await localRequest(req);
     const db = await store(body.attemptId);
     if (body.action === "stop") {
       const stopped = await cancelAndWait(javaHelpRunKey(body.attemptId), 5000);

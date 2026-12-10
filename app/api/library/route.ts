@@ -16,7 +16,7 @@ import { failure, json, localRequest } from "@/lib/http";
 export const runtime = "nodejs";
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     if (sandboxMode())
       throw new Error("Practice library is unavailable in test mode.");
     const kind = new URL(req.url).searchParams.get("kind");
@@ -64,7 +64,7 @@ export async function GET(req: Request) {
 }
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     if (sandboxMode())
       throw new Error("Practice backups are unavailable in test mode.");
     const body = await req.json();

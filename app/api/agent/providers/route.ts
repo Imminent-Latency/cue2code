@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { agent } from "@/lib/agents";
 import { failure, json, localRequest } from "@/lib/http";
+import { getPlatformContext } from "@/lib/platform/context";
 import {
   deleteOpenAiCompatProvider,
   openAiCompatProviderInputSchema,
@@ -28,7 +29,7 @@ const postBodySchema = z.discriminatedUnion("action", [
 
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     return json({
       providers: readOpenAiCompatProviders().map(toPublicOpenAiCompatProvider),
     });
@@ -39,10 +40,13 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const body = postBodySchema.parse(await req.json());
+    const ctx = getPlatformContext();
     if (body.action === "save") {
-      const saved = upsertOpenAiCompatProvider(body.provider);
+      const saved = ctx?.upsertOpenAiCompatProvider
+        ? await ctx.upsertOpenAiCompatProvider(body.provider)
+        : upsertOpenAiCompatProvider(body.provider);
       agent().openaiCompat.clearCache();
       return json({
         provider: toPublicOpenAiCompatProvider(saved),
@@ -50,7 +54,11 @@ export async function POST(req: Request) {
       });
     }
     if (body.action === "delete") {
-      deleteOpenAiCompatProvider(body.id);
+      if (ctx?.deleteOpenAiCompatProvider) {
+        await ctx.deleteOpenAiCompatProvider(body.id);
+      } else {
+        deleteOpenAiCompatProvider(body.id);
+      }
       agent().openaiCompat.clearCache();
       return json({
         providers: readOpenAiCompatProviders().map(toPublicOpenAiCompatProvider),

@@ -72,6 +72,9 @@ export const problemSchema = z.object({
       rust: z.string().max(20000).optional(),
     })
     .optional(),
+  contentSha256: z.string().max(128).optional(),
+  contentLength: z.number().int().nonnegative().optional(),
+  firstParty: z.boolean().optional(),
 });
 export const jobSchema = z.object({
   id: z.string().uuid(),

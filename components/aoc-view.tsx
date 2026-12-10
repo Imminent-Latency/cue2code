@@ -21,6 +21,7 @@ import { Button, EmptyState, PageHeader } from "./ui";
 import { useManagedToast } from "./overlay-toast";
 import AocWorkbench from "./aoc-workbench";
 import { api, bridge } from "@/lib/browser";
+import { hydrateAocDayFromCache } from "@/lib/client-problem-cache";
 import type { AocConnection } from "@/lib/aoc-bridge";
 import {
   AOC_YEAR,
@@ -152,8 +153,9 @@ export default function AocView({
       setError("");
       try {
         const data = await api(`/api/aoc/day/${dayNum}`);
+        const hydratedDay = await hydrateAocDayFromCache(data.day);
         setActiveDay({
-          record: data.day,
+          record: hydratedDay,
           starters: data.starters,
           projects: data.projects,
         });

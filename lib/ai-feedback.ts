@@ -3,6 +3,7 @@ import { traces, redact, type TraceStore } from "./agent-traces";
 import { aocDatabase } from "./aoc-store";
 import { AOC_YEAR, type AocHelpEntry } from "./aoc-types";
 import { prescriptionSchema } from "./prescription-types";
+import { stripVerbatimProblemContentDeep } from "./problem-content";
 import { database, store } from "./store";
 import type { Attempt } from "./types";
 import {
@@ -556,10 +557,10 @@ export class AiFeedbackStore {
       version: 1,
       capturedAt: createdAt,
       updatedAt: now,
-      target,
-      context,
+      target: stripVerbatimProblemContentDeep(target) as AiFeedbackRecord["bundle"]["target"],
+      context: stripVerbatimProblemContentDeep(context),
       settingsAtCapture,
-      traces: capturedTraces,
+      traces: stripVerbatimProblemContentDeep(capturedTraces),
       traceNote,
     };
 

@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { runtimeFetchInit, workerRuntimeAssetUrl } from "../asset-cache";
 
 const ctx = self as DedicatedWorkerGlobalScope;
 
@@ -18,14 +19,23 @@ function normalizePyPath(rawPath: string): string {
 }
 
 const readyPromise = (async () => {
-  const ty = await dynamicImport("/runtimes/python/ty/ty_wasm.js");
-  await ty.default("/runtimes/python/ty/ty_wasm_bg.wasm");
+  const tyJsUrl = workerRuntimeAssetUrl("/runtimes/python/ty/ty_wasm.js");
+  const tyWasmUrl = workerRuntimeAssetUrl("/runtimes/python/ty/ty_wasm_bg.wasm");
+  const sortedUrl = workerRuntimeAssetUrl(
+    "/runtimes/python/sortedcontainers-files.json",
+  );
+  const ruffJsUrl = workerRuntimeAssetUrl("/runtimes/python/ruff/ruff_wasm.js");
+  const ruffWasmUrl = workerRuntimeAssetUrl(
+    "/runtimes/python/ruff/ruff_wasm_bg.wasm",
+  );
+  const ty = await dynamicImport(tyJsUrl);
+  await ty.default(tyWasmUrl);
   PositionCtor = ty.Position;
   RangeCtor = ty.Range;
   workspace = new ty.Workspace("/", ty.PositionEncoding.Utf16, {});
 
   try {
-    const res = await fetch("/runtimes/python/sortedcontainers-files.json");
+    const res = await fetch(sortedUrl, runtimeFetchInit(sortedUrl));
     if (res.ok) {
       const scFiles = (await res.json()) as Record<string, string>;
       for (const [rel, body] of Object.entries(scFiles)) {
@@ -38,8 +48,8 @@ const readyPromise = (async () => {
   }
 
   try {
-    const ruff = await dynamicImport("/runtimes/python/ruff/ruff_wasm.js");
-    await ruff.default("/runtimes/python/ruff/ruff_wasm_bg.wasm");
+    const ruff = await dynamicImport(ruffJsUrl);
+    await ruff.default(ruffWasmUrl);
     ruffWorkspace = new ruff.Workspace(
       ruff.Workspace.defaultSettings(),
       ruff.PositionEncoding.Utf16,

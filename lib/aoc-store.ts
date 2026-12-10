@@ -9,6 +9,8 @@ import {
   type SqlStatement,
 } from "./db";
 import { ALL_LANGUAGE_IDS, languageConfig, type LanguageId } from "./languages";
+import { hasCapability } from "./platform/capabilities";
+import { stripAocDayForStorage } from "./problem-content";
 import {
   dayFolderName,
   dayStarterFile,
@@ -417,11 +419,12 @@ export class AocStore {
 
   private async writeDay(record: AocDayRecord): Promise<AocDayRecord> {
     validateDayNum(record.day);
+    const clean = stripAocDayForStorage(record);
     await this.db.run(
       "INSERT INTO aoc_days(year, day, data) VALUES(?, ?, ?) ON CONFLICT(year, day) DO UPDATE SET data = excluded.data",
-      [record.year, record.day, JSON.stringify(record)],
+      [clean.year, clean.day, JSON.stringify(clean)],
     );
-    return record;
+    return clean;
   }
 
   private makeInitialDay(
@@ -531,8 +534,12 @@ export class AocStore {
         day: d.day,
         title: d.title || `Day ${d.day}`,
         stars: d.stars ?? 0,
-        hasPart2: Boolean(d.part2Html),
-        hasInput: Boolean(d.puzzleInput && d.puzzleInput.length > 0),
+        hasPart2: Boolean(d.hasPart2 || d.part2Html || d.part2ContentSha256),
+        hasInput: Boolean(
+          d.hasPuzzleInput ||
+            d.puzzleInputSha256 ||
+            (d.puzzleInput && d.puzzleInput.length > 0),
+        ),
         hasCode,
         runCount: Math.max(d.runs?.length ?? 0, runEventCounts.get(d.day) ?? 0),
         lastLanguage: d.activeLanguage,
@@ -548,20 +555,6 @@ export class AocStore {
     const year = payload.year ?? AOC_YEAR;
     return this.transaction(async () => {
       const current = await this.getDay(payload.day, defaultLanguage, year);
-      const mergedExamples: AocExampleCase[] = [...current.examples];
-      const existingInputs = new Set(mergedExamples.map((ex) => ex.input));
-      for (const ex of payload.examples ?? []) {
-        if (!existingInputs.has(ex.input)) {
-          existingInputs.add(ex.input);
-          mergedExamples.push({
-            id: ex.id || `ex-${mergedExamples.length + 1}`,
-            label: ex.label || `Example ${mergedExamples.length + 1}`,
-            input: ex.input,
-            expectedPart1: ex.expectedPart1,
-            expectedPart2: ex.expectedPart2,
-          });
-        }
-      }
 
       const incomingStars = payload.stars ?? 0;
       const nextStars =
@@ -578,14 +571,25 @@ export class AocStore {
           : {}),
       };
 
+      const part1ContentSha256 = payload.part1Html
+        ? sha256Hex(payload.part1Html)
+        : current.part1ContentSha256;
+      const part2ContentSha256 = payload.part2Html
+        ? sha256Hex(payload.part2Html)
+        : current.part2ContentSha256;
+      const hasPart2 = Boolean(
+        payload.part2Html || current.hasPart2 || part2ContentSha256,
+      );
+
       const updated: AocDayRecord = {
         ...current,
         title: payload.title || current.title,
-        part1Html: payload.part1Html || current.part1Html,
-        part2Html: payload.part2Html ?? current.part2Html,
+        part1Html: "",
+        ...(hasPart2 ? { hasPart2: true } : {}),
+        ...(part1ContentSha256 ? { part1ContentSha256 } : {}),
+        ...(part2ContentSha256 ? { part2ContentSha256 } : {}),
         stars: nextStars as 0 | 1 | 2,
         solvedAnswers: nextSolved,
-        examples: mergedExamples,
         fetchedAt: payload.fetchedAt ?? Date.now(),
       };
       return this.writeDay(updated);
@@ -602,12 +606,15 @@ export class AocStore {
       const current = await this.getDay(day, "java", year);
       const updated = await this.writeDay({
         ...current,
-        puzzleInput: input,
+        hasPuzzleInput: input.length > 0,
+        puzzleInputSha256: input ? sha256Hex(input) : undefined,
         puzzleInputSource: source,
         puzzleInputFetchedAt: Date.now(),
       });
-      syncPuzzleInputToWorkspace(day, "java", input, year, this.workspaceRoot);
-      syncPuzzleInputToWorkspace(day, "cpp", input, year, this.workspaceRoot);
+      if (hasCapability("aocWorkspaces")) {
+        syncPuzzleInputToWorkspace(day, "java", input, year, this.workspaceRoot);
+        syncPuzzleInputToWorkspace(day, "cpp", input, year, this.workspaceRoot);
+      }
       return updated;
     });
   }
@@ -1309,10 +1316,12 @@ export class AocStore {
     if (norm === "input.txt") {
       await this.transaction(async () => {
         const current = await this.getDay(day, language, year);
-        if (current.puzzleInput !== content) {
+        const nextHash = content ? sha256Hex(content) : undefined;
+        if (current.puzzleInputSha256 !== nextHash) {
           await this.writeDay({
             ...current,
-            puzzleInput: content,
+            hasPuzzleInput: content.length > 0,
+            puzzleInputSha256: nextHash,
             puzzleInputSource: "manual",
             puzzleInputFetchedAt: Date.now(),
           });
@@ -1530,7 +1539,9 @@ export class AocStore {
       }
     }
 
-    const sortedPaths = Object.keys(files).sort((a, b) => a.localeCompare(b));
+    const sortedPaths = Object.keys(files)
+      .filter((relPath) => relPath !== "input.txt")
+      .sort((a, b) => a.localeCompare(b));
     const sortedFolders = [...folders].sort((a, b) => a.localeCompare(b));
     const fileHashes: Record<string, string> = {};
     const blobStatements: SqlStatement[] = [];

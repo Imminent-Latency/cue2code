@@ -14,6 +14,11 @@ import {
   throwIfAborted,
 } from "./agent-abort";
 import {
+  getLlmPriority,
+  getPlatformContext,
+  type LlmRequestContext,
+} from "./platform";
+import {
   getOpenAiCompatProvider,
   parseOpenAiCompatModelId,
   readOpenAiCompatProviders,
@@ -598,6 +603,9 @@ export class OpenAiCompatRuntime {
     maxToolRounds?: number;
     toolExecutionModes?: Record<string, ToolExecutionMode>;
     trace?: AgentTrace;
+    role?: string;
+    kind?: string;
+    attemptId?: string;
   }): Promise<{
     sessionId: string;
     resolvedModel: string;
@@ -659,6 +667,9 @@ export class OpenAiCompatRuntime {
       signal?: AbortSignal,
     ): Promise<any> => {
       let transientRetries = 0;
+      let gatewayFailovers = 0;
+      let activeProvider = provider;
+      let activeRawModel = parsed.rawModel;
       while (true) {
         throwIfAborted(signal);
         const remaining = deadline - Date.now();
@@ -668,25 +679,71 @@ export class OpenAiCompatRuntime {
           );
         }
 
-        const body: Record<string, any> = {
-          model: parsed.rawModel,
-          messages,
+        const gateway = getPlatformContext()?.llmGateway;
+        const reqCtx: LlmRequestContext = {
+          providerId: activeProvider.id,
+          modelId: `openai-compat/${activeProvider.id}/${activeRawModel}`,
+          rawModel: activeRawModel,
+          ...(options.role ? { role: options.role } : {}),
+          ...(options.kind ? { kind: options.kind } : {}),
+          ...(options.attemptId ? { attemptId: options.attemptId } : {}),
+          priority: getLlmPriority(),
+          effort: options.effort,
         };
-        if (includeReasoningEffort) {
-          body.reasoning_effort = options.effort;
-        }
-        const toolsAttached = Boolean(
-          allowTools && toolsEnabled && sanitizedTools.length > 0,
-        );
-        if (toolsAttached) {
-          body.tools = sanitizedTools;
-          body.tool_choice = "auto";
-        }
-        if (!toolsAttached) {
+        const t0 = Date.now();
+        const before = await gateway?.beforeRequest?.(reqCtx, signal);
+        let failoverRetry = false;
+        let waitRetryMs = 0;
+        let downgradeContinue = false;
+
+        try {
           if (
-            structuredCapability === "json_schema" ||
-            structuredCapability === "auto"
+            before?.overrideProviderId &&
+            before.overrideProviderId !== activeProvider.id
           ) {
+            activeProvider = assertProviderConfiguredForUse(
+              getOpenAiCompatProvider(before.overrideProviderId),
+              before.overrideProviderId,
+            );
+          }
+          if (before?.overrideRawModel) {
+            activeRawModel = before.overrideRawModel;
+          }
+          reqCtx.providerId = activeProvider.id;
+          reqCtx.rawModel = activeRawModel;
+          reqCtx.modelId = `openai-compat/${activeProvider.id}/${activeRawModel}`;
+
+          const body: Record<string, any> = {
+            model: activeRawModel,
+            messages,
+          };
+          if (includeReasoningEffort) {
+            body.reasoning_effort = options.effort;
+          }
+          const toolsAttached = Boolean(
+            allowTools && toolsEnabled && sanitizedTools.length > 0,
+          );
+          if (toolsAttached) {
+            body.tools = sanitizedTools;
+            body.tool_choice = "auto";
+          }
+          if (!toolsAttached) {
+            if (
+              structuredCapability === "json_schema" ||
+              structuredCapability === "auto"
+            ) {
+              body.response_format = {
+                type: "json_schema",
+                json_schema: {
+                  name: "structured_output",
+                  strict: false,
+                  schema: cleanOutputSchema,
+                },
+              };
+            } else if (structuredCapability === "json_object") {
+              body.response_format = { type: "json_object" };
+            }
+          } else if (structuredCapability === "json_schema") {
             body.response_format = {
               type: "json_schema",
               json_schema: {
@@ -695,90 +752,160 @@ export class OpenAiCompatRuntime {
                 schema: cleanOutputSchema,
               },
             };
-          } else if (structuredCapability === "json_object") {
-            body.response_format = { type: "json_object" };
           }
-        } else if (structuredCapability === "json_schema") {
-          body.response_format = {
-            type: "json_schema",
-            json_schema: {
-              name: "structured_output",
-              strict: false,
-              schema: cleanOutputSchema,
-            },
-          };
-        }
 
-        const res = await fetchJsonWithTimeout(
-          `${provider.baseUrl}/chat/completions`,
-          {
-            method: "POST",
-            headers: buildHeaders(provider, {
-              "Content-Type": "application/json",
-              Accept: "application/json",
-            }),
-            body: JSON.stringify(body),
-          },
-          remaining,
-          signal,
-        );
-
-        if (res.ok) {
-          return JSON.parse(res.text);
-        }
-
-        // Downgrade optional OpenAI params on 400/422 compatibility rejections.
-        if (res.status === 400 || res.status === 422) {
-          const lower = res.text.toLowerCase();
-          if (
-            toolsAttached &&
-            (lower.includes("does not support tools") ||
-              (lower.includes("tool") && lower.includes("not support")))
-          ) {
-            toolsEnabled = false;
-            continue;
-          }
-          if (
-            includeReasoningEffort &&
-            (lower.includes("reasoning_effort") ||
-              lower.includes("unknown parameter") ||
-              lower.includes("unrecognized"))
-          ) {
-            includeReasoningEffort = false;
-            continue;
-          }
-          if (
-            body.response_format &&
-            (lower.includes("response_format") ||
-              lower.includes("json_schema") ||
-              lower.includes("json_object") ||
-              lower.includes("schema") ||
-              lower.includes("strict"))
-          ) {
-            if (body.response_format.type === "json_schema") {
-              structuredCapability = "json_object";
+          let res: { status: number; ok: boolean; headers: Headers; text: string };
+          try {
+            res = await fetchJsonWithTimeout(
+              `${activeProvider.baseUrl}/chat/completions`,
+              {
+                method: "POST",
+                headers: buildHeaders(activeProvider, {
+                  "Content-Type": "application/json",
+                  Accept: "application/json",
+                  ...(before?.extraHeaders ?? {}),
+                }),
+                body: JSON.stringify(body),
+              },
+              remaining,
+              signal,
+            );
+          } catch (fetchErr) {
+            if (
+              fetchErr instanceof AgentInterruptedError ||
+              signal?.aborted
+            ) {
+              throw fetchErr;
+            }
+            const msg =
+              fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+            const decision = await gateway?.onUpstreamError?.(reqCtx, {
+              message: msg,
+              retryable: true,
+            });
+            if (decision?.action === "retry" && gatewayFailovers < 2) {
+              gatewayFailovers++;
+              activeProvider = assertProviderConfiguredForUse(
+                getOpenAiCompatProvider(decision.providerId),
+                decision.providerId,
+              );
+              activeRawModel = decision.rawModel;
+              transientRetries = 0;
+              failoverRetry = true;
+            } else if (decision?.action === "abort") {
+              throw new Error(decision.reason || msg);
             } else {
-              structuredCapability = "prompt";
+              throw fetchErr;
             }
             continue;
           }
-        }
 
-        if (
-          isRetryableHttpFailure(res.status, res.text) &&
-          transientRetries < 2
-        ) {
-          transientRetries++;
-          const waitMs = retryAfterMs(res.headers, 1500 * transientRetries);
-          if (Date.now() + waitMs < deadline) {
-            await waitWithSignal(waitMs, signal);
+          if (res.ok) {
+            const parsedJson = JSON.parse(res.text);
+            const usageObj = parsedJson?.usage;
+            const numOrUndef = (v: unknown) =>
+              typeof v === "number" && Number.isFinite(v)
+                ? Math.max(0, Math.round(v))
+                : undefined;
+            const inputTokens = numOrUndef(
+              usageObj?.prompt_tokens ??
+                usageObj?.input_tokens ??
+                usageObj?.inputTokens,
+            );
+            const outputTokens = numOrUndef(
+              usageObj?.completion_tokens ??
+                usageObj?.output_tokens ??
+                usageObj?.outputTokens,
+            );
+            await gateway?.afterResponse?.(reqCtx, {
+              ...(inputTokens !== undefined ? { inputTokens } : {}),
+              ...(outputTokens !== undefined ? { outputTokens } : {}),
+              durationMs: Date.now() - t0,
+            });
+            return parsedJson;
+          }
+
+          // Downgrade optional OpenAI params on 400/422 compatibility rejections.
+          if (res.status === 400 || res.status === 422) {
+            const lower = res.text.toLowerCase();
+            if (
+              toolsAttached &&
+              (lower.includes("does not support tools") ||
+                (lower.includes("tool") && lower.includes("not support")))
+            ) {
+              toolsEnabled = false;
+              downgradeContinue = true;
+              continue;
+            }
+            if (
+              includeReasoningEffort &&
+              (lower.includes("reasoning_effort") ||
+                lower.includes("unknown parameter") ||
+                lower.includes("unrecognized"))
+            ) {
+              includeReasoningEffort = false;
+              downgradeContinue = true;
+              continue;
+            }
+            if (
+              body.response_format &&
+              (lower.includes("response_format") ||
+                lower.includes("json_schema") ||
+                lower.includes("json_object") ||
+                lower.includes("schema") ||
+                lower.includes("strict"))
+            ) {
+              if (body.response_format.type === "json_schema") {
+                structuredCapability = "json_object";
+              } else {
+                structuredCapability = "prompt";
+              }
+              downgradeContinue = true;
+              continue;
+            }
+          }
+
+          const retryable = isRetryableHttpFailure(res.status, res.text);
+          const sanitizedMsg = `${activeProvider.name} request failed (${sanitizeHttpErrorBody(res.status, res.text)})`;
+          const decision = await gateway?.onUpstreamError?.(reqCtx, {
+            status: res.status,
+            message: sanitizedMsg,
+            retryable,
+          });
+          if (decision?.action === "retry" && gatewayFailovers < 2) {
+            gatewayFailovers++;
+            activeProvider = assertProviderConfiguredForUse(
+              getOpenAiCompatProvider(decision.providerId),
+              decision.providerId,
+            );
+            activeRawModel = decision.rawModel;
+            transientRetries = 0;
+            failoverRetry = true;
             continue;
           }
-        }
+          if (decision?.action === "abort") {
+            throw new Error(decision.reason || sanitizedMsg);
+          }
 
-        throw new Error(
-          `${provider.name} request failed (${sanitizeHttpErrorBody(res.status, res.text)})`,
-        );
+          if (retryable && transientRetries < 2) {
+            transientRetries++;
+            const waitMs = retryAfterMs(res.headers, 1500 * transientRetries);
+            if (Date.now() + waitMs < deadline) {
+              waitRetryMs = waitMs;
+              continue;
+            }
+          }
+
+          throw new Error(sanitizedMsg);
+        } finally {
+          await before?.release?.();
+          if (waitRetryMs > 0) {
+            await waitWithSignal(waitRetryMs, signal);
+          }
+        }
+        if (failoverRetry || downgradeContinue || waitRetryMs > 0) {
+          continue;
+        }
       }
     };
 

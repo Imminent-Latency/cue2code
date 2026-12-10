@@ -16,6 +16,7 @@ import { AiFeedbackStore } from "../lib/ai-feedback";
 import { ReviewFlags } from "../lib/review-flags";
 import { AocStore, aocDatabase } from "../lib/aoc-store";
 import { demoProblem } from "../lib/demo";
+import { sha256Hex } from "../lib/problem-content";
 
 runSqlDatabaseConformanceSuite("NodeSqliteAdapter (:memory:)", () =>
   openNodeSqlite(":memory:"),
@@ -296,7 +297,9 @@ test("TraceStore, AiFeedbackStore, ReviewFlags, and AocStore work with direct Sq
     await aoc.saveInput(1, "42\n", "manual");
     const day = await aoc.getDay(1, "java");
     assert.equal(day.sources.java, "public class Main { /* di */ }");
-    assert.equal(day.puzzleInput, "42\n");
+    assert.equal(day.puzzleInput, undefined);
+    assert.equal(day.hasPuzzleInput, true);
+    assert.equal(day.puzzleInputSha256, sha256Hex("42\n"));
   } finally {
     await traceStore.close();
     await aoc.close();
@@ -408,12 +411,16 @@ test("concurrent withStorageProvider scopes isolate TraceStore, AiFeedbackStore,
     assert.deepEqual(resB.flagNotes, ["Flag from tenant-b"]);
 
     assert.equal(resA.day.sources.java, "// tenant-a code");
-    assert.equal(resA.day.puzzleInput, "tenant-a-input");
-    assert.equal(resA.otherDay.puzzleInput, undefined);
+    assert.equal(resA.day.puzzleInput, undefined);
+    assert.equal(resA.day.hasPuzzleInput, true);
+    assert.equal(resA.day.puzzleInputSha256, sha256Hex("tenant-a-input"));
+    assert.equal(resA.otherDay.hasPuzzleInput, undefined);
 
     assert.equal(resB.day.sources.java, "// tenant-b code");
-    assert.equal(resB.day.puzzleInput, "tenant-b-input");
-    assert.equal(resB.otherDay.puzzleInput, undefined);
+    assert.equal(resB.day.puzzleInput, undefined);
+    assert.equal(resB.day.hasPuzzleInput, true);
+    assert.equal(resB.day.puzzleInputSha256, sha256Hex("tenant-b-input"));
+    assert.equal(resB.otherDay.hasPuzzleInput, undefined);
   } finally {
     await pA.closeScope?.("tenant-a");
     await pB.closeScope?.("tenant-b");
