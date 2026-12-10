@@ -3,13 +3,15 @@ feature: editor-and-languages
 type: component
 files:
   - lib/java.ts
+  - lib/java-lsp.ts
+  - app/api/java/lsp/route.ts
   - lib/java-completions.ts
   - lib/java-imports.ts
   - lib/engine-lifecycle.ts
-  - public/java/worker.js
-  - spikes/java-browser/tools/prepare.mjs
-  - spikes/java-browser/public/worker.js
-  - spikes/java-browser/public/lsp-client.js
+  - lib/browser-runtimes/workers/java-lsp-worker.ts
+  - packages/languages/src/java/engine.ts
+  - toolchains/java-lsp-wasm/src/index.ts
+  - toolchains/java-lsp-wasm/scripts/stage-artifacts.mjs
 last_updated: 2026-12-09
 status: active
 tags:
@@ -21,24 +23,19 @@ tags:
 # Java Browser LSP
 
 ## Responsibility
-Runs a client-side Java 25 language server (`javacs` inside a CheerpJ 5.0 Web Worker) with synthetic LeetCode support-type wrapping/unshifting, auto-import completion synthesis, unresolved-symbol quick fixes, and build/spike tooling for preparing the browser JAR runtime.
+Runs an open-source, zero-companion Java 25 language server (**`@cue2code/java-lsp-wasm`**) compiling OpenJDK 25 `javac` via TeaVM `0.14.1` WasmGC inside a standard module Web Worker (`/runtimes/java/lsp-worker.js`) against a stripped 7,367-class `jdk25-api-stubs.bin` archive, with optional local JDK `javacs` fallback (`/api/java/lsp`), synthetic LeetCode support-type wrapping/unshifting, auto-import completion synthesis, and unresolved-symbol quick fixes. Proprietary CheerpJ (`cjrtnc.leaningtech.com` and legacy JAR bundles) has been completely removed.
 
 ## Architecture & Key Symbols
 
-### `lib/java.ts`
-- **`DEFAULT_JAVA_DETAIL`**: `"Java 25 preview API profile · runtime downloaded on demand"`.
-- **`JavaEngine`** (singleton exported via **`java()`**):
-  - Tracks **`state`**, **`detail`** (defaults to `DEFAULT_JAVA_DETAIL`), and **`lastError`** so worker failure causes, stderr tails, and startup stages are preserved for UI surfaces (`ConnectionsView`, Prepare Modal) instead of collapsing into generic `"Java unavailable"` strings.
-  - **`prepare()`**: Lazily spawns `new Worker("/java/worker.js")` (CheerpJ 5.0 + `browser-javacs.jar` + `java-language-server.jar` runtime) with a `120000ms` startup timeout; ignores callbacks from stale terminated workers via `this.worker === worker` guards, emits intermediate status strings + details to `listeners`, and preserves `this.stop()` default error (`"Java checks restarted"`) on `worker.onerror`.
-  - **`stop(error?)`**: Increments `generation`, clears `verifying` / `lastVerifiedAt`, cancels startup, terminates the Web Worker, resets `ready` / `startup`, and rejects all `pending` requests.
-  - **`cooldown()`**: Stops any running/warming worker and transitions non-error states cleanly to `JAVA_SLEEPING_STATE` (`"Java sleeping"`) to reclaim memory while the window is inactive for extended periods.
-  - **`verify({ force?, maxAgeMs? })`**: Deduplicates concurrent checks via `verifying`, returns immediately when `ready && worker` and within `maxAgeMs`, or runs a `6500ms` live `pingWorker` check (`JAVA_CHECKING_STATE` `"Checking Java…"`) without flashing `"Java request timed out"`; if unresponsive (and `generation` has not changed due to intentional `cooldown()`), stops the hung worker and restarts via `prepare()`.
-  - **`request(method, data)`**:
-    - Calls `await this.prepare()`, verifies `this.worker` is still active before queuing, updates `lastVerifiedAt` on completion, and strips `supportContext`, `filePath`, and `workspaceFiles` into the worker payload.
-    - When `typeof payload.text === "string"` and `supportContext` is present, calls `wrapJavaForLsp(payload.text, supportContext)` (`lib/leetcode-support.ts`) to inject synthetic LeetCode helper classes (`ListNode`, `TreeNode`, etc.) and shifts outgoing `position`, `range`, and `diagnostics[].range` via `shiftJavaPosition` / `shiftJavaRange`.
-    - Tracks `this.lastWrap` on `"completion"` requests so subsequent `"resolve"` requests unshift against the same offset mapping.
-    - Uses `50000ms` timeout for `"inspect"`, `30000ms` for `"diagnostics"`, and `20000ms` for all other methods (`"completion"`, `"resolve"`, `"codeActions"`), with `worker.postMessage` error cleanup and stale-worker timeout guards.
-  - **`mapJavaResponse` / `unshiftCompletionItem`**: Strips synthetic-line diagnostics/edits (`isSyntheticJavaLine`) and translates `textEdit`, `additionalTextEdits`, `diagnostics`, `codeActions` ("file:///files/project/Solution.java"), `hover.range`, and `definition` ranges back to user buffer coordinates via `unshiftJavaRange`.
+### `@cue2code/java-lsp-wasm` (`toolchains/java-lsp-wasm/`) & `lib/browser-runtimes/workers/java-lsp-worker.ts`
+- **Build & Artifacts (`scripts/stage-artifacts.mjs`)**: Compiles JDK 25 `javac` (extracted from OpenJDK `jdk25u`, patched via `ArchiveReader`, `ArchiveBuilder`, `FileManagerImpl`, and TeaVM `TURLClassLoader`/`TNormalizer` overrides) + `JavaLspCore` + `JavaLspLib` via TeaVM `0.14.1` WasmGC (`5.2 MB java-lsp.wasm` + `java-lsp.wasm-runtime.js`), and runs `Jdk25StubsGenerator` over `jrt:/modules/java.base` (preserving `module-info.class` and method signatures with code attributes stripped) to produce `1.67 MB jdk25-api-stubs.bin` and `187 KB jdk25-class-index.json`.
+- **`createJavaWorkerHandler` (`lib/browser-runtimes/workers/java-lsp-worker.ts`)**: Loads WasmGC assets through `fetchCachedRuntimeAsset`, handles `diagnostics`, `completion`, `resolve`, `codeActions`, `hover`/`inspect`, `definition`, `documentSymbols`, `format`, `syncWorkspace`/`resetWorkspaceToDefault`, and exports `createJavaWorkerHandler` for direct unit testing (`tests/java-worker.test.ts`).
+- **Optional Local JDK Fallback (`lib/java-lsp.ts`, `app/api/java/lsp/route.ts`)**: Exposes local `javacs` RPC endpoints behind `localRequest` validation for `packages/languages/src/java/engine.ts` (`fallbackTransport`) when a native JDK 25+ companion is desired.
+
+### `lib/java.ts` & `packages/languages/src/java/engine.ts`
+- **`DEFAULT_JAVA_DETAIL`**: `"Java 25 (OpenJDK 25 WasmGC) · runtime cached on demand"`.
+- **`JavaEngine`** (re-exported via **`java()`** in `lib/java.ts` / `lib/cue2code-intellisense.ts`):
+  - Spawns `new Worker("/runtimes/java/lsp-worker.js", { type: "module" })` via `@cue2code/intellisense`'s `WorkerLspEngine`, emits status/stderr context cleanly, cools down cleanly when inactive (`JAVA_SLEEPING_STATE`), and wraps/unshifts LeetCode helper definitions (`ListNode`, `TreeNode`, etc.) cleanly via `wrapJavaForLsp` and `unshiftJavaRange`.
 
 ### `lib/engine-lifecycle.ts`
 - **`EngineLifecycleController`** (`ENGINE_IDLE_COOLDOWN_MS = 300000`, `ENGINE_VERIFY_AWAY_MS = 60000`, `ENGINE_RESUME_MAX_AGE_MS = 10000`):
@@ -46,12 +43,7 @@ Runs a client-side Java 25 language server (`javacs` inside a CheerpJ 5.0 Web Wo
   - Starts a 5-minute cooldown timer on `blur`/`visibilitychange` hidden/`freeze` (`onInactive()` / `onFreeze()`), cooling down all managed engines after 5 minutes away and canceling if the user returns sooner.
   - Runs live `verify({ force: true })` upon refocus/unfreeze after `>= 60s` away (or `>= 10s` while an assessment is paused, or immediately after a browser `freeze` event) so suspended/throttled tabs never trust stale `ready` flags.
 
-### `public/java/worker.js`
-- **Health check (`method: "ping"`)**: Verifies `jarBridge.status()` and issues a `5000ms` `textDocument/documentSymbol` request against an open document (tolerating JSON-RPC `-32603`) without resetting AoC workspace state.
-
-### `public/java/worker.js`
-- **Startup stages & diagnostics**: Tracks `lastStage` (`"runtime"` → `"jvm"` → `"javacs"` → `"warmup"` → `"ready"`), emits status updates on `cheerpjInit` and `java-ready`, captures the last 8 `stderr`/`engine-log` lines (`recentStderr`) via `BrowserLanguageClient`, and includes stage + stderr context in emitted `{ type: "error", message }` events (`emitFatal`). Uses explicit `90000ms` timeout for `initialize` and `60000ms` for warmup completion.
-- **Workspace switching (`syncWorkspace` / `resetWorkspaceToDefault`)**: Supports multi-file AoC projects and cleanly resets back to `"Solution.java"` (`defaultUri`) when returning to single-file LeetCode document requests (`resetWorkspaceToDefault`), deleting lingering AoC workspace files, closing open AoC docs, re-creating virtual `"file:///files/project/Solution.java"`, and allowing `ensureDocSynced` to re-send `textDocument/didOpen` whenever `!openDocs.has(targetUri)`.
+- **Health check & Workspace switching (`ping` / `syncWorkspace` / `resetWorkspaceToDefault`)**: Verifies initialized TeaVM WasmGC `JavaLspCore` readiness without resetting AoC workspace state, supports multi-file AoC workspaces under `file:///files/project/...`, and resets cleanly back to `"Solution.java"` when returning to single-file LeetCode buffers.
 
 ### `lib/java-completions.ts`
 - **`javaCompletions(request, text, position, cancelled)`**:
@@ -61,14 +53,9 @@ Runs a client-side Java 25 language server (`javacs` inside a CheerpJ 5.0 Web Wo
 ### `lib/java-imports.ts`
 - **`maskJavaNonCode(source)`**: Replaces Java text blocks (`"""..."""`), block/line comments, strings, and char literals with spaces while preserving `\r`/`\n`.
 - **`importForCompletion(source, qualified, line)`**: Validates `java.*` / `javax.*` (excluding `java.lang.*`), skips if cursor is on an `import`/`package` line, avoids duplicate exact, wildcard (`pkg.*`), or conflicting simple-name imports, skips same-package declarations, and computes `{ offset, text }` immediately after the last `import` (or `package`) preserving CRLF vs LF.
-- **`resolveJavaDocumentUri(targetFileOrUri?)`**: Resolves active relative workspace paths ("src/utils/Grid.java") to `"file:///files/project/..."` URIs matching `/java/worker.js` ("file:///files/project/Solution.java" when omitted).
+- **`resolveJavaDocumentUri(targetFileOrUri?)`**: Resolves active relative workspace paths ("src/utils/Grid.java") to `"file:///files/project/..."` URIs matching `/runtimes/java/lsp-worker.js` ("file:///files/project/Solution.java" when omitted).
 - **`resolveJavaAutoImport(language, source, item, line)`**: Gates class completion auto-import strictly on `language === "java"`, preventing accidental Java `import ...;` insertions into Python, Rust, C++, or JS/TS buffers.
 - **`importQuickFixes(source, actions, line, targetFileOrUri?)`**: Filters `javacs` `codeActions` strictly to `Import 'java.../javax...'` actions matching `resolveJavaDocumentUri(targetFileOrUri)` and regenerates safe insertion edits via `importForCompletion`.
-
-### `spikes/java-browser/` (Build Tooling & Spike Runtime)
-- **`spikes/java-browser/tools/prepare.mjs`**: Requires a local JDK 25 (`JAVA_HOME` or SDKMAN `25.0.4.1+1-tem`) at build time only. Downloads & SHA256-verifies Eclipse JDT LS `1.64.0-202610301801`, compiles `BrowserJdtBridge.java` (`--release 8`), `ModuleOpensProbe.java` and `BrowserJarLauncher.java` (`--release 17`), clones & detaches `georgewfraser/java-language-server` at pinned commit `58daaa29...`, applies `patchJavacs` (`patch-javacs.mjs`), builds with Maven `3.9.11`, and copies `java-language-server.jar`, `gson-2.8.9.jar`, and `protobuf-java-3.25.5.jar` into `spikes/java-browser/public/`.
-- **`spikes/java-browser/public/worker.js`**: Spike Web Worker loading CheerpJ 5.0 (`https://cjrtnc.leaningtech.com/5.0/loader.js`), supporting `javacs-jar`, `javacs`, `jdt`, `manifest`, and `smoke` modes; uses `createJarTransport` (`spikes/java-browser/public/jar-transport.js`) or `BrowserJdtBridge` serialized via `javaQueue`, runs `initialize` / `didOpen` / `didChange` / `textDocument/completion` against `completionFixtures`.
-- **`spikes/java-browser/public/lsp-client.js`**: `BrowserLanguageClient` implementing JSON-RPC 2.0 `Content-Length` framing over `bridge.send()` / `bridge.drainOutputBase64()` (`20ms` poll interval), answering `workspace/configuration` requests and timing out pending calls after `60000ms`.
 
 ## Internal Logic
 
@@ -78,11 +65,11 @@ sequenceDiagram
     participant Eng as JavaEngine
     participant Comp as java-completions
     participant Imp as java-imports
-    participant W as CheerpJ Worker
+    participant W as java-lsp-worker (TeaVM WasmGC)
     Mon->>Comp: provideCompletionItems
     Comp->>Eng: completion request
     Eng->>W: postMessage(wrapped text)
-    W-->>Eng: LSP CompletionList
+    W-->>Eng: javac CompletionList
     Eng-->>Comp: unshifted items
     Comp->>Imp: importForCompletion (if unresolved receiver)
     Comp-->>Mon: items + _autoImport

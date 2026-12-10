@@ -34,3 +34,9 @@ spikes/browser-runtimes/build/
 spikes/browser-runtimes/.wasmer/
 spikes/browser-runtimes/public/
 spikes/browser-runtimes/results/*.png
+
+toolchains/*/build/
+toolchains/*/.gradle/
+toolchains/*/dist/
+toolchains/*/javac/build/
+toolchains/*/lsp/build/

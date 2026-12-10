@@ -3,6 +3,8 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { build } from "esbuild";
 import { generateThirdPartyNotices } from "./generate-third-party-notices.mjs";
+import { stageRustWasmArtifacts } from "../toolchains/rustc-wasm/scripts/stage-artifacts.mjs";
+import { stageJavaLspArtifacts } from "../toolchains/java-lsp-wasm/scripts/stage-artifacts.mjs";
 
 const rootDir = process.cwd();
 
@@ -10,7 +12,7 @@ async function ensureDir(dir) {
   await mkdir(dir, { recursive: true });
 }
 
-// 1. Existing spellchecker & editor & CheerpJ assets
+// 1. Spellchecker & Monaco static assets
 await ensureDir("public/spell");
 for (const file of ["index.aff", "index.dic", "license"]) {
   await cp(`node_modules/dictionary-en/${file}`, `public/spell/${file}`);
@@ -24,17 +26,6 @@ await build({
   minify: true,
   legalComments: "linked",
 });
-await ensureDir("public/java");
-for (const file of [
-  "browser-javacs.jar",
-  "java-language-server.jar",
-  "gson-2.8.9.jar",
-  "protobuf-java-3.25.5.jar",
-  "lsp-client.js",
-  "jar-transport.js",
-]) {
-  await cp(`spikes/java-browser/public/${file}`, `public/java/${file}`);
-}
 await cp("node_modules/monaco-editor/min/vs", "public/monaco/vs", {
   recursive: true,
 });
@@ -81,20 +72,33 @@ const sortedCachePath = path.join(
   rootDir,
   "spikes/browser-runtimes/build/f1/sortedcontainers-files.json",
 );
-if (existsSync(sortedCachePath)) {
-  await cp(sortedCachePath, path.join(rtDir, "python/sortedcontainers-files.json"));
+const sortedLocalCache = path.join(
+  rootDir,
+  ".local/runtime-cache/python/sortedcontainers-files.json",
+);
+const sortedDestPath = path.join(rtDir, "python/sortedcontainers-files.json");
+if (existsSync(sortedDestPath)) {
+  // Already staged in public/runtimes/python.
+} else if (existsSync(sortedLocalCache)) {
+  await cp(sortedLocalCache, sortedDestPath);
+} else if (existsSync(sortedCachePath)) {
+  await cp(sortedCachePath, sortedDestPath);
 } else {
   const { execFileSync } = await import("node:child_process");
+  await ensureDir(path.dirname(sortedLocalCache));
   execFileSync(
     "python3",
     [
       "-c",
       `import io, json, urllib.request, zipfile
-url = "https://files.pythonhosted.org/packages/32/46/9cb0e58b2deb7f82b84d05f2fedf1bff2585159f20572b9fd21968f5d6b7/sortedcontainers-2.4.0-py2.py3-none-any.whl"
+meta = json.loads(urllib.request.urlopen("https://pypi.org/pypi/sortedcontainers/2.4.0/json", timeout=30).read())
+url = next(u["url"] for u in meta["urls"] if u["filename"].endswith(".whl"))
 data = urllib.request.urlopen(url, timeout=30).read()
 z = zipfile.ZipFile(io.BytesIO(data))
 out = {n: z.read(n).decode("utf-8") for n in z.namelist() if n.startswith("sortedcontainers/") and n.endswith(".py")}
-open("public/runtimes/python/sortedcontainers-files.json", "w").write(json.dumps(out))
+payload = json.dumps(out)
+open("${sortedDestPath}", "w").write(payload)
+open("${sortedLocalCache}", "w").write(payload)
 `,
     ],
     { stdio: "inherit" },
@@ -217,15 +221,20 @@ await cp(
   { recursive: true },
 );
 
-// 2e. Java 25 Open-Source Exec (@live-codes/java-wasm)
+// 2e. Java 25 Open-Source Exec (@live-codes/java-wasm) & Java 25 LSP (@cue2code/java-lsp-wasm)
 await cp(
   path.join(rootDir, "node_modules/@live-codes/java-wasm/dist"),
   path.join(rtDir, "java/dist"),
   { recursive: true },
 );
+await stageJavaLspArtifacts(rootDir);
+
+// 2e2. Rust 2024 Browser WASM Compiler & Sysroot (@cue2code/rustc-wasm)
+await stageRustWasmArtifacts(rootDir);
 
 // 2f. Bundle all Web Workers for Python, JS, TS, C++, Rust
 const workerBuilds = [
+  ["lib/browser-runtimes/workers/java-lsp-worker.ts", "public/runtimes/java/lsp-worker.js"],
   ["lib/browser-runtimes/workers/java-exec-worker.ts", "public/runtimes/java/exec-worker.js"],
   ["lib/browser-runtimes/workers/python-lsp-worker.ts", "public/runtimes/python/lsp-worker.js"],
   ["lib/browser-runtimes/workers/python-exec-worker.ts", "public/runtimes/python/exec-worker.js"],

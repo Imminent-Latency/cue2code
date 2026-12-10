@@ -12,11 +12,13 @@ export type WorkerRunOptions = {
   hostKey: string;
   engineLabel: string;
   extraTimeoutSlackMs?: number;
+  coldBootTimeoutMs?: number;
   extraPayload?: Record<string, unknown>;
 };
 
 export class WorkerPoolRunner {
   private readonly hosts = new Map<string, WorkerHost>();
+  private readonly warmedHosts = new Set<string>();
 
   private getOrSpawnHost(key: string, workerUrl: string): WorkerHost {
     const existing = this.hosts.get(key);
@@ -61,7 +63,11 @@ export class WorkerPoolRunner {
     const host = this.getOrSpawnHost(opts.hostKey, opts.workerUrl);
     host.busy = true;
     const timeoutMs = Math.max(1000, req.timeoutMs ?? 15_000);
-    const hardTimeoutMs = timeoutMs + Math.max(0, opts.extraTimeoutSlackMs ?? 0);
+    const warmTimeoutMs = timeoutMs + Math.max(0, opts.extraTimeoutSlackMs ?? 0);
+    const isCold = !this.warmedHosts.has(opts.hostKey) && Boolean(opts.coldBootTimeoutMs);
+    const hardTimeoutMs = isCold
+      ? Math.max(warmTimeoutMs, opts.coldBootTimeoutMs ?? 0)
+      : warmTimeoutMs;
     const callId = Date.now() + Math.random();
 
     return new Promise<RunResponse>((resolve) => {
@@ -82,7 +88,7 @@ export class WorkerPoolRunner {
         resolve(res);
       };
 
-      const timer = setTimeout(() => {
+      let timer = setTimeout(() => {
         finish(
           {
             ok: false,
@@ -122,6 +128,26 @@ export class WorkerPoolRunner {
       host.worker.onmessage = (event: MessageEvent) => {
         const msg = event.data;
         if (!msg || msg.id !== callId) return;
+        if (msg.type === "stage" && msg.stage === "loaded") {
+          this.warmedHosts.add(opts.hostKey);
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            finish(
+              {
+                ok: false,
+                status: "timeout",
+                exitCode: null,
+                stdout: "",
+                stderr: `Timed out after ${timeoutMs}ms in browser runtime.`,
+                compileMs: 0,
+                runMs: Math.round(performance.now() - t0),
+                engine: opts.engineLabel,
+              },
+              true,
+            );
+          }, warmTimeoutMs);
+          return;
+        }
         if (!msg.ok) {
           finish(
             {
@@ -140,6 +166,7 @@ export class WorkerPoolRunner {
         }
 
         const r = msg.result ?? {};
+        this.warmedHosts.add(opts.hostKey);
         const ok = Boolean(r.ok);
         const isTimeout = Boolean(r.timedOut);
         const hasCompileErr = Boolean(r.compileError);

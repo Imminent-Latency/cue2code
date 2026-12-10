@@ -1,0 +1,68 @@
+diff --git a/compiler/rustc_codegen_cranelift/clif2wasm/src/ops.rs b/compiler/rustc_codegen_cranelift/clif2wasm/src/ops.rs
+index f0cb3c9..6a699e4 100644
+--- a/compiler/rustc_codegen_cranelift/clif2wasm/src/ops.rs
++++ b/compiler/rustc_codegen_cranelift/clif2wasm/src/ops.rs
+@@ -891,6 +891,11 @@ fn lower_unary(
+             let (v, src_ty) = match src_ty {
+                 types::I8 | types::I16 => {
+                     let n = if signed { sign_extend_narrow(body, wb, v, src_ty) } else { v };
++                    if dst_ty == types::I16 {
++                        let out = if signed { mask_narrow(body, wb, n, types::I16) } else { n };
++                        cx.bind1(result, out);
++                        return Ok(());
++                    }
+                     if dst_ty == types::I32 {
+                         cx.bind1(result, n);
+                         return Ok(());
+@@ -983,11 +988,13 @@ fn lower_unary(
+                 // Narrow destinations MUST re-canonicalize (mask): the source's high
+                 // bits are live data, not representation slack. (The battery's
+                 // cast_chain miscompile is what happens otherwise.)
+-                (types::I64, types::I8 | types::I16) => {
++                (types::I128 | types::I64, types::I8 | types::I16) => {
+                     let w = body.add_op(wb, Operator::I32WrapI64, &[low64], &[Type::I32]);
+                     mask_narrow(body, wb, w, dst_ty)
+                 }
+-                (types::I32, types::I8 | types::I16) => mask_narrow(body, wb, low64, dst_ty),
++                (types::I32 | types::I16, types::I8 | types::I16) => {
++                    mask_narrow(body, wb, low64, dst_ty)
++                }
+                 (s, d) => bail!("ireduce {s} -> {d} unimplemented"),
+             };
+             cx.bind1(result, wv);
+@@ -1558,3 +1565,35 @@ fn resolve_callee(cx: &FnCx, func_ref: ir::FuncRef) -> Result<(Option<u32>, waff
+         })?;
+     Ok((Some(user.index), f))
+ }
++
++#[cfg(test)]
++mod tests {
++    use cranelift_codegen::ir::{types, AbiParam, Function, InstBuilder, Signature};
++    use cranelift_codegen::isa::CallConv;
++    use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
++
++    #[test]
++    fn lowers_narrow_extend_and_reduce() {
++        let mut sig = Signature::new(CallConv::SystemV);
++        sig.params.push(AbiParam::new(types::I8));
++        sig.returns.push(AbiParam::new(types::I8));
++        let mut func = Function::with_name_signature(Default::default(), sig);
++        let mut fb_ctx = FunctionBuilderContext::new();
++        {
++            let mut b = FunctionBuilder::new(&mut func, &mut fb_ctx);
++            let entry = b.create_block();
++            b.append_block_params_for_function_params(entry);
++            b.switch_to_block(entry);
++            b.seal_block(entry);
++            let x = b.block_params(entry)[0];
++            let u16v = b.ins().uextend(types::I16, x);
++            let s16v = b.ins().sextend(types::I16, x);
++            let sum = b.ins().iadd(u16v, s16v);
++            let r8 = b.ins().ireduce(types::I8, sum);
++            b.ins().return_(&[r8]);
++            b.finalize();
++        }
++        crate::translate_module(&[crate::NamedClifFunc::new("narrow", &func)], "narrow")
++            .expect("narrow uextend.i16/sextend.i16/ireduce.i8 should translate cleanly");
++    }
++}

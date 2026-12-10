@@ -1,0 +1,12 @@
+{
+  "name": "@cue2code/java-lsp-wasm",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Zero-companion OpenJDK 25 javac Language Server compiled to WasmGC via TeaVM",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

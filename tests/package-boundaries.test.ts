@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,8 +30,17 @@ import {
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 function walkCodeFiles(dir: string, out: string[] = []): string[] {
+  if (!existsSync(dir)) return out;
   for (const entry of readdirSync(dir)) {
-    if (entry === "node_modules" || entry === ".next") continue;
+    if (
+      entry === "node_modules" ||
+      entry === ".next" ||
+      entry === "build" ||
+      entry === ".gradle" ||
+      entry === "dist"
+    ) {
+      continue;
+    }
     const full = path.join(dir, entry);
     const st = statSync(full);
     if (st.isDirectory()) {
@@ -43,8 +52,9 @@ function walkCodeFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-test("packages/* contain zero imports from @/ or host app directories", () => {
-  const pkgFiles = walkCodeFiles(path.join(ROOT, "packages"));
+test("packages/* and toolchains/* contain zero imports from @/ or host app directories", () => {
+  const roots = [path.join(ROOT, "packages"), path.join(ROOT, "toolchains")];
+  const pkgFiles = roots.flatMap((dir) => (dir ? walkCodeFiles(dir) : []));
   assert.ok(pkgFiles.length >= 25, "Expected extracted package source files");
   const violations: string[] = [];
   for (const file of pkgFiles) {

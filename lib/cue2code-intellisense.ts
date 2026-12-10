@@ -115,6 +115,11 @@ export function cue2codeIntelliSenseRegistry(): IntelliSenseRegistry {
     java: {
       isWorkspaceMultiFile: isMultiFile,
       documentTransform: javaLeetCodeDocumentTransform,
+      fallbackTransport: async (method: string, params: Record<string, unknown>) =>
+        api("/api/java/lsp", {
+          method: "POST",
+          body: JSON.stringify({ method, ...params }),
+        }),
     },
     cpp: {
       isWorkspaceMultiFile: isMultiFile,
