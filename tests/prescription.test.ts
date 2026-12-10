@@ -638,6 +638,11 @@ test("prescriptionPolicyFor enforces strict spoiler-free and jargon-free reasons
     assert.match(policy, /targetDomainAttempts === 0/);
     assert.match(policy, /NEVER reveal or hint at the algorithm/);
     assert.match(policy, /NEVER mention internal system jargon/);
+    assert.match(
+      policy,
+      /Never list specific input shapes or edge-case values/i,
+    );
+    assert.match(policy, /avoid stiff filler phrases like "no new machinery"/i);
   }
 });
 

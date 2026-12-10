@@ -157,6 +157,15 @@ const attempt = z
       .optional(),
     learningExit: exit.optional(),
     previousLearningExits: z.array(exit).optional(),
+    revisitOf: z
+      .object({
+        attemptId: id,
+        clockSource: z.enum(["remaining", "extended"]),
+        remainingMs: number,
+        direction: text.optional(),
+      })
+      .passthrough()
+      .optional(),
     workSegments: z
       .array(
         z.discriminatedUnion("kind", [

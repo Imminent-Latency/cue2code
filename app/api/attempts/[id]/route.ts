@@ -12,6 +12,9 @@ import {
   skipReflectionCheckIn,
 } from "@/lib/reflection-service";
 import { publicJavaHelp } from "@/lib/java-help";
+import { reflectionReady } from "@/lib/reflection";
+import { computeRevisitPlan } from "@/lib/revisit-clock";
+import { nextAssessmentGate } from "@/lib/skill-ratings";
 import { resolveBackgroundSettings } from "@/lib/agent-settings";
 import { readAgentSettings } from "@/lib/agent-settings-store";
 import { agent, scheduleBackgroundSolvingCheck } from "@/lib/agents";
@@ -203,6 +206,77 @@ export async function POST(req: Request, ctx: Context) {
         );
       a.followup.coachedCode = z.string().max(200000).parse(raw.code);
       await db.save(a);
+    } else if (action === "start-revisit") {
+      const body = z
+        .object({
+          budgetMs: z.number().int().min(60000).max(5400000).optional(),
+          startFrom: z.enum(["last", "starter"]).default("last"),
+        })
+        .parse(raw);
+      const sourceAttempt = await db.get(id);
+      if (
+        !["review", "learn", "complete"].includes(sourceAttempt.phase) ||
+        !sourceAttempt.sealed
+      ) {
+        throw new Error("Finish the timed assessment before starting a revisit.");
+      }
+      if (!sourceAttempt.demonstration) {
+        const otherHistory = (await db.history()).filter(
+          (h) => h.id !== sourceAttempt.id,
+        );
+        const gate = nextAssessmentGate(otherHistory);
+        if (!gate.allowed) {
+          throw new Error(
+            gate.message ?? "Finish your current session before starting another.",
+          );
+        }
+      } else if (
+        (await db.list()).some(
+          (x) =>
+            x.id !== sourceAttempt.id &&
+            (x.phase === "active" || x.phase === "paused"),
+        )
+      ) {
+        throw new Error("Finish your current session before starting another.");
+      }
+      cancelActiveRun(agentRunKey(id));
+      cancelBackgroundDebrief(id);
+      agent().interruptAttemptBackground(id);
+      const now = Date.now();
+      let parent = sourceAttempt;
+      if (parent.phase !== "complete") {
+        parent = await db.transition(
+          id,
+          "complete",
+          now,
+          reflectionReady(parent) ? "sufficient" : "manual",
+        );
+      }
+      const plan = computeRevisitPlan(parent, now);
+      const finalBudgetMs = body.budgetMs ?? plan.budgetMs;
+      const revisit = await db.create(
+        parent.problem,
+        finalBudgetMs,
+        Boolean(parent.demonstration),
+        now,
+        parent.language ?? "java",
+        {
+          rated: false,
+          initialSourceOverride:
+            body.startFrom === "starter" ? undefined : parent.source,
+          revisitOf: {
+            attemptId: parent.id,
+            clockSource: plan.clockSource,
+            remainingMs: plan.remainingMs,
+            ...(plan.direction ? { direction: plan.direction } : {}),
+          },
+        },
+      );
+      return json({
+        attempt: publicAttempt(revisit),
+        parentAttempt: publicAttempt(parent),
+        serverTime: Date.now(),
+      });
     } else throw new Error("Unknown action");
     return json({ attempt: publicAttempt(a), serverTime: Date.now() });
   } catch (e) {

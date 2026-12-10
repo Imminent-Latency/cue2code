@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AttemptStore } from "../lib/store";
 import { demoProblem } from "../lib/demo";
+import { replay } from "../lib/recording";
 import type { EvidenceEvent } from "../lib/types";
 const start = 1000000;
 test("familiarity defaults to new and remembers only explicit non-test reflections", async () => {
@@ -275,6 +276,81 @@ test("work segments preserve multi-day pauses and reported continuations without
         },
       ],
     );
+  } finally {
+    await db.close();
+  }
+});
+
+test("revisit attempts stay unrated, preserve prior final code as initialSource, and leave parent sealed", async () => {
+  const db = await AttemptStore.open(":memory:");
+  try {
+    const parent = await db.create(demoProblem, 900_000, false, start, "java", {
+      prescriptionId: crypto.randomUUID(),
+      intent: {
+        slotIndex: 0,
+        slotKind: "growth",
+        targetDomain: "hashing-prefix",
+        targetFacet: "implementation",
+        targetDifficultyBand: [800, 900],
+      },
+      rated: true,
+    });
+    await db.append(
+      parent.id,
+      [
+        {
+          seq: 1,
+          at: start + 1000,
+          type: "edit",
+          version: 2,
+          edits: [{ offset: 0, length: 0, text: "// edited attempt\n" }],
+        },
+      ],
+      start + 1000,
+    );
+    const finishedParent = await db.transition(parent.id, "finish", start + 120_000);
+    assert.equal(finishedParent.sealed, true);
+
+    const revisit = await db.create(
+      finishedParent.problem,
+      600_000,
+      false,
+      start + 130_000,
+      "java",
+      {
+        rated: false,
+        initialSourceOverride: finishedParent.source,
+        revisitOf: {
+          attemptId: finishedParent.id,
+          clockSource: "remaining",
+          remainingMs: 780_000,
+          direction: "Optimize to O(n) single pass",
+        },
+      },
+    );
+
+    assert.equal(revisit.initialSource, finishedParent.source);
+    assert.equal(revisit.source, finishedParent.source);
+    assert.equal(replay(revisit, 0), finishedParent.source);
+    assert.equal(revisit.exposure, "revisit");
+    assert.equal(revisit.exposureSource, "remembered");
+    assert.equal(revisit.prescription, undefined);
+    assert.deepEqual(revisit.revisitOf, {
+      attemptId: finishedParent.id,
+      clockSource: "remaining",
+      remainingMs: 780_000,
+      direction: "Optimize to O(n) single pass",
+    });
+
+    const launch = await db.ratings.getLaunch(revisit.id);
+    assert.ok(launch);
+    assert.equal(launch.prescribed, false);
+    assert.equal(launch.rated, false);
+
+    // Parent remains sealed and unchanged
+    const reloadedParent = await db.get(parent.id);
+    assert.equal(reloadedParent.sealed, true);
+    assert.equal(reloadedParent.source, finishedParent.source);
   } finally {
     await db.close();
   }

@@ -4,7 +4,8 @@ type: component
 files:
   - app/api/attempts/[id]/route.ts
   - components/assessment-menu.tsx
-last_updated: 2026-12-08
+  - lib/revisit-clock.ts
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -54,6 +55,7 @@ flowchart TD
   - **`"annotate"`**: Requires `phase` in `["review", "learn", "complete"]` and `note.seq <= a.lastSeq`. Captures `interpretation` from `a.evaluations.at(-1)?.moments` or `candidateMoments(a.events, a)`, stamps `evaluationRevision`, `id: randomUUID()`, and `createdAt`, and saves.
   - **`"answer"`**: Requires `phase === "learn"` with a non-empty `exercise.prompt` evaluation (`findLastIndex`) and no existing `a.followup`; persists immutable first `Followup` answer (`1..20000` chars).
   - **`"coached-code"`**: Requires `a.followup?.feedback` and updates `a.followup.coachedCode` (`max(200000)` chars).
+  - **`"start-revisit"`**: Requires sealed `phase` in `["review", "learn", "complete"]`, validates `nextAssessmentGate` ignoring the source attempt (and no other live sandbox attempt), cancels active agent/debrief runs on `id`, completes the parent if not yet `"complete"` (preserving `sealed: true`), computes `computeRevisitPlan(parent)` (`lib/revisit-clock.ts`: remaining active clock when >= 5m remain, else a 10m bonus clock capped to budget with 5m floor), and creates an unrated revisit `Attempt` (`revisitOf`, `rated: false`, `prescribed: false`, `exposure: "revisit"`, seeded from `parent.source` or starter via `startFrom`).
 
 ### Secondary Assessment Menu (`components/assessment-menu.tsx`)
 - **`AssessmentMenu`** (`"use client"`): Mantine `Menu` (`width={320}`, `position="bottom-end"`, `offset={8}`) triggered by an `ActionIcon` (`className="submit-options"`, `ChevronDown`).
