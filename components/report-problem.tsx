@@ -420,7 +420,7 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
       setSnapshot(null);
       setSelectedElement(undefined);
       setNote("");
-      window.dispatchEvent(new Event("duo-review-flags-changed"));
+      window.dispatchEvent(new Event("c2c-review-flags-changed"));
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : String(e));
     } finally {

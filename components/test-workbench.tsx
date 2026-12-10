@@ -97,7 +97,7 @@ export function TestCases({
         <>
           <Tabs
             id={caseTabsId}
-            className="duo-case-tabs"
+            className="c2c-case-tabs"
             variant="pills"
             value={String(index)}
             onChange={(value) => setSelected(Number(value))}
@@ -331,7 +331,7 @@ export function JudgeResults({
         <>
           <Tabs
             id={resultTabsId}
-            className="duo-case-tabs"
+            className="c2c-case-tabs"
             variant="pills"
             value={String(Math.min(index, cases.length - 1))}
             onChange={(value) => setIndex(Number(value))}

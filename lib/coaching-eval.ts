@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { c2cEnv } from "./env.mjs";
 import { extractTraceUsageTokens } from "./agent-traces";
 import { normalizeOpenAiCompatModelId } from "./openai-compat-store";
 import { workSegments } from "./work-segments";
@@ -205,8 +206,9 @@ export type CoachingEvalReport = {
 };
 
 export function defaultDataDir(): string {
-  if (process.env.DUO_DATA_DIR?.trim()) {
-    return path.resolve(process.env.DUO_DATA_DIR.trim());
+  const envDir = c2cEnv("DATA_DIR", "CUE_DATA_DIR", "DUO_DATA_DIR")?.trim();
+  if (envDir) {
+    return path.resolve(envDir);
   }
   return process.platform === "darwin"
     ? path.join(homedir(), "Library", "Application Support", "DuoLeetCode")

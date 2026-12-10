@@ -87,19 +87,17 @@ const sampleJavaOnlyProblem = {
 };
 
 async function withTempProfileEnv(fn: (root: string) => Promise<void>) {
-  const prevCueDataDir = process.env.CUE_DATA_DIR;
-  const prevDataDir = process.env.DUO_DATA_DIR;
-  const prevDb = process.env.DUO_DATABASE;
-  const prevBackupDir = process.env.DUO_BACKUP_DIR;
-  const prevSettings = process.env.DUO_SETTINGS_FILE;
-  const prevMode = process.env.DUO_MODE;
-  const root = mkdtempSync(path.join(os.tmpdir(), "duo-profiles-test-"));
-  process.env.CUE_DATA_DIR = root;
-  process.env.DUO_DATA_DIR = root;
-  delete process.env.DUO_DATABASE;
-  delete process.env.DUO_BACKUP_DIR;
-  delete process.env.DUO_MODE;
-  process.env.DUO_SETTINGS_FILE = path.join(root, "agent-settings.json");
+  const prevDataDir = process.env.C2C_DATA_DIR;
+  const prevDb = process.env.C2C_DATABASE;
+  const prevBackupDir = process.env.C2C_BACKUP_DIR;
+  const prevSettings = process.env.C2C_SETTINGS_FILE;
+  const prevMode = process.env.C2C_MODE;
+  const root = mkdtempSync(path.join(os.tmpdir(), "c2c-profiles-test-"));
+  process.env.C2C_DATA_DIR = root;
+  delete process.env.C2C_DATABASE;
+  delete process.env.C2C_BACKUP_DIR;
+  delete process.env.C2C_MODE;
+  process.env.C2C_SETTINGS_FILE = path.join(root, "agent-settings.json");
   const seenProfileIds = new Set<string>([DEFAULT_PROFILE_ID]);
   try {
     await fn(root);
@@ -113,18 +111,16 @@ async function withTempProfileEnv(fn: (root: string) => Promise<void>) {
       await closeProfileStores(id);
       await closeProfileTraceStores(id);
     }
-    if (prevCueDataDir === undefined) delete process.env.CUE_DATA_DIR;
-    else process.env.CUE_DATA_DIR = prevCueDataDir;
-    if (prevDataDir === undefined) delete process.env.DUO_DATA_DIR;
-    else process.env.DUO_DATA_DIR = prevDataDir;
-    if (prevDb === undefined) delete process.env.DUO_DATABASE;
-    else process.env.DUO_DATABASE = prevDb;
-    if (prevBackupDir === undefined) delete process.env.DUO_BACKUP_DIR;
-    else process.env.DUO_BACKUP_DIR = prevBackupDir;
-    if (prevSettings === undefined) delete process.env.DUO_SETTINGS_FILE;
-    else process.env.DUO_SETTINGS_FILE = prevSettings;
-    if (prevMode === undefined) delete process.env.DUO_MODE;
-    else process.env.DUO_MODE = prevMode;
+    if (prevDataDir === undefined) delete process.env.C2C_DATA_DIR;
+    else process.env.C2C_DATA_DIR = prevDataDir;
+    if (prevDb === undefined) delete process.env.C2C_DATABASE;
+    else process.env.C2C_DATABASE = prevDb;
+    if (prevBackupDir === undefined) delete process.env.C2C_BACKUP_DIR;
+    else process.env.C2C_BACKUP_DIR = prevBackupDir;
+    if (prevSettings === undefined) delete process.env.C2C_SETTINGS_FILE;
+    else process.env.C2C_SETTINGS_FILE = prevSettings;
+    if (prevMode === undefined) delete process.env.C2C_MODE;
+    else process.env.C2C_MODE = prevMode;
     rmSync(root, { recursive: true, force: true });
   }
 }
@@ -319,11 +315,11 @@ test("profile HTTP routes, language validation on launch, and delete cleanup wor
     // Default profile cannot be deleted.
     await assert.rejects(() => deleteProfile(DEFAULT_PROFILE_ID), /cannot be deleted/i);
 
-    // Deleting the active non-default profile switches back to default and removes its directory & custom DUO_BACKUP_DIR backups.
+    // Deleting the active non-default profile switches back to default and removes its directory & custom C2C_BACKUP_DIR backups.
     const folder = profileDir(profileId);
-    const customBackupRoot = mkdtempSync(path.join(os.tmpdir(), "duo-backup-override-"));
-    const prevBackupEnv = process.env.DUO_BACKUP_DIR;
-    process.env.DUO_BACKUP_DIR = customBackupRoot;
+    const customBackupRoot = mkdtempSync(path.join(os.tmpdir(), "c2c-backup-override-"));
+    const prevBackupEnv = process.env.C2C_BACKUP_DIR;
+    process.env.C2C_BACKUP_DIR = customBackupRoot;
     try {
       await dailyBackup(new Date(), DEFAULT_PROFILE_ID);
       await dailyBackup(new Date(), profileId);
@@ -341,8 +337,8 @@ test("profile HTTP routes, language validation on launch, and delete cleanup wor
       assert.equal(existsSync(backupDir(profileId)), false);
       assert.equal(existsSync(backupDir(DEFAULT_PROFILE_ID)), true);
     } finally {
-      if (prevBackupEnv === undefined) delete process.env.DUO_BACKUP_DIR;
-      else process.env.DUO_BACKUP_DIR = prevBackupEnv;
+      if (prevBackupEnv === undefined) delete process.env.C2C_BACKUP_DIR;
+      else process.env.C2C_BACKUP_DIR = prevBackupEnv;
       rmSync(customBackupRoot, { recursive: true, force: true });
     }
   });
@@ -351,9 +347,9 @@ test("profile HTTP routes, language validation on launch, and delete cleanup wor
 test("diagnostics traces and usage stay isolated per profile", async () => {
   await withTempProfileEnv(async (root) => {
     const prevNodeTestContext = process.env.NODE_TEST_CONTEXT;
-    const prevTraceDb = process.env.DUO_TRACE_DATABASE;
+    const prevTraceDb = process.env.C2C_TRACE_DATABASE;
     delete process.env.NODE_TEST_CONTEXT;
-    delete process.env.DUO_TRACE_DATABASE;
+    delete process.env.C2C_TRACE_DATABASE;
     try {
       assert.equal(
         traceFile(),
@@ -451,8 +447,8 @@ test("diagnostics traces and usage stay isolated per profile", async () => {
     } finally {
       if (prevNodeTestContext === undefined) delete process.env.NODE_TEST_CONTEXT;
       else process.env.NODE_TEST_CONTEXT = prevNodeTestContext;
-      if (prevTraceDb === undefined) delete process.env.DUO_TRACE_DATABASE;
-      else process.env.DUO_TRACE_DATABASE = prevTraceDb;
+      if (prevTraceDb === undefined) delete process.env.C2C_TRACE_DATABASE;
+      else process.env.C2C_TRACE_DATABASE = prevTraceDb;
     }
   });
 });
@@ -460,9 +456,9 @@ test("diagnostics traces and usage stay isolated per profile", async () => {
 test("library export, backups, snapshots, trace exports, and recovery stay isolated to the active profile", async () => {
   await withTempProfileEnv(async (root) => {
     const prevNodeTestContext = process.env.NODE_TEST_CONTEXT;
-    const prevTraceDb = process.env.DUO_TRACE_DATABASE;
+    const prevTraceDb = process.env.C2C_TRACE_DATABASE;
     delete process.env.NODE_TEST_CONTEXT;
-    delete process.env.DUO_TRACE_DATABASE;
+    delete process.env.C2C_TRACE_DATABASE;
     try {
       // Seed Default profile with a practice attempt, C++ defaultLanguage, preview file, trace, and backup.
       const defaultDb = await database();
@@ -576,19 +572,19 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
       // Snapshot capture strips foreign browser drafts (Default's intake draft), does not leak
       // Default's pagesPreview, and tags profile metadata.
       const mixedBrowser = {
-        [`duo-reflection-intake-${defaultAttempt.id}`]: JSON.stringify({
+        [`c2c-reflection-intake-${defaultAttempt.id}`]: JSON.stringify({
           id: "req-default",
           familiarity: "new",
           spaceComplexity: "O(1)",
           timeComplexity: "O(n)",
         }),
-        [`duo-reflection-intake-${secondAttempt.id}`]: JSON.stringify({
+        [`c2c-reflection-intake-${secondAttempt.id}`]: JSON.stringify({
           id: "req-second",
           familiarity: "revisit",
           spaceComplexity: "O(n)",
           timeComplexity: "O(n)",
         }),
-        "duo-problem-width": "42",
+        "c2c-problem-width": "42",
       };
       const snapRes = await postData(
         makeRequest("/api/data", {
@@ -610,11 +606,11 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
       );
       assert.equal(snapshot.pagesPreview, null);
       assert.equal(
-        snapshot.browser[`duo-reflection-intake-${defaultAttempt.id}`],
+        snapshot.browser[`c2c-reflection-intake-${defaultAttempt.id}`],
         undefined,
       );
-      assert.ok(snapshot.browser[`duo-reflection-intake-${secondAttempt.id}`]);
-      assert.equal(snapshot.browser["duo-problem-width"], "42");
+      assert.ok(snapshot.browser[`c2c-reflection-intake-${secondAttempt.id}`]);
+      assert.equal(snapshot.browser["c2c-problem-width"], "42");
       assert.equal(snapshot.ratings, undefined);
       assert.equal(snapshot.practice.ratings?.practiceLanguage, "cpp");
 
@@ -765,11 +761,10 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
           encoding: "utf8",
           env: {
             ...process.env,
-            CUE_DATA_DIR: root,
-            DUO_DATA_DIR: root,
-            DUO_DATABASE: "",
-            DUO_SETTINGS_FILE: path.join(root, "agent-settings.json"),
-            DUO_MODE: "practice",
+            C2C_DATA_DIR: root,
+            C2C_DATABASE: "",
+            C2C_SETTINGS_FILE: path.join(root, "agent-settings.json"),
+            C2C_MODE: "practice",
           },
         },
       );
@@ -809,12 +804,12 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
         "localStorage",
       );
       const plainStorage: Record<string, any> = {
-        "duo-problem-width": "38",
-        [`duo-reflection-intake-${secondAttempt.id}`]: '{"id":"1"}',
-        [`duo-reflection-intake-${defaultAttempt.id}`]: '{"id":"2"}',
-        [`duo-practice-open-attempt-${secondId}`]: secondAttempt.id,
-        [`duo-test-open-attempt-${secondId}`]: "sandbox-1",
-        "duo-open-attempt": defaultAttempt.id,
+        "c2c-problem-width": "38",
+        [`c2c-reflection-intake-${secondAttempt.id}`]: '{"id":"1"}',
+        [`c2c-reflection-intake-${defaultAttempt.id}`]: '{"id":"2"}',
+        [`c2c-practice-open-attempt-${secondId}`]: secondAttempt.id,
+        [`c2c-test-open-attempt-${secondId}`]: "sandbox-1",
+        "c2c-open-attempt": defaultAttempt.id,
         getItem: (k: string) => plainStorage[k] ?? null,
         removeItem: (k: string) => {
           delete plainStorage[k];
@@ -827,8 +822,8 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
       });
       try {
         assert.deepEqual(captureBrowserData([secondAttempt.id]), {
-          "duo-problem-width": "38",
-          [`duo-reflection-intake-${secondAttempt.id}`]: '{"id":"1"}',
+          "c2c-problem-width": "38",
+          [`c2c-reflection-intake-${secondAttempt.id}`]: '{"id":"1"}',
         });
         assert.deepEqual(
           scopeBrowserDataToAttempts(
@@ -836,37 +831,41 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
             new Set([defaultAttempt.id]),
           ),
           {
-            "duo-problem-width": "38",
-            [`duo-reflection-intake-${defaultAttempt.id}`]: '{"id":"2"}',
+            "c2c-problem-width": "38",
+            [`c2c-reflection-intake-${defaultAttempt.id}`]: '{"id":"2"}',
           },
         );
         assert.deepEqual(openAttemptKeysForProfile("default"), [
+          "c2c-open-attempt",
+          "c2c-test-open-attempt",
           "duo-open-attempt",
           "duo-test-open-attempt",
         ]);
         assert.deepEqual(openAttemptKeysForProfile(secondId), [
+          `c2c-practice-open-attempt-${secondId}`,
+          `c2c-test-open-attempt-${secondId}`,
           `duo-practice-open-attempt-${secondId}`,
           `duo-test-open-attempt-${secondId}`,
         ]);
         await clearProfileBrowserData(secondId, [secondAttempt.id]);
         assert.equal(
-          plainStorage[`duo-reflection-intake-${secondAttempt.id}`],
+          plainStorage[`c2c-reflection-intake-${secondAttempt.id}`],
           undefined,
         );
         assert.equal(
-          plainStorage[`duo-practice-open-attempt-${secondId}`],
+          plainStorage[`c2c-practice-open-attempt-${secondId}`],
           undefined,
         );
         assert.equal(
-          plainStorage[`duo-test-open-attempt-${secondId}`],
+          plainStorage[`c2c-test-open-attempt-${secondId}`],
           undefined,
         );
         assert.equal(
-          plainStorage[`duo-reflection-intake-${defaultAttempt.id}`],
+          plainStorage[`c2c-reflection-intake-${defaultAttempt.id}`],
           '{"id":"2"}',
         );
-        assert.equal(plainStorage["duo-open-attempt"], defaultAttempt.id);
-        assert.equal(plainStorage["duo-problem-width"], "38");
+        assert.equal(plainStorage["c2c-open-attempt"], defaultAttempt.id);
+        assert.equal(plainStorage["c2c-problem-width"], "38");
       } finally {
         if (prevStorageDesc) {
           Object.defineProperty(globalThis, "localStorage", prevStorageDesc);
@@ -877,8 +876,8 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
     } finally {
       if (prevNodeTestContext === undefined) delete process.env.NODE_TEST_CONTEXT;
       else process.env.NODE_TEST_CONTEXT = prevNodeTestContext;
-      if (prevTraceDb === undefined) delete process.env.DUO_TRACE_DATABASE;
-      else process.env.DUO_TRACE_DATABASE = prevTraceDb;
+      if (prevTraceDb === undefined) delete process.env.C2C_TRACE_DATABASE;
+      else process.env.C2C_TRACE_DATABASE = prevTraceDb;
     }
   });
 });

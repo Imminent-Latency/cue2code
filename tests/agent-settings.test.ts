@@ -68,7 +68,7 @@ test("Low is platform-wide; custom edits are per feature and cannot leak into a 
   );
 });
 test("settings survive reload, normalize Low, and reject corrupt data without a hidden fallback", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-settings-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-settings-"));
   const file = path.join(dir, "settings.json");
   try {
     assert.equal(readAgentSettings(file, "baseline").preset, "low");
@@ -298,7 +298,7 @@ test("evidence audit repairs once and refuses a second unsupported reply", async
 });
 
 test("defaultLanguage persists across Low and Custom presets and normalizes default Java", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-lang-settings-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-lang-settings-"));
   const file = path.join(dir, "settings.json");
   try {
     const initial = readAgentSettings(file, "baseline");
@@ -356,7 +356,7 @@ test("defaultLanguage persists across Low and Custom presets and normalizes defa
 });
 
 test("auditor feature slot, Team Profiles, configurable Custom fallback, and settings API modelHints", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-auditor-settings-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-auditor-settings-"));
   const file = path.join(dir, "settings.json");
   try {
     // 1. Legacy v1 config without features.auditor falls back to reflection by default
@@ -418,8 +418,8 @@ test("auditor feature slot, Team Profiles, configurable Custom fallback, and set
     // 5. GET /api/agent/settings exposes modelHints cleanly (stubbing live CLI discovery)
     const runtime = agent();
     const origModels = runtime.models;
-    const prevEvalsDir = process.env.DUO_EVALS_DIR;
-    process.env.DUO_EVALS_DIR = path.join(dir, "evals");
+    const prevEvalsDir = process.env.C2C_EVALS_DIR;
+    process.env.C2C_EVALS_DIR = path.join(dir, "evals");
     runtime.models = async () => [
       { model: "gpt-6.2-sol", name: "Sol", efforts: ["low"] },
     ];
@@ -441,8 +441,8 @@ test("auditor feature slot, Team Profiles, configurable Custom fallback, and set
       );
     } finally {
       runtime.models = origModels;
-      if (prevEvalsDir === undefined) delete process.env.DUO_EVALS_DIR;
-      else process.env.DUO_EVALS_DIR = prevEvalsDir;
+      if (prevEvalsDir === undefined) delete process.env.C2C_EVALS_DIR;
+      else process.env.C2C_EVALS_DIR = prevEvalsDir;
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

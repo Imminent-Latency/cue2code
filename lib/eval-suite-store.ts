@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { c2cEnv } from "./env.mjs";
 import { extractTraceUsageTokens } from "./agent-traces";
 import { presentTraceDetail } from "./agent-trace-presentation";
 import type { TraceDetail, TraceEvent, TraceRun } from "./agent-trace-types";
@@ -67,14 +68,16 @@ const ALLOWED_DOCS = [
 ] as const;
 
 export function getEvalsRootDir(): string {
-  return process.env.DUO_EVALS_DIR
-    ? path.resolve(process.env.DUO_EVALS_DIR)
+  const dir = c2cEnv("EVALS_DIR");
+  return dir
+    ? path.resolve(dir)
     : path.resolve(process.cwd(), ".local/evals");
 }
 
 export function getDocsRootDir(): string {
-  return process.env.DUO_EVALS_DOCS_DIR
-    ? path.resolve(process.env.DUO_EVALS_DOCS_DIR)
+  const dir = c2cEnv("EVALS_DOCS_DIR");
+  return dir
+    ? path.resolve(dir)
     : path.resolve(process.cwd(), "docs");
 }
 

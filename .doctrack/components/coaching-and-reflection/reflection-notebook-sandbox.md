@@ -37,7 +37,7 @@ flowchart TD
 ## Internal Logic
 
 ### Pool Management & LRU Checkpoint Cache
-- **`reflectionNotebookEnabled(override?)`**: Enabled by default unless `DUO_REFLECTION_NOTEBOOK === "0"`.
+- **`reflectionNotebookEnabled(override?)`**: Enabled by default unless `C2C_REFLECTION_NOTEBOOK === "0"`.
 - **`getNotebookPool(backend)`**: Lazily initializes `globalThis.duoNotebookPools` (`"native"` via `@pydantic/monty` or `"wasm"` via `@pydantic/monty/wasm`, `minProcesses: 1`, `maxProcesses: 8`, `requestTimeout: 10`). `closeNotebookPools()` tears down active pools cleanly.
 - **`cacheNotebookCheckpoint` / `getCachedNotebookCheckpoint`**: Maintains an in-memory LRU `Map<string, NotebookCheckpoint>` (version `"monty-notebook-1"`, capped at `MAX_CACHED_CHECKPOINTS = 32`) keyed by `${attemptId}:${recordingHash}`.
 - **`checkoutNotebookSession(pool)`**: Enforces `NOTEBOOK_LIMITS` (`maxMemory: 64MB`, `maxFeedDurationSecs: 5`, `maxTurnDurationSecs: 2`, `maxRecursionDepth: 200`, `maxSuspensions: 100`) and races pool checkout against `currentAbortSignal()`, closing leaked sessions if aborted mid-checkout.

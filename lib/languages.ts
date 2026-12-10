@@ -13,7 +13,7 @@ export const ALL_LANGUAGE_IDS = [
 export type LanguageId = (typeof ALL_LANGUAGE_IDS)[number];
 export const DEFAULT_LANGUAGE: LanguageId = "java";
 export const languageIdSchema = z.enum(ALL_LANGUAGE_IDS);
-export const PREFERRED_LANGUAGE_KEY = "duo-preferred-language";
+export const PREFERRED_LANGUAGE_KEY = "c2c-preferred-language";
 
 export type CanonicalFilename =
   | "Solution.java"

@@ -6,7 +6,7 @@ import {
 import type { AocCalendar, AocExampleCase } from "./aoc-types";
 
 const AOC_USER_AGENT =
-  "github.com/Imminent-Latency/duoleetcode (Cue2Code local AoC 2026 reader)";
+  "github.com/Imminent-Latency/cue2code (Cue2Code local AoC 2026 reader)";
 const MIN_REQUEST_INTERVAL_MS = 2000;
 const REQUEST_TIMEOUT_MS = 15000;
 

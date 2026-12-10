@@ -54,7 +54,7 @@ async function attempt(db: AttemptStore, demo = false) {
 }
 
 test("preferences are source-linked, versioned, scoped, and truly forgotten on reopening", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-memory-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-memory-"));
   const filename = path.join(dir, "practice.sqlite");
   let db = await AttemptStore.open(filename);
   try {
@@ -317,8 +317,8 @@ test("unassessed first response and later baseline assessment remain distinct, w
 });
 
 test("memory API applies optimistic updates and rejects foreign origins", async () => {
-  const old = process.env.DUO_DATABASE;
-  process.env.DUO_DATABASE = ":memory:";
+  const old = process.env.C2C_DATABASE;
+  process.env.C2C_DATABASE = ":memory:";
   const req = (body?: unknown, origin = "http://127.0.0.1:4318") =>
     new Request("http://127.0.0.1:4318/api/memory", {
       method: body ? "POST" : "GET",
@@ -390,8 +390,8 @@ test("memory API applies optimistic updates and rejects foreign origins", async 
       200,
     );
   } finally {
-    if (old === undefined) delete process.env.DUO_DATABASE;
-    else process.env.DUO_DATABASE = old;
+    if (old === undefined) delete process.env.C2C_DATABASE;
+    else process.env.C2C_DATABASE = old;
   }
 });
 

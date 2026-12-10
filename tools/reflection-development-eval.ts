@@ -1,6 +1,7 @@
 // Live Low-effort regression fixtures. No writes to practice, preferences or settings.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
+import { c2cEnv } from "../lib/env.mjs";
 import { agent, reflect } from "../lib/agents";
 import {
   readAgentSettings,
@@ -321,7 +322,7 @@ const choice = {
 };
 const outputs: any[] = [];
 const report =
-  process.env.DUO_EVAL_REPORT ?? ".local/reflection-development-eval.json";
+  c2cEnv("EVAL_REPORT") ?? ".local/reflection-development-eval.json";
 async function checkCase(c: (typeof cases)[number]) {
   const started = Date.now();
   let output: Awaited<ReturnType<typeof reflect>> | undefined;

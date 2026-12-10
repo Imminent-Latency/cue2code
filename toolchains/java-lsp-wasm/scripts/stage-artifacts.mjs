@@ -35,7 +35,11 @@ async function readDist(dir) {
 }
 
 async function buildJavaLsp(pkgDir) {
-  const candidates = [process.env.CUE2CODE_JDK25_HOME, process.env.JAVA_HOME, ""];
+  const candidates = [
+    process.env.C2C_JDK25_HOME || process.env.CUE2CODE_JDK25_HOME,
+    process.env.JAVA_HOME,
+    "",
+  ];
   const sdkmanJava = path.join(homedir(), ".sdkman/candidates/java");
   for await (const name of glob("25*", { cwd: sdkmanJava })) candidates.push(path.join(sdkmanJava, name));
   let javaHome;
@@ -50,7 +54,7 @@ async function buildJavaLsp(pkgDir) {
     }
   }
   if (!javaHome) {
-    throw new Error("Building the Java language server requires JDK 25. Set JAVA_HOME or CUE2CODE_JDK25_HOME to its installation directory.");
+    throw new Error("Building the Java language server requires JDK 25. Set JAVA_HOME or C2C_JDK25_HOME to its installation directory.");
   }
   execFileSync(path.join(pkgDir, "gradlew"), [":lsp:buildDist", ":lsp:runHostTests", "--console=plain"], {
     cwd: pkgDir,
@@ -64,7 +68,9 @@ export async function stageJavaLspArtifacts(rootDir = process.cwd(), { pack = fa
   const pkgDir = path.join(rootDir, "toolchains/java-lsp-wasm");
   const destDir = path.join(rootDir, "public/runtimes/java/lsp");
   const archive = path.join(pkgDir, "prebuilt.zip");
-  const overrideDir = process.env.CUE2CODE_JAVA_LSP_ARTIFACTS_DIR?.trim();
+  const overrideDir =
+    process.env.C2C_JAVA_LSP_ARTIFACTS_DIR?.trim() ||
+    process.env.CUE2CODE_JAVA_LSP_ARTIFACTS_DIR?.trim();
   const properties = await readFile(path.join(pkgDir, "gradle.properties"), "utf8");
   const versions = await readFile(path.join(pkgDir, "gradle/libs.versions.toml"), "utf8");
   const jdkRevision = properties.match(/^jdk\.revision=(\w+)$/m)?.[1];

@@ -33,7 +33,7 @@ export type EditorPreferences = {
 };
 
 export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
-  theme: "duo-dark",
+  theme: "c2c-dark",
   fontSize: 14,
   fontFamily: '"SFMono-Regular",Consolas,"Liberation Mono",monospace',
   lineHeight: 24,

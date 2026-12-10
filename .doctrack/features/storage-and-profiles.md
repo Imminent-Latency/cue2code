@@ -99,10 +99,10 @@ flowchart TD
 - **External**: `node:sqlite` (`DatabaseSync` wrapped behind `NodeSqliteAdapter`), `zod`, `idb`, `@mantine/core`, `esbuild`
 
 ## API Surface & Guarantees
-- **Local-only boundary**: Server binds `127.0.0.1:${DUO_PORT || 4318}`, and every route calls `localRequest(req)` to enforce localhost `Host`, same-origin `Origin`, JSON `Content-Type`, absence of `.pending-operation.json`, and `X-Duo-Data-Generation` freshness on mutations.
+- **Local-only boundary**: Server binds `127.0.0.1:${C2C_PORT || 4318}`, and every route calls `localRequest(req)` to enforce localhost `Host`, same-origin `Origin`, JSON `Content-Type`, absence of `.pending-operation.json`, and `X-C2C-Data-Generation` freshness on mutations.
 - **Profile & Sandbox Isolation**: Each profile gets independent `practice.sqlite`, `sandbox.sqlite`, `aoc.sqlite`, `diagnostics.sqlite`, `backups/`, and `snapshots/`. Practice and sandbox files must never collide (`database()`), sandbox rejects non-demonstration saves, and `validateSnapshot()` forbids personal memory or imported evidence in sandbox libraries.
 - **Crash-Safe Mutations**: Dual-database snapshot apply/reset writes `.pending-operation.json` before mutating SQLite or extras; `tools/recover-data.ts` automatically rolls back any interrupted operation before Next.js boots.
 
 ## Notes
-- `DUO_DATABASE` locks the app to a single database file and disables profile create/switch/rename/delete; `DUO_MODE=test` (`sandboxMode()`) forces all launches into sandbox and disables profile switching and `/api/data`.
+- `C2C_DATABASE` locks the app to a single database file and disables profile create/switch/rename/delete; `C2C_MODE=test` (`sandboxMode()`) forces all launches into sandbox and disables profile switching and `/api/data`.
 - When a request runs inside `withStorageProvider()`, `database()`, `traces()`, and `aocDatabase()` resolve databases via the ambient `StorageProvider` and cache store instances in per-store `WeakMap<SqlDatabase, Store>` maps; outside `withStorageProvider()`, stores fall back to local `openNodeSqlite()` handles cached on `globalThis`. `closeProfileStores()`, `closeProfileTraceStores()`, and `closeProfileAocStores()` must still be awaited before deleting profile directories.

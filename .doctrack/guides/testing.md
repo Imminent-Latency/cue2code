@@ -23,7 +23,7 @@ Step-by-step verification commands for Cue2Code across TypeScript, unit/integrat
    ```bash
    npm test
    ```
-   Invokes [tools/run-tests.mjs](tools/run-tests.mjs) to run all Node `--test` files under `tests/` via `tsx` inside a fresh temporary directory with scrubbed host credentials (`OLLAMA_API_KEY`, `OPENROUTER_API_KEY`, `DUO_AGENT_MODEL`) and isolated temp paths for `CUE_DATA_DIR`, `DUO_DATA_DIR`, `DUO_SETTINGS_FILE`, `DUO_OPENAI_PROVIDERS_FILE`, and `DUO_EVALS_DIR`. Single test file example:
+   Invokes [tools/run-tests.mjs](tools/run-tests.mjs) to run all Node `--test` files under `tests/` via `tsx` inside a fresh temporary directory with scrubbed host credentials (`OLLAMA_API_KEY`, `OPENROUTER_API_KEY`, `C2C_AGENT_MODEL`) and isolated temp paths for `C2C_DATA_DIR`, `C2C_SETTINGS_FILE`, `C2C_OPENAI_PROVIDERS_FILE`, and `C2C_EVALS_DIR`. Single test file example:
    ```bash
    npm test -- tests/routes.test.ts
    ```

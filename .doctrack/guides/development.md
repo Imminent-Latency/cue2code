@@ -17,7 +17,7 @@ Step-by-step workflow for running the local Cue2Code server, managing practice/s
 
 The [contributor guide](../../CONTRIBUTING.md) is the runbook for humans and agents. In a task worktree, run `npm run setup:dev` to install locked dependencies, stage assets, generate route types and typecheck. Follow [[guides/testing|Testing]] for automated checks. The bridge, native toolchains and authenticated AI smoke tests have separate instructions for tasks that need them.
 
-Launch a sandbox with `CUE_DATA_DIR="$PWD/.local/contributor-data" DUO_PORT=4319 npm run dev:test` in a shell without personal data path overrides. Confirm `/api/state` reports sandbox mode. `npm run dev` starts the practice-mode development server. For normal practice use [[guides/setup|Setup]].
+Launch a sandbox with `C2C_DATA_DIR="$PWD/.local/contributor-data" C2C_PORT=4319 npm run dev:test` in a shell without personal data path overrides. Confirm `/api/state` reports sandbox mode. `npm run dev` starts the practice-mode development server. For normal practice use [[guides/setup|Setup]].
 
 ## Backup and restore workflow
 

@@ -89,7 +89,10 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { api, bridge, mergeJob, Recorder } from "@/lib/browser";
-import { clearProfileBrowserData } from "@/lib/browser-data";
+import {
+  clearProfileBrowserData,
+  migrateLegacyDuoStorage,
+} from "@/lib/browser-data";
 import {
   CPP_ERROR_RE,
   CPP_IDLE_STATES,
@@ -207,9 +210,9 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const openAttemptKey = (mode: "practice" | "test", profileId = "default") =>
   profileId === "default"
     ? mode === "test"
-      ? "duo-test-open-attempt"
-      : "duo-open-attempt"
-    : `duo-${mode}-open-attempt-${profileId}`;
+      ? "c2c-test-open-attempt"
+      : "c2c-open-attempt"
+    : `c2c-${mode}-open-attempt-${profileId}`;
 
 export default function Workspace({
   initialPath = "/",
@@ -516,7 +519,7 @@ export default function Workspace({
     }
     return new Promise<boolean>((resolve) => {
       const held = navigator.locks.request(
-        "duo-attempt-" + id,
+        "c2c-attempt-" + id,
         { ifAvailable: true },
         async (lock) => {
           if (!lock) {
@@ -587,6 +590,7 @@ export default function Workspace({
     [reload, warmLanguage, syncBrowserUrl],
   );
   useEffect(() => {
+    migrateLegacyDuoStorage();
     const cachedBridge = readCachedBridgeConnection();
     if (cachedBridge) {
       connectionRef.current = cachedBridge;
@@ -2879,7 +2883,7 @@ export default function Workspace({
               }}
               title={selected.title}
               size={460}
-              className="duo-prepare-modal"
+              className="c2c-prepare-modal"
               closeButtonProps={{ "aria-label": "Close preparation" }}
             >
               {prepareOptionsOpen ? (
@@ -2898,7 +2902,7 @@ export default function Workspace({
                       </button>
                     )}
                   </div>
-                  <div className="duo-timebox">
+                  <div className="c2c-timebox">
                     <SegmentedControl
                       aria-label="Suggested timeboxes"
                       value={String(minutes)}
@@ -3311,7 +3315,7 @@ function Assessment({
         <div className="test-area">
           <Tabs
             id={workbenchId}
-            className="duo-test-tabs"
+            className="c2c-test-tabs"
             value={tab}
             onChange={(value) => setTab(value as "tests" | "results")}
           >
@@ -3403,9 +3407,9 @@ function Assessment({
         features={features}
         layoutController={layoutController}
         splitStorageKeys={{
-          left: "duo-problem-width",
-          right: "duo-java-help-width",
-          bottom: "duo-editor-height-page",
+          left: "c2c-problem-width",
+          right: "c2c-java-help-width",
+          bottom: "c2c-editor-height-page",
         }}
         splitInitials={{ left: 35, right: 73, bottom: 68 }}
       />

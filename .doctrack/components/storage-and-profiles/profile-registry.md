@@ -2,13 +2,15 @@
 feature: storage-and-profiles
 type: component
 files:
+  - lib/env.mjs
+  - lib/env.d.ts
   - lib/profiles.ts
   - lib/practice-storage.mjs
   - lib/data-environment.ts
   - lib/browser-data.ts
   - app/api/profiles/route.ts
   - components/profile-switcher.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-10
 status: active
 tags:
   - doctrack/type/component
@@ -34,8 +36,8 @@ flowchart TD
     class PROFS,STORE internal-link;
 ```
 
-Every profile isolates its own databases, backups, snapshots, and AoC workspaces inside `practiceHome()` (`lib/practice-storage.mjs`):
-- **Home resolution (`practiceHome()`)**: Uses `CUE_DATA_DIR || DUO_DATA_DIR` if set; otherwise `~/Library/Application Support/Cue2Code` on macOS or `${XDG_DATA_HOME:-~/.local/share}/cue2code` on Linux, falling back to the legacy `DuoLeetCode`/`duoleetcode` folder if it already exists.
+Every profile isolates its own databases, backups, snapshots, and AoC workspaces inside `practiceHome()` (`lib/practice-storage.mjs`). Environment variable lookups across runtime modules and tools use `c2cEnv(suffix, ...legacyNames)` and `c2cEnvRaw(suffix, ...legacyNames)` from `lib/env.mjs`, checking `C2C_<SUFFIX>` first with silent fallback to legacy `DUO_*`, `CUE_DATA_DIR`, and `CUE2CODE_*` names:
+- **Home resolution (`practiceHome()`)**: Uses `C2C_DATA_DIR` (falling back to `CUE_DATA_DIR` / `DUO_DATA_DIR`) if set; otherwise `~/Library/Application Support/Cue2Code` on macOS or `${XDG_DATA_HOME:-~/.local/share}/cue2code` on Linux, falling back to the legacy `DuoLeetCode`/`duoleetcode` folder if it already exists.
 - **Directory mapping (`profileDir(id)`)**: `"default"` (`DEFAULT_PROFILE_ID`) uses `practiceHome()` directly; named profiles use UUID v4 IDs matching `/^[a-f0-9-]{36}$/` under `<practiceHome>/profiles/<id>/`.
 - **Database paths per profile**:
   - `practiceFileFor(id)` → `practice.sqlite`
@@ -43,8 +45,8 @@ Every profile isolates its own databases, backups, snapshots, and AoC workspaces
   - `aocFileFor(id, sandbox)` → `aoc.sqlite` or `sandbox-aoc.sqlite`
   - `aocWorkspacesRootFor(id, sandbox)` → `aoc-workspaces/` or `sandbox-aoc-workspaces/`
   - `diagnosticsFileFor(id, sandbox)` → `diagnostics.sqlite` or `sandbox-diagnostics.sqlite`
-  - `backupDir(id)` → `<profileDir>/backups/` (or `$DUO_BACKUP_DIR[/profiles/<id>]`)
-- **Env-var locks**: Setting `DUO_DATABASE` overrides `practiceFile()`, derives sibling `.sandbox.sqlite`/`.aoc.sqlite`/`.aoc-workspaces` paths, makes `readProfileRegistry()` return a synthetic Default-only registry, and causes `assertMutableRegistry()` in `lib/profiles.ts` to reject profile mutations. Setting `DUO_MODE=test` activates `sandboxMode()`, blocking profile create/switch/rename/delete in `app/api/profiles/route.ts`.
+  - `backupDir(id)` → `<profileDir>/backups/` (or `$C2C_BACKUP_DIR[/profiles/<id>]`)
+- **Env-var locks**: Setting `C2C_DATABASE` overrides `practiceFile()`, derives sibling `.sandbox.sqlite`/`.aoc.sqlite`/`.aoc-workspaces` paths, makes `readProfileRegistry()` return a synthetic Default-only registry, and causes `assertMutableRegistry()` in `lib/profiles.ts` to reject profile mutations. Setting `C2C_MODE=test` activates `sandboxMode()`, blocking profile create/switch/rename/delete in `app/api/profiles/route.ts`.
 
 ## Internal Logic
 
@@ -53,7 +55,7 @@ Every profile isolates its own databases, backups, snapshots, and AoC workspaces
 - **Read-Only Summary (`summarizeProfile()`)**: Checks `globalThis.duoPracticeStores` for an open cached `AttemptStore`; otherwise opens the inactive profile's `practice.sqlite` with `{ readOnly: true }` to inspect `library_meta` (`onboarding_state`, `practice_language`), `practice_launches`, and non-demonstration `attempts` counts.
 - **Create (`createProfile()`)**: Validates name via `profileNameSchema` (1–40 trimmed chars), locates a catalog source (active profile or fallback Default profile), appends the new UUID profile as active in `profiles.json`, opens `database("practice")`, and copies the problem catalog via `nextStore.ratings.copyCatalogFrom()`. On failure, rolls back `profiles.json`, closes stores (`closeProfileStores`, `closeProfileTraceStores`, `closeProfileAocStores`), and deletes `profileDir(id)`.
 - **Switch / Rename / Delete**: `switchProfile()` updates `activeProfileId` and `lastUsedAt`. `renameProfile()` updates `name`. `deleteProfile()` rejects `DEFAULT_PROFILE_ID`, switches `activeProfileId` to `"default"` if deleting the active profile, closes practice/trace/AoC SQLite handles, and removes both `profileDir(id)` and `backupDir(id)`.
-- **Language Resolution (`resolveProfileLanguage`, `setActiveProfileLanguage`)**: Reads/writes `practice_language` in `db.ratings`; for the Default profile without `DUO_DATABASE`, mirrors `defaultLanguage` into global `agent-settings-store`.
+- **Language Resolution (`resolveProfileLanguage`, `setActiveProfileLanguage`)**: Reads/writes `practice_language` in `db.ratings`; for the Default profile without `C2C_DATABASE`, mirrors `defaultLanguage` into global `agent-settings-store`.
 
 ### Verified SQLite Snapshots & Legacy Split (`lib/practice-storage.mjs`)
 - **`snapshot(source, destination, transform?, replace=false)`**: Opens `source` read-only, runs `VACUUM INTO` to a hidden `.snapshot-<uuid>` (`0o600`), optionally executes `transform(copy)` under `PRAGMA journal_mode=DELETE; foreign_keys=ON`, verifies via `checkSnapshot()` (`PRAGMA quick_check === "ok"`, `PRAGMA foreign_key_check`, and `SELECT` probes on `attempts`, `events`, `checkpoints`), then publishes atomically via `renameSync` (`replace=true`) or `linkSync` (`replace=false`, throwing `EEXIST` if target exists), cleaning up `-wal`/`-shm`/`-journal` temp files.
@@ -62,7 +64,7 @@ Every profile isolates its own databases, backups, snapshots, and AoC workspaces
 
 ### Profile Environment, Browser State, API & UI
 - **`lib/data-environment.ts`**: Tracks `snapshotHome()`, `.pending-operation.json` (`operationJournal()`), `.generation` token (`dataGeneration()`, prefixed with `${profileId}:` for non-default profiles, rotated via `advanceGeneration()`), and `readExtras()`/`writeExtras()` for `agent-settings-store` + `pages-import-preview.json` (preserving host `defaultLanguage` when reading/writing non-default profiles).
-- **`lib/browser-data.ts`**: Maps open-attempt `localStorage` keys (`duo-open-attempt`/`duo-test-open-attempt` for default; `duo-practice-open-attempt-${profileId}`/`duo-test-open-attempt-${profileId}` for others), captures/restores `browserPreferenceKeys` + `duo-reflection-intake-*` entries (`captureBrowserData`, `finishDataChange`), and purges affected `attemptId` records from IndexedDB `duoleetcode-recovery` (`events` store). `clearProfileBrowserData()` clears profile-scoped keys and recovery events.
+- **`lib/browser-data.ts`**: Maps canonical and legacy open-attempt `localStorage` keys (`c2c-open-attempt`/`c2c-test-open-attempt` and legacy `duo-*` for default; `c2c-practice-open-attempt-${profileId}`/`c2c-test-open-attempt-${profileId}` and legacy `duo-*` for others), runs idempotent `migrateLegacyDuoStorage()` on client mount to migrate `duo-*` preferences, split keys, help recovery drafts, and intake drafts to `c2c-*`, captures/restores `browserPreferenceKeys` + `c2c-reflection-intake-*` entries (`captureBrowserData`, `finishDataChange`, accepting legacy `duo-*` keys via `normalizeBrowserDataKey()`), and purges affected `attemptId` records from IndexedDB `duoleetcode-recovery` (`events` store). `clearProfileBrowserData()` clears profile-scoped keys and recovery events.
 - **`app/api/profiles/route.ts`**: Local-only (`localRequest(req)`) `GET` and `POST` (`action`: `create | switch | rename | delete | set-language`). Returns `reloadRequired: true` for `create`, `switch`, and `delete`.
 - **`components/profile-switcher.tsx`**: Renders `ProfileSwitcher` (`sidebar` and `pill` variants) with Mantine `Menu` and `Modal` workflows for creating, switching, renaming, and two-step deleting profiles while honoring `sandboxMode` and `lockedToEnvDatabase`.
 

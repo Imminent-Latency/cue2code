@@ -80,9 +80,9 @@ export function useAttemptReviewFlags(attemptId?: string, enabled = true) {
     void load();
     if (!enabled) return;
     const onChanged = () => void load();
-    window.addEventListener("duo-review-flags-changed", onChanged);
+    window.addEventListener("c2c-review-flags-changed", onChanged);
     return () =>
-      window.removeEventListener("duo-review-flags-changed", onChanged);
+      window.removeEventListener("c2c-review-flags-changed", onChanged);
   }, [load, enabled]);
 
   return flags;

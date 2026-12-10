@@ -50,7 +50,7 @@ The app test runner creates temporary data and settings. The second suite covers
 Use a data directory inside this worktree and a free loopback port. Start in a shell with default database, backup and settings paths.
 
 ```sh
-CUE_DATA_DIR="$PWD/.local/contributor-data" DUO_PORT=4319 npm run dev:test
+C2C_DATA_DIR="$PWD/.local/contributor-data" C2C_PORT=4319 npm run dev:test
 ```
 
 Keep the process running. Open **http://127.0.0.1:4319** (or the port you selected) and check that `/api/state` returns HTTP 200 with `"sandboxMode":true`. Report the worktree, branch, URL and check results when handing off. Ctrl+C stops the sandbox. For a production practice session use the [local launch instructions](README.md#run-locally).
@@ -61,6 +61,6 @@ Keep the process running. Open **http://127.0.0.1:4319** (or the port you select
 | --- | --- |
 | Browser bridge | The standard extension trusts loopback port 4318. To test at 4319, run `npm run leetcode:extension -- --origin http://127.0.0.1:4319` in this worktree, then load its extension in a separate Chromium profile using the [bridge setup steps](README.md#connect-leetcode-or-advent-of-code). Regenerate with `npm run leetcode:extension` to restore the standard origins before committing. |
 | Browser E2E | Run `npm run build`, then `npx playwright install chromium` and `node tools/verify-ide-e2e.mjs`. The six-language suite also uses Firefox and WebKit. |
-| Java language server | For changes under `toolchains/java-lsp-wasm`, set `JAVA_HOME` to a JDK 25 installation and run `npm run java:lsp:pack`. This compiles and tests the server and refreshes its versioned archive. Include the archive with the source change. Normal builds use the archive when its inputs match. To test your own extracted artifacts, set `CUE2CODE_JAVA_LSP_ARTIFACTS_DIR`. |
+| Java language server | For changes under `toolchains/java-lsp-wasm`, set `JAVA_HOME` to a JDK 25 installation and run `npm run java:lsp:pack`. This compiles and tests the server and refreshes its versioned archive. Include the archive with the source change. Normal builds use the archive when its inputs match. To test your own extracted artifacts, set `C2C_JAVA_LSP_ARTIFACTS_DIR`. |
 | Rust compiler | Ordinary development downloads the release pinned in `toolchains/rustc-wasm/artifacts.lock`. Compiler maintainers use the [Rust build workflow](.github/workflows/build-rustc-wasm.yml). |
 | AI coaching | Configure the provider you intend to exercise in Settings. Run live smokes or evals only when the task calls for model usage. `.envrc.local.example` lists optional endpoint and eval settings. |

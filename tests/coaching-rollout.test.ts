@@ -279,7 +279,7 @@ test("applyCoachTurnToAttempt appends evaluation, sets evaluationRevision, and t
 });
 
 test("distillOrLoadLearnerPersona caches at mode 0600, reuses cache, and refreshes when requested", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-persona-cache-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-persona-cache-"));
   try {
     const scenario = buildRolloutScenario(makeRecord())!;
     let calls = 0;

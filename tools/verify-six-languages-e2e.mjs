@@ -32,10 +32,9 @@ const server = spawn(
     cwd: process.cwd(),
     env: {
       ...process.env,
-      DUO_PORT: String(PORT),
-      DUO_SANDBOX: "1",
-      DUO_DATA_DIR: dataDir,
-      CUE_DATA_DIR: dataDir,
+      C2C_PORT: String(PORT),
+      C2C_SANDBOX: "1",
+      C2C_DATA_DIR: dataDir,
     },
     stdio: ["ignore", "pipe", "pipe"],
   },

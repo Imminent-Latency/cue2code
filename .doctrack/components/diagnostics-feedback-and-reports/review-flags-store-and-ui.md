@@ -62,7 +62,7 @@ flowchart TD
 - **`POST`**: Handles `action: "status"` (`open` | `resolved`) and `action: "create"`.
 
 ### Report Browser UI (`components/review-flags.tsx`)
-- Follows the Workflows layout: `diag-toolbar` with the status filter (`All reports` / `Open` (`"open"`) / `Reviewed` (`"resolved"`)) on the left and `"Refresh"` on the right, list/detail grid (50 per page, `"N reports · newest first"`, filtered empty line), and an `"About these reports"` footer disclosure holding the retention/snapshot help copy. Auto-refreshes on `"duo-review-flags-changed"`.
+- Follows the Workflows layout: `diag-toolbar` with the status filter (`All reports` / `Open` (`"open"`) / `Reviewed` (`"resolved"`)) on the left and `"Refresh"` on the right, list/detail grid (50 per page, `"N reports · newest first"`, filtered empty line), and an `"About these reports"` footer disclosure holding the retention/snapshot help copy. Auto-refreshes on `"c2c-review-flags-changed"`.
 - Detail order: title + status, meta, note, trace note, actions (`"Download review bundle"` → `cue2code-review-${id}.json`, `"Mark reviewed"` / `"Reopen"` toggle), then the screenshot, selected-area selector, `CoachText` "Captured content", and disclosures for `visibleSource`, `{ target, context }`, `settingsAtCapture`, and preserved `traces`.
 - The screenshot is scaled to fit inside `.report-screenshot-frame.detail` (max 360px tall, never cropped) within an image-sized `.review-captured-shot` stage, so the `computeHighlightPercentBox()` percentage box always lands on the captured element.
 

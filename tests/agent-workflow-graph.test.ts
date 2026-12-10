@@ -337,10 +337,10 @@ test("summarizeAgentUsage and tokenComposition aggregate features and ratios cle
 });
 
 test("TraceStore and diagnostics API support root workflow filtering, familySummaries, and byModel usage", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "duo-wf-test-"));
-  const prevTraceDb = process.env.DUO_TRACE_DATABASE;
+  const dir = mkdtempSync(path.join(os.tmpdir(), "c2c-wf-test-"));
+  const prevTraceDb = process.env.C2C_TRACE_DATABASE;
   try {
-    process.env.DUO_TRACE_DATABASE = path.join(dir, "diagnostics.sqlite");
+    process.env.C2C_TRACE_DATABASE = path.join(dir, "diagnostics.sqlite");
     const db = await TraceStore.open();
 
     const reflectRoot = await db.start({ role: "reflect", kind: "workflow", mode: "practice" });
@@ -405,8 +405,8 @@ test("TraceStore and diagnostics API support root workflow filtering, familySumm
 
     await db.close();
   } finally {
-    if (prevTraceDb === undefined) delete process.env.DUO_TRACE_DATABASE;
-    else process.env.DUO_TRACE_DATABASE = prevTraceDb;
+    if (prevTraceDb === undefined) delete process.env.C2C_TRACE_DATABASE;
+    else process.env.C2C_TRACE_DATABASE = prevTraceDb;
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -620,7 +620,7 @@ test("AGENT_ROSTER, stageMeta, and TraceStore classify Phase 1-5 workflows clean
 });
 
 test("tracedRoot detaches background debriefs, backfillUsage re-classifies stale rows, and waterfall plots Phase 1-2 harness markers", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "duo-wf-detach-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "c2c-wf-detach-"));
   const dbPath = path.join(dir, "diagnostics.sqlite");
   try {
     const db = await TraceStore.open(dbPath);

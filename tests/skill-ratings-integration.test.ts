@@ -33,7 +33,7 @@ import {
 } from "../lib/snapshots";
 import { selectEverything } from "../lib/snapshot-types";
 
-process.env.DUO_DATABASE = ":memory:";
+process.env.C2C_DATABASE = ":memory:";
 
 const makeRequest = (urlPath: string, body?: unknown) =>
   new Request(`http://127.0.0.1:4318${urlPath}`, {
@@ -393,10 +393,10 @@ test("attributionOutputSchema produces strict OpenAI JSON Schema and accepts nul
 });
 
 test("gradeAttemptWithAgent passes timing/rubric/catalogue context, tolerates injected technicalClaims, and constrains Track B slugs", async () => {
-  const prevSettingsFile = process.env.DUO_SETTINGS_FILE;
-  process.env.DUO_SETTINGS_FILE = path.join(
+  const prevSettingsFile = process.env.C2C_SETTINGS_FILE;
+  process.env.C2C_SETTINGS_FILE = path.join(
     tmpdir(),
-    "duo-skill-ratings-integration-settings.json",
+    "c2c-skill-ratings-integration-settings.json",
   );
   try {
     const db = await database();
@@ -551,8 +551,8 @@ test("gradeAttemptWithAgent passes timing/rubric/catalogue context, tolerates in
   assert.ok(Date.now() - startedDrain >= 20);
   assert.deepEqual(drainRes.completedJobIds, [sealed.id]);
   } finally {
-    if (prevSettingsFile === undefined) delete process.env.DUO_SETTINGS_FILE;
-    else process.env.DUO_SETTINGS_FILE = prevSettingsFile;
+    if (prevSettingsFile === undefined) delete process.env.C2C_SETTINGS_FILE;
+    else process.env.C2C_SETTINGS_FILE = prevSettingsFile;
   }
 });
 

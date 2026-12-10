@@ -6,7 +6,7 @@ import { ReviewFlags } from "../lib/review-flags";
 import { AttemptStore } from "../lib/store";
 import { demoProblem } from "../lib/demo";
 import { POST, GET } from "../app/api/review-flags/route";
-process.env.DUO_DATABASE = ":memory:";
+process.env.C2C_DATABASE = ":memory:";
 async function fixture() {
   const attempts = await AttemptStore.open(":memory:", true);
   const a = await attempts.create(demoProblem, 60000, true);

@@ -2506,7 +2506,7 @@ hr {
 }
 @media (max-width: 1100px) {
   .workspace-demo,
-  .workspace-toggle .duo-button-label > span {
+  .workspace-toggle .c2c-button-label > span {
     display: none;
   }
   .assessment-toolbar {
@@ -3855,7 +3855,7 @@ hr {
   height: auto;
   align-self: flex-start;
 }
-.prescription-spoiler-gate .duo-button-label {
+.prescription-spoiler-gate .c2c-button-label {
   white-space: normal;
   line-height: 1.4;
 }
@@ -6339,13 +6339,13 @@ section.library-record > .section-switch {
 .sidebar nav {
   margin-top: var(--space-6);
 }
-.duo-nav-link:not([data-active]) {
+.c2c-nav-link:not([data-active]) {
   color: #a3b3b9;
 }
-.duo-nav-link:not([data-active]):hover {
+.c2c-nav-link:not([data-active]):hover {
   color: var(--text);
 }
-.duo-nav-link[data-active] .mantine-NavLink-section svg {
+.c2c-nav-link[data-active] .mantine-NavLink-section svg {
   color: var(--mint);
 }
 .banner {
@@ -6592,46 +6592,46 @@ section.library-record > .section-switch {
 }
 
 /* Start-session modal: readable helper text and two-view card layout. */
-.duo-prepare-modal .modal-intro {
+.c2c-prepare-modal .modal-intro {
   font-size: var(--type-body);
   margin: 0 0 var(--space-1);
 }
-.duo-prepare-modal .prepare-meta {
+.c2c-prepare-modal .prepare-meta {
   margin: 0 0 var(--space-4);
   font-size: var(--type-caption);
   color: var(--muted);
 }
-.duo-prepare-modal .prepare-options-body {
+.c2c-prepare-modal .prepare-options-body {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   margin-bottom: var(--space-4);
 }
-.duo-prepare-modal .prepare-field-head {
+.c2c-prepare-modal .prepare-field-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
 }
-.duo-prepare-modal .field-label {
+.c2c-prepare-modal .field-label {
   font-size: var(--type-caption);
   font-weight: 550;
   margin: 0;
 }
-.duo-prepare-modal .prepare-reset {
+.c2c-prepare-modal .prepare-reset {
   font-size: var(--type-caption);
 }
-.duo-prepare-modal .prepare-options-body .duo-timebox {
+.c2c-prepare-modal .prepare-options-body .c2c-timebox {
   margin: 0;
 }
-.duo-prepare-modal .prepare-options-body .mantine-Checkbox-root {
+.c2c-prepare-modal .prepare-options-body .mantine-Checkbox-root {
   margin: 0;
 }
-.duo-prepare-modal .prepare-rating-note,
-.duo-prepare-modal .prepare-option-note {
+.c2c-prepare-modal .prepare-rating-note,
+.c2c-prepare-modal .prepare-option-note {
   margin: 0;
 }
-.duo-prepare-modal .prepare-status,
+.c2c-prepare-modal .prepare-status,
 .assessment-pause-content .prepare-status {
   display: flex;
   align-items: center;
@@ -6641,7 +6641,7 @@ section.library-record > .section-switch {
 }
 /* Engine failure: error colour, long runtime detail wraps beside a
    top-aligned Retry instead of a vertically centred one. */
-.duo-prepare-modal .prepare-status.error-text,
+.c2c-prepare-modal .prepare-status.error-text,
 .assessment-pause-content .prepare-status.error-text {
   align-items: flex-start;
   color: #f1a598;
@@ -6659,19 +6659,19 @@ section.library-record > .section-switch {
   margin: 0;
   text-align: left;
 }
-.duo-prepare-modal .prepare-actions {
+.c2c-prepare-modal .prepare-actions {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   margin-top: var(--space-2);
 }
-.duo-prepare-modal .prepare-actions .button.secondary {
+.c2c-prepare-modal .prepare-actions .button.secondary {
   flex: 0 0 auto;
 }
-.duo-prepare-modal .prepare-actions .button.primary {
+.c2c-prepare-modal .prepare-actions .button.primary {
   flex: 1;
 }
-.duo-prepare-modal .small {
+.c2c-prepare-modal .small {
   font-size: var(--type-caption);
   line-height: 1.5;
   margin: 0 0 var(--space-3);
@@ -6696,7 +6696,7 @@ section.library-record > .section-switch {
   width: 32px;
   min-width: 32px;
 }
-.assessment-toolbar .workspace-toggle .duo-button-label {
+.assessment-toolbar .workspace-toggle .c2c-button-label {
   gap: 6px;
   align-items: center;
 }
@@ -6748,7 +6748,7 @@ section.library-record > .section-switch {
 .assessment-workbench .java-help-note {
   padding: var(--space-2) var(--space-4);
 }
-.duo-test-tabs .mantine-Badge-root {
+.c2c-test-tabs .mantine-Badge-root {
   font-size: 11px;
   height: 18px;
   padding-inline: 6px;
@@ -6839,7 +6839,7 @@ section.library-record > .section-switch {
   padding-inline: var(--space-3);
   font-size: var(--type-caption);
 }
-.reflection-view-toggles .duo-button-label {
+.reflection-view-toggles .c2c-button-label {
   gap: 6px;
 }
 /* Pressed replay toggles (Follow coach, Loop) read as on, like the active

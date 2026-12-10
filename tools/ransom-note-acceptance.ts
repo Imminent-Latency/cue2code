@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { c2cEnv } from "../lib/env.mjs";
 import { agent, reflect } from "../lib/agents";
 import {
   buildReflectionControlsState,
@@ -16,9 +17,9 @@ import {
 } from "../lib/reflection";
 import type { Attempt } from "../lib/types";
 
-if (process.env.DUO_DATABASE !== ":memory:") {
+if (c2cEnv("DATABASE") !== ":memory:") {
   throw new Error(
-    "Run with DUO_DATABASE=:memory: and DUO_TRACE_DATABASE=.local/ransom-note-acceptance-v2.sqlite",
+    "Run with C2C_DATABASE=:memory: and C2C_TRACE_DATABASE=.local/ransom-note-acceptance-v2.sqlite",
   );
 }
 
@@ -296,7 +297,7 @@ try {
     "Expected optional practice revisit action beside Finish reflection",
   );
 
-  const tracePath = process.env.DUO_TRACE_DATABASE ?? "";
+  const tracePath = c2cEnv("TRACE_DATABASE") ?? "";
   const auditMetrics = tracePath ? summarizeTraceMetrics(tracePath) : null;
   const exploringReplies = results.filter((r) => r.status === "exploring");
   const summary = {

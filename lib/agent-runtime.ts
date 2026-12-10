@@ -11,6 +11,7 @@ import { createInterface } from "node:readline";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { c2cEnv } from "./env.mjs";
 import { browserSymbolsDisabled, requestJavaSymbol } from "./agent-symbols";
 import { AgentEvidence } from "./agent-evidence";
 import {
@@ -219,7 +220,7 @@ function resolveSolFallbackChoice(
 }
 /** Select the Codex provider ID; HTTP POST avoids WebSocket hangs seen across models. */
 export function codexModelProvider(): string {
-  return process.env.DUO_CODEX_TRANSPORT === "websocket"
+  return c2cEnv("CODEX_TRANSPORT") === "websocket"
     ? "openai"
     : "openai_http";
 }
@@ -343,7 +344,7 @@ export class AgentRuntime {
       const cwd = path.join(process.cwd(), ".local", "agent-workspace");
       mkdirSync(cwd, { recursive: true });
       this.process = spawn(
-        /* turbopackIgnore: true */ process.env.DUO_CODEX_BIN ?? "codex",
+        /* turbopackIgnore: true */ c2cEnv("CODEX_BIN") ?? "codex",
         codexAppServerArgs(),
         { cwd, stdio: "pipe" },
       );

@@ -134,7 +134,7 @@ sequenceDiagram
 - **Screenshot & error capture (`ReportProblemProvider`)**:
   - Records up to `8` recent `window` `error` / `unhandledrejection` summaries (`<= 300` chars each).
   - Captures viewport JPEG via `modern-screenshot` (`domToJpeg`, `quality: 0.78`, `backgroundColor: "#0e1518"`, `3500` ms race timeout, ignoring `[data-report-overlay]`) and drops screenshots exceeding `5_500_000` chars with a fallback `screenshotNote`.
-  - Auto-selects default category from `selectedElement.semantic.region` (`"AI / Coach response"`, `"Poor recommendation"`, `"Editor issue"`, or `"UI / Layout"`), posts `{ action: "create", flag }` to `/api/review-flags`, and emits `"duo-review-flags-changed"`.
+  - Auto-selects default category from `selectedElement.semantic.region` (`"AI / Coach response"`, `"Poor recommendation"`, `"Editor issue"`, or `"UI / Layout"`), posts `{ action: "create", flag }` to `/api/review-flags`, and emits `"c2c-review-flags-changed"`.
 
 ## Implementors
 - [[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]] (`lib/ai-feedback-types.ts`) — Defines `aiFeedbackTargetSchema`, `aiFeedbackInputSchema`, `feedbackSubjectKey()`, and `AiFeedbackRecord`.

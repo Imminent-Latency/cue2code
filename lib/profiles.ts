@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
 import { z } from "zod";
+import { c2cEnv } from "./env.mjs";
 import { openNodeSqlite, type SqlDatabase } from "./db";
 import {
   normalizeDefaultLanguage,
@@ -106,7 +107,7 @@ export async function setActiveProfileLanguage(language: LanguageId): Promise<{
   const normalized = normalizeLanguage(language);
   const db = await database();
   await db.ratings.setPracticeLanguage(normalized);
-  if (!process.env.DUO_DATABASE && activeProfileId() === DEFAULT_PROFILE_ID) {
+  if (!c2cEnv("DATABASE") && activeProfileId() === DEFAULT_PROFILE_ID) {
     try {
       const current = readAgentSettings();
       const nextDefault = normalizeDefaultLanguage(normalized);
@@ -128,7 +129,7 @@ async function summarizeProfile(
   const isDefault = record.id === DEFAULT_PROFILE_ID;
   const isActive = record.id === activeId;
   const dbPath =
-    process.env.DUO_DATABASE && isActive
+    c2cEnv("DATABASE") && isActive
       ? practiceFile()
       : practiceFileFor(record.id);
   const cached =
@@ -249,14 +250,14 @@ export async function listProfiles(): Promise<ProfilesPayload> {
         summarizeProfile(p, registry.activeProfileId),
       ),
     ),
-    lockedToEnvDatabase: Boolean(process.env.DUO_DATABASE),
+    lockedToEnvDatabase: Boolean(c2cEnv("DATABASE")),
   };
 }
 
 function assertMutableRegistry() {
-  if (process.env.DUO_DATABASE) {
+  if (c2cEnv("DATABASE")) {
     throw new Error(
-      "Profile switching is disabled while DUO_DATABASE is set.",
+      "Profile switching is disabled while C2C_DATABASE is set.",
     );
   }
 }

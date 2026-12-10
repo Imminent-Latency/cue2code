@@ -3,6 +3,7 @@
 // Never opens or modifies live practice data, snapshots, or settings.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
+import { c2cEnv } from "../lib/env.mjs";
 import {
   agent,
   analyzeAttemptSolvingChunk,
@@ -21,9 +22,9 @@ import { pauseAt } from "../lib/assessment-time";
 import { validateReflection } from "../lib/reflection";
 import type { Attempt } from "../lib/types";
 
-if (process.env.DUO_DATABASE !== ":memory:")
+if (c2cEnv("DATABASE") !== ":memory:")
   throw Error(
-    "Run solving-chunks-eval with DUO_DATABASE=:memory: and an isolated DUO_TRACE_DATABASE.",
+    "Run solving-chunks-eval with C2C_DATABASE=:memory: and an isolated C2C_TRACE_DATABASE.",
   );
 
 const rawCapture = JSON.parse(
@@ -43,7 +44,7 @@ const choice = {
 };
 
 const reportPath =
-  process.env.DUO_EVAL_REPORT ?? ".local/solving-chunks-eval.json";
+  c2cEnv("EVAL_REPORT") ?? ".local/solving-chunks-eval.json";
 
 function sliceAttemptAtSeq(full: Attempt, seq: number, now: number): Attempt {
   const paused = pauseAt(full, now);

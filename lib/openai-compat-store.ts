@@ -7,6 +7,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { c2cEnv } from "./env.mjs";
 
 export type OpenAiCompatStructuredMode =
   | "auto"
@@ -187,7 +188,7 @@ const BUILTIN_PRESETS: BuiltInPresetSpec[] = [
 
 export function providersStoreFile(): string {
   return (
-    process.env.DUO_OPENAI_PROVIDERS_FILE ||
+    c2cEnv("OPENAI_PROVIDERS_FILE") ||
     path.join(process.cwd(), ".local", "openai-providers.json")
   );
 }

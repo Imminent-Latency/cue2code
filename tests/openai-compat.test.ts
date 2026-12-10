@@ -33,7 +33,7 @@ function isolatedProviderEnv(
   extra: Record<string, string | undefined> = {},
 ): Record<string, string | undefined> {
   return {
-    DUO_OPENAI_PROVIDERS_FILE: file,
+    C2C_OPENAI_PROVIDERS_FILE: file,
     OLLAMA_API_KEY: undefined,
     OPENROUTER_API_KEY: undefined,
     OLLAMA_LOCAL_ENABLED: undefined,
@@ -169,12 +169,12 @@ test("model ID normalization and parsing preserves OpenRouter vendor paths and O
 });
 
 test("provider config store resolves env keys, persists 0o600 files, masks secrets, and rejects non-http URLs", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-providers-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-providers-"));
   const file = path.join(dir, "providers.json");
   try {
     withEnv(
       {
-        DUO_OPENAI_PROVIDERS_FILE: file,
+        C2C_OPENAI_PROVIDERS_FILE: file,
         OLLAMA_API_KEY: "ollama-secret-12345678",
         OPENROUTER_API_KEY: undefined,
       },
@@ -272,7 +272,7 @@ test("sanitizeJsonSchemaForOpenAi and stripThinkTags clean schemas and reasoning
 });
 
 test("OpenAiCompatRuntime lists /models, falls back to /api/tags, executes tools, degrades params, and redacts secrets", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-oai-rt-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-oai-rt-"));
   const file = path.join(dir, "providers.json");
   const secretKey = "sk-live-secret-token-9876";
 
@@ -405,7 +405,7 @@ test("OpenAiCompatRuntime lists /models, falls back to /api/tags, executes tools
       async (baseUrl) => {
         await withEnv(
           {
-            DUO_OPENAI_PROVIDERS_FILE: file,
+            C2C_OPENAI_PROVIDERS_FILE: file,
             OLLAMA_CLOUD_BASE_URL: baseUrl,
             OLLAMA_API_KEY: secretKey,
           },
@@ -491,7 +491,7 @@ test("OpenAiCompatRuntime lists /models, falls back to /api/tags, executes tools
 });
 
 test("OpenAiCompatRuntime respects AbortSignal during HTTP requests", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-oai-abort-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-oai-abort-"));
   const file = path.join(dir, "providers.json");
   try {
     await withHttpServer(
@@ -541,7 +541,7 @@ test("OpenAiCompatRuntime respects AbortSignal during HTTP requests", async () =
 });
 
 test("AgentRuntime.run executes validateOutput + evidence audit + revision loop on OpenAI-compat models", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-oai-audit-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-oai-audit-"));
   const file = path.join(dir, "providers.json");
   let auditCalls = 0;
 
@@ -693,7 +693,7 @@ test("AgentRuntime.run executes validateOutput + evidence audit + revision loop 
 });
 
 test("OpenAiCompatRuntime executes inline JSON tool call emitted in content and completes final output", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-oai-inline-tool-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-oai-inline-tool-"));
   const file = path.join(dir, "providers.json");
   let reqCount = 0;
   const toolCalls: { name: string; args: unknown }[] = [];
@@ -791,7 +791,7 @@ test("OpenAiCompatRuntime executes inline JSON tool call emitted in content and 
 });
 
 test("OpenAiCompatRuntime breaks 2-round no-op loops and AgentRuntime separates local-validation vs audit-repair budgets", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-oai-stall-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-oai-stall-"));
   const file = path.join(dir, "providers.json");
   let completionReqs = 0;
   let sawToolsDisabled = false;
@@ -960,7 +960,7 @@ test("openai-compat fast-fails hard quota 429 errors without retrying while retr
   assert.equal(isHardQuotaError("weekly usage limit exceeded"), true);
   assert.equal(isHardQuotaError("too many concurrent requests"), false);
 
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-429-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-429-"));
   const file = path.join(dir, "providers.json");
   let reqCount = 0;
   let mode: "quota" | "transient" = "quota";

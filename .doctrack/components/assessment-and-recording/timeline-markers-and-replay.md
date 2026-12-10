@@ -50,7 +50,7 @@ flowchart TD
   - `computeTimelineTicks(totalMs)` picks the smallest step in `[10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 900_000]` with `<= 7` ticks, skips ticks within `6%` of the right edge, and formats `MM:SS`.
 
 ### Interactive DAW Timeline & Inspector (`components/timeline-markers.tsx`)
-- **`useAttemptReviewFlags(attemptId?, enabled = true)`**: Fetches `/api/review-flags?attemptId=...` via `api()` (`lib/browser.ts`) and listens for `"duo-review-flags-changed"` custom window events; silently ignores diagnostic DB failures so replay never breaks.
+- **`useAttemptReviewFlags(attemptId?, enabled = true)`**: Fetches `/api/review-flags?attemptId=...` via `api()` (`lib/browser.ts`) and listens for `"c2c-review-flags-changed"` custom window events; silently ignores diagnostic DB failures so replay never breaks.
 - **`TimelineOverlayTrack`**:
   - Supports interactive DAW mode whenever `onSeek` is supplied: `MM:SS` ruler ticks, draggable/keyboard-accessible loop brace (`loop-start`, `loop-end`, `loop-move`, `Shift+drag` `select-range`, double-click reset), dimmed `timeline-range-mask` outside `[rangeStartPct, rangeEndPct]`, live hover/drag timestamp badge, and accessible `role="slider"` playhead (`ArrowLeft`/`ArrowRight` 1% or Shift+5%, `Home`/`End`).
   - Uses a `5px` pointer-move threshold (`pending-item` → `scrub` + `suppressClickRef` in `onClickCapture`) so short clicks on window bars/flag pins still trigger `onSelect`, while horizontal drags scrub cleanly. Double-clicking a window bar invokes `onLoopWindow(w)`.

@@ -22,6 +22,8 @@ import { baselineAgentModel } from "./agent-settings-store";
 import { validateSnapshot, operationSchema } from "./snapshot-schema";
 import {
   browserPreferenceKeys,
+  LEGACY_BROWSER_PREFERENCE_KEY_MAP,
+  LEGACY_REFLECTION_INTAKE_PREFIX,
   REFLECTION_INTAKE_PREFIX,
   type DataOperation,
   type LibraryImage,
@@ -38,9 +40,19 @@ export function scopeBrowserDataToAttempts(
 ): Record<string, string> {
   return Object.fromEntries(
     Object.entries(browser).filter(([key]) => {
-      if (browserPreferenceKeys.includes(key)) return true;
+      if (
+        browserPreferenceKeys.includes(key) ||
+        key in LEGACY_BROWSER_PREFERENCE_KEY_MAP
+      ) {
+        return true;
+      }
       if (key.startsWith(REFLECTION_INTAKE_PREFIX)) {
         return allowedAttemptIds.has(key.slice(REFLECTION_INTAKE_PREFIX.length));
+      }
+      if (key.startsWith(LEGACY_REFLECTION_INTAKE_PREFIX)) {
+        return allowedAttemptIds.has(
+          key.slice(LEGACY_REFLECTION_INTAKE_PREFIX.length),
+        );
       }
       return false;
     }),

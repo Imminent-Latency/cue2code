@@ -19,8 +19,8 @@ Discovers local Java (JDK 25+ preferred) and C++23 (`clang++`/`g++`) toolchains 
 ## Architecture & Key Symbols
 
 ### Toolchain Discovery (`findJavaToolchain`, `findCppToolchain`, `probeAocToolchains`)
-- **`findJavaToolchain()`**: Probes candidates in priority order: `DUO_JAVA_HOME`, `JAVA_HOME`, `~/.sdkman/candidates/java/*` (sorted descending with `numeric: true` so newer JDKs win), macOS `/usr/libexec/java_home -v 25`, Homebrew `/opt/homebrew/opt/openjdk@25/bin/javac`, `/opt/homebrew/opt/openjdk/bin/javac`, `/usr/local/opt/openjdk/bin/javac`, and `"javac"` on `PATH`. Returns the first JDK with `major >= 25` (`isJava25: true`, enabling `--enable-preview --release 25`), or falls back to the first working JDK.
-- **`findCppToolchain()`**: Probes `DUO_CXX_BIN`, `/opt/homebrew/opt/llvm/bin/clang++`, `/usr/local/opt/llvm/bin/clang++`, `/usr/bin/clang++`, `"clang++"`, and `"g++"`, verifying `--version` and targeting `-std=c++23`.
+- **`findJavaToolchain()`**: Probes candidates in priority order: `C2C_JAVA_HOME`, `JAVA_HOME`, `~/.sdkman/candidates/java/*` (sorted descending with `numeric: true` so newer JDKs win), macOS `/usr/libexec/java_home -v 25`, Homebrew `/opt/homebrew/opt/openjdk@25/bin/javac`, `/opt/homebrew/opt/openjdk/bin/javac`, `/usr/local/opt/openjdk/bin/javac`, and `"javac"` on `PATH`. Returns the first JDK with `major >= 25` (`isJava25: true`, enabling `--enable-preview --release 25`), or falls back to the first working JDK.
+- **`findCppToolchain()`**: Probes `C2C_CXX_BIN`, `/opt/homebrew/opt/llvm/bin/clang++`, `/usr/local/opt/llvm/bin/clang++`, `/usr/bin/clang++`, `"clang++"`, and `"g++"`, verifying `--version` and targeting `-std=c++23`.
 - **`probeAocToolchains()`**: Returns `{ java: AocJavaToolchainInfo, cpp: AocCppToolchainInfo }`.
 
 ### Process Lifecycle & Cancellation (`runProcess`, `stopAocRun`, `killProcessGroup`)

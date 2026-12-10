@@ -28,6 +28,19 @@ for (const key of [
   "OPENAI_COMPAT_MODELS",
   "OPENAI_COMPAT_PROVIDER_ID",
   "OPENAI_COMPAT_NAME",
+  "C2C_AGENT_MODEL",
+  "C2C_DATABASE",
+  "C2C_TRACE_DATABASE",
+  "C2C_AOC_DATABASE",
+  "C2C_AOC_WORKSPACE_DIR",
+  "C2C_BACKUP_DIR",
+  "C2C_MODE",
+  "C2C_SANDBOX",
+  "C2C_DATA_DIR",
+  "C2C_SETTINGS_FILE",
+  "C2C_OPENAI_PROVIDERS_FILE",
+  "C2C_EVALS_DIR",
+  "C2C_PORT",
   "DUO_AGENT_MODEL",
   "DUO_DATABASE",
   "DUO_TRACE_DATABASE",
@@ -36,17 +49,22 @@ for (const key of [
   "DUO_BACKUP_DIR",
   "DUO_MODE",
   "DUO_SANDBOX",
+  "DUO_DATA_DIR",
+  "CUE_DATA_DIR",
+  "DUO_SETTINGS_FILE",
+  "DUO_OPENAI_PROVIDERS_FILE",
+  "DUO_EVALS_DIR",
+  "DUO_PORT",
 ]) {
   delete env[key];
 }
 
 const dataDir = path.join(tempRoot, "data");
-env.CUE_DATA_DIR = dataDir;
-env.DUO_DATA_DIR = dataDir;
-env.DUO_SETTINGS_FILE = path.join(tempRoot, "agent-settings.json");
-env.DUO_OPENAI_PROVIDERS_FILE = path.join(tempRoot, "openai-providers.json");
-env.DUO_EVALS_DIR = path.join(tempRoot, "evals");
-env.DUO_PORT = "4318";
+env.C2C_DATA_DIR = dataDir;
+env.C2C_SETTINGS_FILE = path.join(tempRoot, "agent-settings.json");
+env.C2C_OPENAI_PROVIDERS_FILE = path.join(tempRoot, "openai-providers.json");
+env.C2C_EVALS_DIR = path.join(tempRoot, "evals");
+env.C2C_PORT = "4318";
 
 const tsxBin = path.join(
   root,

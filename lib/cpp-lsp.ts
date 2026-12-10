@@ -2,6 +2,7 @@ import { spawn, execFileSync, type ChildProcessWithoutNullStreams } from "node:c
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { c2cEnv } from "./env.mjs";
 import { normalizeProjectPath } from "./aoc-project";
 import {
   extractCppSupportTypes,
@@ -116,7 +117,7 @@ export function shiftLspEdit(edit: LspTextEdit, delta: number): LspTextEdit {
 }
 
 export function findClangdBinary(): string {
-  const explicit = process.env.DUO_CLANGD_BIN?.trim();
+  const explicit = c2cEnv("CLANGD_BIN")?.trim();
   if (explicit) return explicit;
   for (const candidate of [
     "/opt/homebrew/opt/llvm/bin/clangd",

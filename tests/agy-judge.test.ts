@@ -44,7 +44,7 @@ function writeMockAgyScript(dir: string, bodyJs: string): string {
 }
 
 test("runAgyStructuredJudge spawns agy with isolated cwd, schema embedded in -p= without --json-schema, and parses structured_output", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-agy-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-agy-test-"));
   const capturePath = path.join(dir, "capture.json");
   try {
     const mockBin = writeMockAgyScript(
@@ -118,7 +118,7 @@ test("runAgyStructuredJudge spawns agy with isolated cwd, schema embedded in -p=
 });
 
 test("runAgyStructuredJudge retries once with repair prompt when response is invalid JSON, and handles response fallback, errors, and AbortSignal", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "duo-agy-test2-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "c2c-agy-test2-"));
   const counterPath = path.join(dir, "count.txt");
   try {
     const retryBin = writeMockAgyScript(

@@ -193,7 +193,7 @@ test("buildWasiDirMap builds nested Directory trees and strips parent traversal"
 });
 
 test("POST /api/rust/run validates local requests and handles missing or available rustc cleanly", async () => {
-  const port = process.env.DUO_PORT || "4318";
+  const port = process.env.C2C_PORT || "4318";
   const badOriginReq = new Request(`http://127.0.0.1:${port}/api/rust/run`, {
     method: "POST",
     headers: {

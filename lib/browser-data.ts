@@ -1,14 +1,71 @@
 import { openDB } from "idb";
 import {
   browserPreferenceKeys,
-  isBrowserDataKey,
+  LEGACY_BROWSER_PREFERENCE_KEY_MAP,
+  LEGACY_REFLECTION_INTAKE_PREFIX,
+  normalizeBrowserDataKey,
   REFLECTION_INTAKE_PREFIX,
 } from "./snapshot-types";
 
+const LEGACY_EXACT_STORAGE_KEYS = [
+  ...Object.keys(LEGACY_BROWSER_PREFERENCE_KEY_MAP),
+  "duo-aoc-problem-width",
+  "duo-aoc-help-width",
+  "duo-aoc-editor-height",
+  "duo-open-attempt",
+  "duo-test-open-attempt",
+];
+
+const LEGACY_STORAGE_PREFIXES = [
+  "duo-practice-open-attempt-",
+  "duo-test-open-attempt-",
+  LEGACY_REFLECTION_INTAKE_PREFIX,
+  "duo-java-help-",
+];
+
+let legacyMigrationDone = false;
+
+export function migrateLegacyDuoStorage(force = false): void {
+  if (!force && (legacyMigrationDone || typeof window === "undefined")) return;
+  if (
+    typeof localStorage === "undefined" ||
+    typeof localStorage.getItem !== "function" ||
+    typeof localStorage.setItem !== "function" ||
+    typeof localStorage.removeItem !== "function"
+  ) {
+    return;
+  }
+  if (!force) legacyMigrationDone = true;
+  try {
+    for (const key of Object.keys(localStorage)) {
+      const isLegacyExact = LEGACY_EXACT_STORAGE_KEYS.includes(key);
+      const isLegacyPrefix =
+        !isLegacyExact &&
+        LEGACY_STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix));
+      if (!isLegacyExact && !isLegacyPrefix) continue;
+      const nextKey = "c2c-" + key.slice(4);
+      const legacyValue = localStorage.getItem(key);
+      if (legacyValue !== null && localStorage.getItem(nextKey) === null) {
+        localStorage.setItem(nextKey, legacyValue);
+      }
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage quota or restricted-environment errors during migration.
+  }
+}
+
 export function openAttemptKeysForProfile(profileId = "default"): string[] {
   return profileId === "default"
-    ? ["duo-open-attempt", "duo-test-open-attempt"]
+    ? [
+        "c2c-open-attempt",
+        "c2c-test-open-attempt",
+        "duo-open-attempt",
+        "duo-test-open-attempt",
+      ]
     : [
+        `c2c-practice-open-attempt-${profileId}`,
+        `c2c-test-open-attempt-${profileId}`,
         `duo-practice-open-attempt-${profileId}`,
         `duo-test-open-attempt-${profileId}`,
       ];
@@ -19,20 +76,43 @@ export function captureBrowserData(
 ): Record<string, string> {
   const allowed =
     allowedAttemptIds === undefined ? undefined : new Set(allowedAttemptIds);
-  return Object.fromEntries(
-    Object.keys(localStorage)
-      .filter((key) => {
-        if (browserPreferenceKeys.includes(key)) return true;
-        if (key.startsWith(REFLECTION_INTAKE_PREFIX)) {
-          return (
-            !allowed || allowed.has(key.slice(REFLECTION_INTAKE_PREFIX.length))
-          );
+  const out: Record<string, string> = {};
+  const keys = Object.keys(localStorage);
+
+  const acceptNormalized = (rawKey: string, normalized: string | null) => {
+    if (!normalized) return;
+    if (browserPreferenceKeys.includes(normalized)) {
+      if (!(normalized in out) || rawKey === normalized) {
+        const value = localStorage.getItem(rawKey);
+        if (value !== null) out[normalized] = value;
+      }
+      return;
+    }
+    if (normalized.startsWith(REFLECTION_INTAKE_PREFIX)) {
+      const id = normalized.slice(REFLECTION_INTAKE_PREFIX.length);
+      if (!allowed || allowed.has(id)) {
+        if (!(normalized in out) || rawKey === normalized) {
+          const value = localStorage.getItem(rawKey);
+          if (value !== null) out[normalized] = value;
         }
-        return false;
-      })
-      .map((k) => [k, localStorage.getItem(k)!]),
-  );
+      }
+    }
+  };
+
+  // Process legacy keys first so canonical c2c-* keys win if both exist.
+  for (const key of keys) {
+    if (key.startsWith("duo-")) {
+      acceptNormalized(key, normalizeBrowserDataKey(key));
+    }
+  }
+  for (const key of keys) {
+    if (!key.startsWith("duo-")) {
+      acceptNormalized(key, normalizeBrowserDataKey(key));
+    }
+  }
+  return out;
 }
+
 export async function finishDataChange(
   browser: Record<string, string> | null,
   affected: string[],
@@ -44,18 +124,25 @@ export async function finishDataChange(
         ? undefined
         : new Set([...options.activeAttemptIds, ...affected]);
     for (const key of Object.keys(localStorage)) {
-      if (browserPreferenceKeys.includes(key)) {
+      const normalized = normalizeBrowserDataKey(key);
+      if (!normalized) continue;
+      if (browserPreferenceKeys.includes(normalized)) {
         localStorage.removeItem(key);
-      } else if (key.startsWith(REFLECTION_INTAKE_PREFIX)) {
-        const id = key.slice(REFLECTION_INTAKE_PREFIX.length);
+      } else if (normalized.startsWith(REFLECTION_INTAKE_PREFIX)) {
+        const id = normalized.slice(REFLECTION_INTAKE_PREFIX.length);
         if (!ownedIds || ownedIds.has(id)) localStorage.removeItem(key);
       }
     }
-    for (const [key, value] of Object.entries(browser))
-      if (isBrowserDataKey(key)) localStorage.setItem(key, value);
-  } else
-    for (const id of affected)
+    for (const [key, value] of Object.entries(browser)) {
+      const normalized = normalizeBrowserDataKey(key);
+      if (normalized) localStorage.setItem(normalized, value);
+    }
+  } else {
+    for (const id of affected) {
       localStorage.removeItem(REFLECTION_INTAKE_PREFIX + id);
+      localStorage.removeItem(LEGACY_REFLECTION_INTAKE_PREFIX + id);
+    }
+  }
   for (const key of openAttemptKeysForProfile(options?.profileId ?? "default"))
     if (affected.includes(localStorage.getItem(key) ?? ""))
       localStorage.removeItem(key);

@@ -22,18 +22,17 @@ import { GET as stateGet, POST as statePost } from "../app/api/state/route";
 import { GET as attemptGet } from "../app/api/attempts/[id]/route";
 
 test("legacy WAL records migrate into isolated libraries, with recoverable replay and coaching", async () => {
-  const home = mkdtempSync(path.join(os.tmpdir(), "duo-library-"));
+  const home = mkdtempSync(path.join(os.tmpdir(), "c2c-library-"));
   const old = { ...process.env };
   const change = (name: string, value?: string) => {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
   };
-  change("CUE_DATA_DIR", home);
-  change("DUO_DATA_DIR", home);
-  change("DUO_SETTINGS_FILE", path.join(home, "agent-settings.json"));
-  change("DUO_DATABASE");
-  change("DUO_BACKUP_DIR");
-  change("DUO_MODE");
+  change("C2C_DATA_DIR", home);
+  change("C2C_SETTINGS_FILE", path.join(home, "agent-settings.json"));
+  change("C2C_DATABASE");
+  change("C2C_BACKUP_DIR");
+  change("C2C_MODE");
   const file = path.join(home, "legacy.sqlite");
   const legacy = await AttemptStore.open(file);
   const now = Date.now();
@@ -135,7 +134,7 @@ test("legacy WAL records migrate into isolated libraries, with recoverable repla
         false,
       );
 
-      change("DUO_MODE", "test");
+      change("C2C_MODE", "test");
       const sandboxState = await (await stateGet(req("/api/state"))).json();
       assert.equal(sandboxState.sandboxMode, true);
       assert.equal(
@@ -182,12 +181,11 @@ test("legacy WAL records migrate into isolated libraries, with recoverable repla
   } finally {
     await legacy.close();
     for (const key of [
-      "CUE_DATA_DIR",
-      "DUO_DATA_DIR",
-      "DUO_SETTINGS_FILE",
-      "DUO_DATABASE",
-      "DUO_BACKUP_DIR",
-      "DUO_MODE",
+      "C2C_DATA_DIR",
+      "C2C_SETTINGS_FILE",
+      "C2C_DATABASE",
+      "C2C_BACKUP_DIR",
+      "C2C_MODE",
     ])
       change(key, old[key]);
     rmSync(home, { recursive: true, force: true });

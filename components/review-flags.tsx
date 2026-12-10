@@ -38,9 +38,9 @@ export default function ReviewFlags({
       void load().catch((e) => setError(e.message));
     };
     refresh();
-    window.addEventListener("duo-review-flags-changed", refresh);
+    window.addEventListener("c2c-review-flags-changed", refresh);
     return () =>
-      window.removeEventListener("duo-review-flags-changed", refresh);
+      window.removeEventListener("c2c-review-flags-changed", refresh);
   }, [load]);
   useEffect(() => {
     let live = true;

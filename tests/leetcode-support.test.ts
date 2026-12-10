@@ -28,7 +28,7 @@ function javacAvailable() {
 }
 
 function compileJavaSource(wrapped: string) {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "duo-javac-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "c2c-javac-"));
   try {
     const file = path.join(dir, "Solution.java");
     writeFileSync(file, wrapped, "utf8");

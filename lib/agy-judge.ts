@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { z, type ZodType } from "zod";
+import { c2cEnv } from "./env.mjs";
 import { AgentInterruptedError, throwIfAborted } from "./agent-abort";
 import { ensureAgySandboxAgent, extractStructuredJson } from "./acp-runtime";
 import { redact } from "./agent-traces";
@@ -103,7 +104,7 @@ export async function runAgyStructuredPrompt<T>(options: {
   throwIfAborted(options.signal);
   const parsed = parseAgyJudgeSpec(options.spec);
   const timeoutMs = options.timeoutMs ?? 90_000;
-  const bin = options.agyBin ?? process.env.DUO_AGY_BIN ?? "agy";
+  const bin = options.agyBin ?? c2cEnv("AGY_BIN") ?? "agy";
   const label = options.label ?? "agy judge";
   const cleanSchema = sanitizeJsonSchemaForOpenAi(
     options.schema ?? z.toJSONSchema(options.zodSchema),
@@ -119,7 +120,7 @@ ${JSON.stringify(cleanSchema)}
 
 CRITICAL: Do not call any tools or read any files. Return ONLY a single raw JSON object (no markdown fences, no prose) matching the OUTPUT JSON SCHEMA above.`;
 
-  const isolatedCwd = mkdtempSync(path.join(tmpdir(), "duo-agy-judge-"));
+  const isolatedCwd = mkdtempSync(path.join(tmpdir(), "c2c-agy-judge-"));
   ensureAgySandboxAgent(isolatedCwd);
   const startedAt = Date.now();
   let repairNote = "";

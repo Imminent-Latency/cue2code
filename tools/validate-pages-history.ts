@@ -43,10 +43,10 @@ assert.equal(snapshot.settings,null);assert.deepEqual(snapshot.browser,{});asser
 assert(snapshot.practice.memory.preferences.every(p=>p.status==="proposed"));
 checks.push("Unknown dates, multi-day attempt identity, reading-slip corrections, help requests, and coached evidence preserved; no synthetic native activity or settings.");
 for(const seed of historySeed) assert.equal(snapshot.practice.importedEvidence.filter(n=>n.id===seed.id).length,1);
-const tmp=mkdtempSync(path.join(os.tmpdir(),"duo-pages-import-"));
+const tmp=mkdtempSync(path.join(os.tmpdir(),"c2c-pages-import-"));
 const practice=await AttemptStore.open(path.join(tmp,"practice.sqlite")), sandbox=await AttemptStore.open(path.join(tmp,"sandbox.sqlite"),true);
 try {
-  const current=await captureSnapshot(practice,sandbox,{settings:lowSettings("gpt-6-astra"),browser:{"duo-problem-width":"320"},pagesPreview:null},"Isolated fixture");
+  const current=await captureSnapshot(practice,sandbox,{settings:lowSettings("gpt-6-astra"),browser:{"c2c-problem-width":"320"},pagesPreview:null},"Isolated fixture");
   const operation={action:"restore" as const,selection:selectEverything(snapshot),attemptMode:"whole" as const,conflicts:"keep" as const};
   const p=projectOperation(current,snapshot,operation);
   result.preview=p.preview;

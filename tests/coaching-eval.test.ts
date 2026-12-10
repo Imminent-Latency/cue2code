@@ -174,7 +174,7 @@ function makeReflectionResult(
 }
 
 test("discoverLocalEvalAttempts loads SQLite read-only and extracts sliced pre-turn checkpoints", () => {
-  const dataDir = mkdtempSync(path.join(tmpdir(), "duo-eval-discover-"));
+  const dataDir = mkdtempSync(path.join(tmpdir(), "c2c-eval-discover-"));
   try {
     const profId = "11111111-1111-4111-8111-111111111111";
     const profDir = path.join(dataDir, "profiles", profId);

@@ -309,16 +309,16 @@ test("symbol bridge heartbeat TTL, fast-fail, and GET poll promotion", async () 
   assert.equal(resolved.hover, "void sort(int[])");
   clearSymbolBridgeHeartbeats();
 
-  const prevDisable = process.env.DUO_DISABLE_BROWSER_SYMBOLS;
+  const prevDisable = process.env.C2C_DISABLE_BROWSER_SYMBOLS;
   try {
-    delete process.env.DUO_DISABLE_BROWSER_SYMBOLS;
+    delete process.env.C2C_DISABLE_BROWSER_SYMBOLS;
     assert.equal(browserSymbolsDisabled(false), false);
     assert.equal(browserSymbolsDisabled(true), true);
-    process.env.DUO_DISABLE_BROWSER_SYMBOLS = "1";
+    process.env.C2C_DISABLE_BROWSER_SYMBOLS = "1";
     assert.equal(browserSymbolsDisabled(false), true);
   } finally {
-    if (prevDisable === undefined) delete process.env.DUO_DISABLE_BROWSER_SYMBOLS;
-    else process.env.DUO_DISABLE_BROWSER_SYMBOLS = prevDisable;
+    if (prevDisable === undefined) delete process.env.C2C_DISABLE_BROWSER_SYMBOLS;
+    else process.env.C2C_DISABLE_BROWSER_SYMBOLS = prevDisable;
   }
 });
 test("symbol API rejects foreign origins before accessing pending jobs", async () => {

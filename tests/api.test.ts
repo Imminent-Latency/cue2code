@@ -4,7 +4,7 @@ import { POST as create } from "../app/api/state/route";
 import { POST as change, GET as read } from "../app/api/attempts/[id]/route";
 import { demoProblem } from "../lib/demo";
 import { database, store } from "../lib/store";
-process.env.DUO_DATABASE = ":memory:";
+process.env.C2C_DATABASE = ":memory:";
 const request = (body: unknown, origin = "http://127.0.0.1:4318") =>
   new Request("http://127.0.0.1:4318/api/state", {
     method: "POST",

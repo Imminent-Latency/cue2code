@@ -9,7 +9,7 @@ import { demoProblem } from "../lib/demo";
 import type { Attempt } from "../lib/types";
 import type { ResearchBundle } from "../lib/research-types";
 
-process.env.DUO_DATABASE = ":memory:";
+process.env.C2C_DATABASE = ":memory:";
 
 function makeResearch(traceId: string): ResearchBundle {
   return {
