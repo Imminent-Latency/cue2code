@@ -49,7 +49,8 @@ class HybridRustEngine extends WorkerLspEngine {
       name: "Rust LSP",
       workerUrl: "/runtimes/rust/lsp-worker.js",
       readyState: RUST_READY_STATE,
-      readyDetail: "Rust 2024 · stdlib completions, hover & syntax diagnostics",
+      readyDetail:
+        "Rust 2024 · stdlib completions, hover & rustc.wasm borrow/type diagnostics",
       warmingState: "Warming Rust…",
       warmingDetail: "Starting browser Rust language service…",
       checkingState: "Checking Rust…",
@@ -57,7 +58,9 @@ class HybridRustEngine extends WorkerLspEngine {
       sleepingDetail:
         "Paused while window was inactive · warms automatically when active",
       unavailableState: RUST_UNAVAILABLE_STATE,
-      idleDetail: "Rust 2024 · browser stdlib LSP (MIT OR Apache-2.0)",
+      idleDetail:
+        "Rust 2024 · browser stdlib LSP & rustc.wasm metadata diagnostics (MIT OR Apache-2.0)",
+      diagnosticsTimeoutMs: 90_000,
       transformRequest(method, data) {
         const rawText = String(data.text ?? "");
         const filePath =
