@@ -1,5 +1,6 @@
 "use client";
 
+import { runtimeWorkerUrl } from "./asset-urls";
 import type { RunRequest, RunResponse } from "./types";
 
 type WorkerHost = {
@@ -27,7 +28,7 @@ export class WorkerPoolRunner {
       existing.worker.terminate();
       this.hosts.delete(key);
     }
-    const worker = new Worker(workerUrl, { type: "module" });
+    const worker = new Worker(runtimeWorkerUrl(workerUrl), { type: "module" });
     const host: WorkerHost = { worker, busy: false };
     this.hosts.set(key, host);
     return host;

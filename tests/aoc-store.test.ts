@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { AocStore } from "../lib/aoc-store";
+import { sha256Hex } from "../lib/problem-content";
 import { AttemptStore } from "../lib/store";
 
 test("AocStore persists calendar, merges fetched day updates without overwriting user code/inputs, and tracks stars", async () => {
@@ -40,8 +41,12 @@ test("AocStore persists calendar, merges fetched day updates without overwriting
     assert.equal(merged.stars, 1);
     assert.equal(merged.solvedAnswers.part1, "186276");
     assert.equal(merged.sources.java, "public class Solution { /* my java code */ }");
-    assert.equal(merged.puzzleInput, "  leading\ninput\n");
-    assert.equal(merged.examples.length, 2);
+    assert.equal(merged.part1Html, "");
+    assert.equal(merged.part1ContentSha256, sha256Hex("<article><h2>Day 1</h2></article>"));
+    assert.equal(merged.puzzleInput, undefined);
+    assert.equal(merged.hasPuzzleInput, true);
+    assert.equal(merged.puzzleInputSha256, sha256Hex("  leading\ninput\n"));
+    assert.equal(merged.examples.length, 1);
     assert.equal(merged.examples[0].expectedPart1, "42");
 
     // Public re-fetch never downgrades stars.
@@ -195,10 +200,10 @@ test("AocStore deduplicates content-addressed snapshots, preserves >20 runs, ret
 
     const hydrated = await store.getSnapshot(snap1.id);
     assert.ok(hydrated);
-    assert.equal(hydrated.files["input.txt"], "100\n200\n300\n");
+    assert.equal(hydrated.files["input.txt"], undefined);
     assert.match(hydrated.files["src/Main.java"], /111/);
 
-    // Edit only Java source (input.txt unchanged -> blob reused).
+    // Edit only Java source (input.txt never stored in SQLite blobs).
     await store.putProjectFile(
       1,
       "java",
@@ -210,7 +215,7 @@ test("AocStore deduplicates content-addressed snapshots, preserves >20 runs, ret
     const blobCountRow = await store.db.get<{ cnt: number }>(
       "SELECT COUNT(*) AS cnt FROM aoc_file_blobs",
     );
-    assert.equal(blobCountRow!.cnt, 3); // 1 input.txt + 2 Main.java variants
+    assert.equal(blobCountRow!.cnt, 2); // 2 Main.java variants only; input.txt excluded
 
     // Appending 25 runs trims day.runs to 20, retains all 25 events, and updates summary count.
     const sess = await store.openSession({

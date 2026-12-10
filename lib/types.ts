@@ -81,6 +81,9 @@ export type Problem = {
   acRate?: number;
   locked?: boolean;
   supportCode?: Partial<Record<LanguageId, string>>;
+  contentSha256?: string;
+  contentLength?: number;
+  firstParty?: boolean;
 };
 export type JudgeJob = {
   id: string;

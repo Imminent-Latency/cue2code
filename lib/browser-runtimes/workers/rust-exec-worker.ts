@@ -6,13 +6,18 @@ import {
   checkRustWasm,
   parseRiwb1Bundle,
 } from "@cue2code/rustc-wasm";
-import { fetchCachedRuntimeAsset } from "../asset-cache";
+import {
+  fetchCachedRuntimeAsset,
+  workerRuntimeAssetUrl,
+} from "../asset-cache";
 
 const ctx =
   typeof self !== "undefined" ? (self as DedicatedWorkerGlobalScope) : null;
 
-const RUSTC_WASM_URL = "/runtimes/rust/rustc.wasm";
-const SYSROOT_BUNDLE_URL = "/runtimes/rust/sysroot-wasip1.bundle";
+const RUSTC_WASM_URL = workerRuntimeAssetUrl("/runtimes/rust/rustc.wasm");
+const SYSROOT_BUNDLE_URL = workerRuntimeAssetUrl(
+  "/runtimes/rust/sysroot-wasip1.bundle",
+);
 
 let loadPromise: Promise<{
   rustcModule: WebAssembly.Module;

@@ -30,6 +30,7 @@ export default function AocHelpChat({
   activeFile,
   entryPath,
   sessionId,
+  problemSnapshot,
 }: {
   day: number;
   language: LanguageId;
@@ -43,6 +44,12 @@ export default function AocHelpChat({
   activeFile?: string;
   entryPath?: string;
   sessionId?: string;
+  problemSnapshot?: {
+    title?: string;
+    part1Html?: string;
+    part2Html?: string;
+    examples?: unknown[];
+  };
 }) {
   const cfg = languageConfig(language);
   const [draftThreadIds, setDraftThreadIds] = useState<string[]>([]);
@@ -142,6 +149,7 @@ export default function AocHelpChat({
           ...(activeFile ? { activeFile } : {}),
           ...(entryPath ? { entryPath } : {}),
           ...(sessionId ? { sessionId } : {}),
+          ...(problemSnapshot?.part1Html ? { aocProblemSnapshot: problemSnapshot } : {}),
         },
       ]);
       const res = await api(
@@ -158,6 +166,7 @@ export default function AocHelpChat({
           ...(activeFile ? { activeFile } : {}),
           ...(entryPath ? { entryPath } : {}),
           ...(sessionId ? { sessionId } : {}),
+          ...(problemSnapshot?.part1Html ? { aocProblemSnapshot: problemSnapshot } : {}),
         },
         { signal: controller.signal },
       );

@@ -1,0 +1,39 @@
+---
+feature: platform-runtime-and-blob-seams
+type: feature
+doctrack_version: "3.0.0"
+files:
+  - lib/platform/types.ts
+  - lib/platform/context.ts
+  - lib/platform/capabilities.ts
+  - lib/platform/index.ts
+  - lib/blob/types.ts
+  - lib/blob/node-fs.ts
+  - lib/blob/context.ts
+  - lib/blob/conformance.ts
+  - lib/blob/index.ts
+  - lib/problem-content.ts
+  - lib/client-problem-cache.ts
+  - packages/runtimes/src/asset-urls.ts
+last_updated: 2026-12-10
+status: active
+tags:
+  - doctrack/type/feature
+  - doctrack/status/active
+  - doctrack/audience/claude
+---
+
+# Platform Runtime and Blob Seams
+
+## Purpose
+Provides vendor-neutral extension seams for request authorization, runtime capability gating, LLM gateway concurrency/failover/metering, background job dispatching, distributed abort/lock coordination, trace preprocessing, pluggable binary object storage (`BlobStore`), zero-verbatim third-party problem persistence with client-side IndexedDB caching, and external WASM runtime asset hosting.
+
+## Key Modules
+- **`lib/platform/`**: `AsyncLocalStorage` context (`withPlatformContext`, `getPlatformContext`, `setDefaultPlatformContext`, `withLlmPriority`, `getLlmPriority`), runtime capabilities (`getCapabilities`, `hasCapability`, `assertCapability`), and hook contracts (`JobDispatcher`, `RunCoordinator`, `LlmGatewayHooks`, `TracePreprocessor`).
+- **`lib/blob/`**: Async binary storage contract (`BlobStore`), local `NodeFsBlobStore`, `withBlobStore` tenant isolation, and `runBlobStoreConformanceSuite()`. Consumed by `ReviewFlags` (`lib/review-flags.ts`) and `/api/review-flags`.
+- **`lib/problem-content.ts`**: Central policy helpers (`sha256Hex`, `isFirstPartyProblem`, `stripLeetCodeProblemForStorage`, `hydrateTransientProblem`, `stripAocDayForStorage`, `stripVerbatimProblemContentDeep`) enforced across `AttemptStore`, `AocStore`, `TraceStore`, `AiFeedbackStore`, and `ReviewFlags`.
+- **`lib/client-problem-cache.ts`**: Browser IndexedDB (`c2c-problem-cache`) storage for LeetCode statements/starters and AoC puzzle HTML/examples/inputs, integrated into `components/workspace.tsx`, `components/java-help.tsx`, `components/aoc-view.tsx`, `components/aoc-workbench.tsx`, and `components/aoc-help.tsx`.
+- **`packages/runtimes/src/asset-urls.ts`**: `resolveRuntimeAssetBaseUrl`, `runtimeAssetUrl`, `runtimeWorkerUrl`, `workerRuntimeAssetUrl`, and `runtimeFetchInit` keeping worker scripts same-origin while allowing `NEXT_PUBLIC_C2C_RUNTIMES_BASE_URL` to serve binary WASM assets via anonymous CORS.
+
+## Decisions
+- [[decisions/chose-pluggable-runtime-seams-and-client-problem-cache|Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings]]

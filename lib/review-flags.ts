@@ -1,17 +1,12 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { getBlobStore, NodeFsBlobStore, type BlobStore } from "./blob";
 import { readAgentSettings } from "./agent-settings-store";
 import { traces, redact, traceHash, type TraceStore } from "./agent-traces";
 import { aocDatabase } from "./aoc-store";
 import { store, database } from "./store";
 import { prescriptionSchema } from "./prescription-types";
+import { stripVerbatimProblemContentDeep } from "./problem-content";
 import { replay } from "./recording";
 import { validateEditorContext } from "./editor-context";
 import type { Attempt } from "./types";
@@ -29,13 +24,18 @@ const SCREENSHOT_DATA_URL_RE =
 
 export class ReviewFlags {
   private readonly screenshotDir: string;
+  private readonly hasExplicitDir: boolean;
+  private readonly customBlobStore?: BlobStore;
   private initPromise?: Promise<void>;
   private initializing = false;
 
   constructor(
     readonly log: TraceStore,
     screenshotDir?: string,
+    blobStore?: BlobStore,
   ) {
+    this.hasExplicitDir = Boolean(screenshotDir);
+    this.customBlobStore = blobStore;
     this.screenshotDir = screenshotDir
       ? path.resolve(/* turbopackIgnore: true */ screenshotDir)
       : log.file === ":memory:" || log.file === ":custom:"
@@ -46,12 +46,21 @@ export class ReviewFlags {
           );
   }
 
+  private resolveBlobStore(): BlobStore {
+    return (
+      this.customBlobStore ??
+      (!this.hasExplicitDir ? getBlobStore() : undefined) ??
+      new NodeFsBlobStore(this.screenshotDir)
+    );
+  }
+
   static async open(
     log?: TraceStore,
     screenshotDir?: string,
+    blobStore?: BlobStore,
   ): Promise<ReviewFlags> {
     const resolved = log ?? (await traces());
-    return new ReviewFlags(resolved, screenshotDir).ready();
+    return new ReviewFlags(resolved, screenshotDir, blobStore).ready();
   }
 
   async ready(): Promise<this> {
@@ -79,22 +88,19 @@ export class ReviewFlags {
     }
   }
 
-  getScreenshot(id: string): { bytes: Buffer; mime: string } | null {
+  async getScreenshot(id: string): Promise<{ bytes: Buffer; mime: string } | null> {
     if (!UUID_RE.test(id)) return null;
-    for (const [ext, mime] of [
+    const blobStore = this.resolveBlobStore();
+    for (const [ext, fallbackMime] of [
       ["jpg", "image/jpeg"],
       ["png", "image/png"],
       ["webp", "image/webp"],
     ] as const) {
-      const candidate = path.resolve(
-        /* turbopackIgnore: true */ this.screenshotDir,
-        `${id}.${ext}`,
-      );
-      if (!candidate.startsWith(this.screenshotDir + path.sep)) continue;
-      if (existsSync(/* turbopackIgnore: true */ candidate)) {
+      const obj = await blobStore.get(`${id}.${ext}`);
+      if (obj) {
         return {
-          bytes: readFileSync(/* turbopackIgnore: true */ candidate),
-          mime,
+          bytes: obj.body,
+          mime: obj.contentType || fallbackMime,
         };
       }
     }
@@ -242,22 +248,14 @@ export class ReviewFlags {
         if (imgMatch) {
           const rawSubtype = imgMatch[1].toLowerCase();
           const ext = rawSubtype === "jpeg" ? "jpg" : rawSubtype;
+          const mime = ext === "jpg" ? "image/jpeg" : `image/${ext}`;
           const bytes = Buffer.from(imgMatch[2], "base64");
           if (bytes.length > 0 && bytes.length <= 5 * 1024 * 1024) {
-            mkdirSync(/* turbopackIgnore: true */ this.screenshotDir, {
-              recursive: true,
-              mode: 0o700,
-            });
-            const dest = path.resolve(
-              /* turbopackIgnore: true */ this.screenshotDir,
-              `${input.id}.${ext}`,
-            );
-            writeFileSync(/* turbopackIgnore: true */ dest, bytes);
-            chmodSync(/* turbopackIgnore: true */ dest, 0o600);
+            await this.resolveBlobStore().put(`${input.id}.${ext}`, bytes, mime);
             hasScreenshot = true;
           }
         }
-        // Keep screenshots on disk rather than bloating the JSON bundle.
+        // Keep screenshots in BlobStore rather than bloating the JSON bundle.
         storedTarget = { ...target, screenshotDataUrl: undefined };
       }
 
@@ -495,10 +493,10 @@ export class ReviewFlags {
       format: "cue2code-review-flag",
       version: 1,
       capturedAt: at,
-      target: storedTarget,
-      context,
+      target: stripVerbatimProblemContentDeep(storedTarget) as ReviewFlag["bundle"]["target"],
+      context: stripVerbatimProblemContentDeep(context),
       settingsAtCapture,
-      traces: captured,
+      traces: stripVerbatimProblemContentDeep(captured),
       traceNote,
     };
     const encoded = JSON.stringify(redact(bundle));

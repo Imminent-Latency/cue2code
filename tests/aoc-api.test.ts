@@ -8,6 +8,7 @@ import { POST as postAocRun } from "../app/api/aoc/run/route";
 import { aocHelpRunKey, registerActiveRun } from "../lib/agent-abort";
 import { aocDatabase } from "../lib/aoc-store";
 import { findJavaToolchain } from "../lib/aoc-runner";
+import { sha256Hex } from "../lib/problem-content";
 
 process.env.C2C_DATABASE = ":memory:";
 process.env.C2C_AOC_DATABASE = ":memory:";
@@ -120,7 +121,9 @@ test("AoC API routes enforce localRequest, manage real per-day project dirs + su
   );
   assert.equal(saveInputRes.status, 200);
   const saveInputJson = await saveInputRes.json();
-  assert.equal(saveInputJson.day.puzzleInput, "10\n20\n");
+  assert.equal(saveInputJson.day.puzzleInput, undefined);
+  assert.equal(saveInputJson.day.hasPuzzleInput, true);
+  assert.equal(saveInputJson.day.puzzleInputSha256, sha256Hex("10\n20\n"));
   assert.equal(saveInputJson.projects.java.files["input.txt"], "10\n20\n");
 
   const saveSubRes = await postAoc(

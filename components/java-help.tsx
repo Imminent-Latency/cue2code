@@ -14,7 +14,7 @@ import {
   derivePromptbookThreads,
   normalizePromptbookThreadId,
 } from "@/lib/promptbook";
-import type { JavaHelp, EvidenceEvent } from "@/lib/types";
+import type { JavaHelp, EvidenceEvent, Problem } from "@/lib/types";
 import type { EditorChatBinding } from "./use-editor-chat";
 import { SavedCodeContext } from "./chat-code-context";
 export type RecordHelp = (
@@ -149,6 +149,7 @@ export default function JavaHelpChat({
   onClose,
   editor,
   language = "java",
+  problemSnapshot,
   embedded = false,
 }: {
   attemptId: string;
@@ -159,6 +160,7 @@ export default function JavaHelpChat({
   onClose: () => void;
   editor: EditorChatBinding;
   language?: LanguageId;
+  problemSnapshot?: Problem;
   embedded?: boolean;
 }) {
   const cfg = languageConfig(language);
@@ -355,6 +357,7 @@ export default function JavaHelpChat({
           action: "ask",
           attemptId,
           ...request,
+          ...(problemSnapshot?.content ? { problemSnapshot } : {}),
         },
         { signal: controller.signal },
       );

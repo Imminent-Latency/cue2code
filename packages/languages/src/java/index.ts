@@ -6,7 +6,11 @@ import {
   type LanguageIntelligencePlugin,
   type SnippetDef,
 } from "@cue2code/intellisense";
-import { defaultWorkerPoolRunner, type LanguageRuntimePlugin } from "@cue2code/runtimes";
+import {
+  defaultWorkerPoolRunner,
+  runtimeWorkerUrl,
+  type LanguageRuntimePlugin,
+} from "@cue2code/runtimes";
 import { javaCompletions } from "./completions";
 import { JavaEngine } from "./engine";
 import {
@@ -111,12 +115,12 @@ export function createJavaRuntimePlugin(
     id: "java",
     label: "Java 25 (TeaVM WASM)",
     engineLabel,
-    workerUrl: "/runtimes/java/exec-worker.js",
+    workerUrl: runtimeWorkerUrl("/runtimes/java/exec-worker.js"),
     hostKey: "java",
     offlineCapable: true,
     run: (req) =>
       runner.run(req, {
-        workerUrl: "/runtimes/java/exec-worker.js",
+        workerUrl: runtimeWorkerUrl("/runtimes/java/exec-worker.js"),
         hostKey: "java",
         engineLabel,
       }),

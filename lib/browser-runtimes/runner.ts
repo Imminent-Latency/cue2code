@@ -1,5 +1,6 @@
 "use client";
 
+import { runtimeWorkerUrl } from "@cue2code/runtimes";
 import type { LanguageId } from "../languages";
 
 export type BrowserRunRequest = {
@@ -37,16 +38,16 @@ const warmedHosts = new Set<string>();
 function workerUrlFor(language: LanguageId): string | null {
   switch (language) {
     case "python":
-      return "/runtimes/python/exec-worker.js";
+      return runtimeWorkerUrl("/runtimes/python/exec-worker.js");
     case "javascript":
     case "typescript":
-      return "/runtimes/js/exec-worker.js";
+      return runtimeWorkerUrl("/runtimes/js/exec-worker.js");
     case "cpp":
-      return "/runtimes/cpp/exec-worker.js";
+      return runtimeWorkerUrl("/runtimes/cpp/exec-worker.js");
     case "rust":
-      return "/runtimes/rust/exec-worker.js";
+      return runtimeWorkerUrl("/runtimes/rust/exec-worker.js");
     case "java":
-      return "/runtimes/java/exec-worker.js";
+      return runtimeWorkerUrl("/runtimes/java/exec-worker.js");
     default:
       return null;
   }

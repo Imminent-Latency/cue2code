@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { failure, httpError, json, localRequest } from "@/lib/http";
 import { ALL_LANGUAGE_IDS, languageIdSchema } from "@/lib/languages";
+import { assertCapability, hasCapability } from "@/lib/platform/capabilities";
 import { activeProfileId } from "@/lib/practice-storage.mjs";
 import { resolveProfileLanguage } from "@/lib/profiles";
 import { database } from "@/lib/store";
@@ -190,7 +191,7 @@ async function defaultLang() {
 
 export async function GET(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const store = await aocDatabase();
     return json({
       year: AOC_YEAR,
@@ -205,9 +206,9 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const body = postSchema.parse(await req.json());
-    localRequest(req);
+    await localRequest(req);
     const store = await aocDatabase();
 
     if (body.action === "save-calendar") {
@@ -262,14 +263,33 @@ export async function POST(req: Request) {
         throw httpError("Could not parse puzzle description for this day.", 502);
       }
       const day = await store.saveFetchedDay(fetched, "public", lang);
-      return json({ day, cached: false });
+      return json({
+        day: {
+          ...day,
+          part1Html: fetched.part1Html,
+          ...(fetched.part2Html ? { part2Html: fetched.part2Html } : {}),
+          ...(fetched.examples?.length
+            ? {
+                examples: [
+                  ...day.examples,
+                  ...fetched.examples.filter(
+                    (ex) => !day.examples.some((existingEx) => existingEx.input === ex.input),
+                  ),
+                ],
+              }
+            : {}),
+        },
+        cached: false,
+      });
     }
 
     if (body.action === "save-input") {
       const day = await store.saveInput(body.day, body.input, body.source, AOC_YEAR);
-      const projects = Object.fromEntries(
-        ALL_LANGUAGE_IDS.map((lang) => [lang, store.getProject(body.day, lang, AOC_YEAR)]),
-      );
+      const projects = hasCapability("aocWorkspaces")
+        ? Object.fromEntries(
+            ALL_LANGUAGE_IDS.map((lang) => [lang, store.getProject(body.day, lang, AOC_YEAR)]),
+          )
+        : {};
       return json({
         day,
         projects,
@@ -325,6 +345,21 @@ export async function POST(req: Request) {
         },
       );
       return json({ day, days: await store.listDaySummaries(AOC_YEAR) });
+    }
+
+    if (
+      body.action === "fs-write" ||
+      body.action === "fs-create-file" ||
+      body.action === "fs-create-folder" ||
+      body.action === "fs-rename" ||
+      body.action === "fs-delete" ||
+      body.action === "fs-reset-day" ||
+      body.action === "set-entry-file"
+    ) {
+      assertCapability(
+        "aocWorkspaces",
+        "Server-side AoC workspaces are disabled in this runtime.",
+      );
     }
 
     if (body.action === "fs-write") {

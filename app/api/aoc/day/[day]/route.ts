@@ -1,6 +1,7 @@
 import { failure, httpError, json, localRequest } from "@/lib/http";
 import { aocHelpRunKey, hasActiveRun } from "@/lib/agent-abort";
 import { ALL_LANGUAGE_IDS, type LanguageId } from "@/lib/languages";
+import { hasCapability } from "@/lib/platform/capabilities";
 import { activeProfileId } from "@/lib/practice-storage.mjs";
 import { resolveProfileLanguage } from "@/lib/profiles";
 import { database } from "@/lib/store";
@@ -14,7 +15,7 @@ export async function GET(
   { params }: { params: Promise<{ day: string }> },
 ) {
   try {
-    localRequest(req);
+    await localRequest(req);
     const { day: rawDay } = await params;
     const dayNum = Number(rawDay);
     if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > 25) {
@@ -44,14 +45,16 @@ export async function GET(
     const starters = Object.fromEntries(
       ALL_LANGUAGE_IDS.map((lang) => [lang, aocStarterSource(lang, dayNum)]),
     ) as Record<LanguageId, string>;
-    const projects = Object.fromEntries(
-      await Promise.all(
-        ALL_LANGUAGE_IDS.map(async (lang) => [
-          lang,
-          await store.ensureProjectForDay(dayNum, lang, AOC_YEAR),
-        ]),
-      ),
-    ) as Record<LanguageId, Awaited<ReturnType<typeof store.ensureProjectForDay>>>;
+    const projects = hasCapability("aocWorkspaces")
+      ? (Object.fromEntries(
+          await Promise.all(
+            ALL_LANGUAGE_IDS.map(async (lang) => [
+              lang,
+              await store.ensureProjectForDay(dayNum, lang, AOC_YEAR),
+            ]),
+          ),
+        ) as Record<LanguageId, Awaited<ReturnType<typeof store.ensureProjectForDay>>>)
+      : {};
     return json({
       day,
       starters,

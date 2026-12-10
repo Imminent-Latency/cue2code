@@ -121,10 +121,15 @@ export type AocDayRecord = {
   title: string;
   part1Html: string;
   part2Html?: string;
+  hasPart2?: boolean;
+  part1ContentSha256?: string;
+  part2ContentSha256?: string;
   stars: 0 | 1 | 2;
   solvedAnswers: { part1?: string; part2?: string };
   examples: AocExampleCase[];
   puzzleInput?: string;
+  hasPuzzleInput?: boolean;
+  puzzleInputSha256?: string;
   puzzleInputSource?: "bridge" | "manual";
   puzzleInputFetchedAt?: number;
   fetchedAt?: number;

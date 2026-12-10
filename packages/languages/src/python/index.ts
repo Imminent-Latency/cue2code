@@ -7,6 +7,7 @@ import {
   type LanguageHostHooks,
   type LanguageIntelligencePlugin,
 } from "@cue2code/intellisense";
+import { runtimeWorkerUrl } from "@cue2code/runtimes";
 import { findPythonRunnableLines, maskPythonSource } from "./runnable";
 import { extractPythonDocumentSymbols } from "./symbols";
 
@@ -166,7 +167,7 @@ export function createPythonEngine(
 ): WorkerLspEngine {
   return new PythonLspEngine({
     name: "Python ty_wasm",
-    workerUrl: "/runtimes/python/lsp-worker.js",
+    workerUrl: runtimeWorkerUrl("/runtimes/python/lsp-worker.js"),
     readyState: PYTHON_READY_STATE,
     readyDetail: "Python 3.14 · ty_wasm + ruff-wasm browser LSP",
     warmingState: "Warming Python…",

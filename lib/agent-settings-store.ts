@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { c2cEnv } from "./env.mjs";
+import { getPlatformContext } from "./platform/context";
 import {
   agentSettingsSchema,
   lowSettings,
@@ -38,11 +39,16 @@ function withNormalizedPreferences(
   };
 }
 export function readAgentSettings(
-  file = settingsFile(),
+  file?: string,
   model = baselineAgentModel(),
 ): AgentSettings {
+  if (file === undefined) {
+    const custom = getPlatformContext()?.readAgentSettings;
+    if (custom) return custom();
+  }
+  const resolvedFile = file ?? settingsFile();
   try {
-    const raw = JSON.parse(readFileSync(file, "utf8"));
+    const raw = JSON.parse(readFileSync(resolvedFile, "utf8"));
     // Older saved Custom configurations gain new features gracefully.
     if (
       raw?.version === 1 &&
@@ -79,7 +85,7 @@ export function readAgentSettings(
 }
 export function saveAgentSettings(
   input: unknown,
-  file = settingsFile(),
+  file?: string,
   model = baselineAgentModel(),
 ) {
   const parsed = agentSettingsSchema.parse(input);
@@ -89,11 +95,12 @@ export function saveAgentSettings(
     parsed.defaultLanguage,
     parsed.preset === "custom" ? parsed.auditorFallback : undefined,
   );
-  mkdirSync(path.dirname(file), { recursive: true });
-  const temporary = file + "." + crypto.randomUUID() + ".tmp";
+  const resolvedFile = file ?? settingsFile();
+  mkdirSync(path.dirname(resolvedFile), { recursive: true });
+  const temporary = resolvedFile + "." + crypto.randomUUID() + ".tmp";
   writeFileSync(temporary, JSON.stringify(settings, null, 2) + "\n", {
     mode: 0o600,
   });
-  renameSync(temporary, file);
+  renameSync(temporary, resolvedFile);
   return settings;
 }

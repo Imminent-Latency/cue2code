@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { runtimeFetchInit, workerRuntimeAssetUrl } from "../asset-cache";
 
 const ctx = self as DedicatedWorkerGlobalScope;
 
@@ -10,10 +11,13 @@ let libsGlobalSource = "";
 let sucraseTransform: ((code: string, opts: { transforms: string[] }) => { code: string }) | null = null;
 
 const readyPromise = (async () => {
+  const qjsUrl = workerRuntimeAssetUrl("/runtimes/js/quickjs-ng.mjs");
+  const libsUrl = workerRuntimeAssetUrl("/runtimes/js/leetcode-js-libs.global.js");
+  const sucraseUrl = workerRuntimeAssetUrl("/runtimes/js/sucrase.mjs");
   const [qjsMod, libsTxt, sucraseMod] = await Promise.all([
-    dynamicImport("/runtimes/js/quickjs-ng.mjs"),
-    fetch("/runtimes/js/leetcode-js-libs.global.js").then((r) => r.text()),
-    dynamicImport("/runtimes/js/sucrase.mjs"),
+    dynamicImport(qjsUrl),
+    fetch(libsUrl, runtimeFetchInit(libsUrl)).then((r) => r.text()),
+    dynamicImport(sucraseUrl),
   ]);
   QuickJS = await qjsMod.newQuickJSWASMModuleFromVariant(qjsMod.quickjsNgVariant);
   libsGlobalSource = libsTxt;

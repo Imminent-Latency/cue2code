@@ -13,6 +13,7 @@ import {
   selectCppCompileSources,
 } from "../../aoc-project";
 import { maskCommentsAndLiterals } from "../../runnable-lines";
+import { workerRuntimeAssetUrl } from "../asset-cache";
 
 const ctx =
   typeof self !== "undefined" ? (self as DedicatedWorkerGlobalScope) : null;
@@ -26,9 +27,9 @@ let commandsPromise: Promise<any> | null = null;
 
 function ensureClang() {
   if (!commandsPromise) {
-    commandsPromise = dynamicImport("/runtimes/cpp/yowasp/bundle.js").then(
-      (mod) => mod.commands,
-    );
+    commandsPromise = dynamicImport(
+      workerRuntimeAssetUrl("/runtimes/cpp/yowasp/bundle.js"),
+    ).then((mod) => mod.commands);
   }
   return commandsPromise;
 }
