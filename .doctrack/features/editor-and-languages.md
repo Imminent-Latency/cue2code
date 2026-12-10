@@ -125,6 +125,10 @@ flowchart TD
 - `installSpelling` (`components/editor-spelling.ts`), `commentWords`, `codingVocabulary` (`lib/spelling.ts`)
 - `readJavaReference`, `JavaResearch`, `readCppReference`, `CppResearch` (`lib/java-reference.ts`, `lib/java-research.ts`, `lib/cpp-reference.ts`, `lib/cpp-research.ts`)
 
+## Local runtime setup
+
+The application stages the bundled Java language server, a verified Rust release and npm runtime assets through `npm run prepare-app`. Local practice and contributor setup share this pipeline. See [[decisions/version-java-lsp-for-local-setup|Version the Java browser bundle]].
+
 ## Notes
 - **Coordinate Shifting**: Both `JavaEngine` and `CppLspServer` wrap LeetCode starter code with synthetic helper definitions (`ListNode`, `TreeNode`, etc.) and shift positions/ranges back before returning diagnostics, completions, quick fixes, hover, or definitions to Monaco.
 - **Snapshot Verification**: `validateEditorContext` strictly validates `EditorChatContext` against persisted recording replay or saved `coachedCode` rather than the unsaved live Monaco model.
