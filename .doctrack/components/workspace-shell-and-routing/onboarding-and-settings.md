@@ -5,7 +5,7 @@ files:
   - components/welcome-onboarding.tsx
   - components/settings-view.tsx
   - components/connections-view.tsx
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -39,6 +39,7 @@ Implements the 4-step first-run profile onboarding wizard (`WelcomeOnboarding`),
 - **`SettingsView`**: Pure shell around `<PageHeader title="Settings" />` and `<PageTabs>` (`PageTabPanel` per section; only the active section is mounted since `PageTabs` uses `keepMounted={false}`). Receives pre-built `pages` from `Workspace` (`AgentSettings`, `ConnectionsView`, `DataManagement`).
 
 ### `components/connections-view.tsx`
+- The Extension setup disclosure guides users through Load unpacked, the bridge permission page, and checking the session in the same browser. See [[guides/setup|Setup]].
 - **`ConnectionsView`** (`ConnectionsViewProps`): Pure `.connections-page` view displaying status cards (`Panel.connection-card`) for:
   1. **LeetCode** (`BridgeConnection`): Status line, primary connect/verify action, `"Check status"`, and `<details className="connection-setup">` auto-expanded when `kind` is `"extension-missing" | "permissions-missing" | "unsupported-browser" | "untrusted-origin"`.
   2. **Advent of Code 2026** (`AocConnection`, optional): Status line + login/recheck actions. When both bridges report the same browser-level failure (`sharedBridgeIssue`: `unsupported-browser` or `untrusted-origin`, bridge unreachable), the AoC card shows a single "Waiting on the browser bridge (see LeetCode)" line with no actions, and the LeetCode action re-checks both bridges.

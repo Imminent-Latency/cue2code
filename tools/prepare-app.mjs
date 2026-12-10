@@ -1,4 +1,6 @@
-import { cp, mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, rename, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { unzipSync, strFromU8 } from "fflate";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { build } from "esbuild";
@@ -84,25 +86,21 @@ if (existsSync(sortedDestPath)) {
 } else if (existsSync(sortedCachePath)) {
   await cp(sortedCachePath, sortedDestPath);
 } else {
-  const { execFileSync } = await import("node:child_process");
+  console.log("[python] Downloading sortedcontainers 2.4.0...");
+  const wheelUrl = "https://files.pythonhosted.org/packages/32/46/9cb0e58b2deb7f82b84065f37f3bffeb12413f947f9388e4cac22c4621ce/sortedcontainers-2.4.0-py2.py3-none-any.whl";
+  const response = await fetch(wheelUrl, { signal: AbortSignal.timeout(60000) });
+  if (!response.ok) throw new Error(`Could not download sortedcontainers: HTTP ${response.status}`);
+  const wheel = new Uint8Array(await response.arrayBuffer());
+  if (createHash("sha256").update(wheel).digest("hex") !== "a163dcaede0f1c021485e957a39245190e74249897e2ae4b2aa38595db237ee0") {
+    throw new Error("Checksum mismatch for sortedcontainers 2.4.0");
+  }
+  const modules = unzipSync(wheel, { filter: ({ name }) => name.startsWith("sortedcontainers/") && name.endsWith(".py") });
+  const files = Object.fromEntries(Object.entries(modules).map(([name, source]) => [name, strFromU8(source)]));
   await ensureDir(path.dirname(sortedLocalCache));
-  execFileSync(
-    "python3",
-    [
-      "-c",
-      `import io, json, urllib.request, zipfile
-meta = json.loads(urllib.request.urlopen("https://pypi.org/pypi/sortedcontainers/2.4.0/json", timeout=30).read())
-url = next(u["url"] for u in meta["urls"] if u["filename"].endswith(".whl"))
-data = urllib.request.urlopen(url, timeout=30).read()
-z = zipfile.ZipFile(io.BytesIO(data))
-out = {n: z.read(n).decode("utf-8") for n in z.namelist() if n.startswith("sortedcontainers/") and n.endswith(".py")}
-payload = json.dumps(out)
-open("${sortedDestPath}", "w").write(payload)
-open("${sortedLocalCache}", "w").write(payload)
-`,
-    ],
-    { stdio: "inherit" },
-  );
+  const tempFile = `${sortedLocalCache}.${randomUUID()}.tmp`;
+  await writeFile(tempFile, JSON.stringify(files));
+  await rename(tempFile, sortedLocalCache);
+  await cp(sortedLocalCache, sortedDestPath);
 }
 
 // 2b. JS / TS runtime libs (lodash + all 10 @datastructures-js/* packages), quickjs-ng, sucrase, esbuild-wasm

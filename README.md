@@ -4,100 +4,41 @@ A Java-first coding assessment app with a bounded learning loop:
 
 **Practice → capture evidence → initial reflection form → conversational reflection → optional focused practice → choose the next activity.**
 
-Latest work checkpoint: [November 23 — question review implementation, Stock findings, and pending improvements](docs/IMPLEMENTATION.md#status-checkpoint--november-23-2026).
+## Run locally
 
-## Grounded Java coaching
-
-New AI replies include clickable citations and expandable **Sources & assumptions** with the actual retrieved excerpts, Java version, and retrieval time. The coach can inspect frozen code through the browser Java engine, read versioned Oracle documentation and pinned OpenJDK source, and search official documentation domains. Community references require an attempted primary lookup and official search first, and cannot independently justify grading. Existing saved replies retain their original evidence.
-
-Technical claims pass receipt validation and a separate evidence audit using the selected feature model and effort. One revision is allowed before an unverifiable reply is rejected. This adds model usage and latency; it reduces unsupported feedback rather than guaranteeing correctness. The editor profile is Java 25; the judge runtime remains unknown until explicitly established.
-
-## Getting Started (Local Self-Hosting)
-
-Cue2Code is designed to be self-hosted on **`127.0.0.1`** on your own machine (macOS or Linux). All practice data, recordings, snapshots, and diagnostics stay in local SQLite files, and your LeetCode session cookies remain inside your browser.
-
-### Prerequisites
-
-- **Node.js 26+** (uses built-in `node:sqlite`), **npm**, and **Git**
-- **JDK 25** (needed **once** on a fresh clone so `npm run java:prepare` can build the in-browser Java language-server JARs; normal app use runs Java inside the browser via CheerpJ)
-- **clangd** *(optional — needed for C++23 semantic completion, hover signatures, and compiler diagnostics via `-std=c++23`; on macOS, Xcode Command Line Tools provides `/usr/bin/clangd`, or install LLVM via Homebrew)*
-- **A Chromium browser** (Chrome, Chromium, Brave, Arc, Dia, or Edge) in a normal, non-incognito profile
-- **At least one AI runtime** *(optional — needed for AI coaching, Java help, and problem selection; reuses existing local CLI subscriptions with no API keys required)*:
-  - **OpenAI (Codex):** Codex CLI (`npm install -g @openai/codex`) → `codex login`
-  - **Claude (Claude SDK · ACP):** Claude Code CLI (`npm install -g @anthropic-ai/claude-code`) → `claude auth login` *(or set `ANTHROPIC_API_KEY`; `@agentclientprotocol/claude-agent-acp` is installed automatically by `npm install`)*
-  - **Antigravity (Gemini · ACP):** Antigravity CLI (`agy`) → `agy acp --login` or interactive `agy` *(Google AI Pro/Ultra, or set `GEMINI_API_KEY`)*
-
----
-
-### 1. Clone, Install Dependencies & Prepare Java Assets
+On macOS or Linux, install Node.js 26 or newer with npm. [Clone or download Cue2Code](https://github.com/Imminent-Latency/duoleetcode), then run this command from the checkout.
 
 ```sh
-git clone https://github.com/Imminent-Latency/duoleetcode.git
-cd duoleetcode
-npm install
+npm run local
 ```
 
-On a **fresh clone**, build the in-browser Java 25 completion JARs **before** running `npm run dev` or `npm run build` (downloads pinned Eclipse JDT LS, `javacs`, and Maven once; requires `JAVA_HOME` pointing to JDK 25 and internet access):
+The first run needs internet access. It installs the locked dependencies, prepares the browser language runtimes, builds Cue2Code and starts the practice server. Open **[http://127.0.0.1:4318](http://127.0.0.1:4318)**. To try the app immediately, go to **Settings → Connections → Open a demo assessment**. Practice data stays in local SQLite files.
 
-```sh
-JAVA_HOME=/path/to/jdk-25 npm run java:prepare
-```
+**To stop**, press Ctrl+C in the terminal. **To return**, run `npm start` from the same directory. After updating the checkout, run `npm run local` to rebuild it.
 
----
+### Connect LeetCode or Advent of Code
 
-### 2. Install the LeetCode Browser Extension
+1. Open `chrome://extensions` in your regular Chromium browser profile. In Edge, use `edge://extensions`.
+2. Enable **Developer mode**, choose **Load unpacked**, and select the **`spikes/leetcode/extension`** folder inside the checkout. The launcher prints its full path.
+3. The **Cue2Code Local Bridge** setup tab opens. Select the site you want and approve the browser prompt. You can return here from the extension’s **Details → Extension options**.
+4. Refresh **Settings → Connections** in Cue2Code in that browser. Sign in to the site when prompted. After an extension update, click **Reload** on its extensions page.
 
-Cue2Code talks to LeetCode through an unpacked Manifest V3 browser extension (**Cue2Code Local Bridge** `v0.1.8`) so your LeetCode session cookies stay inside your browser and never touch the Node server. The unpacked extension in `spikes/leetcode/extension` is ready to load out of the box.
+<details>
+<summary>Enable AI coaching</summary>
 
-1. Open your Chromium browser and navigate to **`chrome://extensions`**.
-2. Enable **Developer mode** (toggle in the top-right corner).
-3. Click **Load unpacked** and select the **`spikes/leetcode/extension`** folder inside this repository.
-4. Confirm **Cue2Code Local Bridge** (`0.1.8`) appears and is enabled.
+Install and sign in to the provider you want on the server machine. Use `codex login` for Codex, `claude auth login` for Claude Code, or `agy acp --login` for Antigravity. Open **Settings** to select your team and save it. You can also configure an OpenAI-compatible endpoint there. The local demo and editor work without a provider.
 
-> **Updating the extension later:** After pulling changes to `spikes/leetcode/extension` (or regenerating it via `npm run leetcode:extension`), open `chrome://extensions` and click **Reload (`↻`)** on **Cue2Code Local Bridge** (required for C++23 judging in `v0.1.7+`).
+</details>
 
----
+## Contribute with a coding agent
 
-### 3. Authenticate an AI Runtime (Optional)
+Give your coding agent this prompt from the repository root.
 
-Sign in to whichever provider(s) you plan to use on the same machine running the server:
+> Set up Cue2Code for development in a separate worktree. Follow CONTRIBUTING.md, verify the checkout, and start the sandbox. Give me its URL and report any checks that failed.
 
-| Team / Provider | Host Setup | Subscription / Auth |
-| --- | --- | --- |
-| **OpenAI Team (Low)** *(Astra + Sol)* | Install `codex` CLI (`@agentclientprotocol/codex-acp` is bundled) | Run `codex login` (ChatGPT Plus / Pro / Team) |
-| **Claude Team (Low)** *(Opus 5.5 + Sonnet 5.5)* | `@agentclientprotocol/claude-agent-acp` & `@anthropic-ai/claude-agent-sdk` are installed by `npm install`; install `claude` CLI for subscription auth | Run `claude auth login` (Claude Pro / Max) or export `ANTHROPIC_API_KEY` |
+The [contributor guide](CONTRIBUTING.md) has the same commands for humans, plus instructions for the project knowledge graph, extension development and toolchain builds.
 
----
-
-### 4. Start the Webserver
-
-Keep the server bound to loopback (`127.0.0.1` / `localhost`, default port **`4318`**) — the browser extension only accepts requests from local loopback origins, and the server has no multi-user auth layer (**do not expose it on `0.0.0.0` or a public network**).
-
-- **Development server:**
-  ```sh
-  npm run dev
-  ```
-- **Production server** (recommended for regular practice — faster page loads):
-  ```sh
-  npm run build
-  npm start
-  ```
-- **Sandbox / test mode** (uses an isolated database so personal practice history is untouched; stop the regular server first since both use port `4318`):
-  ```sh
-  npm run dev:test
-  ```
-
-Open **[http://127.0.0.1:4318/](http://127.0.0.1:4318/)** in the **same Chromium browser** where you installed **Cue2Code Local Bridge** (not an Incognito window).
-
----
-
-### 5. First-Run Setup in the App
-
-1. **LeetCode:** Click **Sign in to LeetCode** on **Today** or **Settings → Connections**. A centered sign-in popup opens, logs you in, and closes itself automatically once connected (no LeetCode tab needs to stay open afterward). You can also try the offline local exercise anytime via **Connections → Open a demo assessment**.
-2. **Choose your AI Team in Settings:** Before `.local/agent-settings.json` exists, the default baseline model is `gpt-6.2-sol` (Codex). If you are using **Claude** (or want the two-tier Astra + Sol OpenAI pairing), open **Settings** in the left sidebar, select **OpenAI Team (Low)** or **Claude Team (Low)**—or customize individual features—and click **Save settings**.
-3. **In-browser Java & local C++23:** `javacs` warms automatically in a Web Worker for Java 25 semantic completion and compiler diagnostics (requires internet/CDN access for CheerpJ runtime assets), while C++23 uses a local `clangd` process (`-std=c++23`, configured automatically with LeetCode's standard headers and helper type extraction). **Run** and **Submit** execute on LeetCode's judge in the chosen language (`java` or `cpp`).
-
-### Optional Self-Hosting Environment Variables
+## Optional local environment variables
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
@@ -107,9 +48,17 @@ Open **[http://127.0.0.1:4318/](http://127.0.0.1:4318/)** in the **same Chromium
 | `DUO_TRACE_DATABASE` | Override the agent diagnostics & usage SQLite file path | `<DUO_DATA_DIR>/diagnostics.sqlite` |
 | `DUO_SETTINGS_FILE` | Override the saved agent settings JSON path | `.local/agent-settings.json` |
 | `DUO_AGENT_MODEL` | Override default baseline model before `.local/agent-settings.json` is created | `gpt-6.2-sol` |
-| `DUO_PORT` | Override local HTTP port | `4318` |
+| `DUO_PORT` | Override local HTTP port (the stock bridge trusts port 4318) | `4318` |
 | `DUO_CODEX_BIN` / `DUO_CLAUDE_BIN` | Explicit binary paths if `codex` or `claude` are outside standard `PATH` | Auto-discovered on `PATH` |
 | `DUO_CLANGD_BIN` | Explicit `clangd` binary path for C++23 diagnostics, completion, and hover | Homebrew LLVM or `/usr/bin/clangd` |
+
+Latest work checkpoint: [November 23 — question review implementation, Stock findings, and pending improvements](docs/IMPLEMENTATION.md#status-checkpoint--november-23-2026).
+
+## Grounded Java coaching
+
+New AI replies include clickable citations and expandable **Sources & assumptions** with the actual retrieved excerpts, Java version, and retrieval time. The coach can inspect frozen code through the browser Java engine, read versioned Oracle documentation and pinned OpenJDK source, and search official documentation domains. Community references require an attempted primary lookup and official search first, and cannot independently justify grading. Existing saved replies retain their original evidence.
+
+Technical claims pass receipt validation and a separate evidence audit using the selected feature model and effort. One revision is allowed before an unverifiable reply is rejected. This adds model usage and latency; it reduces unsupported feedback rather than guaranteeing correctness. The editor profile is Java 25; the judge runtime remains unknown until explicitly established.
 
 ## What's implemented
 
@@ -234,15 +183,7 @@ Snapshots normally live in `<CUE_DATA_DIR>/snapshots` (`~/Library/Application Su
 
 ## Verification
 
-```sh
-npm run typecheck
-npm test
-npm run leetcode:test
-npm run build
-npm run agent:smoke
-npm run acp:smoke
-npm run acp:workflow
-```
+Follow the [contributor verification steps](CONTRIBUTING.md#verify-the-checkout). For AI runtime changes, the optional live checks are `npm run agent:smoke`, `npm run acp:smoke`, and `npm run acp:workflow`.
 
 The tests cover atomic multi-cursor edits, Unicode/CRLF, undo/redo/IME outcomes, long-recording seeking, pause/deadline behavior, duplicate retries, conflicting events, source freezing, immutable first responses, origin checks, import insertion, conversation recovery, evidence validation, skip/manual exit, and the existing extension's security/judge behavior. `agent:smoke` makes a real small model request using the signed-in ChatGPT plan. `npx tsx tools/coaching-eval.ts` runs opt-in live coaching regressions against conceptual reasoning, misconceptions, bare agreement, and coached application without changing learner data.
 

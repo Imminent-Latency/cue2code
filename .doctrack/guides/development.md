@@ -1,7 +1,7 @@
 ---
 type: guide
 doctrack_version: "3.0.0"
-last_updated: 2026-12-05
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/guide
@@ -13,28 +13,11 @@ tags:
 
 Step-by-step workflow for running the local Cue2Code server, managing practice/sandbox databases, and developing safely. See [[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]] and [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]] for background.
 
-## Running the server
+## Contributor bootstrap
 
-All server commands run through `tools/practice-server.mjs` and bind strictly to `127.0.0.1:4318` (override port with `DUO_PORT`). Never bind to `0.0.0.0`.
+The [contributor guide](../../CONTRIBUTING.md) is the runbook for humans and agents. In a task worktree, run `npm run setup:dev` to install locked dependencies, stage assets, generate route types and typecheck. Follow [[guides/testing|Testing]] for automated checks. The bridge, native toolchains and authenticated AI smoke tests have separate instructions for tasks that need them.
 
-1. **Development server (with HMR)**:
-   ```bash
-   npm run dev
-   ```
-   Runs `node tools/prepare-app.mjs` then launches `next dev --hostname 127.0.0.1 --port 4318`.
-
-2. **Production server (recommended for daily practice)**:
-   ```bash
-   npm run build
-   npm start
-   ```
-   Runs recovery + legacy bootstrap + daily backup before starting `next start`.
-
-3. **Sandbox / test mode**:
-   ```bash
-   npm run dev:test
-   ```
-   Sets `DUO_MODE=test` so the UI runs against isolated sandbox SQLite databases without touching personal practice data.
+Launch a sandbox with `CUE_DATA_DIR="$PWD/.local/contributor-data" DUO_PORT=4319 npm run dev:test` in a shell without personal data path overrides. Confirm `/api/state` reports sandbox mode. `npm run dev` starts the practice-mode development server. For normal practice use [[guides/setup|Setup]].
 
 ## Backup and restore workflow
 

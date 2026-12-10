@@ -6,6 +6,9 @@ files:
   - spikes/leetcode/client.mjs
   - spikes/leetcode/aoc-client.mjs
   - spikes/leetcode/extension/manifest.json
+  - spikes/leetcode/extension/permission-scopes.mjs
+  - spikes/leetcode/extension/setup.html
+  - spikes/leetcode/extension/setup.mjs
   - spikes/leetcode/extension/background.mjs
   - packages/companion/src/server.mjs
   - packages/companion/src/security.mjs
@@ -29,7 +32,7 @@ files:
   - components/problem-catalog.tsx
   - components/problem-description.tsx
   - components/practice-library.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/feature
@@ -92,6 +95,7 @@ flowchart TD
 - **Support & Alert Helpers**: `probeLeetCodeBridge`, `watchLeetCodeLogin`, `getStartProblemBlocker`, `getConnectionAlert`, `getConnectionPendingStatus`, `extractJavaSupportTypes`, `extractCppSupportTypes`, `wrapJavaForLsp`, `wrapCppForLsp`, `analyzeLeetCodeSupport`.
 
 ## Notes
+- **Guided installation**: The bridge opens Extension options on first install and requests access per site. The checked-in manifest defines identity, version and optional permissions. See [[guides/setup|Setup]].
 - **Security & Cookie Boundary**: The extension never reads `LEETCODE_SESSION` or AoC `session` cookie values (`cookies.onChanged` inspects only cookie name, domain, and removal state); Chromium attaches cookies automatically via `credentials: 'include'`, and `BrowserSession` inspects only `csrftoken` for `x-csrftoken` POST headers.
 - **No Auto-Retry on Judge Writes**: `Bridge.start()` writes `state: 'sending'` to `chrome.storage.local` before `POST`ing to LeetCode and transitions interrupted writes to `state: 'unknown'` rather than replaying submissions automatically.
 - **Pinned Extension ID**: `lib/browser.ts` hardcodes `extensionId = "lodbloofininlhaelhppdkahkfiglmbm"`, derived from the RSA public key in `spikes/leetcode/extension/manifest.json` (`spikes/leetcode/tools/prepare-extension.mjs`).
