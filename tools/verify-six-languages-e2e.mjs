@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { chromium } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
 
 const PORT = 4390;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
@@ -60,6 +60,7 @@ try {
   assert.match(mainNotice, /MPL-2\.0/);
   assert.match(mainNotice, /Apache-2\.0/);
   assert.match(mainNotice, /clean-room/i);
+  assert.match(mainNotice, /@cue2code\/java-lsp-wasm/);
 
   const cppNoticeRes = await fetch(`${BASE_URL}/runtimes/cpp/LICENSES.md`);
   assert.equal(cppNoticeRes.status, 200);
@@ -85,7 +86,12 @@ try {
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
   const pageErrors = [];
+  const externalUrls = [];
   page.on("pageerror", (err) => pageErrors.push(err.message));
+  page.on("request", (req) => {
+    const u = req.url();
+    if (/leaningtech\.com/i.test(u)) externalUrls.push(u);
+  });
 
   await page.goto(`${BASE_URL}/settings/connections`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector('a[href="/runtimes/THIRD-PARTY-NOTICES.md"]', {
@@ -287,6 +293,109 @@ try {
       line: 0,
       character: 10,
     });
+    const javaLsp = await new Promise((resolve, reject) => {
+      const w = new Worker("/runtimes/java/lsp-worker.js", { type: "module" });
+      const pending = new Map();
+      const timer = setTimeout(() => {
+        w.terminate();
+        reject(new Error("Timeout waiting for java-lsp-worker"));
+      }, 60_000);
+      const rpc = (id, payload) =>
+        new Promise((res, rej) => {
+          pending.set(id, { res, rej });
+          w.postMessage({ id, ...payload });
+        });
+      w.onerror = (ev) => {
+        clearTimeout(timer);
+        w.terminate();
+        reject(new Error(`java-lsp-worker error: ${ev.message || "unknown"}`));
+      };
+      w.onmessage = async (ev) => {
+        const msg = ev.data;
+        if (msg?.type === "error") {
+          clearTimeout(timer);
+          w.terminate();
+          reject(new Error(msg.message));
+          return;
+        }
+        if (msg?.type === "ready") {
+          try {
+            const diags = await rpc(1, {
+              method: "diagnostics",
+              filePath: "Solution.java",
+              text: 'class Solution { PriorityQueue<Integer> pq; int bad = "x"; }',
+            });
+            const actions = await rpc(2, {
+              method: "codeActions",
+              filePath: "Solution.java",
+              text: 'class Solution { PriorityQueue<Integer> pq; int bad = "x"; }',
+              range: { start: { line: 0, character: 17 }, end: { line: 0, character: 30 } },
+              diagnostics: diags,
+            });
+            const comp = await rpc(3, {
+              method: "completion",
+              filePath: "Solution.java",
+              text: "import java.util.*;\nclass Solution { void run(List<String> items) { items. } }",
+              position: { line: 1, character: 54 },
+            });
+            const multiFiles = {
+              "src/utils/Adder.java":
+                "package utils;\npublic class Adder { public static int add(int a, int b) { return a + b; } }\n",
+              "src/Main.java":
+                "import utils.Adder;\npublic class Main {\npublic static void main(String[] args) {\nint ans = Adder.add(1, 2);\n}\n}",
+            };
+            const multiDiags = await rpc(4, {
+              method: "diagnostics",
+              filePath: "src/Main.java",
+              text: multiFiles["src/Main.java"],
+              workspaceFiles: multiFiles,
+            });
+            const hover = await rpc(5, {
+              method: "hover",
+              filePath: "src/Main.java",
+              text: multiFiles["src/Main.java"],
+              workspaceFiles: multiFiles,
+              position: { line: 3, character: 17 },
+            });
+            const def = await rpc(6, {
+              method: "definition",
+              filePath: "src/Main.java",
+              text: multiFiles["src/Main.java"],
+              workspaceFiles: multiFiles,
+              position: { line: 3, character: 17 },
+            });
+            const syms = await rpc(7, {
+              method: "documentSymbols",
+              filePath: "src/Main.java",
+              text: multiFiles["src/Main.java"],
+              workspaceFiles: multiFiles,
+            });
+            const fmt = await rpc(8, {
+              method: "format",
+              filePath: "src/Main.java",
+              text: multiFiles["src/Main.java"],
+              workspaceFiles: multiFiles,
+              options: { tabSize: 4, insertSpaces: true },
+            });
+            clearTimeout(timer);
+            w.terminate();
+            resolve({ diags, actions, comp, multiDiags, hover, def, syms, fmt });
+          } catch (err) {
+            clearTimeout(timer);
+            w.terminate();
+            reject(err);
+          }
+          return;
+        }
+        if (msg?.id && pending.has(msg.id)) {
+          const p = pending.get(msg.id);
+          pending.delete(msg.id);
+          if (msg.error) p.rej(new Error(msg.error));
+          else p.res(msg.result);
+        }
+      };
+    });
+
     const rustExec = await callModuleWorker(
       "/runtimes/rust/exec-worker.js",
       {
@@ -337,6 +446,7 @@ try {
         hasSupport: typeof clangdMod.isClangdWasmSupported === "function",
       },
       javaExec,
+      javaLsp,
       rustDiag,
       rustComp,
       rustHover,
@@ -378,6 +488,16 @@ try {
   assert.equal(results.javaExec.result.ok, true, JSON.stringify(results.javaExec));
   assert.match(results.javaExec.result.stdout, /java25:42:file_ok:arg1,arg2/);
 
+  assert.deepEqual(externalUrls, [], `Unexpected external CheerpJ requests: ${externalUrls.join(", ")}`);
+  assert.ok(results.javaLsp.diags.some((d) => String(d.code).includes("cant.resolve")));
+  assert.ok(results.javaLsp.actions.some((a) => a.title === "Import 'java.util.PriorityQueue'"));
+  assert.ok(results.javaLsp.comp.items.some((i) => i.label === "size"));
+  assert.deepEqual(results.javaLsp.multiDiags, []);
+  assert.match(results.javaLsp.hover?.contents?.value ?? "", /add\(int a, int b\)/);
+  assert.equal(results.javaLsp.def?.uri, "file:///files/project/src/utils/Adder.java");
+  assert.ok(results.javaLsp.syms.some((s) => s.name === "Main"));
+  assert.match(results.javaLsp.fmt?.[0]?.newText ?? "", /    public static void main/);
+
   assert.equal(results.rustDiag.ok, true);
   assert.ok(results.rustDiag.result.diagnostics.length > 0);
   assert.equal(results.rustComp.ok, true);
@@ -393,6 +513,86 @@ try {
 
   assert.deepEqual(pageErrors, [], `Uncaught page errors: ${pageErrors.join("; ")}`);
   console.log("PASS: All 6 language browser WASM/LSP runtimes verified in live Chromium");
+
+  // 3. Cross-browser verification of OpenJDK 25 java-lsp-wasm in Firefox & WebKit.
+  for (const [name, engine] of [
+    ["firefox", firefox],
+    ["webkit", webkit],
+  ]) {
+    const xb = await engine.launch({ headless: true });
+    try {
+      const xpage = await xb.newPage();
+      const xExternal = [];
+      xpage.on("request", (req) => {
+        if (/leaningtech\.com/i.test(req.url())) xExternal.push(req.url());
+      });
+      await xpage.goto(`${BASE_URL}/settings/connections`, { waitUntil: "domcontentloaded" });
+      const xRes = await xpage.evaluate(async () => {
+        return new Promise((resolve, reject) => {
+          const w = new Worker("/runtimes/java/lsp-worker.js", { type: "module" });
+          const pending = new Map();
+          const timer = setTimeout(() => {
+            w.terminate();
+            reject(new Error("Cross-browser java-lsp-worker timeout"));
+          }, 60_000);
+          const rpc = (id, payload) =>
+            new Promise((res, rej) => {
+              pending.set(id, { res, rej });
+              w.postMessage({ id, ...payload });
+            });
+          w.onerror = (ev) => {
+            clearTimeout(timer);
+            w.terminate();
+            reject(new Error(ev.message || "worker error"));
+          };
+          w.onmessage = async (ev) => {
+            const msg = ev.data;
+            if (msg?.type === "error") {
+              clearTimeout(timer);
+              w.terminate();
+              reject(new Error(msg.message));
+              return;
+            }
+            if (msg?.type === "ready") {
+              try {
+                const diags = await rpc(1, {
+                  method: "diagnostics",
+                  filePath: "Solution.java",
+                  text: "class Solution { PriorityQueue<Integer> pq; }",
+                });
+                const comp = await rpc(2, {
+                  method: "completion",
+                  filePath: "Solution.java",
+                  text: "import java.util.*;\nclass Solution { void run(List<String> items) { items. } }",
+                  position: { line: 1, character: 54 },
+                });
+                clearTimeout(timer);
+                w.terminate();
+                resolve({ diags, comp });
+              } catch (err) {
+                clearTimeout(timer);
+                w.terminate();
+                reject(err);
+              }
+              return;
+            }
+            if (msg?.id && pending.has(msg.id)) {
+              const p = pending.get(msg.id);
+              pending.delete(msg.id);
+              if (msg.error) p.rej(new Error(msg.error));
+              else p.res(msg.result);
+            }
+          };
+        });
+      });
+      assert.deepEqual(xExternal, [], `Unexpected CheerpJ request in ${name}`);
+      assert.ok(xRes.diags.some((d) => String(d.code).includes("cant.resolve")), `${name} diags`);
+      assert.ok(xRes.comp.items.some((i) => i.label === "size"), `${name} completion`);
+      console.log(`PASS: java-lsp-wasm verified in ${name}`);
+    } finally {
+      await xb.close().catch(() => {});
+    }
+  }
 } catch (err) {
   console.error("E2E FAILED:", err);
   if (serverLogs) {

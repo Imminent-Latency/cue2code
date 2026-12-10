@@ -1,0 +1,25 @@
+pluginManagement {
+    repositories {
+        maven { url = uri("https://teavm.org/maven/repository") }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        maven { url = uri("https://teavm.org/maven/repository") }
+        mavenCentral()
+    }
+}
+
+gradle.allprojects {
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = "UTF-8"
+    }
+}
+
+rootProject.name = "java-lsp-wasm"
+
+include "javac"
+include "lsp"

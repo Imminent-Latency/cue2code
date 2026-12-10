@@ -61,7 +61,7 @@ export const LANGUAGE_CONFIGS: Record<LanguageId, LanguageConfig> = {
     filename: "Solution.java",
     aocEntryPath: "src/Main.java",
     fence: "java",
-    runtimeSummary: "CheerpJ javacs LSP + TeaVM/OpenJDK 25 runner",
+    runtimeSummary: "OpenJDK 25 javac WasmGC LSP + TeaVM/OpenJDK 25 runner",
     helpLabel: PROMPTBOOK_NAME,
     examplePrompt: "What does HashSet.add return?",
     outsideHelpExample: "e.g. Looked up HashMap.put syntax",

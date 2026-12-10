@@ -98,6 +98,7 @@ export function createJavaIntelligencePlugin(
     createEngine: (hooks) =>
       new JavaEngine({
         documentTransform: hooks.documentTransform ?? defaultHooks.documentTransform,
+        fallbackTransport: hooks.fallbackTransport ?? defaultHooks.fallbackTransport,
       }),
   };
 }

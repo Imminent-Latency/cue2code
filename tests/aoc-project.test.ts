@@ -297,77 +297,57 @@ int main(int argc, char** argv) {
 });
 
 test("Java browser LSP worker syncs src/ workspaces, removes warmup Solution.java, and isolates diagnostics per URI", async () => {
-  const source = await readFile("public/java/worker.js", "utf8");
-  const sentControl: string[] = [];
-  const sentNotifies: Array<{ method: string; params: any }> = [];
-  let emit: (type: string, data: any) => void;
-
-  class Client {
-    constructor(_bridge: unknown, callback: typeof emit) {
-      emit = callback;
-    }
-    async notify(method: string, params: any) {
-      sentNotifies.push({ method, params });
-      if (method === "textDocument/didSave") {
-        emit("notification", {
-          method: "textDocument/publishDiagnostics",
-          params: {
-            uri: params.textDocument.uri,
-            diagnostics: params.textDocument.uri.endsWith("src/Main.java")
-              ? [{ message: "src Main diag", severity: 2 }]
-              : [],
-          },
-        });
-      }
-    }
-    async request() {
-      return [];
-    }
-  }
-
-  const context = vm.createContext({
-    importScripts() {},
-    createJarTransport: () => ({
-      natives: {},
-      bridge: {
-        async send(msg: string) {
-          sentControl.push(msg);
-        },
-      },
-    }),
-    cheerpjInit: async () => {},
-    cheerpjRunJar: () => new Promise(() => {}),
-    BrowserLanguageClient: Client,
-    postMessage: (message: unknown) => messages.push(message),
+  const { createJavaWorkerHandler } = await import(
+    "../lib/browser-runtimes/workers/java-lsp-worker"
+  );
+  const ops: string[] = [];
+  const files = new Map<string, string>();
+  const handler = createJavaWorkerHandler({
+    setSdk() {},
+    setClassIndex() {},
+    setFile(p, c) {
+      ops.push(`set:${p}`);
+      files.set(p, c);
+    },
+    deleteFile(p) {
+      ops.push(`del:${p}`);
+      files.delete(p);
+    },
+    clearFiles() {
+      files.clear();
+    },
+    diagnosticsJson(p) {
+      return JSON.stringify(
+        p === "src/Main.java" ? [{ message: "src Main diag", severity: 2 }] : [],
+      );
+    },
+    completionJson: () => '{"isIncomplete":false,"items":[]}',
+    codeActionsJson: () => "[]",
+    hoverJson: () => "null",
+    signatureHelpJson: () => "null",
+    definitionJson: () => "null",
+    referencesJson: () => "[]",
+    documentSymbolsJson: () => "[]",
+    formatJson: () => "[]",
   });
-  const messages: any[] = [];
-  vm.runInContext(source, context);
 
-  context.onmessage({
-    data: {
-      id: 1,
-      method: "diagnostics",
-      filePath: "src/Main.java",
-      text: "public class Main {}",
-      workspaceFiles: {
-        "src/Main.java": "public class Main {}",
-        "src/utils/Grid.java": "package utils; public class Grid {}",
-      },
+  // Prime LeetCode Solution.java then switch to multi-file AoC src/ workspace
+  await handler({ method: "diagnostics", text: "class Solution {}" });
+  ops.length = 0;
+
+  const res = await handler({
+    method: "diagnostics",
+    filePath: "src/Main.java",
+    text: "public class Main {}",
+    workspaceFiles: {
+      "src/Main.java": "public class Main {}",
+      "src/utils/Grid.java": "package utils; public class Grid {}",
     },
   });
-  await vm.runInContext("queue", context);
-  const res1 = messages.find((m) => m.id === 1);
-  assert.deepEqual(res1.result, [{ message: "src Main diag", severity: 2 }]);
-  assert.ok(sentControl.includes("\u0000FS:DELETE:Solution.java"));
-  assert.ok(sentControl.some((s) => s.startsWith("\u0000FS:WRITE:src/Main.java\n")));
-  assert.ok(sentControl.some((s) => s.startsWith("\u0000FS:WRITE:src/utils/Grid.java\n")));
-  assert.ok(
-    sentNotifies.some(
-      (n) =>
-        n.method === "workspace/didChangeWatchedFiles" &&
-        n.params.changes.some((c: any) => c.uri.endsWith("/Solution.java") && c.type === 3),
-    ),
-  );
+  assert.deepEqual(res, [{ message: "src Main diag", severity: 2 }]);
+  assert.ok(ops.includes("del:Solution.java"));
+  assert.ok(ops.includes("set:src/Main.java"));
+  assert.ok(ops.includes("set:src/utils/Grid.java"));
 });
 
 test("CppLspServer resolves cross-file #include headers inside src/ workspace mode", async (t) => {
