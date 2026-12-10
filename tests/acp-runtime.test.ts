@@ -196,6 +196,158 @@ test("choosePermissionOption allows only registered Cue2Code MCP tools or scoped
     ),
     { outcome: "selected", optionId: "allow-1" },
   );
+  // agy-acp lazy MCP wrapper (`call_mcp_tool`) with ServerName/ToolName in rawInput or args
+  assert.deepEqual(
+    choosePermissionOption(
+      {
+        toolCall: {
+          name: "call_mcp_tool",
+          title: "MCP Tool read_evidence",
+          rawInput: {
+            ServerName: "cue2code",
+            ToolName: "read_evidence",
+            Arguments: { kind: "summary" },
+          },
+        },
+        options,
+      },
+      allowed,
+      false,
+    ),
+    { outcome: "selected", optionId: "allow-1" },
+  );
+  assert.deepEqual(
+    choosePermissionOption(
+      {
+        toolCall: {
+          name: "call_mcp_tool",
+          title: "MCP Tool read_evidence",
+          args: {
+            ServerName: "duoleetcode",
+            ToolName: "read_evidence",
+            Arguments: {},
+          },
+        },
+        options,
+      },
+      allowed,
+      false,
+    ),
+    { outcome: "selected", optionId: "allow-1" },
+  );
+  assert.deepEqual(
+    choosePermissionOption(
+      {
+        toolCall: {
+          name: "call_mcp_tool",
+          title: "MCP Tool read_evidence",
+          rawInput: {
+            ServerName: "doctrack_obsidian",
+            ToolName: "read_evidence",
+          },
+        },
+        options,
+      },
+      allowed,
+      false,
+    ),
+    { outcome: "selected", optionId: "reject-1" },
+  );
+  assert.deepEqual(
+    choosePermissionOption(
+      {
+        toolCall: {
+          name: "call_mcp_tool",
+          title: "MCP Tool unlisted",
+          rawInput: {
+            ServerName: "cue2code",
+            ToolName: "unlisted",
+          },
+        },
+        options,
+      },
+      allowed,
+      false,
+    ),
+    { outcome: "selected", optionId: "reject-1" },
+  );
+  // codex-acp dot-separated title and structured rawInput
+  assert.deepEqual(
+    choosePermissionOption(
+      {
+        toolCall: {
+          title: "mcp.cue2code.read_evidence",
+          rawInput: { server: "cue2code", tool: "read_evidence", arguments: {} },
+        },
+        options,
+      },
+      allowed,
+      false,
+    ),
+    { outcome: "selected", optionId: "allow-1" },
+  );
+  assert.deepEqual(
+    choosePermissionOption(
+      {
+        toolCall: {
+          title: "mcp.other.read_evidence",
+          rawInput: { server: "other", tool: "read_evidence", arguments: {} },
+        },
+        options,
+      },
+      allowed,
+      false,
+    ),
+    { outcome: "selected", optionId: "reject-1" },
+  );
+  assert.deepEqual(
+    choosePermissionOption(
+      { toolCall: { title: "mcp.cue2code.unlisted" }, options },
+      allowed,
+      false,
+    ),
+    { outcome: "selected", optionId: "reject-1" },
+  );
+  // Non-MCP host tools cannot spoof structured server/tool fields to bypass rejection
+  assert.deepEqual(
+    choosePermissionOption(
+      {
+        toolCall: {
+          name: "Bash",
+          rawInput: { server: "cue2code", tool: "read_evidence" },
+        },
+        options,
+      },
+      allowed,
+      false,
+    ),
+    { outcome: "selected", optionId: "reject-1" },
+  );
+  // claude-acp built-in MCP helpers allowed only when dynamic tools are configured
+  assert.deepEqual(
+    choosePermissionOption(
+      { toolCall: { name: "ToolSearch" }, options },
+      allowed,
+      false,
+    ),
+    { outcome: "selected", optionId: "allow-1" },
+  );
+  assert.deepEqual(
+    choosePermissionOption(
+      { toolCall: { name: "WaitForMcpServers" }, options },
+      allowed,
+      false,
+    ),
+    { outcome: "selected", optionId: "allow-1" },
+  );
+  assert.deepEqual(
+    choosePermissionOption(
+      { toolCall: { name: "ToolSearch" }, options },
+      new Set(),
+      false,
+    ),
+    { outcome: "selected", optionId: "reject-1" },
+  );
 });
 
 test("parseAcpModelId distinguishes ACP provider models from native Codex models", () => {

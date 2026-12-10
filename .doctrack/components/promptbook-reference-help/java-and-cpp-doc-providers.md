@@ -4,7 +4,7 @@ type: component
 files:
   - lib/harnesses/reference-help/providers/java.ts
   - lib/harnesses/reference-help/providers/cpp.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -38,7 +38,7 @@ flowchart TD
 - **Tool Binding**: Binds `javaReferenceTool` (`read_java_reference`) and `readJavaReference` from `lib/java-reference.ts`.
 - **Policy Notes & Solution Patterns**: Warns that the editor profile is Java 25 and LeetCode's runtime support must not be claimed without evidence; defines `solutionEntryPatterns` matching `class Solution` and `public <returnType> <name>(...[]|List<|Map<|TreeNode|ListNode...) {`.
 - **URL Allowlist (`isAllowedUrl`)**: Matches `^https://docs\.oracle\.com/(?:en/java/javase/(?:11|17|21|25)/docs/api/|javase/8/docs/api/|javase/specs/jls/se(?:8|11|17|21|25)/html/)/i`.
-- **Curated `JAVA_DOC_INDEX` & Scoring**: Covers 38 entries across `java.base/java/util` (`HashMap`, `LinkedHashMap`, `TreeMap`, `Map`, `HashSet`, `TreeSet`, `Set`, `ArrayList`, `LinkedList`, `List`, `ArrayDeque`, `PriorityQueue`, `Queue`, `Stack`, `BitSet`, `Arrays`, `Collections`, `Comparator`, `Objects`, `Optional`, `Iterator`), `java.lang` (`String`, `StringBuilder`, `Character`, `Integer`, `Long`, `Math`, `Comparable`, `Record`), `BigInteger`, `Pattern`, `Stream`/`IntStream`/`Collectors`, and JLS chapters (`jls-4`, `jls-10`, `jls-14`, `jls-15`).
+- **Curated `JAVA_DOC_INDEX` & Scoring**: Covers 38 entries across `java.base/java/util` (`HashMap`, `LinkedHashMap`, `TreeMap`, `Map`, `HashSet`, `TreeSet`, `Set`, `ArrayList`, `LinkedList`, `List`, `ArrayDeque`, `PriorityQueue`, `Queue`, `Stack`, `BitSet`, `Arrays`, `Collections`, `Comparator`, `Objects`, `Optional`, `Iterator`), `java.lang` (`String`, `StringBuilder`, `Character`, `Integer`, `Long`, `Math`, `Comparable`, `Record`), `BigInteger`, `Pattern`, `Stream`/`IntStream`/`Collectors`, and JLS chapters (`jls-4`, `jls-10`, `jls-14`, `jls-15`). `Arrays` and `Collections` also index common array/list manipulation phrases (`"reverse array"`, `"reverse an array"`, `"copyofrange"`, `"copy range"`, `"int[]"`) so array-manipulation lookups prefetch official docs reliably.
   - `scoreCandidate` builds a lowercased haystack from `question`, `editor?.selection?.text`, and `editor?.cursor?.lineText`, awarding `+10` for word-boundary `title` matches, `+14` for dotted alias matches (e.g., `map.getordefault`), and `+6` for plain alias matches, returning the top 3 candidates as Java 25 `fetchArgs`.
 
 ### `cppReferenceProvider` (`lib/harnesses/reference-help/providers/cpp.ts`)

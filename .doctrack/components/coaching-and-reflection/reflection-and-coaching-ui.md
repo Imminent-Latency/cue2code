@@ -8,7 +8,7 @@ files:
   - components/focused-learning.tsx
   - components/question-review-details.tsx
   - components/coach-text.tsx
-last_updated: 2026-12-08
+last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/component
@@ -46,8 +46,9 @@ flowchart TD
 - **Takeaways tab order**: summary with a `.reflection-takeaways-meta` row (sources + `Inspect agent run`), `What you demonstrated` / `Worth practicing` / `Still to discuss`, `DevelopmentSummary`, the `Inspect the question and evidence review` disclosure, then `Were these takeaways helpful?` last. Preparing (spinner) and failed (`Retry takeaways`) debriefs render one `.reflection-debrief-status` surface.
 - **Auto-Prepare & Auto-Reflect (`started` ref)**: Automatically dispatches `"prepare"` when `!last && !a.reflection?.analysisReady` or `"reflect"` once `a.reflection?.intake` is present (and `!busy && !waitingJudge && !closed`).
 - **Debrief Warmup Fallback**: Opening the `"takeaways"` tab while `ready && !debriefReady && evaluation.debriefStatus !== "failed"` automatically triggers `onAgent("evaluate")`.
-- **Turn Controls & Leave Flow (`buildReflectionControlsState`, Back Modal, Composer)**:
+- **Turn Controls & Leave Flow (`buildReflectionControlsState`, `computeRevisitPlan`, Back Modal, Composer)**:
   - Renders `controls.showContinuationCard` only when `unansweredChecks`, `optionalRevisitActions`, or `controls.finishPrimary` (`coachConfirmedDone && unansweredChecks.length === 0`) exist—omitting early-exit continuation copy (`"Keep talking, or finish this reflection anytime:"`) and unprompted secondary `Finish reflection` buttons mid-conversation. Also renders `controls.showOptimizationCard` (`Give me a hint`, `Show an explanation`, `Move on · revisit later`).
+  - When `onRevisit`, `a.sealed`, `!intakeActive`, and `canTransitionToComplete(a)` hold (`closed || hasReflectionReply`), renders a single mutually-exclusive `Revisit in editor (Xm left | +Xm)` action (`computeRevisitPlan` from `lib/revisit-clock.ts`) placed in exactly one slot (`closed` footer, `optimization` card actions, `continuation` card actions, or post-reply `ready` action row), launching `action: "start-revisit"` and displaying a `Revisit · unrated` badge in `Assessment`'s toolbar.
   - Composer `actionSlot` renders `Stop` while `busy || stopping`, the green `button primary` `Move on` button when `ready && !hasDraft`, and `Send` (disabled when `!hasDraft || sending || !!pending`) otherwise.
   - Clicking the top-left Back button when `!closed && !intakeActive` opens a `"Leave reflection?"` `Modal` (`Come back later` dispatching `{ action: "defer-reflection" }` to set `coachingDeferred` without closing, vs. `Skip this reflection` / `Finish reflection` dispatching `{ action: "complete" }`, or `Cancel`); when `closed || intakeActive`, Back navigates home immediately.
   - Handles pending/aborted turns (`Retry reply`, `Retry analysis`, `Edit turn` restoring `res.discarded.text` into `draft`) and `SessionFeedbackModal` gating when moving on (`reflection-session:${a.id}`).

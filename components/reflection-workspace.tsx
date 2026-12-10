@@ -53,6 +53,8 @@ import type { CoachRequest } from "./focused-learning";
 import type { Attempt, ReplayFocus } from "@/lib/types";
 import { replay } from "@/lib/recording";
 import { pauseMetadata, solvingTime } from "@/lib/assessment-time";
+import { computeRevisitPlan } from "@/lib/revisit-clock";
+import { canTransitionToComplete } from "@/lib/skill-ratings";
 import {
   buildReflectionControlsState,
   focusTimes,
@@ -86,6 +88,7 @@ export default function ReflectionWorkspace({
   onStopAgent,
   onMutate,
   onHome,
+  onRevisit,
   onError,
 }: {
   attempt: Attempt;
@@ -104,6 +107,10 @@ export default function ReflectionWorkspace({
   onMutate: (body: unknown) => Promise<void>;
   onHome: () => void;
   onLearn?: () => void;
+  onRevisit?: (opts?: {
+    budgetMs?: number;
+    startFrom?: "last" | "starter";
+  }) => Promise<void> | void;
   onError: (error: unknown) => void;
 }) {
   const total = recordingDuration(a);
@@ -230,6 +237,56 @@ export default function ReflectionWorkspace({
   const hasReflectionReply = messages.some(
     (m) => m.role === "assistant" && m.kind !== "intake",
   );
+  const revisitPlan = useMemo(
+    () => computeRevisitPlan(a),
+    [
+      a.budgetMs,
+      a.createdAt,
+      a.endedAt,
+      a.pauses,
+      a.phase,
+      a.deadline,
+      a.evaluations,
+      a.reflection,
+    ],
+  );
+  const canStartRevisit = Boolean(
+    onRevisit &&
+      a.sealed &&
+      !intakeActive &&
+      canTransitionToComplete(a) &&
+      (closed || hasReflectionReply),
+  );
+  const revisitSlot = !canStartRevisit
+    ? null
+    : closed
+      ? "closed"
+      : controls.showOptimizationCard
+        ? "optimization"
+        : controls.showContinuationCard
+          ? "continuation"
+          : ready
+            ? "ready"
+            : null;
+  const revisitButton = revisitSlot ? (
+    <Button
+      className="button secondary"
+      disabled={busy || sending || movingOn || !!pending}
+      title={
+        revisitPlan.clockSource === "remaining"
+          ? `Start an unrated revisit in the editor with your code and ${revisitPlan.minutes}m remaining`
+          : `Start an unrated revisit in the editor with your code and a ${revisitPlan.minutes}m bonus clock`
+      }
+      onClick={() =>
+        safe(async () => {
+          await onRevisit!({ budgetMs: revisitPlan.budgetMs });
+        })
+      }
+    >
+      <Code2 size={14} />
+      {revisitPlan.label}
+    </Button>
+  ) : null;
   const hasRatedReflectionSession = Boolean(
     feedbackByKey[`reflection-session:${a.id}`],
   );
@@ -1131,6 +1188,7 @@ export default function ReflectionWorkspace({
                               <CoachText inline>{rev.label}</CoachText>
                             </Button>
                           ))}
+                          {revisitSlot === "continuation" && revisitButton}
                         </div>
                       </div>
                     )}
@@ -1167,6 +1225,7 @@ export default function ReflectionWorkspace({
                             >
                               Show an explanation
                             </Button>
+                            {revisitSlot === "optimization" && revisitButton}
                             <Button
                               className={
                                 ready ? "button primary" : "button secondary"
@@ -1181,6 +1240,11 @@ export default function ReflectionWorkspace({
                           </div>
                         </div>
                       )}
+                    {revisitSlot === "ready" && (
+                      <div className="reflection-choice-actions">
+                        {revisitButton}
+                      </div>
+                    )}
                     {(ready || closed) && hasReflectionReply && (
                       <AiFeedbackPrompt
                         variant="session"
@@ -1207,6 +1271,7 @@ export default function ReflectionWorkspace({
                       >
                         Continue reflection
                       </Button>
+                      {revisitSlot === "closed" && revisitButton}
                     </div>
                   ) : (
                     <ChatComposer

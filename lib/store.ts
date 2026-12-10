@@ -344,6 +344,8 @@ export class AttemptStore {
       prescribedMinutes?: number;
       selectionSpoilerRevealed?: boolean;
       rated?: boolean;
+      initialSourceOverride?: string;
+      revisitOf?: Attempt["revisitOf"];
     },
   ): Promise<Attempt> {
     await this.ready();
@@ -411,12 +413,22 @@ export class AttemptStore {
       );
     const stdMin = launchMeta?.standardMinutes ?? standardMinutes(baseDiff);
     const chosenMin = Math.round(budgetMs / 60_000);
+    const isRevisitLaunch = Boolean(launchMeta?.revisitOf);
     const prescribed = Boolean(
-      launchMeta?.prescriptionId && launchMeta?.intent,
+      !isRevisitLaunch && launchMeta?.prescriptionId && launchMeta?.intent,
     );
     const rated = Boolean(
-      !demonstration && prescribed && (launchMeta?.rated ?? true),
+      !demonstration &&
+        !isRevisitLaunch &&
+        prescribed &&
+        (launchMeta?.rated ?? true),
     );
+    const initialSource =
+      isRevisitLaunch &&
+      typeof launchMeta?.initialSourceOverride === "string" &&
+      launchMeta.initialSourceOverride.length > 0
+        ? launchMeta.initialSourceOverride
+        : starter;
     const a: Attempt = {
       id: randomUUID(),
       language,
@@ -425,19 +437,25 @@ export class AttemptStore {
       createdAt: now,
       deadline: now + budgetMs,
       phase: "active",
-      initialSource: starter,
-      source: starter,
+      initialSource,
+      source: initialSource,
       version: 1,
       lastSeq: 0,
       pauses: [],
-      exposure: remembered ? previous.exposure : "new",
-      exposureSource: remembered ? "remembered" : "default",
+      exposure: isRevisitLaunch
+        ? "revisit"
+        : remembered
+          ? previous.exposure
+          : "new",
+      exposureSource: isRevisitLaunch || remembered ? "remembered" : "default",
+      ...(isRevisitLaunch ? { exposureUpdatedAt: now } : {}),
       events: [],
       checkpoints: [],
       jobs: [],
       evaluations: [],
       annotations: [],
       demonstration,
+      ...(launchMeta?.revisitOf ? { revisitOf: launchMeta.revisitOf } : {}),
       ...(prescribed && launchMeta
         ? {
             prescription: {
