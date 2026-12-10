@@ -7,6 +7,11 @@
     "toolchains/*"
   ],
   "scripts": {
+    "local": "npm run deps && npm run build && npm start",
+    "setup:dev": "npm run deps && npm run prepare-app && npm run typecheck",
+    "deps": "npm ci --include=dev --engine-strict --no-fund --no-audit",
+    "prepare-app": "node tools/prepare-app.mjs",
+    "java:lsp:pack": "node toolchains/java-lsp-wasm/scripts/stage-artifacts.mjs --pack",
     "leetcode:extension": "node spikes/leetcode/tools/prepare-extension.mjs",
     "leetcode:test": "node --test spikes/leetcode/tests/*.test.mjs",
     "leetcode:serve": "node spikes/leetcode/server.mjs",
@@ -14,10 +19,10 @@
     "java:prepare": "node spikes/java-browser/tools/prepare.mjs",
     "java:serve": "node spikes/java-browser/tools/serve.mjs",
     "java:probe": "node spikes/java-browser/tools/probe.mjs",
-    "dev": "node tools/prepare-app.mjs && node tools/practice-server.mjs dev",
-    "build": "node tools/prepare-app.mjs && next build",
+    "dev": "npm run prepare-app && node tools/practice-server.mjs dev",
+    "build": "npm run prepare-app && next build",
     "start": "node tools/practice-server.mjs start",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "node tools/run-tests.mjs",
     "agent:smoke": "tsx tools/agent-smoke.ts",
     "acp:smoke": "tsx tools/acp-smoke.ts",
@@ -28,7 +33,7 @@
     "eval:coaching:opening": "tsx tools/coaching-model-eval.ts --mode=opening",
     "eval:coaching:checkpoint": "tsx tools/coaching-model-eval.ts --mode=checkpoint",
     "eval:coaching:rollout": "tsx tools/coaching-model-eval.ts --mode=rollout",
-    "dev:test": "node tools/prepare-app.mjs && node tools/practice-server.mjs test",
+    "dev:test": "npm run prepare-app && node tools/practice-server.mjs test",
     "practice:backup": "node tools/practice-server.mjs backup",
     "practice:restore": "node tools/practice-server.mjs restore"
   },
@@ -57,6 +62,7 @@
     "esbuild": "^0.28.2",
     "esbuild-wasm": "0.28.2",
     "fake-indexeddb": "^6.2.7",
+    "fflate": "0.8.4",
     "lodash": "4.17.21",
     "playwright": "1.64.1",
     "prettier": "^3.9.10",
@@ -92,5 +98,8 @@
     "monaco-editor": {
       "dompurify": "$dompurify"
     }
+  },
+  "engines": {
+    "node": ">=26"
   }
 }

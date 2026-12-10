@@ -16,6 +16,7 @@ spikes/java-browser/public/content.xml
 spikes/java-browser/results/*.png
 
 .next/
+next-env.d.ts
 .DS_Store
 .env
 .env.*

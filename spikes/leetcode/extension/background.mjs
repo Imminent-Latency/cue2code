@@ -1,3 +1,4 @@
+import {PERMISSION_SCOPES} from './permission-scopes.mjs';
 import {BrowserSession,AocBrowserSession} from './browser-session.mjs';
 import {LeetCodeClient} from './client.mjs';
 import {AocClient} from './aoc-client.mjs';
@@ -31,11 +32,9 @@ const acpRelay=createAcpRelay({
   getLastError:()=>chrome.runtime.lastError?.message||null
 });
 
-const PERMISSION_SCOPES={
-  leetcode:{permissions:['cookies','declarativeNetRequestWithHostAccess'],origins:['https://leetcode.com/*']},
-  aoc:{permissions:['cookies','declarativeNetRequestWithHostAccess'],origins:['https://adventofcode.com/*']},
-  nativeMessaging:{permissions:['nativeMessaging']}
-};
+chrome.runtime.onInstalled.addListener(({reason}) => {
+  if (reason === 'install') void chrome.runtime.openOptionsPage();
+});
 
 async function capabilityFlags(){
   const contains=async query=>{try{return await chrome.permissions.contains(query);}catch{return false;}};

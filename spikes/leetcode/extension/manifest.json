@@ -30,5 +30,6 @@
   },
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'; connect-src https://leetcode.com https://adventofcode.com"
-  }
+  },
+  "options_page": "setup.html"
 }

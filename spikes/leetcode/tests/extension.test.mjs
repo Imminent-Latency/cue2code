@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {cp, mkdir, mkdtemp, readFile, rm} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
 import {Bridge,checkSender,hash} from '../extension/bridge.mjs';
 import {BrowserSession,AocBrowserSession,rejectionDetail} from '../extension/browser-session.mjs';
 import {JudgeHeaders,judgeHeaderRule,aocHeaderRule} from '../extension/judge-headers.mjs';
@@ -96,6 +99,22 @@ test('judge diagnostics send no executable payload and never repeat a rejected P
 test('package has minimal core permissions, lazy optional permissions, and only LeetCode + AoC optional access',async()=>{
   const manifest=JSON.parse(await readFile(new URL('../extension/manifest.json',import.meta.url),'utf8'));
   assert.deepEqual(manifest.permissions,['storage']);assert.deepEqual(manifest.optional_permissions,['cookies','declarativeNetRequestWithHostAccess','nativeMessaging']);assert.equal(manifest.host_permissions,undefined);assert.deepEqual(manifest.optional_host_permissions,['https://leetcode.com/*','https://adventofcode.com/*']);assert.equal(manifest.content_scripts,undefined);
+});
+test('preparing the unpacked bridge preserves its identity, guided setup and optional permissions', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'cue2code-extension-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const file of ['extension', 'tools', 'client.mjs', 'aoc-client.mjs']) {
+    await cp(new URL('../' + file, import.meta.url), path.join(root, file), { recursive: true });
+  }
+  await mkdir(path.join(root, 'public'));
+  const manifestPath = path.join(root, 'extension/manifest.json');
+  const original = await readFile(manifestPath, 'utf8');
+  const prepare = (...args) => execFileSync(process.execPath, [path.join(root, 'tools/prepare-extension.mjs'), ...args]);
+  prepare('--origin', 'http://127.0.0.1:4319');
+  assert.match(await readFile(path.join(root, 'extension/origins.mjs'), 'utf8'), /127\.0\.0\.1:4319/);
+  prepare();
+  assert.equal(await readFile(manifestPath, 'utf8'), original);
+  assert.equal(JSON.parse(original).options_page, 'setup.html');
 });
 const fixtureExtensionId='a'.repeat(32);
 test('judge header rules cannot affect other sites, tabs, operations or methods',()=>{
@@ -434,8 +453,12 @@ test('background worker handles permissionsStatus, requestPermissions scopes, an
   };
   const keyFor=q=>JSON.stringify({p:[...(q.permissions||[])].sort(),o:[...(q.origins||[])].sort()});
   let exposeCookiesApi=false;
+  let installed;
+  let openedSetup=0;
   const mockChrome={
     runtime:{
+      onInstalled:{addListener:fn=>installed=fn},
+      openOptionsPage:async()=>{openedSetup++;},
       id:'test-ext-id',
       lastError:null,
       getManifest:()=>({version:'0.5.0'}),
@@ -472,6 +495,10 @@ test('background worker handles permissionsStatus, requestPermissions scopes, an
   Object.defineProperty(globalThis,'chrome',{configurable:true,writable:true,value:mockChrome});
   try{
     await import(`../extension/background.mjs?test=${Date.now()}`);
+    installed({reason:'update'});
+    assert.equal(openedSetup,0);
+    installed({reason:'install'});
+    assert.equal(openedSetup,1);
     assert.equal(extMsgListeners.length,1);
     const onMsg=extMsgListeners[0];
     const callBg=(msg,caller=sender)=>new Promise(resolve=>onMsg(msg,caller,resolve));

@@ -67,6 +67,7 @@ flowchart TD
 - [[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]
 
 ### Decisions
+- [[decisions/version-java-lsp-for-local-setup|Version the Java browser bundle for local setup]]
 - [[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]]
 - [[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]
 - [[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]]
@@ -206,6 +207,9 @@ flowchart TD
 | spikes/leetcode/client.mjs | leetcode-bridge-and-catalog | chrome-extension-bridge |
 | spikes/leetcode/aoc-client.mjs | leetcode-bridge-and-catalog | chrome-extension-bridge |
 | spikes/leetcode/extension/manifest.json | leetcode-bridge-and-catalog | chrome-extension-bridge |
+| spikes/leetcode/extension/permission-scopes.mjs | leetcode-bridge-and-catalog | chrome-extension-bridge |
+| spikes/leetcode/extension/setup.html | leetcode-bridge-and-catalog | chrome-extension-bridge |
+| spikes/leetcode/extension/setup.mjs | leetcode-bridge-and-catalog | chrome-extension-bridge |
 | spikes/leetcode/extension/background.mjs | leetcode-bridge-and-catalog | chrome-extension-bridge |
 | spikes/leetcode/extension/bridge.mjs | leetcode-bridge-and-catalog | chrome-extension-bridge |
 | spikes/leetcode/extension/browser-session.mjs | leetcode-bridge-and-catalog | chrome-extension-bridge |
