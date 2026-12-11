@@ -10,7 +10,7 @@ related_features:
   - agent-runtime-and-harness
   - ratings-memory-and-prescription
   - editor-and-languages
-last_updated: 2026-12-10
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/concept
@@ -21,7 +21,7 @@ tags:
 # UI Density and Navigation Conventions
 
 ## What it is
-The presentation rules every Cue2Code page follows. They were established over four UI quality passes (2026-11-26, 2026-11-30, 2026-12-07, 2026-12-08) a visual polish pass (2026-12-10) and a fifth pass that brought the public docs pages onto them (2026-12-10), and are enforced by review and by a screenshot walkthrough, not by code. New UI is expected to meet them when it ships; the third pass existed because a week of new surfaces (Eval Suite, Advent of Code, modular workbench, feedback, reports) had not, and the fourth because the modular IDE platform (`/ide`, built-in extension panes), the six-language surfaces and the Advent of Code run configuration had not.
+The presentation rules every Cue2Code page follows. They were established over four UI quality passes (2026-11-26, 2026-11-30, 2026-12-07, 2026-12-08) a visual polish pass (2026-12-10) a fifth pass that brought the public docs pages onto them (2026-12-10) and a sixth pass over the reorganised Settings tabs and the bridge-gated pages (2026-12-11), and are enforced by review and by a screenshot walkthrough, not by code. New UI is expected to meet them when it ships; the third pass existed because a week of new surfaces (Eval Suite, Advent of Code, modular workbench, feedback, reports) had not, and the fourth because the modular IDE platform (`/ide`, built-in extension panes), the six-language surfaces and the Advent of Code run configuration had not.
 
 **Spacing and type tokens (`app/globals.css` `:root`)**
 - Padding and gaps on every bordered surface come from `--space-1..6` (4/8/12/16/20/24px), `--space-8` (32px), `--space-10` (40px), `--panel-padding` (24px) and `--panel-padding-compact` (16px). Radii come from `--radius-sm`, `--radius-md`, `--radius-panel`.
@@ -32,21 +32,23 @@ The presentation rules every Cue2Code page follows. They were established over f
 **Colour, type and icons (visual polish pass, 2026-12-10)**
 - Surfaces, borders and text come from one near-neutral ramp in `:root`: `--well`, `--bg`, `--panel`, `--panel-hover`, `--panel-active`, `--line`, `--line-strong`, `--muted`, `--text-2`, `--text`. Three text roles only (`--text`, `--text-2`, `--muted`). New UI never adds a neutral colour literal. `packages/workbench/src/workbench.css` reads the same ramp through `--wb-*` aliases with literal fallbacks.
 - Mint (`--mint`) is the one accent: the selected item, the primary button, links and positive status. Red, amber and blue carry status or a data series. Hover is a neutral surface step. No washes, hue gradients or glows; progress bars and share bars are neutral (`--text-2`).
-- Weights 400 and 500 (600 is rare). Hierarchy comes from size and colour, not weight, capitals or tracking. Sizes: 12, 13, 14, 17, 20, 24, 28, 34, 44px.
+- Weights 400 and 500 (600 is rare). Hierarchy comes from size and colour, not weight, capitals or tracking. Sizes: 12, 13, 14, 17, 20, 24, 28, 34, 44px. A size written in a `font:` shorthand counts.
+- The Mantine theme (`components/app-provider.tsx`) carries the two weights: `fontWeights.medium` is `"500"` and `headings.fontWeight` is `"500"`. Without them a Mantine `Title` asks for 700 and a `SegmentedControl`, table header or input label for 600. `app/globals.css` sets `strong, b` to 500 for the same reason. Emphasis inside running text adds `--text` (coach prose, the extension setup steps). Fluid sizes (`clamp()`, `vw`) are not used for text, because they land between steps of the scale.
 - Sentence case for every label, tab, button and heading. Names keep their capitals: features (Question Review, Reference Help, Debrief Synthesizer, Rating Attribution), presets ("Best Balance (Default)"), products and languages. No exclamation marks.
 - Durations: a minute or more reads as timecode, the form the session clock and the recording timeline use (`01:06`, `17:07`, `1:02:45`); shorter measured durations keep their unit (`271ms`, `24.7s`). Both come from `formatTimecode` and `formatDuration` in `lib/timecode.ts`; no component builds an "Xm Ys" string. Two exceptions: timebox settings chosen in whole minutes stay "20 min" (in timecode they read as a time of day), and latency columns compared against a threshold in seconds (Eval suite) stay in seconds so a column holds one unit.
 - Columns of figures align right, header and cells, so digits line up; text columns align left (Eval suite leaderboards and run list, Agents › Usage).
 - Figures: `body` sets tabular figures so data aligns; headings and paragraphs opt back to proportional. Counts are not zero-padded; a rating reads once as value ± uncertainty ("1017 ± 121").
 - Icons are lucide at stroke 1.5 (`.lucide` rule in `app/globals.css`), 16px by default, 14px in dense rows, tabs and inline text, 20px in empty states. No Sparkles for "AI": the coach is `MessagesSquare`, an assistant or agent is `Bot`. Pass, fail and starred states are icons with an `aria-label` (`Mark`, `LabelStar` in `components/evals-view.tsx`), never typed ✓ ✗ ★.
 - Chips and badges use `--radius-sm`, not pills. Transitions use `--ease` and 120ms and never animate layout properties.
-- A link that opens in a new tab ends with lucide `ArrowUpRight` at 14px (class `inline-link-icon` in `app/globals.css`), never a typed "↗". Counts use real singular and plural forms ("1 run", "8 runs"), never "run(s)".
+- A link that opens in a new tab ends with lucide `ArrowUpRight` at 14px (class `inline-link-icon` in `app/globals.css`), never a typed "↗". Counts use real singular and plural forms ("1 run", "8 runs"), never "run(s)", and are written as words ("6 stars", never "★ 6").
+- A button's trailing icon says what the button does: `ArrowRight` goes to another page in the app, `ArrowUpRight` opens a new tab, `RotateCcw` checks or loads again ("Check again", "Retry problem list", "Refresh runtimes"). A list row that opens its record ends with `ChevronRight` (problem list, Sessions, recent workflows).
 - A data series is marked by a dot in the series colour followed by its label (chart legends, the provider family beside a model on `/docs/leaderboards`), never by a coloured pill.
 - Cue2Code currently uses no logo mark or favicon — sidebar and onboarding render wordmark-only `"cue2code"`. lucide `Code2` means "code" and is never used as the brand.
 
 **Switch hierarchy (never more than three levels)**
 1. Sidebar (`PRIMARY_NAV` in `components/workspace.tsx`).
 2. `PageTabs` / `PageTabPanel` (`components/ui.tsx`), mirrored in the URL by `lib/routes.ts`.
-3. `SectionSwitch` (`components/ui.tsx`) for views inside a tab (Progress › Skills, the Coach sections, Eval suite catalog "Leaderboards / All eval runs").
+3. `SectionSwitch` (`components/ui.tsx`) for views inside a tab (Progress › Skills, the Coach sections, Eval suite catalog "Leaderboards / All eval runs", Settings › AI "Models / Providers").
 4. Below that: a compact `Select` or a disclosure, never a fourth row of tabs.
 
 **Page length and lists**
@@ -61,6 +63,8 @@ The presentation rules every Cue2Code page follows. They were established over f
 
 **Toolbars, help copy and overlays**
 - One toolbar per tab: filters on the left, actions on the right. Page headers hold the title, a one-line description and at most one action row.
+- A page that cannot show its content says so with `EmptyState` inside a `Panel`: a spinner while it is checking, the fix as its action otherwise. A page that works with a limit shows one `.inline-notice` row above the content, a sentence on the left and its action on the right (the problem list and the Advent of Code puzzle pane while the bridge is reachable and signed out). Neither is a toast; toasts are for events.
+- A settings card that owns a list puts the list's action in the card's first row (`.settings-row`: title, one line of help, action) and the rows below it (Settings › Profiles). A confirmation that needs typing opens inside its row: the prompt on its own line, then the field and the buttons (`.profile-manage-row.confirming`).
 - Explanatory copy lives in a footer disclosure ("About these logs", "About these reports", "About this dataset") rather than above the content.
 - The toast deck (`components/overlay-toast.tsx`) sits bottom-right of the main column on ordinary pages and top-right below the toolbar and pane-header rows in full-height session views, so it never covers the breadcrumb bar, page title, Run, Submit, Compare changes or Report a problem.
 - Truncation is allowed only where a `title` or an expanded state recovers the full text.
@@ -97,7 +101,8 @@ graph LR
     CON --> DEC2[chose-one-control-per-action-and-merged-row-cards]
     CON --> DEC3[chose-near-neutral-ramp-and-single-accent]
     CON --> DEC4[chose-app-tokens-and-two-views-for-docs-pages]
-    class CON,WS,EVAL,AOC,DIAG,COACH,PB,AR,RAT,ED,DEC,DEC2,DEC3,DEC4 internal-link;
+    CON --> DEC5[chose-two-view-ai-settings-and-inline-bridge-notices]
+    class CON,WS,EVAL,AOC,DIAG,COACH,PB,AR,RAT,ED,DEC,DEC2,DEC3,DEC4,DEC5 internal-link;
 ```
 
 - [[features/workspace-shell-and-routing|Workspace Shell and Routing]] — tokens and shared primitives ([[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]], [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]), toast placement ([[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]), workbench rails and docks ([[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]), the standalone IDE and its extension panes ([[components/workspace-shell-and-routing/modular-dockable-workbench|Modular Dockable Workbench]]), Settings ([[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]).
@@ -115,6 +120,7 @@ graph LR
 - [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]] records the fourth pass: the standalone IDE, the Advent of Code run controls, the merged editor-language card, the Eval Suite chart switch, and the alternatives rejected.
 - [[decisions/chose-near-neutral-ramp-and-single-accent|Chose a Near-Neutral Ramp and a Single Accent]] records the visual polish pass: the neutral ramp, mint as the one accent, sentence case, two weights, one icon stroke, and the alternatives rejected.
 - [[decisions/chose-app-tokens-and-two-views-for-docs-pages|Chose the App's Tokens and Two Views for the Public Docs Pages]] records the fifth pass: the docs stylesheet on the app's tokens, the two-view leaderboards page, labels fixed where they are written, and the alternatives rejected.
+- [[decisions/chose-two-view-ai-settings-and-inline-bridge-notices|Chose Two Views for AI Settings and Inline Notices for Bridge States]] records the sixth pass: Settings › AI as two views, the profiles card, the bridge states, the theme weights, and the alternatives rejected.
 - [[decisions/chose-c-squared-placeholder-logo|Chose the "c squared" Mark as a Placeholder Logo]] records the placeholder logo mark and the candidates rejected, including two that resembled other developer-tool logos.
 - [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]: level-2 tabs are part of the URL; level-3 switches are local state and are not deep-linkable.
 - Presentation changes must not change behaviour: no changes to data flow, API calls or route contracts, and every capability stays reachable.

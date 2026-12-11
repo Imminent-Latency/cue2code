@@ -32,7 +32,11 @@ import AssessmentMenu from "./assessment-menu";
 import ReflectionWorkspace from "./reflection-workspace";
 import ProfileSettings from "./profile-settings";
 import IdeSettings from "./ide-settings";
-import { AiConnections } from "./ai-connections";
+import {
+  AiConnections,
+  AiSettingsSections,
+  type AiSettingsSection,
+} from "./ai-connections";
 import AgentSettings from "./agent-settings";
 import ReviewFlags from "./review-flags";
 import AgentsHub, {
@@ -252,6 +256,9 @@ export default function Workspace({
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(
     initialRoute.view === "settings" ? initialRoute.page : "profiles",
   );
+  // Settings › AI view (level 3, local state): model choices or their providers.
+  const [aiSettingsSection, setAiSettingsSection] =
+    useState<AiSettingsSection>("models");
   const viewRef = useRef<View>(view);
   viewRef.current = view;
   const [progressTab, setProgressTab] = useState<ProgressTab>(
@@ -2661,7 +2668,11 @@ export default function Workspace({
               setSelectedPrescription(undefined);
               navigate("catalog");
             }}
-            onManageConnections={() => navigate("settings", connection.isSignedIn ? "ai" : "connections")}
+            onManageConnections={() => {
+              // LeetCode is connected, so what is missing is an AI runtime.
+              if (connection.isSignedIn) setAiSettingsSection("providers");
+              navigate("settings", connection.isSignedIn ? "ai" : "connections");
+            }}
             onBridgeAction={connect}
             onViewProgress={() => navigate("history")}
             onRetryDrain={async () => {
@@ -2755,7 +2766,10 @@ export default function Workspace({
               );
             }}
             onOpenAttempt={open}
-            onConfigureModels={() => navigate("settings", "ai")}
+            onConfigureModels={() => {
+              setAiSettingsSection("models");
+              navigate("settings", "ai");
+            }}
           />
         )}
         {showEvalSuite && view === "evals" && (
@@ -2796,18 +2810,26 @@ export default function Workspace({
                 </ProfileSettings>
               ),
               ai: (
-                <div className="settings-subpage connections-page">
-                  <AgentSettings
-                    policy={state?.aiConfiguration}
-                    onPolicyChange={aiConfiguration => {
-                      setState((current: typeof state) => ({ ...current, aiConfiguration }));
-                      void api("/api/agent").then(setAgentStatus).catch(showError);
-                    }}
-                    key={`${activeProfileId}:${Boolean(state?.sandboxMode)}`}
-                    onOpenUsage={() => navigate("agents", "usage")}
-                  />
-                  {showAiSettings && <AiConnections agentStatus={agentStatus} busy={!!busy} onRefreshRuntimes={refreshRuntimes} />}
-                </div>
+                <AiSettingsSections
+                  section={aiSettingsSection}
+                  onSectionChange={setAiSettingsSection}
+                  models={
+                    <AgentSettings
+                      policy={state?.aiConfiguration}
+                      onPolicyChange={aiConfiguration => {
+                        setState((current: typeof state) => ({ ...current, aiConfiguration }));
+                        void api("/api/agent").then(setAgentStatus).catch(showError);
+                      }}
+                      key={`${activeProfileId}:${Boolean(state?.sandboxMode)}`}
+                      onOpenUsage={() => navigate("agents", "usage")}
+                    />
+                  }
+                  providers={
+                    showAiSettings ? (
+                      <AiConnections agentStatus={agentStatus} busy={!!busy} onRefreshRuntimes={refreshRuntimes} />
+                    ) : undefined
+                  }
+                />
               ),
               connections: (
                 <ConnectionsView

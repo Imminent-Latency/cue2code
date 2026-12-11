@@ -1,6 +1,6 @@
 "use client";
 import { Button, PageHeader, Panel } from "./ui";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import ProblemPrescription, {
   type useProblemPrescription,
 } from "./problem-prescription";
@@ -106,7 +106,7 @@ export default function TodayView({
             <div className="section-heading">
               <h3>Progress</h3>
               <Button className="text-button" onClick={onViewProgress}>
-                View progress <ArrowUpRight size={14} />
+                View progress <ArrowRight size={14} />
               </Button>
             </div>
             <div className="mini-stats">

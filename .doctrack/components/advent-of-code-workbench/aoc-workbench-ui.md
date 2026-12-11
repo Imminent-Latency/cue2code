@@ -5,7 +5,7 @@ files:
   - components/aoc-view.tsx
   - components/aoc-file-tree.tsx
   - components/aoc-workbench.tsx
-last_updated: 2026-12-10
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -71,5 +71,7 @@ flowchart TD
 - **Calls**: [[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]], [[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]]
 - **Uses**: [[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]] (`aoc-types.ts`, `aoc-project.ts`), [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]], [[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]], [[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]
 - **Depends on**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/editor-and-languages|Editor and Languages]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]]
+
+Bridge states follow the catalog's ([[decisions/chose-two-view-ai-settings-and-inline-bridge-notices|Chose Two Views for AI Settings and Inline Notices for Bridge States]]): while the bridge is checked or unreachable, `/aoc` and `/aoc/day/N` show an `EmptyState` inside a `Panel` (a spinner while checking; "Open extension setup" and "Check again" otherwise). Reachable and signed out, the calendar works from the public puzzle list and the day's puzzle pane shows one `.inline-notice` row ("Sign in to Advent of Code for your personal input and answer submissions." with "Sign in to AoC"). The header's bridge action carries `ArrowUpRight` when it opens the site and `RotateCcw` when it checks again.
 
 When filesystem projects are unavailable, each day opens one saved solution per language. The browser runs the solution, and autosave and session leave persist source in the practice database. Local installations can also use multi-file projects and native toolchains.
