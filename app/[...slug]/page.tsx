@@ -3,7 +3,10 @@ import { ToastProvider } from "@/components/overlay-toast";
 import { ReportProblemProvider } from "@/components/report-problem";
 import { AiFeedbackProvider } from "@/components/feedback";
 import Workspace from "@/components/workspace";
+import { isEvalSuiteEnabled } from "@/lib/platform";
 import { parseAppRoute } from "@/lib/routes";
+
+export const dynamic = "force-dynamic";
 
 export default async function RoutePage({
   params,
@@ -12,14 +15,16 @@ export default async function RoutePage({
 }) {
   const { slug } = await params;
   const pathname = "/" + slug.map((s) => encodeURIComponent(s)).join("/");
-  if (!parseAppRoute(pathname)) {
+  const route = parseAppRoute(pathname);
+  const evalSuiteEnabled = isEvalSuiteEnabled();
+  if (!route || (route.view === "evals" && !evalSuiteEnabled)) {
     notFound();
   }
   return (
     <ToastProvider>
       <ReportProblemProvider>
         <AiFeedbackProvider>
-          <Workspace initialPath={pathname} />
+          <Workspace initialPath={pathname} evalSuiteEnabled={evalSuiteEnabled} />
         </AiFeedbackProvider>
       </ReportProblemProvider>
     </ToastProvider>

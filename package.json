@@ -21,6 +21,7 @@
     "java:serve": "node spikes/java-browser/tools/serve.mjs",
     "java:probe": "node spikes/java-browser/tools/probe.mjs",
     "dev": "npm run prepare-app && node tools/practice-server.mjs dev",
+    "dev:evals": "C2C_ENABLE_EVAL_SUITE=1 npm run dev",
     "build": "npm run prepare-app && next build",
     "start": "node tools/practice-server.mjs start",
     "typecheck": "next typegen && tsc --noEmit",
@@ -34,6 +35,7 @@
     "eval:coaching:opening": "tsx tools/coaching-model-eval.ts --mode=opening",
     "eval:coaching:checkpoint": "tsx tools/coaching-model-eval.ts --mode=checkpoint",
     "eval:coaching:rollout": "tsx tools/coaching-model-eval.ts --mode=rollout",
+    "eval:publish-snapshot": "tsx tools/export-eval-snapshot.ts",
     "dev:test": "npm run prepare-app && node tools/practice-server.mjs test",
     "practice:backup": "node tools/practice-server.mjs backup",
     "practice:restore": "node tools/practice-server.mjs restore"

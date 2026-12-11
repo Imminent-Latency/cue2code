@@ -6,15 +6,26 @@ files:
   - lib/eval-suite-store.ts
   - lib/eval-suite-types.ts
   - lib/eval-model-hints.ts
+  - lib/eval-benchmarks.ts
+  - data/eval-benchmarks.json
   - lib/coaching-eval.ts
   - lib/coaching-rollout.ts
   - lib/agy-judge.ts
   - app/api/evals/route.ts
   - app/api/evals/labels/route.ts
   - app/api/evals/trace/route.ts
+  - app/docs/layout.tsx
+  - app/docs/page.tsx
+  - app/docs/leaderboards/page.tsx
+  - app/docs/evals/page.tsx
+  - app/docs/usage/page.tsx
+  - components/docs/docs.module.css
+  - components/docs/docs-shell.tsx
+  - components/docs/model-leaderboards-client.tsx
   - components/evals-view.tsx
   - components/evals-charts.tsx
   - components/evals-trace-viewer.tsx
+  - tools/export-eval-snapshot.ts
   - tools/coaching-model-eval.ts
   - tools/coaching-eval.ts
   - tools/evals/auditor-eval.ts
@@ -44,7 +55,7 @@ files:
   - tools/trace-smoke.ts
   - tools/prepare-pages-history.ts
   - tools/validate-pages-history.ts
-last_updated: 2026-12-09
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/feature
@@ -55,7 +66,7 @@ tags:
 # Agent Eval Suite
 
 ## Purpose
-Provides Cue2Code's isolated offline/live benchmarking infrastructure, multi-turn simulated learner rollouts, `agy` CLI structured LLM-as-judge scoring, Phase 1–5 unified harness quality gates, `/evals` analytics dashboard, human spot-labeling with Cohen's kappa calibration, and model-picker performance hints.
+Provides Cue2Code's optional isolated offline/live benchmarking infrastructure (`evalSuite` capability, off by default; opt in locally via `C2C_ENABLE_EVAL_SUITE=1` or `npm run dev:evals`), multi-turn simulated learner rollouts, `agy` CLI structured LLM-as-judge scoring, Phase 1–5 unified harness quality gates, `/evals` analytics dashboard, human spot-labeling with Cohen's kappa calibration, published `data/eval-benchmarks.json` snapshots (`npm run eval:publish-snapshot`), public `/docs` documentation & BYOK Model Leaderboards (`/docs`, `/docs/leaderboards`, `/docs/evals`, `/docs/usage`), and model-picker performance hints.
 
 ## Architecture
 
@@ -101,5 +112,6 @@ flowchart TD
 - **8-Mode Unified Harness Gates**: Leaderboards and `/evals` overview cards track production readiness gates across `auditor` (5 gates), `question-review` (2 gates), `reference-help` (5 gates), `debrief` (5 gates), `rating` (5 gates), plus `opening`, `checkpoint`, and `rollout` comparisons (`compareStageBVsStageC` with exact two-sided McNemar p-values).
 
 ## Notes
+- **Optional Eval Suite Gating (`evalSuite`)**: Disabled by default (`DEFAULT_CAPABILITIES.evalSuite = false`), enabled locally via `C2C_ENABLE_EVAL_SUITE=1` (`npm run dev:evals`), and hard-disabled when `capabilities.evalSuite = false`. When disabled, `/evals` returns `404`, `/api/evals/*` returns `501`, the sidebar omits the Eval suite tab (while keeping a public **Docs** link to `/docs`), and `collectEvalModelHints()` returns `data/eval-benchmarks.json` without reading `.local/evals/`.
 - `tools/coaching-eval.ts` and `tools/question-review-eval.ts` are standalone legacy/targeted live checks under `tools/`, distinct from `lib/coaching-eval.ts` and `tools/evals/question-review-eval.ts`.
 - `.doctrack/` design doc serving in `lib/eval-suite-store.ts` exposes an allowlisted 4-document set (`ALLOWED_DOCS`) from `docs/` (or `C2C_EVALS_DOCS_DIR`).
