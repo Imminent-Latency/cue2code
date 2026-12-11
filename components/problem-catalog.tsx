@@ -23,6 +23,7 @@ export type ProblemCatalogProps = {
   connection: BridgeConnection;
   onBridgeAction: () => void;
   onRecheck: () => void;
+  onOpenExtensionSetup: () => void;
 };
 
 export default function ProblemCatalog({
@@ -31,6 +32,7 @@ export default function ProblemCatalog({
   connection,
   onBridgeAction,
   onRecheck,
+  onOpenExtensionSetup,
 }: ProblemCatalogProps) {
   const [search, setSearch] = useState("");
   const [difficulty, setDifficulty] = useState("");
@@ -39,8 +41,9 @@ export default function ProblemCatalog({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    if (!connection.bridgeReachable && connection.kind !== "checking") {
+    if (!connection.bridgeReachable) {
       setLoading(false);
+      setError("");
       return;
     }
     let live = true;
@@ -129,9 +132,9 @@ export default function ProblemCatalog({
                   <Button
                     className="button primary"
                     disabled={disabled}
-                    onClick={onBridgeAction}
+                    onClick={connection.kind === "extension-missing" ? onOpenExtensionSetup : onBridgeAction}
                   >
-                    {connection.actionLabel}
+                    {connection.kind === "extension-missing" ? "Open extension setup" : connection.actionLabel}
                     {connection.externalUrl ? (
                       <ArrowUpRight size={14} />
                     ) : (

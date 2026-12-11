@@ -87,7 +87,8 @@ export default function ConnectionsView({
     !connection.bridgeReachable &&
     !aocConnection.bridgeReachable &&
     connection.kind === aocConnection.kind &&
-    (connection.kind === "unsupported-browser" ||
+    (connection.kind === "extension-missing" ||
+      connection.kind === "unsupported-browser" ||
       connection.kind === "untrusted-origin");
   // Every editor language in one list: Java and C++ have their own engines,
   // the other four share the browser WASM runtime loader.

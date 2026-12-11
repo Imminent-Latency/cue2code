@@ -8,6 +8,7 @@ import {
   parseExtensionIds,
   resetActiveExtensionId,
 } from "../lib/browser";
+import { probeAocBridge } from "../lib/aoc-bridge";
 import {
   CPP_MIN_BRIDGE_VERSION,
   initialBridgeState,
@@ -90,15 +91,35 @@ test("probeLeetCodeBridge distinguishes signed-in vs bridge-connected-but-signed
   assert.equal(ready.externalUrl, undefined);
 });
 
-test("probeLeetCodeBridge classifies transport failures: unsupported-browser, untrusted-origin, extension-missing", async () => {
-  const unsupported = await probeLeetCodeBridge(async () => {
-    throw new Error(
-      "Open this app in the browser where Cue2Code Local Bridge is installed.",
-    );
-  });
-  assert.equal(unsupported.kind, "unsupported-browser");
-  assert.equal(unsupported.bridgeReachable, false);
+test("both bridge probes distinguish an undetected extension from an unsupported browser", async () => {
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const safari = "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15";
+  const chrome = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/145.0.0.0 Safari/537.36";
+  const cases = [
+    { navigator: { userAgent: chrome }, chrome: {}, expected: "extension-missing" },
+    { navigator: { userAgent: chrome + " Dia/1.0" }, expected: "extension-missing" },
+    { navigator: { userAgent: safari, userAgentData: { brands: [{brand: "Chromium"}] } }, expected: "extension-missing" },
+    { navigator: { userAgent: "" }, expected: "extension-missing" },
+    { navigator: { userAgent: safari }, expected: "unsupported-browser" },
+    { navigator: { userAgent: "Mozilla/5.0 Gecko/20100101 Firefox/145.0" }, expected: "unsupported-browser" },
+  ];
+  try {
+    for (const candidate of cases) {
+      Object.defineProperty(globalThis, "window", { configurable: true, value: candidate });
+      for (const probe of [probeLeetCodeBridge, probeAocBridge]) {
+        const result = await probe();
+        assert.equal(result.kind, candidate.expected, candidate.navigator.userAgent);
+        assert.equal(result.bridgeReachable, false);
+        if (result.kind === "extension-missing") assert.match(result.detail, /install or enable/i);
+      }
+    }
+  } finally {
+    if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});
 
+test("probeLeetCodeBridge distinguishes origin rejection from a missing extension receiver", async () => {
   const untrusted = await probeLeetCodeBridge(async () => {
     throw errWithCode("Untrusted caller", "UNTRUSTED_CALLER");
   });
@@ -110,7 +131,7 @@ test("probeLeetCodeBridge classifies transport failures: unsupported-browser, un
   });
   assert.equal(missing.kind, "extension-missing");
   assert.equal(missing.bridgeReachable, false);
-  assert.equal(missing.label, "Extension not detected");
+  assert.equal(missing.label, "Cue2Code Bridge not detected");
 });
 
 test("probeLeetCodeBridge detects missing extension host permissions on both 0.1.5 ping and 0.1.4 diagnostics fallback", async () => {

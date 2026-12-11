@@ -154,16 +154,32 @@ function sendToExtension<T = any>(
   });
 }
 
+function missingBridgeMessagingError() {
+  // Desktop Chromium can omit runtime.sendMessage until a matching extension is installed.
+  const nav: (Navigator & { userAgentData?: { brands: { brand: string }[] } }) | undefined =
+    typeof window === "undefined" ? undefined : window.navigator;
+  const ua = nav?.userAgent ?? "";
+  const chromium = nav?.userAgentData?.brands?.some(({ brand }) => brand === "Chromium") ||
+    /(?:Chrome|Chromium|Dia)\//i.test(ua);
+  const knownUnsupported = !chromium && /Firefox\/|Version\/.*Safari\/|(?:CriOS|FxiOS|EdgiOS)\//i.test(ua);
+  if (knownUnsupported) {
+    return Object.assign(new Error("Open Cue2Code in a desktop Chromium browser to use the bridge."), {
+      code: "UNSUPPORTED_BRIDGE_BROWSER",
+    });
+  }
+  return Object.assign(new Error("Cue2Code Bridge was not detected. Install or enable the extension, then refresh this page."), {
+    code: "BRIDGE_NOT_DETECTED",
+  });
+}
+
 export async function bridge<T = any>(
   op: string,
   args: Record<string, unknown> = {},
 ): Promise<T> {
   const chrome =
     typeof window !== "undefined" ? (window as any).chrome : undefined;
-  if (!chrome?.runtime?.sendMessage) {
-    throw new Error(
-      "Open this app in the browser where Cue2Code Bridge is installed.",
-    );
+  if (typeof chrome?.runtime?.sendMessage !== "function") {
+    throw missingBridgeMessagingError();
   }
   const candidates = getCandidateExtensionIds();
   let lastError: unknown;
