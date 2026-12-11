@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { Sparkles, Send, Square } from "lucide-react";
+import { MessagesSquare, Send, Square } from "lucide-react";
 import { Button } from "./ui";
 import CoachText from "./coach-text";
 import { AiFeedbackPrompt } from "./feedback";
@@ -95,7 +95,7 @@ export default function PrescriptionCoachDrawer({
         disabled={disabled}
         onClick={() => setOpen(true)}
       >
-        <Sparkles size={14} /> Adjust with coach
+        <MessagesSquare size={14} /> Adjust with coach
       </Button>
     );
   }
@@ -180,7 +180,7 @@ export default function PrescriptionCoachDrawer({
             disabled={stopping}
             onClick={() => void stopCoach()}
           >
-            <Square size={12} fill="currentColor" />{" "}
+            <Square size={14} fill="currentColor" />{" "}
             {stopping ? "Stopping…" : "Stop"}
           </Button>
         ) : (

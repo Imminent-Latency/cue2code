@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Badge, Button, Select, TextInput } from "@mantine/core";
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   ChevronDown,
   Code2,
@@ -13,6 +14,7 @@ import {
   ShieldCheck,
   Terminal,
   Wrench,
+  X,
 } from "lucide-react";
 import CoachText from "./coach-text";
 import { SectionSwitch } from "./ui";
@@ -216,7 +218,7 @@ function StepCard({
     return (
       <div className={`eval-step-card is-python${step.ok ? "" : " is-err"}`}>
         {head({
-          icon: <Terminal size={15} />,
+          icon: <Terminal size={16} />,
           title: `Python Cell #${step.index}`,
           badges: (
             <Badge component="span" size="xs" variant="light" color={step.ok ? "teal" : "red"}>
@@ -307,11 +309,11 @@ function StepCard({
     return (
       <div className={`eval-step-card is-audit ${step.ok ? "is-pass" : "is-reject"}`}>
         {head({
-          icon: step.ok ? <ShieldCheck size={15} /> : <ShieldAlert size={15} />,
+          icon: step.ok ? <ShieldCheck size={16} /> : <ShieldAlert size={16} />,
           title: `Evidence Audit · Pass ${step.pass}`,
           badges: (
             <Badge component="span" size="xs" variant="filled" color={step.ok ? "teal" : "red"}>
-              {step.ok ? "APPROVED" : `REJECTED (${step.issues.length})`}
+              {step.ok ? "Approved" : `Rejected (${step.issues.length})`}
             </Badge>
           ),
           meta: <span>#{step.seq}</span>,
@@ -325,7 +327,7 @@ function StepCard({
     return (
       <div className="eval-step-card is-warn">
         {head({
-          icon: <FileWarning size={15} />,
+          icon: <FileWarning size={16} />,
           title:
             step.type === "stall"
               ? `Stall breaker: ${step.reason}`
@@ -343,8 +345,8 @@ function StepCard({
     return (
       <div className="eval-step-card is-reply">
         {head({
-          icon: <CheckCircle2 size={15} />,
-          title: step.phase === "phase2" ? "Phase-2 Learner Reply & Checks" : "Final Coach Output",
+          icon: <CheckCircle2 size={16} />,
+          title: step.phase === "phase2" ? "Phase-2 learner reply & checks" : "Final coach output",
           badges: step.status ? (
             <Badge
               component="span"
@@ -431,12 +433,12 @@ function StepCard({
     return (
       <div className={`eval-step-card is-hydrator ${step.ok ? "is-pass" : "is-reject"}`}>
         {head({
-          icon: step.ok ? <ShieldCheck size={15} /> : <ShieldAlert size={15} />,
-          title: "Stage-A Hydrator Check",
+          icon: step.ok ? <ShieldCheck size={16} /> : <ShieldAlert size={16} />,
+          title: "Stage-A hydrator check",
           badges: (
             <>
               <Badge component="span" size="xs" variant="filled" color={step.ok ? "teal" : "red"}>
-                {step.ok ? "CLEAN" : `BLOCKED (${step.issueCount})`}
+                {step.ok ? "Clean" : `Blocked (${step.issueCount})`}
               </Badge>
               {typeof step.receiptCount === "number" && (
                 <span className="eval-step-model">{step.receiptCount} receipts</span>
@@ -454,11 +456,11 @@ function StepCard({
     return (
       <div className="eval-step-card is-question-summary">
         {head({
-          icon: <CheckCircle2 size={15} />,
+          icon: <CheckCircle2 size={16} />,
           title:
             step.kind === "coverage"
-              ? "Question Review · Coverage Check"
-              : "Question Review · Final Receipt",
+              ? "Question Review · coverage check"
+              : "Question Review · final receipt",
           badges: (
             <>
               {typeof step.questionCount === "number" && (
@@ -500,7 +502,7 @@ function StepCard({
 
   return (
     <div className="eval-step-card is-fatal">
-      {head({ icon: <AlertTriangle size={15} />, title: "Run Error" })}
+      {head({ icon: <AlertTriangle size={16} />, title: "Run error" })}
       <p className="eval-fatal-msg">{step.message}</p>
     </div>
   );
@@ -787,7 +789,7 @@ export function EvalsTraceViewer({
                     {item.auditPasses > 0 && (
                       <span className={item.auditPassed ? "is-mint" : "is-red"}>
                         A:{item.auditPasses}
-                        {item.auditPassed ? "✓" : "✗"}
+                        {item.auditPassed ? <Check size={14} aria-label="passed" /> : <X size={14} aria-label="failed" />}
                       </span>
                     )}
                   </span>
@@ -846,7 +848,7 @@ export function EvalsTraceViewer({
                 <Button
                   size="xs"
                   variant="default"
-                  leftSection={<Download size={13} />}
+                  leftSection={<Download size={14} />}
                   onClick={exportJson}
                 >
                   Export JSON

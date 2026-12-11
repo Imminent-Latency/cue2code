@@ -270,7 +270,7 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
         height: viewport.height,
         scale: 1,
         quality: 0.78,
-        backgroundColor: "#0e1518",
+        backgroundColor: "#0f1112",
         timeout: 3000,
         fetch: {
           requestInit: { credentials: "same-origin" },
@@ -441,7 +441,7 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
           durationMs: DEFAULT_TOAST_DURATION_MS,
           dismissible: true,
           dismissLabel: "Dismiss problem report confirmation",
-          icon: <MessageSquareWarning size={15} />,
+          icon: <MessageSquareWarning size={16} />,
           onDismiss: () => setSavedId(undefined),
           content: (
             <>
@@ -499,7 +499,7 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
             role="dialog"
             aria-label="Pick part of the page to report"
           >
-            <Crosshair size={15} />
+            <Crosshair size={16} />
             <span>
               Click any part of the page to highlight what needs attention
             </span>
@@ -519,7 +519,7 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
               size="compact-xs"
               variant="subtle"
               color="gray"
-              leftSection={<X size={12} />}
+              leftSection={<X size={14} />}
               onClick={cancelReport}
             >
               Cancel (Esc)
@@ -559,7 +559,7 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
             </div>
           ) : (
             <div className="report-snapshot-fallback">
-              <Camera size={15} />
+              <Camera size={16} />
               <span>
                 {snapshot?.screenshotNote ??
                   "Page metadata and code state captured."}
@@ -569,12 +569,12 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
 
           <div className="report-snapshot-meta">
             <span className="report-chip">
-              <Crosshair size={12} />
+              <Crosshair size={14} />
               {selectedElement ? selectedElement.label : "Whole page"}
             </span>
             {snapshot?.codeSnapshot && (
               <span className="report-chip">
-                <Code2 size={12} />
+                <Code2 size={14} />
                 Code snapshot
                 {snapshot.codeSnapshot.filePath
                   ? `: ${snapshot.codeSnapshot.filePath}`
@@ -588,7 +588,7 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
               <Button
                 size="compact-xs"
                 variant="subtle"
-                leftSection={<Crosshair size={12} />}
+                leftSection={<Crosshair size={14} />}
                 disabled={busy}
                 onClick={() => {
                   setHovered(null);

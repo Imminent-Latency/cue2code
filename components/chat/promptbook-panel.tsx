@@ -103,7 +103,7 @@ export function PromptbookPanel({
     <aside className="java-help-chat" aria-label={PROMPTBOOK_NAME}>
       {!embedded && (
         <div className="reflection-chat-heading">
-          <BookMarked size={17} />
+          <BookMarked size={16} />
           <strong>{PROMPTBOOK_NAME}</strong>
           <Button
             className="icon-button"
@@ -135,7 +135,7 @@ export function PromptbookPanel({
           renderOption={({ option }) =>
             option.value === NEW_CHAT_OPTION_VALUE ? (
               <span className="promptbook-new-chat-option">
-                <Plus size={13} />
+                <Plus size={14} />
                 <span>{option.label}</span>
               </span>
             ) : (

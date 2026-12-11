@@ -317,7 +317,7 @@ export function AiFeedbackPrompt({
       >
         <div className="ai-feedback-card-head">
           <span className="ai-feedback-title">
-            <MessageSquareHeart size={15} />
+            <MessageSquareHeart size={16} />
             <span>{resolvedPrompt}</span>
           </span>
           {onSkip && skipLabel && (
@@ -414,7 +414,7 @@ export function AiFeedbackPrompt({
       {inlineMode === "saved-summary" && saved ? (
         <div className="ai-feedback-inline-row is-saved">
           <span className="ai-feedback-saved-label">
-            <Check size={12} />{" "}
+            <Check size={14} />{" "}
             {FEEDBACK_SENTIMENT_META[saved.sentiment].shortLabel}
           </span>
           {saved.note && (

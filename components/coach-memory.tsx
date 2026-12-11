@@ -672,7 +672,7 @@ export default function CoachMemory({
                   <Stack gap="sm" align="flex-start">
                     {revisions.map((r) => (
                       <div key={r.revision}>
-                        <Text size="sm" fw={600} c="var(--text)">
+                        <Text size="sm" fw={500} c="var(--text)">
                           Revision {r.revision} · {date(r.updatedAt)}
                         </Text>
                         <div className="memory-prose">

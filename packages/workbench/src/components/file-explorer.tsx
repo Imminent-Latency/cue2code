@@ -63,8 +63,8 @@ export function FileExplorer({
   runnableSet,
   rootDir,
   rootLabel,
-  title = "PROJECT",
-  ariaLabel = "Project Files",
+  title = "Project",
+  ariaLabel = "Project files",
   readOnly = false,
   onSelectFile,
   onSetEntryFile,
@@ -450,7 +450,7 @@ export function FileExplorer({
           disabled={busy}
           onClick={() => void submitCreate()}
         >
-          <Check size={12} />
+          <Check size={14} />
         </button>
         <button
           type="button"
@@ -459,7 +459,7 @@ export function FileExplorer({
           disabled={busy}
           onClick={() => setCreating(null)}
         >
-          <X size={12} />
+          <X size={14} />
         </button>
       </div>
     );
@@ -570,7 +570,7 @@ export function FileExplorer({
                   aria-label="Save rename"
                   onClick={() => void submitRename()}
                 >
-                  <Check size={12} />
+                  <Check size={14} />
                 </button>
                 <button
                   type="button"
@@ -578,7 +578,7 @@ export function FileExplorer({
                   aria-label="Cancel rename"
                   onClick={() => setRenamingPath(null)}
                 >
-                  <X size={12} />
+                  <X size={14} />
                 </button>
               </div>
             ) : (
@@ -590,9 +590,9 @@ export function FileExplorer({
                   aria-expanded={isOpen}
                 >
                   {isOpen ? (
-                    <ChevronDown size={13} className="aoc-tree-chev" />
+                    <ChevronDown size={14} className="aoc-tree-chev" />
                   ) : (
-                    <ChevronRight size={13} className="aoc-tree-chev" />
+                    <ChevronRight size={14} className="aoc-tree-chev" />
                   )}
                   {isOpen ? (
                     <FolderOpen size={14} className="aoc-tree-folder-icon" />
@@ -617,7 +617,7 @@ export function FileExplorer({
                           });
                         }}
                       >
-                        <Check size={12} />
+                        <Check size={14} />
                       </button>
                       <button
                         type="button"
@@ -625,7 +625,7 @@ export function FileExplorer({
                         aria-label="Cancel delete"
                         onClick={() => setConfirmDelete(null)}
                       >
-                        <X size={12} />
+                        <X size={14} />
                       </button>
                     </>
                   ) : (
@@ -638,7 +638,7 @@ export function FileExplorer({
                           aria-label={`New file in ${node.path}`}
                           onClick={() => startCreate("file", node.path)}
                         >
-                          <FilePlus size={12} />
+                          <FilePlus size={14} />
                         </button>
                       )}
                       {canCreateFolder && (
@@ -649,7 +649,7 @@ export function FileExplorer({
                           aria-label={`New subfolder in ${node.path}`}
                           onClick={() => startCreate("folder", node.path)}
                         >
-                          <FolderPlus size={12} />
+                          <FolderPlus size={14} />
                         </button>
                       )}
                       {canRename && (
@@ -665,7 +665,7 @@ export function FileExplorer({
                             setRenameValue(node.name);
                           }}
                         >
-                          <Edit2 size={12} />
+                          <Edit2 size={14} />
                         </button>
                       )}
                       {canDelete && (
@@ -676,7 +676,7 @@ export function FileExplorer({
                           aria-label={`Delete ${node.path}`}
                           onClick={() => setConfirmDelete(node.path)}
                         >
-                          <Trash2 size={12} />
+                          <Trash2 size={14} />
                         </button>
                       )}
                     </>
@@ -797,7 +797,7 @@ export function FileExplorer({
               aria-label="Save rename"
               onClick={() => void submitRename()}
             >
-              <Check size={12} />
+              <Check size={14} />
             </button>
             <button
               type="button"
@@ -805,7 +805,7 @@ export function FileExplorer({
               aria-label="Cancel rename"
               onClick={() => setRenamingPath(null)}
             >
-              <X size={12} />
+              <X size={14} />
             </button>
           </div>
         ) : (
@@ -817,9 +817,9 @@ export function FileExplorer({
               title={isEntry ? `${node.path} (active Run entry)` : node.path}
             >
               {isCode ? (
-                <Code2 size={13} className="aoc-tree-file-icon" />
+                <Code2 size={14} className="aoc-tree-file-icon" />
               ) : (
-                <FileText size={13} className="aoc-tree-file-icon" />
+                <FileText size={14} className="aoc-tree-file-icon" />
               )}
               <span className="aoc-tree-name">{node.name}</span>
             </button>
@@ -838,7 +838,7 @@ export function FileExplorer({
                       });
                     }}
                   >
-                    <Check size={12} />
+                    <Check size={14} />
                   </button>
                   <button
                     type="button"
@@ -846,7 +846,7 @@ export function FileExplorer({
                     aria-label="Cancel delete"
                     onClick={() => setConfirmDelete(null)}
                   >
-                    <X size={12} />
+                    <X size={14} />
                   </button>
                 </>
               ) : (
@@ -859,7 +859,7 @@ export function FileExplorer({
                       aria-label={`Set ${node.path} as Run entry`}
                       onClick={() => onSetEntryFile(node.path)}
                     >
-                      <Play size={11} />
+                      <Play size={14} />
                     </button>
                   )}
                   {canRename && (
@@ -875,7 +875,7 @@ export function FileExplorer({
                         setRenameValue(node.name);
                       }}
                     >
-                      <Edit2 size={12} />
+                      <Edit2 size={14} />
                     </button>
                   )}
                   {canDelete && (
@@ -886,7 +886,7 @@ export function FileExplorer({
                       aria-label={`Delete ${node.path}`}
                       onClick={() => setConfirmDelete(node.path)}
                     >
-                      <Trash2 size={12} />
+                      <Trash2 size={14} />
                     </button>
                   )}
                 </>
@@ -940,7 +940,7 @@ export function FileExplorer({
           className="aoc-tree-context-item"
           onClick={() => closeAnd(() => onSelectFile(target.path))}
         >
-          <FileText size={13} />
+          <FileText size={14} />
           <span>Open</span>
         </button>,
       );
@@ -953,7 +953,7 @@ export function FileExplorer({
             className="aoc-tree-context-item"
             onClick={() => closeAnd(() => onSetEntryFile(target.path))}
           >
-            <Play size={13} />
+            <Play size={14} />
             <span>Set as Run entry</span>
           </button>,
         );
@@ -977,7 +977,7 @@ export function FileExplorer({
               })
             }
           >
-            <Edit2 size={13} />
+            <Edit2 size={14} />
             <span>Rename</span>
           </button>,
         );
@@ -992,7 +992,7 @@ export function FileExplorer({
                 closeAnd(() => void movePathToFolder(target.path, "", false))
               }
             >
-              <CornerLeftUp size={13} />
+              <CornerLeftUp size={14} />
               <span>Move to project root</span>
             </button>,
           );
@@ -1006,7 +1006,7 @@ export function FileExplorer({
           className="aoc-tree-context-item"
           onClick={() => closeAnd(() => void copyRelativePath(target.path))}
         >
-          <Copy size={13} />
+          <Copy size={14} />
           <span>Copy relative path</span>
         </button>,
       );
@@ -1025,7 +1025,7 @@ export function FileExplorer({
               })
             }
           >
-            <Trash2 size={13} />
+            <Trash2 size={14} />
             <span>Delete</span>
           </button>,
         );
@@ -1041,7 +1041,7 @@ export function FileExplorer({
             className="aoc-tree-context-item"
             onClick={() => closeAnd(() => startCreate("file", target.path))}
           >
-            <FilePlus size={13} />
+            <FilePlus size={14} />
             <span>New file…</span>
           </button>,
         );
@@ -1055,7 +1055,7 @@ export function FileExplorer({
             className="aoc-tree-context-item"
             onClick={() => closeAnd(() => startCreate("folder", target.path))}
           >
-            <FolderPlus size={13} />
+            <FolderPlus size={14} />
             <span>New folder…</span>
           </button>,
         );
@@ -1068,7 +1068,7 @@ export function FileExplorer({
           className="aoc-tree-context-item"
           onClick={() => closeAnd(() => toggleFolder(target.path))}
         >
-          {isOpen ? <Folder size={13} /> : <FolderOpen size={13} />}
+          {isOpen ? <Folder size={14} /> : <FolderOpen size={14} />}
           <span>{isOpen ? "Collapse folder" : "Expand folder"}</span>
         </button>,
         <div key="sep-1" className="aoc-tree-context-sep" />,
@@ -1089,7 +1089,7 @@ export function FileExplorer({
               })
             }
           >
-            <Edit2 size={13} />
+            <Edit2 size={14} />
             <span>Rename</span>
           </button>,
         );
@@ -1104,7 +1104,7 @@ export function FileExplorer({
                 closeAnd(() => void movePathToFolder(target.path, "", true))
               }
             >
-              <CornerLeftUp size={13} />
+              <CornerLeftUp size={14} />
               <span>Move to project root</span>
             </button>,
           );
@@ -1118,7 +1118,7 @@ export function FileExplorer({
           className="aoc-tree-context-item"
           onClick={() => closeAnd(() => void copyRelativePath(target.path))}
         >
-          <Copy size={13} />
+          <Copy size={14} />
           <span>Copy relative path</span>
         </button>,
       );
@@ -1137,7 +1137,7 @@ export function FileExplorer({
               })
             }
           >
-            <Trash2 size={13} />
+            <Trash2 size={14} />
             <span>Delete folder</span>
           </button>,
         );
@@ -1152,7 +1152,7 @@ export function FileExplorer({
             className="aoc-tree-context-item"
             onClick={() => closeAnd(() => startCreate("file", ""))}
           >
-            <FilePlus size={13} />
+            <FilePlus size={14} />
             <span>New file…</span>
           </button>,
         );
@@ -1166,7 +1166,7 @@ export function FileExplorer({
             className="aoc-tree-context-item"
             onClick={() => closeAnd(() => startCreate("folder", ""))}
           >
-            <FolderPlus size={13} />
+            <FolderPlus size={14} />
             <span>New folder…</span>
           </button>,
         );
@@ -1183,7 +1183,7 @@ export function FileExplorer({
             className="aoc-tree-context-item"
             onClick={() => closeAnd(() => onRefreshFiles())}
           >
-            <RefreshCw size={13} />
+            <RefreshCw size={14} />
             <span>Reload from disk</span>
           </button>,
         );
@@ -1249,7 +1249,7 @@ export function FileExplorer({
               aria-label="Reload project files"
               onClick={onRefreshFiles}
             >
-              <RefreshCw size={13} />
+              <RefreshCw size={14} />
             </button>
           )}
         </div>
@@ -1277,7 +1277,7 @@ export function FileExplorer({
               (dropTarget === "" ? " is-active" : "")
             }
           >
-            <CornerLeftUp size={12} />
+            <CornerLeftUp size={14} />
             <span>Drop here to move to project root</span>
           </div>
         )}
@@ -1300,7 +1300,7 @@ export function FileExplorer({
               title={`${rootDir ?? displayLabel} (click to copy path)`}
               onClick={() => void copyRootPath()}
             >
-              {copiedPath ? <Check size={11} /> : <Copy size={11} />}
+              {copiedPath ? <Check size={14} /> : <Copy size={14} />}
               <span>{copiedPath ? "Copied path" : displayLabel}</span>
             </button>
           )}

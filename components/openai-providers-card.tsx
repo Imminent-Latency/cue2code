@@ -281,7 +281,7 @@ export default function OpenAiProvidersCard({
   return (
     <Panel className="panel connection-card provider-card">
       <span className="connection-icon" aria-hidden="true">
-        <KeyRound size={18} />
+        <KeyRound size={16} />
       </span>
       <div className="connection-main">
         <h2>OpenAI-compatible providers</h2>
@@ -308,7 +308,7 @@ export default function OpenAiProvidersCard({
           aria-expanded={showCustomForm}
           onClick={() => setShowCustomForm((v) => !v)}
         >
-          <Plus size={15} /> Add endpoint
+          <Plus size={16} /> Add endpoint
         </Button>
       </div>
       {(showCustomForm || providers.length > 0) && (
@@ -411,7 +411,7 @@ export default function OpenAiProvidersCard({
                       onClick={() => setOpenId(open ? null : p.id)}
                     >
                       <ChevronRight
-                        size={15}
+                        size={16}
                         className="provider-row-chevron"
                         aria-hidden="true"
                       />

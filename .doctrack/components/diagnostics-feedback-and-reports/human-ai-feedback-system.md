@@ -8,7 +8,7 @@ files:
   - components/feedback/index.ts
   - components/feedback/ai-feedback-prompt.tsx
   - components/feedback/ai-feedback-view.tsx
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 status: active
 tags:
   - doctrack/type/component
@@ -73,7 +73,7 @@ flowchart TD
   - `editing` defaults to `false` (representing user-initiated Edit mode only), `localSaved` is scoped to `subjectKey`, `subjectKey` changes reset local draft/saving state, `persist()` guards concurrent saves with `persistSeqRef`, and saved-state sync avoids overwriting drafts while `editing || noteOpen`. Consequently, async cache hydration on initial mount or page reload immediately collapses inline prompts to the saved summary (`resolveInlineFeedbackMode`).
   - `variant="inline"`: Single-click sentiment buttons (`shortLabel`, text only, borderless `.ai-feedback-pill.compact`, full label in `title`) immediately persist (`persist(s, note, false)`) and open an optional `"Why did you choose that answer?"` `Textarea` (`maxLength=4000`); dispatches window event `"cue2code-ai-feedback-changed"`. `.ai-feedback-inline` is a size container: the prompt and the button group (which never wraps internally) share one row whenever both fit, the whole group drops below the prompt when they do not (prompt lengths vary, so there is no fixed threshold), and the buttons go 2×2 below 300px.
   - `variant="session"` & `SessionFeedbackModal`: Card/modal prompt with radio pills (icon + full label), optional note form, `"Edit"` toggle on saved state, and `"Save & continue"` / `"Skip & continue"` callbacks. `.ai-feedback-card` is a size container: one row of four pills when its content box is over 429px, a 2×2 grid below, icons dropped below 280px; inside a modal body the card loses its own border and padding.
-- **`AiFeedbackView` (`ai-feedback-view.tsx`)**: Follows the Workflows layout: one row of 5 compact `StatTile` rollups (`.ai-feedback-stat`, uppercase label, positive/negative edge tone; 4 sentiments + positive rate `%`, all-time and unfiltered), a `diag-toolbar` with kind/sentiment filters on the left and `"Refresh"` + `"Export JSONL"` download link on the right, list/detail grid (`"N ratings · newest first"`, filtered empty line, row `title`), and an `"About this dataset"` footer disclosure holding the help copy. Live refresh on `"cue2code-ai-feedback-changed"`, `CoachText` output preview (`h4` "AI output"), and raw bundle JSON inspector; errors route through `useManagedToast("ai-feedback-error", ...)`.
+- **`AiFeedbackView` (`ai-feedback-view.tsx`)**: Follows the Workflows layout: one row of 5 compact `StatTile` rollups (`.ai-feedback-stat`, sentence-case label, positive/negative edge tone; 4 sentiments + positive rate `%`, all-time and unfiltered), a `diag-toolbar` with kind/sentiment filters on the left and `"Refresh"` + `"Export JSONL"` download link on the right, list/detail grid (`"N ratings · newest first"`, filtered empty line, row `title`), and an `"About this dataset"` footer disclosure holding the help copy. Live refresh on `"cue2code-ai-feedback-changed"`, `CoachText` output preview (`h4` "AI output"), and raw bundle JSON inspector; errors route through `useManagedToast("ai-feedback-error", ...)`.
 
 ## Relationships
 - **Part of**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]

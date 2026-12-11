@@ -300,7 +300,7 @@ export default function AocView({
               target="_blank"
               rel="noopener noreferrer"
             >
-              adventofcode.com/{AOC_YEAR} <ExternalLink size={11} />
+              adventofcode.com/{AOC_YEAR} <ExternalLink size={14} />
             </a>
           </>
         }
@@ -327,9 +327,9 @@ export default function AocView({
               <Button className="button primary" onClick={onBridgeAction}>
                 {connection.actionLabel}
                 {connection.externalUrl ? (
-                  <ArrowUpRight size={15} />
+                  <ArrowUpRight size={16} />
                 ) : (
-                  <ArrowRight size={15} />
+                  <ArrowRight size={16} />
                 )}
               </Button>
             )}
@@ -367,7 +367,7 @@ export default function AocView({
               >
                 <div className="aoc-day-card-top">
                   <span className="aoc-day-number">
-                    <Calendar size={13} /> Day {d.day}
+                    <Calendar size={14} /> Day {d.day}
                   </span>
                   <span
                     className="aoc-stars"
@@ -423,19 +423,19 @@ export default function AocView({
                 <div className="aoc-day-card-foot">
                   {summary?.hasInput && (
                     <span className="aoc-mini-pill">
-                      <CheckCircle2 size={11} /> Input
+                      <CheckCircle2 size={14} /> Input
                     </span>
                   )}
                   {summary?.hasCode && summary.lastLanguage && (
                     <span className="aoc-mini-pill">
-                      <Code2 size={11} />{" "}
+                      <Code2 size={14} />{" "}
                       {languageConfig(summary.lastLanguage).label}
                     </span>
                   )}
                   {!isLocked && !summary?.hasCode && (
                     <span className="aoc-mini-pill muted">
                       {stars === 2
-                        ? "Solved ★★"
+                        ? "Solved"
                         : stars === 1
                           ? "Part 2 ready"
                           : "Ready to solve"}

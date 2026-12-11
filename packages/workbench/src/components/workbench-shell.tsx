@@ -242,7 +242,7 @@ export function WorkbenchShell({
                 title="Reset window layout to defaults"
                 onClick={() => layoutController.resetLayout()}
               >
-                <RotateCcw size={13} />
+                <RotateCcw size={14} />
                 <span>Reset layout</span>
               </button>
             )}
@@ -406,7 +406,7 @@ export function WorkbenchShell({
                     <>
                       <Menu.Divider />
                       <Menu.Item
-                        leftSection={<RotateCcw size={13} />}
+                        leftSection={<RotateCcw size={14} />}
                         onClick={() => layoutController.resetLayout()}
                       >
                         Reset layout

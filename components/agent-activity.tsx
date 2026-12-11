@@ -4,37 +4,31 @@ import {
   AlertCircle,
   Brain,
   ChevronDown,
+  ListChecks,
   LoaderCircle,
   RefreshCw,
-  Sparkles,
   Square,
   Wrench,
 } from "lucide-react";
 import { api } from "@/lib/browser";
 import { traceRouteHref } from "@/lib/routes";
+import { formatDuration } from "@/lib/timecode";
 import CoachText from "./coach-text";
 import type {
   AgentActivityData,
   AgentActivityStep,
 } from "@/lib/agent-activity-types";
 
-function formatDuration(ms: number): string {
-  const clamped = Math.max(0, ms);
-  if (clamped < 100) return `${Math.round(clamped)}ms`;
-  if (clamped < 60_000) return `${(clamped / 1000).toFixed(1)}s`;
-  const totalSec = Math.floor(clamped / 1000);
-  const mins = Math.floor(totalSec / 60);
-  const secs = String(totalSec % 60).padStart(2, "0");
-  return `${mins}m ${secs}s`;
-}
+// Steps are short: milliseconds only below a tenth of a second, then seconds, then timecode.
+const formatStepDuration = (ms: number) => formatDuration(ms, { msBelow: 100 });
 
 function stepIcon(step: AgentActivityStep) {
-  if (step.kind === "reasoning") return <Brain size={12} />;
-  if (step.kind === "revision") return <RefreshCw size={12} />;
+  if (step.kind === "reasoning") return <Brain size={14} />;
+  if (step.kind === "revision") return <RefreshCw size={14} />;
   if (step.kind === "stage" || step.kind === "audit")
-    return <Sparkles size={12} />;
-  if (step.kind === "error") return <AlertCircle size={12} />;
-  return <Wrench size={12} />;
+    return <ListChecks size={14} />;
+  if (step.kind === "error") return <AlertCircle size={14} />;
+  return <Wrench size={14} />;
 }
 
 export default function AgentActivity({
@@ -132,7 +126,7 @@ export default function AgentActivity({
         : undefined
     : undefined;
   const metaParts = [
-    totalElapsedMs !== undefined ? formatDuration(totalElapsedMs) : "",
+    totalElapsedMs !== undefined ? formatStepDuration(totalElapsedMs) : "",
     data?.steps.length
       ? `${data.steps.length} ${data.steps.length === 1 ? "step" : "steps"}`
       : "",
@@ -149,15 +143,15 @@ export default function AgentActivity({
           onClick={() => setOpened(!opened)}
         >
           {working ? (
-            <LoaderCircle size={13} className="spin" />
+            <LoaderCircle size={14} className="spin" />
           ) : data && data.status !== "succeeded" ? (
-            <AlertCircle size={13} />
+            <AlertCircle size={14} />
           ) : null}
           <span role="status">
             {data?.label ?? (active ? "Starting agent…" : "Agent activity")}
           </span>
           {metaParts.length > 0 && <small>{metaParts.join(" · ")}</small>}
-          <ChevronDown size={13} className={opened ? "rotated" : ""} />
+          <ChevronDown size={14} className={opened ? "rotated" : ""} />
         </button>
         {!active && data?.status === "running" && onStop && (
           <button
@@ -166,7 +160,7 @@ export default function AgentActivity({
             disabled={stopping}
             onClick={onStop}
           >
-            <Square size={10} fill="currentColor" />{" "}
+            <Square size={14} fill="currentColor" />{" "}
             {stopping ? "Stopping…" : "Stop"}
           </button>
         )}
@@ -176,7 +170,7 @@ export default function AgentActivity({
         data?.liveReasoning?.text &&
         !data.detailsHidden && (
           <div className="agent-activity-live-preview" aria-live="polite">
-            <Brain size={12} />
+            <Brain size={14} />
             <span>
               <CoachText inline>{data.liveReasoning.text}</CoachText>
             </span>
@@ -198,7 +192,9 @@ export default function AgentActivity({
                 ? Math.max(0, liveNow - step.at)
                 : undefined);
             const timingText = `${step.state}${
-              elapsedMs !== undefined ? ` · ${formatDuration(elapsedMs)}` : ""
+              elapsedMs !== undefined
+                ? ` · ${formatStepDuration(elapsedMs)}`
+                : ""
             }`;
             const nestedClass = step.nested ? " nested" : "";
             if (step.kind === "reasoning") {

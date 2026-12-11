@@ -4,7 +4,8 @@ type: component
 files:
   - components/workspace.tsx
   - components/today-view.tsx
-last_updated: 2026-12-09
+  - components/brand-mark.tsx
+last_updated: 2026-12-10
 status: active
 tags:
   - doctrack/type/component
@@ -52,6 +53,11 @@ Acts as the persistent client coordinator (`Workspace`) that owns global navigat
   - `.today-main`: `<ProblemPrescription>` (gated on `connection?.isSignedIn && agentStatus?.signedIn && !state?.sandboxMode`) and `<TodayRatingCard>` (hidden in `sandboxMode`).
   - `.today-side`: `Progress` summary `Panel` showing zero-padded `completedCount` ("assessments finished") and answered reflection count (both render "—" until `state` has loaded, so a pending load does not read as a real zero), with `"View progress"` button.
 
+### `components/brand-mark.tsx`
+- **`BrandMark`** (`{ size?: number }`, default 24): the logo mark, "c squared", as an inline `aria-hidden` SVG of two filled outlines in a 24×24 box (Manrope ExtraBold letters converted to paths, so no font is needed). The c uses `currentColor`; the 2 has class `brand-glyph-lit`, filled with `--mint` in `app/globals.css`.
+- Rendered inside `.brand-mark` (a 36px bordered tile that sets `--text`) by the sidebar brand link in `Workspace` and by the onboarding top bar. The link, not the SVG, carries the name (`aria-label="Cue2Code home"`).
+- `app/icon.svg` (the favicon) repeats the same two outlines with literal colours; change both together. `Code2` from lucide is still the icon for "code" elsewhere and is no longer the brand.
+
 ## Internal Logic
 
 ```mermaid
@@ -75,4 +81,4 @@ stateDiagram-v2
 - **Uses**: [[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]], [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]], [[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]], [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]
 - **Depends on**: [[features/storage-and-profiles|Storage and Profiles]], [[features/editor-and-languages|Editor and Languages]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]], [[features/assessment-and-recording|Assessment and Recording]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]], [[features/agent-eval-suite|Agent Eval Suite]]
 - **Related Concepts**: [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]
-- **Related Decisions**: [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]]
+- **Related Decisions**: [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]], [[decisions/chose-c-squared-placeholder-logo|Chose the "c squared" Mark as a Placeholder Logo]]

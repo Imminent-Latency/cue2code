@@ -120,7 +120,7 @@ function verdictBadgeClass(verdict: string): string {
 function verdictLabel(verdict: string): string {
   switch (verdict) {
     case "correct":
-      return "Right answer ★";
+      return "Right answer";
     case "already-solved":
       return "Already solved";
     case "too-low":
@@ -1181,8 +1181,8 @@ export default function AocWorkbench({
         setCustomAnswer("");
         setNotice(
           activePart === 1
-            ? "Part 1 solved! Refreshing Part 2 from Advent of Code…"
-            : "Part 2 solved! ★",
+            ? "Part 1 solved. Refreshing Part 2 from Advent of Code…"
+            : "Part 2 solved",
         );
         if (activePart === 1) {
           setActivePart(2);
@@ -1312,9 +1312,9 @@ export default function AocWorkbench({
             onBack();
           }}
           aria-label="Back to Advent of Code calendar"
-          title="Back to AoC 2026 Calendar"
+          title="Back to AoC 2026 calendar"
         >
-          <ArrowLeft size={18} />
+          <ArrowLeft size={16} />
         </Button>
       }
       title={`Day ${day.day}: ${day.title}`}
@@ -1366,7 +1366,7 @@ export default function AocWorkbench({
                     className="aoc-part-locked"
                     title="Part 2 unlocks after the right Part 1 answer"
                   >
-                    <Lock size={11} aria-hidden="true" />
+                    <Lock size={14} aria-hidden="true" />
                     Part 2<span className="aoc-visually-hidden"> (locked)</span>
                   </span>
                 ),
@@ -1404,7 +1404,7 @@ export default function AocWorkbench({
               className="button secondary stop-agent"
               onClick={() => void handleStopRun()}
             >
-              <Square size={12} fill="currentColor" />
+              <Square size={14} fill="currentColor" />
               <span>Stop</span>
             </Button>
           ) : (
@@ -1446,13 +1446,13 @@ export default function AocWorkbench({
                 {hasCustomRunConfig && (
                   <span className="aoc-run-config-dot" aria-hidden="true" />
                 )}
-                <ChevronDown size={13} className="aoc-run-config-caret" />
+                <ChevronDown size={14} className="aoc-run-config-caret" />
               </button>
             </Popover.Target>
             <Popover.Dropdown className="aoc-run-config-popover">
               <div className="aoc-run-config-head">
                 <strong>
-                  <SlidersHorizontal size={13} /> Run configuration
+                  <SlidersHorizontal size={14} /> Run configuration
                 </strong>
                 <span
                   className={
@@ -1513,7 +1513,7 @@ export default function AocWorkbench({
                     size="xs"
                     allowDeselect={false}
                     leftSection={
-                      <Play size={11} className="aoc-run-select-icon" />
+                      <Play size={14} className="aoc-run-select-icon" />
                     }
                     leftSectionWidth={24}
                     leftSectionPointerEvents="none"
@@ -1522,7 +1522,7 @@ export default function AocWorkbench({
                     comboboxProps={{ withinPortal: true }}
                     renderOption={({ option }) => (
                       <span className="aoc-run-select-option">
-                        <Play size={11} className="aoc-run-select-icon" />
+                        <Play size={14} className="aoc-run-select-icon" />
                         <span>{option.label}</span>
                       </span>
                     )}
@@ -1642,11 +1642,11 @@ export default function AocWorkbench({
                 >
                   {runBusy ? (
                     <>
-                      <Square size={11} fill="currentColor" /> Stop
+                      <Square size={14} fill="currentColor" /> Stop
                     </>
                   ) : (
                     <>
-                      <Play size={12} /> Run
+                      <Play size={14} /> Run
                     </>
                   )}
                 </Button>
@@ -1673,7 +1673,7 @@ export default function AocWorkbench({
             key={`${day.day}-${language}-${activeFile}`}
             label={`Reset ${starterFileName}`}
             confirmLabel="Confirm reset"
-            icon={<RotateCcw size={13} />}
+            icon={<RotateCcw size={14} />}
             disabled={
               activeProject.files[defaultEntryPath(language, day.day)] ===
               starters[language]
@@ -1777,14 +1777,14 @@ export default function AocWorkbench({
           onClick={() => void handleRefreshDay(true)}
           title="Refresh puzzle HTML from adventofcode.com"
         >
-          <RefreshCw size={12} className={fetchingDay ? "spin" : undefined} />{" "}
+          <RefreshCw size={14} className={fetchingDay ? "spin" : undefined} />{" "}
           Refresh
         </Button>
       ),
       render: () => (
         <div className="problem-description aoc-description">
           {fetchingDay && !part1HtmlSafe && (
-            <EmptyState icon={<LoaderCircle className="spin" size={18} />}>
+            <EmptyState icon={<LoaderCircle className="spin" size={16} />}>
               Loading puzzle from adventofcode.com…
             </EmptyState>
           )}
@@ -1810,9 +1810,9 @@ export default function AocWorkbench({
           ) : (
             part1HtmlSafe && (
               <div className="aoc-part2-locked">
-                <Lock size={15} />
+                <Lock size={16} />
                 <span>
-                  Part Two unlocks after submitting the right Part One answer.
+                  Part 2 unlocks after submitting the right Part 1 answer.
                 </span>
               </div>
             )
@@ -1937,7 +1937,7 @@ export default function AocWorkbench({
                 }
                 onClick={() => void handleSubmitAnswer(activeAnswerCandidate)}
               >
-                <Send size={13} />
+                <Send size={14} />
                 {submitBusy ? "Submitting…" : `Submit Part ${activePart}`}
               </Button>
             </div>

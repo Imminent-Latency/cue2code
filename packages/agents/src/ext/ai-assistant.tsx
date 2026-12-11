@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Sparkles } from "lucide-react";
+import { Bot } from "lucide-react";
 import type { WorkbenchExtension, WorkbenchExtensionContext } from "@cue2code/workbench";
 import { createPolicyGatedEditorTools } from "../editor-tools";
 import {
@@ -141,7 +141,7 @@ function AssistantPane({
       : error;
 
   return (
-    <div className="wb-ext-pane wb-ai-pane" aria-label="AI Assistant">
+    <div className="wb-ext-pane wb-ai-pane" aria-label="AI assistant">
       {!initialProvider && (
         <details className="wb-ai-endpoint">
           <summary title={`${byokModel} at ${byokUrl}`}>
@@ -149,7 +149,7 @@ function AssistantPane({
           </summary>
           <div className="wb-ai-endpoint-fields">
             <input
-              aria-label="OpenAI-compatible Base URL"
+              aria-label="OpenAI-compatible base URL"
               className="wb-ext-input"
               value={byokUrl}
               onChange={(e) => setByokUrl(e.target.value)}
@@ -163,12 +163,12 @@ function AssistantPane({
               placeholder="Model"
             />
             <input
-              aria-label="API Key (optional)"
+              aria-label="API key (optional)"
               className="wb-ext-input"
               type="password"
               value={byokKey}
               onChange={(e) => setByokKey(e.target.value)}
-              placeholder="API Key (stored in memory only)"
+              placeholder="API key (stored in memory only)"
             />
           </div>
         </details>
@@ -212,7 +212,7 @@ function AssistantPane({
         <input
           type="text"
           className="wb-ext-input"
-          aria-label="Ask AI Assistant"
+          aria-label="Ask AI assistant"
           placeholder="Ask about your code…"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -235,13 +235,13 @@ export function createAiAssistantExtension(
 ): WorkbenchExtension {
   return {
     id: "builtin.ai-assistant",
-    name: "AI Assistant",
+    name: "AI assistant",
     requires: ["aiAssist"],
     activate(ctx) {
       const paneSub = ctx.ui.registerDockPane({
         id: "ai-assistant",
-        title: "AI Assistant",
-        icon: <Sparkles size={14} />,
+        title: "AI assistant",
+        icon: <Bot size={14} />,
         defaultZone: "right",
         defaultCollapsed: options.defaultCollapsed ?? true,
         render: () => (
@@ -250,7 +250,7 @@ export function createAiAssistantExtension(
       });
       const cmdSub = ctx.ui.registerCommand({
         id: "agents.assistant.open",
-        title: "Open AI Assistant",
+        title: "Open AI assistant",
         category: "AI",
         run: () => ctx.ui.openPane("ai-assistant"),
       });

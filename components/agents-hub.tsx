@@ -7,9 +7,9 @@ import {
   BookOpenCheck,
   ChevronRight,
   Compass,
+  MessagesSquare,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   Target,
 } from "lucide-react";
 import CoachMemory, {
@@ -51,11 +51,11 @@ export const AGENTS_TAB_LABELS: Record<AgentsTab, string> = {
   workflows: "Workflows",
   usage: "Usage",
   flags: "Reports",
-  feedback: "AI Feedback",
+  feedback: "AI feedback",
 };
 
-const AGENT_ICONS: Record<AgentId, typeof Sparkles> = {
-  coach: Sparkles,
+const AGENT_ICONS: Record<AgentId, typeof MessagesSquare> = {
+  coach: MessagesSquare,
   auditor: ShieldCheck,
   focused: Target,
   reference: BookOpenCheck,
@@ -227,7 +227,7 @@ export default function AgentsHub({
             <div className="agents-roster-toolbar">
               <Select
                 aria-label="Agent usage scope"
-                className="diag-filter"
+                className="diag-filter diag-filter-wide"
                 size="xs"
                 allowDeselect={false}
                 value={usageScope}
@@ -290,7 +290,7 @@ export default function AgentsHub({
                   >
                     <div className="agent-card-head">
                       <span className="agent-card-icon">
-                        <Icon size={17} />
+                        <Icon size={16} />
                       </span>
                       <div className="agent-card-title-group">
                         <h3>{agent.name}</h3>
@@ -574,7 +574,7 @@ export default function AgentsHub({
                                 >
                                   {run.status}
                                 </span>
-                                <ChevronRight size={15} />
+                                <ChevronRight size={16} />
                               </div>
                             </button>
                           );

@@ -179,7 +179,7 @@ export default function ProfileSwitcher({
               <strong>{active.name}</strong>
               {variant === "sidebar" && <small>{profileMeta(active)}</small>}
             </span>
-            <ChevronsUpDown size={15} className="profile-switcher-chevron" />
+            <ChevronsUpDown size={16} className="profile-switcher-chevron" />
           </button>
         </Menu.Target>
 
@@ -403,7 +403,7 @@ export default function ProfileSwitcher({
             disabled={busy || switchingLocked}
             onClick={() => setCreateOpen(true)}
           >
-            <Plus size={15} /> New profile
+            <Plus size={16} /> New profile
           </Button>
           <Button
             className="button primary"

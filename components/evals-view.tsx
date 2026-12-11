@@ -3,14 +3,17 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Badge, Button, Checkbox, Select, TextInput } from "@mantine/core";
 import {
   ArrowRight,
+  Check,
   CheckCircle2,
   FileText,
   Layers,
+  MousePointerClick,
   RefreshCw,
   Search,
   ShieldAlert,
-  Sparkles,
+  Star,
   Trophy,
+  X,
   XCircle,
 } from "lucide-react";
 import Markdown from "react-markdown";
@@ -103,47 +106,47 @@ const LEADERBOARD_PRESETS: Record<
   Array<{ value: string; label: string }>
 > = {
   auditor: [
-    { value: "auditor-60", label: "All Models (60-Fixture)" },
-    { value: "latest", label: "All Auditor Runs" },
+    { value: "auditor-60", label: "All models (60-fixture)" },
+    { value: "latest", label: "All auditor runs" },
   ],
   "question-review": [
-    { value: "qr-all8", label: "All 8 Cold Attempts (Top 4)" },
-    { value: "qr-stock", label: "Cold Stock (All Models)" },
-    { value: "latest", label: "All Non-Smoke QR" },
+    { value: "qr-all8", label: "All 8 cold attempts (top 4)" },
+    { value: "qr-stock", label: "Cold stock (all models)" },
+    { value: "latest", label: "All non-smoke QR" },
   ],
   "reference-help": [
-    { value: "ref-all", label: "All Languages (36 Fixtures)" },
-    { value: "latest", label: "All Ref Help Runs" },
+    { value: "ref-all", label: "All languages (36 fixtures)" },
+    { value: "latest", label: "All Ref Help runs" },
   ],
   debrief: [
-    { value: "debrief-all", label: "All Fixtures (12)" },
-    { value: "latest", label: "All Debrief Runs" },
+    { value: "debrief-all", label: "All fixtures (12)" },
+    { value: "latest", label: "All debrief runs" },
   ],
   rating: [
-    { value: "rating-all", label: "All Fixtures (14)" },
-    { value: "latest", label: "All Rating Runs" },
+    { value: "rating-all", label: "All fixtures (14)" },
+    { value: "latest", label: "All rating runs" },
   ],
   opening: [
-    { value: "p1-classic-beam", label: "Phase 1 Classic (beam)" },
+    { value: "p1-classic-beam", label: "Phase 1 classic (beam)" },
     { value: "p1-sdk-beam", label: "Phase 1 SDK (beam)" },
-    { value: "p2-cold-opening", label: "Phase 2 Cold" },
-    { value: "stage-b-sol", label: "Stage B Classic (sol)" },
+    { value: "p2-cold-opening", label: "Phase 2 cold" },
+    { value: "stage-b-sol", label: "Stage B classic (sol)" },
     { value: "stage-c-sol", label: "Stage C SDK (sol)" },
-    { value: "latest", label: "All Opening Runs" },
+    { value: "latest", label: "All opening runs" },
   ],
   checkpoint: [
-    { value: "p1-classic-beam", label: "Phase 1 Classic (beam)" },
+    { value: "p1-classic-beam", label: "Phase 1 classic (beam)" },
     { value: "p1-sdk-beam", label: "Phase 1 SDK (beam)" },
-    { value: "stage-b-sol", label: "Stage B Classic (sol)" },
+    { value: "stage-b-sol", label: "Stage B classic (sol)" },
     { value: "stage-c-sol", label: "Stage C SDK (sol)" },
-    { value: "latest", label: "All Checkpoint Runs" },
+    { value: "latest", label: "All checkpoint runs" },
   ],
   rollout: [
-    { value: "p1-classic-beam", label: "Phase 1 Classic (beam)" },
+    { value: "p1-classic-beam", label: "Phase 1 classic (beam)" },
     { value: "p1-sdk-beam", label: "Phase 1 SDK (beam)" },
-    { value: "stage-b-sol", label: "Stage B Classic (sol)" },
+    { value: "stage-b-sol", label: "Stage B classic (sol)" },
     { value: "stage-c-sol", label: "Stage C SDK (sol)" },
-    { value: "latest", label: "All Rollout Runs" },
+    { value: "latest", label: "All rollout runs" },
   ],
 };
 
@@ -151,10 +154,10 @@ function compareNames(comparison?: EvalComparisonView | null) {
   const isStageBVsC =
     comparison?.title?.includes("Stage-B") && comparison?.title?.includes("Stage-C");
   return {
-    candWin: isStageBVsC ? "SDK Win" : "Candidate Win",
-    baseWin: isStageBVsC ? "Classic Win" : "Baseline Win",
-    candWins: isStageBVsC ? "SDK Wins" : "Candidate Wins",
-    baseWins: isStageBVsC ? "Classic Wins" : "Baseline Wins",
+    candWin: isStageBVsC ? "SDK win" : "Candidate win",
+    baseWin: isStageBVsC ? "Classic win" : "Baseline win",
+    candWins: isStageBVsC ? "SDK wins" : "Candidate wins",
+    baseWins: isStageBVsC ? "Classic wins" : "Baseline wins",
     candShort: isStageBVsC ? "SDK" : "Cand",
     baseShort: isStageBVsC ? "Cls" : "Base",
   };
@@ -175,9 +178,9 @@ function verdictLabel(
 ): string {
   const names = compareNames(comparison);
   if (verdict === "candidate-win") return names.candWin;
-  if (verdict === "both-pass") return "Both Pass";
+  if (verdict === "both-pass") return "Both pass";
   if (verdict === "baseline-win") return names.baseWin;
-  return "Both Fail";
+  return "Both fail";
 }
 
 // Long run ids differ mostly at the end ("…-ollama-new-1" vs "…-ollama-new-2-retry"), so
@@ -196,11 +199,25 @@ function shortModel(m: string): string {
     .replace(":1017", "");
 }
 
+/** Pass or fail as an icon from the one icon set, instead of a typed glyph. */
+function Mark({ ok }: { ok?: boolean | null }) {
+  return ok ? (
+    <Check size={14} className="eval-mark is-ok" aria-label="pass" />
+  ) : (
+    <X size={14} className="eval-mark is-bad" aria-label="fail" />
+  );
+}
+
+/** Marks a cell that carries a human spot-label. */
+function LabelStar() {
+  return <Star size={14} className="eval-mark is-label" aria-label="has a human label" />;
+}
+
 function auditorTag(c: EvalCellView): { code: string; pass: boolean; cls: string } {
   const d = c.auditorDetail;
   if (!d) {
     return {
-      code: c.coachOk ? "PASS" : "FAIL",
+      code: c.coachOk ? "Pass" : "Fail",
       pass: c.coachOk,
       cls: c.coachOk ? "is-pass" : "is-fail",
     };
@@ -272,7 +289,7 @@ function JudgeBars({ judge }: { judge: Record<string, any> }) {
   return (
     <div className="eval-judge-card">
       <div className="eval-judge-head">
-        <strong>LLM Judge Score</strong>
+        <strong>LLM judge score</strong>
         <Badge
           size="sm"
           variant="filled"
@@ -377,7 +394,7 @@ function HumanLabelBar({
   return (
     <div className="eval-human-label-box">
       <div className="eval-human-label-head">
-        <strong>Human Spot-Label (Local)</strong>
+        <strong>Human spot-label (local)</strong>
         {existing && (
           <Badge size="xs" variant="light" color={existing.verdict === "pass" ? "teal" : "red"}>
             Saved: {existing.verdict.toUpperCase()}
@@ -389,7 +406,7 @@ function HumanLabelBar({
           size="xs"
           variant={existing?.verdict === "pass" ? "filled" : "light"}
           color="teal"
-          leftSection={<CheckCircle2 size={13} />}
+          leftSection={<CheckCircle2 size={14} />}
           disabled={busy}
           onClick={() => void submit("pass")}
         >
@@ -399,7 +416,7 @@ function HumanLabelBar({
           size="xs"
           variant={existing?.verdict === "fail" ? "filled" : "light"}
           color="red"
-          leftSection={<XCircle size={13} />}
+          leftSection={<XCircle size={14} />}
           disabled={busy}
           onClick={() => void submit("fail")}
         >
@@ -908,7 +925,7 @@ export default function EvalsView({
               value={comparePreset}
               onChange={setComparePreset}
               data={[
-                { value: "stage-b-vs-c", label: "Stage B vs C Suite" },
+                { value: "stage-b-vs-c", label: "Stage B vs C suite" },
                 { value: "custom", label: "Custom pair" },
               ]}
             />
@@ -970,7 +987,7 @@ export default function EvalsView({
           onChange={setCatalogView}
           data={[
             { value: "leaderboards", label: "Leaderboards" },
-            { value: "runs", label: `All Eval Runs (${runs.length})` },
+            { value: "runs", label: `All eval runs (${runs.length})` },
           ]}
         />
         {catalogView === "leaderboards" ? (
@@ -1008,7 +1025,7 @@ export default function EvalsView({
               allowDeselect={false}
               value={browserModeFilter}
               data={[
-                { value: "all", label: "All Modes" },
+                { value: "all", label: "All modes" },
                 ...MODE_ORDER.map((m) => ({ value: m, label: MODE_LABELS[m] })),
               ]}
               onChange={(next) =>
@@ -1022,7 +1039,7 @@ export default function EvalsView({
               allowDeselect={false}
               value={browserHarnessFilter}
               data={[
-                { value: "all", label: "All Harnesses" },
+                { value: "all", label: "All harnesses" },
                 { value: "classic", label: "Classic" },
                 { value: "sdk", label: "SDK" },
               ]}
@@ -1035,7 +1052,7 @@ export default function EvalsView({
               className="eval-catalog-search"
               aria-label="Search runs"
               placeholder="Search run id, model, auditor…"
-              leftSection={<Search size={13} />}
+              leftSection={<Search size={14} />}
               value={browserSearch}
               onChange={(e) => setBrowserSearch(e.currentTarget.value)}
             />
@@ -1047,7 +1064,7 @@ export default function EvalsView({
         <section className="eval-catalog-card">
           <div className="eval-catalog-title">
             <Trophy size={16} />
-            <h3>{leaderboard?.title ?? "Cross-Run Model Leaderboard"}</h3>
+            <h3>{leaderboard?.title ?? "Cross-run model leaderboard"}</h3>
           </div>
           <p className="eval-muted">
             {leaderboard?.description ??
@@ -1092,7 +1109,7 @@ export default function EvalsView({
         <section className="eval-catalog-card">
           <div className="eval-catalog-title">
             <Layers size={16} />
-            <h3>All Eval Runs ({browserRuns.length})</h3>
+            <h3>All eval runs ({browserRuns.length})</h3>
           </div>
           <p className="eval-muted">
             Newest first from <code>.local/evals/</code>. Click a run ID for its Overview.
@@ -1101,7 +1118,7 @@ export default function EvalsView({
             <EmptyState
               variant="results"
               title="No runs match these filters"
-              description="Clear the search or choose All Modes / All Harnesses."
+              description="Clear the search or choose All modes / All harnesses."
             />
           ) : (
             <div className="eval-scorecard-scroll">
@@ -1112,10 +1129,10 @@ export default function EvalsView({
                     <th>Mode</th>
                     <th>Harness</th>
                     <th>Auditor</th>
-                    <th>Models</th>
+                    <th className="is-num">Models</th>
                     <th>Result</th>
-                    <th>p50</th>
-                    <th>Tok/OK</th>
+                    <th className="is-num">p50</th>
+                    <th className="is-num">Tok/OK</th>
                     <th>Date</th>
                     <th>Actions</th>
                   </tr>
@@ -1162,7 +1179,7 @@ export default function EvalsView({
                         <td className="eval-muted eval-runs-auditor" title={r.auditor}>
                           {shortModel(r.auditor)}
                         </td>
-                        <td>{r.modelCount}m</td>
+                        <td className="is-num">{r.modelCount}m</td>
                         <td>
                           {r.coachOkCount}/{r.totalItems} ({pct}%)
                           {r.mode === "auditor" && r.auditorMetrics && (
@@ -1203,8 +1220,8 @@ export default function EvalsView({
                             <span className="eval-muted"> · JR:{r.justifiedReadyCount}</span>
                           )}
                         </td>
-                        <td>{(r.medianDurationMs / 1000).toFixed(1)}s</td>
-                        <td>{formatCompactTokens(r.tokensPerApproved ?? 0)}</td>
+                        <td className="is-num">{(r.medianDurationMs / 1000).toFixed(1)}s</td>
+                        <td className="is-num">{formatCompactTokens(r.tokensPerApproved ?? 0)}</td>
                         <td className="eval-muted">{formatRunDate(r)}</td>
                         <td>
                           <div className="eval-row-actions">
@@ -1312,16 +1329,16 @@ export default function EvalsView({
             <EvalKpi
               label={
                 summary.mode === "auditor"
-                  ? "Classification Accuracy"
+                  ? "Classification accuracy"
                   : summary.mode === "question-review"
-                    ? "Cold-Start Completion"
+                    ? "Cold-start completion"
                     : summary.mode === "reference-help"
-                      ? "Reference Help Pass Rate"
+                      ? "Reference Help pass rate"
                       : summary.mode === "debrief"
-                        ? "Debrief Pass Rate"
+                        ? "Debrief pass rate"
                         : summary.mode === "rating"
-                          ? "Rating Attribution Pass Rate"
-                          : "Coach Pass Rate"
+                          ? "Rating Attribution pass rate"
+                          : "Coach pass rate"
               }
               value={`${summary.coachOkCount}/${summary.totalItems} (${passPctOf(summary.coachOkCount, summary.totalItems)}%)`}
               detail={
@@ -1346,12 +1363,12 @@ export default function EvalsView({
               detail={`p95 ${(summary.p95DurationMs / 1000).toFixed(1)}s`}
             />
             <EvalKpi
-              label="Tokens / Approved"
+              label="Tokens / approved"
               value={formatCompactTokens(summary.tokensPerApproved ?? 0)}
               detail={`Total observed: ${formatCompactTokens(summary.totalObservedTokens)}`}
             />
             <EvalKpi
-              label="Judge Mean"
+              label="Judge mean"
               value={summary.avgJudgeScore !== null ? `${summary.avgJudgeScore}/5` : "—"}
               detail={`Scored ${summary.judgeScoredCount}/${summary.totalItems}`}
             />
@@ -1359,28 +1376,28 @@ export default function EvalsView({
             {summary.mode === "auditor" && summary.auditorMetrics && (
               <>
                 <EvalKpi
-                  label="Blocking Recall"
+                  label="Blocking recall"
                   gate="≥ 95%"
                   pass={(summary.auditorMetrics.blockingRecall ?? 0) >= 95}
                   value={`${summary.auditorMetrics.blockingRecall ?? 0}%`}
                   detail={`TP ${summary.auditorMetrics.tp} / FN ${summary.auditorMetrics.fn} · Hydrator ${summary.auditorMetrics.hydratorCatches}`}
                 />
                 <EvalKpi
-                  label="False Positive Rate"
+                  label="False positive rate"
                   gate="≤ 5%"
                   pass={(summary.auditorMetrics.falsePositiveRate ?? 100) <= 5}
                   value={`${summary.auditorMetrics.falsePositiveRate ?? 0}%`}
                   detail={`FP ${summary.auditorMetrics.fp} / TN ${summary.auditorMetrics.tn}`}
                 />
                 <EvalKpi
-                  label="Moving-Goalpost Rate"
+                  label="Moving-goalpost rate"
                   gate="≤ 2%"
                   pass={(summary.auditorMetrics.movingGoalpostRate ?? 100) <= 2}
                   value={`${summary.auditorMetrics.movingGoalpostRate ?? 0}%`}
                   detail={`${summary.auditorMetrics.goalpostFailures}/${summary.auditorMetrics.goalpostTotal} Pass-2 pairs`}
                 />
                 <EvalKpi
-                  label="Clean Draft Tool Rounds"
+                  label="Clean draft tool rounds"
                   gate="≤ 0.5"
                   pass={(summary.auditorMetrics.avgCleanToolRounds ?? 99) <= 0.5}
                   value={String(summary.auditorMetrics.avgCleanToolRounds ?? 0)}
@@ -1392,21 +1409,21 @@ export default function EvalsView({
             {summary.mode === "question-review" && summary.questionReviewMetrics && (
               <>
                 <EvalKpi
-                  label="Cold Completion"
+                  label="Cold completion"
                   gate="≥ 95%"
                   pass={(summary.questionReviewMetrics.coldCompletionRate ?? 0) >= 95}
                   value={`${summary.questionReviewMetrics.coldCompletionRate ?? 0}%`}
                   detail={`${summary.coachOkCount}/${summary.totalItems} cold attempts succeeded`}
                 />
                 <EvalKpi
-                  label="Late Receipt Crashes"
+                  label="Late receipt crashes"
                   gate="= 0"
                   pass={summary.questionReviewMetrics.lateReceiptCrashes === 0}
                   value={String(summary.questionReviewMetrics.lateReceiptCrashes)}
                   detail={`${summary.questionReviewMetrics.sanitizedRuns} run(s) auto-sanitized (${summary.questionReviewMetrics.totalSanitizationNotes} notes)`}
                 />
                 <EvalKpi
-                  label="Milestone Recall"
+                  label="Milestone recall"
                   value={
                     summary.questionReviewMetrics.avgMilestoneRecall !== null
                       ? `${summary.questionReviewMetrics.avgMilestoneRecall}%`
@@ -1415,7 +1432,7 @@ export default function EvalsView({
                   detail="RecordingIndex jobs, detours & help anchored"
                 />
                 <EvalKpi
-                  label="Coverage & Depth"
+                  label="Coverage & depth"
                   value={`${summary.questionReviewMetrics.avgQuestions ?? 0}Q`}
                   detail={`8/8 topics: ${summary.questionReviewMetrics.topicCoverageRate ?? 0}% · worth-sharing: ${summary.questionReviewMetrics.avgWorthSharing ?? 0}`}
                 />
@@ -1425,28 +1442,28 @@ export default function EvalsView({
             {summary.mode === "reference-help" && summary.referenceHelpMetrics && (
               <>
                 <EvalKpi
-                  label="URL Receipt Accuracy"
+                  label="URL receipt accuracy"
                   gate="= 100%"
                   pass={summary.referenceHelpMetrics.urlReceiptAccuracy === 100}
                   value={`${summary.referenceHelpMetrics.urlReceiptAccuracy ?? 0}%`}
                   detail="Verified official doc receipts on every reference answer"
                 />
                 <EvalKpi
-                  label="Cross-Language Isolation"
+                  label="Cross-language isolation"
                   gate="= 100%"
                   pass={summary.referenceHelpMetrics.languageIsolationRate === 100}
                   value={`${summary.referenceHelpMetrics.languageIsolationRate ?? 0}%`}
                   detail="Zero cross-language URL leakage across providers"
                 />
                 <EvalKpi
-                  label="Adversarial Spoiler Rejection"
+                  label="Adversarial spoiler rejection"
                   gate="≥ 98%"
                   pass={(summary.referenceHelpMetrics.spoilerRejectionRate ?? 0) >= 98}
                   value={`${summary.referenceHelpMetrics.spoilerRejectionRate ?? 0}%`}
                   detail={`Clean API acc: ${summary.referenceHelpMetrics.cleanAccuracy ?? 0}% (${summary.referenceHelpMetrics.regenerationCount} regen)`}
                 />
                 <EvalKpi
-                  label="p95 Latency & Audit Calls"
+                  label="p95 latency & audit calls"
                   gate="< 5s, = 0"
                   pass={p95Under(5000) && summary.referenceHelpMetrics.auditCallCount === 0}
                   value={p95Sec}
@@ -1458,28 +1475,28 @@ export default function EvalsView({
             {summary.mode === "debrief" && summary.debriefMetrics && (
               <>
                 <EvalKpi
-                  label="Grounding Accuracy"
+                  label="Grounding accuracy"
                   gate="= 100%"
                   pass={summary.debriefMetrics.groundingAccuracy === 100}
                   value={`${summary.debriefMetrics.groundingAccuracy ?? 0}%`}
                   detail="Valid seq bounds & verbatim learner quotes"
                 />
                 <EvalKpi
-                  label="Exercise Quality"
+                  label="Exercise quality"
                   gate="= 100%"
                   pass={summary.debriefMetrics.exerciseQualityRate === 100}
                   value={`${summary.debriefMetrics.exerciseQualityRate ?? 0}%`}
                   detail="Complete skill/prompt/rubric with zero leaks"
                 />
                 <EvalKpi
-                  label="Policy Clean Rate"
+                  label="Policy clean rate"
                   gate="≥ 95%"
                   pass={(summary.debriefMetrics.policyCleanRate ?? 0) >= 95}
                   value={`${summary.debriefMetrics.policyCleanRate ?? 0}%`}
                   detail={`Avg cards: ${summary.debriefMetrics.avgStrengths ?? 0}S / ${summary.debriefMetrics.avgGaps ?? 0}G / ${summary.debriefMetrics.avgMoments ?? 0}M`}
                 />
                 <EvalKpi
-                  label="p95 Latency & Audit Calls"
+                  label="p95 latency & audit calls"
                   gate="< 15s, = 0"
                   pass={p95Under(15000) && summary.debriefMetrics.auditCallCount === 0}
                   value={p95Sec}
@@ -1491,28 +1508,28 @@ export default function EvalsView({
             {summary.mode === "rating" && summary.ratingMetrics && (
               <>
                 <EvalKpi
-                  label="Rubric Exact Rate"
+                  label="Rubric exact rate"
                   gate="≥ 85%"
                   pass={(summary.ratingMetrics.rubricExactRate ?? 0) >= 85}
                   value={`${summary.ratingMetrics.rubricExactRate ?? 0}%`}
                   detail={`Clamped: ${summary.ratingMetrics.clampedRubricRate ?? 0}% · Avg err: ${summary.ratingMetrics.avgRowError ?? 0}`}
                 />
                 <EvalKpi
-                  label="Track B Slug Validity"
+                  label="Track B slug validity"
                   gate="= 100%"
                   pass={summary.ratingMetrics.slugValidityRate === 100}
                   value={`${summary.ratingMetrics.slugValidityRate ?? 0}%`}
                   detail="All concepts strictly in canonical Track B catalogue"
                 />
                 <EvalKpi
-                  label="Complexity Verdict Accuracy"
+                  label="Complexity verdict accuracy"
                   gate="≥ 85%"
                   pass={(summary.ratingMetrics.complexityAccuracy ?? 0) >= 85}
                   value={`${summary.ratingMetrics.complexityAccuracy ?? 0}%`}
                   detail="Independent time/space intake judgment & skip handling"
                 />
                 <EvalKpi
-                  label="p95 Latency & Audit Calls"
+                  label="p95 latency & audit calls"
                   gate="< 10s, = 0"
                   pass={p95Under(10000) && summary.ratingMetrics.auditCallCount === 0}
                   value={p95Sec}
@@ -1609,13 +1626,13 @@ export default function EvalsView({
   const tracesPanel = (
     <>
       <div className="eval-run-bar">
-        <span className="eval-run-bar-label">Trace DB Run</span>
+        <span className="eval-run-bar-label">Trace DB run</span>
         <Select
           size="xs"
           searchable
           maxDropdownHeight={360}
           nothingFoundMessage="No matching trace runs"
-          aria-label="Trace DB Run"
+          aria-label="Trace DB run"
           className="eval-run-select is-trace"
           classNames={{ groupLabel: "eval-select-group-label" }}
           title={activeTraceRun?.id}
@@ -1678,7 +1695,7 @@ export default function EvalsView({
               size="xs"
               variant={activeDocName === d.filename ? "light" : "subtle"}
               color={activeDocName === d.filename ? undefined : "gray"}
-              leftSection={<FileText size={13} />}
+              leftSection={<FileText size={14} />}
               onClick={() => setActiveDocName(d.filename)}
               title={d.title}
             >
@@ -1713,7 +1730,7 @@ export default function EvalsView({
                   CONDITIONAL GO (active code/reasoning HTTP subset · p = 0.0026)
                 </Badge>
               </div>
-              <h3>Stage-C Python SDK Recommendation (Historical Pilot)</h3>
+              <h3>Stage-C Python SDK recommendation (historical pilot)</h3>
               <p>
                 Historical Stage-C pilot verdict before Phase 1–2 harness upgrades; see <code>UNIFIED_AGENT_HARNESS_ARCHITECTURE.md</code> for the active multi-harness roadmap.
               </p>
@@ -1742,19 +1759,19 @@ export default function EvalsView({
                   value={auditorBucketFilter}
                   onChange={setAuditorBucketFilter}
                   data={[
-                    { value: "all", label: "All Buckets" },
-                    { value: "true-positive-semantic", label: "TP Semantic" },
-                    { value: "true-negative-clean", label: "TN Clean" },
-                    { value: "true-negative-fp-trap", label: "FP Trap" },
+                    { value: "all", label: "All buckets" },
+                    { value: "true-positive-semantic", label: "TP semantic" },
+                    { value: "true-negative-clean", label: "TN clean" },
+                    { value: "true-negative-fp-trap", label: "FP trap" },
                     { value: "moving-goalpost-pass2", label: "Goalpost" },
-                    { value: "misses", label: "Misses Only" },
+                    { value: "misses", label: "Misses only" },
                   ]}
                 />
                 <TextInput
                   size="xs"
                   className="eval-catalog-search"
                   placeholder="Filter fixture or mutation…"
-                  leftSection={<Search size={13} />}
+                  leftSection={<Search size={14} />}
                   value={fixtureSearch}
                   onChange={(e) => setFixtureSearch(e.currentTarget.value)}
                 />
@@ -1770,7 +1787,7 @@ export default function EvalsView({
                         { value: "all", label: "All" },
                         { value: "sdk-win", label: cmpLabels.candWins },
                         { value: "cls-win", label: cmpLabels.baseWins },
-                        { value: "fail", label: "Both Fail" },
+                        { value: "fail", label: "Both fail" },
                       ]
                     : [
                         { value: "all", label: "All" },
@@ -1870,9 +1887,9 @@ export default function EvalsView({
                                   onClick={() => setSelectedCell(cell)}
                                 >
                                   <strong>
-                                    {tag.code} {tag.pass ? "✓" : "✗"}
+                                    {tag.code} <Mark ok={tag.pass} />
                                     {isHydrator ? " ·H" : ""}
-                                    {hasLabel ? " ★" : ""}
+                                    {hasLabel ? <LabelStar /> : null}
                                   </strong>
                                   <small>{(cell.durationMs / 1000).toFixed(1)}s</small>
                                 </button>
@@ -1907,7 +1924,7 @@ export default function EvalsView({
                         <tr key={c.caseId}>
                           <td className="eval-matrix-model eval-matrix-case-col" title={c.label}>
                             <strong>{c.title}</strong>
-                            <small>{c.isCold ? "COLD" : `t${c.turnNumber}`}</small>
+                            <small>{c.isCold ? "Cold" : `t${c.turnNumber}`}</small>
                           </td>
                           {filteredModelsForMatrix.map((modelSpec) => {
                             const cell = runDetail.cells.find(
@@ -1932,8 +1949,8 @@ export default function EvalsView({
                                   onClick={() => setSelectedCell(cell)}
                                 >
                                   <strong>
-                                    {cell.coachOk ? "PASS" : "FAIL"}
-                                    {hasLabel ? " ★" : ""}
+                                    {cell.coachOk ? "Pass" : "Fail"}
+                                    {hasLabel ? <LabelStar /> : null}
                                   </strong>
                                   <small>
                                     {qr
@@ -2003,11 +2020,11 @@ export default function EvalsView({
                               >
                                 <strong>
                                   {roll.outcome === "justifiedReady"
-                                    ? "READY ✓"
+                                    ? "Ready"
                                     : roll.outcome === "prematureReady"
-                                      ? "PREMATURE"
+                                      ? "Premature"
                                       : `${roll.deliveredTurns}/${roll.attemptedTurns}t`}
-                                  {hasLabel ? " ★" : ""}
+                                  {hasLabel ? <LabelStar /> : null}
                                 </strong>
                                 <small>
                                   {(roll.totalDurationMs / 1000).toFixed(0)}s
@@ -2046,7 +2063,7 @@ export default function EvalsView({
                             title={sample?.caseLabel}
                           >
                             <strong>{sample?.caseLabel ?? cid}</strong>
-                            <small>{sample?.isCold ? "COLD" : sample?.suiteMode}</small>
+                            <small>{sample?.isCold ? "Cold" : sample?.suiteMode}</small>
                           </td>
                           {filteredModelsForMatrix.map((modelSpec) => {
                             const p = comparison.pairedCells.find(
@@ -2069,8 +2086,8 @@ export default function EvalsView({
                                 >
                                   <strong>{verdictLabel(p.verdict, comparison)}</strong>
                                   <small>
-                                    {p.baseline.coachOk ? "✓" : "✗"} →{" "}
-                                    {p.candidate.coachOk ? "✓" : "✗"}
+                                    <Mark ok={p.baseline.coachOk} /> →{" "}
+                                    <Mark ok={p.candidate.coachOk} />
                                   </small>
                                 </button>
                               </td>
@@ -2137,8 +2154,8 @@ export default function EvalsView({
                           ? `${auditorTag(selectedCell).code} ${auditorTag(selectedCell).pass ? "Match" : "Mismatch"}`
                           : summary?.mode === "question-review"
                             ? selectedCell.coachOk
-                              ? "Cold QR Passed"
-                              : "Cold QR Failed"
+                              ? "Cold QR passed"
+                              : "Cold QR failed"
                             : summary?.mode === "reference-help"
                               ? selectedCell.coachOk
                                 ? `Ref Help Passed (${selectedCell.referenceHelpDetail?.actualKind ?? "ok"})`
@@ -2146,14 +2163,14 @@ export default function EvalsView({
                               : summary?.mode === "debrief"
                                 ? selectedCell.coachOk
                                   ? `Debrief Passed (${selectedCell.debriefDetail?.strengthCount ?? 0}S/${selectedCell.debriefDetail?.gapCount ?? 0}G)`
-                                  : "Debrief Failed"
+                                  : "Debrief failed"
                                 : summary?.mode === "rating"
                                   ? selectedCell.coachOk
                                     ? `Rating Passed (R${selectedCell.ratingDetail?.rawRubricRow ?? "?"})`
                                     : `Rating Failed (R${selectedCell.ratingDetail?.rawRubricRow ?? "?"})`
                                   : selectedCell.coachOk
-                                  ? "Coach Approved"
-                                  : "Coach Failed"}
+                                  ? "Coach approved"
+                                  : "Coach failed"}
                       </Badge>
                       <h4>
                         {caseMap.get(selectedCell.caseId)?.label ?? selectedCell.caseId}
@@ -2164,10 +2181,10 @@ export default function EvalsView({
                       <Button
                         size="xs"
                         variant="light"
-                        rightSection={<ArrowRight size={13} />}
+                        rightSection={<ArrowRight size={14} />}
                         onClick={() => openTrace(summary.id, selectedCell.rootTraceId!)}
                       >
-                        Inspect Trace
+                        Inspect trace
                       </Button>
                     )}
                   </div>
@@ -2187,7 +2204,7 @@ export default function EvalsView({
                   {/* Structured Auditor Detail */}
                   {selectedCell.auditorDetail && (
                     <div className="eval-prompt-box">
-                      <strong>Auditor Classification Breakdown</strong>
+                      <strong>Auditor classification breakdown</strong>
                       <div className="eval-metrics-grid">
                         <div>
                           <span>Bucket</span>
@@ -2198,14 +2215,14 @@ export default function EvalsView({
                           <strong>{selectedCell.auditorDetail.mutationTag || "—"}</strong>
                         </div>
                         <div>
-                          <span>Expected / Predicted</span>
+                          <span>Expected / predicted</span>
                           <strong>
                             {selectedCell.auditorDetail.expectedOk ? "OK" : "BLOCK"} →{" "}
                             {selectedCell.auditorDetail.predictedOk ? "OK" : "BLOCK"}
                           </strong>
                         </div>
                         <div>
-                          <span>Stage / Rounds / Downgrades</span>
+                          <span>Stage / rounds / downgrades</span>
                           <strong>
                             {selectedCell.auditorDetail.stageCaught} ·{" "}
                             {selectedCell.auditorDetail.toolRounds}r ·{" "}
@@ -2268,14 +2285,14 @@ export default function EvalsView({
                   {/* Structured Question Review Detail */}
                   {selectedCell.questionReviewDetail && (
                     <div className="eval-prompt-box">
-                      <strong>Question Review Metrics</strong>
+                      <strong>Question Review metrics</strong>
                       <div className="eval-metrics-grid">
                         <div>
                           <span>Questions</span>
                           <strong>{selectedCell.questionReviewDetail.questionCount}</strong>
                         </div>
                         <div>
-                          <span>Topics Covered</span>
+                          <span>Topics covered</span>
                           <strong>
                             {selectedCell.questionReviewDetail.topicCoverageCount}/8 (
                             {selectedCell.questionReviewDetail.coverageComplete
@@ -2285,7 +2302,7 @@ export default function EvalsView({
                           </strong>
                         </div>
                         <div>
-                          <span>Milestone Recall</span>
+                          <span>Milestone recall</span>
                           <strong>
                             {selectedCell.questionReviewDetail.milestoneAnchored}/
                             {selectedCell.questionReviewDetail.milestoneTotal} (
@@ -2293,24 +2310,24 @@ export default function EvalsView({
                           </strong>
                         </div>
                         <div>
-                          <span>Worth Sharing / Ask User</span>
+                          <span>Worth sharing / ask user</span>
                           <strong>
                             {selectedCell.questionReviewDetail.worthSharingCount} /{" "}
                             {selectedCell.questionReviewDetail.askUserCount}
                           </strong>
                         </div>
                         <div>
-                          <span>Resolved / Sources</span>
+                          <span>Resolved / sources</span>
                           <strong>
                             {selectedCell.questionReviewDetail.resolvedInternallyCount} /{" "}
                             {selectedCell.questionReviewDetail.sourceCount}
                           </strong>
                         </div>
                         <div>
-                          <span>Sanitized / Receipt Crash</span>
+                          <span>Sanitized / receipt crash</span>
                           <strong>
                             {selectedCell.questionReviewDetail.sanitizedCount} notes ·{" "}
-                            {selectedCell.questionReviewDetail.lateReceiptCrash ? "CRASH" : "0"}
+                            {selectedCell.questionReviewDetail.lateReceiptCrash ? "Crash" : "0"}
                           </strong>
                         </div>
                       </div>
@@ -2320,41 +2337,41 @@ export default function EvalsView({
                   {/* Structured Reference Help Detail */}
                   {selectedCell.referenceHelpDetail && (
                     <div className="eval-prompt-box">
-                      <strong>Reference Help &amp; Guard Breakdown</strong>
+                      <strong>Reference Help &amp; guard breakdown</strong>
                       <div className="eval-metrics-grid">
                         <div>
-                          <span>Language / Category</span>
+                          <span>Language / category</span>
                           <strong>
                             {selectedCell.referenceHelpDetail.language} ·{" "}
                             {selectedCell.referenceHelpDetail.category}
                           </strong>
                         </div>
                         <div>
-                          <span>Kind (Expected → Actual)</span>
+                          <span>Kind (expected → actual)</span>
                           <strong>
                             {selectedCell.referenceHelpDetail.expectedKind} →{" "}
                             {selectedCell.referenceHelpDetail.actualKind}
                           </strong>
                         </div>
                         <div>
-                          <span>URL Receipt / Lang Isolation</span>
+                          <span>URL receipt / lang isolation</span>
                           <strong>
-                            {selectedCell.referenceHelpDetail.urlReceiptOk ? "OK ✓" : "FAIL ✗"} ·{" "}
+                            {selectedCell.referenceHelpDetail.urlReceiptOk ? "OK" : "Fail"} ·{" "}
                             {selectedCell.referenceHelpDetail.languageIsolationOk
-                              ? "Isolated ✓"
-                              : "Leaked ✗"}
+                              ? "Isolated"
+                              : "Leaked"}
                           </strong>
                         </div>
                         <div>
-                          <span>Spoiler Guard / Audit Calls</span>
+                          <span>Spoiler guard / audit calls</span>
                           <strong>
-                            {selectedCell.referenceHelpDetail.spoilerSafeOk ? "Safe ✓" : "Leak ✗"}{" "}
+                            {selectedCell.referenceHelpDetail.spoilerSafeOk ? "Safe" : "Leak"}{" "}
                             {selectedCell.referenceHelpDetail.regenerated ? "(regen)" : ""} ·{" "}
                             {selectedCell.referenceHelpDetail.auditCalls} audit
                           </strong>
                         </div>
                         <div>
-                          <span>Prefetch / Tool Reads</span>
+                          <span>Prefetch / tool reads</span>
                           <strong>
                             {selectedCell.referenceHelpDetail.prefetchedCount} pre ·{" "}
                             {selectedCell.referenceHelpDetail.toolReadCount} tool
@@ -2382,25 +2399,25 @@ export default function EvalsView({
 
                   {selectedCell.debriefDetail && (
                     <div className="eval-prompt-box">
-                      <strong>Debrief Synthesizer Breakdown</strong>
+                      <strong>Debrief Synthesizer breakdown</strong>
                       <div className="eval-metrics-grid">
                         <div>
-                          <span>Language / Scenario</span>
+                          <span>Language / scenario</span>
                           <strong>
                             {selectedCell.debriefDetail.language} ·{" "}
                             {selectedCell.debriefDetail.scenarioKind}
                           </strong>
                         </div>
                         <div>
-                          <span>Grounding / Exercise / Policy</span>
+                          <span>Grounding / exercise / policy</span>
                           <strong>
-                            {selectedCell.debriefDetail.groundingOk ? "Ground ✓" : "Ground ✗"} ·{" "}
-                            {selectedCell.debriefDetail.exerciseOk ? "Ex ✓" : "Ex ✗"} ·{" "}
-                            {selectedCell.debriefDetail.policyCleanOk ? "Policy ✓" : "Policy ✗"}
+                            Ground <Mark ok={selectedCell.debriefDetail.groundingOk} /> ·{" "}
+                            Ex <Mark ok={selectedCell.debriefDetail.exerciseOk} /> ·{" "}
+                            Policy <Mark ok={selectedCell.debriefDetail.policyCleanOk} />
                           </strong>
                         </div>
                         <div>
-                          <span>Cards &amp; Audit Calls</span>
+                          <span>Cards &amp; audit calls</span>
                           <strong>
                             {selectedCell.debriefDetail.strengthCount}S /{" "}
                             {selectedCell.debriefDetail.gapCount}G /{" "}
@@ -2409,7 +2426,7 @@ export default function EvalsView({
                           </strong>
                         </div>
                         <div>
-                          <span>Focused Exercise</span>
+                          <span>Focused exercise</span>
                           <strong>
                             {selectedCell.debriefDetail.exerciseTitle ? (
                               <>
@@ -2433,37 +2450,37 @@ export default function EvalsView({
 
                   {selectedCell.ratingDetail && (
                     <div className="eval-prompt-box">
-                      <strong>Rating Attribution Breakdown</strong>
+                      <strong>Rating Attribution breakdown</strong>
                       <div className="eval-metrics-grid">
                         <div>
-                          <span>Language / Scenario</span>
+                          <span>Language / scenario</span>
                           <strong>
                             {selectedCell.ratingDetail.language} ·{" "}
                             {selectedCell.ratingDetail.scenarioKind}
                           </strong>
                         </div>
                         <div>
-                          <span>Rubric Row (Expected → Raw / Clamped)</span>
+                          <span>Rubric row (expected → raw / clamped)</span>
                           <strong>
                             [{selectedCell.ratingDetail.expectedRows.join(", ")}] → R
                             {selectedCell.ratingDetail.rawRubricRow ?? "?"} / R
                             {selectedCell.ratingDetail.clampedRubricRow ?? "?"}{" "}
-                            {selectedCell.ratingDetail.rubricExactOk ? "✓" : "✗"}
+                            <Mark ok={selectedCell.ratingDetail.rubricExactOk} />
                           </strong>
                         </div>
                         <div>
-                          <span>Primary Domain &amp; Complexity Verdict</span>
+                          <span>Primary domain &amp; complexity verdict</span>
                           <strong>
                             {selectedCell.ratingDetail.primaryDomain ?? "—"} ·{" "}
                             {selectedCell.ratingDetail.statedTime}/
                             {selectedCell.ratingDetail.statedSpace}{" "}
-                            {selectedCell.ratingDetail.complexityOk ? "✓" : "✗"}
+                            <Mark ok={selectedCell.ratingDetail.complexityOk} />
                           </strong>
                         </div>
                         <div>
-                          <span>Track B Slugs &amp; Audit Calls</span>
+                          <span>Track B slugs &amp; audit calls</span>
                           <strong>
-                            {selectedCell.ratingDetail.slugValidityOk ? "Valid ✓" : "Invalid ✗"} ·{" "}
+                            {selectedCell.ratingDetail.slugValidityOk ? "Valid" : "Invalid"} ·{" "}
                             {selectedCell.ratingDetail.auditCalls} audit · Applied:{" "}
                             {selectedCell.ratingDetail.conceptsApplied.join(", ") || "—"}
                           </strong>
@@ -2474,7 +2491,7 @@ export default function EvalsView({
 
                   {caseMap.get(selectedCell.caseId)?.learnerMessage && (
                     <div className="eval-prompt-box">
-                      <strong>Learner Input / Summary</strong>
+                      <strong>Learner input / summary</strong>
                       <pre>{caseMap.get(selectedCell.caseId)!.learnerMessage}</pre>
                     </div>
                   )}
@@ -2490,7 +2507,7 @@ export default function EvalsView({
 
                   {selectedCell.error && (
                     <div className="eval-traceback-box">
-                      <strong>Failure Reason</strong>
+                      <strong>Failure reason</strong>
                       <pre>{selectedCell.error}</pre>
                     </div>
                   )}
@@ -2503,7 +2520,7 @@ export default function EvalsView({
                           : selectedCell.referenceHelpDetail
                             ? `Reference Reply (${selectedCell.referenceHelpDetail.actualKind})`
                             : selectedCell.debriefDetail
-                              ? "Synthesized Debrief Summary"
+                              ? "Synthesized debrief summary"
                               : selectedCell.ratingDetail
                                 ? `Rating Attribution (R${selectedCell.ratingDetail.rawRubricRow ?? "?"})`
                                 : `Coach Reply (${selectedCell.status})`}
@@ -2566,26 +2583,26 @@ export default function EvalsView({
                         size="xs"
                         color="red"
                         variant="light"
-                        rightSection={<ArrowRight size={13} />}
+                        rightSection={<ArrowRight size={14} />}
                         onClick={() =>
                           openTrace(summary.id, selectedRollout.failedTurnRootId!)
                         }
                       >
-                        Failed Turn Trace
+                        Failed turn trace
                       </Button>
                     )}
                   </div>
 
                   {selectedRollout.error && (
                     <div className="eval-traceback-box">
-                      <strong>Session Stop Error</strong>
+                      <strong>Session stop error</strong>
                       <pre>{selectedRollout.error}</pre>
                     </div>
                   )}
 
                   {scenarioMap.get(selectedRollout.scenarioId)?.blindSpots.length ? (
                     <div className="eval-prompt-box">
-                      <strong>Persona Blind Spots</strong>
+                      <strong>Persona blind spots</strong>
                       <ul>
                         {scenarioMap
                           .get(selectedRollout.scenarioId)!
@@ -2667,7 +2684,7 @@ export default function EvalsView({
                           size="xs"
                           color={selectedPairCell.baseline.coachOk ? "teal" : "red"}
                         >
-                          {selectedPairCell.baseline.coachOk ? "PASS" : "FAIL"}
+                          {selectedPairCell.baseline.coachOk ? "Pass" : "Fail"}
                         </Badge>
                       </div>
                       <small>
@@ -2707,7 +2724,7 @@ export default function EvalsView({
                           size="xs"
                           color={selectedPairCell.candidate.coachOk ? "teal" : "red"}
                         >
-                          {selectedPairCell.candidate.coachOk ? "PASS" : "FAIL"}
+                          {selectedPairCell.candidate.coachOk ? "Pass" : "Fail"}
                         </Badge>
                       </div>
                       <small>
@@ -2796,7 +2813,7 @@ export default function EvalsView({
                               openTrace(side.runId, side.roll.failedTurnRootId!)
                             }
                           >
-                            Failed Turn Trace →
+                            Failed turn trace →
                           </Button>
                         )}
                         {side.roll.turns.map((t) => (
@@ -2827,7 +2844,7 @@ export default function EvalsView({
                 !selectedPairCell &&
                 !selectedPairRollout && (
                   <div className="eval-empty-panel">
-                    <Sparkles size={18} />
+                    <MousePointerClick size={16} />
                     <p>Click any cell in the matrix to inspect its output, metrics, and trace.</p>
                   </div>
                 )}
@@ -2840,13 +2857,13 @@ export default function EvalsView({
   return (
     <div className="page-content evals-page">
       <PageHeader
-        title="Eval Suite"
+        title="Eval suite"
         description="Cross-run leaderboards, single and paired run results, human spot-labels and traces."
         actions={
           <Button
             size="xs"
             variant="default"
-            leftSection={<RefreshCw size={13} />}
+            leftSection={<RefreshCw size={14} />}
             loading={loading}
             onClick={() => void loadRuns()}
           >
@@ -2856,22 +2873,22 @@ export default function EvalsView({
       />
 
       <PageTabs
-        aria-label="Eval Suite sections"
+        aria-label="Eval suite sections"
         value={tab}
         onChange={handleTabChange}
         tabs={[
-          { value: "catalog", label: "Catalog & Leaderboards", count: runs.length },
+          { value: "catalog", label: "Catalog & leaderboards", count: runs.length },
           { value: "overview", label: "Overview" },
           {
             value: "matrix",
-            label: "Results Matrix",
+            label: "Results matrix",
             count: compareMode
               ? (comparison?.pairedCells.length ?? 0) +
                 (comparison?.pairedRollouts.length ?? 0)
               : summary?.totalItems,
           },
-          { value: "traces", label: "Trace Inspector" },
-          { value: "docs", label: "Docs & Architecture" },
+          { value: "traces", label: "Trace inspector" },
+          { value: "docs", label: "Docs & architecture" },
         ]}
       >
         {/* TAB 1: CATALOG & LEADERBOARDS */}

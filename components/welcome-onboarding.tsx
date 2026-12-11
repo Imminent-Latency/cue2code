@@ -7,13 +7,13 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
-  Code2,
   Gauge,
   LoaderCircle,
   RotateCcw,
   Target,
   X,
 } from "lucide-react";
+import { BrandMark } from "./brand-mark";
 import { Button, Panel } from "./ui";
 import { ReportProblemButton } from "./report-problem";
 import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
@@ -155,7 +155,7 @@ export default function WelcomeOnboarding({
           contentKey: busyText,
           durationMs: null,
           dismissible: false,
-          icon: <LoaderCircle className="spin" size={15} />,
+          icon: <LoaderCircle className="spin" size={16} />,
           content: `${busyText}…`,
         }
       : null,
@@ -262,7 +262,7 @@ export default function WelcomeOnboarding({
       <header className="onboarding-topbar">
         <div className="onboarding-brand">
           <span className="brand-mark">
-            <Code2 size={22} />
+            <BrandMark />
           </span>
           <span>
             cue2<span className="brand-light">code</span>
@@ -293,7 +293,7 @@ export default function WelcomeOnboarding({
                   aria-current={active ? "step" : undefined}
                 >
                   <span className="onboarding-step-num">
-                    {done ? <Check size={11} /> : s.id}
+                    {done ? <Check size={14} /> : s.id}
                   </span>
                   <span className="onboarding-step-label">{s.label}</span>
                   {s.optional && (
@@ -375,7 +375,7 @@ export default function WelcomeOnboarding({
                             className="onboarding-option-check"
                             title="Selected"
                           >
-                            <Check size={12} />
+                            <Check size={14} />
                           </span>
                         )}
                       </div>
@@ -424,7 +424,7 @@ export default function WelcomeOnboarding({
                             className="onboarding-option-check"
                             title="Selected"
                           >
-                            <Check size={12} />
+                            <Check size={14} />
                           </span>
                         ) : (
                           isDefault && (
@@ -502,7 +502,7 @@ export default function WelcomeOnboarding({
                         disabled={disabledChip}
                         onClick={() => toggleFocus(domain)}
                       >
-                        {active && <Check size={13} />}
+                        {active && <Check size={14} />}
                         {DOMAIN_LABELS[domain]}
                       </button>
                     );
@@ -530,7 +530,7 @@ export default function WelcomeOnboarding({
                         }
                         onClick={() => setMaxMinutes(opt.value)}
                       >
-                        {active && <Check size={13} />}
+                        {active && <Check size={14} />}
                         {opt.label}
                       </button>
                     );
@@ -681,7 +681,7 @@ export default function WelcomeOnboarding({
                             disabled={busy}
                             onClick={onRecheckBridge}
                           >
-                            <RotateCcw size={13} /> Recheck
+                            <RotateCcw size={14} /> Recheck
                           </Button>
                         )}
                       </div>
