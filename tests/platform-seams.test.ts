@@ -754,3 +754,20 @@ test("LlmGatewayHooks enforces concurrency slots, release on error, priority tag
     sB.server.close();
   }
 });
+
+test("managed AI preferences hide configuration and accept only explicit preference changes", async () => {
+  const policy = { mode: "managed" as const, label: "Included AI", available: true, allowManagedFallback: true };
+  const config = hostedDisabledContext({ aiConfiguration: policy });
+  const request = (body?: unknown) => new Request("http://localhost/api/agent/settings",
+    body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+  let saved: unknown;
+  await withPlatformContext({ ...config, saveAiPreferences: async value => { saved = value; } }, async () => {
+    assert.deepEqual(await (await getSettings(request())).json(), { aiConfiguration: policy });
+    assert.deepEqual(await (await getProviders(request())).json(), { providers: [] });
+    assert.equal((await postSettings(request(lowSettings("example")))).status, 403);
+    assert.equal((await postProviders(request({ action: "test", id: "example" }))).status, 403);
+    const preference = { mode: "custom", allowManagedFallback: false };
+    assert.equal((await postSettings(request({ action: "set-ai-preferences", ...preference }))).status, 200);
+    assert.deepEqual(saved, preference);
+  });
+});

@@ -153,6 +153,8 @@ import WelcomeOnboarding from "./welcome-onboarding";
 import { useAgentSymbols } from "./use-agent-symbols";
 import { splitTestCases, testParameters } from "@/lib/test-cases";
 import { clockRemaining } from "@/lib/recording";
+import { judgeDemo } from "@/lib/demo-judge";
+import { runInBrowser } from "@/lib/browser-runtimes/runner";
 import { demoProblem } from "@/lib/demo";
 import {
   cacheLeetCodeProblem,
@@ -276,6 +278,7 @@ export default function Workspace({
     initialRoute.view !== "today",
   );
   const [state, setState] = useState<any>();
+  const showAiSettings = Boolean(state) && state.aiConfiguration?.mode !== "managed";
   const showEvalSuite = Boolean(state?.capabilities?.evalSuite ?? evalSuiteEnabled);
   const showEvalSuiteRef = useRef(showEvalSuite);
   showEvalSuiteRef.current = showEvalSuite;
@@ -1083,7 +1086,9 @@ export default function Workspace({
         if (action === "resume") {
           await r.flush();
           const resumeLang = attemptLanguage(r.attempt);
-          if (resumeLang === "java") {
+          if (r.attempt.problem.questionId === "demo") {
+            warmLanguage(resumeLang);
+          } else if (resumeLang === "java") {
             await java().verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS });
           } else {
             await getLanguageEngine(resumeLang)
@@ -1195,7 +1200,7 @@ export default function Workspace({
   useEffect(() => {
     const timer = setInterval(async () => {
       const a = active.current;
-      if (!a || pollBusy.current) return;
+      if (!a || a.problem.questionId === "demo" || pollBusy.current) return;
       const jobs = a.jobs.filter((j) =>
         ["sending", "judging", "unknown"].includes(j.state),
       );
@@ -1767,7 +1772,9 @@ export default function Workspace({
     }
     setBusy("Starting assessment");
     try {
-      if (sessionLanguage === "java") {
+      if (selected.questionId === "demo") {
+        warmLanguage(sessionLanguage);
+      } else if (sessionLanguage === "java") {
         await java().verify({ maxAgeMs: ENGINE_RESUME_MAX_AGE_MS });
       } else {
         await getLanguageEngine(sessionLanguage)
@@ -1845,7 +1852,8 @@ export default function Workspace({
   const judge = async (kind: "run" | "submit", input: string) => {
     if (!attempt || !recorder.current || judgeBusy) return;
     const lang = attemptLanguage(attempt);
-    if (lang === "cpp") {
+    const isDemo = attempt.problem.questionId === "demo";
+    if (!isDemo && lang === "cpp") {
       let pingVersion: string | undefined;
       try {
         const meta = await bridge("ping");
@@ -1878,6 +1886,12 @@ export default function Workspace({
         seq: e.seq,
         createdAt: Date.now(),
       };
+      if (isDemo) {
+        const completed = await judgeDemo(lang, local, runInBrowser);
+        await api("/api/attempts/" + attempt.id, { action: "job", job: completed });
+        await refreshAttempt();
+        return;
+      }
       await api("/api/attempts/" + attempt.id, { action: "job", job: local });
       await refreshAttempt();
       const remote = await bridge("start", {
@@ -1895,7 +1909,7 @@ export default function Workspace({
       await refreshAttempt();
     } catch (e) {
       showError(e);
-      if (local) {
+      if (local && !isDemo) {
         try {
           await api("/api/attempts/" + attempt.id, {
             action: "job",
@@ -2621,7 +2635,7 @@ export default function Workspace({
           </span>
         </a>
         <nav aria-label="Workspace">
-          {PRIMARY_NAV.filter((item) => item.id !== "evals" || showEvalSuite).map(
+          {PRIMARY_NAV.filter((item) => (item.id !== "evals" || showEvalSuite) && (item.id !== "agents" || showAiSettings)).map(
             ({ id, label, icon: Icon }) => (
             <NavLink
               component="a"
@@ -2837,7 +2851,7 @@ export default function Workspace({
             onError={showError}
           />
         )}
-        {view === "agents" && (
+        {view === "agents" && showAiSettings && (
           <AgentsHub
             key={activeProfileId}
             tab={agentsTab}
@@ -2892,13 +2906,18 @@ export default function Workspace({
             }}
           />
         )}
-        {view === "settings" && (
+        {(view === "settings" || (view === "agents" && !showAiSettings)) && state && (
           <SettingsView
-            page={settingsPage}
+            page={view === "agents" ? "general" : settingsPage}
             onPageChange={(page) => navigate("settings", page)}
             pages={{
               general: (
                 <AgentSettings
+                  policy={state.aiConfiguration}
+                  onPolicyChange={aiConfiguration => {
+                    setState((current: typeof state) => ({ ...current, aiConfiguration }));
+                    void api("/api/agent").then(setAgentStatus).catch(showError);
+                  }}
                   key={`${activeProfileId}:${Boolean(state?.sandboxMode)}`}
                   language={preferredLanguage}
                   profileName={activeProfile?.name}
@@ -2908,6 +2927,7 @@ export default function Workspace({
               ),
               connections: (
                 <ConnectionsView
+                  showAiSettings={showAiSettings}
                   connection={connection}
                   aocConnection={aocConnection}
                   agentStatus={agentStatus}
@@ -3308,7 +3328,7 @@ function Assessment({
   const [diagnosticDetail, setDiagnosticDetail] = useState("");
   const [diagnosticsRetry, setDiagnosticsRetry] = useState(0);
   const paused = attempt.phase === "paused";
-  const resumeBlocker = paused
+  const resumeBlocker = paused && attempt.problem.questionId !== "demo"
     ? getResumeAttemptBlocker({
         language: lang.id,
         javaStatus,
@@ -3394,8 +3414,7 @@ function Assessment({
               judgeBusy ||
               pending ||
               !validInput ||
-              remaining <= 0 ||
-              attempt.problem.questionId === "demo"
+              remaining <= 0
             }
             onClick={() => {
               setTab("results");
@@ -3415,8 +3434,7 @@ function Assessment({
                 busy ||
                 judgeBusy ||
                 pending ||
-                remaining <= 0 ||
-                attempt.problem.questionId === "demo"
+                remaining <= 0
               }
               onClick={() => {
                 setTab("results");
@@ -3531,7 +3549,7 @@ function Assessment({
       defaultZone: "left",
       headerActions: (
         <span className="wb-meta-tag">
-          {attempt.problem.questionId === "demo" ? "Local exercise" : "LeetCode"}
+          {attempt.problem.questionId === "demo" ? "Demo exercise" : "LeetCode"}
         </span>
       ),
       render: () => <ProblemDescription content={attempt.problem.content} />,
