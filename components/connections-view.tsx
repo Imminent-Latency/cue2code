@@ -222,10 +222,9 @@ export default function ConnectionsView({
           >
             <summary>Extension setup</summary>
             <ol>
-              <li>In a regular Chromium browser window, open <code>chrome://extensions</code> and enable Developer mode.</li>
-              <li>Choose <strong>Load unpacked</strong> and select <code>spikes/leetcode/extension</code> inside your Cue2Code checkout.</li>
-              <li>Choose the site in the bridge setup tab and approve the browser prompt. To reopen setup, select <strong>Details → Extension options</strong> for Cue2Code Local Bridge.</li>
-              <li>Refresh this page in the same browser and sign in to the site when prompted.</li>
+              <li>Install <strong>Cue2Code Bridge</strong> from the Chrome Web Store, or download and unzip the release package, open <code>chrome://extensions</code>, enable Developer mode, and choose <strong>Load unpacked</strong> (or select <code>spikes/leetcode/extension</code> in a local checkout).</li>
+              <li>Choose the site in the bridge setup tab and approve the browser prompt. To reopen setup, select <strong>Details → Extension options</strong> for Cue2Code Bridge.</li>
+              <li>Refresh this page in the same regular (non-incognito) browser window and sign in to the site when prompted.</li>
             </ol>
           </details>
         </Panel>

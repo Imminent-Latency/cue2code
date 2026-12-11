@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  bridge,
+  DEV_EXTENSION_ID,
+  getActiveExtensionId,
+  getCandidateExtensionIds,
+  parseExtensionIds,
+  resetActiveExtensionId,
+} from "../lib/browser";
+import {
   CPP_MIN_BRIDGE_VERSION,
   initialBridgeState,
   isBridgeVersionAtLeast,
@@ -286,4 +294,79 @@ test("isBridgeVersionAtLeast requires an explicit minimum semver and fails close
   assert.equal(isBridgeVersionAtLeast("0.1.7", CPP_MIN_BRIDGE_VERSION), true);
   assert.equal(isBridgeVersionAtLeast("0.1.10", CPP_MIN_BRIDGE_VERSION), true);
   assert.equal(isBridgeVersionAtLeast("0.2.0", CPP_MIN_BRIDGE_VERSION), true);
+});
+
+test("parseExtensionIds and getCandidateExtensionIds deduplicate valid IDs with dev fallback", () => {
+  const cwsId = "b".repeat(32);
+  assert.deepEqual(
+    parseExtensionIds(` ${cwsId}, invalid-id, ${cwsId} ${DEV_EXTENSION_ID} `),
+    [cwsId, DEV_EXTENSION_ID],
+  );
+  assert.deepEqual(getCandidateExtensionIds(cwsId), [cwsId, DEV_EXTENSION_ID]);
+  assert.deepEqual(getCandidateExtensionIds(""), [DEV_EXTENSION_ID]);
+});
+
+test("bridge falls back to DEV_EXTENSION_ID on missing extension and preserves UNTRUSTED_CALLER", async () => {
+  const cwsId = "c".repeat(32);
+  const prevWindow = (globalThis as any).window;
+  const prevEnv = process.env.NEXT_PUBLIC_C2C_EXTENSION_ID;
+  process.env.NEXT_PUBLIC_C2C_EXTENSION_ID = cwsId;
+  resetActiveExtensionId();
+
+  const tried: string[] = [];
+  const runtime: any = {
+    lastError: null,
+    sendMessage(extId: string, _msg: any, cb: (res: any) => void) {
+      tried.push(extId);
+      if (extId === cwsId) {
+        runtime.lastError = {
+          message: "Could not establish connection. Receiving end does not exist.",
+        };
+        cb(undefined);
+        return;
+      }
+      runtime.lastError = null;
+      cb({ ok: true, data: { protocol: 1, version: "0.4.0" } });
+    },
+  };
+  (globalThis as any).window = { chrome: { runtime } };
+
+  try {
+    const res = await bridge("ping");
+    assert.deepEqual(tried, [cwsId, DEV_EXTENSION_ID]);
+    assert.equal(res.version, "0.4.0");
+    assert.equal(getActiveExtensionId(), DEV_EXTENSION_ID);
+
+    // Subsequent calls go straight to the pinned active ID.
+    tried.length = 0;
+    await bridge("ping");
+    assert.deepEqual(tried, [DEV_EXTENSION_ID]);
+
+    // When the first candidate explicitly rejects with UNTRUSTED_CALLER, do not fall back.
+    resetActiveExtensionId();
+    tried.length = 0;
+    runtime.sendMessage = (extId: string, _msg: any, cb: (res: any) => void) => {
+      tried.push(extId);
+      runtime.lastError = null;
+      cb({
+        ok: false,
+        errorCode: "UNTRUSTED_CALLER",
+        error: "Untrusted caller",
+      });
+    };
+    await assert.rejects(bridge("ping"), (err: any) => err.code === "UNTRUSTED_CALLER");
+    assert.deepEqual(tried, [cwsId]);
+  } finally {
+    resetActiveExtensionId();
+    if (prevWindow === undefined) {
+      Reflect.deleteProperty(globalThis, "window");
+    } else {
+      (globalThis as any).window = prevWindow;
+    }
+    if (prevEnv === undefined) {
+      delete process.env.NEXT_PUBLIC_C2C_EXTENSION_ID;
+    } else {
+      process.env.NEXT_PUBLIC_C2C_EXTENSION_ID = prevEnv;
+    }
+  }
 });

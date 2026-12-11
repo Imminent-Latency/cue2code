@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { access, chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -184,6 +185,7 @@ export async function detectProviders({
  *   force?: boolean;
  *   allowLocalClaudeOauth?: boolean;
  *   providersOverride?: Record<string, any>;
+ *   extraExtensionIds?: string[];
  * }} [options]
  */
 export async function installCompanion({
@@ -195,6 +197,7 @@ export async function installCompanion({
   force = false,
   allowLocalClaudeOauth = false,
   providersOverride,
+  extraExtensionIds = [],
 } = {}) {
   if (process.platform !== "darwin" && process.platform !== "linux") {
     throw new Error(
@@ -225,7 +228,19 @@ export async function installCompanion({
   }
 
   const extId = await readExtensionId(manifestPath);
+  const allowedExtensionIds = [extId];
+  for (const candidate of extraExtensionIds) {
+    const trimmed = String(candidate || "").trim();
+    if (!trimmed) continue;
+    if (!/^[a-p]{32}$/.test(trimmed)) {
+      throw new Error(`Invalid extension ID "${trimmed}" (expected 32 a-p characters).`);
+    }
+    if (!allowedExtensionIds.includes(trimmed)) {
+      allowedExtensionIds.push(trimmed);
+    }
+  }
   const allowedOrigin = `chrome-extension://${extId}/`;
+  const allowedOrigins = allowedExtensionIds.map((id) => `chrome-extension://${id}/`);
   const workspace = path.join(resolvedRuntimeDir, "workspace");
   await mkdir(workspace, { recursive: true, mode: 0o700 });
 
@@ -233,6 +248,7 @@ export async function installCompanion({
   const config = {
     version: 1,
     allowedOrigin,
+    allowedOrigins,
     workspace,
     mcpBridgePath: path.resolve(mcpBridgePath),
     providers,
@@ -253,7 +269,7 @@ export async function installCompanion({
     description: "Cue2Code Local ACP/MCP Native Messaging Companion",
     path: launcherPath,
     type: "stdio",
-    allowed_origins: [allowedOrigin],
+    allowed_origins: allowedOrigins,
   };
   await writeFile(
     nativeManifestPath,
@@ -305,9 +321,22 @@ function parseCliFlag(argv, flag) {
   return eq ? eq.slice(prefix.length) : undefined;
 }
 
+function parseCliFlags(argv, flag) {
+  const out = [];
+  const prefix = `${flag}=`;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === flag && argv[i + 1]) {
+      out.push(argv[++i]);
+    } else if (argv[i].startsWith(prefix)) {
+      out.push(argv[i].slice(prefix.length));
+    }
+  }
+  return out;
+}
+
 if (
   process.argv[1] &&
-  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
 ) {
   const argv = process.argv.slice(2);
   const explicitProfile = parseCliFlag(argv, "--profile");
@@ -325,12 +354,14 @@ if (
   } else {
     const force = argv.includes("--force");
     const allowLocalClaudeOauth = argv.includes("--allow-local-claude-oauth");
+    const extraExtensionIds = parseCliFlags(argv, "--extension-id");
     console.log(
       JSON.stringify(
         await installCompanion({
           profileDir,
           force,
           allowLocalClaudeOauth,
+          extraExtensionIds,
         }),
         null,
         2,
