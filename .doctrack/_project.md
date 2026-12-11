@@ -52,7 +52,7 @@ flowchart TD
 | ratings-memory-and-prescription | [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] | Persistent FTS5 learner memory & preferences, 13-domain hierarchical Glicko/Bradley-Terry skill ratings & FSRS concept retention ledger, background rating attribution worker, anti-spoiler problem prescription & steering, and Progress visualizations (tridecagon radar, trajectory, heatmap, session insights) | active |
 | advent-of-code-workbench | [[features/advent-of-code-workbench|Advent of Code Workbench]] | Untimed local-first Advent of Code 2026 workbench with per-day 6-language disk workspaces, browser WASM & NDJSON streaming runners, browser extension bridge, submission guardrails, and telemetry snapshots | active |
 | diagnostics-feedback-and-reports | [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] | Profile-isolated SQLite agent trace & usage ledger, workflow DAG/waterfall visuals, live activity polling, 4-point human AI feedback with JSONL export, global DOM/screenshot problem reporting, and `/agents/...` observability hub | active |
-| agent-eval-suite | [[features/agent-eval-suite|Agent Eval Suite]] | Isolated 8-mode CLI benchmarking, multi-turn learner rollouts, `agy` LLM-as-judge, `/evals` analytics dashboard, human spot-labeling, and model-picker hints | active |
+| agent-eval-suite | [[features/agent-eval-suite|Agent Eval Suite]] | Optional local 8-mode CLI benchmarking, `/evals` dashboard (`C2C_ENABLE_EVAL_SUITE=1`), published `data/eval-benchmarks.json` snapshot, public `/docs` & model leaderboards, and model-picker hints | active |
 | platform-runtime-and-blob-seams | [[features/platform-runtime-and-blob-seams|Platform Runtime and Blob Seams]] | Vendor-neutral `PlatformContext` hooks, capability gates, `BlobStore` screenshot abstraction, zero-verbatim problem storage + IndexedDB cache, and external WASM asset URL resolution | active |
 
 ## Knowledge Graph Entry Points
@@ -532,6 +532,17 @@ flowchart TD
 | lib/problem-content.ts                                     | platform-runtime-and-blob-seams  | zero-verbatim-problem-policy      |
 | lib/client-problem-cache.ts                                | platform-runtime-and-blob-seams  | zero-verbatim-problem-policy      |
 | packages/runtimes/src/asset-urls.ts                        | platform-runtime-and-blob-seams  | browser-wasm-runners              |
+| lib/eval-benchmarks.ts                                     | agent-eval-suite                 | eval-suite-store-and-hints        |
+| data/eval-benchmarks.json                                  | agent-eval-suite                 | eval-suite-store-and-hints        |
+| tools/export-eval-snapshot.ts                              | agent-eval-suite                 | cli-eval-runners                  |
+| components/docs/docs.module.css                            | agent-eval-suite                 | evals-dashboard-and-trace-viewer  |
+| components/docs/docs-shell.tsx                             | agent-eval-suite                 | evals-dashboard-and-trace-viewer  |
+| components/docs/model-leaderboards-client.tsx              | agent-eval-suite                 | evals-dashboard-and-trace-viewer  |
+| app/docs/layout.tsx                                        | agent-eval-suite                 | evals-dashboard-and-trace-viewer  |
+| app/docs/page.tsx                                          | agent-eval-suite                 | evals-dashboard-and-trace-viewer  |
+| app/docs/leaderboards/page.tsx                             | agent-eval-suite                 | evals-dashboard-and-trace-viewer  |
+| app/docs/evals/page.tsx                                    | agent-eval-suite                 | evals-dashboard-and-trace-viewer  |
+| app/docs/usage/page.tsx                                    | agent-eval-suite                 | evals-dashboard-and-trace-viewer  |
 
 ## Init Progress
 

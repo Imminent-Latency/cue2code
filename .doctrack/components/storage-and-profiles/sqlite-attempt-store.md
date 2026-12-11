@@ -5,7 +5,7 @@ files:
   - lib/store.ts
   - lib/types.ts
   - lib/demo.ts
-last_updated: 2026-12-06
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -79,6 +79,8 @@ stateDiagram-v2
 ### Summary reads
 - `list()` uses SQL projections for attempts, including the last submit verdict, latest available evidence gap, and continuation dates. If a summary is overdue, the store rereads active candidates in the write transaction before applying expiry.
 - `/api/state` shares its already-loaded practice history with the rating profile builder. Replay hydration still reads the attempt row, ordered events, and checkpoints.
+- Profile counters use a shared SQL count, and prescription cache validation uses the newest attempt timestamp and consumed prescription IDs from `practicePrescriptionUsage()`. These scalar reads never hydrate bodies or expire attempts. State and attempt reads still handle expiry.
+- Practice history and practice exports filter out demonstrations before transferring attempt rows. Full library snapshots still include the records belonging to the selected database.
 - [[guides/storage-baseline|Storage Inventory and Baseline]] includes the benchmark and portability inventory.
 
 ## Key Types & Fixtures

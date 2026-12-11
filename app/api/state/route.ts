@@ -1,5 +1,6 @@
 import { database } from "@/lib/store";
 import { failure, httpError, json, localRequest } from "@/lib/http";
+import { getCapabilities } from "@/lib/platform";
 import { problemSchema } from "@/lib/validation";
 import { recommend } from "@/lib/recommendation";
 import { latestCoaching } from "@/lib/coaching";
@@ -37,6 +38,7 @@ export async function GET(req: Request) {
     return json({
       attempts,
       sandboxMode: sandboxMode(),
+      capabilities: { evalSuite: getCapabilities().evalSuite },
       defaultLanguage,
       profiles: await listProfiles(),
       importedHistory: await practice.imported(),

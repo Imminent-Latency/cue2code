@@ -5,6 +5,7 @@ import {
   getStorageProvider,
   openNodeSqlite,
   type SqlDatabase,
+  type SqlExecutor,
   type SqlStatement,
   type SqlTransactionMode,
 } from "./db";
@@ -44,6 +45,15 @@ import { analyzeLeetCodeSupport } from "./leetcode-support";
 import type { LearningExit } from "./types";
 import type { Attempt, AttemptSummary, EvidenceEvent, Problem } from "./types";
 import type { LibraryImage } from "./snapshot-types";
+
+const practiceAttemptPredicate = "COALESCE(json_extract(data, '$.demonstration'), 0) = 0";
+
+export async function countPracticeAttempts(db: SqlExecutor): Promise<number> {
+  const row = await db.get<{ count: number }>(
+    `SELECT COUNT(*) AS count FROM attempts WHERE ${practiceAttemptPredicate}`,
+  );
+  return Number(row?.count ?? 0);
+}
 
 async function runBatched(
   db: SqlDatabase,
@@ -252,7 +262,7 @@ export class AttemptStore {
   async exportLibrary(profile?: { id: string; name: string }) {
     // A single read transaction keeps attempts, replay events and checkpoints consistent.
     return this.transaction(async () => {
-      const rows = (await this.records()).filter((a) => !a.demonstration);
+      const rows = await this.records(false);
       const attempts: Attempt[] = [];
       for (const a of rows) {
         attempts.push(await this.loadRecording(a));
@@ -712,11 +722,31 @@ export class AttemptStore {
     });
   }
 
-  private async records(): Promise<Attempt[]> {
+  private async records(includeDemonstrations = true): Promise<Attempt[]> {
     const rows = await this.db.all<{ data: string }>(
-      "SELECT data FROM attempts ORDER BY json_extract(data,'$.createdAt') DESC, rowid DESC",
+      `SELECT data FROM attempts
+       ${includeDemonstrations ? "" : `WHERE ${practiceAttemptPredicate}`}
+       ORDER BY json_extract(data,'$.createdAt') DESC, rowid DESC`,
     );
     return rows.map(({ data }) => JSON.parse(data));
+  }
+
+  async practicePrescriptionUsage(): Promise<{
+    usedPrescriptionIds: ReadonlySet<string>;
+    latestAttemptCreatedAt: number;
+  }> {
+    await this.ready();
+    const row = await this.db.get<{ usedIds: string; latestCreatedAt: number | null }>(
+      `SELECT MAX(json_extract(data, '$.createdAt')) AS latestCreatedAt,
+              json_group_array(DISTINCT json_extract(data, '$.prescription.id'))
+                FILTER (WHERE json_type(data, '$.prescription.id') = 'text'
+                  AND json_extract(data, '$.prescription.id') <> '') AS usedIds
+       FROM attempts WHERE ${practiceAttemptPredicate}`,
+    );
+    return {
+      usedPrescriptionIds: new Set(JSON.parse(row?.usedIds ?? "[]") as string[]),
+      latestAttemptCreatedAt: Math.max(0, row?.latestCreatedAt ?? 0),
+    };
   }
 
   private listSummaryRows() {
@@ -799,7 +829,7 @@ export class AttemptStore {
   async history(): Promise<Attempt[]> {
     await this.ready();
     const now = Date.now();
-    const rows = (await this.records()).filter((a) => !a.demonstration);
+    const rows = await this.records(false);
     const out: Attempt[] = [];
     for (const a of rows) {
       out.push(await this.expire(a, now));
