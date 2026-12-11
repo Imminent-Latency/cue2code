@@ -15,6 +15,7 @@ import {
   Title,
 } from "@mantine/core";
 import { useManagedToast } from "./overlay-toast";
+import type { PlatformContext } from "@/lib/platform/types";
 import { api } from "@/lib/browser";
 import {
   agentFeatures,
@@ -81,11 +82,14 @@ function ExpectationPills({
 }
 
 export default function AgentSettings({
+  policy, onPolicyChange,
   language = "java",
   profileName,
   onLanguageChange,
   onOpenUsage,
 }: {
+  policy?: PlatformContext["aiConfiguration"];
+  onPolicyChange?: (policy: NonNullable<PlatformContext["aiConfiguration"]>) => void;
   language?: LanguageId;
   profileName?: string;
   onLanguageChange?: (lang: LanguageId) => Promise<void> | void;
@@ -102,7 +106,21 @@ export default function AgentSettings({
   const [langNotice, setLangNotice] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const managed = policy?.mode === "managed";
+  async function changeMode(mode: "custom" | "managed", allowManagedFallback: boolean) {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api("/api/agent/settings", { action: "set-ai-preferences", mode, allowManagedFallback });
+      onPolicyChange?.(result.aiConfiguration);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save AI preferences.");
+    } finally {
+      setBusy(false);
+    }
+  }
   const load = async () => {
+    if (managed) return;
     setBusy(true);
     setError("");
     try {
@@ -124,7 +142,7 @@ export default function AgentSettings({
   };
   useEffect(() => {
     void load();
-  }, []);
+  }, [managed]);
   const custom = settings?.preset === "custom";
   type FeatureHintKind = "default" | "auditor" | "reference" | "evaluation";
   const selectHintText = (
@@ -304,8 +322,7 @@ export default function AgentSettings({
   return (
     <div className="settings-subpage general-settings">
       <p className="subpage-description">
-        Profile language and AI learning team preferences. Custom gives you
-        control over each feature.
+        Practice language and AI preferences.
       </p>
       <Stack gap="md">
         <Paper withBorder className="settings-card settings-rows">
@@ -339,12 +356,26 @@ export default function AgentSettings({
               }}
             />
           </div>
-          {!settings && !error && (
+          {policy && <div className="settings-row">
+            <label>
+              <input type="checkbox" checked={managed} disabled={busy}
+                onChange={e => void changeMode(e.currentTarget.checked ? "managed" : "custom", policy.allowManagedFallback)} />
+              {" "}Use {policy.label}
+            </label>
+          </div>}
+          {policy && !managed && <div className="settings-row">
+            <label>
+              <input type="checkbox" checked={policy.allowManagedFallback} disabled={busy}
+                onChange={e => void changeMode("custom", e.currentTarget.checked)} />
+              {" "}Fall back to {policy.label} when my provider is unavailable
+            </label>
+          </div>}
+          {!managed && !settings && !error && (
             <div className="settings-row">
               <Text className="settings-help">Loading settings…</Text>
             </div>
           )}
-          {settings && (
+          {!managed && settings && (
             <div className="settings-row">
               <div className="settings-row-text">
                 <Title order={2} className="settings-row-title">
@@ -442,7 +473,7 @@ export default function AgentSettings({
             </div>
           )}
         </Paper>
-        {settings && (
+        {!managed && settings && (
           <>
             <Paper withBorder className="settings-card">
               <div className="settings-card-heading">

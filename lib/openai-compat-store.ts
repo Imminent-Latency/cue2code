@@ -369,7 +369,8 @@ export function getOpenAiCompatProvider(
   id: string,
   file?: string,
 ): ResolvedOpenAiCompatProvider | undefined {
-  return readOpenAiCompatProviders(file).find((p) => p.id === id);
+  const internal = file === undefined ? getPlatformContext()?.resolveInternalProvider?.(id) : undefined;
+  return internal ?? readOpenAiCompatProviders(file).find((p) => p.id === id);
 }
 
 export function maskSecretPreview(secret?: string): string | null {

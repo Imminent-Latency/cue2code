@@ -343,6 +343,10 @@ export class OpenAiCompatRuntime {
     { at: number; models: AgentModel[]; error?: string }
   >();
 
+  private catalogKey(id: string) {
+    return JSON.stringify([getPlatformContext()?.tenantId ?? "", id]);
+  }
+
   clearCache() {
     this.cache.clear();
   }
@@ -351,7 +355,7 @@ export class OpenAiCompatRuntime {
     provider: ResolvedOpenAiCompatProvider,
     options?: { force?: boolean; timeoutMs?: number },
   ): Promise<{ models: AgentModel[]; error?: string }> {
-    const cached = !options?.force ? this.cache.get(provider.id) : undefined;
+    const cached = !options?.force ? this.cache.get(this.catalogKey(provider.id)) : undefined;
     if (cached && Date.now() - cached.at < MODEL_CATALOG_TTL_MS) {
       return {
         models: cached.models.map((m) => ({ ...m, efforts: [...m.efforts] })),
@@ -439,7 +443,7 @@ export class OpenAiCompatRuntime {
       providerLabel: provider.name,
     }));
 
-    this.cache.set(provider.id, {
+    this.cache.set(this.catalogKey(provider.id), {
       at: Date.now(),
       models,
       error: fetchError,
@@ -469,7 +473,7 @@ export class OpenAiCompatRuntime {
 
     if (requested) {
       const targetProvider = assertProviderConfiguredForUse(
-        providers.find((p) => p.id === requested.providerId),
+        getOpenAiCompatProvider(requested.providerId),
         requested.providerId,
       );
       addModel({
@@ -505,7 +509,7 @@ export class OpenAiCompatRuntime {
     const statuses: AcpProviderStatus[] = [];
     for (const p of providers) {
       const hasCreds = !p.apiKeyRequired || Boolean(p.resolvedApiKey);
-      const cached = this.cache.get(p.id);
+      const cached = this.cache.get(this.catalogKey(p.id));
       const count = cached?.models.length ?? p.models?.length;
       let detail: string;
       if (!hasCreds) {
@@ -538,7 +542,7 @@ export class OpenAiCompatRuntime {
     models: string[];
     detail: string;
   }> {
-    const provider = getOpenAiCompatProvider(id);
+    const provider = readOpenAiCompatProviders().find((p) => p.id === id);
     if (!provider) {
       return {
         ok: false,

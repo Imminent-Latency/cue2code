@@ -38,6 +38,7 @@ export type ConnectionsViewProps = {
   connection: BridgeConnection;
   aocConnection?: AocConnection;
   agentStatus: any;
+  showAiSettings?: boolean;
   busy: boolean;
   javaStatus: string;
   javaDetail?: string;
@@ -60,6 +61,7 @@ export default function ConnectionsView({
   connection,
   aocConnection,
   agentStatus,
+  showAiSettings = true,
   busy,
   javaStatus,
   javaDetail = "Java 25 · OpenJDK 25 javac WasmGC LSP (offline-capable)",
@@ -294,6 +296,7 @@ export default function ConnectionsView({
             </div>
           </Panel>
         )}
+        {showAiSettings && <>
         <Panel className="panel connection-card">
           <span className="connection-icon" aria-hidden="true">
             <Bot size={16} />
@@ -354,6 +357,7 @@ export default function ConnectionsView({
           </div>
         </Panel>
         <OpenAiProvidersCard onProvidersChanged={onRefreshRuntimes} />
+        </>}
         <Panel className="panel connection-card runtime-card">
           <span className="connection-icon" aria-hidden="true">
             <Code2 size={16} />
@@ -476,15 +480,14 @@ export default function ConnectionsView({
             <FlaskConical size={16} />
           </span>
           <div className="connection-main">
-            <h2>Local demo exercise</h2>
+            <h2>Demo exercise</h2>
             <p>
-              Offline exercise for testing the editor, timer, and review flow
-              without LeetCode.
+              Try an original exercise with the editor, timer, and review flow.
             </p>
           </div>
           <div className="connection-status">
             <p className="connection-note">
-              Excluded from progress. Remote judging unavailable.
+              Run and submit in your browser. Demo sessions are excluded from progress.
             </p>
           </div>
           <div className="connection-actions">
