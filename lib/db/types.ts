@@ -50,6 +50,8 @@ export type DatabaseKind =
 /** Resolves scoped database instances (local profile files or remote tenant connections). */
 export interface StorageProvider {
   readonly scopeId?: string;
+  /** Set false for learner databases that should start without the bundled notes or preferences. */
+  readonly includeBundledLearnerData?: boolean;
   hasDatabase?(kind: DatabaseKind): Promise<boolean>;
   openDatabase(kind: DatabaseKind): Promise<SqlDatabase>;
   closeScope?(scopeId: string): Promise<void>;

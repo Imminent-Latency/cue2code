@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { SqlDatabase, SqlStatement } from "./db";
 import type { Attempt } from "./types";
+import { historySeed } from "./history-seed";
 import type {
   CoachingMemory,
   MemoryScope,
@@ -243,6 +244,24 @@ export function evidenceFromAttempt(a: Attempt): SkillEvidence[] {
   return records;
 }
 
+function importedEvidence(row: any): SkillEvidence {
+  return {
+    id: "imported:" + row.id,
+    skillId: skillIdentity(row.skill ?? "Historical practice"),
+    skill: row.skill ?? "Historical practice",
+    kind: "imported-note",
+    observation: row.observation ?? "",
+    outcome: "historical-note",
+    support: row.support ?? "Unknown assistance",
+    at: Date.parse(row.date) || 0,
+    current: true,
+    source: {
+      label: row.provenance ?? "Imported coaching notes",
+      url: row.source,
+    },
+  };
+}
+
 export class LearnerMemory {
   constructor(
     readonly db: SqlDatabase,
@@ -252,7 +271,7 @@ export class LearnerMemory {
   private async ready(): Promise<void> {
     if (this.ensureReady) await this.ensureReady();
   }
-  async initialize(): Promise<void> {
+  async initialize(includeBundled = true): Promise<void> {
     await this.db.exec(`
       CREATE TABLE IF NOT EXISTS coaching_memories(id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS coaching_memory_revisions(id TEXT NOT NULL, revision INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(id,revision));
@@ -267,7 +286,7 @@ export class LearnerMemory {
       CREATE TABLE IF NOT EXISTS library_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
     `);
     if (
-      !this.sandbox &&
+      includeBundled && !this.sandbox &&
       !(await this.db.get(
         "SELECT 1 FROM library_meta WHERE key='preferences_seeded'",
       ))
@@ -294,6 +313,40 @@ export class LearnerMemory {
     await this.db.run(
       "INSERT OR IGNORE INTO library_meta VALUES('preferences_seeded','true')",
     );
+  }
+  /** Called inside the practice store's initialization transaction. */
+  async removeBundledLearnerData(): Promise<void> {
+    const marker = "bundled_learner_data_removed_v1";
+    if (await this.db.get("SELECT 1 FROM library_meta WHERE key=?", [marker])) return;
+    for (const row of historySeed) {
+      const evidence = importedEvidence(row);
+      const original = await this.db.get<{ data: string }>("SELECT data FROM historical_evidence WHERE id=?", [row.id]);
+      if (original && original.data !== JSON.stringify(row)) continue;
+      const customized = await this.db.get(
+        `SELECT 1 FROM evidence_corrections WHERE id=?
+         UNION ALL SELECT 1 FROM skill_evidence WHERE id=? AND (attempt_id IS NOT NULL OR data<>?) LIMIT 1`,
+        [evidence.id, evidence.id, JSON.stringify(evidence)],
+      );
+      if (customized) continue;
+      const removed = await this.db.run(
+        "DELETE FROM skill_evidence WHERE id=? AND attempt_id IS NULL AND data=?",
+        [evidence.id, JSON.stringify(evidence)],
+      );
+      if (removed.changes) await this.db.run("DELETE FROM skill_evidence_search WHERE id=?", [evidence.id]);
+      if (original) await this.db.run("DELETE FROM historical_evidence WHERE id=? AND data=?", [row.id, original.data]);
+    }
+    for (const seed of seeds) {
+      const removed = await this.db.run(
+        `DELETE FROM coaching_memories WHERE id=?
+         AND json_extract(data,'$.origin')='project-preference' AND json_extract(data,'$.revision')=1
+         AND json_extract(data,'$.status')='active' AND json_extract(data,'$.scope')='all'
+         AND json_extract(data,'$.text')=? AND json_extract(data,'$.source.quote')=?
+         AND NOT EXISTS (SELECT 1 FROM coaching_memory_revisions WHERE id=? AND revision>1)`,
+        [seed.id, seed.text, seed.quote, seed.id],
+      );
+      if (removed.changes) await this.db.run("DELETE FROM coaching_memory_revisions WHERE id=? AND revision=1", [seed.id]);
+    }
+    await this.db.run("INSERT INTO library_meta(key,value) VALUES (?, 'true')", [marker]);
   }
   private atomic<T>(fn: () => Promise<T>): Promise<T> {
     return this.db.transaction(() => fn());
@@ -473,21 +526,7 @@ export class LearnerMemory {
     if (this.sandbox) return;
     await this.atomic(async () => {
       for (const row of rows) {
-        await this.index({
-          id: "imported:" + row.id,
-          skillId: skillIdentity(row.skill ?? "Historical practice"),
-          skill: row.skill ?? "Historical practice",
-          kind: "imported-note",
-          observation: row.observation ?? "",
-          outcome: "historical-note",
-          support: row.support ?? "Unknown assistance",
-          at: Date.parse(row.date) || 0,
-          current: true,
-          source: {
-            label: row.provenance ?? "Imported coaching notes",
-            url: row.source,
-          },
-        });
+        await this.index(importedEvidence(row));
       }
     });
   }
