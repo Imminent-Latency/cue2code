@@ -75,3 +75,5 @@ flowchart TD
 - **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/assessment-and-recording|Assessment and Recording]], [[components/leetcode-bridge-and-catalog/problem-catalog-ui|Problem Catalog UI]], [[components/leetcode-bridge-and-catalog/practice-library-and-history|Practice Library and History]]
 - **Implements**: [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
 - **Cross-cuts**: [[features/advent-of-code-workbench|Advent of Code Workbench]] (`lib/aoc-bridge.ts` parallels `lib/leetcode-bridge.ts`), [[features/editor-and-languages|Editor and Languages]]
+
+The demo omits the bridge when requesting connection alerts. AI availability and editor warnings still reach the workspace.

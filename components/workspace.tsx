@@ -2248,8 +2248,9 @@ export default function Workspace({
   useEffect(() => {
     engineLifecycleRef.current?.onStateChange();
   }, [state, showOnboarding, activeLanguage, view, attempt?.phase]);
+  const demoWorkspace = selected?.questionId === "demo" || (view === "attempt" && attempt?.problem.questionId === "demo");
   const connectionAlert = getConnectionAlert({
-    connection,
+    connection: demoWorkspace ? undefined : connection,
     agentStatus,
     language: activeLanguage,
     javaStatus,
@@ -2257,7 +2258,7 @@ export default function Workspace({
     engineStatus: engineStatuses[activeLanguage]?.state,
   });
   const connectionPending = getConnectionPendingStatus({
-    connection,
+    connection: demoWorkspace ? undefined : connection,
     agentStatus,
     language: activeLanguage,
     javaStatus,
@@ -2284,7 +2285,7 @@ export default function Workspace({
       aocConnectionPending,
   );
   const showCppBridgeToast = Boolean(
-    view === "attempt" &&
+    !demoWorkspace && view === "attempt" &&
       live &&
       attempt &&
       attemptLanguage(attempt) === "cpp" &&
@@ -3223,8 +3224,7 @@ export default function Workspace({
               ) : (
                 cppUnavailable && (
                   <p className="small prepare-status">
-                    C++23 checks unavailable; syntax highlighting and
-                    LeetCode judging still work.
+                    C++23 editor checks are unavailable. You can still run and submit code.
                   </p>
                 )
               )}
@@ -3573,7 +3573,7 @@ function Assessment({
               <Tabs.Tab value="tests">Test cases</Tabs.Tab>
               {/* The run count is the dock badge on "Tests"; not repeated here. */}
               <Tabs.Tab value="results">Results</Tabs.Tab>
-              <span className="judge-label">LeetCode judge</span>
+              <span className="judge-label">{attempt.problem.questionId === "demo" ? "Browser judge" : "LeetCode judge"}</span>
             </Tabs.List>
           </Tabs>
           <div
@@ -3708,8 +3708,7 @@ function Assessment({
           ) : (
             cppUnavailable && (
               <p className="small prepare-status">
-                C++23 checks unavailable; syntax highlighting and
-                LeetCode judging still work.
+                C++23 editor checks are unavailable. You can still run and submit code.
               </p>
             )
           )}

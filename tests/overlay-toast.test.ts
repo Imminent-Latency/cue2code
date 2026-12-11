@@ -742,3 +742,10 @@ test("shouldSuppressInlineBusyToast suppresses duplicate review/coaching busy to
     );
   }
 });
+
+test("a browser-judged exercise reports AI and editor issues without a bridge", () => {
+  const ready = { language: "java" as const, javaStatus: "Java ready", cppStatus: "Not loaded", agentStatus: { signedIn: true } };
+  assert.equal(getConnectionAlert(ready), null);
+  assert.equal(getConnectionPendingStatus(ready), null);
+  assert.equal(getConnectionAlert({ ...ready, agentStatus: { signedIn: false } })?.key, "agent:signed-out");
+});

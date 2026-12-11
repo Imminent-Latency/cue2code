@@ -14,6 +14,7 @@ import { GET as getProfiles, POST as postProfiles } from "../app/api/profiles/ro
 import { POST as postRatings } from "../app/api/ratings/route";
 import { GET as getState, POST as postState } from "../app/api/state/route";
 import { readAgentSettings, saveAgentSettings } from "../lib/agent-settings-store";
+import { ALL_LANGUAGE_IDS } from "../lib/languages";
 import { lowSettings } from "../lib/agent-settings";
 import { closeProfileTraceStores, traceFile, traces } from "../lib/agent-traces";
 import {
@@ -878,6 +879,20 @@ test("library export, backups, snapshots, trace exports, and recovery stay isola
       else process.env.NODE_TEST_CONTEXT = prevNodeTestContext;
       if (prevTraceDb === undefined) delete process.env.C2C_TRACE_DATABASE;
       else process.env.C2C_TRACE_DATABASE = prevTraceDb;
+    }
+  });
+});
+
+test("all practice languages survive a reload and round-trip through rating snapshots", async () => {
+  await withTempProfileEnv(async () => {
+    const db = await database();
+    for (const language of ALL_LANGUAGE_IDS) {
+      await setActiveProfileLanguage(language);
+      assert.equal(await db.ratings.hasPracticeLanguage(), true);
+      assert.equal(await db.ratings.getPracticeLanguage(), language);
+      const state = await getState(makeRequest("/api/state"));
+      assert.equal((await state.json()).defaultLanguage, language);
+      assert.equal((await db.ratings.exportSnapshot()).practiceLanguage, language);
     }
   });
 });
