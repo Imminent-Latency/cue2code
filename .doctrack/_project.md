@@ -138,7 +138,6 @@ flowchart TD
 | lib/validation.ts                                          | storage-and-profiles             | http-and-validation               |
 | components/data-management.tsx                             | storage-and-profiles             | data-management-ui                |
 | app/layout.tsx                                             | workspace-shell-and-routing      | app-router-and-paths              |
-| app/icon.svg                                               | workspace-shell-and-routing      | app-router-and-paths              |
 | app/page.tsx                                               | workspace-shell-and-routing      | app-router-and-paths              |
 | app/[...slug]/page.tsx                                     | workspace-shell-and-routing      | app-router-and-paths              |
 | app/not-found.tsx                                          | workspace-shell-and-routing      | app-router-and-paths              |
@@ -148,7 +147,6 @@ flowchart TD
 | app/mantine.css                                            | workspace-shell-and-routing      | app-router-and-paths              |
 | app/globals.css                                            | workspace-shell-and-routing      | app-router-and-paths              |
 | components/workspace.tsx                                   | workspace-shell-and-routing      | workspace-controller              |
-| components/brand-mark.tsx                                  | workspace-shell-and-routing      | workspace-controller              |
 | components/today-view.tsx                                  | workspace-shell-and-routing      | workspace-controller              |
 | lib/workbench-layout.ts                                    | workspace-shell-and-routing      | modular-workbench-shell           |
 | components/workbench/index.ts                              | workspace-shell-and-routing      | modular-workbench-shell           |
