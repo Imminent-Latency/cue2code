@@ -5,6 +5,7 @@ import { AiFeedbackStore } from "./ai-feedback";
 import { diagnosticArtifacts, readDiagnosticBundle } from "./diagnostic-bundle-artifacts";
 import { stripVerbatimProblemContentDeep } from "./problem-content";
 import { ReviewFlags } from "./review-flags";
+import type { SqlExecutor } from "./db";
 
 const id = z.string().uuid();
 const timestamp = z.number().int().nonnegative();
@@ -39,7 +40,15 @@ const archiveSchema = archiveDataSchema.extend({ sha256: z.string().regex(/^[0-9
 type ArchiveData = z.infer<typeof archiveDataSchema>;
 type PortableReport = z.infer<typeof reportSchema>;
 type PortableFeedback = z.infer<typeof feedbackSchema>;
-type CaptureScope = ArchiveData["scope"];
+export type CaptureScope = ArchiveData["scope"];
+export const MAX_DIAGNOSTIC_ARCHIVE_BYTES = 256 * 1024 * 1024;
+
+export type DiagnosticRestorePreview = {
+  token: string;
+  reports: number;
+  feedback: number;
+  skipped: number;
+};
 
 function checksum(data: ArchiveData) {
   return createHash("sha256").update(JSON.stringify(data)).digest("hex");
@@ -126,12 +135,7 @@ export async function exportDiagnosticBundles(log: TraceStore, scope: CaptureSco
   return { ...data, sha256: checksum(data) };
 }
 
-export async function restoreDiagnosticBundles(
-  log: TraceStore,
-  scope: CaptureScope,
-  input: unknown,
-  options: { dryRun?: boolean } = {},
-) {
+function validatePortableRecords(scope: CaptureScope, input: unknown) {
   const { sha256, ...data } = archiveSchema.parse(input);
   if (checksum(data) !== sha256) throw new Error("Diagnostic archive checksum does not match.");
   if (data.scope !== scope) throw new Error("Diagnostic archive storage scope does not match.");
@@ -153,6 +157,38 @@ export async function restoreDiagnosticBundles(
       new Set(feedback.map((row) => row.subjectKey)).size !== feedback.length)
     throw new Error("Diagnostic archive contains duplicate records.");
 
+  return { reports, feedback, sha256 };
+}
+
+async function insertPortableRecords(
+  tx: SqlExecutor,
+  reports: readonly PortableReport[],
+  feedback: readonly PortableFeedback[],
+) {
+  for (const row of reports) {
+    await tx.run(
+      `INSERT INTO review_flags(id, createdAt, status, requestHash, summary, bundle)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [row.id, row.createdAt, row.status, row.requestHash, row.summary, row.bundle],
+    );
+  }
+  for (const row of feedback) {
+    await tx.run(
+      `INSERT INTO ai_feedback(id, subjectKey, createdAt, updatedAt, kind, sentiment, score, attemptId, summary, bundle)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [row.id, row.subjectKey, row.createdAt, row.updatedAt, row.kind, row.sentiment,
+        row.score, row.attemptId, row.summary, row.bundle],
+    );
+  }
+}
+
+export async function restoreDiagnosticBundles(
+  log: TraceStore,
+  scope: CaptureScope,
+  input: unknown,
+  options: { dryRun?: boolean } = {},
+) {
+  const { reports, feedback } = validatePortableRecords(scope, input);
   const report = { reports: reports.length, feedback: feedback.length };
   if (options.dryRun) return report;
   await prepareTables(log);
@@ -160,21 +196,51 @@ export async function restoreDiagnosticBundles(
     if (await tx.get("SELECT 1 FROM review_flags LIMIT 1") ||
         await tx.get("SELECT 1 FROM ai_feedback LIMIT 1"))
       throw new Error("Restore diagnostic bundles into an empty profile.");
-    for (const row of reports) {
-      await tx.run(
-        `INSERT INTO review_flags(id, createdAt, status, requestHash, summary, bundle)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [row.id, row.createdAt, row.status, row.requestHash, row.summary, row.bundle],
-      );
-    }
-    for (const row of feedback) {
-      await tx.run(
-        `INSERT INTO ai_feedback(id, subjectKey, createdAt, updatedAt, kind, sentiment, score, attemptId, summary, bundle)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [row.id, row.subjectKey, row.createdAt, row.updatedAt, row.kind, row.sentiment,
-          row.score, row.attemptId, row.summary, row.bundle],
-      );
-    }
+    await insertPortableRecords(tx, reports, feedback);
   });
   return report;
+}
+
+/** The Settings flow restores both families atomically, preserving existing records. */
+export async function importDiagnosticBundles(
+  log: TraceStore,
+  scope: CaptureScope,
+  input: unknown,
+  targetKey: string,
+  token?: string,
+): Promise<DiagnosticRestorePreview> {
+  const { reports, feedback, sha256 } = validatePortableRecords(scope, input);
+  await prepareTables(log);
+  return log.db.transaction(async (tx) => {
+    const reportIds = new Set((await tx.all<{ id: string }>(
+      "SELECT id FROM review_flags",
+    )).map((row) => row.id));
+    const saved = await tx.all<{ id: string; subjectKey: string }>(
+      "SELECT id, subjectKey FROM ai_feedback",
+    );
+    const feedbackIds = new Set(saved.map((row) => row.id));
+    const subjects = new Set(saved.map((row) => row.subjectKey));
+    const newReports = reports.filter((row) => !reportIds.has(row.id));
+    const newFeedback = feedback.filter((row) =>
+      !feedbackIds.has(row.id) && !subjects.has(row.subjectKey),
+    );
+    const preview: DiagnosticRestorePreview = {
+      token: createHash("sha256").update(JSON.stringify([
+        targetKey,
+        scope,
+        sha256,
+        newReports.map((row) => row.id),
+        newFeedback.map((row) => row.id),
+      ])).digest("hex"),
+      reports: newReports.length,
+      feedback: newFeedback.length,
+      skipped: reports.length + feedback.length - newReports.length - newFeedback.length,
+    };
+    if (token !== undefined) {
+      if (token !== preview.token)
+        throw new Error("Diagnostics changed since the preview. Preview the file again.");
+      await insertPortableRecords(tx, newReports, newFeedback);
+    }
+    return preview;
+  }, token === undefined ? "read" : "write");
 }

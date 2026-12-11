@@ -4,7 +4,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { TraceStore } from "../lib/agent-traces";
+import { createLocalSqliteStorageProvider, withStorageProvider } from "../lib/db";
+import { GET, POST } from "../app/api/data/diagnostics/route";
+import { TraceStore, traces } from "../lib/agent-traces";
 import { AiFeedbackStore } from "../lib/ai-feedback";
 import { NodeFsBlobStore } from "../lib/blob";
 import { ArtifactUnavailableError, JsonArtifactStore } from "../lib/blob/json-artifact";
@@ -121,5 +123,83 @@ test("mirror reports and feedback, fall back safely, and restore after deleting 
     await source.close();
     await target.close();
     rmSync(sourceRoot, { recursive: true, force: true });
+  }
+});
+
+test("Settings previews and restores scoped archives without replacing records", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "c2c-settings-diagnostics-"));
+  const provider = (scopeId: string) =>
+    createLocalSqliteStorageProvider((kind) => path.join(root, `${scopeId}-${kind}.sqlite`), { scopeId });
+  const from = provider("from");
+  const to = provider("to");
+  const unrelated = provider("unrelated");
+  const headers = { host: "127.0.0.1:4318", "Content-Type": "application/json" };
+  const seedReport = (reports: ReviewFlags, note: string, id: string = randomUUID()) =>
+    reports.create({
+      id, category: "UI / Layout", note,
+      target: {
+        kind: "page-report", url: "http://127.0.0.1:4318/Settings",
+        viewport: { width: 640, height: 480 }, capturedAt: Date.now(),
+      },
+    }, { mode: () => "practice", settings: () => ({}) });
+  try {
+    const [archive, original, additional] = await withStorageProvider(from, async () => {
+      const reports = await ReviewFlags.open(await traces("practice"));
+      const original = await seedReport(reports, "Source report");
+      const additional = await seedReport(reports, "Additional report");
+      await (await AiFeedbackStore.open(await traces("practice"))).upsert({
+        sentiment: "good",
+        target: {
+          kind: "prescription-coach", interactionId: "settings-fixture",
+          message: "Question", reply: "Answer",
+        },
+      }, { mode: () => "practice", settings: () => ({}) });
+      const response = await GET(new Request(
+        "http://127.0.0.1:4318/api/data/diagnostics?scope=practice", { headers },
+      ));
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("Content-Disposition") ?? "", /practice-diagnostics\.json/);
+      return [await response.text(), original, additional] as const;
+    });
+    const restore = (scope: "practice" | "test", token?: string) => POST(new Request(
+      `http://127.0.0.1:4318/api/data/diagnostics?scope=${scope}${token ? `&token=${token}` : ""}`,
+      { method: "POST", headers, body: archive },
+    ));
+
+    await withStorageProvider(to, async () => {
+      const testReports = await ReviewFlags.open(await traces("test"));
+      await seedReport(testReports, "Test report");
+      const reports = await ReviewFlags.open(await traces("practice"));
+      assert.equal((await reports.list()).total, 0);
+      assert.equal((await restore("test")).status, 400);
+
+      const preview = await (await restore("practice")).json();
+      assert.equal(preview.reports, 2);
+      assert.equal(preview.feedback, 1);
+      assert.equal((await reports.list()).total, 0);
+      const switched = await withStorageProvider(unrelated, () => restore("practice", preview.token));
+      assert.equal(switched.status, 400);
+
+      await seedReport(reports, "Destination report", original.id);
+      assert.equal((await restore("practice", preview.token)).status, 400);
+      const refreshed = await (await restore("practice")).json();
+      assert.equal(refreshed.reports, 1);
+      assert.equal(refreshed.skipped, 1);
+      const db = (await traces("practice")).db;
+      await db.exec(`CREATE TRIGGER stop_feedback_restore BEFORE INSERT ON ai_feedback
+        BEGIN SELECT RAISE(ABORT,'artificial failure'); END`);
+      assert.equal((await restore("practice", refreshed.token)).status, 400);
+      await assert.rejects(reports.get(additional.id), /not found/);
+      await db.exec("DROP TRIGGER stop_feedback_restore");
+      assert.equal((await restore("practice", refreshed.token)).status, 200);
+      assert.equal((await reports.get(original.id)).note, "Destination report");
+      assert.equal((await reports.get(additional.id)).note, "Additional report");
+      assert.equal((await (await AiFeedbackStore.open(await traces("practice"))).list()).total, 1);
+      assert.equal((await (await AiFeedbackStore.open(await traces("test"))).list()).total, 0);
+      assert.equal((await testReports.list()).total, 1);
+    });
+  } finally {
+    await Promise.all([from, to, unrelated].map((value) => value.closeScope?.(value.scopeId!)));
+    rmSync(root, { recursive: true, force: true });
   }
 });

@@ -8,7 +8,6 @@ import {
   matchesInlineArtifact,
 } from "./blob/json-artifact";
 import { getStorageProvider } from "./db";
-import { sandboxMode } from "./practice-storage.mjs";
 
 export function diagnosticArtifacts(log: TraceStore): JsonArtifactStore | undefined {
   const provider = getStorageProvider();
@@ -17,7 +16,7 @@ export function diagnosticArtifacts(log: TraceStore): JsonArtifactStore | undefi
     if (!blobs || !provider.scopeId) return undefined;
     return new JsonArtifactStore(
       blobs,
-      JSON.stringify([provider.scopeId, sandboxMode() ? "sandbox-diagnostics" : "diagnostics"]),
+      JSON.stringify([provider.scopeId, log.scope === "test" ? "sandbox-diagnostics" : "diagnostics"]),
     );
   }
   if (!log.db.isLocal || !path.isAbsolute(log.file)) return undefined;

@@ -306,7 +306,7 @@ function encode(
         preview: text.slice(0, 64000),
       });
 }
-export function traceFile() {
+export function traceFile(sandbox = sandboxMode()) {
   const envDb = c2cEnv("DATABASE");
   return (
     c2cEnv("TRACE_DATABASE") ||
@@ -314,7 +314,7 @@ export function traceFile() {
       ? ":memory:"
       : envDb
         ? `${path.resolve(envDb)}.diagnostics.sqlite`
-        : diagnosticsFileFor(activeProfileId(), sandboxMode()))
+        : diagnosticsFileFor(activeProfileId(), sandbox))
   );
 }
 export class TraceStore {
@@ -325,7 +325,10 @@ export class TraceStore {
   private writeQueue: Promise<void> = Promise.resolve();
   private runMeta = new Map<string, { role: string; kind: string }>();
 
-  constructor(dbOrFile: string | SqlDatabase = traceFile()) {
+  constructor(
+    dbOrFile: string | SqlDatabase = traceFile(),
+    readonly scope: "practice" | "test" = sandboxMode() ? "test" : "practice",
+  ) {
     this.file =
       typeof dbOrFile === "string"
         ? dbOrFile
@@ -1324,20 +1327,24 @@ export class TraceStore {
   }
 }
 const providerTraceStores = new WeakMap<SqlDatabase, TraceStore>();
-export async function traces(): Promise<TraceStore> {
+export async function traces(
+  scope: "practice" | "test" = sandboxMode() ? "test" : "practice",
+): Promise<TraceStore> {
   const provider = getStorageProvider();
   if (provider) {
-    const kind = sandboxMode() ? "sandbox-diagnostics" : "diagnostics";
+    const kind = scope === "test" ? "sandbox-diagnostics" : "diagnostics";
     const sqlDb = await provider.openDatabase(kind);
     let s = providerTraceStores.get(sqlDb);
     if (!s || Object.getPrototypeOf(s) !== TraceStore.prototype) {
-      s = new TraceStore(sqlDb);
+      s = new TraceStore(sqlDb, scope);
       providerTraceStores.set(sqlDb, s);
+    } else if (s.scope !== scope) {
+      throw new Error("Practice and test diagnostics must use separate databases.");
     }
     await s.ready();
     return s;
   }
-  const file = traceFile();
+  const file = traceFile(scope === "test");
   const stores = (shared.duoTraceStores ??= new Map<string, TraceStore>());
   let store = stores.get(file);
   if (store && Object.getPrototypeOf(store) !== TraceStore.prototype) {
@@ -1349,7 +1356,7 @@ export async function traces(): Promise<TraceStore> {
     stores.delete(file);
     store = undefined;
   }
-  if (!store) stores.set(file, (store = new TraceStore(file)));
+  if (!store) stores.set(file, (store = new TraceStore(file, scope)));
   await store.ready();
   return store;
 }
