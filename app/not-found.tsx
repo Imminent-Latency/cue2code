@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/ui";
 export default function NotFound() {
   return (
     <main className="page-content not-found-page">
+      <title>Page not found · Cue2Code</title>
       <EmptyState
         title="Page not found"
         description="This address does not match a Cue2Code page."
