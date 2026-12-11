@@ -35,5 +35,7 @@ Provides vendor-neutral extension seams for request authorization, runtime capab
 - **`lib/client-problem-cache.ts`**: Browser IndexedDB (`c2c-problem-cache`) storage for LeetCode statements/starters and AoC puzzle HTML/examples/inputs, integrated into `components/workspace.tsx`, `components/java-help.tsx`, `components/aoc-view.tsx`, `components/aoc-workbench.tsx`, and `components/aoc-help.tsx`.
 - **`packages/runtimes/src/asset-urls.ts`**: `resolveRuntimeAssetBaseUrl`, `runtimeAssetUrl`, `runtimeWorkerUrl`, `workerRuntimeAssetUrl`, and `runtimeFetchInit` keeping worker scripts same-origin while allowing `NEXT_PUBLIC_C2C_RUNTIMES_BASE_URL` to serve binary WASM assets via anonymous CORS.
 
+See [[guides/storage-baseline|Storage Inventory and Baseline]] for artifact families, existing export paths, and the checks required before moving payloads outside SQLite.
+
 ## Decisions
 - [[decisions/chose-pluggable-runtime-seams-and-client-problem-cache|Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings]]
