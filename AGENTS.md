@@ -16,9 +16,26 @@ When asked to set up this repository for development, follow [CONTRIBUTING.md](C
 
 We love our agents here. Our lil guys deserve credit too! Please credit the coding agents that helped with your commits and pull requests.
 
-- Add a `Co-authored-by: Agent Name <agent-email@example.com>` trailer to each commit the agent helped write. Leave a blank line before the trailers and use the agent’s documented name and email.
-- Name the contributing agents in the pull request description. Include their co-author trailers there when you have a documented email, and carry them into the squash commit message.
-- If an agent has no documented email, credit it by name in the commit message and pull request description. Preserve existing co-author credit.
+- Add a `Co-authored-by: Agent Name <agent-email@example.com>` trailer to each commit the agent helped write. Leave a blank line before the trailers and use a verified identity from the list below or one documented by the agent’s provider.
+- Name the contributing agents in the pull request description. Include their co-author trailers there when you have a verified email, and carry them into the squash commit message.
+- If you cannot verify an agent’s email, credit it by name in the commit message and pull request description. Preserve existing co-author credit.
+
+## Co-author trailers
+
+Use the row for the tool that helped write the commit. If the agent is already credited as the commit author or in an existing trailer, a single credit is enough.
+
+| Agent | Git trailer |
+| --- | --- |
+| [Claude Code](https://github.com/claude) | `Co-authored-by: Claude <81847+claude@users.noreply.github.com>` |
+| [Codex](https://github.com/Imminent-Latency/cue2code/commit/bbc490f5e046a9485c1517cacb6af32506a1ef9a) | `Co-authored-by: Codex <noreply@openai.com>` |
+| [Codex GitHub connector](https://github.com/openai/codex/discussions/2807) | `Co-authored-by: Codex <199175422+chatgpt-codex-connector[bot]@users.noreply.github.com>` |
+| [Cursor](https://github.com/truefoundry/trueforge/commit/65fd8c19e65b64df0676a9179846e95103f7bb16) | `Co-authored-by: Cursor <cursoragent@cursor.com>` |
+| [Devin](https://github.com/jakartaee/faces/blob/main/CONTRIBUTING.md) | `Co-authored-by: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>` |
+| [GitHub Copilot in VS Code](https://github.com/microsoft/vscode/commit/d99f830263985a6b948a247effa23958e820a6c6) | `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>` |
+| [Google Antigravity](https://github.com/StackUnderFlow-MenuCero/menu-cero/commit/3198b5061753f44db8c3e94bf302dbe67715dab7) | `Co-authored-by: Gemini (Antigravity) <200291788+gemini-code-assist@users.noreply.github.com>` |
+| [Google Jules](https://github.com/apps/google-labs-jules) | `Co-authored-by: Jules <161369871+google-labs-jules[bot]@users.noreply.github.com>` |
+
+The Antigravity trailer uses the GitHub account for Gemini Code Assist.
 
 # Doctrack
 
