@@ -117,7 +117,7 @@ export default function DocsOverviewPage() {
             Model leaderboards
           </Link>{" "}
           also feeds the quality and latency hints beside each model in{" "}
-          <strong>Settings → General</strong>, so you can pair fast open-weight
+          <strong>Settings → AI</strong>, so you can pair fast open-weight
           models for deterministic checks (such as the auditor and rating) with
           deeper reasoning models for reflection.
         </p>

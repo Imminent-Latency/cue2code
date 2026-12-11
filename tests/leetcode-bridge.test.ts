@@ -61,7 +61,7 @@ test("probeLeetCodeBridge distinguishes signed-in vs bridge-connected-but-signed
   assert.equal(signedOut.kind, "signed-out");
   assert.equal(signedOut.bridgeReachable, true);
   assert.equal(signedOut.isSignedIn, false);
-  assert.equal(signedOut.label, "Bridge connected · LeetCode sign-in needed");
+  assert.equal(signedOut.label, "Bridge connected · LeetCode signed out");
   assert.equal(signedOut.actionLabel, "Sign in to LeetCode");
   assert.equal(signedOut.externalUrl, LEETCODE_LOGIN_URL);
   assert.match(signedOut.detail, /v0\.1\.5/);
@@ -266,7 +266,7 @@ test("popupWindowFeatures centers the sign-in window and watchLeetCodeLogin auto
             kind: "signed-out",
             bridgeReachable: true,
             isSignedIn: false,
-            label: "Bridge connected · LeetCode sign-in needed",
+            label: "Bridge connected · LeetCode signed out",
             detail: "Not signed in yet",
             actionLabel: "Sign in to LeetCode",
             externalUrl: LEETCODE_LOGIN_URL,

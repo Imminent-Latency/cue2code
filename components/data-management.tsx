@@ -18,7 +18,7 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { Archive, Download, Upload, RotateCcw, Trash2 } from "lucide-react";
+import { Archive, Download, Upload, RotateCcw } from "lucide-react";
 import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import { captureBrowserData, finishDataChange } from "@/lib/browser-data";
@@ -48,19 +48,11 @@ export default function DataManagement({
   beforeSnapshot,
   profileId,
   profileName,
-  isDefaultProfile = false,
-  sandboxMode = false,
-  lockedToEnvDatabase = false,
-  onDeleteProfile,
   attemptIds,
 }: {
   beforeSnapshot?: () => Promise<unknown>;
   profileId?: string;
   profileName?: string;
-  isDefaultProfile?: boolean;
-  sandboxMode?: boolean;
-  lockedToEnvDatabase?: boolean;
-  onDeleteProfile?: (profileId: string) => Promise<void>;
   attemptIds?: string[];
 }) {
   const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
@@ -72,8 +64,6 @@ export default function DataManagement({
   const [conflicts, setConflicts] = useState<"keep" | "replace">("keep");
   const [preview, setPreview] = useState<DataPreview>();
   const [confirmation, setConfirmation] = useState("");
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [showAllSnapshots, setShowAllSnapshots] = useState(false);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -184,24 +174,6 @@ export default function DataManagement({
       }
       window.location.reload();
     });
-  const deleteDisabledReason = sandboxMode
-    ? "Account deletion is unavailable in test mode."
-    : lockedToEnvDatabase
-      ? "Account deletion is unavailable while C2C_DATABASE is set."
-      : isDefaultProfile
-        ? "The Default account cannot be deleted. Use Start fresh above to clear its data."
-        : !profileId || !onDeleteProfile
-          ? "Account deletion is unavailable."
-          : "";
-  const confirmDelete = () => {
-    if (!profileId || !onDeleteProfile || deleteConfirmation !== "DELETE")
-      return;
-    void task(async () => {
-      await onDeleteProfile(profileId);
-      setDeleteOpen(false);
-      setDeleteConfirmation("");
-    });
-  };
   useManagedToast(
     "data-mgmt-error",
     !inspect && error
@@ -561,31 +533,6 @@ export default function DataManagement({
           </Paper>
         )}
         <DiagnosticArchives />
-        <Paper withBorder className="settings-card settings-rows danger-card">
-          <div className="settings-row">
-            <div className="settings-row-text">
-              <Title order={3} className="settings-section-title">
-                Delete account
-              </Title>
-              <Text className="settings-help">
-                {deleteDisabledReason ||
-                  `Permanently delete ${profileName || "this account"} and its local sessions, ratings, snapshots, backups, and diagnostics. You will be switched back to Default.`}
-              </Text>
-            </div>
-            <Button
-              color="red"
-              variant="light"
-              leftSection={<Trash2 size={16} />}
-              disabled={busy || Boolean(deleteDisabledReason)}
-              onClick={() => {
-                setDeleteConfirmation("");
-                setDeleteOpen(true);
-              }}
-            >
-              Delete account
-            </Button>
-          </div>
-        </Paper>
       </Stack>
       <Modal
         opened={!!preview}
@@ -667,67 +614,6 @@ export default function DataManagement({
               </Group>
             </>
           )}
-        </Stack>
-      </Modal>
-      <Modal
-        opened={deleteOpen}
-        onClose={() => {
-          if (busy) return;
-          setDeleteOpen(false);
-          setDeleteConfirmation("");
-        }}
-        title="Delete account"
-        size="md"
-      >
-        <Stack>
-          <Text size="sm">
-            This permanently removes{" "}
-            <strong>{profileName || "this account"}</strong> and all of its
-            local sessions, recordings, ratings, saved snapshots, backups, and
-            diagnostics. You will be switched back to Default. Your LeetCode
-            sign-in and other accounts stay untouched.
-          </Text>
-          <Text size="sm" c="dimmed">
-            Download a snapshot first if you want to keep a copy.
-          </Text>
-          <TextInput
-            label="Type DELETE to confirm"
-            placeholder="DELETE"
-            value={deleteConfirmation}
-            disabled={busy}
-            autoFocus
-            onChange={(e) => setDeleteConfirmation(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                deleteConfirmation === "DELETE" &&
-                !busy
-              ) {
-                e.preventDefault();
-                confirmDelete();
-              }
-            }}
-          />
-          <Group justify="flex-end">
-            <Button
-              variant="default"
-              disabled={busy}
-              onClick={() => {
-                setDeleteOpen(false);
-                setDeleteConfirmation("");
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              color="red"
-              loading={busy}
-              disabled={deleteConfirmation !== "DELETE"}
-              onClick={confirmDelete}
-            >
-              Delete account
-            </Button>
-          </Group>
         </Stack>
       </Modal>
     </div>

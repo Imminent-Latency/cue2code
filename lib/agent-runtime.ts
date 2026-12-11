@@ -1087,7 +1087,7 @@ export class AgentRuntime {
       );
       if (!status.signedIn)
         throw new Error(
-          "Sign in with ChatGPT in Settings → Connections before using coaching.",
+          "Sign in with ChatGPT in Settings → AI before using coaching.",
         );
     }
     const acpProvider = usingAcp
