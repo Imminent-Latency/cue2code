@@ -286,7 +286,7 @@ export default function AocHelpChat({
               <p className="small aoc-help-state">
                 {h.state === "pending" ? (
                   <>
-                    <LoaderCircle size={13} className="spin" /> Looking up the{" "}
+                    <LoaderCircle size={14} className="spin" /> Looking up the{" "}
                     {entryCfg.profileLabel} reference…
                   </>
                 ) : h.error === "Stopped by user." ? (

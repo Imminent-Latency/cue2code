@@ -2774,47 +2774,47 @@ export function getEvalLeaderboard(
 
   const titles: Record<string, [string, string]> = {
     "auditor:auditor-60": [
-      "Phase 1 Auditor Leaderboard (60 Golden Fixtures)",
+      "Phase 1 auditor leaderboard (60 golden fixtures)",
       "Latest 60-fixture benchmark per model merged across split Phase-1 batches.",
     ],
     "auditor:latest": [
-      "Auditor Leaderboard (All Runs)",
+      "Auditor leaderboard (all runs)",
       "Newest auditor result per model across all recorded auditor runs.",
     ],
     "question-review:qr-all8": [
-      "Phase 2 Question Review Leaderboard (All 8 Cold Attempts)",
+      "Phase 2 Question Review leaderboard (all 8 cold attempts)",
       "Merged across split multi-attempt runs (latest run per model × attempt wins).",
     ],
     "question-review:qr-stock": [
-      "Phase 2 Cold Stock Question Review Leaderboard (All 12 Models)",
+      "Phase 2 cold stock Question Review leaderboard (all 12 models)",
       "Cold Best Time to Buy and Sell Stock benchmark merged across all non-smoke QR runs.",
     ],
     "question-review:latest": [
-      "Question Review Leaderboard (All Runs)",
+      "Question Review leaderboard (all runs)",
       "Newest Question Review results merged per model × harness × attempt.",
     ],
     "reference-help:ref-all": [
-      "Phase 3 Reference Help Leaderboard (All Languages)",
+      "Phase 3 Reference Help leaderboard (all languages)",
       "Merged across Reference Help benchmark runs (URL receipts, language isolation, anti-spoiler gates, and <5s p95).",
     ],
     "reference-help:latest": [
-      "Reference Help Leaderboard (All Runs)",
+      "Reference Help leaderboard (all runs)",
       "Newest Reference Help results merged per model × fixture.",
     ],
     "debrief:debrief-all": [
-      "Phase 4 Debrief Synthesizer Leaderboard (12 Fixtures)",
+      "Phase 4 Debrief Synthesizer leaderboard (12 fixtures)",
       "Merged across Debrief Synthesizer benchmark runs (grounding, exercise/rubric separation, policy & <15s p95).",
     ],
     "debrief:latest": [
-      "Debrief Synthesizer Leaderboard (All Runs)",
+      "Debrief Synthesizer leaderboard (all runs)",
       "Newest Debrief Synthesizer results merged per model × fixture.",
     ],
     "rating:rating-all": [
-      "Phase 5 Rating Attribution Leaderboard (14 Fixtures)",
+      "Phase 5 Rating Attribution leaderboard (14 fixtures)",
       "Merged across zero-tool Rating Attribution benchmark runs (rubric 1..7 accuracy, Track B slugs, complexity verdict & <10s p95).",
     ],
     "rating:latest": [
-      "Rating Attribution Leaderboard (All Runs)",
+      "Rating Attribution leaderboard (all runs)",
       "Newest Rating Attribution results merged per model × fixture.",
     ],
   };

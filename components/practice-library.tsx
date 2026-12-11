@@ -25,6 +25,7 @@ import type { Attempt, AttemptSummary } from "@/lib/types";
 import { Button, EmptyState, Panel, SectionSwitch } from "./ui";
 import CoachText from "./coach-text";
 import ResearchSources from "./research-sources";
+import { formatTimecode } from "@/lib/timecode";
 import { JudgeResults } from "./test-workbench";
 import {
   TimelineInspectorCard,
@@ -164,7 +165,7 @@ export default function PracticeLibrary({
             <TextInput
               aria-label="Search sessions"
               placeholder="Search by problem name"
-              leftSection={<Search size={15} />}
+              leftSection={<Search size={16} />}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -232,7 +233,7 @@ export default function PracticeLibrary({
             )}
             {!rows.length && (
               <EmptyState
-                icon={<History size={22} />}
+                icon={<History size={20} />}
                 title="No matching sessions"
                 description="Saved sessions will appear here."
               />
@@ -267,7 +268,7 @@ export default function PracticeLibrary({
               size="sm"
               href="/api/library?kind=export"
               download
-              leftSection={<ArrowDownToLine size={15} />}
+              leftSection={<ArrowDownToLine size={16} />}
             >
               Export JSON
             </MantineButton>
@@ -331,7 +332,7 @@ function ImportPreview() {
               target="_blank"
               rel="noreferrer"
             >
-              {s.title} <ArrowUpRight size={13} />
+              {s.title} <ArrowUpRight size={14} />
             </a>
           ))}
         </Group>
@@ -361,7 +362,7 @@ function ImportPreview() {
               target="_blank"
               rel="noreferrer"
             >
-              Original Page <ArrowUpRight size={13} />
+              Original Page <ArrowUpRight size={14} />
             </a>
           </Panel>
         ))}
@@ -384,7 +385,7 @@ function ImportPreview() {
               target="_blank"
               rel="noreferrer"
             >
-              {f.title} <ArrowUpRight size={13} />
+              {f.title} <ArrowUpRight size={14} />
             </a>
           </details>
         ))}
@@ -440,7 +441,7 @@ export function SavedSession({
   const minutes =
     activeMs === undefined
       ? "Active time unavailable"
-      : `${Math.floor(activeMs / 60000)}m ${Math.floor(activeMs / 1000) % 60}s active`;
+      : `${formatTimecode(activeMs, { floor: true })} active`;
   const next = a.followup?.next;
   const reflection = a.reflection?.messages ?? [];
   const focused = a.followup?.messages ?? [];

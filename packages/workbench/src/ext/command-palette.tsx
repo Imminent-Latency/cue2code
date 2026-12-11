@@ -186,11 +186,11 @@ export function createCommandPaletteExtension(
 ): WorkbenchExtension {
   return {
     id: "builtin.command-palette",
-    name: "Command Palette",
+    name: "Command palette",
     activate(ctx) {
       return ctx.ui.registerCommand({
         id: "workbench.palette.open",
-        title: "Open Command Palette",
+        title: "Open command palette",
         category: "View",
         keybinding: "Mod+K",
         run: () => options.onOpenPalette?.(),

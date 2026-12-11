@@ -22,6 +22,7 @@ import type {
 } from "@/lib/agent-trace-types";
 import QuestionReviewDetails from "./question-review-details";
 import { questionReviewSchema } from "@/lib/question-review";
+import { formatDuration } from "@/lib/timecode";
 import CoachText from "./coach-text";
 
 type Listing = {
@@ -43,8 +44,9 @@ const shortTime = (at: number) =>
     hour: "numeric",
     minute: "2-digit",
   });
+// Seconds with one decimal below a minute, timecode from a minute up.
 const elapsed = (r: TraceRun) =>
-  `${(((r.endedAt ?? Date.now()) - r.startedAt) / 1000).toFixed(1)}s`;
+  formatDuration((r.endedAt ?? Date.now()) - r.startedAt, { msBelow: 0 });
 function State({ run, size }: { run: TraceRun; size?: "xs" | "sm" }) {
   return (
     <Badge
@@ -369,7 +371,7 @@ export function WorkflowTracesView({
         <div className="diag-filters">
           <Button
             variant="default"
-            leftSection={<RefreshCw size={15} />}
+            leftSection={<RefreshCw size={16} />}
             onClick={() => void action(load)}
             disabled={busy}
           >
@@ -377,7 +379,7 @@ export function WorkflowTracesView({
           </Button>
           <Button
             variant="default"
-            leftSection={<Download size={15} />}
+            leftSection={<Download size={16} />}
             onClick={() => void action(() => download())}
             disabled={busy}
           >
@@ -537,7 +539,7 @@ export function WorkflowTracesView({
                   <Button
                     variant="default"
                     size="xs"
-                    leftSection={<Download size={13} />}
+                    leftSection={<Download size={14} />}
                     onClick={() => void action(() => download(detail.run.id))}
                   >
                     Export run & related calls
@@ -660,7 +662,7 @@ export function WorkflowTracesView({
       <div className="diagnostic-storage">
         <details className="diagnostic-storage-about">
           <summary>
-            <ShieldCheck size={15} aria-hidden="true" />
+            <ShieldCheck size={16} aria-hidden="true" />
             About these logs
           </summary>
           <p>

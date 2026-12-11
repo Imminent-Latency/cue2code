@@ -235,7 +235,7 @@ export function ChatComposer({
             disabled={stopping}
             onClick={onStop}
           >
-            <Square size={12} fill="currentColor" />{" "}
+            <Square size={14} fill="currentColor" />{" "}
             {stopping ? "Stopping…" : "Stop"}
           </Button>
         ) : (

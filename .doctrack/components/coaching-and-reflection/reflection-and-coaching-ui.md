@@ -8,7 +8,7 @@ files:
   - components/focused-learning.tsx
   - components/question-review-details.tsx
   - components/coach-text.tsx
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 status: active
 tags:
   - doctrack/type/component
@@ -73,7 +73,7 @@ flowchart TD
 
 ### Question Review Inspector & Markdown Renderer (`question-review-details.tsx`, `coach-text.tsx`)
 - **`QuestionReviewDetails`**: Expandable diagnostic view inside the Takeaways tab showing revision/coverage completeness, `coachNote` (`turnAskedIds` / `turnSurfacedIds`), per-topic `coverage` rationale, and per-question `verdict` + `supporting`/`conflicting` evidence (sequences, learner quotes, assistance IDs, clickable retrieved sources + excerpts), original analyst `candidate`, and links to `traceRouteHref(analystTraceId / judgeTraceId)`. With an `attemptId` (reflection host, not the diagnostics host), each question ends with `Was this question helpful?` and the review ends, after its last question and behind a divider, with `Was this question review helpful?`. The coverage and question cards draw a chevron on their flex summaries (which lose the native disclosure marker).
-- **`CoachText`**: Universal GFM Markdown renderer via `react-markdown` + `remark-gfm` (`skipHtml`, `className` passthrough, and verified-source link allowlisting that renders unverified links as plain `<span>`). Supports block mode (`disallowedElements: ["img"]`, scrollable `coach-table-scroll` tables, scoped GFM footnote IDs via `useId()`, legacy `prompt` paragraph splitting) and `inline` phrasing mode (`<span className="coach-prose-inline">`, `unwrapDisallowed` for block tags, phrasing `<span className="coach-inline-p/li">` wrappers) for headings, `<summary>`, buttons, list items, and compact metadata across coaching, reflection, timeline, diagnostics, feedback, and eval views. Code spans in both modes render at `max(12px, 0.92em)` so captions never drop below 12px, and block code scrolls inside its `<pre>` with an edge shade on whichever side has more code. The GFM footnote list is labelled by an 11px uppercase "Footnotes" label (remark-gfm emits it as an `h2`, which the 16px heading rule used to enlarge) and reference markers (`sup`) render at 12px.
+- **`CoachText`**: Universal GFM Markdown renderer via `react-markdown` + `remark-gfm` (`skipHtml`, `className` passthrough, and verified-source link allowlisting that renders unverified links as plain `<span>`). Supports block mode (`disallowedElements: ["img"]`, scrollable `coach-table-scroll` tables, scoped GFM footnote IDs via `useId()`, legacy `prompt` paragraph splitting) and `inline` phrasing mode (`<span className="coach-prose-inline">`, `unwrapDisallowed` for block tags, phrasing `<span className="coach-inline-p/li">` wrappers) for headings, `<summary>`, buttons, list items, and compact metadata across coaching, reflection, timeline, diagnostics, feedback, and eval views. Code spans in both modes render at `max(12px, 0.92em)` so captions never drop below 12px, and block code scrolls inside its `<pre>` with an edge shade on whichever side has more code. The GFM footnote list is labelled by a 12px sentence-case "Footnotes" label (remark-gfm emits it as an `h2`, which the 16px heading rule used to enlarge) and reference markers (`sup`) render at 12px.
 
 ## Relationships
 - **Part of**: [[features/coaching-and-reflection|Coaching and Reflection]]

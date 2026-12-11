@@ -2,13 +2,7 @@
 import { Clock, MessageSquareCheck, ShieldCheck } from "lucide-react";
 import { Panel } from "./ui";
 import type { PracticeInsightsDto } from "@/lib/practice-metrics";
-
-function formatMinutesSeconds(ms: number): string {
-  const totalSec = Math.max(0, Math.round(ms / 1000));
-  const mins = Math.floor(totalSec / 60);
-  const secs = String(totalSec % 60).padStart(2, "0");
-  return `${mins}m ${secs}s`;
-}
+import { formatTimecode } from "@/lib/timecode";
 
 function pct(num: number, den: number): number {
   if (den <= 0) return 0;
@@ -53,7 +47,7 @@ export function SessionInsightsGrid({
       <Panel className="panel insight-card">
         <div className="section-heading">
           <h3>
-            <Clock size={15} /> Time-to-solve &amp; pacing
+            <Clock size={16} /> Time-to-solve &amp; pacing
           </h3>
           {pacing.finishedCount > 0 && (
             <span className="pill">{utilPct}% of budget</span>
@@ -68,10 +62,10 @@ export function SessionInsightsGrid({
         ) : (
           <>
             <div className="insight-headline">
-              <strong>{formatMinutesSeconds(pacing.avgSolvingMs)}</strong>
+              <strong>{formatTimecode(pacing.avgSolvingMs)}</strong>
               <span className="insight-sub">
-                avg active · median {formatMinutesSeconds(pacing.medianSolvingMs)}{" "}
-                · avg budget {Math.round(pacing.avgBudgetMs / 60_000)}m
+                avg active · median {formatTimecode(pacing.medianSolvingMs)}{" "}
+                · avg budget {Math.round(pacing.avgBudgetMs / 60_000)} min
               </span>
             </div>
 
@@ -87,7 +81,7 @@ export function SessionInsightsGrid({
                       <span>{d.difficulty}</span>
                       <small>
                         {d.accepted}/{d.total} accepted ·{" "}
-                        {formatMinutesSeconds(d.avgSolvingMs)} avg
+                        {formatTimecode(d.avgSolvingMs)} avg
                       </small>
                     </div>
                     <div className="insight-meter">
@@ -119,7 +113,7 @@ export function SessionInsightsGrid({
       <Panel className="panel insight-card">
         <div className="section-heading">
           <h3>
-            <ShieldCheck size={15} /> Independence &amp; hygiene
+            <ShieldCheck size={16} /> Independence &amp; hygiene
           </h3>
           {independence.totalAttempts > 0 && (
             <span className="pill">{independence.totalAttempts} finished</span>
@@ -191,7 +185,7 @@ export function SessionInsightsGrid({
       <Panel className="panel insight-card">
         <div className="section-heading">
           <h3>
-            <MessageSquareCheck size={15} /> Reflection vs. code
+            <MessageSquareCheck size={16} /> Reflection vs. code
           </h3>
           {reflectionAlignment.reflectedCount > 0 && (
             <span className="pill">

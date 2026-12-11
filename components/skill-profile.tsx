@@ -12,7 +12,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Sliders,
-  Sparkles,
 } from "lucide-react";
 import { Button, Panel } from "./ui";
 import { useManagedToast } from "./overlay-toast";
@@ -185,7 +184,7 @@ export function TodayRatingCard({
         <div>
           <h3>
             {ratings.revealed
-              ? `Skill rating: ${ratings.revealText}`
+              ? "Skill rating"
               : `Rating calibration (${ratings.prescribedGradedCount} of ${ratings.calibrationTarget})`}
           </h3>
         </div>
@@ -207,8 +206,9 @@ export function TodayRatingCard({
       ) : (
         <div className="mini-stats">
           <div>
-            <strong>{ratings.globalMu}</strong>
-            <span>global rating (±{ratings.globalSigma})</span>
+            {/* The rating reads once, as the readout: value ± uncertainty. */}
+            <strong>{ratings.revealText}</strong>
+            <span>Global rating</span>
           </div>
           <div>
             <strong>{ratings.complexityCalibration.time.formatted}</strong>
@@ -442,7 +442,7 @@ export function ProgressSkillProfile({
 
             <Panel className="panel domain-ratings-panel">
               <div className="section-heading">
-                <h3>13 Domain Ratings</h3>
+                <h3>13 domain ratings</h3>
                 {provisionalCount > 0 && (
                   <span>
                     {provisionalCount} of {ratings.domains.length} provisional
@@ -543,7 +543,7 @@ export function ProgressSkillProfile({
 
           <details className="ratings-about">
             <summary>
-              <Info size={15} aria-hidden="true" />
+              <Info size={16} aria-hidden="true" />
               About these ratings
             </summary>
             <ul>

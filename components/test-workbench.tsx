@@ -117,7 +117,7 @@ export function TestCases({
                   setSelected(cases.length);
                 }}
               >
-                <Plus size={15} />
+                <Plus size={16} />
               </ActionIcon>
             </Tabs.List>
           </Tabs>
@@ -171,7 +171,7 @@ export function TestCases({
                 setSelected(Math.max(0, index - 1));
               }}
             >
-              <X size={12} /> Remove case
+              <X size={14} /> Remove case
             </Button>
           </div>
         </>
@@ -342,13 +342,13 @@ export function JudgeResults({
                   <Tabs.Tab key={i} value={String(i)}>
                     {c.passed === true ? (
                       <Check
-                        size={12}
+                        size={14}
                         className="case-status-pass"
                         aria-label="Passed"
                       />
                     ) : c.passed === false ? (
                       <X
-                        size={12}
+                        size={14}
                         className="case-status-fail"
                         aria-label="Failed"
                       />

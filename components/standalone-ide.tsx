@@ -46,7 +46,7 @@ export default function StandaloneIde() {
       }}
     >
       <DefaultWorkbench
-        title="Cue2Code Browser IDE"
+        title="Cue2Code browser IDE"
         initialLanguage="javascript"
         onRun={async (req) => {
           const started = performance.now();

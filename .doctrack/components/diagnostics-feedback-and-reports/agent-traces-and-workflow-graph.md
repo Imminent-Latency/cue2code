@@ -7,7 +7,7 @@ files:
   - lib/agent-trace-presentation.ts
   - lib/agent-workflow-graph.ts
   - app/api/diagnostics/route.ts
-last_updated: 2026-12-06
+last_updated: 2026-12-10
 status: active
 tags:
   - doctrack/type/component
@@ -61,6 +61,7 @@ flowchart TD
   5. Attaches human-readable `summary` strings for workflow, audit (`audit.hydrator`, `audit.result`), fallback (`model.fallback`, `turn.idle_stall`), and tool batch events (`tool.batch.started`, `tool.stall_breaker`).
 
 ### Agent Roster & Workflow Graph Layout (`lib/agent-workflow-graph.ts`)
+- `formatDurationMs` delegates to `formatDuration` in `lib/timecode.ts`: `271ms`, `24.7s`, then timecode from a minute up (`01:06`, formerly "1m 6s").
 - **`AGENT_ROSTER` & `WORKFLOW_DEFINITIONS`**: Defines the 6 Cue2Code agents matching the 6 `agentFeatures` slots (`"coach"` / Reflection Coach, `"auditor"` / Evidence Auditor, `"focused"` / Focused Coach, `"reference"` / Promptbook, `"evaluator"` / Skill Evaluator, `"planner"` / Problem Planner), their mapped `AgentFeature` IDs, `usageFeatures`/`usageStages`, `workflowRoles`/`recentKind`, Phase 1–5 unified harness `tools`, and static conceptual `AgentBlueprint` node/edge diagrams, plus 9 workflow role definitions (`reflect`, `prepare`, `solving analysis`, `java help`, `problem prescription`, `rating attribution`, `coach`, `evaluate`, `debrief`).
 - **Stage Classification & Formatting (`stageMeta`, `workflowMeta`, `extractRunTotalTokens`, `formatCompactTokens`, `formatDurationMs`)**: Maps `TraceRun` `(role, kind)` (including `reference-help` -> `Promptbook reply` and `evaluation-reply` -> `Debrief reply`) into display labels, `StageTone` (`workflow`, `analysis`, `research`, `model`, `audit`, `evaluator`), and `isContainer` flags.
 - **DAG & Waterfall Builders (`buildWorkflowGraph`, `buildWorkflowWaterfall`)**:

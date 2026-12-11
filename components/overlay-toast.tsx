@@ -128,15 +128,15 @@ export function OverlayToast({
   const renderedIcon =
     icon ??
     (variant === "error" ? (
-      <AlertCircle size={17} />
+      <AlertCircle size={16} />
     ) : variant === "warning" ? (
-      <AlertTriangle size={17} />
+      <AlertTriangle size={16} />
     ) : variant === "working" ? (
-      <LoaderCircle className="spin" size={15} />
+      <LoaderCircle className="spin" size={16} />
     ) : variant === "info" ? (
-      <Info size={17} />
+      <Info size={16} />
     ) : (
-      <CheckCircle2 size={17} />
+      <CheckCircle2 size={16} />
     ));
 
   return (
@@ -195,7 +195,7 @@ export function OverlayToast({
               />
             </svg>
           )}
-          <X size={13} />
+          <X size={14} />
         </button>
       )}
     </div>
@@ -395,7 +395,7 @@ export function ToastDeck({
               onActiveIndexChange(stepToastIndex(clampedActive, -1, total))
             }
           >
-            <ChevronUp size={13} />
+            <ChevronUp size={14} />
           </button>
           <span className="toast-deck-count">
             {clampedActive + 1} / {total}
@@ -409,7 +409,7 @@ export function ToastDeck({
               onActiveIndexChange(stepToastIndex(clampedActive, 1, total))
             }
           >
-            <ChevronDown size={13} />
+            <ChevronDown size={14} />
           </button>
         </div>
         <div className="toast-deck-actions">

@@ -219,7 +219,7 @@ test("DomainTridecagonChart and PracticeHeatmap SSR render cleanly and hide unre
       }),
     ),
   );
-  assert.match(revealedHtml, /13-Domain Tridecagon Profile/);
+  assert.match(revealedHtml, /13-domain tridecagon profile/);
   assert.match(revealedHtml, /Arrays &amp; Strings/);
   assert.match(revealedHtml, /1050/);
 
@@ -238,7 +238,7 @@ test("DomainTridecagonChart and PracticeHeatmap SSR render cleanly and hide unre
       }),
     ),
   );
-  assert.match(unrevealedHtml, /Complete 2 more graded sessions to unlock/);
+  assert.match(unrevealedHtml, /Complete 2 more graded sessions to see/);
   assert.doesNotMatch(unrevealedHtml, /1055/);
   assert.doesNotMatch(unrevealedHtml, /1037/);
 

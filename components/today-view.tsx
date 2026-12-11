@@ -111,21 +111,16 @@ export default function TodayView({
             </div>
             <div className="mini-stats">
               <div>
-                {/* Until the app state arrives there is no count to show; "00" would read as a real zero. */}
-                <strong>
-                  {state ? completedCount.toString().padStart(2, "0") : "—"}
-                </strong>
+                {/* Until the app state arrives there is no count to show; a zero would read as a real count. */}
+                <strong>{state ? completedCount : "—"}</strong>
                 <span>assessments finished</span>
               </div>
               <div>
                 <strong>
                   {state
-                    ? state.followups
-                        .filter(
-                          (s: any) => s.hasResponse || s.hasReflectionResponse,
-                        )
-                        .length.toString()
-                        .padStart(2, "0")
+                    ? state.followups.filter(
+                        (s: any) => s.hasResponse || s.hasReflectionResponse,
+                      ).length
                     : "—"}
                 </strong>
                 <span>reflections answered</span>

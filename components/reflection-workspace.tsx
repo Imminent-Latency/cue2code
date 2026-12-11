@@ -11,11 +11,11 @@ import {
   Flag,
   LoaderCircle,
   LocateFixed,
+  MessagesSquare,
   Pause,
   Play,
   Repeat2,
   Send,
-  Sparkles,
   Square,
 } from "lucide-react";
 import { Button } from "./ui";
@@ -275,8 +275,8 @@ export default function ReflectionWorkspace({
       disabled={busy || sending || movingOn || !!pending}
       title={
         revisitPlan.clockSource === "remaining"
-          ? `Start an unrated revisit in the editor with your code and ${revisitPlan.minutes}m remaining`
-          : `Start an unrated revisit in the editor with your code and a ${revisitPlan.minutes}m bonus clock`
+          ? `Start an unrated revisit in the editor with your code and ${revisitPlan.minutes} min remaining`
+          : `Start an unrated revisit in the editor with your code and a ${revisitPlan.minutes}-minute bonus clock`
       }
       onClick={() =>
         safe(async () => {
@@ -564,7 +564,7 @@ export default function ReflectionWorkspace({
           aria-label="Back to today"
           onClick={handleBackClick}
         >
-          <ArrowLeft size={18} />
+          <ArrowLeft size={16} />
         </Button>
         <div className="reflection-title">
           <strong title={a.problem.title}>{a.problem.title}</strong>
@@ -604,7 +604,7 @@ export default function ReflectionWorkspace({
                   }
                   onClick={() => setLeftPane("code")}
                 >
-                  <Code2 size={15} /> {lang.filename}
+                  <Code2 size={16} /> {lang.filename}
                 </button>
                 <button
                   type="button"
@@ -620,7 +620,7 @@ export default function ReflectionWorkspace({
                     setLeftPane("problem");
                   }}
                 >
-                  <BookOpen size={15} /> Problem
+                  <BookOpen size={16} /> Problem
                 </button>
               </div>
               <span>
@@ -782,7 +782,7 @@ export default function ReflectionWorkspace({
                         setPlaying(!playing);
                       }}
                     >
-                      {playing ? <Pause size={18} /> : <Play size={18} />}
+                      {playing ? <Pause size={16} /> : <Play size={16} />}
                     </Button>
                     <strong>
                       {time(playhead)} <span>/ {time(total)} solving</span>
@@ -826,7 +826,7 @@ export default function ReflectionWorkspace({
                       aria-pressed={loop}
                       onClick={() => setLoop(!loop)}
                     >
-                      <Repeat2 size={15} /> Loop
+                      <Repeat2 size={16} /> Loop
                     </Button>
                     <Select
                       aria-label="Replay speed"
@@ -1012,7 +1012,7 @@ export default function ReflectionWorkspace({
                     )}
                     {!messages.length && (
                       <div className="reflection-empty">
-                        <Sparkles size={22} />
+                        <MessagesSquare size={20} />
                         <h3>
                           {busy
                             ? "Reading your attempt…"
@@ -1079,9 +1079,9 @@ export default function ReflectionWorkspace({
                               }
                             >
                               {isPlayingFocus(m.id, m.focus) ? (
-                                <Pause size={13} />
+                                <Pause size={14} />
                               ) : (
-                                <Play size={13} />
+                                <Play size={14} />
                               )}
                               {!canReplayFocus(m.focus)
                                 ? "Show this moment"
@@ -1339,7 +1339,7 @@ export default function ReflectionWorkspace({
                             disabled={stopping}
                             onClick={() => void handleStop(true)}
                           >
-                            <Square size={12} fill="currentColor" />{" "}
+                            <Square size={14} fill="currentColor" />{" "}
                             {stopping ? "Stopping…" : "Stop"}
                           </Button>
                         ) : ready && !hasDraft ? (
@@ -1350,7 +1350,7 @@ export default function ReflectionWorkspace({
                             onClick={handleMoveOn}
                           >
                             {movingOn ? "Moving on…" : "Move on"}{" "}
-                            <ArrowRight size={15} />
+                            <ArrowRight size={16} />
                           </Button>
                         ) : (
                           <Button
@@ -1358,7 +1358,7 @@ export default function ReflectionWorkspace({
                             type="submit"
                             disabled={!hasDraft || sending || !!pending}
                           >
-                            <Send size={15} /> Send
+                            <Send size={16} /> Send
                           </Button>
                         )
                       }
@@ -1412,7 +1412,7 @@ export default function ReflectionWorkspace({
                         >
                           {busy ? (
                             <p>
-                              <LoaderCircle size={15} className="spin" />
+                              <LoaderCircle size={16} className="spin" />
                               Synthesizing takeaways from your reflection…
                             </p>
                           ) : evaluation.debriefStatus === "failed" ? (

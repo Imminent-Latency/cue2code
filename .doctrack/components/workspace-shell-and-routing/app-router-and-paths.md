@@ -3,14 +3,16 @@ feature: workspace-shell-and-routing
 type: component
 files:
   - app/layout.tsx
+  - app/icon.svg
   - app/page.tsx
   - app/[...slug]/page.tsx
   - app/not-found.tsx
   - lib/routes.ts
+  - lib/timecode.ts
   - components/app-provider.tsx
   - app/mantine.css
   - app/globals.css
-last_updated: 2026-12-07
+last_updated: 2026-12-10
 status: active
 tags:
   - doctrack/type/component
@@ -28,6 +30,9 @@ Provides the Next.js App Router entry points, forced-dark Mantine v8 theme confi
 ### `app/layout.tsx`
 - **`metadata`**: Sets page title `"Cue2Code · A little better, every session"` and description.
 - **`RootLayout`**: Imports `@mantine/core/styles.css`, `./globals.css`, and `./mantine.css`. Sets `mantineHtmlProps` and `style={{ colorScheme: "dark" }}` on `<html>`, renders `<ColorSchemeScript forceColorScheme="dark" />` in `<head>`, and wraps `{children}` in `<AppProvider>`.
+
+### `app/icon.svg`
+The favicon, found by the App Router `icon` file convention (Next adds `<link rel="icon" href="/icon.svg?…" sizes="any" type="image/svg+xml">` to every page; no metadata entry is needed). It is the "c squared" logo mark on a flat `#222526` tile, with literal colours because a favicon cannot read CSS variables. The outlines are the ones in `components/brand-mark.tsx`; change both together. See [[decisions/chose-c-squared-placeholder-logo|Chose the "c squared" Mark as a Placeholder Logo]].
 
 ### `app/page.tsx` & `app/[...slug]/page.tsx`
 - **`app/page.tsx` (`Page`)**: Server entry for `/` that composes `<ToastProvider>`, `<ReportProblemProvider>`, `<AiFeedbackProvider>`, and `<Workspace initialPath="/" />`.
@@ -57,6 +62,9 @@ Defines the canonical URL contract (`AppRoute`) shared across Next.js routing, c
   - `parseLegacyQueryRoute(search)`: Maps legacy query-parameter links (`?view=evals&run=...&trace=...`, `?attempt=...`, `?flag=...`, `?trace=...`) to canonical `AppRoute` objects for seamless URL migration.
   - `traceRouteHref(traceId)`, `reportRouteHref(flagId)`, `attemptRouteHref(attemptId)`: Convenience `formatAppRoute` wrappers used across diagnostics, reports, and coaching links.
 
+### `lib/timecode.ts`
+The one place a length of time is turned into text. `formatTimecode(ms, { floor? })` writes `mm:ss`, or `h:mm:ss` from an hour up; it rounds to the nearest second unless `floor` is set for a running clock. `formatDuration(ms, { msBelow? })` writes milliseconds below `msBelow` (default 1000), seconds with one decimal below a minute, and timecode from a minute up (59,950ms and above goes to timecode so nothing prints "60.0s"). Pure functions with no imports, covered by `tests/timecode.test.ts`. The rule and its two exceptions are in [[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]].
+
 ### `components/app-provider.tsx`
 - **`AppProvider`** (`"use client"`): Wraps `<MantineProvider theme={theme} forceColorScheme="dark">`.
 - **Theme Tokens**: Defines `"mint"` (10-stop green/mint accent scale, `primaryShade: 5`) and `"dark"` (10-stop slate/teal-dark scale), `DM Sans` body font, `Manrope` headings, `SFMono-Regular`/Consolas mono, `defaultRadius: "md"`, `autoContrast: true`.
@@ -64,7 +72,7 @@ Defines the canonical URL contract (`AppRoute`) shared across Next.js routing, c
 
 ### `app/globals.css` & `app/mantine.css`
 - **`app/globals.css`** (~10,915 lines): Imports Google Fonts (`DM Sans`, `Manrope`), defines `:root` color/spacing/typography tokens (`--bg: #101619`, `--sidebar: #0c1215`, `--panel: #161e22`, `--line: #293338`, `--mint: #b8eacb`, `--amber: #e8c48b`, `--wf-tone-*`, `--space-*`, `--page-max-width: 1400px`, `--type-*`), and styles every app surface including shell layout, `.split-pane`, `.toast-deck`/`.toast-stack`, `.wb-*` modular workbench rails/docks/headers, Today/Progress/Settings/Diagnostics/Evals/Reflection/AoC views, and report/feedback overlays.
-- **`app/mantine.css`** (~1,442 lines): Bridges Mantine component internals with legacy layout classes (`/* Mantine owns controls; legacy classes continue to own the workspace layout. */`), enforces an 11px badge floor, themes `.duo-nav-link`, `.duo-prepare-modal`, `.duo-test-tabs`, `.duo-case-tabs`, and owns the `.reflection-workspace` / timeline / playback scrubber / assessment inspector styles.
+- **`app/mantine.css`** (~1,442 lines): Bridges Mantine component internals with legacy layout classes (`/* Mantine owns controls; legacy classes continue to own the workspace layout. */`), sets badges to 12px sentence-case tags with `--radius-sm` corners, themes `.duo-nav-link`, `.duo-prepare-modal`, `.duo-test-tabs`, `.duo-case-tabs`, and owns the `.reflection-workspace` / timeline / playback scrubber / assessment inspector styles.
 
 ## Internal Logic
 

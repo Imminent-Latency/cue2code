@@ -5,7 +5,7 @@ files:
   - components/welcome-onboarding.tsx
   - components/settings-view.tsx
   - components/connections-view.tsx
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 status: active
 tags:
   - doctrack/type/component
@@ -22,7 +22,7 @@ Implements the 4-step first-run profile onboarding wizard (`WelcomeOnboarding`),
 
 ### `components/welcome-onboarding.tsx`
 - **`WelcomeOnboarding`** (`WelcomeOnboardingProps`): Full-screen `.onboarding-shell` wizard shown by `Workspace` when `!state.sandboxMode && state.ratings?.onboarding?.showWelcomePicker && view !== "attempt" && !deepLinked`.
-- **Topbar Chrome**: Displays brand mark, interactive step breadcrumb (`STEPS`: 1 `Language`, 2 `Difficulty`, 3 `Preferences` [optional], 4 `Ready` — completed steps are clickable), `<ReportProblemButton compact />`, `<ProfileSwitcher variant="pill" />`, and `"Skip setup"`.
+- **Topbar Chrome**: Displays the brand tile (`BrandMark` from `components/brand-mark.tsx`, the "c squared" logo mark) and wordmark, interactive step breadcrumb (`STEPS`: 1 `Language`, 2 `Difficulty`, 3 `Preferences` [optional], 4 `Ready` — completed steps are clickable), `<ReportProblemButton compact />`, `<ProfileSwitcher variant="pill" />`, and `"Skip setup"`.
 - **Toast Registration**: Registers `onboarding-error`, `onboarding-notice`, and `onboarding-busy` via `useManagedToast`.
 - **Step State & Domain Guardrails**:
   - **Step 1 (Language)**: Six cards (`ALL_LANGUAGE_IDS`) in a two-column grid (one column only below 520px); each card's title is the language's `profileLabel` (version or edition) and its footer shows the live engine state (`engineStatuses`, falling back to `javaStatus` / `cppStatus`) and the entry filename. There is no separate description line.
