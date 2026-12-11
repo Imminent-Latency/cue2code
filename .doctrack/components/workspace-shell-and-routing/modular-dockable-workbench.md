@@ -77,3 +77,5 @@ flowchart TD
 - **Composes**: [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]], [[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]]
 - **Related Decisions**: [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]], [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]]
 - **Conventions**: [[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]
+
+The standalone IDE forwards optional trailing actions into the workbench toolbar.
