@@ -2815,6 +2815,7 @@ export default function Workspace({
             disabled={!!busy}
             connection={connection}
             onBridgeAction={connect}
+            onOpenExtensionSetup={() => navigate("settings", "connections")}
             onRecheck={() => void checkBridge({ manual: true })}
           />
         )}

@@ -1,6 +1,6 @@
 import { bridge } from "./browser";
 import {
-  currentAppOrigin,
+  classifyBridgeTransportFailure,
   isBridgeVersionAtLeast,
   type BridgeSender,
   type PopupHandle,
@@ -48,53 +48,6 @@ export function initialAocConnection(now = Date.now()): AocConnection {
   };
 }
 
-function classifyTransportFailure(
-  error: unknown,
-  now: number,
-): AocConnection | null {
-  const message = error instanceof Error ? error.message : String(error);
-  const code = (error as { code?: string })?.code;
-  const appOrigin = currentAppOrigin();
-  if (/where (?:Cue2Code|DuoLeetCode)(?: Local)? Bridge is installed/i.test(message)) {
-    return {
-      kind: "unsupported-browser",
-      bridgeReachable: false,
-      isSignedIn: false,
-      label: "Unsupported browser for extension bridge",
-      detail: `Open ${appOrigin}/ in Chromium, Chrome, or Dia where Cue2Code Bridge is installed. Public puzzle descriptions still work without the extension.`,
-      actionLabel: "Retry check",
-      checkedAt: now,
-    };
-  }
-  if (code === "UNTRUSTED_CALLER" || /Untrusted caller/i.test(message)) {
-    return {
-      kind: "untrusted-origin",
-      bridgeReachable: false,
-      isSignedIn: false,
-      label: "Bridge blocked in this tab or origin",
-      detail: `Open ${appOrigin}/ directly in a normal, non-incognito top-level tab.`,
-      actionLabel: "Retry check",
-      checkedAt: now,
-    };
-  }
-  if (
-    /Could not establish connection|Receiving end does not exist|Invalid extension id|did not respond/i.test(
-      message,
-    )
-  ) {
-    return {
-      kind: "extension-missing",
-      bridgeReachable: false,
-      isSignedIn: false,
-      label: "Extension not detected",
-      detail: `Install Cue2Code Bridge v${AOC_MIN_BRIDGE_VERSION}+ (Chrome Web Store or unpacked sideload) for AoC sign-in, puzzle inputs, and answer submission. Public descriptions and manual paste still work.`,
-      actionLabel: "Check browser extension",
-      checkedAt: now,
-    };
-  }
-  return null;
-}
-
 export async function probeAocBridge(
   send: BridgeSender = bridge,
   now = Date.now(),
@@ -108,8 +61,12 @@ export async function probeAocBridge(
   try {
     meta = await send("ping");
   } catch (e) {
+    const failure = classifyBridgeTransportFailure(e, now);
+    if (failure?.kind === "extension-missing" || failure?.kind === "unsupported-browser") {
+      return { ...failure, detail: failure.detail + " Public descriptions and manual paste are available." };
+    }
     return (
-      classifyTransportFailure(e, now) ?? {
+      failure ?? {
         kind: "extension-missing",
         bridgeReachable: false,
         isSignedIn: false,
