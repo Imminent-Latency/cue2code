@@ -39,7 +39,7 @@ The presentation rules every Cue2Code page follows. They were established over f
 - Figures: `body` sets tabular figures so data aligns; headings and paragraphs opt back to proportional. Counts are not zero-padded; a rating reads once as value ± uncertainty ("1017 ± 121").
 - Icons are lucide at stroke 1.5 (`.lucide` rule in `app/globals.css`), 16px by default, 14px in dense rows, tabs and inline text, 20px in empty states. No Sparkles for "AI": the coach is `MessagesSquare`, an assistant or agent is `Bot`. Pass, fail and starred states are icons with an `aria-label` (`Mark`, `LabelStar` in `components/evals-view.tsx`), never typed ✓ ✗ ★.
 - Chips and badges use `--radius-sm`, not pills. Transitions use `--ease` and 120ms and never animate layout properties.
-- The logo mark is `BrandMark` (`components/brand-mark.tsx`): "c squared", the c in `--text` and the raised 2 in mint. It appears only in the brand tile (sidebar, onboarding) and as the favicon (`app/icon.svg`). lucide `Code2` means "code" and is never used as the brand.
+- Cue2Code currently uses no logo mark or favicon — sidebar and onboarding render wordmark-only `"cue2code"`. lucide `Code2` means "code" and is never used as the brand.
 
 **Switch hierarchy (never more than three levels)**
 1. Sidebar (`PRIMARY_NAV` in `components/workspace.tsx`).

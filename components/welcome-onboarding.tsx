@@ -13,7 +13,6 @@ import {
   Target,
   X,
 } from "lucide-react";
-import { BrandMark } from "./brand-mark";
 import { Button, Panel } from "./ui";
 import { ReportProblemButton } from "./report-problem";
 import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
@@ -261,9 +260,6 @@ export default function WelcomeOnboarding({
     <div className="onboarding-shell">
       <header className="onboarding-topbar">
         <div className="onboarding-brand">
-          <span className="brand-mark">
-            <BrandMark />
-          </span>
           <span>
             cue2<span className="brand-light">code</span>
           </span>

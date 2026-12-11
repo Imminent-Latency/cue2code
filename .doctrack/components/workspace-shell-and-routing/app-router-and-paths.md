@@ -3,7 +3,6 @@ feature: workspace-shell-and-routing
 type: component
 files:
   - app/layout.tsx
-  - app/icon.svg
   - app/page.tsx
   - app/[...slug]/page.tsx
   - app/not-found.tsx
@@ -30,9 +29,6 @@ Provides the Next.js App Router entry points, forced-dark Mantine v8 theme confi
 ### `app/layout.tsx`
 - **`metadata`**: Sets page title `"Cue2Code · A little better, every session"` and description.
 - **`RootLayout`**: Imports `@mantine/core/styles.css`, `./globals.css`, and `./mantine.css`. Sets `mantineHtmlProps` and `style={{ colorScheme: "dark" }}` on `<html>`, renders `<ColorSchemeScript forceColorScheme="dark" />` in `<head>`, and wraps `{children}` in `<AppProvider>`.
-
-### `app/icon.svg`
-The favicon, found by the App Router `icon` file convention (Next adds `<link rel="icon" href="/icon.svg?…" sizes="any" type="image/svg+xml">` to every page; no metadata entry is needed). It is the "c squared" logo mark on a flat `#222526` tile, with literal colours because a favicon cannot read CSS variables. The outlines are the ones in `components/brand-mark.tsx`; change both together. See [[decisions/chose-c-squared-placeholder-logo|Chose the "c squared" Mark as a Placeholder Logo]].
 
 ### `app/page.tsx` & `app/[...slug]/page.tsx`
 - **`app/page.tsx` (`Page`)**: Server entry for `/` that composes `<ToastProvider>`, `<ReportProblemProvider>`, `<AiFeedbackProvider>`, and `<Workspace initialPath="/" />`.

@@ -1,6 +1,5 @@
 "use client";
 import { Button, Panel, TextInput, Textarea } from "./ui";
-import { BrandMark } from "./brand-mark";
 import {
   useCallback,
   useEffect,
@@ -2484,9 +2483,6 @@ export default function Workspace({
           onClick={(e) => handleSidebarLinkClick(e, () => navigate("today"))}
           aria-label="Cue2Code home"
         >
-          <span className="brand-mark">
-            <BrandMark />
-          </span>
           <span>
             cue2<span className="brand-light">code</span>
           </span>

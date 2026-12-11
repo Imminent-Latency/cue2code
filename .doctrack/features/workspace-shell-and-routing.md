@@ -4,7 +4,6 @@ type: feature
 doctrack_version: "3.0.0"
 files:
   - app/layout.tsx
-  - app/icon.svg
   - app/page.tsx
   - app/[...slug]/page.tsx
   - app/not-found.tsx
@@ -15,7 +14,6 @@ files:
   - app/mantine.css
   - app/globals.css
   - components/workspace.tsx
-  - components/brand-mark.tsx
   - components/today-view.tsx
   - lib/workbench-layout.ts
   - components/workbench/index.ts
@@ -92,7 +90,6 @@ flowchart TD
 - `components/app-provider.tsx`, `app/globals.css`, `app/mantine.css` — Forced-dark Mantine theme (`mint` + `dark` palettes) and layout CSS tokens.
 - `components/workspace.tsx` — Persistent client shell (`Workspace`, `Assessment`, `Review`, `Findings`).
 - `components/today-view.tsx` — Pure Today landing view (`TodayView`).
-- `components/brand-mark.tsx`, `app/icon.svg` — The logo mark (`BrandMark`, "c squared") shown in the sidebar and onboarding brand tiles, and the favicon that carries the same outlines.
 - `lib/workbench-layout.ts`, `components/workbench/*`, `components/split-pane.tsx` — Dockable IDE layout state machine, rails, panes, file tree, editor chrome, and terminal.
 - `lib/file-tree.ts` — Project path validation and sorted tree builder.
 - `components/ui.tsx` — Shared Mantine adapters (`Button`, `PageHeader`, `PageTabs`, `SectionSwitch`, `EmptyState`, `StatTile`, `ConfirmButton`).

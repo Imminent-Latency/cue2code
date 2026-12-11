@@ -214,21 +214,6 @@ hr {
   color: inherit;
   text-decoration: none;
 }
-.brand-mark {
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--line);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
-  background: var(--panel-hover);
-  color: var(--text);
-}
-/* The raised 2 of the logo mark (components/brand-mark.tsx) is its one lit part. */
-.brand-glyph-lit {
-  fill: var(--mint);
-}
 .brand-light {
   font-weight: 400;
   color: var(--text-2);
@@ -1741,10 +1726,6 @@ hr {
     font-size: 17px;
     gap: 8px;
   }
-  .brand-mark {
-    width: 32px;
-    height: 36px;
-  }
   :root {
     --page-pad-top: 30px;
     --page-gutter: 27px;
@@ -1796,16 +1777,12 @@ hr {
     width: 76px;
     padding: 24px 12px;
   }
-  .brand {
-    justify-content: center;
-    padding: 0;
-  }
-  .brand > span:last-child,
+  .brand,
   .session-nav {
     display: none;
   }
   .sidebar nav {
-    margin-top: 44px;
+    margin-top: 0;
     gap: 8px;
   }
   .app-main {
@@ -1833,9 +1810,6 @@ hr {
   .sidebar {
     width: 60px;
     padding-inline: 6px;
-  }
-  .brand-mark {
-    width: 34px;
   }
   .app-main {
     margin-left: 60px;
