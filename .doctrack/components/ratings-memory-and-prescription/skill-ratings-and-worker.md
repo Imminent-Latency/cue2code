@@ -8,7 +8,7 @@ files:
   - lib/rating-worker.ts
   - lib/practice-metrics.ts
   - app/api/ratings/route.ts
-last_updated: 2026-12-06
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -69,14 +69,14 @@ flowchart TD
 ### Background Drain Worker & API (`lib/rating-worker.ts`, `app/api/ratings/route.ts`)
 - **`drainPendingRatingJobs()`**: Uses an `activeDrains` `WeakMap<AttemptStore, Promise>` (with `SqlDatabase` / lease coordination) for per-store single-flight protection (`bypassSingleFlight` optional). Claims `pending`, expired `running` (`claimExpiresAt <= now`), or retryable `failed` (`attempts < maxJobAttempts || forceRetryFailed`) jobs ordered by `launchSeq ASC` with a `30_000ms` lease (`claimOwnerId`).
 - Runs `gradeFn` (default `gradeAttemptWithAgent` -> `runRatingAttribution`) inside `traced({ role: "rating attribution", kind: "workflow" })`, verifies lease ownership before atomically inserting `attempt-graded` (`idempotencyKey = "graded:" + attemptId`) and marking `rating_jobs` `complete`. Fails immediately on `isDeterministicRatingError()`, otherwise backs off `15_000 * 2^(attempts-1)` ms (`0` under `NODE_TEST_CONTEXT`). `kickoffBackgroundRatingDrain()` fires non-blocking drains in production.
-- **`app/api/ratings/route.ts`**: Local-only `GET` returning `await buildRatingProfile(await database())`, and `POST` handling `set-onboarding` (updates profile language, preferences, onboarding state), `set-preferences`, and `retry-drain` (`forceRetryFailed: true`).
+- **`app/api/ratings/route.ts`**: Local-only `GET` returning `await buildRatingProfile(await database())`, with session titles attached to failed rating jobs when available, and `POST` handling `set-onboarding` (updates profile language, preferences, onboarding state), `set-preferences`, and `retry-drain` (`forceRetryFailed: true`).
 
 ### Client Metrics & SVG Geometry (`lib/practice-metrics.ts`)
 - **`computeTridecagonScale()` & `buildTridecagonGeometry()`**: Computes 13-spoke radar rings (`auto` around `globalMu` or `full` `[600, >=1800]`), global-rating reference polygon, and implementation/selection vertex polygons.
 - **`buildPracticeHeatmap()`**: Aggregates non-demo attempts + `continuationDates` into a 53-week Sunday–Saturday local-date grid with `level 0..4`, month labels, `currentStreak`, and `longestStreak`.
 - **`buildTrajectoryChartGeometry()`**: Maps `RatingTrajectoryPoint[]` to SVG `linePath`, `±1σ` `bandPath`, and `1000` baseline.
-- **`buildRecallQueue()`**: Ranks active concepts into `Lapsed (0) -> Needs coaching (1) -> Ready to apply (2) -> Fading recall (R < 0.85, 3) -> Fresh (4)` and appends `rustyDomains`.
-- **`buildPracticeInsights()`**: Computes pacing (`solvingTime`, median/avg, budget utilization, Easy/Medium/Hard breakdown), independence (`referenceFreeCount`, `avgLookups`, `cleanCompileCount`, `firstSubmitAcceptedCount`, `avgRunsPerAttempt`), and reflection alignment across `approach`, `timeComplexity`, `spaceComplexity` into 4 quadrants (`solid`, `codeAheadOfConcept`, `conceptClarifiedAfterStruggle`, `stillBuilding`).
+- **`buildRecallQueue()`**: Ranks active concepts into `Lapsed (0) -> Needs coaching (1) -> Ready to apply (2) -> Fading recall (R < 0.85, 3) -> Fresh (4)` and appends `rustyDomains`. The attention count includes the first four ranks and rusty domains. Every counted concept has warning tone and is included in `attentionItems`, with fresh concepts filling the list up to six.
+- **`buildPracticeInsights()`**: Computes pacing (`solvingTime`, median/avg, budget utilization, Easy/Medium/Hard breakdown and the IDs behind the timeout count), independence (`referenceFreeCount`, `avgLookups`, `cleanCompileCount`, `firstSubmitAcceptedCount`, `avgRunsPerAttempt`), and reflection alignment across `approach`, `timeComplexity`, `spaceComplexity` into 4 quadrants (`solid`, `codeAheadOfConcept`, `conceptClarifiedAfterStruggle`, `stillBuilding`).
 
 ## Relationships
 - **Part of**: [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]

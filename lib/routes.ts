@@ -9,10 +9,9 @@ export type AgentsTabId =
   | "agents"
   | "workflows"
   | "usage"
-  | "flags"
   | "feedback";
 
-export type SettingsPageId = "general" | "connections" | "data";
+export type SettingsPageId = "general" | "connections" | "data" | "reports";
 
 export type EvalsTabId = "catalog" | "overview" | "matrix" | "traces" | "docs";
 
@@ -21,9 +20,9 @@ export type AppRoute =
   | { view: "catalog" }
   | { view: "aoc"; day?: number }
   | { view: "history"; tab: ProgressTabId }
-  | { view: "agents"; tab: AgentsTabId; traceId?: string; flagId?: string }
+  | { view: "agents"; tab: AgentsTabId; traceId?: string }
   | { view: "evals"; tab: EvalsTabId; runId?: string; traceId?: string }
-  | { view: "settings"; page: SettingsPageId }
+  | { view: "settings"; page: SettingsPageId; flagId?: string }
   | { view: "attempt"; attemptId: string };
 
 const PROGRESS_TABS = new Set<ProgressTabId>([
@@ -38,6 +37,7 @@ const SETTINGS_PAGES = new Set<SettingsPageId>([
   "general",
   "connections",
   "data",
+  "reports",
 ]);
 
 function safeDecode(seg: string): string | null {
@@ -68,10 +68,6 @@ export function formatAppRoute(route: AppRoute): string {
             : "/agents/workflows";
         case "usage":
           return "/agents/usage";
-        case "flags":
-          return route.flagId
-            ? `/agents/reports/${encodeURIComponent(route.flagId)}`
-            : "/agents/reports";
         case "feedback":
           return "/agents/feedback";
       }
@@ -96,6 +92,9 @@ export function formatAppRoute(route: AppRoute): string {
             : `/evals/runs/${encodeURIComponent(route.runId)}/traces`;
       }
     case "settings":
+      if (route.page === "reports" && route.flagId) {
+        return `/settings/reports/${encodeURIComponent(route.flagId)}`;
+      }
       return route.page === "general" ? "/settings" : `/settings/${route.page}`;
     case "attempt":
       return `/attempt/${encodeURIComponent(route.attemptId)}`;
@@ -159,9 +158,9 @@ export function parseAppRoute(pathname: string): AppRoute | null {
       return { view: "agents", tab: "usage" };
     }
     if (s1 === "reports" || s1 === "flags") {
-      if (segments.length === 2) return { view: "agents", tab: "flags" };
+      if (segments.length === 2) return { view: "settings", page: "reports" };
       if (segments.length === 3) {
-        return { view: "agents", tab: "flags", flagId: s2 };
+        return { view: "settings", page: "reports", flagId: s2 };
       }
       return null;
     }
@@ -197,6 +196,9 @@ export function parseAppRoute(pathname: string): AppRoute | null {
   }
 
   if (head === "settings") {
+    if (s1 === "reports" && segments.length === 3) {
+      return { view: "settings", page: "reports", flagId: s2 };
+    }
     if (segments.length === 1) return { view: "settings", page: "general" };
     if (
       segments.length === 2 &&
@@ -236,7 +238,7 @@ export function parseLegacyQueryRoute(search: string): AppRoute | null {
     return { view: "attempt", attemptId: attemptParam };
   }
   if (flagId) {
-    return { view: "agents", tab: "flags", flagId };
+    return { view: "settings", page: "reports", flagId };
   }
   if (traceId) {
     return { view: "agents", tab: "workflows", traceId };
@@ -249,7 +251,7 @@ export function traceRouteHref(traceId: string): string {
 }
 
 export function reportRouteHref(flagId: string): string {
-  return formatAppRoute({ view: "agents", tab: "flags", flagId });
+  return formatAppRoute({ view: "settings", page: "reports", flagId });
 }
 
 export function attemptRouteHref(attemptId: string): string {

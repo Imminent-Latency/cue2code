@@ -6,7 +6,7 @@ related_features:
   - diagnostics-feedback-and-reports
   - agent-eval-suite
   - assessment-and-recording
-last_updated: 2026-12-05
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/concept
@@ -42,9 +42,9 @@ graph LR
 ```
 
 - [[features/workspace-shell-and-routing|Workspace Shell and Routing]] — [[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]] (`app/page.tsx`, `app/[...slug]/page.tsx`, `lib/routes.ts`) defines the `AppRoute` discriminated union, `parseAppRoute`, `formatAppRoute`, `parseLegacyQueryRoute`, and deep-link builders (`traceRouteHref`, `reportRouteHref`, `attemptRouteHref`). [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]] (`components/workspace.tsx`) synchronizes `window.history.pushState` / `popstate`, preserves last-used sub-tabs (`progressTab`, `agentsTab`, `settingsPage`), restores active/recent attempts from `openAttemptKey(mode, profileId)` on `/`, and resets routing state to `/` on profile switch (`teardownSessionForProfileChange()`).
-- [[features/assessment-and-recording|Assessment and Recording]] — Leaving `/attempt/{attemptId}` via `navigate()` explicitly triggers `changePause("pause", ...)` so active assessment clocks do not keep ticking off-screen while preserving `Recorder` (`lib/browser.ts`) and `navigator.locks` (`"duo-attempt-" + id`) ownership; [[components/assessment-and-recording/timeline-markers-and-replay|Timeline Markers and Replay]] (`components/timeline-markers.tsx`) and `ResearchSources` link directly to `/agents/reports/{flagId}` and `/agents/workflows/{traceId}`.
+- [[features/assessment-and-recording|Assessment and Recording]] — Leaving `/attempt/{attemptId}` via `navigate()` explicitly triggers `changePause("pause", ...)` so active assessment clocks do not keep ticking off-screen while preserving `Recorder` (`lib/browser.ts`) and `navigator.locks` (`"duo-attempt-" + id`) ownership; [[components/assessment-and-recording/timeline-markers-and-replay|Timeline Markers and Replay]] (`components/timeline-markers.tsx`) and `ResearchSources` link directly to `/settings/reports/{flagId}` and `/agents/workflows/{traceId}`.
 - [[features/advent-of-code-workbench|Advent of Code Workbench]] — [[components/advent-of-code-workbench/aoc-workbench-ui|AoC Workbench UI]] (`components/aoc-view.tsx`, `components/aoc-workbench.tsx`) synchronizes `/aoc` vs. `/aoc/day/{1..25}` via `activeDayNumber` and `onActiveDayChange` without tearing down the parent `Workspace` bridge/runtime polling loops, emitting `session-leave` (`"navigate-back"`, `"switch-day"`) telemetry on day transitions.
-- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] — [[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]] (`components/agents-hub.tsx`) maps `/agents`, `/agents/workflows[/{traceId}]`, `/agents/usage`, `/agents/reports[/{flagId}]` (aliasing legacy `/agents/flags`), and `/agents/feedback` cleanly onto `AgentsTabId`, while `ReportProblemProvider` persists across route changes so users can capture visual bug reports anywhere.
+- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] — [[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]] (`components/agents-hub.tsx`) maps `/agents`, `/agents/workflows[/{traceId}]`, `/agents/usage`, and `/agents/feedback` cleanly onto `AgentsTabId`, while `ReportProblemProvider` persists across route changes so users can capture visual bug reports anywhere and review them under Settings → Reports.
 - [[features/agent-eval-suite|Agent Eval Suite]] — [[components/agent-eval-suite/evals-dashboard-and-trace-viewer|Evals Dashboard and Trace Viewer]] (`components/evals-view.tsx`) drives `/evals`, `/evals/docs`, `/evals/runs/{runId}`, `/evals/runs/{runId}/matrix`, and `/evals/runs/{runId}/traces[/{traceId}]` via `onRouteChange` (`syncEvalsRoute`), enabling shareable deep links straight into paired comparisons and SQLite trace stories.
 
 ## Key decisions & contracts

@@ -6,7 +6,7 @@ files:
   - components/agent-diagnostics.tsx
   - components/usage-diagnostics.tsx
   - components/workflow-trace-visuals.tsx
-last_updated: 2026-12-09
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -17,7 +17,7 @@ tags:
 # Agents Hub and Diagnostics UI
 
 ## Responsibility
-Provides the `/agents/...` observability and reporting hub (`AgentsHub`), the workflow/run trace inspector (`WorkflowTracesView`, legacy `AgentDiagnostics`), rolling token/cost/latency analytics (`UsageDiagnostics`), and interactive SVG workflow blueprints, DAGs, and waterfall timelines (`AgentBlueprintGraphic`, `WorkflowTraceVisuals`).
+Provides the `/agents/...` observability hub (`AgentsHub`), the workflow/run trace inspector (`WorkflowTracesView`, legacy `AgentDiagnostics`), rolling token/cost/latency analytics (`UsageDiagnostics`), and interactive SVG workflow blueprints, DAGs, and waterfall timelines (`AgentBlueprintGraphic`, `WorkflowTraceVisuals`).
 
 ## Architecture & View Hierarchy
 
@@ -38,11 +38,10 @@ flowchart TD
 ## Internal Logic
 
 ### Agents Hub & `/agents/...` Routing (`components/agents-hub.tsx`)
-- **Tab Structure (`AgentsTab`, `AGENTS_TAB_LABELS`)**: Hosts 5 top-level tabs mapped via `lib/routes.ts` (`formatAppRoute` / `parseAppRoute`):
+- **Tab Structure (`AgentsTab`, `AGENTS_TAB_LABELS`)**: Hosts four tabs mapped via `lib/routes.ts` (`formatAppRoute` / `parseAppRoute`):
   - `"agents"` → `/agents`: Interactive 6-card (3×2) `AGENT_ROSTER` radio grid (`coach` / Reflection Coach, `auditor` / Evidence Auditor, `focused` / Focused Coach, `reference` / Promptbook, `evaluator` / Skill Evaluator, `planner` / Problem Planner) mapped 1:1 to `agentFeatures`, with an `"Agent usage scope"` selector (`"Current model (30d)"` default vs `"All models (30d)"`) above the grid so cards/stats reflect only the currently configured model by default without audit double-counting. Cards show configured `AgentSettings` on one ellipsised line (model name without provider path `· effort`, full `provider/model · effort` in the `title` and in the detail panel's per-feature configuration line; or `Baseline`), 30-day call/token totals + `uncached in · cache hit · out` breakdown (or earlier-model note when empty for the current model), 30-day detail strip (`Calls`, `Tokens` with `uncached in · cached · out`, `Cache hits`, `Avg latency`, with `—` and empty notes when zero), background toggles (`solvingAnalysis`, `preIntakeReview`) for `coach`, embedded `CoachMemory` (`overview`, `preferences`, `evidence`, `used` sections) on both `coach` and `focused`, `AgentBlueprintGraphic`, and top 5 recent workflow roots (`/api/diagnostics?roots=1&roles=...`) or stage runs (`/api/diagnostics?kind=audit` for `auditor`).
   - `"workflows"` → `/agents/workflows` & `/agents/workflows/{traceId}`: Renders `WorkflowTracesView` with `workflowFilterRoles` and `filterSyncKey` synced when drilling down from an agent card.
   - `"usage"` → `/agents/usage`: Renders `UsageDiagnostics`.
-  - `"flags"` → `/agents/reports` & `/agents/reports/{flagId}` (also accepts legacy `/agents/flags` on parse): Renders `ReviewFlags`.
   - `"feedback"` → `/agents/feedback`: Renders `AiFeedbackView`.
 - **Actions**: Exposes `"Configure models"` (`onConfigureModels`) and `"Inspect workflows"` (`openWorkflowsForAgent`).
 

@@ -432,6 +432,9 @@ hr {
   color: var(--text-2);
   background: var(--panel-hover);
 }
+.pill.warn {
+  color: var(--amber);
+}
 .pill.mint {
   background: var(--panel-active);
   color: var(--mint);
@@ -808,6 +811,12 @@ hr {
 }
 .history-list {
   overflow: hidden;
+}
+.history-session-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
 }
 .history-row {
   display: flex;
@@ -1881,7 +1890,7 @@ hr {
     gap: var(--space-2);
     padding: var(--space-3);
   }
-  .history-row .pill {
+  .history-row .pill:not(.warn) {
     display: none;
   }
   .empty-skill {
@@ -3121,6 +3130,15 @@ hr {
   outline: 2px solid var(--mint);
   outline-offset: 2px;
   border-radius: 4px;
+}
+.rating-retry-sessions summary {
+  cursor: pointer;
+}
+.rating-retry-sessions ul {
+  max-block-size: 8rem;
+  overflow: auto;
+  margin: var(--space-1) 0;
+  padding-inline-start: var(--space-4);
 }
 .overlay-toast-dismiss {
   position: relative;
@@ -4526,6 +4544,9 @@ button.heatmap-cell:focus-visible {
 }
 .insight-card .section-heading {
   margin: 0;
+}
+button.insight-timeout-link:hover {
+  text-decoration: underline;
 }
 .insight-headline {
   display: flex;

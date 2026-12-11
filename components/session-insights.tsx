@@ -11,8 +11,10 @@ function pct(num: number, den: number): number {
 
 export function SessionInsightsGrid({
   insights,
+  onViewTimedOut,
 }: {
   insights: PracticeInsightsDto;
+  onViewTimedOut?: () => void;
 }) {
   const { pacing, independence, reflectionAlignment } = insights;
   const diffRows = pacing.byDifficulty.filter((d) => d.total > 0);
@@ -82,6 +84,9 @@ export function SessionInsightsGrid({
                       <small>
                         {d.accepted}/{d.total} accepted ·{" "}
                         {formatTimecode(d.avgSolvingMs)} avg
+                        {d.timedOut > 0 && (
+                          <> · <span className="pill warn">{d.timedOut} timed out</span></>
+                        )}
                       </small>
                     </div>
                     <div className="insight-meter">
@@ -100,11 +105,20 @@ export function SessionInsightsGrid({
                 Within budget: {pacing.withinBudgetCount} /{" "}
                 {pacing.finishedCount}
               </span>
-              <span
-                className={`pill${pacing.timedOutCount > 0 ? " warn" : ""}`}
-              >
-                Timed out: {pacing.timedOutCount}
-              </span>
+              {pacing.timedOutCount > 0 && onViewTimedOut ? (
+                <button
+                  type="button"
+                  className="pill warn insight-timeout-link"
+                  aria-label={`View ${pacing.timedOutCount} timed-out sessions`}
+                  onClick={onViewTimedOut}
+                >
+                  Timed out: {pacing.timedOutCount}
+                </button>
+              ) : (
+                <span className={pacing.timedOutCount > 0 ? "pill warn" : "pill"}>
+                  Timed out: {pacing.timedOutCount}
+                </span>
+              )}
             </div>
           </>
         )}
