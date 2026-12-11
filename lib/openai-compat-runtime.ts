@@ -325,13 +325,13 @@ function assertProviderConfiguredForUse(
 ): ResolvedOpenAiCompatProvider {
   if (!provider) {
     throw new Error(
-      `OpenAI-compatible provider "${providerId}" is not configured. Add it in Settings → Connections.`,
+      `OpenAI-compatible provider "${providerId}" is not configured. Add it in Settings → AI.`,
     );
   }
   if (provider.apiKeyRequired && !provider.resolvedApiKey) {
     const envHint = provider.apiKeyEnv
-      ? `Set ${provider.apiKeyEnv} or configure it in Settings → Connections.`
-      : "Configure its API key in Settings → Connections.";
+      ? `Set ${provider.apiKeyEnv} or configure it in Settings → AI.`
+      : "Configure its API key in Settings → AI.";
     throw new Error(`${provider.name} requires an API key. ${envHint}`);
   }
   return provider;
@@ -514,8 +514,8 @@ export class OpenAiCompatRuntime {
       let detail: string;
       if (!hasCreds) {
         detail = p.apiKeyEnv
-          ? `Set ${p.apiKeyEnv} or add key in Connections.`
-          : "Add API key in Connections.";
+          ? `Set ${p.apiKeyEnv} or add a key in Settings → AI.`
+          : "Add an API key in Settings → AI.";
       } else if (!p.enabled) {
         detail = `Disabled (${p.baseUrl})`;
       } else if (cached?.error && !count) {

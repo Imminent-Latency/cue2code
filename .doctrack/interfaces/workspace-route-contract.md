@@ -45,7 +45,7 @@ flowchart TD
 ```ts
 export type ProgressTabId = "overview" | "skills" | "sessions" | "evidence" | "earlier";
 export type AgentsTabId = "agents" | "workflows" | "usage" | "feedback";
-export type SettingsPageId = "general" | "connections" | "data" | "reports";
+export type SettingsPageId = "profiles" | "account" | "ai" | "ide" | "connections" | "data" | "reports";
 export type EvalsTabId = "catalog" | "overview" | "matrix" | "traces" | "docs";
 
 export type AppRoute =
@@ -77,7 +77,7 @@ export type AppRoute =
 | `{ view: "evals", tab: "overview", runId }` | `/evals/runs/{runId}` (falls back to `/evals` without `runId`) | `/evals/runs/{runId}` |
 | `{ view: "evals", tab: "matrix", runId }` | `/evals/runs/{runId}/matrix` | `/evals/runs/{runId}/matrix` |
 | `{ view: "evals", tab: "traces", runId, traceId? }` | `/evals/runs/{runId}/traces`, `/evals/runs/{runId}/traces/{traceId}` | `/evals/runs/{runId}/traces`, `/evals/runs/{runId}/traces/{traceId}` |
-| `{ view: "settings", page }` | `/settings` (when `"general"`), `/settings/{page}` | `/settings`, `/settings/{general\|connections\|data}` |
+| `{ view: "settings", page }` | `/settings/{page}` | Profiles also accepts `/settings` and `/settings/general`. Account requires an account panel. |
 | `{ view: "settings", page: "reports", flagId? }` | `/settings/reports[/{flagId}]` | `/settings/reports[/{flagId}]`, `/agents/reports[/{flagId}]`, `/agents/flags[/{flagId}]` |
 | `{ view: "attempt", attemptId }` | `/attempt/{attemptId}` | `/attempt/{attemptId}` |
 

@@ -11,7 +11,7 @@ export type AgentsTabId =
   | "usage"
   | "feedback";
 
-export type SettingsPageId = "account" | "general" | "connections" | "data" | "reports";
+export type SettingsPageId = "account" | "profiles" | "ai" | "ide" | "connections" | "data" | "reports";
 
 export type EvalsTabId = "catalog" | "overview" | "matrix" | "traces" | "docs";
 
@@ -34,7 +34,9 @@ const PROGRESS_TABS = new Set<ProgressTabId>([
 ]);
 
 const SETTINGS_PAGES = new Set<SettingsPageId>([
-  "general",
+  "profiles",
+  "ai",
+  "ide",
   "connections",
   "data",
   "reports",
@@ -95,7 +97,7 @@ export function formatAppRoute(route: AppRoute): string {
       if (route.page === "reports" && route.flagId) {
         return `/settings/reports/${encodeURIComponent(route.flagId)}`;
       }
-      return route.page === "general" ? "/settings" : `/settings/${route.page}`;
+      return `/settings/${route.page}`;
     case "attempt":
       return `/attempt/${encodeURIComponent(route.attemptId)}`;
   }
@@ -202,7 +204,7 @@ export function parseAppRoute(pathname: string, options?: { accountSettings?: bo
     if (s1 === "reports" && segments.length === 3) {
       return { view: "settings", page: "reports", flagId: s2 };
     }
-    if (segments.length === 1) return { view: "settings", page: "general" };
+    if (segments.length === 1 || (segments.length === 2 && s1 === "general")) return { view: "settings", page: "profiles" };
     if (
       segments.length === 2 &&
       SETTINGS_PAGES.has(s1 as SettingsPageId)

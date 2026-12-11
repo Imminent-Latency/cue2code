@@ -75,13 +75,13 @@ export default function DocsUsagePage() {
         <ul className={styles.proseList}>
           <li>
             <strong>Add a provider:</strong> Open{" "}
-            <strong>Settings → Connections</strong> and add an OpenAI-compatible
+            <strong>Settings → AI</strong> and add an OpenAI-compatible
             endpoint (such as OpenAI, OpenRouter, Ollama Cloud, or any local OpenAI-compatible
             gateway) with your own API key.
           </li>
           <li>
             <strong>Customize per feature:</strong> Open{" "}
-            <strong>Settings → General → Feature configuration</strong> and switch to{" "}
+            <strong>Settings → AI → Feature configuration</strong> and switch to{" "}
             <strong>Custom</strong> (or start from a team profile). You can give fast,
             inexpensive models to the frequent checks (<strong>Evidence verification</strong>{" "}
             and <strong>Promptbook</strong>) and stronger models to{" "}
@@ -97,7 +97,7 @@ export default function DocsUsagePage() {
           </li>
           <li>
             <strong>Control background API spend:</strong> Inside{" "}
-            <strong>Settings → General → Background &amp; usage controls</strong>, turn
+            <strong>Settings → AI → Background &amp; usage controls</strong>, turn
             off <strong>Background analysis while solving</strong> or{" "}
             <strong>Prepare review during intake</strong> if you want no speculative
             calls while coding.
@@ -133,7 +133,7 @@ export default function DocsUsagePage() {
           <strong>Java 25</strong>, <strong>C++23</strong>, <strong>Python 3.14</strong>,{" "}
           <strong>JavaScript (ES2024)</strong>, <strong>TypeScript 7</strong>, and{" "}
           <strong>Rust</strong>. The open-source WASM toolchains are cached locally
-          after you warm them up in <strong>Settings → Connections</strong>.
+          after you warm them up in <strong>Settings → IDE</strong>.
         </p>
       </section>
     </>

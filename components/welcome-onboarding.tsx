@@ -642,7 +642,7 @@ export default function WelcomeOnboarding({
                   <strong>Connections</strong>
                   {needsConnectionSetup && (
                     <span className="onboarding-badge optional">
-                      Optional for now
+                      Optional
                     </span>
                   )}
                 </div>
@@ -661,7 +661,7 @@ export default function WelcomeOnboarding({
                       detail={
                         connection.isSignedIn
                           ? connection.detail
-                          : "Connect later in Settings → Connections."
+                          : "LeetCode is optional. Connect later in Settings → Connections."
                       }
                     />
                     {!connection.isSignedIn && (
