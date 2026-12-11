@@ -11,7 +11,7 @@ export type AgentsTabId =
   | "usage"
   | "feedback";
 
-export type SettingsPageId = "general" | "connections" | "data" | "reports";
+export type SettingsPageId = "account" | "general" | "connections" | "data" | "reports";
 
 export type EvalsTabId = "catalog" | "overview" | "matrix" | "traces" | "docs";
 
@@ -101,7 +101,7 @@ export function formatAppRoute(route: AppRoute): string {
   }
 }
 
-export function parseAppRoute(pathname: string): AppRoute | null {
+export function parseAppRoute(pathname: string, options?: { accountSettings?: boolean }): AppRoute | null {
   const pathOnly = pathname.split(/[?#]/, 1)[0] ?? "";
   const rawSegments = pathOnly.split("/").filter(Boolean);
   const segments: string[] = [];
@@ -196,6 +196,9 @@ export function parseAppRoute(pathname: string): AppRoute | null {
   }
 
   if (head === "settings") {
+    if (s1 === "account" && segments.length === 2 && options?.accountSettings) {
+      return { view: "settings", page: "account" };
+    }
     if (s1 === "reports" && segments.length === 3) {
       return { view: "settings", page: "reports", flagId: s2 };
     }

@@ -170,3 +170,12 @@ test("App Router catch-all page validates routes and components use clean path d
     assert.doesNotMatch(src, /href=\{`\?trace=/);
   }
 });
+
+test("the optional account tab has a canonical route only when supplied", () => {
+  const route = { view: "settings", page: "account" } as const;
+  const path = formatAppRoute(route);
+  assert.equal(path, "/settings/account");
+  assert.equal(parseAppRoute(path), null);
+  assert.deepEqual(parseAppRoute(path + "/", { accountSettings: true }), route);
+  assert.equal(parseAppRoute(path + "/unknown", { accountSettings: true }), null);
+});
