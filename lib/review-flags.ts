@@ -1,6 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { getBlobStore, NodeFsBlobStore, type BlobStore } from "./blob";
+import { diagnosticArtifacts, readDiagnosticBundle, type DiagnosticBundleRow } from "./diagnostic-bundle-artifacts";
 import { readAgentSettings } from "./agent-settings-store";
 import { traces, redact, traceHash, type TraceStore } from "./agent-traces";
 import { aocDatabase } from "./aoc-store";
@@ -38,6 +39,7 @@ const attemptOverlayJson = `json_object(
 
 export class ReviewFlags {
   private readonly screenshotDir: string;
+  private readonly legacyScreenshotDir?: string;
   private readonly hasExplicitDir: boolean;
   private readonly customBlobStore?: BlobStore;
   private initPromise?: Promise<void>;
@@ -54,10 +56,13 @@ export class ReviewFlags {
       ? path.resolve(/* turbopackIgnore: true */ screenshotDir)
       : log.file === ":memory:" || log.file === ":custom:"
         ? path.join(os.tmpdir(), "cue2code-test-review-screenshots")
-        : path.join(
-            path.dirname(/* turbopackIgnore: true */ log.file),
-            "review-screenshots",
-          );
+        : `${log.file}.screenshots`;
+    if (!screenshotDir && log.file !== ":memory:" && log.file !== ":custom:") {
+      this.legacyScreenshotDir = path.join(
+        path.dirname(/* turbopackIgnore: true */ log.file),
+        "review-screenshots",
+      );
+    }
   }
 
   private resolveBlobStore(): BlobStore {
@@ -102,6 +107,10 @@ export class ReviewFlags {
         CREATE TABLE IF NOT EXISTS review_flag_attempt_overlays (
           flagId TEXT PRIMARY KEY REFERENCES review_flags(id) ON DELETE CASCADE,
           overlay TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS review_flag_bundle_artifacts (
+          flagId TEXT PRIMARY KEY REFERENCES review_flags(id) ON DELETE CASCADE,
+          artifactRef TEXT NOT NULL
         );`);
     } finally {
       this.initializing = false;
@@ -110,34 +119,46 @@ export class ReviewFlags {
 
   async getScreenshot(id: string): Promise<{ bytes: Buffer; mime: string } | null> {
     if (!UUID_RE.test(id)) return null;
-    const blobStore = this.resolveBlobStore();
-    for (const [ext, fallbackMime] of [
-      ["jpg", "image/jpeg"],
-      ["png", "image/png"],
-      ["webp", "image/webp"],
-    ] as const) {
-      const obj = await blobStore.get(`${id}.${ext}`);
-      if (obj) {
-        return {
-          bytes: obj.body,
-          mime: obj.contentType || fallbackMime,
-        };
+    await this.ready();
+    const row = await this.log.db.get<{ hasScreenshot: number | null }>(
+      "SELECT json_extract(summary, '$.hasScreenshot') AS hasScreenshot FROM review_flags WHERE id = ?",
+      [id],
+    );
+    if (!row?.hasScreenshot) return null;
+
+    const stores = [this.resolveBlobStore()];
+    if (this.legacyScreenshotDir && !this.customBlobStore && !getBlobStore()) {
+      stores.push(new NodeFsBlobStore(this.legacyScreenshotDir));
+    }
+    for (const blobStore of stores) {
+      for (const [ext, fallbackMime] of [
+        ["jpg", "image/jpeg"],
+        ["png", "image/png"],
+        ["webp", "image/webp"],
+      ] as const) {
+        const obj = await blobStore.get(`${id}.${ext}`);
+        if (obj) {
+          return { bytes: obj.body, mime: obj.contentType || fallbackMime };
+        }
       }
     }
     return null;
   }
   async get(id: string): Promise<ReviewFlag> {
     await this.ready();
-    const row = await this.log.db.get<{
+    const row = await this.log.db.get<DiagnosticBundleRow & {
       status: "open" | "resolved";
       summary: string;
-      bundle: string;
-    }>("SELECT status,summary,bundle FROM review_flags WHERE id=?", [id]);
+    }>(
+      `SELECT status, summary, bundle, artifactRef FROM review_flags
+       LEFT JOIN review_flag_bundle_artifacts ON flagId = id WHERE id = ?`,
+      [id],
+    );
     if (!row) throw new Error("Review flag not found.");
     return {
       ...JSON.parse(String(row.summary)),
       status: row.status,
-      bundle: JSON.parse(String(row.bundle)),
+      bundle: await readDiagnosticBundle(diagnosticArtifacts(this.log), row),
     };
   }
   async list(status?: "open" | "resolved", offset = 0) {

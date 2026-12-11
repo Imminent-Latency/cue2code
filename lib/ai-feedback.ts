@@ -1,3 +1,4 @@
+import { diagnosticArtifacts, readDiagnosticBundle, type DiagnosticBundleRow } from "./diagnostic-bundle-artifacts";
 import { readAgentSettings } from "./agent-settings-store";
 import { traces, redact, type TraceStore } from "./agent-traces";
 import { aocDatabase } from "./aoc-store";
@@ -17,6 +18,11 @@ import {
   type FeedbackInteractionKind,
   type FeedbackSentiment,
 } from "./ai-feedback-types";
+
+type FeedbackExportFilters = {
+  kind?: FeedbackInteractionKind;
+  sentiment?: FeedbackSentiment;
+};
 
 export type AiFeedbackDeps = {
   attempt?: (id: string) => Attempt | Promise<Attempt>;
@@ -74,7 +80,11 @@ export class AiFeedbackStore {
       );
       CREATE INDEX IF NOT EXISTS ai_feedback_created ON ai_feedback(createdAt DESC);
       CREATE INDEX IF NOT EXISTS ai_feedback_attempt ON ai_feedback(attemptId);
-      CREATE INDEX IF NOT EXISTS ai_feedback_kind_sentiment ON ai_feedback(kind, sentiment);`);
+      CREATE INDEX IF NOT EXISTS ai_feedback_kind_sentiment ON ai_feedback(kind, sentiment);
+      CREATE TABLE IF NOT EXISTS ai_feedback_bundle_artifacts (
+        feedbackId TEXT PRIMARY KEY REFERENCES ai_feedback(id) ON DELETE CASCADE,
+        artifactRef TEXT NOT NULL
+      );`);
     } finally {
       this.initializing = false;
     }
@@ -82,27 +92,29 @@ export class AiFeedbackStore {
 
   async get(id: string): Promise<AiFeedbackRecord> {
     await this.ready();
-    const row = await this.log.db.get<{ summary: string; bundle: string }>(
-      "SELECT summary,bundle FROM ai_feedback WHERE id=?",
+    const row = await this.log.db.get<DiagnosticBundleRow & { summary: string }>(
+      `SELECT summary, bundle, artifactRef FROM ai_feedback
+       LEFT JOIN ai_feedback_bundle_artifacts ON feedbackId = id WHERE id = ?`,
       [id],
     );
     if (!row) throw new Error("Feedback entry not found.");
     return {
       ...(JSON.parse(String(row.summary)) as AiFeedbackSummary),
-      bundle: JSON.parse(String(row.bundle)),
+      bundle: await readDiagnosticBundle(diagnosticArtifacts(this.log), row),
     };
   }
 
   async getBySubjectKey(subjectKey: string): Promise<AiFeedbackRecord | null> {
     await this.ready();
-    const row = await this.log.db.get<{ summary: string; bundle: string }>(
-      "SELECT summary,bundle FROM ai_feedback WHERE subjectKey=?",
+    const row = await this.log.db.get<DiagnosticBundleRow & { summary: string }>(
+      `SELECT summary, bundle, artifactRef FROM ai_feedback
+       LEFT JOIN ai_feedback_bundle_artifacts ON feedbackId = id WHERE subjectKey = ?`,
       [subjectKey],
     );
     if (!row) return null;
     return {
       ...(JSON.parse(String(row.summary)) as AiFeedbackSummary),
-      bundle: JSON.parse(String(row.bundle)),
+      bundle: await readDiagnosticBundle(diagnosticArtifacts(this.log), row),
     };
   }
 
@@ -196,10 +208,10 @@ export class AiFeedbackStore {
     return { items, total, countsBySentiment, countsByKind };
   }
 
-  async exportJsonl(options?: {
-    kind?: FeedbackInteractionKind;
-    sentiment?: FeedbackSentiment;
-  }): Promise<string> {
+  async writeJsonl(
+    options: FeedbackExportFilters | undefined,
+    writeLine: (line: string) => void | Promise<void>,
+  ): Promise<void> {
     await this.ready();
     const clauses: string[] = [];
     const args: Array<string | number> = [];
@@ -212,17 +224,46 @@ export class AiFeedbackStore {
       args.push(options.sentiment);
     }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-    const rows = await this.log.db.all<{ summary: string; bundle: string }>(
-      `SELECT summary,bundle FROM ai_feedback ${where} ORDER BY createdAt ASC, rowid ASC`,
-      args,
-    );
-    return rows
-      .map((r) => {
-        const summary = JSON.parse(String(r.summary)) as AiFeedbackSummary;
-        const bundle = JSON.parse(String(r.bundle));
-        return JSON.stringify({ ...summary, bundle });
-      })
-      .join("\n");
+    const artifacts = diagnosticArtifacts(this.log);
+    await this.log.db.transaction(async (tx) => {
+      const selected = await tx.all<{ rowid: number; bytes: number }>(
+        `SELECT rowid, length(CAST(bundle AS BLOB)) AS bytes
+         FROM ai_feedback ${where} ORDER BY createdAt ASC, rowid ASC`,
+        args,
+      );
+
+      // Group only small inline bodies together. An individual large body
+      // above the target size gets its own read and is released before the next.
+      for (let cursor = 0; cursor < selected.length;) {
+        const ids: number[] = [];
+        let bytes = 0;
+        while (cursor < selected.length && ids.length < 50) {
+          const row = selected[cursor];
+          if (ids.length && bytes + row.bytes > 4 * 1024 * 1024) break;
+          ids.push(row.rowid);
+          bytes += row.bytes;
+          cursor++;
+        }
+        const rows = await tx.all<DiagnosticBundleRow & { summary: string }>(
+          `SELECT summary, bundle, artifactRef FROM ai_feedback
+           LEFT JOIN ai_feedback_bundle_artifacts ON feedbackId = id
+           WHERE ai_feedback.rowid IN (${ids.map(() => "?").join(",")})
+           ORDER BY createdAt ASC, ai_feedback.rowid ASC`,
+          ids,
+        );
+        for (const row of rows) {
+          const summary = JSON.parse(row.summary) as AiFeedbackSummary;
+          const bundle = await readDiagnosticBundle<AiFeedbackRecord["bundle"]>(artifacts, row);
+          await writeLine(JSON.stringify({ ...summary, bundle }));
+        }
+      }
+    }, "read");
+  }
+
+  async exportJsonl(options?: FeedbackExportFilters): Promise<string> {
+    const lines: string[] = [];
+    await this.writeJsonl(options, (line) => { lines.push(line); });
+    return lines.join("\n");
   }
 
   async upsert(
@@ -234,27 +275,6 @@ export class AiFeedbackStore {
     const target = input.target;
     const subjectKey = feedbackSubjectKey(target);
     const meta = FEEDBACK_SENTIMENT_META[input.sentiment];
-    const now = Date.now();
-
-    const existingRow = await this.log.db.get<{
-      id: string;
-      createdAt: number;
-      summary: string;
-    }>("SELECT id, createdAt, summary FROM ai_feedback WHERE subjectKey=?", [
-      subjectKey,
-    ]);
-
-    const existingSummary = existingRow
-      ? (JSON.parse(String(existingRow.summary)) as AiFeedbackSummary)
-      : undefined;
-
-    const recordId = existingRow
-      ? String(existingRow.id)
-      : (input.id ?? crypto.randomUUID());
-    const createdAt = existingRow ? Number(existingRow.createdAt) : now;
-    const note =
-      input.note !== undefined ? input.note : (existingSummary?.note ?? "");
-
     let title = "AI interaction";
     let mode: "practice" | "test" =
       deps.mode?.() ?? ((await database()).memory.sandbox ? "test" : "practice");
@@ -532,67 +552,89 @@ export class AiFeedbackStore {
       settingsAtCapture = { unavailable: true };
     }
 
-    const summary: AiFeedbackSummary = {
-      id: recordId,
-      subjectKey,
-      createdAt,
-      updatedAt: now,
-      kind: target.kind,
-      sentiment: input.sentiment,
-      score: meta.score,
-      polarity: meta.polarity,
-      note,
-      title,
-      mode,
-      ...(attemptId ? { attemptId } : {}),
-      ...(model ? { model } : {}),
-      ...(effort ? { effort } : {}),
-      ...(traceId ? { traceId } : {}),
-      traceState,
-      traceCount,
-    };
-
-    const bundle: AiFeedbackRecord["bundle"] = {
+    const captured = redact({
       format: "cue2code-ai-feedback",
       version: 1,
-      capturedAt: createdAt,
-      updatedAt: now,
       target: stripVerbatimProblemContentDeep(target) as AiFeedbackRecord["bundle"]["target"],
       context: stripVerbatimProblemContentDeep(context),
       settingsAtCapture,
       traces: stripVerbatimProblemContentDeep(capturedTraces),
       traceNote,
-    };
+    });
 
-    const encodedSummary = JSON.stringify(redact(summary));
-    const encodedBundle = JSON.stringify(redact(bundle));
-    if (Buffer.byteLength(encodedBundle) > 64 * 1024 * 1024) {
-      throw new Error("Feedback bundle exceeds 64 MB limit.");
-    }
+    // Resolve identity and inherited notes at commit time, after capture.
+    return this.log.db.transaction(async (tx) => {
+      const now = Date.now();
 
-    await this.log.db.run(
-      `INSERT INTO ai_feedback (id, subjectKey, createdAt, updatedAt, kind, sentiment, score, attemptId, summary, bundle)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(subjectKey) DO UPDATE SET
-         updatedAt = excluded.updatedAt,
-         sentiment = excluded.sentiment,
-         score = excluded.score,
-         summary = excluded.summary,
-         bundle = excluded.bundle`,
-      [
-        recordId,
+      const existingRow = await tx.get<{
+        id: string;
+        createdAt: number;
+        summary: string;
+      }>("SELECT id, createdAt, summary FROM ai_feedback WHERE subjectKey=?", [
+        subjectKey,
+      ]);
+
+      const existingSummary = existingRow
+        ? (JSON.parse(String(existingRow.summary)) as AiFeedbackSummary)
+        : undefined;
+
+      const recordId = existingRow
+        ? String(existingRow.id)
+        : (input.id ?? crypto.randomUUID());
+      const createdAt = existingRow ? Number(existingRow.createdAt) : now;
+      const note =
+        input.note !== undefined ? input.note : (existingSummary?.note ?? "");
+
+      const summary: AiFeedbackSummary = {
+        id: recordId,
         subjectKey,
         createdAt,
-        now,
-        target.kind,
-        input.sentiment,
-        meta.score,
-        attemptId ?? null,
-        encodedSummary,
-        encodedBundle,
-      ],
-    );
+        updatedAt: now,
+        kind: target.kind,
+        sentiment: input.sentiment,
+        score: meta.score,
+        polarity: meta.polarity,
+        note,
+        title,
+        mode,
+        ...(attemptId ? { attemptId } : {}),
+        ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
+        ...(traceId ? { traceId } : {}),
+        traceState,
+        traceCount,
+      };
 
-    return JSON.parse(encodedSummary) as AiFeedbackSummary;
+      const encodedSummary = JSON.stringify(redact(summary));
+      const encodedBundle = JSON.stringify({ ...captured, capturedAt: createdAt, updatedAt: now });
+      if (Buffer.byteLength(encodedBundle) > 64 * 1024 * 1024) {
+        throw new Error("Feedback bundle exceeds 64 MB limit.");
+      }
+
+      await tx.run(
+        `INSERT INTO ai_feedback (id, subjectKey, createdAt, updatedAt, kind, sentiment, score, attemptId, summary, bundle)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(subjectKey) DO UPDATE SET
+           updatedAt = excluded.updatedAt,
+           sentiment = excluded.sentiment,
+           score = excluded.score,
+           summary = excluded.summary,
+           bundle = excluded.bundle`,
+        [
+          recordId,
+          subjectKey,
+          createdAt,
+          now,
+          target.kind,
+          input.sentiment,
+          meta.score,
+          attemptId ?? null,
+          encodedSummary,
+          encodedBundle,
+        ],
+      );
+
+      return JSON.parse(encodedSummary) as AiFeedbackSummary;
+    });
   }
 }

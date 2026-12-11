@@ -262,6 +262,24 @@ test("/api/feedback POST and GET endpoints upsert, filter, and download JSONL", 
   assert.equal(attemptData.items.length, 1);
   assert.equal(attemptData.items[0].note, "Super clear explanation");
 
+  const second = await POST(new Request("http://127.0.0.1:4318/api/feedback", {
+    method: "POST",
+    headers: { host: "127.0.0.1:4318", "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "upsert",
+      feedback: {
+        sentiment: "good",
+        note: "Second record",
+        target: {
+          kind: "reflection-message",
+          attemptId: a.id,
+          messageId: a.reflection.messages[0].id,
+        },
+      },
+    }),
+  }));
+  assert.equal(second.status, 200);
+
   const exportRes = await GET(
     new Request("http://127.0.0.1:4318/api/feedback?format=jsonl", {
       headers: { host: "127.0.0.1:4318" },
@@ -270,7 +288,14 @@ test("/api/feedback POST and GET endpoints upsert, filter, and download JSONL", 
   assert.equal(exportRes.status, 200);
   assert.match(exportRes.headers.get("content-type") ?? "", /ndjson/);
   const jsonlBody = await exportRes.text();
-  assert.match(jsonlBody, /"Super clear explanation"/);
+  const exported = jsonlBody.split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(exported.map((row) => row.note), ["Super clear explanation", "Second record"]);
+  assert.ok(exported.every((row) => row.bundle.format === "cue2code-ai-feedback"));
+  const filteredExport = await GET(new Request(
+    "http://127.0.0.1:4318/api/feedback?format=jsonl&sentiment=good",
+    { headers: { host: "127.0.0.1:4318" } },
+  ));
+  assert.equal(JSON.parse(await filteredExport.text()).note, "Second record");
 });
 
 test("AiFeedbackStore captures all reflection turns + question-review traces and supports QR targets", async () => {

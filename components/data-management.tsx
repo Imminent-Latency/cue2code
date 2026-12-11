@@ -34,6 +34,7 @@ import {
 } from "@/lib/snapshot-types";
 import type { DataPreview } from "@/lib/snapshots";
 import type { Attempt } from "@/lib/types";
+import DiagnosticArchives from "./diagnostic-archives";
 import { SavedSession } from "./practice-library";
 import { SectionSwitch } from "./ui";
 const when = (s: string | number) => new Date(s).toLocaleString();
@@ -254,7 +255,7 @@ export default function DataManagement({
         <Paper withBorder className="settings-card">
           <div className="settings-card-heading">
             <Title order={3} className="settings-section-title">
-              Save everything as a snapshot
+              Save a practice snapshot
             </Title>
             <Text className="settings-help">
               Includes practice and test sessions, recordings, results,
@@ -559,6 +560,7 @@ export default function DataManagement({
             </Group>
           </Paper>
         )}
+        <DiagnosticArchives />
         <Paper withBorder className="settings-card settings-rows danger-card">
           <div className="settings-row">
             <div className="settings-row-text">
