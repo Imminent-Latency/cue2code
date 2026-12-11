@@ -32,11 +32,12 @@ export async function GET(req: Request) {
       (a, b) => b.createdAt - a.createdAt,
     );
     const defaultLanguage = await resolveProfileLanguage(practice);
+    const { evalSuite, localSnapshots } = getCapabilities();
     return json({
       attempts,
       sandboxMode: sandboxMode(),
       aiConfiguration: getPlatformContext()?.aiConfiguration,
-      capabilities: { evalSuite: getCapabilities().evalSuite },
+      capabilities: { evalSuite, localSnapshots },
       defaultLanguage,
       profiles: await listProfiles(),
       importedHistory: await practice.imported(),

@@ -61,3 +61,5 @@ flowchart TD
 - **Part of**: [[features/storage-and-profiles|Storage and Profiles]]
 - **Calls**: [[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]] (`/api/data`), [[components/storage-and-profiles/profile-registry|Profile Registry]] (`captureBrowserData`, `finishDataChange`, `onDeleteProfile`)
 - **Cross-feature**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`SavedSession`, `SectionSwitch`, `useManagedToast`)
+
+Settings mounts the snapshot shelf and its diagnostic archive controls only after the workspace confirms snapshot support.
