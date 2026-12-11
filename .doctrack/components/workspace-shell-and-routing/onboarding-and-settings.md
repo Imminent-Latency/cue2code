@@ -25,7 +25,7 @@ Implements the 4-step first-run profile onboarding wizard (`WelcomeOnboarding`),
 
 ### `components/welcome-onboarding.tsx`
 - **`WelcomeOnboarding`** (`WelcomeOnboardingProps`): Full-screen `.onboarding-shell` wizard shown by `Workspace` when `!state.sandboxMode && state.ratings?.onboarding?.showWelcomePicker && view !== "attempt" && !deepLinked`.
-- **Topbar Chrome**: Displays the `cue2code` wordmark (no logo tile), interactive step breadcrumb (`STEPS`: 1 `Language`, 2 `Difficulty`, 3 `Preferences` [optional], 4 `Ready` — completed steps are clickable), `<ReportProblemButton compact />`, `<ProfileSwitcher variant="pill" />`, and `"Skip setup"`.
+- **Topbar Chrome**: Displays the `cue2code` wordmark (no logo tile), interactive step breadcrumb (`STEPS`: 1 `Language`, 2 `Difficulty`, 3 `Preferences` [optional], 4 `Ready` — completed steps are clickable; it collapses to "Step N of 4 · Label" at 960px and below, or at 1180px and below when the host's account link is shown and the header carries `with-account`), `<ReportProblemButton compact />`, `<ProfileSwitcher variant="pill" />`, and `"Skip setup"`.
 - **Toast Registration**: Registers `onboarding-error`, `onboarding-notice`, and `onboarding-busy` via `useManagedToast`.
 - **Step State & Domain Guardrails**:
   - **Step 1 (Language)**: Six cards (`ALL_LANGUAGE_IDS`) in a two-column grid (one column only below 520px); each card's title is the language's `profileLabel` (version or edition) and its footer shows the live engine state (`engineStatuses`, falling back to `javaStatus` / `cppStatus`) and the entry filename. There is no separate description line.
@@ -40,10 +40,10 @@ Implements the 4-step first-run profile onboarding wizard (`WelcomeOnboarding`),
 ### `components/settings-view.tsx`
 Settings opens on Profiles. The former General URL also opens this tab. Tabs use the existing workspace router and mount only the selected panel.
 
-- **Profiles** holds the active practice language and, when the registry permits it, profile creation, switching, renaming and confirmed deletion.
+- **Profiles** holds the active practice language and, when the registry permits it, profile creation, switching, renaming and confirmed deletion. Profile management is one card (`ProfileSwitcher variant="settings"`): a first row with the title, one line of help and "New profile", then a row per profile.
 - **Account** is available when the host supplies account controls.
-- **AI** holds the AI mode, managed fallback, model settings, learning team and provider connectors. The last three are available in custom mode.
-- **IDE** holds the standalone IDE link, demo assessment and language runtime checks.
+- **AI** holds the AI mode, managed fallback, model settings, learning team and provider connectors. The last three are available in custom mode. `AiSettingsSections` (`components/ai-connections.tsx`) shows them as two views behind a level-3 `SectionSwitch`: **Models** (`AgentSettings`) and **Providers** (`AiConnections`). The switch appears only when the providers view is supplied (custom mode). Both views stay mounted and the inactive one is `hidden`, so unsaved model edits survive a switch. The selected view is `aiSettingsSection` in `Workspace` (local state, not in the URL); "Manage connections" opens Providers and "Configure models" opens Models.
+- **IDE** holds the standalone IDE link, the demo exercise and language runtime checks.
 - **Connections** shows LeetCode and Advent of Code bridge status, permissions and optional sign-in actions. Bridge setup appears inline on the relevant site pages.
 - **Data & snapshots** appears when the workspace state advertises the local snapshot capability. Opening its saved URL with snapshots disabled returns the user to Profiles. **Reports** remains available independently.
 
@@ -56,3 +56,5 @@ Settings opens on Profiles. The former General URL also opens this tab. Tabs use
 Managed AI mode hides the agent roster, learning team and AI connector controls. Practice language, browser connections and the demo exercise remain accessible. Selecting custom mode restores model and connector configuration.
 
 Supplying `Workspace.accountSettings` enables the Account tab, its deep link and the account shortcut in the existing onboarding header. Only the active settings panel mounts.
+
+Presentation follows [[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]; the choices made for these tabs are in [[decisions/chose-two-view-ai-settings-and-inline-bridge-notices|Chose Two Views for AI Settings and Inline Notices for Bridge States]].

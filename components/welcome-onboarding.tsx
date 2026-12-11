@@ -260,7 +260,9 @@ export default function WelcomeOnboarding({
 
   return (
     <div className="onboarding-shell">
-      <header className="onboarding-topbar">
+      <header
+        className={`onboarding-topbar${showAccountSettings ? " with-account" : ""}`}
+      >
         <div className="onboarding-brand">
           <span>
             cue2<span className="brand-light">code</span>
@@ -308,7 +310,11 @@ export default function WelcomeOnboarding({
         </nav>
 
         <div className="onboarding-topbar-actions">
-          {showAccountSettings && <a href="/settings/account">Account settings</a>}
+          {showAccountSettings && (
+            <a className="text-button" href="/settings/account">
+              Account settings
+            </a>
+          )}
           <ReportProblemButton compact />
           <ProfileSwitcher
             profiles={profiles}

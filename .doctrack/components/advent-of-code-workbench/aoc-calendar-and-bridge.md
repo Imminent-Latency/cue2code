@@ -4,7 +4,7 @@ type: component
 files:
   - lib/aoc-public.ts
   - lib/aoc-bridge.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -38,7 +38,7 @@ Handles unauthenticated, throttled fetching of public Advent of Code 2026 calend
   1. Sends `"ping"` via `bridge` (`lib/browser.ts`) and classifies transport failures (`classifyBridgeTransportFailure` handles unsupported browser, `UNTRUSTED_CALLER`, missing extension).
   2. Enforces `isBridgeVersionAtLeast(meta?.version, AOC_MIN_BRIDGE_VERSION)` (`extension-outdated` if lower).
   3. Checks `meta?.aocPermission !== false` (`permissions-missing` if site access to `https://adventofcode.com/*` is disabled).
-  4. Sends `"aocStatus"` and maps signed-in user/stars (`"ready"`), `RATE_LIMITED`/`429` (`"rate-limited"`), `SIGNED_OUT` (`"signed-out"` with `loginUrl`), or `"network-error"`.
+  4. Sends `"aocStatus"` and maps signed-in user/stars (`"ready"`), `RATE_LIMITED`/`429` (`"rate-limited"`), `SIGNED_OUT` (`"signed-out"` with `loginUrl`), or `"network-error"`. The ready label writes the star count in words ("Signed in as name · 6 stars", "1 star"); `tests/aoc-parser.test.ts` matches it.
 - **Login Watcher (`watchAocLogin`)**:
   - Polls `check()` starting after `firstDelayMs = 1800`, then every `intervalMs = 2500` up to `maxDurationMs = 180_000` (or until `shouldStop()` returns true).
   - Automatically closes the opened `PopupHandle` (guarded against COOP cross-origin errors) when `next.kind === "ready"` and returns a `stop()` cleanup function.

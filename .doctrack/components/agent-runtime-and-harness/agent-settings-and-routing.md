@@ -6,7 +6,7 @@ files:
   - lib/agent-settings-store.ts
   - app/api/agent/settings/route.ts
   - components/agent-settings.tsx
-last_updated: 2026-12-09
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -59,5 +59,7 @@ flowchart TD
 - **Used by**: [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`settings-view`), [[features/storage-and-profiles|Storage and Profiles]] (`data-environment`), [[features/agent-eval-suite|Agent Eval Suite]] (`eval-model-hints`)
 - **Depends on**: [[features/editor-and-languages|Editor and Languages]] (`languages`), [[features/storage-and-profiles|Storage and Profiles]] (`http-and-validation`), [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`/api/diagnostics`)
 - **Concepts & Decisions**: [[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]], [[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]], [[decisions/chose-low-effort-model-shortlist-and-profiles|Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate]]
+
+The AI mode controls are one stacked settings row (`.settings-row.settings-row-stack`, title "AI mode") holding Mantine `Checkbox` controls: "Use {label}" and, in custom mode, "Fall back to {label} when my provider is unavailable". `AgentSettings` is the Models view of Settings › AI; see [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]].
 
 General settings can present an adapter-supplied managed AI switch. Custom mode exposes model choices and an independent fallback preference. The preferences action validates its input and delegates persistence to the adapter. Managed mode omits model discovery and blocks configuration writes. The runtime resolves the effective model before transport selection.

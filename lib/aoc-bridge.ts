@@ -111,7 +111,9 @@ export async function probeAocBridge(
     const vSuffix = meta?.version ? ` (v${meta.version})` : "";
     if (status?.isSignedIn) {
       const starPart =
-        typeof status.stars === "number" ? ` · ★ ${status.stars}` : "";
+        typeof status.stars === "number"
+          ? ` · ${status.stars} ${status.stars === 1 ? "star" : "stars"}`
+          : "";
       return {
         kind: "ready",
         bridgeReachable: true,

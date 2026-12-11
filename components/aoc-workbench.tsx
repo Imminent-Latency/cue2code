@@ -6,6 +6,7 @@ import DOMPurify from "dompurify";
 import { Popover, SegmentedControl, Select } from "@mantine/core";
 import {
   ArrowLeft,
+  ArrowUpRight,
   BookMarked,
   BookOpen,
   CheckCircle2,
@@ -1784,7 +1785,18 @@ export default function AocWorkbench({
       render: () => (
         <div className="problem-description aoc-description">
           {connection.kind === "signed-out" && (
-            <Button className="button secondary compact" onClick={onSyncBridgeAction}>Sign in to AoC for personal input and submissions</Button>
+            <div className="inline-notice">
+              <span>
+                Sign in to Advent of Code for your personal input and answer
+                submissions.
+              </span>
+              <Button
+                className="button secondary compact"
+                onClick={onSyncBridgeAction}
+              >
+                Sign in to AoC <ArrowUpRight size={14} />
+              </Button>
+            </div>
           )}
           {fetchingDay && !part1HtmlSafe && (
             <EmptyState icon={<LoaderCircle className="spin" size={16} />}>

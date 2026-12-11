@@ -306,7 +306,7 @@ test("probeAocBridge detects outdated v0.1.9 extension, permissions missing, sig
   assert.equal(ready.isSignedIn, true);
   assert.equal(ready.username, "elf");
   assert.equal(ready.stars, 6);
-  assert.match(ready.label, /★ 6/);
+  assert.match(ready.label, /6 stars/);
   assert.equal(canOpenAoc(outdated), false);
   assert.equal(canOpenAoc(noPerm), false);
   assert.equal(canOpenAoc(signedOut), true);

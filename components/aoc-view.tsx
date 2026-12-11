@@ -9,7 +9,6 @@ import {
   Calendar,
   CheckCircle2,
   Code2,
-  ExternalLink,
   LoaderCircle,
   Lock,
   RefreshCw,
@@ -17,7 +16,7 @@ import {
   Snowflake,
   Star,
 } from "lucide-react";
-import { Button, EmptyState, PageHeader } from "./ui";
+import { Button, EmptyState, PageHeader, Panel } from "./ui";
 import { useManagedToast } from "./overlay-toast";
 import AocWorkbench from "./aoc-workbench";
 import { api, bridge } from "@/lib/browser";
@@ -62,16 +61,27 @@ export default function AocView(props: AocViewProps) {
   return (
     <div className="page-content aoc-page">
       <PageHeader title="Advent of Code" description="Cue2Code Bridge is required to open Advent of Code puzzles in this workspace." />
-      <EmptyState icon={<Snowflake size={20} />} action={checking ? undefined : (
-        <div className="connection-actions">
-          <Button className="button primary" onClick={onOpenConnections}>Extension setup</Button>
-          <Button className="button secondary" onClick={onRecheckBridge}>Check again</Button>
-        </div>
-      )}>
-        {checking ? "Checking for Cue2Code Bridge…" : missing
-          ? "Install the extension and allow access to adventofcode.com. You can browse puzzles without signing in."
-          : connection.detail}
-      </EmptyState>
+      <Panel className="panel">
+        <EmptyState
+          icon={checking ? <LoaderCircle className="spin" size={20} /> : <Snowflake size={20} />}
+          action={checking ? undefined : (
+            <div className="connection-actions">
+              <Button className="button primary" onClick={onOpenConnections}>
+                Open extension setup <ArrowRight size={14} />
+              </Button>
+              <Button className="button secondary" onClick={onRecheckBridge}>
+                Check again <RotateCcw size={14} />
+              </Button>
+            </div>
+          )}
+        >
+          <span>
+            {checking ? "Checking for Cue2Code Bridge…" : missing
+              ? "Install the extension and allow access to adventofcode.com. You can browse puzzles without signing in."
+              : connection.detail}
+          </span>
+        </EmptyState>
+      </Panel>
     </div>
   );
 }
@@ -305,14 +315,14 @@ function AocCalendarView({
           <>
             {connection.isSignedIn
               ? "Untimed winter puzzles in six languages."
-              : "Browse public puzzles with the extension. Sign in to Advent of Code for your personal input, stars and answer submissions."}{" "}
+              : "Sign in to Advent of Code for your personal input, stars and answer submissions."}{" "}
             <a
               className="aoc-site-link"
               href={`https://adventofcode.com/${AOC_YEAR}`}
               target="_blank"
               rel="noopener noreferrer"
             >
-              adventofcode.com/{AOC_YEAR} <ExternalLink size={14} />
+              adventofcode.com/{AOC_YEAR} <ArrowUpRight size={14} />
             </a>
           </>
         }
@@ -341,7 +351,7 @@ function AocCalendarView({
                 {connection.externalUrl ? (
                   <ArrowUpRight size={16} />
                 ) : (
-                  <ArrowRight size={16} />
+                  <RotateCcw size={16} />
                 )}
               </Button>
             )}
