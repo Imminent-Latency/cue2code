@@ -23,7 +23,13 @@ const theme = createTheme({
     '"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   fontFamilyMonospace:
     '"SFMono-Regular", Consolas, "Liberation Mono", monospace',
-  headings: { fontFamily: '"Manrope", "DM Sans", sans-serif' },
+  // The app's two weights are 400 and 500. Mantine's "medium" defaults to 600
+  // (switch, table and input labels) and its Title to 700.
+  fontWeights: { medium: "500" },
+  headings: {
+    fontFamily: '"Manrope", "DM Sans", sans-serif',
+    fontWeight: "500",
+  },
   defaultRadius: "md",
   colors: {
     mint: [

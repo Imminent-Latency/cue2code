@@ -3,12 +3,14 @@ import { Button, EmptyState, PageHeader, Panel, TextInput } from "./ui";
 import { useEffect, useState } from "react";
 import { Select } from "@mantine/core";
 import {
+  AlertTriangle,
   ArrowRight,
   ArrowUpRight,
   BookOpen,
   ChevronLeft,
   ChevronRight,
   LoaderCircle,
+  RotateCcw,
 } from "lucide-react";
 import { bridge } from "@/lib/browser";
 import type { BridgeConnection } from "@/lib/leetcode-bridge";
@@ -75,8 +77,52 @@ export default function ProblemCatalog({
     connection.isSignedIn,
     retry,
   ]);
-  const showConnectionActions =
-    !connection.isSignedIn && connection.kind !== "checking";
+  const checking = connection.kind === "checking";
+  const showConnectionActions = !connection.isSignedIn && !checking;
+  const extensionMissing = connection.kind === "extension-missing";
+  const connectionMessage =
+    connection.kind === "signed-out"
+      ? "LeetCode sign-in is optional. Sign in to run or submit solutions on LeetCode, or try the demo exercise."
+      : `${connection.label}. ${connection.detail}`;
+  // One set of connection actions, shown large in the empty state and compact
+  // in the notice above a list that is already browsable.
+  const connectionActions = (compact: boolean) => {
+    const size = compact ? " compact" : "";
+    return (
+      <div className="connection-actions library-banner-actions">
+        <Button
+          className={`button primary${size}`}
+          disabled={disabled}
+          onClick={extensionMissing ? onOpenExtensionSetup : onBridgeAction}
+        >
+          {extensionMissing ? "Open extension setup" : connection.actionLabel}
+          {extensionMissing ? (
+            <ArrowRight size={14} />
+          ) : connection.externalUrl ? (
+            <ArrowUpRight size={14} />
+          ) : (
+            <RotateCcw size={14} />
+          )}
+        </Button>
+        {connection.externalUrl && (
+          <Button
+            className={`button secondary${size}`}
+            disabled={disabled}
+            onClick={onRecheck}
+          >
+            Check status
+          </Button>
+        )}
+        <Button
+          className={`button secondary${size}`}
+          disabled={disabled}
+          onClick={() => onChoose(demoProblem.titleSlug)}
+        >
+          Try demo exercise
+        </Button>
+      </div>
+    );
+  };
   return (
     <div className="page-content">
       <PageHeader title="Problem library" />
@@ -106,55 +152,46 @@ export default function ProblemCatalog({
           ]}
         />
       </div>
-      {showConnectionActions && (
+      {checking && (
         <Panel className="panel problem-list">
-          <EmptyState
-            icon={<BookOpen size={20} />}
-            action={
-                <div className="connection-actions library-banner-actions">
-                  <Button
-                    className="button primary"
-                    disabled={disabled}
-                    onClick={connection.kind === "extension-missing" ? onOpenExtensionSetup : onBridgeAction}
-                  >
-                    {connection.kind === "extension-missing" ? "Open extension setup" : connection.actionLabel}
-                    {connection.externalUrl ? (
-                      <ArrowUpRight size={14} />
-                    ) : (
-                      <ArrowRight size={14} />
-                    )}
-                  </Button>
-                  {connection.externalUrl && (
-                    <Button
-                      className="button secondary"
-                      disabled={disabled}
-                      onClick={onRecheck}
-                    >
-                      Check status
-                    </Button>
-                  )}
-                  <Button
-                    className="button secondary"
-                    disabled={disabled}
-                    onClick={() => onChoose(demoProblem.titleSlug)}
-                  >
-                    Try demo exercise
-                  </Button>
-                </div>
-            }
-          >
-            <span>
-              {connection.kind === "signed-out"
-                ? "LeetCode sign-in is optional. Sign in to run or submit solutions on LeetCode, or try the demo exercise."
-                : `${connection.label}. ${connection.detail}`}
-            </span>
+          <EmptyState icon={<LoaderCircle className="spin" size={20} />}>
+            Checking for Cue2Code Bridge…
           </EmptyState>
         </Panel>
       )}
-      {error && <Panel className="panel">
-        <p role="status">{error}</p>
-        <Button className="button secondary" onClick={() => setRetry(value => value + 1)}>Retry problem list</Button>
-      </Panel>}
+      {showConnectionActions &&
+        (connection.bridgeReachable ? (
+          <div className="inline-notice">
+            <span>{connectionMessage}</span>
+            {connectionActions(true)}
+          </div>
+        ) : (
+          <Panel className="panel problem-list">
+            <EmptyState
+              icon={<BookOpen size={20} />}
+              action={connectionActions(false)}
+            >
+              <span>{connectionMessage}</span>
+            </EmptyState>
+          </Panel>
+        ))}
+      {error && (
+        <Panel className="panel problem-list">
+          <EmptyState
+            icon={<AlertTriangle size={20} />}
+            action={
+              <Button
+                className="button secondary"
+                onClick={() => setRetry((value) => value + 1)}
+              >
+                Retry problem list <RotateCcw size={14} />
+              </Button>
+            }
+          >
+            <span role="status">{error}</span>
+          </EmptyState>
+        </Panel>
+      )}
       {(data || loading) && (
         <Panel className="panel problem-list">
           <div className="table-header">
@@ -181,7 +218,7 @@ export default function ProblemCatalog({
               </span>
               <span className="problem-access">
                 {p.isPaidOnly ? "Premium" : "Available"}
-                <ArrowUpRight size={16} />
+                <ChevronRight size={16} />
               </span>
             </Button>
           ))}
