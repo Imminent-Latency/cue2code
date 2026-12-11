@@ -2821,7 +2821,7 @@ export function getEvalLeaderboard(
   const key = `${mode}:${preset}`;
   const [title, description] = titles[key] ?? [
     `${mode} Leaderboard (${preset})`,
-    `Aggregated per model × harness across ${includedRunIds.length} matching eval run(s).`,
+    `Aggregated per model × harness across ${includedRunIds.length} matching eval run${includedRunIds.length === 1 ? "" : "s"}.`,
   ];
 
   return {

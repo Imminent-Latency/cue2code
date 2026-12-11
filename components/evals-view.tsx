@@ -909,9 +909,10 @@ export default function EvalsView({
               </Badge>
               <span
                 className="eval-run-meta-text"
-                title={`Auditor: ${summary.auditor} · ${summary.modelCount} model(s) · ${summary.suite} suite`}
+                title={`Auditor: ${summary.auditor} · ${summary.modelCount} ${summary.modelCount === 1 ? "model" : "models"} · ${summary.suite} suite`}
               >
-                Auditor {summary.auditor} · {summary.modelCount} model(s) · {summary.suite}{" "}
+                Auditor {summary.auditor} · {summary.modelCount}{" "}
+                {summary.modelCount === 1 ? "model" : "models"} · {summary.suite}{" "}
                 suite
               </span>
             </div>
@@ -1085,8 +1086,10 @@ export default function EvalsView({
               {leaderboard && leaderboard.includedRunIds.length > 0 && (
                 <details className="eval-source-details">
                   <summary>
-                    Merged {leaderboard.includedRunIds.length} run(s) ·{" "}
-                    {leaderboard.totalCases} unique case(s)
+                    Merged {leaderboard.includedRunIds.length}{" "}
+                    {leaderboard.includedRunIds.length === 1 ? "run" : "runs"} ·{" "}
+                    {leaderboard.totalCases} unique{" "}
+                    {leaderboard.totalCases === 1 ? "case" : "cases"}
                   </summary>
                   <div className="eval-source-chips">
                     {leaderboard.includedRunIds.map((id) => (
@@ -1420,7 +1423,7 @@ export default function EvalsView({
                   gate="= 0"
                   pass={summary.questionReviewMetrics.lateReceiptCrashes === 0}
                   value={String(summary.questionReviewMetrics.lateReceiptCrashes)}
-                  detail={`${summary.questionReviewMetrics.sanitizedRuns} run(s) auto-sanitized (${summary.questionReviewMetrics.totalSanitizationNotes} notes)`}
+                  detail={`${summary.questionReviewMetrics.sanitizedRuns} ${summary.questionReviewMetrics.sanitizedRuns === 1 ? "run" : "runs"} auto-sanitized (${summary.questionReviewMetrics.totalSanitizationNotes} notes)`}
                 />
                 <EvalKpi
                   label="Milestone recall"

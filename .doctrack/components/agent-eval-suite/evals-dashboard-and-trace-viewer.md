@@ -5,6 +5,14 @@ files:
   - components/evals-view.tsx
   - components/evals-charts.tsx
   - components/evals-trace-viewer.tsx
+  - components/docs/docs.module.css
+  - components/docs/docs-shell.tsx
+  - components/docs/model-leaderboards-client.tsx
+  - app/docs/layout.tsx
+  - app/docs/page.tsx
+  - app/docs/leaderboards/page.tsx
+  - app/docs/evals/page.tsx
+  - app/docs/usage/page.tsx
 last_updated: 2026-12-10
 status: active
 tags:
@@ -68,7 +76,17 @@ flowchart TD
   - Sub-views: **Story** (`StepCard` per step: `python-cell`, `tool-call`, `hydrator`, `audit`, `validation-error`, `stall`, `question-summary`, `stage-header`, `reply`, `error`), **Workflow map** (`WorkflowTraceVisuals` + stage switcher buttons), and **Event log** (`RawEventAccordion`).
   - **Condensed story**: each card head (`StepHead`, a `<button aria-expanded>` when collapsible) shows title, badges, seq/duration and, while folded, a one-line monospace preview (`stepPreview`: first code line, compact JSON arguments, first issue, or the error / last traceback line in red). `defaultExpanded` opens failed Python cells, rejected audits/hydrator checks and replies; tool calls and passing cells start folded. Open state lives in the viewer (`stepOpen` overrides, reset per loaded trace). Code/JSON blocks are capped at 280px with internal scroll.
 
+### Public docs pages (`app/docs/*`, `components/docs/*`)
+- **Shell (`DocsShell`, `components/docs/docs-shell.tsx`)**: a header with the wordmark, a quiet "Docs" label and "Open workspace"; a 240px sidebar that becomes a row of links at 900px and below. The pages are server components that read `data/eval-benchmarks.json` through `lib/eval-benchmarks.ts`; they render without the workspace shell and without `/api/state`. Tab titles are brand-first ("Cue2Code · Docs · Model leaderboards").
+- **Styles (`components/docs/docs.module.css`)**: only the `:root` tokens from `app/globals.css` (ramp, spacing, radii, type). No colour literal, no text below 12px, weights 400 and 500 (600 only on the wordmark). Tags are the global `.pill`; the table's "Show all" button is the global `.earlier-show-all`.
+- **Leaderboards (`ModelLeaderboardsClient`, `components/docs/model-leaderboards-client.tsx`)**: a level-3 `SectionSwitch` (`section`) shows one of two views. *Recommended picks* is a grid of role cards (`snapshot.recommendedByRole`), each with its picks per provider family and an "N cases" link that calls `selectMode(role.mode)` and opens the explorer. *Benchmark explorer* has one toolbar (benchmark `Select` with the case count in each option, provider `Select`, search `TextInput`, sort `Select`), a gate row (gate labels as `.pill` tags and the "Only models passing all N gates" `Checkbox`, shown only for gated benchmarks), `SpeedAccuracyChart`, and the table. `selectMode` resets the gate filter and any sort option the new benchmark does not offer.
+- **Chart (`SpeedAccuracyChart`)**: pass rate against median latency, drawn at the measured width of its card (`useMeasuredWidth` from `components/rating-trajectory.tsx`) so labels stay 12px. Colours are CSS variables; a model that misses a gate is drawn at 45% opacity. The first model is highlighted until another point is hovered; its label is drawn last, above the point, with a halo. The SVG is `role="img"` with a label that points to the table, and points respond to hover only.
+- **Table**: `ROW_LIMIT = 12` rows, then "Show all N (M more)". Figure columns (`styles.num`) align right; gates read `5/5` in mint when all passed and amber otherwise; the pass bar is neutral; `Metrics` keeps each metric on one line so the cell wraps between metrics. The model spec stays on one line, so at 1024px and below the table scrolls inside its card.
+- **Provider family (`Family`)**: a dot in the series colour (`FAMILY_COLORS`: `--mint`, `--blue`, `--amber`, `--wf-tone-analysis`, `--muted`) and the label from `PROVIDER_FAMILY_LABELS`, the same in the chart legend, the table and the role cards.
+- **Copy**: `/docs/usage` quotes Settings labels exactly as the app shows them ("Problem library", "Evidence verification", "Background & usage controls"); check them when a Settings label changes.
+
 ## Relationships
 - **Part of**: [[features/agent-eval-suite|Agent Eval Suite]]
+- **Decisions**: [[decisions/chose-app-tokens-and-two-views-for-docs-pages|Chose the App's Tokens and Two Views for the Public Docs Pages]]
 - **Depends on**: [[components/agent-eval-suite/eval-api-routes|Eval API Routes]], [[components/agent-eval-suite/eval-suite-store-and-hints|Eval Suite Store and Hints]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`workflow-trace-visuals`, `agent-workflow-graph`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`ui`, `overlay-toast`, `coach-text`)
 - **Concepts & References**: [[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]], [[references/imported/STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION|Stage-C SDK Pilot Results and Recommendation]]

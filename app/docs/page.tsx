@@ -1,5 +1,10 @@
 import Link from "next/link";
-import { ArrowRight, FlaskConical, SlidersHorizontal, Trophy } from "lucide-react";
+import {
+  ArrowRight,
+  FlaskConical,
+  SlidersHorizontal,
+  Trophy,
+} from "lucide-react";
 import { getPublishedEvalSnapshot } from "@/lib/eval-benchmarks";
 import styles from "@/components/docs/docs.module.css";
 
@@ -9,79 +14,97 @@ export default function DocsOverviewPage() {
   return (
     <>
       <header className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>Cue2Code Documentation</h1>
+        <h1 className={styles.pageTitle}>Documentation</h1>
         <p className={styles.lead}>
-          Reference guides for Cue2Code&apos;s coding practice loop, BYOK model
-          customization, and published multi-model evaluation benchmarks.
+          How the Cue2Code practice loop works, how to route each AI role to
+          your own models (BYOK), and the published benchmarks behind the model
+          suggestions.
         </p>
       </header>
 
-      <section className={styles.statGrid} aria-label="Published benchmark snapshot summary">
+      <section
+        className={styles.statGrid}
+        aria-label="Published benchmark snapshot summary"
+      >
         <div className={styles.statCard}>
+          <span className={styles.statLabel}>Benchmarked models</span>
           <span className={styles.statValue}>
             {snapshot.summary.totalBenchmarkedModels}
           </span>
-          <span className={styles.statLabel}>Benchmarked models</span>
         </div>
         <div className={styles.statCard}>
-          <span className={styles.statValue}>{snapshot.summary.totalModes}</span>
-          <span className={styles.statLabel}>Agent roles &amp; eval modes</span>
+          <span className={styles.statLabel}>Agent roles and eval modes</span>
+          <span className={styles.statValue}>
+            {snapshot.summary.totalModes}
+          </span>
         </div>
         <div className={styles.statCard}>
+          <span className={styles.statLabel}>Benchmark fixtures</span>
           <span className={styles.statValue}>
             {snapshot.summary.totalFixtureCases}
           </span>
-          <span className={styles.statLabel}>Golden benchmark fixtures</span>
         </div>
         <div className={styles.statCard}>
+          <span className={styles.statLabel}>Benchmark runs aggregated</span>
           <span className={styles.statValue}>
             {snapshot.summary.totalAggregatedRuns}
           </span>
-          <span className={styles.statLabel}>Aggregated benchmark runs</span>
         </div>
       </section>
 
       <section className={styles.cardGrid} aria-label="Documentation guides">
-        <Link href="/docs/leaderboards" className={`${styles.card} ${styles.cardLink}`}>
+        <Link
+          href="/docs/leaderboards"
+          className={`${styles.card} ${styles.cardLink}`}
+        >
           <h2 className={styles.cardTitle}>
-            <span>Model Leaderboards</span>
+            <span>Model leaderboards</span>
             <Trophy size={16} />
           </h2>
           <p className={styles.cardBody}>
-            Compare {snapshot.summary.totalBenchmarkedModels} open-weight and frontier
-            models across all {snapshot.summary.totalModes} agent roles — filter by
-            provider, sort by speed or quality gates, and pick the best BYOK routing.
+            Compare {snapshot.summary.totalBenchmarkedModels} open-weight and
+            frontier models across all {snapshot.summary.totalModes} agent
+            roles. Filter by provider, sort by speed or quality gates, and
+            choose a model for each role.
           </p>
-          <span className={styles.pill} style={{ alignSelf: "flex-start" }}>
-            Open leaderboards <ArrowRight size={12} style={{ marginLeft: 4 }} />
+          <span className={styles.cardAction}>
+            Open leaderboards <ArrowRight size={14} />
           </span>
         </Link>
 
-        <Link href="/docs/evals" className={`${styles.card} ${styles.cardLink}`}>
+        <Link
+          href="/docs/evals"
+          className={`${styles.card} ${styles.cardLink}`}
+        >
           <h2 className={styles.cardTitle}>
-            <span>Eval Methodology &amp; Results</span>
+            <span>Eval methodology</span>
             <FlaskConical size={16} />
           </h2>
           <p className={styles.cardBody}>
-            Understand how Evidence Auditor, Question Review, Reference Help, Debrief,
-            Skill Rating, and Socratic Reflection are benchmarked, gated, and judged.
+            How Evidence Auditor, Question Review, Reference Help, Debrief,
+            Skill Rating and Socratic Reflection are benchmarked, gated and
+            judged.
           </p>
-          <span className={styles.pill} style={{ alignSelf: "flex-start" }}>
-            Read methodology <ArrowRight size={12} style={{ marginLeft: 4 }} />
+          <span className={styles.cardAction}>
+            Read methodology <ArrowRight size={14} />
           </span>
         </Link>
 
-        <Link href="/docs/usage" className={`${styles.card} ${styles.cardLink}`}>
+        <Link
+          href="/docs/usage"
+          className={`${styles.card} ${styles.cardLink}`}
+        >
           <h2 className={styles.cardTitle}>
-            <span>Platform Usage &amp; BYOK</span>
+            <span>Platform usage and BYOK</span>
             <SlidersHorizontal size={16} />
           </h2>
           <p className={styles.cardBody}>
-            Learn how timed practice sessions, the Cue2Code Bridge browser extension,
-            BYOK provider routing, background usage toggles, and skill ratings work.
+            How timed practice sessions, the Cue2Code Bridge browser extension,
+            BYOK provider routing, background usage toggles and skill ratings
+            work.
           </p>
-          <span className={styles.pill} style={{ alignSelf: "flex-start" }}>
-            Read usage guide <ArrowRight size={12} style={{ marginLeft: 4 }} />
+          <span className={styles.cardAction}>
+            Read usage guide <ArrowRight size={14} />
           </span>
         </Link>
       </section>
@@ -91,16 +114,16 @@ export default function DocsOverviewPage() {
         <p className={styles.cardBody}>
           Every published benchmark in{" "}
           <Link href="/docs/leaderboards" className={styles.inlineLink}>
-            Model Leaderboards
+            Model leaderboards
           </Link>{" "}
-          also powers the inline quality and latency hints inside{" "}
-          <strong>Settings → General</strong>, helping you mix fast open-weight models
-          for deterministic checks (like Auditor and Rating) with deep reasoning models
-          for Socratic reflection.
+          also feeds the quality and latency hints beside each model in{" "}
+          <strong>Settings → General</strong>, so you can pair fast open-weight
+          models for deterministic checks (such as the auditor and rating) with
+          deeper reasoning models for reflection.
         </p>
         <p className={styles.cardBody}>
-          Local contributors running Cue2Code from source can also enable the
-          interactive Eval Suite module via{" "}
+          Contributors running Cue2Code from source can also turn on the
+          interactive Eval suite with{" "}
           <code className={styles.codeInline}>npm run dev:evals</code> (or{" "}
           <code className={styles.codeInline}>C2C_ENABLE_EVAL_SUITE=1</code>).
         </p>

@@ -584,7 +584,7 @@ export class OpenAiCompatRuntime {
       models: rawModels,
       detail:
         rawModels.length > 0
-          ? `Connected in ${latencyMs}ms · ${rawModels.length} model(s) listed`
+          ? `Connected in ${latencyMs}ms · ${rawModels.length} ${rawModels.length === 1 ? "model" : "models"} listed`
           : `Connected in ${latencyMs}ms`,
     };
   }
