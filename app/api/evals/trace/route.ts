@@ -1,12 +1,17 @@
 import { z } from "zod";
 import { getEvalTraceDetail, listEvalTraces } from "@/lib/eval-suite-store";
 import { failure, json, localRequest } from "@/lib/http";
+import { assertCapability } from "@/lib/platform";
 
 export const runtime = "nodejs";
 
 export async function GET(req: Request) {
   try {
     await localRequest(req);
+    assertCapability(
+      "evalSuite",
+      "The eval suite module is disabled. Start locally with C2C_ENABLE_EVAL_SUITE=1 (or npm run dev:evals) to enable it.",
+    );
     const q = z
       .object({
         run: z.string().min(1).max(120),
