@@ -22,7 +22,7 @@ import { useManagedToast } from "./overlay-toast";
 import AocWorkbench from "./aoc-workbench";
 import { api, bridge } from "@/lib/browser";
 import { hydrateAocDayFromCache } from "@/lib/client-problem-cache";
-import type { AocConnection } from "@/lib/aoc-bridge";
+import { canOpenAoc, type AocConnection } from "@/lib/aoc-bridge";
 import {
   AOC_YEAR,
   defaultAocCalendar,
@@ -44,15 +44,7 @@ function formatCountdown(seconds: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
 }
 
-export default function AocView({
-  connection,
-  activeDayNumber,
-  onBridgeAction,
-  onRecheckBridge,
-  onOpenConnections,
-  onActiveDayChange,
-  onLanguageChange,
-}: {
+type AocViewProps = {
   connection: AocConnection;
   activeDayNumber?: number;
   onBridgeAction: () => void;
@@ -60,7 +52,33 @@ export default function AocView({
   onOpenConnections: () => void;
   onActiveDayChange: (day: number | null) => void;
   onLanguageChange?: (language: LanguageId) => void;
-}) {
+};
+
+export default function AocView(props: AocViewProps) {
+  const { connection, onOpenConnections, onRecheckBridge } = props;
+  if (canOpenAoc(connection)) return <AocCalendarView {...props} />;
+  const checking = connection.kind === "checking";
+  const missing = connection.kind === "extension-missing";
+  return (
+    <div className="page-content aoc-page">
+      <PageHeader title="Advent of Code" description="Cue2Code Bridge is required to open Advent of Code puzzles in this workspace." />
+      <EmptyState icon={<Snowflake size={20} />} action={checking ? undefined : (
+        <div className="connection-actions">
+          <Button className="button primary" onClick={onOpenConnections}>Extension setup</Button>
+          <Button className="button secondary" onClick={onRecheckBridge}>Check again</Button>
+        </div>
+      )}>
+        {checking ? "Checking for Cue2Code Bridge…" : missing
+          ? "Install the extension and allow access to adventofcode.com. You can browse puzzles without signing in."
+          : connection.detail}
+      </EmptyState>
+    </div>
+  );
+}
+
+function AocCalendarView({
+  connection, activeDayNumber, onBridgeAction, onActiveDayChange, onLanguageChange,
+}: AocViewProps) {
   const [calendar, setCalendar] = useState<AocCalendar>(() =>
     defaultAocCalendar(),
   );
@@ -104,46 +122,36 @@ export default function AocView({
   }, [loadLocal]);
 
   const syncCalendar = useCallback(
-    async (force = true) => {
+    async () => {
       setSyncing(true);
       setError("");
       try {
-        if (connection.kind === "ready") {
-          const fetched = await bridge("aocCalendar", { year: AOC_YEAR });
-          const saved = await api("/api/aoc", {
-            action: "save-calendar",
-            calendar: fetched,
-          });
-          setCalendar(saved.calendar);
-          setSummaries(saved.days ?? []);
-        } else {
-          const saved = await api("/api/aoc", {
-            action: "fetch-public-calendar",
-            force,
-          });
-          setCalendar(saved.calendar);
-          setSummaries(saved.days ?? []);
-        }
+        const calendar = await bridge("aocCalendar", { year: AOC_YEAR });
+        const saved = await api("/api/aoc", { action: "save-calendar", calendar });
+        setCalendar(saved.calendar);
+        setSummaries(saved.days ?? []);
       } catch (e) {
         setError(errorText(e));
       } finally {
         setSyncing(false);
       }
     },
-    [connection.kind],
+    [],
   );
 
-  // Sync automatically on first visit or when bridge finishes signing in.
+  const lastAutoSync = useRef<boolean | undefined>(undefined);
+  // Attempt once per sign-in state. The sync button can always retry.
   useEffect(() => {
     if (loading || activeDay) return;
     const stale =
       !calendar.fetchedAt || Date.now() - calendar.fetchedAt > 60_000;
     const authMismatch =
-      connection.kind === "ready" && !calendar.isSignedIn;
-    if (stale || authMismatch) {
-      void syncCalendar(false);
+      connection.isSignedIn !== calendar.isSignedIn;
+    if ((stale || authMismatch) && lastAutoSync.current !== connection.isSignedIn) {
+      lastAutoSync.current = connection.isSignedIn;
+      void syncCalendar();
     }
-  }, [loading, activeDay, connection.kind, calendar.fetchedAt, calendar.isSignedIn, syncCalendar]);
+  }, [loading, activeDay, connection.isSignedIn, calendar.fetchedAt, calendar.isSignedIn, syncCalendar]);
 
   const openDay = useCallback(
     async (dayNum: number, notifyRoute = true) => {
@@ -292,8 +300,9 @@ export default function AocView({
         title="Advent of Code 2026"
         description={
           <>
-            Untimed winter puzzles, solved locally in six languages. Kept out
-            of ratings, prescriptions and reflections.{" "}
+            {connection.isSignedIn
+              ? "Untimed winter puzzles in six languages."
+              : "Browse public puzzles with the extension. Sign in to Advent of Code for your personal input, stars and answer submissions."}{" "}
             <a
               className="aoc-site-link"
               href={`https://adventofcode.com/${AOC_YEAR}`}
@@ -315,7 +324,7 @@ export default function AocView({
             <Button
               className="button secondary"
               disabled={syncing}
-              onClick={() => void syncCalendar(true)}
+              onClick={() => void syncCalendar()}
             >
               <RefreshCw
                 size={14}

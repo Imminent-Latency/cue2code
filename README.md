@@ -21,7 +21,7 @@ On macOS or Linux, install Node.js 26 or newer with npm. [Clone or download Cue2
 npm run local
 ```
 
-The first run needs internet access. It installs locked dependencies, prepares the browser language runtimes, builds Cue2Code, and starts the practice server. Open **[http://127.0.0.1:4318](http://127.0.0.1:4318)**. To try the app immediately, go to **Settings → Connections → Open a demo assessment**. Practice data stays in local SQLite files.
+The first run needs internet access. It installs locked dependencies, prepares the browser language runtimes, builds Cue2Code, and starts the practice server. Open **[http://127.0.0.1:4318](http://127.0.0.1:4318)**. To try the app immediately, go to **Settings → IDE → Open a demo assessment**. Practice data stays in local SQLite files.
 
 **To stop**, press Ctrl+C in the terminal. **To return**, run `npm start` from the same directory. After updating the checkout, run `npm run local` to rebuild it.
 
@@ -30,7 +30,7 @@ The first run needs internet access. It installs locked dependencies, prepares t
 1. Open `chrome://extensions` in your regular Chromium browser profile. In Edge, use `edge://extensions`.
 2. Enable **Developer mode**, choose **Load unpacked**, and select the **`spikes/leetcode/extension`** folder inside the checkout. The launcher prints its full path.
 3. The **Cue2Code Local Bridge** setup tab opens. Select the site you want and approve the browser prompt. You can return here from the extension’s **Details → Extension options**.
-4. Refresh **Settings → Connections** in Cue2Code in that browser. Sign in to the site when prompted. After an extension update, click **Reload** on its extensions page.
+4. Refresh **Settings → Connections** in Cue2Code in that browser. Site sign-in is optional. Use Advent of Code while signed out to browse public puzzles, then sign in for personal inputs and submissions. After an extension update, click **Reload** on its extensions page.
 
 <details>
 <summary>Enable AI coaching</summary>

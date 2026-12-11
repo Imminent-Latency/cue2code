@@ -85,3 +85,5 @@ flowchart TD
 - **Disk Layout & Legacy VFS Migration**: Per-day workspaces live on disk at `<aocWorkspacesRoot>/<year>/dayNN/<language>/` (defaulting to `"src/Main.java"` or `"src/main.cpp"` plus `input.txt`). On first access (`ws-init:<year>:<day>:<language>`), `AocStore.ensureProjectForDay` migrates any custom legacy `aoc_project_files` or `aoc_days.sources` entries onto disk.
 - **Submission Guardrails**: `computeSubmissionGuardrails` prevents redundant AoC submissions on solved parts, active rate-limit cooldowns, exact duplicate wrong guesses, and integers outside known `too-low`/`too-high` `BigInt` bounds—surfaced directly inside the `Submissions` bottom tab alongside the `Use last line` shortcut.
 - **Promptbook Help UI**: `AocWorkbench` embeds `AocHelpChat` (`components/aoc-help.tsx`) in the right dock, backed by `/api/aoc/help`.
+
+The calendar and day routes check the browser bridge before loading any puzzle data. A signed-out bridge can read public calendars and puzzle descriptions. Personal input and submission require Advent of Code sign-in.

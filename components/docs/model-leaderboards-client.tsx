@@ -418,7 +418,7 @@ export default function ModelLeaderboardsClient({
         <p className={styles.lead}>
           Compare {snapshot.summary.totalBenchmarkedModels} models across all{" "}
           {snapshot.summary.totalModes} Cue2Code agent roles before you choose a
-          model for each role in <strong>Settings → General</strong>. Every
+          model for each role in <strong>Settings → AI</strong>. Every
           benchmark runs at <code className={styles.codeInline}>low</code>{" "}
           reasoning effort.
         </p>

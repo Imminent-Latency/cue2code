@@ -179,6 +179,9 @@ flowchart TD
 | components/overlay-toast.tsx                               | workspace-shell-and-routing      | overlay-toast-system              |
 | components/welcome-onboarding.tsx                          | workspace-shell-and-routing      | onboarding-and-settings           |
 | components/settings-view.tsx                               | workspace-shell-and-routing      | onboarding-and-settings           |
+| components/ai-connections.tsx | workspace-shell-and-routing | onboarding-and-settings |
+| components/ide-settings.tsx | workspace-shell-and-routing | onboarding-and-settings |
+| components/profile-settings.tsx | workspace-shell-and-routing | onboarding-and-settings |
 | components/connections-view.tsx                            | workspace-shell-and-routing      | onboarding-and-settings           |
 | components/code-editor.tsx                                 | editor-and-languages             | monaco-code-editor                |
 | lib/editor-context.ts                                      | editor-and-languages             | monaco-code-editor                |

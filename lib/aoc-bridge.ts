@@ -36,6 +36,10 @@ export type AocConnection = {
   checkedAt: number;
 };
 
+export function canOpenAoc(connection: AocConnection): boolean {
+  return connection.kind === "ready" || connection.kind === "signed-out";
+}
+
 export function initialAocConnection(now = Date.now()): AocConnection {
   return {
     kind: "checking",
@@ -62,9 +66,6 @@ export async function probeAocBridge(
     meta = await send("ping");
   } catch (e) {
     const failure = classifyBridgeTransportFailure(e, now);
-    if (failure?.kind === "extension-missing" || failure?.kind === "unsupported-browser") {
-      return { ...failure, detail: failure.detail + " Public descriptions and manual paste are available." };
-    }
     return (
       failure ?? {
         kind: "extension-missing",
@@ -131,8 +132,8 @@ export async function probeAocBridge(
       isSignedIn: false,
       version: meta?.version,
       hasSessionCookie: meta?.hasAocSessionCookie,
-      label: "Bridge connected · AoC sign-in needed",
-      detail: `Extension${vSuffix} is active, but this browser isn't signed in to Advent of Code 2026.`,
+      label: "Bridge connected · AoC signed out",
+      detail: `Extension${vSuffix} is active. Sign in for personal inputs, stars and answer submissions.`,
       actionLabel: "Sign in to AoC",
       externalUrl: status?.loginUrl || AOC_LOGIN_URL,
       checkedAt: now,
@@ -158,7 +159,7 @@ export async function probeAocBridge(
         bridgeReachable: true,
         isSignedIn: false,
         version: meta?.version,
-        label: "Bridge connected · AoC sign-in needed",
+        label: "Bridge connected · AoC signed out",
         detail: message,
         actionLabel: "Sign in to AoC",
         externalUrl: AOC_LOGIN_URL,

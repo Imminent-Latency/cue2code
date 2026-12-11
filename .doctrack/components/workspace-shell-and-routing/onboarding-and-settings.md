@@ -5,6 +5,9 @@ files:
   - components/welcome-onboarding.tsx
   - components/settings-view.tsx
   - components/connections-view.tsx
+  - components/profile-settings.tsx
+  - components/ide-settings.tsx
+  - components/ai-connections.tsx
 last_updated: 2026-12-11
 status: active
 tags:
@@ -16,7 +19,7 @@ tags:
 # Onboarding and Settings
 
 ## Responsibility
-Implements the 4-step first-run profile onboarding wizard (`WelcomeOnboarding`), the tabbed `SettingsView` hub (`General`, `Connections`, `Data & snapshots`), and the `ConnectionsView` service/toolchain diagnostics panel (`ConnectionLine`).
+Implements the 4-step first-run profile onboarding wizard (`WelcomeOnboarding`), the tabbed `SettingsView` hub for profile, AI, IDE and connection preferences, and the `ConnectionsView` service/toolchain diagnostics panel (`ConnectionLine`).
 
 ## Architecture & Key Symbols
 
@@ -35,34 +38,14 @@ Implements the 4-step first-run profile onboarding wizard (`WelcomeOnboarding`),
 - **Persistence**: `finishOnboarding("finish" | "skip")` posts `{ action: "set-onboarding", startingTier, language, preferences?, welcomeDismissed: true }` to `/api/ratings` and invokes `onComplete(language)`.
 
 ### `components/settings-view.tsx`
-- **Types & Constants**: `SettingsPage` uses `SettingsPageId`. The labels are General, Connections, Data & snapshots, and Reports.
-- **`SettingsView`**: Pure shell around `<PageHeader title="Settings" />` and `<PageTabs>` (`PageTabPanel` per section; only the active section is mounted since `PageTabs` uses `keepMounted={false}`). Receives pre-built `pages` from `Workspace` (`AgentSettings`, `ConnectionsView`, `DataManagement`, `ReviewFlags`).
+Settings opens on Profiles. The former General URL also opens this tab. Tabs use the existing workspace router and mount only the selected panel.
 
-### `components/connections-view.tsx`
-- The Extension setup disclosure guides users through Load unpacked, the bridge permission page, and checking the session in the same browser. See [[guides/setup|Setup]].
-- **`ConnectionsView`** (`ConnectionsViewProps`): Pure `.connections-page` view displaying status cards (`Panel.connection-card`) for:
-  1. **LeetCode** (`BridgeConnection`): Status line, primary connect/verify action, `"Check status"`, and an "Extension setup" `<details className="connection-setup">` auto-expanded when `kind` is `"extension-missing" | "permissions-missing" | "untrusted-origin"` (not `unsupported-browser`: the status already says which browser to use, and the setup steps do not help there).
-  2. **Advent of Code 2026** (`AocConnection`, optional): Status line + login/recheck actions. When both bridges report the same browser-level failure (`sharedBridgeIssue`: `unsupported-browser` or `untrusted-origin`, bridge unreachable), the AoC card shows a single "Waiting on the browser bridge (see LeetCode)" line with no actions, and the LeetCode action re-checks both bridges.
-  3. **AI learning team** (`agentStatus`): Renders per-provider `<ConnectionLine>` rows (`agentStatus.providers`, including `Expected: …` quality/speed summaries when provided by `/api/agent`) or fallback runtime line, plus `"Refresh runtimes"` / `"Sign in with ChatGPT"` and `"Choose models"` navigation.
-  4. **Custom OpenAI-Compatible Providers**: Embeds `<OpenAiProvidersCard onProvidersChanged={onRefreshRuntimes} />`.
-  5. **Editor languages** (`.runtime-card`): one card for all six languages. Its status line reads "N of 6 languages ready" (warn tone with the failing states when any language reports an error) and its action "Warm up all" calls `onWarmJava`, `onWarmCpp` and `onWarmEngine` for Python, JavaScript, TypeScript and Rust. Below it a `.connection-runtime-list` has one `.connection-runtime-row` per language (state icon, name, state, one-line detail truncated with a `title`, and a compact per-language "Warm up" button, hidden while the language is ready or already warming). Java uses `javaStatus`/`javaDetail` with `JAVA_ERROR_RE`, C++ uses `cppStatus`/`cppDetail`, the other four use `engineStatuses` with `ENGINE_READY_STATES`/`ENGINE_ERROR_RE`. An "About these runtimes" disclosure (`.connection-runtime-about`) holds the per-runtime explanations and the Third-Party Runtime Notices link.
-  6. **Local demo exercise**: Launches the offline demo assessment (`onOpenDemo`).
-- **Layout**: Wide (>1240px) cards share subgrid tracks (icon · main · status · actions); a card's buttons stack at one width in the shared action column, and status notes indent to the status-line text column. Empty action areas are hidden.
-- **`ConnectionLine`**: Exported reusable status row (`ok`, `tone?: "ok" | "warn" | "pending"`, `label`, `detail`, `expected?: string`) shared between `ConnectionsView` and `WelcomeOnboarding`.
-
-## Internal Logic
-
-```mermaid
-flowchart TD
-    WS[workspace-controller] -->|showOnboarding| ONB[WelcomeOnboarding 4-Step Wizard]
-    ONB -->|POST /api/ratings| WS
-    WS -->|view = settings| SET[SettingsView]
-    SET -->|general| GEN[AgentSettings]
-    SET -->|connections| CONN[ConnectionsView]
-    SET -->|data| DATA[DataManagement]
-    ONB --> CL[ConnectionLine]
-    CONN --> CL
-```
+- **Profiles** holds the active practice language and, when the registry permits it, profile creation, switching, renaming and confirmed deletion.
+- **Account** is available when the host supplies account controls.
+- **AI** holds the AI mode, managed fallback, model settings, learning team and provider connectors. The last three are available in custom mode.
+- **IDE** holds the standalone IDE link, demo assessment and language runtime checks.
+- **Connections** shows LeetCode and Advent of Code bridge status, permissions and optional sign-in actions. Bridge setup appears inline on the relevant site pages.
+- **Data & snapshots** and **Reports** retain their existing routes.
 
 ## Relationships
 - **Part of**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]]

@@ -37,11 +37,6 @@ import {
   type QualityTier,
   type SpeedTier,
 } from "@/lib/agent-settings";
-import {
-  ALL_LANGUAGE_IDS,
-  languageConfig,
-  type LanguageId,
-} from "@/lib/languages";
 import type { UsageSummary } from "@/lib/agent-trace-types";
 
 // What each platform preset does, shown as a second line in its menu.
@@ -83,16 +78,10 @@ function ExpectationPills({
 
 export default function AgentSettings({
   policy, onPolicyChange,
-  language = "java",
-  profileName,
-  onLanguageChange,
   onOpenUsage,
 }: {
   policy?: PlatformContext["aiConfiguration"];
   onPolicyChange?: (policy: NonNullable<PlatformContext["aiConfiguration"]>) => void;
-  language?: LanguageId;
-  profileName?: string;
-  onLanguageChange?: (lang: LanguageId) => Promise<void> | void;
   onOpenUsage?: () => void;
 } = {}) {
   const [settings, setSettings] = useState<Settings>();
@@ -102,8 +91,6 @@ export default function AgentSettings({
   const [modelHints, setModelHints] = useState<Record<string, EvalModelHint>>({});
   const [usage, setUsage] = useState<UsageSummary>();
   const [busy, setBusy] = useState(false);
-  const [langBusy, setLangBusy] = useState(false);
-  const [langNotice, setLangNotice] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const managed = policy?.mode === "managed";
@@ -274,23 +261,6 @@ export default function AgentSettings({
       }
     : undefined;
   const dirty = !!settings && JSON.stringify(settings) !== saved;
-  const handleLanguageChange = async (value: LanguageId) => {
-    setLangBusy(true);
-    setLangNotice("");
-    setError("");
-    try {
-      await onLanguageChange?.(value);
-      setLangNotice(
-        profileName
-          ? `Practice language updated for ${profileName}.`
-          : "Practice language updated.",
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setLangBusy(false);
-    }
-  };
   useManagedToast(
     "agent-settings-error",
     error
@@ -321,41 +291,8 @@ export default function AgentSettings({
   );
   return (
     <div className="settings-subpage general-settings">
-      <p className="subpage-description">
-        Practice language and AI preferences.
-      </p>
       <Stack gap="md">
         <Paper withBorder className="settings-card settings-rows">
-          <div className="settings-row">
-            <div className="settings-row-text">
-              <Title order={2} className="settings-row-title">
-                Practice language
-              </Title>
-              <Text className="settings-help">
-                Used across new assessments, daily problem recommendations, and
-                editor checks{profileName ? ` for ${profileName}` : ""}.
-              </Text>
-              {langNotice && (
-                <Text className="settings-caption" role="status">
-                  {langNotice}
-                </Text>
-              )}
-            </div>
-            <Select
-              aria-label="Practice language"
-              className="settings-row-control"
-              allowDeselect={false}
-              value={language}
-              disabled={langBusy}
-              data={ALL_LANGUAGE_IDS.map((id) => ({
-                value: id,
-                label: languageConfig(id).label,
-              }))}
-              onChange={(value) => {
-                if (value) void handleLanguageChange(value as LanguageId);
-              }}
-            />
-          </div>
           {policy && <div className="settings-row">
             <label>
               <input type="checkbox" checked={managed} disabled={busy}

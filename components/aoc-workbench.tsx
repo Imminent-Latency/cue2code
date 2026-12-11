@@ -571,59 +571,43 @@ export default function AocWorkbench({
   };
 
   const handleRefreshDay = useCallback(
-    async (force = true) => {
+    async () => {
       setFetchingDay(true);
       setError("");
       try {
-        let updated: AocDayRecord;
-        if (connection.kind === "ready") {
-          const fetched = await bridge("aocDay", {
-            year: AOC_YEAR,
-            day: day.day,
-          });
-          await cacheAocDay(AOC_YEAR, day.day, {
-            title: fetched.title,
-            part1Html: fetched.part1Html,
-            part2Html: fetched.part2Html,
-            examples: fetched.examples,
-          }).catch(() => {});
-          const res = await api("/api/aoc", {
-            action: "save-day",
-            payload: fetched,
-            sourceMode: "bridge",
-          });
-          updated = await hydrateAocDayFromCache({
-            ...res.day,
-            part1Html: fetched.part1Html,
-            ...(fetched.part2Html ? { part2Html: fetched.part2Html } : {}),
-            ...(fetched.examples?.length
-              ? {
-                  examples: [
-                    ...res.day.examples,
-                    ...fetched.examples.filter(
-                      (ex: { input: string }) =>
-                        !res.day.examples.some(
-                          (existing: { input: string }) => existing.input === ex.input,
-                        ),
-                    ),
-                  ],
-                }
-              : {}),
-          });
-        } else {
-          const res = await api("/api/aoc", {
-            action: "fetch-public-day",
-            day: day.day,
-            force,
-          });
-          await cacheAocDay(AOC_YEAR, day.day, {
-            title: res.day.title,
-            part1Html: res.day.part1Html,
-            part2Html: res.day.part2Html,
-            examples: res.day.examples,
-          }).catch(() => {});
-          updated = await hydrateAocDayFromCache(res.day);
-        }
+        const fetched = await bridge("aocDay", {
+          year: AOC_YEAR,
+          day: day.day,
+        });
+        await cacheAocDay(AOC_YEAR, day.day, {
+          title: fetched.title,
+          part1Html: fetched.part1Html,
+          part2Html: fetched.part2Html,
+          examples: fetched.examples,
+        }).catch(() => {});
+        const res = await api("/api/aoc", {
+          action: "save-day",
+          payload: fetched,
+          sourceMode: "bridge",
+        });
+        const updated = await hydrateAocDayFromCache({
+          ...res.day,
+          part1Html: fetched.part1Html,
+          ...(fetched.part2Html ? { part2Html: fetched.part2Html } : {}),
+          ...(fetched.examples?.length
+            ? {
+                examples: [
+                  ...res.day.examples,
+                  ...fetched.examples.filter(
+                    (ex: { input: string }) =>
+                      !res.day.examples.some(
+                        (existing: { input: string }) => existing.input === ex.input,
+                      ),
+                  ),
+                ],
+              }
+            : {}),
+        });
         dayRef.current = updated;
         setDay(updated);
         onDayUpdated(updated);
@@ -633,13 +617,13 @@ export default function AocWorkbench({
         setFetchingDay(false);
       }
     },
-    [connection.kind, day.day, onDayUpdated],
+    [day.day, onDayUpdated],
   );
 
   // Auto-fetch puzzle description on first open if missing.
   useEffect(() => {
     if (!day.part1Html && !fetchingDay) {
-      void handleRefreshDay(false);
+      void handleRefreshDay();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [day.day]);
@@ -1197,7 +1181,7 @@ export default function AocWorkbench({
         );
         if (activePart === 1) {
           setActivePart(2);
-          await handleRefreshDay(true);
+          await handleRefreshDay();
         }
       } else {
         setError(result.message || `Submission verdict: ${result.verdict}`);
@@ -1784,7 +1768,7 @@ export default function AocWorkbench({
         <Button
           className="button ghost compact aoc-pane-action"
           disabled={fetchingDay}
-          onClick={() => void handleRefreshDay(true)}
+          onClick={() => void handleRefreshDay()}
           title="Refresh puzzle HTML from adventofcode.com"
         >
           <RefreshCw size={14} className={fetchingDay ? "spin" : undefined} />{" "}

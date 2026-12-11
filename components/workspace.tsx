@@ -30,6 +30,9 @@ import {
 import { TestCases, JudgeResults } from "./test-workbench";
 import AssessmentMenu from "./assessment-menu";
 import ReflectionWorkspace from "./reflection-workspace";
+import ProfileSettings from "./profile-settings";
+import IdeSettings from "./ide-settings";
+import { AiConnections } from "./ai-connections";
 import AgentSettings from "./agent-settings";
 import ReviewFlags from "./review-flags";
 import AgentsHub, {
@@ -103,10 +106,6 @@ import {
   CPP_IDLE_STATES,
   ENGINE_ERROR_RE,
   ENGINE_IDLE_STATES,
-  getAocConnectionAlert,
-  getAocConnectionPendingStatus,
-  getConnectionAlert,
-  getConnectionPendingStatus,
   getResumeAttemptBlocker,
   getStartProblemBlocker,
   JAVA_ERROR_RE,
@@ -134,6 +133,7 @@ import {
 } from "@/lib/leetcode-bridge";
 import {
   initialAocConnection,
+  canOpenAoc,
   probeAocBridge,
   watchAocLogin,
   type AocConnection,
@@ -250,13 +250,10 @@ export default function Workspace({
   }, [initialPath, evalSuiteEnabled, hasAccountSettings]);
   const [view, setView] = useState<View>(initialRoute.view);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(
-    initialRoute.view === "settings" ? initialRoute.page : "general",
+    initialRoute.view === "settings" ? initialRoute.page : "profiles",
   );
   const viewRef = useRef<View>(view);
   viewRef.current = view;
-  const onConnectionsPage = view === "settings" && settingsPage === "connections";
-  const onConnectionsPageRef = useRef(onConnectionsPage);
-  onConnectionsPageRef.current = onConnectionsPage;
   const [progressTab, setProgressTab] = useState<ProgressTab>(
     initialRoute.view === "history" ? initialRoute.tab : "overview",
   );
@@ -323,7 +320,7 @@ export default function Workspace({
   const [aocDay, setAocDay] = useState<number | undefined>(
     initialRoute.view === "aoc" ? initialRoute.day : undefined,
   );
-  const aocDayOpen = view === "aoc" && aocDay !== undefined;
+  const aocDayOpen = view === "aoc" && aocDay !== undefined && canOpenAoc(aocConnection);
   const aocConnectionRef = useRef<AocConnection>(aocConnection);
   aocConnectionRef.current = aocConnection;
   const aocProbeInFlight = useRef<Promise<AocConnection> | undefined>(
@@ -344,13 +341,10 @@ export default function Workspace({
   const [engineStatuses, setEngineStatuses] = useState<
     Partial<Record<LanguageId, { state: string; detail: string }>>
   >({});
-  const [statusHydrated, setStatusHydrated] = useState(false);
   const [busy, setBusy] = useState("");
   const [agentStopping, setAgentStopping] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [connectionReshowSeq, setConnectionReshowSeq] = useState(0);
-  const [aocConnectionReshowSeq, setAocConnectionReshowSeq] = useState(0);
   const [saveStatus, setSaveStatus] = useState("All changes saved");
   const [now, setNow] = useState(Date.now());
   const [selected, setSelected] = useState<Problem>();
@@ -418,6 +412,10 @@ export default function Workspace({
   );
   const catalogSyncBusy = useRef(false);
   const applyConnection = useCallback((next: BridgeConnection) => {
+    if (connectionRef.current.isSignedIn && !next.isSignedIn && viewRef.current === "attempt"
+        && active.current?.phase === "active" && !active.current.demonstration && active.current.problem.questionId !== "demo") {
+      setNotice("LeetCode disconnected. Reconnect in Settings → Connections to run tests or submit.");
+    }
     connectionRef.current = next;
     setConnection(next);
     writeCachedBridgeConnection(next);
@@ -677,7 +675,6 @@ export default function Workspace({
     }
     const cachedAgent = readCachedAgentStatus();
     if (cachedAgent) setAgentStatus(cachedAgent);
-    setStatusHydrated(true);
 
     const applyParsedRouteState = (route: AppRoute, evalAllowed = showEvalSuiteRef.current) => {
       switch (route.view) {
@@ -1451,13 +1448,6 @@ export default function Workspace({
             curr.startsWith("Connected to LeetCode") ? "" : curr,
           );
         }
-        if (options.manual) {
-          if (!onConnectionsPageRef.current) {
-            setConnectionReshowSeq((s) => s + 1);
-          } else {
-            setError(`${next.label}. ${next.detail}`);
-          }
-        }
         return next;
       } finally {
         if (options.manual) setBusy("");
@@ -1611,13 +1601,6 @@ export default function Workspace({
             );
           }
           return next;
-        }
-        if (options.manual) {
-          if (viewRef.current === "aoc" && !onConnectionsPageRef.current) {
-            setAocConnectionReshowSeq((s) => s + 1);
-          } else {
-            setError(`${next.label}. ${next.detail}`);
-          }
         }
         return next;
       } finally {
@@ -2253,40 +2236,7 @@ export default function Workspace({
     engineLifecycleRef.current?.onStateChange();
   }, [state, showOnboarding, activeLanguage, view, attempt?.phase]);
   const demoWorkspace = selected?.questionId === "demo" || (view === "attempt" && attempt?.problem.questionId === "demo");
-  const connectionAlert = getConnectionAlert({
-    connection: demoWorkspace ? undefined : connection,
-    agentStatus,
-    language: activeLanguage,
-    javaStatus,
-    cppStatus,
-    engineStatus: engineStatuses[activeLanguage]?.state,
-  });
-  const connectionPending = getConnectionPendingStatus({
-    connection: demoWorkspace ? undefined : connection,
-    agentStatus,
-    language: activeLanguage,
-    javaStatus,
-    cppStatus,
-    engineStatus: engineStatuses[activeLanguage]?.state,
-  });
-  const aocConnectionAlert = getAocConnectionAlert(aocConnection);
-  const aocConnectionPending = getAocConnectionPendingStatus(aocConnection);
   const onAccountPage = view === "settings" && settingsPage === "account";
-  const showConnectionNotices = !(onAccountPage || onConnectionsPage);
-  const showConnectionToast = Boolean(
-    statusHydrated && connectionAlert && showConnectionNotices,
-  );
-  const showConnectionPendingToast = Boolean(
-    statusHydrated && connectionPending && showConnectionNotices,
-  );
-  const showAocConnectionToast = Boolean(
-    statusHydrated && view === "aoc" && aocConnectionAlert,
-  );
-  const showAocConnectionPendingToast = Boolean(
-    statusHydrated &&
-      view === "aoc" &&
-      aocConnectionPending,
-  );
   const showCppBridgeToast = Boolean(
     !demoWorkspace && view === "attempt" &&
       live &&
@@ -2308,76 +2258,6 @@ export default function Workspace({
           dismissLabel: "Dismiss error",
           onDismiss: () => setError(""),
           content: error,
-        }
-      : null,
-  );
-  // The C++23 bridge toast below already names the version, Re-check and the
-  // Settings link; skip the generic notice when that is its only issue.
-  const connectionAlertDuplicatesCpp =
-    showCppBridgeToast && connectionAlert?.key === "bridge:cpp-version";
-  useManagedToast(
-    "workspace-connection",
-    !showOnboarding &&
-      showConnectionToast &&
-      connectionAlert &&
-      !connectionAlertDuplicatesCpp
-      ? {
-          variant: "error",
-          role: "alert",
-          contentKey: `${connectionAlert.key}:${connectionReshowSeq}`,
-          durationMs: null,
-          dismissible: true,
-          dismissLabel: "Dismiss connection notice",
-          content: (
-            <>
-              <span>{connectionAlert.message} </span>
-              <button
-                type="button"
-                className="overlay-toast-link"
-                onClick={() => navigate("settings", "connections")}
-              >
-                {connectionAlert.linkLabel}
-              </button>
-            </>
-          ),
-        }
-      : null,
-  );
-  useManagedToast(
-    "aoc-connection-alert",
-    !showOnboarding && showAocConnectionToast && aocConnectionAlert
-      ? {
-          variant: "error",
-          role: "alert",
-          contentKey: `${aocConnectionAlert.key}:${aocConnectionReshowSeq}`,
-          renderKey: `${aocConnection.kind}:${aocConnection.actionLabel}`,
-          durationMs: null,
-          dismissible: true,
-          dismissLabel: "Dismiss Advent of Code connection notice",
-          content: (
-            <>
-              <span>{aocConnectionAlert.message} </span>
-              {aocConnection.kind !== "extension-missing" && (
-                <>
-                  <button
-                    type="button"
-                    className="overlay-toast-link"
-                    onClick={() => void connectAoc()}
-                  >
-                    {aocConnection.actionLabel}
-                  </button>
-                  <span> · </span>
-                </>
-              )}
-              <button
-                type="button"
-                className="overlay-toast-link"
-                onClick={() => navigate("settings", "connections")}
-              >
-                {aocConnectionAlert.linkLabel}
-              </button>
-            </>
-          ),
         }
       : null,
   );
@@ -2455,34 +2335,6 @@ export default function Workspace({
           dismissible: true,
           dismissLabel: "Dismiss test mode notice",
           content: "Test mode · Your real practice library is not connected.",
-        }
-      : null,
-  );
-  useManagedToast(
-    "workspace-connection-pending",
-    !showOnboarding && showConnectionPendingToast && connectionPending
-      ? {
-          variant: "info",
-          role: "status",
-          contentKey: connectionPending.key,
-          durationMs: null,
-          dismissible: false,
-          icon: <LoaderCircle className="spin" size={16} />,
-          content: connectionPending.message,
-        }
-      : null,
-  );
-  useManagedToast(
-    "aoc-connection-pending",
-    !showOnboarding && showAocConnectionPendingToast && aocConnectionPending
-      ? {
-          variant: "info",
-          role: "status",
-          contentKey: aocConnectionPending.key,
-          durationMs: null,
-          dismissible: false,
-          icon: <LoaderCircle className="spin" size={16} />,
-          content: aocConnectionPending.message,
         }
       : null,
   );
@@ -2794,7 +2646,7 @@ export default function Workspace({
               setSelectedPrescription(undefined);
               navigate("catalog");
             }}
-            onManageConnections={() => navigate("settings", "connections")}
+            onManageConnections={() => navigate("settings", connection.isSignedIn ? "ai" : "connections")}
             onBridgeAction={connect}
             onViewProgress={() => navigate("history")}
             onRetryDrain={async () => {
@@ -2888,7 +2740,7 @@ export default function Workspace({
               );
             }}
             onOpenAttempt={open}
-            onConfigureModels={() => navigate("settings", "general")}
+            onConfigureModels={() => navigate("settings", "ai")}
           />
         )}
         {showEvalSuite && view === "evals" && (
@@ -2914,42 +2766,53 @@ export default function Workspace({
         )}
         {(view === "settings" || (view === "agents" && !showAiSettings)) && (onAccountPage || state) && (
           <SettingsView
-            page={view === "agents" ? "general" : settingsPage}
+            page={view === "agents" ? "ai" : settingsPage}
             onPageChange={(page) => navigate("settings", page)}
             pages={{
               account: accountSettings,
-              general: (
-                <AgentSettings
-                  policy={state?.aiConfiguration}
-                  onPolicyChange={aiConfiguration => {
-                    setState((current: typeof state) => ({ ...current, aiConfiguration }));
-                    void api("/api/agent").then(setAgentStatus).catch(showError);
-                  }}
-                  key={`${activeProfileId}:${Boolean(state?.sandboxMode)}`}
-                  language={preferredLanguage}
-                  profileName={activeProfile?.name}
-                  onLanguageChange={saveProfileLanguage}
-                  onOpenUsage={() => navigate("agents", "usage")}
-                />
+              profiles: (
+                <ProfileSettings language={preferredLanguage} profileName={activeProfile?.name} onLanguageChange={saveProfileLanguage}>
+                  {profiles?.managementAvailable && (
+                    <ProfileSwitcher variant="settings" profiles={profiles} disabled={!!busy}
+                      sandboxMode={Boolean(state?.sandboxMode)} onSwitch={handleSwitchProfile}
+                      onCreate={handleCreateProfile} onRename={handleRenameProfile}
+                      onDelete={handleDeleteProfile} onError={showError} />
+                  )}
+                </ProfileSettings>
+              ),
+              ai: (
+                <div className="settings-subpage connections-page">
+                  <AgentSettings
+                    policy={state?.aiConfiguration}
+                    onPolicyChange={aiConfiguration => {
+                      setState((current: typeof state) => ({ ...current, aiConfiguration }));
+                      void api("/api/agent").then(setAgentStatus).catch(showError);
+                    }}
+                    key={`${activeProfileId}:${Boolean(state?.sandboxMode)}`}
+                    onOpenUsage={() => navigate("agents", "usage")}
+                  />
+                  {showAiSettings && <AiConnections agentStatus={agentStatus} busy={!!busy} onRefreshRuntimes={refreshRuntimes} />}
+                </div>
               ),
               connections: (
                 <ConnectionsView
-                  showAiSettings={showAiSettings}
                   connection={connection}
                   aocConnection={aocConnection}
-                  agentStatus={agentStatus}
+                  busy={!!busy}
+                  onBridgeAction={connect}
+                  onRecheckBridge={() => void checkBridge({ manual: true })}
+                  onAocBridgeAction={connectAoc}
+                  onRecheckAocBridge={() => void checkAocBridge({ manual: true })}
+                />
+              ),
+              ide: (
+                <IdeSettings
                   busy={!!busy}
                   javaStatus={javaStatus}
                   javaDetail={javaDetail}
                   cppStatus={cppStatus}
                   cppDetail={cppDetail}
                   engineStatuses={engineStatuses}
-                  onBridgeAction={connect}
-                  onRecheckBridge={() => void checkBridge({ manual: true })}
-                  onAocBridgeAction={connectAoc}
-                  onRecheckAocBridge={() => void checkAocBridge({ manual: true })}
-                  onRefreshRuntimes={refreshRuntimes}
-                  onChooseModels={() => navigate("settings", "general")}
                   onWarmJava={() => {
                     void java().verify({ force: true }).catch(showError);
                   }}
@@ -2989,12 +2852,6 @@ export default function Workspace({
                   key={activeProfileId}
                   profileId={activeProfileId}
                   profileName={activeProfile?.name}
-                  isDefaultProfile={
-                    activeProfile?.isDefault ?? activeProfileId === "default"
-                  }
-                  sandboxMode={Boolean(state?.sandboxMode)}
-                  lockedToEnvDatabase={Boolean(profiles?.lockedToEnvDatabase)}
-                  onDeleteProfile={handleDeleteProfile}
                   attemptIds={(state?.attempts ?? []).map(
                     (a: AttemptSummary) => a.id,
                   )}

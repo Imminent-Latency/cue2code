@@ -64,7 +64,9 @@ test("formatAppRoute and parseAppRoute round-trip all workspace and sub-view rou
         traceId: "tr-9",
       },
     },
-    { path: "/settings", route: { view: "settings", page: "general" } },
+    { path: "/settings/profiles", route: { view: "settings", page: "profiles" } },
+    { path: "/settings/ai", route: { view: "settings", page: "ai" } },
+    { path: "/settings/ide", route: { view: "settings", page: "ide" } },
     {
       path: "/settings/connections",
       route: { view: "settings", page: "connections" },
@@ -81,6 +83,9 @@ test("formatAppRoute and parseAppRoute round-trip all workspace and sub-view rou
 });
 
 test("parseAppRoute accepts route aliases and rejects invalid paths", () => {
+  for (const path of ["/settings", "/settings/general"]) {
+    assert.deepEqual(parseAppRoute(path), { view: "settings", page: "profiles" });
+  }
   assert.deepEqual(parseAppRoute("/today"), { view: "today" });
   assert.deepEqual(parseAppRoute("/evals/catalog"), {
     view: "evals",
