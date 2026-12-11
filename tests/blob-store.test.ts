@@ -124,6 +124,13 @@ test("ReviewFlags stores and reads screenshots via BlobStore without touching di
     assert.ok(fetched);
     assert.equal(fetched.mime, "image/png");
     assert.equal(fetched.bytes.toString("base64"), tinyPngBase64);
+    const otherLog = await TraceStore.open(":memory:");
+    try {
+      const otherFlags = await ReviewFlags.open(otherLog, undefined, memStore);
+      assert.equal(await otherFlags.getScreenshot(reportId), null);
+    } finally {
+      await otherLog.close();
+    }
   } finally {
     await log.close();
     rmSync(emptySsDir, { recursive: true, force: true });

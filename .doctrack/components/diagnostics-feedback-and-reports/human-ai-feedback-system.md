@@ -62,6 +62,8 @@ flowchart TD
   - Applies `redact()` to both `summary` and `bundle`, enforces a `64 MiB` (`64 * 1024 * 1024` bytes) encoded bundle ceiling, and upserts via `ON CONFLICT(subjectKey) DO UPDATE`.
 - **Queries & Dataset Export**: Async `get()`, `getBySubjectKey()`, `forAttempt()`, `forSubjectKeys()` (capped at 200 keys), `list()` (paginated 1–200 items, default 50, returning `countsBySentiment` and `countsByKind` rollups), and `exportJsonl()` (chronological `ORDER BY createdAt ASC, rowid ASC`, one `{ ...summary, bundle }` JSON line per record).
 
+- Feedback detail and JSONL exports resolve optional verified artifact references. A changed inline bundle takes precedence over a stale mirror. The upsert chooses the stable ID and inherited note inside the write transaction after capture.
+
 ### HTTP Endpoint (`app/api/feedback/route.ts`)
 - Enforces `localRequest(req)` (`runtime = "nodejs"`).
 - **`GET`**: Supports `?id=<uuid>`, `?format=jsonl` (streams `application/x-ndjson; charset=utf-8` with `Content-Disposition: attachment; filename="cue2code-ai-feedback.jsonl"` and `Cache-Control: no-store`), `?subjectKeys=...` (comma-separated bulk hydration), `?attemptId=<uuid>` (when `kind` and `sentiment` are omitted), and paginated `list()` filtering by `kind`, `sentiment`, `attemptId`, `offset`.

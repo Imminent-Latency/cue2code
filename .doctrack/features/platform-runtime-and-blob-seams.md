@@ -8,6 +8,7 @@ files:
   - lib/platform/capabilities.ts
   - lib/platform/index.ts
   - lib/blob/types.ts
+  - lib/blob/json-artifact.ts
   - lib/blob/node-fs.ts
   - lib/blob/context.ts
   - lib/blob/conformance.ts
@@ -36,6 +37,8 @@ Provides vendor-neutral extension seams for request authorization, runtime capab
 - **`packages/runtimes/src/asset-urls.ts`**: `resolveRuntimeAssetBaseUrl`, `runtimeAssetUrl`, `runtimeWorkerUrl`, `workerRuntimeAssetUrl`, and `runtimeFetchInit` keeping worker scripts same-origin while allowing `NEXT_PUBLIC_C2C_RUNTIMES_BASE_URL` to serve binary WASM assets via anonymous CORS.
 
 See [[guides/storage-baseline|Storage Inventory and Baseline]] for artifact families, existing export paths, and the checks required before moving payloads outside SQLite.
+
+The versioned JSON artifact helper publishes scoped, content-addressed payloads through the existing BlobStore contract. See [[guides/diagnostic-artifact-rollback|Diagnostic Artifact Compatibility and Rollback]] for diagnostic migration and portable restore.
 
 ## Decisions
 - [[decisions/chose-pluggable-runtime-seams-and-client-problem-cache|Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings]]

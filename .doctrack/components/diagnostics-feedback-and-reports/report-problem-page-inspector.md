@@ -46,6 +46,8 @@ stateDiagram-v2
 - **Picker & Preview Layout (`app/globals.css`)**: `.report-picker-bar` is fixed bottom-center (wraps within `100vw − 32px`) so the breadcrumb bar, Report button and session toolbars stay pickable; the hover tooltip and `.report-chip`s are 12px. `.report-screenshot-frame` shrinks to the image (`width: fit-content`, image `max-height` 280px, 360px for `.detail`) instead of cropping it, so the percentage `.report-screenshot-box` lands on the picked element.
 - **Submission & Toast Notification**: Submits `{ action: "create", flag }` with `target.kind: "page-report"` to `/api/review-flags`, dispatches `"c2c-review-flags-changed"`, and shows a `useManagedToast("report-problem-saved", ...)` link via `reportRouteHref(savedId)` with `priority: 450`, so the confirmation sits on top of standing connection errors.
 
+- Screenshot capture excludes problem descriptions and the personal input editor. Protected selections retain their bounds and omit visible text. Portable diagnostic archives carry validated JSON and leave legacy screenshot bytes in the local store.
+
 ## Relationships
 - **Part of**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
 - **Depends on**: [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`, `reportRouteHref` opens Settings → Reports)

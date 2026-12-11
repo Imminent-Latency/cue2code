@@ -30,6 +30,7 @@ import { reportRouteHref } from "@/lib/routes";
 import {
   computeHighlightPercentBox,
   inspectElementAtPoint,
+  isProtectedReportContent,
   type InspectedElementPayload,
 } from "@/lib/page-inspector";
 import {
@@ -208,7 +209,7 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
         }
         if (part.aocDay !== undefined) aocDay = part.aocDay;
         if (part.problemTitle !== undefined) problemTitle = part.problemTitle;
-        if (part.codeSnapshot?.source !== undefined) {
+        if (part.codeSnapshot?.source !== undefined && part.codeSnapshot.filePath !== "input.txt") {
           if (
             !codeSnapshot ||
             part.codeSnapshot.cursorLine !== undefined ||
@@ -283,7 +284,8 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
               }
             : undefined,
         filter: (node) =>
-          !(node instanceof Element && node.closest("[data-report-overlay]")),
+          !(node instanceof Element &&
+            (node.closest("[data-report-overlay]") || isProtectedReportContent(node))),
       });
 
       const dataUrl = await Promise.race<string>([
