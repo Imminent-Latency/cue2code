@@ -29,7 +29,7 @@ export default function SettingsView({
   onPageChange,
   pages,
 }: SettingsViewProps) {
-  const tabs = ORDER.filter(value => value !== "account" || pages.account != null);
+  const tabs = ORDER.filter(value => pages[value] != null);
   return (
     <div className="page-content settings-page">
       <PageHeader title="Settings" />

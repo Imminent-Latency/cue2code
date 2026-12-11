@@ -45,7 +45,7 @@ Settings opens on Profiles. The former General URL also opens this tab. Tabs use
 - **AI** holds the AI mode, managed fallback, model settings, learning team and provider connectors. The last three are available in custom mode.
 - **IDE** holds the standalone IDE link, demo assessment and language runtime checks.
 - **Connections** shows LeetCode and Advent of Code bridge status, permissions and optional sign-in actions. Bridge setup appears inline on the relevant site pages.
-- **Data & snapshots** and **Reports** retain their existing routes.
+- **Data & snapshots** appears when the workspace state advertises the local snapshot capability. Opening its saved URL with snapshots disabled returns the user to Profiles. **Reports** remains available independently.
 
 ## Relationships
 - **Part of**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
