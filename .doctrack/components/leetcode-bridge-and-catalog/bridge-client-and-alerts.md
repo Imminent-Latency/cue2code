@@ -5,7 +5,7 @@ files:
   - lib/leetcode-bridge.ts
   - lib/connection-alerts.ts
   - lib/browser.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -21,10 +21,9 @@ Provides the typed client RPC wrapper (`bridge()` in `lib/browser.ts`), LeetCode
 ## Architecture & Key Symbols
 
 ### `lib/browser.ts`
-- **`extensionId`**: Pinned Chrome extension ID `"lodbloofininlhaelhppdkahkfiglmbm"` matching the RSA public key in `spikes/leetcode/extension/manifest.json`.
-- **`bridge<T>(op, args = {})`**: Sends `{ protocol: 1, op, args }` via `(window as any).chrome.runtime.sendMessage(extensionId, ...)` with a `45000`ms timeout.
-  - Rejects immediately if `chrome.runtime.sendMessage` is unavailable (non-Chromium or unsupported browser).
-  - Surfaces `chrome.runtime.lastError.message` on transport failure and propagates `response.errorCode ?? response.error?.code` onto the thrown `Error` object as `err.code`.
+- **`DEV_EXTENSION_ID` & `extensionId`**: Pinned dev/sideload Chrome extension ID `"lodbloofininlhaelhppdkahkfiglmbm"` matching the RSA public key in `spikes/leetcode/extension/manifest.json`.
+- **Multi-ID Resolution (`parseExtensionIds`, `getCandidateExtensionIds`, `getActiveExtensionId`, `resetActiveExtensionId`)**: Reads optional Chrome Web Store extension ID(s) from `process.env.NEXT_PUBLIC_C2C_EXTENSION_ID`, deduplicates valid 32-char `[a-p]` IDs ahead of `DEV_EXTENSION_ID`, and caches whichever ID responds (`activeExtensionId`) for subsequent `bridge()` calls and `ExtensionAcpClient.connect()`.
+- **`bridge<T>(op, args = {})`**: Tries candidate IDs in order using `{ protocol: 1, op, args }` with a `45000`ms timeout. Falls back to the next ID only on missing-extension errors (`isMissingExtensionError`), never masking explicit bridge rejections such as `UNTRUSTED_CALLER`. Propagates `response.errorCode ?? response.error?.code` onto the thrown `Error` object as `err.code`.
 - **`mergeJob(local: JudgeJob, remote: any): JudgeJob`**: Merges extension journal fields (`state`, `remoteId`, `result`, `summary`, `url`, `sourceSha256`, `sourceVerification`, `error`) into a local `JudgeJob`.
 - **Co-located Transport & Recovery Helpers**: Also exports `api(url, body?, options?)` and `apiKeepalive(url, body)` (tracking `X-C2C-Data-Generation` header mismatches to enforce reload on profile/library change) and `Recorder` (IndexedDB `"duoleetcode-recovery"` event buffer and `/api/attempts/{id}` batch flusher used by [[features/assessment-and-recording|Assessment and Recording]]).
 

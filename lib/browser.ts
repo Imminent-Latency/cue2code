@@ -47,21 +47,77 @@ export function apiKeepalive(url: string, body: unknown): void {
     body: JSON.stringify(body),
   }).catch(() => {});
 }
-export const extensionId = "lodbloofininlhaelhppdkahkfiglmbm";
-export function bridge<T = any>(
+export const DEV_EXTENSION_ID = "lodbloofininlhaelhppdkahkfiglmbm";
+export const extensionId = DEV_EXTENSION_ID;
+
+const VALID_EXTENSION_ID_RE = /^[a-p]{32}$/;
+let activeExtensionId: string | null = null;
+
+function readConfiguredExtensionIds(): string {
+  try {
+    return typeof process !== "undefined"
+      ? (process.env.NEXT_PUBLIC_C2C_EXTENSION_ID ?? "")
+      : "";
+  } catch {
+    return "";
+  }
+}
+
+export function parseExtensionIds(raw?: string): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  for (const part of raw.split(/[\s,]+/)) {
+    const trimmed = part.trim();
+    if (!trimmed || !VALID_EXTENSION_ID_RE.test(trimmed) || seen.has(trimmed)) {
+      continue;
+    }
+    seen.add(trimmed);
+    ids.push(trimmed);
+  }
+  return ids;
+}
+
+export function getCandidateExtensionIds(
+  configuredRaw: string = readConfiguredExtensionIds(),
+): string[] {
+  const configured = parseExtensionIds(configuredRaw);
+  const candidates = [...configured];
+  if (!candidates.includes(DEV_EXTENSION_ID)) {
+    candidates.push(DEV_EXTENSION_ID);
+  }
+  if (activeExtensionId && candidates.includes(activeExtensionId)) {
+    return [
+      activeExtensionId,
+      ...candidates.filter((id) => id !== activeExtensionId),
+    ];
+  }
+  return candidates;
+}
+
+export function getActiveExtensionId(
+  configuredRaw?: string,
+): string {
+  return activeExtensionId ?? getCandidateExtensionIds(configuredRaw)[0];
+}
+
+export function resetActiveExtensionId(): void {
+  activeExtensionId = null;
+}
+
+export function isMissingExtensionError(message: string): boolean {
+  return /Could not establish connection|Receiving end does not exist|Invalid extension id/i.test(
+    message,
+  );
+}
+
+function sendToExtension<T = any>(
+  chrome: any,
+  targetId: string,
   op: string,
-  args: Record<string, unknown> = {},
+  args: Record<string, unknown>,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
-    const chrome = (window as any).chrome;
-    if (!chrome?.runtime?.sendMessage) {
-      reject(
-        new Error(
-          "Open this app in the browser where Cue2Code Local Bridge is installed.",
-        ),
-      );
-      return;
-    }
     const timeout = setTimeout(
       () =>
         reject(
@@ -72,7 +128,7 @@ export function bridge<T = any>(
       45000,
     );
     chrome.runtime.sendMessage(
-      extensionId,
+      targetId,
       { protocol: 1, op, args },
       (response: any) => {
         clearTimeout(timeout);
@@ -89,10 +145,52 @@ export function bridge<T = any>(
           const code = response?.errorCode ?? response?.error?.code;
           if (typeof code === "string") err.code = code;
           reject(err);
-        } else resolve(response.data);
+        } else {
+          resolve(response.data);
+        }
       },
     );
   });
+}
+
+export async function bridge<T = any>(
+  op: string,
+  args: Record<string, unknown> = {},
+): Promise<T> {
+  const chrome =
+    typeof window !== "undefined" ? (window as any).chrome : undefined;
+  if (!chrome?.runtime?.sendMessage) {
+    throw new Error(
+      "Open this app in the browser where Cue2Code Bridge is installed.",
+    );
+  }
+  const candidates = getCandidateExtensionIds();
+  let lastError: unknown;
+  for (const candidateId of candidates) {
+    try {
+      const data = await sendToExtension<T>(chrome, candidateId, op, args);
+      activeExtensionId = candidateId;
+      return data;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (isMissingExtensionError(msg)) {
+        lastError = err;
+        continue;
+      }
+      // Extension itself answered (e.g. UNTRUSTED_CALLER or bridge rejection); keep it pinned and surface immediately.
+      if (
+        (err as { code?: string })?.code ||
+        !/did not respond/i.test(msg)
+      ) {
+        activeExtensionId = candidateId;
+      }
+      throw err;
+    }
+  }
+  activeExtensionId = null;
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Could not establish connection. Receiving end does not exist.");
 }
 const buffer = () =>
   openDB("duoleetcode-recovery", 1, {
