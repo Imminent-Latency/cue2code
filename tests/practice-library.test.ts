@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { AttemptStore } from "../lib/store";
+import { AttemptStore, countPracticeAttempts } from "../lib/store";
 import {
   bootstrapLegacy,
   dailyBackup,
@@ -233,6 +233,36 @@ test("attempt summaries preserve ordering, expiry, verdict and continuation date
     assert.equal(summaries[2].endedAt, expired.deadline);
     assert.equal((await db.get(expired.id)).phase, "review");
     assert.ok(summaries.every((row) => !("source" in row) && !("deadline" in row)));
+  } finally {
+    await db.close();
+  }
+});
+
+test("practice count and prescription projections ignore newer demonstration attempts", async () => {
+  const db = await AttemptStore.open(":memory:", false, { seedHistory: false });
+  try {
+    assert.equal(await countPracticeAttempts(db.db), 0);
+    assert.deepEqual(await db.practicePrescriptionUsage(), {
+      usedPrescriptionIds: new Set(),
+      latestAttemptCreatedAt: 0,
+    });
+    const now = Date.now();
+    const practice = await db.create(
+      { ...demoProblem, titleSlug: "practice-projection" }, 60_000, false, now - 60,
+    );
+    practice.prescription = { id: "used-prescription" };
+    await db.save(practice);
+    const demo = await db.create(demoProblem, 60_000, true, now);
+    demo.prescription = { id: "test-prescription" };
+    await db.save(demo);
+
+    assert.equal(await countPracticeAttempts(db.db), 1);
+    assert.deepEqual(await db.practicePrescriptionUsage(), {
+      usedPrescriptionIds: new Set(["used-prescription"]),
+      latestAttemptCreatedAt: practice.createdAt,
+    });
+    assert.deepEqual((await db.history()).map((attempt) => attempt.id), [practice.id]);
+    assert.deepEqual((await db.snapshotRecords()).map((attempt) => attempt.id), [demo.id, practice.id]);
   } finally {
     await db.close();
   }
