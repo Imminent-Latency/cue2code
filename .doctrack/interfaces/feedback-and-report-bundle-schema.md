@@ -141,6 +141,10 @@ sequenceDiagram
 - [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]] (`lib/review-flag-types.ts`) — Defines `pageReportTargetSchema`, `reviewTargetSchema`, `reviewFlagInputSchema`, `AttemptReviewFlag`, and `ReviewFlag`.
 - [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]] (`lib/page-inspector.ts`, `components/report-problem.tsx`) — Implements `ReportProblemProvider`, `useRegisterReportContext`, `inspectElementAtPoint`, `extractSemanticReportContext`, and `computeHighlightPercentBox`.
 
+## Report attempt projections
+
+New report summaries can include a linked `traceId`. Attempt overlays retain their existing message ID, evaluation timestamp, focus, and editor coordinates without requiring report detail hydration. Both legacy and projected records return the same overlay contract.
+
 ## Consumers
 - [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] — Settings → Reports displays captured issue reports at `/settings/reports`. The Agents feedback tab displays AI feedback at `/agents/feedback` and offers its JSONL export.
 - [[features/assessment-and-recording|Assessment and Recording]] — Projects `AttemptReviewFlag` pins onto `TimelineProjection` (isolated from coach memory/skill evidence).

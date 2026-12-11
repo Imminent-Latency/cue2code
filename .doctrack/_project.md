@@ -95,6 +95,7 @@ flowchart TD
 - [[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]
 
 ### Guides & Specs
+- [[guides/storage-baseline|Storage Inventory and Baseline]]
 - [[guides/setup|Setup Guide]] · [[guides/development|Development Guide]] · [[guides/testing|Testing Guide]]
 - [[specs/api-routes|HTTP API Routes Specification]]
 
@@ -114,6 +115,7 @@ flowchart TD
 | lib/db/context.ts                                          | storage-and-profiles             | sql-database-adapter              |
 | lib/db/conformance.ts                                      | storage-and-profiles             | sql-database-adapter              |
 | lib/db/index.ts                                            | storage-and-profiles             | sql-database-adapter              |
+| tools/storage-baseline.ts                                  | storage-and-profiles             | sqlite-attempt-store             |
 | lib/store.ts                                               | storage-and-profiles             | sqlite-attempt-store              |
 | lib/types.ts                                               | storage-and-profiles             | sqlite-attempt-store              |
 | lib/demo.ts                                                | storage-and-profiles             | sqlite-attempt-store              |
