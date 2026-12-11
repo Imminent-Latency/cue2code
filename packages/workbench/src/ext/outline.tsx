@@ -132,7 +132,7 @@ export function createOutlineExtension(): WorkbenchExtension {
       });
       const cmdSub = ctx.ui.registerCommand({
         id: "workbench.outline.focus",
-        title: "Go to Symbol in Editor",
+        title: "Go to symbol in editor",
         category: "Go",
         keybinding: "Mod+Shift+O",
         run: () => ctx.ui.openPane("outline"),

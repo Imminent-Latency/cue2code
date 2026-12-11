@@ -5,8 +5,8 @@
   "start_url": "/ide",
   "scope": "/ide",
   "display": "standalone",
-  "background_color": "#13191d",
-  "theme_color": "#13191d",
+  "background_color": "#131516",
+  "theme_color": "#131516",
   "file_handlers": [
     {
       "action": "/ide",

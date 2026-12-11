@@ -107,7 +107,7 @@ export function TerminalPane({
             className="button secondary compact stop-agent"
             onClick={onStop}
           >
-            <Square size={11} fill="currentColor" /> Stop
+            <Square size={14} fill="currentColor" /> Stop
           </Button>
         ) : showRun ? (
           <Button
@@ -116,7 +116,7 @@ export function TerminalPane({
             className="button primary compact"
             onClick={onRun}
           >
-            <Play size={12} /> Run
+            <Play size={14} /> Run
           </Button>
         ) : null}
         <Button
@@ -126,7 +126,7 @@ export function TerminalPane({
           onClick={onClear}
           title="Clear terminal output"
         >
-          <Trash2 size={12} /> Clear
+          <Trash2 size={14} /> Clear
         </Button>
         {toolbarExtras}
         {!cleared && runs.length > 0 && selectedRun && (
@@ -152,7 +152,7 @@ export function TerminalPane({
             <div className="aoc-term-cmd">
               <span>$ {liveRun.command}</span>
               <span className="aoc-term-status">
-                <LoaderCircle size={12} className="spin" />
+                <LoaderCircle size={14} className="spin" />
                 {liveRun.phase === "compiling" ? compileLabel : "Running…"}
               </span>
             </div>

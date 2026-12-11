@@ -340,7 +340,7 @@ export default function DataManagement({
                 ).map((s) => (
                   <div key={s.id} className="snapshot-row">
                     <div className="snapshot-row-text">
-                      <Text fw={600} className="snapshot-row-name">
+                      <Text fw={500} className="snapshot-row-name">
                         {s.name}
                       </Text>
                       <Text className="settings-caption">
@@ -376,7 +376,7 @@ export default function DataManagement({
                         href={`/api/data?id=${s.id}&download=1`}
                         variant="subtle"
                         size="xs"
-                        leftSection={<Download size={15} />}
+                        leftSection={<Download size={16} />}
                       >
                         Download
                       </Button>

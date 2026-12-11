@@ -7,7 +7,7 @@ import {
   CheckCircle2,
   LoaderCircle,
   MessageCircle,
-  Sparkles,
+  MessagesSquare,
   Square,
   Target,
 } from "lucide-react";
@@ -230,7 +230,7 @@ export default function FocusedLearning({
           </div>
         ) : (
           <p className="small focused-preparing" role="status">
-            <LoaderCircle size={15} className="spin" />
+            <LoaderCircle size={16} className="spin" />
             Preparing your focused practice exercise from the reflection…
           </p>
         )}
@@ -303,7 +303,7 @@ export default function FocusedLearning({
               )}
             <div className="coaching-conversation">
               <div className="conversation-heading">
-                <MessageCircle size={17} />
+                <MessageCircle size={16} />
                 <h3>Talk it through</h3>
                 <span>Ask. Explain. Challenge.</span>
               </div>
@@ -337,7 +337,7 @@ export default function FocusedLearning({
                     <span className="message-author">
                       {m.role === "assistant" ? (
                         <>
-                          <Sparkles size={13} /> Coach
+                          <MessagesSquare size={14} /> Coach
                         </>
                       ) : (
                         "You"
@@ -387,7 +387,7 @@ export default function FocusedLearning({
                         disabled={stopping}
                         onClick={() => void handleStop(false)}
                       >
-                        <Square size={12} fill="currentColor" />{" "}
+                        <Square size={14} fill="currentColor" />{" "}
                         {stopping ? "Stopping…" : "Stop"}
                       </Button>
                     ) : (
@@ -396,7 +396,7 @@ export default function FocusedLearning({
                         disabled={saving}
                         onClick={() => void onAgent("coach")}
                       >
-                        <Sparkles size={15} />
+                        <MessagesSquare size={16} />
                         {followup.feedback
                           ? "Revisit this feedback with the coach"
                           : "Get focused feedback"}

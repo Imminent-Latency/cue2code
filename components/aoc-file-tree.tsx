@@ -48,7 +48,7 @@ export default function AocFileTree({
       runnableSet={runnableSet}
       rootDir={project.rootDir}
       rootLabel={shortDirLabel}
-      ariaLabel="AoC Project Files"
+      ariaLabel="AoC project files"
       onSelectFile={onSelectFile}
       onSetEntryFile={onSetEntryFile}
       onCreateFile={onCreateFile}
@@ -66,9 +66,9 @@ export default function AocFileTree({
             onClick={onFetchInput}
           >
             {fetchingInput ? (
-              <RefreshCw size={11} className="spin" />
+              <RefreshCw size={14} className="spin" />
             ) : (
-              <Download size={11} />
+              <Download size={14} />
             )}
             <span>Fetch input.txt</span>
           </button>

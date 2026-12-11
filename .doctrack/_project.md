@@ -4,7 +4,7 @@ type: index
 doctrack_version: "3.0.0"
 monorepo: false
 initialized: 2026-12-05
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 tags:
   - doctrack/type/index
   - doctrack/status/active
@@ -80,6 +80,8 @@ flowchart TD
 - [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector over Inline Flags]]
 - [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]]
 - [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]]
+- [[decisions/chose-near-neutral-ramp-and-single-accent|Chose a Near-Neutral Ramp and a Single Accent]]
+- [[decisions/chose-c-squared-placeholder-logo|Chose the "c squared" Mark as a Placeholder Logo]]
 - [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
 - [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]]
 - [[decisions/chose-pluggable-runtime-seams-and-client-problem-cache|Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings]]
@@ -136,14 +138,17 @@ flowchart TD
 | lib/validation.ts                                          | storage-and-profiles             | http-and-validation               |
 | components/data-management.tsx                             | storage-and-profiles             | data-management-ui                |
 | app/layout.tsx                                             | workspace-shell-and-routing      | app-router-and-paths              |
+| app/icon.svg                                               | workspace-shell-and-routing      | app-router-and-paths              |
 | app/page.tsx                                               | workspace-shell-and-routing      | app-router-and-paths              |
 | app/[...slug]/page.tsx                                     | workspace-shell-and-routing      | app-router-and-paths              |
 | app/not-found.tsx                                          | workspace-shell-and-routing      | app-router-and-paths              |
 | lib/routes.ts                                              | workspace-shell-and-routing      | app-router-and-paths              |
+| lib/timecode.ts                                            | workspace-shell-and-routing      | app-router-and-paths              |
 | components/app-provider.tsx                                | workspace-shell-and-routing      | app-router-and-paths              |
 | app/mantine.css                                            | workspace-shell-and-routing      | app-router-and-paths              |
 | app/globals.css                                            | workspace-shell-and-routing      | app-router-and-paths              |
 | components/workspace.tsx                                   | workspace-shell-and-routing      | workspace-controller              |
+| components/brand-mark.tsx                                  | workspace-shell-and-routing      | workspace-controller              |
 | components/today-view.tsx                                  | workspace-shell-and-routing      | workspace-controller              |
 | lib/workbench-layout.ts                                    | workspace-shell-and-routing      | modular-workbench-shell           |
 | components/workbench/index.ts                              | workspace-shell-and-routing      | modular-workbench-shell           |

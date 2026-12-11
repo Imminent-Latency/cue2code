@@ -4,6 +4,7 @@ type: feature
 doctrack_version: "3.0.0"
 files:
   - app/layout.tsx
+  - app/icon.svg
   - app/page.tsx
   - app/[...slug]/page.tsx
   - app/not-found.tsx
@@ -14,6 +15,7 @@ files:
   - app/mantine.css
   - app/globals.css
   - components/workspace.tsx
+  - components/brand-mark.tsx
   - components/today-view.tsx
   - lib/workbench-layout.ts
   - components/workbench/index.ts
@@ -39,7 +41,7 @@ files:
   - packages/workbench/src/components/file-explorer.tsx
   - packages/workbench/src/workbench.css
   - packages/ide/src/default-workbench.tsx
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 status: active
 tags:
   - doctrack/type/feature
@@ -90,6 +92,7 @@ flowchart TD
 - `components/app-provider.tsx`, `app/globals.css`, `app/mantine.css` — Forced-dark Mantine theme (`mint` + `dark` palettes) and layout CSS tokens.
 - `components/workspace.tsx` — Persistent client shell (`Workspace`, `Assessment`, `Review`, `Findings`).
 - `components/today-view.tsx` — Pure Today landing view (`TodayView`).
+- `components/brand-mark.tsx`, `app/icon.svg` — The logo mark (`BrandMark`, "c squared") shown in the sidebar and onboarding brand tiles, and the favicon that carries the same outlines.
 - `lib/workbench-layout.ts`, `components/workbench/*`, `components/split-pane.tsx` — Dockable IDE layout state machine, rails, panes, file tree, editor chrome, and terminal.
 - `lib/file-tree.ts` — Project path validation and sorted tree builder.
 - `components/ui.tsx` — Shared Mantine adapters (`Button`, `PageHeader`, `PageTabs`, `SectionSwitch`, `EmptyState`, `StatTile`, `ConfirmButton`).
@@ -99,7 +102,7 @@ flowchart TD
 ## Dependencies
 - **Internal**: [[features/storage-and-profiles|Storage and Profiles]], [[features/editor-and-languages|Editor and Languages]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]], [[features/assessment-and-recording|Assessment and Recording]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]], [[features/agent-eval-suite|Agent Eval Suite]]
 - **Concepts**: [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]], [[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]
-- **Decisions**: [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]], [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]], [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]]
+- **Decisions**: [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]], [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]], [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]], [[decisions/chose-near-neutral-ramp-and-single-accent|Chose a Near-Neutral Ramp and a Single Accent]], [[decisions/chose-c-squared-placeholder-logo|Chose the "c squared" Mark as a Placeholder Logo]]
 - **Interfaces**: [[interfaces/workspace-route-contract|Workspace Route Contract]]
 - **References**: [[references/imported/AGENTS|AGENTS.md]], [[references/imported/README|README.md]]
 - **External**: `next`, `react`, `@mantine/core`, `lucide-react`

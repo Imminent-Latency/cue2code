@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowRight,
   ArrowUpRight,
+  Bot,
   Check,
   Clock3,
   Code2,
@@ -11,7 +12,6 @@ import {
   Link2,
   RotateCcw,
   Snowflake,
-  Sparkles,
 } from "lucide-react";
 import type { BridgeConnection } from "@/lib/leetcode-bridge";
 import type { AocConnection } from "@/lib/aoc-bridge";
@@ -164,7 +164,7 @@ export default function ConnectionsView({
       <div className="connections-list">
         <Panel className="panel connection-card">
           <span className="connection-icon" aria-hidden="true">
-            <Link2 size={18} />
+            <Link2 size={16} />
           </span>
           <div className="connection-main">
             <h2>LeetCode</h2>
@@ -208,7 +208,7 @@ export default function ConnectionsView({
                 onClick={onRecheckBridge}
                 disabled={busy}
               >
-                Check status <RotateCcw size={15} />
+                Check status <RotateCcw size={16} />
               </Button>
             )}
           </div>
@@ -232,7 +232,7 @@ export default function ConnectionsView({
         {aocConnection && (
           <Panel className="panel connection-card">
             <span className="connection-icon" aria-hidden="true">
-              <Snowflake size={18} />
+              <Snowflake size={16} />
             </span>
             <div className="connection-main">
               <h2>Advent of Code 2026</h2>
@@ -289,7 +289,7 @@ export default function ConnectionsView({
                   onClick={onRecheckAocBridge}
                   disabled={busy}
                 >
-                  Check status <RotateCcw size={15} />
+                  Check status <RotateCcw size={16} />
                 </Button>
               )}
             </div>
@@ -297,7 +297,7 @@ export default function ConnectionsView({
         )}
         <Panel className="panel connection-card">
           <span className="connection-icon" aria-hidden="true">
-            <Sparkles size={18} />
+            <Bot size={16} />
           </span>
           <div className="connection-main">
             <h2>AI learning team</h2>
@@ -357,7 +357,7 @@ export default function ConnectionsView({
         <OpenAiProvidersCard onProvidersChanged={onRefreshRuntimes} />
         <Panel className="panel connection-card runtime-card">
           <span className="connection-icon" aria-hidden="true">
-            <Code2 size={18} />
+            <Code2 size={16} />
           </span>
           <div className="connection-main">
             <h2>Editor languages</h2>
@@ -388,7 +388,7 @@ export default function ConnectionsView({
           </div>
           <div className="connection-actions">
             <Button className="button secondary" onClick={warmAllRuntimes}>
-              Warm up all <RotateCcw size={15} />
+              Warm up all <RotateCcw size={16} />
             </Button>
           </div>
           <div className="connection-setup connection-runtimes">
@@ -413,9 +413,9 @@ export default function ConnectionsView({
                     {row.tone === "ok" ? (
                       <Check size={14} />
                     ) : row.tone === "warn" ? (
-                      <AlertTriangle size={13} />
+                      <AlertTriangle size={14} />
                     ) : (
-                      <Clock3 size={13} />
+                      <Clock3 size={14} />
                     )}
                   </span>
                   <strong className="connection-runtime-name">{row.name}</strong>
@@ -466,7 +466,7 @@ export default function ConnectionsView({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Third-Party Runtime Notices
+                  Third-party runtime notices
                 </a>
               </p>
             </details>
@@ -474,7 +474,7 @@ export default function ConnectionsView({
         </Panel>
         <Panel className="panel connection-card">
           <span className="connection-icon" aria-hidden="true">
-            <FlaskConical size={18} />
+            <FlaskConical size={16} />
           </span>
           <div className="connection-main">
             <h2>Local demo exercise</h2>
@@ -531,9 +531,9 @@ export function ConnectionLine({
         {resolvedTone === "ok" ? (
           <Check size={14} />
         ) : resolvedTone === "warn" ? (
-          <AlertTriangle size={13} />
+          <AlertTriangle size={14} />
         ) : (
-          <Clock3 size={13} />
+          <Clock3 size={14} />
         )}
       </span>
       <div>

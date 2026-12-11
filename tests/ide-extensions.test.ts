@@ -242,8 +242,8 @@ test("EditorSurface renders split editor groups & virtual tabs and DefaultWorkbe
   assert.match(ideHtml, /wb-toolbar-select/);
   assert.doesNotMatch(ideHtml, /<span>F<\/span>/);
   assert.doesNotMatch(ideHtml, /<span>T<\/span>/);
-  // pwa: false omits the Save Offline button
-  assert.doesNotMatch(ideHtml, /Save Offline/);
+  // pwa: false omits the Save offline button
+  assert.doesNotMatch(ideHtml, /Save offline/);
 
   // Assessment mode and disabled extensions omit restricted panes/buttons
   const assessHtml = renderToStaticMarkup(

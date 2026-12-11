@@ -204,7 +204,7 @@ export default function ProgressView({
               />
             ) : (
               <Panel className="panel empty-skill">
-                <Target size={22} />
+                <Target size={20} />
                 <p>Skill ratings are not available for this profile yet.</p>
               </Panel>
             ))}
@@ -220,7 +220,7 @@ export default function ProgressView({
                       <p>{evidenceText(s)}</p>
                     </div>
                     <span className="pill mint">
-                      {s.hasResponse ? "FOCUSED RECALL" : "SESSION RECORD"}
+                      {s.hasResponse ? "Focused recall" : "Session record"}
                     </span>
                     <small>{date(s.date)} · One observation</small>
                   </div>
@@ -239,7 +239,7 @@ export default function ProgressView({
               </Panel>
             ) : (
               <Panel className="panel empty-skill">
-                <Target size={22} />
+                <Target size={20} />
                 <p>
                   Complete a focused follow-up to start building evidence of
                   recall. Historical coaching notes will stay separate from
@@ -366,7 +366,7 @@ function EarlierPractice({ items }: { items: any[] }) {
                     target="_blank"
                     rel="noreferrer"
                   >
-                    Source notes <ArrowUpRight size={12} />
+                    Source notes <ArrowUpRight size={14} />
                   </a>
                 </div>
               </article>
@@ -386,7 +386,7 @@ function EarlierPractice({ items }: { items: any[] }) {
         </Panel>
       ) : (
         <Panel className="panel empty-skill">
-          <Target size={22} />
+          <Target size={20} />
           <p>No earlier practice has been imported on this device.</p>
         </Panel>
       )}

@@ -9,7 +9,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
   java: "Java",
   cpp: "C++",
   rust: "Rust",
-  plaintext: "Plain Text",
+  plaintext: "Plain text",
 };
 
 /** Readable name for a language id ("cpp" → "C++", "javascript" → "JavaScript"). */
@@ -53,7 +53,7 @@ export function createStatusBarExtension(
 ): WorkbenchExtension {
   return {
     id: "builtin.status-bar",
-    name: "Status Bar",
+    name: "Status bar",
     activate(ctx) {
       const cleanups: Array<() => void> = [];
       let cursorItemCleanup = ctx.ui.registerStatusBarItem({

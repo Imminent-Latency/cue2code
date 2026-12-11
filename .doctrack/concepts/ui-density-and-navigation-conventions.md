@@ -10,7 +10,7 @@ related_features:
   - agent-runtime-and-harness
   - ratings-memory-and-prescription
   - editor-and-languages
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 status: active
 tags:
   - doctrack/type/concept
@@ -21,24 +21,36 @@ tags:
 # UI Density and Navigation Conventions
 
 ## What it is
-The presentation rules every Cue2Code page follows. They were established over four UI quality passes (2026-11-26, 2026-11-30, 2026-12-07, 2026-12-08) and are enforced by review and by a screenshot walkthrough, not by code. New UI is expected to meet them when it ships; the third pass existed because a week of new surfaces (Eval Suite, Advent of Code, modular workbench, feedback, reports) had not, and the fourth because the modular IDE platform (`/ide`, built-in extension panes), the six-language surfaces and the Advent of Code run configuration had not.
+The presentation rules every Cue2Code page follows. They were established over four UI quality passes (2026-11-26, 2026-11-30, 2026-12-07, 2026-12-08) and a visual polish pass (2026-12-10), and are enforced by review and by a screenshot walkthrough, not by code. New UI is expected to meet them when it ships; the third pass existed because a week of new surfaces (Eval Suite, Advent of Code, modular workbench, feedback, reports) had not, and the fourth because the modular IDE platform (`/ide`, built-in extension panes), the six-language surfaces and the Advent of Code run configuration had not.
 
 **Spacing and type tokens (`app/globals.css` `:root`)**
-- Padding and gaps on every bordered surface come from `--space-1..6` (4/8/12/16/20/24px), `--space-8` (32px), `--space-10` (40px), `--panel-padding` (23px) and `--panel-padding-compact` (16px). Radii come from `--radius-sm`, `--radius-md`, `--radius-panel`.
+- Padding and gaps on every bordered surface come from `--space-1..6` (4/8/12/16/20/24px), `--space-8` (32px), `--space-10` (40px), `--panel-padding` (24px) and `--panel-padding-compact` (16px). Radii come from `--radius-sm`, `--radius-md`, `--radius-panel`.
 - Type comes from `--type-page-title` (34px), `--type-section-title` (17px), `--type-card-title` (14px), `--type-body` (14px), `--type-caption` (12px).
-- **No readable text below 12px.** 11px is allowed only for uppercase labels. The rule applies to SVG text at its rendered size, so charts draw at the real pixel width of their container (`useMeasuredWidth` in `components/rating-trajectory.tsx`; the Eval Suite charts measure their card) instead of scaling a fixed `viewBox`.
-- Mantine `Badge` sizes `xs` and `sm` are raised to 11px/18px by overriding the size tokens (`--badge-fz-xs`, `--badge-fz-sm`, `--badge-height-xs`, `--badge-height-sm`) on `.mantine-Badge-root` in `app/mantine.css`. Mantine writes `--badge-fz` inline from those tokens, so a rule that sets `--badge-fz` directly has no effect.
+- **No text below 12px**, with no exception: labels are sentence case, so the old 11px allowance for uppercase labels is gone and no rule in the three stylesheets sets a smaller size. The rule applies to SVG text at its rendered size, so charts draw at the real pixel width of their container (`useMeasuredWidth` in `components/rating-trajectory.tsx`; the Eval Suite charts measure their card) instead of scaling a fixed `viewBox`.
+- Mantine `Badge` is a quiet sentence-case tag: sizes `xs`, `sm` and `md` are 12px text, `xs` and `sm` are 20px tall, corners are `--radius-sm`, weight 500, no uppercase. This is done by overriding the size tokens (`--badge-fz-xs`, `--badge-fz-sm`, `--badge-height-xs`, `--badge-height-sm`) on `.mantine-Badge-root` in `app/mantine.css`. Mantine writes `--badge-fz` inline from those tokens, so a rule that sets `--badge-fz` directly has no effect.
+
+**Colour, type and icons (visual polish pass, 2026-12-10)**
+- Surfaces, borders and text come from one near-neutral ramp in `:root`: `--well`, `--bg`, `--panel`, `--panel-hover`, `--panel-active`, `--line`, `--line-strong`, `--muted`, `--text-2`, `--text`. Three text roles only (`--text`, `--text-2`, `--muted`). New UI never adds a neutral colour literal. `packages/workbench/src/workbench.css` reads the same ramp through `--wb-*` aliases with literal fallbacks.
+- Mint (`--mint`) is the one accent: the selected item, the primary button, links and positive status. Red, amber and blue carry status or a data series. Hover is a neutral surface step. No washes, hue gradients or glows; progress bars and share bars are neutral (`--text-2`).
+- Weights 400 and 500 (600 is rare). Hierarchy comes from size and colour, not weight, capitals or tracking. Sizes: 12, 13, 14, 17, 20, 24, 28, 34, 44px.
+- Sentence case for every label, tab, button and heading. Names keep their capitals: features (Question Review, Reference Help, Debrief Synthesizer, Rating Attribution), presets ("Best Balance (Default)"), products and languages. No exclamation marks.
+- Durations: a minute or more reads as timecode, the form the session clock and the recording timeline use (`01:06`, `17:07`, `1:02:45`); shorter measured durations keep their unit (`271ms`, `24.7s`). Both come from `formatTimecode` and `formatDuration` in `lib/timecode.ts`; no component builds an "Xm Ys" string. Two exceptions: timebox settings chosen in whole minutes stay "20 min" (in timecode they read as a time of day), and latency columns compared against a threshold in seconds (Eval suite) stay in seconds so a column holds one unit.
+- Columns of figures align right, header and cells, so digits line up; text columns align left (Eval suite leaderboards and run list, Agents › Usage).
+- Figures: `body` sets tabular figures so data aligns; headings and paragraphs opt back to proportional. Counts are not zero-padded; a rating reads once as value ± uncertainty ("1017 ± 121").
+- Icons are lucide at stroke 1.5 (`.lucide` rule in `app/globals.css`), 16px by default, 14px in dense rows, tabs and inline text, 20px in empty states. No Sparkles for "AI": the coach is `MessagesSquare`, an assistant or agent is `Bot`. Pass, fail and starred states are icons with an `aria-label` (`Mark`, `LabelStar` in `components/evals-view.tsx`), never typed ✓ ✗ ★.
+- Chips and badges use `--radius-sm`, not pills. Transitions use `--ease` and 120ms and never animate layout properties.
+- The logo mark is `BrandMark` (`components/brand-mark.tsx`): "c squared", the c in `--text` and the raised 2 in mint. It appears only in the brand tile (sidebar, onboarding) and as the favicon (`app/icon.svg`). lucide `Code2` means "code" and is never used as the brand.
 
 **Switch hierarchy (never more than three levels)**
 1. Sidebar (`PRIMARY_NAV` in `components/workspace.tsx`).
 2. `PageTabs` / `PageTabPanel` (`components/ui.tsx`), mirrored in the URL by `lib/routes.ts`.
-3. `SectionSwitch` (`components/ui.tsx`) for views inside a tab (Progress › Skills, the Coach sections, Eval Suite catalog "Leaderboards / All Eval Runs").
+3. `SectionSwitch` (`components/ui.tsx`) for views inside a tab (Progress › Skills, the Coach sections, Eval suite catalog "Leaderboards / All eval runs").
 4. Below that: a compact `Select` or a disclosure, never a fourth row of tabs.
 
 **Page length and lists**
 - At 1440px wide a page should be about 1,350px tall or less. Full-height session views (live assessment, Advent of Code day, reflection workspace) never scroll the page; only their panes scroll.
 - Long lists are bounded: either the first N rows followed by "Show all N (M more)" (class `earlier-show-all`), or a scrolling region with a fixed height.
-- A list beside its detail shares one bounded height and each side scrolls on its own (Agents › Workflows, Reports, AI Feedback; Eval Suite Results Matrix + inspector; Eval Suite Trace Inspector).
+- A list beside its detail shares one bounded height and each side scrolls on its own (Agents › Workflows, Reports, AI feedback; Eval suite Results matrix + inspector; Eval suite Trace inspector).
 - Repeating records (trace steps, provider forms) collapse to a one-line summary and expand on demand; failures start expanded.
 - Cards with the same anatomy merge into one card with a row per item (Settings › Connections "Editor languages": one row per language with its state, one line of detail and its own action, the long explanations behind a disclosure).
 - Leaderboards and scorecards show 12 rows, then "Show all N (M more)"; a row the reader selected stays visible. Charts on a run Overview show one at a time behind a level-3 switch.
@@ -79,7 +91,8 @@ graph LR
     CON --> ED[editor-and-languages]
     CON --> DEC[chose-condensed-nested-layouts-over-long-pages]
     CON --> DEC2[chose-one-control-per-action-and-merged-row-cards]
-    class CON,WS,EVAL,AOC,DIAG,COACH,PB,AR,RAT,ED,DEC,DEC2 internal-link;
+    CON --> DEC3[chose-near-neutral-ramp-and-single-accent]
+    class CON,WS,EVAL,AOC,DIAG,COACH,PB,AR,RAT,ED,DEC,DEC2,DEC3 internal-link;
 ```
 
 - [[features/workspace-shell-and-routing|Workspace Shell and Routing]] — tokens and shared primitives ([[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]], [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]), toast placement ([[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]), workbench rails and docks ([[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]), the standalone IDE and its extension panes ([[components/workspace-shell-and-routing/modular-dockable-workbench|Modular Dockable Workbench]]), Settings ([[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]).
@@ -95,9 +108,11 @@ graph LR
 ## Key decisions & contracts
 - [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]] records the choices made for the surfaces added in early December 2026 and the alternatives rejected.
 - [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]] records the fourth pass: the standalone IDE, the Advent of Code run controls, the merged editor-language card, the Eval Suite chart switch, and the alternatives rejected.
+- [[decisions/chose-near-neutral-ramp-and-single-accent|Chose a Near-Neutral Ramp and a Single Accent]] records the visual polish pass: the neutral ramp, mint as the one accent, sentence case, two weights, one icon stroke, and the alternatives rejected.
+- [[decisions/chose-c-squared-placeholder-logo|Chose the "c squared" Mark as a Placeholder Logo]] records the placeholder logo mark and the candidates rejected, including two that resembled other developer-tool logos.
 - [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]: level-2 tabs are part of the URL; level-3 switches are local state and are not deep-linkable.
 - Presentation changes must not change behaviour: no changes to data flow, API calls or route contracts, and every capability stays reachable.
-- UI tests assert on rendered component output (`renderToStaticMarkup` in `tests/ui-modules.test.ts`, `tests/overlay-toast.test.ts`, `tests/report-problem.test.ts`); check them when changing rendered labels or ARIA attributes.
+- UI tests assert on rendered component output (`renderToStaticMarkup` in `tests/ui-modules.test.ts`, `tests/overlay-toast.test.ts`, `tests/report-problem.test.ts`); check them when changing rendered labels or ARIA attributes. `tests/practice-metrics.test.ts` and `tests/ide-extensions.test.ts` also match label text, and `tools/verify-ide-e2e.mjs` types command names into the palette.
 
 ## How it is verified
 - UI work is checked on a second dev server on another port with a read-only copy of the data directory, because the owner's practice server serves the production build and `next build` would rewrite it underneath. The browser script lets only GET requests through, so nothing is written and no model call starts. The typefaces (DM Sans, Manrope) load from Google Fonts through the `@import` at the top of `app/globals.css` and set every text width, so the script lets those two font hosts through and aborts every other outside request; a screenshot without them measures a different layout.

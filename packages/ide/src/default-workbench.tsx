@@ -637,7 +637,7 @@ export function DefaultWorkbench({
                     title={`Run ${activeFile}`}
                     onClick={handleRun}
                   >
-                    <Play size={13} />
+                    <Play size={14} />
                     {busy ? "Running…" : "Run"}
                   </button>
                 )}
@@ -652,8 +652,8 @@ export function DefaultWorkbench({
                     title="Open a folder from this computer"
                     onClick={() => void handleOpenLocalFolder()}
                   >
-                    <FolderOpen size={13} />
-                    Open Folder
+                    <FolderOpen size={14} />
+                    Open folder
                   </button>
                 )}
                 {pwa && (
@@ -680,12 +680,12 @@ export function DefaultWorkbench({
                       }
                     }}
                   >
-                    <Download size={13} />
+                    <Download size={14} />
                     {offlineCaching
                       ? "Saving…"
                       : cachedLangs.includes(activeLang)
-                        ? "Saved Offline"
-                        : "Save Offline"}
+                        ? "Saved offline"
+                        : "Save offline"}
                   </button>
                 )}
                 {pwa && pwaStatus.installable && !pwaStatus.installed && (

@@ -164,7 +164,7 @@ export default function ReviewFlags({
         <div className="diag-filters">
           <Button
             variant="default"
-            leftSection={<RefreshCw size={15} />}
+            leftSection={<RefreshCw size={16} />}
             onClick={() => void load().catch((e) => setError(e.message))}
           >
             Refresh
@@ -280,7 +280,7 @@ export default function ReviewFlags({
                   <Button
                     variant="default"
                     size="xs"
-                    leftSection={<Download size={13} />}
+                    leftSection={<Download size={14} />}
                     onClick={download}
                   >
                     Download review bundle
@@ -373,7 +373,7 @@ export default function ReviewFlags({
       <div className="diagnostic-storage">
         <details className="diagnostic-storage-about">
           <summary>
-            <Info size={15} aria-hidden="true" />
+            <Info size={16} aria-hidden="true" />
             About these reports
           </summary>
           <p>

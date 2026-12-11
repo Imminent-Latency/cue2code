@@ -1,4 +1,5 @@
 import type { AgentFeature } from "./agent-settings";
+import { formatDuration } from "./timecode";
 import type {
   TraceEvent,
   TraceRun,
@@ -656,14 +657,9 @@ export function formatCompactTokens(tokens: number): string {
   return String(Math.round(tokens));
 }
 
+/** 271ms, 24.7s, then timecode from a minute up (01:06). See lib/timecode.ts. */
 export function formatDurationMs(ms: number): string {
-  const safe = Math.max(0, Math.round(ms));
-  if (safe < 1000) return `${safe}ms`;
-  if (safe < 60_000) return `${(safe / 1000).toFixed(1)}s`;
-  const mins = Math.floor(safe / 60_000);
-  const remSec = Math.round((safe % 60_000) / 1000);
-  if (remSec === 60) return `${mins + 1}m 0s`;
-  return `${mins}m ${remSec}s`;
+  return formatDuration(ms);
 }
 
 export type GraphNode = {

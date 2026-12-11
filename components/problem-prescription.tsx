@@ -310,7 +310,7 @@ export default function ProblemPrescription({
       {loading ? (
         <>
           <p className="prescription-status" role="status">
-            <LoaderCircle className="spin" size={17} />{" "}
+            <LoaderCircle className="spin" size={16} />{" "}
             {status.job?.stage ?? "Starting your problem search"}…
           </p>
           <div className="prescription-skeleton" aria-hidden="true">
@@ -324,10 +324,10 @@ export default function ProblemPrescription({
           <>
             <div className="activity-meta">
               <span>
-                <Code2 size={15} /> {cfg.shortLabel} · {p.difficulty}
+                <Code2 size={16} /> {cfg.shortLabel} · {p.difficulty}
               </span>
               <span>
-                <Timer size={15} /> {p.minutes} min suggested
+                <Timer size={16} /> {p.minutes} min suggested
               </span>
               {p.kind === "revisit" && <span>Useful revisit</span>}
             </div>
@@ -436,7 +436,7 @@ export default function ProblemPrescription({
             {gate?.reason === "unsettled-checkin"
               ? "Finish your quick check-in"
               : "Continue your session"}{" "}
-            <ArrowRight size={17} />
+            <ArrowRight size={16} />
           </Button>
         ) : p && !loading && bridgeConnection?.isSignedIn ? (
           <Button
@@ -451,7 +451,7 @@ export default function ProblemPrescription({
               })
             }
           >
-            Prepare session <ArrowRight size={17} />
+            Prepare session <ArrowRight size={16} />
           </Button>
         ) : (
           !loading && (
@@ -472,9 +472,9 @@ export default function ProblemPrescription({
                   ? bridgeConnection?.actionLabel
                   : "Connect to choose a problem"}{" "}
               {needsLeetCodeLogin ? (
-                <ArrowUpRight size={17} />
+                <ArrowUpRight size={16} />
               ) : (
-                <ArrowRight size={17} />
+                <ArrowRight size={16} />
               )}
             </Button>
           )
