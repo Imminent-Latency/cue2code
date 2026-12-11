@@ -1,6 +1,6 @@
 # Pedagogy Research Synthesis & Coaching Redesign Proposal
 
-This document synthesizes cognitive-science, computer-science-education (CSEd), and LLM-tutoring research across our expanded primary-source corpus in [PEDAGOGY_LITERATURE_LIBRARY.md](file:///Users/ldev/workspaces/personal/duoleetcode-poc/docs/PEDAGOGY_LITERATURE_LIBRARY.md), and proposes a concrete, phased architecture and prompt redesign for DuoLeetCode based on that research and our live findings in [COACHING_SESSION_FINDINGS_2026-11-29.md](file:///Users/ldev/workspaces/personal/duoleetcode-poc/docs/COACHING_SESSION_FINDINGS_2026-11-29.md).
+This document synthesizes cognitive-science, computer-science-education (CSEd), and LLM-tutoring research across our expanded primary-source corpus in [PEDAGOGY_LITERATURE_LIBRARY.md](PEDAGOGY_LITERATURE_LIBRARY.md), and proposes a concrete, phased architecture and prompt redesign for DuoLeetCode based on that research and our live findings in [COACHING_SESSION_FINDINGS_2026-11-29.md](COACHING_SESSION_FINDINGS_2026-11-29.md).
 
 *(Note: Future model fine-tuning is explicitly out of scope for implementation right now; Section 5.5 only notes how the proposed telemetry naturally prepares clean data for later alignment if desired.)*
 
@@ -8,7 +8,7 @@ This document synthesizes cognitive-science, computer-science-education (CSEd), 
 
 ## Part I — Pedagogy & LLM Tutoring Research Synthesis
 
-For the full **62-entry categorized primary-source bibliography** and subsystem cross-map across all 8 research domains, see [`docs/PEDAGOGY_LITERATURE_LIBRARY.md`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/docs/PEDAGOGY_LITERATURE_LIBRARY.md). Below are the core causal mechanisms that explain what happened in session `79bd617b` and govern our redesign.
+For the full **62-entry categorized primary-source bibliography** and subsystem cross-map across all 8 research domains, see [`docs/PEDAGOGY_LITERATURE_LIBRARY.md`](PEDAGOGY_LITERATURE_LIBRARY.md). Below are the core causal mechanisms that explain what happened in session `79bd617b` and govern our redesign.
 
 ### 1. Why Micro-Drilling Backfired: Contingency, Expertise Reversal, & Affect
 
@@ -54,13 +54,13 @@ Grounded in these findings and session `79bd617b`, here is a 5-pillar redesign o
 
 ### Pillar 1 — Decouple Live Tutoring from Structured Bookkeeping & Evidence Refresh
 
-Split what is currently one heavy synchronous loop ([`reflect`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L2687-L2890)) into distinct, single-responsibility steps aligned with *Bridge*, *Verify-Then-Generate*, and *Tam et al.* (`NL-to-Format`):
+Split what is currently one heavy synchronous loop ([`reflect`](../lib/agents.ts)) into distinct, single-responsibility steps aligned with *Bridge*, *Verify-Then-Generate*, and *Tam et al.* (`NL-to-Format`):
 
 | Responsibility | Current Coupling | Proposed Design |
 | --- | --- | --- |
-| **Upstream Error Localization (`question-review`)** | Re-run synchronously (`30–92s`) before coach starts on nearly every non-meta reply via [`canReuseFollowUpQuestionReview`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L2647-L2685) | Run once during `stage=preparation` (*Daheim et al.* verify-then-generate); reuse the immutable-recording bank across normal debrief turns (refreshing only asynchronously or on new recording/help events) |
-| **Live Coach Reply** (synchronous, user-waiting) | Must output full `20.8 KB` [`reflectionOutputSchema`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/reflection.ts#L105-L122) + `**Question:**` template (`48–183s`) | **Minimal "Bridge Decision + Prose" output (~1 KB):** `{ learnerState, knowledgeType, learnerAffect, currentRung, pedagogicalMove, focusSeq, readyToClose, message }` — decision precedes prose cleanly per *Bridge* + *Tam et al.* |
-| **Bookkeeping & Takeaways** (`checks`, `evaluation`, `development`, `revisits`, `exercise`) | Coupled inside every conversational turn; hidden revisit typo stalled Turn 7 (`254.8s`) | **Async / Post-Turn `NL-to-Format` Extractor:** Reads the delivered reply + conversation to maintain [`checks` / `evaluation` / `development`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/reflection-development.ts#L90-L104) strictly and validate citations without blocking chat |
+| **Upstream Error Localization (`question-review`)** | Re-run synchronously (`30–92s`) before coach starts on nearly every non-meta reply via [`canReuseFollowUpQuestionReview`](../lib/agents.ts) | Run once during `stage=preparation` (*Daheim et al.* verify-then-generate); reuse the immutable-recording bank across normal debrief turns (refreshing only asynchronously or on new recording/help events) |
+| **Live Coach Reply** (synchronous, user-waiting) | Must output full `20.8 KB` [`reflectionOutputSchema`](../lib/reflection.ts) + `**Question:**` template (`48–183s`) | **Minimal "Bridge Decision + Prose" output (~1 KB):** `{ learnerState, knowledgeType, learnerAffect, currentRung, pedagogicalMove, focusSeq, readyToClose, message }` — decision precedes prose cleanly per *Bridge* + *Tam et al.* |
+| **Bookkeeping & Takeaways** (`checks`, `evaluation`, `development`, `revisits`, `exercise`) | Coupled inside every conversational turn; hidden revisit typo stalled Turn 7 (`254.8s`) | **Async / Post-Turn `NL-to-Format` Extractor:** Reads the delivered reply + conversation to maintain [`checks` / `evaluation` / `development`](../lib/reflection-development.ts#L90-L104) strictly and validate citations without blocking chat |
 
 **Expected impact:** Eliminates the per-turn 30–92s `question-review` tax, trims token bloat, frees prose from template walls, and prevents hidden-ledger rejections from delaying or breaking live chat.
 
@@ -68,7 +68,7 @@ Split what is currently one heavy synchronous loop ([`reflect`](file:///Users/ld
 
 ### Pillar 2 — Expertise-, KLI-, & Affect-Adaptive 4-Rung Ladder (+ Refutation Pivots)
 
-Replace our unqualified `"ONE concrete leading question on a tiny example"` mandate across [`lib/reflection-policy.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/reflection-policy.ts), [`lib/reflection-development.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/reflection-development.ts), and [`buildReflectionConversationGuide`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L2506) with a **contingent 4-rung algorithmic ladder** tuned by **Expertise Reversal** (*Kalyuga et al.*), **KLI Dependency** (*Koedinger et al.*), **Graesser's `Pump → Hint → Prompt → Assertion`**, and **Schwartz & Bransford's Contrasting Cases**:
+Replace our unqualified `"ONE concrete leading question on a tiny example"` mandate across [`lib/reflection-policy.ts`](../lib/reflection-policy.ts), [`lib/reflection-development.ts`](../lib/reflection-development.ts), and [`buildReflectionConversationGuide`](../lib/agents.ts) with a **contingent 4-rung algorithmic ladder** tuned by **Expertise Reversal** (*Kalyuga et al.*), **KLI Dependency** (*Koedinger et al.*), **Graesser's `Pump → Hint → Prompt → Assertion`**, and **Schwartz & Bransford's Contrasting Cases**:
 
 1. **Adaptive Entry Altitude (Expertise + KLI Calibration):**
    - Use `priorFamiliarity`, DuoLeetCode's recorded skill baseline, and attempt verdict/problem stage (*Loksa / Schoenfeld*) to pick entry rung:
@@ -91,8 +91,8 @@ Replace our unqualified `"ONE concrete leading question on a tiny example"` mand
 
 ### Pillar 3 — Remove Surface Formatting Mandates & Narrow the Synchronous Auditor
 
-1. **Retire the rigid `**Question:**` formatting rule:** Drop *"and a distinct **Question** paragraph"* from [`lib/reflection-policy.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/reflection-policy.ts#L40). Aim for natural *INSPIRE*-aligned mentor prose (2–4 sentences, Process/Control feedback, no filler Self-praise).
-2. **Narrow synchronous [`evidenceAuditPolicy`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agent-evidence.ts#L130-L135):**
+1. **Retire the rigid `**Question:**` formatting rule:** Drop *"and a distinct **Question** paragraph"* from [`lib/reflection-policy.ts`](../lib/reflection-policy.ts). Aim for natural *INSPIRE*-aligned mentor prose (2–4 sentences, Process/Control feedback, no filler Self-praise).
+2. **Narrow synchronous [`evidenceAuditPolicy`](../lib/agent-evidence.ts):**
    - Keep schema, citation, and ledger invariants strictly on the **Bookkeeping Extractor** (`validateReflection`).
    - Limit synchronous live-reply verification purely to **factual / code-recording accuracy** (or skip synchronous LLM audit when no unverified technical/recording claims are made), **never** letting an auditor enforce conversational style or override `ready` closure.
 
@@ -127,5 +127,5 @@ Guided by **Curse of Instructions** ($\approx p^N$, *Harada et al., 2025*), **Lo
 | --- | --- | --- | --- |
 | **Phase 0 *(Done)*** | Fix stale `conversationGuide` vs. `status="ready"` audit override (`conversational-reflection-13`) | Shipped & verified (`258/258` + `24/24`) | Stops Turn-9-style forced questions on `ready` turns |
 | **Phase 1 — Ladder, Prompt Budget & Reuse Win *(Done — `conversational-reflection-14`)*** | Implement Expertise/Affect 4-Rung Ladder + Wood's Shift Rule + Contrasting-Case Refutations; drop `**Question:**` mandate; enforce compact live rules; narrow auditor to factual checks; cache `questionReview` across normal debrief turns | Shipped & verified | Eliminates 6-turn micro-grilling; cuts `30–92s` per-turn `question-review` tax |
-| **Phase 2 — Decoupled Tutor vs. Bookkeeper** | Split `reflect` into fast Live Tutor (*Bridge* header + natural prose, streamable) and Async `NL-to-Format` Bookkeeping Extractor (`checks` / `evaluation` / `development`) | Medium effort (touches [`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts) & [`lib/reflection-service.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/reflection-service.ts)) | Eliminates `20.8 KB` schema reasoning tax and Turn-7 hidden-metadata blocking |
+| **Phase 2 — Decoupled Tutor vs. Bookkeeper** | Split `reflect` into fast Live Tutor (*Bridge* header + natural prose, streamable) and Async `NL-to-Format` Bookkeeping Extractor (`checks` / `evaluation` / `development`) | Medium effort (touches [`lib/agents.ts`](../lib/agents.ts) & [`lib/reflection-service.ts`](../lib/reflection-service.ts)) | Eliminates `20.8 KB` schema reasoning tax and Turn-7 hidden-metadata blocking |
 | **Phase 3 — Pedagogical Eval Harness** | Add 6-dimension multi-turn eval harness in `tools/` replaying `79bd617b` & `160326da` | Medium effort | Objective quality, turn-count, and latency gating across models/prompts |

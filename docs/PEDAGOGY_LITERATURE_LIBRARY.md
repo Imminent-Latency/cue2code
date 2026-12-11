@@ -3,8 +3,8 @@
 A categorized primary-source reference library grounding DuoLeetCode's coaching, assessment debriefs, spaced follow-ups, and prompt/system engineering in peer-reviewed learning sciences, cognitive psychology, computer science education (CSEd), and LLM-tutoring research.
 
 Companion documents:
-- Session findings post-mortem: [`docs/COACHING_SESSION_FINDINGS_2026-11-29.md`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/docs/COACHING_SESSION_FINDINGS_2026-11-29.md)
-- Research synthesis & redesign proposal: [`docs/PEDAGOGY_RESEARCH_AND_DESIGN_PROPOSAL.md`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/docs/PEDAGOGY_RESEARCH_AND_DESIGN_PROPOSAL.md)
+- Session findings post-mortem: [`docs/COACHING_SESSION_FINDINGS_2026-11-29.md`](COACHING_SESSION_FINDINGS_2026-11-29.md)
+- Research synthesis & redesign proposal: [`docs/PEDAGOGY_RESEARCH_AND_DESIGN_PROPOSAL.md`](PEDAGOGY_RESEARCH_AND_DESIGN_PROPOSAL.md)
 
 ---
 
@@ -47,7 +47,7 @@ Companion documents:
 
 6. **VanLehn, K. (2006).** *The Behavior of Tutoring Systems.* **International Journal of Artificial Intelligence in Education (IJAIED)**, 16(3), 227–265.
    - **Core Finding:** Defined the two-loop ITS architecture: the **Outer Loop** selects the next task/problem from global student modeling, while the **Inner Loop** provides step-level hints, error feedback, and local competence updates inside a single task.
-   - **DuoLeetCode Application:** Clarifies boundaries cleanly: reflection chat is the **Inner Loop** for conceptual consolidation, whereas [`revisits`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/reflection-development.ts#L150-L181), exercises, prescriptions, and skill ratings belong in the **Outer Loop**.
+   - **DuoLeetCode Application:** Clarifies boundaries cleanly: reflection chat is the **Inner Loop** for conceptual consolidation, whereas [`revisits`](../lib/reflection-development.ts), exercises, prescriptions, and skill ratings belong in the **Outer Loop**.
 
 7. **VanLehn, K. (2011).** *The Relative Effectiveness of Human Tutoring, Intelligent Tutoring Systems, and Other Tutoring Systems.* **Educational Psychologist**.
    - **Core Finding:** Meta-analysis across interaction granularities (answer-based, step-based, substep/dialogue-based) found step-based ITS ($d \approx 0.76$) and human tutoring ($d \approx 0.79$) nearly equal—and finer substep conversational granularity did not systematically beat well-calibrated step-level guidance.
@@ -155,7 +155,7 @@ Companion documents:
 
 29. **Corbett, A. T., & Anderson, J. R. (1995).** *Knowledge Tracing: Modeling the Acquisition of Procedural Knowledge.* **User Modeling and User-Adapted Interaction (UMUAI)**, 4(4), 253–278.
     - **Core Finding:** Formulated **Bayesian Knowledge Tracing (BKT)** in the ACT Programming Tutor, treating mastery of each procedural rule/skill as a latent variable updated from noisy performance evidence.
-    - **DuoLeetCode Application:** Theoretical ancestor of DuoLeetCode's skill-rating + revisit-tracking Outer Loop ([`lib/rating-worker.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/rating-worker.ts)), reinforcing why unverified verbal walkthroughs should update Outer-Loop implementation revisits separately from verified submissions.
+    - **DuoLeetCode Application:** Theoretical ancestor of DuoLeetCode's skill-rating + revisit-tracking Outer Loop ([`lib/rating-worker.ts`](../lib/rating-worker.ts)), reinforcing why unverified verbal walkthroughs should update Outer-Loop implementation revisits separately from verified submissions.
 
 30. **Koedinger, K. R., Corbett, A. T., & Perfetti, C. (2012).** *The Knowledge-Learning-Instruction (KLI) Framework: Bridging the Science-Practice Chasm to Enhance Robust Student Learning.* **Cognitive Science**, 36(5), 757–798.
     - **Core Finding:** Established the **KLI Dependency**: memory/fluency facts, induction/refinement skills, and conceptual understanding/sense-making require distinct instructional techniques—there is no single universal tutoring style.
@@ -199,7 +199,7 @@ Companion documents:
 
 39. **Prather, J., Leinonen, J., Reeves, B., MacNeil, S., Becker, B. A., et al. (2024).** *The Widening Gap: The Benefits and Harms of Generative AI for Novice Programmers.* **ACM ICER 2024**.
     - **Core Finding:** Applying Loksa's stages showed that stronger students leverage GenAI productively while struggling learners develop an **"illusion of competence"** and deeper metacognitive blind spots when AI replaces problem solving.
-    - **DuoLeetCode Application:** Strongly reinforces keeping solved/unsolved understanding verification strict in [`lib/reflection.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/reflection.ts) (never equating bare learner agreement or coach-supplied explanations to independent mastery).
+    - **DuoLeetCode Application:** Strongly reinforces keeping solved/unsolved understanding verification strict in [`lib/reflection.ts`](../lib/reflection.ts) (never equating bare learner agreement or coach-supplied explanations to independent mastery).
 
 ---
 
@@ -251,7 +251,7 @@ Companion documents:
 
 51. **LearnLM Team / Jurenka, I., et al. (2024–2025).** *LearnLM: Pedagogical Instruction Following & Evaluation.* **Google DeepMind**.
     - **Core Finding:** Grounded educational instruction following in five learning-science principles (*Inspire Active Learning, Manage Cognitive Load, Adapt to the Learner, Stimulate Curiosity, Deepen Metacognition*), modular system instructions, and conversation-level pedagogical rubrics.
-    - **DuoLeetCode Application:** Direct template for compressing and restructuring [`lib/reflection-policy.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/reflection-policy.ts).
+    - **DuoLeetCode Application:** Direct template for compressing and restructuring [`lib/reflection-policy.ts`](../lib/reflection-policy.ts).
 
 52. **Bastani, H., Bastani, O., Sungu, A., Ge, H., Kabakcı, Ö., & Mariman, R. (2025).** *Generative AI without guardrails can harm learning: Evidence from high school mathematics.* **PNAS 2025** *(~1,000-student RCT).*
     - **Core Finding:** Unfettered GPT-4 lifted assisted practice (+48%) but caused a **-17% drop on unassisted exams** ("crutch effect"); a guarded **GPT Tutor** (+127% practice) prevented that unassisted learning loss.
@@ -291,7 +291,7 @@ Companion documents:
 
 60. **Tam, Z. R., et al. (2024).** *Let Me Speak Freely? A Study on the Impact of Format Restrictions on Performance of Large Language Models.* **EMNLP 2024**.
     - **Core Finding:** Strict JSON schemas/constrained decoding degrade multi-step reasoning vs. natural language; schema key order matters (putting classification/verdict fields before reasoning lowers accuracy), and two-step **`NL-to-Format` decoupling** restores reasoning quality.
-    - **DuoLeetCode Application:** Directly motivates decoupling the Live Tutor (small Bridge decision → free natural prose) from a separate `NL-to-Format` Bookkeeping Extractor outputting the strict [`reflectionOutputSchema`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/reflection.ts#L105-L122).
+    - **DuoLeetCode Application:** Directly motivates decoupling the Live Tutor (small Bridge decision → free natural prose) from a separate `NL-to-Format` Bookkeeping Extractor outputting the strict [`reflectionOutputSchema`](../lib/reflection.ts).
 
 61. **Harada, K., Yamazaki, Y., Taniguchi, M., Kojima, T., Iwasawa, Y., & Matsuo, Y. (2025).** *Curse of Instructions: Large Language Models Cannot Follow Multiple Instructions at Once (ManyIFEval).* **ICLR 2025**.
     - **Core Finding:** Simultaneous compliance across $N$ instructions drops exponentially ($\approx p^N$) even in frontier models.
