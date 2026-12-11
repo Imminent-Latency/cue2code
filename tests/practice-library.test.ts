@@ -223,10 +223,13 @@ test("attempt summaries preserve ordering, expiry, verdict and continuation date
     const date = new Date(now).toISOString().slice(0, 10);
     await db.recordContinuation(finished.id, { id: "continued", date, minutes: 10, note: "" });
 
+    const previousDate = new Date(now - 86_400_000).toISOString().slice(0, 10);
+    await db.recordContinuation(finished.id, { id: "backdated", date: previousDate, minutes: 5, note: "" });
+
     const summaries = await db.list();
     assert.deepEqual(summaries.map((row) => row.id), [finished.id, paused.id, expired.id]);
     assert.equal(summaries[0].verdict, "Accepted");
-    assert.deepEqual(summaries[0].continuationDates, [date]);
+    assert.deepEqual(summaries[0].continuationDates, [date, previousDate]);
     assert.equal(summaries[1].phase, "paused");
     assert.equal(summaries[1].endedAt, undefined);
     assert.equal(summaries[2].phase, "review");
