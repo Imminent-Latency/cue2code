@@ -15,6 +15,7 @@ import { JavaHelpLog } from "../components/java-help";
 import AocHelpChat from "../components/aoc-help";
 import type { EditorChatBinding } from "../components/use-editor-chat";
 import ProblemPrescription from "../components/problem-prescription";
+import SettingsView from "../components/settings-view";
 import CoachText from "../components/coach-text";
 import QuestionReviewDetails from "../components/question-review-details";
 import ProgressView, { SKILLS_VIEW_INTRO } from "../components/progress-view";
@@ -33,6 +34,17 @@ import type { JavaHelp } from "../lib/types";
 function render(node: ReturnType<typeof createElement>): string {
   return renderToStaticMarkup(createElement(MantineProvider, null, node));
 }
+
+test("Settings offers the snapshot tab and mounts its panel only when available", () => {
+  const pages = { profiles: "Profile settings", ai: "AI", ide: "IDE", connections: "Connections", reports: "Reports" };
+  const showSettings = (data: string | null) => render(createElement(SettingsView, {
+    page: "data", onPageChange() {}, pages: { ...pages, data },
+  }));
+  const local = showSettings("Snapshot shelf");
+  assert.match(local, /Data &amp; snapshots/);
+  assert.match(local, /Snapshot shelf/);
+  assert.doesNotMatch(showSettings(null), /Data &amp; snapshots|Snapshot shelf/);
+});
 
 const mockEditorBinding: EditorChatBinding = {
   current: undefined,
