@@ -94,3 +94,5 @@ flowchart TD
 - `TimelineOverlayTrack` overrides `buildTimelineProjection`'s 2-row percentage stagger with a `ResizeObserver` pixel pass (`FLAG_PIN_GAP = 22`, `FLAG_MAX_ROWS = 3`) so clustered pins remain clickable in narrow panes.
 
 The first-party demo starts without a bridge or a warmed language server. Run grades learner-supplied input arrays, while Submit uses the bundled test suite. Each language uses the existing browser runner. Completed verdicts use the normal recording and review flow. Demo attempts remain excluded from progress.
+
+Demo assessments select the saved practice language across all six runtimes. The tests panel identifies the browser judge and suppresses bridge connection notices during a demo.

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
 import { z } from "zod";
+import { hasCapability } from "./platform/capabilities";
 import { c2cEnv } from "./env.mjs";
 import { openNodeSqlite, type SqlDatabase } from "./db";
 import {
@@ -107,7 +108,7 @@ export async function setActiveProfileLanguage(language: LanguageId): Promise<{
   const normalized = normalizeLanguage(language);
   const db = await database();
   await db.ratings.setPracticeLanguage(normalized);
-  if (!c2cEnv("DATABASE") && activeProfileId() === DEFAULT_PROFILE_ID) {
+  if (hasCapability("localProfiles") && !c2cEnv("DATABASE") && activeProfileId() === DEFAULT_PROFILE_ID) {
     try {
       const current = readAgentSettings();
       const nextDefault = normalizeDefaultLanguage(normalized);
