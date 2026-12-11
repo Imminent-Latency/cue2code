@@ -777,11 +777,18 @@ export default function Workspace({
 
         syncBrowserUrl({ view: "today" }, "replace");
         const profileId = data.profiles?.activeProfileId ?? "default";
-        const openKey = openAttemptKey(
-          data.sandboxMode ? "test" : "practice",
-          profileId,
-        );
-        const last = localStorage.getItem(openKey);
+        const mode = data.sandboxMode ? "test" : "practice";
+        const openKey = openAttemptKey(mode, profileId);
+        let last = localStorage.getItem(openKey);
+        if (!last && profileId !== "default" && data.profiles?.managementAvailable === false) {
+          const previousKey = openAttemptKey(mode, "default");
+          const previous = localStorage.getItem(previousKey);
+          if (previous && data.attempts.some((a: AttemptSummary) => a.id === previous)) {
+            last = previous;
+            localStorage.setItem(openKey, previous);
+            localStorage.removeItem(previousKey);
+          }
+        }
         const lastAttempt = last
           ? (data.attempts as AttemptSummary[]).find((a) => a.id === last)
           : undefined;

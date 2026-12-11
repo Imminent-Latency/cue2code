@@ -2,7 +2,6 @@ import { z } from "zod";
 import { failure, httpError, json, localRequest } from "@/lib/http";
 import { ALL_LANGUAGE_IDS, languageIdSchema } from "@/lib/languages";
 import { assertCapability, hasCapability } from "@/lib/platform/capabilities";
-import { activeProfileId } from "@/lib/practice-storage.mjs";
 import { resolveProfileLanguage } from "@/lib/profiles";
 import { database } from "@/lib/store";
 import { aocDatabase } from "@/lib/aoc-store";
@@ -183,7 +182,7 @@ const postSchema = z.discriminatedUnion("action", [
 
 async function defaultLang() {
   try {
-    return await resolveProfileLanguage(await database(), activeProfileId());
+    return await resolveProfileLanguage(await database());
   } catch {
     return "java" as const;
   }

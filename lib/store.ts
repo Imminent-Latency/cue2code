@@ -152,12 +152,12 @@ export class AttemptStore {
         });
       }
       const filename = this.filenameForSeedCheck ?? ":memory:";
-      const isNonDefaultProfileFile =
+      const includeBundled = this.opts?.includeBundledLearnerData !== false;
+      const isNonDefaultProfileFile = includeBundled &&
         !c2cEnv("DATABASE") &&
         filename !== ":memory:" &&
         activeProfileId() !== DEFAULT_PROFILE_ID &&
         path.resolve(filename) === path.resolve(practiceFileFor(activeProfileId()));
-      const includeBundled = this.opts?.includeBundledLearnerData !== false;
       const shouldSeed = includeBundled &&
         (this.opts?.seedHistory ?? (!this.isSandbox && !isNonDefaultProfileFile));
       if (!(await this.db.get("SELECT 1 FROM library_meta WHERE key='seeded'"))) {

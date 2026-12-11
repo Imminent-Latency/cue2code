@@ -5,7 +5,7 @@ import { problemSchema } from "@/lib/validation";
 import { recommend } from "@/lib/recommendation";
 import { latestCoaching } from "@/lib/coaching";
 import { latestReflection } from "@/lib/reflection";
-import { activeProfileId, sandboxMode } from "@/lib/practice-storage.mjs";
+import { sandboxMode } from "@/lib/practice-storage.mjs";
 import { demoProblem } from "@/lib/demo";
 import { languageIdSchema } from "@/lib/languages";
 import { listProfiles, resolveProfileLanguage } from "@/lib/profiles";
@@ -31,10 +31,7 @@ export async function GET(req: Request) {
     const attempts = [...(await practice.list()), ...sandbox].sort(
       (a, b) => b.createdAt - a.createdAt,
     );
-    const defaultLanguage = await resolveProfileLanguage(
-      practice,
-      activeProfileId(),
-    );
+    const defaultLanguage = await resolveProfileLanguage(practice);
     return json({
       attempts,
       sandboxMode: sandboxMode(),
@@ -118,7 +115,7 @@ export async function POST(req: Request) {
       body.problem.titleSlug === demoProblem.titleSlug;
     const target = await database(demonstration ? "sandbox" : "practice");
     const effectiveLanguage =
-      body.language ?? (await resolveProfileLanguage(target, activeProfileId()));
+      body.language ?? (await resolveProfileLanguage(target));
     if (!demonstration) {
       const gate = nextAssessmentGate(await target.history());
       if (!gate.allowed) {

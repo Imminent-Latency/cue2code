@@ -32,11 +32,15 @@ export function localRequest(req: Request): Promise<void> | void {
     );
 }
 export function json(data: unknown, status = 200) {
+  const runtime = getPlatformContext();
+  const generation = runtime?.capabilities?.localSnapshots === false
+    ? runtime.practiceProfileId ?? "initial"
+    : dataGeneration();
   return Response.json(data, {
     status,
     headers: {
       "Cache-Control": "no-store",
-      "X-C2C-Data-Generation": dataGeneration(),
+      "X-C2C-Data-Generation": generation,
     },
   });
 }
