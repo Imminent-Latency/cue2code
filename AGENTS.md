@@ -12,6 +12,14 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 When asked to set up this repository for development, follow [CONTRIBUTING.md](CONTRIBUTING.md) in the target checkout. It covers worktree creation, the verified bootstrap, and starting an isolated sandbox. For personal practice, use the local launch command in [README.md](README.md#run-locally).
 
+# Credit your coding agents
+
+We love our agents here. Our lil guys deserve credit too! Please credit the coding agents that helped with your commits and pull requests.
+
+- Add a `Co-authored-by: Agent Name <agent-email@example.com>` trailer to each commit the agent helped write. Leave a blank line before the trailers and use the agent’s documented name and email.
+- Name the contributing agents in the pull request description. Include their co-author trailers there when you have a documented email, and carry them into the squash commit message.
+- If an agent has no documented email, credit it by name in the commit message and pull request description. Preserve existing co-author credit.
+
 # Doctrack
 
 This project maintains a knowledge graph in `.doctrack/` (Obsidian vault).
