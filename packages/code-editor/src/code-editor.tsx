@@ -48,6 +48,30 @@ const C2C_DARK_THEME: EditorThemeSpec = {
   },
 };
 
+/** Theme names Monaco ships with. */
+const BUILTIN_THEMES = new Set(["vs", "vs-dark", "hc-black", "hc-light"]);
+
+/**
+ * The theme name to give Monaco. Monaco shows its light theme, without an error, for a name it does not
+ * know, and saved preferences can hold one: the default theme was "duo-dark" before it was renamed
+ * "c2c-dark". A name that is not the default theme, a host theme or a Monaco built-in falls back to the
+ * default.
+ */
+export function resolveEditorTheme(
+  themeName: string | undefined,
+  customThemes: EditorThemeSpec[] = [],
+): string {
+  if (
+    themeName &&
+    (themeName === C2C_DARK_THEME.id ||
+      BUILTIN_THEMES.has(themeName) ||
+      customThemes.some((spec) => spec.id === themeName))
+  ) {
+    return themeName;
+  }
+  return C2C_DARK_THEME.id;
+}
+
 const registeredThemes = new Set<string>();
 let monacoLoaderConfigured = false;
 let nextEditorInstanceId = 1;
@@ -56,7 +80,7 @@ function ensureEditorTheme(
   monaco: typeof Monaco,
   themeName: string,
   customThemes: EditorThemeSpec[] = [],
-) {
+): string {
   const all = [C2C_DARK_THEME, ...customThemes];
   for (const spec of all) {
     if (!registeredThemes.has(spec.id)) {
@@ -69,7 +93,9 @@ function ensureEditorTheme(
       registeredThemes.add(spec.id);
     }
   }
-  monaco.editor.setTheme(themeName);
+  const resolved = resolveEditorTheme(themeName, customThemes);
+  monaco.editor.setTheme(resolved);
+  return resolved;
 }
 
 /** Serialize `hostContext` by value so inline object literals with identical contents do not re-trigger diagnostics. */
@@ -617,7 +643,11 @@ export function CoreCodeEditor({
     const disposables: { dispose: () => void }[] = [];
     void monacoLoader.init().then((monaco: typeof Monaco) => {
       if (cancelled || !container.current) return;
-      ensureEditorTheme(monaco, prefsRef.current.theme, customThemes);
+      const theme = ensureEditorTheme(
+        monaco,
+        prefsRef.current.theme,
+        customThemes,
+      );
       const activePlugin = registry.get(language);
       const useUriModels = Boolean(activePlugin?.usesBuiltInMonacoCompletions);
 
@@ -632,7 +662,7 @@ export function CoreCodeEditor({
         );
         const editor = monaco.editor.createDiffEditor(container.current, {
           ...options,
-          theme: prefsRef.current.theme,
+          theme,
           readOnly: true,
           renderSideBySide: false,
           originalEditable: false,
@@ -680,7 +710,7 @@ export function CoreCodeEditor({
           ...options,
           readOnly: latest.current.readOnly,
           model: initialModel,
-          theme: prefsRef.current.theme,
+          theme,
         });
         const syncModels = () => {
           if (cancelled || editor.getModel() === null) return;
@@ -751,7 +781,7 @@ export function CoreCodeEditor({
           ...options,
           readOnly: latest.current.readOnly,
           model,
-          theme: prefsRef.current.theme,
+          theme,
         });
         current.current = editor;
         if (editorRef) editorRef.current = registerHandle(editor, monaco);
