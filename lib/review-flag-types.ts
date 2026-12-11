@@ -119,13 +119,13 @@ export type ReviewFlagSummary = {
   attemptId?: string;
   traceState: "captured" | "unavailable" | "none";
   traceCount: number;
+  traceId?: string;
   hasScreenshot?: boolean;
   selectedLabel?: string;
 };
 export type AttemptReviewFlag = ReviewFlagSummary & {
   messageId?: string;
   evaluationCreatedAt?: number;
-  traceId?: string;
   focus?: import("./types").ReplayFocus | null;
   editor?: import("./types").EditorChatContext | null;
 };

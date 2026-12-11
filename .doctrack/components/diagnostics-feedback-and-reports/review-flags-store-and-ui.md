@@ -54,7 +54,7 @@ flowchart TD
   - `editor`: Validates coordinates via `validateEditorContext()` against `target.source` and verifies `replay(a, target.editor.seq) === target.source` when `seq` is provided.
   - Attempt-scoped targets scrub undelivered `javaHelp` entries (`answer: undefined`, `research: undefined`, `sources: undefined`) so un-delivered Promptbook responses cannot leak into flags.
   - Captures `await this.log.export(traceId)` (independent copy surviving trace pruning) and `readAgentSettings()`, redacts via `redact()`, and enforces a `64 MiB` (`64 * 1024 * 1024` bytes) bundle ceiling.
-  - Async `get()`, `list()`, `setStatus()`, and `forAttempt(attemptId)` (projecting `AttemptReviewFlag` rows using SQLite `json_extract` for `messageId`, `evaluationCreatedAt`, `traceId`, `focus`, and `editor`).
+  - Async `get()`, `list()`, `setStatus()`, and `forAttempt(attemptId)`. The attempt overlay reads `messageId`, `evaluationCreatedAt`, `traceId`, `focus`, and `editor` from a side table for new captures. Legacy rows fall back to the same JSON paths in the bundle. The report summary carries the optional trace ID.
 
 ### HTTP Route (`app/api/review-flags/route.ts`)
 - Guards all handlers with `localRequest(req)` (`runtime = "nodejs"`).

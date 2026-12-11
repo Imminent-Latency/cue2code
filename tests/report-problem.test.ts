@@ -251,3 +251,64 @@ test("AiFeedbackPrompt inline collapses to saved summary on hydration and suppor
     "rating-bar",
   );
 });
+
+test("attempt report overlays work with projected and legacy records", async () => {
+  const log = await TraceStore.open(":memory:");
+  try {
+    const flags = await ReviewFlags.open(log);
+    const attemptId = randomUUID();
+    const trace = await log.start({ role: "coach", kind: "workflow", mode: "practice" });
+    await trace.finish("succeeded");
+    const id = randomUUID();
+    const input = {
+      id, category: "UI / Layout", note: "Projected report",
+      target: {
+        kind: "page-report", url: "http://localhost/attempt", capturedAt: Date.now(),
+        viewport: { width: 1000, height: 800 },
+        pageContext: { attemptId, traceId: trace.id },
+      },
+    };
+    const deps = {
+      attempt: () => { throw new Error("Stale attempt"); },
+      mode: () => "practice" as const,
+      settings: () => ({}),
+    };
+    await Promise.all([flags.create(input, deps), flags.create(input, deps)]);
+    const detail = await flags.setStatus(id, "resolved");
+    const [projected] = await flags.forAttempt(attemptId);
+    assert.equal(projected.status, "resolved");
+    assert.equal(projected.traceId, trace.id);
+    assert.equal(projected.focus, null);
+    assert.equal((await flags.list()).total, 1);
+    assert.equal((await flags.list()).flags[0].traceId, trace.id);
+
+    const legacyId = randomUUID();
+    const legacy = {
+      ...detail.bundle,
+      target: { messageId: "legacy-reply", createdAt: 100 },
+      context: {
+        selectedItem: { research: { traceId: trace.id } },
+        focus: { startSeq: 1, endSeq: 2, mode: "range", label: "Replay" },
+        editor: { file: "Solution.java", source: "recording" },
+      },
+    };
+    const { bundle: _bundle, traceId: _traceId, ...summary } = detail;
+    // Positional INSERT is how an older checkout writes to this database.
+    await log.db.run("INSERT INTO review_flags VALUES(?,?,'open',?,?,?)", [
+      legacyId, detail.createdAt + 1, "legacy-hash",
+      JSON.stringify({ ...summary, id: legacyId }), JSON.stringify(legacy),
+    ]);
+    // Projected readers do not look at a report's bundle.
+    await log.db.run("UPDATE review_flags SET bundle=? WHERE id=?", ["null", id]);
+    const overlays = await flags.forAttempt(attemptId);
+    assert.deepEqual(overlays[0], projected);
+    assert.equal(overlays[1].id, legacyId);
+    assert.equal(overlays[1].messageId, "legacy-reply");
+    assert.equal(overlays[1].evaluationCreatedAt, 100);
+    assert.equal(overlays[1].traceId, trace.id);
+    assert.deepEqual(overlays[1].focus, legacy.context.focus);
+    assert.deepEqual(overlays[1].editor, legacy.context.editor);
+  } finally {
+    await log.close();
+  }
+});

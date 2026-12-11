@@ -22,6 +22,20 @@ const UUID_RE =
 const SCREENSHOT_DATA_URL_RE =
   /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/i;
 
+// Keep the legacy bundle paths available for reports written by older apps.
+const attemptOverlayJson = `json_object(
+  'messageId', json_extract(bundle, '$.target.messageId'),
+  'evaluationCreatedAt', json_extract(bundle, '$.target.createdAt'),
+  'traceId', COALESCE(
+    json_extract(summary, '$.traceId'),
+    json_extract(bundle, '$.target.traceId'),
+    json_extract(bundle, '$.context.selectedItem.research.traceId'),
+    json_extract(bundle, '$.context.run.id')
+  ),
+  'focus', json_extract(bundle, '$.context.focus'),
+  'editor', json_extract(bundle, '$.context.editor')
+)`;
+
 export class ReviewFlags {
   private readonly screenshotDir: string;
   private readonly hasExplicitDir: boolean;
@@ -82,7 +96,13 @@ export class ReviewFlags {
       await this.log.db.exec(`CREATE TABLE IF NOT EXISTS review_flags (
         id TEXT PRIMARY KEY, createdAt INTEGER NOT NULL, status TEXT NOT NULL,
         requestHash TEXT NOT NULL, summary TEXT NOT NULL, bundle TEXT NOT NULL);
-        CREATE INDEX IF NOT EXISTS review_flags_created ON review_flags(createdAt DESC);`);
+        CREATE INDEX IF NOT EXISTS review_flags_created ON review_flags(createdAt DESC);
+        CREATE INDEX IF NOT EXISTS review_flags_attempt
+          ON review_flags(json_extract(summary, '$.attemptId'), createdAt);
+        CREATE TABLE IF NOT EXISTS review_flag_attempt_overlays (
+          flagId TEXT PRIMARY KEY REFERENCES review_flags(id) ON DELETE CASCADE,
+          overlay TEXT NOT NULL
+        );`);
     } finally {
       this.initializing = false;
     }
@@ -142,51 +162,33 @@ export class ReviewFlags {
   }
   async forAttempt(attemptId: string): Promise<AttemptReviewFlag[]> {
     await this.ready();
-    const parseJson = <T>(raw: unknown): T | null => {
-      if (typeof raw !== "string" || !raw) return null;
-      try {
-        return JSON.parse(raw) as T;
-      } catch {
-        return null;
-      }
-    };
     const rows = await this.log.db.all<{
-      status: string;
+      status: "open" | "resolved";
       summary: string;
-      messageId: unknown;
-      evaluationCreatedAt: unknown;
-      traceId: unknown;
-      focusJson: unknown;
-      editorJson: unknown;
+      overlay: string;
     }>(
-      `SELECT
-        status,
-        summary,
-        json_extract(bundle, '$.target.messageId') AS messageId,
-        json_extract(bundle, '$.target.createdAt') AS evaluationCreatedAt,
-        COALESCE(
-          json_extract(bundle, '$.target.traceId'),
-          json_extract(bundle, '$.context.selectedItem.research.traceId'),
-          json_extract(bundle, '$.context.run.id')
-        ) AS traceId,
-        json_extract(bundle, '$.context.focus') AS focusJson,
-        json_extract(bundle, '$.context.editor') AS editorJson
-      FROM review_flags
-      WHERE json_extract(summary, '$.attemptId') = ?
-      ORDER BY createdAt ASC, rowid ASC`,
+      `SELECT status, summary, COALESCE(overlay, ${attemptOverlayJson}) AS overlay
+       FROM review_flags
+       LEFT JOIN review_flag_attempt_overlays ON flagId = id
+       WHERE json_extract(summary, '$.attemptId') = ?
+       ORDER BY createdAt ASC, review_flags.rowid ASC`,
       [attemptId],
     );
-    return rows.map((r) => ({
-      ...(JSON.parse(String(r.summary)) as ReviewFlagSummary),
-      status: r.status as "open" | "resolved",
-      ...(typeof r.messageId === "string" ? { messageId: r.messageId } : {}),
-      ...(typeof r.evaluationCreatedAt === "number"
-        ? { evaluationCreatedAt: r.evaluationCreatedAt }
-        : {}),
-      ...(typeof r.traceId === "string" ? { traceId: r.traceId } : {}),
-      focus: parseJson(r.focusJson),
-      editor: parseJson(r.editorJson),
-    }));
+    return rows.map((row) => {
+      const summary = JSON.parse(row.summary) as ReviewFlagSummary;
+      const { messageId, evaluationCreatedAt, traceId, focus, editor } = JSON.parse(
+        row.overlay,
+      ) as AttemptReviewFlag;
+      return {
+        ...summary,
+        status: row.status,
+        ...(typeof messageId === "string" ? { messageId } : {}),
+        ...(typeof evaluationCreatedAt === "number" ? { evaluationCreatedAt } : {}),
+        ...(typeof traceId === "string" ? { traceId } : {}),
+        focus: focus ?? null,
+        editor: editor ?? null,
+      };
+    });
   }
   async setStatus(id: string, status: "open" | "resolved") {
     await this.ready();
@@ -486,6 +488,7 @@ export class ReviewFlags {
       attemptId,
       traceState,
       traceCount,
+      ...(traceId ? { traceId } : {}),
       ...(hasScreenshot ? { hasScreenshot: true } : {}),
       ...(selectedLabel ? { selectedLabel } : {}),
     };
@@ -504,11 +507,33 @@ export class ReviewFlags {
       throw new Error(
         "This review bundle exceeds 64 MB. Flag a smaller context or export the attempt separately.",
       );
-    // One insert makes retries idempotent without changing the original capture.
-    await this.log.db.run(
-      "INSERT INTO review_flags VALUES(?,?,'open',?,?,?)",
-      [input.id, at, hash, JSON.stringify(redact(summary)), encoded],
-    );
+    // Publish the report and its projection together. A racing retry with
+    // the same capture must preserve the original report and its status.
+    await this.log.db.transaction(async (tx) => {
+      const inserted = await tx.run(
+        `INSERT INTO review_flags(id,createdAt,status,requestHash,summary,bundle)
+         VALUES(?,?,'open',?,?,?) ON CONFLICT(id) DO NOTHING`,
+        [input.id, at, hash, JSON.stringify(redact(summary)), encoded],
+      );
+      if (!inserted.changes) {
+        const saved = await tx.get<{ requestHash: string }>(
+          "SELECT requestHash FROM review_flags WHERE id=?",
+          [input.id],
+        );
+        if (saved?.requestHash !== hash)
+          throw new Error(
+            "This flag was already saved with different content. Start a new flag.",
+          );
+        return;
+      }
+      if (attemptId) {
+        await tx.run(
+          `INSERT INTO review_flag_attempt_overlays(flagId,overlay)
+           SELECT id,${attemptOverlayJson} FROM review_flags WHERE id=?`,
+          [input.id],
+        );
+      }
+    });
     return this.get(input.id);
   }
 }

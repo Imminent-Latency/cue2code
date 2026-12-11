@@ -76,6 +76,11 @@ stateDiagram-v2
 - `await store(id?)` returns the primary store unless `id` is missing from primary and exists in the sandbox store (skipped when `sandboxMode()` is active).
 - `await closeProfileStores(profileId)` closes and removes both `practice:` and `sandbox:` handles for a given profile ID before profile deletion or restore.
 
+### Summary reads
+- `list()` uses SQL projections for attempts, including the last submit verdict, latest available evidence gap, and continuation dates. If a summary is overdue, the store rereads active candidates in the write transaction before applying expiry.
+- `/api/state` shares its already-loaded practice history with the rating profile builder. Replay hydration still reads the attempt row, ordered events, and checkpoints.
+- [[guides/storage-baseline|Storage Inventory and Baseline]] includes the benchmark and portability inventory.
+
 ## Key Types & Fixtures
 - `lib/types.ts`: Defines `Phase`, `Exposure`, `Edit`, `EditorSelection`, `EditorContextDraft`, `EditorChatContext`, `EvidenceEvent`, `JavaHelp`, `Problem`, `JudgeJob`, `Finding`, `Moment`, `Evaluation`, `Annotation`, `Followup`, `Understanding`, `CoachingMessage`, `ReplayFocus`, `ReflectionCheck`, `ReflectionMessage`, `ReflectionIntake`, `LearningExit`, `WorkContinuation`, `WorkSegment`, `PendingReflectionDraft`, `Attempt`, and `AttemptSummary`.
 - `lib/demo.ts`: Exports `demoProblem` (`questionId: "demo"`, `questionFrontendId: "LAB"`, `title: "First repeated reading"`, `titleSlug: "local-repeated-reading"`, `"Easy"`) with Java/C++ starters for offline/unauthenticated sandbox verification without touching LeetCode or learner progress.
