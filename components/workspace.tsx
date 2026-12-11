@@ -280,6 +280,7 @@ export default function Workspace({
   );
   const [state, setState] = useState<any>();
   const showAiSettings = Boolean(state) && state.aiConfiguration?.mode !== "managed";
+  const snapshotsAvailable = state ? state.capabilities?.localSnapshots === true : undefined;
   const showEvalSuite = Boolean(state?.capabilities?.evalSuite ?? evalSuiteEnabled);
   const showEvalSuiteRef = useRef(showEvalSuite);
   showEvalSuiteRef.current = showEvalSuite;
@@ -596,6 +597,13 @@ export default function Workspace({
     },
     [],
   );
+  useEffect(() => {
+    if (view === "settings" && settingsPage === "data" && snapshotsAvailable === false) {
+      setSettingsPage("profiles");
+      syncBrowserUrl({ view: "settings", page: "profiles" }, "replace");
+    }
+  }, [view, settingsPage, snapshotsAvailable, syncBrowserUrl]);
+
   const open = useCallback(
     async (id: string, historyMode: "push" | "replace" | "none" = "push") => {
       if (opening.current) return;
@@ -2854,7 +2862,7 @@ export default function Workspace({
                   }}
                 />
               ),
-              data: (
+              data: snapshotsAvailable ? (
                 <DataManagement
                   key={activeProfileId}
                   profileId={activeProfileId}
@@ -2866,7 +2874,7 @@ export default function Workspace({
                     await recorder.current?.flush();
                   }}
                 />
-              ),
+              ) : null,
             }}
           />
         )}

@@ -117,3 +117,5 @@ flowchart TD
 - **Toast Keying Gotcha**: `ToastProvider` tracks dismissal by `(id, contentKey)`. Repeated transient errors that share the exact same `contentKey` stay suppressed unless a counter (such as `connectionReshowSeq`) changes `contentKey`.
 
 An optional account settings panel joins the Settings tabs at `/settings/account`. Account controls render independently of practice data and are accessible while bridge checks run. The standalone IDE accepts actions in its existing toolbar.
+
+Workspace state reports the snapshot capability alongside eval availability. Settings uses it for tab visibility and bookmark handling.
