@@ -4,7 +4,7 @@ type: component
 files:
   - components/problem-catalog.tsx
   - components/problem-description.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -30,8 +30,8 @@ Renders the live searchable/paginated LeetCode problem browser (`ProblemCatalog`
 
 ### `components/problem-description.tsx`
 - **`formatProblem(html: string): string`**:
-  - Sanitizes raw LeetCode HTML using `DOMPurify.sanitize(html, { FORBID_TAGS: ["img", "video", "audio", "iframe", "style", "form"], FORBID_ATTR: ["style"] })`.
-  - Parses into a DOM fragment via `DOMParser`, strips empty `<p>` nodes (including `&nbsp;`-only paragraphs), and groups `Example N:` sections into `<section class="problem-example"><h4>Example N</h4>...</section>` cards until hitting `Constraints:` or `Follow-up:` headings.
+  - Sanitizes raw LeetCode HTML into a detached DOM fragment with DOMPurify. Resolves each image URL against LeetCode and permits HTTPS sources from `leetcode.com` and `assets.leetcode.com`. Images preserve their alt text, send no referrer, and load directly in the browser. The sanitizer drops responsive source overrides and inline styles.
+  - Strips empty `<p>` nodes (including `&nbsp;`-only paragraphs), and groups `Example N:` sections into `<section class="problem-example"><h4>Example N</h4>...</section>` cards until hitting `Constraints:` or `Follow-up:` headings.
 - **`ProblemDescription` (default export)**: Memoizes `formatProblem(content)` on the client (`typeof window === "undefined" ? "" : ...`) and renders `<div className="problem-description" dangerouslySetInnerHTML={{ __html: html }} />`.
 
 ## Internal Logic
