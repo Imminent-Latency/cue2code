@@ -6,11 +6,12 @@ import { PageHeader, PageTabPanel, PageTabs } from "./ui";
 export type SettingsPage = SettingsPageId;
 export const SETTINGS_PAGE_LABELS: Record<SettingsPage, string> = {
   general: "General",
+  account: "Account",
   connections: "Connections",
   data: "Data & snapshots",
   reports: "Reports",
 };
-const ORDER: SettingsPage[] = ["general", "connections", "data", "reports"];
+const ORDER: SettingsPage[] = ["general", "account", "connections", "data", "reports"];
 
 // Settings hub: one page title plus the second-level tab strip. Workspace
 // builds each nested page element (they need its state) and passes them in;
@@ -18,7 +19,7 @@ const ORDER: SettingsPage[] = ["general", "connections", "data", "reports"];
 export type SettingsViewProps = {
   page: SettingsPage;
   onPageChange: (page: SettingsPage) => void;
-  pages: Record<SettingsPage, ReactNode>;
+  pages: Record<Exclude<SettingsPage, "account">, ReactNode> & { account?: ReactNode };
 };
 
 export default function SettingsView({
@@ -26,6 +27,7 @@ export default function SettingsView({
   onPageChange,
   pages,
 }: SettingsViewProps) {
+  const tabs = ORDER.filter(value => value !== "account" || pages.account != null);
   return (
     <div className="page-content settings-page">
       <PageHeader title="Settings" />
@@ -33,12 +35,12 @@ export default function SettingsView({
         aria-label="Settings sections"
         value={page}
         onChange={onPageChange}
-        tabs={ORDER.map((value) => ({
+        tabs={tabs.map((value) => ({
           value,
           label: SETTINGS_PAGE_LABELS[value],
         }))}
       >
-        {ORDER.map((value) => (
+        {tabs.map((value) => (
           <PageTabPanel key={value} value={value}>
             {pages[value]}
           </PageTabPanel>

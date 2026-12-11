@@ -53,6 +53,7 @@ const TIME_CAPS: Array<{ label: string; value?: number }> = [
 ];
 
 export type WelcomeOnboardingProps = {
+  showAccountSettings?: boolean;
   profileName: string;
   initialLanguage: LanguageId;
   javaStatus: string;
@@ -80,6 +81,7 @@ export type WelcomeOnboardingProps = {
 };
 
 export default function WelcomeOnboarding({
+  showAccountSettings,
   profileName,
   initialLanguage,
   javaStatus,
@@ -306,6 +308,7 @@ export default function WelcomeOnboarding({
         </nav>
 
         <div className="onboarding-topbar-actions">
+          {showAccountSettings && <a href="/settings/account">Account settings</a>}
           <ReportProblemButton compact />
           <ProfileSwitcher
             profiles={profiles}

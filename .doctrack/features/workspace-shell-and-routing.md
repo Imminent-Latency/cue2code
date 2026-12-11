@@ -115,3 +115,5 @@ flowchart TD
 - **Persistent Shell Invariant**: Both `/` and `[...slug]` render `<Workspace initialPath={...} />`, while in-app navigation uses `window.history.pushState` rather than Next `<Link>` router transitions so live timers, `Recorder` buffers, Web Locks, and Monaco/JVM state are preserved (active attempts are explicitly auto-paused when navigating away).
 - **Tab Mount Preservation**: Both `WorkbenchShell` dock panels (`display: none`) and `SplitPane` collapsed halves (`display: none`) keep children mounted, whereas `PageTabs` in `SettingsView` uses `keepMounted={false}` so heavy settings/data panels mount only when active.
 - **Toast Keying Gotcha**: `ToastProvider` tracks dismissal by `(id, contentKey)`. Repeated transient errors that share the exact same `contentKey` stay suppressed unless a counter (such as `connectionReshowSeq`) changes `contentKey`.
+
+An optional account settings panel joins the Settings tabs at `/settings/account`. The standalone IDE accepts actions in its existing toolbar.

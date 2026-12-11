@@ -1,6 +1,7 @@
 "use client";
 
 import "@cue2code/workbench/workbench.css";
+import type { ReactNode } from "react";
 import { DefaultWorkbench } from "@cue2code/ide";
 import {
   runInBrowser,
@@ -33,7 +34,7 @@ async function tryLocalRustFallback(req: {
   }
 }
 
-export default function StandaloneIde() {
+export default function StandaloneIde({ trailingActions }: { trailingActions?: ReactNode } = {}) {
   return (
     <div
       className="assessment-shell ide-standalone-shell"
@@ -47,6 +48,7 @@ export default function StandaloneIde() {
     >
       <DefaultWorkbench
         title="Cue2Code browser IDE"
+        trailingActions={trailingActions}
         initialLanguage="javascript"
         onRun={async (req) => {
           const started = performance.now();

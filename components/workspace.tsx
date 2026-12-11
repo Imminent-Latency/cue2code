@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
 } from "react";
 import dynamic from "next/dynamic";
 import {
@@ -233,17 +234,20 @@ const openAttemptKey = (mode: "practice" | "test", profileId = "default") =>
 export default function Workspace({
   initialPath = "/",
   evalSuiteEnabled = false,
+  accountSettings,
 }: {
   initialPath?: string;
   evalSuiteEnabled?: boolean;
+  accountSettings?: ReactNode;
 } = {}) {
+  const hasAccountSettings = accountSettings != null;
   const initialRoute = useMemo<AppRoute>(() => {
-    const parsed = parseAppRoute(initialPath);
+    const parsed = parseAppRoute(initialPath, { accountSettings: hasAccountSettings });
     if (!parsed || (parsed.view === "evals" && !evalSuiteEnabled)) {
       return { view: "today" };
     }
     return parsed;
-  }, [initialPath, evalSuiteEnabled]);
+  }, [initialPath, evalSuiteEnabled, hasAccountSettings]);
   const [view, setView] = useState<View>(initialRoute.view);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(
     initialRoute.view === "settings" ? initialRoute.page : "general",
@@ -748,7 +752,7 @@ export default function Workspace({
           return;
         }
 
-        const route = parseAppRoute(window.location.pathname) ?? {
+        const route = parseAppRoute(window.location.pathname, { accountSettings: hasAccountSettings }) ?? {
           view: "today",
         };
         if (route.view === "attempt") {
@@ -829,7 +833,7 @@ export default function Workspace({
       stopAocLoginWatchRef.current?.();
       releaseLock.current?.();
     };
-  }, [reload, open]);
+  }, [reload, open, hasAccountSettings]);
   useEffect(() => {
     if (
       !attempt ||
@@ -1236,7 +1240,7 @@ export default function Workspace({
   }, []);
   useEffect(() => {
     const onPopState = () => {
-      const route = parseAppRoute(window.location.pathname) ?? {
+      const route = parseAppRoute(window.location.pathname, { accountSettings: hasAccountSettings }) ?? {
         view: "today",
       };
       if (viewRef.current === "attempt" && route.view !== "attempt") {
@@ -1301,7 +1305,7 @@ export default function Workspace({
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [changePause, open]);
+  }, [changePause, open, hasAccountSettings]);
   // `sub` opens a nested page; omitted, the section's last sub-page is kept.
   function navigate(next: "settings", sub?: SettingsPage): void;
   function navigate(next: "history", sub?: ProgressTab): void;
@@ -2519,6 +2523,7 @@ export default function Workspace({
       <>
         <title>Cue2Code · Welcome</title>
         <WelcomeOnboarding
+          showAccountSettings={hasAccountSettings}
           key={activeProfileId}
           profileName={activeProfile?.name ?? "Default"}
           initialLanguage={preferredLanguage}
@@ -2913,6 +2918,7 @@ export default function Workspace({
             page={view === "agents" ? "general" : settingsPage}
             onPageChange={(page) => navigate("settings", page)}
             pages={{
+              account: accountSettings,
               general: (
                 <AgentSettings
                   policy={state.aiConfiguration}
