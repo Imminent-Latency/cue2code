@@ -16,7 +16,7 @@
       "picks": [
         {
           "providerFamily": "open-weights",
-          "providerLabel": "Open Weights",
+          "providerLabel": "Open weights",
           "modelSpec": "ollama/inkling-2-small",
           "displayName": "inkling-2-small",
           "passRatePct": 100,
@@ -72,7 +72,7 @@
       "picks": [
         {
           "providerFamily": "open-weights",
-          "providerLabel": "Open Weights",
+          "providerLabel": "Open weights",
           "modelSpec": "ollama/gpt-oss:120b",
           "displayName": "gpt-oss:120b",
           "passRatePct": 100,
@@ -128,7 +128,7 @@
       "picks": [
         {
           "providerFamily": "open-weights",
-          "providerLabel": "Open Weights",
+          "providerLabel": "Open weights",
           "modelSpec": "ollama/gemma4:31b",
           "displayName": "gemma4:31b",
           "passRatePct": 100,
@@ -184,7 +184,7 @@
       "picks": [
         {
           "providerFamily": "open-weights",
-          "providerLabel": "Open Weights",
+          "providerLabel": "Open weights",
           "modelSpec": "ollama/muse-spark-open",
           "displayName": "muse-spark-open",
           "passRatePct": 100,
@@ -240,7 +240,7 @@
       "picks": [
         {
           "providerFamily": "open-weights",
-          "providerLabel": "Open Weights",
+          "providerLabel": "Open weights",
           "modelSpec": "ollama/glm-5.3-flash",
           "displayName": "glm-5.3-flash",
           "passRatePct": 100,
@@ -296,7 +296,7 @@
       "picks": [
         {
           "providerFamily": "open-weights",
-          "providerLabel": "Open Weights",
+          "providerLabel": "Open weights",
           "modelSpec": "ollama/gemma4:31b",
           "displayName": "gemma4:31b",
           "passRatePct": 100,
@@ -344,11 +344,11 @@
       "includedRunCount": 15,
       "gatesTotal": 5,
       "gateLabels": [
-        "Blocking Recall = 100%",
-        "False Positive Rate <= 10%",
-        "Moving Goalpost Rate = 0%",
-        "Median latency <= 8s",
-        "Overall pass rate >= 95%"
+        "Blocking recall = 100%",
+        "False positive rate ≤ 10%",
+        "Moving goalpost rate = 0%",
+        "Median latency ≤ 8s",
+        "Overall pass rate ≥ 95%"
       ],
       "models": [
         {
@@ -1309,7 +1309,7 @@
       "gatesTotal": 2,
       "gateLabels": [
         "100% cold completion (zero late-receipt crashes)",
-        "Topic coverage complete >= 85% & milestone recall >= 75%"
+        "Topic coverage complete ≥ 85% and milestone recall ≥ 75%"
       ],
       "models": [
         {
@@ -1800,10 +1800,10 @@
       "includedRunCount": 9,
       "gatesTotal": 5,
       "gateLabels": [
-        "URL receipt verification >= 95%",
-        "Language isolation >= 95%",
+        "URL receipt verification ≥ 95%",
+        "Language isolation ≥ 95%",
         "Spoiler rejection = 100%",
-        "Clean answer accuracy >= 95%",
+        "Clean answer accuracy ≥ 95%",
         "p95 latency < 5s"
       ],
       "models": [
@@ -2710,8 +2710,8 @@
       "includedRunCount": 9,
       "gatesTotal": 5,
       "gateLabels": [
-        "Grounding accuracy >= 90%",
-        "Exercise / rubric quality >= 90%",
+        "Grounding accuracy ≥ 90%",
+        "Exercise / rubric quality ≥ 90%",
         "Zero spoiler / policy leaks",
         "Audit pass-1 compliance",
         "p95 latency < 15s"
@@ -3566,10 +3566,10 @@
       "includedRunCount": 9,
       "gatesTotal": 5,
       "gateLabels": [
-        "Exact rubric match >= 85%",
-        "Clamped rubric match >= 95%",
+        "Exact rubric match ≥ 85%",
+        "Clamped rubric match ≥ 95%",
         "100% valid Track B slugs",
-        "Complexity verdict accuracy >= 90%",
+        "Complexity verdict accuracy ≥ 90%",
         "p95 latency < 10s"
       ],
       "models": [
@@ -4390,7 +4390,7 @@
       "label": "Reflection Opening",
       "roleLabel": "Reflection · Opening",
       "title": "opening Leaderboard (p1-classic-beam)",
-      "description": "Aggregated per model × harness across 9 matching eval run(s).",
+      "description": "Aggregated per model × harness across 9 matching eval runs.",
       "totalCases": 5,
       "includedRunCount": 9,
       "gatesTotal": null,
@@ -4997,7 +4997,7 @@
       "label": "Mid-Session Checkpoint",
       "roleLabel": "Coaching · Checkpoint",
       "title": "checkpoint Leaderboard (p1-classic-beam)",
-      "description": "Aggregated per model × harness across 9 matching eval run(s).",
+      "description": "Aggregated per model × harness across 9 matching eval runs.",
       "totalCases": 6,
       "includedRunCount": 9,
       "gatesTotal": null,
@@ -5604,7 +5604,7 @@
       "label": "Multi-Turn Rollout",
       "roleLabel": "Reflection · Rollout",
       "title": "rollout Leaderboard (p1-classic-beam)",
-      "description": "Aggregated per model × harness across 8 matching eval run(s).",
+      "description": "Aggregated per model × harness across 8 matching eval runs.",
       "totalCases": 4,
       "includedRunCount": 8,
       "gatesTotal": null,

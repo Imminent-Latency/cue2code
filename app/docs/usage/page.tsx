@@ -3,7 +3,7 @@ import Link from "next/link";
 import styles from "@/components/docs/docs.module.css";
 
 export const metadata: Metadata = {
-  title: "Platform Usage & BYOK · Cue2Code Docs",
+  title: "Cue2Code · Docs · Platform usage and BYOK",
   description:
     "How to practice on Cue2Code, connect the browser bridge extension, configure BYOK models, and understand skill ratings.",
 };
@@ -12,42 +12,41 @@ export default function DocsUsagePage() {
   return (
     <>
       <header className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>Platform Usage &amp; BYOK Guide</h1>
+        <h1 className={styles.pageTitle}>Platform usage and BYOK</h1>
         <p className={styles.lead}>
-          How Cue2Code&apos;s practice workflow, browser extension, skill rating engine,
-          and Bring-Your-Own-Key (BYOK) model routing work together.
+          How the practice workflow, the browser extension, skill ratings and
+          bring-your-own-key (BYOK) model routing work together.
         </p>
       </header>
 
       <section id="practice-loop" className={styles.card}>
-        <h2 className={styles.cardTitle}>1. The Practice Loop</h2>
+        <h2 className={styles.sectionTitle}>1. The practice loop</h2>
         <ul className={styles.proseList}>
           <li>
-            <strong>Timed Assessment:</strong> Pick a problem from{" "}
-            <strong>Today</strong> or <strong>Problem Library</strong> (or import one by
-            slug) and solve inside the multi-language browser IDE while keystrokes, edits,
-            runs, and pauses are recorded on a lossless UTF-16 timeline.
+            <strong>Timed assessment:</strong> Pick a problem from{" "}
+            <strong>Today</strong> or <strong>Problem library</strong> (or import one by
+            slug) and solve it in the browser IDE while keystrokes, edits, runs and
+            pauses are recorded on a timeline.
           </li>
           <li>
-            <strong>3-Question Intake &amp; Question Review:</strong> After finishing
-            or pausing, complete a brief reflection check-in. An optional background pass
-            anchors targeted follow-up questions to exact moments in your coding timeline.
+            <strong>Three-question intake and Question Review:</strong> After
+            finishing or pausing, answer a short reflection check-in. An optional
+            background pass ties follow-up questions to exact moments in your recording.
           </li>
           <li>
-            <strong>Evidence-Audited Socratic Reflection &amp; Debrief:</strong> Instead
-            of giving generic feedback, the coach cites exact event sequences verified by
-            the Evidence Auditor, then synthesizes strengths, blind spots, and a focused
-            drill.
+            <strong>Evidence-audited reflection and debrief:</strong> The coach cites
+            exact events from your recording, each checked by the Evidence Auditor, then
+            sums up strengths, blind spots and one focused drill.
           </li>
         </ul>
       </section>
 
       <section id="extension" className={styles.card}>
-        <h2 className={styles.cardTitle}>2. Browser Extension (Cue2Code Bridge)</h2>
+        <h2 className={styles.sectionTitle}>2. Browser extension (Cue2Code Bridge)</h2>
         <p className={styles.cardBody}>
-          Cue2Code Bridge keeps your LeetCode and Advent of Code credentials strictly
-          inside your browser without ever uploading session cookies or persisting
-          third-party problem statements on Cue2Code servers:
+          Cue2Code Bridge keeps your LeetCode and Advent of Code credentials inside
+          your browser. It never uploads session cookies and never stores third-party
+          problem statements on Cue2Code servers:
         </p>
         <ul className={styles.proseList}>
           <li>
@@ -68,9 +67,9 @@ export default function DocsUsagePage() {
       </section>
 
       <section id="byok" className={styles.card}>
-        <h2 className={styles.cardTitle}>3. BYOK &amp; Model Customization</h2>
+        <h2 className={styles.sectionTitle}>3. BYOK and model customization</h2>
         <p className={styles.cardBody}>
-          Every Cue2Code AI role can run on your own API provider or mixed team of
+          Every Cue2Code AI role can run on your own API provider, or on a mix of
           providers.
         </p>
         <ul className={styles.proseList}>
@@ -83,35 +82,35 @@ export default function DocsUsagePage() {
           <li>
             <strong>Customize per feature:</strong> Open{" "}
             <strong>Settings → General → Feature configuration</strong> and switch to{" "}
-            <strong>Custom</strong> (or start from a team profile). You can assign fast,
-            inexpensive models to high-frequency checks (<strong>Evidence Auditor</strong>{" "}
-            and <strong>Reference Help</strong>) and flagship models to{" "}
-            <strong>Socratic Reflection</strong> and <strong>Focused Coaching</strong>.
+            <strong>Custom</strong> (or start from a team profile). You can give fast,
+            inexpensive models to the frequent checks (<strong>Evidence verification</strong>{" "}
+            and <strong>Promptbook</strong>) and stronger models to{" "}
+            <strong>Reflection</strong> and <strong>Focused coaching</strong>.
           </li>
           <li>
-            <strong>Compare real benchmarks first:</strong> Check{" "}
+            <strong>Compare benchmarks first:</strong> Check{" "}
             <Link href="/docs/leaderboards" className={styles.inlineLink}>
-              Model Leaderboards
+              Model leaderboards
             </Link>{" "}
-            before picking models; the same benchmark data automatically annotates each
-            model dropdown in Settings.
+            before picking models; the same benchmark data appears beside each model
+            picker in Settings.
           </li>
           <li>
             <strong>Control background API spend:</strong> Inside{" "}
-            <strong>Settings → General → Background &amp; usage controls</strong>, toggle
-            off <em>Background analysis while solving</em> or{" "}
-            <em>Prepare review during intake</em> if you want zero speculative calls while
-            coding.
+            <strong>Settings → General → Background &amp; usage controls</strong>, turn
+            off <strong>Background analysis while solving</strong> or{" "}
+            <strong>Prepare review during intake</strong> if you want no speculative
+            calls while coding.
           </li>
         </ul>
       </section>
 
       <section id="ratings" className={styles.card}>
-        <h2 className={styles.cardTitle}>4. Skill Ratings &amp; Problem Prescription</h2>
+        <h2 className={styles.sectionTitle}>4. Skill ratings and problem prescription</h2>
         <p className={styles.cardBody}>
-          Cue2Code models your coding mastery across{" "}
-          <strong>13 algorithmic domains</strong> using a hierarchical Glicko /
-          Bradley-Terry rating model paired with an FSRS concept-retention ledger:
+          Cue2Code rates your skill across{" "}
+          <strong>13 algorithmic domains</strong> with a hierarchical Glicko /
+          Bradley-Terry rating model and an FSRS concept-retention ledger:
         </p>
         <ul className={styles.proseList}>
           <li>
@@ -120,21 +119,21 @@ export default function DocsUsagePage() {
             stuck to optimal clean intuition).
           </li>
           <li>
-            Both domain ratings and underlying algorithmic concepts track uncertainty (RD)
-            and spaced-repetition decay so <strong>Today</strong> recommends problems at
-            your highest-leverage growth frontier without spoiling pattern names upfront.
+            Domain ratings and the concepts under them track uncertainty (RD) and
+            spaced-repetition decay, so <strong>Today</strong> recommends the problems
+            where practice will help most, without naming the pattern up front.
           </li>
         </ul>
       </section>
 
       <section id="languages" className={styles.card}>
-        <h2 className={styles.cardTitle}>5. Six Browser WASM Runtimes</h2>
+        <h2 className={styles.sectionTitle}>5. Six browser WASM runtimes</h2>
         <p className={styles.cardBody}>
           Write and type-check solutions directly in your browser across{" "}
           <strong>Java 25</strong>, <strong>C++23</strong>, <strong>Python 3.14</strong>,{" "}
           <strong>JavaScript (ES2024)</strong>, <strong>TypeScript 7</strong>, and{" "}
-          <strong>Rust</strong> — using open-source browser WASM toolchains cached
-          locally after warm-up in <strong>Settings → Connections</strong>.
+          <strong>Rust</strong>. The open-source WASM toolchains are cached locally
+          after you warm them up in <strong>Settings → Connections</strong>.
         </p>
       </section>
     </>

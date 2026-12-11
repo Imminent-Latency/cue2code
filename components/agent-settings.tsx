@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
 import {
   Anchor,
   Badge,
@@ -547,7 +548,8 @@ export default function AgentSettings({
                     rel="noopener noreferrer"
                     className="settings-inline-link"
                   >
-                    View model leaderboards &amp; evals ↗
+                    View model leaderboards and evals
+                    <ArrowUpRight size={14} className="inline-link-icon" aria-hidden="true" />
                   </Anchor>
                 </Text>
               </div>

@@ -46,6 +46,7 @@ import ProgressView, {
   PROGRESS_TAB_LABELS,
   type ProgressTab,
 } from "./progress-view";
+import { SESSION_PHASE_LABELS } from "./practice-library";
 import ConnectionsView from "./connections-view";
 import SettingsView, {
   SETTINGS_PAGE_LABELS,
@@ -204,13 +205,6 @@ const EVALS_TAB_LABELS: Record<EvalsTab, string> = {
   matrix: "Results matrix",
   traces: "Trace inspector",
   docs: "Docs & architecture",
-};
-const SESSION_PHASE_LABELS: Record<Attempt["phase"], string> = {
-  active: "Coding",
-  paused: "Paused",
-  review: "Review",
-  learn: "Focused practice",
-  complete: "Completed",
 };
 const PRIMARY_NAV = [
   { id: "today", label: "Today", icon: Compass },
@@ -2664,7 +2658,7 @@ export default function Workspace({
             href="/docs"
             label="Docs"
             aria-label="Docs"
-            title="Docs & Model Leaderboards"
+            title="Docs and model leaderboards"
             leftSection={<BookText size={16} />}
           />
         </nav>

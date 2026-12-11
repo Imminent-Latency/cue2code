@@ -1281,7 +1281,7 @@ export function ModeScorecardTable({
                           className="eval-scorecard-source"
                           title={`Open ${r.latestRunId}${
                             (r.sourceRunIds?.length ?? 0) > 1
-                              ? ` (merged with ${r.sourceRunIds!.length - 1} more run(s))`
+                              ? ` (merged with ${r.sourceRunIds!.length - 1} more run${r.sourceRunIds!.length === 2 ? "" : "s"})`
                               : ""
                           }`}
                           onClick={() => onOpenRun?.(r.latestRunId!)}
