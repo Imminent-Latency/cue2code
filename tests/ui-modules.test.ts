@@ -762,6 +762,7 @@ test("Progress Overview and Skills render calibration disclaimers and About thes
     },
     pendingJobCount: 0,
     failedJobCount: 0,
+    failedJobs: [],
     gate: { allowed: true },
     deferredReflections: [],
     catalogSync: {

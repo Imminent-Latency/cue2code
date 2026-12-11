@@ -9,7 +9,7 @@ related_features:
   - promptbook-reference-help
   - ratings-memory-and-prescription
   - editor-and-languages
-last_updated: 2026-12-05
+last_updated: 2026-12-11
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -33,7 +33,7 @@ Replace scattered inline `ReviewFlagButton` controls with a **two-part architect
    - Mount `<ReportProblemProvider>` once at the root (`app/page.tsx`, `app/[...slug]/page.tsx`) and place `<ReportProblemButton>` globally in the shell header and `WorkbenchToolbar` (`compact`).
    - **Live Context Aggregation (`useRegisterReportContext`)**: Mounted views and editors (`CodeEditor`, `AocWorkbench`, etc.) register lightweight getters (`ReportPageContext`), prioritizing active editor cursor/selection snapshots (`cursorLine`), alongside a global `window` `"error"` / `"unhandledrejection"` ring buffer (`recentErrors`, up to 8 sanitized strings).
    - **Frozen JPEG Screenshot + DOM Element Picker**: Clicking `<ReportProblemButton>` captures `document.body` via `modern-screenshot`'s `domToJpeg` (`scale: 1`, `quality: 0.78`, `3500ms` timeout, `5.5M`-char cap, filtering `[data-report-overlay]`) and opens a capturing-phase picking overlay (`inspectElementAtPoint`). Clicking any region (or choosing `"Whole page"`) extracts `buildElementSelector()`, bounding boxes (`computeHighlightPercentBox`), and nearest `data-report-*` semantic attributes (`data-report-region`, `data-report-attempt-id`, `data-report-message-id`, `data-report-trace-id`, `data-report-prescription-id`, `data-report-aoc-day`, `data-report-file`), auto-selecting the matching category (`"AI / Coach response"`, `"Poor recommendation"`, `"Editor issue"`, `"UI / Layout"`).
-   - **Durable Self-Contained Storage (`lib/review-flags.ts`)**: `/api/review-flags` (`ReviewFlags` in `diagnostics.sqlite`) extracts binary screenshots to `review-screenshots/{id}.{ext}` (`0o600`, max `5 MiB`), scrubs undelivered `javaHelp` answers to preserve anti-spoiler invariants, snapshots linked `AgentSettings` and independent `TraceStore.export(traceId)` trace copies, and renders them with responsive highlight overlays in `ReviewFlags` (`/agents/reports/{flagId}`).
+   - **Durable Self-Contained Storage (`lib/review-flags.ts`)**: `/api/review-flags` (`ReviewFlags` in `diagnostics.sqlite`) extracts binary screenshots to `review-screenshots/{id}.{ext}` (`0o600`, max `5 MiB`), scrubs undelivered `javaHelp` answers to preserve anti-spoiler invariants, snapshots linked `AgentSettings` and independent `TraceStore.export(traceId)` trace copies, and renders them with responsive highlight overlays in `ReviewFlags` (`/settings/reports/{flagId}`). Settings houses reports from the entire platform. Former Agents report links still open the matching report.
 2. **Unified `AiFeedbackPrompt` Across All AI Surfaces (`components/feedback/ai-feedback-prompt.tsx`, `lib/ai-feedback.ts`)**:
    - Standardize lightweight inline/modal sentiment capture (`great | good | mixed | poor` + optional explanation) across all 9 `AiFeedbackTarget` kinds (`coaching-session`, `coaching-message`, `reflection-session`, `reflection-message`, `debrief-evaluation`, `reference-help`, `aoc-reference-help`, `prescription`, `prescription-coach`).
    - Store idempotent `ai_feedback` bundles (with independent trace snapshots and `AgentSettings`) in `diagnostics.sqlite` and expose paginated inspection + NDJSON/JSONL dataset export (`/api/feedback?format=jsonl`).
@@ -62,7 +62,7 @@ flowchart TD
 
 ## Consequences
 - **Clean separation of concerns**: `AiFeedbackPrompt` handles fast 4-point AI quality labeling for eval datasets (`cue2code-ai-feedback.jsonl`), while `<ReportProblemButton>` handles arbitrary bug, UI, editor, and AI defect triage with visual pinpoint context.
-- **Declarative surface instrumentation**: Components only need lightweight `data-report-region` / `data-report-*` attributes (already placed across `reflection-workspace.tsx`, `focused-learning.tsx`, `java-help.tsx`, `aoc-help.tsx`, `code-editor.tsx`, `problem-prescription.tsx`, `prescription-coach.tsx`, `agent-diagnostics.tsx`, and `workspace.tsx`) and optional `useRegisterReportContext` hooks rather than bespoke flag buttons.
+- **Declarative surface instrumentation**: Components only need lightweight `data-report-region` / `data-report-*` attributes (already placed across `reflection-workspace.tsx`, `focused-learning.tsx`, `java-help.tsx`, `aoc-help.tsx`, `components/code-editor.tsx`, `problem-prescription.tsx`, `prescription-coach.tsx`, `agent-diagnostics.tsx`, and `workspace.tsx`) and optional `useRegisterReportContext` hooks rather than bespoke flag buttons.
 - **Best-effort screenshot tolerance**: Because DOM-to-JPEG rendering (`modern-screenshot`) can fail or exceed the `3500ms` / `5.5M`-char budget on heavy pages, `captureScreenshot()` degrades gracefully with `screenshotNote` so bug submission never blocks on screenshot generation.
 
 ## Related Documentation

@@ -39,7 +39,7 @@ files:
   - packages/workbench/src/components/file-explorer.tsx
   - packages/workbench/src/workbench.css
   - packages/ide/src/default-workbench.tsx
-last_updated: 2026-12-10
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/feature
@@ -94,7 +94,7 @@ flowchart TD
 - `lib/file-tree.ts` — Project path validation and sorted tree builder.
 - `components/ui.tsx` — Shared Mantine adapters (`Button`, `PageHeader`, `PageTabs`, `SectionSwitch`, `EmptyState`, `StatTile`, `ConfirmButton`).
 - `lib/toast-queue.ts`, `components/overlay-toast.tsx` — Priority toast queue and stacked deck overlay.
-- `components/welcome-onboarding.tsx`, `components/settings-view.tsx`, `components/connections-view.tsx` — Onboarding wizard and Settings/Connections views.
+- `components/welcome-onboarding.tsx`, `components/settings-view.tsx`, `components/connections-view.tsx` — Onboarding wizard and Settings views, including Connections and platform Reports.
 
 ## Dependencies
 - **Internal**: [[features/storage-and-profiles|Storage and Profiles]], [[features/editor-and-languages|Editor and Languages]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]], [[features/assessment-and-recording|Assessment and Recording]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]], [[features/agent-eval-suite|Agent Eval Suite]]

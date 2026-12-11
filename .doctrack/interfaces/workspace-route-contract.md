@@ -12,7 +12,7 @@ consumers:
   - features/agent-eval-suite
   - features/ratings-memory-and-prescription
   - features/assessment-and-recording
-last_updated: 2026-12-05
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/interface
@@ -44,8 +44,8 @@ flowchart TD
 
 ```ts
 export type ProgressTabId = "overview" | "skills" | "sessions" | "evidence" | "earlier";
-export type AgentsTabId = "agents" | "workflows" | "usage" | "flags" | "feedback";
-export type SettingsPageId = "general" | "connections" | "data";
+export type AgentsTabId = "agents" | "workflows" | "usage" | "feedback";
+export type SettingsPageId = "general" | "connections" | "data" | "reports";
 export type EvalsTabId = "catalog" | "overview" | "matrix" | "traces" | "docs";
 
 export type AppRoute =
@@ -53,9 +53,9 @@ export type AppRoute =
   | { view: "catalog" }
   | { view: "aoc"; day?: number }
   | { view: "history"; tab: ProgressTabId }
-  | { view: "agents"; tab: AgentsTabId; traceId?: string; flagId?: string }
+  | { view: "agents"; tab: AgentsTabId; traceId?: string }
   | { view: "evals"; tab: EvalsTabId; runId?: string; traceId?: string }
-  | { view: "settings"; page: SettingsPageId }
+  | { view: "settings"; page: SettingsPageId; flagId?: string }
   | { view: "attempt"; attemptId: string };
 ```
 
@@ -71,7 +71,6 @@ export type AppRoute =
 | `{ view: "agents", tab: "agents" }` | `/agents` | `/agents` |
 | `{ view: "agents", tab: "workflows", traceId? }` | `/agents/workflows`, `/agents/workflows/{traceId}` | `/agents/workflows`, `/agents/workflows/{traceId}` |
 | `{ view: "agents", tab: "usage" }` | `/agents/usage` | `/agents/usage` |
-| `{ view: "agents", tab: "flags", flagId? }` | `/agents/reports`, `/agents/reports/{flagId}` | `/agents/reports`, `/agents/reports/{flagId}`, `/agents/flags`, `/agents/flags/{flagId}` |
 | `{ view: "agents", tab: "feedback" }` | `/agents/feedback` | `/agents/feedback` |
 | `{ view: "evals", tab: "catalog" }` | `/evals` | `/evals`, `/evals/catalog` |
 | `{ view: "evals", tab: "docs" }` | `/evals/docs` | `/evals/docs` |
@@ -79,11 +78,12 @@ export type AppRoute =
 | `{ view: "evals", tab: "matrix", runId }` | `/evals/runs/{runId}/matrix` | `/evals/runs/{runId}/matrix` |
 | `{ view: "evals", tab: "traces", runId, traceId? }` | `/evals/runs/{runId}/traces`, `/evals/runs/{runId}/traces/{traceId}` | `/evals/runs/{runId}/traces`, `/evals/runs/{runId}/traces/{traceId}` |
 | `{ view: "settings", page }` | `/settings` (when `"general"`), `/settings/{page}` | `/settings`, `/settings/{general\|connections\|data}` |
+| `{ view: "settings", page: "reports", flagId? }` | `/settings/reports[/{flagId}]` | `/settings/reports[/{flagId}]`, `/agents/reports[/{flagId}]`, `/agents/flags[/{flagId}]` |
 | `{ view: "attempt", attemptId }` | `/attempt/{attemptId}` | `/attempt/{attemptId}` |
 
 - **Deep-link helpers**:
   - `traceRouteHref(traceId)` -> `/agents/workflows/${encodeURIComponent(traceId)}`
-  - `reportRouteHref(flagId)` -> `/agents/reports/${encodeURIComponent(flagId)}`
+  - `reportRouteHref(flagId)` -> `/settings/reports/${encodeURIComponent(flagId)}`
   - `attemptRouteHref(attemptId)` -> `/attempt/${encodeURIComponent(attemptId)}`
 
 ### 3. Legacy Query Parameter Translation (`parseLegacyQueryRoute`)
@@ -94,7 +94,7 @@ export type AppRoute =
 | `?view=evals&run={run}` | `{ view: "evals", tab: "overview", runId: run }` |
 | `?view=evals` | `{ view: "evals", tab: "catalog" }` |
 | `?attempt={attemptId}` | `{ view: "attempt", attemptId }` |
-| `?flag={flagId}` | `{ view: "agents", tab: "flags", flagId }` |
+| `?flag={flagId}` | `{ view: "settings", page: "reports", flagId }` |
 | `?trace={traceId}` | `{ view: "agents", tab: "workflows", traceId }` |
 
 ### 4. Server & Client Synchronization (`app/[...slug]/page.tsx`, `components/workspace.tsx`)

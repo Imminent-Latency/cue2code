@@ -6,7 +6,7 @@ files:
   - lib/review-flag-types.ts
   - app/api/review-flags/route.ts
   - components/review-flags.tsx
-last_updated: 2026-12-07
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -69,5 +69,5 @@ flowchart TD
 ## Relationships
 - **Part of**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
 - **Depends on**: [[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]], [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]], [[features/storage-and-profiles|Storage and Profiles]], [[features/editor-and-languages|Editor and Languages]] (`editor-context`), [[features/assessment-and-recording|Assessment and Recording]] (`replay`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-settings-store`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`)
-- **Used by**: [[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]]
+- **Used by**: [[components/workspace-shell-and-routing/onboarding-and-settings|Settings → Reports]]
 - **Decisions & Interfaces**: [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector Over Inline Flags]], [[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]

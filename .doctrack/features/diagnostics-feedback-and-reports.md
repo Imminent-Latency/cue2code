@@ -28,7 +28,7 @@ files:
   - components/agent-diagnostics.tsx
   - components/usage-diagnostics.tsx
   - components/workflow-trace-visuals.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/feature
@@ -70,7 +70,7 @@ flowchart TD
 - [[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]] — 4-point sentiment capture across 9 `AiFeedbackTarget` types in `AiFeedbackStore` (`ai_feedback` table with independent trace snapshots), `/api/feedback` JSON + NDJSON/JSONL export, `AiFeedbackProvider`, `AiFeedbackPrompt`, `SessionFeedbackModal`, and `AiFeedbackView`.
 - [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]] — Global `ReportProblemProvider` and `ReportProblemButton`, `modern-screenshot` JPEG capture, live editor/view context aggregation (`useRegisterReportContext`), browser error ring buffer, and `lib/page-inspector.ts` DOM/semantic element picker.
 - [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]] — Idempotent `ReviewFlags` persistence (`review_flags` table + `0o600` `review-screenshots/` files), `/api/review-flags` JSON & binary screenshot routes, anti-spoiler `javaHelp` scrubbing, and `ReviewFlags` UI with highlight overlays and JSON bundle downloads.
-- [[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]] — `/agents/...` `AgentsHub` (Agents roster + `CoachMemory`, Workflows, Usage, Reports, AI Feedback), `WorkflowTracesView`, `UsageDiagnostics`, `AgentBlueprintGraphic`, and `WorkflowTraceVisuals`.
+- [[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]] — `/agents/...` `AgentsHub` (Agents roster + `CoachMemory`, Workflows, Usage, AI Feedback), `WorkflowTracesView`, `UsageDiagnostics`, `AgentBlueprintGraphic`, and `WorkflowTraceVisuals`.
 
 ## Key Files
 - `lib/agent-traces.ts`, `lib/agent-trace-types.ts`, `lib/agent-trace-presentation.ts`, `lib/agent-workflow-graph.ts`, `app/api/diagnostics/route.ts` — Core trace/usage SQLite store, event condensing, workflow graph/waterfall engine, and `/api/diagnostics`
@@ -93,5 +93,5 @@ flowchart TD
 - **Anti-Spoiler Boundaries**: `/api/agent/activity` hides step payloads (`detailsHidden: true`) for `java-help` until `deliveredAt` and blocks `reflection`/`coaching` inspection prior to assessment sealing (`review`/`learn`/`complete`). `ReviewFlags.create()` strips undelivered `javaHelp` answers before storing attempt context.
 
 ## Notes
-- `AgentHub` canonical routes are `/agents`, `/agents/workflows`, `/agents/workflows/{traceId}`, `/agents/usage`, `/agents/reports`, `/agents/reports/{flagId}` (with `/agents/flags` accepted as a legacy alias), and `/agents/feedback`.
+- `AgentHub` canonical routes are `/agents`, `/agents/workflows`, `/agents/workflows/{traceId}`, `/agents/usage`, and `/agents/feedback`. Platform reports live at `/settings/reports[/{flagId}]`. Former `/agents/reports` and `/agents/flags` links open the corresponding Settings report view.
 - `ReviewFlags` and `AiFeedbackStore` share `TraceStore.db` (`traces()`) and both enforce a `64 MiB` cap on serialized JSON bundles, while `page-report` screenshots are decoded out-of-line to `review-screenshots/{id}.{ext}` (`<= 5 MiB`).

@@ -18,7 +18,6 @@ import CoachMemory, {
 } from "./coach-memory";
 import { WorkflowTracesView } from "./agent-diagnostics";
 import UsageDiagnostics from "./usage-diagnostics";
-import ReviewFlags from "./review-flags";
 import { AiFeedbackView } from "./feedback";
 import { AgentBlueprintGraphic } from "./workflow-trace-visuals";
 import { PageHeader, PageTabPanel, PageTabs, SectionSwitch } from "./ui";
@@ -45,12 +44,11 @@ import {
   type AgentId,
 } from "@/lib/agent-workflow-graph";
 
-export type AgentsTab = "agents" | "workflows" | "usage" | "flags" | "feedback";
+export type AgentsTab = "agents" | "workflows" | "usage" | "feedback";
 export const AGENTS_TAB_LABELS: Record<AgentsTab, string> = {
   agents: "Agents",
   workflows: "Workflows",
   usage: "Usage",
-  flags: "Reports",
   feedback: "AI feedback",
 };
 
@@ -89,8 +87,6 @@ export type AgentsHubProps = {
   profileName?: string;
   initialTraceId?: string;
   onSelectTrace?: (id: string) => void;
-  initialFlagId?: string;
-  onSelectFlag?: (id: string) => void;
   onOpenAttempt: (id: string) => void;
   onConfigureModels: () => void;
 };
@@ -101,8 +97,6 @@ export default function AgentsHub({
   profileName,
   initialTraceId,
   onSelectTrace,
-  initialFlagId,
-  onSelectFlag,
   onOpenAttempt,
   onConfigureModels,
 }: AgentsHubProps) {
@@ -218,7 +212,6 @@ export default function AgentsHub({
           { value: "agents", label: AGENTS_TAB_LABELS.agents },
           { value: "workflows", label: AGENTS_TAB_LABELS.workflows },
           { value: "usage", label: AGENTS_TAB_LABELS.usage },
-          { value: "flags", label: AGENTS_TAB_LABELS.flags },
           { value: "feedback", label: AGENTS_TAB_LABELS.feedback },
         ]}
       >
@@ -602,9 +595,6 @@ export default function AgentsHub({
           <UsageDiagnostics />
         </PageTabPanel>
 
-        <PageTabPanel value="flags">
-          <ReviewFlags initialId={initialFlagId} onSelect={onSelectFlag} />
-        </PageTabPanel>
 
         <PageTabPanel value="feedback">
           <AiFeedbackView />

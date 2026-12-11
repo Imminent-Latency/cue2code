@@ -364,7 +364,7 @@ export function RecallAttentionSection({
                     : ""}
                 </small>
                 <span
-                  className={`pill${item.tone === "warn" ? " warn" : item.tone === "ok" ? " mint" : ""}`}
+                  className={`pill ${item.tone === "warn" ? "warn" : "mint"}`}
                 >
                   {item.urgencyLabel}
                 </span>

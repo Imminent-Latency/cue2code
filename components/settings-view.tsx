@@ -1,14 +1,16 @@
 "use client";
 import type { ReactNode } from "react";
+import type { SettingsPageId } from "@/lib/routes";
 import { PageHeader, PageTabPanel, PageTabs } from "./ui";
 
-export type SettingsPage = "general" | "connections" | "data";
+export type SettingsPage = SettingsPageId;
 export const SETTINGS_PAGE_LABELS: Record<SettingsPage, string> = {
   general: "General",
   connections: "Connections",
   data: "Data & snapshots",
+  reports: "Reports",
 };
-const ORDER: SettingsPage[] = ["general", "connections", "data"];
+const ORDER: SettingsPage[] = ["general", "connections", "data", "reports"];
 
 // Settings hub: one page title plus the second-level tab strip. Workspace
 // builds each nested page element (they need its state) and passes them in;
