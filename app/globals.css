@@ -926,6 +926,10 @@ hr {
   line-height: 1.85;
   color: var(--text-2);
 }
+.problem-description img {
+  max-width: 100%;
+  height: auto;
+}
 .problem-description p {
   color: var(--text-2);
   margin-bottom: 20px;
