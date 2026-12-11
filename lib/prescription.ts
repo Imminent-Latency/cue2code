@@ -299,16 +299,8 @@ export async function savedPrescription(
   language: LanguageId = "java",
   isPremium = false,
 ): Promise<Prescription | undefined> {
-  const history = await db.history();
-  const usedPrescriptionIds = new Set(
-    history
-      .map((a) => a.prescription?.id)
-      .filter((id): id is string => Boolean(id)),
-  );
-  const latestAttemptCreatedAt = history.reduce(
-    (max, a) => Math.max(max, a.createdAt),
-    0,
-  );
+  const { usedPrescriptionIds, latestAttemptCreatedAt } =
+    await db.practicePrescriptionUsage();
   const ratingState = await db.ratings.replayState();
   const currentSlotIndex =
     ratingState.prescribedCount < 4
