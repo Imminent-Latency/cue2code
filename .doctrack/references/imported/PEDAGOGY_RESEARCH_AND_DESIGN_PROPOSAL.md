@@ -1,13 +1,13 @@
 ---
 type: reference
 original_path: "docs/PEDAGOGY_RESEARCH_AND_DESIGN_PROPOSAL.md"
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 last_updated: 2026-12-05
 status: active
 tags:
   - doctrack/type/reference
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 # Pedagogy Research Synthesis & Coaching Redesign Proposal
 

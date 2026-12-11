@@ -1,6 +1,6 @@
 ---
 type: spec
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 files:
   - app/api/agent/activity/route.ts
   - app/api/agent/providers/route.ts

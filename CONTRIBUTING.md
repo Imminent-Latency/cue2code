@@ -25,16 +25,15 @@ An agent can run the steps below directly. A human can run the same commands fro
 
 3. Read [AGENTS.md](AGENTS.md) and [.doctrack/_project.md](.doctrack/_project.md). Before changing code, read the feature, component and decision notes for the area you will touch. Consult the installed guides under `node_modules/next/dist/docs/` for Next.js changes.
 
-### Connect the agent's knowledge graph tools
+### Set up the Doctrack CLI
 
-The worktree contains the vault, skills and MCP definitions. If your agent supports project MCP servers, load [.mcp.json](.mcp.json) with the **worktree root** as its working directory. For clients with a different configuration format, register both stdio commands listed there. Use `npx -y @bitbonsai/mcpvault@latest .doctrack` (vault reads and edits) and `doctrack-mcp` (code-to-note index). With Cargo installed, the following commands install and verify the indexer.
+Install the [Doctrack CLI](https://github.com/liamstar97/doctrack/releases/latest) if it is missing. Run the coverage check from the worktree root.
 
 ```sh
-cargo install --git https://github.com/liamstar97/doctrack.git dt-mcp
-doctrack-mcp --coverage
+doctrack coverage
 ```
 
-If the binary is already installed, just run the coverage command. Reload the agent's project MCP connections and verify it can read `_project.md` from this worktree. Agents with filesystem access can also read and edit the Markdown notes directly. After changing a module, update the affected notes and validate them with `doctrack-mcp --validate-note <vault-relative-path>`.
+Read and edit the vault as Markdown in `.doctrack/`. Use `doctrack docs <project-relative-file>` to find relevant notes, and validate each updated note with `doctrack validate <vault-relative-path>`.
 
 ## Verify the checkout
 

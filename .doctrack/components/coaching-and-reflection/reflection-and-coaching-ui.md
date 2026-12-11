@@ -13,7 +13,7 @@ status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Reflection and Coaching UI

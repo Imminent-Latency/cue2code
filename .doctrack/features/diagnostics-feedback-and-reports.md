@@ -1,7 +1,7 @@
 ---
 feature: diagnostics-feedback-and-reports
 type: feature
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 files:
   - lib/agent-traces.ts
   - lib/agent-trace-types.ts
@@ -33,7 +33,7 @@ status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Diagnostics, Feedback, and Reports

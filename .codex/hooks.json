@@ -2,12 +2,12 @@
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "mcp__obsidian__write_note|mcp__obsidian__patch_note",
+        "matcher": "^apply_patch$",
         "hooks": [
           {
+            "command": "python3 -c 'import json, re, subprocess, sys\nfrom pathlib import Path\n\nevent = json.load(sys.stdin)\ntool_input = event.get(\"tool_input\", {})\npatch = tool_input.get(\"command\") or \"\"\npaths = re.findall(r\"^\\*\\*\\* (?:Add File|Update File|Move to): (.+)$\", patch, re.MULTILINE)\nvault = Path(\".doctrack\").resolve()\nbase = Path(event.get(\"tool_cwd\") or event.get(\"cwd\") or \".\")\nfor path in dict.fromkeys(paths):\n    note = (base / path).resolve()\n    if not note.is_relative_to(vault) or note.suffix != \".md\" or not note.is_file():\n        continue\n    relative = note.relative_to(vault)\n    if relative.parts[0] in {\".obsidian\", \".cache\", \".trash\"}:\n        continue\n    subprocess.run([\"doctrack\", \"validate\", str(relative)], check=False)\n'",
             "type": "command",
-            "command": "NOTE=$(cat | jq -r '.tool_input.path // empty'); if [ -n \"$NOTE\" ] && [ -d .doctrack ]; then DOCTRACK_ROOT=\"$(pwd)\" doctrack-mcp --validate-note \"$NOTE\" 2>/dev/null; fi",
-            "statusMessage": "Doctrack: validating note..."
+            "statusMessage": "Doctrack: validating notes..."
           }
         ]
       }
@@ -16,8 +16,8 @@
       {
         "hooks": [
           {
+            "command": "if [ -d .doctrack ]; then DOCTRACK_ROOT=\"$(pwd)\" doctrack coverage 2>/dev/null; fi",
             "type": "command",
-            "command": "if [ -d .doctrack ]; then DOCTRACK_ROOT=\"$(pwd)\" doctrack-mcp --coverage 2>/dev/null; fi",
             "statusMessage": "Doctrack: checking vault..."
           }
         ]

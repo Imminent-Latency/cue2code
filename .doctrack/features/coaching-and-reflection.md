@@ -1,7 +1,7 @@
 ---
 feature: coaching-and-reflection
 type: feature
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 files:
   - lib/reflection.ts
   - lib/reflection-service.ts
@@ -46,7 +46,7 @@ status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Coaching and Reflection

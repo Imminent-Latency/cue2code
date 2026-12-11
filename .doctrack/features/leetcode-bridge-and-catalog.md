@@ -1,7 +1,7 @@
 ---
 feature: leetcode-bridge-and-catalog
 type: feature
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 files:
   - spikes/leetcode/client.mjs
   - spikes/leetcode/aoc-client.mjs
@@ -39,7 +39,7 @@ status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # LeetCode Bridge and Catalog
