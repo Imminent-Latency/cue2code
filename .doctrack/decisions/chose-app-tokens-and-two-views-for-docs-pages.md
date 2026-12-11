@@ -11,7 +11,7 @@ last_updated: 2026-12-10
 tags:
   - doctrack/type/decision
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Decision: Chose the App's Tokens and Two Views for the Public Docs Pages

@@ -16,7 +16,7 @@ last_updated: 2026-12-10
 tags:
   - doctrack/type/decision
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Decision: Chose a Near-Neutral Ramp and a Single Accent

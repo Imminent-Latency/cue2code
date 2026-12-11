@@ -1,7 +1,7 @@
 ---
 feature: agent-runtime-and-harness
 type: feature
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 files:
   - lib/agent-runtime.ts
   - lib/agents.ts
@@ -39,7 +39,7 @@ status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Agent Runtime and Harness

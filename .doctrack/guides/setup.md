@@ -1,6 +1,6 @@
 ---
 type: guide
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 last_updated: 2026-12-09
 status: active
 tags:

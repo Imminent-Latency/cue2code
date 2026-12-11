@@ -1,7 +1,7 @@
 ---
 feature: assessment-and-recording
 type: feature
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 files:
   - lib/recording.ts
   - lib/assessment-time.ts
@@ -22,7 +22,7 @@ status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Assessment and Recording

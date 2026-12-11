@@ -8,7 +8,7 @@ status: active
 tags:
   - doctrack/type/concept
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Multi-Provider Agent Execution

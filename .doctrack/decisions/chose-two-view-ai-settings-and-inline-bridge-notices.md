@@ -12,7 +12,7 @@ last_updated: 2026-12-11
 tags:
   - doctrack/type/decision
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Decision: Chose Two Views for AI Settings and Inline Notices for Bridge States
