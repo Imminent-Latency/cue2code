@@ -116,4 +116,4 @@ flowchart TD
 - **Tab Mount Preservation**: Both `WorkbenchShell` dock panels (`display: none`) and `SplitPane` collapsed halves (`display: none`) keep children mounted, whereas `PageTabs` in `SettingsView` uses `keepMounted={false}` so heavy settings/data panels mount only when active.
 - **Toast Keying Gotcha**: `ToastProvider` tracks dismissal by `(id, contentKey)`. Repeated transient errors that share the exact same `contentKey` stay suppressed unless a counter (such as `connectionReshowSeq`) changes `contentKey`.
 
-An optional account settings panel joins the Settings tabs at `/settings/account`. The standalone IDE accepts actions in its existing toolbar.
+An optional account settings panel joins the Settings tabs at `/settings/account`. Account controls render independently of practice data and are accessible while bridge checks run. The standalone IDE accepts actions in its existing toolbar.
