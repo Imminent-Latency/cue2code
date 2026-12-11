@@ -6,8 +6,10 @@ import {
   Code2,
   FlaskConical,
   ArrowRight,
+  PanelsTopLeft,
   RotateCcw,
 } from "lucide-react";
+import { Button as MantineButton } from "@mantine/core";
 import { Button, Panel } from "./ui";
 import { ConnectionLine } from "./connections-view";
 import {
@@ -122,7 +124,7 @@ export default function IdeSettings({
       <div className="connections-list">
         <Panel className="panel connection-card">
           <span className="connection-icon" aria-hidden="true">
-            <Code2 size={16} />
+            <PanelsTopLeft size={16} />
           </span>
           <div className="connection-main">
             <h2>Standalone IDE</h2>
@@ -132,9 +134,15 @@ export default function IdeSettings({
             </p>
           </div>
           <div className="connection-actions">
-            <a className="button secondary" href="/ide">
+            <MantineButton
+              component="a"
+              href="/ide"
+              variant="default"
+              size="sm"
+              className="button secondary"
+            >
               Open standalone IDE <ArrowRight size={16} />
-            </a>
+            </MantineButton>
           </div>
         </Panel>
         <Panel className="panel connection-card runtime-card">
@@ -281,7 +289,7 @@ export default function IdeSettings({
               disabled={busy}
               onClick={onOpenDemo}
             >
-              Open a demo assessment <ArrowRight size={16} />
+              Try demo exercise <ArrowRight size={16} />
             </Button>
           </div>
         </Panel>

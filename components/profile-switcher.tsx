@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Menu, Modal, TextInput } from "@mantine/core";
+import { Menu, Modal, Paper, Text, TextInput, Title } from "@mantine/core";
 import {
   Check,
   ChevronsUpDown,
@@ -157,166 +157,189 @@ export default function ProfileSwitcher({
     }
   };
 
-  const management = (
-    <>
-      <p className="modal-intro">
-        Each profile keeps its own practice sessions, skill ratings, language,
-        and coaching history.
-      </p>
-      <div className="profile-manage-list">
-        {list.map((p) => {
-          const editing = editingId === p.id;
-          const confirmingDelete = confirmDeleteId === p.id;
-          return (
-            <div
-              key={p.id}
-              className={
-                p.isActive ? "profile-manage-row active" : "profile-manage-row"
-              }
-            >
-              <div className="profile-manage-info">
-                {editing ? (
-                  <div className="profile-rename-row">
+  const intro =
+    "Each profile keeps its own practice sessions, skill ratings, language, and coaching history.";
+  const newProfileButton = (
+    <Button
+      className="button secondary"
+      disabled={busy || switchingLocked}
+      onClick={() => setCreateOpen(true)}
+    >
+      <Plus size={16} /> New profile
+    </Button>
+  );
+  const profileRows = (
+    <div className="profile-manage-list">
+      {list.map((p) => {
+        const editing = editingId === p.id;
+        const confirmingDelete = confirmDeleteId === p.id;
+        return (
+          <div
+            key={p.id}
+            className={[
+              "profile-manage-row",
+              p.isActive ? "active" : "",
+              confirmingDelete ? "confirming" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            <div className="profile-manage-info">
+              {editing ? (
+                <div className="profile-rename-row">
+                  <TextInput
+                    aria-label={`Rename ${p.name}`}
+                    size="xs"
+                    value={editingName}
+                    maxLength={40}
+                    disabled={busy}
+                    autoFocus
+                    onChange={(e) => setEditingName(e.currentTarget.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && editingName.trim()) {
+                        e.preventDefault();
+                        void submitRename(p.id);
+                      } else if (e.key === "Escape") {
+                        setEditingId(null);
+                      }
+                    }}
+                  />
+                  <Button
+                    className="button primary compact"
+                    disabled={busy || !editingName.trim()}
+                    onClick={() => void submitRename(p.id)}
+                  >
+                    Save
+                  </Button>
+                  <Button
+                    className="text-button"
+                    disabled={busy}
+                    onClick={() => setEditingId(null)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <div className="profile-manage-title">
+                    <strong title={p.name}>{p.name}</strong>
+                    {p.isActive && <span className="pill mint">Active</span>}
+                    {p.isDefault && <span className="pill">Default</span>}
+                  </div>
+                  <span className="small">{profileMeta(p)}</span>
+                </>
+              )}
+            </div>
+            {!editing && (
+              <div
+                className={
+                  confirmingDelete
+                    ? "profile-manage-actions profile-manage-confirm"
+                    : "profile-manage-actions"
+                }
+              >
+                {confirmingDelete ? (
+                  <>
+                    <label
+                      className="profile-delete-prompt"
+                      htmlFor={`profile-delete-${p.id}`}
+                    >
+                      Type DELETE to remove {p.name} and its practice data
+                    </label>
                     <TextInput
-                      aria-label={`Rename ${p.name}`}
+                      id={`profile-delete-${p.id}`}
+                      className="profile-delete-input"
                       size="xs"
-                      value={editingName}
-                      maxLength={40}
                       disabled={busy}
+                      value={confirmation}
+                      onChange={(e) => setConfirmation(e.currentTarget.value)}
                       autoFocus
-                      onChange={(e) => setEditingName(e.currentTarget.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && editingName.trim()) {
-                          e.preventDefault();
-                          void submitRename(p.id);
-                        } else if (e.key === "Escape") {
-                          setEditingId(null);
-                        }
-                      }}
                     />
                     <Button
-                      className="button primary compact"
-                      disabled={busy || !editingName.trim()}
-                      onClick={() => void submitRename(p.id)}
+                      className="button secondary compact profile-delete-confirm"
+                      disabled={
+                        busy || switchingLocked || confirmation !== "DELETE"
+                      }
+                      onClick={() => void handleDelete(p.id)}
                     >
-                      Save
+                      Delete profile
                     </Button>
                     <Button
                       className="text-button"
                       disabled={busy}
-                      onClick={() => setEditingId(null)}
+                      onClick={() => setConfirmDeleteId(null)}
                     >
                       Cancel
                     </Button>
-                  </div>
+                  </>
                 ) : (
                   <>
-                    <div className="profile-manage-title">
-                      <strong title={p.name}>{p.name}</strong>
-                      {p.isActive && <span className="pill mint">Active</span>}
-                      {p.isDefault && <span className="pill">Default</span>}
-                    </div>
-                    <span className="small">{profileMeta(p)}</span>
+                    {!p.isActive && (
+                      <Button
+                        className="button secondary compact"
+                        disabled={busy || switchingLocked}
+                        onClick={() => void handleSwitch(p.id)}
+                      >
+                        Switch
+                      </Button>
+                    )}
+                    <Button
+                      className="icon-button"
+                      aria-label={`Rename ${p.name}`}
+                      disabled={busy || switchingLocked}
+                      onClick={() => {
+                        setConfirmDeleteId(null);
+                        setEditingId(p.id);
+                        setEditingName(p.name);
+                      }}
+                    >
+                      <Pencil size={14} />
+                    </Button>
+                    {!p.isDefault && (
+                      <Button
+                        className="icon-button"
+                        aria-label={`Delete profile ${p.name}`}
+                        title="Delete profile"
+                        disabled={busy || switchingLocked}
+                        onClick={() => {
+                          setConfirmation("");
+                          setConfirmDeleteId(p.id);
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </Button>
+                    )}
                   </>
                 )}
               </div>
-              {!editing && (
-                <div className="profile-manage-actions">
-                  {confirmingDelete ? (
-                    <>
-                      <TextInput
-                        label={`Type DELETE to remove ${p.name} and its practice data`}
-                        value={confirmation}
-                        onChange={(e) => setConfirmation(e.currentTarget.value)}
-                        autoFocus
-                      />
-                      <Button
-                        className="button secondary compact profile-delete-confirm"
-                        disabled={
-                          busy || switchingLocked || confirmation !== "DELETE"
-                        }
-                        onClick={() => void handleDelete(p.id)}
-                      >
-                        Delete profile
-                      </Button>
-                      <Button
-                        className="text-button"
-                        disabled={busy}
-                        onClick={() => setConfirmDeleteId(null)}
-                      >
-                        Cancel
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      {!p.isActive && (
-                        <Button
-                          className="button secondary compact"
-                          disabled={busy || switchingLocked}
-                          onClick={() => void handleSwitch(p.id)}
-                        >
-                          Switch
-                        </Button>
-                      )}
-                      <Button
-                        className="icon-button"
-                        aria-label={`Rename ${p.name}`}
-                        disabled={busy || switchingLocked}
-                        onClick={() => {
-                          setConfirmDeleteId(null);
-                          setEditingId(p.id);
-                          setEditingName(p.name);
-                        }}
-                      >
-                        <Pencil size={14} />
-                      </Button>
-                      {!p.isDefault && (
-                        <Button
-                          className="icon-button"
-                          aria-label={`Delete profile ${p.name}`}
-                          title="Delete profile"
-                          disabled={busy || switchingLocked}
-                          onClick={() => {
-                            setConfirmation("");
-                            setConfirmDeleteId(p.id);
-                          }}
-                        >
-                          <Trash2 size={14} />
-                        </Button>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  // Settings › Profiles: one card with the action in its header row, like the
+  // other Settings cards. The modal keeps its intro, list and footer buttons.
+  const settingsCard = (
+    <Paper withBorder className="settings-card settings-rows">
+      <div className="settings-row">
+        <div className="settings-row-text">
+          <Title order={2} className="settings-row-title">
+            Profiles
+          </Title>
+          <Text className="settings-help">{intro}</Text>
+        </div>
+        {newProfileButton}
       </div>
-      <div className="profile-modal-actions">
-        <Button
-          className="button secondary"
-          disabled={busy || switchingLocked}
-          onClick={() => setCreateOpen(true)}
-        >
-          <Plus size={16} /> New profile
-        </Button>
-        {variant !== "settings" && (
-          <Button
-            className="button primary"
-            disabled={busy}
-            onClick={() => setManageOpen(false)}
-          >
-            Done
-          </Button>
-        )}
-      </div>
-    </>
+      {profileRows}
+    </Paper>
   );
 
   return (
     <>
       {variant === "settings" ? (
-        management
+        settingsCard
       ) : (
         <Menu
           position={variant === "sidebar" ? "top-start" : "bottom-end"}
@@ -437,7 +460,18 @@ export default function ProfileSwitcher({
         size={520}
         className="c2c-prepare-modal"
       >
-        {management}
+        <p className="modal-intro">{intro}</p>
+        {profileRows}
+        <div className="profile-modal-actions">
+          {newProfileButton}
+          <Button
+            className="button primary"
+            disabled={busy}
+            onClick={() => setManageOpen(false)}
+          >
+            Done
+          </Button>
+        </div>
       </Modal>
     </>
   );

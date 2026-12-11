@@ -63,7 +63,7 @@ The one place a length of time is turned into text. `formatTimecode(ms, { floor?
 
 ### `components/app-provider.tsx`
 - **`AppProvider`** (`"use client"`): Wraps `<MantineProvider theme={theme} forceColorScheme="dark">`.
-- **Theme Tokens**: Defines `"mint"` (10-stop green/mint accent scale, `primaryShade: 5`) and `"dark"` (10-stop slate/teal-dark scale), `DM Sans` body font, `Manrope` headings, `SFMono-Regular`/Consolas mono, `defaultRadius: "md"`, `autoContrast: true`.
+- **Theme Tokens**: Defines `"mint"` (10-stop green/mint accent scale, `primaryShade: 5`) and `"dark"` (10-stop slate/teal-dark scale), `DM Sans` body font, `Manrope` headings, `SFMono-Regular`/Consolas mono, `defaultRadius: "md"`, `autoContrast: true`. `fontWeights.medium` and `headings.fontWeight` are both `"500"`, the heavier of the app's two weights (Mantine's defaults are 600 and 700).
 - **Component Defaults**: Extends Mantine `Button` (`duo-button-label`), `TextInput`, `Textarea`, `Select`, `Paper`, `NavLink` (`duo-nav-link`, `variant: "light"`), `Menu` (`withinPortal: true`), and `Modal` (`centered: true`, dark blurred overlay).
 
 ### `app/globals.css` & `app/mantine.css`

@@ -2,7 +2,6 @@
 import { Button, Panel } from "./ui";
 import {
   AlertTriangle,
-  ArrowRight,
   ArrowUpRight,
   Check,
   Clock3,
@@ -84,7 +83,7 @@ export default function ConnectionsView({
               {connection.externalUrl ? (
                 <ArrowUpRight size={16} />
               ) : (
-                <ArrowRight size={16} />
+                <RotateCcw size={16} />
               )}
             </Button>
             {connection.externalUrl && (
@@ -163,7 +162,7 @@ export default function ConnectionsView({
                   {aocConnection.externalUrl ? (
                     <ArrowUpRight size={16} />
                   ) : (
-                    <ArrowRight size={16} />
+                    <RotateCcw size={16} />
                   )}
                 </Button>
               )}

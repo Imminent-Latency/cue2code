@@ -293,20 +293,38 @@ export default function AgentSettings({
     <div className="settings-subpage general-settings">
       <Stack gap="md">
         <Paper withBorder className="settings-card settings-rows">
-          {policy && <div className="settings-row">
-            <label>
-              <input type="checkbox" checked={managed} disabled={busy}
-                onChange={e => void changeMode(e.currentTarget.checked ? "managed" : "custom", policy.allowManagedFallback)} />
-              {" "}Use {policy.label}
-            </label>
-          </div>}
-          {policy && !managed && <div className="settings-row">
-            <label>
-              <input type="checkbox" checked={policy.allowManagedFallback} disabled={busy}
-                onChange={e => void changeMode("custom", e.currentTarget.checked)} />
-              {" "}Fall back to {policy.label} when my provider is unavailable
-            </label>
-          </div>}
+          {policy && (
+            <div className="settings-row settings-row-stack">
+              <Title order={2} className="settings-row-title">
+                AI mode
+              </Title>
+              <div className="settings-checks">
+                <Checkbox
+                  classNames={{ description: "settings-check-description" }}
+                  label={`Use ${policy.label}`}
+                  description="Models and providers are chosen for you. Turn this off to choose your own."
+                  checked={managed}
+                  disabled={busy}
+                  onChange={(e) =>
+                    void changeMode(
+                      e.currentTarget.checked ? "managed" : "custom",
+                      policy.allowManagedFallback,
+                    )
+                  }
+                />
+                {!managed && (
+                  <Checkbox
+                    label={`Fall back to ${policy.label} when my provider is unavailable`}
+                    checked={policy.allowManagedFallback}
+                    disabled={busy}
+                    onChange={(e) =>
+                      void changeMode("custom", e.currentTarget.checked)
+                    }
+                  />
+                )}
+              </div>
+            </div>
+          )}
           {!managed && !settings && !error && (
             <div className="settings-row">
               <Text className="settings-help">Loading settings…</Text>
