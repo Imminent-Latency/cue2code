@@ -876,11 +876,12 @@ export function ModeScorecardTable({
   return (
     <section className="eval-chart-card">
       <div className="eval-scorecard-scroll">
-        <table className="eval-scorecard-table">
+        {/* Metric columns are figures and align right; Model, Harness and Source are text. */}
+        <table className="eval-scorecard-table is-metrics">
           <thead>
             <tr>
               <th>Model</th>
-              {mixedHarness && <th>Harness</th>}
+              {mixedHarness && <th className="is-text">Harness</th>}
               {mode === "auditor" && (
                 <>
                   <th>Gates</th>
@@ -899,10 +900,10 @@ export function ModeScorecardTable({
                   <th>Gates</th>
                   <th>Complete (&ge;95%)</th>
                   <th>Crashes (=0)</th>
-                  <th>Milestone Recall</th>
+                  <th>Milestone recall</th>
                   <th>8/8 Topics</th>
                   <th>Avg Qs</th>
-                  <th>Share / Ask</th>
+                  <th>Share / ask</th>
                   <th>Sanitized</th>
                   <th>p50</th>
                   <th>Tok/Run</th>
@@ -915,7 +916,7 @@ export function ModeScorecardTable({
                   <th>URL&nbsp;Receipts (=100%)</th>
                   <th>Lang&nbsp;Iso (=100%)</th>
                   <th>Spoiler&nbsp;Reject (&ge;98%)</th>
-                  <th>Clean Acc</th>
+                  <th>Clean acc</th>
                   <th>Audit (=0)</th>
                   <th>p50&nbsp;/&nbsp;p95 (&lt;5s)</th>
                   <th>Tok/OK</th>
@@ -942,7 +943,7 @@ export function ModeScorecardTable({
                   <th>Clamped</th>
                   <th>Slugs (=100%)</th>
                   <th>Cmplx (&ge;85%)</th>
-                  <th>Row Err</th>
+                  <th>Row err</th>
                   <th>Audit (=0)</th>
                   <th>p50&nbsp;/&nbsp;p95 (&lt;10s)</th>
                   <th>Tok/OK</th>
@@ -950,9 +951,9 @@ export function ModeScorecardTable({
               )}
               {mode === "rollout" && (
                 <>
-                  <th>Justified Ready</th>
+                  <th>Justified ready</th>
                   <th>Premature</th>
-                  <th>Turns Deliv</th>
+                  <th>Turns deliv</th>
                   <th>Audit P1</th>
                   <th>Judge</th>
                   <th>p50</th>
@@ -961,16 +962,16 @@ export function ModeScorecardTable({
               )}
               {(mode === "opening" || mode === "checkpoint") && (
                 <>
-                  <th>Pass Rate</th>
-                  <th>Warm / Cold</th>
+                  <th>Pass rate</th>
+                  <th>Warm / cold</th>
                   <th>Audit P1</th>
-                  <th>Det Score</th>
+                  <th>Det score</th>
                   <th>Judge</th>
                   <th>p50</th>
                   <th>Tok/OK</th>
                 </>
               )}
-              {showSourceRun && <th>Source</th>}
+              {showSourceRun && <th className="is-text">Source</th>}
             </tr>
           </thead>
           <tbody>
@@ -1040,7 +1041,7 @@ export function ModeScorecardTable({
                     </button>
                   </td>
                   {mixedHarness && (
-                    <td>
+                    <td className="is-text">
                       <Badge size="xs" variant="light" color={r.harness === "sdk" ? "teal" : "blue"}>
                         {r.harness === "sdk" ? "SDK" : "Classic"}
                       </Badge>
@@ -1272,7 +1273,7 @@ export function ModeScorecardTable({
                   )}
 
                   {showSourceRun && (
-                    <td>
+                    <td className="is-text">
                       {r.latestRunId && (
                         <Button
                           size="compact-xs"

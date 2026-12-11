@@ -84,10 +84,10 @@ try {
     await page.click("button[aria-label='Split editor right']");
     await page.waitForSelector("div[aria-label='Split editor group']");
 
-    // Open Command Palette via keyboard shortcut & open Settings virtual tab
+    // Open command palette via keyboard shortcut & open Settings virtual tab
     await page.keyboard.press(process.platform === "darwin" ? "Meta+KeyK" : "Control+KeyK");
     await page.waitForSelector("div[aria-label='Command palette']");
-    await page.fill("input[aria-label='Type a command or file name']", "Open Editor Settings");
+    await page.fill("input[aria-label='Type a command or file name']", "Open editor settings");
     await page.keyboard.press("Enter");
     await page.waitForSelector("div[aria-label='Editor settings']");
 

@@ -333,7 +333,7 @@ export function RecallAttentionSection({
       {queue.rustyDomains.length > 0 && (
         <div className="recall-rusty-bar">
           <span className="small text-muted">
-            <AlertTriangle size={13} /> Rusty domains:
+            <AlertTriangle size={14} /> Rusty domains:
           </span>
           {queue.rustyDomains.map((d) => (
             <span key={d.id} className="pill warn">

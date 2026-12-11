@@ -144,7 +144,7 @@ export function createSettingsExtension(options: {
 }): WorkbenchExtension {
   return {
     id: "builtin.settings",
-    name: "Editor Settings",
+    name: "Editor settings",
     activate(ctx) {
       const tabSub = ctx.ui.registerEditorTabType({
         type: "settings",
@@ -159,7 +159,7 @@ export function createSettingsExtension(options: {
       });
       const cmdSub = ctx.ui.registerCommand({
         id: "workbench.settings.open",
-        title: "Open Editor Settings",
+        title: "Open editor settings",
         category: "Preferences",
         keybinding: "Mod+,",
         run: () =>

@@ -204,7 +204,7 @@ export default function AiFeedbackView() {
         <div className="diag-filters">
           <Button
             variant="default"
-            leftSection={<RefreshCw size={15} />}
+            leftSection={<RefreshCw size={16} />}
             onClick={() =>
               void load().catch((e) =>
                 setError(e instanceof Error ? e.message : String(e)),
@@ -218,7 +218,7 @@ export default function AiFeedbackView() {
             href={exportUrl}
             download="cue2code-ai-feedback.jsonl"
             variant="default"
-            leftSection={<Download size={15} />}
+            leftSection={<Download size={16} />}
           >
             Export JSONL
           </Button>
@@ -357,7 +357,7 @@ export default function AiFeedbackView() {
       <div className="diagnostic-storage">
         <details className="diagnostic-storage-about">
           <summary>
-            <Info size={15} aria-hidden="true" />
+            <Info size={16} aria-hidden="true" />
             About this dataset
           </summary>
           <p>

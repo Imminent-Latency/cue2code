@@ -91,13 +91,13 @@ export function useAttemptReviewFlags(attemptId?: string, enabled = true) {
 function FlagPinIcon({ kind }: { kind: TimelineFlagItem["kind"] }) {
   switch (kind) {
     case "java-help":
-      return <HelpCircle size={11} />;
+      return <HelpCircle size={14} />;
     case "review-flag":
-      return <AlertCircle size={11} />;
+      return <AlertCircle size={14} />;
     case "annotation":
-      return <MessageSquare size={11} />;
+      return <MessageSquare size={14} />;
     default:
-      return <Flag size={11} />;
+      return <Flag size={14} />;
   }
 }
 
@@ -607,7 +607,7 @@ export function TimelineOverlayTrack({
       <div className="timeline-overlay-header">
         {leading}
         <span className="timeline-legend-item">
-          <Flag size={11} />
+          <Flag size={14} />
           Flags ({projection.flags.length})
         </span>
         <Tooltip
@@ -623,13 +623,13 @@ export function TimelineOverlayTrack({
           }
         >
           <span className="timeline-legend-item interactive">
-            <Layers size={11} />
+            <Layers size={14} />
             Solving windows ({solvingWindows.length})
           </span>
         </Tooltip>
         {approachWindows.length > 0 && (
           <span className="timeline-legend-item">
-            <Compass size={11} />
+            <Compass size={14} />
             Approaches ({approachWindows.length})
           </span>
         )}
@@ -979,9 +979,9 @@ export function TimelineOverlayTrack({
               onClick={() => onSelect(w)}
             >
               {w.kind === "solving-window" ? (
-                <Layers size={12} />
+                <Layers size={14} />
               ) : (
-                <Compass size={12} />
+                <Compass size={14} />
               )}
               <CoachText inline>{w.label}</CoachText>
             </Button>
@@ -1145,7 +1145,7 @@ export function TimelineInspectorCard({
             className={`timeline-action-chip ${diffActive ? "active" : ""}`}
             onClick={onToggleDiff}
           >
-            <SplitSquareHorizontal size={12} />
+            <SplitSquareHorizontal size={14} />
             {diffActive ? "Showing diff" : "Compare start → end"}
           </button>
         )}
@@ -1163,7 +1163,7 @@ export function TimelineInspectorCard({
               })
             }
           >
-            <Play size={11} /> Loop range
+            <Play size={14} /> Loop range
           </button>
         )}
         {traceId && (
@@ -1173,7 +1173,7 @@ export function TimelineInspectorCard({
             target="_blank"
             rel="noopener noreferrer"
           >
-            Inspect trace <ArrowUpRight size={11} />
+            Inspect trace <ArrowUpRight size={14} />
           </a>
         )}
         {item.itemType === "flag" && item.reviewFlag && (
@@ -1183,7 +1183,7 @@ export function TimelineInspectorCard({
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open Review flag <ArrowUpRight size={11} />
+            Open Review flag <ArrowUpRight size={14} />
           </a>
         )}
       </div>
@@ -1286,7 +1286,7 @@ export function TimelineInspectorCard({
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      {src.title} ({src.version}) <ArrowUpRight size={11} />
+                      {src.title} ({src.version}) <ArrowUpRight size={14} />
                     </a>
                   ))}
                 </div>

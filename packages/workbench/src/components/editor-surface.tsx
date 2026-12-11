@@ -109,7 +109,7 @@ export function EditorSurface({
               title={tabPath}
               onClick={() => onSelectTab?.(tabPath)}
             >
-              <Code2 size={13} />
+              <Code2 size={14} />
               <span>{labelName}</span>
             </button>
             {openTabs.length > 1 && onCloseTab && (
@@ -119,7 +119,7 @@ export function EditorSurface({
                 aria-label={`Close ${tabPath}`}
                 onClick={() => onCloseTab(tabPath)}
               >
-                <X size={11} />
+                <X size={14} />
               </button>
             )}
           </div>
@@ -142,7 +142,7 @@ export function EditorSurface({
               title={vtab.title}
               onClick={() => onSelectVirtualTab?.(vtab.id)}
             >
-              <FileText size={13} />
+              <FileText size={14} />
               <span>{vtab.title}</span>
             </button>
             {onCloseVirtualTab && (
@@ -152,7 +152,7 @@ export function EditorSurface({
                 aria-label={`Close ${vtab.title}`}
                 onClick={() => onCloseVirtualTab(vtab.id)}
               >
-                <X size={11} />
+                <X size={14} />
               </button>
             )}
           </div>
@@ -190,7 +190,7 @@ export function EditorSurface({
               title={tabPath}
               onClick={() => splitRight.onSelectTab?.(tabPath)}
             >
-              <Code2 size={13} />
+              <Code2 size={14} />
               <span>{labelName}</span>
             </button>
           </div>

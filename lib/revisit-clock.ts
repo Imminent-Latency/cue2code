@@ -72,7 +72,7 @@ export function computeRevisitPlan(
       minutes,
       remainingMs,
       clockSource: "remaining",
-      label: `Revisit in editor (${minutes}m left)`,
+      label: `Revisit in editor (${minutes} min left)`,
       ...(direction ? { direction } : {}),
     };
   }
@@ -93,7 +93,7 @@ export function computeRevisitPlan(
     minutes,
     remainingMs,
     clockSource: "extended",
-    label: `Revisit in editor (+${minutes}m)`,
+    label: `Revisit in editor (+${minutes} min)`,
     ...(direction ? { direction } : {}),
   };
 }

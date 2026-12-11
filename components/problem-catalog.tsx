@@ -169,9 +169,9 @@ export default function ProblemCatalog({
       {(data || loading) && (
         <Panel className="panel problem-list">
           <div className="table-header">
-            <span>PROBLEM</span>
-            <span>DIFFICULTY</span>
-            <span>ACCESS</span>
+            <span>Problem</span>
+            <span>Difficulty</span>
+            <span>Access</span>
           </div>
           {data?.questions?.map((p: any) => (
             <Button
@@ -218,7 +218,7 @@ export default function ProblemCatalog({
               disabled={skip === 0 || loading}
               onClick={() => setSkip(Math.max(0, skip - 20))}
             >
-              <ChevronLeft size={17} />
+              <ChevronLeft size={16} />
             </Button>
             <Button
               className="icon-button"
@@ -226,7 +226,7 @@ export default function ProblemCatalog({
               disabled={!data || skip + 20 >= data.totalNum || loading}
               onClick={() => setSkip(skip + 20)}
             >
-              <ChevronRight size={17} />
+              <ChevronRight size={16} />
             </Button>
           </div>
         </div>

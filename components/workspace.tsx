@@ -1,5 +1,6 @@
 "use client";
 import { Button, Panel, TextInput, Textarea } from "./ui";
+import { BrandMark } from "./brand-mark";
 import {
   useCallback,
   useEffect,
@@ -185,16 +186,16 @@ const SECTION_LABELS: Record<Section, string> = {
   aoc: "Advent of Code",
   history: "Progress",
   agents: "Agents",
-  evals: "Eval Suite",
+  evals: "Eval suite",
   settings: "Settings",
 };
 // Breadcrumb leaf for the Eval Suite; mirrors the PageTabs labels in evals-view.tsx.
 const EVALS_TAB_LABELS: Record<EvalsTab, string> = {
-  catalog: "Catalog & Leaderboards",
+  catalog: "Catalog & leaderboards",
   overview: "Overview",
-  matrix: "Results Matrix",
-  traces: "Trace Inspector",
-  docs: "Docs & Architecture",
+  matrix: "Results matrix",
+  traces: "Trace inspector",
+  docs: "Docs & architecture",
 };
 const PRIMARY_NAV = [
   { id: "today", label: "Today", icon: Compass },
@@ -202,7 +203,7 @@ const PRIMARY_NAV = [
   { id: "aoc", label: "Advent of Code", icon: Snowflake },
   { id: "history", label: "Progress", icon: TrendingUp },
   { id: "agents", label: "Agents", icon: Bot },
-  { id: "evals", label: "Eval Suite", icon: BarChart3 },
+  { id: "evals", label: "Eval suite", icon: BarChart3 },
 ] as const;
 const duration = (ms: number) =>
   `${Math.floor(Math.max(0, ms) / 60000)
@@ -2358,7 +2359,7 @@ export default function Workspace({
           contentKey: busy,
           durationMs: null,
           dismissible: false,
-          icon: <LoaderCircle className="spin" size={15} />,
+          icon: <LoaderCircle className="spin" size={16} />,
           content: `${busy}…`,
         }
       : null,
@@ -2484,7 +2485,7 @@ export default function Workspace({
           aria-label="Cue2Code home"
         >
           <span className="brand-mark">
-            <Code2 size={24} />
+            <BrandMark />
           </span>
           <span>
             cue2<span className="brand-light">code</span>
@@ -2500,7 +2501,7 @@ export default function Workspace({
               label={label}
               aria-label={label}
               title={label}
-              leftSection={<Icon size={19} />}
+              leftSection={<Icon size={16} />}
               onClick={(e) => handleSidebarLinkClick(e, () => navigate(id))}
             />
           ))}
@@ -2512,7 +2513,7 @@ export default function Workspace({
             label="Settings"
             aria-label="Settings"
             title="Settings"
-            leftSection={<SlidersHorizontal size={19} />}
+            leftSection={<SlidersHorizontal size={16} />}
             onClick={(e) =>
               handleSidebarLinkClick(e, () => navigate("settings"))
             }
@@ -2565,7 +2566,7 @@ export default function Workspace({
                 </>
               )}
             </span>
-            <ArrowUpRight size={17} />
+            <ArrowUpRight size={16} />
           </Button>
         )}
         <div className="sidebar-footer">
@@ -2592,7 +2593,8 @@ export default function Workspace({
         <header className="topbar">
           <div className="breadcrumb">
             Workspace <ChevronRight size={14} />
-            {breadcrumbSection && (
+            {/* A section whose first page shares its name shows once, not "Agents › Agents". */}
+            {breadcrumbSection && breadcrumbSection !== breadcrumbLeaf && (
               <>
                 {breadcrumbSection} <ChevronRight size={14} />
               </>
@@ -2600,7 +2602,7 @@ export default function Workspace({
             <strong>{breadcrumbLeaf}</strong>
           </div>
           <div className="top-status">
-            {state?.sandboxMode && <span className="local-tag">TEST MODE</span>}
+            {state?.sandboxMode && <span className="local-tag">Test mode</span>}
             <ReportProblemButton compact />
           </div>
         </header>
@@ -3065,7 +3067,7 @@ export default function Workspace({
                     className="button secondary"
                     onClick={() => setPrepareOptionsOpen(false)}
                   >
-                    <ArrowLeft size={15} /> Back
+                    <ArrowLeft size={16} /> Back
                   </Button>
                 ) : (
                   <Button
@@ -3080,7 +3082,7 @@ export default function Workspace({
                   disabled={startBlocker.blocked}
                   onClick={start}
                 >
-                  Start assessment <ArrowRight size={17} />
+                  Start assessment <ArrowRight size={16} />
                 </Button>
               </div>
             </Modal>
@@ -3197,7 +3199,7 @@ function Assessment({
         <>
           <span className="difficulty">{attempt.problem.difficulty}</span>
           {attempt.demonstration && (
-            <span className="workspace-demo">TEST SESSION</span>
+            <span className="workspace-demo">Test session</span>
           )}
           {attempt.revisitOf && (
             <span
@@ -3218,7 +3220,7 @@ function Assessment({
           className={"workspace-timer" + (remaining < 60000 ? " urgent" : "")}
           aria-label={paused ? "Assessment paused" : "Time remaining"}
         >
-          <Clock3 size={15} />
+          <Clock3 size={16} />
           <strong>{duration(remaining)}</strong>
           <Button
             onClick={onPause}
@@ -3226,7 +3228,7 @@ function Assessment({
             aria-label={paused ? "Resume assessment" : "Pause assessment"}
             title={paused ? "Resume" : "Pause"}
           >
-            {paused ? <Play size={15} /> : <Pause size={15} />}
+            {paused ? <Play size={16} /> : <Pause size={16} />}
           </Button>
         </div>
       }
@@ -3377,7 +3379,7 @@ function Assessment({
       defaultZone: "left",
       headerActions: (
         <span className="wb-meta-tag">
-          {attempt.problem.questionId === "demo" ? "LOCAL EXERCISE" : "LEETCODE"}
+          {attempt.problem.questionId === "demo" ? "Local exercise" : "LeetCode"}
         </span>
       ),
       render: () => <ProblemDescription content={attempt.problem.content} />,
@@ -3632,14 +3634,14 @@ function Review({
                 })
               }
             >
-              Back to recording & review <ChevronRight size={15} />
+              Back to recording & review <ChevronRight size={16} />
             </Button>
             <ReportProblemButton compact />
           </div>
         </div>
         <details className="reflection-problem-disclosure">
           <summary>
-            <BookOpen size={15} /> Problem statement · {a.problem.title}
+            <BookOpen size={16} /> Problem statement · {a.problem.title}
           </summary>
           <ProblemDescription content={a.problem.content} />
         </details>
@@ -3695,7 +3697,7 @@ function Review({
           <Panel className="panel coached-workspace">
             <div className="pane-title">
               <Code2 size={16} /> Optional coached workspace{" "}
-              <span>SEPARATE FROM YOUR ASSESSMENT</span>
+              <span>Separate from your assessment</span>
             </div>
             <div className="coached-editor">
               <CodeEditor
@@ -3768,7 +3770,7 @@ function Findings({
         <h4 className="finding-heading positive">Demonstrated</h4>
         {evaluation?.strengths.map((f, i) => (
           <div className="finding" key={i}>
-            <CheckCircle2 size={17} />
+            <CheckCircle2 size={16} />
             <div>
               <strong>
                 <CoachText inline sources={evaluation?.research?.sources}>
@@ -3799,7 +3801,7 @@ function Findings({
         <h4 className="finding-heading amber-text">Focus next</h4>
         {evaluation?.gaps.map((f, i) => (
           <div className="finding" key={i}>
-            <Target size={17} />
+            <Target size={16} />
             <div>
               <strong>
                 <CoachText inline sources={evaluation?.research?.sources}>

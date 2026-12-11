@@ -170,7 +170,7 @@ export function createSearchExtension(): WorkbenchExtension {
       });
       const cmdSub = ctx.ui.registerCommand({
         id: "workbench.search.focus",
-        title: "Search Across Workspace",
+        title: "Search across workspace",
         category: "View",
         keybinding: "Mod+Shift+F",
         run: () => ctx.ui.openPane("search"),

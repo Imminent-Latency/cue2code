@@ -254,7 +254,7 @@ export function DomainTridecagonChart({
     <Panel className="panel domain-radar-panel">
       <div className="section-heading">
         <div>
-          <h3>13-Domain Tridecagon Profile</h3>
+          <h3>13-domain tridecagon profile</h3>
           <span className="small text-muted">
             {ratings.revealed
               ? `Implementation vs. selection around global ${ratings.globalMu}`
@@ -332,7 +332,7 @@ export function DomainTridecagonChart({
           <div className="domain-radar-locked-overlay">
             <span className="pill">
               Complete {remaining} more graded session{remaining === 1 ? "" : "s"}{" "}
-              to unlock your 13-domain radar
+              to see your 13-domain radar
             </span>
           </div>
         )}

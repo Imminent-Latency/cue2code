@@ -5,6 +5,7 @@ import { Info, RefreshCw } from "lucide-react";
 import { SectionSwitch } from "./ui";
 import { useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
+import { formatDuration } from "@/lib/timecode";
 import {
   formatCompactTokens,
   tokenComposition,
@@ -17,12 +18,7 @@ import type {
 } from "@/lib/agent-trace-types";
 
 const fmt = (n: number) => n.toLocaleString();
-const fmtDuration = (ms: number) =>
-  ms < 1000
-    ? `${ms}ms`
-    : ms < 60_000
-      ? `${(ms / 1000).toFixed(1)}s`
-      : `${(ms / 60_000).toFixed(1)}m`;
+const fmtDuration = (ms: number) => formatDuration(ms);
 
 type UsageDimension = "feature" | "stage" | "model";
 
@@ -435,7 +431,7 @@ export default function UsageDiagnostics() {
       <div className="diagnostic-storage">
         <details className="diagnostic-storage-about">
           <summary>
-            <Info size={15} aria-hidden="true" />
+            <Info size={16} aria-hidden="true" />
             About these totals
           </summary>
           <p>

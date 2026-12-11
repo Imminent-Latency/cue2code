@@ -39,7 +39,7 @@ test("computeRevisitPlan preserves remaining active clock when >= 5m left and gr
   assert.equal(plentyLeft.clockSource, "remaining");
   assert.equal(plentyLeft.minutes, 10);
   assert.equal(plentyLeft.budgetMs, 10 * 60_000);
-  assert.equal(plentyLeft.label, "Revisit in editor (10m left)");
+  assert.equal(plentyLeft.label, "Revisit in editor (10 min left)");
 
   // 2. Paused time excluded: 20m wall pause during 15m budget with only 4m active work -> 11m remaining
   const withPause = computeRevisitPlan({
@@ -54,7 +54,7 @@ test("computeRevisitPlan preserves remaining active clock when >= 5m left and gr
   assert.equal(withPause.clockSource, "remaining");
   assert.equal(withPause.minutes, 11);
   assert.equal(withPause.remainingMs, 11 * 60_000);
-  assert.equal(withPause.label, "Revisit in editor (11m left)");
+  assert.equal(withPause.label, "Revisit in editor (11 min left)");
 
   // 3. Under 5m remaining (36s left) -> 10m bonus clock
   const lowRemaining = computeRevisitPlan({
@@ -70,7 +70,7 @@ test("computeRevisitPlan preserves remaining active clock when >= 5m left and gr
   assert.equal(lowRemaining.remainingMs, 36_000);
   assert.equal(lowRemaining.minutes, 10);
   assert.equal(lowRemaining.budgetMs, 10 * 60_000);
-  assert.equal(lowRemaining.label, "Revisit in editor (+10m)");
+  assert.equal(lowRemaining.label, "Revisit in editor (+10 min)");
 
   // 4. Timed out (0m left) -> 10m bonus clock
   const timedOut = computeRevisitPlan({
@@ -85,7 +85,7 @@ test("computeRevisitPlan preserves remaining active clock when >= 5m left and gr
   assert.equal(timedOut.clockSource, "extended");
   assert.equal(timedOut.remainingMs, 0);
   assert.equal(timedOut.minutes, 10);
-  assert.equal(timedOut.label, "Revisit in editor (+10m)");
+  assert.equal(timedOut.label, "Revisit in editor (+10 min)");
 
   // 5. Short custom budget caps bonus to original budget while keeping >= 5m floor
   const shortSixMin = computeRevisitPlan({
@@ -99,7 +99,7 @@ test("computeRevisitPlan preserves remaining active clock when >= 5m left and gr
   });
   assert.equal(shortSixMin.clockSource, "extended");
   assert.equal(shortSixMin.minutes, 6);
-  assert.equal(shortSixMin.label, "Revisit in editor (+6m)");
+  assert.equal(shortSixMin.label, "Revisit in editor (+6 min)");
 
   const shortThreeMin = computeRevisitPlan({
     budgetMs: 3 * 60_000,
@@ -112,7 +112,7 @@ test("computeRevisitPlan preserves remaining active clock when >= 5m left and gr
   });
   assert.equal(shortThreeMin.clockSource, "extended");
   assert.equal(shortThreeMin.minutes, 5);
-  assert.equal(shortThreeMin.label, "Revisit in editor (+5m)");
+  assert.equal(shortThreeMin.label, "Revisit in editor (+5 min)");
 
   // 6. Extracts revisit direction from optimization.approachId first, else open revisit
   const withOptTarget = computeRevisitPlan({
