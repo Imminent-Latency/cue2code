@@ -1,4 +1,4 @@
-import { bridge, extensionId as defaultExtensionId } from "./browser";
+import { bridge, getActiveExtensionId } from "./browser";
 import { isBridgeVersionAtLeast, type BridgeSender } from "./leetcode-bridge";
 
 export const ACP_COMPANION_MIN_BRIDGE_VERSION = "0.2.0";
@@ -168,7 +168,7 @@ export class ExtensionAcpClient {
   }
 
   async connect(
-    extId: string = defaultExtensionId,
+    extId: string = getActiveExtensionId(),
   ): Promise<ExtensionAcpProviderInfo[]> {
     if (this.port) {
       this.disconnect();

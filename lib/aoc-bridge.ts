@@ -1,5 +1,6 @@
 import { bridge } from "./browser";
 import {
+  currentAppOrigin,
   isBridgeVersionAtLeast,
   type BridgeSender,
   type PopupHandle,
@@ -53,14 +54,14 @@ function classifyTransportFailure(
 ): AocConnection | null {
   const message = error instanceof Error ? error.message : String(error);
   const code = (error as { code?: string })?.code;
-  if (/where (?:Cue2Code|DuoLeetCode) Local Bridge is installed/i.test(message)) {
+  const appOrigin = currentAppOrigin();
+  if (/where (?:Cue2Code|DuoLeetCode)(?: Local)? Bridge is installed/i.test(message)) {
     return {
       kind: "unsupported-browser",
       bridgeReachable: false,
       isSignedIn: false,
       label: "Unsupported browser for extension bridge",
-      detail:
-        "Open http://127.0.0.1:4318/ in Chromium, Chrome, or Dia where Cue2Code Local Bridge is installed. Public puzzle descriptions still work without the extension.",
+      detail: `Open ${appOrigin}/ in Chromium, Chrome, or Dia where Cue2Code Bridge is installed. Public puzzle descriptions still work without the extension.`,
       actionLabel: "Retry check",
       checkedAt: now,
     };
@@ -71,8 +72,7 @@ function classifyTransportFailure(
       bridgeReachable: false,
       isSignedIn: false,
       label: "Bridge blocked in this tab or origin",
-      detail:
-        "Open http://127.0.0.1:4318/ directly in a normal, non-incognito top-level tab.",
+      detail: `Open ${appOrigin}/ directly in a normal, non-incognito top-level tab.`,
       actionLabel: "Retry check",
       checkedAt: now,
     };
@@ -87,7 +87,7 @@ function classifyTransportFailure(
       bridgeReachable: false,
       isSignedIn: false,
       label: "Extension not detected",
-      detail: `Load Cue2Code Local Bridge v${AOC_MIN_BRIDGE_VERSION}+ from spikes/leetcode/extension for AoC sign-in, puzzle inputs, and answer submission. Public descriptions and manual paste still work.`,
+      detail: `Install Cue2Code Bridge v${AOC_MIN_BRIDGE_VERSION}+ (Chrome Web Store or unpacked sideload) for AoC sign-in, puzzle inputs, and answer submission. Public descriptions and manual paste still work.`,
       actionLabel: "Check browser extension",
       checkedAt: now,
     };

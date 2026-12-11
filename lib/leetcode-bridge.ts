@@ -64,20 +64,26 @@ export function initialBridgeState(now = Date.now()): BridgeConnection {
   };
 }
 
+export function currentAppOrigin(): string {
+  return typeof window !== "undefined" && window.location?.origin
+    ? window.location.origin
+    : "http://127.0.0.1:4318";
+}
+
 function classifyTransportFailure(
   error: unknown,
   now: number,
 ): BridgeConnection | null {
   const message = error instanceof Error ? error.message : String(error);
   const code = (error as { code?: string })?.code;
-  if (/where (?:Cue2Code|DuoLeetCode) Local Bridge is installed/i.test(message)) {
+  const appOrigin = currentAppOrigin();
+  if (/where (?:Cue2Code|DuoLeetCode)(?: Local)? Bridge is installed/i.test(message)) {
     return {
       kind: "unsupported-browser",
       bridgeReachable: false,
       isSignedIn: false,
       label: "Unsupported browser for extension bridge",
-      detail:
-        "This browser does not expose Chrome extension messaging. Open http://127.0.0.1:4318/ in Chromium, Chrome, or Dia where Cue2Code Local Bridge is installed.",
+      detail: `This browser does not expose Chrome extension messaging. Open ${appOrigin}/ in Chromium, Chrome, or Dia where Cue2Code Bridge is installed.`,
       actionLabel: "Retry check",
       checkedAt: now,
     };
@@ -91,8 +97,7 @@ function classifyTransportFailure(
       bridgeReachable: false,
       isSignedIn: false,
       label: "Bridge blocked in this tab or origin",
-      detail:
-        "Open http://127.0.0.1:4318/ directly in a normal, non-incognito top-level tab.",
+      detail: `Open ${appOrigin}/ directly in a normal, non-incognito top-level tab.`,
       actionLabel: "Retry check",
       checkedAt: now,
     };
@@ -108,7 +113,7 @@ function classifyTransportFailure(
       isSignedIn: false,
       label: "Extension not detected",
       detail:
-        "Cue2Code Local Bridge is not installed, disabled in chrome://extensions, or blocked in Incognito.",
+        "Cue2Code Bridge is not installed (from Chrome Web Store or unpacked sideload), disabled in chrome://extensions, or blocked in Incognito.",
       actionLabel: "Check browser extension",
       checkedAt: now,
     };

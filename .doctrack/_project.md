@@ -234,6 +234,8 @@ flowchart TD
 | spikes/leetcode/extension/origins.mjs                      | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/acp-relay.mjs                    | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/tools/prepare-extension.mjs                | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
+| spikes/leetcode/tools/generate-icons.mjs                   | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
+| spikes/leetcode/tools/package-extension.mjs                | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | lib/leetcode-bridge.ts                                     | leetcode-bridge-and-catalog      | bridge-client-and-alerts          |
 | lib/connection-alerts.ts                                   | leetcode-bridge-and-catalog      | bridge-client-and-alerts          |
 | lib/browser.ts                                             | leetcode-bridge-and-catalog      | bridge-client-and-alerts          |

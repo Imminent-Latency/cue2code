@@ -4,7 +4,9 @@ import {cp, mkdir, mkdtemp, readFile, rm} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {unzipSync} from 'fflate';
 import {Bridge,checkSender,hash} from '../extension/bridge.mjs';
+import {packageExtension} from '../tools/package-extension.mjs';
 import {BrowserSession,AocBrowserSession,rejectionDetail} from '../extension/browser-session.mjs';
 import {JudgeHeaders,judgeHeaderRule,aocHeaderRule} from '../extension/judge-headers.mjs';
 import {ACP_HOST_NAME,ACP_PORT_NAME,MAX_PAGE_ENVELOPE_BYTES,createAcpRelay} from '../extension/acp-relay.mjs';
@@ -541,4 +543,46 @@ test('start and recent ignore null ui:authWindow and non-job entries in storage'
   const recent=await s.dispatch('recent',{});
   assert.equal(recent.length,1);
   assert.equal(recent[0].id,args.idempotencyKey);
+});
+
+test('allows https://cue2code.com/ and rejects insecure or lookalike origins',async()=>{
+  const s=setup();
+  const prodSender={...sender,url:'https://cue2code.com/practice'};
+  const status=await s.dispatch('status',{},prodSender);
+  assert.equal(status.isSignedIn,true);
+  for(const badUrl of ['http://cue2code.com/','https://cue2code.com.evil.test/']){
+    await assert.rejects(s.dispatch('status',{},{...sender,url:badUrl}),/Untrusted/);
+  }
+});
+
+test('packageExtension produces root-level Chrome Web Store and sideload zip archives',async t=>{
+  const outDir=await mkdtemp(path.join(tmpdir(),'cue2code-pack-'));
+  t.after(()=>rm(outDir,{recursive:true,force:true}));
+  const res=await packageExtension({outDir,syncClients:false});
+  const sums=await readFile(res.checksumPath,'utf8');
+  assert.match(sums,new RegExp(path.basename(res.cwsPath)));
+  assert.match(sums,new RegExp(path.basename(res.sideloadPath)));
+
+  const cwsEntries=unzipSync(new Uint8Array(await readFile(res.cwsPath)));
+  const cwsKeys=Object.keys(cwsEntries);
+  assert.ok(cwsKeys.includes('manifest.json'));
+  assert.equal(cwsKeys.some(k=>k.endsWith('.svg')||k.includes('.DS_Store')),false);
+  const cwsManifest=JSON.parse(Buffer.from(cwsEntries['manifest.json']).toString('utf8'));
+  assert.equal(cwsManifest.key,undefined);
+  assert.equal(cwsManifest.name,'Cue2Code Bridge');
+  assert.ok(cwsManifest.externally_connectable.matches.includes('https://cue2code.com/*'));
+  for(const size of ['16','32','48','128']){
+    const iconRel=cwsManifest.icons?.[size];
+    assert.ok(iconRel&&cwsEntries[iconRel],`Missing packaged icon ${size}`);
+    const pngHeader=Buffer.from(cwsEntries[iconRel]).subarray(0,4);
+    assert.deepEqual(pngHeader,Buffer.from([0x89,0x50,0x4e,0x47]));
+  }
+  const cwsOrigins=Buffer.from(cwsEntries['origins.mjs']).toString('utf8');
+  assert.match(cwsOrigins,/https:\/\/cue2code\.com/);
+
+  const sideloadEntries=unzipSync(new Uint8Array(await readFile(res.sideloadPath)));
+  const sideloadManifest=JSON.parse(Buffer.from(sideloadEntries['manifest.json']).toString('utf8'));
+  assert.equal(typeof sideloadManifest.key,'string');
+  assert.equal(res.sideloadExtensionId,'lodbloofininlhaelhppdkahkfiglmbm');
+  assert.ok(sideloadManifest.externally_connectable.matches.includes('https://cue2code.com/*'));
 });
