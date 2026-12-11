@@ -41,6 +41,8 @@ flowchart TD
 - JSON-extract indexes (`user_version >= 1`): `attempts_created` on `json_extract(data, '$.createdAt') DESC` and `attempts_problem` on `json_extract(data, '$.problem.titleSlug')`.
 - Sub-stores share the same `SqlDatabase`: `this.memory = new LearnerMemory(this.db, isSandbox)` and `this.ratings = new RatingStore(this.db, isSandbox)`. Databases with `user_version < 3` re-index `this.imported()` and `this.records()` into `LearnerMemory`, then bump `PRAGMA user_version = 4`. Databases with `user_version > 4` throw `"This practice database requires a newer app version."`.
 
+The attempt summary query orders continuation dates by their original work segment position before aggregating them.
+
 ## Internal Logic
 
 ### Phase State Machine & Recording Invariants
