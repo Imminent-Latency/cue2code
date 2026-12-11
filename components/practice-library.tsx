@@ -17,6 +17,10 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { api } from "@/lib/browser";
+import {
+  hydrateProblemFromCache,
+  preserveHydratedProblem,
+} from "@/lib/client-problem-cache";
 import { replay } from "@/lib/recording";
 import { timeAtSequence } from "@/lib/reflection";
 import { buildTimelineProjection } from "@/lib/timeline-markers";
@@ -120,7 +124,9 @@ export default function PracticeLibrary({
     setLoading(true);
     setError("");
     try {
-      setSelected((await api("/api/attempts/" + a.id)).attempt);
+      const { attempt: raw } = await api("/api/attempts/" + a.id);
+      const problem = await hydrateProblemFromCache(raw.problem);
+      setSelected(problem === raw.problem ? raw : { ...raw, problem });
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -142,7 +148,15 @@ export default function PracticeLibrary({
     return (
       <SavedSession
         attempt={selected}
-        onUpdated={setSelected}
+        onUpdated={(updated) =>
+          setSelected((prev) => {
+            const problem = preserveHydratedProblem(
+              updated.problem,
+              prev?.problem,
+            );
+            return problem === updated.problem ? updated : { ...updated, problem };
+          })
+        }
         onBack={() => setSelected(undefined)}
         onContinue={() => onOpen(selected.id)}
       />

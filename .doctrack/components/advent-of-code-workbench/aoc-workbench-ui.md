@@ -5,7 +5,7 @@ files:
   - components/aoc-view.tsx
   - components/aoc-file-tree.tsx
   - components/aoc-workbench.tsx
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 status: active
 tags:
   - doctrack/type/component
@@ -46,7 +46,7 @@ Built on `<WorkbenchShell />` using `resolveWorkbenchFeatures("aoc")` and `useWo
   - Supports multi-file tabs (`openTabs[language]`); the editor header holds only the `ConfirmButton` labelled `Reset <starter file>` (e.g. `Reset Main.java`; `fs-reset-day` restores just that starter file, other files are kept).
   - Lazy-loads `<CodeEditor />` (`ssr: false`), prepares `java()` / `cpp()` LSP runtimes (`lib/java.ts`, `lib/cpp.ts`), passes `lspWorkspaceFiles` + `workspaceRevision`, supports gutter `onRunFile` (`handleRunFromGutter`), and debounces edits (`500ms` -> `POST /api/aoc` `fs-write`).
 - **NDJSON Streaming Execution (`handleRunTerminal`)**:
-  - Flushes pending saves, posts `action: "run-terminal"` to `/api/aoc/run`, reads the `ReadableStream` line-by-line, incrementally updates `terminalLive` on `status`/`stdout`/`stderr` events, and applies `{ type: "done", result, day }` on completion.
+  - Flushes pending saves, posts `action: "run-terminal"` to `/api/aoc/run`, reads the `ReadableStream` line-by-line, incrementally updates `terminalLive` on `status`/`stdout`/`stderr` events, and applies `{ type: "done", result, day }` on completion through `applyServerDay` (`preserveHydratedAocDay` in `lib/client-problem-cache.ts`), which also wraps file saves, entry selection, renames, reset, and submission saves so zero-verbatim stripped server mutations never drop hydrated puzzle HTML, personal input, or scraped examples.
 - **Visit & Session Telemetry**:
   - Generates a per-visit `visitId` (`sessionId`), waits `100ms` before sending `session-open` to `/api/aoc/activity`, tracks visible active time (`activeMsRef`), flushes `session-pause` (plus pending `unsavedFile` up to 48 KB) via `apiKeepalive` on `visibilitychange -> hidden`, and sends `session-leave` (`"navigate-back"`, `"pagehide"`, `"unmount"`) via `apiKeepalive`.
   - Registers crash/problem report context via `useRegisterReportContext("aoc-workbench", ...)`.
