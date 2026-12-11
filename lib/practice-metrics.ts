@@ -605,7 +605,7 @@ export type RecallConceptInput = {
 export type RecallAttentionItem = RecallConceptInput & {
   rank: number;
   urgencyLabel: string;
-  tone: "warn" | "info" | "ok";
+  tone: "warn" | "ok";
 };
 
 export type RecallQueueSummary = {
@@ -632,26 +632,21 @@ export function buildRecallQueue(
     if (c.state === "unseen") continue;
     let rank = 4;
     let urgencyLabel = "Fresh";
-    let tone: "warn" | "info" | "ok" = "ok";
 
     if (c.lapses > 0) {
       rank = 0;
       urgencyLabel = "Lapsed";
-      tone = "warn";
     } else if (c.state === "probed") {
       rank = 1;
       urgencyLabel = "Needs coaching";
-      tone = "warn";
     } else if (c.state === "coached") {
       rank = 2;
       urgencyLabel = "Ready to apply";
-      tone = "info";
     } else if (c.retrievability !== null && c.retrievability < 0.85) {
       rank = 3;
       urgencyLabel = "Fading recall";
-      tone = "warn";
     }
-    active.push({ ...c, rank, urgencyLabel, tone });
+    active.push({ ...c, rank, urgencyLabel, tone: rank < 4 ? "warn" : "ok" });
   }
 
   active.sort(
@@ -663,14 +658,15 @@ export function buildRecallQueue(
   );
 
   const rustyDomains = domains.filter((d) => d.rusty);
-  const needsAttentionCount =
-    active.filter((x) => x.rank <= 3).length + rustyDomains.length;
+  const attentionConceptCount = active.filter(
+    (item) => item.tone === "warn",
+  ).length;
 
   return {
     counts,
-    attentionItems: active.slice(0, 6),
+    attentionItems: active.slice(0, Math.max(6, attentionConceptCount)),
     rustyDomains,
-    needsAttentionCount,
+    needsAttentionCount: attentionConceptCount + rustyDomains.length,
   };
 }
 
@@ -700,6 +696,7 @@ export type PracticeInsightsDto = {
     avgBudgetUtilization: number;
     withinBudgetCount: number;
     timedOutCount: number;
+    timedOutAttemptIds: string[];
     byDifficulty: DifficultyPacingStat[];
   };
   independence: {
@@ -761,7 +758,7 @@ export function buildPracticeInsights(
   let sumBudgetMs = 0;
   let sumUtil = 0;
   let withinBudgetCount = 0;
-  let timedOutCount = 0;
+  const timedOutAttemptIds: string[] = [];
 
   const diffBuckets = new Map<
     "Easy" | "Medium" | "Hard",
@@ -795,7 +792,7 @@ export function buildPracticeInsights(
     sumSolveMs += activeMs;
     sumBudgetMs += a.budgetMs;
     sumUtil += util;
-    if (timedOut) timedOutCount += 1;
+    if (timedOut) timedOutAttemptIds.push(a.id);
     else withinBudgetCount += 1;
 
     const diffKey =
@@ -918,7 +915,8 @@ export function buildPracticeInsights(
         ? Math.min(1, Math.max(0, Number((sumUtil / nFinished).toFixed(2))))
         : 0,
       withinBudgetCount,
-      timedOutCount,
+      timedOutCount: timedOutAttemptIds.length,
+      timedOutAttemptIds,
       byDifficulty,
     },
     independence: {

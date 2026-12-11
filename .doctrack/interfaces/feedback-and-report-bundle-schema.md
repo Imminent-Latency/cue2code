@@ -13,7 +13,7 @@ consumers:
   - features/ratings-memory-and-prescription
   - features/agent-eval-suite
   - features/workspace-shell-and-routing
-last_updated: 2026-12-08
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/interface
@@ -142,7 +142,7 @@ sequenceDiagram
 - [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]] (`lib/page-inspector.ts`, `components/report-problem.tsx`) — Implements `ReportProblemProvider`, `useRegisterReportContext`, `inspectElementAtPoint`, `extractSemanticReportContext`, and `computeHighlightPercentBox`.
 
 ## Consumers
-- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] — [[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]] renders `/agents/reports` and `/agents/feedback` inspection views and JSONL exports.
+- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] — Settings → Reports displays captured issue reports at `/settings/reports`. The Agents feedback tab displays AI feedback at `/agents/feedback` and offers its JSONL export.
 - [[features/assessment-and-recording|Assessment and Recording]] — Projects `AttemptReviewFlag` pins onto `TimelineProjection` (isolated from coach memory/skill evidence).
 - [[features/coaching-and-reflection|Coaching and Reflection]] — Hosts 4-point feedback thumbs/ratings on reflection/coaching/debrief messages.
 - [[features/promptbook-reference-help|Promptbook Reference Help]] — Hosts feedback controls on `reference-help` and `aoc-reference-help` answers.

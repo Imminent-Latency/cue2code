@@ -5,7 +5,7 @@ files:
   - components/welcome-onboarding.tsx
   - components/settings-view.tsx
   - components/connections-view.tsx
-last_updated: 2026-12-10
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -35,8 +35,8 @@ Implements the 4-step first-run profile onboarding wizard (`WelcomeOnboarding`),
 - **Persistence**: `finishOnboarding("finish" | "skip")` posts `{ action: "set-onboarding", startingTier, language, preferences?, welcomeDismissed: true }` to `/api/ratings` and invokes `onComplete(language)`.
 
 ### `components/settings-view.tsx`
-- **Types & Constants**: `SettingsPage = "general" | "connections" | "data"`, `SETTINGS_PAGE_LABELS` (`General`, `Connections`, `Data & snapshots`).
-- **`SettingsView`**: Pure shell around `<PageHeader title="Settings" />` and `<PageTabs>` (`PageTabPanel` per section; only the active section is mounted since `PageTabs` uses `keepMounted={false}`). Receives pre-built `pages` from `Workspace` (`AgentSettings`, `ConnectionsView`, `DataManagement`).
+- **Types & Constants**: `SettingsPage` uses `SettingsPageId`. The labels are General, Connections, Data & snapshots, and Reports.
+- **`SettingsView`**: Pure shell around `<PageHeader title="Settings" />` and `<PageTabs>` (`PageTabPanel` per section; only the active section is mounted since `PageTabs` uses `keepMounted={false}`). Receives pre-built `pages` from `Workspace` (`AgentSettings`, `ConnectionsView`, `DataManagement`, `ReviewFlags`).
 
 ### `components/connections-view.tsx`
 - The Extension setup disclosure guides users through Load unpacked, the bridge permission page, and checking the session in the same browser. See [[guides/setup|Setup]].

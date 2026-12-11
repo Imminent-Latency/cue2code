@@ -6,7 +6,7 @@ related_features:
   - promptbook-reference-help
   - ratings-memory-and-prescription
   - agent-eval-suite
-last_updated: 2026-12-05
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/concept
@@ -41,7 +41,7 @@ graph LR
     class CON,DIAG,COACH,PRH,RAT,EVAL,DEC,INT,HAF,RPI,RF,EVUI,EVST internal-link;
 ```
 
-- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] — [[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]] (`lib/ai-feedback.ts`, `lib/ai-feedback-types.ts`, `app/api/feedback/route.ts`, `components/feedback/`) powers `AiFeedbackProvider`, `AiFeedbackPrompt`, `SessionFeedbackModal`, `AiFeedbackView` (`/agents/feedback`), and JSONL export; [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]] and [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]] (`lib/page-inspector.ts`, `components/report-problem.tsx`, `lib/review-flags.ts`, `app/api/review-flags/route.ts`, `components/review-flags.tsx`) drive visual bug reporting and `/agents/reports[/{flagId}]`.
+- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] — [[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]] (`lib/ai-feedback.ts`, `lib/ai-feedback-types.ts`, `app/api/feedback/route.ts`, `components/feedback/`) powers `AiFeedbackProvider`, `AiFeedbackPrompt`, `SessionFeedbackModal`, `AiFeedbackView` (`/agents/feedback`), and JSONL export; [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]] and [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]] (`lib/page-inspector.ts`, `components/report-problem.tsx`, `lib/review-flags.ts`, `app/api/review-flags/route.ts`, `components/review-flags.tsx`) drive visual bug reporting and `/settings/reports[/{flagId}]`.
 - [[features/coaching-and-reflection|Coaching and Reflection]] — [[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]] (`ReflectionWorkspace`, `FocusedLearning`) and `Workspace`'s `Review` view embed `AiFeedbackPrompt` and `SessionFeedbackModal` for `reflection-message`, `reflection-session`, `debrief-evaluation`, `coaching-message`, and `coaching-session`, while attaching `data-report-region` / `data-report-attempt-id` / `data-report-message-id` attributes for `extractSemanticReportContext`.
 - [[features/promptbook-reference-help|Promptbook Reference Help]] — [[components/promptbook-reference-help/promptbook-panel-and-composer|Promptbook Panel and Composer]] (`JavaHelpLog`, `AocHelpChat`) attaches `AiFeedbackPrompt` to `reference-help` and `aoc-reference-help` answers and exposes `data-report-region="reference-help"` / `"aoc-reference-help"` and `data-report-trace-id` for visual reports, while `ReviewFlags.create()` strips undelivered `javaHelp` entries before saving.
 - [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] — [[components/ratings-memory-and-prescription/prescription-ui-and-coach|Prescription UI and Coach]] (`ProblemPrescription`, `PrescriptionCoachDrawer`) embeds `AiFeedbackPrompt` for `prescription` and `prescription-coach` targets, hydrating context from `memory_uses` (`readPrescriptionRecord`) and `agent_runs` traces on capture.

@@ -30,6 +30,7 @@ import { TestCases, JudgeResults } from "./test-workbench";
 import AssessmentMenu from "./assessment-menu";
 import ReflectionWorkspace from "./reflection-workspace";
 import AgentSettings from "./agent-settings";
+import ReviewFlags from "./review-flags";
 import AgentsHub, {
   AGENTS_TAB_LABELS,
   type AgentsTab,
@@ -262,7 +263,7 @@ export default function Workspace({
     initialRoute.view === "evals" ? initialRoute.traceId : undefined,
   );
   const [reviewFlagId, setReviewFlagId] = useState<string | undefined>(
-    initialRoute.view === "agents" ? initialRoute.flagId : undefined,
+    initialRoute.view === "settings" ? initialRoute.flagId : undefined,
   );
   const [deepLinked, setDeepLinked] = useState(
     initialRoute.view !== "today",
@@ -688,7 +689,6 @@ export default function Workspace({
           setAocDay(undefined);
           setAgentsTab(route.tab);
           setDiagnosticId(route.traceId);
-          setReviewFlagId(route.flagId);
           setView("agents");
           break;
         case "evals":
@@ -701,6 +701,7 @@ export default function Workspace({
         case "settings":
           setAocDay(undefined);
           setSettingsPage(route.page);
+          setReviewFlagId(route.flagId);
           setView("settings");
           break;
       }
@@ -1182,7 +1183,6 @@ export default function Workspace({
           setAocDay(undefined);
           setAgentsTab(route.tab);
           setDiagnosticId(route.traceId);
-          setReviewFlagId(route.flagId);
           setView("agents");
           break;
         case "evals":
@@ -1195,6 +1195,7 @@ export default function Workspace({
         case "settings":
           setAocDay(undefined);
           setSettingsPage(route.page);
+          setReviewFlagId(route.flagId);
           setView("settings");
           break;
       }
@@ -1238,18 +1239,12 @@ export default function Workspace({
         break;
       case "agents":
         setAgentsTab(nextAgentsTab);
-        if (sub) {
-          if (nextAgentsTab !== "workflows") setDiagnosticId(undefined);
-          if (nextAgentsTab !== "flags") setReviewFlagId(undefined);
-        }
+        if (sub && nextAgentsTab !== "workflows") setDiagnosticId(undefined);
         targetRoute = {
           view: "agents",
           tab: nextAgentsTab,
           ...(nextAgentsTab === "workflows" && !sub && diagnosticId
             ? { traceId: diagnosticId }
-            : {}),
-          ...(nextAgentsTab === "flags" && !sub && reviewFlagId
-            ? { flagId: reviewFlagId }
             : {}),
         };
         break;
@@ -1261,7 +1256,11 @@ export default function Workspace({
         break;
       case "settings":
         setSettingsPage(nextSettingsPage);
-        targetRoute = { view: "settings", page: nextSettingsPage };
+        targetRoute = {
+          view: "settings",
+          page: nextSettingsPage,
+          flagId: reviewFlagId,
+        };
         break;
       case "attempt":
         targetRoute = active.current
@@ -2521,7 +2520,11 @@ export default function Workspace({
           <div className="nav-divider" role="separator" />
           <NavLink
             component="a"
-            href={formatAppRoute({ view: "settings", page: settingsPage })}
+            href={formatAppRoute({
+              view: "settings",
+              page: settingsPage,
+              flagId: reviewFlagId,
+            })}
             active={view === "settings"}
             label="Settings"
             aria-label="Settings"
@@ -2716,9 +2719,6 @@ export default function Workspace({
                   ...(nextTab === "workflows" && diagnosticId
                     ? { traceId: diagnosticId }
                     : {}),
-                  ...(nextTab === "flags" && reviewFlagId
-                    ? { flagId: reviewFlagId }
-                    : {}),
                 },
                 "push",
               );
@@ -2732,18 +2732,6 @@ export default function Workspace({
                   view: "agents",
                   tab: "workflows",
                   traceId: id || undefined,
-                },
-                "push",
-              );
-            }}
-            initialFlagId={reviewFlagId}
-            onSelectFlag={(id) => {
-              setReviewFlagId(id || undefined);
-              syncBrowserUrl(
-                {
-                  view: "agents",
-                  tab: "flags",
-                  flagId: id || undefined,
                 },
                 "push",
               );
@@ -2821,6 +2809,20 @@ export default function Workspace({
                     setTestSession(false);
                     setPrepareOptionsOpen(true);
                     void choose(demoProblem.titleSlug);
+                  }}
+                />
+              ),
+              reports: (
+                <ReviewFlags
+                  key={activeProfileId}
+                  initialId={reviewFlagId}
+                  onSelect={(id) => {
+                    const flagId = id || undefined;
+                    setReviewFlagId(flagId);
+                    syncBrowserUrl(
+                      { view: "settings", page: "reports", flagId },
+                      "push",
+                    );
                   }}
                 />
               ),

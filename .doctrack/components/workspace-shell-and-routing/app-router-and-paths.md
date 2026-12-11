@@ -11,7 +11,7 @@ files:
   - components/app-provider.tsx
   - app/mantine.css
   - app/globals.css
-last_updated: 2026-12-10
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -40,17 +40,17 @@ Provides the Next.js App Router entry points, forced-dark Mantine v8 theme confi
 Defines the canonical URL contract (`AppRoute`) shared across Next.js routing, client `window.history` synchronization, and cross-feature deep links:
 - **Tab/Page Union Types**:
   - `ProgressTabId`: `"overview" | "skills" | "sessions" | "evidence" | "earlier"`
-  - `AgentsTabId`: `"agents" | "workflows" | "usage" | "flags" | "feedback"`
-  - `SettingsPageId`: `"general" | "connections" | "data"`
+  - `AgentsTabId`: `"agents" | "workflows" | "usage" | "feedback"`
+  - `SettingsPageId`: `"general" | "connections" | "data" | "reports"`
   - `EvalsTabId`: `"catalog" | "overview" | "matrix" | "traces" | "docs"`
 - **`AppRoute` Discriminated Union**:
   - `{ view: "today" }` → `/` (also accepts `/today`)
   - `{ view: "catalog" }` → `/catalog`
   - `{ view: "aoc"; day?: number }` → `/aoc` or `/aoc/day/{1..25}`
   - `{ view: "history"; tab: ProgressTabId }` → `/progress` (`overview`) or `/progress/{tab}`
-  - `{ view: "agents"; tab: AgentsTabId; traceId?: string; flagId?: string }` → `/agents`, `/agents/workflows[/{traceId}]`, `/agents/usage`, `/agents/reports[/{flagId}]` (also parses legacy `/agents/flags`), `/agents/feedback`
+  - `{ view: "agents"; tab: AgentsTabId; traceId?: string }` → `/agents`, `/agents/workflows[/{traceId}]`, `/agents/usage`, `/agents/feedback`
   - `{ view: "evals"; tab: EvalsTabId; runId?: string; traceId?: string }` → `/evals` (`catalog`), `/evals/docs`, `/evals/runs/{runId}`, `/evals/runs/{runId}/matrix`, `/evals/runs/{runId}/traces[/{traceId}]`
-  - `{ view: "settings"; page: SettingsPageId }` → `/settings` (`general`) or `/settings/{page}`
+  - `{ view: "settings"; page: SettingsPageId; flagId?: string }` → `/settings` (`general`), `/settings/{page}`, or `/settings/reports/{flagId}`. Former `/agents/reports` and `/agents/flags` paths also open Settings → Reports, including detail links.
   - `{ view: "attempt"; attemptId: string }` → `/attempt/{attemptId}`
 - **Functions**:
   - `formatAppRoute(route)`: Canonicalizes an `AppRoute` to its URL path (URI-encoding `traceId`, `flagId`, `runId`, `attemptId`; collapsing default tabs like `overview`/`general`/`catalog`/`agents` to parent paths).
@@ -67,7 +67,7 @@ The one place a length of time is turned into text. `formatTimecode(ms, { floor?
 - **Component Defaults**: Extends Mantine `Button` (`duo-button-label`), `TextInput`, `Textarea`, `Select`, `Paper`, `NavLink` (`duo-nav-link`, `variant: "light"`), `Menu` (`withinPortal: true`), and `Modal` (`centered: true`, dark blurred overlay).
 
 ### `app/globals.css` & `app/mantine.css`
-- **`app/globals.css`** (~10,915 lines): Imports Google Fonts (`DM Sans`, `Manrope`), defines `:root` color/spacing/typography tokens (`--bg: #101619`, `--sidebar: #0c1215`, `--panel: #161e22`, `--line: #293338`, `--mint: #b8eacb`, `--amber: #e8c48b`, `--wf-tone-*`, `--space-*`, `--page-max-width: 1400px`, `--type-*`), and styles every app surface including shell layout, `.split-pane`, `.toast-deck`/`.toast-stack`, `.wb-*` modular workbench rails/docks/headers, Today/Progress/Settings/Diagnostics/Evals/Reflection/AoC views, and report/feedback overlays.
+- **`app/globals.css`** (~10,915 lines): Imports Google Fonts (`DM Sans`, `Manrope`), defines `:root` color/spacing/typography tokens (`--bg: #101619`, `--sidebar: #0c1215`, `--panel: #161e22`, `--line: #293338`, `--mint: #b8eacb`, `--amber: #e8c48b`, `--wf-tone-*`, `--space-*`, `--page-max-width: 1400px`, `--type-*`), and styles every app surface including shell layout, `.split-pane`, `.toast-deck`/`.toast-stack`, `.wb-*` modular workbench rails/docks/headers, Today/Progress/Settings/Diagnostics/Evals/Reflection/AoC views, and report/feedback overlays. The shared `.pill.warn` style applies amber text to warning labels.
 - **`app/mantine.css`** (~1,442 lines): Bridges Mantine component internals with legacy layout classes (`/* Mantine owns controls; legacy classes continue to own the workspace layout. */`), sets badges to 12px sentence-case tags with `--radius-sm` corners, themes `.duo-nav-link`, `.duo-prepare-modal`, `.duo-test-tabs`, `.duo-case-tabs`, and owns the `.reflection-workspace` / timeline / playback scrubber / assessment inspector styles.
 
 ## Internal Logic

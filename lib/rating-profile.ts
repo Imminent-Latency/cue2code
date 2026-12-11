@@ -156,7 +156,10 @@ export async function buildRatingProfile(db: AttemptStore, now = Date.now()) {
     },
     pendingJobCount: pendingJobs.length,
     failedJobCount: failedJobs.length,
-    failedJobs,
+    failedJobs: failedJobs.map((job) => ({
+      ...job,
+      title: attemptById.get(job.attemptId)?.problem.title ?? null,
+    })),
     gate,
     deferredReflections,
     catalogSync: await getCatalogSyncStatus(db, now),

@@ -195,6 +195,7 @@ test("DomainTridecagonChart and PracticeHeatmap SSR render cleanly and hide unre
     },
     pendingJobCount: 0,
     failedJobCount: 0,
+    failedJobs: [],
     gate: { allowed: true },
     deferredReflections: [],
     catalogSync: {
@@ -468,7 +469,19 @@ test("buildRecallQueue prioritizes lapsed > probed > coached > fading > fresh an
     ["lapsed-one", "probed-one", "coached-one", "fading-one", "fresh-one"],
   );
   assert.equal(queue.rustyDomains.map((d) => d.id).join(","), "greedy");
-  assert.equal(queue.needsAttentionCount, 5); // 4 active attention items (rank <= 3) + 1 rusty domain
+  assert.deepEqual(
+    queue.attentionItems.filter((item) => item.tone === "warn").map((item) => item.urgencyLabel),
+    ["Lapsed", "Needs coaching", "Ready to apply", "Fading recall"],
+  );
+  assert.equal(queue.needsAttentionCount, 5); // 4 flagged concepts and 1 rusty domain
+  const additionalLapses = Array.from({ length: 4 }, (_, index) => ({
+    ...concepts[4],
+    slug: `lapse-${index}`,
+  }));
+  const longerQueue = buildRecallQueue([...concepts, ...additionalLapses], domains);
+  assert.equal(longerQueue.attentionItems.length, 8);
+  assert.ok(longerQueue.attentionItems.every((item) => item.tone === "warn"));
+  assert.equal(longerQueue.needsAttentionCount, 9);
   assert.deepEqual(queue.counts, { applied: 3, coached: 1, probed: 1, unseen: 1 });
 });
 
@@ -649,6 +662,7 @@ test("buildPracticeInsights computes active solve time, independence, and reflec
   assert.equal(insights.pacing.finishedCount, 4);
   assert.equal(insights.pacing.withinBudgetCount, 2);
   assert.equal(insights.pacing.timedOutCount, 2);
+  assert.deepEqual(insights.pacing.timedOutAttemptIds, ["3", "4"]);
   // Active solve times: 10m, 12m, 20m, 30m -> avg = 18m = 1,080,000ms (pauses excluded!)
   assert.equal(insights.pacing.avgSolvingMs, 18 * 60_000);
   assert.equal(insights.pacing.medianSolvingMs, 16 * 60_000);
@@ -746,6 +760,7 @@ test("RatingTrajectoryCard, RecallAttentionSection, and SessionInsightsGrid SSR 
     },
     pendingJobCount: 0,
     failedJobCount: 0,
+    failedJobs: [],
     gate: { allowed: true },
     deferredReflections: [],
     catalogSync: {

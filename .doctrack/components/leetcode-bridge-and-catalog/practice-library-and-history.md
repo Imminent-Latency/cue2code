@@ -3,7 +3,7 @@ feature: leetcode-bridge-and-catalog
 type: component
 files:
   - components/practice-library.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -20,9 +20,9 @@ Implements the saved session history browser (`PracticeLibrary`), staged Pages i
 
 ### `components/practice-library.tsx`
 - **`PracticeLibrary` (default export)**:
-  - Props: `{ attempts: AttemptSummary[]; sandboxMode: boolean; profileName?: string; onOpen: (id: string) => void }`.
+  - Receives attempt summaries, the active profile and sandbox mode, the selected outcome filter, and the set of timed-out attempt IDs from Progress.
   - Switches between `"practice"`, `"sandbox"` (`Test sessions`), and `"preview"` (`Pages import preview`) tabs when not in `sandboxMode` (defaulting to `"sandbox"` when `sandboxMode` is true).
-  - Filters `attempts` by `Boolean(a.demonstration) === (tab === "sandbox")`, case-insensitive title substring `query`, and `outcome` (`"all" | "accepted" | "other" | "pending"`). Batches list rendering at `ROW_BATCH = 15` with a toggle to show all rows.
+  - Filters `attempts` by `Boolean(a.demonstration) === (tab === "sandbox")`, case-insensitive title substring `query`, and `outcome` (`"all" | "accepted" | "other" | "pending" | "timed-out"`). The Timed out filter and amber row badges use the same attempt IDs as the Overview count. Batches list rendering at `ROW_BATCH = 15` with a toggle to show all rows.
   - Clicking an `active` or `paused` attempt invokes `onOpen(a.id)` directly to resume; clicking a completed/review attempt fetches `GET /api/attempts/{a.id}` and opens `<SavedSession />`.
   - Fetches `GET /api/library` on mount (outside `sandboxMode`) to display last verified snapshot timestamp, and provides `"Back up now"` (`POST /api/library { action: "backup" }`) and `"Export JSON"` (`<a href="/api/library?kind=export" download>`).
 - **`ImportPreview` (internal)**:
