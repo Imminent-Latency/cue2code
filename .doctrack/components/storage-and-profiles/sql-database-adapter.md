@@ -60,3 +60,5 @@ flowchart TD
 - **Part of**: [[features/storage-and-profiles|Storage and Profiles]]
 - **Decided in**: [[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]
 - **Used by**: [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]], [[components/ratings-memory-and-prescription/learner-memory-store|Learner Memory Store]], [[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]], [[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]], [[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]], [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]], [[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]]
+
+`StorageProvider.includeBundledLearnerData` controls inclusion of the default profile’s example history and project preferences. Setting it to false opts into cleanup of existing unmodified bundled data.

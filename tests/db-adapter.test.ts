@@ -15,6 +15,7 @@ import { TraceStore, traces } from "../lib/agent-traces";
 import { AiFeedbackStore } from "../lib/ai-feedback";
 import { ReviewFlags } from "../lib/review-flags";
 import { AocStore, aocDatabase } from "../lib/aoc-store";
+import { historySeed } from "../lib/history-seed";
 import { demoProblem } from "../lib/demo";
 import { sha256Hex } from "../lib/problem-content";
 
@@ -426,6 +427,61 @@ test("concurrent withStorageProvider scopes isolate TraceStore, AiFeedbackStore,
     await pB.closeScope?.("tenant-b");
     if (wsA) rmSync(wsA, { recursive: true, force: true });
     if (wsB) rmSync(wsB, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an empty learner database excludes bundled history, searchable evidence and coaching preferences", async () => {
+  const sql = openNodeSqlite(":memory:");
+  try {
+    const provider = { includeBundledLearnerData: false, openDatabase: async () => sql };
+    await withStorageProvider(provider, async () => {
+      const [history, preferences, evidence] = await Promise.all([
+        database().then(s => s.imported()), database().then(s => s.memory.list()), database().then(s => s.memory.search()),
+      ]);
+      assert.deepEqual([history, preferences, evidence], [[], [], []]);
+    });
+  } finally {
+    await sql.close();
+  }
+});
+
+test("removing legacy bundled data preserves learner changes, other imports and practice across reopen", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "learner-start-"));
+  const file = path.join(dir, "practice.sqlite");
+  try {
+    const original = await AttemptStore.open(file);
+    assert.equal((await original.imported()).length, historySeed.length);
+    const attempt = await original.create(demoProblem, 60_000);
+    const preference = await original.memory.add({ scope: "reflection", text: "Ask about invariants." });
+    await original.memory.edit("pref-formatting", 1, { scope: "all", text: "Give me examples." });
+    const [map, sort, range] = historySeed;
+    await original.memory.correctEvidence("imported:" + sort.id, 0, "I practiced this again.");
+    const updated = { ...range, observation: "A personalized source note." };
+    const personal = { ...map, id: "personal-import", observation: "I practiced maps yesterday." };
+    await original.db.run("UPDATE historical_evidence SET data=? WHERE id=?", [JSON.stringify(updated), range.id]);
+    await original.db.run("INSERT INTO historical_evidence VALUES(?,?)", [personal.id, JSON.stringify(personal)]);
+    await original.memory.indexImported([personal]);
+    await original.close();
+
+    for (let open = 0; open < 2; open++) {
+      const result = await AttemptStore.open(file, false, { includeBundledLearnerData: false });
+      try {
+        const history = await result.imported();
+        assert.deepEqual(history.map(n => n.id).sort(), [sort.id, range.id, personal.id].sort());
+        assert.equal(history.find(n => n.id === range.id).observation, updated.observation);
+        assert.equal((await result.get(attempt.id)).id, attempt.id);
+        assert.deepEqual((await result.memory.list()).map(p => p.id).sort(), ["pref-formatting", preference.id].sort());
+        assert.deepEqual(await result.memory.revisions("pref-moving-on"), []);
+        assert.equal((await result.memory.revisions("pref-formatting")).length, 2);
+        assert.equal(await result.db.get("SELECT 1 FROM skill_evidence_search WHERE id=?", ["imported:" + map.id]), undefined);
+        const evidence = await result.memory.search({ includeSuperseded: true });
+        assert.deepEqual(evidence.map(e => e.id).sort(), [sort.id, range.id, personal.id].map(id => "imported:" + id).sort());
+      } finally {
+        await result.close();
+      }
+    }
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
