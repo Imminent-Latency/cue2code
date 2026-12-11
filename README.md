@@ -63,7 +63,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for manual setup, tests, and toolchain in
 
 ### Credit your coding agents
 
-We love our agents here. Our lil guys deserve credit too! Please credit the coding agents that helped with your commits and pull requests. Name them in the PR description and add `Co-authored-by` trailers to the commits they helped write when they have verified email addresses. See [the co-author trailer list](AGENTS.md#co-author-trailers) for copy-ready credits and [the credit guidelines](AGENTS.md#credit-your-coding-agents) for squash merges.
+We love our agents here. Our lil guys deserve credit too! Please credit the coding agents that helped with your commits and pull requests. Name them in the PR description and add `Co-authored-by` trailers to the commits they helped write when they have verified email addresses. Otherwise, write `Assisted by Agent Name.` in the commit body and PR description. See [the co-author trailer list](AGENTS.md#co-author-trailers) for copy-ready credits and [the credit guidelines](AGENTS.md#credit-your-coding-agents) for squash merges.
 
 ## Configuration and security
 
