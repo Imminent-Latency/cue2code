@@ -8,7 +8,7 @@ import {
   revealPrescriptionSpoiler,
   startPrescription,
 } from "@/lib/prescription";
-import { activeProfileId, sandboxMode } from "@/lib/practice-storage.mjs";
+import { sandboxMode } from "@/lib/practice-storage.mjs";
 import { resolveProfileLanguage } from "@/lib/profiles";
 import { languageIdSchema, normalizeLanguage } from "@/lib/languages";
 import { domainIdSchema } from "@/lib/prescription-types";
@@ -77,7 +77,7 @@ export async function GET(req: Request) {
     const rawLang = url.searchParams.get("language");
     const lang = rawLang
       ? normalizeLanguage(rawLang)
-      : await resolveProfileLanguage(db, activeProfileId());
+      : await resolveProfileLanguage(db);
     const isPremium = url.searchParams.get("isPremium") === "true";
     return json(await prescriptionStatus(db, undefined, lang, isPremium));
   } catch (e) {
@@ -103,7 +103,7 @@ export async function POST(req: Request) {
           db,
           body.another,
           { isPremium: body.isPremium, override: body.override },
-          body.language ?? (await resolveProfileLanguage(db, activeProfileId())),
+          body.language ?? (await resolveProfileLanguage(db)),
         ),
       );
     if (body.action === "stop-coach") {
@@ -114,7 +114,7 @@ export async function POST(req: Request) {
       const activeRun = registerActiveRun(PRESCRIPTION_COACH_RUN_KEY);
       try {
         const lang =
-          body.language ?? (await resolveProfileLanguage(db, activeProfileId()));
+          body.language ?? (await resolveProfileLanguage(db));
         return json(
           await withAbortSignal(activeRun.controller.signal, () =>
             coachPrescription(
