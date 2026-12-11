@@ -177,6 +177,12 @@ export function buildElementSelector(element: Element): string {
   return parts.join(" > ").slice(0, 300);
 }
 
+const protectedReportContent = '.problem-description, [data-report-file="input.txt"]';
+
+export function isProtectedReportContent(element: Element): boolean {
+  return Boolean(element.closest(protectedReportContent));
+}
+
 export function inspectElementAtPoint(
   x: number,
   y: number,
@@ -194,13 +200,15 @@ export function inspectElementAtPoint(
     }
     const r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) continue;
-    const rawText =
-      el instanceof HTMLElement ? el.innerText : (el.textContent ?? "");
+    const protectedText = isProtectedReportContent(el) || Boolean(el.querySelector(protectedReportContent));
+    const rawText = protectedText
+      ? ""
+      : el instanceof HTMLElement ? el.innerText : (el.textContent ?? "");
     const cleanText = rawText.replace(/\s+/g, " ").trim().slice(0, 280);
     return {
       target: el,
       info: {
-        label: describeInspectedElement(el),
+        label: protectedText ? el.tagName.toLowerCase() : describeInspectedElement(el),
         selector: buildElementSelector(el),
         tagName: el.tagName.toLowerCase(),
         rect: {

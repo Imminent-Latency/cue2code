@@ -1,9 +1,10 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
+  rmSync,
   statSync,
   unlinkSync,
   writeFileSync,
@@ -22,6 +23,16 @@ function inferContentType(key: string): string {
 
 function sha256Hex(buf: Buffer): string {
   return createHash("sha256").update(buf).digest("hex");
+}
+
+function writePrivateFile(target: string, body: Buffer | string) {
+  const temporary = `${target}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, body, { flag: "wx", mode: 0o600 });
+    renameSync(temporary, target);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
 }
 
 /**
@@ -67,16 +78,14 @@ export class NodeFsBlobStore implements BlobStore {
     mkdirSync(/* turbopackIgnore: true */ dir, { recursive: true, mode: 0o700 });
     const buf = Buffer.isBuffer(body) ? body : Buffer.from(body);
     const etag = sha256Hex(buf);
-    writeFileSync(/* turbopackIgnore: true */ target, buf);
-    chmodSync(/* turbopackIgnore: true */ target, 0o600);
+    writePrivateFile(target, buf);
     const meta = {
       contentType: contentType || inferContentType(key),
       size: buf.length,
       etag,
     };
     const metaDest = this.metaPath(target);
-    writeFileSync(/* turbopackIgnore: true */ metaDest, JSON.stringify(meta));
-    chmodSync(/* turbopackIgnore: true */ metaDest, 0o600);
+    writePrivateFile(metaDest, JSON.stringify(meta));
     return { key, size: buf.length, etag };
   }
 

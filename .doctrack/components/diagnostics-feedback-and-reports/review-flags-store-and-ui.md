@@ -56,6 +56,8 @@ flowchart TD
   - Captures `await this.log.export(traceId)` (independent copy surviving trace pruning) and `readAgentSettings()`, redacts via `redact()`, and enforces a `64 MiB` (`64 * 1024 * 1024` bytes) bundle ceiling.
   - Async `get()`, `list()`, `setStatus()`, and `forAttempt(attemptId)`. The attempt overlay reads `messageId`, `evaluationCreatedAt`, `traceId`, `focus`, and `editor` from a side table for new captures. Legacy rows fall back to the same JSON paths in the bundle. The report summary carries the optional trace ID.
 
+- The report detail reader accepts inline bundles and verified artifact references. The attempt overlay and report list read their projections without fetching objects. See [[guides/diagnostic-artifact-rollback|Diagnostic Artifact Compatibility and Rollback]].
+
 ### HTTP Route (`app/api/review-flags/route.ts`)
 - Guards all handlers with `localRequest(req)` (`runtime = "nodejs"`).
 - **`GET`**: Serves binary screenshots via `?screenshot=<uuid>` (`Cache-Control: private, max-age=3600`), single flag `?id=<uuid>`, attempt flags `?attemptId=<uuid>`, or paginated `list(status, offset)` (`LIMIT 50`).
