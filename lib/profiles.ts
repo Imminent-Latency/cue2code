@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
 import { z } from "zod";
+import { getPlatformContext } from "./platform/context";
 import { hasCapability } from "./platform/capabilities";
 import { c2cEnv } from "./env.mjs";
 import { openNodeSqlite, type SqlDatabase } from "./db";
@@ -91,12 +92,15 @@ function defaultSettingsLanguage(): LanguageId {
 
 export async function resolveProfileLanguage(
   db: AttemptStore,
-  profileId = activeProfileId(),
+  profileId?: string,
 ): Promise<LanguageId> {
   if (await db.ratings.hasPracticeLanguage()) {
     return db.ratings.getPracticeLanguage();
   }
-  if (profileId === DEFAULT_PROFILE_ID) {
+  if (!hasCapability("localProfiles")) {
+    return resolveDefaultLanguage(getPlatformContext()?.readAgentSettings?.());
+  }
+  if ((profileId ?? activeProfileId()) === DEFAULT_PROFILE_ID) {
     return defaultSettingsLanguage();
   }
   return DEFAULT_LANGUAGE;
@@ -124,6 +128,21 @@ export async function setActiveProfileLanguage(language: LanguageId): Promise<{
   return { language: normalized, profiles: await listProfiles() };
 }
 
+async function practiceSummary(store: AttemptStore, profileId: string) {
+  const onboarding = await store.ratings.getOnboarding();
+  const prescribed = await store.db.get<{ count: number }>(
+    "SELECT COUNT(*) AS count FROM practice_launches WHERE prescribed != 0",
+  );
+  return {
+    onboardingComplete: !shouldShowWelcomePicker({
+      welcomeDismissed: onboarding.welcomeDismissed,
+      prescribedCount: Number(prescribed?.count ?? 0),
+    }),
+    language: await resolveProfileLanguage(store, profileId),
+    attemptCount: await countPracticeAttempts(store.db),
+  };
+}
+
 async function summarizeProfile(
   record: ProfileRecord,
   activeId: string,
@@ -140,8 +159,6 @@ async function summarizeProfile(
       : globalStore.duoPracticeStores?.get("practice:" + dbPath);
 
   if (cached) {
-    const onboarding = await cached.ratings.getOnboarding();
-    const state = await cached.ratings.replayState();
     return {
       id: record.id,
       name: record.name,
@@ -149,12 +166,7 @@ async function summarizeProfile(
       lastUsedAt: record.lastUsedAt,
       isDefault,
       isActive,
-      onboardingComplete: !shouldShowWelcomePicker({
-        welcomeDismissed: onboarding.welcomeDismissed,
-        prescribedCount: state.prescribedCount,
-      }),
-      language: await resolveProfileLanguage(cached, record.id),
-      attemptCount: await countPracticeAttempts(cached.db),
+      ...await practiceSummary(cached, record.id),
     };
   }
 
@@ -241,6 +253,23 @@ async function summarizeProfile(
 }
 
 export async function listProfiles(): Promise<ProfilesPayload> {
+  if (!hasCapability("localProfiles")) {
+    const id = getPlatformContext()?.practiceProfileId ?? DEFAULT_PROFILE_ID;
+    return {
+      activeProfileId: id,
+      profiles: [{
+        id,
+        name: "Default",
+        createdAt: 0,
+        lastUsedAt: 0,
+        isDefault: true,
+        isActive: true,
+        ...await practiceSummary(await database(), id),
+      }],
+      lockedToEnvDatabase: Boolean(c2cEnv("DATABASE")),
+      managementAvailable: false,
+    };
+  }
   const registry = readRegistry();
   return {
     activeProfileId: registry.activeProfileId,

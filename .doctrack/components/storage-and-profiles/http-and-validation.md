@@ -55,3 +55,5 @@ flowchart TD
 - **Part of**: [[features/storage-and-profiles|Storage and Profiles]]
 - **Depends on**: [[components/storage-and-profiles/profile-registry|Profile Registry]] (`dataGeneration`, `operationJournal`)
 - **Used by**: [[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]], [[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]], and all Next.js App Router API endpoints across [[features/assessment-and-recording|Assessment and Recording]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]], and [[features/advent-of-code-workbench|Advent of Code Workbench]]
+
+With local snapshots disabled, JSON responses use the bound practice profile ID as the data generation, or `initial` when the runtime omits the ID. This keeps the response independent of the filesystem registry.

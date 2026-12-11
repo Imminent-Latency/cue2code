@@ -118,6 +118,8 @@ export interface PlatformContext {
   capabilities?: Partial<RuntimeCapabilities>;
   requestAuthorized?: (req: Request) => Promise<void> | void;
   tenantId?: string;
+  /** Opaque, browser-safe ID of the practice profile bound to this request. */
+  practiceProfileId?: string;
   readAgentSettings?: () => AgentSettings;
   saveAgentSettings?: (
     settings: AgentSettings,

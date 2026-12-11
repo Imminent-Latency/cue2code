@@ -14,6 +14,8 @@ import { GET as getProfiles, POST as postProfiles } from "../app/api/profiles/ro
 import { POST as postRatings } from "../app/api/ratings/route";
 import { GET as getState, POST as postState } from "../app/api/state/route";
 import { readAgentSettings, saveAgentSettings } from "../lib/agent-settings-store";
+import { createLocalSqliteStorageProvider, withStorageProvider } from "../lib/db";
+import { withPlatformContext } from "../lib/platform";
 import { ALL_LANGUAGE_IDS } from "../lib/languages";
 import { lowSettings } from "../lib/agent-settings";
 import { closeProfileTraceStores, traceFile, traces } from "../lib/agent-traces";
@@ -125,6 +127,53 @@ async function withTempProfileEnv(fn: (root: string) => Promise<void>) {
     rmSync(root, { recursive: true, force: true });
   }
 }
+
+test("request-bound profiles summarize only their own practice store", async () => {
+  await withTempProfileEnv(async (root) => {
+    // A runtime with its own storage must work even if the local registry is unreadable.
+    writeFileSync(path.join(root, "profiles.json"), "{");
+    async function inspect(id: string, hasPractice: boolean) {
+      const provider = createLocalSqliteStorageProvider(kind => path.join(root, id, kind + ".sqlite"));
+      try {
+        return await withStorageProvider({ ...provider, includeBundledLearnerData: false }, () =>
+          withPlatformContext({
+            practiceProfileId: id,
+            capabilities: { localProfiles: false, localSnapshots: false },
+            requestAuthorized() {},
+          }, async () => {
+            if (hasPractice) {
+              const store = await database();
+              await store.create(sampleJavaCppProblem, 20 * 60_000, false, 1_000_000, "cpp");
+              await store.ratings.setOnboarding({ welcomeDismissed: true });
+              const response = await postProfiles(makeRequest("/api/profiles", { action: "set-language", language: "cpp" }));
+              assert.equal(response.status, 200);
+            }
+            const response = await getState(makeRequest("/api/state"));
+            assert.equal(response.status, 200);
+            assert.equal(response.headers.get("x-c2c-data-generation"), id);
+            const state = await response.json();
+            assert.equal(state.profiles.activeProfileId, id);
+            assert.equal(state.profiles.managementAvailable, false);
+            assert.equal(state.profiles.profiles.length, 1);
+            const [summary] = state.profiles.profiles;
+            assert.equal(summary.id, id);
+            assert.equal(summary.language, state.defaultLanguage);
+            assert.equal(summary.language, hasPractice ? "cpp" : "java");
+            assert.equal(summary.attemptCount, hasPractice ? 1 : 0);
+            assert.equal(summary.onboardingComplete, hasPractice);
+          }),
+        );
+      } finally {
+        await provider.closeScope?.(id);
+      }
+    }
+    try {
+      await Promise.all([inspect("first", true), inspect("second", false)]);
+    } finally {
+      rmSync(path.join(root, "profiles.json"));
+    }
+  });
+});
 
 test("profiles isolate databases, onboarding, catalog seed inheritance, and data generations", async () => {
   await withTempProfileEnv(async (root) => {

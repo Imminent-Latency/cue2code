@@ -2,7 +2,6 @@ import { failure, httpError, json, localRequest } from "@/lib/http";
 import { aocHelpRunKey, hasActiveRun } from "@/lib/agent-abort";
 import { ALL_LANGUAGE_IDS, type LanguageId } from "@/lib/languages";
 import { hasCapability } from "@/lib/platform/capabilities";
-import { activeProfileId } from "@/lib/practice-storage.mjs";
 import { resolveProfileLanguage } from "@/lib/profiles";
 import { database } from "@/lib/store";
 import { aocDatabase } from "@/lib/aoc-store";
@@ -24,10 +23,7 @@ export async function GET(
     }
     let defaultLang: LanguageId = "java";
     try {
-      defaultLang = await resolveProfileLanguage(
-        await database(),
-        activeProfileId(),
-      );
+      defaultLang = await resolveProfileLanguage(await database());
     } catch {
       defaultLang = "java";
     }
