@@ -70,6 +70,8 @@ sequenceDiagram
 - **`applyProjected()`**: Atomically writes the pre-operation `before` snapshot to `.pending-operation.json` (`operationJournal()`), runs `practice.transaction(() => replaceLibrary(...))`, `sandbox.transaction(() => replaceLibrary(...))`, and `writeExtras(projected)`, then deletes the journal. On failure, restores `before` to both databases and extras; if rollback itself throws, the journal stays on disk for startup recovery.
 - **`app/api/data/route.ts`**: Local-only (`localRequest(req)`), disabled in `sandboxMode()`, enforces a 64 MB POST payload cap, supports `GET` (list / inspect / attachment download `cue2code-[<slug>-]<id>.json`) and `POST` (`upload`, `current`, `snapshot`, `preview`, `apply`). On `apply`, performs a synchronous second `assertIdle()` + token verification immediately after writing the `"Before <action>"` recovery snapshot (with no `await` between check and `applyProjected()`), calls `advanceGeneration()`, and returns `reloadRequired: true` with `affectedAttempts`.
 
+The standalone diagnostic archive command preserves report and feedback bundles independently of the source store. Its scope and rollback behavior are documented in [[guides/diagnostic-artifact-rollback|Diagnostic Artifact Compatibility and Rollback]].
+
 ## Relationships
 - **Part of**: [[features/storage-and-profiles|Storage and Profiles]]
 - **Depends on**: [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]], [[components/storage-and-profiles/profile-registry|Profile Registry]], [[components/storage-and-profiles/http-and-validation|HTTP and Validation]]

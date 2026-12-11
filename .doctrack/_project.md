@@ -95,6 +95,7 @@ flowchart TD
 - [[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]
 
 ### Guides & Specs
+- [[guides/diagnostic-artifact-rollback|Diagnostic Artifact Compatibility and Rollback]]
 - [[guides/storage-baseline|Storage Inventory and Baseline]]
 - [[guides/setup|Setup Guide]] · [[guides/development|Development Guide]] · [[guides/testing|Testing Guide]]
 - [[specs/api-routes|HTTP API Routes Specification]]
@@ -515,6 +516,12 @@ flowchart TD
 | lib/platform/context.ts                                    | platform-runtime-and-blob-seams  | platform-context-and-capabilities |
 | lib/platform/capabilities.ts                               | platform-runtime-and-blob-seams  | platform-context-and-capabilities |
 | lib/platform/index.ts                                      | platform-runtime-and-blob-seams  | platform-context-and-capabilities |
+| lib/blob/json-artifact.ts                                  | platform-runtime-and-blob-seams   | diagnostic-artifact-rollback     |
+| lib/diagnostic-bundle-artifacts.ts                          | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |
+| lib/diagnostic-bundle-archive.ts                            | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |
+| tools/mirror-diagnostic-bundles.ts                          | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |
+| tools/diagnostic-bundle-archive.ts                           | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |
+| tests/diagnostic-bundle-artifacts.test.ts                    | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |
 | lib/blob/types.ts                                          | platform-runtime-and-blob-seams  | blob-store-abstraction            |
 | lib/blob/node-fs.ts                                        | platform-runtime-and-blob-seams  | blob-store-abstraction            |
 | lib/blob/context.ts                                        | platform-runtime-and-blob-seams  | blob-store-abstraction            |
