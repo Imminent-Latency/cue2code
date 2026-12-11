@@ -254,9 +254,9 @@ export default function Workspace({
   );
   const viewRef = useRef<View>(view);
   viewRef.current = view;
-  const onConnectionsPageRef = useRef(false);
-  onConnectionsPageRef.current =
-    view === "settings" && settingsPage === "connections";
+  const onConnectionsPage = view === "settings" && settingsPage === "connections";
+  const onConnectionsPageRef = useRef(onConnectionsPage);
+  onConnectionsPageRef.current = onConnectionsPage;
   const [progressTab, setProgressTab] = useState<ProgressTab>(
     initialRoute.view === "history" ? initialRoute.tab : "overview",
   );
@@ -2271,21 +2271,20 @@ export default function Workspace({
   });
   const aocConnectionAlert = getAocConnectionAlert(aocConnection);
   const aocConnectionPending = getAocConnectionPendingStatus(aocConnection);
-  const onConnectionsPage =
-    view === "settings" && settingsPage === "connections";
+  const onAccountPage = view === "settings" && settingsPage === "account";
+  const showConnectionNotices = !(onAccountPage || onConnectionsPage);
   const showConnectionToast = Boolean(
-    statusHydrated && connectionAlert && !onConnectionsPage,
+    statusHydrated && connectionAlert && showConnectionNotices,
   );
   const showConnectionPendingToast = Boolean(
-    statusHydrated && connectionPending && !onConnectionsPage,
+    statusHydrated && connectionPending && showConnectionNotices,
   );
   const showAocConnectionToast = Boolean(
-    statusHydrated && view === "aoc" && !onConnectionsPage && aocConnectionAlert,
+    statusHydrated && view === "aoc" && aocConnectionAlert,
   );
   const showAocConnectionPendingToast = Boolean(
     statusHydrated &&
       view === "aoc" &&
-      !onConnectionsPage &&
       aocConnectionPending,
   );
   const showCppBridgeToast = Boolean(
@@ -2913,7 +2912,7 @@ export default function Workspace({
             }}
           />
         )}
-        {(view === "settings" || (view === "agents" && !showAiSettings)) && state && (
+        {(view === "settings" || (view === "agents" && !showAiSettings)) && (onAccountPage || state) && (
           <SettingsView
             page={view === "agents" ? "general" : settingsPage}
             onPageChange={(page) => navigate("settings", page)}
@@ -2921,7 +2920,7 @@ export default function Workspace({
               account: accountSettings,
               general: (
                 <AgentSettings
-                  policy={state.aiConfiguration}
+                  policy={state?.aiConfiguration}
                   onPolicyChange={aiConfiguration => {
                     setState((current: typeof state) => ({ ...current, aiConfiguration }));
                     void api("/api/agent").then(setAgentStatus).catch(showError);
