@@ -6,7 +6,7 @@
   "startedAt": "2026-12-08T22:59:00.488Z",
   "endedAt": "2026-12-08T23:00:03.143Z",
   "passed": false,
-  "error": "Error: Spike timed out after 60000ms\n    at runProbe (file:///Users/ldev/workspaces/personal/duoleetcode-poc/spikes/browser-runtimes/lib/probe-runner.mjs:165:13)\n    at async file:///Users/ldev/workspaces/personal/duoleetcode-poc/spikes/browser-runtimes/scripts/run-pass2.mjs:27:19",
+  "error": "Error: Spike timed out after 60000ms\n    at runProbe (spikes/browser-runtimes/lib/probe-runner.mjs:165:13)\n    at async spikes/browser-runtimes/scripts/run-pass2.mjs:27:19",
   "metadata": {
     "package": "@live-codes/java-wasm@0.1.0",
     "multiFileVfsSupported": false,
