@@ -3,7 +3,8 @@ feature: storage-and-profiles
 type: component
 files:
   - components/data-management.tsx
-last_updated: 2026-12-05
+  - components/diagnostic-archives.tsx
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -40,6 +41,10 @@ flowchart TD
 - **Save Snapshot**: Invokes optional `beforeSnapshot()` callback (e.g., to flush pending recording events), gathers browser state via `captureBrowserData(attemptIds)`, and posts `action: "snapshot"` to `/api/data`.
 - **Upload Snapshot**: Enforces a 64 MB client-side file size limit before JSON-parsing and posting `action: "upload"` (adds to shelf without mutating the live library).
 - **Download**: Direct link to `/api/data?id=<id>&download=1`.
+
+### Diagnostic Archives
+- Settings → Data & snapshots provides a separate diagnostic archive download and restore preview for Practice or Test. Preview lists new reports, feedback entries, and existing entries to keep. Restore uses the same uploaded file and a token bound to the active profile and selected library.
+- Ordinary practice snapshots keep their existing format. Diagnostic archives include captured trace copies and omit screenshot files.
 
 ### Granular Selection & Read-Only Inspection (`LibraryChoices`)
 - Supports two modes via `SectionSwitch`: `"restore"` (from a chosen snapshot on the shelf) and `"reset"` (fetches `action: "current"` to select live items to clear).

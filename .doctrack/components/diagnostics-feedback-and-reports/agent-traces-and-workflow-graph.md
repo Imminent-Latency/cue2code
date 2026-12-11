@@ -7,7 +7,7 @@ files:
   - lib/agent-trace-presentation.ts
   - lib/agent-workflow-graph.ts
   - app/api/diagnostics/route.ts
-last_updated: 2026-12-10
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -74,6 +74,8 @@ flowchart TD
 - Enforces `localRequest(req)` on both `GET` and `POST` (`runtime = "nodejs"`).
 - **`GET`**: Validates query params with Zod (`id`, `raw=1`, `export=1`, `usage=1`, `role`, `roles` comma-separated up to 20, `kind`, `roots=1`, `status`, `mode`, `attemptId`, `offset`). Branches to `db.usageSummary()`, `db.export()` (attaching `activeProfileRecord()`), `db.detail()` (raw or `presentTraceDetail()`), or `db.list()`.
 - **`POST`**: Discriminated union on `action`: `"retention"` (`days: 7|30|90|365|null`) or `"clear"` (`confirmed: true`, optional `id` UUID; rejects clearing running families).
+
+`traces(scope)` resolves the explicit Practice or Test diagnostics database for Settings archives and defaults to the current runtime mode for other callers. The artifact reader uses the bound trace store scope rather than the page runtime mode.
 
 ## Relationships
 - **Part of**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]

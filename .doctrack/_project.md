@@ -4,7 +4,7 @@ type: index
 doctrack_version: "3.0.0"
 monorepo: false
 initialized: 2026-12-05
-last_updated: 2026-12-10
+last_updated: 2026-12-11
 tags:
   - doctrack/type/index
   - doctrack/status/active
@@ -139,6 +139,8 @@ flowchart TD
 | app/api/state/route.ts                                     | storage-and-profiles             | practice-server-lifecycle         |
 | lib/http.ts                                                | storage-and-profiles             | http-and-validation               |
 | lib/validation.ts                                          | storage-and-profiles             | http-and-validation               |
+| components/diagnostic-archives.tsx                         | storage-and-profiles             | data-management-ui               |
+| app/api/data/diagnostics/route.ts                          | storage-and-profiles             | snapshot-export-import           |
 | components/data-management.tsx                             | storage-and-profiles             | data-management-ui                |
 | app/layout.tsx                                             | workspace-shell-and-routing      | app-router-and-paths              |
 | app/page.tsx                                               | workspace-shell-and-routing      | app-router-and-paths              |

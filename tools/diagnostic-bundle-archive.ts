@@ -5,6 +5,7 @@ import { openNodeSqlite } from "../lib/db";
 import { TraceStore } from "../lib/agent-traces";
 import {
   exportDiagnosticBundles,
+  MAX_DIAGNOSTIC_ARCHIVE_BYTES,
   restoreDiagnosticBundles,
 } from "../lib/diagnostic-bundle-archive";
 
@@ -23,20 +24,19 @@ if (!database || !archive || (scope !== "practice" && scope !== "test") ||
     (action !== "export" && action !== "restore") || positionals.length !== 1)
   throw new Error("Use export|restore --database PATH --archive PATH --scope practice|test. Restore requires --apply to write.");
 const filename = path.resolve(database);
-const maximumArchiveBytes = 256 * 1024 * 1024;
 if (action === "export") {
   if (!statSync(filename).isFile()) throw new Error("Diagnostics database must be a file.");
   const store = new TraceStore(openNodeSqlite(filename, { readOnly: true }));
   try {
     const packed = JSON.stringify(await exportDiagnosticBundles(store, scope));
-    if (Buffer.byteLength(packed) > maximumArchiveBytes) throw new Error("Diagnostic archive exceeds 256 MiB.");
+    if (Buffer.byteLength(packed) > MAX_DIAGNOSTIC_ARCHIVE_BYTES) throw new Error("Diagnostic archive exceeds 256 MiB.");
     writeFileSync(archive, packed, { mode: 0o600, flag: "wx" });
     console.log("Diagnostic archive saved.");
   } finally {
     await store.close();
   }
 } else {
-  if (statSync(archive).size > maximumArchiveBytes) throw new Error("Diagnostic archive exceeds 256 MiB.");
+  if (statSync(archive).size > MAX_DIAGNOSTIC_ARCHIVE_BYTES) throw new Error("Diagnostic archive exceeds 256 MiB.");
   const packed: unknown = JSON.parse(readFileSync(archive, "utf8"));
   const validationStore = await TraceStore.open(":memory:");
   try {

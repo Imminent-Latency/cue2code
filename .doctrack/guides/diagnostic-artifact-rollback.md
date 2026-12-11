@@ -36,6 +36,8 @@ Each version 1 JSON reference includes the logical key, stored SHA-256 and byte 
 
 ## Verify a portable diagnostic restore
 
+In Settings → Data & snapshots, choose Practice or Test under Diagnostic archives. Download an archive or pick a file to preview the counts. Restore adds only missing records to that library in the current profile. Both families commit together. For a standalone archive and a new diagnostics database, use the commands below.
+
 ```sh
 ./node_modules/.bin/tsx tools/diagnostic-bundle-archive.ts export \
   --database /path/to/source-diagnostics.sqlite --scope practice --archive /path/to/bundles.json
@@ -52,6 +54,6 @@ The feedback endpoint exports newline-delimited JSON in bounded batches. It prep
 ## Rollout boundary
 
 - Inline removal and automatic expiry of unreferenced artifacts are disabled. Related references disappear with their records, while files remain available for recovery. A later cleanup must respect an explicitly measured grace period, in-flight publication, and the backup retention window.
-- The portable command is standalone. Existing Settings snapshots still carry practice libraries and require an additional format and recovery-journal change before they can include diagnostic bundles automatically.
+- Settings exposes diagnostic archives alongside practice snapshots. Keeping their formats separate preserves compatibility for existing practice archives and gives a one-database restore a single commit and rollback boundary.
 - Screenshot capture excludes visible problem descriptions and an open personal input file. The picker omits their text but keeps the geometry. New local screenshots are stored beside the scoped diagnostics database. The report row authorizes screenshot access, including legacy path fallback. Legacy screenshots are opaque and stay out of the portable format.
 - Measure the artifact path on representative diagnostics before treating the synthetic baseline as a storage cutoff. The local mirrored mode intentionally trades temporary duplicate bytes for compatibility.
