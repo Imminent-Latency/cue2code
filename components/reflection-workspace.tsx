@@ -627,7 +627,7 @@ export default function ReflectionWorkspace({
                 {leftPane === "code"
                   ? "Recorded solution"
                   : a.problem.difficulty
-                    ? `${a.problem.difficulty} · ${a.problem.questionId === "demo" ? "Local exercise" : "LeetCode"}`
+                    ? `${a.problem.difficulty} · ${a.problem.questionId === "demo" ? "Demo exercise" : "LeetCode"}`
                     : "Problem statement"}
               </span>
               {/* Replay view toggles: what the recording pane shows and

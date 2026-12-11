@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { agent } from "@/lib/agents";
-import { failure, json, localRequest } from "@/lib/http";
+import { failure, httpError, json, localRequest } from "@/lib/http";
 import { getPlatformContext } from "@/lib/platform/context";
 import {
   deleteOpenAiCompatProvider,
@@ -30,6 +30,7 @@ const postBodySchema = z.discriminatedUnion("action", [
 export async function GET(req: Request) {
   try {
     await localRequest(req);
+    if (getPlatformContext()?.aiConfiguration?.mode === "managed") return json({ providers: [] });
     return json({
       providers: readOpenAiCompatProviders().map(toPublicOpenAiCompatProvider),
     });
@@ -43,6 +44,7 @@ export async function POST(req: Request) {
     await localRequest(req);
     const body = postBodySchema.parse(await req.json());
     const ctx = getPlatformContext();
+    if (ctx?.aiConfiguration?.mode === "managed") throw httpError("Select custom AI to configure providers.", 403);
     if (body.action === "save") {
       const saved = ctx?.upsertOpenAiCompatProvider
         ? await ctx.upsertOpenAiCompatProvider(body.provider)

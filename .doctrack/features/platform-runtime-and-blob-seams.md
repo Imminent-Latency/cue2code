@@ -42,3 +42,5 @@ The versioned JSON artifact helper publishes scoped, content-addressed payloads 
 
 ## Decisions
 - [[decisions/chose-pluggable-runtime-seams-and-client-problem-cache|Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings]]
+
+An optional AI configuration policy selects managed or custom setup and records the user's fallback preference. The adapter supplies the display label, availability, effective model and any internal provider lookup. Connector discovery and tests enumerate user-configurable providers. The local default retains full configuration. Storage providers may implement a non-creating database existence check for sandbox listings.

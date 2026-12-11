@@ -1,6 +1,6 @@
-import { database } from "@/lib/store";
+import { database, hasSandboxDatabase } from "@/lib/store";
 import { failure, httpError, json, localRequest } from "@/lib/http";
-import { getCapabilities } from "@/lib/platform";
+import { getCapabilities, getPlatformContext } from "@/lib/platform";
 import { problemSchema } from "@/lib/validation";
 import { recommend } from "@/lib/recommendation";
 import { latestCoaching } from "@/lib/coaching";
@@ -27,7 +27,7 @@ export async function GET(req: Request) {
     await localRequest(req);
     const practice = await database();
     const history = await practice.history();
-    const sandbox = sandboxMode() ? [] : await (await database("sandbox")).list();
+    const sandbox = sandboxMode() || !await hasSandboxDatabase() ? [] : await (await database("sandbox")).list();
     const attempts = [...(await practice.list()), ...sandbox].sort(
       (a, b) => b.createdAt - a.createdAt,
     );
@@ -38,6 +38,7 @@ export async function GET(req: Request) {
     return json({
       attempts,
       sandboxMode: sandboxMode(),
+      aiConfiguration: getPlatformContext()?.aiConfiguration,
       capabilities: { evalSuite: getCapabilities().evalSuite },
       defaultLanguage,
       profiles: await listProfiles(),
