@@ -35,7 +35,7 @@ Provides the typed client RPC wrapper (`bridge()` in `lib/browser.ts`), LeetCode
   - 10 state kinds: `"checking" | "ready" | "signed-out" | "extension-missing" | "unsupported-browser" | "untrusted-origin" | "permissions-missing" | "verification-required" | "rate-limited" | "network-error"`.
   - `initialBridgeState(now?)` returns `"checking"` state.
 - **`probeLeetCodeBridge(send = bridge, now = Date.now())`**:
-  1. Calls `send("ping")`; on rejection, `classifyTransportFailure()` distinguishes `"unsupported-browser"`, `"untrusted-origin"` (`UNTRUSTED_CALLER`), and `"extension-missing"`.
+  1. Calls `send("ping")`; on rejection, `classifyBridgeTransportFailure()` distinguishes `"unsupported-browser"`, `"untrusted-origin"` (`UNTRUSTED_CALLER`), and `"extension-missing"`.
   2. Checks `meta.leetcodePermission === false || meta.judgeHeaderPermission === false` → `"permissions-missing"`.
   3. Calls `send("status")`; if `status.isSignedIn`, returns `"ready"` with `username`, `isPremium`, `version`, `hasCsrfCookie`; otherwise `"signed-out"` with `externalUrl`.
   4. On `status` error, falls back to `send("diagnostics")` only if `ping` omitted permission flags (back-compat for `0.1.4` extensions), then classifies `VERIFICATION_REQUIRED` / `403` → `"verification-required"`, `RATE_LIMITED` / `429` → `"rate-limited"`, `SIGNED_OUT` / `CSRF_MISSING` → `"signed-out"`, and fallback → `"network-error"`.
@@ -59,7 +59,7 @@ Provides the typed client RPC wrapper (`bridge()` in `lib/browser.ts`), LeetCode
 ```mermaid
 flowchart TD
     PROBE[probeLeetCodeBridge] -->|send ping| PING{Ping OK?}
-    PING -->|No| TF[classifyTransportFailure]
+    PING -->|No| TF[classifyBridgeTransportFailure]
     TF --> UB[unsupported-browser / untrusted-origin / extension-missing]
     PING -->|Missing perms| PM[permissions-missing]
     PING -->|OK| STAT[send status]
@@ -77,3 +77,5 @@ flowchart TD
 - **Cross-cuts**: [[features/advent-of-code-workbench|Advent of Code Workbench]] (`lib/aoc-bridge.ts` parallels `lib/leetcode-bridge.ts`), [[features/editor-and-languages|Editor and Languages]]
 
 The demo omits the bridge when requesting connection alerts. AI availability and editor warnings still reach the workspace.
+
+LeetCode and Advent of Code share transport error classification. Without a callable messaging API, desktop Chromium (including Dia) and unknown browsers report an undetected bridge. Recognizable Safari and Firefox clients get desktop browser guidance. When messaging is available, the extension’s response determines connection and permission status.

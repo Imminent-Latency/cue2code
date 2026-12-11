@@ -35,7 +35,7 @@ Handles unauthenticated, throttled fetching of public Advent of Code 2026 calend
   - `AocConnection`: Structured status payload (`kind`, `bridgeReachable`, `isSignedIn`, `username?`, `stars?`, `version?`, `hasSessionCookie?`, `label`, `detail`, `actionLabel`, `externalUrl?`, `checkedAt`).
   - `initialAocConnection(now?)`: Returns `"checking"` placeholder state.
 - **Bridge Probing (`probeAocBridge(send = bridge, now?)`)**:
-  1. Sends `"ping"` via `bridge` (`lib/browser.ts`) and classifies transport failures (`classifyTransportFailure` handles unsupported browser, `UNTRUSTED_CALLER`, missing extension).
+  1. Sends `"ping"` via `bridge` (`lib/browser.ts`) and classifies transport failures (`classifyBridgeTransportFailure` handles unsupported browser, `UNTRUSTED_CALLER`, missing extension).
   2. Enforces `isBridgeVersionAtLeast(meta?.version, AOC_MIN_BRIDGE_VERSION)` (`extension-outdated` if lower).
   3. Checks `meta?.aocPermission !== false` (`permissions-missing` if site access to `https://adventofcode.com/*` is disabled).
   4. Sends `"aocStatus"` and maps signed-in user/stars (`"ready"`), `RATE_LIMITED`/`429` (`"rate-limited"`), `SIGNED_OUT` (`"signed-out"` with `loginUrl`), or `"network-error"`.
