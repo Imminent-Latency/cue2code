@@ -93,6 +93,7 @@ export type RatingsProfileDto = {
   };
   pendingJobCount: number;
   failedJobCount: number;
+  failedJobs: Array<{ attemptId: string; title: string | null }>;
   gate: {
     allowed: boolean;
     reason?: "active-attempt" | "unsettled-checkin" | "active-coaching";
@@ -139,14 +140,15 @@ export function TodayRatingCard({
       ? `Syncing catalog (${ratings.catalogSync.catalogCount}/${ratings.catalogSync.totalNum})`
       : `${ratings.catalogSync.catalogCount} problems cached`;
 
+  const failedSessions = ratings.failedJobs;
   useManagedToast(
     "skill-rating-retry",
     ratings.failedJobCount > 0
       ? {
           variant: "warning",
           role: "status",
-          contentKey: `rating-retry:${ratings.failedJobCount}`,
-          renderKey: String(retrying),
+          contentKey: `rating-retry:${failedSessions.map((job) => job.attemptId).join(",")}`,
+          renderKey: JSON.stringify([retrying, failedSessions.map((job) => job.title)]),
           durationMs: null,
           dismissible: true,
           dismissLabel: "Dismiss rating retry notice",
@@ -154,8 +156,7 @@ export function TodayRatingCard({
             <>
               <span>
                 {ratings.failedJobCount} rating update
-                {ratings.failedJobCount > 1 ? "s" : ""} paused due to AI
-                timeout/outage.{" "}
+                {ratings.failedJobCount > 1 ? "s" : ""} couldn’t finish.{" "}
               </span>
               <button
                 type="button"
@@ -172,6 +173,28 @@ export function TodayRatingCard({
               >
                 {retrying ? "Retrying…" : "Retry rating update"}
               </button>
+              {failedSessions.length > 0 && (
+                <details className="rating-retry-sessions">
+                  <summary>Affected sessions</summary>
+                  <ul>
+                    {failedSessions.map(({ attemptId, title }) => (
+                      <li key={attemptId}>
+                        {title ? (
+                          <button
+                            type="button"
+                            className="overlay-toast-link"
+                            onClick={() => onOpenAttempt(attemptId)}
+                          >
+                            {title}
+                          </button>
+                        ) : (
+                          <span>Session {attemptId}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </>
           ),
         }

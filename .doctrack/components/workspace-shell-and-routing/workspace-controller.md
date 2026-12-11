@@ -4,7 +4,7 @@ type: component
 files:
   - components/workspace.tsx
   - components/today-view.tsx
-last_updated: 2026-12-10
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -24,6 +24,7 @@ Acts as the persistent client coordinator (`Workspace`) that owns global navigat
   - `View`: `"today" | "catalog" | "aoc" | "history" | "agents" | "evals" | "settings" | "attempt"`
   - `PRIMARY_NAV`: Sidebar items (`today`, `catalog`, `aoc`, `history`, `agents`, `evals`) plus divider and `Settings`. Uses `handleSidebarLinkClick` so modifier/middle clicks open standard links while plain left clicks intercept and call `navigate(...)`.
   - `navigate(next, sub?)`: Overloaded navigation helper. Pauses active attempts when leaving `"attempt"`, preserves last-used `settingsPage` / `progressTab` / `agentsTab` unless `sub` is passed, updates `window.history.pushState` via `syncBrowserUrl(targetRoute, "push")`, clears `openAttemptKey`, calls `reload()`, and throttles `checkBridge()` (>3s).
+  - Settings → Reports mounts the active profile’s `ReviewFlags` panel. Selecting a report pushes its Settings URL. Browser history restores the selected report.
   - Initial mount & `popstate`: Hydrates cached bridge/agent status synchronously (`readCachedBridgeConnection`, `readCachedAgentStatus`), parses `parseLegacyQueryRoute(window.location.search)` (replacing with canonical URL) or `parseAppRoute(window.location.pathname)`, and when landing on `/` checks `localStorage.getItem(openAttemptKey(mode, profileId))` to auto-reopen an active/previous attempt.
   - The browser tab follows the visible section and subpage using the breadcrumb labels. An Advent of Code day leads with its day number. Inside an attempt, `SESSION_PHASE_LABELS` supplies the activity before the problem name. Pausing and resuming update the title at the same URL. Onboarding has its own `Welcome · Cue2Code` title.
   - `showOnboarding`: True when `!state.sandboxMode && state.ratings?.onboarding?.showWelcomePicker && view !== "attempt" && !deepLinked`, short-circuiting the shell to render `<WelcomeOnboarding>`.

@@ -70,13 +70,21 @@ const kindNames: Record<string, string> = {
 const ROW_BATCH = 15;
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+export type SessionOutcome = "all" | "accepted" | "pending" | "other" | "timed-out";
+
 export default function PracticeLibrary({
   attempts,
+  outcome,
+  onOutcomeChange,
+  timedOutAttemptIds,
   sandboxMode,
   profileName,
   onOpen,
 }: {
   attempts: AttemptSummary[];
+  outcome: SessionOutcome;
+  onOutcomeChange: (outcome: SessionOutcome) => void;
+  timedOutAttemptIds: ReadonlySet<string>;
   sandboxMode: boolean;
   profileName?: string;
   onOpen: (id: string) => void;
@@ -85,7 +93,6 @@ export default function PracticeLibrary({
     sandboxMode ? "sandbox" : "practice",
   );
   const [query, setQuery] = useState("");
-  const [outcome, setOutcome] = useState("all");
   const [selected, setSelected] = useState<Attempt>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -102,11 +109,11 @@ export default function PracticeLibrary({
       Boolean(a.demonstration) === (tab === "sandbox") &&
       a.title.toLowerCase().includes(query.trim().toLowerCase()) &&
       (outcome === "all" ||
-        (outcome === "accepted"
-          ? a.verdict === "Accepted"
-          : outcome === "pending"
-            ? ["active", "paused", "review", "learn"].includes(a.phase)
-            : a.verdict !== "Accepted")),
+        (outcome === "accepted" && a.verdict === "Accepted") ||
+        (outcome === "pending" &&
+          ["active", "paused", "review", "learn"].includes(a.phase)) ||
+        (outcome === "other" && a.verdict !== "Accepted") ||
+        (outcome === "timed-out" && timedOutAttemptIds.has(a.id))),
   );
   const open = async (a: AttemptSummary) => {
     if (a.phase === "active" || a.phase === "paused") return onOpen(a.id);
@@ -152,7 +159,10 @@ export default function PracticeLibrary({
           <SectionSwitch
             aria-label="Session type"
             value={tab ?? "practice"}
-            onChange={setTab}
+            onChange={(next) => {
+              if (next !== "practice" && outcome === "timed-out") onOutcomeChange("all");
+              setTab(next);
+            }}
             data={[
               { value: "practice", label: "Practice" },
               { value: "sandbox", label: "Test sessions" },
@@ -172,13 +182,16 @@ export default function PracticeLibrary({
             <Select
               aria-label="Filter sessions"
               value={outcome}
-              onChange={(v) => setOutcome(v ?? "all")}
+              onChange={(v) => onOutcomeChange((v ?? "all") as SessionOutcome)}
               allowDeselect={false}
               data={[
                 { value: "all", label: "All sessions" },
                 { value: "accepted", label: "Accepted" },
                 { value: "other", label: "No acceptance recorded" },
                 { value: "pending", label: "In progress or review" },
+                ...(tab === "practice"
+                  ? [{ value: "timed-out", label: "Timed out" }]
+                  : []),
               ]}
             />
           </div>
@@ -216,7 +229,12 @@ export default function PracticeLibrary({
                 <span className={a.verdict === "Accepted" ? "positive" : ""}>
                   {a.verdict}
                 </span>
-                <span className="pill">{a.phase}</span>
+                <span className="history-session-status">
+                  <span className="pill">{a.phase}</span>
+                  {timedOutAttemptIds.has(a.id) && (
+                    <span className="pill warn">Timed out</span>
+                  )}
+                </span>
                 <ChevronRight size={16} />
               </Button>
             ))}

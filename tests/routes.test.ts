@@ -35,10 +35,10 @@ test("formatAppRoute and parseAppRoute round-trip all workspace and sub-view rou
       route: { view: "agents", tab: "workflows", traceId: "trace-1" },
     },
     { path: "/agents/usage", route: { view: "agents", tab: "usage" } },
-    { path: "/agents/reports", route: { view: "agents", tab: "flags" } },
+    { path: "/settings/reports", route: { view: "settings", page: "reports" } },
     {
-      path: "/agents/reports/flag-1",
-      route: { view: "agents", tab: "flags", flagId: "flag-1" },
+      path: "/settings/reports/flag-1",
+      route: { view: "settings", page: "reports", flagId: "flag-1" },
     },
     { path: "/agents/feedback", route: { view: "agents", tab: "feedback" } },
     { path: "/evals", route: { view: "evals", tab: "catalog" } },
@@ -86,21 +86,26 @@ test("parseAppRoute accepts route aliases and rejects invalid paths", () => {
     view: "evals",
     tab: "catalog",
   });
-  assert.deepEqual(parseAppRoute("/agents/flags"), {
-    view: "agents",
-    tab: "flags",
-  });
-  assert.deepEqual(parseAppRoute("/agents/flags/flag-1"), {
-    view: "agents",
-    tab: "flags",
-    flagId: "flag-1",
-  });
+  for (const path of ["/agents/flags", "/agents/reports"]) {
+    assert.deepEqual(parseAppRoute(path), {
+      view: "settings",
+      page: "reports",
+    });
+    const detail = parseAppRoute(`${path}/flag%2F1`);
+    assert.deepEqual(detail, {
+      view: "settings",
+      page: "reports",
+      flagId: "flag/1",
+    });
+    assert.equal(formatAppRoute(detail!), "/settings/reports/flag%2F1");
+  }
 
   assert.equal(parseAppRoute("/unknown"), null);
   assert.equal(parseAppRoute("/aoc/day/0"), null);
   assert.equal(parseAppRoute("/aoc/day/26"), null);
   assert.equal(parseAppRoute("/aoc/day/abc"), null);
   assert.equal(parseAppRoute("/settings/invalid"), null);
+  assert.equal(parseAppRoute("/settings/reports/flag-1/extra"), null);
   assert.equal(parseAppRoute("/progress/nope"), null);
   assert.equal(parseAppRoute("/agents/%E0%A4%A"), null);
   assert.equal(parseAppRoute("/evals/runs"), null);
@@ -128,8 +133,8 @@ test("parseLegacyQueryRoute upgrades legacy query deep links and helper hrefs pr
     attemptId: "a1",
   });
   assert.deepEqual(parseLegacyQueryRoute("?flag=f1"), {
-    view: "agents",
-    tab: "flags",
+    view: "settings",
+    page: "reports",
     flagId: "f1",
   });
   assert.deepEqual(parseLegacyQueryRoute("?trace=t1"), {
@@ -141,7 +146,7 @@ test("parseLegacyQueryRoute upgrades legacy query deep links and helper hrefs pr
   assert.equal(parseLegacyQueryRoute("?unrelated=1"), null);
 
   assert.equal(traceRouteHref("trace/1"), "/agents/workflows/trace%2F1");
-  assert.equal(reportRouteHref("flag-9"), "/agents/reports/flag-9");
+  assert.equal(reportRouteHref("flag/9"), "/settings/reports/flag%2F9");
   assert.equal(attemptRouteHref("att-42"), "/attempt/att-42");
 });
 

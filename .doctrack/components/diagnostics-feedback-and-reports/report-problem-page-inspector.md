@@ -4,7 +4,7 @@ type: component
 files:
   - lib/page-inspector.ts
   - components/report-problem.tsx
-last_updated: 2026-12-07
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -48,6 +48,6 @@ stateDiagram-v2
 
 ## Relationships
 - **Part of**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
-- **Depends on**: [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`, `reportRouteHref`)
+- **Depends on**: [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`, `reportRouteHref` opens Settings → Reports)
 - **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (global shell header/provider), [[features/editor-and-languages|Editor and Languages]] (`useRegisterReportContext`)
 - **Decisions & Interfaces**: [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector Over Inline Flags]], [[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]

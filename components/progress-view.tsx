@@ -17,7 +17,7 @@ import {
 } from "./skill-profile";
 import PracticeHeatmap from "./practice-heatmap";
 import { SessionInsightsGrid } from "./session-insights";
-import PracticeLibrary from "./practice-library";
+import PracticeLibrary, { type SessionOutcome } from "./practice-library";
 import CoachText from "./coach-text";
 import {
   buildPracticeHeatmap,
@@ -97,6 +97,9 @@ export default function ProgressView({
   onError,
 }: ProgressViewProps) {
   const attempts: AttemptSummary[] = state?.attempts ?? [];
+  const insights = state?.insights as PracticeInsightsDto | undefined;
+  const timedOutAttemptIds = new Set(insights?.pacing.timedOutAttemptIds);
+  const [sessionOutcome, setSessionOutcome] = useState<SessionOutcome>("all");
   const real = attempts.filter((a) => !a.demonstration);
   const accepted = real.filter((a) => a.verdict === "Accepted");
   const days = buildPracticeHeatmap(real, state?.serverTime).totalActiveDays;
@@ -161,9 +164,13 @@ export default function ProgressView({
             now={state?.serverTime}
             onOpen={onOpen}
           />
-          {state?.insights && (
+          {insights && (
             <SessionInsightsGrid
-              insights={state.insights as PracticeInsightsDto}
+              insights={insights}
+              onViewTimedOut={() => {
+                setSessionOutcome("timed-out");
+                onTabChange("sessions");
+              }}
             />
           )}
           {ratings && (
@@ -253,6 +260,9 @@ export default function ProgressView({
             key={`${activeProfileId}:${Boolean(state?.sandboxMode)}`}
             profileName={activeProfileName}
             attempts={attempts}
+            outcome={sessionOutcome}
+            onOutcomeChange={setSessionOutcome}
+            timedOutAttemptIds={timedOutAttemptIds}
             sandboxMode={Boolean(state?.sandboxMode)}
             onOpen={onOpen}
           />
