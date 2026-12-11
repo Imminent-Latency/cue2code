@@ -1,7 +1,7 @@
 ---
 feature: advent-of-code-workbench
 type: feature
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 files:
   - lib/aoc-types.ts
   - lib/aoc-project.ts
@@ -24,7 +24,7 @@ status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Advent of Code Workbench

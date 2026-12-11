@@ -11,7 +11,7 @@ status: active
 tags:
   - doctrack/type/concept
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Canonical Path Routing Without Unmount

@@ -35,42 +35,25 @@ Use the row for the tool that helped write the commit. If the agent is already c
 
 The Antigravity trailer uses the GitHub account for Gemini Code Assist.
 
-# Doctrack
+<!-- doctrack:start -->
+## Doctrack
 
-This project maintains a knowledge graph in `.doctrack/` (Obsidian vault).
+This project maintains a codebase knowledge graph in `.doctrack/` (Obsidian vault).
 
-## BEFORE writing any code
+### Before writing code
+1. Read `.doctrack/_project.md` for project layout and feature/component map.
+2. Run `doctrack docs <file>` or `doctrack search <query>` to load relevant feature/component notes.
+3. Check `.doctrack/concepts/` and `.doctrack/decisions/` for cross-cutting patterns and rejected alternatives.
 
-You MUST read relevant documentation before planning or implementing changes:
+### After modifying code
+1. Run `doctrack impact <file>` to identify affected vault notes.
+2. Update impacted feature/component notes, interfaces, or decision records and refresh `last_updated`.
+3. Rename notes safely with `doctrack mv <old> <new>` and verify with `doctrack validate --all`.
 
-1. Read `.doctrack/_project.md` for project structure and module map
-2. Search the vault for features related to the code you'll touch:
-   - Use Obsidian MCP `search_notes` (or read `.doctrack/` directly) with the module/feature name
-   - Read the matching feature note and its component notes
-3. Check `.doctrack/concepts/` for cross-cutting patterns that may affect your approach
-4. Check `.doctrack/decisions/` for past choices and rejected alternatives — do NOT re-propose
-   approaches that were already considered and rejected
+### CLI
+- `doctrack coverage` — vault stats and undocumented files
+- `doctrack refresh` — prioritized stale-doc plan
+- `doctrack validate --all` — check file refs, wikilinks, tags, and Mermaid
+<!-- doctrack:end -->
 
-This context prevents duplicate work, respects architectural decisions, and ensures
-your changes align with existing patterns.
-
-## AFTER modifying code files
-
-You MUST update the knowledge graph to reflect your changes:
-
-1. Update the feature note if the feature's architecture, dependencies, or API changed
-2. Update or create component notes for any classes/modules you modified or added
-3. Create a decision note if you made a non-trivial design choice — include
-   alternatives you considered and why you rejected them
-4. Update interfaces if contracts between modules changed
-5. Create a concept note if you introduced a new cross-cutting pattern
-6. Update `.doctrack/_project.md` file registry if you added new source files
-
-Do NOT skip documentation updates. The knowledge graph is how future sessions
-understand this codebase without re-reading source files.
-
-## Vault connection
-
-- Vault path: `.doctrack/`
-- MCP servers: configured in `.mcp.json` and `.agents/plugins/doctrack/mcp_config.json` (obsidian server for vault I/O, doctrack server for code↔doc index)
-- If MCP tools are unavailable: read/write `.doctrack/` files directly from filesystem and validate with `doctrack-mcp`
+If the CLI is unavailable, search and read `.doctrack/` directly before planning code changes. When adding source files, register them in `.doctrack/_project.md`. Record new cross-cutting patterns in concept notes and include alternatives and reasons in decision notes.

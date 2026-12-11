@@ -9,7 +9,7 @@ related_features:
 tags:
   - doctrack/type/decision
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Version the Java browser bundle for local setup

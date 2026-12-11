@@ -1,7 +1,7 @@
 ---
 feature: promptbook-reference-help
 type: feature
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 files:
   - lib/harnesses/reference-help/index.ts
   - lib/harnesses/reference-help/runner.ts
@@ -34,7 +34,7 @@ status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Promptbook Reference Help

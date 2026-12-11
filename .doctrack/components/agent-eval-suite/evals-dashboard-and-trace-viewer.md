@@ -18,7 +18,7 @@ status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Evals Dashboard and Trace Viewer

@@ -1,14 +1,14 @@
 ---
 project: cue2code
 type: index
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 monorepo: false
 initialized: 2026-12-05
 last_updated: 2026-12-11
 tags:
   - doctrack/type/index
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Cue2Code

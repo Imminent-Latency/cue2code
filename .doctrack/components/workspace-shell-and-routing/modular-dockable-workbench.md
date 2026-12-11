@@ -17,7 +17,7 @@ status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Modular Dockable Workbench (Standalone IDE and Built-in Extensions)
