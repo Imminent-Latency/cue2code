@@ -104,7 +104,17 @@ export interface TracePreprocessor {
   }): unknown;
 }
 
+export interface AiPreferences {
+  mode: "managed" | "custom";
+  allowManagedFallback: boolean;
+}
+
 export interface PlatformContext {
+  aiConfiguration?: AiPreferences & { label: string; available: boolean };
+  saveAiPreferences?: (preferences: AiPreferences) => Promise<void>;
+  defaultAgentModel?: string;
+  resolveAgentModel?: (model: string) => string;
+  resolveInternalProvider?: (id: string) => ResolvedOpenAiCompatProvider | undefined;
   capabilities?: Partial<RuntimeCapabilities>;
   requestAuthorized?: (req: Request) => Promise<void> | void;
   tenantId?: string;

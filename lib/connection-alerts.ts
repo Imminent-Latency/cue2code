@@ -211,14 +211,15 @@ export function getStartProblemBlocker({
       reason: "Choose a timebox between 1 and 90 minutes.",
     };
   }
-  if (!isDemo && (connection.kind === "checking" || agentStatus === undefined)) {
+  if (isDemo) return { blocked: false, pending: false, reason: "" };
+  if (connection.kind === "checking" || agentStatus === undefined) {
     return {
       blocked: true,
       pending: true,
       reason: "Waiting for connections to finish loading…",
     };
   }
-  if (!isDemo && !connection.isSignedIn) {
+  if (!connection.isSignedIn) {
     return {
       blocked: true,
       pending: false,

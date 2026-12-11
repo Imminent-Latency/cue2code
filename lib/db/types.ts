@@ -50,6 +50,7 @@ export type DatabaseKind =
 /** Resolves scoped database instances (local profile files or remote tenant connections). */
 export interface StorageProvider {
   readonly scopeId?: string;
+  hasDatabase?(kind: DatabaseKind): Promise<boolean>;
   openDatabase(kind: DatabaseKind): Promise<SqlDatabase>;
   closeScope?(scopeId: string): Promise<void>;
 }

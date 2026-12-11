@@ -152,7 +152,7 @@ export default function ProblemCatalog({
                     disabled={disabled}
                     onClick={() => onChoose(demoProblem.titleSlug)}
                   >
-                    Try local exercise
+                    Try demo exercise
                   </Button>
                 </div>
               )

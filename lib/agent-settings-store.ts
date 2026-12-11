@@ -12,7 +12,7 @@ import {
 } from "./agent-settings";
 
 export const baselineAgentModel = () =>
-  c2cEnv("AGENT_MODEL") ?? "gpt-6.2-sol";
+  getPlatformContext()?.defaultAgentModel ?? c2cEnv("AGENT_MODEL") ?? "gpt-6.2-sol";
 const settingsFile = () =>
   c2cEnv("SETTINGS_FILE") ||
   path.join(process.cwd(), ".local", "agent-settings.json");

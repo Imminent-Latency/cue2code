@@ -581,3 +581,5 @@ Current phase: **complete**
 | CLAUDE.md | — | — | done |
 | Guides | 3 | 3 | done |
 | Specs | 1 | 1 | done |
+
+`lib/demo-judge.ts` builds first-party test drivers for all six browser languages and converts execution results to recorded judge jobs.

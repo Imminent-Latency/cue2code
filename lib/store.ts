@@ -954,9 +954,14 @@ export async function database(
   return db;
 }
 
+export async function hasSandboxDatabase(): Promise<boolean> {
+  return await getStorageProvider()?.hasDatabase?.("sandbox") ?? true;
+}
+
 export async function store(id?: string): Promise<AttemptStore> {
   const primary = await database();
   if (!id || (await primary.has(id)) || sandboxMode()) return primary;
+  if (!await hasSandboxDatabase()) return primary;
   const test = await database("sandbox");
   return (await test.has(id)) ? test : primary;
 }

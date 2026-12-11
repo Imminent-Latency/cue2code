@@ -1,3 +1,4 @@
+import { getPlatformContext } from "@/lib/platform/context";
 import { traced, tracedRoot } from "@/lib/agent-traces";
 import {
   agent,
@@ -48,6 +49,8 @@ const locks = (globalLocks.duoAgentLocks ??= new Set<string>());
 export async function GET(req: Request) {
   try {
     await localRequest(req);
+    const policy = getPlatformContext()?.aiConfiguration;
+    if (policy?.mode === "managed") return json({ signedIn: policy.available, provider: policy.label });
     const status = await agent().status();
     if (Array.isArray(status.providers) && status.providers.length > 0) {
       const hints = collectEvalModelHints();

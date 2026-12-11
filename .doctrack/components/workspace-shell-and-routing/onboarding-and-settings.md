@@ -69,3 +69,5 @@ flowchart TD
 - **Used by**: [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]
 - **Uses**: [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]], [[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]
 - **Depends on**: [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]], [[features/storage-and-profiles|Storage and Profiles]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/editor-and-languages|Editor and Languages]]
+
+Managed AI mode hides the agent roster, learning team and AI connector controls. Practice language, browser connections and the demo exercise remain accessible. Selecting custom mode restores model and connector configuration.

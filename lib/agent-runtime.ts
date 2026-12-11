@@ -1071,6 +1071,7 @@ export class AgentRuntime {
     configuredChoice.model = normalizeOpenAiCompatModelId(
       configuredChoice.model,
     );
+    configuredChoice.model = getPlatformContext()?.resolveAgentModel?.(configuredChoice.model) ?? configuredChoice.model;
     const usingAcp = isAcpModelId(configuredChoice.model);
     const usingOpenAiCompat = isOpenAiCompatModelId(configuredChoice.model);
     if (!usingOpenAiCompat) {
