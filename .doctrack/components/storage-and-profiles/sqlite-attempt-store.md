@@ -84,7 +84,7 @@ stateDiagram-v2
 - [[guides/storage-baseline|Storage Inventory and Baseline]] includes the benchmark and portability inventory.
 
 ## Key Types & Fixtures
-- `lib/types.ts`: Defines `Phase`, `Exposure`, `Edit`, `EditorSelection`, `EditorContextDraft`, `EditorChatContext`, `EvidenceEvent`, `JavaHelp`, `Problem`, `JudgeJob`, `Finding`, `Moment`, `Evaluation`, `Annotation`, `Followup`, `Understanding`, `CoachingMessage`, `ReplayFocus`, `ReflectionCheck`, `ReflectionMessage`, `ReflectionIntake`, `LearningExit`, `WorkContinuation`, `WorkSegment`, `PendingReflectionDraft`, `Attempt`, and `AttemptSummary`.
+- `lib/types.ts`: Defines `Phase`, `Exposure`, `Edit`, `EditorSelection`, `EditorContextDraft`, `EditorChatContext`, `EvidenceEvent`, `JavaHelp`, `Problem`, `JudgeJob`, `Finding`, `Moment`, `Evaluation`, `Annotation`, `Followup`, `Understanding`, `CoachingMessage`, `ReplayFocus`, `ReflectionCheck`, `ReflectionMessage`, `ReflectionIntake`, `LearningExit`, `WorkContinuation`, `WorkSegment`, `PendingReflectionDraft`, `Attempt`, and `AttemptSummary` (`list()`'s SQL projection also emits optional `coachingDeferred`, `checkInSettled`, and `remainingMs` without exposing `deadline` or hydrating attempt rows so client sidebar resolution stays accurate).
 - `lib/demo.ts`: Exports `demoProblem` (`questionId: "demo"`, `questionFrontendId: "LAB"`, `title: "First repeated reading"`, `titleSlug: "local-repeated-reading"`, `"Easy"`) with Java/C++ starters for offline/unauthenticated sandbox verification without touching LeetCode or learner progress.
 
 ## Relationships

@@ -1914,7 +1914,11 @@ export class AocStore {
         occurredAt: openedAt,
         payload: {
           stars: dayRecord.stars,
-          hasInput: Boolean(dayRecord.puzzleInput),
+          hasInput: Boolean(
+            dayRecord.hasPuzzleInput ||
+              dayRecord.puzzleInput ||
+              dayRecord.puzzleInputSha256,
+          ),
           ...(input.activeFile ? { activeFile: input.activeFile } : {}),
           ...(input.entryPath ? { entryPath: input.entryPath } : {}),
           codeFiles: snap.codeFiles,

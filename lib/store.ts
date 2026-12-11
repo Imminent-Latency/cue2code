@@ -751,11 +751,27 @@ export class AttemptStore {
 
   private listSummaryRows() {
     return this.db.all<
-      Omit<AttemptSummary, "demonstration" | "continuationDates" | "language"> & {
+      Omit<
+        AttemptSummary,
+        | "demonstration"
+        | "continuationDates"
+        | "language"
+        | "coachingDeferred"
+        | "checkInSettled"
+        | "remainingMs"
+      > & {
         demonstration: number | null;
         continuationDates: string;
         language: string | null;
         deadline: number;
+        sealed: number | null;
+        coachingDeferred: number | null;
+        hasReflectionIntake: number;
+        hasCheckInSkipped: number;
+        reflectionMessageCount: number;
+        evaluationCount: number;
+        hasFollowup: number;
+        lastPauseStart: number | null;
       }
     >(`
       SELECT
@@ -772,6 +788,18 @@ export class AttemptStore {
         json_extract(data, '$.lastSeq') AS events,
         json_extract(data, '$.demonstration') AS demonstration,
         json_extract(data, '$.language') AS language,
+        json_extract(data, '$.sealed') AS sealed,
+        json_extract(data, '$.reflection.coachingDeferred') AS coachingDeferred,
+        (json_extract(data, '$.reflection.intake') IS NOT NULL) AS hasReflectionIntake,
+        (json_extract(data, '$.reflection.checkInSkippedAt') IS NOT NULL) AS hasCheckInSkipped,
+        COALESCE(json_array_length(data, '$.reflection.messages'), 0) AS reflectionMessageCount,
+        COALESCE(json_array_length(data, '$.evaluations'), 0) AS evaluationCount,
+        (json_extract(data, '$.followup') IS NOT NULL) AS hasFollowup,
+        (
+          SELECT json_extract(pause.value, '$.start')
+          FROM json_each(data, '$.pauses') AS pause
+          ORDER BY pause.key DESC LIMIT 1
+        ) AS lastPauseStart,
         COALESCE((
           SELECT json_extract(job.value, '$.summary.verdict')
           FROM json_each(data, '$.jobs') AS job
@@ -812,18 +840,55 @@ export class AttemptStore {
         return this.listSummaryRows();
       });
     }
-    return rows.map(({ deadline: _deadline, demonstration, continuationDates, language, ...row }) => {
-      const dates = JSON.parse(continuationDates) as string[];
-      return {
-        ...row,
-        endedAt: row.endedAt ?? undefined,
-        exposure: row.exposure ?? undefined,
-        gap: row.gap ?? undefined,
-        demonstration: demonstration === null ? undefined : Boolean(demonstration),
-        language: attemptLanguage({ language }),
-        ...(dates.length ? { continuationDates: dates } : {}),
-      };
-    });
+    return rows.map(
+      ({
+        deadline,
+        demonstration,
+        continuationDates,
+        language,
+        sealed,
+        coachingDeferred,
+        hasReflectionIntake,
+        hasCheckInSkipped,
+        reflectionMessageCount,
+        evaluationCount,
+        hasFollowup,
+        lastPauseStart,
+        ...row
+      }) => {
+        const dates = JSON.parse(continuationDates) as string[];
+        const demo = demonstration === null ? undefined : Boolean(demonstration);
+        const isReviewOrLearn = row.phase === "review" || row.phase === "learn";
+        const isActiveOrPaused = row.phase === "active" || row.phase === "paused";
+        const settled = Boolean(
+          demo ||
+            !sealed ||
+            hasReflectionIntake ||
+            hasCheckInSkipped ||
+            reflectionMessageCount > 0 ||
+            (row.phase === "learn" && (evaluationCount > 0 || hasFollowup)),
+        );
+        return {
+          ...row,
+          endedAt: row.endedAt ?? undefined,
+          exposure: row.exposure ?? undefined,
+          gap: row.gap ?? undefined,
+          demonstration: demo,
+          language: attemptLanguage({ language }),
+          ...(dates.length ? { continuationDates: dates } : {}),
+          ...(coachingDeferred ? { coachingDeferred: true } : {}),
+          ...(isReviewOrLearn ? { checkInSettled: settled } : {}),
+          ...(isActiveOrPaused
+            ? {
+                remainingMs: Math.max(
+                  0,
+                  deadline - (row.phase === "paused" ? (lastPauseStart ?? now) : now),
+                ),
+              }
+            : {}),
+        };
+      },
+    );
   }
 
   async history(): Promise<Attempt[]> {

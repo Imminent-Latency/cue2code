@@ -23,7 +23,11 @@ import {
   getCachedLeetCodeProblem,
   hydrateAocDayFromCache,
   hydrateProblemFromCache,
+  preserveHydratedAocDay,
+  preserveHydratedProblem,
 } from "../lib/client-problem-cache";
+import { Recorder } from "../lib/browser";
+import { openDB } from "idb";
 import { POST as postAttempt } from "../app/api/attempts/[id]/route";
 import { createLocalSqliteStorageProvider, withStorageProvider } from "../lib/db";
 import type { Problem } from "../lib/types";
@@ -152,7 +156,7 @@ test("AocStore strips part1Html, part2Html, puzzleInput, scraped examples, and i
         title: "Elf Factory",
         part1Html: "<article>SECRET_AOC_PART1</article>",
         part2Html: "<article>SECRET_AOC_PART2</article>",
-        stars: 1,
+        stars: 1 as const,
         examples: [{ id: "scraped-1", label: "Example", input: "SCRAPED_EX_INPUT" }],
       },
       "bridge",
@@ -184,6 +188,19 @@ test("AocStore strips part1Html, part2Html, puzzleInput, scraped examples, and i
       blobRows.some((r) => r.content.includes("PERSONAL_SECRET_PUZZLE_INPUT")),
       false,
     );
+
+    const session = await store.openSession({
+      visitId: "visit-1",
+      day: 2,
+      language: "java",
+      part: 1,
+    });
+    assert.equal(session.day, 2);
+    const openEvents = await store.db.all<{ payload_json: string }>(
+      "SELECT payload_json FROM aoc_activity_events WHERE kind = 'problem-opened'",
+    );
+    assert.equal(openEvents.length, 1);
+    assert.equal(JSON.parse(openEvents[0].payload_json).hasInput, true);
   } finally {
     await store.close();
   }
@@ -348,7 +365,7 @@ test("client-problem-cache stores, merges, and hydrates LeetCode and AoC content
     title: "Day 4: Snowy Docks",
     part1Html: "",
     hasPart2: true,
-    stars: 1,
+    stars: 1 as const,
     solvedAnswers: {},
     examples: [{ id: "custom", label: "Custom", input: "custom-only" }],
     hasPuzzleInput: true,
@@ -363,4 +380,164 @@ test("client-problem-cache stores, merges, and hydrates LeetCode and AoC content
   assert.equal(hydratedDay.part2Html, "<p>Part 2 HTML</p>");
   assert.equal(hydratedDay.puzzleInput, "MY_INPUT_DATA\n");
   assert.equal(hydratedDay.examples.length, 2);
+});
+
+test("preserveHydratedProblem and Recorder.flush keep LeetCode content across pause, resume, and recover", async () => {
+  const stripped: Problem = {
+    ...thirdPartyProblem,
+    content: "",
+    javaStarter: "",
+    cppStarter: undefined,
+    starters: undefined,
+    exampleInputs: { raw: "" },
+    contentSha256: sha256Hex(thirdPartyProblem.content),
+  };
+
+  // Pure preservation keeps hydrated fields on matching slug and respects slug mismatch.
+  const preserved = preserveHydratedProblem(stripped, thirdPartyProblem);
+  assert.equal(preserved.content, thirdPartyProblem.content);
+  assert.equal(preserved.exampleInputs.raw, thirdPartyProblem.exampleInputs.raw);
+  assert.equal(preserved.javaStarter, thirdPartyProblem.javaStarter);
+  assert.equal(preserved.cppStarter, thirdPartyProblem.cppStarter);
+  assert.deepEqual(preserved.starters, thirdPartyProblem.starters);
+
+  const differentSlug = preserveHydratedProblem(
+    { ...stripped, titleSlug: "other-problem" },
+    thirdPartyProblem,
+  );
+  assert.equal(differentSlug.content, "");
+
+  // Recorder.flush() during pause and un-pause receives stripped server responses
+  // from AttemptStore.append(), yet Recorder must preserve hydrated problem content.
+  const store = await AttemptStore.open(":memory:");
+  const originalFetch = globalThis.fetch;
+  try {
+    const stored = await store.create(
+      thirdPartyProblem,
+      25 * 60_000,
+      true,
+      10_000,
+      "java",
+    );
+    assert.equal(stored.problem.content, "");
+
+    globalThis.fetch = async (url, init) => {
+      assert.equal(url, `/api/attempts/${stored.id}`);
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        events?: unknown[];
+      };
+      const updated = await store.append(stored.id, (body.events ?? []) as any);
+      assert.equal(updated.problem.content, "");
+      return Response.json({
+        attempt: updated,
+        serverTime: Date.now(),
+      });
+    };
+
+    const hydratedAttempt = {
+      ...stored,
+      problem: preserveHydratedProblem(stored.problem, thirdPartyProblem),
+    };
+    assert.equal(hydratedAttempt.problem.content, thirdPartyProblem.content);
+
+    const recorder = new Recorder(hydratedAttempt, 10_000, () => {});
+    recorder.record({ type: "pause", origin: "manual", detail: "manual" });
+    await recorder.flush();
+    assert.equal(recorder.attempt.phase, "paused");
+    assert.equal(recorder.attempt.problem.content, thirdPartyProblem.content);
+    assert.equal(
+      recorder.attempt.problem.exampleInputs.raw,
+      thirdPartyProblem.exampleInputs.raw,
+    );
+
+    recorder.record({
+      type: "resume",
+      origin: "manual",
+      detail: "explicit user resume",
+    });
+    await recorder.flush();
+    assert.equal(recorder.attempt.phase, "active");
+    assert.equal(recorder.attempt.problem.content, thirdPartyProblem.content);
+    assert.equal(recorder.attempt.problem.javaStarter, thirdPartyProblem.javaStarter);
+    assert.equal(recorder.attempt.problem.cppStarter, thirdPartyProblem.cppStarter);
+
+    // recover() flushing unacknowledged IndexedDB events also preserves hydrated problem.
+    const bufferedEvent = {
+      seq: recorder.seq + 1,
+      at: 11_000,
+      type: "pause" as const,
+      origin: "tab-hidden",
+      detail: "tab-hidden",
+    };
+    const db = await openDB("duoleetcode-recovery", 1, {
+      upgrade(d) {
+        if (!d.objectStoreNames.contains("events")) {
+          d.createObjectStore("events", { keyPath: ["attemptId", "seq"] });
+        }
+      },
+    });
+    await db.put("events", { ...bufferedEvent, attemptId: stored.id });
+    db.close();
+
+    const recoveredAttempt = {
+      ...(await store.get(stored.id)),
+      problem: preserveHydratedProblem(stored.problem, thirdPartyProblem),
+    };
+    const recovering = new Recorder(recoveredAttempt, 11_000, () => {});
+    await recovering.recover();
+    assert.equal(recovering.attempt.phase, "paused");
+    assert.equal(recovering.attempt.problem.content, thirdPartyProblem.content);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await store.close();
+  }
+});
+
+test("preserveHydratedAocDay keeps puzzle HTML, input, and examples across stripped server updates", () => {
+  const existing = {
+    year: 2026,
+    day: 5,
+    title: "Day 5: Ice Cave",
+    part1Html: "<p>Part 1</p>",
+    part2Html: "<p>Part 2</p>",
+    hasPart2: true,
+    stars: 1 as const,
+    solvedAnswers: {},
+    examples: [
+      { id: "saved", label: "Custom", input: "saved-input" },
+      { id: "scraped", label: "Example 1", input: "scraped-input" },
+    ],
+    puzzleInput: "RAW_PUZZLE_INPUT",
+    hasPuzzleInput: true,
+    activeLanguage: "java" as const,
+    activePart: 1 as const,
+    sources: { java: "code", cpp: "code" },
+    runs: [],
+    submissions: [],
+    help: [],
+  };
+  const incomingStripped = {
+    ...existing,
+    part1Html: "",
+    part2Html: undefined,
+    puzzleInput: undefined,
+    examples: [{ id: "saved", label: "Custom", input: "saved-input" }],
+  };
+
+  const merged = preserveHydratedAocDay(incomingStripped, existing);
+  assert.equal(merged.part1Html, "<p>Part 1</p>");
+  assert.equal(merged.part2Html, "<p>Part 2</p>");
+  assert.equal(merged.puzzleInput, "RAW_PUZZLE_INPUT");
+  assert.deepEqual(
+    merged.examples.map((e) => e.input),
+    ["saved-input", "scraped-input"],
+  );
+
+  const replacedExamples = preserveHydratedAocDay(incomingStripped, existing, {
+    replaceExamples: true,
+  });
+  assert.deepEqual(
+    replacedExamples.examples.map((e) => e.input),
+    ["saved-input"],
+  );
 });
