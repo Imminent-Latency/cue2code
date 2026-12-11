@@ -87,3 +87,5 @@ flowchart TD
 - **Promptbook Help UI**: `AocWorkbench` embeds `AocHelpChat` (`components/aoc-help.tsx`) in the right dock, backed by `/api/aoc/help`.
 
 The calendar and day routes check the browser bridge before loading any puzzle data. A signed-out bridge can read public calendars and puzzle descriptions. Personal input and submission require Advent of Code sign-in.
+
+When filesystem projects are unavailable, each day opens one saved solution per language. The browser runs the solution, and autosave and session leave persist source in the practice database. Local installations can also use multi-file projects and native toolchains.

@@ -6,6 +6,7 @@ import { activeProfileId } from "@/lib/practice-storage.mjs";
 import { resolveProfileLanguage } from "@/lib/profiles";
 import { database } from "@/lib/store";
 import { aocDatabase } from "@/lib/aoc-store";
+import { defaultEntryPath } from "@/lib/aoc-project";
 import { AOC_YEAR, aocStarterSource } from "@/lib/aoc-types";
 
 export const runtime = "nodejs";
@@ -45,7 +46,8 @@ export async function GET(
     const starters = Object.fromEntries(
       ALL_LANGUAGE_IDS.map((lang) => [lang, aocStarterSource(lang, dayNum)]),
     ) as Record<LanguageId, string>;
-    const projects = hasCapability("aocWorkspaces")
+    const filesystemProjects = hasCapability("aocWorkspaces");
+    const projects = filesystemProjects
       ? (Object.fromEntries(
           await Promise.all(
             ALL_LANGUAGE_IDS.map(async (lang) => [
@@ -54,11 +56,18 @@ export async function GET(
             ]),
           ),
         ) as Record<LanguageId, Awaited<ReturnType<typeof store.ensureProjectForDay>>>)
-      : {};
+      : Object.fromEntries(ALL_LANGUAGE_IDS.map(language => {
+          const entry = defaultEntryPath(language, dayNum);
+          return [language, {
+            year: AOC_YEAR, day: dayNum, language, rootDir: "", folders: [],
+            files: { [entry]: day.sources[language] ?? starters[language] },
+          }];
+        }));
     return json({
       day,
       starters,
       projects,
+      filesystemProjects,
     });
   } catch (e) {
     return failure(e);

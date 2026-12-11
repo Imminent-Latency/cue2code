@@ -201,6 +201,7 @@ export default function AocWorkbench({
   initialDay,
   starters,
   initialProjects,
+  filesystemProjects,
   connection,
   toolchain,
   onBack,
@@ -212,6 +213,7 @@ export default function AocWorkbench({
   initialDay: AocDayRecord;
   starters: Record<LanguageId, string>;
   initialProjects: Record<LanguageId, AocProjectSnapshot>;
+  filesystemProjects: boolean;
   connection: AocConnection;
   toolchain?: AocToolchainStatus;
   onBack: () => void;
@@ -252,7 +254,7 @@ export default function AocWorkbench({
   const [execMode, setExecMode] = useState<"browser" | "local">("browser");
   const browserAbortRef = useRef<AbortController | null>(null);
   const [workspaceRevision, setWorkspaceRevision] = useState(0);
-  const [saveState, setSaveState] = useState("Saved locally");
+  const [saveState, setSaveState] = useState("Saved");
   const features = useMemo(() => resolveWorkbenchFeatures("aoc"), []);
   const layoutController = useWorkbenchLayout({
     storageKey: "cue2code-wb-layout-v1:aoc",
@@ -410,23 +412,23 @@ export default function AocWorkbench({
       setSaveState("Saving…");
       try {
         const res = await api("/api/aoc", {
-          action: "fs-write",
           day: targetDay,
           language: targetLang,
-          path: targetPath,
-          content: targetSrc,
           activePart: targetPart,
+          ...(filesystemProjects
+            ? { action: "fs-write", path: targetPath, content: targetSrc }
+            : { action: "save-code", source: targetSrc }),
         });
         if (res.day) {
           applyServerDay(res.day);
         }
-        setSaveState("Saved locally");
+        setSaveState("Saved");
       } catch (e) {
         setSaveState("Save failed");
         setError(errorText(e));
       }
     },
-    [applyServerDay],
+    [applyServerDay, filesystemProjects],
   );
 
   useEffect(() => {
@@ -650,9 +652,9 @@ export default function AocWorkbench({
       dayRef.current = hydrated;
       setDay(hydrated);
       onDayUpdated(hydrated);
-      if (res.projects) {
+      if (filesystemProjects && res.projects) {
         setProjects(res.projects);
-      } else {
+      } else if (filesystemProjects) {
         setProjects((prev) =>
           Object.fromEntries(
             ALL_LANGUAGE_IDS.map((id) => [
@@ -672,7 +674,7 @@ export default function AocWorkbench({
     } finally {
       setFetchingInput(false);
     }
-  }, [day.day, onDayUpdated]);
+  }, [day.day, onDayUpdated, filesystemProjects]);
 
   // Auto-sync personal input.txt when signed in via bridge and missing locally.
   useEffect(() => {
@@ -716,7 +718,7 @@ export default function AocWorkbench({
     const parsedArgs = parseShellArgs(argsInput);
     const runId = crypto.randomUUID();
     const useBrowser =
-      execMode === "browser" || !toolchain?.[language]?.available;
+      !filesystemProjects || execMode === "browser" || !toolchain?.[language]?.available;
     const localCmd =
       language === "cpp" || language === "rust"
         ? `./${targetEntryPath.split("/").pop()?.replace(/\.[^.]+$/, "") || "main"}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`
@@ -754,7 +756,9 @@ export default function AocWorkbench({
           language,
           code: targetCode,
           entryPath: targetEntryPath,
-          files: activeProject.files,
+          files: !filesystemProjects && day.puzzleInput
+            ? { ...activeProject.files, "input.txt": day.puzzleInput }
+            : activeProject.files,
           stdin: stdinText,
           args: parsedArgs,
           timeoutMs,
@@ -762,7 +766,7 @@ export default function AocWorkbench({
           signal: controller.signal,
         });
         if (
-          language === "rust" &&
+          filesystemProjects && language === "rust" &&
           !wasmRes.ok &&
           !controller.signal.aborted &&
           shouldFallbackToLocalRust(wasmRes.compileError) &&
@@ -956,6 +960,7 @@ export default function AocWorkbench({
   };
 
   const handleSetEntryFile = async (filePath: string) => {
+    if (!filesystemProjects) return;
     setEntryFiles((prev) => ({ ...prev, [language]: filePath }));
     try {
       const res = await api("/api/aoc", {
@@ -1470,7 +1475,7 @@ export default function AocWorkbench({
                 </span>
               </div>
 
-              <div className="aoc-run-config-field">
+              {filesystemProjects && <div className="aoc-run-config-field">
                 <label>Execution runtime</label>
                 <SegmentedControl
                   aria-label="Execution runtime"
@@ -1496,9 +1501,9 @@ export default function AocWorkbench({
                       : "so local runs will fail. Switch to Browser WASM."}
                   </span>
                 )}
-              </div>
+              </div>}
 
-              {features.runEntrySelector && (
+              {filesystemProjects && features.runEntrySelector && (
                 <div className="aoc-run-config-field">
                   <label htmlFor="aoc-run-config-entry">Entry file</label>
                   <Select
@@ -1676,7 +1681,7 @@ export default function AocWorkbench({
             title={`Restore ${starterPath} to the Day ${day.day} starter code. Other files are kept.`}
             onConfirm={async () => {
               const res = await api("/api/aoc", {
-                action: "fs-reset-day",
+                action: filesystemProjects ? "fs-reset-day" : "reset-code",
                 day: day.day,
                 language,
                 ...(visitIdRef.current
@@ -1684,13 +1689,14 @@ export default function AocWorkbench({
                   : {}),
               });
               applyServerDay(res.day);
-              if (res.project) {
-                setProjects((prev) => ({
-                  ...prev,
-                  [language]: res.project,
-                }));
-              }
               const resetPath = defaultEntryPath(language, day.day);
+              setProjects(prev => ({
+                ...prev,
+                [language]: res.project ?? {
+                  ...prev[language],
+                  files: { [resetPath]: res.day.sources[language] },
+                },
+              }));
               setEntryFiles((prev) => ({ ...prev, [language]: resetPath }));
               openFile(resetPath);
               setWorkspaceRevision((r) => r + 1);
@@ -1777,6 +1783,9 @@ export default function AocWorkbench({
       ),
       render: () => (
         <div className="problem-description aoc-description">
+          {connection.kind === "signed-out" && (
+            <Button className="button secondary compact" onClick={onSyncBridgeAction}>Sign in to AoC for personal input and submissions</Button>
+          )}
           {fetchingDay && !part1HtmlSafe && (
             <EmptyState icon={<LoaderCircle className="spin" size={16} />}>
               Loading puzzle from adventofcode.com…
@@ -1819,7 +1828,7 @@ export default function AocWorkbench({
       title: "Files",
       icon: <FolderTree size={14} />,
       defaultZone: "left",
-      disabled: !features.fileExplorer,
+      disabled: !filesystemProjects || !features.fileExplorer,
       render: () => (
         <AocFileTree
           project={activeProject}
