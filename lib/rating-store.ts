@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SqlDatabase, SqlStatement } from "./db";
-import type { LanguageId } from "./languages";
+import { languageIdSchema, type LanguageId } from "./languages";
 import {
   DEFAULT_STARTING_TIER,
   EXCLUDED_LIST_SLUGS,
@@ -192,19 +192,18 @@ export class RatingStore {
   async hasPracticeLanguage(): Promise<boolean> {
     await this.ready();
     const saved = await this.readMeta<unknown>("practice_language");
-    return saved === "java" || saved === "cpp";
+    return languageIdSchema.safeParse(saved).success;
   }
 
   async getPracticeLanguage(fallback: LanguageId = "java"): Promise<LanguageId> {
     await this.ready();
     const saved = await this.readMeta<unknown>("practice_language");
-    if (saved === "java" || saved === "cpp") return saved;
-    return fallback;
+    return languageIdSchema.safeParse(saved).data ?? fallback;
   }
 
   async setPracticeLanguage(language: LanguageId): Promise<LanguageId> {
     await this.ready();
-    const normalized: LanguageId = language === "cpp" ? "cpp" : "java";
+    const normalized = languageIdSchema.parse(language);
     await this.writeMeta("practice_language", normalized);
     return normalized;
   }

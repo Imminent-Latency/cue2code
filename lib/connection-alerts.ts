@@ -359,7 +359,7 @@ export function getConnectionAlert({
   cppStatus,
   engineStatus,
 }: {
-  connection: BridgeConnection;
+  connection?: BridgeConnection;
   agentStatus: { signedIn?: boolean } | undefined;
   language: LanguageId;
   javaStatus: string;
@@ -368,7 +368,7 @@ export function getConnectionAlert({
 }): ConnectionAlert | null {
   const issues: ConnectionIssue[] = [];
 
-  if (connection.kind !== "checking" && connection.kind !== "ready") {
+  if (connection && connection.kind !== "checking" && connection.kind !== "ready") {
     const label = BRIDGE_ISSUE_LABELS[connection.kind];
     if (label) {
       issues.push({
@@ -378,7 +378,7 @@ export function getConnectionAlert({
       });
     }
   } else if (
-    connection.kind === "ready" &&
+    connection?.kind === "ready" &&
     language === "cpp" &&
     !isBridgeVersionAtLeast(connection.version, CPP_MIN_BRIDGE_VERSION)
   ) {
@@ -451,7 +451,7 @@ export function getConnectionPendingStatus({
   cppStatus,
   engineStatus,
 }: {
-  connection: BridgeConnection;
+  connection?: BridgeConnection;
   agentStatus: { signedIn?: boolean } | undefined;
   language: LanguageId;
   javaStatus: string;
@@ -461,7 +461,7 @@ export function getConnectionPendingStatus({
   const keys: string[] = [];
   const items: string[] = [];
 
-  if (connection.kind === "checking") {
+  if (connection?.kind === "checking") {
     keys.push("bridge:checking");
     items.push("Connecting to LeetCode…");
   }
