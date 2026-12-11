@@ -813,9 +813,12 @@ export class AttemptStore {
           ORDER BY evaluation.key DESC LIMIT 1
         ) AS gap,
         (
-          SELECT json_group_array(json_extract(segment.value, '$.date') ORDER BY segment.key)
-          FROM json_each(data, '$.workSegments') AS segment
-          WHERE json_extract(segment.value, '$.kind') = 'continuation'
+          SELECT json_group_array(segment_date) FROM (
+            SELECT json_extract(segment.value, '$.date') AS segment_date
+            FROM json_each(data, '$.workSegments') AS segment
+            WHERE json_extract(segment.value, '$.kind') = 'continuation'
+            ORDER BY segment.key
+          )
         ) AS continuationDates
       FROM attempts
       ORDER BY json_extract(data, '$.createdAt') DESC, rowid DESC
