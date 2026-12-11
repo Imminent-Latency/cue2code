@@ -1,3 +1,4 @@
+import type { Attempt } from "./types";
 import type { AttemptStore } from "./store";
 import { dayFromTimestamp } from "./rating-store";
 import {
@@ -15,7 +16,11 @@ import {
 } from "./skill-ratings";
 import { getCatalogSyncStatus } from "./catalog-sync";
 
-export async function buildRatingProfile(db: AttemptStore, now = Date.now()) {
+export async function buildRatingProfile(
+  db: AttemptStore,
+  now = Date.now(),
+  history?: Attempt[],
+) {
   const { state, trajectory: rawTrajectory } =
     await db.ratings.replayStateWithTrajectory();
   const day = dayFromTimestamp(now);
@@ -24,8 +29,8 @@ export async function buildRatingProfile(db: AttemptStore, now = Date.now()) {
   const jobs = await db.ratings.listJobs();
   const pendingJobs = jobs.filter((j) => j.status === "pending" || j.status === "running");
   const failedJobs = jobs.filter((j) => j.status === "failed");
-  const history = await db.history();
-  const attemptById = new Map(history.map((a) => [a.id, a]));
+  const attempts = history ?? (await db.history());
+  const attemptById = new Map(attempts.map((a) => [a.id, a]));
   const trajectory = (() => {
     if (!rawTrajectory.length) return [];
     const points = [
@@ -69,8 +74,8 @@ export async function buildRatingProfile(db: AttemptStore, now = Date.now()) {
     });
     return points;
   })();
-  const gate = nextAssessmentGate(history);
-  const deferredReflections = history
+  const gate = nextAssessmentGate(attempts);
+  const deferredReflections = attempts
     .filter((a) => !a.demonstration && a.phase === "review" && a.reflection?.coachingDeferred)
     .map((a) => ({
       attemptId: a.id,

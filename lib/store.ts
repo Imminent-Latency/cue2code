@@ -719,44 +719,81 @@ export class AttemptStore {
     return rows.map(({ data }) => JSON.parse(data));
   }
 
+  private listSummaryRows() {
+    return this.db.all<
+      Omit<AttemptSummary, "demonstration" | "continuationDates" | "language"> & {
+        demonstration: number | null;
+        continuationDates: string;
+        language: string | null;
+        deadline: number;
+      }
+    >(`
+      SELECT
+        json_extract(data, '$.id') AS id,
+        json_extract(data, '$.problem.title') AS title,
+        json_extract(data, '$.problem.titleSlug') AS slug,
+        json_extract(data, '$.problem.difficulty') AS difficulty,
+        json_extract(data, '$.createdAt') AS createdAt,
+        json_extract(data, '$.phase') AS phase,
+        json_extract(data, '$.budgetMs') AS budgetMs,
+        json_extract(data, '$.endedAt') AS endedAt,
+        json_extract(data, '$.deadline') AS deadline,
+        json_extract(data, '$.exposure') AS exposure,
+        json_extract(data, '$.lastSeq') AS events,
+        json_extract(data, '$.demonstration') AS demonstration,
+        json_extract(data, '$.language') AS language,
+        COALESCE((
+          SELECT json_extract(job.value, '$.summary.verdict')
+          FROM json_each(data, '$.jobs') AS job
+          WHERE json_extract(job.value, '$.kind') = 'submit'
+          ORDER BY job.key DESC LIMIT 1
+        ), 'Not submitted') AS verdict,
+        (
+          SELECT json_extract(evaluation.value, '$.gaps[0].skill')
+          FROM json_each(data, '$.evaluations') AS evaluation
+          WHERE json_array_length(evaluation.value, '$.gaps') > 0
+          ORDER BY evaluation.key DESC LIMIT 1
+        ) AS gap,
+        (
+          SELECT json_group_array(json_extract(segment.value, '$.date') ORDER BY segment.key)
+          FROM json_each(data, '$.workSegments') AS segment
+          WHERE json_extract(segment.value, '$.kind') = 'continuation'
+        ) AS continuationDates
+      FROM attempts
+      ORDER BY json_extract(data, '$.createdAt') DESC, rowid DESC
+    `);
+  }
+
   async list(): Promise<AttemptSummary[]> {
     await this.ready();
     const now = Date.now();
-    const rows = await this.records();
-    const out: AttemptSummary[] = [];
-    for (const row of rows) {
-      const a = await this.expire(row, now);
-      const continuationDates =
-        a.workSegments
-          ?.filter(
-            (s): s is Extract<typeof s, { kind: "continuation" }> =>
-              s.kind === "continuation",
-          )
-          .map((s) => s.date) ?? [];
-      out.push({
-        id: a.id,
-        title: a.problem.title,
-        slug: a.problem.titleSlug,
-        difficulty: a.problem.difficulty,
-        createdAt: a.createdAt,
-        phase: a.phase,
-        budgetMs: a.budgetMs,
-        endedAt: a.endedAt,
-        exposure: a.exposure,
-        verdict:
-          a.jobs.filter((j) => j.kind === "submit").at(-1)?.summary?.verdict ??
-          "Not submitted",
-        events: a.lastSeq,
-        gap: (
-          a.evaluations.findLast((ev) => Boolean(ev.gaps?.length)) ??
-          a.evaluations.at(-1)
-        )?.gaps[0]?.skill,
-        demonstration: a.demonstration,
-        language: attemptLanguage(a),
-        ...(continuationDates.length ? { continuationDates } : {}),
+    let rows = await this.listSummaryRows();
+    if (rows.some((row) => row.phase === "active" && now >= row.deadline)) {
+      // Reload candidates after acquiring the write transaction. A concurrent
+      // pause or resume may have changed the phase or deadline.
+      rows = await this.transaction(async () => {
+        const expired = await this.db.all<{ data: string }>(
+          `SELECT data FROM attempts
+           WHERE json_extract(data, '$.phase') = 'active'
+             AND json_extract(data, '$.deadline') <= ?`,
+          [now],
+        );
+        for (const { data } of expired) await this.expire(JSON.parse(data), now);
+        return this.listSummaryRows();
       });
     }
-    return out;
+    return rows.map(({ deadline: _deadline, demonstration, continuationDates, language, ...row }) => {
+      const dates = JSON.parse(continuationDates) as string[];
+      return {
+        ...row,
+        endedAt: row.endedAt ?? undefined,
+        exposure: row.exposure ?? undefined,
+        gap: row.gap ?? undefined,
+        demonstration: demonstration === null ? undefined : Boolean(demonstration),
+        language: attemptLanguage({ language }),
+        ...(dates.length ? { continuationDates: dates } : {}),
+      };
+    });
   }
 
   async history(): Promise<Attempt[]> {

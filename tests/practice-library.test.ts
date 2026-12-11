@@ -191,3 +191,49 @@ test("legacy WAL records migrate into isolated libraries, with recoverable repla
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("attempt summaries preserve ordering, expiry, verdict and continuation dates without recording hydration", async () => {
+  const db = await AttemptStore.open(":memory:", false, { seedHistory: false });
+  try {
+    const now = Date.now();
+    const expired = await db.create(
+      { ...demoProblem, titleSlug: "expired-fixture" }, 60_000, false, now - 120_000,
+    );
+    const paused = await db.create(
+      { ...demoProblem, titleSlug: "paused-fixture" }, 60_000, false, now - 120_000,
+    );
+    await db.transition(paused.id, "pause", now - 110_000);
+    const finished = await db.create(
+      { ...demoProblem, titleSlug: "finished-fixture" }, 60_000, false, now - 90_000,
+    );
+    const record = await db.transition(finished.id, "finish", now - 85_000);
+    const job = {
+      id: "fixture-job",
+      state: "complete" as const,
+      source: record.source,
+      seq: 0,
+      createdAt: now - 86_000,
+    };
+    record.jobs = [
+      { ...job, kind: "submit", summary: { verdict: "Wrong Answer" } },
+      { ...job, kind: "submit", summary: { verdict: "Accepted" } },
+      { ...job, kind: "run", summary: { verdict: "Runtime Error" } },
+    ] as typeof record.jobs;
+    await db.save(record);
+    const date = new Date(now).toISOString().slice(0, 10);
+    await db.recordContinuation(finished.id, { id: "continued", date, minutes: 10, note: "" });
+
+    const summaries = await db.list();
+    assert.deepEqual(summaries.map((row) => row.id), [finished.id, paused.id, expired.id]);
+    assert.equal(summaries[0].verdict, "Accepted");
+    assert.deepEqual(summaries[0].continuationDates, [date]);
+    assert.equal(summaries[1].phase, "paused");
+    assert.equal(summaries[1].endedAt, undefined);
+    assert.equal(summaries[2].phase, "review");
+    assert.equal(summaries[2].endedAt, expired.deadline);
+    assert.equal((await db.get(expired.id)).phase, "review");
+    assert.ok(summaries.every((row) => !("source" in row) && !("deadline" in row)));
+  } finally {
+    await db.close();
+  }
+});

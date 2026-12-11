@@ -41,7 +41,7 @@ export async function GET(req: Request) {
       profiles: await listProfiles(),
       importedHistory: await practice.imported(),
       recommendation: recommend(history),
-      ratings: await buildRatingProfile(practice),
+      ratings: await buildRatingProfile(practice, Date.now(), history),
       insights: buildPracticeInsights(history),
       skills: history.flatMap(
         (a) =>
