@@ -4,7 +4,7 @@ import { getPublishedEvalSnapshot, PUBLISHED_EVAL_MODES } from "@/lib/eval-bench
 import styles from "@/components/docs/docs.module.css";
 
 export const metadata: Metadata = {
-  title: "Eval Methodology & Results · Cue2Code Docs",
+  title: "Cue2Code · Docs · Eval methodology",
   description:
     "How Cue2Code evaluates coding coaches, evidence auditors, reference helpers, debriefs, and skill ratings.",
 };
@@ -15,25 +15,25 @@ export default function DocsEvalsPage() {
   return (
     <>
       <header className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>Eval Methodology &amp; Results</h1>
+        <h1 className={styles.pageTitle}>Eval methodology</h1>
         <p className={styles.lead}>
-          Every AI role in Cue2Code is evaluated independently against reproducible
-          fixtures, strict anti-spoiler policies, and deterministic production gates.
+          Every AI role in Cue2Code is evaluated on its own against reproducible
+          fixtures, anti-spoiler policies and deterministic production gates.
         </p>
       </header>
 
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Scorecard Across All 8 Eval Modes</h2>
+        <h2 className={styles.sectionTitle}>Scorecard across all {PUBLISHED_EVAL_MODES.length} eval modes</h2>
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead>
               <tr>
-                <th>Mode / Role</th>
-                <th>Fixtures</th>
-                <th>Models</th>
-                <th>All Gates Passing</th>
-                <th>Top Pass Rate</th>
-                <th>Fastest Passing Model</th>
+                <th>Mode and role</th>
+                <th className={styles.num}>Fixtures</th>
+                <th className={styles.num}>Models</th>
+                <th>Passing every gate</th>
+                <th>Top pass rate</th>
+                <th>Fastest passing model</th>
               </tr>
             </thead>
             <tbody>
@@ -50,23 +50,26 @@ export default function DocsEvalsPage() {
                 return (
                   <tr key={mode}>
                     <td>
-                      <strong>{board.label}</strong>
-                      <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                        {board.roleLabel}
-                      </div>
+                      <span className={styles.modelName}>{board.label}</span>
+                      <div className={styles.tableSub}>{board.roleLabel}</div>
                     </td>
-                    <td>{board.totalCases}</td>
-                    <td>{board.models.length}</td>
+                    <td className={styles.num}>{board.totalCases}</td>
+                    <td className={styles.num}>{board.models.length}</td>
                     <td>
                       {board.gatesTotal !== null ? (
-                        <span className={`${styles.pill} ${styles.pillMint}`}>
-                          {passing.length} / {board.models.length} ({board.gatesTotal}{" "}
-                          gates)
-                        </span>
+                        <>
+                          {passing.length} of {board.models.length}
+                          <div className={styles.tableSub}>
+                            {board.gatesTotal} gates
+                          </div>
+                        </>
                       ) : (
-                        <span className={styles.pill}>
-                          {passing.length} &ge; 95% pass
-                        </span>
+                        <>
+                          {passing.length} of {board.models.length}
+                          <div className={styles.tableSub}>
+                            no gates; pass rate of 95% or more
+                          </div>
+                        </>
                       )}
                     </td>
                     <td>
@@ -86,9 +89,9 @@ export default function DocsEvalsPage() {
           </table>
         </div>
         <p className={styles.sectionSub}>
-          Inspect per-model metrics and interactive scatter plots on{" "}
+          Per-model metrics and the speed against pass rate chart are on{" "}
           <Link href="/docs/leaderboards" className={styles.inlineLink}>
-            Model Leaderboards
+            Model leaderboards
           </Link>
           .
         </p>
@@ -100,8 +103,9 @@ export default function DocsEvalsPage() {
           <p className={styles.cardBody}>
             60 curated positive and negative fixtures test whether a model catches
             fabricated event sequence numbers, misquoted code, or goalposts shifted
-            mid-repair. Must clear <strong>100% blocking recall</strong>, &le;10%
-            false positives, 0% moving goalposts, and &le;8s p50.
+            mid-repair. A model must reach <strong>100% blocking recall</strong>,
+            at most 10% false positives, 0% moving goalposts and a median of 8s or
+            less.
           </p>
         </div>
         <div className={styles.card}>
@@ -137,9 +141,9 @@ export default function DocsEvalsPage() {
           </p>
         </div>
         <div className={styles.card}>
-          <h3 className={styles.cardTitle}>Coaching · Opening, Checkpoint &amp; Rollout</h3>
+          <h3 className={styles.cardTitle}>Coaching · Opening, checkpoint and rollout</h3>
           <p className={styles.cardBody}>
-            Single-turn (opening &amp; checkpoint) and multi-turn persona rollout
+            Single-turn (opening and checkpoint) and multi-turn persona rollout
             suites enforce anti-leakage prefix slicing (strictly{" "}
             <code className={styles.codeInline}>throughMessageIds &sube; priorMessages</code>)
             and pair deterministic checks with structured 1–5 pedagogical judge scores.
@@ -148,15 +152,15 @@ export default function DocsEvalsPage() {
       </section>
 
       <section className={styles.card}>
-        <h2 className={styles.cardTitle}>Running the Local Eval Suite</h2>
+        <h2 className={styles.cardTitle}>Running the Eval suite locally</h2>
         <p className={styles.cardBody}>
-          The full interactive Eval Suite dashboard and{" "}
-          <code className={styles.codeInline}>/api/evals/*</code> routes are packaged as
-          an optional module disabled by default outside local benchmarking workflows:
+          The interactive Eval suite dashboard and its{" "}
+          <code className={styles.codeInline}>/api/evals/*</code> routes are an optional
+          module, off by default:
         </p>
         <ul className={styles.proseList}>
           <li>
-            Start the local workspace with the Eval Suite tab enabled:{" "}
+            Start the local workspace with the Eval suite enabled:{" "}
             <code className={styles.codeInline}>npm run dev:evals</code> (or{" "}
             <code className={styles.codeInline}>C2C_ENABLE_EVAL_SUITE=1</code>).
           </li>
@@ -166,7 +170,7 @@ export default function DocsEvalsPage() {
             or <code className={styles.codeInline}>tsx tools/evals/auditor-eval.ts</code>.
           </li>
           <li>
-            Regenerate the published snapshot used by Docs &amp; Settings:{" "}
+            Regenerate the published snapshot used by these docs and Settings:{" "}
             <code className={styles.codeInline}>npm run eval:publish-snapshot</code>.
           </li>
         </ul>

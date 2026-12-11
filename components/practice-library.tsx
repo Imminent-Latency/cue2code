@@ -65,6 +65,14 @@ const when = (value: number) =>
     dateStyle: "medium",
     timeStyle: "short",
   });
+/** What people read for a session phase; the workspace tab title uses the same names. */
+export const SESSION_PHASE_LABELS: Record<Attempt["phase"], string> = {
+  active: "Coding",
+  paused: "Paused",
+  review: "Review",
+  learn: "Focused practice",
+  complete: "Completed",
+};
 const kindNames: Record<string, string> = {
   coding: "Coding",
   repository: "Repository",
@@ -244,7 +252,7 @@ export default function PracticeLibrary({
                   {a.verdict}
                 </span>
                 <span className="history-session-status">
-                  <span className="pill">{a.phase}</span>
+                  <span className="pill">{SESSION_PHASE_LABELS[a.phase] ?? a.phase}</span>
                   {timedOutAttemptIds.has(a.id) && (
                     <span className="pill warn">Timed out</span>
                   )}

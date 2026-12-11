@@ -1,7 +1,12 @@
+/* Public docs pages (/docs). They load app/globals.css through the root layout, so every colour,
+   space, radius and type size here comes from its tokens; nothing in this file names a colour.
+   Tags reuse the global `.pill`, the bounded table reuses `.earlier-show-all`, and the
+   leaderboard controls are the same Mantine inputs the workspace uses. */
+
 .shell {
   min-height: 100vh;
-  background: var(--bg, #131516);
-  color: var(--text, #e6e8e9);
+  background: var(--bg);
+  color: var(--text);
   display: flex;
   flex-direction: column;
 }
@@ -10,128 +15,132 @@
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(15, 17, 18, 0.92);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--line, #333637);
+  background: var(--well);
+  border-bottom: 1px solid var(--line);
 }
 
 .headerInner {
   max-width: 1240px;
+  min-height: 56px;
   margin: 0 auto;
-  padding: 12px 24px;
+  padding: var(--space-2) var(--space-6);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .headerLeft {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  align-items: baseline;
+  gap: var(--space-3);
 }
 
+/* Same wordmark as the workspace sidebar (`.brand` / `.brand-light` in app/globals.css). */
 .brand {
-  font-family: var(--heading, sans-serif);
+  font-family: var(--heading);
   font-weight: 600;
-  font-size: 18px;
-  letter-spacing: -0.02em;
-  color: var(--text, #e6e8e9);
+  font-size: 20px;
+  color: var(--text);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .brandLight {
-  color: var(--muted, #909497);
-  font-weight: 500;
+  font-weight: 400;
+  color: var(--text-2);
 }
 
-.docsBadge {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--line, #333637);
-  background: var(--panel, #1a1d1f);
-  color: var(--mint, #b8eacb);
+.docsLabel {
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--line);
+  font-size: var(--type-body);
+  color: var(--muted);
 }
 
 .appLink {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
+  min-height: 32px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
   font-size: 13px;
   font-weight: 500;
-  padding: 6px 12px;
-  border-radius: 6px;
-  border: 1px solid var(--line, #333637);
-  background: var(--panel, #1a1d1f);
-  color: var(--text, #e6e8e9);
   text-decoration: none;
-  transition: background 140ms ease, border-color 140ms ease;
+  transition:
+    background-color 120ms var(--ease),
+    border-color 120ms var(--ease);
 }
 
 .appLink:hover {
-  background: var(--panel-hover, #222526);
-  border-color: var(--line-strong, #4a4e50);
+  background: var(--panel-hover);
+  border-color: var(--line-strong);
 }
 
 .body {
   max-width: 1240px;
   width: 100%;
   margin: 0 auto;
-  padding: 28px 24px 64px;
+  padding: var(--space-8) var(--space-6) 64px;
   display: grid;
-  grid-template-columns: 230px minmax(0, 1fr);
-  gap: 32px;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: var(--space-8);
   align-items: start;
 }
 
 .sidebar {
   position: sticky;
-  top: 72px;
+  top: 88px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .sidebarLabel {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted, #909497);
-  padding: 0 10px 8px;
+  padding: 0 var(--space-3) var(--space-2);
+  font-size: var(--type-caption);
+  color: var(--muted);
 }
 
 .navItem {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  color: var(--text-2, #bbbec0);
-  text-decoration: none;
-  font-size: 13.5px;
-  font-weight: 500;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid transparent;
-  transition: background 120ms ease, color 120ms ease;
+  border-radius: var(--radius-md);
+  color: var(--text-2);
+  font-size: var(--type-body);
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    background-color 120ms var(--ease),
+    color 120ms var(--ease);
+}
+
+.navItem svg {
+  flex: none;
 }
 
 .navItem:hover {
-  background: var(--panel, #1a1d1f);
-  color: var(--text, #e6e8e9);
+  background: var(--panel);
+  color: var(--text);
 }
 
-.navItemActive {
-  background: var(--panel-hover, #222526);
-  border-color: var(--line, #333637);
-  color: var(--text, #e6e8e9);
+.navItemActive,
+.navItemActive:hover {
+  background: var(--panel-hover);
+  border-color: var(--line);
+  color: var(--text);
 }
 
 .navItemActive svg {
-  color: var(--mint, #b8eacb);
+  color: var(--mint);
 }
 
 .mobileNav {
@@ -142,408 +151,530 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--space-6);
 }
 
 .pageHeader {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .pageTitle {
-  font-family: var(--heading, sans-serif);
-  font-size: 30px;
-  line-height: 1.2;
-  font-weight: 600;
-  letter-spacing: -0.02em;
   margin: 0;
-  color: var(--text, #e6e8e9);
+  font-family: var(--heading);
+  font-size: var(--type-page-title);
+  line-height: 1.15;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text);
 }
 
 .lead {
   margin: 0;
-  font-size: 15px;
-  color: var(--text-2, #bbbec0);
   max-width: 72ch;
+  font-size: var(--type-body);
+  color: var(--text-2);
 }
 
+/* Label over figure, like the workspace stat tiles. */
 .statGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-3);
 }
 
 .statCard {
-  background: var(--panel, #1a1d1f);
-  border: 1px solid var(--line, #333637);
-  border-radius: 8px;
-  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-}
-
-.statValue {
-  font-size: 24px;
-  font-weight: 600;
-  color: var(--text, #e6e8e9);
-  line-height: 1.2;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
 }
 
 .statLabel {
-  font-size: 12px;
-  color: var(--muted, #909497);
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.statValue {
+  font-size: 28px;
+  line-height: 1.15;
+  color: var(--text);
 }
 
 .cardGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(252px, 1fr));
+  gap: var(--space-3);
 }
 
 .card {
-  background: var(--panel, #1a1d1f);
-  border: 1px solid var(--line, #333637);
-  border-radius: 8px;
-  padding: 18px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
 }
 
 .cardLink {
-  text-decoration: none;
   color: inherit;
-  transition: border-color 140ms ease, background 140ms ease;
+  text-decoration: none;
+  transition:
+    background-color 120ms var(--ease),
+    border-color 120ms var(--ease);
 }
 
 .cardLink:hover {
-  background: var(--panel-hover, #222526);
-  border-color: var(--line-strong, #4a4e50);
+  background: var(--panel-hover);
+  border-color: var(--line-strong);
 }
 
 .cardTitle {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text, #e6e8e9);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
+  font-size: var(--type-card-title);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.cardTitle svg {
+  flex: none;
+  color: var(--muted);
 }
 
 .cardBody {
   margin: 0;
-  font-size: 13.5px;
-  color: var(--text-2, #bbbec0);
+  font-size: var(--type-body);
+  color: var(--text-2);
+}
+
+/* The visible affordance of a card that is one link. */
+.cardAction {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  font-size: 13px;
+  color: var(--mint);
 }
 
 .section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
+}
+
+/* The level-3 switch between the views of a page. The page column already sets the gap. */
+.viewSwitch {
+  display: flex;
+}
+
+.viewSwitch :global(.section-switch) {
+  margin-bottom: 0;
 }
 
 .sectionTitle {
-  font-family: var(--heading, sans-serif);
-  font-size: 18px;
-  font-weight: 600;
   margin: 0;
-  color: var(--text, #e6e8e9);
+  font-family: var(--heading);
+  font-size: var(--type-section-title);
+  font-weight: 500;
+  color: var(--text);
 }
 
 .sectionSub {
+  margin: var(--space-1) 0 0;
+  max-width: 80ch;
+  font-size: var(--type-body);
+  color: var(--text-2);
+}
+
+/* The line a view opens with. The switch above it already names the view. */
+.viewNote {
   margin: 0;
-  font-size: 13.5px;
-  color: var(--text-2, #bbbec0);
+  max-width: 80ch;
+  font-size: var(--type-body);
+  color: var(--text-2);
 }
 
-.modeTabs {
+/* One toolbar per view: filters on the left, search and sort on the right. */
+.toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-}
-
-.modeTab {
-  appearance: none;
-  background: var(--panel, #1a1d1f);
-  border: 1px solid var(--line, #333637);
-  color: var(--text-2, #bbbec0);
-  border-radius: 6px;
-  padding: 6px 11px;
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.modeTab:hover {
-  background: var(--panel-hover, #222526);
-  color: var(--text, #e6e8e9);
-}
-
-.modeTabActive {
-  background: var(--mint-dark, #263e34);
-  border-color: var(--mint, #b8eacb);
-  color: var(--mint, #b8eacb);
-}
-
-.filterBar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px;
-  background: var(--panel, #1a1d1f);
-  border: 1px solid var(--line, #333637);
-  border-radius: 8px;
+  gap: var(--space-3);
 }
 
-.filterGroup {
+.toolbarGroup {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
   align-items: center;
+  gap: var(--space-3);
 }
 
-.chipBtn {
-  appearance: none;
-  background: var(--well, #0f1112);
-  border: 1px solid var(--line, #333637);
-  color: var(--text-2, #bbbec0);
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
+.modeSelect {
+  width: 280px;
+  max-width: 100%;
 }
 
-.chipBtn:hover {
-  border-color: var(--line-strong, #4a4e50);
-  color: var(--text, #e6e8e9);
+.searchInput {
+  width: 200px;
+  max-width: 100%;
 }
 
-.chipBtnActive {
-  background: var(--panel-active, #2b2e2f);
-  border-color: var(--mint, #b8eacb);
-  color: var(--mint, #b8eacb);
+.sortSelect {
+  width: 200px;
+  max-width: 100%;
 }
 
-.input,
-.select {
-  background: var(--well, #0f1112);
-  border: 1px solid var(--line, #333637);
-  color: var(--text, #e6e8e9);
-  border-radius: 6px;
-  padding: 5px 10px;
-  font-size: 12.5px;
+.gateList {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--type-caption);
+  color: var(--muted);
 }
 
-.checkboxLabel {
+/* A provider family is a data series: a dot in the series colour and a plain label. */
+.family {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
-  color: var(--text-2, #bbbec0);
-  cursor: pointer;
-}
-
-.pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  border: 1px solid var(--line, #333637);
-  background: var(--well, #0f1112);
-  color: var(--text-2, #bbbec0);
+  font-size: var(--type-caption);
+  color: var(--text-2);
   white-space: nowrap;
 }
 
-.pillMint {
-  background: rgba(184, 234, 203, 0.12);
-  border-color: rgba(184, 234, 203, 0.4);
-  color: var(--mint, #b8eacb);
-}
-
-.pillBlue {
-  background: rgba(140, 194, 255, 0.12);
-  border-color: rgba(140, 194, 255, 0.4);
-  color: var(--blue, #8cc2ff);
-}
-
-.pillAmber {
-  background: rgba(232, 196, 139, 0.12);
-  border-color: rgba(232, 196, 139, 0.4);
-  color: var(--amber, #e8c48b);
-}
-
-.pillPurple {
-  background: rgba(185, 165, 255, 0.14);
-  border-color: rgba(185, 165, 255, 0.4);
-  color: #d2c6ff;
+.familyDot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
 }
 
 .chartBox {
-  background: var(--panel, #1a1d1f);
-  border: 1px solid var(--line, #333637);
-  border-radius: 8px;
-  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
 }
 
 .chartHeader {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   align-items: baseline;
-  gap: 8px;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+
+.chartTitle {
+  margin: 0;
+  font-size: var(--type-card-title);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.chartNote {
+  font-size: var(--type-caption);
+  color: var(--muted);
+}
+
+.chartReadout {
+  font-size: var(--type-caption);
+  color: var(--text-2);
+}
+
+.chartReadout strong {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.chartSvg {
+  display: block;
+  width: 100%;
+}
+
+.chartSvg text {
+  font-size: 12px;
+  fill: var(--muted);
+}
+
+/* The label of the hovered point is drawn last, with a halo in the card colour so it reads
+   over neighbouring points. */
+.chartSvg .chartPointLabel {
+  font-weight: 500;
+  fill: var(--text);
+  stroke: var(--panel);
+  stroke-width: 4px;
+  paint-order: stroke;
+  pointer-events: none;
+}
+
+.chartPoint {
+  cursor: pointer;
+}
+
+.chartLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }
 
 .tableWrap {
-  background: var(--panel, #1a1d1f);
-  border: 1px solid var(--line, #333637);
-  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
   overflow-x: auto;
 }
 
+/* Figures align right, header and cells, so their digits line up; text columns stay left. */
 .table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
+  line-height: 1.4;
 }
 
-.table th {
-  text-align: left;
-  padding: 10px 12px;
-  font-size: 11.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted, #909497);
-  border-bottom: 1px solid var(--line, #333637);
-  white-space: nowrap;
-}
-
+.table th,
 .table td {
-  padding: 10px 12px;
-  border-bottom: 1px solid rgba(51, 54, 55, 0.55);
+  padding: var(--space-2) 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
   vertical-align: top;
 }
 
-.table tr:last-child td {
-  border-bottom: none;
+.table th:first-child,
+.table td:first-child {
+  padding-left: var(--space-4);
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: var(--space-4);
+}
+
+/* Two-word headers break where the markup says, so a column is only as wide as its figures. */
+.table th {
+  font-size: var(--type-caption);
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--muted);
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table .num {
+  text-align: right;
+}
+
+.table td.num {
+  white-space: nowrap;
+}
+
+.table .rank {
+  width: 1%;
+  color: var(--muted);
+}
+
+.tableEmpty {
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--muted);
+}
+
+.tableSub {
+  font-size: var(--type-caption);
+  color: var(--muted);
 }
 
 .modelCell {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .modelTitleRow {
   display: flex;
-  align-items: center;
-  gap: 6px;
   flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.modelName {
+  font-weight: 500;
+  color: var(--text);
 }
 
 .modelSpecCode {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11.5px;
-  color: var(--muted, #909497);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: var(--type-caption);
+  color: var(--muted);
+  white-space: nowrap;
 }
 
+.breakdown {
+  min-width: 180px;
+  color: var(--text-2);
+}
+
+.metric {
+  white-space: nowrap;
+}
+
+/* Neutral, like every progress and share bar in the workspace. */
 .passBarOuter {
   width: 72px;
-  height: 5px;
+  height: 4px;
+  margin: var(--space-1) 0 0 auto;
   border-radius: 999px;
-  background: var(--well, #0f1112);
+  background: var(--panel-active);
   overflow: hidden;
-  margin-top: 4px;
 }
 
 .passBarInner {
   height: 100%;
   border-radius: 999px;
-  background: var(--mint, #b8eacb);
+  background: var(--text-2);
+}
+
+.ok {
+  color: var(--mint);
+}
+
+.warn {
+  color: var(--amber);
+}
+
+.tableWrap :global(.earlier-show-all) {
+  border-top: 1px solid var(--line);
 }
 
 .roleCardGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-3);
+}
+
+/* A quiet text button: opens the role's leaderboard further down the page. */
+.textButton {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--mint);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.textButton:hover {
+  text-decoration: underline;
+}
+
+.textButton:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.textButton svg {
+  color: inherit;
 }
 
 .pickList {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .pickRow {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}
+
+.pickRow:last-child {
+  padding-bottom: 0;
+}
+
+.pickHead {
+  display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--well, #0f1112);
-  border: 1px solid rgba(51, 54, 55, 0.7);
-  font-size: 12.5px;
+  gap: var(--space-2);
 }
 
 .pickModel {
-  font-weight: 600;
-  color: var(--text, #e6e8e9);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
 }
 
 .pickMeta {
-  font-size: 11.5px;
-  color: var(--text-2, #bbbec0);
-  text-align: right;
+  font-size: var(--type-caption);
+  color: var(--text-2);
 }
 
-.callout {
-  padding: 14px 16px;
-  border-radius: 8px;
-  border: 1px solid rgba(184, 234, 203, 0.35);
-  background: rgba(38, 62, 52, 0.35);
-  font-size: 13.5px;
-  color: var(--text, #e6e8e9);
+.footnote {
+  margin: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--text-2);
 }
 
 .proseList {
   margin: 0;
-  padding-left: 20px;
+  padding-left: var(--space-5);
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  color: var(--text-2, #bbbec0);
-  font-size: 14px;
+  gap: var(--space-2);
+  font-size: var(--type-body);
+  color: var(--text-2);
+}
+
+.proseList strong,
+.cardBody strong,
+.lead strong {
+  font-weight: 500;
+  color: var(--text);
 }
 
 .codeInline {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-size: 12px;
-  padding: 1px 5px;
+  padding: 0 var(--space-1);
   border-radius: 4px;
-  background: var(--well, #0f1112);
-  border: 1px solid var(--line, #333637);
-  color: var(--text, #e6e8e9);
+  background: var(--well);
+  border: 1px solid var(--line);
+  color: var(--text);
 }
 
 .inlineLink {
-  color: var(--mint, #b8eacb);
+  color: var(--mint);
   text-decoration: none;
 }
 
@@ -554,8 +685,8 @@
 @media (max-width: 900px) {
   .body {
     grid-template-columns: 1fr;
-    padding: 18px 16px 48px;
-    gap: 18px;
+    padding: var(--space-5) var(--space-4) 48px;
+    gap: var(--space-5);
   }
 
   .sidebar {
@@ -565,6 +696,14 @@
   .mobileNav {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-1);
+  }
+
+  .headerInner {
+    padding-inline: var(--space-4);
+  }
+
+  .passBarOuter {
+    display: none;
   }
 }

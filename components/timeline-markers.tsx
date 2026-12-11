@@ -1444,7 +1444,8 @@ export function TimelineInspectorCard({
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        analyst ↗
+                        analyst
+                        <ArrowUpRight size={14} aria-hidden="true" />
                       </a>
                     )}
                   </div>

@@ -13,16 +13,16 @@ import styles from "./docs.module.css";
 
 const DOC_NAV = [
   { href: "/docs", label: "Overview", icon: BookOpen },
-  { href: "/docs/leaderboards", label: "Model Leaderboards", icon: Trophy },
-  { href: "/docs/evals", label: "Eval Methodology", icon: FlaskConical },
-  { href: "/docs/usage", label: "Platform Usage & BYOK", icon: SlidersHorizontal },
+  { href: "/docs/leaderboards", label: "Model leaderboards", icon: Trophy },
+  { href: "/docs/evals", label: "Eval methodology", icon: FlaskConical },
+  {
+    href: "/docs/usage",
+    label: "Platform usage and BYOK",
+    icon: SlidersHorizontal,
+  },
 ] as const;
 
-export default function DocsShell({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function DocsShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "/docs";
 
   const isActive = (href: string) => {
@@ -38,10 +38,10 @@ export default function DocsShell({
             <Link href="/" className={styles.brand} aria-label="Cue2Code home">
               cue2<span className={styles.brandLight}>code</span>
             </Link>
-            <span className={styles.docsBadge}>Docs</span>
+            <span className={styles.docsLabel}>Docs</span>
           </div>
           <Link href="/" className={styles.appLink}>
-            Open Workspace <ArrowUpRight size={14} />
+            Open workspace <ArrowUpRight size={14} />
           </Link>
         </div>
       </header>
@@ -55,7 +55,7 @@ export default function DocsShell({
               href={href}
               className={`${styles.navItem} ${isActive(href) ? styles.navItemActive : ""}`}
             >
-              <Icon size={15} />
+              <Icon size={16} />
               <span>{label}</span>
             </Link>
           ))}
@@ -68,7 +68,7 @@ export default function DocsShell({
               href={href}
               className={`${styles.navItem} ${isActive(href) ? styles.navItemActive : ""}`}
             >
-              <Icon size={15} />
+              <Icon size={16} />
               <span>{label}</span>
             </Link>
           ))}
