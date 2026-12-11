@@ -111,7 +111,7 @@ flowchart TD
 - **UI Primitives (`components/ui.tsx`)**: `Button`, `TextInput`, `Textarea`, `Panel`, `PageHeader`, `PageTabs`, `PageTabPanel`, `SectionSwitch`, `EmptyState`, `StatTile`, `ConfirmButton`.
 
 ## Notes
-- Browser tab titles identify the visible page. During an assessment, the title shows the current phase and problem name, including when the session pauses in the background.
+- Browser tab titles start with Cue2Code and identify the visible page. During an assessment, the title shows the current phase and problem name, including when the session pauses in the background.
 - **Persistent Shell Invariant**: Both `/` and `[...slug]` render `<Workspace initialPath={...} />`, while in-app navigation uses `window.history.pushState` rather than Next `<Link>` router transitions so live timers, `Recorder` buffers, Web Locks, and Monaco/JVM state are preserved (active attempts are explicitly auto-paused when navigating away).
 - **Tab Mount Preservation**: Both `WorkbenchShell` dock panels (`display: none`) and `SplitPane` collapsed halves (`display: none`) keep children mounted, whereas `PageTabs` in `SettingsView` uses `keepMounted={false}` so heavy settings/data panels mount only when active.
 - **Toast Keying Gotcha**: `ToastProvider` tracks dismissal by `(id, contentKey)`. Repeated transient errors that share the exact same `contentKey` stay suppressed unless a counter (such as `connectionReshowSeq`) changes `contentKey`.
