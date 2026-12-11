@@ -2508,7 +2508,7 @@ export default function Workspace({
   if (showOnboarding) {
     return (
       <>
-        <title>Welcome · Cue2Code</title>
+        <title>Cue2Code · Welcome</title>
         <WelcomeOnboarding
           key={activeProfileId}
           profileName={activeProfile?.name ?? "Default"}
@@ -2614,7 +2614,7 @@ export default function Workspace({
           : "")
       }
     >
-      <title>{`${tabContext} · Cue2Code`}</title>
+      <title>{`Cue2Code · ${tabContext}`}</title>
       <aside className="sidebar">
         <a
           className="brand"
