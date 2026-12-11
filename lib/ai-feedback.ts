@@ -19,6 +19,11 @@ import {
   type FeedbackSentiment,
 } from "./ai-feedback-types";
 
+type FeedbackExportFilters = {
+  kind?: FeedbackInteractionKind;
+  sentiment?: FeedbackSentiment;
+};
+
 export type AiFeedbackDeps = {
   attempt?: (id: string) => Attempt | Promise<Attempt>;
   aocHelp?: (day: number, year?: number) => AocHelpEntry[] | Promise<AocHelpEntry[]>;
@@ -203,10 +208,10 @@ export class AiFeedbackStore {
     return { items, total, countsBySentiment, countsByKind };
   }
 
-  async exportJsonl(options?: {
-    kind?: FeedbackInteractionKind;
-    sentiment?: FeedbackSentiment;
-  }): Promise<string> {
+  async writeJsonl(
+    options: FeedbackExportFilters | undefined,
+    writeLine: (line: string) => void | Promise<void>,
+  ): Promise<void> {
     await this.ready();
     const clauses: string[] = [];
     const args: Array<string | number> = [];
@@ -219,19 +224,45 @@ export class AiFeedbackStore {
       args.push(options.sentiment);
     }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-    const rows = await this.log.db.all<DiagnosticBundleRow & { summary: string }>(
-      `SELECT summary, bundle, artifactRef FROM ai_feedback
-       LEFT JOIN ai_feedback_bundle_artifacts ON feedbackId = id
-       ${where} ORDER BY createdAt ASC, ai_feedback.rowid ASC`,
-      args,
-    );
     const artifacts = diagnosticArtifacts(this.log);
-    const lines = [];
-    for (const row of rows) {
-      const summary = JSON.parse(row.summary) as AiFeedbackSummary;
-      const bundle = await readDiagnosticBundle<AiFeedbackRecord["bundle"]>(artifacts, row);
-      lines.push(JSON.stringify({ ...summary, bundle }));
-    }
+    await this.log.db.transaction(async (tx) => {
+      const selected = await tx.all<{ rowid: number; bytes: number }>(
+        `SELECT rowid, length(CAST(bundle AS BLOB)) AS bytes
+         FROM ai_feedback ${where} ORDER BY createdAt ASC, rowid ASC`,
+        args,
+      );
+
+      // Group only small inline bodies together. An individual large body
+      // above the target size gets its own read and is released before the next.
+      for (let cursor = 0; cursor < selected.length;) {
+        const ids: number[] = [];
+        let bytes = 0;
+        while (cursor < selected.length && ids.length < 50) {
+          const row = selected[cursor];
+          if (ids.length && bytes + row.bytes > 4 * 1024 * 1024) break;
+          ids.push(row.rowid);
+          bytes += row.bytes;
+          cursor++;
+        }
+        const rows = await tx.all<DiagnosticBundleRow & { summary: string }>(
+          `SELECT summary, bundle, artifactRef FROM ai_feedback
+           LEFT JOIN ai_feedback_bundle_artifacts ON feedbackId = id
+           WHERE ai_feedback.rowid IN (${ids.map(() => "?").join(",")})
+           ORDER BY createdAt ASC, ai_feedback.rowid ASC`,
+          ids,
+        );
+        for (const row of rows) {
+          const summary = JSON.parse(row.summary) as AiFeedbackSummary;
+          const bundle = await readDiagnosticBundle<AiFeedbackRecord["bundle"]>(artifacts, row);
+          await writeLine(JSON.stringify({ ...summary, bundle }));
+        }
+      }
+    }, "read");
+  }
+
+  async exportJsonl(options?: FeedbackExportFilters): Promise<string> {
+    const lines: string[] = [];
+    await this.writeJsonl(options, (line) => { lines.push(line); });
     return lines.join("\n");
   }
 

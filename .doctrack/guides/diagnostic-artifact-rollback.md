@@ -47,6 +47,8 @@ Each version 1 JSON reference includes the logical key, stored SHA-256 and byte 
 
 Use `--scope test` for the isolated sandbox database. The archive stores complete report and feedback JSON, including captured trace copies, with an integrity checksum and scope. Restore verifies before creating a new destination file, then inserts both families in one SQLite transaction. It preserves stable IDs and feedback subject keys. The archive is limited to 256 MiB and excludes opaque screenshot attachments and internal artifact paths. The test verifies restore after removing the original store.
 
+The feedback endpoint exports newline-delimited JSON in bounded batches. It prepares a consistent snapshot before sending the download.
+
 ## Rollout boundary
 
 - Inline removal and automatic expiry of unreferenced artifacts are disabled. Related references disappear with their records, while files remain available for recovery. A later cleanup must respect an explicitly measured grace period, in-flight publication, and the backup retention window.

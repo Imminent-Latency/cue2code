@@ -62,7 +62,7 @@ flowchart TD
   - Applies `redact()` to both `summary` and `bundle`, enforces a `64 MiB` (`64 * 1024 * 1024` bytes) encoded bundle ceiling, and upserts via `ON CONFLICT(subjectKey) DO UPDATE`.
 - **Queries & Dataset Export**: Async `get()`, `getBySubjectKey()`, `forAttempt()`, `forSubjectKeys()` (capped at 200 keys), `list()` (paginated 1–200 items, default 50, returning `countsBySentiment` and `countsByKind` rollups), and `exportJsonl()` (chronological `ORDER BY createdAt ASC, rowid ASC`, one `{ ...summary, bundle }` JSON line per record).
 
-- Feedback detail and JSONL exports resolve optional verified artifact references. A changed inline bundle takes precedence over a stale mirror. The upsert chooses the stable ID and inherited note inside the write transaction after capture.
+- Feedback detail and JSONL exports resolve optional verified artifact references. A changed inline bundle takes precedence over a stale mirror. The upsert chooses the stable ID and inherited note inside the write transaction after capture. The HTTP JSONL export renders from a single read snapshot in byte-bounded batches, then streams a private unlinked spool file.
 
 ### HTTP Endpoint (`app/api/feedback/route.ts`)
 - Enforces `localRequest(req)` (`runtime = "nodejs"`).
