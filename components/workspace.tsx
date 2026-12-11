@@ -196,6 +196,13 @@ const EVALS_TAB_LABELS: Record<EvalsTab, string> = {
   traces: "Trace inspector",
   docs: "Docs & architecture",
 };
+const SESSION_PHASE_LABELS: Record<Attempt["phase"], string> = {
+  active: "Coding",
+  paused: "Paused",
+  review: "Review",
+  learn: "Focused practice",
+  complete: "Completed",
+};
 const PRIMARY_NAV = [
   { id: "today", label: "Today", icon: Compass },
   { id: "catalog", label: "Problem library", icon: BookOpen },
@@ -227,9 +234,7 @@ export default function Workspace({
     () => parseAppRoute(initialPath) ?? { view: "today" },
     [initialPath],
   );
-  const [view, setView] = useState<View>(
-    initialRoute.view === "attempt" ? "today" : initialRoute.view,
-  );
+  const [view, setView] = useState<View>(initialRoute.view);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(
     initialRoute.view === "settings" ? initialRoute.page : "general",
   );
@@ -2380,36 +2385,39 @@ export default function Workspace({
   );
   if (showOnboarding) {
     return (
-      <WelcomeOnboarding
-        key={activeProfileId}
-        profileName={activeProfile?.name ?? "Default"}
-        initialLanguage={preferredLanguage}
-        javaStatus={javaStatus}
-        cppStatus={cppStatus}
-        engineStatuses={engineStatuses}
-        connection={connection}
-        agentStatus={agentStatus}
-        profiles={profiles}
-        disabled={!!busy}
-        error={error}
-        notice={notice}
-        busyText={busy}
-        onDismissError={() => setError("")}
-        onDismissNotice={() => setNotice("")}
-        onPreviewLanguage={() => {}}
-        onBridgeAction={connect}
-        onRecheckBridge={() => void checkBridge({ manual: true })}
-        onRefreshAgent={refreshRuntimes}
-        onSwitchProfile={handleSwitchProfile}
-        onCreateProfile={handleCreateProfile}
-        onRenameProfile={handleRenameProfile}
-        onDeleteProfile={handleDeleteProfile}
-        onComplete={async (lang) => {
-          setPreferredLanguage(lang);
-          await reload();
-        }}
-        onError={showError}
-      />
+      <>
+        <title>Welcome · Cue2Code</title>
+        <WelcomeOnboarding
+          key={activeProfileId}
+          profileName={activeProfile?.name ?? "Default"}
+          initialLanguage={preferredLanguage}
+          javaStatus={javaStatus}
+          cppStatus={cppStatus}
+          engineStatuses={engineStatuses}
+          connection={connection}
+          agentStatus={agentStatus}
+          profiles={profiles}
+          disabled={!!busy}
+          error={error}
+          notice={notice}
+          busyText={busy}
+          onDismissError={() => setError("")}
+          onDismissNotice={() => setNotice("")}
+          onPreviewLanguage={() => {}}
+          onBridgeAction={connect}
+          onRecheckBridge={() => void checkBridge({ manual: true })}
+          onRefreshAgent={refreshRuntimes}
+          onSwitchProfile={handleSwitchProfile}
+          onCreateProfile={handleCreateProfile}
+          onRenameProfile={handleRenameProfile}
+          onDeleteProfile={handleDeleteProfile}
+          onComplete={async (lang) => {
+            setPreferredLanguage(lang);
+            await reload();
+          }}
+          onError={showError}
+        />
+      </>
     );
   }
   const handleSidebarLinkClick = (
@@ -2467,6 +2475,14 @@ export default function Workspace({
               : attempt?.phase === "active"
                 ? "Assessment"
                 : "Your session";
+  let tabContext = breadcrumbLeaf;
+  if (view === "attempt" && attempt) {
+    tabContext = `${SESSION_PHASE_LABELS[attempt.phase]} · ${attempt.problem.title}`;
+  } else if (aocDayOpen) {
+    tabContext = `Day ${aocDay} · ${SECTION_LABELS.aoc}`;
+  } else if (breadcrumbSection && breadcrumbSection !== breadcrumbLeaf) {
+    tabContext = `${breadcrumbSection} · ${breadcrumbLeaf}`;
+  }
   return (
     <div
       className={
@@ -2476,6 +2492,7 @@ export default function Workspace({
           : "")
       }
     >
+      <title>{`${tabContext} · Cue2Code`}</title>
       <aside className="sidebar">
         <a
           className="brand"
@@ -2898,7 +2915,7 @@ export default function Workspace({
               onRevisit={(opts) => startRevisit(attempt, opts)}
             />
           ))}
-        {view === "attempt" && !attempt && !busy && (
+        {view === "attempt" && state && !attempt && !busy && (
           <div className="empty-state">
             Choose an assessment to get started.
           </div>
