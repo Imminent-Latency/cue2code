@@ -95,6 +95,7 @@ flowchart TD
 - [[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]
 
 ### Guides & Specs
+- [[guides/storage-archive-trials|Archive Layout Trials]]
 - [[guides/diagnostic-artifact-rollback|Diagnostic Artifact Compatibility and Rollback]]
 - [[guides/storage-baseline|Storage Inventory and Baseline]]
 - [[guides/setup|Setup Guide]] · [[guides/development|Development Guide]] · [[guides/testing|Testing Guide]]
@@ -116,6 +117,7 @@ flowchart TD
 | lib/db/context.ts                                          | storage-and-profiles             | sql-database-adapter              |
 | lib/db/conformance.ts                                      | storage-and-profiles             | sql-database-adapter              |
 | lib/db/index.ts                                            | storage-and-profiles             | sql-database-adapter              |
+| tools/storage-archive-trials.ts                            | storage-and-profiles             | storage-archive-trials           |
 | tools/storage-baseline.ts                                  | storage-and-profiles             | sqlite-attempt-store             |
 | lib/store.ts                                               | storage-and-profiles             | sqlite-attempt-store              |
 | lib/types.ts                                               | storage-and-profiles             | sqlite-attempt-store              |
