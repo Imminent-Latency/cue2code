@@ -10,7 +10,7 @@ files:
   - lib/browser-data.ts
   - app/api/profiles/route.ts
   - components/profile-switcher.tsx
-last_updated: 2026-12-10
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -52,7 +52,7 @@ Every profile isolates its own databases, backups, snapshots, and AoC workspaces
 
 ### Registry & Profile Lifecycle (`lib/profiles.ts`, `lib/practice-storage.mjs`)
 - **Atomic Registry Persistence**: `writeProfileRegistry()` writes `<practiceHome>/.profiles-<uuid>.tmp` (`0o600`) and atomically `renameSync`s to `profiles.json`. `readProfileRegistry()` filters invalid IDs/blank names and guarantees `"default"` exists.
-- **Read-Only Summary (`summarizeProfile()`)**: Checks `globalThis.duoPracticeStores` for an open cached `AttemptStore`; otherwise opens the inactive profile's `practice.sqlite` with `{ readOnly: true }` to inspect `library_meta` (`onboarding_state`, `practice_language`), `practice_launches`, and non-demonstration `attempts` counts.
+- **Read-Only Summary (`summarizeProfile()`)**: Checks `globalThis.duoPracticeStores` for an open cached `AttemptStore`; otherwise opens the inactive profile's `practice.sqlite` with `{ readOnly: true }` to inspect `library_meta` (`onboarding_state`, `practice_language`), `practice_launches`, and non-demonstration `attempts` counts. Both cached and uncached profile summaries call the same read-only SQL counter.
 - **Create (`createProfile()`)**: Validates name via `profileNameSchema` (1–40 trimmed chars), locates a catalog source (active profile or fallback Default profile), appends the new UUID profile as active in `profiles.json`, opens `database("practice")`, and copies the problem catalog via `nextStore.ratings.copyCatalogFrom()`. On failure, rolls back `profiles.json`, closes stores (`closeProfileStores`, `closeProfileTraceStores`, `closeProfileAocStores`), and deletes `profileDir(id)`.
 - **Switch / Rename / Delete**: `switchProfile()` updates `activeProfileId` and `lastUsedAt`. `renameProfile()` updates `name`. `deleteProfile()` rejects `DEFAULT_PROFILE_ID`, switches `activeProfileId` to `"default"` if deleting the active profile, closes practice/trace/AoC SQLite handles, and removes both `profileDir(id)` and `backupDir(id)`.
 - **Language Resolution (`resolveProfileLanguage`, `setActiveProfileLanguage`)**: Reads/writes `practice_language` in `db.ratings`; for the Default profile without `C2C_DATABASE`, mirrors `defaultLanguage` into global `agent-settings-store`.
