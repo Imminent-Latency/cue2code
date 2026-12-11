@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { Checkbox, Select, TextInput } from "@mantine/core";
+import { ArrowRight, Search } from "lucide-react";
 import {
   PROVIDER_FAMILY_LABELS,
   PUBLISHED_EVAL_MODES,
@@ -11,39 +13,59 @@ import {
   type PublishedLeaderboardModel,
 } from "@/lib/eval-benchmarks";
 import type { EvalLeaderboardMode } from "@/lib/eval-suite-types";
+import { useMeasuredWidth } from "@/components/rating-trajectory";
+import { SectionSwitch } from "@/components/ui";
 import styles from "./docs.module.css";
 
-type SortKey = "recommended" | "passRate" | "gates" | "latency" | "tokens" | "judge";
+type SortKey =
+  "recommended" | "passRate" | "gates" | "latency" | "tokens" | "judge";
+type ProviderFilter = "all" | ModelProviderFamily;
+type PageSection = "picks" | "explorer";
 
-const PROVIDER_FILTERS: Array<{ id: "all" | ModelProviderFamily; label: string }> = [
-  { id: "all", label: "All providers" },
-  { id: "open-weights", label: "Open Weights" },
-  { id: "openai", label: "OpenAI" },
-  { id: "anthropic", label: "Anthropic" },
-  { id: "gemini", label: "Google Gemini" },
+/** The page shows one of its two sections at a time, so neither view runs long. */
+const PAGE_SECTIONS: Array<{ value: PageSection; label: string }> = [
+  { value: "picks", label: "Recommended picks" },
+  { value: "explorer", label: "Benchmark explorer" },
 ];
 
-const PROVIDER_COLORS: Record<ModelProviderFamily, string> = {
-  "open-weights": "#b8eacb",
-  openai: "#8cc2ff",
-  anthropic: "#e8c48b",
-  gemini: "#d2c6ff",
-  other: "#909497",
+const CHART_FAMILIES: ModelProviderFamily[] = [
+  "open-weights",
+  "openai",
+  "anthropic",
+  "gemini",
+];
+
+const PROVIDER_FILTERS: Array<{ value: ProviderFilter; label: string }> = [
+  { value: "all", label: "All providers" },
+  ...CHART_FAMILIES.map((family) => ({
+    value: family,
+    label: PROVIDER_FAMILY_LABELS[family],
+  })),
+];
+
+/** A provider family is a data series, so its colour comes from the app's series tokens. */
+const FAMILY_COLORS: Record<ModelProviderFamily, string> = {
+  "open-weights": "var(--mint)",
+  openai: "var(--blue)",
+  anthropic: "var(--amber)",
+  gemini: "var(--wf-tone-analysis)",
+  other: "var(--muted)",
 };
 
-function providerPillClass(family: ModelProviderFamily): string {
-  switch (family) {
-    case "open-weights":
-      return `${styles.pill} ${styles.pillMint}`;
-    case "openai":
-      return `${styles.pill} ${styles.pillBlue}`;
-    case "anthropic":
-      return `${styles.pill} ${styles.pillAmber}`;
-    case "gemini":
-      return `${styles.pill} ${styles.pillPurple}`;
-    default:
-      return styles.pill;
-  }
+/** Rows shown before "Show all N (M more)", as in the workspace leaderboards. */
+const ROW_LIMIT = 12;
+
+function Family({ family }: { family: ModelProviderFamily }) {
+  return (
+    <span className={styles.family}>
+      <span
+        className={styles.familyDot}
+        style={{ background: FAMILY_COLORS[family] }}
+        aria-hidden="true"
+      />
+      {PROVIDER_FAMILY_LABELS[family]}
+    </span>
+  );
 }
 
 function formatSec(ms: number): string {
@@ -94,6 +116,25 @@ function renderModeMetricsCell(
   return parts.join(" · ") || "—";
 }
 
+/** A row's metrics, each kept on one line so the cell wraps between metrics and never inside one. */
+function Metrics({ text }: { text: string }) {
+  const parts = text.split(" · ");
+  return (
+    <>
+      {parts.map((part, index) => (
+        <span key={`${index}:${part}`}>
+          <span className={styles.metric}>
+            {part}
+            {index < parts.length - 1 ? " ·" : ""}
+          </span>{" "}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/** Pass rate against median latency, drawn at the real width of its card so the labels stay
+    12px at every viewport (a scaled viewBox shrinks them). */
 function SpeedAccuracyChart({
   models,
   modeLabel,
@@ -101,6 +142,7 @@ function SpeedAccuracyChart({
   models: PublishedLeaderboardModel[];
   modeLabel: string;
 }) {
+  const [plotRef, measuredWidth] = useMeasuredWidth<HTMLDivElement>(760);
   const [hoveredSpec, setHoveredSpec] = useState<string | null>(null);
   const plottable = useMemo(
     () => models.filter((m) => m.medianDurationMs > 0 && m.totalCases > 0),
@@ -109,16 +151,17 @@ function SpeedAccuracyChart({
 
   if (plottable.length === 0) return null;
 
-  const width = 760;
-  const height = 220;
-  const padL = 48;
-  const padR = 24;
-  const padT = 18;
-  const padB = 34;
+  const width = Math.max(280, measuredWidth);
+  const height = 252;
+  const padL = 44;
+  const padR = 16;
+  const padT = 28;
+  const padB = 32;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
-  const maxSec = Math.max(5, ...plottable.map((m) => m.medianDurationMs / 1000)) * 1.08;
+  const maxSec =
+    Math.max(5, ...plottable.map((m) => m.medianDurationMs / 1000)) * 1.08;
   const minPass = Math.max(
     0,
     Math.min(...plottable.map((m) => m.passRatePct), 70) - 5,
@@ -128,142 +171,127 @@ function SpeedAccuracyChart({
   const xOf = (sec: number) => padL + (sec / maxSec) * plotW;
   const yOf = (pct: number) => padT + ((100 - pct) / passSpan) * plotH;
 
-  const hovered = plottable.find((m) => m.modelSpec === hoveredSpec) ?? plottable[0];
+  const hovered =
+    plottable.find((m) => m.modelSpec === hoveredSpec) ?? plottable[0];
   const yTicks = [100, Math.round((100 + minPass) / 2), Math.round(minPass)];
-  const xTicks = [0, Math.round(maxSec * 0.33), Math.round(maxSec * 0.66), Math.round(maxSec)];
+  const xTicks = [
+    0,
+    Math.round(maxSec * 0.33),
+    Math.round(maxSec * 0.66),
+    Math.round(maxSec),
+  ];
+  const labelFlipX = width - 180;
+  const hoveredX = xOf(hovered.medianDurationMs / 1000);
+  const hoveredY = yOf(hovered.passRatePct);
 
   return (
     <div className={styles.chartBox}>
       <div className={styles.chartHeader}>
         <div>
-          <strong style={{ fontSize: 13.5 }}>
-            {modeLabel} · Pass Rate vs. Median Latency
-          </strong>
-          <span style={{ fontSize: 12, color: "var(--muted)", marginLeft: 8 }}>
-            Top-left is faster and more accurate (hover a point for details)
+          <h3 className={styles.chartTitle}>
+            {modeLabel}: pass rate against median latency
+          </h3>
+          <span className={styles.chartNote}>
+            Up and to the left is more accurate and faster. Hover a point for
+            its figures.
           </span>
         </div>
         {hovered && (
-          <span style={{ fontSize: 12, color: "var(--text-2)" }}>
+          <span className={styles.chartReadout}>
             <strong>{hovered.displayName}</strong> · {hovered.passRatePct}% (
             {hovered.coachOkCount}/{hovered.totalCases}) · p50{" "}
             {formatSec(hovered.medianDurationMs)} ·{" "}
-            {formatTokens(hovered.tokensPerApproved)} tok/ok
+            {formatTokens(hovered.tokensPerApproved)} tokens per pass
           </span>
         )}
       </div>
 
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        style={{ width: "100%", height: "auto", maxHeight: 240, display: "block" }}
-        role="img"
-        aria-label={`${modeLabel} pass rate vs latency scatter chart`}
-      >
-        {yTicks.map((tick) => {
-          const y = yOf(tick);
-          return (
-            <g key={tick}>
-              <line
-                x1={padL}
-                y1={y}
-                x2={width - padR}
-                y2={y}
-                stroke="#2b2e2f"
-                strokeDasharray="3 3"
-              />
-              <text
-                x={padL - 8}
-                y={y + 4}
-                textAnchor="end"
-                fontSize="11"
-                fill="#909497"
-              >
-                {tick}%
-              </text>
-            </g>
-          );
-        })}
-
-        {xTicks.map((tick) => {
-          const x = xOf(tick);
-          return (
-            <g key={tick}>
-              <line
-                x1={x}
-                y1={padT}
-                x2={x}
-                y2={height - padB}
-                stroke="#222526"
-              />
-              <text
-                x={x}
-                y={height - 10}
-                textAnchor="middle"
-                fontSize="11"
-                fill="#909497"
-              >
-                {tick}s
-              </text>
-            </g>
-          );
-        })}
-
-        {plottable.map((m) => {
-          const cx = xOf(m.medianDurationMs / 1000);
-          const cy = yOf(m.passRatePct);
-          const color = PROVIDER_COLORS[m.providerFamily];
-          const isHovered = hovered?.modelSpec === m.modelSpec;
-          const allGates =
-            m.gatesTotal !== null && m.gatesPassed === m.gatesTotal;
-          return (
-            <g
-              key={`${m.modelSpec}:${m.harness}`}
-              onMouseEnter={() => setHoveredSpec(m.modelSpec)}
-              style={{ cursor: "pointer" }}
-            >
-              <circle
-                cx={cx}
-                cy={cy}
-                r={isHovered ? 6.5 : 4.8}
-                fill={color}
-                fillOpacity={allGates || m.gatesTotal === null ? 0.92 : 0.45}
-                stroke={isHovered ? "#ffffff" : "#131516"}
-                strokeWidth={isHovered ? 1.8 : 1}
-              />
-              {isHovered && (
-                <text
-                  x={cx > width - 170 ? cx - 9 : cx + 9}
-                  y={cy < 28 ? cy + 14 : cy - 6}
-                  textAnchor={cx > width - 170 ? "end" : "start"}
-                  fontSize="11.5"
-                  fontWeight="600"
-                  fill="#e6e8e9"
-                >
-                  {m.displayName}
+      <div ref={plotRef}>
+        <svg
+          className={styles.chartSvg}
+          width={width}
+          height={height}
+          viewBox={`0 0 ${width} ${height}`}
+          role="img"
+          aria-label={`${modeLabel}: pass rate against median latency. The table below lists the same figures.`}
+        >
+          {yTicks.map((tick) => {
+            const y = yOf(tick);
+            return (
+              <g key={tick}>
+                <line
+                  x1={padL}
+                  y1={y}
+                  x2={width - padR}
+                  y2={y}
+                  stroke="var(--line)"
+                  strokeDasharray="3 3"
+                />
+                <text x={padL - 8} y={y + 4} textAnchor="end">
+                  {tick}%
                 </text>
-              )}
-            </g>
-          );
-        })}
-      </svg>
+              </g>
+            );
+          })}
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 11.5, color: "var(--muted)" }}>
-        {(["open-weights", "openai", "anthropic", "gemini"] as ModelProviderFamily[]).map(
-          (fam) => (
-            <span key={fam} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-              <span
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: "50%",
-                  background: PROVIDER_COLORS[fam],
-                  display: "inline-block",
-                }}
-              />
-              {PROVIDER_FAMILY_LABELS[fam]}
-            </span>
-          ),
-        )}
+          {xTicks.map((tick) => {
+            const x = xOf(tick);
+            return (
+              <g key={tick}>
+                <line
+                  x1={x}
+                  y1={padT}
+                  x2={x}
+                  y2={height - padB}
+                  stroke="var(--panel-hover)"
+                />
+                <text x={x} y={height - 10} textAnchor="middle">
+                  {tick}s
+                </text>
+              </g>
+            );
+          })}
+
+          {plottable.map((m) => {
+            const cx = xOf(m.medianDurationMs / 1000);
+            const cy = yOf(m.passRatePct);
+            const isHovered = hovered?.modelSpec === m.modelSpec;
+            const allGates =
+              m.gatesTotal !== null && m.gatesPassed === m.gatesTotal;
+            return (
+              <g
+                key={`${m.modelSpec}:${m.harness}`}
+                className={styles.chartPoint}
+                onMouseEnter={() => setHoveredSpec(m.modelSpec)}
+              >
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={isHovered ? 7 : 5}
+                  fill={FAMILY_COLORS[m.providerFamily]}
+                  fillOpacity={allGates || m.gatesTotal === null ? 0.92 : 0.45}
+                  stroke={isHovered ? "var(--text)" : "var(--panel)"}
+                  strokeWidth={isHovered ? 2 : 1}
+                />
+              </g>
+            );
+          })}
+
+          <text
+            className={styles.chartPointLabel}
+            x={hoveredX > labelFlipX ? hoveredX - 12 : hoveredX + 12}
+            y={hoveredY - 12}
+            textAnchor={hoveredX > labelFlipX ? "end" : "start"}
+          >
+            {hovered.displayName}
+          </text>
+        </svg>
+      </div>
+
+      <div className={styles.chartLegend}>
+        {CHART_FAMILIES.map((family) => (
+          <Family key={family} family={family} />
+        ))}
       </div>
     </div>
   );
@@ -274,14 +302,38 @@ export default function ModelLeaderboardsClient({
 }: {
   snapshot: PublishedEvalSnapshot;
 }) {
-  const [selectedMode, setSelectedMode] = useState<EvalLeaderboardMode>("auditor");
-  const [providerFilter, setProviderFilter] = useState<"all" | ModelProviderFamily>("all");
+  const [selectedMode, setSelectedMode] =
+    useState<EvalLeaderboardMode>("auditor");
+  const [providerFilter, setProviderFilter] = useState<ProviderFilter>("all");
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<SortKey>("recommended");
   const [onlyAllGates, setOnlyAllGates] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [section, setSection] = useState<PageSection>("picks");
 
   const activeBoard: PublishedLeaderboard = snapshot.leaderboards[selectedMode];
   const hasGates = activeBoard.gatesTotal !== null;
+  const hasJudge =
+    selectedMode === "opening" ||
+    selectedMode === "checkpoint" ||
+    selectedMode === "rollout";
+
+  const selectMode = (mode: EvalLeaderboardMode) => {
+    setSelectedMode(mode);
+    setShowAll(false);
+    if (snapshot.leaderboards[mode].gatesTotal === null) {
+      setOnlyAllGates(false);
+      if (sortBy === "gates") setSortBy("recommended");
+    }
+    if (
+      sortBy === "judge" &&
+      mode !== "opening" &&
+      mode !== "checkpoint" &&
+      mode !== "rollout"
+    ) {
+      setSortBy("recommended");
+    }
+  };
 
   const filteredModels = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -306,7 +358,10 @@ export default function ModelLeaderboardsClient({
 
     return [...list].sort((a, b) => {
       if (sortBy === "passRate") {
-        return b.passRatePct - a.passRatePct || a.medianDurationMs - b.medianDurationMs;
+        return (
+          b.passRatePct - a.passRatePct ||
+          a.medianDurationMs - b.medianDurationMs
+        );
       }
       if (sortBy === "gates") {
         return (
@@ -329,267 +384,309 @@ export default function ModelLeaderboardsClient({
       }
       return 0;
     });
-  }, [activeBoard.models, hasGates, onlyAllGates, providerFilter, search, sortBy]);
+  }, [
+    activeBoard.models,
+    hasGates,
+    onlyAllGates,
+    providerFilter,
+    search,
+    sortBy,
+  ]);
+
+  const visibleModels = showAll
+    ? filteredModels
+    : filteredModels.slice(0, ROW_LIMIT);
+  const columnCount = hasGates ? 7 : 6;
+
+  const sortOptions: Array<{ value: SortKey; label: string }> = [
+    { value: "recommended", label: "Recommended order" },
+    { value: "passRate", label: "Highest pass rate" },
+    ...(hasGates
+      ? [{ value: "gates" as const, label: "Most gates passed" }]
+      : []),
+    { value: "latency", label: "Fastest (p50)" },
+    { value: "tokens", label: "Fewest tokens per pass" },
+    ...(hasJudge
+      ? [{ value: "judge" as const, label: "Highest judge score" }]
+      : []),
+  ];
 
   return (
     <>
       <header className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>Model Leaderboards</h1>
+        <h1 className={styles.pageTitle}>Model leaderboards</h1>
         <p className={styles.lead}>
           Compare {snapshot.summary.totalBenchmarkedModels} models across all{" "}
-          {snapshot.summary.totalModes} Cue2Code agent roles to tailor your BYOK
-          routing in <strong>Settings → General</strong>. All benchmarks run at{" "}
-          <code className={styles.codeInline}>low</code> reasoning effort.
+          {snapshot.summary.totalModes} Cue2Code agent roles before you choose a
+          model for each role in <strong>Settings → General</strong>. Every
+          benchmark runs at <code className={styles.codeInline}>low</code>{" "}
+          reasoning effort.
         </p>
       </header>
 
-      <section className={styles.section}>
-        <div>
-          <h2 className={styles.sectionTitle}>Recommended BYOK Picks by Role</h2>
-          <p className={styles.sectionSub}>
-            Top gate-passing model per provider family for each configurable role. Click
-            any role card to inspect its full leaderboard below.
-          </p>
-        </div>
+      <div className={styles.viewSwitch}>
+        <SectionSwitch
+          aria-label="Leaderboard view"
+          value={section}
+          onChange={setSection}
+          data={PAGE_SECTIONS}
+        />
+      </div>
 
-        <div className={styles.roleCardGrid}>
-          {snapshot.recommendedByRole.map((role) => (
-            <div key={role.roleId} className={styles.card}>
-              <div className={styles.cardTitle}>
-                <span>{role.roleLabel}</span>
-                <button
-                  type="button"
-                  className={styles.chipBtn}
-                  onClick={() => {
-                    setSelectedMode(role.mode);
-                    setOnlyAllGates(false);
-                  }}
-                >
-                  Inspect {snapshot.leaderboards[role.mode].totalCases} cases ↓
-                </button>
-              </div>
-              <p className={styles.cardBody}>{role.description}</p>
-              <div className={styles.pickList}>
-                {role.picks.map((pick) => (
-                  <div key={`${role.roleId}:${pick.providerFamily}`} className={styles.pickRow}>
-                    <div>
-                      <span className={providerPillClass(pick.providerFamily)}>
-                        {pick.providerLabel}
-                      </span>{" "}
-                      <span className={styles.pickModel}>{pick.displayName}</span>
+      {section === "picks" && (
+        <section className={styles.section} aria-label="Recommended picks">
+          <p className={styles.viewNote}>
+            The top gate-passing model from each provider family, for every role
+            you can configure.
+          </p>
+
+          <div className={styles.roleCardGrid}>
+            {snapshot.recommendedByRole.map((role) => (
+              <div key={role.roleId} className={styles.card}>
+                <div className={styles.cardTitle}>
+                  <span>{role.roleLabel}</span>
+                  <button
+                    type="button"
+                    className={styles.textButton}
+                    aria-label={`Open the ${role.roleLabel} leaderboard`}
+                    onClick={() => {
+                      selectMode(role.mode);
+                      setOnlyAllGates(false);
+                      setSection("explorer");
+                    }}
+                  >
+                    {snapshot.leaderboards[role.mode].totalCases} cases
+                    <ArrowRight size={14} />
+                  </button>
+                </div>
+                <p className={styles.cardBody}>{role.description}</p>
+                <div className={styles.pickList}>
+                  {role.picks.map((pick) => (
+                    <div
+                      key={`${role.roleId}:${pick.providerFamily}`}
+                      className={styles.pickRow}
+                    >
+                      <div className={styles.pickHead}>
+                        <span className={styles.pickModel}>
+                          {pick.displayName}
+                        </span>
+                        <Family family={pick.providerFamily} />
+                      </div>
+                      <div className={styles.pickMeta}>{pick.highlight}</div>
                     </div>
-                    <div className={styles.pickMeta}>{pick.highlight}</div>
-                  </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {section === "explorer" && (
+        <section className={styles.section} aria-label="Benchmark explorer">
+          <p className={styles.viewNote}>{activeBoard.description}</p>
+
+          <div className={styles.toolbar}>
+            <div className={styles.toolbarGroup}>
+              <Select
+                className={styles.modeSelect}
+                aria-label="Benchmark"
+                allowDeselect={false}
+                value={selectedMode}
+                data={PUBLISHED_EVAL_MODES.map((mode) => ({
+                  value: mode,
+                  label: `${snapshot.leaderboards[mode].label} · ${snapshot.leaderboards[mode].totalCases} cases`,
+                }))}
+                onChange={(value) =>
+                  value && selectMode(value as EvalLeaderboardMode)
+                }
+              />
+              <Select
+                className={styles.sortSelect}
+                aria-label="Provider family"
+                allowDeselect={false}
+                value={providerFilter}
+                data={PROVIDER_FILTERS}
+                onChange={(value) => {
+                  setProviderFilter((value ?? "all") as ProviderFilter);
+                  setShowAll(false);
+                }}
+              />
+            </div>
+
+            <div className={styles.toolbarGroup}>
+              <TextInput
+                className={styles.searchInput}
+                type="search"
+                placeholder="Search models"
+                aria-label="Search models"
+                leftSection={<Search size={14} />}
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.currentTarget.value);
+                  setShowAll(false);
+                }}
+              />
+              <Select
+                className={styles.sortSelect}
+                aria-label="Sort models"
+                allowDeselect={false}
+                value={sortBy}
+                data={sortOptions}
+                onChange={(value) =>
+                  setSortBy((value ?? "recommended") as SortKey)
+                }
+              />
+            </div>
+          </div>
+
+          {hasGates && (
+            <div className={styles.toolbar}>
+              <div className={styles.gateList}>
+                <span>Gates</span>
+                {activeBoard.gateLabels.map((gate) => (
+                  <span key={gate} className="pill">
+                    {gate}
+                  </span>
                 ))}
               </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className={styles.section} aria-label="Interactive mode explorer">
-        <div>
-          <h2 className={styles.sectionTitle}>Full Benchmark Explorer</h2>
-          <p className={styles.sectionSub}>
-            {activeBoard.title} — {activeBoard.description}
-          </p>
-        </div>
-
-        <div className={styles.modeTabs} role="tablist" aria-label="Eval modes">
-          {PUBLISHED_EVAL_MODES.map((mode) => {
-            const b = snapshot.leaderboards[mode];
-            const active = mode === selectedMode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={`${styles.modeTab} ${active ? styles.modeTabActive : ""}`}
-                onClick={() => {
-                  setSelectedMode(mode);
-                  if (snapshot.leaderboards[mode].gatesTotal === null) {
-                    setOnlyAllGates(false);
-                  }
+              <Checkbox
+                label={`Only models passing all ${activeBoard.gatesTotal} gates`}
+                checked={onlyAllGates}
+                onChange={(e) => {
+                  setOnlyAllGates(e.currentTarget.checked);
+                  setShowAll(false);
                 }}
-              >
-                <span>{b.label}</span>
-                <span style={{ opacity: 0.72, fontSize: 11 }}>{b.totalCases}</span>
-              </button>
-            );
-          })}
-        </div>
+              />
+            </div>
+          )}
 
-        <div className={styles.filterBar}>
-          <div className={styles.filterGroup}>
-            {PROVIDER_FILTERS.map((pf) => (
-              <button
-                key={pf.id}
-                type="button"
-                className={`${styles.chipBtn} ${
-                  providerFilter === pf.id ? styles.chipBtnActive : ""
-                }`}
-                onClick={() => setProviderFilter(pf.id)}
-              >
-                {pf.label}
-              </button>
-            ))}
-          </div>
+          <SpeedAccuracyChart
+            models={filteredModels}
+            modeLabel={activeBoard.label}
+          />
 
-          <div className={styles.filterGroup}>
-            <input
-              type="search"
-              className={styles.input}
-              placeholder="Search model..."
-              aria-label="Search models"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <select
-              className={styles.select}
-              aria-label="Sort models"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortKey)}
-            >
-              <option value="recommended">Sort: Recommended</option>
-              <option value="passRate">Sort: Pass rate</option>
-              {hasGates && <option value="gates">Sort: Gates passed</option>}
-              <option value="latency">Sort: Fastest (p50)</option>
-              <option value="tokens">Sort: Token efficiency</option>
-              {(selectedMode === "opening" ||
-                selectedMode === "checkpoint" ||
-                selectedMode === "rollout") && (
-                <option value="judge">Sort: Judge score</option>
-              )}
-            </select>
-            {hasGates && (
-              <label className={styles.checkboxLabel}>
-                <input
-                  type="checkbox"
-                  checked={onlyAllGates}
-                  onChange={(e) => setOnlyAllGates(e.target.checked)}
-                />
-                <span>
-                  All {activeBoard.gatesTotal} gates only
-                </span>
-              </label>
-            )}
-          </div>
-        </div>
-
-        {activeBoard.gateLabels.length > 0 && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, fontSize: 12, color: "var(--text-2)" }}>
-            <span style={{ color: "var(--muted)" }}>Passing gates:</span>
-            {activeBoard.gateLabels.map((gate) => (
-              <span key={gate} className={styles.pill}>
-                {gate}
-              </span>
-            ))}
-          </div>
-        )}
-
-        <SpeedAccuracyChart models={filteredModels} modeLabel={activeBoard.label} />
-
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Model</th>
-                <th>Pass Rate</th>
-                {hasGates && <th>Gates</th>}
-                <th>Role Breakdown</th>
-                <th>Latency (p50 / p95)</th>
-                <th>Tokens / OK</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredModels.length === 0 ? (
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
                 <tr>
-                  <td colSpan={hasGates ? 7 : 6} style={{ color: "var(--muted)", textAlign: "center", padding: 24 }}>
-                    No benchmarked models match your current filter.
-                  </td>
+                  <th className={styles.rank}>#</th>
+                  <th>Model</th>
+                  <th className={styles.num}>Pass rate</th>
+                  {hasGates && <th className={styles.num}>Gates</th>}
+                  <th>Role breakdown</th>
+                  <th className={styles.num}>
+                    Latency
+                    <br />
+                    p50 / p95
+                  </th>
+                  <th className={styles.num}>
+                    Tokens
+                    <br />
+                    per pass
+                  </th>
                 </tr>
-              ) : (
-                filteredModels.map((row, index) => {
-                  const allPassed =
-                    hasGates && row.gatesPassed === row.gatesTotal;
-                  return (
-                    <tr key={`${row.modelSpec}:${row.harness}:${index}`}>
-                      <td style={{ color: "var(--muted)" }}>{index + 1}</td>
-                      <td>
-                        <div className={styles.modelCell}>
-                          <div className={styles.modelTitleRow}>
-                            <strong>{row.displayName}</strong>
-                            <span className={providerPillClass(row.providerFamily)}>
-                              {PROVIDER_FAMILY_LABELS[row.providerFamily]}
+              </thead>
+              <tbody>
+                {filteredModels.length === 0 ? (
+                  <tr>
+                    <td colSpan={columnCount} className={styles.tableEmpty}>
+                      No benchmarked models match these filters
+                    </td>
+                  </tr>
+                ) : (
+                  visibleModels.map((row, index) => {
+                    const allPassed =
+                      hasGates && row.gatesPassed === row.gatesTotal;
+                    return (
+                      <tr key={`${row.modelSpec}:${row.harness}:${index}`}>
+                        <td className={styles.rank}>{index + 1}</td>
+                        <td>
+                          <div className={styles.modelCell}>
+                            <div className={styles.modelTitleRow}>
+                              <span className={styles.modelName}>
+                                {row.displayName}
+                              </span>
+                              <Family family={row.providerFamily} />
+                            </div>
+                            <span className={styles.modelSpecCode}>
+                              {row.modelSpec} · {row.effort} · {row.harness}
                             </span>
                           </div>
-                          <span className={styles.modelSpecCode}>
-                            {row.modelSpec} · {row.effort} · {row.harness}
-                          </span>
-                        </div>
-                      </td>
-                      <td>
-                        <div>
-                          <strong>{row.passRatePct}%</strong>{" "}
-                          <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                        </td>
+                        <td className={styles.num}>
+                          {row.passRatePct}%{" "}
+                          <span className={styles.tableSub}>
                             ({row.coachOkCount}/{row.totalCases})
                           </span>
-                        </div>
-                        <div className={styles.passBarOuter} aria-hidden="true">
                           <div
-                            className={styles.passBarInner}
-                            style={{ width: `${Math.min(100, row.passRatePct)}%` }}
-                          />
-                        </div>
-                      </td>
-                      {hasGates && (
-                        <td>
-                          <span
-                            className={
-                              allPassed
-                                ? `${styles.pill} ${styles.pillMint}`
-                                : `${styles.pill} ${styles.pillAmber}`
-                            }
+                            className={styles.passBarOuter}
+                            aria-hidden="true"
                           >
-                            {row.gatesPassed ?? 0}/{row.gatesTotal}
+                            <div
+                              className={styles.passBarInner}
+                              style={{
+                                width: `${Math.min(100, row.passRatePct)}%`,
+                              }}
+                            />
+                          </div>
+                        </td>
+                        {hasGates && (
+                          <td className={styles.num}>
+                            <span
+                              className={allPassed ? styles.ok : styles.warn}
+                            >
+                              {row.gatesPassed ?? 0}/{row.gatesTotal}
+                            </span>
+                          </td>
+                        )}
+                        <td className={styles.breakdown}>
+                          <Metrics
+                            text={renderModeMetricsCell(selectedMode, row)}
+                          />
+                        </td>
+                        <td className={styles.num}>
+                          {formatSec(row.medianDurationMs)}{" "}
+                          <span className={styles.tableSub}>
+                            / {formatSec(row.p95DurationMs)}
                           </span>
                         </td>
-                      )}
-                      <td style={{ color: "var(--text-2)", fontSize: 12.5 }}>
-                        {renderModeMetricsCell(selectedMode, row)}
-                      </td>
-                      <td style={{ whiteSpace: "nowrap" }}>
-                        {formatSec(row.medianDurationMs)}{" "}
-                        <span style={{ color: "var(--muted)", fontSize: 12 }}>
-                          / {formatSec(row.p95DurationMs)}
-                        </span>
-                      </td>
-                      <td style={{ whiteSpace: "nowrap" }}>
-                        {formatTokens(row.tokensPerApproved)}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                        <td className={styles.num}>
+                          {formatTokens(row.tokensPerApproved)}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+            {filteredModels.length > ROW_LIMIT && (
+              <button
+                type="button"
+                className="earlier-show-all"
+                onClick={() => setShowAll((v) => !v)}
+              >
+                {showAll
+                  ? `Show first ${ROW_LIMIT}`
+                  : `Show all ${filteredModels.length} (${filteredModels.length - ROW_LIMIT} more)`}
+              </button>
+            )}
+          </div>
+        </section>
+      )}
 
-      <div className={styles.callout}>
-        Snapshot date: <strong>{snapshot.generatedAt}</strong> · Want to know how
-        these fixtures and gates are computed? Read{" "}
+      <p className={styles.footnote}>
+        Snapshot from {snapshot.generatedAt}. How the fixtures and gates are
+        computed is in{" "}
         <Link href="/docs/evals" className={styles.inlineLink}>
-          Eval Methodology &amp; Results
-        </Link>{" "}
-        or{" "}
+          Eval methodology
+        </Link>
+        ; adding your own provider keys is in{" "}
         <Link href="/docs/usage#byok" className={styles.inlineLink}>
-          BYOK Setup Guide
+          Platform usage and BYOK
         </Link>
         .
-      </div>
+      </p>
     </>
   );
 }

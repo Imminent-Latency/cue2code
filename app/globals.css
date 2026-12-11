@@ -1022,7 +1022,7 @@ hr {
   margin: 12px 16px 0;
   width: calc(100% - 30px);
   height: 80px;
-  font: 11px/1.6 monospace;
+  font: 12px/1.6 monospace;
   background: var(--bg);
   resize: vertical;
 }
@@ -5128,6 +5128,11 @@ section.library-record > .section-switch {
   font-size: inherit;
   line-height: inherit;
   vertical-align: baseline;
+}
+/* The "opens in a new tab" arrow of an inline link sits on the text line, after the label. */
+.inline-link-icon {
+  margin-left: 2px;
+  vertical-align: -2px;
 }
 /* Feature configuration title with its preset badge beside it. */
 .feature-heading-title {

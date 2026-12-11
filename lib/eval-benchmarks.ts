@@ -105,7 +105,7 @@ export type PublishedEvalSnapshot = {
 };
 
 export const PROVIDER_FAMILY_LABELS: Record<ModelProviderFamily, string> = {
-  "open-weights": "Open Weights",
+  "open-weights": "Open weights",
   openai: "OpenAI",
   anthropic: "Anthropic",
   gemini: "Google Gemini",

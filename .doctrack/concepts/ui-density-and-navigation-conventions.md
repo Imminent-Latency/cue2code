@@ -21,7 +21,7 @@ tags:
 # UI Density and Navigation Conventions
 
 ## What it is
-The presentation rules every Cue2Code page follows. They were established over four UI quality passes (2026-11-26, 2026-11-30, 2026-12-07, 2026-12-08) and a visual polish pass (2026-12-10), and are enforced by review and by a screenshot walkthrough, not by code. New UI is expected to meet them when it ships; the third pass existed because a week of new surfaces (Eval Suite, Advent of Code, modular workbench, feedback, reports) had not, and the fourth because the modular IDE platform (`/ide`, built-in extension panes), the six-language surfaces and the Advent of Code run configuration had not.
+The presentation rules every Cue2Code page follows. They were established over four UI quality passes (2026-11-26, 2026-11-30, 2026-12-07, 2026-12-08) a visual polish pass (2026-12-10) and a fifth pass that brought the public docs pages onto them (2026-12-10), and are enforced by review and by a screenshot walkthrough, not by code. New UI is expected to meet them when it ships; the third pass existed because a week of new surfaces (Eval Suite, Advent of Code, modular workbench, feedback, reports) had not, and the fourth because the modular IDE platform (`/ide`, built-in extension panes), the six-language surfaces and the Advent of Code run configuration had not.
 
 **Spacing and type tokens (`app/globals.css` `:root`)**
 - Padding and gaps on every bordered surface come from `--space-1..6` (4/8/12/16/20/24px), `--space-8` (32px), `--space-10` (40px), `--panel-padding` (24px) and `--panel-padding-compact` (16px). Radii come from `--radius-sm`, `--radius-md`, `--radius-panel`.
@@ -39,6 +39,8 @@ The presentation rules every Cue2Code page follows. They were established over f
 - Figures: `body` sets tabular figures so data aligns; headings and paragraphs opt back to proportional. Counts are not zero-padded; a rating reads once as value ± uncertainty ("1017 ± 121").
 - Icons are lucide at stroke 1.5 (`.lucide` rule in `app/globals.css`), 16px by default, 14px in dense rows, tabs and inline text, 20px in empty states. No Sparkles for "AI": the coach is `MessagesSquare`, an assistant or agent is `Bot`. Pass, fail and starred states are icons with an `aria-label` (`Mark`, `LabelStar` in `components/evals-view.tsx`), never typed ✓ ✗ ★.
 - Chips and badges use `--radius-sm`, not pills. Transitions use `--ease` and 120ms and never animate layout properties.
+- A link that opens in a new tab ends with lucide `ArrowUpRight` at 14px (class `inline-link-icon` in `app/globals.css`), never a typed "↗". Counts use real singular and plural forms ("1 run", "8 runs"), never "run(s)".
+- A data series is marked by a dot in the series colour followed by its label (chart legends, the provider family beside a model on `/docs/leaderboards`), never by a coloured pill.
 - Cue2Code currently uses no logo mark or favicon — sidebar and onboarding render wordmark-only `"cue2code"`. lucide `Code2` means "code" and is never used as the brand.
 
 **Switch hierarchy (never more than three levels)**
@@ -69,12 +71,14 @@ The presentation rules every Cue2Code page follows. They were established over f
 - A view shows each action once. When the page toolbar carries Run, the terminal pane omits its own (`TerminalPane showRun={false}` on `/ide` and the Advent of Code day page; Stop and Clear stay in the terminal). Controls that configure an action attach to it: the Advent of Code run configuration is the second half of the toolbar's split button `[Run | entry file ▾]`.
 - A view shows each status once. Where a global status bar carries diagnostics, cursor and language, the editor pane's footer is omitted (`EditorSurface showStatus={false}` on `/ide`).
 - An explanation of each option lives in the option (a second line in the `Select` dropdown, as in Platform preset and the model pickers), not in a paragraph beside the control.
-- People see names, not ids: "JavaScript", "C++", "Python 3.14" rather than "JAVASCRIPT", "CPP", "TS" (`formatLanguageName` in the status-bar extension, `profileLabel` in onboarding).
+- People see names, not ids: "JavaScript", "C++", "Python 3.14" rather than "JAVASCRIPT", "CPP", "TS" (`formatLanguageName` in the status-bar extension, `profileLabel` in onboarding). A session's phase reads "Coding", "Paused", "Review", "Focused practice" or "Completed" (`SESSION_PHASE_LABELS` in `components/practice-library.tsx`, shared by the Sessions list and the tab title).
 - Two notices that say the same thing collapse to the more specific one (the generic bridge alert is skipped while the C++23 bridge toast covers the same issue).
 
 **Shared primitives.** `PageHeader`, `PageTabs`, `PageTabPanel`, `SectionSwitch`, `EmptyState`, `StatTile`, `ConfirmButton` and `Button` in `components/ui.tsx`. Feature code uses these instead of raw Mantine buttons or parallel tab components (the provider card's actions were nearly invisible until they moved to the shared `Button`).
 
 **Package UI.** Code under `packages/` cannot import `components/ui.tsx` or anything else from the host app (`tests/package-boundaries.test.ts`), and `packages/agents` cannot use Mantine. Package UI is plain elements with `.wb-*` classes from `packages/workbench/src/workbench.css`, held to the same tokens and the same 12px floor. That file is the package's stand-alone copy of the shell styles; `/ide` loads `app/globals.css` and then `workbench.css`, which wins ties, so a shell rule changed in one file is mirrored in the other. A host changes what a shell pane shows through its props (`showRun`, `argsLabel`, `showStatus`), not through CSS that hides parts of it.
+
+**Public docs pages.** `/docs`, `/docs/leaderboards`, `/docs/evals` and `/docs/usage` render outside the workspace shell (`components/docs/docs-shell.tsx`) and follow the same rules through `components/docs/docs.module.css`, which holds no colour literal and no size outside the scale. They reuse the global `.pill` and `.earlier-show-all` classes, `SectionSwitch`, and the Mantine `Select`, `TextInput` and `Checkbox` the workspace uses. Labels printed from `data/eval-benchmarks.json` (gate labels, provider family names) are written in sentence case by `tools/export-eval-snapshot.ts`, so the page does not rewrite them.
 
 ## Where it appears
 
@@ -92,11 +96,12 @@ graph LR
     CON --> DEC[chose-condensed-nested-layouts-over-long-pages]
     CON --> DEC2[chose-one-control-per-action-and-merged-row-cards]
     CON --> DEC3[chose-near-neutral-ramp-and-single-accent]
-    class CON,WS,EVAL,AOC,DIAG,COACH,PB,AR,RAT,ED,DEC,DEC2,DEC3 internal-link;
+    CON --> DEC4[chose-app-tokens-and-two-views-for-docs-pages]
+    class CON,WS,EVAL,AOC,DIAG,COACH,PB,AR,RAT,ED,DEC,DEC2,DEC3,DEC4 internal-link;
 ```
 
 - [[features/workspace-shell-and-routing|Workspace Shell and Routing]] — tokens and shared primitives ([[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]], [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]), toast placement ([[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]), workbench rails and docks ([[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]), the standalone IDE and its extension panes ([[components/workspace-shell-and-routing/modular-dockable-workbench|Modular Dockable Workbench]]), Settings ([[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]).
-- [[features/agent-eval-suite|Agent Eval Suite]] — catalog switch, bounded run list, shared-height matrix and inspector, folded trace story ([[components/agent-eval-suite/evals-dashboard-and-trace-viewer|Evals Dashboard and Trace Viewer]]).
+- [[features/agent-eval-suite|Agent Eval Suite]] — catalog switch, bounded run list, shared-height matrix and inspector, folded trace story, and the public docs pages with their two-view leaderboards ([[components/agent-eval-suite/evals-dashboard-and-trace-viewer|Evals Dashboard and Trace Viewer]]).
 - [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] — list/detail pattern and footer disclosures ([[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]], [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]], [[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]]).
 - [[features/advent-of-code-workbench|Advent of Code Workbench]] — calendar grid and day workbench ([[components/advent-of-code-workbench/aoc-workbench-ui|AoC Workbench UI]]).
 - [[features/coaching-and-reflection|Coaching and Reflection]] — reply stack rows and Takeaways order ([[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]]).
@@ -109,6 +114,7 @@ graph LR
 - [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]] records the choices made for the surfaces added in early December 2026 and the alternatives rejected.
 - [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]] records the fourth pass: the standalone IDE, the Advent of Code run controls, the merged editor-language card, the Eval Suite chart switch, and the alternatives rejected.
 - [[decisions/chose-near-neutral-ramp-and-single-accent|Chose a Near-Neutral Ramp and a Single Accent]] records the visual polish pass: the neutral ramp, mint as the one accent, sentence case, two weights, one icon stroke, and the alternatives rejected.
+- [[decisions/chose-app-tokens-and-two-views-for-docs-pages|Chose the App's Tokens and Two Views for the Public Docs Pages]] records the fifth pass: the docs stylesheet on the app's tokens, the two-view leaderboards page, labels fixed where they are written, and the alternatives rejected.
 - [[decisions/chose-c-squared-placeholder-logo|Chose the "c squared" Mark as a Placeholder Logo]] records the placeholder logo mark and the candidates rejected, including two that resembled other developer-tool logos.
 - [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]: level-2 tabs are part of the URL; level-3 switches are local state and are not deep-linkable.
 - Presentation changes must not change behaviour: no changes to data flow, API calls or route contracts, and every capability stays reachable.

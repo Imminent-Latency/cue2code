@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from "react";
 import {
   AlertCircle,
   Check,
+  ArrowUpRight,
   CheckCircle2,
   LoaderCircle,
   Plus,
@@ -565,7 +566,8 @@ export function JudgeResults({
       </details>
       {job.url && (
         <a href={job.url} target="_blank" rel="noreferrer">
-          View submission on LeetCode ↗
+          View submission on LeetCode
+          <ArrowUpRight size={14} className="inline-link-icon" aria-hidden="true" />
         </a>
       )}
     </div>
