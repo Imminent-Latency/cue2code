@@ -7,6 +7,12 @@ import type { CaptureScope, DiagnosticRestorePreview } from "@/lib/diagnostic-bu
 
 const endpoint = "/api/data/diagnostics";
 
+function countsText(counts: Pick<DiagnosticRestorePreview, "reports" | "feedback">) {
+  const reports = counts.reports === 1 ? "report" : "reports";
+  const feedback = counts.feedback === 1 ? "feedback entry" : "feedback entries";
+  return `${counts.reports} ${reports} and ${counts.feedback} ${feedback}`;
+}
+
 export default function DiagnosticArchives() {
   const [scope, setScope] = useState<CaptureScope>("practice");
   const [file, setFile] = useState<File>();
@@ -33,7 +39,7 @@ export default function DiagnosticArchives() {
       if (token) {
         setPreview(undefined);
         setFile(undefined);
-        setNotice(`Restored ${result.reports} reports and ${result.feedback} feedback entries.`);
+        setNotice(`Restored ${countsText(result)}.`);
       } else {
         setFile(selected);
         setPreview(result as DiagnosticRestorePreview);
@@ -108,8 +114,8 @@ export default function DiagnosticArchives() {
         {preview && (
           <>
             <Text size="sm">
-              Add {preview.reports} reports and {preview.feedback} feedback entries.
-              {preview.skipped > 0 && ` Keep ${preview.skipped} existing entries.`}
+              Add {countsText(preview)}.
+              {preview.skipped > 0 && ` Keep ${preview.skipped} existing ${preview.skipped === 1 ? "entry" : "entries"}.`}
             </Text>
             <Group justify="flex-end" mt="md">
               <Button variant="default" disabled={busy} onClick={() => setPreview(undefined)}>Cancel</Button>
