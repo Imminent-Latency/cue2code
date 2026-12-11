@@ -8,6 +8,9 @@ import { POST as postAocRun } from "../app/api/aoc/run/route";
 import { aocHelpRunKey, registerActiveRun } from "../lib/agent-abort";
 import { aocDatabase } from "../lib/aoc-store";
 import { findJavaToolchain } from "../lib/aoc-runner";
+import { withPlatformContext } from "../lib/platform";
+import { ALL_LANGUAGE_IDS } from "../lib/languages";
+import { defaultEntryPath } from "../lib/aoc-project";
 import { sha256Hex } from "../lib/problem-content";
 
 process.env.C2C_DATABASE = ":memory:";
@@ -436,4 +439,25 @@ test("GET /api/aoc/help and GET /api/aoc/day/[day] reconcile orphaned pending en
   const dayJson = await dayRes.json();
   assert.equal(dayJson.day.help[0].state, "failed");
   assert.match(dayJson.day.help[0].error, /interrupted before it finished/i);
+});
+
+test("browser-only AoC days open a saved solution for every language", async () => {
+  await withPlatformContext({ capabilities: { aocWorkspaces: false, localRunners: false } }, async () => {
+    const day = 11;
+    const source = "console.log(42);";
+    const saved = await postAoc(makeReq("http://localhost:4318/api/aoc", {
+      action: "save-code", day, language: "javascript", source,
+    }));
+    assert.equal(saved.status, 200);
+    const response = await getAocDay(makeReq("http://localhost:4318/api/aoc/day/11"), {
+      params: Promise.resolve({ day: String(day) }),
+    });
+    assert.equal(response.status, 200);
+    const { filesystemProjects, projects, starters } = await response.json();
+    assert.equal(filesystemProjects, false);
+    for (const language of ALL_LANGUAGE_IDS) {
+      const entry = defaultEntryPath(language, day);
+      assert.deepEqual(projects[language].files, { [entry]: language === "javascript" ? source : starters[language] });
+    }
+  });
 });

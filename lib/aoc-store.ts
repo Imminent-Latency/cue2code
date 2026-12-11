@@ -526,7 +526,7 @@ export class AocStore {
         !isStarterEquivalent("java", d.day, d.sources?.java) ||
         !isStarterEquivalent("cpp", d.day, d.sources?.cpp);
       const hasCode = Boolean(
-        workspaceHasCustomCode(d.day, year, this.workspaceRoot) ||
+        (hasCapability("aocWorkspaces") && workspaceHasCustomCode(d.day, year, this.workspaceRoot)) ||
           vfsByDay.get(d.day) ||
           hasLegacyCustom,
       );
@@ -1521,7 +1521,9 @@ export class AocStore {
     now = Date.now(),
   ): Promise<AocSnapshotMeta> {
     validateDayNum(day);
-    const diskSnap = readWorkspaceSnapshot(day, language, year, this.workspaceRoot);
+    const diskSnap = hasCapability("aocWorkspaces")
+      ? readWorkspaceSnapshot(day, language, year, this.workspaceRoot)
+      : { files: {}, folders: [] };
     let files = { ...diskSnap.files };
     let folders = [...diskSnap.folders];
 
