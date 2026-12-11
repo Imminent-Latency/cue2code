@@ -58,6 +58,7 @@ export type ProfilesPayload = {
   activeProfileId: string;
   profiles: ProfileSummary[];
   lockedToEnvDatabase: boolean;
+  managementAvailable: boolean;
 };
 
 export const profileNameSchema = z
@@ -249,6 +250,7 @@ export async function listProfiles(): Promise<ProfilesPayload> {
       ),
     ),
     lockedToEnvDatabase: Boolean(c2cEnv("DATABASE")),
+    managementAvailable: hasCapability("localProfiles"),
   };
 }
 

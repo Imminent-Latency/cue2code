@@ -5,13 +5,15 @@ import { PageHeader, PageTabPanel, PageTabs } from "./ui";
 
 export type SettingsPage = SettingsPageId;
 export const SETTINGS_PAGE_LABELS: Record<SettingsPage, string> = {
-  general: "General",
+  profiles: "Profiles",
+  ai: "AI",
+  ide: "IDE",
   account: "Account",
   connections: "Connections",
   data: "Data & snapshots",
   reports: "Reports",
 };
-const ORDER: SettingsPage[] = ["general", "account", "connections", "data", "reports"];
+const ORDER: SettingsPage[] = ["profiles", "account", "ai", "ide", "connections", "data", "reports"];
 
 // Settings hub: one page title plus the second-level tab strip. Workspace
 // builds each nested page element (they need its state) and passes them in;

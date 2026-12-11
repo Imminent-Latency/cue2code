@@ -296,7 +296,7 @@ export default function OpenAiProvidersCard({
             label={`${readyCount} of ${providers.length} provider${providers.length === 1 ? "" : "s"} ready`}
             detail={
               readyCount > 0
-                ? `${enabledCount} enabled · models appear in General pickers`
+                ? `${enabledCount} enabled · models available in AI settings`
                 : "Enable a provider with a key to add its models"
             }
           />

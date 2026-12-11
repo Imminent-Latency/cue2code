@@ -55,7 +55,7 @@ flowchart TD
 ### Two-Step Preview, Confirmation & Browser Sync
 - **Preview**: Posts `action: "preview"` with `{ operation, sourceId, browser }` and renders `DataPreview.counts` (`added`, `replaced`, `removed`, `kept`, `coachingCleared`) and `preview.notes` inside a modal. Any change to `source`, `selection`, `attemptMode`, `conflicts`, or `mode` invalidates `preview` and `confirmation`.
 - **Apply**: Reset operations with changes require typing `"RESET"`. Posts `action: "apply"` with `preview.token` and `confirmation: "APPLY"`. Unless `result.unchanged`, runs `finishDataChange(result.browser, result.affectedAttempts, { profileId, activeAttemptIds: attemptIds })` to update `localStorage` and clear affected IndexedDB recovery entries, then triggers `window.location.reload()`.
-- **Delete Account**: Renders a danger card + confirmation modal requiring `"DELETE"` when `!sandboxMode && !lockedToEnvDatabase && !isDefaultProfile && profileId && onDeleteProfile`.
+- Profile deletion lives in Settings → Profiles. Selecting Delete profile requires the typed confirmation `DELETE`.
 
 ## Relationships
 - **Part of**: [[features/storage-and-profiles|Storage and Profiles]]

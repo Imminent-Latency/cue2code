@@ -1,6 +1,5 @@
 "use client";
 import { Button, EmptyState, PageHeader, Panel, TextInput } from "./ui";
-import { useManagedToast } from "./overlay-toast";
 import { useEffect, useState } from "react";
 import { Select } from "@mantine/core";
 import {
@@ -40,9 +39,11 @@ export default function ProblemCatalog({
   const [data, setData] = useState<any>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (!connection.bridgeReachable) {
       setLoading(false);
+      setData(undefined);
       setError("");
       return;
     }
@@ -72,27 +73,10 @@ export default function ProblemCatalog({
     connection.bridgeReachable,
     connection.kind,
     connection.isSignedIn,
+    retry,
   ]);
   const showConnectionActions =
     !connection.isSignedIn && connection.kind !== "checking";
-  const offline = !data && !loading && !connection.bridgeReachable;
-
-  useManagedToast(
-    "problem-catalog-error",
-    error
-      ? {
-          variant: "error",
-          role: "alert",
-          contentKey: error,
-          durationMs: null,
-          dismissible: true,
-          dismissLabel: "Dismiss catalog error",
-          onDismiss: () => setError(""),
-          content: error,
-        }
-      : null,
-  );
-
   return (
     <div className="page-content">
       <PageHeader title="Problem library" />
@@ -122,12 +106,11 @@ export default function ProblemCatalog({
           ]}
         />
       </div>
-      {offline && (
+      {showConnectionActions && (
         <Panel className="panel problem-list">
           <EmptyState
             icon={<BookOpen size={20} />}
             action={
-              showConnectionActions && (
                 <div className="connection-actions library-banner-actions">
                   <Button
                     className="button primary"
@@ -158,17 +141,20 @@ export default function ProblemCatalog({
                     Try demo exercise
                   </Button>
                 </div>
-              )
             }
           >
             <span>
-              {showConnectionActions
-                ? `${connection.label}. ${connection.detail}`
-                : "Connect the browser bridge to browse problems."}
+              {connection.kind === "signed-out"
+                ? "LeetCode sign-in is optional. Sign in to run or submit solutions on LeetCode, or try the demo exercise."
+                : `${connection.label}. ${connection.detail}`}
             </span>
           </EmptyState>
         </Panel>
       )}
+      {error && <Panel className="panel">
+        <p role="status">{error}</p>
+        <Button className="button secondary" onClick={() => setRetry(value => value + 1)}>Retry problem list</Button>
+      </Panel>}
       {(data || loading) && (
         <Panel className="panel problem-list">
           <div className="table-header">
