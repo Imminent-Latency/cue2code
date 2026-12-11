@@ -83,3 +83,5 @@ flowchart TD
 - **Used by**: [[features/coaching-and-reflection|Coaching and Reflection]], [[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
 - **Depends on**: [[features/storage-and-profiles|Storage and Profiles]] (`database()` SQLite, `sandboxMode()`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`AgentRole`), [[features/assessment-and-recording|Assessment and Recording]] (`Attempt` schema)
 - **Concepts**: [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]
+
+When a storage provider opts out of bundled learner data, initialization removes the original imported notes, their matching skill evidence and search entries, and unchanged project preferences and revisions. The cleanup preserves learner corrections, edited preferences, other imports, and records of past coaching.

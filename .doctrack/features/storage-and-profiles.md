@@ -106,3 +106,5 @@ flowchart TD
 ## Notes
 - `C2C_DATABASE` locks the app to a single database file and disables profile create/switch/rename/delete; `C2C_MODE=test` (`sandboxMode()`) forces all launches into sandbox and disables profile switching and `/api/data`.
 - When a request runs inside `withStorageProvider()`, `database()`, `traces()`, and `aocDatabase()` resolve databases via the ambient `StorageProvider` and cache store instances in per-store `WeakMap<SqlDatabase, Store>` maps; outside `withStorageProvider()`, stores fall back to local `openNodeSqlite()` handles cached on `globalThis`. `closeProfileStores()`, `closeProfileTraceStores()`, and `closeProfileAocStores()` must still be awaited before deleting profile directories.
+
+Storage providers can set `includeBundledLearnerData` to false when opening individual learner databases. These practice stores start with empty imported history and coaching memory. Existing stores remove unchanged bundled records on first open under this policy.
