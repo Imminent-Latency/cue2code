@@ -9,6 +9,7 @@ export interface RuntimeCapabilities {
   localSnapshots: boolean;
   aocWorkspaces: boolean;
   backgroundWarmups: boolean;
+  evalSuite: boolean;
   questionReviewConcurrency: number;
 }
 

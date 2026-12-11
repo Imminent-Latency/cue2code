@@ -34,7 +34,8 @@ import AgentsHub, {
   AGENTS_TAB_LABELS,
   type AgentsTab,
 } from "./agents-hub";
-import EvalsView, { type EvalsTab } from "./evals-view";
+import type { EvalsTab } from "./evals-view";
+const EvalsView = dynamic(() => import("./evals-view"), { ssr: false });
 import DataManagement from "./data-management";
 import { useProblemPrescription } from "./problem-prescription";
 import TodayView from "./today-view";
@@ -68,6 +69,7 @@ import {
   BarChart3,
   BookMarked,
   BookOpen,
+  BookText,
   Bot,
   Check,
   CheckCircle2,
@@ -227,13 +229,18 @@ const openAttemptKey = (mode: "practice" | "test", profileId = "default") =>
 
 export default function Workspace({
   initialPath = "/",
+  evalSuiteEnabled = false,
 }: {
   initialPath?: string;
+  evalSuiteEnabled?: boolean;
 } = {}) {
-  const initialRoute = useMemo<AppRoute>(
-    () => parseAppRoute(initialPath) ?? { view: "today" },
-    [initialPath],
-  );
+  const initialRoute = useMemo<AppRoute>(() => {
+    const parsed = parseAppRoute(initialPath);
+    if (!parsed || (parsed.view === "evals" && !evalSuiteEnabled)) {
+      return { view: "today" };
+    }
+    return parsed;
+  }, [initialPath, evalSuiteEnabled]);
   const [view, setView] = useState<View>(initialRoute.view);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(
     initialRoute.view === "settings" ? initialRoute.page : "general",
@@ -268,6 +275,9 @@ export default function Workspace({
     initialRoute.view !== "today",
   );
   const [state, setState] = useState<any>();
+  const showEvalSuite = Boolean(state?.capabilities?.evalSuite ?? evalSuiteEnabled);
+  const showEvalSuiteRef = useRef(showEvalSuite);
+  showEvalSuiteRef.current = showEvalSuite;
   const storageMode = useRef<"practice" | "test">("practice");
   const activeProfileIdRef = useRef("default");
   const [attempt, setAttempt] = useState<Attempt>();
@@ -665,7 +675,7 @@ export default function Workspace({
     if (cachedAgent) setAgentStatus(cachedAgent);
     setStatusHydrated(true);
 
-    const applyParsedRouteState = (route: AppRoute) => {
+    const applyParsedRouteState = (route: AppRoute, evalAllowed = showEvalSuiteRef.current) => {
       switch (route.view) {
         case "today":
           setAocDay(undefined);
@@ -693,6 +703,10 @@ export default function Workspace({
           break;
         case "evals":
           setAocDay(undefined);
+          if (!evalAllowed) {
+            setView("today");
+            return false;
+          }
           setEvalTab(route.tab);
           setEvalRunId(route.runId);
           setEvalTraceId(route.traceId);
@@ -704,10 +718,12 @@ export default function Workspace({
           setView("settings");
           break;
       }
+      return true;
     };
 
     void reload()
       .then((data) => {
+        const evalAllowed = Boolean(data?.capabilities?.evalSuite ?? evalSuiteEnabled);
         const legacy = parseLegacyQueryRoute(window.location.search);
         if (legacy) {
           setDeepLinked(true);
@@ -724,7 +740,10 @@ export default function Workspace({
             }
             return;
           }
-          applyParsedRouteState(legacy);
+          if (!applyParsedRouteState(legacy, evalAllowed)) {
+            syncBrowserUrl({ view: "today" }, "replace");
+            return;
+          }
           syncBrowserUrl(legacy, "replace");
           return;
         }
@@ -747,7 +766,10 @@ export default function Workspace({
 
         if (route.view !== "today") {
           setDeepLinked(true);
-          applyParsedRouteState(route);
+          if (!applyParsedRouteState(route, evalAllowed)) {
+            syncBrowserUrl({ view: "today" }, "replace");
+            return;
+          }
           syncBrowserUrl(route, "replace");
           return;
         }
@@ -1254,6 +1276,12 @@ export default function Workspace({
         };
         break;
       case "evals":
+        if (!showEvalSuiteRef.current) {
+          targetRoute = { view: "today" };
+          syncBrowserUrl(targetRoute, "replace");
+          setView("today");
+          return;
+        }
         setEvalTab("catalog");
         setEvalRunId(undefined);
         setEvalTraceId(undefined);
@@ -2505,7 +2533,8 @@ export default function Workspace({
           </span>
         </a>
         <nav aria-label="Workspace">
-          {PRIMARY_NAV.map(({ id, label, icon: Icon }) => (
+          {PRIMARY_NAV.filter((item) => item.id !== "evals" || showEvalSuite).map(
+            ({ id, label, icon: Icon }) => (
             <NavLink
               component="a"
               href={navHrefFor(id)}
@@ -2517,7 +2546,8 @@ export default function Workspace({
               leftSection={<Icon size={16} />}
               onClick={(e) => handleSidebarLinkClick(e, () => navigate(id))}
             />
-          ))}
+            ),
+          )}
           <div className="nav-divider" role="separator" />
           <NavLink
             component="a"
@@ -2530,6 +2560,14 @@ export default function Workspace({
             onClick={(e) =>
               handleSidebarLinkClick(e, () => navigate("settings"))
             }
+          />
+          <NavLink
+            component="a"
+            href="/docs"
+            label="Docs"
+            aria-label="Docs"
+            title="Docs & Model Leaderboards"
+            leftSection={<BookText size={16} />}
           />
         </nav>
         {attempt && (
@@ -2752,7 +2790,7 @@ export default function Workspace({
             onConfigureModels={() => navigate("settings", "general")}
           />
         )}
-        {view === "evals" && (
+        {showEvalSuite && view === "evals" && (
           <EvalsView
             routeTab={evalTab}
             initialRunId={evalRunId}

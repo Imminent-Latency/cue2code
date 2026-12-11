@@ -1,3 +1,4 @@
+import { c2cEnv } from "../env.mjs";
 import { httpError } from "../http";
 import { getPlatformContext } from "./context";
 import type { PlatformCapability, RuntimeCapabilities } from "./types";
@@ -10,8 +11,15 @@ const DEFAULT_CAPABILITIES: RuntimeCapabilities = {
   localSnapshots: true,
   aocWorkspaces: true,
   backgroundWarmups: true,
+  evalSuite: false,
   questionReviewConcurrency: 3,
 };
+
+/** Return true when `C2C_ENABLE_EVAL_SUITE` opts in to the optional local eval suite module. */
+export function isEvalSuiteEnvEnabled(): boolean {
+  const raw = c2cEnv("ENABLE_EVAL_SUITE");
+  return raw !== undefined && /^(1|true|yes|on)$/i.test(raw.trim());
+}
 
 /** Return effective runtime capabilities with local defaults applied. */
 export function getCapabilities(): RuntimeCapabilities {
@@ -23,11 +31,21 @@ export function getCapabilities(): RuntimeCapabilities {
     Number.isFinite(rawConcurrency) && rawConcurrency >= 1
       ? Math.floor(rawConcurrency)
       : 1;
+  const evalSuite =
+    overrides?.evalSuite !== undefined
+      ? Boolean(overrides.evalSuite)
+      : isEvalSuiteEnvEnabled();
   return {
     ...DEFAULT_CAPABILITIES,
     ...overrides,
+    evalSuite,
     questionReviewConcurrency,
   };
+}
+
+/** Return whether the optional eval suite module is enabled in this runtime. */
+export function isEvalSuiteEnabled(): boolean {
+  return hasCapability("evalSuite");
 }
 
 /** Check whether a boolean runtime capability is enabled. */

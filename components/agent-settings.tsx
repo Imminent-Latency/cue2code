@@ -540,7 +540,15 @@ export default function AgentSettings({
                 </div>
                 <Text className="settings-help">
                   Any discovered model per feature. Changes apply to the next
-                  request; a running reply keeps its settings.
+                  request; a running reply keeps its settings.{" "}
+                  <Anchor
+                    href="/docs/leaderboards"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="settings-inline-link"
+                  >
+                    View model leaderboards &amp; evals ↗
+                  </Anchor>
                 </Text>
               </div>
               <div className="feature-table">

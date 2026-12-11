@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { withPlatformContext } from "../lib/platform";
 import { TraceStore } from "../lib/agent-traces";
 import {
   assertSafeRunId,
@@ -216,6 +217,7 @@ test("eval-suite-store discovers runs, rejects path traversal, computes McNemar,
   process.env.C2C_EVALS_DOCS_DIR = docsDir;
 
   try {
+    await withPlatformContext({ capabilities: { evalSuite: true } }, async () => {
     // 1. Path traversal guard
     assert.throws(() => assertSafeRunId("../etc"), /Invalid eval run/);
     assert.throws(() => assertSafeRunId("foo/bar"), /Invalid eval run/);
@@ -764,6 +766,41 @@ test("eval-suite-store discovers runs, rejects path traversal, computes McNemar,
     const ratLb = getEvalLeaderboard("rating", "latest");
     assert.equal(ratLb.models.length, 1);
     assert.equal(ratLb.models[0]?.ratingGatesPassed, 5);
+    });
+
+    // 15. Optional eval-suite API routes fail closed with HTTP 501 when disabled.
+    await withPlatformContext({ capabilities: { evalSuite: false } }, async () => {
+      const disabledReq = (url: string, method = "GET", body?: unknown) =>
+        new Request(url, {
+          method,
+          headers: {
+            host: "127.0.0.1:4318",
+            origin: "http://127.0.0.1:4318",
+            ...(body ? { "content-type": "application/json" } : {}),
+          },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+      assert.equal(
+        (await EVALS_GET(disabledReq("http://127.0.0.1:4318/api/evals"))).status,
+        501,
+      );
+      assert.equal(
+        (await EVAL_TRACE_GET(disabledReq(`http://127.0.0.1:4318/api/evals/trace?run=${candId}&list=1`))).status,
+        501,
+      );
+      assert.equal(
+        (
+          await EVAL_LABELS_POST(
+            disabledReq("http://127.0.0.1:4318/api/evals/labels", "POST", {
+              runId: "phase1-auditor-sol",
+              key: "gpt-6.2-sol::a1",
+              verdict: "pass",
+            }),
+          )
+        ).status,
+        501,
+      );
+    });
   } finally {
     if (prevEvals === undefined) delete process.env.C2C_EVALS_DIR;
     else process.env.C2C_EVALS_DIR = prevEvals;
