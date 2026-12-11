@@ -46,7 +46,7 @@ Comparing the older `Default` profile (`2026-11-18`–`2026-11-26`) against `202
 
 ### 2.1 Frequent Silent Stalls on `responses_websocket` (13 Stalls in 20 Minutes)
 
-Every request from the active `codex app-server` (`codex-cli 0.171.0`) ran over `transport="responses_websocket"`. Across ~20 minutes of active use, DuoLeetCode's 45s idle-stall watchdog (`idleStallMs = 45000` in [`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L178)) fired **13 times** with zero WebSocket error or disconnect frames logged by Codex prior to client-side `turn/interrupt`:
+Every request from the active `codex app-server` (`codex-cli 0.171.0`) ran over `transport="responses_websocket"`. Across ~20 minutes of active use, DuoLeetCode's 45s idle-stall watchdog (`idleStallMs = 45000` in [`lib/agents.ts`](../../../lib/agents.ts)) fired **13 times** with zero WebSocket error or disconnect frames logged by Codex prior to client-side `turn/interrupt`:
 
 - **Both models affected:** `12` stalls occurred on `gpt-6.2-astra` and `1` occurred on `gpt-6.2-sol` (`cbf76327` audit at `13:20:59`, which emitted `Output item item_type="reasoning"` at `13:20:14.662` and then went silent for `45.0s`; its immediate retry succeeded in `13.1s`).
 - **Mid-stream JSON freezes (2 occurrences on `gpt-6.2-astra`):** Rather than only hanging before output begins, two Astra turns actively streamed partial JSON tokens and froze mid-field for `45.0s`:
@@ -79,7 +79,7 @@ Every request from the active `codex app-server` (`codex-cli 0.171.0`) ran over 
 
 ### 2.2 Host MCP OAuth Overhead on Every Ephemeral `thread/start`
 
-DuoLeetCode spawns `codex app-server` with `-c mcp_servers={}` ([`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L218-L219)). Despite that override, Codex `0.171.0` still attempts MCP OAuth preparation for host-configured MCP servers (`server_name=linear`), logging:
+DuoLeetCode spawns `codex app-server` with `-c mcp_servers={}` ([`lib/agents.ts`](../../../lib/agents.ts)). Despite that override, Codex `0.171.0` still attempts MCP OAuth preparation for host-configured MCP servers (`server_name=linear`), logging:
 - `rejected MCP OAuth refresh token retired only in this connection; shared direct-keyring storage lacks cross-home coordination server_name=linear`
 - `MCP OAuth preparation failed` / `failed to initialize MCP client during shutdown: MCP startup failed: OAuth authorization required`
 
@@ -92,17 +92,17 @@ This adds roughly `1–8s` of initialization delay on every ephemeral `thread/st
 ### 3.1 Deterministic `rating-attribution` Crash (All 3 Rating Jobs Failed)
 
 - **Code references:**
-  - [`lib/rating-worker.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/rating-worker.ts#L248-L274)
-  - [`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L727-L785)
-  - [`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L1453-L1482)
+  - [`lib/rating-worker.ts`](../../../lib/rating-worker.ts)
+  - [`lib/agents.ts`](../../../lib/agents.ts)
+  - [`lib/agents.ts`](../../../lib/agents.ts)
 - **Mechanism:** `gradeAttemptWithAgent` calls `agent().run("evaluator", attributionPolicy, ..., z.toJSONSchema(attributionOutputSchema), attempt, choice, { language, traceKind: "rating-attribution" })`. Because `options.audit`, `options.tools`, and `options.searchDomains` are all unset, `researchActive` evaluates to `true`. This triggers three unwanted behaviors for an internal JSON rubric grader:
   1. Enables full Java web-search and symbol-resolution tools (`search_java_reference`, `read_java_reference`, `resolve_java_symbol`, `read_evidence`).
-  2. Injects `technicalClaims` into `outputSchema` ([`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L776-L785)).
+  2. Injects `technicalClaims` into `outputSchema` ([`lib/agents.ts`](../../../lib/agents.ts)).
   3. Runs learner-prose `evidenceAuditPolicy` against the internal rubric payload (`rubricRow: 4`, etc.).
 - **Observed failure chain across all 3 `rating_jobs` attempts (`160326da`):**
   1. **Attempt 1 (`bc66e437` / `aca5a451`, `180.0s` `timed-out`):** Spent `15.7s + 13.1s + 14.3s` on unnecessary `search_java_reference` calls plus two `45s` Astra stalls (`137s` total before `gpt-6.2-sol` started), timing out `23s` into the Sol fallback.
   2. **Attempt 2 (`e9029a97` / `83a864b2`, `56.5s` `failed`):** Failed `evidenceAuditPolicy` twice because the prose auditor rejected the internal JSON rubric object (`"The coach could not verify its observations about your recording. Required evidence is missing."`).
-  3. **Attempt 3 (`e5298e8e` / `fd0d38c1`, `54.7s` `failed`):** Passed `audit`, returned `{ ..., technicalClaims: [...] }`, and immediately crashed `attributionOutputSchema.parse(res.value)` at [`lib/rating-worker.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/rating-worker.ts#L274) because `attributionOutputSchema` is `.strict()`:
+  3. **Attempt 3 (`e5298e8e` / `fd0d38c1`, `54.7s` `failed`):** Passed `audit`, returned `{ ..., technicalClaims: [...] }`, and immediately crashed `attributionOutputSchema.parse(res.value)` at [`lib/rating-worker.ts`](../../../lib/rating-worker.ts) because `attributionOutputSchema` is `.strict()`:
      ```json
      { "code": "unrecognized_keys", "keys": ["technicalClaims"], "path": [], "message": "Unrecognized key: \"technicalClaims\"" }
      ```
@@ -110,9 +110,9 @@ This adds roughly `1–8s` of initialization delay on every ephemeral `thread/st
 ### 3.2 `question-review` Cache Invalidation After Model Fallback (7+ Minutes Discarded)
 
 - **Code references:**
-  - [`lib/question-review-runner.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/question-review-runner.ts#L203-L209)
-  - [`lib/question-review-runner.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/question-review-runner.ts#L641)
-  - [`lib/question-review-runner.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/question-review-runner.ts#L727)
+  - [`lib/question-review-runner.ts`](../../../lib/question-review-runner.ts)
+  - [`lib/question-review-runner.ts`](../../../lib/question-review-runner.ts)
+  - [`lib/question-review-runner.ts`](../../../lib/question-review-runner.ts)
 - **Mechanism:** `reviewQuestions` records `lastModel = judged.model` in the persisted `QuestionReview` and checks cache reuse on the next call via:
   ```ts
   const previous =
@@ -128,14 +128,14 @@ This adds roughly `1–8s` of initialization delay on every ephemeral `thread/st
 ### 3.3 Shared `JavaResearch` Lookup Cap Leaks Across Retries & Starves Sol Fallback
 
 - **Code references:**
-  - [`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L792-L809)
-  - [`lib/java-research.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/java-research.ts#L236-L238)
+  - [`lib/agents.ts`](../../../lib/agents.ts)
+  - [`lib/java-research.ts`](../../../lib/java-research.ts)
 - **Mechanism:** `JavaResearch` / `CppResearch` is instantiated once before the `attemptPlan` retry loop, sharing a hard per-reply cap of `14` lookups (`if (++this.calls > 14)`).
 - **Observed impact:** In `a123a64a` (`question-judgment`), stalled Astra Attempt 1 consumed `5` lookups and stalled Astra Attempt 2 consumed `6` lookups (`11` total). When `gpt-6.2-sol` took over on Attempt 3, it exhausted the remaining `3` calls mid-turn, hit `"Error: Research lookup limit reached for this reply."`, failed `research.finish()` with `"A documented claim needs retrieved official documentation."`, and had to run an extra revision turn (`245.4s`, `258,896` tokens).
 
 ### 3.4 Shared 180s Parent Deadline Kills Healthy Streaming Revisions After Stalls & Audits
 
-- **Code references:** [`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L1157), [`L1203-L1223`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L1203-L1223), [`L1358-L1558`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L1358-L1558).
+- **Code references:** [`lib/agents.ts`](../../../lib/agents.ts), [`L1203-L1223`](../../../lib/agents.ts), [`L1358-L1558`](../../../lib/agents.ts).
 - **Mechanism:** A single `180s` parent `deadline` governs all stall retries, fallback attempts, child `audit` runs (which can themselves stall for `45s+`), and post-audit revision turns.
 - **Observed impact:**
   - **User's follow-up coaching reply (`059587bf` / `0cb96864`, `13:27:01` → `13:30:03`, `181.5s` `timed-out`):**
@@ -147,7 +147,7 @@ This adds roughly `1–8s` of initialization delay on every ephemeral `thread/st
 
 ### 3.5 Concurrency & Latency Amplifiers (`searchTechnical` on Astra + Unbounded Fan-Out)
 
-- **Nested `searchTechnical` inherits `gpt-6.2-astra`:** [`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L797), [`L804`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L804), [`L1579-L1596`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L1579-L1596) pass `activeChoice` (`gpt-6.2-astra`) into URL-only web search sub-calls. `13` `research` runs executed on `gpt-6.2-astra` (including a `57.2s` stall on `f75ea436`), doubling concurrent Astra streams while pausing the parent turn's idle watchdog.
+- **Nested `searchTechnical` inherits `gpt-6.2-astra`:** [`lib/agents.ts`](../../../lib/agents.ts), [`L804`](../../../lib/agents.ts), [`L1579-L1596`](../../../lib/agents.ts) pass `activeChoice` (`gpt-6.2-astra`) into URL-only web search sub-calls. `13` `research` runs executed on `gpt-6.2-astra` (including a `57.2s` stall on `f75ea436`), doubling concurrent Astra streams while pausing the parent turn's idle watchdog.
 - **Burst concurrency on problem completion:** Launching `solving-analysis`, `prepare` (`question-review` with parallel `question-analysis`), `rating-attribution`, and nested `research` sub-calls simultaneously puts `3–6` concurrent `responses_websocket` streams in flight at once, matching the synchronized stall clusters at `13:08:42` and `13:15:48`.
 
 ---
@@ -156,16 +156,16 @@ This adds roughly `1–8s` of initialization delay on every ephemeral `thread/st
 
 ### A. DuoLeetCode Harness Fixes (Immediate / Local)
 
-1. **Disable `researchActive` and `evidenceAuditPolicy` for `rating-attribution`** ([`lib/rating-worker.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/rating-worker.ts#L248-L274), [`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L727-L785)):
+1. **Disable `researchActive` and `evidenceAuditPolicy` for `rating-attribution`** ([`lib/rating-worker.ts`](../../../lib/rating-worker.ts), [`lib/agents.ts`](../../../lib/agents.ts)):
    - Add an explicit `disableResearch: true` (and `skipEvidenceAudit: true`) option for internal grading calls so `rating-attribution` runs as a fast single-shot structured JSON call without web searches, `technicalClaims` schema injection, or prose audits.
-2. **Preserve `question-review` cache validity across Sol fallbacks** ([`lib/question-review-runner.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/question-review-runner.ts#L203-L209), [`L720-L729`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/question-review-runner.ts#L720-L729)):
+2. **Preserve `question-review` cache validity across Sol fallbacks** ([`lib/question-review-runner.ts`](../../../lib/question-review-runner.ts), [`L720-L729`](../../../lib/question-review-runner.ts)):
    - Key cache reuse on the *requested* `choice` (or treat a `gpt-6.2-sol` fallback produced for the same `recordingHash` and requested `choice` as cache-compatible) so `reflect` reuses `prepare`'s completed bank.
-3. **Scope `JavaResearch` / `CppResearch` state per retry attempt** ([`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L792-L809), [`L1358-L1420`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L1358-L1420)):
+3. **Scope `JavaResearch` / `CppResearch` state per retry attempt** ([`lib/agents.ts`](../../../lib/agents.ts), [`L1358-L1420`](../../../lib/agents.ts)):
    - Construct fresh research/evidence tracking per attempt inside `attemptPlan` so stalled attempts cannot exhaust the Sol fallback's `14`-call lookup cap.
-4. **Fix deadline budgeting & fallback responsiveness** ([`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L1157-L1558)):
+4. **Fix deadline budgeting & fallback responsiveness** ([`lib/agents.ts`](../../../lib/agents.ts)):
    - Fall back directly from `gpt-6.2-astra` to `gpt-6.2-sol` after **1** idle stall (with a `30–35s` threshold instead of burning `2 × 45s` on Astra).
    - Ensure the fallback attempt and post-audit revision turns each get a healthy minimum budget floor instead of being aborted mid-stream by time consumed in earlier child audits/stalls.
-5. **Route `searchTechnical` to `gpt-6.2-sol` & bound parallel turns** ([`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L797), [`L804`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts#L804), [`lib/question-review-runner.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/question-review-runner.ts)):
+5. **Route `searchTechnical` to `gpt-6.2-sol` & bound parallel turns** ([`lib/agents.ts`](../../../lib/agents.ts), [`L804`](../../../lib/agents.ts), [`lib/question-review-runner.ts`](../../../lib/question-review-runner.ts)):
    - Run URL-only discovery (`searchTechnical`) on `baselineAgentModel()` / `gpt-6.2-sol` rather than `activeChoice` (`gpt-6.2-astra`), and limit concurrent Codex turns to reduce synchronized multi-stream stalls.
 
 ### B. Questions / Follow-Ups for Codex & Model Reviewers
@@ -189,17 +189,17 @@ Following combined independent review of this document and verification against 
 5. **MCP OAuth vs ACP discovery:** `thread/start` itself had a `0.08s` median; the `pid 51129` OAuth warnings and `~2s` discovery overhead came from `AgentRuntime.models()` probing ACP providers (`this.acp.listModels()`) on every Codex turn.
 
 ### Implemented Changes
-1. **Dedicated `rating-attribution` call & retry backoff ([`lib/rating-worker.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/rating-worker.ts), [`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts)):** Added `disableResearch: true` alongside `skipEvidenceAudit: true` so `rating-attribution` runs as a dedicated structured JSON call with no `technicalClaims` injection or prose audit; passed verified `timing` (`budgetMs`, `activeSolvingMs`, `acceptedAtMs`, `acceptedInTimebox`) and `rubricDefinitions` (clarifying routine idioms/copies stay Row 2); constrained `conceptsApplied` / `conceptsMissed` to `CONCEPT_CATALOGUE` enums (and guarded `buildAttemptGradedPayload`); added exponential retry backoff in `drainPendingRatingJobs`.
-2. **Cache compatibility & skip redundant follow-up `question-review` ([`lib/question-review.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/question-review.ts), [`lib/question-review-runner.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/question-review-runner.ts), [`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts)):** Stored `requestedModel` / `requestedEffort` for cache reuse across Sol fallbacks, reused complete `questionReview` banks across follow-up `reflect()` conversation turns (`canReuseFollowUpQuestionReview`), and propagated verified `inheritedSources` to `makeReviewStageRunner`.
-3. **Reference/search caching, source preservation & bounded recovery allowance ([`lib/java-reference.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/java-reference.ts), [`lib/cpp-reference.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/cpp-reference.ts), [`lib/java-research.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/java-research.ts), [`lib/cpp-research.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/cpp-research.ts), [`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts)):** Added bounded HTTP caching in `readJavaReference` / `readCppReference`, per-turn read/search deduplication (0 cap cost on repeats), TTL caching in `AgentRuntime.searchTechnical`, preserved verified sources across retries, bounded retry lookup reserve (`Math.min(14, Math.max(4, 18 - totalUsed))`), and revision reserve (`grantRecoveryAllowance(4)`).
-4. **Skip ACP discovery on Codex runs & cache `status()` / `models()` ([`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts)):** Native Codex runs pass `{ includeAcp: false }` so ACP runtimes (`pid 51129`) are not probed on Codex turns, with short-TTL caching on `account/read` and `model/list`.
-5. **Faster mid-stream freeze detection, deadline propagation & auto-retry ([`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts), [`components/workspace.tsx`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/components/workspace.tsx)):** Added `midStreamIdleStallMs = 15000` (with 23× margin over the `0.648s` max healthy inter-delta gap), propagated remaining parent `deadline` into child `audit` and `searchTechnical` calls, and added one automatic client retry when a `reflect` turn returns a timeout error.
+1. **Dedicated `rating-attribution` call & retry backoff ([`lib/rating-worker.ts`](../../../lib/rating-worker.ts), [`lib/agents.ts`](../../../lib/agents.ts)):** Added `disableResearch: true` alongside `skipEvidenceAudit: true` so `rating-attribution` runs as a dedicated structured JSON call with no `technicalClaims` injection or prose audit; passed verified `timing` (`budgetMs`, `activeSolvingMs`, `acceptedAtMs`, `acceptedInTimebox`) and `rubricDefinitions` (clarifying routine idioms/copies stay Row 2); constrained `conceptsApplied` / `conceptsMissed` to `CONCEPT_CATALOGUE` enums (and guarded `buildAttemptGradedPayload`); added exponential retry backoff in `drainPendingRatingJobs`.
+2. **Cache compatibility & skip redundant follow-up `question-review` ([`lib/question-review.ts`](../../../lib/question-review.ts), [`lib/question-review-runner.ts`](../../../lib/question-review-runner.ts), [`lib/agents.ts`](../../../lib/agents.ts)):** Stored `requestedModel` / `requestedEffort` for cache reuse across Sol fallbacks, reused complete `questionReview` banks across follow-up `reflect()` conversation turns (`canReuseFollowUpQuestionReview`), and propagated verified `inheritedSources` to `makeReviewStageRunner`.
+3. **Reference/search caching, source preservation & bounded recovery allowance ([`lib/java-reference.ts`](../../../lib/java-reference.ts), [`lib/cpp-reference.ts`](../../../lib/cpp-reference.ts), [`lib/java-research.ts`](../../../lib/java-research.ts), [`lib/cpp-research.ts`](../../../lib/cpp-research.ts), [`lib/agents.ts`](../../../lib/agents.ts)):** Added bounded HTTP caching in `readJavaReference` / `readCppReference`, per-turn read/search deduplication (0 cap cost on repeats), TTL caching in `AgentRuntime.searchTechnical`, preserved verified sources across retries, bounded retry lookup reserve (`Math.min(14, Math.max(4, 18 - totalUsed))`), and revision reserve (`grantRecoveryAllowance(4)`).
+4. **Skip ACP discovery on Codex runs & cache `status()` / `models()` ([`lib/agents.ts`](../../../lib/agents.ts)):** Native Codex runs pass `{ includeAcp: false }` so ACP runtimes (`pid 51129`) are not probed on Codex turns, with short-TTL caching on `account/read` and `model/list`.
+5. **Faster mid-stream freeze detection, deadline propagation & auto-retry ([`lib/agents.ts`](../../../lib/agents.ts), [`components/workspace.tsx`](../../../components/workspace.tsx)):** Added `midStreamIdleStallMs = 15000` (with 23× margin over the `0.648s` max healthy inter-delta gap), propagated remaining parent `deadline` into child `audit` and `searchTechnical` calls, and added one automatic client retry when a `reflect` turn returns a timeout error.
 
 ---
 
 ## §6 Follow-Up Hardening & Verification Addendum (2026-11-28)
 
-Following the additional independent review ([`COACHING_UX_AND_FLOW_NOTES.md`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/docs/COACHING_UX_AND_FLOW_NOTES.md#L4-end)), closed the remaining P1–P3 reliability and rating-eligibility gaps:
-- **Verified submission eligibility & deterministic rubric enforcement ([`lib/rating-worker.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/rating-worker.ts)):** Reused [`acceptedSubmission`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/assessment-completion.ts#L5-L16) so rating writes check the latest `complete` submission and `sourceVerification`; blocked rating/concept writes on mismatched sources (`updates: []`, `conceptOutcomes: []`); clamped rubric rows and `applied` concepts deterministically against `acceptedInTimebox`, `wrongSubmits`, and `manualOutsideHelp`; and fast-failed deterministic rating errors without sleeping `15s + 30s`.
-- **Timeout budget, cross-retry repair resume, & per-thread search attribution ([`lib/agents.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/agents.ts), [`lib/reflection-service.ts`](file:///Users/ldev/workspaces/personal/duoleetcode-poc/lib/reflection-service.ts)):** Started the turn deadline before `connect`/`status`/`models` setup, included `originalInput` on fresh-thread fallback revisions, added bounded `activeStreamGraceMs = 30000` and `finalAuditAllowanceMs = 30000`, scoped `webSearch` attribution strictly per thread, persisted `pendingDraft` across timeout/failure retries for the same `replyTo`, and structurally stripped internal tracking IDs before auditing.
+Following the additional independent review ([`COACHING_UX_AND_FLOW_NOTES.md`](../../../docs/COACHING_UX_AND_FLOW_NOTES.md)), closed the remaining P1–P3 reliability and rating-eligibility gaps:
+- **Verified submission eligibility & deterministic rubric enforcement ([`lib/rating-worker.ts`](../../../lib/rating-worker.ts)):** Reused [`acceptedSubmission`](../../../lib/assessment-completion.ts) so rating writes check the latest `complete` submission and `sourceVerification`; blocked rating/concept writes on mismatched sources (`updates: []`, `conceptOutcomes: []`); clamped rubric rows and `applied` concepts deterministically against `acceptedInTimebox`, `wrongSubmits`, and `manualOutsideHelp`; and fast-failed deterministic rating errors without sleeping `15s + 30s`.
+- **Timeout budget, cross-retry repair resume, & per-thread search attribution ([`lib/agents.ts`](../../../lib/agents.ts), [`lib/reflection-service.ts`](../../../lib/reflection-service.ts)):** Started the turn deadline before `connect`/`status`/`models` setup, included `originalInput` on fresh-thread fallback revisions, added bounded `activeStreamGraceMs = 30000` and `finalAuditAllowanceMs = 30000`, scoped `webSearch` attribution strictly per thread, persisted `pendingDraft` across timeout/failure retries for the same `replyTo`, and structurally stripped internal tracking IDs before auditing.
 - **Verified live rating job recovery:** `POST /api/ratings` `{"action":"retry-drain"}` on `test` profile `e57ba0e7` completed the saved `160326da` job (`rating_jobs.status = 'complete'`, `hash-map-set = 'applied'`, `globalMu = 1053 ± 194`). Full test suite passes at `255 / 255` with `tsc --noEmit` `0` errors and clean `npm run build`.

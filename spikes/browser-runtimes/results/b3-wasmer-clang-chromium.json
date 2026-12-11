@@ -6,7 +6,7 @@
   "startedAt": "2026-12-08T22:45:54.599Z",
   "endedAt": "2026-12-08T22:46:31.914Z",
   "passed": false,
-  "error": "Error: Spike timed out after 35000ms\n    at runProbe (file:///Users/ldev/workspaces/personal/duoleetcode-poc/spikes/browser-runtimes/lib/probe-runner.mjs:165:13)\n    at async file:///Users/ldev/workspaces/personal/duoleetcode-poc/spikes/browser-runtimes/lib/probe-runner.mjs:290:15",
+  "error": "Error: Spike timed out after 35000ms\n    at runProbe (spikes/browser-runtimes/lib/probe-runner.mjs:165:13)\n    at async spikes/browser-runtimes/lib/probe-runner.mjs:290:15",
   "metadata": {
     "license": "Wasmer SDK license (custom) + Apache-2.0 LLVM",
     "upstreamUrl": "https://github.com/wasmerio/wasmer-sdk",
