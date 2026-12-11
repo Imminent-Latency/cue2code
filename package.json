@@ -13,6 +13,7 @@
     "prepare-app": "node tools/prepare-app.mjs",
     "java:lsp:pack": "node toolchains/java-lsp-wasm/scripts/stage-artifacts.mjs --pack",
     "leetcode:extension": "node spikes/leetcode/tools/prepare-extension.mjs",
+    "leetcode:extension:pack": "node spikes/leetcode/tools/package-extension.mjs",
     "leetcode:test": "node --test spikes/leetcode/tests/*.test.mjs",
     "leetcode:serve": "node spikes/leetcode/server.mjs",
     "leetcode:probe": "node spikes/leetcode/probe.mjs",
