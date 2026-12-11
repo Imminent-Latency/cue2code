@@ -95,3 +95,5 @@ stateDiagram-v2
 - **Used by**: [[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]], [[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]]
 - **Cross-feature integrations**: [[features/assessment-and-recording|Assessment and Recording]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]
 - **Concepts & Decisions**: [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]], [[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]], [[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]
+
+A provider can disable bundled learner data. Store initialization records the one-time cleanup in the same transaction as the memory schema. Concurrent requests for a provider database await its initialization.

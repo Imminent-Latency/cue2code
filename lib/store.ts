@@ -65,6 +65,8 @@ async function runBatched(
   }
 }
 
+type AttemptStoreOptions = { seedHistory?: boolean; includeBundledLearnerData?: boolean };
+
 export class AttemptStore {
   readonly db: SqlDatabase;
   readonly memory: LearnerMemory;
@@ -76,7 +78,7 @@ export class AttemptStore {
   constructor(
     filenameOrDb: string | SqlDatabase = practiceFile(),
     private readonly isSandbox = false,
-    private readonly opts?: { seedHistory?: boolean },
+    private readonly opts?: AttemptStoreOptions,
   ) {
     if (typeof filenameOrDb === "string") {
       this.filenameForSeedCheck = filenameOrDb;
@@ -93,7 +95,7 @@ export class AttemptStore {
   static async open(
     filenameOrDb: string | SqlDatabase = practiceFile(),
     isSandbox = false,
-    opts?: { seedHistory?: boolean },
+    opts?: AttemptStoreOptions,
   ): Promise<AttemptStore> {
     return new AttemptStore(filenameOrDb, isSandbox, opts).ready();
   }
@@ -155,8 +157,9 @@ export class AttemptStore {
         filename !== ":memory:" &&
         activeProfileId() !== DEFAULT_PROFILE_ID &&
         path.resolve(filename) === path.resolve(practiceFileFor(activeProfileId()));
-      const shouldSeed =
-        this.opts?.seedHistory ?? (!this.isSandbox && !isNonDefaultProfileFile);
+      const includeBundled = this.opts?.includeBundledLearnerData !== false;
+      const shouldSeed = includeBundled &&
+        (this.opts?.seedHistory ?? (!this.isSandbox && !isNonDefaultProfileFile));
       if (!(await this.db.get("SELECT 1 FROM library_meta WHERE key='seeded'"))) {
         const seedStatements: SqlStatement[] = [];
         for (const row of shouldSeed ? historySeed : []) {
@@ -166,12 +169,13 @@ export class AttemptStore {
           });
         }
         seedStatements.push({
-          sql: "INSERT INTO library_meta VALUES('seeded','true')",
+          sql: "INSERT OR IGNORE INTO library_meta VALUES('seeded','true')",
         });
         await runBatched(this.db, seedStatements);
       }
       await this.db.transaction(async () => {
-        await this.memory.initialize();
+        await this.memory.initialize(includeBundled);
+        if (!includeBundled && !this.isSandbox) await this.memory.removeBundledLearnerData();
         await this.ratings.initialize();
         if (version < 3) {
           await this.memory.indexImported(await this.imported());
@@ -909,7 +913,7 @@ export class AttemptStore {
 const globalStore = globalThis as typeof globalThis & {
   duoPracticeStores?: Map<string, AttemptStore>;
 };
-const providerStores = new WeakMap<SqlDatabase, AttemptStore>();
+const providerStores = new WeakMap<SqlDatabase, Promise<AttemptStore>>();
 
 export async function database(
   kind: "practice" | "sandbox" = "practice",
@@ -922,10 +926,13 @@ export async function database(
     );
     let s = providerStores.get(sqlDb);
     if (!s) {
-      s = new AttemptStore(sqlDb, isolated);
+      s = AttemptStore.open(sqlDb, isolated, { includeBundledLearnerData: provider.includeBundledLearnerData })
+        .catch(error => {
+          providerStores.delete(sqlDb);
+          throw error;
+        });
       providerStores.set(sqlDb, s);
     }
-    await s.ready();
     return s;
   }
   const filename = isolated ? sandboxFile() : practiceFile();
