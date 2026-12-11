@@ -156,9 +156,15 @@ import { demoProblem } from "@/lib/demo";
 import {
   cacheLeetCodeProblem,
   hydrateProblemFromCache,
+  preserveHydratedProblem,
 } from "@/lib/client-problem-cache";
 import type { Prescription } from "@/lib/prescription-types";
 import { isManualTimeboxRated } from "@/lib/skill-ratings";
+import {
+  isOngoingAttempt,
+  isOngoingAttemptSummary,
+  resolveSidebarSession,
+} from "@/lib/sidebar-session";
 import { shouldAutoRetryReflectError } from "@/lib/agent-retry";
 import { shouldSuppressInlineBusyToast } from "@/lib/toast-queue";
 import {
@@ -303,6 +309,7 @@ export default function Workspace({
   const connectionRef = useRef<BridgeConnection>(connection);
   connectionRef.current = connection;
   const awaitingLeetCodeLogin = useRef(false);
+  const problemHydrationTriedRef = useRef<Set<string>>(new Set());
   const loginPopupRef = useRef<PopupHandle | null>(null);
   const stopLoginWatchRef = useRef<(() => void) | undefined>(undefined);
   const bridgeProbeInFlight = useRef<Promise<BridgeConnection> | undefined>(
@@ -512,30 +519,19 @@ export default function Workspace({
     activeProfileId,
     reload,
   ]);
-  const hydrateAttempt = async (raw: Attempt): Promise<Attempt> => {
-    if (
-      active.current?.id === raw.id &&
-      active.current.problem.titleSlug === raw.problem.titleSlug &&
-      active.current.problem.content &&
-      !raw.problem.content
-    ) {
-      return {
-        ...raw,
-        problem: {
-          ...raw.problem,
-          content: active.current.problem.content,
-          exampleInputs: active.current.problem.exampleInputs,
-          javaStarter: active.current.problem.javaStarter,
-          ...(active.current.problem.cppStarter
-            ? { cppStarter: active.current.problem.cppStarter }
-            : {}),
-          ...(active.current.problem.starters
-            ? { starters: active.current.problem.starters }
-            : {}),
-        },
-      };
-    }
-    const problem = await hydrateProblemFromCache(raw.problem);
+  const hydrateAttempt = async (
+    raw: Attempt,
+    fallbackProblem?: Problem,
+  ): Promise<Attempt> => {
+    const existingProblem =
+      fallbackProblem ??
+      (active.current?.problem.titleSlug === raw.problem.titleSlug
+        ? active.current.problem
+        : undefined);
+    const preserved = preserveHydratedProblem(raw.problem, existingProblem);
+    const problem = preserved.content
+      ? preserved
+      : await hydrateProblemFromCache(preserved);
     return problem === raw.problem ? raw : { ...raw, problem };
   };
   const showError = (e: unknown) => setError(errorText(e));
@@ -643,6 +639,7 @@ export default function Workspace({
         recorder.current = r;
         if (owned) await r.recover();
         const recovered = r.attempt;
+        active.current = recovered;
         setAttempt(recovered);
         setSource(recovered.source);
         setView("attempt");
@@ -652,10 +649,15 @@ export default function Workspace({
         if (["active", "paused"].includes(recovered.phase)) {
           warmLanguage(attemptLanguage(recovered));
         }
-        localStorage.setItem(
-          openAttemptKey(storageMode.current, activeProfileIdRef.current),
-          id,
+        const openKey = openAttemptKey(
+          storageMode.current,
+          activeProfileIdRef.current,
         );
+        if (isOngoingAttempt(recovered, storageMode.current === "test")) {
+          localStorage.setItem(openKey, id);
+        } else {
+          localStorage.removeItem(openKey);
+        }
       } catch (e) {
         showError(e);
       } finally {
@@ -777,14 +779,21 @@ export default function Workspace({
 
         syncBrowserUrl({ view: "today" }, "replace");
         const profileId = data.profiles?.activeProfileId ?? "default";
-        const last = localStorage.getItem(
-          openAttemptKey(
-            data.sandboxMode ? "test" : "practice",
-            profileId,
-          ),
+        const openKey = openAttemptKey(
+          data.sandboxMode ? "test" : "practice",
+          profileId,
         );
-        if (last && data.attempts.some((a: AttemptSummary) => a.id === last)) {
-          void open(last, "replace");
+        const last = localStorage.getItem(openKey);
+        const lastAttempt = last
+          ? (data.attempts as AttemptSummary[]).find((a) => a.id === last)
+          : undefined;
+        if (
+          lastAttempt &&
+          isOngoingAttemptSummary(lastAttempt, Boolean(data.sandboxMode))
+        ) {
+          void open(lastAttempt.id, "replace");
+        } else if (last) {
+          localStorage.removeItem(openKey);
         }
       })
       .catch(showError);
@@ -824,6 +833,75 @@ export default function Workspace({
       releaseLock.current?.();
     };
   }, [reload, open]);
+  useEffect(() => {
+    if (
+      !attempt ||
+      attempt.problem.content ||
+      attempt.problem.titleSlug === demoProblem.titleSlug
+    ) {
+      return;
+    }
+    const key = `${attempt.id}:${connection.isSignedIn ? "signed-in" : "cache-only"}`;
+    if (problemHydrationTriedRef.current.has(key)) return;
+    problemHydrationTriedRef.current.add(key);
+
+    let live = true;
+    void (async () => {
+      let hydrated = await hydrateProblemFromCache(attempt.problem);
+      if (!hydrated.content && connection.isSignedIn) {
+        try {
+          const fetched = await bridge("problem", {
+            slug: hydrated.titleSlug,
+          });
+          if (fetched?.content) {
+            await cacheLeetCodeProblem(fetched).catch(() => {});
+            hydrated = {
+              ...hydrated,
+              content: fetched.content,
+              exampleInputs: fetched.exampleInputs,
+              javaStarter: fetched.javaStarter,
+              ...(fetched.cppStarter ? { cppStarter: fetched.cppStarter } : {}),
+              ...(fetched.starters ? { starters: fetched.starters } : {}),
+            };
+          }
+        } catch {
+          /* Keep metadata-only problem when bridge fetch is unavailable. */
+        }
+      }
+      if (!live || !hydrated.content) return;
+      if (recorder.current?.attempt.id === attempt.id) {
+        const merged = preserveHydratedProblem(
+          recorder.current.attempt.problem,
+          hydrated,
+        );
+        if (merged !== recorder.current.attempt.problem) {
+          recorder.current.attempt = {
+            ...recorder.current.attempt,
+            problem: merged,
+          };
+        }
+      }
+      if (active.current?.id === attempt.id) {
+        const merged = preserveHydratedProblem(active.current.problem, hydrated);
+        if (merged !== active.current.problem) {
+          active.current = { ...active.current, problem: merged };
+        }
+      }
+      setAttempt((prev) => {
+        if (!prev || prev.id !== attempt.id) return prev;
+        const merged = preserveHydratedProblem(prev.problem, hydrated);
+        return merged === prev.problem ? prev : { ...prev, problem: merged };
+      });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [
+    attempt?.id,
+    attempt?.problem.titleSlug,
+    attempt?.problem.content,
+    connection.isSignedIn,
+  ]);
   useEffect(() => {
     const wrapEngine = (lang: LanguageId): ManagedCodingEngine => {
       const eng = getLanguageEngine(lang);
@@ -1652,11 +1730,16 @@ export default function Workspace({
       setBusy("");
     }
   };
-  const activateAttempt = async (raw: Attempt, serverTime: number) => {
-    const a = await hydrateAttempt(raw);
+  const activateAttempt = async (
+    raw: Attempt,
+    serverTime: number,
+    fallbackProblem?: Problem,
+  ) => {
+    const a = await hydrateAttempt(raw, fallbackProblem);
     await acquire(a.id);
     const r = new Recorder(a, serverTime, setSaveStatus);
     recorder.current = r;
+    active.current = a;
     setAttempt(a);
     setSource(a.source);
     setSelected(undefined);
@@ -1714,7 +1797,7 @@ export default function Workspace({
             }
           : {}),
       });
-      await activateAttempt(a, serverTime);
+      await activateAttempt(a, serverTime, selected);
     } catch (e) {
       showError(e);
     } finally {
@@ -1739,7 +1822,7 @@ export default function Workspace({
         "/api/attempts/" + sourceAttempt.id,
         { action: "start-revisit", ...opts },
       );
-      await activateAttempt(next, serverTime);
+      await activateAttempt(next, serverTime, sourceAttempt.problem);
     } catch (e) {
       showError(e);
     } finally {
@@ -2008,6 +2091,11 @@ export default function Workspace({
       setBusy("");
     }
     setAttempt(a);
+    if (!isOngoingAttempt(a, storageMode.current === "test")) {
+      localStorage.removeItem(
+        openAttemptKey(storageMode.current, activeProfileIdRef.current),
+      );
+    }
     await reload();
   };
   const teardownSessionForProfileChange = async () => {
@@ -2125,6 +2213,13 @@ export default function Workspace({
       (a: AttemptSummary) => a.endedAt !== undefined && !a.demonstration,
     ) ?? [];
   const live = attempt && ["active", "paused"].includes(attempt.phase);
+  const sidebarSession = resolveSidebarSession({
+    attempts: state?.attempts,
+    loadedAttempt: attempt,
+    sandboxMode: Boolean(state?.sandboxMode),
+    stateServerTime: state?.serverTime,
+    now,
+  });
   const inReviewOrCoaching = Boolean(
     view === "attempt" &&
       attempt &&
@@ -2573,50 +2668,54 @@ export default function Workspace({
             leftSection={<BookText size={16} />}
           />
         </nav>
-        {attempt && (
+        {sidebarSession && (
           <Button
             className="session-nav"
-            title={attempt.problem.title}
+            disabled={!!busy}
+            title={sidebarSession.title}
             onClick={() => {
-              setView("attempt");
-              syncBrowserUrl(
-                { view: "attempt", attemptId: attempt.id },
-                "push",
-              );
-              localStorage.setItem(
-                openAttemptKey(
-                  storageMode.current,
-                  activeProfileIdRef.current,
-                ),
-                attempt.id,
-              );
+              if (attempt?.id === sidebarSession.id) {
+                setView("attempt");
+                syncBrowserUrl(
+                  { view: "attempt", attemptId: sidebarSession.id },
+                  "push",
+                );
+                localStorage.setItem(
+                  openAttemptKey(
+                    storageMode.current,
+                    activeProfileIdRef.current,
+                  ),
+                  sidebarSession.id,
+                );
+              } else {
+                void open(sidebarSession.id);
+              }
             }}
           >
-            <span className="session-status">
-              {live
-                ? "In progress"
-                : attempt.phase === "review"
-                  ? "Review in progress"
-                  : "Latest session"}
-            </span>
-            <strong>{attempt.problem.title}</strong>
+            <span className="session-status">{sidebarSession.statusLabel}</span>
+            <strong>{sidebarSession.title}</strong>
             <span>
-              {live ? (
+              {sidebarSession.kind === "coding" ? (
                 <>
                   <Timer size={14} />
-                  {attempt.phase === "paused"
+                  {sidebarSession.phase === "paused"
                     ? "Paused"
-                    : duration(clockRemaining(attempt, now)) + " remaining"}
+                    : duration(sidebarSession.remainingMs ?? 0) + " remaining"}
                 </>
-              ) : attempt.phase === "review" ? (
+              ) : sidebarSession.kind === "checkin" ? (
+                <>
+                  <History size={14} />
+                  Finish check-in
+                </>
+              ) : sidebarSession.kind === "review" ? (
                 <>
                   <History size={14} />
                   Resume review
                 </>
               ) : (
                 <>
-                  <CheckCircle2 size={14} />
-                  Completed · View review
+                  <History size={14} />
+                  Resume practice
                 </>
               )}
             </span>
@@ -2890,6 +2989,7 @@ export default function Workspace({
           attempt &&
           (live ? (
             <Assessment
+              key={attempt.id}
               attempt={attempt}
               source={source}
               onEdit={edit}
@@ -3185,6 +3285,11 @@ function Assessment({
   const lang = languageConfig(attempt.language);
   const workbenchId = useId();
   const [input, setInput] = useState(attempt.problem.exampleInputs.raw);
+  useEffect(() => {
+    if (attempt.problem.exampleInputs.raw) {
+      setInput((prev) => (prev ? prev : attempt.problem.exampleInputs.raw));
+    }
+  }, [attempt.problem.exampleInputs.raw]);
   const [selectedTestCase, setSelectedTestCase] = useState(0);
   const [testCaseNotice, setTestCaseNotice] = useState("");
   const [tab, setTab] = useState<"tests" | "results">("tests");

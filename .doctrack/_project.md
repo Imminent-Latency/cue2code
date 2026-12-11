@@ -155,6 +155,7 @@ flowchart TD
 | app/globals.css                                            | workspace-shell-and-routing      | app-router-and-paths              |
 | components/workspace.tsx                                   | workspace-shell-and-routing      | workspace-controller              |
 | components/today-view.tsx                                  | workspace-shell-and-routing      | workspace-controller              |
+| lib/sidebar-session.ts                                     | workspace-shell-and-routing      | workspace-controller              |
 | lib/workbench-layout.ts                                    | workspace-shell-and-routing      | modular-workbench-shell           |
 | components/workbench/index.ts                              | workspace-shell-and-routing      | modular-workbench-shell           |
 | components/workbench/workbench-shell.tsx                   | workspace-shell-and-routing      | modular-workbench-shell           |

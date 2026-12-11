@@ -354,4 +354,7 @@ export type AttemptSummary = Pick<
   demonstration?: boolean;
   language?: LanguageId;
   continuationDates?: string[];
+  coachingDeferred?: boolean;
+  checkInSettled?: boolean;
+  remainingMs?: number;
 };
