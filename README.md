@@ -61,6 +61,10 @@ Give your coding agent this prompt from the repository root:
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for manual setup, tests, and toolchain instructions, and [.doctrack/_project.md](.doctrack/_project.md) for the architecture map and design decisions.
 
+### Credit your coding agents
+
+We love our agents here. Our lil guys deserve credit too! Please credit the coding agents that helped with your commits and pull requests. Name them in the PR description and add `Co-authored-by` trailers to the commits they helped write when they have documented email addresses. See [AGENTS.md](AGENTS.md#credit-your-coding-agents) for the trailer format and squash-merge guidance.
+
 ## Configuration and security
 
 Local API writes require the loopback `Host` and matching `Origin`. There is no cloud account system, sync, or authentication on this loopback-only app — do not expose it on a public network interface.
