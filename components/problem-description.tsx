@@ -11,6 +11,7 @@ export function formatProblem(html: string) {
     FORBID_TAGS: ["video", "audio", "iframe", "style", "form", "source"],
     FORBID_ATTR: ["style", "srcset"],
   });
+  if (!fragment) return "";
   for (const img of fragment.querySelectorAll("img")) {
     const src = img.getAttribute("src")?.trim();
     let url: URL | undefined;
