@@ -70,20 +70,20 @@ export function currentAppOrigin(): string {
     : "http://127.0.0.1:4318";
 }
 
-function classifyTransportFailure(
+export function classifyBridgeTransportFailure(
   error: unknown,
   now: number,
-): BridgeConnection | null {
+): (BridgeConnection & { kind: "unsupported-browser" | "untrusted-origin" | "extension-missing" }) | null {
   const message = error instanceof Error ? error.message : String(error);
   const code = (error as { code?: string })?.code;
   const appOrigin = currentAppOrigin();
-  if (/where (?:Cue2Code|DuoLeetCode)(?: Local)? Bridge is installed/i.test(message)) {
+  if (code === "UNSUPPORTED_BRIDGE_BROWSER") {
     return {
       kind: "unsupported-browser",
       bridgeReachable: false,
       isSignedIn: false,
       label: "Unsupported browser for extension bridge",
-      detail: `This browser does not expose Chrome extension messaging. Open ${appOrigin}/ in Chromium, Chrome, or Dia where Cue2Code Bridge is installed.`,
+      detail: "Open Cue2Code in a desktop Chromium browser such as Dia or Chrome to use the bridge.",
       actionLabel: "Retry check",
       checkedAt: now,
     };
@@ -103,6 +103,7 @@ function classifyTransportFailure(
     };
   }
   if (
+    code === "BRIDGE_NOT_DETECTED" ||
     /Could not establish connection|Receiving end does not exist|Invalid extension id|did not respond/i.test(
       message,
     )
@@ -111,10 +112,9 @@ function classifyTransportFailure(
       kind: "extension-missing",
       bridgeReachable: false,
       isSignedIn: false,
-      label: "Extension not detected",
-      detail:
-        "Cue2Code Bridge is not installed (from Chrome Web Store or unpacked sideload), disabled in chrome://extensions, or blocked in Incognito.",
-      actionLabel: "Check browser extension",
+      label: "Cue2Code Bridge not detected",
+      detail: "Install or enable the extension for this site in your browser, then refresh this page.",
+      actionLabel: "Check again",
       checkedAt: now,
     };
   }
@@ -136,7 +136,7 @@ export async function probeLeetCodeBridge(
     meta = await send("ping");
   } catch (e) {
     return (
-      classifyTransportFailure(e, now) ?? {
+      classifyBridgeTransportFailure(e, now) ?? {
         kind: "extension-missing",
         bridgeReachable: false,
         isSignedIn: false,

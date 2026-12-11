@@ -102,3 +102,5 @@ flowchart TD
 - **No Auto-Retry on Judge Writes**: `Bridge.start()` writes `state: 'sending'` to `chrome.storage.local` before `POST`ing to LeetCode and transitions interrupted writes to `state: 'unknown'` rather than replaying submissions automatically.
 - **Multi-ID Extension Resolution**: `lib/browser.ts` checks configured Chrome Web Store IDs (`NEXT_PUBLIC_C2C_EXTENSION_ID`, comma/whitespace separated) and falls back to `DEV_EXTENSION_ID = "lodbloofininlhaelhppdkahkfiglmbm"` (derived from the RSA public key in `spikes/leetcode/extension/manifest.json`), caching the active extension ID for both `bridge()` and `ExtensionAcpClient`.
 - **Origin Guard**: `Bridge.checkSender` accepts top-level, non-incognito tabs at `http://127.0.0.1:4318`, `http://localhost:4318`, and `https://cue2code.com` (plus any `--origin https://...` configured via `prepare-extension.mjs` or `package-extension.mjs`).
+
+The library waits for the bridge probe before requesting problems. When the extension is undetected, its setup action opens Settings → Connections.
