@@ -6,7 +6,7 @@ files:
   - lib/prescription-types.ts
   - lib/recommendation.ts
   - app/api/prescription/route.ts
-last_updated: 2026-12-09
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/component
@@ -50,7 +50,7 @@ flowchart TD
 - **`savedPrescription()` & `listSavedPrescriptionsById()`**:
   - Reads recent `memory_uses` rows containing `$.prescription` (latest 12 for active cache; latest 40 for launch lookup).
   - Inspects only the newest prescription matching `language` so consumed or stale recommendations never fall back to earlier skipped entries.
-  - Invalidates if age `>= 86_400_000ms` (24h), `prescription.id` already appears on any attempt in `db.history()`, `latestAttemptCreatedAt > p.createdAt`, `p.intent.slotIndex !== currentSlotIndex`, or `p.contextKey !== prescriptionContextKeyForIntent(...)` (computed via `computePrescriptionContextKey()` `v: 11` over language, premium status, intent fields, director preferences, planning preference revisions, and `skippedSlugs`).
+  - Invalidates if age `>= 86_400_000ms` (24h), `prescription.id` appears in the non-demonstration IDs returned by `practicePrescriptionUsage()`, `latestAttemptCreatedAt > p.createdAt`, `p.intent.slotIndex !== currentSlotIndex`, or `p.contextKey !== prescriptionContextKeyForIntent(...)` (computed via `computePrescriptionContextKey()` `v: 11` over language, premium status, intent fields, director preferences, planning preference revisions, and `skippedSlugs`).
 - **`revealPrescriptionSpoiler()`**: Patches `selectionSpoilerRevealed = true` in `memory_uses` when the user asks to reveal a selection-domain target early.
 - **Async Job Registry (`duoPrescriptions` WeakMap on `globalThis`)**:
   - `startPrescription()` blocks if `recommend(db.history())` returns a gate blocker; returns any existing running job for `language` or valid `savedPrescription` (unless `another` or `override` is set).

@@ -27,7 +27,7 @@ import {
 import { closeProfileTraceStores } from "./agent-traces";
 import { closeProfileAocStores } from "./aoc-store";
 import { shouldShowWelcomePicker } from "./skill-ratings";
-import { AttemptStore, closeProfileStores, database } from "./store";
+import { AttemptStore, closeProfileStores, countPracticeAttempts, database } from "./store";
 
 export type ProfileAuth = {
   provider: "local";
@@ -152,7 +152,7 @@ async function summarizeProfile(
         prescribedCount: state.prescribedCount,
       }),
       language: await resolveProfileLanguage(cached, record.id),
-      attemptCount: (await cached.history()).length,
+      attemptCount: await countPracticeAttempts(cached.db),
     };
   }
 
@@ -212,10 +212,7 @@ async function summarizeProfile(
       /* Older DBs may predate practice_launches. */
     }
     try {
-      const attemptRow = await sqlite.get<{ c: number }>(
-        "SELECT COUNT(*) AS c FROM attempts WHERE COALESCE(json_extract(data,'$.demonstration'),0) = 0",
-      );
-      attemptCount = Number(attemptRow?.c ?? 0);
+      attemptCount = await countPracticeAttempts(sqlite);
     } catch {
       /* Ignore missing attempts table on partial files. */
     }

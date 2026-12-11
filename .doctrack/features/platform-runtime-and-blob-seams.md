@@ -16,7 +16,7 @@ files:
   - lib/problem-content.ts
   - lib/client-problem-cache.ts
   - packages/runtimes/src/asset-urls.ts
-last_updated: 2026-12-10
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/feature
@@ -30,7 +30,7 @@ tags:
 Provides vendor-neutral extension seams for request authorization, runtime capability gating, LLM gateway concurrency/failover/metering, background job dispatching, distributed abort/lock coordination, trace preprocessing, pluggable binary object storage (`BlobStore`), zero-verbatim third-party problem persistence with client-side IndexedDB caching, and external WASM runtime asset hosting.
 
 ## Key Modules
-- **`lib/platform/`**: `AsyncLocalStorage` context (`withPlatformContext`, `getPlatformContext`, `setDefaultPlatformContext`, `withLlmPriority`, `getLlmPriority`), runtime capabilities (`getCapabilities`, `hasCapability`, `assertCapability`), and hook contracts (`JobDispatcher`, `RunCoordinator`, `LlmGatewayHooks`, `TracePreprocessor`).
+- **`lib/platform/`**: `AsyncLocalStorage` context (`withPlatformContext`, `getPlatformContext`, `setDefaultPlatformContext`, `withLlmPriority`, `getLlmPriority`), runtime capabilities (`getCapabilities`, `hasCapability`, `assertCapability`, `isEvalSuiteEnabled`, `isEvalSuiteEnvEnabled` — with `evalSuite` defaulting to `false` unless opted in via `C2C_ENABLE_EVAL_SUITE=1` and never overridden past explicit `capabilities.evalSuite`), and hook contracts (`JobDispatcher`, `RunCoordinator`, `LlmGatewayHooks`, `TracePreprocessor`).
 - **`lib/blob/`**: Async binary storage contract (`BlobStore`), local `NodeFsBlobStore`, `withBlobStore` tenant isolation, and `runBlobStoreConformanceSuite()`. Consumed by `ReviewFlags` (`lib/review-flags.ts`) and `/api/review-flags`.
 - **`lib/problem-content.ts`**: Central policy helpers (`sha256Hex`, `isFirstPartyProblem`, `stripLeetCodeProblemForStorage`, `hydrateTransientProblem`, `stripAocDayForStorage`, `stripVerbatimProblemContentDeep`) enforced across `AttemptStore`, `AocStore`, `TraceStore`, `AiFeedbackStore`, and `ReviewFlags`.
 - **`lib/client-problem-cache.ts`**: Browser IndexedDB (`c2c-problem-cache`) storage for LeetCode statements/starters and AoC puzzle HTML/examples/inputs, integrated into `components/workspace.tsx`, `components/java-help.tsx`, `components/aoc-view.tsx`, `components/aoc-workbench.tsx`, and `components/aoc-help.tsx`.

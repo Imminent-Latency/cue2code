@@ -2,6 +2,8 @@ export {
   assertCapability,
   getCapabilities,
   hasCapability,
+  isEvalSuiteEnabled,
+  isEvalSuiteEnvEnabled,
 } from "./capabilities";
 export {
   getLlmPriority,
