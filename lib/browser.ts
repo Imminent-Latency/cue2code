@@ -1,4 +1,5 @@
 import { openDB } from "idb";
+import { preserveHydratedProblem } from "./client-problem-cache";
 import { sameEvent } from "./recording";
 import { applyPauseEvent } from "./assessment-time";
 import type { Attempt, EvidenceEvent, JudgeJob } from "./types";
@@ -229,7 +230,15 @@ export class Recorder {
     return this.lastTime;
   }
   acceptAttempt(attempt: Attempt) {
-    this.attempt = { ...attempt, pauses: [...attempt.pauses] };
+    const problem = preserveHydratedProblem(
+      attempt.problem,
+      this.attempt?.problem,
+    );
+    this.attempt = {
+      ...attempt,
+      ...(problem !== attempt.problem ? { problem } : {}),
+      pauses: [...attempt.pauses],
+    };
     for (const e of this.events)
       if (e.seq > attempt.lastSeq) applyPauseEvent(this.attempt, e);
     return this.attempt;

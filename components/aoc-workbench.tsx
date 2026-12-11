@@ -44,6 +44,7 @@ import { api, apiKeepalive, bridge } from "@/lib/browser";
 import {
   cacheAocDay,
   hydrateAocDayFromCache,
+  preserveHydratedAocDay,
 } from "@/lib/client-problem-cache";
 import type { AocConnection } from "@/lib/aoc-bridge";
 import {
@@ -220,6 +221,17 @@ export default function AocWorkbench({
   onLanguageChange?: (language: LanguageId) => void;
 }) {
   const [day, setDay] = useState<AocDayRecord>(initialDay);
+  const dayRef = useRef<AocDayRecord>(day);
+  dayRef.current = day;
+  const applyServerDay = useCallback(
+    (incoming: AocDayRecord, options?: { replaceExamples?: boolean }) => {
+      const merged = preserveHydratedAocDay(incoming, dayRef.current, options);
+      dayRef.current = merged;
+      setDay(merged);
+      onDayUpdated(merged);
+    },
+    [onDayUpdated],
+  );
   const [language, setLanguage] = useState<LanguageId>(
     initialDay.activeLanguage ?? "java",
   );
@@ -348,6 +360,7 @@ export default function AocWorkbench({
   };
 
   useEffect(() => {
+    dayRef.current = initialDay;
     setDay(initialDay);
     const nextLang = initialDay.activeLanguage ?? "java";
     setLanguage(nextLang);
@@ -405,8 +418,7 @@ export default function AocWorkbench({
           activePart: targetPart,
         });
         if (res.day) {
-          setDay(res.day);
-          onDayUpdated(res.day);
+          applyServerDay(res.day);
         }
         setSaveState("Saved locally");
       } catch (e) {
@@ -414,7 +426,7 @@ export default function AocWorkbench({
         setError(errorText(e));
       }
     },
-    [onDayUpdated],
+    [applyServerDay],
   );
 
   useEffect(() => {
@@ -612,6 +624,7 @@ export default function AocWorkbench({
           }).catch(() => {});
           updated = await hydrateAocDayFromCache(res.day);
         }
+        dayRef.current = updated;
         setDay(updated);
         onDayUpdated(updated);
       } catch (e) {
@@ -650,6 +663,7 @@ export default function AocWorkbench({
         ...res.day,
         puzzleInput: data.input,
       });
+      dayRef.current = hydrated;
       setDay(hydrated);
       onDayUpdated(hydrated);
       if (res.projects) {
@@ -693,6 +707,7 @@ export default function AocWorkbench({
       }
       if (data.day) {
         const hydrated = await hydrateAocDayFromCache(data.day);
+        dayRef.current = hydrated;
         setDay(hydrated);
         onDayUpdated(hydrated);
       }
@@ -882,8 +897,7 @@ export default function AocWorkbench({
           );
         } else if (ev.type === "done") {
           if (ev.day) {
-            setDay(ev.day);
-            onDayUpdated(ev.day);
+            applyServerDay(ev.day);
           }
           if (ev.result?.id) {
             setSelectedRunId(ev.result.id);
@@ -967,8 +981,7 @@ export default function AocWorkbench({
         entryPath: filePath,
       });
       if (res.day) {
-        setDay(res.day);
-        onDayUpdated(res.day);
+        applyServerDay(res.day);
       }
     } catch (e) {
       setError(errorText(e));
@@ -1061,8 +1074,7 @@ export default function AocWorkbench({
         [language]: mapRenamed(prev[language]),
       }));
       if (res.day) {
-        setDay(res.day);
-        onDayUpdated(res.day);
+        applyServerDay(res.day);
       }
       setWorkspaceRevision((r) => r + 1);
       return true;
@@ -1174,8 +1186,7 @@ export default function AocWorkbench({
           submittedAt: result.submittedAt,
         },
       });
-      setDay(saved.day);
-      onDayUpdated(saved.day);
+      applyServerDay(saved.day);
 
       if (result.verdict === "correct") {
         setCustomAnswer("");
@@ -1208,7 +1219,7 @@ export default function AocWorkbench({
   );
 
   const activeToolchain = toolchain?.[language];
-  const part2Unlocked = Boolean(day.part2Html || day.stars >= 1);
+  const part2Unlocked = Boolean(day.part2Html || day.hasPart2 || day.stars >= 1);
 
   useManagedToast(
     "aoc-workbench-error",
@@ -1688,8 +1699,7 @@ export default function AocWorkbench({
                   ? { sessionId: visitIdRef.current }
                   : {}),
               });
-              setDay(res.day);
-              onDayUpdated(res.day);
+              applyServerDay(res.day);
               if (res.project) {
                 setProjects((prev) => ({
                   ...prev,

@@ -99,6 +99,42 @@ export async function getCachedLeetCodeProblem(
   }
 }
 
+/**
+ * Preserve already-hydrated LeetCode problem fields from `existing` when a fresh
+ * server payload (`incoming`) has been stripped by the zero-verbatim policy.
+ */
+export function preserveHydratedProblem(
+  incoming: Problem,
+  existing?: Problem,
+): Problem {
+  if (!existing || existing.titleSlug !== incoming.titleSlug) {
+    return incoming;
+  }
+  const needContent = !incoming.content && Boolean(existing.content);
+  const needExamples =
+    !incoming.exampleInputs?.raw && Boolean(existing.exampleInputs?.raw);
+  const needJava = !incoming.javaStarter && Boolean(existing.javaStarter);
+  const needCpp = !incoming.cppStarter && Boolean(existing.cppStarter);
+  const needStarters = !incoming.starters && Boolean(existing.starters);
+  if (
+    !needContent &&
+    !needExamples &&
+    !needJava &&
+    !needCpp &&
+    !needStarters
+  ) {
+    return incoming;
+  }
+  return {
+    ...incoming,
+    ...(needContent ? { content: existing.content } : {}),
+    ...(needExamples ? { exampleInputs: existing.exampleInputs } : {}),
+    ...(needJava ? { javaStarter: existing.javaStarter } : {}),
+    ...(needCpp ? { cppStarter: existing.cppStarter } : {}),
+    ...(needStarters ? { starters: existing.starters } : {}),
+  };
+}
+
 /** Hydrate a stored metadata-only `Problem` from the browser's IndexedDB cache. */
 export async function hydrateProblemFromCache(
   problem: Problem,
@@ -174,6 +210,49 @@ export async function getCachedAocDay(
   } finally {
     db.close();
   }
+}
+
+/**
+ * Preserve client-hydrated AoC puzzle HTML, personal input, and scraped
+ * examples from `existing` when a server mutation returns a stripped day record.
+ */
+export function preserveHydratedAocDay(
+  incoming: AocDayRecord,
+  existing?: AocDayRecord,
+  options?: { replaceExamples?: boolean },
+): AocDayRecord {
+  if (
+    !existing ||
+    existing.year !== incoming.year ||
+    existing.day !== incoming.day
+  ) {
+    return incoming;
+  }
+  const part1Html = incoming.part1Html || existing.part1Html || "";
+  const part2Html = incoming.part2Html || existing.part2Html;
+  const puzzleInput =
+    incoming.puzzleInput !== undefined
+      ? incoming.puzzleInput
+      : existing.puzzleInput;
+
+  const examples: AocExampleCase[] = [...incoming.examples];
+  if (!options?.replaceExamples && existing.examples?.length) {
+    const seenInputs = new Set(examples.map((e) => e.input));
+    for (const ex of existing.examples) {
+      if (!seenInputs.has(ex.input)) {
+        seenInputs.add(ex.input);
+        examples.push(ex);
+      }
+    }
+  }
+
+  return {
+    ...incoming,
+    part1Html,
+    ...(part2Html ? { part2Html } : {}),
+    ...(puzzleInput !== undefined ? { puzzleInput } : {}),
+    examples,
+  };
 }
 
 /** Hydrate a stored metadata-only `AocDayRecord` from IndexedDB without losing user custom examples. */
