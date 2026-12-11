@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { failure, httpError, json, localRequest } from "@/lib/http";
 import { languageIdSchema } from "@/lib/languages";
+import { hasCapability } from "@/lib/platform/capabilities";
+import { defaultEntryPath } from "@/lib/aoc-project";
 import { aocDatabase } from "@/lib/aoc-store";
 import {
   AOC_YEAR,
@@ -151,16 +153,18 @@ export async function POST(req: Request) {
       return json({ ok: true, session });
     }
 
-    if (body.action === "session-pause") {
-      if (body.unsavedFile) {
-        await store.putProjectFile(
-          body.day,
-          body.language,
-          body.unsavedFile.path,
-          body.unsavedFile.content,
-          AOC_YEAR,
-        );
+    if (body.unsavedFile) {
+      const { path, content } = body.unsavedFile;
+      if (hasCapability("aocWorkspaces")) {
+        await store.putProjectFile(body.day, body.language, path, content, AOC_YEAR);
+      } else if (path === defaultEntryPath(body.language, body.day)) {
+        await store.saveCode(body.day, body.language, content, body.part, AOC_YEAR);
+      } else {
+        throw httpError("Unknown solution file.", 400);
       }
+    }
+
+    if (body.action === "session-pause") {
       const session = await store.pauseSession({
         visitId: body.visitId,
         day: body.day,
@@ -176,15 +180,6 @@ export async function POST(req: Request) {
       return json({ ok: true, ...(session ? { session } : {}) });
     }
 
-    if (body.unsavedFile) {
-      await store.putProjectFile(
-        body.day,
-        body.language,
-        body.unsavedFile.path,
-        body.unsavedFile.content,
-        AOC_YEAR,
-      );
-    }
     const session = await store.leaveSession({
       visitId: body.visitId,
       day: body.day,

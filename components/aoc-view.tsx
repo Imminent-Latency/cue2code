@@ -89,6 +89,7 @@ function AocCalendarView({
   const [openingDay, setOpeningDay] = useState<number | null>(null);
   const [activeDay, setActiveDay] = useState<{
     record: AocDayRecord;
+    filesystemProjects: boolean;
     starters: Record<LanguageId, string>;
     projects: Record<LanguageId, AocProjectSnapshot>;
   } | null>(null);
@@ -164,6 +165,7 @@ function AocCalendarView({
         const hydratedDay = await hydrateAocDayFromCache(data.day);
         setActiveDay({
           record: hydratedDay,
+          filesystemProjects: data.filesystemProjects,
           starters: data.starters,
           projects: data.projects,
         });
@@ -244,6 +246,7 @@ function AocCalendarView({
         initialDay={activeDay.record}
         starters={activeDay.starters}
         initialProjects={activeDay.projects}
+        filesystemProjects={activeDay.filesystemProjects}
         connection={connection}
         toolchain={toolchain}
         onBack={() => {
