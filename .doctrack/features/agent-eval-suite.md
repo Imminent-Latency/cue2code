@@ -1,7 +1,7 @@
 ---
 feature: agent-eval-suite
 type: feature
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 files:
   - lib/eval-suite-store.ts
   - lib/eval-suite-types.ts
@@ -60,7 +60,7 @@ status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Agent Eval Suite

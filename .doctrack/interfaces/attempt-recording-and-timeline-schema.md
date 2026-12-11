@@ -16,7 +16,7 @@ status: active
 tags:
   - doctrack/type/interface
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Interface: Attempt Recording and Timeline Schema

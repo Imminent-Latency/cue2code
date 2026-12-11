@@ -1,13 +1,13 @@
 ---
 type: reference
 original_path: "docs/COACHING_FAILURE_DIAGNOSIS_2026-11-27.md"
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 last_updated: 2026-12-05
 status: active
 tags:
   - doctrack/type/reference
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 # Coaching & Rating Pipeline Failure Diagnosis (2026-11-27)
 

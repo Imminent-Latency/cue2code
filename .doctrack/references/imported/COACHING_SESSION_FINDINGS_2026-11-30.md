@@ -1,13 +1,13 @@
 ---
 type: reference
 original_path: "docs/COACHING_SESSION_FINDINGS_2026-11-30.md"
-doctrack_version: "3.0.0"
+doctrack_version: "4.0.0"
 last_updated: 2026-12-05
 status: active
 tags:
   - doctrack/type/reference
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 # Coaching Session Findings & Evolution Ledger: `Koko Eating Bananas` (2026-11-30)
 

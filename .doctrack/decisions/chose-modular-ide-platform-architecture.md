@@ -12,7 +12,7 @@ last_updated: 2026-12-09
 tags:
   - doctrack/type/decision
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Decision: Chose Modular, Language-Agnostic IDE Platform Architecture with Progressive Install Model

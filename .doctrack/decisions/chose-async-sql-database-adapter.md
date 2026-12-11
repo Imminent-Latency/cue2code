@@ -6,7 +6,7 @@ last_updated: 2026-12-06
 tags:
   - doctrack/type/decision
   - doctrack/status/active
-  - doctrack/audience/claude
+  - doctrack/audience/agent
 ---
 
 # Decision: Chose Async SqlDatabase Adapter over DocumentDB and ORMs
