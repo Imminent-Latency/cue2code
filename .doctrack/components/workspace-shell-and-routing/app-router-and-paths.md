@@ -28,7 +28,7 @@ Provides the Next.js App Router entry points, forced-dark Mantine v8 theme confi
 
 ### `app/layout.tsx`
 - The root layout supplies the shared description. The workspace renders its own `<title>` with the Cue2Code name first, followed by the visible view or session state. The standalone IDE supplies its title through page metadata, and the 404 page renders `Cue2Code · Page not found`.
-- **`RootLayout`**: Imports `@mantine/core/styles.css`, `./globals.css`, and `./mantine.css`. Sets `mantineHtmlProps` and `style={{ colorScheme: "dark" }}` on `<html>`, renders `<ColorSchemeScript forceColorScheme="dark" />` in `<head>`, and wraps `{children}` in `<AppProvider>`.
+- **`RootLayout`**: Imports `@mantine/core/styles.css`, `./globals.css`, and `./mantine.css`. Sets `mantineHtmlProps`, `data-mantine-color-scheme="dark"` and `style={{ colorScheme: "dark" }}` on `<html>`, and wraps `{children}` in `<AppProvider>`. The layout renders no `ColorSchemeScript`: with a forced scheme that inline script only sets the same attribute, and React logs "Encountered a script tag while rendering React component" for it when the layout renders in the browser, as it does for the not-found page.
 
 ### `app/page.tsx` & `app/[...slug]/page.tsx`
 - **`app/page.tsx` (`Page`)**: Server entry for `/` that composes `<ToastProvider>`, `<ReportProblemProvider>`, `<AiFeedbackProvider>`, and `<Workspace initialPath="/" />`.
