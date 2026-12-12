@@ -78,6 +78,7 @@ One ten-step near-neutral ramp (tokens). New UI takes every surface, border and 
 - Page frame: `--page-max-width` 1400px, `--page-gutter` 44px, `--page-pad-top` 40px, `--page-pad-bottom` 60px.
 - Radii: `--radius-sm` (6px), `--radius-md` (8px), `--radius-panel` (16px). Chips and badges use `--radius-sm`, not pill corners.
 - One easing curve, `--ease`, and 120ms for hover and focus changes. Transitions never animate layout properties.
+- A control answers hover with a surface step, a text link with an underline, and nothing gets both. Every `<a>` inherits the underline from `a:hover` in `app/globals.css`, so a link drawn as a control (a button, menu item, nav row, chip or card) is named in the list right after that rule, or sets `text-decoration: none` in its own hover rule.
 
 ## Status and data marks
 
