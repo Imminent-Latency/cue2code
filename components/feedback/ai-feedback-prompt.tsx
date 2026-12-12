@@ -278,7 +278,7 @@ export function AiFeedbackPrompt({
 
   const resolvedPrompt =
     prompt ??
-    (variant === "session" ? "How did the coach perform?" : "Was this helpful?");
+    (variant === "session" ? "How helpful was Cue?" : "Was this helpful?");
 
   if (variant === "session") {
     if (saved && !editing) {
@@ -519,7 +519,7 @@ export function AiFeedbackPrompt({
 export function SessionFeedbackModal({
   opened,
   title = "Session feedback",
-  prompt = "How did the coach perform?",
+  prompt = "How helpful was Cue?",
   target,
   confirmLabel = "Save & continue",
   skipLabel = "Skip & continue",

@@ -163,7 +163,7 @@ export default function ReflectionIntakeForm({
         )}
         <Text c="dimmed" size="sm" mt={4}>
           {incomplete
-            ? "No passing submission was recorded. Share what you were aiming to build plus your complexity estimates so your coach has context."
+            ? "No passing submission was recorded. Share what you were aiming to build plus your complexity estimates so Cue has context."
             : "Review your solution, then share three quick answers."}
         </Text>
       </div>

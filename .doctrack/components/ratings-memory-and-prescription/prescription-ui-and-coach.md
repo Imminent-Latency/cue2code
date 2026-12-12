@@ -4,7 +4,7 @@ type: component
 files:
   - components/problem-prescription.tsx
   - components/prescription-coach.tsx
-last_updated: 2026-12-11
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/component
@@ -52,3 +52,5 @@ flowchart TD
 - **Part of**: [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]
 - **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
 - **Depends on**: [[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]], [[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]] (`PrescriptionOverrideInput`), [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`bridge`), [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`AiFeedbackPrompt`), [[features/coaching-and-reflection|Coaching and Reflection]] (`CoachText`), [[features/editor-and-languages|Editor and Languages]] (`languages`)
+
+The recommendation drawer uses “Adjust with Cue” to open the coaching conversation.

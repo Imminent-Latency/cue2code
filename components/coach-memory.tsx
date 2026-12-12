@@ -74,7 +74,7 @@ export type CoachMemorySection = "preferences" | "evidence" | "used";
 export const COACH_MEMORY_SECTION_LABELS: Record<CoachMemorySection, string> = {
   preferences: "Preferences",
   evidence: "Skill evidence",
-  used: "What the coach used",
+  used: "What Cue used",
 };
 // Standalone it renders its own page header and tabs. Embedded in the Agents
 // hub, the hub's section switch picks `section`, so no second tab strip nests
@@ -257,7 +257,7 @@ export default function CoachMemory({
                             id: memory.id,
                             revision: memory.revision,
                           },
-                          "Forgotten. This preference will not be included in new coach replies.",
+                          "Forgotten. This preference will not be included in future replies from Cue.",
                         )
                       }
                     >
@@ -288,7 +288,7 @@ export default function CoachMemory({
           <p>
             Skill evidence keeps its original context; it is not a mastery
             score. Correct an interpretation without rewriting your original
-            answer. A correction is shown to the coach as your perspective, not
+            answer. A correction is shown to Cue as your perspective, not
             silently converted into a new test result.
           </p>
         </div>
@@ -578,7 +578,7 @@ export default function CoachMemory({
       {!embedded && (
         <PageHeader
           title="Coach memory"
-          description="Preferences and skill evidence used by the coach."
+          description="Preferences and skill evidence used by Cue."
         />
       )}
       <Stack gap="md">
@@ -653,7 +653,7 @@ export default function CoachMemory({
                         text,
                         scope,
                       },
-                  "Preference saved. Your coach will use it from the next reply.",
+                  "Preference saved. Cue will use it from the next reply.",
                 )
               }
             >
@@ -713,10 +713,10 @@ export default function CoachMemory({
         <Stack>
           <Text size="sm" c="dimmed">
             The original record is preserved. Your correction accompanies this
-            evidence whenever the coach retrieves it.
+            evidence whenever Cue retrieves it.
           </Text>
           <Textarea
-            label="What should the coach understand instead?"
+            label="What should Cue understand instead?"
             value={text}
             onChange={(e) => setText(e.currentTarget.value)}
             autosize

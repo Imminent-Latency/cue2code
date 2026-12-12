@@ -2049,7 +2049,7 @@ export default function Workspace({
           setBusy(
             /took too long|timed out|timeout/i.test(msg)
               ? "Coaching timed out — retrying automatically"
-              : "Coach reply failed — retrying automatically",
+              : "Cue couldn’t reply. Retrying automatically…",
           );
           await new Promise<void>((resolve) => {
             if (controller.signal.aborted) {
