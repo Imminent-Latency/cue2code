@@ -2,15 +2,18 @@
 import { Button, Panel } from "./ui";
 import {
   AlertTriangle,
+  ArrowRight,
   ArrowUpRight,
   Check,
   Clock3,
   Link2,
+  Puzzle,
   RotateCcw,
   Snowflake,
 } from "lucide-react";
 import type { BridgeConnection } from "@/lib/leetcode-bridge";
 import type { AocConnection } from "@/lib/aoc-bridge";
+import { deriveExtensionSetup } from "@/lib/extension-setup";
 // Settings › Connections. Pure view: all state and side effects stay in Workspace.
 export type ConnectionsViewProps = {
   connection: BridgeConnection;
@@ -20,25 +23,25 @@ export type ConnectionsViewProps = {
   onRecheckBridge: () => void;
   onAocBridgeAction?: () => void;
   onRecheckAocBridge?: () => void;
+  /** Opens the step-by-step extension setup. */
+  onOpenExtensionSetup?: () => void;
 };
 
 export default function ConnectionsView({
   connection, aocConnection, busy, onBridgeAction, onRecheckBridge, onAocBridgeAction, onRecheckAocBridge,
+  onOpenExtensionSetup,
 }: ConnectionsViewProps) {
-  // LeetCode and Advent of Code share one browser bridge. When both report the
-  // same browser-level failure, say it once (on LeetCode) with one retry that
-  // re-checks both, instead of two near-identical messages and buttons.
-  const sharedBridgeIssue =
-    !!aocConnection &&
-    !connection.bridgeReachable &&
-    !aocConnection.bridgeReachable &&
-    connection.kind === aocConnection.kind &&
-    (connection.kind === "extension-missing" ||
-      connection.kind === "unsupported-browser" ||
-      connection.kind === "untrusted-origin");
-  const bridgeAction = () => {
-    onBridgeAction();
-    if (sharedBridgeIssue) (onRecheckAocBridge ?? onAocBridgeAction)?.();
+  const extension = deriveExtensionSetup(connection, aocConnection);
+  // LeetCode and Advent of Code share one extension. While it cannot be reached
+  // the extension card says so once, with the setup link and one retry that
+  // re-checks both; the site cards only say what they are waiting for.
+  const extensionDown =
+    extension.presence === "missing" ||
+    extension.presence === "unsupported" ||
+    extension.presence === "blocked";
+  const recheckExtension = () => {
+    onRecheckBridge();
+    onRecheckAocBridge?.();
   };
   return (
     <div className="settings-subpage connections-page">
@@ -46,6 +49,47 @@ export default function ConnectionsView({
         Connect LeetCode or Advent of Code when you want to practice with that site. Both sign-ins are optional.
       </p>
       <div className="connections-list">
+        <Panel className="panel connection-card">
+          <span className="connection-icon" aria-hidden="true">
+            <Puzzle size={16} />
+          </span>
+          <div className="connection-main">
+            <h2>Browser extension</h2>
+            <p>
+              Cue2Code Bridge reaches LeetCode and Advent of Code through your
+              browser. Your logins stay in the browser.
+            </p>
+          </div>
+          <div className="connection-status">
+            <ConnectionLine
+              ok={extension.installLine.tone === "ok"}
+              tone={extension.installLine.tone}
+              label={extension.installLine.label}
+              detail={extension.installLine.detail}
+            />
+          </div>
+          <div className="connection-actions">
+            {onOpenExtensionSetup && (
+              <Button
+                className={
+                  extension.done.install ? "button secondary" : "button primary"
+                }
+                onClick={onOpenExtensionSetup}
+              >
+                Open extension setup <ArrowRight size={16} />
+              </Button>
+            )}
+            {extensionDown && (
+              <Button
+                className="button secondary"
+                onClick={recheckExtension}
+                disabled={busy}
+              >
+                Check again <RotateCcw size={16} />
+              </Button>
+            )}
+          </div>
+        </Panel>
         <Panel className="panel connection-card">
           <span className="connection-icon" aria-hidden="true">
             <Link2 size={16} />
@@ -58,35 +102,48 @@ export default function ConnectionsView({
             </p>
           </div>
           <div className="connection-status">
-            <ConnectionLine
-              ok={connection.isSignedIn}
-              tone={
-                connection.isSignedIn
-                  ? "ok"
-                  : connection.bridgeReachable
-                    ? "warn"
-                    : "pending"
-              }
-              label={connection.label}
-              detail={connection.detail}
-            />
+            {extensionDown ? (
+              <ConnectionLine
+                ok={false}
+                tone="pending"
+                label="Cue2Code Bridge required"
+                detail="Set up the extension above, then allow access to LeetCode."
+              />
+            ) : (
+              <ConnectionLine
+                ok={connection.isSignedIn}
+                tone={
+                  connection.isSignedIn
+                    ? "ok"
+                    : connection.bridgeReachable
+                      ? "warn"
+                      : "pending"
+                }
+                label={connection.label}
+                detail={connection.detail}
+              />
+            )}
           </div>
           <div className="connection-actions">
-            <Button
-              className={
-                connection.isSignedIn ? "button secondary" : "button primary"
-              }
-              onClick={bridgeAction}
-              disabled={busy}
-            >
-              {connection.actionLabel}
-              {connection.externalUrl ? (
-                <ArrowUpRight size={16} />
-              ) : (
-                <RotateCcw size={16} />
-              )}
-            </Button>
-            {connection.externalUrl && (
+            {!extensionDown && (
+              <Button
+                // A retry is a secondary action; only a sign-in is the card's
+                // filled button.
+                className={
+                  connection.externalUrl ? "button primary" : "button secondary"
+                }
+                onClick={onBridgeAction}
+                disabled={busy}
+              >
+                {connection.actionLabel}
+                {connection.externalUrl ? (
+                  <ArrowUpRight size={16} />
+                ) : (
+                  <RotateCcw size={16} />
+                )}
+              </Button>
+            )}
+            {!extensionDown && connection.externalUrl && (
               <Button
                 className="button secondary"
                 onClick={onRecheckBridge}
@@ -96,21 +153,6 @@ export default function ConnectionsView({
               </Button>
             )}
           </div>
-          <details
-            className="connection-setup"
-            open={
-              connection.kind === "extension-missing" ||
-              connection.kind === "permissions-missing" ||
-              connection.kind === "untrusted-origin"
-            }
-          >
-            <summary>Extension setup</summary>
-            <ol>
-              <li>Install <strong>Cue2Code Bridge</strong> from the Chrome Web Store, or download and unzip the release package, open <code>chrome://extensions</code>, enable Developer mode, and choose <strong>Load unpacked</strong> (or select <code>spikes/leetcode/extension</code> in a local checkout).</li>
-              <li>Choose the site in the bridge setup tab and approve the browser prompt. To reopen setup, select <strong>Details → Extension options</strong> for Cue2Code Bridge.</li>
-              <li>Refresh this page in the same regular (non-incognito) browser window to check the connection. Sign in to a site when you want its personal features.</li>
-            </ol>
-          </details>
         </Panel>
         {aocConnection && (
           <Panel className="panel connection-card">
@@ -125,12 +167,12 @@ export default function ConnectionsView({
               </p>
             </div>
             <div className="connection-status">
-              {sharedBridgeIssue ? (
+              {extensionDown ? (
                 <ConnectionLine
                   ok={false}
                   tone="pending"
                   label="Cue2Code Bridge required"
-                  detail="Follow the extension setup above, then enable access to Advent of Code."
+                  detail="Set up the extension above, then allow access to Advent of Code."
                 />
               ) : (
                 <ConnectionLine
@@ -148,12 +190,12 @@ export default function ConnectionsView({
               )}
             </div>
             <div className="connection-actions">
-              {onAocBridgeAction && !sharedBridgeIssue && (
+              {onAocBridgeAction && !extensionDown && (
                 <Button
                   className={
-                    aocConnection.isSignedIn
-                      ? "button secondary"
-                      : "button primary"
+                    aocConnection.externalUrl
+                      ? "button primary"
+                      : "button secondary"
                   }
                   onClick={onAocBridgeAction}
                   disabled={busy}
@@ -166,7 +208,7 @@ export default function ConnectionsView({
                   )}
                 </Button>
               )}
-              {aocConnection.externalUrl && onRecheckAocBridge && (
+              {!extensionDown && aocConnection.externalUrl && onRecheckAocBridge && (
                 <Button
                   className="button secondary"
                   onClick={onRecheckAocBridge}

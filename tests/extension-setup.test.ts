@@ -1,0 +1,342 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  DEV_EXTENSION_ID,
+  getStoreExtensionId,
+  resetActiveExtensionId,
+} from "../lib/browser";
+import {
+  initialAocConnection,
+  probeAocBridge,
+  type AocConnection,
+} from "../lib/aoc-bridge";
+import {
+  chromeWebStoreUrl,
+  deriveExtensionSetup,
+  EXTENSION_SETUP_STAGES,
+  furthestOpenStage,
+  sitesAwaitingAccess,
+} from "../lib/extension-setup";
+import {
+  initialBridgeState,
+  probeLeetCodeBridge,
+  type BridgeConnection,
+  type BridgeSender,
+} from "../lib/leetcode-bridge";
+
+const NOW = 1_700_000_000_000;
+
+// A fake extension: answers each op from a table, or fails the way the real
+// transport does when nothing is installed.
+function extension(
+  replies: Record<string, unknown | (() => unknown)>,
+): BridgeSender {
+  return async (op) => {
+    if (!(op in replies)) {
+      throw new Error("Could not establish connection. Receiving end does not exist.");
+    }
+    const reply = replies[op];
+    return typeof reply === "function" ? (reply as () => unknown)() : reply;
+  };
+}
+
+async function probe(
+  replies: Record<string, unknown | (() => unknown)>,
+): Promise<[BridgeConnection, AocConnection]> {
+  const send = extension(replies);
+  return [await probeLeetCodeBridge(send, NOW), await probeAocBridge(send, NOW)];
+}
+
+const PING = {
+  version: "0.4.0",
+  leetcodePermission: true,
+  judgeHeaderPermission: true,
+  aocPermission: true,
+};
+
+test("the stages are install, site access, sign in", () => {
+  assert.deepEqual(
+    EXTENSION_SETUP_STAGES.map((s) => s.id),
+    ["install", "access", "signin"],
+  );
+});
+
+test("before either probe answers the setup is checking and nothing is open", () => {
+  const setup = deriveExtensionSetup(initialBridgeState(NOW), initialAocConnection(NOW));
+  assert.equal(setup.presence, "checking");
+  assert.equal(setup.stage, "install");
+  assert.deepEqual(setup.done, { install: false, access: false, signin: false });
+  assert.equal(setup.installLine.tone, "pending");
+  assert.equal(setup.summary, "Checking");
+  assert.equal(furthestOpenStage(setup), 0);
+});
+
+test("no extension: install is the stage and both sites wait for it", async () => {
+  const setup = deriveExtensionSetup(...(await probe({})));
+  assert.equal(setup.presence, "missing");
+  assert.equal(setup.stage, "install");
+  assert.equal(setup.complete, false);
+  assert.equal(setup.installLine.label, "Cue2Code Bridge not detected");
+  assert.deepEqual(
+    setup.sites.map((s) => [s.id, s.access, s.session, s.signInLabel]),
+    [
+      ["leetcode", "unknown", "unknown", undefined],
+      ["aoc", "unknown", "unknown", undefined],
+    ],
+  );
+  assert.equal(setup.summary, "Not set up");
+  assert.equal(furthestOpenStage(setup), 0);
+  // Both are polled: a missing extension fails at the first message.
+  assert.deepEqual(sitesAwaitingAccess(setup), ["leetcode", "aoc"]);
+});
+
+test("an unsupported browser and a blocked tab are told apart from a missing extension", () => {
+  const unsupported: BridgeConnection = {
+    ...initialBridgeState(NOW),
+    kind: "unsupported-browser",
+    label: "Unsupported browser for extension bridge",
+    detail: "Open Cue2Code in a desktop Chromium browser such as Dia or Chrome to use the bridge.",
+  };
+  const a = deriveExtensionSetup(unsupported, initialAocConnection(NOW));
+  assert.equal(a.presence, "unsupported");
+  assert.equal(a.installLine.tone, "warn");
+  // Nothing changes without another browser, so nothing is polled.
+  assert.deepEqual(sitesAwaitingAccess(a), []);
+
+  const blocked: BridgeConnection = {
+    ...initialBridgeState(NOW),
+    kind: "untrusted-origin",
+    label: "Bridge blocked in this tab or origin",
+    detail: "Open http://127.0.0.1:4318/ directly in a normal, non-incognito top-level tab.",
+  };
+  const b = deriveExtensionSetup(blocked, initialAocConnection(NOW));
+  assert.equal(b.presence, "blocked");
+  assert.equal(b.installLine.detail, blocked.detail);
+  assert.equal(b.stage, "install");
+});
+
+test("installed without site access: the access stage, and no sign-in is offered", async () => {
+  const setup = deriveExtensionSetup(
+    ...(await probe({
+      ping: { ...PING, leetcodePermission: false, aocPermission: false },
+    })),
+  );
+  assert.equal(setup.presence, "detected");
+  assert.equal(setup.version, "0.4.0");
+  assert.equal(setup.installLine.tone, "ok");
+  assert.deepEqual(setup.done, { install: true, access: false, signin: false });
+  assert.equal(setup.stage, "access");
+  assert.deepEqual(
+    setup.sites.map((s) => [s.access, s.accessLine.tone, s.signInLabel]),
+    [
+      ["needed", "warn", undefined],
+      ["needed", "warn", undefined],
+    ],
+  );
+  assert.equal(setup.summary, "Installed · site access needed");
+  assert.equal(furthestOpenStage(setup), 1);
+  assert.deepEqual(sitesAwaitingAccess(setup), ["leetcode", "aoc"]);
+});
+
+test("one allowed site opens the sign-in stage; the other keeps saying how to allow it", async () => {
+  const setup = deriveExtensionSetup(
+    ...(await probe({
+      ping: { ...PING, aocPermission: false },
+      status: { isSignedIn: false },
+    })),
+  );
+  assert.deepEqual(setup.done, { install: true, access: true, signin: false });
+  assert.equal(setup.stage, "signin");
+  const [leetcode, aoc] = setup.sites;
+  assert.equal(leetcode.access, "granted");
+  assert.equal(leetcode.session, "signed-out");
+  assert.equal(leetcode.signInLabel, "Sign in to LeetCode");
+  assert.equal(aoc.access, "needed");
+  assert.equal(aoc.sessionLine.label, "Allow Advent of Code access first");
+  assert.match(aoc.sessionLine.detail, /Connect Advent of Code in the extension's setup tab/);
+  assert.equal(aoc.signInLabel, undefined);
+  assert.equal(setup.summary, "Installed · not signed in");
+  // Only the site without access is polled; polling LeetCode would query leetcode.com.
+  assert.deepEqual(sitesAwaitingAccess(setup), ["aoc"]);
+});
+
+test("signed out of both: both sign-ins are offered", async () => {
+  const setup = deriveExtensionSetup(
+    ...(await probe({
+      ping: PING,
+      status: { isSignedIn: false },
+      aocStatus: { isSignedIn: false },
+    })),
+  );
+  assert.equal(setup.stage, "signin");
+  assert.equal(setup.complete, false);
+  assert.deepEqual(
+    setup.sites.map((s) => s.signInLabel),
+    ["Sign in to LeetCode", "Sign in to Advent of Code"],
+  );
+  assert.deepEqual(sitesAwaitingAccess(setup), []);
+  assert.equal(furthestOpenStage(setup), 2);
+});
+
+test("signed in to one of two allowed sites is not complete, and the summary names it", async () => {
+  const setup = deriveExtensionSetup(
+    ...(await probe({
+      ping: PING,
+      status: { isSignedIn: true, username: "ada", isPremium: true },
+      aocStatus: { isSignedIn: false },
+    })),
+  );
+  assert.equal(setup.complete, false);
+  assert.equal(setup.sites[0].sessionLine.label, "Signed in to LeetCode as ada · Premium");
+  assert.equal(setup.sites[0].signInLabel, undefined);
+  assert.equal(setup.sites[1].signInLabel, "Sign in to Advent of Code");
+  assert.equal(setup.summary, "Signed in to LeetCode");
+});
+
+test("signed in to every allowed site completes the setup", async () => {
+  const both = deriveExtensionSetup(
+    ...(await probe({
+      ping: PING,
+      status: { isSignedIn: true, username: "ada" },
+      aocStatus: { isSignedIn: true, username: "ada-l", stars: 1 },
+    })),
+  );
+  assert.equal(both.complete, true);
+  assert.deepEqual(both.done, { install: true, access: true, signin: true });
+  assert.equal(both.sites[1].sessionLine.label, "Signed in to Advent of Code as ada-l · 1 star");
+  assert.equal(both.summary, "Signed in to LeetCode and Advent of Code");
+
+  // A site that was never allowed does not hold the setup open.
+  const one = deriveExtensionSetup(
+    ...(await probe({
+      ping: { ...PING, aocPermission: false },
+      status: { isSignedIn: true, username: "ada" },
+    })),
+  );
+  assert.equal(one.complete, true);
+  assert.equal(one.summary, "Signed in to LeetCode");
+});
+
+test("a LeetCode verification page offers to open LeetCode; a rate limit offers nothing", async () => {
+  const verify = deriveExtensionSetup(
+    ...(await probe({
+      ping: PING,
+      status: () => {
+        throw Object.assign(new Error("verification page"), { code: "VERIFICATION_REQUIRED" });
+      },
+      aocStatus: { isSignedIn: false },
+    })),
+  );
+  assert.equal(verify.sites[0].session, "attention");
+  assert.equal(verify.sites[0].signInLabel, "Open LeetCode");
+
+  const limited = deriveExtensionSetup(
+    ...(await probe({
+      ping: PING,
+      status: () => {
+        throw Object.assign(new Error("429"), { code: "RATE_LIMITED" });
+      },
+      aocStatus: { isSignedIn: false },
+    })),
+  );
+  assert.equal(limited.sites[0].access, "granted");
+  assert.equal(limited.sites[0].session, "attention");
+  assert.equal(limited.sites[0].signInLabel, undefined);
+  assert.equal(limited.complete, false);
+});
+
+test("an extension too old for Advent of Code says so instead of asking for access", async () => {
+  const setup = deriveExtensionSetup(
+    ...(await probe({
+      ping: { ...PING, version: "0.1.8" },
+      status: { isSignedIn: true, username: "ada" },
+    })),
+  );
+  const aoc = setup.sites[1];
+  assert.equal(aoc.access, "outdated");
+  assert.match(aoc.accessLine.detail, /0\.1\.10 or newer\. Version 0\.1\.8 is installed/);
+  assert.equal(setup.complete, true);
+  assert.deepEqual(sitesAwaitingAccess(setup), ["aoc"]);
+});
+
+test("either probe finishing first is enough to know the extension is there", async () => {
+  const [, aoc] = await probe({ ping: PING, aocStatus: { isSignedIn: false } });
+  const setup = deriveExtensionSetup(initialBridgeState(NOW), aoc);
+  assert.equal(setup.presence, "detected");
+  assert.equal(setup.sites[0].access, "unknown");
+  assert.equal(setup.sites[0].accessLine.label, "Checking LeetCode access");
+  assert.equal(setup.sites[1].access, "granted");
+  assert.equal(setup.stage, "signin");
+});
+
+test("the newer of the two answers decides whether the extension is there", async () => {
+  const [leetcode, aoc] = await probe({
+    ping: PING,
+    status: { isSignedIn: true, username: "ada" },
+    aocStatus: { isSignedIn: false },
+  });
+  const [gone] = await probe({});
+
+  // Removed: only LeetCode was checked again. The older Advent of Code answer
+  // must not keep the screen on "connected".
+  const removed = deriveExtensionSetup({ ...gone, checkedAt: NOW + 20_000 }, aoc);
+  assert.equal(removed.presence, "missing");
+  assert.equal(removed.stage, "install");
+  assert.equal(removed.version, undefined);
+  assert.deepEqual(removed.sites.map((s) => s.access), ["unknown", "unknown"]);
+  assert.deepEqual(sitesAwaitingAccess(removed), ["leetcode", "aoc"]);
+
+  // Installed: LeetCode answered again, Advent of Code still holds the old miss.
+  const [, aocGone] = await probe({});
+  const installed = deriveExtensionSetup({ ...leetcode, checkedAt: NOW + 20_000 }, aocGone);
+  assert.equal(installed.presence, "detected");
+  assert.equal(installed.version, "0.4.0");
+  assert.equal(installed.sites[0].session, "signed-in");
+  assert.equal(installed.sites[1].accessLine.label, "Checking Advent of Code access");
+  assert.deepEqual(sitesAwaitingAccess(installed), ["aoc"]);
+});
+
+test("an extension removed while a request is open reads as a missing extension", async () => {
+  const prevWindow = (globalThis as any).window;
+  const prevEnv = process.env.NEXT_PUBLIC_C2C_EXTENSION_ID;
+  // Two candidates: the second must not trip over the missing runtime either.
+  process.env.NEXT_PUBLIC_C2C_EXTENSION_ID = "c".repeat(32);
+  resetActiveExtensionId();
+  const chrome: any = {
+    runtime: {
+      lastError: null,
+      sendMessage(_id: string, _msg: unknown, cb: (res: unknown) => void) {
+        // The browser drops the runtime object together with the extension.
+        chrome.runtime = undefined;
+        cb(undefined);
+      },
+    },
+  };
+  (globalThis as any).window = { chrome };
+  try {
+    const connection = await probeLeetCodeBridge(undefined, NOW);
+    assert.equal(connection.kind, "extension-missing");
+    assert.equal(connection.label, "Cue2Code Bridge not detected");
+    const setup = deriveExtensionSetup(connection);
+    assert.equal(setup.presence, "missing");
+    assert.equal(setup.stage, "install");
+  } finally {
+    resetActiveExtensionId();
+    if (prevWindow === undefined) Reflect.deleteProperty(globalThis, "window");
+    else (globalThis as any).window = prevWindow;
+    if (prevEnv === undefined) delete process.env.NEXT_PUBLIC_C2C_EXTENSION_ID;
+    else process.env.NEXT_PUBLIC_C2C_EXTENSION_ID = prevEnv;
+  }
+});
+
+test("the store link is built only from a published extension ID", () => {
+  const storeId = "abcdefghijklmnopabcdefghijklmnop";
+  assert.equal(getStoreExtensionId(""), null);
+  assert.equal(getStoreExtensionId(DEV_EXTENSION_ID), null);
+  assert.equal(getStoreExtensionId("not-an-id"), null);
+  assert.equal(getStoreExtensionId(`${DEV_EXTENSION_ID}, ${storeId}`), storeId);
+  assert.equal(
+    chromeWebStoreUrl(storeId),
+    `https://chromewebstore.google.com/detail/${storeId}`,
+  );
+});

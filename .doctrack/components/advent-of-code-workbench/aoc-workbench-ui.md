@@ -5,7 +5,7 @@ files:
   - components/aoc-view.tsx
   - components/aoc-file-tree.tsx
   - components/aoc-workbench.tsx
-last_updated: 2026-12-11
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/component
@@ -21,7 +21,7 @@ Implements the Advent of Code 2026 client experience: the 12-day calendar dashbo
 ## Architecture & Key Symbols
 
 ### `components/aoc-view.tsx` — Calendar Dashboard & Day Loader
-- **`AocView({ connection, activeDayNumber?, onBridgeAction, onRecheckBridge, onOpenConnections, onActiveDayChange })`**:
+- **`AocView({ connection, activeDayNumber?, onBridgeAction, onRecheckBridge, onOpenExtensionSetup, onActiveDayChange })`** (`onOpenExtensionSetup` opens the `/extension` screen):
   - Fetches local calendar/day summaries and toolchain status from `GET /api/aoc` (`loadLocal`).
   - Auto-syncs calendar on mount or when bridge auth state flips (`connection.kind === "ready" && !calendar.isSignedIn`), using `bridge("aocCalendar", { year: AOC_YEAR })` + `POST /api/aoc` (`save-calendar`) when signed in or `fetch-public-calendar` otherwise.
   - Synchronizes with canonical path routing (`/aoc` vs `/aoc/day/{day}` via `activeDayNumber` and `onActiveDayChange`): `openDay(dayNum)` calls `GET /api/aoc/day/${dayNum}` to hydrate `AocDayRecord`, starter code, and one `AocProjectSnapshot` per language, then swaps into `<AocWorkbench />`. While a directly opened `/aoc/day/{day}` is still loading, it renders an `Opening Day N…` state (`.aoc-day-loading`) in the full-height session layout instead of the calendar.

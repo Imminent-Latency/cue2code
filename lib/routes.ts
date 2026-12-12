@@ -23,6 +23,7 @@ export type AppRoute =
   | { view: "agents"; tab: AgentsTabId; traceId?: string }
   | { view: "evals"; tab: EvalsTabId; runId?: string; traceId?: string }
   | { view: "settings"; page: SettingsPageId; flagId?: string }
+  | { view: "extension" }
   | { view: "attempt"; attemptId: string };
 
 const PROGRESS_TABS = new Set<ProgressTabId>([
@@ -98,6 +99,8 @@ export function formatAppRoute(route: AppRoute): string {
         return `/settings/reports/${encodeURIComponent(route.flagId)}`;
       }
       return `/settings/${route.page}`;
+    case "extension":
+      return "/extension";
     case "attempt":
       return `/attempt/${encodeURIComponent(route.attemptId)}`;
   }
@@ -212,6 +215,10 @@ export function parseAppRoute(pathname: string, options?: { accountSettings?: bo
       return { view: "settings", page: s1 as SettingsPageId };
     }
     return null;
+  }
+
+  if (head === "extension" && segments.length === 1) {
+    return { view: "extension" };
   }
 
   if (head === "attempt" && segments.length === 2 && s1) {
