@@ -72,6 +72,7 @@ test("formatAppRoute and parseAppRoute round-trip all workspace and sub-view rou
       route: { view: "settings", page: "connections" },
     },
     { path: "/settings/data", route: { view: "settings", page: "data" } },
+    { path: "/extension", route: { view: "extension" } },
     { path: "/attempt/att-123", route: { view: "attempt", attemptId: "att-123" } },
   ];
 
@@ -106,6 +107,7 @@ test("parseAppRoute accepts route aliases and rejects invalid paths", () => {
   }
 
   assert.equal(parseAppRoute("/unknown"), null);
+  assert.equal(parseAppRoute("/extension/setup"), null);
   assert.equal(parseAppRoute("/aoc/day/0"), null);
   assert.equal(parseAppRoute("/aoc/day/26"), null);
   assert.equal(parseAppRoute("/aoc/day/abc"), null);

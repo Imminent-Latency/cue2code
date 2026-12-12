@@ -4,7 +4,7 @@ type: index
 doctrack_version: "4.0.0"
 monorepo: false
 initialized: 2026-12-05
-last_updated: 2026-12-11
+last_updated: 2026-12-12
 tags:
   - doctrack/type/index
   - doctrack/status/active
@@ -86,6 +86,7 @@ flowchart TD
 - [[decisions/chose-two-view-ai-settings-and-inline-bridge-notices|Chose Two Views for AI Settings and Inline Notices for Bridge States]]
 - [[decisions/chose-profile-menu-for-settings-docs-and-account|Chose the Profile Menu for Settings, Docs and Account Entries]]
 - [[decisions/chose-host-reported-ai-allowance-meter|Chose a Host-Reported AI Allowance Meter]]
+- [[decisions/chose-state-derived-extension-setup|Chose a State-Derived Extension Setup with Its Own Screen and an Onboarding Step]]
 - [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
 - [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]]
 - [[decisions/chose-pluggable-runtime-seams-and-client-problem-cache|Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings]]
@@ -186,6 +187,8 @@ flowchart TD
 | components/ide-settings.tsx | workspace-shell-and-routing | onboarding-and-settings |
 | components/profile-settings.tsx | workspace-shell-and-routing | onboarding-and-settings |
 | components/connections-view.tsx                            | workspace-shell-and-routing      | onboarding-and-settings           |
+| components/extension-setup.tsx                             | workspace-shell-and-routing      | onboarding-and-settings           |
+| lib/extension-setup.ts                                     | workspace-shell-and-routing      | onboarding-and-settings           |
 | components/code-editor.tsx                                 | editor-and-languages             | monaco-code-editor                |
 | lib/editor-context.ts                                      | editor-and-languages             | monaco-code-editor                |
 | lib/runnable-lines.ts                                      | editor-and-languages             | monaco-code-editor                |

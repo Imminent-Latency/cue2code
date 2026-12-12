@@ -79,7 +79,11 @@ export default function ProblemCatalog({
   ]);
   const checking = connection.kind === "checking";
   const showConnectionActions = !connection.isSignedIn && !checking;
-  const extensionMissing = connection.kind === "extension-missing";
+  // Not installed, or installed without access to LeetCode: both are fixed in
+  // extension setup, not by checking again.
+  const extensionMissing =
+    connection.kind === "extension-missing" ||
+    connection.kind === "permissions-missing";
   const connectionMessage =
     connection.kind === "signed-out"
       ? "LeetCode sign-in is optional. Sign in to run or submit solutions on LeetCode, or try the demo exercise."

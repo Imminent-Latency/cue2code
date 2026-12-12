@@ -3,7 +3,6 @@ import { useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
-  ArrowUpRight,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -17,6 +16,12 @@ import { Button, Panel } from "./ui";
 import { ReportProblemButton } from "./report-problem";
 import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { ConnectionLine } from "./connections-view";
+import {
+  ExtensionSetupStage,
+  ExtensionStageTrail,
+  extensionStoreUrl,
+  useExtensionSetupWatch,
+} from "./extension-setup";
 import ProfileSwitcher, { type ProfilesPayloadDto } from "./profile-switcher";
 import { api } from "@/lib/browser";
 import {
@@ -25,6 +30,12 @@ import {
   type LanguageId,
 } from "@/lib/languages";
 import { engineReadyForLanguage } from "@/lib/browser-lsp";
+import type { AocConnection } from "@/lib/aoc-bridge";
+import {
+  deriveExtensionSetup,
+  EXTENSION_SETUP_STAGES,
+  type ExtensionSiteId,
+} from "@/lib/extension-setup";
 import type { BridgeConnection } from "@/lib/leetcode-bridge";
 import {
   CATALOG_DIFFICULTY_FLOOR,
@@ -40,10 +51,13 @@ const STEPS = [
   { id: 1, label: "Language", optional: false },
   { id: 2, label: "Difficulty", optional: false },
   { id: 3, label: "Preferences", optional: true },
-  { id: 4, label: "Ready", optional: false },
+  { id: 4, label: "Extension", optional: true },
+  { id: 5, label: "Ready", optional: false },
 ] as const;
 
 const TOTAL_STEPS = STEPS.length;
+const EXTENSION_STEP = 4;
+const READY_STEP = 5;
 
 const TIME_CAPS: Array<{ label: string; value?: number }> = [
   { label: "No limit (default)", value: undefined },
@@ -62,6 +76,7 @@ export type WelcomeOnboardingProps = {
   cppStatus: string;
   engineStatuses?: Partial<Record<LanguageId, { state: string; detail: string }>>;
   connection: BridgeConnection;
+  aocConnection?: AocConnection;
   agentStatus: any;
   profiles?: ProfilesPayloadDto;
   disabled?: boolean;
@@ -71,8 +86,11 @@ export type WelcomeOnboardingProps = {
   onDismissError?: () => void;
   onDismissNotice?: () => void;
   onPreviewLanguage: (lang: LanguageId) => void;
-  onBridgeAction: () => void;
-  onRecheckBridge: () => void;
+  /** Checks the extension and both sites again, with feedback. */
+  onExtensionCheck: () => void;
+  /** Quiet re-check of one site while the extension step is on screen. */
+  onExtensionWatch: (site: ExtensionSiteId) => void;
+  onExtensionSignIn: (site: ExtensionSiteId) => void;
   onRefreshAgent: () => Promise<void>;
   onSwitchProfile: (profileId: string) => Promise<void>;
   onCreateProfile: (name: string) => Promise<void>;
@@ -91,6 +109,7 @@ export default function WelcomeOnboarding({
   cppStatus,
   engineStatuses,
   connection,
+  aocConnection,
   agentStatus,
   profiles,
   disabled = false,
@@ -100,8 +119,9 @@ export default function WelcomeOnboarding({
   onDismissError,
   onDismissNotice,
   onPreviewLanguage,
-  onBridgeAction,
-  onRecheckBridge,
+  onExtensionCheck,
+  onExtensionWatch,
+  onExtensionSignIn,
   onRefreshAgent,
   onSwitchProfile,
   onCreateProfile,
@@ -119,6 +139,13 @@ export default function WelcomeOnboarding({
   const [mutedDomains, setMutedDomains] = useState<DomainId[]>([]);
   const [maxMinutes, setMaxMinutes] = useState<number | undefined>(undefined);
   const [saving, setSaving] = useState<"finish" | "skip" | null>(null);
+  // The extension step shows whichever setup stage is next and moves on as the
+  // extension reports progress.
+  const extension = deriveExtensionSetup(connection, aocConnection);
+  const extensionStage =
+    EXTENSION_SETUP_STAGES.find((s) => s.id === extension.stage) ??
+    EXTENSION_SETUP_STAGES[0];
+  useExtensionSetupWatch(extension, onExtensionWatch, step === EXTENSION_STEP);
 
   useManagedToast(
     "onboarding-error",
@@ -259,7 +286,7 @@ export default function WelcomeOnboarding({
     focusDomains.length > 0 ||
     mutedDomains.length > 0 ||
     maxMinutes !== undefined;
-  const needsConnectionSetup = !connection.isSignedIn || !agentStatus?.signedIn;
+  const needsConnectionSetup = !agentStatus?.signedIn;
 
   const accountLink = Boolean(showAccountSettings) && accountMenu == null;
 
@@ -592,7 +619,48 @@ export default function WelcomeOnboarding({
             </div>
           )}
 
-          {step === 4 && (
+          {step === EXTENSION_STEP && (
+            <div className="onboarding-step">
+              <div className="onboarding-step-header">
+                <div className="onboarding-title-row">
+                  <h1>Browser extension</h1>
+                  <span className="onboarding-badge optional">
+                    Optional · Skip anytime
+                  </span>
+                </div>
+                <p>
+                  Cue2Code Bridge lets this page reach LeetCode and Advent of
+                  Code through your browser. Your logins stay in the browser.
+                  Set it up now, or later from Settings.
+                </p>
+              </div>
+
+              <section
+                className="extension-step-stage"
+                aria-labelledby="onboarding-extension-stage"
+              >
+                <ExtensionStageTrail
+                  setup={extension}
+                  current={extensionStage.id}
+                />
+                <h2
+                  id="onboarding-extension-stage"
+                  className="extension-step-heading"
+                >
+                  {extensionStage.title}
+                </h2>
+                <ExtensionSetupStage
+                  stage={extensionStage.id}
+                  setup={extension}
+                  busy={busy}
+                  storeUrl={extensionStoreUrl()}
+                  onSignIn={onExtensionSignIn}
+                />
+              </section>
+            </div>
+          )}
+
+          {step === READY_STEP && (
             <div className="onboarding-step">
               <div className="onboarding-step-header">
                 <h1>Review your setup</h1>
@@ -628,6 +696,11 @@ export default function WelcomeOnboarding({
                           },
                         ]
                       : []),
+                    {
+                      label: "Extension",
+                      value: extension.summary,
+                      step: EXTENSION_STEP,
+                    },
                   ] as Array<{ label: string; value: string; step?: number }>
                 ).map((row) => (
                   <div key={row.label} className="onboarding-summary-row">
@@ -659,46 +732,6 @@ export default function WelcomeOnboarding({
                   )}
                 </div>
                 <div className="onboarding-connection-list">
-                  <div className="onboarding-connection-row">
-                    <ConnectionLine
-                      ok={connection.isSignedIn}
-                      tone={
-                        connection.isSignedIn
-                          ? "ok"
-                          : connection.bridgeReachable
-                            ? "warn"
-                            : "pending"
-                      }
-                      label={connection.label}
-                      detail={
-                        connection.isSignedIn
-                          ? connection.detail
-                          : "LeetCode is optional. Connect later in Settings → Connections."
-                      }
-                    />
-                    {!connection.isSignedIn && (
-                      <div className="connection-actions">
-                        <Button
-                          className="button secondary compact"
-                          disabled={busy}
-                          onClick={onBridgeAction}
-                        >
-                          {connection.actionLabel}
-                          {connection.externalUrl && <ArrowUpRight size={14} />}
-                        </Button>
-                        {connection.externalUrl && (
-                          <Button
-                            className="button secondary compact"
-                            disabled={busy}
-                            onClick={onRecheckBridge}
-                          >
-                            <RotateCcw size={14} /> Recheck
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
                   <div className="onboarding-connection-row">
                     <ConnectionLine
                       ok={!!agentStatus?.signedIn}
@@ -748,15 +781,32 @@ export default function WelcomeOnboarding({
                   Reset
                 </Button>
               )}
+              {step === EXTENSION_STEP && (
+                <Button
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={onExtensionCheck}
+                >
+                  Check again <RotateCcw size={16} />
+                </Button>
+              )}
               {step < TOTAL_STEPS ? (
                 <Button
-                  className="button primary"
+                  // Leaving the extension step unfinished is allowed, not
+                  // encouraged: the step's own actions stay the filled buttons.
+                  className={
+                    step === EXTENSION_STEP && !extension.complete
+                      ? "button secondary"
+                      : "button primary"
+                  }
                   disabled={busy}
                   onClick={() => setStep((s) => Math.min(TOTAL_STEPS, s + 1))}
                 >
                   {step === 3 && !hasCustomPrefs
                     ? "Skip — keep defaults"
-                    : "Continue"}{" "}
+                    : step === EXTENSION_STEP && !extension.done.install
+                      ? "Skip — set up later"
+                      : "Continue"}{" "}
                   <ArrowRight size={16} />
                 </Button>
               ) : (

@@ -10,7 +10,7 @@ related_features:
   - agent-runtime-and-harness
   - ratings-memory-and-prescription
   - editor-and-languages
-last_updated: 2026-12-11
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/concept
@@ -64,6 +64,7 @@ The presentation rules every Cue2Code page follows. They were established over f
 **Toolbars, help copy and overlays**
 - One toolbar per tab: filters on the left, actions on the right. Page headers hold the title, a one-line description and at most one action row.
 - A page that cannot show its content says so with `EmptyState` inside a `Panel`: a spinner while it is checking, the fix as its action otherwise. A page that works with a limit shows one `.inline-notice` row above the content, a sentence on the left and its action on the right (the problem list and the Advent of Code puzzle pane while the bridge is reachable and signed out). Neither is a toast; toasts are for events.
+- A setup that takes several steps in order gets the onboarding shell: step chips in the header, one card, and a footer with Back on the left and the advance button on the right. The screen moves on by itself when the step is done elsewhere (browser extension setup at `/extension`), and its status rows use `ConnectionLine`. Where a step offers its own filled action (a sign-in), the footer's advance button is secondary, so a screen never shows a filled action that competes with the one the step is about.
 - A settings card that owns a list puts the list's action in the card's first row (`.settings-row`: title, one line of help, action) and the rows below it (Settings › Profiles). A confirmation that needs typing opens inside its row: the prompt on its own line, then the field and the buttons (`.profile-manage-row.confirming`).
 - Explanatory copy lives in a footer disclosure ("About these logs", "About these reports", "About this dataset") rather than above the content.
 - The toast deck (`components/overlay-toast.tsx`) sits bottom-right of the main column on ordinary pages and top-right below the toolbar and pane-header rows in full-height session views, so it never covers the breadcrumb bar, page title, Run, Submit, Compare changes or Report a problem.
@@ -104,7 +105,8 @@ graph LR
     CON --> DEC5[chose-two-view-ai-settings-and-inline-bridge-notices]
     CON --> DEC6[chose-profile-menu-for-settings-docs-and-account]
     CON --> DEC7[chose-host-reported-ai-allowance-meter]
-    class CON,WS,EVAL,AOC,DIAG,COACH,PB,AR,RAT,ED,DEC,DEC2,DEC3,DEC4,DEC5,DEC6,DEC7 internal-link;
+    CON --> DEC8[chose-state-derived-extension-setup]
+    class CON,WS,EVAL,AOC,DIAG,COACH,PB,AR,RAT,ED,DEC,DEC2,DEC3,DEC4,DEC5,DEC6,DEC7,DEC8 internal-link;
 ```
 
 - [[features/workspace-shell-and-routing|Workspace Shell and Routing]] — tokens and shared primitives ([[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]], [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]), toast placement ([[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]), workbench rails and docks ([[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]), the standalone IDE and its extension panes ([[components/workspace-shell-and-routing/modular-dockable-workbench|Modular Dockable Workbench]]), Settings ([[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]).
@@ -125,6 +127,7 @@ graph LR
 - [[decisions/chose-two-view-ai-settings-and-inline-bridge-notices|Chose Two Views for AI Settings and Inline Notices for Bridge States]] records the sixth pass: Settings › AI as two views, the profiles card, the bridge states, the theme weights, and the alternatives rejected.
 - [[decisions/chose-profile-menu-for-settings-docs-and-account|Chose the Profile Menu for Settings, Docs and Account Entries]] records why the sidebar lists only practice destinations and what moved into the profile menu.
 - [[decisions/chose-host-reported-ai-allowance-meter|Chose a Host-Reported AI Allowance Meter]] records the sidebar meter: a neutral bar and a percentage, amber from 80%, red with "AI limit reached" at the limit, the reset time shown only from amber, and the figures in Settings › AI.
+- [[decisions/chose-state-derived-extension-setup|Chose a State-Derived Extension Setup with Its Own Screen and an Onboarding Step]] records browser extension setup: three stages derived from the bridge probes, the `/extension` screen, the optional onboarding step, and the alternatives rejected.
 - [[decisions/chose-c-squared-placeholder-logo|Chose the "c squared" Mark as a Placeholder Logo]] records the placeholder logo mark and the candidates rejected, including two that resembled other developer-tool logos.
 - [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]: level-2 tabs are part of the URL; level-3 switches are local state and are not deep-linkable.
 - Presentation changes must not change behaviour: no changes to data flow, API calls or route contracts, and every capability stays reachable.
