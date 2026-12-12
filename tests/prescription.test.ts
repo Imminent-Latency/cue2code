@@ -24,6 +24,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { advanceGeneration } from "../lib/data-environment";
+import { getPracticeSearchId, withPlatformContext, type PracticeSessionUsage } from "../lib/platform";
 const choice = { model: "fixture-planner", effort: "low" };
 
 const problem = {
@@ -145,6 +146,65 @@ test("agent chooses from deterministic shortlist without search_problems, verifi
   await db.close();
   await sandbox.close();
   await restored.close();
+});
+
+test("search lifecycle links rerolls and their saved assessment while leaving demo attempts unlinked", async () => {
+  const db = await AttemptStore.open(":memory:");
+  const started: Parameters<PracticeSessionUsage["beginSearch"]>[0][] = [];
+  const ended: Parameters<PracticeSessionUsage["endSearch"]>[0][] = [];
+  const launched: Parameters<PracticeSessionUsage["launch"]>[0][] = [];
+  const scopedSearches: (string | undefined)[] = [];
+  const run: Run = async (...args) => {
+    scopedSearches.push(getPracticeSearchId());
+    return validRun(...args);
+  };
+  try {
+    await withPlatformContext({
+      practiceSessionUsage: {
+        async beginSearch(search) { started.push(search); },
+        async endSearch(search) { ended.push(search); },
+        async launch(launch) {
+          assert.equal((await db.get(launch.attemptId)).id, launch.attemptId);
+          launched.push(launch);
+        },
+      },
+    }, async () => {
+      const generate = async (another: boolean, planner = run) => {
+        await startPrescription(db, another, { choice, skipDrain: true, run: planner });
+        const status = await drive(db);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        return status;
+      };
+      const first = await generate(false);
+      const retry = await generate(true, async () => { throw new Error("Model unavailable"); });
+      const second = await generate(true);
+      assert.equal(first.job?.state, "complete");
+      assert.equal(retry.job?.state, "failed");
+      assert.equal(second.job?.state, "complete");
+      const firstId = first.prescription!.id;
+      const secondId = second.prescription!.id;
+      assert.deepEqual(scopedSearches, [firstId, secondId]);
+      assert.deepEqual(started, [
+        { searchId: firstId, previousSearchId: undefined },
+        { searchId: retry.job!.id, previousSearchId: firstId },
+        { searchId: secondId, previousSearchId: firstId },
+      ]);
+      assert.deepEqual(ended, [
+        { searchId: firstId, outcome: "ready" },
+        { searchId: retry.job!.id, outcome: "failed" },
+        { searchId: secondId, outcome: "ready" },
+      ]);
+      await db.create(demoProblem, 900_000, true);
+      const attempt = await db.create(
+        problem, 900_000, false, undefined, "java",
+        { prescriptionId: secondId, intent: second.prescription!.intent },
+      );
+      assert.deepEqual(launched, [{ attemptId: attempt.id, searchId: secondId }]);
+      assert.equal(getPracticeSearchId(), undefined);
+    });
+  } finally {
+    await db.close();
+  }
 });
 
 test("cold start allows empty evidenceIds when intent is attached without inventing evidence", async () => {

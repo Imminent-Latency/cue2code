@@ -14,8 +14,10 @@ import {
   throwIfAborted,
 } from "./agent-abort";
 import {
+  getLlmInteractionId,
   getLlmPriority,
   getPlatformContext,
+  getPracticeSearchId,
   type LlmRequestContext,
 } from "./platform";
 import {
@@ -610,6 +612,8 @@ export class OpenAiCompatRuntime {
     role?: string;
     kind?: string;
     attemptId?: string;
+    attemptPrescriptionId?: string;
+    demonstration?: boolean;
   }): Promise<{
     sessionId: string;
     resolvedModel: string;
@@ -668,8 +672,11 @@ export class OpenAiCompatRuntime {
     const callCompletions = async (
       allowTools: boolean,
       deadline: number,
+      interactionId: string,
       signal?: AbortSignal,
     ): Promise<any> => {
+      const requestId = randomUUID();
+      const practiceSearchId = getPracticeSearchId();
       let transientRetries = 0;
       let gatewayFailovers = 0;
       let activeProvider = provider;
@@ -690,7 +697,14 @@ export class OpenAiCompatRuntime {
           rawModel: activeRawModel,
           ...(options.role ? { role: options.role } : {}),
           ...(options.kind ? { kind: options.kind } : {}),
-          ...(options.attemptId ? { attemptId: options.attemptId } : {}),
+          attemptId: options.attemptId,
+          attemptPrescriptionId: options.attemptPrescriptionId,
+          demonstration: options.demonstration,
+          practiceSearchId,
+          interactionId,
+          requestId,
+          originalProviderId: provider.id,
+          originalRawModel: parsed.rawModel,
           priority: getLlmPriority(),
           effort: options.effort,
         };
@@ -816,6 +830,12 @@ export class OpenAiCompatRuntime {
                 usageObj?.input_tokens ??
                 usageObj?.inputTokens,
             );
+            const cachedInputTokens = numOrUndef(
+              usageObj?.prompt_tokens_details?.cached_tokens ??
+                usageObj?.input_tokens_details?.cached_tokens ??
+                usageObj?.cached_input_tokens ??
+                usageObj?.cachedInputTokens,
+            );
             const outputTokens = numOrUndef(
               usageObj?.completion_tokens ??
                 usageObj?.output_tokens ??
@@ -823,6 +843,7 @@ export class OpenAiCompatRuntime {
             );
             await gateway?.afterResponse?.(reqCtx, {
               ...(inputTokens !== undefined ? { inputTokens } : {}),
+              ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}),
               ...(outputTokens !== undefined ? { outputTokens } : {}),
               durationMs: Date.now() - t0,
             });
@@ -924,6 +945,7 @@ export class OpenAiCompatRuntime {
     ): Promise<{ value: any; searched: boolean }> => {
       throwIfAborted(turnOpts.signal);
       const ordinal = ++turnOrdinal;
+      const interactionId = getLlmInteractionId() ?? randomUUID();
       const deadline = Date.now() + turnOpts.timeoutMs;
       const controller = new AbortController();
       let preempted = false;
@@ -1040,6 +1062,7 @@ export class OpenAiCompatRuntime {
             completion = await callCompletions(
               jsonRepairs === 0 && !toolsForcedOff && roundGuard.hasRemainingRound(),
               deadline,
+              interactionId,
               controller.signal,
             );
           } catch (err) {

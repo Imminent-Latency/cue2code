@@ -31,8 +31,8 @@ export function useAiAllowance(enabled: boolean, signal?: unknown) {
   const lastRead = useRef(0);
   const readAfterReset = useRef<number | undefined>(undefined);
 
-  const refresh = useCallback(async (force = false) => {
-    if (!force && Date.now() - lastRead.current < MIN_GAP_MS) return;
+  const refresh = useCallback(async () => {
+    if (Date.now() - lastRead.current < MIN_GAP_MS) return;
     lastRead.current = Date.now();
     try {
       const response = await fetch("/api/agent/allowance", {
@@ -49,7 +49,6 @@ export function useAiAllowance(enabled: boolean, signal?: unknown) {
 
   useEffect(() => {
     if (!enabled) return;
-    void refresh(true);
     const onVisible = () => {
       if (document.visibilityState === "visible") void refresh();
     };
@@ -62,7 +61,14 @@ export function useAiAllowance(enabled: boolean, signal?: unknown) {
   }, [enabled, refresh]);
 
   useEffect(() => {
-    if (enabled) void refresh();
+    if (!enabled) return;
+    const delay = MIN_GAP_MS - (Date.now() - lastRead.current);
+    if (delay <= 0) {
+      void refresh();
+      return;
+    }
+    const timer = window.setTimeout(() => void refresh(), delay);
+    return () => window.clearTimeout(timer);
   }, [enabled, signal, refresh]);
 
   // Keeps "Resets in…" current without asking the host, then reads once when the reset time passes.
@@ -97,8 +103,8 @@ export function AiAllowanceMeter({
 }) {
   const summary = summarizeAiAllowance(allowance);
   const reset = resetLabel(summary.resetsAt, now);
-  const detail = summary.meters.map(meterText).join(" · ");
-  const label = summary.tone === "full" ? "AI limit reached" : "AI usage";
+  const detail = summary.meters.map((meter) => meterText(meter, allowance.preview)).join(" · ");
+  const label = allowance.preview ? "AI usage preview" : "AI usage";
   return (
     <a
       className="ai-usage"
@@ -106,7 +112,7 @@ export function AiAllowanceMeter({
       href={href}
       onClick={onOpen}
       title={[detail, reset].filter(Boolean).join(" · ")}
-      aria-label={`${label}: ${summary.percent}% used. ${detail}.${reset ? ` ${reset}.` : ""} Open AI settings.`}
+      aria-label={`${label}. ${summary.percent}% used. ${detail}.${reset ? ` ${reset}.` : ""} Open AI settings.`}
     >
       <span className="ai-usage-head">
         <span className="ai-usage-label">{label}</span>
@@ -140,7 +146,7 @@ export function AiAllowanceDetails({
         <div
           className="ai-usage-row"
           key={meter.id}
-          data-tone={allowanceTone(meter.percent)}
+          data-tone={allowance.preview ? "ok" : allowanceTone(meter.percent)}
         >
           <span className="ai-usage-row-label">
             {meter.unit.charAt(0).toUpperCase() + meter.unit.slice(1)}
@@ -152,13 +158,16 @@ export function AiAllowanceDetails({
             aria-valuemin={0}
             aria-valuemax={meter.limit}
             aria-valuenow={Math.min(meter.used, meter.limit)}
-            aria-valuetext={meterText(meter)}
+            aria-valuetext={meterText(meter, allowance.preview)}
           >
             {meter.percent > 0 && (
               <span style={{ width: `${meter.percent}%` }} />
             )}
           </span>
-          <span className="ai-usage-row-value">{meterFigures(meter)}</span>
+          <span className="ai-usage-row-value">{meterFigures(meter, allowance.preview)}</span>
+          {meter.description && (
+            <p className="ai-usage-row-description">{meter.description}</p>
+          )}
         </div>
       ))}
       {reset && <p className="settings-help">{reset}.</p>}
