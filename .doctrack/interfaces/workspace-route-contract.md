@@ -12,7 +12,7 @@ consumers:
   - features/agent-eval-suite
   - features/ratings-memory-and-prescription
   - features/assessment-and-recording
-last_updated: 2026-12-11
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/interface
@@ -56,6 +56,7 @@ export type AppRoute =
   | { view: "agents"; tab: AgentsTabId; traceId?: string }
   | { view: "evals"; tab: EvalsTabId; runId?: string; traceId?: string }
   | { view: "settings"; page: SettingsPageId; flagId?: string }
+  | { view: "extension" }
   | { view: "attempt"; attemptId: string };
 ```
 
@@ -79,6 +80,7 @@ export type AppRoute =
 | `{ view: "evals", tab: "traces", runId, traceId? }` | `/evals/runs/{runId}/traces`, `/evals/runs/{runId}/traces/{traceId}` | `/evals/runs/{runId}/traces`, `/evals/runs/{runId}/traces/{traceId}` |
 | `{ view: "settings", page }` | `/settings/{page}` | Profiles also accepts `/settings` and `/settings/general`. Account requires an account panel. |
 | `{ view: "settings", page: "reports", flagId? }` | `/settings/reports[/{flagId}]` | `/settings/reports[/{flagId}]`, `/agents/reports[/{flagId}]`, `/agents/flags[/{flagId}]` |
+| `{ view: "extension" }` | `/extension` | `/extension` |
 | `{ view: "attempt", attemptId }` | `/attempt/{attemptId}` | `/attempt/{attemptId}` |
 
 - **Deep-link helpers**:
@@ -111,7 +113,7 @@ export type AppRoute =
 - [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]] (`components/workspace.tsx`) — Implements `initialPath` hydration, `syncBrowserUrl()`, `navigate()`, `open()`, `popstate` handling, and `localStorage` attempt restoration.
 
 ## Consumers
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]] — Primary navigation sidebar, settings tabs, and persistent shell rendering.
+- [[features/workspace-shell-and-routing|Workspace Shell and Routing]] — Primary navigation sidebar, settings tabs, persistent shell rendering, and the full-screen extension setup at `/extension` ([[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]).
 - [[features/advent-of-code-workbench|Advent of Code Workbench]] — `/aoc` and `/aoc/day/{1..25}` day selection.
 - [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] — `/agents/...` tabs, `traceRouteHref()`, and `reportRouteHref()` deep links from problem reports and workflow traces.
 - [[features/agent-eval-suite|Agent Eval Suite]] — `/evals/...` catalog, docs, run overview, matrix, and trace routes.
@@ -123,6 +125,7 @@ export type AppRoute =
 2. **Exact segment & enum bounds**:
    - `aoc` day segment must match `/^\d+$/` with `1 <= day <= 25`.
    - `progress` tabs must belong to `PROGRESS_TABS`; `settings` pages must belong to `SETTINGS_PAGES`.
+   - `extension` takes no further segment: `/extension/anything` returns `null`.
    - `evals` sub-routes `overview`, `matrix`, and `traces` require a non-empty `runId` segment; `formatAppRoute` degrades missing `runId` back to `"/evals"`.
    - `attemptId`, `traceId`, and `flagId` are URI-encoded via `encodeURIComponent` when formatted into paths.
 3. **Startup precedence**: On mount, `parseLegacyQueryRoute(window.location.search)` takes precedence over `window.location.pathname` and immediately normalizes the browser URL via `replaceState`; `localStorage` `openAttemptKey` auto-restore runs only when the resolved route is `{ view: "today" }`.

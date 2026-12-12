@@ -110,7 +110,7 @@ test("both bridge probes distinguish an undetected extension from an unsupported
         const result = await probe();
         assert.equal(result.kind, candidate.expected, candidate.navigator.userAgent);
         assert.equal(result.bridgeReachable, false);
-        if (result.kind === "extension-missing") assert.match(result.detail, /install or enable/i);
+        if (result.kind === "extension-missing") assert.match(result.detail, /install or turn on/i);
       }
     }
   } finally {

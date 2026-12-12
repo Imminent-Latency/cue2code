@@ -113,7 +113,7 @@ export function classifyBridgeTransportFailure(
       bridgeReachable: false,
       isSignedIn: false,
       label: "Cue2Code Bridge not detected",
-      detail: "Install or enable the extension for this site in your browser, then refresh this page.",
+      detail: "Install or turn on the extension in this browser, then check again.",
       actionLabel: "Check again",
       checkedAt: now,
     };

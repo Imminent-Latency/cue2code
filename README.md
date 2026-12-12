@@ -30,7 +30,7 @@ The first run needs internet access. It installs locked dependencies, prepares t
 1. Open `chrome://extensions` in your regular Chromium browser profile. In Edge, use `edge://extensions`.
 2. Enable **Developer mode**, choose **Load unpacked**, and select the **`spikes/leetcode/extension`** folder inside the checkout. The launcher prints its full path.
 3. The **Cue2Code Local Bridge** setup tab opens. Select the site you want and approve the browser prompt. You can return here from the extension’s **Details → Extension options**.
-4. Refresh **Settings → Connections** in Cue2Code in that browser. Site sign-in is optional. Use Advent of Code while signed out to browse public puzzles, then sign in for personal inputs and submissions. After an extension update, click **Reload** on its extensions page.
+4. Return to Cue2Code in that browser. **Extension setup** (http://127.0.0.1:4318/extension, also linked from **Settings → Connections**) shows each step and whether the connection works; it notices the extension without a refresh. Site sign-in is optional. Use Advent of Code while signed out to browse public puzzles, then sign in for personal inputs and submissions. After an extension update, click **Reload** on its extensions page.
 
 <details>
 <summary>Enable AI coaching</summary>
