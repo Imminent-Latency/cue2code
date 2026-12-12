@@ -662,7 +662,7 @@ export function SavedSession({
           {reflection.length > 0 && <h3>Reflection conversation</h3>}
           {reflection.map((m) => (
             <div className="library-message" key={m.id}>
-              <strong>{m.role === "user" ? "You" : "Coach"}</strong>{" "}
+              <strong>{m.role === "user" ? "You" : "Cue"}</strong>{" "}
               <small>{when(m.createdAt)}</small>
               <CoachText sources={m.research?.sources}>{m.text}</CoachText>
               <ResearchSources research={m.research} />
@@ -686,7 +686,7 @@ export function SavedSession({
               )}
               {focused.map((m) => (
                 <div className="library-message" key={m.id}>
-                  <strong>{m.role === "user" ? "You" : "Coach"}</strong>{" "}
+                  <strong>{m.role === "user" ? "You" : "Cue"}</strong>{" "}
                   <small>{when(m.createdAt)}</small>
                   <CoachText sources={m.research?.sources}>{m.text}</CoachText>
                   <ResearchSources research={m.research} />

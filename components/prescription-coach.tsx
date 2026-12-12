@@ -95,7 +95,7 @@ export default function PrescriptionCoachDrawer({
         disabled={disabled}
         onClick={() => setOpen(true)}
       >
-        <MessagesSquare size={14} /> Adjust with coach
+        <MessagesSquare size={14} /> Adjust with Cue
       </Button>
     );
   }

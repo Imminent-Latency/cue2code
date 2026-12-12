@@ -309,7 +309,7 @@ export default function FocusedLearning({
               </div>
               {!messages.length && (
                 <p className="small">
-                  The coach looks for understanding in your reasoning. You can
+                  Cue looks for understanding in your reasoning. You can
                   ask follow-ups or question its interpretation.
                 </p>
               )}
@@ -328,7 +328,7 @@ export default function FocusedLearning({
                       m.role === "assistant" ? "coaching-message" : undefined
                     }
                     data-report-label={
-                      m.role === "assistant" ? "Coach reply" : undefined
+                      m.role === "assistant" ? "Reply from Cue" : undefined
                     }
                     data-report-attempt-id={a.id}
                     data-report-message-id={m.id}
@@ -337,7 +337,7 @@ export default function FocusedLearning({
                     <span className="message-author">
                       {m.role === "assistant" ? (
                         <>
-                          <MessagesSquare size={14} /> Coach
+                          <MessagesSquare size={14} /> Cue
                         </>
                       ) : (
                         "You"
@@ -398,7 +398,7 @@ export default function FocusedLearning({
                       >
                         <MessagesSquare size={16} />
                         {followup.feedback
-                          ? "Revisit this feedback with the coach"
+                          ? "Revisit this feedback with Cue"
                           : "Get focused feedback"}
                       </Button>
                     )
@@ -406,7 +406,7 @@ export default function FocusedLearning({
                   {pending && !busy && (
                     <div className="pending-reply" role="status">
                       <p>
-                        Your message is saved. The coach’s reply hasn’t arrived
+                        Your message is saved. Cue’s reply hasn’t arrived
                         yet.
                       </p>
                       <div className="pending-reply-actions">
@@ -415,7 +415,7 @@ export default function FocusedLearning({
                           disabled={saving || stopping}
                           onClick={() => void onAgent("coach")}
                         >
-                          Retry coach reply
+                          Retry Cue’s reply
                         </Button>
                         <Button
                           className="text-button"
@@ -441,7 +441,7 @@ export default function FocusedLearning({
                       onChange={setDraft}
                       onSubmit={() => void send()}
                       maxLength={20000}
-                      placeholder="Ask a follow-up, explain your reasoning, or challenge the feedback…"
+                      placeholder="Ask Cue a follow-up or challenge the feedback…"
                       editor={editor}
                       disabled={
                         busy || saving || stopping || Boolean(pending)
@@ -456,7 +456,7 @@ export default function FocusedLearning({
                       hint={
                         <span className="small">
                           {busy
-                            ? "Coach is working · Click Stop to interrupt"
+                            ? "Cue is working · Click Stop to interrupt"
                             : "Enter to send · Shift + Enter for a new line"}
                         </span>
                       }
@@ -596,7 +596,7 @@ export default function FocusedLearning({
         {started && (sufficient || closed) && (
           <AiFeedbackPrompt
             variant="session"
-            prompt="How did the coach perform?"
+            prompt="How helpful was Cue?"
             target={{ kind: "coaching-session", attemptId: a.id }}
           />
         )}
@@ -628,7 +628,7 @@ export default function FocusedLearning({
       <SessionFeedbackModal
         opened={feedbackModalOpen}
         title="Before you wrap up"
-        prompt="How did the coach perform?"
+        prompt="How helpful was Cue?"
         target={{ kind: "coaching-session", attemptId: a.id }}
         confirmLabel="Save & move on"
         skipLabel="Skip & move on"

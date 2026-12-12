@@ -8,7 +8,7 @@ files:
   - components/focused-learning.tsx
   - components/question-review-details.tsx
   - components/coach-text.tsx
-last_updated: 2026-12-10
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/component
@@ -41,7 +41,7 @@ flowchart TD
 ### Replay-Synchronized Reflection Workspace (`components/reflection-workspace.tsx`)
 - **Split-Pane Replay & Problem View (`SplitPane`)**:
   - Left pane switches between read-only `CodeEditor` (`diff` mode comparing against `focused.startSeq` or `seq - 1`, `onAskHelp` attaching `useEditorChat` snapshots at `seq`, keeping the learner's viewport stationary during replay without auto-jumping via `revealLine={editedLine}`) and `ProblemDescription`.
-  - Playback engine drives `playhead` at `1× | 2× | 4× | 8×` via `playbackPosition()` with pause-excluded `recordingDuration(a)`, `TimelineOverlayTrack` + `TimelineInspectorCard`, expandable `pauses` activity log, and a `"Follow coach"` toggle (`aria-pressed`, `localStorage["c2c-reflection-follow"]`) auto-jumping/looping to `last.focus`. The toggle sits with `Compare changes` in the recording heading's `.reflection-view-toggles` group (not in the tabs bar), so the `Conversation / Takeaways / Promptbook · N` tabs fit the right pane at 1024px.
+  - Playback engine drives `playhead` at `1× | 2× | 4× | 8×` via `playbackPosition()` with pause-excluded `recordingDuration(a)`, `TimelineOverlayTrack` + `TimelineInspectorCard`, expandable `pauses` activity log, and a `"Follow Cue"` toggle (`aria-pressed`, `localStorage["c2c-reflection-follow"]`) auto-jumping/looping to `last.focus`. The toggle sits with `Compare changes` in the recording heading's `.reflection-view-toggles` group (not in the tabs bar), so the `Conversation / Takeaways / Promptbook · N` tabs fit the right pane at 1024px.
 - **Coach reply stack**: reply, then `Show this moment` beside the closed `Context` disclosure, then closed `Sources & assumptions` beside `View reply activity`, then the inline `AiFeedbackPrompt`; an opened disclosure takes the full row (`.reflection-chat .reflection-message` flex rules).
 - **Takeaways tab order**: summary with a `.reflection-takeaways-meta` row (sources + `Inspect agent run`), `What you demonstrated` / `Worth practicing` / `Still to discuss`, `DevelopmentSummary`, the `Inspect the question and evidence review` disclosure, then `Were these takeaways helpful?` last. Preparing (spinner) and failed (`Retry takeaways`) debriefs render one `.reflection-debrief-status` surface.
 - **Auto-Prepare & Auto-Reflect (`started` ref)**: Automatically dispatches `"prepare"` when `!last && !a.reflection?.analysisReady` or `"reflect"` once `a.reflection?.intake` is present (and `!busy && !waitingJudge && !closed`).
@@ -79,3 +79,5 @@ flowchart TD
 - **Part of**: [[features/coaching-and-reflection|Coaching and Reflection]]
 - **Depends on**: [[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]], [[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]], [[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]], [[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]], [[features/assessment-and-recording|Assessment and Recording]], [[features/editor-and-languages|Editor and Languages]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
 - **References**: [[references/imported/COACHING_UX_AND_FLOW_NOTES|Coaching UX and Flow Notes]]
+
+Reflection and focused practice display Cue as the speaker in live and saved conversations. The stored message role stays `assistant`.

@@ -181,7 +181,7 @@ export async function POST(req: Request) {
                 !a.reflection.preparedReviewAt
               )
                 throw new Error(
-                  "The coach is still preparing your recording. Your answers are saved.",
+                  "Cue is still preparing your recording. Your answers are saved.",
                 );
               cancelBackgroundDebrief(body.id!);
               await continueReflection(
