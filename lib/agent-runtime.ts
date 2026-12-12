@@ -13,7 +13,7 @@ import path from "node:path";
 import { z } from "zod";
 import { c2cEnv } from "./env.mjs";
 import { assertCapability, hasCapability } from "./platform/capabilities";
-import { getPlatformContext } from "./platform/context";
+import { getPlatformContext, withLlmInteraction } from "./platform/context";
 import { browserSymbolsDisabled, requestJavaSymbol } from "./agent-symbols";
 import { AgentEvidence } from "./agent-evidence";
 import {
@@ -867,7 +867,7 @@ export class AgentRuntime {
           schemaHash: traceHash(schema),
           searchDomains: options?.searchDomains,
         });
-        const result = await this.runInternal(...args);
+        const result = await withLlmInteraction(() => this.runInternal(...args));
         trace.event("result", result);
         return { ...result, traceId: trace.id };
       },
@@ -1391,7 +1391,9 @@ export class AgentRuntime {
                   : options?.searchDomains
                     ? "research"
                     : "model"),
-              ...(attempt?.id ? { attemptId: attempt.id } : {}),
+              attemptId: attempt?.id,
+              attemptPrescriptionId: attempt?.prescription?.id,
+              demonstration: attempt?.demonstration,
             })
           : this.acp!.openSession({
               modelId: choice.model,

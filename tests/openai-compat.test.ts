@@ -27,6 +27,7 @@ import {
 } from "../lib/openai-compat-store";
 import { demoProblem } from "../lib/demo";
 import type { Attempt } from "../lib/types";
+import { withPlatformContext, withPracticeSearch, type LlmRequestContext } from "../lib/platform";
 
 function isolatedProviderEnv(
   file: string,
@@ -775,9 +776,20 @@ test("OpenAiCompatRuntime executes inline JSON tool call emitted in content and 
               return { ok: true, data: { output: 2 } };
             },
           });
-          const out = await session.promptTurn("What is 1+1?", {
-            timeoutMs: 10_000,
-          });
+          const calls: LlmRequestContext[] = [];
+          const out = await withPlatformContext({
+            llmGateway: {
+              async beforeRequest(ctx) { calls.push({ ...ctx }); },
+            },
+          }, () => withPracticeSearch("search-fixture", () =>
+            session.promptTurn("What is 1+1?", { timeoutMs: 10_000 }),
+          ));
+          assert.equal(calls.length, 2);
+          assert.ok(calls[0].interactionId);
+          assert.equal(calls[0].interactionId, calls[1].interactionId);
+          assert.ok(calls[0].requestId);
+          assert.notEqual(calls[0].requestId, calls[1].requestId);
+          assert.ok(calls.every((ctx) => ctx.practiceSearchId === "search-fixture"));
           assert.deepEqual(out.value, { ok: true, answer: 2 });
           assert.deepEqual(toolCalls, [
             { name: "run_notebook", args: { code: "print(1 + 1)" } },
@@ -1046,8 +1058,21 @@ test("openai-compat fast-fails hard quota 429 errors without retrying while retr
             outputSchema: schema,
             dynamicTools: [],
           });
-          const out = await session2.promptTurn({ hi: 2 }, { timeoutMs: 30_000 });
+          const calls: LlmRequestContext[] = [];
+          const responses: LlmRequestContext[] = [];
+          const out = await withPlatformContext({
+            llmGateway: {
+              async beforeRequest(ctx) { calls.push({ ...ctx }); },
+              afterResponse(ctx) { responses.push({ ...ctx }); },
+            },
+          }, () => session2.promptTurn({ hi: 2 }, { timeoutMs: 30_000 }));
           assert.equal(reqCount, 2);
+          assert.equal(calls.length, 2);
+          assert.ok(calls[0].requestId);
+          assert.equal(calls[0].requestId, calls[1].requestId);
+          assert.equal(calls[0].originalRawModel, "beam");
+          assert.equal(calls[0].originalProviderId, "ollama-cloud");
+          assert.deepEqual(responses, [calls[1]]);
           assert.deepEqual(out.value, { ok: true });
         });
       },

@@ -11,9 +11,9 @@ export type AiAllowanceSummary = {
 };
 
 const WARN_PERCENT = 80;
-const count = (value: unknown) =>
+const nonnegative = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) && value >= 0
-    ? Math.floor(value)
+    ? value
     : null;
 
 /**
@@ -22,29 +22,36 @@ const count = (value: unknown) =>
  */
 export function normalizeAiAllowance(value: unknown): AiAllowance | null {
   if (!value || typeof value !== "object") return null;
-  const report = value as { meters?: unknown; resetsAt?: unknown };
+  const report = value as { meters?: unknown; resetsAt?: unknown; preview?: unknown };
   if (!Array.isArray(report.meters)) return null;
   const meters: AiAllowanceMeter[] = [];
   for (const entry of report.meters) {
     if (!entry || typeof entry !== "object") continue;
-    const { id, unit, used, limit } = entry as Record<string, unknown>;
-    const usedCount = count(used);
-    const limitCount = count(limit);
+    const { id, unit, used, limit, fractionDigits, description } = entry as Record<string, unknown>;
+    const digits = Math.min(3, Math.floor(nonnegative(fractionDigits) ?? 0));
+    const usedCount = nonnegative(used);
+    const limitCount = nonnegative(limit);
     if (typeof id !== "string" || !id || typeof unit !== "string" || !unit)
       continue;
-    if (usedCount === null || !limitCount) continue;
+    if (usedCount === null || !limitCount || (!digits && limitCount < 1)) continue;
     meters.push({
       id: id.slice(0, 40),
       unit: unit.slice(0, 40),
-      used: usedCount,
-      limit: limitCount,
+      used: digits ? usedCount : Math.floor(usedCount),
+      limit: digits ? limitCount : Math.floor(limitCount),
+      ...(digits ? { fractionDigits: digits } : {}),
+      ...(typeof description === "string" && description.trim()
+        ? { description: description.trim().slice(0, 160) }
+        : {}),
     });
   }
   if (!meters.length) return null;
-  const resetsAt = count(report.resetsAt);
-  return resetsAt
-    ? { meters: meters.slice(0, 6), resetsAt }
-    : { meters: meters.slice(0, 6) };
+  const resetsAt = Math.floor(nonnegative(report.resetsAt) ?? 0);
+  return {
+    meters: meters.slice(0, 6),
+    ...(resetsAt ? { resetsAt } : {}),
+    ...(report.preview === true ? { preview: true } : {}),
+  };
 }
 
 /** A meter reads 100% only at its limit, and at least 1% once anything is used. */
@@ -68,7 +75,7 @@ export function summarizeAiAllowance(
   const percent = Math.max(...meters.map((meter) => meter.percent));
   return {
     percent,
-    tone: allowanceTone(percent),
+    tone: allowance.preview ? "ok" : allowanceTone(percent),
     meters,
     resetsAt: allowance.resetsAt,
   };
@@ -90,14 +97,22 @@ export function resetLabel(
   return `Resets in ${hours} ${hours === 1 ? "hour" : "hours"}`;
 }
 
-const figures = new Intl.NumberFormat("en");
+const figures = Array.from({ length: 4 }, (_, maximumFractionDigits) =>
+  new Intl.NumberFormat("en", { maximumFractionDigits, roundingMode: "trunc" }),
+);
 
-/** "124 of 200". Use past the limit reads as the limit. */
-export function meterFigures(meter: AiAllowanceMeter): string {
-  return `${figures.format(Math.min(meter.used, meter.limit))} of ${figures.format(meter.limit)}`;
+/** "124 of 200". Preview reports can show use past the limit. */
+export function meterFigures(meter: AiAllowanceMeter, preview = false): string {
+  const digits = meter.fractionDigits ?? 0;
+  const format = figures[digits] ?? figures[0];
+  const smallest = 10 ** -digits;
+  const display = (value: number) =>
+    value > 0 && value < smallest ? `<${format.format(smallest)}` : format.format(value);
+  const used = preview ? meter.used : Math.min(meter.used, meter.limit);
+  return `${display(used)} of ${display(meter.limit)}`;
 }
 
 /** "124 of 200 requests" */
-export function meterText(meter: AiAllowanceMeter): string {
-  return `${meterFigures(meter)} ${meter.unit}`;
+export function meterText(meter: AiAllowanceMeter, preview = false): string {
+  return `${meterFigures(meter, preview)} ${meter.unit}`;
 }

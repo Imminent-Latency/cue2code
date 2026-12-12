@@ -6,11 +6,15 @@ export {
   isEvalSuiteEnvEnabled,
 } from "./capabilities";
 export {
+  getLlmInteractionId,
   getLlmPriority,
   getPlatformContext,
+  getPracticeSearchId,
   setDefaultPlatformContext,
+  withLlmInteraction,
   withLlmPriority,
   withPlatformContext,
+  withPracticeSearch,
 } from "./context";
 export type {
   AiAllowance,
@@ -27,6 +31,7 @@ export type {
   PlatformCapability,
   PlatformContext,
   PracticeProfileHost,
+  PracticeSessionUsage,
   RunCoordinator,
   RuntimeCapabilities,
   TracePreprocessor,

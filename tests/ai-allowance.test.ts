@@ -111,6 +111,28 @@ test("allowance figures and reset times read as plain text", () => {
   assert.equal(resetLabel(now + 24 * 60 * minute, now), "Resets in 24 hours");
 });
 
+test("fractional credits keep their precision and preview meters remain informational", () => {
+  const allowance = normalizeAiAllowance({
+    preview: true,
+    meters: [
+      { id: "sessions", unit: "practice sessions", used: 5, limit: 5 },
+      {
+        id: "credits", unit: "AI credits", used: 3.125, limit: 100,
+        fractionDigits: 2, description: "Extra help outside a practice session.",
+      },
+    ],
+  });
+  assert.ok(allowance);
+  assert.equal(allowance.preview, true);
+  assert.equal(allowance.meters[1].used, 3.125);
+  assert.equal(allowance.meters[1].description, "Extra help outside a practice session.");
+  assert.equal(meterText(allowance.meters[1]), "3.12 of 100 AI credits");
+  assert.equal(meterFigures({ ...allowance.meters[1], used: 0.005 }), "<0.01 of 100");
+  assert.equal(meterFigures({ ...allowance.meters[0], used: 8 }, true), "8 of 5");
+  assert.equal(summarizeAiAllowance(allowance).percent, 100);
+  assert.equal(summarizeAiAllowance(allowance).tone, "ok");
+});
+
 test("the allowance route reports nothing unless a host meters AI", async () => {
   await withPlatformContext(undefined, async () => {
     const response = await getAllowance(
