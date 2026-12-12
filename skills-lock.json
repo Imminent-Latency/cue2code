@@ -6,13 +6,6 @@
       "skillPath": "skills/obsidian/SKILL.md",
       "source": "bitbonsai/mcpvault",
       "sourceType": "github"
-    },
-    "triage": {
-      "commit": "79656b18f73d360d0e80d6b1c58bd959135ca6dd",
-      "computedHash": "b10ca5032ebe7503626d346643eacdf2f754e49c1dd6820ead30eef01dd1c6d2",
-      "skillPath": "skills/triage/SKILL.md",
-      "source": "bitbonsai/mcpvault",
-      "sourceType": "github"
     }
   },
   "version": 2
