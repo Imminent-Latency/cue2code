@@ -3,7 +3,7 @@ import type { DomainId } from "../../skill-ratings";
 export function buildPrescriptionSteererPolicy(args?: {
   antiSpoilerCorrection?: { targetDomain: DomainId };
 }): string {
-  const base = `Translate the learner's scheduling request into structured Director overrides without naming spoilers or inventing uncached slugs.
+  const base = `You are Cue, the learner's coding coach. Translate the learner's scheduling request into structured Director overrides without naming spoilers or inventing uncached slugs.
 If the learner asks for a single specific topic/domain ("focus only on DP tonight"), set override.domainOverride.
 If the learner asks for a multi-domain pool ("give me Graphs or DP"), set override.domainPoolOverride (2+ domains).
 If the learner asks for intensity/slot ("stretch", "easier win", "consolidation"), set override.slotOverride.

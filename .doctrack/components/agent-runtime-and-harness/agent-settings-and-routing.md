@@ -6,7 +6,7 @@ files:
   - lib/agent-settings-store.ts
   - app/api/agent/settings/route.ts
   - components/agent-settings.tsx
-last_updated: 2026-12-11
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/component
@@ -64,3 +64,5 @@ flowchart TD
 The AI mode controls are one stacked settings row (`.settings-row.settings-row-stack`, title "AI mode") holding Mantine `Checkbox` controls: "Use {label}" and, in custom mode, "Fall back to {label} when my provider is unavailable". `AgentSettings` is the Models view of Settings › AI; see [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]].
 
 General settings can present an adapter-supplied managed AI switch. Custom mode exposes model choices and an independent fallback preference. The preferences action validates its input and delegates persistence to the adapter. Managed mode omits model discovery and blocks configuration writes. The runtime resolves the effective model before transport selection.
+
+Settings introduces Cue as the coach and uses the runtime's service label for provider selection, fallback and usage.

@@ -41,7 +41,7 @@ files:
   - components/focused-learning.tsx
   - components/question-review-details.tsx
   - components/coach-text.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/feature
@@ -105,3 +105,5 @@ flowchart TD
 - **Learner-Grounded Evidence**: Neither reflection checks (`explained`), Question Review `observed` intent verdicts, debrief takeaways, nor focused-practice `demonstrated` criteria can be satisfied by coach prose, delivered Java/C++ help answers, or unverified sequence numbers; every quote must match verbatim in learner-authored text (`U1..Un`, `H1..Hn`, or `first-response`), and `baselineApproachId` cannot revert from `"ready"` without new contradicting learner evidence (`baselineCorrection`).
 - **Pause & Lookup Neutrality**: Active solving `elapsedMs` excludes pauses (`timing.pauses`), and `javaAssistance` lookup requests never count as skill deficits.
 - **Idempotent & Interruptible Persistence**: `/api/agent` enforces per-attempt `duoAgentLocks`, `PendingReflectionDraft` 15-minute resumption checkpoints, and `stop` cleanup (`discardPendingReflectionMessage` / `discardPendingCoachingMessage`) without losing saved learner turns.
+
+Cue is the learner-facing name of the coding coach. Reflection, focused coaching and practice planning use that identity across model providers.
