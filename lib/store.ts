@@ -1,6 +1,7 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { c2cEnv } from "./env.mjs";
+import { getPlatformContext } from "./platform/context";
 import {
   getStorageProvider,
   openNodeSqlite,
@@ -519,6 +520,19 @@ export class AttemptStore {
         });
       }
     });
+    const usage = getPlatformContext()?.practiceSessionUsage;
+    if (!demonstration && usage) {
+      try {
+        await usage.launch({
+          attemptId: a.id,
+          searchId: a.prescription?.id,
+        });
+      } catch (error) {
+        // The attempt is already saved. Its model requests retain the attempt
+        // and prescription IDs for hosts that recover the link on demand.
+        console.error("Could not record practice session launch.", error);
+      }
+    }
     return a;
   }
 

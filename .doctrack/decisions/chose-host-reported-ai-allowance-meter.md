@@ -6,7 +6,7 @@ related_features:
   - platform-runtime-and-blob-seams
   - workspace-shell-and-routing
   - agent-runtime-and-harness
-last_updated: 2026-12-11
+last_updated: 2026-12-12
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -24,12 +24,12 @@ A host can provide the AI behind coaching and review and say so through `Platfor
 The local app has no such limit. Its own usage figures (calls and tokens per feature) are on Agents › Usage and answer a different question.
 
 ## Decision
-1. **The host reports; the app displays.** `PlatformContext.readAiAllowance` returns `AiAllowance`: a list of meters (`id`, `unit`, `used`, `limit`) and an optional reset time, or `null` when no allowance applies. The app knows nothing about windows, plans or how limits are enforced.
+1. **The host reports; the app displays.** `PlatformContext.readAiAllowance` returns `AiAllowance`: a list of meters (`id`, `unit`, `used`, `limit`) and an optional reset time, or `null` when no allowance applies. The runtime owns quota policy. Meters can carry a short description and fractional display precision. A preview report indicates that the figures are informational.
 2. **One read route.** `GET /api/agent/allowance` returns the report after `normalizeAiAllowance` has dropped anything that cannot be shown. Without a hook it returns `null`, so the local app shows nothing.
-3. **The sidebar shows one number.** `AiAllowanceMeter` sits above the profile menu: "AI usage", the fullest meter as a percentage, and a 4px bar. The bar is neutral below 80%, amber from 80%, and red at the limit, where the label becomes "AI limit reached". The reset time appears from amber. In the icon-only sidebar it is the percentage and the bar. It links to Settings › AI.
-4. **Settings › AI shows the figures.** A "Usage" row under "AI mode" lists each meter with its bar and "used of limit", then the reset time, with one sentence on what to do at the limit.
-5. **The percentage does not round to a state it is not in.** It reads 100% only at a limit and at least 1% once anything is used. Use past a limit reads as the limit.
-6. **The browser asks only when something may have changed.** `useAiAllowance` reads on load, when the tab regains focus, when the app state changes and once when the reset time passes, never more often than every five seconds. It does not poll, so an idle tab sends no requests and does not keep a host that sleeps when idle awake. A local one-minute tick keeps "Resets in…" current. It asks only when the host has an AI policy. A failed read keeps the last value.
+3. **The sidebar shows one number.** `AiAllowanceMeter` sits above the profile menu: "AI usage", the fullest meter as a percentage, and a 4px bar. The bar is neutral below 80%, amber from 80%, and red at the limit. Preview uses the neutral bar and the label “AI usage preview”. The reset time appears from amber. In the icon-only sidebar it is the percentage and the bar. It links to Settings › AI.
+4. **Settings › AI shows the figures.** A "Usage" row under "AI mode" lists each meter with its bar and "used of limit", then the reset time, with the host’s explanation for each figure when supplied.
+5. **The percentage does not round to a state it is not in.** It reads 100% only at a limit and at least 1% once anything is used. Use past a limit reads as the limit in enforced reports. Preview shows actual use alongside the proposed limits.
+6. **The browser asks only when something may have changed.** `useAiAllowance` reads on load, when the tab regains focus, when the app or problem search state changes, when AI settings opens, and once when the reset time passes, never more often than every five seconds. It does not poll, so an idle tab sends no requests and does not keep a host that sleeps when idle awake. A local one-minute tick keeps "Resets in…" current. It asks only when the host has an AI policy. A failed read keeps the last value.
 
 ## Alternatives considered
 - **Put the figures in `/api/state`.** Rejected: the state response is rebuilt after most actions and a host's counters may sit in another store, so every state read would pay for a figure that changes only when AI is used.

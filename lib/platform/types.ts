@@ -54,6 +54,18 @@ export interface LlmRequestContext {
   role?: string;
   kind?: string;
   attemptId?: string;
+  /** Identifies the saved recommendation when a request belongs to an assessment. */
+  attemptPrescriptionId?: string;
+  demonstration?: boolean;
+  /** Identifies a problem search before an assessment exists. */
+  practiceSearchId?: string;
+  /** Stable across tool rounds and nested agent calls for one interaction. */
+  interactionId?: string;
+  /** Stable across upstream retries within one model call. */
+  requestId?: string;
+  /** Routing choice before the gateway applies failover. */
+  originalProviderId?: string;
+  originalRawModel?: string;
   priority: LlmPriority;
   effort?: string;
 }
@@ -89,6 +101,7 @@ export interface LlmGatewayHooks {
     ctx: LlmRequestContext,
     usage: {
       inputTokens?: number;
+      cachedInputTokens?: number;
       outputTokens?: number;
       durationMs: number;
     },
@@ -117,11 +130,27 @@ export interface AiAllowanceMeter {
   unit: string;
   used: number;
   limit: number;
+  /** Number of decimal places that can be displayed. Defaults to zero. */
+  fractionDigits?: number;
+  /** An optional explanation shown in settings. */
+  description?: string;
+}
+
+/** Advises the host when a search or a newly saved practice assessment starts. */
+export interface PracticeSessionUsage {
+  beginSearch(input: { searchId: string; previousSearchId?: string }): Promise<void>;
+  endSearch(input: { searchId: string; outcome: "ready" | "failed" }): Promise<void>;
+  launch(input: {
+    attemptId: string;
+    searchId?: string;
+  }): Promise<void>;
 }
 
 /** How much of the AI a host provides the current account has used. */
 export interface AiAllowance {
   meters: AiAllowanceMeter[];
+  /** This report is informational and its limits are not enforced. */
+  preview?: boolean;
   /** When the allowance starts again, as epoch milliseconds. */
   resetsAt?: number;
 }
@@ -193,5 +222,6 @@ export interface PlatformContext {
   jobDispatcher?: JobDispatcher;
   runCoordinator?: RunCoordinator;
   llmGateway?: LlmGatewayHooks;
+  practiceSessionUsage?: PracticeSessionUsage;
   tracePreprocessor?: TracePreprocessor;
 }
