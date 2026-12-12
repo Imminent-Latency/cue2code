@@ -3,6 +3,7 @@ type: spec
 doctrack_version: "4.0.0"
 files:
   - app/api/agent/activity/route.ts
+  - app/api/agent/allowance/route.ts
   - app/api/agent/providers/route.ts
   - app/api/agent/route.ts
   - app/api/agent/settings/route.ts
@@ -29,7 +30,7 @@ files:
   - app/api/ratings/route.ts
   - app/api/review-flags/route.ts
   - app/api/state/route.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/spec
@@ -69,6 +70,7 @@ flowchart LR
 | `/api/cpp/lsp`         | `GET`, `POST`    | [[features/editor-and-languages             | editor-and-languages]]             | `clangd` C++23 availability check & LSP completion/hover/diagnostics RPC             |
 | `/api/agent`           | `GET`, `POST`    | [[features/coaching-and-reflection          | coaching-and-reflection]]          | Agent auth status; reflection turns, intake, focused coaching, question review, stop |
 | `/api/agent/activity`  | `GET`            | [[features/diagnostics-feedback-and-reports | diagnostics-feedback-and-reports]] | Poll live in-flight reasoning/tool progress (`AgentActivityData`)                    |
+| `/api/agent/allowance` | `GET`            | [[features/platform-runtime-and-blob-seams  | platform-runtime-and-blob-seams]]  | The host's reading of the account's AI allowance, or `null` (always `null` locally)  |
 | `/api/agent/providers` | `GET`, `POST`    | [[features/agent-runtime-and-harness        | agent-runtime-and-harness]]        | Configure & probe OpenAI-compatible provider endpoints                               |
 | `/api/agent/settings`  | `GET`, `POST`    | [[features/agent-runtime-and-harness        | agent-runtime-and-harness]]        | Read/update Low vs Custom feature model/effort settings + model hints                |
 | `/api/agent/symbols`   | `GET`, `POST`    | [[features/agent-runtime-and-harness        | agent-runtime-and-harness]]        | Inspect LSP-resolved Java/C++ symbols collected during agent runs                    |
