@@ -2,7 +2,7 @@
 type: reference
 original_path: "AGENTS.md"
 doctrack_version: "4.0.0"
-last_updated: 2026-12-05
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/reference
@@ -29,7 +29,7 @@ You MUST read relevant documentation before planning or implementing changes:
 
 1. Read `.doctrack/_project.md` for project structure and module map
 2. Search the vault for features related to the code you'll touch:
-   - Use Obsidian MCP `search_notes` (or read `.doctrack/` directly) with the module/feature name
+   - Run `doctrack search <query>` (or read `.doctrack/` directly) with the module/feature name
    - Read the matching feature note and its component notes
 3. Check `.doctrack/concepts/` for cross-cutting patterns that may affect your approach
 4. Check `.doctrack/decisions/` for past choices and rejected alternatives — do NOT re-propose
@@ -56,5 +56,5 @@ understand this codebase without re-reading source files.
 ## Vault connection
 
 - Vault path: `.doctrack/`
-- MCP servers: configured in `.mcp.json` and `.agents/plugins/doctrack/mcp_config.json` (obsidian server for vault I/O, doctrack server for code↔doc index)
-- If MCP tools are unavailable: read/write `.doctrack/` files directly from filesystem and validate with `doctrack-mcp`
+- No MCP server is needed. Read and write `.doctrack/` files directly and check them with the `doctrack` CLI (`doctrack validate <note>`).
+- This note is a snapshot of an earlier `AGENTS.md`. The Obsidian MCP server, the `doctrack-mcp` server, their plugin config and the obsidian skill were removed after the move to Doctrack v4.
