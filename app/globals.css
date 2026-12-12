@@ -108,6 +108,18 @@ a {
 a:hover {
   text-decoration: underline;
 }
+/* The underline is a text link's hover signal. A link drawn as a control changes its surface on
+   hover instead, so it does not also underline. The wordmark does neither. */
+a.button:hover,
+a.mantine-Button-root:hover,
+a.mantine-Menu-item:hover,
+a.mantine-NavLink-root:hover,
+a.wb-toolbar-btn:hover,
+a.timeline-action-chip:hover,
+a.ai-usage:hover,
+a.brand:hover {
+  text-decoration: none;
+}
 p {
   color: var(--muted);
   margin: 0 0 16px;
@@ -326,7 +338,6 @@ hr {
 }
 .not-found-page .button {
   font-size: var(--type-body);
-  text-decoration: none;
 }
 .page-heading {
   display: flex;
