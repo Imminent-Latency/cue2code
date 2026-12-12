@@ -1,0 +1,463 @@
+import { AOC_MIN_BRIDGE_VERSION, type AocConnection } from "./aoc-bridge";
+import type { BridgeConnection } from "./leetcode-bridge";
+
+// Extension setup reads as three stages, in the order a person does them:
+// install the extension, allow it to reach a site, sign in to that site.
+// Everything here is derived from the two bridge probes; nothing is stored.
+
+export type ExtensionSetupStageId = "install" | "access" | "signin";
+
+export const EXTENSION_SETUP_STAGES: ReadonlyArray<{
+  id: ExtensionSetupStageId;
+  label: string;
+  title: string;
+  description: string;
+}> = [
+  {
+    id: "install",
+    label: "Install",
+    title: "Install the browser extension",
+    description:
+      "Cue2Code Bridge lets this page reach LeetCode and Advent of Code through your browser. Your logins stay in the browser.",
+  },
+  {
+    id: "access",
+    label: "Site access",
+    title: "Allow the sites you practice on",
+    description:
+      "The extension asks before it reaches a site. Allow LeetCode, Advent of Code or both.",
+  },
+  {
+    id: "signin",
+    label: "Sign in",
+    title: "Sign in to your sites",
+    description:
+      "Sign in to use your own account on each site. Both sign-ins are optional.",
+  },
+];
+
+export type ExtensionPresence =
+  | "checking"
+  | "missing"
+  | "unsupported"
+  | "blocked"
+  | "detected";
+
+export type ExtensionSiteId = "leetcode" | "aoc";
+export type ExtensionSiteAccess = "unknown" | "needed" | "outdated" | "granted";
+export type ExtensionSiteSession =
+  | "unknown"
+  | "signed-out"
+  | "signed-in"
+  | "attention";
+
+export type ExtensionSetupLine = {
+  tone: "ok" | "warn" | "pending";
+  label: string;
+  detail: string;
+};
+
+export type ExtensionSiteSetup = {
+  id: ExtensionSiteId;
+  name: string;
+  access: ExtensionSiteAccess;
+  session: ExtensionSiteSession;
+  accessLine: ExtensionSetupLine;
+  sessionLine: ExtensionSetupLine;
+  /** Label of the sign-in action, when the site offers one right now. */
+  signInLabel?: string;
+};
+
+export type ExtensionSetup = {
+  presence: ExtensionPresence;
+  version?: string;
+  installLine: ExtensionSetupLine;
+  sites: ExtensionSiteSetup[];
+  done: Record<ExtensionSetupStageId, boolean>;
+  /** The first stage that still needs something, or the last one when all are done. */
+  stage: ExtensionSetupStageId;
+  complete: boolean;
+  /** One line for a review row. */
+  summary: string;
+};
+
+export const EXTENSION_NAME = "Cue2Code Bridge";
+
+/** Store listing for a published extension ID. */
+export function chromeWebStoreUrl(extensionId: string): string {
+  return `https://chromewebstore.google.com/detail/${encodeURIComponent(extensionId)}`;
+}
+
+/**
+ * The two probes run separately, so one of them can be out of date: after the
+ * extension is removed, only the site that was checked again knows. The newer
+ * answer decides whether the extension is there; a probe that has not answered
+ * yet decides nothing.
+ */
+function latestAnswer(
+  leetcode: BridgeConnection,
+  aoc: AocConnection | undefined,
+): BridgeConnection | AocConnection | undefined {
+  const answered = [leetcode, aoc].filter(
+    (c): c is BridgeConnection | AocConnection =>
+      c !== undefined && c.kind !== "checking",
+  );
+  return answered.reduce<BridgeConnection | AocConnection | undefined>(
+    (latest, c) => (!latest || c.checkedAt > latest.checkedAt ? c : latest),
+    undefined,
+  );
+}
+
+function presenceOf(
+  latest: BridgeConnection | AocConnection | undefined,
+): ExtensionPresence {
+  if (!latest) return "checking";
+  if (latest.bridgeReachable) return "detected";
+  if (latest.kind === "unsupported-browser") return "unsupported";
+  if (latest.kind === "untrusted-origin") return "blocked";
+  return "missing";
+}
+
+function installLineOf(
+  presence: ExtensionPresence,
+  version: string | undefined,
+  latest: BridgeConnection | AocConnection | undefined,
+): ExtensionSetupLine {
+  switch (presence) {
+    case "checking":
+      return {
+        tone: "pending",
+        label: `Checking for ${EXTENSION_NAME}`,
+        detail: "Looking for the extension in this browser.",
+      };
+    case "missing":
+      return {
+        tone: "pending",
+        label: `${EXTENSION_NAME} not detected`,
+        detail:
+          "This page finds the extension by itself once it is installed and turned on.",
+      };
+    case "unsupported":
+      return {
+        tone: "warn",
+        label: "This browser cannot use the extension",
+        detail:
+          "Open Cue2Code in a desktop Chromium browser such as Chrome, Edge, Brave or Dia.",
+      };
+    case "blocked":
+      return {
+        tone: "warn",
+        label: `${EXTENSION_NAME} is blocked in this tab`,
+        detail:
+          latest?.detail ??
+          "Open Cue2Code directly in a normal, non-incognito tab.",
+      };
+    case "detected":
+      return {
+        tone: "ok",
+        label: `${EXTENSION_NAME} is connected`,
+        detail: version
+          ? `Version ${version} answered from this browser.`
+          : "The extension answered from this browser.",
+      };
+  }
+}
+
+const WAITING_FOR_EXTENSION: ExtensionSetupLine = {
+  tone: "pending",
+  label: "Waiting for the extension",
+  detail: "Install the extension first.",
+};
+
+function leetcodeSite(
+  presence: ExtensionPresence,
+  connection: BridgeConnection,
+): ExtensionSiteSetup {
+  const name = "LeetCode";
+  const base = { id: "leetcode" as const, name };
+  if (presence !== "detected") {
+    return {
+      ...base,
+      access: "unknown",
+      session: "unknown",
+      accessLine: WAITING_FOR_EXTENSION,
+      sessionLine: WAITING_FOR_EXTENSION,
+    };
+  }
+  if (!connection.bridgeReachable) {
+    const checking: ExtensionSetupLine = {
+      tone: "pending",
+      label: "Checking LeetCode access",
+      detail: "Asking the extension whether it can reach leetcode.com.",
+    };
+    return {
+      ...base,
+      access: "unknown",
+      session: "unknown",
+      accessLine: checking,
+      sessionLine: checking,
+    };
+  }
+  if (connection.kind === "permissions-missing") {
+    return {
+      ...base,
+      access: "needed",
+      session: "unknown",
+      accessLine: {
+        tone: "warn",
+        label: "LeetCode access is off",
+        detail:
+          "Choose Connect LeetCode in the extension's setup tab and approve the browser prompt.",
+      },
+      sessionLine: {
+        tone: "pending",
+        label: "Allow LeetCode access first",
+        detail:
+          "Choose Connect LeetCode in the extension's setup tab, then come back here.",
+      },
+    };
+  }
+  const accessLine: ExtensionSetupLine = {
+    tone: "ok",
+    label: "LeetCode access is on",
+    detail: "The extension can reach leetcode.com.",
+  };
+  if (connection.kind === "ready") {
+    return {
+      ...base,
+      access: "granted",
+      session: "signed-in",
+      accessLine,
+      sessionLine: {
+        tone: "ok",
+        label: `Signed in to LeetCode as ${connection.username ?? "your account"}${
+          connection.isPremium ? " · Premium" : ""
+        }`,
+        detail: "You can run and submit your solutions on LeetCode.",
+      },
+    };
+  }
+  if (connection.kind === "signed-out") {
+    return {
+      ...base,
+      access: "granted",
+      session: "signed-out",
+      accessLine,
+      sessionLine: {
+        tone: "warn",
+        label: "Not signed in to LeetCode",
+        detail:
+          "Sign in to run and submit your solutions on LeetCode. The problem list works without it.",
+      },
+      signInLabel: "Sign in to LeetCode",
+    };
+  }
+  if (connection.kind === "verification-required") {
+    return {
+      ...base,
+      access: "granted",
+      session: "attention",
+      accessLine,
+      sessionLine: {
+        tone: "warn",
+        label: "LeetCode asks for a browser check",
+        detail:
+          "Open LeetCode and finish its verification page. The window closes once it clears.",
+      },
+      signInLabel: "Open LeetCode",
+    };
+  }
+  return {
+    ...base,
+    access: "granted",
+    session: "attention",
+    accessLine,
+    sessionLine: {
+      tone: "warn",
+      label:
+        connection.kind === "rate-limited"
+          ? "LeetCode is rate-limiting this browser"
+          : "Could not check your LeetCode sign-in",
+      detail: connection.detail,
+    },
+  };
+}
+
+function aocSite(
+  presence: ExtensionPresence,
+  connection: AocConnection | undefined,
+): ExtensionSiteSetup {
+  const name = "Advent of Code";
+  const base = { id: "aoc" as const, name };
+  if (presence !== "detected") {
+    return {
+      ...base,
+      access: "unknown",
+      session: "unknown",
+      accessLine: WAITING_FOR_EXTENSION,
+      sessionLine: WAITING_FOR_EXTENSION,
+    };
+  }
+  if (!connection || !connection.bridgeReachable) {
+    const checking: ExtensionSetupLine = {
+      tone: "pending",
+      label: "Checking Advent of Code access",
+      detail: "Asking the extension whether it can reach adventofcode.com.",
+    };
+    return {
+      ...base,
+      access: "unknown",
+      session: "unknown",
+      accessLine: checking,
+      sessionLine: checking,
+    };
+  }
+  if (connection.kind === "extension-outdated") {
+    const outdated: ExtensionSetupLine = {
+      tone: "warn",
+      label: "Update the extension for Advent of Code",
+      detail: `Advent of Code needs ${EXTENSION_NAME} ${AOC_MIN_BRIDGE_VERSION} or newer. Version ${
+        connection.version ?? "unknown"
+      } is installed.`,
+    };
+    return {
+      ...base,
+      access: "outdated",
+      session: "unknown",
+      accessLine: outdated,
+      sessionLine: outdated,
+    };
+  }
+  if (connection.kind === "permissions-missing") {
+    return {
+      ...base,
+      access: "needed",
+      session: "unknown",
+      accessLine: {
+        tone: "warn",
+        label: "Advent of Code access is off",
+        detail:
+          "Choose Connect Advent of Code in the extension's setup tab and approve the browser prompt.",
+      },
+      sessionLine: {
+        tone: "pending",
+        label: "Allow Advent of Code access first",
+        detail:
+          "Choose Connect Advent of Code in the extension's setup tab, then come back here.",
+      },
+    };
+  }
+  const accessLine: ExtensionSetupLine = {
+    tone: "ok",
+    label: "Advent of Code access is on",
+    detail: "The extension can reach adventofcode.com.",
+  };
+  if (connection.kind === "ready") {
+    const stars =
+      typeof connection.stars === "number" && connection.stars > 0
+        ? ` · ${connection.stars} ${connection.stars === 1 ? "star" : "stars"}`
+        : "";
+    return {
+      ...base,
+      access: "granted",
+      session: "signed-in",
+      accessLine,
+      sessionLine: {
+        tone: "ok",
+        label: `Signed in to Advent of Code as ${connection.username || "Adventurer"}${stars}`,
+        detail: "You get your own puzzle inputs and can submit answers.",
+      },
+    };
+  }
+  if (connection.kind === "signed-out") {
+    return {
+      ...base,
+      access: "granted",
+      session: "signed-out",
+      accessLine,
+      sessionLine: {
+        tone: "warn",
+        label: "Not signed in to Advent of Code",
+        detail:
+          "Sign in for your own puzzle inputs and to submit answers. Puzzle text works without it.",
+      },
+      signInLabel: "Sign in to Advent of Code",
+    };
+  }
+  return {
+    ...base,
+    access: "granted",
+    session: "attention",
+    accessLine,
+    sessionLine: {
+      tone: "warn",
+      label:
+        connection.kind === "rate-limited"
+          ? "Advent of Code is rate-limiting this browser"
+          : "Could not check your Advent of Code sign-in",
+      detail: connection.detail,
+    },
+  };
+}
+
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+function summaryOf(
+  presence: ExtensionPresence,
+  sites: ExtensionSiteSetup[],
+): string {
+  if (presence === "checking") return "Checking";
+  if (presence !== "detected") return "Not set up";
+  const granted = sites.filter((s) => s.access === "granted");
+  if (granted.length === 0) return "Installed · site access needed";
+  const signedIn = granted.filter((s) => s.session === "signed-in");
+  if (signedIn.length === 0) return "Installed · not signed in";
+  return `Signed in to ${joinNames(signedIn.map((s) => s.name))}`;
+}
+
+export function deriveExtensionSetup(
+  leetcode: BridgeConnection,
+  aoc?: AocConnection,
+): ExtensionSetup {
+  const latest = latestAnswer(leetcode, aoc);
+  const presence = presenceOf(latest);
+  const version =
+    presence === "detected"
+      ? (latest?.version ?? leetcode.version ?? aoc?.version)
+      : undefined;
+  const sites = [leetcodeSite(presence, leetcode), aocSite(presence, aoc)];
+  const granted = sites.filter((s) => s.access === "granted");
+  const install = presence === "detected";
+  const access = install && granted.length > 0;
+  const signin = access && granted.every((s) => s.session === "signed-in");
+  return {
+    presence,
+    version,
+    installLine: installLineOf(presence, version, latest),
+    sites,
+    done: { install, access, signin },
+    stage: !install ? "install" : !access ? "access" : "signin",
+    complete: install && access && signin,
+    summary: summaryOf(presence, sites),
+  };
+}
+
+/** Index of the furthest stage a person can open: later stages wait for earlier ones. */
+export function furthestOpenStage(setup: ExtensionSetup): number {
+  if (!setup.done.install) return 0;
+  if (!setup.done.access) return 1;
+  return 2;
+}
+
+/**
+ * Sites worth re-probing in the background while a setup screen is open.
+ * A probe stops at the permission check until access is granted, so polling
+ * these never sends a request to the site itself.
+ */
+export function sitesAwaitingAccess(setup: ExtensionSetup): ExtensionSiteId[] {
+  if (setup.presence === "unsupported") return [];
+  return setup.sites.filter((s) => s.access !== "granted").map((s) => s.id);
+}

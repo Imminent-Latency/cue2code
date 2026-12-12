@@ -8149,8 +8149,18 @@ section.library-record > .section-switch {
     font-size: 24px;
   }
 }
-/* A host's account link widens the actions, so the step chips give way sooner. */
-@media (max-width: 1180px) {
+/* The welcome onboarding has five step chips beside a profile pill, so they give
+   way sooner than the three chips of extension setup, which keep the 960px rule. */
+@media (max-width: 1240px) {
+  .onboarding-shell:not(.extension-setup-shell) .onboarding-step-nav {
+    display: none;
+  }
+  .onboarding-shell:not(.extension-setup-shell) .onboarding-step-compact {
+    display: block;
+  }
+}
+/* A host's account link widens the actions, so the step chips give way sooner still. */
+@media (max-width: 1360px) {
   .onboarding-topbar.with-account .onboarding-step-nav {
     display: none;
   }
@@ -8179,6 +8189,96 @@ section.library-record > .section-switch {
   .onboarding-option-grid.two-col {
     grid-template-columns: 1fr;
   }
+}
+
+/* ── Extension setup: the wizard at /extension and the onboarding step ── */
+/* A stage the wizard lets you open that is neither current nor finished. */
+.onboarding-step-item.open {
+  cursor: pointer;
+}
+.onboarding-step-item.open:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+.extension-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.extension-steps {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 66ch;
+  color: var(--text-2);
+  font-size: var(--type-body);
+  line-height: 1.6;
+}
+/* Names of things to click: emphasis by colour, as in coach prose. */
+.extension-steps strong {
+  color: var(--text);
+}
+.extension-footer-hint {
+  color: var(--muted);
+}
+/* Sign-in rows share one action column, so the buttons line up at one width. */
+@media (min-width: 701px) {
+  .extension-signin-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .extension-signin-list > .onboarding-connection-row {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+  }
+  .extension-signin-list .connection-actions {
+    display: grid;
+  }
+}
+/* Onboarding step: the three setup stages on one line, then the current one. */
+.extension-step-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}
+.extension-stage-trail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  color: var(--muted);
+  font-size: var(--type-caption);
+  line-height: 1.3;
+}
+.extension-stage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.extension-stage-chip.done,
+.extension-stage-chip.active {
+  color: var(--text);
+}
+.extension-stage-chip.done .onboarding-step-num {
+  background: var(--mint-dark);
+  color: var(--mint);
+}
+.extension-stage-chip.active .onboarding-step-num {
+  background: var(--mint);
+  color: #16191b;
+}
+.extension-step-heading {
+  font-size: var(--type-section-title);
+  line-height: 1.3;
 }
 
 

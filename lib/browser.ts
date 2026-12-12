@@ -96,6 +96,16 @@ export function getCandidateExtensionIds(
   return candidates;
 }
 
+/** The published (store) extension ID this build was configured with, if any. */
+export function getStoreExtensionId(
+  configuredRaw: string = readConfiguredExtensionIds(),
+): string | null {
+  return (
+    parseExtensionIds(configuredRaw).find((id) => id !== DEV_EXTENSION_ID) ??
+    null
+  );
+}
+
 export function getActiveExtensionId(
   configuredRaw?: string,
 ): string {
@@ -133,8 +143,16 @@ function sendToExtension<T = any>(
       { protocol: 1, op, args },
       (response: any) => {
         clearTimeout(timeout);
-        if (chrome.runtime.lastError) {
-          reject(new Error(chrome.runtime.lastError.message));
+        // The runtime object goes away when the extension is removed or turned
+        // off while a request is open; that is a missing extension, not a crash.
+        const lastError = chrome.runtime?.lastError;
+        if (lastError || (!chrome.runtime && !response)) {
+          reject(
+            new Error(
+              lastError?.message ??
+                "Could not establish connection. Receiving end does not exist.",
+            ),
+          );
           return;
         }
         if (!response?.ok) {
@@ -167,7 +185,7 @@ function missingBridgeMessagingError() {
       code: "UNSUPPORTED_BRIDGE_BROWSER",
     });
   }
-  return Object.assign(new Error("Cue2Code Bridge was not detected. Install or enable the extension, then refresh this page."), {
+  return Object.assign(new Error("Cue2Code Bridge was not detected. Install or turn on the extension, then try again."), {
     code: "BRIDGE_NOT_DETECTED",
   });
 }
@@ -184,6 +202,10 @@ export async function bridge<T = any>(
   const candidates = getCandidateExtensionIds();
   let lastError: unknown;
   for (const candidateId of candidates) {
+    // An earlier candidate's failure can take the runtime object with it.
+    if (typeof chrome.runtime?.sendMessage !== "function") {
+      throw missingBridgeMessagingError();
+    }
     try {
       const data = await sendToExtension<T>(chrome, candidateId, op, args);
       activeExtensionId = candidateId;

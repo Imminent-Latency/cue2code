@@ -4,7 +4,7 @@ type: component
 files:
   - components/problem-catalog.tsx
   - components/problem-description.tsx
-last_updated: 2026-12-11
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/component
@@ -53,4 +53,4 @@ flowchart TD
 - **Uses**: [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]] (`bridge`, `BridgeConnection`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`useManagedToast`, `components/ui.tsx`)
 - **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`Workspace` `/catalog` view), [[features/assessment-and-recording|Assessment and Recording]] (`ProblemDescription` inside active attempt/review)
 
-The missing-extension action opens the Connections setup instructions. Catalog requests wait for a reachable bridge.
+When the extension is missing, or reachable without LeetCode access, the action is "Open extension setup" (`onOpenExtensionSetup`), which opens the `/extension` screen ([[decisions/chose-state-derived-extension-setup|Chose a State-Derived Extension Setup with Its Own Screen and an Onboarding Step]]). Catalog requests wait for a reachable bridge.

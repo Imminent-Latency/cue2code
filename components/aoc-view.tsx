@@ -48,13 +48,13 @@ type AocViewProps = {
   activeDayNumber?: number;
   onBridgeAction: () => void;
   onRecheckBridge: () => void;
-  onOpenConnections: () => void;
+  onOpenExtensionSetup: () => void;
   onActiveDayChange: (day: number | null) => void;
   onLanguageChange?: (language: LanguageId) => void;
 };
 
 export default function AocView(props: AocViewProps) {
-  const { connection, onOpenConnections, onRecheckBridge } = props;
+  const { connection, onOpenExtensionSetup, onRecheckBridge } = props;
   if (canOpenAoc(connection)) return <AocCalendarView {...props} />;
   const checking = connection.kind === "checking";
   const missing = connection.kind === "extension-missing";
@@ -66,7 +66,7 @@ export default function AocView(props: AocViewProps) {
           icon={checking ? <LoaderCircle className="spin" size={20} /> : <Snowflake size={20} />}
           action={checking ? undefined : (
             <div className="connection-actions">
-              <Button className="button primary" onClick={onOpenConnections}>
+              <Button className="button primary" onClick={onOpenExtensionSetup}>
                 Open extension setup <ArrowRight size={14} />
               </Button>
               <Button className="button secondary" onClick={onRecheckBridge}>

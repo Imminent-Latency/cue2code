@@ -5,7 +5,7 @@ files:
   - lib/leetcode-bridge.ts
   - lib/connection-alerts.ts
   - lib/browser.ts
-last_updated: 2026-12-11
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/component
@@ -23,7 +23,8 @@ Provides the typed client RPC wrapper (`bridge()` in `lib/browser.ts`), LeetCode
 ### `lib/browser.ts`
 - **`DEV_EXTENSION_ID` & `extensionId`**: Pinned dev/sideload Chrome extension ID `"lodbloofininlhaelhppdkahkfiglmbm"` matching the RSA public key in `spikes/leetcode/extension/manifest.json`.
 - **Multi-ID Resolution (`parseExtensionIds`, `getCandidateExtensionIds`, `getActiveExtensionId`, `resetActiveExtensionId`)**: Reads optional Chrome Web Store extension ID(s) from `process.env.NEXT_PUBLIC_C2C_EXTENSION_ID`, deduplicates valid 32-char `[a-p]` IDs ahead of `DEV_EXTENSION_ID`, and caches whichever ID responds (`activeExtensionId`) for subsequent `bridge()` calls and `ExtensionAcpClient.connect()`.
-- **`bridge<T>(op, args = {})`**: Tries candidate IDs in order using `{ protocol: 1, op, args }` with a `45000`ms timeout. Falls back to the next ID only on missing-extension errors (`isMissingExtensionError`), never masking explicit bridge rejections such as `UNTRUSTED_CALLER`. Propagates `response.errorCode ?? response.error?.code` onto the thrown `Error` object as `err.code`.
+- **`getStoreExtensionId(configuredRaw?)`**: The first configured extension ID that is not `DEV_EXTENSION_ID`, or `null`. Extension setup uses it to decide whether to link the Chrome Web Store listing.
+- **`bridge<T>(op, args = {})`**: Tries candidate IDs in order using `{ protocol: 1, op, args }` with a `45000`ms timeout. Falls back to the next ID only on missing-extension errors (`isMissingExtensionError`), never masking explicit bridge rejections such as `UNTRUSTED_CALLER`. Propagates `response.errorCode ?? response.error?.code` onto the thrown `Error` object as `err.code`. A browser drops `chrome.runtime` when the extension is removed or turned off with the page open; a callback that finds it gone, and a later candidate that finds no `sendMessage`, both report a missing extension instead of throwing a `TypeError`.
 - **`mergeJob(local: JudgeJob, remote: any): JudgeJob`**: Merges extension journal fields (`state`, `remoteId`, `result`, `summary`, `url`, `sourceSha256`, `sourceVerification`, `error`) into a local `JudgeJob`.
 - **Co-located Transport & Recovery Helpers**: Also exports `api(url, body?, options?)` and `apiKeepalive(url, body)` (tracking `X-C2C-Data-Generation` header mismatches to enforce reload on profile/library change) and `Recorder` (IndexedDB `"duoleetcode-recovery"` event buffer and `/api/attempts/{id}` batch flusher used by [[features/assessment-and-recording|Assessment and Recording]]). `Recorder.acceptAttempt()` merges server responses via `preserveHydratedProblem` (`lib/client-problem-cache.ts`) so stripped zero-verbatim server payloads on `flush()` / `recover()` (pause, resume, edits) never erase client-hydrated problem descriptions or starters.
 
@@ -78,4 +79,4 @@ flowchart TD
 
 The demo omits the bridge when requesting connection alerts. AI availability and editor warnings still reach the workspace.
 
-LeetCode and Advent of Code share transport error classification. Without a callable messaging API, desktop Chromium (including Dia) and unknown browsers report an undetected bridge. Recognizable Safari and Firefox clients get desktop browser guidance. When messaging is available, the extension’s response determines connection and permission status.
+LeetCode and Advent of Code share transport error classification. Without a callable messaging API, desktop Chromium (including Dia) and unknown browsers report an undetected bridge. Recognizable Safari and Firefox clients get desktop browser guidance. When messaging is available, the extension’s response determines connection and permission status. The undetected-bridge message asks the user to install or turn on the extension and check again; no reload is needed, because an open page reaches a newly installed extension. Both probes feed the three-stage extension setup ([[decisions/chose-state-derived-extension-setup|Chose a State-Derived Extension Setup with Its Own Screen and an Onboarding Step]]).

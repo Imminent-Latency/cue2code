@@ -50,6 +50,13 @@ export default function DocsUsagePage() {
         </p>
         <ul className={styles.proseList}>
           <li>
+            <Link href="/extension" className={styles.inlineLink}>
+              Extension setup
+            </Link>{" "}
+            walks through installing it, allowing a site and signing in, and shows
+            whether the connection is working.
+          </li>
+          <li>
             Problem descriptions and starter code are fetched directly by your browser
             session and cached locally in browser storage (<code className={styles.codeInline}>IndexedDB</code>).
           </li>

@@ -57,6 +57,7 @@ import ProgressView, {
 } from "./progress-view";
 import { SESSION_PHASE_LABELS } from "./practice-library";
 import ConnectionsView from "./connections-view";
+import ExtensionSetupWizard from "./extension-setup";
 import SettingsView, {
   SETTINGS_PAGE_LABELS,
   type SettingsPage,
@@ -143,6 +144,10 @@ import {
   watchAocLogin,
   type AocConnection,
 } from "@/lib/aoc-bridge";
+import {
+  deriveExtensionSetup,
+  type ExtensionSiteId,
+} from "@/lib/extension-setup";
 import { DEFAULT_JAVA_DETAIL, java } from "@/lib/java";
 import { cpp } from "@/lib/cpp";
 import { getLanguageEngine } from "@/lib/browser-lsp";
@@ -196,7 +201,7 @@ const ProblemDescription = dynamic(() => import("./problem-description"), {
 const CodeEditor = dynamic(() => import("./code-editor"), { ssr: false });
 // Top-level sections. Settings, Agents, and Progress have nested sub-pages kept in
 // separate state (settingsPage / agentsTab / progressTab) so the last one is remembered.
-type View = "today" | "catalog" | "aoc" | "history" | "agents" | "evals" | "settings" | "attempt";
+type View = "today" | "catalog" | "aoc" | "history" | "agents" | "evals" | "settings" | "extension" | "attempt";
 type Section = Exclude<View, "attempt">;
 const SECTION_LABELS: Record<Section, string> = {
   today: "Today",
@@ -206,6 +211,7 @@ const SECTION_LABELS: Record<Section, string> = {
   agents: "Agents",
   evals: "Eval suite",
   settings: "Settings",
+  extension: "Extension setup",
 };
 // Breadcrumb leaf for the Eval Suite; mirrors the PageTabs labels in evals-view.tsx.
 const EVALS_TAB_LABELS: Record<EvalsTab, string> = {
@@ -266,6 +272,8 @@ export default function Workspace({
     useState<AiSettingsSection>("models");
   const viewRef = useRef<View>(view);
   viewRef.current = view;
+  // Where "Close" on the extension setup screen goes back to.
+  const extensionReturnRef = useRef<View>("today");
   const [progressTab, setProgressTab] = useState<ProgressTab>(
     initialRoute.view === "history" ? initialRoute.tab : "overview",
   );
@@ -739,6 +747,10 @@ export default function Workspace({
           setSettingsPage(route.page);
           setReviewFlagId(route.flagId);
           setView("settings");
+          break;
+        case "extension":
+          setAocDay(undefined);
+          setView("extension");
           break;
       }
       return true;
@@ -1327,6 +1339,10 @@ export default function Workspace({
           setReviewFlagId(route.flagId);
           setView("settings");
           break;
+        case "extension":
+          setAocDay(undefined);
+          setView("extension");
+          break;
       }
     };
     window.addEventListener("popstate", onPopState);
@@ -1343,6 +1359,9 @@ export default function Workspace({
   ) {
     if (next !== "attempt") void changePause("pause");
     if (next !== "aoc") setAocDay(undefined);
+    if (next === "extension" && view !== "extension") {
+      extensionReturnRef.current = view;
+    }
     const nextSettingsPage =
       next === "settings" && sub ? (sub as SettingsPage) : settingsPage;
     const nextProgressTab =
@@ -1396,6 +1415,9 @@ export default function Workspace({
           page: nextSettingsPage,
           flagId: reviewFlagId,
         };
+        break;
+      case "extension":
+        targetRoute = { view: "extension" };
         break;
       case "attempt":
         targetRoute = active.current
@@ -1507,6 +1529,7 @@ export default function Workspace({
         !(
           view === "today" ||
           view === "catalog" ||
+          view === "extension" ||
           (view === "settings" && settingsPage === "connections")
         )
       )
@@ -1638,18 +1661,21 @@ export default function Workspace({
     },
     [closeAocLoginPopup, runAocProbe],
   );
+  // Screens that show the Advent of Code connection: its page, Settings ›
+  // Connections, and extension setup (the wizard and the onboarding step).
+  const aocWatched =
+    view === "aoc" ||
+    view === "extension" ||
+    showOnboarding ||
+    (view === "settings" && settingsPage === "connections");
   useEffect(() => {
-    if (view === "aoc" || (view === "settings" && settingsPage === "connections")) {
+    if (aocWatched) {
       void runAocProbe().then(setAocConnection);
     }
-  }, [view, settingsPage, runAocProbe]);
+  }, [aocWatched, view, settingsPage, runAocProbe]);
   useEffect(() => {
     const onFocusAoc = () => {
-      if (
-        document.hidden ||
-        (view !== "aoc" && !(view === "settings" && settingsPage === "connections"))
-      )
-        return;
+      if (document.hidden || !aocWatched) return;
       if (awaitingAocLogin.current || !aocConnectionRef.current.isSignedIn) {
         void checkAocBridge();
       }
@@ -1660,7 +1686,7 @@ export default function Workspace({
       window.removeEventListener("focus", onFocusAoc);
       document.removeEventListener("visibilitychange", onFocusAoc);
     };
-  }, [view, settingsPage, checkAocBridge]);
+  }, [aocWatched, checkAocBridge]);
   const connectAoc = async () => {
     if (aocConnection.kind === "signed-out" && aocConnection.externalUrl) {
       stopAocLoginWatchRef.current?.();
@@ -1707,6 +1733,19 @@ export default function Workspace({
       }
     }
     void checkAocBridge({ manual: true });
+  };
+  // Extension setup (the wizard and the onboarding step) covers both sites.
+  const recheckExtension = () => {
+    void checkBridge({ manual: true });
+    void checkAocBridge();
+  };
+  const watchExtension = (site: ExtensionSiteId) => {
+    if (site === "leetcode") void checkBridge();
+    else void checkAocBridge();
+  };
+  const signInThroughExtension = (site: ExtensionSiteId) => {
+    if (site === "leetcode") void connect();
+    else void connectAoc();
   };
   const choose = async (slug: string) => {
     setBusy("Preparing your problem");
@@ -2412,6 +2451,7 @@ export default function Workspace({
           cppStatus={cppStatus}
           engineStatuses={engineStatuses}
           connection={connection}
+          aocConnection={aocConnection}
           agentStatus={agentStatus}
           profiles={profiles}
           disabled={!!busy}
@@ -2421,8 +2461,9 @@ export default function Workspace({
           onDismissError={() => setError("")}
           onDismissNotice={() => setNotice("")}
           onPreviewLanguage={() => {}}
-          onBridgeAction={connect}
-          onRecheckBridge={() => void checkBridge({ manual: true })}
+          onExtensionCheck={recheckExtension}
+          onExtensionWatch={watchExtension}
+          onExtensionSignIn={signInThroughExtension}
           onRefreshAgent={refreshRuntimes}
           onSwitchProfile={handleSwitchProfile}
           onCreateProfile={handleCreateProfile}
@@ -2433,6 +2474,21 @@ export default function Workspace({
             await reload();
           }}
           onError={showError}
+        />
+      </>
+    );
+  }
+  if (view === "extension") {
+    return (
+      <>
+        <title>Cue2Code · Extension setup</title>
+        <ExtensionSetupWizard
+          setup={deriveExtensionSetup(connection, aocConnection)}
+          busy={!!busy}
+          onCheck={recheckExtension}
+          onBackgroundCheck={watchExtension}
+          onSignIn={signInThroughExtension}
+          onClose={() => navigate(extensionReturnRef.current)}
         />
       </>
     );
@@ -2721,7 +2777,7 @@ export default function Workspace({
             disabled={!!busy}
             connection={connection}
             onBridgeAction={connect}
-            onOpenExtensionSetup={() => navigate("settings", "connections")}
+            onOpenExtensionSetup={() => navigate("extension")}
             onRecheck={() => void checkBridge({ manual: true })}
           />
         )}
@@ -2732,7 +2788,7 @@ export default function Workspace({
             activeDayNumber={aocDay}
             onBridgeAction={connectAoc}
             onRecheckBridge={() => void checkAocBridge({ manual: true })}
-            onOpenConnections={() => navigate("settings", "connections")}
+            onOpenExtensionSetup={() => navigate("extension")}
             onLanguageChange={setAocLanguage}
             onActiveDayChange={(dayNum) => {
               setAocDay(dayNum ?? undefined);
@@ -2866,6 +2922,7 @@ export default function Workspace({
                   onRecheckBridge={() => void checkBridge({ manual: true })}
                   onAocBridgeAction={connectAoc}
                   onRecheckAocBridge={() => void checkAocBridge({ manual: true })}
+                  onOpenExtensionSetup={() => navigate("extension")}
                 />
               ),
               ide: (

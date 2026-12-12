@@ -11,7 +11,7 @@ files:
   - components/app-provider.tsx
   - app/mantine.css
   - app/globals.css
-last_updated: 2026-12-11
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/component
@@ -51,6 +51,7 @@ Defines the canonical URL contract (`AppRoute`) shared across Next.js routing, c
   - `{ view: "agents"; tab: AgentsTabId; traceId?: string }` → `/agents`, `/agents/workflows[/{traceId}]`, `/agents/usage`, `/agents/feedback`
   - `{ view: "evals"; tab: EvalsTabId; runId?: string; traceId?: string }` → `/evals` (`catalog`), `/evals/docs`, `/evals/runs/{runId}`, `/evals/runs/{runId}/matrix`, `/evals/runs/{runId}/traces[/{traceId}]`
   - `{ view: "settings"; page: SettingsPageId; flagId?: string }` → `/settings` (`general`), `/settings/{page}`, or `/settings/reports/{flagId}`. Former `/agents/reports` and `/agents/flags` paths also open Settings → Reports, including detail links.
+  - `{ view: "extension" }` → `/extension` (exactly one segment)
   - `{ view: "attempt"; attemptId: string }` → `/attempt/{attemptId}`
 - **Functions**:
   - `formatAppRoute(route)`: Canonicalizes an `AppRoute` to its URL path (URI-encoding `traceId`, `flagId`, `runId`, `attemptId`; collapsing default tabs like `overview`/`general`/`catalog`/`agents` to parent paths).
