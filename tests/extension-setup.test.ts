@@ -1,5 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MantineProvider } from "@mantine/core";
+import { ExtensionSetupStage } from "../components/extension-setup";
 import {
   DEV_EXTENSION_ID,
   getStoreExtensionId,
@@ -13,6 +17,7 @@ import {
 import {
   chromeWebStoreUrl,
   deriveExtensionSetup,
+  EXTENSION_RELEASES_URL,
   EXTENSION_SETUP_STAGES,
   furthestOpenStage,
   sitesAwaitingAccess,
@@ -327,6 +332,39 @@ test("an extension removed while a request is open reads as a missing extension"
     if (prevEnv === undefined) delete process.env.NEXT_PUBLIC_C2C_EXTENSION_ID;
     else process.env.NEXT_PUBLIC_C2C_EXTENSION_ID = prevEnv;
   }
+});
+
+test("the install step links to the store listing, or to the published package without one", async () => {
+  const [leetcode, aoc] = await probe({});
+  const setup = deriveExtensionSetup(leetcode, aoc);
+  const install = (storeUrl?: string) =>
+    renderToStaticMarkup(
+      createElement(
+        MantineProvider,
+        null,
+        createElement(ExtensionSetupStage, {
+          stage: "install",
+          setup,
+          storeUrl,
+          onSignIn: () => {},
+        }),
+      ),
+    );
+
+  // No store listing: the package has to come from somewhere a hosted user can reach.
+  const sideload = install();
+  assert.ok(sideload.includes(`href="${EXTENSION_RELEASES_URL}"`));
+  assert.match(sideload, /Open the download page/);
+  assert.match(sideload, /Download the <strong>Cue2Code Bridge<\/strong> package/);
+  assert.match(sideload, /Load unpacked/);
+  assert.doesNotMatch(sideload, /Chrome Web Store/);
+
+  const storeUrl = chromeWebStoreUrl("c".repeat(32));
+  const store = install(storeUrl);
+  assert.ok(store.includes(`href="${storeUrl}"`));
+  assert.match(store, /Open Chrome Web Store/);
+  assert.doesNotMatch(store, /Load unpacked/);
+  assert.ok(!store.includes(EXTENSION_RELEASES_URL));
 });
 
 test("the store link is built only from a published extension ID", () => {
