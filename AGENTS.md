@@ -12,6 +12,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 When asked to set up this repository for development, follow [CONTRIBUTING.md](CONTRIBUTING.md) in the target checkout. It covers worktree creation, the verified bootstrap, and starting an isolated sandbox. For personal practice, use the local launch command in [README.md](README.md#run-locally).
 
+# UI changes
+
+For a UI quality pass or a polish pass, follow [.agents/skills/ui-polish/SKILL.md](.agents/skills/ui-polish/SKILL.md). New and changed screens are held to the rules in its [design-rules.md](.agents/skills/ui-polish/references/design-rules.md).
+
 # Credit your coding agents
 
 We love our agents here. Our lil guys deserve credit too! Please credit the coding agents that helped with your commits and pull requests.
