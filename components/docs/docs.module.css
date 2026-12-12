@@ -46,6 +46,11 @@
   white-space: nowrap;
 }
 
+/* The wordmark links home without a hover underline, as in the workspace sidebar. */
+.brand:hover {
+  text-decoration: none;
+}
+
 .brandLight {
   font-weight: 400;
   color: var(--text-2);
@@ -79,6 +84,7 @@
 .appLink:hover {
   background: var(--panel-hover);
   border-color: var(--line-strong);
+  text-decoration: none;
 }
 
 .body {
@@ -130,6 +136,7 @@
 .navItem:hover {
   background: var(--panel);
   color: var(--text);
+  text-decoration: none;
 }
 
 .navItemActive,
@@ -232,6 +239,7 @@
 .cardLink:hover {
   background: var(--panel-hover);
   border-color: var(--line-strong);
+  text-decoration: none;
 }
 
 .cardTitle {
