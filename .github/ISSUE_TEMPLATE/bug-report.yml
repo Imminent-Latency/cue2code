@@ -1,0 +1,37 @@
+name: Bug report
+description: Report something that isn't working in Cue2Code.
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        GitHub issues are public. Share only relevant excerpts and remove credentials, personal puzzle input, and private session data from any logs or screenshots.
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened?
+      description: Tell us where in Cue2Code you saw the bug, what happened, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the actions that led to the bug. If it was intermittent, tell us how often it happened.
+      placeholder: |
+        1. Open…
+        2. Select…
+        3. Notice…
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include your OS, browser, and Cue2Code version or commit if known. For bridge issues, include the extension version and affected site.
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs or screenshots
+      description: Paste the exact error message or attach a screenshot if it helps show the bug.
