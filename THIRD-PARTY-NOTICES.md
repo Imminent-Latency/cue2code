@@ -44,3 +44,9 @@ Cue2Code bundles client-side WebAssembly toolchains and libraries across **Java 
 
 - **Rust Browser LSP Worker** (`lib/browser-runtimes/workers/rust-lsp-worker.ts`): `MIT OR Apache-2.0` (Cue2Code clean-room implementation; zero assets copied from `ra-monaco-astro`).
 - **Rust Execution Runner** (`@cue2code/rustc-wasm`, `lib/browser-runtimes/workers/rust-exec-worker.ts`): `MIT`, running `AngelOnFira/wasm-rustc@artifacts-test-7` (`MIT`, <https://github.com/AngelOnFira/wasm-rustc>, Rust `std` `MIT OR Apache-2.0`) with `@bjorn3/browser_wasi_shim` (`MIT OR Apache-2.0`). Full notices in `public/runtimes/rust/LICENSES.md`.
+
+## Development Tooling (Not Shipped in the App)
+
+| Component | Purpose | Version | Verified License | Upstream Source | Notes |
+|---|---|---:|---|---|---|
+| `unslop` | Agent skill for UI polish | `8091f22aaf30` | `CC-BY-4.0` | <https://github.com/heydamir/unslop> | By Damir Sokolovsky ([@heydamir](https://x.com/heydamir)). Unmodified copy of `skills/unslop` in `.agents/skills/unslop/`, with the licence text and provenance beside it. Used by `.agents/skills/ui-polish/`. |
