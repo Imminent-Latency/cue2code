@@ -3,6 +3,7 @@ import { existsSync, rmSync } from "node:fs";
 import { z } from "zod";
 import { getPlatformContext } from "./platform/context";
 import { hasCapability } from "./platform/capabilities";
+import type { PracticeProfileHost } from "./platform/types";
 import { c2cEnv } from "./env.mjs";
 import { openNodeSqlite, type SqlDatabase } from "./db";
 import {
@@ -81,6 +82,22 @@ const writeRegistry = (reg: ProfileRegistry) =>
 const globalStore = globalThis as typeof globalThis & {
   duoPracticeStores?: Map<string, AttemptStore>;
 };
+
+/** The host's profile manager, in a runtime that has no local profiles. */
+function profileHost(): PracticeProfileHost | undefined {
+  if (hasCapability("localProfiles")) return undefined;
+  return getPlatformContext()?.practiceProfiles;
+}
+
+/** Whether this runtime can create, switch, rename and remove profiles. */
+export function profileManagementAvailable(): boolean {
+  return hasCapability("localProfiles") || Boolean(profileHost());
+}
+
+/** Whether the profiles belong to the host instead of the local registry. */
+export function profilesHostManaged(): boolean {
+  return Boolean(profileHost());
+}
 
 function defaultSettingsLanguage(): LanguageId {
   try {
@@ -252,8 +269,66 @@ async function summarizeProfile(
   };
 }
 
+/**
+ * Profiles the host keeps. The request's own profile is read from the bound store;
+ * every other profile is read through the host, which binds that profile's storage.
+ * `activeId` names the profile the response should present as active when the request
+ * just changed it; otherwise the bound profile is the active one.
+ */
+async function listHostedProfiles(
+  host: PracticeProfileHost,
+  activeId?: string,
+): Promise<ProfilesPayload> {
+  const records = await host.list();
+  const boundId = getPlatformContext()?.practiceProfileId;
+  const known = (id?: string) =>
+    id !== undefined && records.some((p) => p.id === id) ? id : undefined;
+  const active =
+    known(activeId) ??
+    known(boundId) ??
+    (records.find((p) => p.isDefault) ?? records[0])?.id ??
+    DEFAULT_PROFILE_ID;
+  const profiles = await Promise.all(
+    records.map(async (record): Promise<ProfileSummary> => {
+      let summary: Awaited<ReturnType<typeof practiceSummary>>;
+      try {
+        summary =
+          record.id === boundId
+            ? await practiceSummary(await database(), record.id)
+            : await host.withProfile(record.id, async () =>
+                practiceSummary(await database(), record.id),
+              );
+      } catch {
+        // One unreadable profile must not hide the others or block the page.
+        summary = {
+          onboardingComplete: false,
+          language: DEFAULT_LANGUAGE,
+          attemptCount: 0,
+        };
+      }
+      return {
+        id: record.id,
+        name: record.name,
+        createdAt: record.createdAt,
+        lastUsedAt: record.lastUsedAt,
+        isDefault: record.isDefault,
+        isActive: record.id === active,
+        ...summary,
+      };
+    }),
+  );
+  return {
+    activeProfileId: active,
+    profiles,
+    lockedToEnvDatabase: Boolean(c2cEnv("DATABASE")),
+    managementAvailable: true,
+  };
+}
+
 export async function listProfiles(): Promise<ProfilesPayload> {
   if (!hasCapability("localProfiles")) {
+    const host = profileHost();
+    if (host) return listHostedProfiles(host);
     const id = getPlatformContext()?.practiceProfileId ?? DEFAULT_PROFILE_ID;
     return {
       activeProfileId: id,
@@ -296,6 +371,27 @@ export async function createProfile(rawName: string): Promise<
     createdProfileId: string;
   }
 > {
+  const host = profileHost();
+  if (host) {
+    const name = profileNameSchema.parse(rawName);
+    // The current profile's problem catalog seeds the new one. Its learning history does not.
+    const source = await database("practice");
+    const created = await host.create(name);
+    try {
+      await host.withProfile(created.id, async () => {
+        const next = await database("practice");
+        await next.ratings.copyCatalogFrom(source.ratings);
+      });
+      await host.select(created.id);
+    } catch (error) {
+      await host.remove(created.id).catch(() => {});
+      throw error;
+    }
+    return {
+      ...(await listHostedProfiles(host, created.id)),
+      createdProfileId: created.id,
+    };
+  }
   assertMutableRegistry();
   const name = profileNameSchema.parse(rawName);
   const registry = readRegistry();
@@ -372,6 +468,11 @@ export async function createProfile(rawName: string): Promise<
 export async function switchProfile(
   profileId: string,
 ): Promise<ProfilesPayload> {
+  const host = profileHost();
+  if (host) {
+    await host.select(profileId);
+    return listHostedProfiles(host, profileId);
+  }
   assertMutableRegistry();
   if (!isValidProfileId(profileId)) throw new Error("Invalid profile ID.");
   const registry = readRegistry();
@@ -392,6 +493,11 @@ export async function renameProfile(
   profileId: string,
   rawName: string,
 ): Promise<ProfilesPayload> {
+  const host = profileHost();
+  if (host) {
+    await host.rename(profileId, profileNameSchema.parse(rawName));
+    return listHostedProfiles(host);
+  }
   assertMutableRegistry();
   if (!isValidProfileId(profileId)) throw new Error("Invalid profile ID.");
   const name = profileNameSchema.parse(rawName);
@@ -411,6 +517,18 @@ export async function renameProfile(
 export async function deleteProfile(
   profileId: string,
 ): Promise<ProfilesPayload> {
+  const host = profileHost();
+  if (host) {
+    const target = (await host.list()).find((p) => p.id === profileId);
+    if (!target) throw new Error("Profile not found.");
+    if (target.isDefault) {
+      throw new Error("The Default profile cannot be deleted.");
+    }
+    await host.remove(profileId);
+    // The list no longer holds the removed profile, so a request that was bound to it
+    // reads nothing more from its store and presents the default profile as active.
+    return listHostedProfiles(host);
+  }
   assertMutableRegistry();
   if (!isValidProfileId(profileId)) throw new Error("Invalid profile ID.");
   if (profileId === DEFAULT_PROFILE_ID) {

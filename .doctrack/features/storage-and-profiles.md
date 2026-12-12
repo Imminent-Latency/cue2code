@@ -28,7 +28,7 @@ files:
   - lib/http.ts
   - lib/validation.ts
   - components/data-management.tsx
-last_updated: 2026-12-09
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/feature
@@ -94,7 +94,7 @@ flowchart TD
 ## Dependencies
 - **Internal**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/assessment-and-recording|Assessment and Recording]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]], [[features/advent-of-code-workbench|Advent of Code Workbench]]
 - **Concepts**: [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]
-- **Decisions**: [[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]], [[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]
+- **Decisions**: [[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]], [[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]], [[decisions/chose-host-managed-practice-profiles|Chose a Host-Managed Practice Profile Seam]]
 - **References**: [[references/imported/IMPLEMENTATION|Implementation Log]], [[references/imported/VALIDATION|Validation Log]]
 - **External**: `node:sqlite` (`DatabaseSync` wrapped behind `NodeSqliteAdapter`), `zod`, `idb`, `@mantine/core`, `esbuild`
 
@@ -109,4 +109,4 @@ flowchart TD
 
 Storage providers can set `includeBundledLearnerData` to false when opening individual learner databases. These practice stores start with empty imported history and coaching memory. Existing stores remove unchanged bundled records on first open under this policy.
 
-A runtime that disables the local registry gets a single active profile summary from its bound practice store. The summary includes the practice language, onboarding status and non-demonstration attempt count.
+A runtime that disables the local registry gets a single active profile summary from its bound practice store. The summary includes the practice language, onboarding status and non-demonstration attempt count. A runtime that also supplies a `PracticeProfileHost` gets the full profile menu: the host lists, creates, selects, renames and removes profiles and binds each one's storage, and the app summarizes and seeds them.

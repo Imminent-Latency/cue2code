@@ -814,7 +814,12 @@ export default function Workspace({
         const mode = data.sandboxMode ? "test" : "practice";
         const openKey = openAttemptKey(mode, profileId);
         let last = localStorage.getItem(openKey);
-        if (!last && profileId !== "default" && data.profiles?.managementAvailable === false) {
+        // A host gives the account's first profile its own ID. Carry over the pointer saved
+        // under the local default ID once, for that profile only.
+        const startsFromDefault = data.profiles?.profiles?.some(
+          (p: { id: string; isDefault: boolean }) => p.id === profileId && p.isDefault,
+        );
+        if (!last && profileId !== "default" && startsFromDefault) {
           const previousKey = openAttemptKey(mode, "default");
           const previous = localStorage.getItem(previousKey);
           if (previous && data.attempts.some((a: AttemptSummary) => a.id === previous)) {
