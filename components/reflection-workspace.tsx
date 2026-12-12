@@ -652,7 +652,7 @@ export default function ReflectionWorkspace({
                   <Button
                     className={follow ? "toggle active" : "toggle"}
                     aria-pressed={follow}
-                    title="Move the replay to each moment the coach asks about"
+                    title="Move the replay to each moment Cue asks about"
                     onClick={() => {
                       const next = !follow;
                       setFollow(next);
@@ -664,7 +664,7 @@ export default function ReflectionWorkspace({
                       } catch {}
                     }}
                   >
-                    <LocateFixed size={14} /> Follow coach
+                    <LocateFixed size={14} /> Follow Cue
                   </Button>
                 )}
               </div>
@@ -943,7 +943,7 @@ export default function ReflectionWorkspace({
             <aside className="reflection-chat" aria-label="Reflection coach">
               <Tabs value={tab} onChange={setTab} className="reflection-tabs">
                 {/* One slim row at the 44px heading height of the recording
-                    pane opposite. "Follow coach" lives with the replay view
+                    pane opposite. "Follow Cue" lives with the replay view
                     toggles there, so every tab fits at narrow widths. */}
                 <div className="reflection-tabs-bar">
                   <Tabs.List>
@@ -1023,7 +1023,7 @@ export default function ReflectionWorkspace({
                                 : "Let’s look at your attempt."}
                         </h3>
                         <p>
-                          You can explore the recording while the coach finds
+                          You can explore the recording while Cue finds
                           moments worth discussing.
                         </p>
                         {!busy && !waitingJudge && !closed && (
@@ -1049,7 +1049,7 @@ export default function ReflectionWorkspace({
                           }
                           data-report-label={
                             m.role === "assistant"
-                              ? "Reflection coach reply"
+                              ? "Reflection reply from Cue"
                               : undefined
                           }
                           data-report-attempt-id={a.id}
@@ -1057,7 +1057,7 @@ export default function ReflectionWorkspace({
                           data-report-trace-id={m.research?.traceId}
                         >
                           <span className="reflection-speaker">
-                            {m.role === "user" ? "You" : "Coach"}
+                            {m.role === "user" ? "You" : "Cue"}
                           </span>
                           <CoachText sources={m.research?.sources}>
                             {m.text}
@@ -1135,7 +1135,7 @@ export default function ReflectionWorkspace({
                         <p>
                           {pending.kind === "intake"
                             ? "Your answers are saved. "
-                            : "Your message is saved, but the coach hasn’t replied yet."}
+                            : "Your message is saved, but Cue hasn’t replied yet."}
                           {pending.kind === "intake" &&
                             (preparing
                               ? "Recording analysis is still pending."
@@ -1273,7 +1273,7 @@ export default function ReflectionWorkspace({
                     {(ready || closed) && hasReflectionReply && (
                       <AiFeedbackPrompt
                         variant="session"
-                        prompt="How did the coach perform?"
+                        prompt="How helpful was Cue?"
                         target={{
                           kind: "reflection-session",
                           attemptId: a.id,
@@ -1310,11 +1310,11 @@ export default function ReflectionWorkspace({
                         </span>
                       }
                       textareaRef={input}
-                      ariaLabel="Message the reflection coach"
+                      ariaLabel="Message Cue"
                       value={draft}
                       onChange={setDraft}
                       onSubmit={() => void send()}
-                      placeholder="Explain your thinking, correct an interpretation, or ask a question…"
+                      placeholder="Explain your thinking or ask Cue a question…"
                       disabled={busy || sending || stopping || !!pending}
                       rows={3}
                       maxLength={20000}
@@ -1326,7 +1326,7 @@ export default function ReflectionWorkspace({
                       hintVariant="small"
                       hint={
                         busy
-                          ? "Coach is working · Click Stop to interrupt"
+                          ? "Cue is working · Click Stop to interrupt"
                           : ready && !hasDraft
                             ? "Type to reply, or click Move on"
                             : "Enter to send · Shift+Enter for a new line"
@@ -1539,7 +1539,7 @@ export default function ReflectionWorkspace({
                     </>
                   ) : (
                     <p className="reflection-pane-empty">
-                      The coach will summarize what the attempt shows here.
+                      Cue will summarize what the attempt shows here.
                       Unanswered questions will guide the conversation.
                     </p>
                   )}
@@ -1600,7 +1600,7 @@ export default function ReflectionWorkspace({
       <SessionFeedbackModal
         opened={sessionFeedbackModalOpen}
         title="Reflection feedback"
-        prompt="How did the coach perform?"
+        prompt="How helpful was Cue?"
         target={{ kind: "reflection-session", attemptId: a.id }}
         confirmLabel="Save & move on"
         skipLabel="Skip & move on"

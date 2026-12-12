@@ -307,7 +307,7 @@ export default function AgentSettings({
                 <Checkbox
                   classNames={{ description: "settings-check-description" }}
                   label={`Use ${policy.label}`}
-                  description="Models and providers are chosen for you. Turn this off to choose your own."
+                  description="Cue, your coding coach, uses the included models. Turn this off to choose your own provider."
                   checked={managed}
                   disabled={busy}
                   onChange={(e) =>
@@ -337,10 +337,10 @@ export default function AgentSettings({
                   Usage
                 </Title>
                 <Text className="settings-help">
-                  How much of {policy.label} this account has used.
+                  {policy.label} usage across all profiles.
                   {managed
                     ? " To keep going past the limit, turn it off above and use your own provider."
-                    : " It counts only the requests that fall back to it."}
+                    : " Only fallback requests count toward this allowance."}
                 </Text>
               </div>
               <AiAllowanceDetails allowance={allowance} now={allowanceNow ?? Date.now()} />
