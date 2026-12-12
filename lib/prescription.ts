@@ -1,6 +1,7 @@
 import { traced, currentTrace } from "./agent-traces";
 import { throwIfAborted } from "./agent-abort";
 import { randomUUID } from "node:crypto";
+import { getPlatformContext, withPracticeSearch } from "./platform";
 import { z } from "zod";
 import { agent, type RuntimeToolContext } from "./agent-runtime";
 import { steerPrescription } from "./harnesses/prescription-steerer";
@@ -521,6 +522,7 @@ export async function startPrescription(
         : [];
   const skipCountForSlot = another && previous ? skippedSlugs.length : 0;
 
+  const usage = getPlatformContext()?.practiceSessionUsage;
   void traced(
     {
       role: "problem prescription",
@@ -537,6 +539,7 @@ export async function startPrescription(
         skippedSlugs,
         override: deps.override,
       });
+      await usage?.beginSearch({ searchId: job.id, previousSearchId: previous?.id });
       await generatePrescription(
         db,
         job,
@@ -552,10 +555,20 @@ export async function startPrescription(
         () => deps.choice ?? planningChoice(),
       );
     },
-  ).catch((error) => {
-    job.state = "failed";
-    job.error = error instanceof Error ? error.message : String(error);
-  });
+  )
+    .catch((error) => {
+      job.state = "failed";
+      job.error = error instanceof Error ? error.message : String(error);
+    })
+    .finally(async () => {
+      await usage?.endSearch({
+        searchId: job.id,
+        outcome: job.state === "complete" ? "ready" : "failed",
+      });
+    })
+    .catch((error) => {
+      console.error("Could not update problem search usage.", error);
+    });
   return prescriptionStatus(db, choice, language, isPremium);
 }
 
@@ -874,22 +887,24 @@ async function generatePrescription(
   try {
     job.stage = "Selecting the best fit from your shortlist";
     const preferences = await db.memory.profile("planning");
-    const response = await run(
-      {
-        today: new Date(now).toISOString().slice(0, 10),
-        language: cfg.profileLabel,
-        intent: activeIntent,
-        directorContext: buildDirectorContext(activeIntent, state),
-        defaultTimeboxBand: activeIntent.defaultTimeboxBand ?? [15, 25],
-        shortlist,
-        skippedSlugs: opts.skippedSlugs,
-        activePreferences: preferences,
-        evidence: [...supplied.values()],
-        outstandingRevisits,
-      },
-      context,
-      job.choice,
-      job.language,
+    const response = await withPracticeSearch(job.id, () =>
+      run(
+        {
+          today: new Date(now).toISOString().slice(0, 10),
+          language: cfg.profileLabel,
+          intent: activeIntent,
+          directorContext: buildDirectorContext(activeIntent, state),
+          defaultTimeboxBand: activeIntent.defaultTimeboxBand ?? [15, 25],
+          shortlist,
+          skippedSlugs: opts.skippedSlugs,
+          activePreferences: preferences,
+          evidence: [...supplied.values()],
+          outstandingRevisits,
+        },
+        context,
+        job.choice,
+        job.language,
+      ),
     );
     const p = resultSchema.parse(response.value);
     const problem = verified.get(p.slug);

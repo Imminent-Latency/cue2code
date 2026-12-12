@@ -7544,7 +7544,6 @@ section.library-record > .section-switch {
 .ai-usage[data-tone="warn"] .ai-usage-value {
   color: var(--amber);
 }
-.ai-usage[data-tone="full"] .ai-usage-label,
 .ai-usage[data-tone="full"] .ai-usage-value {
   color: var(--red);
 }
@@ -7556,7 +7555,7 @@ section.library-record > .section-switch {
 }
 .ai-usage-row {
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) minmax(144px, auto);
+  grid-template-columns: 116px minmax(0, 1fr) minmax(116px, auto);
   align-items: center;
   gap: var(--space-2) var(--space-4);
   font-size: 13px;
@@ -7565,6 +7564,12 @@ section.library-record > .section-switch {
 }
 .ai-usage-row-value {
   text-align: right;
+}
+.ai-usage-row-description {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-caption);
 }
 @media (max-width: 900px) {
   .ai-usage {

@@ -300,8 +300,6 @@ export default function Workspace({
   );
   const [state, setState] = useState<any>();
   const showAiSettings = Boolean(state) && state.aiConfiguration?.mode !== "managed";
-  // Only a host with an AI policy can meter AI, so a local install never asks.
-  const { allowance, now: allowanceNow } = useAiAllowance(Boolean(state?.aiConfiguration), state);
   const snapshotsAvailable = state ? state.capabilities?.localSnapshots === true : undefined;
   const showEvalSuite = Boolean(state?.capabilities?.evalSuite ?? evalSuiteEnabled);
   const showEvalSuiteRef = useRef(showEvalSuite);
@@ -432,6 +430,17 @@ export default function Workspace({
     preferredLanguage,
     Boolean(connection?.isPremium),
     activeProfileId,
+  );
+  const searchId = prescription.status.job?.id;
+  const searchState = prescription.status.job?.state;
+  const aiSettingsOpen = view === "settings" && settingsPage === "ai";
+  const allowanceSignal = useMemo(
+    () => ({ state, searchId, searchState, aiSettingsOpen }),
+    [state, searchId, searchState, aiSettingsOpen],
+  );
+  const { allowance, now: allowanceNow } = useAiAllowance(
+    Boolean(state?.aiConfiguration),
+    allowanceSignal,
   );
   const catalogSyncBusy = useRef(false);
   const applyConnection = useCallback((next: BridgeConnection) => {

@@ -337,10 +337,9 @@ export default function AgentSettings({
                   Usage
                 </Title>
                 <Text className="settings-help">
-                  {policy.label} usage across all profiles.
-                  {managed
-                    ? " To keep going past the limit, turn it off above and use your own provider."
-                    : " Only fallback requests count toward this allowance."}
+                  Your {policy.label} allowance is shared across profiles.
+                  {!managed && ` Only AI use that falls back to ${policy.label} counts.`}
+                  {allowance.preview && " These limits are a preview."}
                 </Text>
               </div>
               <AiAllowanceDetails allowance={allowance} now={allowanceNow ?? Date.now()} />

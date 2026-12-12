@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import type { LlmPriority, PlatformContext } from "./types";
 
 const globalPlatformState = globalThis as typeof globalThis & {
@@ -7,6 +8,8 @@ const globalPlatformState = globalThis as typeof globalThis & {
   }>;
   __c2cDefaultPlatformContext?: PlatformContext | undefined;
   __c2cLlmPriorityStorage?: AsyncLocalStorage<LlmPriority>;
+  __c2cLlmInteractionStorage?: AsyncLocalStorage<string>;
+  __c2cPracticeSearchStorage?: AsyncLocalStorage<string>;
 };
 
 const platformStorage = (globalPlatformState.__c2cPlatformContextStorage ??=
@@ -14,6 +17,12 @@ const platformStorage = (globalPlatformState.__c2cPlatformContextStorage ??=
 
 const llmPriorityStorage = (globalPlatformState.__c2cLlmPriorityStorage ??=
   new AsyncLocalStorage<LlmPriority>());
+
+const llmInteractionStorage = (globalPlatformState.__c2cLlmInteractionStorage ??=
+  new AsyncLocalStorage<string>());
+
+const practiceSearchStorage = (globalPlatformState.__c2cPracticeSearchStorage ??=
+  new AsyncLocalStorage<string>());
 
 /**
  * Bind a `PlatformContext` to the current async execution tree.
@@ -57,4 +66,23 @@ export function withLlmPriority<T>(priority: LlmPriority, fn: () => T): T {
 /** Return the active LLM priority for this async tree (defaults to `"interactive"`). */
 export function getLlmPriority(): LlmPriority {
   return llmPriorityStorage.getStore() ?? "interactive";
+}
+
+/** Share an interaction ID across a top-level model operation and its nested calls. */
+export function withLlmInteraction<T>(fn: () => T): T {
+  if (llmInteractionStorage.getStore()) return fn();
+  return llmInteractionStorage.run(randomUUID(), fn);
+}
+
+export function getLlmInteractionId(): string | undefined {
+  return llmInteractionStorage.getStore();
+}
+
+/** Scope search attribution to the planner. Background rating work keeps its own context. */
+export function withPracticeSearch<T>(searchId: string, fn: () => T): T {
+  return practiceSearchStorage.run(searchId, fn);
+}
+
+export function getPracticeSearchId(): string | undefined {
+  return practiceSearchStorage.getStore();
 }
