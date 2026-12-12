@@ -87,6 +87,7 @@ flowchart TD
 - [[decisions/chose-profile-menu-for-settings-docs-and-account|Chose the Profile Menu for Settings, Docs and Account Entries]]
 - [[decisions/chose-host-reported-ai-allowance-meter|Chose a Host-Reported AI Allowance Meter]]
 - [[decisions/chose-state-derived-extension-setup|Chose a State-Derived Extension Setup with Its Own Screen and an Onboarding Step]]
+- [[decisions/chose-host-managed-practice-profiles|Chose a Host-Managed Practice Profile Seam]]
 - [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
 - [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]]
 - [[decisions/chose-pluggable-runtime-seams-and-client-problem-cache|Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings]]
@@ -540,6 +541,7 @@ flowchart TD
 | tools/mirror-diagnostic-bundles.ts                          | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |
 | tools/diagnostic-bundle-archive.ts                           | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |
 | tests/diagnostic-bundle-artifacts.test.ts                    | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |
+| tests/hosted-profiles.test.ts                                | storage-and-profiles              | profile-registry                 |
 | lib/blob/types.ts                                          | platform-runtime-and-blob-seams  | blob-store-abstraction            |
 | lib/blob/node-fs.ts                                        | platform-runtime-and-blob-seams  | blob-store-abstraction            |
 | lib/blob/context.ts                                        | platform-runtime-and-blob-seams  | blob-store-abstraction            |
