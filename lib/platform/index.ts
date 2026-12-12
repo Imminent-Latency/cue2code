@@ -13,6 +13,8 @@ export {
   withPlatformContext,
 } from "./context";
 export type {
+  AiAllowance,
+  AiAllowanceMeter,
   JobDispatcher,
   JobKind,
   LlmBeforeRequestResult,

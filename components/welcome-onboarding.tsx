@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -54,6 +54,8 @@ const TIME_CAPS: Array<{ label: string; value?: number }> = [
 
 export type WelcomeOnboardingProps = {
   showAccountSettings?: boolean;
+  /** A host's account entries for the profile menu. They take the place of the account link. */
+  accountMenu?: ReactNode;
   profileName: string;
   initialLanguage: LanguageId;
   javaStatus: string;
@@ -82,6 +84,7 @@ export type WelcomeOnboardingProps = {
 
 export default function WelcomeOnboarding({
   showAccountSettings,
+  accountMenu,
   profileName,
   initialLanguage,
   javaStatus,
@@ -258,10 +261,12 @@ export default function WelcomeOnboarding({
     maxMinutes !== undefined;
   const needsConnectionSetup = !connection.isSignedIn || !agentStatus?.signedIn;
 
+  const accountLink = Boolean(showAccountSettings) && accountMenu == null;
+
   return (
     <div className="onboarding-shell">
       <header
-        className={`onboarding-topbar${showAccountSettings ? " with-account" : ""}`}
+        className={`onboarding-topbar${accountLink ? " with-account" : ""}`}
       >
         <div className="onboarding-brand">
           <span>
@@ -310,7 +315,7 @@ export default function WelcomeOnboarding({
         </nav>
 
         <div className="onboarding-topbar-actions">
-          {showAccountSettings && (
+          {accountLink && (
             <a className="text-button" href="/settings/account">
               Account settings
             </a>
@@ -319,6 +324,7 @@ export default function WelcomeOnboarding({
           <ProfileSwitcher
             profiles={profiles}
             variant="pill"
+            menuExtras={accountMenu ?? undefined}
             disabled={busy}
             onSwitch={onSwitchProfile}
             onCreate={onCreateProfile}
