@@ -126,6 +126,39 @@ export interface AiAllowance {
   resetsAt?: number;
 }
 
+/** A practice profile that the host keeps for the current account. */
+export interface HostedPracticeProfile {
+  /** Opaque, browser-safe ID. */
+  id: string;
+  name: string;
+  /** Epoch milliseconds. */
+  createdAt: number;
+  lastUsedAt: number;
+  /** The profile every account starts with. It cannot be removed. */
+  isDefault: boolean;
+}
+
+/**
+ * Practice profiles kept by the host instead of the local registry.
+ *
+ * The host owns the list, which profile a request is bound to, and each profile's
+ * storage. The app keeps the practice behavior: it reads each profile's summary and
+ * seeds a new profile through `withProfile`. Every method acts on the current account
+ * only and rejects a profile that does not belong to it.
+ */
+export interface PracticeProfileHost {
+  list(): Promise<HostedPracticeProfile[]>;
+  /** Add an empty profile. It does not become the selected one. */
+  create(name: string): Promise<HostedPracticeProfile>;
+  /** Make the profile the one new pages open. Open pages keep the profile they loaded. */
+  select(profileId: string): Promise<void>;
+  rename(profileId: string, name: string): Promise<void>;
+  /** Remove the profile and its practice data. The default profile cannot be removed. */
+  remove(profileId: string): Promise<void>;
+  /** Run `fn` with the profile's storage bound in place of the request's own. */
+  withProfile<T>(profileId: string, fn: () => Promise<T>): Promise<T>;
+}
+
 export interface PlatformContext {
   aiConfiguration?: AiPreferences & { label: string; available: boolean };
   saveAiPreferences?: (preferences: AiPreferences) => Promise<void>;
@@ -143,6 +176,11 @@ export interface PlatformContext {
   tenantId?: string;
   /** Opaque, browser-safe ID of the practice profile bound to this request. */
   practiceProfileId?: string;
+  /**
+   * Lets the account create, switch, rename and remove practice profiles in a runtime
+   * without local profiles. A host that leaves this out keeps the single bound profile.
+   */
+  practiceProfiles?: PracticeProfileHost;
   readAgentSettings?: () => AgentSettings;
   saveAgentSettings?: (
     settings: AgentSettings,

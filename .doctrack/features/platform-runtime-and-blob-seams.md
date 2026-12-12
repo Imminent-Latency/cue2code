@@ -19,7 +19,7 @@ files:
   - lib/problem-content.ts
   - lib/client-problem-cache.ts
   - packages/runtimes/src/asset-urls.ts
-last_updated: 2026-12-11
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/feature
@@ -46,9 +46,12 @@ The versioned JSON artifact helper publishes scoped, content-addressed payloads 
 ## Decisions
 - [[decisions/chose-pluggable-runtime-seams-and-client-problem-cache|Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings]]
 - [[decisions/chose-host-reported-ai-allowance-meter|Chose a Host-Reported AI Allowance Meter]]
+- [[decisions/chose-host-managed-practice-profiles|Chose a Host-Managed Practice Profile Seam]]
 
 An optional AI configuration policy selects managed or custom setup and records the user's fallback preference. The adapter supplies the display label, availability, effective model and any internal provider lookup. Connector discovery and tests enumerate user-configurable providers. The local default retains full configuration. Storage providers may implement a non-creating database existence check for sandbox listings.
 
 A host that meters the AI it provides can implement `PlatformContext.readAiAllowance`, returning `AiAllowance` (`meters[]` of `{ id, unit, used, limit }` and an optional `resetsAt` in epoch milliseconds) or `null` when no allowance applies. `GET /api/agent/allowance` returns `{ allowance }` after `normalizeAiAllowance` (`lib/ai-allowance.ts`) drops meters without a positive limit or with invalid figures; the local default has no hook and returns `null`. `summarizeAiAllowance` gives the fullest meter as a whole percentage (100 only at a limit, at least 1 once anything is used) and a tone: `warn` from 80, `full` at 100. The hook reports figures only; limits are enforced wherever the host enforces them.
 
 A runtime can bind an opaque `practiceProfileId` alongside its storage provider. That ID scopes browser resume state and identifies the profile in workspace summaries. The storage provider selects the learning records for the request.
+
+A runtime without local profiles can still offer several by setting `PlatformContext.practiceProfiles` to a `PracticeProfileHost`: `list()` returns `HostedPracticeProfile` records (`id`, `name`, `createdAt`, `lastUsedAt`, `isDefault`), `create(name)` adds an empty profile without selecting it, `select(id)` sets what a new page opens, `rename` and `remove` change the list, and `withProfile(id, fn)` runs `fn` with that profile's storage bound. The host owns the list, the ownership check and the storage; `lib/profiles.ts` owns the summaries and the catalog seeding. Without the field the runtime has one profile.
