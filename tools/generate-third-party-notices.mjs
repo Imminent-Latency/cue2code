@@ -167,6 +167,20 @@ const AUDIT_PACKAGES = [
   },
 ];
 
+// Tooling kept in the repository for contributors. It is not part of the app that is built or
+// served, so it is listed in the root notice only and not in public/runtimes/.
+const DEV_TOOLING = [
+  {
+    name: "unslop",
+    purpose: "Agent skill for UI polish",
+    version: "8091f22aaf30",
+    license: "CC-BY-4.0",
+    upstream: "https://github.com/heydamir/unslop",
+    notes:
+      "By Damir Sokolovsky ([@heydamir](https://x.com/heydamir)). Unmodified copy of `skills/unslop` in `.agents/skills/unslop/`, with the licence text and provenance beside it. Used by `.agents/skills/ui-polish/`.",
+  },
+];
+
 const CPP_LICENSES_MD = `# Third-Party Notices for Browser C++23 Clangd (\`@algoproclub/clangd-wasm\`)
 
 Notice: Upstream \`@algoproclub/clangd-wasm@0.2.0\` ships \`LICENSES/README.md\` noting that release CI left the sysroot notice directory unpopulated. Cue2Code explicitly bundles the required notices and source references below alongside \`/runtimes/cpp/\`.
@@ -256,7 +270,22 @@ export async function generateThirdPartyNotices(rootDir = process.cwd()) {
   ];
 
   const markdown = lines.join("\n");
-  await writeFile(path.join(rootDir, "THIRD-PARTY-NOTICES.md"), markdown, "utf8");
+  const toolingLines = [
+    "## Development Tooling (Not Shipped in the App)",
+    "",
+    "| Component | Purpose | Version | Verified License | Upstream Source | Notes |",
+    "|---|---|---:|---|---|---|",
+    ...DEV_TOOLING.map(
+      (t) =>
+        `| \`${t.name}\` | ${t.purpose} | \`${t.version}\` | \`${t.license}\` | <${t.upstream}> | ${t.notes} |`,
+    ),
+    "",
+  ];
+  await writeFile(
+    path.join(rootDir, "THIRD-PARTY-NOTICES.md"),
+    [markdown, ...toolingLines].join("\n"),
+    "utf8",
+  );
 
   const runtimesDir = path.join(rootDir, "public", "runtimes");
   await mkdir(path.join(runtimesDir, "cpp"), { recursive: true });
