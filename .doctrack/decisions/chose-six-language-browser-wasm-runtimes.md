@@ -8,7 +8,7 @@ related_features:
   - advent-of-code-workbench
   - promptbook-reference-help
   - leetcode-bridge-and-catalog
-last_updated: 2026-12-09
+last_updated: 2026-12-11
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -39,6 +39,7 @@ Cue2Code originally supported only Java 25 (via CheerpJ `javacs` Web Worker) and
    - `next.config.ts` serves `/runtimes/:path*` with `Cache-Control: public, max-age=31536000, immutable` and `Cross-Origin-Resource-Policy: same-origin` while excluding `./public/runtimes/**`, `./toolchains/*/build/**`, and `./toolchains/*/.gradle/**` from server output file tracing.
 3. **Automated third-party notice generation (`tools/generate-third-party-notices.mjs`)**:
    - Generates root `THIRD-PARTY-NOTICES.md`, `public/runtimes/THIRD-PARTY-NOTICES.md`, `public/runtimes/cpp/LICENSES.md` (LLVM, Emscripten, GNU `libstdc++`, `glibc`), `public/runtimes/java/THIRD-PARTY-NOTICES.md` (OpenJDK `GPLv2+CE` & TeaVM `Apache-2.0`), and `public/runtimes/rust/LICENSES.md` (`AngelOnFira/wasm-rustc`, `MIT OR Apache-2.0`), surfaced in Settings -> Connections.
+   - The root file ends with a "Development Tooling (Not Shipped in the App)" table (`DEV_TOOLING` in the generator) for third-party material kept in the repository for contributors, currently the vendored unslop agent skill in `.agents/skills/unslop/` (`CC-BY-4.0`). The copy under `public/runtimes/` lists only what the app serves, so it does not carry that table.
 
 ## Consequences
 - All 6 languages work 100% open-source and zero-companion (Level 0) for both browser LSP checks and in-browser compilation/execution without proprietary CheerpJ dependencies, while optional `/api/{cpp,java,rust}/*` routes remain available for local native companions.
