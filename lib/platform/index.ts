@@ -15,6 +15,7 @@ export {
 export type {
   AiAllowance,
   AiAllowanceMeter,
+  HostedPracticeProfile,
   JobDispatcher,
   JobKind,
   LlmBeforeRequestResult,
@@ -25,6 +26,7 @@ export type {
   LlmUpstreamErrorInfo,
   PlatformCapability,
   PlatformContext,
+  PracticeProfileHost,
   RunCoordinator,
   RuntimeCapabilities,
   TracePreprocessor,
