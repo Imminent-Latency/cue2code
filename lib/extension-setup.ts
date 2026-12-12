@@ -84,6 +84,10 @@ export type ExtensionSetup = {
 export const EXTENSION_NAME = "Cue2Code Bridge";
 
 /** Store listing for a published extension ID. */
+/** Where the packaged extension is published, for installs without a store listing. */
+export const EXTENSION_RELEASES_URL =
+  "https://github.com/Imminent-Latency/cue2code/releases";
+
 export function chromeWebStoreUrl(extensionId: string): string {
   return `https://chromewebstore.google.com/detail/${encodeURIComponent(extensionId)}`;
 }

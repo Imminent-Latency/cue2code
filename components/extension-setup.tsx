@@ -15,6 +15,7 @@ import { getStoreExtensionId } from "@/lib/browser";
 import {
   chromeWebStoreUrl,
   EXTENSION_NAME,
+  EXTENSION_RELEASES_URL,
   EXTENSION_SETUP_STAGES,
   furthestOpenStage,
   sitesAwaitingAccess,
@@ -76,7 +77,7 @@ export type ExtensionSetupStageProps = {
   stage: ExtensionSetupStageId;
   setup: ExtensionSetup;
   busy?: boolean;
-  /** Store listing to install from. Without one the steps describe an unpacked install. */
+  /** Store listing to install from. Without one the steps point at the published package. */
   storeUrl?: string;
   onSignIn: (site: ExtensionSiteId) => void;
 };
@@ -114,33 +115,34 @@ export function ExtensionSetupStage({
             ) : (
               <ol className="extension-steps">
                 <li>
-                  Open <code>chrome://extensions</code> (in Edge,{" "}
-                  <code>edge://extensions</code>) and turn on{" "}
-                  <strong>Developer mode</strong>.
+                  Download the <strong>{EXTENSION_NAME}</strong> package from
+                  the download page and unzip it. In a local checkout, use the{" "}
+                  <code>spikes/leetcode/extension</code> folder instead.
                 </li>
                 <li>
-                  Choose <strong>Load unpacked</strong> and select the{" "}
-                  <code>spikes/leetcode/extension</code> folder of your
-                  checkout. A setup tab opens; keep it for the next step.
+                  Open <code>chrome://extensions</code> (in Edge,{" "}
+                  <code>edge://extensions</code>), turn on{" "}
+                  <strong>Developer mode</strong>, choose{" "}
+                  <strong>Load unpacked</strong> and select that folder. A
+                  setup tab opens; keep it for the next step.
                 </li>
                 <li>Come back to this tab. It moves on by itself.</li>
               </ol>
             )}
-            {storeUrl && (
-              <div className="connection-actions">
-                <MantineButton
-                  component="a"
-                  href={storeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  variant="filled"
-                  size="sm"
-                  className="button primary"
-                >
-                  Open Chrome Web Store <ArrowUpRight size={16} />
-                </MantineButton>
-              </div>
-            )}
+            <div className="connection-actions">
+              <MantineButton
+                component="a"
+                href={storeUrl ?? EXTENSION_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                variant="filled"
+                size="sm"
+                className="button primary"
+              >
+                {storeUrl ? "Open Chrome Web Store" : "Open the download page"}{" "}
+                <ArrowUpRight size={16} />
+              </MantineButton>
+            </div>
           </>
         )}
       </div>
