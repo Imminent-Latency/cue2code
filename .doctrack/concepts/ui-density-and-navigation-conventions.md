@@ -46,7 +46,7 @@ The presentation rules every Cue2Code page follows. They were established over f
 - Cue2Code currently uses no logo mark or favicon — sidebar and onboarding render wordmark-only `"cue2code"`. lucide `Code2` means "code" and is never used as the brand.
 
 **Switch hierarchy (never more than three levels)**
-1. Sidebar (`PRIMARY_NAV` in `components/workspace.tsx`).
+1. Sidebar (`PRIMARY_NAV` in `components/workspace.tsx`). It lists places to practise and review. Settings, Docs and a host's account entries are in the profile menu at the foot of the sidebar.
 2. `PageTabs` / `PageTabPanel` (`components/ui.tsx`), mirrored in the URL by `lib/routes.ts`.
 3. `SectionSwitch` (`components/ui.tsx`) for views inside a tab (Progress › Skills, the Coach sections, Eval suite catalog "Leaderboards / All eval runs", Settings › AI "Models / Providers").
 4. Below that: a compact `Select` or a disclosure, never a fourth row of tabs.
@@ -102,7 +102,9 @@ graph LR
     CON --> DEC3[chose-near-neutral-ramp-and-single-accent]
     CON --> DEC4[chose-app-tokens-and-two-views-for-docs-pages]
     CON --> DEC5[chose-two-view-ai-settings-and-inline-bridge-notices]
-    class CON,WS,EVAL,AOC,DIAG,COACH,PB,AR,RAT,ED,DEC,DEC2,DEC3,DEC4,DEC5 internal-link;
+    CON --> DEC6[chose-profile-menu-for-settings-docs-and-account]
+    CON --> DEC7[chose-host-reported-ai-allowance-meter]
+    class CON,WS,EVAL,AOC,DIAG,COACH,PB,AR,RAT,ED,DEC,DEC2,DEC3,DEC4,DEC5,DEC6,DEC7 internal-link;
 ```
 
 - [[features/workspace-shell-and-routing|Workspace Shell and Routing]] — tokens and shared primitives ([[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]], [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]), toast placement ([[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]), workbench rails and docks ([[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]), the standalone IDE and its extension panes ([[components/workspace-shell-and-routing/modular-dockable-workbench|Modular Dockable Workbench]]), Settings ([[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]).
@@ -121,6 +123,8 @@ graph LR
 - [[decisions/chose-near-neutral-ramp-and-single-accent|Chose a Near-Neutral Ramp and a Single Accent]] records the visual polish pass: the neutral ramp, mint as the one accent, sentence case, two weights, one icon stroke, and the alternatives rejected.
 - [[decisions/chose-app-tokens-and-two-views-for-docs-pages|Chose the App's Tokens and Two Views for the Public Docs Pages]] records the fifth pass: the docs stylesheet on the app's tokens, the two-view leaderboards page, labels fixed where they are written, and the alternatives rejected.
 - [[decisions/chose-two-view-ai-settings-and-inline-bridge-notices|Chose Two Views for AI Settings and Inline Notices for Bridge States]] records the sixth pass: Settings › AI as two views, the profiles card, the bridge states, the theme weights, and the alternatives rejected.
+- [[decisions/chose-profile-menu-for-settings-docs-and-account|Chose the Profile Menu for Settings, Docs and Account Entries]] records why the sidebar lists only practice destinations and what moved into the profile menu.
+- [[decisions/chose-host-reported-ai-allowance-meter|Chose a Host-Reported AI Allowance Meter]] records the sidebar meter: a neutral bar and a percentage, amber from 80%, red with "AI limit reached" at the limit, the reset time shown only from amber, and the figures in Settings › AI.
 - [[decisions/chose-c-squared-placeholder-logo|Chose the "c squared" Mark as a Placeholder Logo]] records the placeholder logo mark and the candidates rejected, including two that resembled other developer-tool logos.
 - [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]: level-2 tabs are part of the URL; level-3 switches are local state and are not deep-linkable.
 - Presentation changes must not change behaviour: no changes to data flow, API calls or route contracts, and every capability stays reachable.

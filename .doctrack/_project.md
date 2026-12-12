@@ -84,6 +84,8 @@ flowchart TD
 - [[decisions/chose-c-squared-placeholder-logo|Chose the "c squared" Mark as a Placeholder Logo]]
 - [[decisions/chose-app-tokens-and-two-views-for-docs-pages|Chose the App's Tokens and Two Views for the Public Docs Pages]]
 - [[decisions/chose-two-view-ai-settings-and-inline-bridge-notices|Chose Two Views for AI Settings and Inline Notices for Bridge States]]
+- [[decisions/chose-profile-menu-for-settings-docs-and-account|Chose the Profile Menu for Settings, Docs and Account Entries]]
+- [[decisions/chose-host-reported-ai-allowance-meter|Chose a Host-Reported AI Allowance Meter]]
 - [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
 - [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]]
 - [[decisions/chose-pluggable-runtime-seams-and-client-problem-cache|Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings]]
@@ -523,6 +525,9 @@ flowchart TD
 | app/api/rust/run/route.ts                                  | editor-and-languages             | browser-wasm-runners              |
 | .github/workflows/build-rustc-wasm.yml                     | editor-and-languages             | browser-wasm-runners              |
 | lib/platform/types.ts                                      | platform-runtime-and-blob-seams  | platform-context-and-capabilities |
+| lib/ai-allowance.ts                                        | platform-runtime-and-blob-seams  | platform-context-and-capabilities |
+| app/api/agent/allowance/route.ts                           | platform-runtime-and-blob-seams  | platform-context-and-capabilities |
+| components/ai-allowance.tsx                                | platform-runtime-and-blob-seams  | platform-context-and-capabilities |
 | lib/platform/context.ts                                    | platform-runtime-and-blob-seams  | platform-context-and-capabilities |
 | lib/platform/capabilities.ts                               | platform-runtime-and-blob-seams  | platform-context-and-capabilities |
 | lib/platform/index.ts                                      | platform-runtime-and-blob-seams  | platform-context-and-capabilities |

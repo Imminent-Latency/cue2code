@@ -15,7 +15,8 @@ import {
   Title,
 } from "@mantine/core";
 import { useManagedToast } from "./overlay-toast";
-import type { PlatformContext } from "@/lib/platform/types";
+import type { AiAllowance, PlatformContext } from "@/lib/platform/types";
+import { AiAllowanceDetails } from "./ai-allowance";
 import { api } from "@/lib/browser";
 import {
   agentFeatures,
@@ -78,9 +79,13 @@ function ExpectationPills({
 
 export default function AgentSettings({
   policy, onPolicyChange,
+  allowance, allowanceNow,
   onOpenUsage,
 }: {
   policy?: PlatformContext["aiConfiguration"];
+  /** The host's reading of this account's AI allowance, when it meters one. */
+  allowance?: AiAllowance | null;
+  allowanceNow?: number;
   onPolicyChange?: (policy: NonNullable<PlatformContext["aiConfiguration"]>) => void;
   onOpenUsage?: () => void;
 } = {}) {
@@ -323,6 +328,22 @@ export default function AgentSettings({
                   />
                 )}
               </div>
+            </div>
+          )}
+          {policy && allowance && (
+            <div className="settings-row settings-row-stack">
+              <div className="settings-row-text">
+                <Title order={2} className="settings-row-title">
+                  Usage
+                </Title>
+                <Text className="settings-help">
+                  How much of {policy.label} this account has used.
+                  {managed
+                    ? " To keep going past the limit, turn it off above and use your own provider."
+                    : " It counts only the requests that fall back to it."}
+                </Text>
+              </div>
+              <AiAllowanceDetails allowance={allowance} now={allowanceNow ?? Date.now()} />
             </div>
           )}
           {!managed && !settings && !error && (

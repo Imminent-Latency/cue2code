@@ -13,6 +13,7 @@ import {
 import dynamic from "next/dynamic";
 import {
   Checkbox,
+  Menu,
   Modal,
   NavLink,
   NumberInput,
@@ -154,6 +155,7 @@ import {
   type LanguageId,
 } from "@/lib/languages";
 import ProfileSwitcher, { type ProfilesPayloadDto } from "./profile-switcher";
+import { AiAllowanceMeter, useAiAllowance } from "./ai-allowance";
 import WelcomeOnboarding from "./welcome-onboarding";
 import { useAgentSymbols } from "./use-agent-symbols";
 import { splitTestCases, testParameters } from "@/lib/test-cases";
@@ -239,10 +241,13 @@ export default function Workspace({
   initialPath = "/",
   evalSuiteEnabled = false,
   accountSettings,
+  accountMenu,
 }: {
   initialPath?: string;
   evalSuiteEnabled?: boolean;
   accountSettings?: ReactNode;
+  /** Menu entries a host adds to the end of the profile menu, such as its account page and sign-out. */
+  accountMenu?: ReactNode;
 } = {}) {
   const hasAccountSettings = accountSettings != null;
   const initialRoute = useMemo<AppRoute>(() => {
@@ -287,6 +292,8 @@ export default function Workspace({
   );
   const [state, setState] = useState<any>();
   const showAiSettings = Boolean(state) && state.aiConfiguration?.mode !== "managed";
+  // Only a host with an AI policy can meter AI, so a local install never asks.
+  const { allowance, now: allowanceNow } = useAiAllowance(Boolean(state?.aiConfiguration), state);
   const snapshotsAvailable = state ? state.capabilities?.localSnapshots === true : undefined;
   const showEvalSuite = Boolean(state?.capabilities?.evalSuite ?? evalSuiteEnabled);
   const showEvalSuiteRef = useRef(showEvalSuite);
@@ -2397,6 +2404,7 @@ export default function Workspace({
         <title>Cue2Code · Welcome</title>
         <WelcomeOnboarding
           showAccountSettings={hasAccountSettings}
+          accountMenu={accountMenu}
           key={activeProfileId}
           profileName={activeProfile?.name ?? "Default"}
           initialLanguage={preferredLanguage}
@@ -2529,31 +2537,6 @@ export default function Workspace({
             />
             ),
           )}
-          <div className="nav-divider" role="separator" />
-          <NavLink
-            component="a"
-            href={formatAppRoute({
-              view: "settings",
-              page: settingsPage,
-              flagId: reviewFlagId,
-            })}
-            active={view === "settings"}
-            label="Settings"
-            aria-label="Settings"
-            title="Settings"
-            leftSection={<SlidersHorizontal size={16} />}
-            onClick={(e) =>
-              handleSidebarLinkClick(e, () => navigate("settings"))
-            }
-          />
-          <NavLink
-            component="a"
-            href="/docs"
-            label="Docs"
-            aria-label="Docs"
-            title="Docs and model leaderboards"
-            leftSection={<BookText size={16} />}
-          />
         </nav>
         {sidebarSession && (
           <Button
@@ -2610,9 +2593,50 @@ export default function Workspace({
           </Button>
         )}
         <div className="sidebar-footer">
+          {allowance && (
+            <AiAllowanceMeter
+              allowance={allowance}
+              now={allowanceNow}
+              href={formatAppRoute({ view: "settings", page: "ai" })}
+              onOpen={(e) => handleSidebarLinkClick(e, () => navigate("settings", "ai"))}
+            />
+          )}
           <ProfileSwitcher
             profiles={profiles}
             variant="sidebar"
+            menuExtras={
+              <>
+                <Menu.Item
+                  component="a"
+                  href={formatAppRoute({
+                    view: "settings",
+                    page: settingsPage,
+                    flagId: reviewFlagId,
+                  })}
+                  aria-current={view === "settings" ? "page" : undefined}
+                  leftSection={<SlidersHorizontal size={14} />}
+                  onClick={(e) =>
+                    handleSidebarLinkClick(e, () => navigate("settings"))
+                  }
+                >
+                  Settings
+                </Menu.Item>
+                <Menu.Item
+                  component="a"
+                  href="/docs"
+                  title="Docs and model leaderboards"
+                  leftSection={<BookText size={14} />}
+                >
+                  Docs
+                </Menu.Item>
+                {accountMenu != null && (
+                  <>
+                    <Menu.Divider />
+                    {accountMenu}
+                  </>
+                )}
+              </>
+            }
             disabled={!!busy}
             sandboxMode={Boolean(state?.sandboxMode)}
             onSwitch={handleSwitchProfile}
@@ -2816,6 +2840,8 @@ export default function Workspace({
                   models={
                     <AgentSettings
                       policy={state?.aiConfiguration}
+                      allowance={allowance}
+                      allowanceNow={allowanceNow}
                       onPolicyChange={aiConfiguration => {
                         setState((current: typeof state) => ({ ...current, aiConfiguration }));
                         void api("/api/agent").then(setAgentStatus).catch(showError);

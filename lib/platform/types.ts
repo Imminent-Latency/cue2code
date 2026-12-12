@@ -109,9 +109,32 @@ export interface AiPreferences {
   allowManagedFallback: boolean;
 }
 
+/** One thing a host counts against an account's AI allowance. */
+export interface AiAllowanceMeter {
+  /** Stable key, for example `requests`. */
+  id: string;
+  /** Lower-case plural noun for the figures, for example `requests`. */
+  unit: string;
+  used: number;
+  limit: number;
+}
+
+/** How much of the AI a host provides the current account has used. */
+export interface AiAllowance {
+  meters: AiAllowanceMeter[];
+  /** When the allowance starts again, as epoch milliseconds. */
+  resetsAt?: number;
+}
+
 export interface PlatformContext {
   aiConfiguration?: AiPreferences & { label: string; available: boolean };
   saveAiPreferences?: (preferences: AiPreferences) => Promise<void>;
+  /**
+   * The account's use of the AI the host provides. A host that does not meter
+   * AI leaves this out. It returns null when no allowance applies right now,
+   * for example while the account uses its own provider.
+   */
+  readAiAllowance?: () => Promise<AiAllowance | null> | AiAllowance | null;
   defaultAgentModel?: string;
   resolveAgentModel?: (model: string) => string;
   resolveInternalProvider?: (id: string) => ResolvedOpenAiCompatProvider | undefined;

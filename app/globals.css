@@ -231,11 +231,6 @@ hr {
   gap: 4px;
   margin-top: 28px;
 }
-.nav-divider {
-  height: 1px;
-  margin: var(--space-3) var(--space-3);
-  background: var(--line);
-}
 .session-nav {
   display: block;
   width: 100%;
@@ -7483,6 +7478,103 @@ section.library-record > .section-switch {
 .profile-switcher-chevron {
   color: var(--muted);
   flex-shrink: 0;
+}
+/* AI allowance: a quiet meter above the profile menu, and its rows in Settings. */
+.ai-usage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) 10px;
+  border-radius: var(--radius-md);
+  color: var(--text-2);
+  font-size: var(--type-caption);
+  line-height: 16px;
+  text-decoration: none;
+  transition: background 120ms var(--ease);
+}
+.ai-usage:hover {
+  background: var(--panel-hover);
+}
+.ai-usage-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.ai-usage-value,
+.ai-usage-row-value {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.ai-usage-note {
+  color: var(--muted);
+}
+.ai-usage-bar {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.ai-usage-bar > span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 2px;
+  background: var(--text-2);
+}
+[data-tone="warn"] > .ai-usage-bar > span {
+  background: var(--amber);
+}
+[data-tone="full"] > .ai-usage-bar > span {
+  background: var(--red);
+}
+.ai-usage[data-tone="warn"] .ai-usage-value {
+  color: var(--amber);
+}
+.ai-usage[data-tone="full"] .ai-usage-label,
+.ai-usage[data-tone="full"] .ai-usage-value {
+  color: var(--red);
+}
+.ai-usage-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 560px;
+}
+.ai-usage-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) minmax(144px, auto);
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+.ai-usage-row-value {
+  text-align: right;
+}
+@media (max-width: 900px) {
+  .ai-usage {
+    padding-inline: var(--space-1);
+  }
+  .ai-usage-head {
+    justify-content: center;
+  }
+  .ai-usage-label,
+  .ai-usage-note {
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  .ai-usage-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ai-usage-row > .ai-usage-bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 /* Long profile lists scroll; New profile / Manage profiles stay visible below. */
 .profile-menu-list {

@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Menu, Modal, Paper, Text, TextInput, Title } from "@mantine/core";
 import {
   Check,
   ChevronsUpDown,
+  Ellipsis,
   Pencil,
   Plus,
   Trash2,
@@ -34,6 +35,8 @@ export type ProfilesPayloadDto = {
 export type ProfileSwitcherProps = {
   profiles?: ProfilesPayloadDto;
   variant?: "sidebar" | "pill" | "settings";
+  /** Menu entries shown after the profile actions. The sidebar uses this for Settings, Docs and the host's account entries. */
+  menuExtras?: ReactNode;
   disabled?: boolean;
   sandboxMode?: boolean;
   onSwitch: (profileId: string) => Promise<void>;
@@ -61,6 +64,7 @@ function profileInitials(name: string) {
 export default function ProfileSwitcher({
   profiles,
   variant = "sidebar",
+  menuExtras,
   disabled = false,
   sandboxMode = false,
   onSwitch,
@@ -87,6 +91,12 @@ export default function ProfileSwitcher({
     profiles?.managementAvailable === false ||
     Boolean(profiles?.lockedToEnvDatabase);
 
+  // One fixed profile leaves nothing to pick or manage, so a menu with other entries drops the section.
+  const showProfiles =
+    menuExtras == null ||
+    list.length > 1 ||
+    profiles?.managementAvailable !== false;
+
   useEffect(() => {
     if (!createOpen) setNewName("");
   }, [createOpen]);
@@ -99,7 +109,32 @@ export default function ProfileSwitcher({
     }
   }, [manageOpen]);
 
-  if (!active) return null;
+  if (!active) {
+    // Profiles arrive with the app state. Until then the sidebar still offers its other entries.
+    if (variant !== "sidebar" || menuExtras == null) return null;
+    return (
+      <Menu position="top-start" width={256} shadow="md" withinPortal>
+        <Menu.Target>
+          <button
+            type="button"
+            className="profile-switcher-sidebar"
+            aria-label="Menu"
+          >
+            <span className="profile-avatar" aria-hidden="true">
+              <Ellipsis size={16} />
+            </span>
+            <span className="profile-switcher-text">
+              <strong>Menu</strong>
+            </span>
+            <ChevronsUpDown size={16} className="profile-switcher-chevron" />
+          </button>
+        </Menu.Target>
+        <Menu.Dropdown className="profile-menu-dropdown">
+          {menuExtras}
+        </Menu.Dropdown>
+      </Menu>
+    );
+  }
 
   const submitCreate = async () => {
     const trimmed = newName.trim();
@@ -355,8 +390,13 @@ export default function ProfileSwitcher({
                   ? "profile-switcher-sidebar"
                   : "profile-switcher-pill"
               }
-              disabled={busy || disabled}
-              aria-label={`Switch profile (${active.name})`}
+              // With other entries in the menu the trigger stays usable. The profile items carry the busy state.
+              disabled={menuExtras == null && (busy || disabled)}
+              aria-label={
+                menuExtras == null
+                  ? `Switch profile (${active.name})`
+                  : `Profile menu (${active.name})`
+              }
               title={`${active.name} · ${profileMeta(active)}`}
             >
               <span className="profile-avatar" aria-hidden="true">
@@ -371,40 +411,50 @@ export default function ProfileSwitcher({
           </Menu.Target>
 
           <Menu.Dropdown className="profile-menu-dropdown">
-            <Menu.Label>Profiles</Menu.Label>
-            <div className="profile-menu-list">
-              {list.map((p) => (
+            {showProfiles && (
+              <>
+                <Menu.Label>Profiles</Menu.Label>
+                <div className="profile-menu-list">
+                  {list.map((p) => (
+                    <Menu.Item
+                      key={p.id}
+                      disabled={
+                        busy || disabled || (switchingLocked && !p.isActive)
+                      }
+                      onClick={() => void handleSwitch(p.id)}
+                      rightSection={
+                        p.isActive ? <Check size={14} /> : undefined
+                      }
+                      data-active-profile={p.isActive || undefined}
+                      aria-current={p.isActive || undefined}
+                      title={p.name}
+                    >
+                      <div className="profile-menu-item">
+                        <span>{p.name}</span>
+                        <small>{profileMeta(p)}</small>
+                      </div>
+                    </Menu.Item>
+                  ))}
+                </div>
+                <Menu.Divider />
                 <Menu.Item
-                  key={p.id}
-                  disabled={busy || (switchingLocked && !p.isActive)}
-                  onClick={() => void handleSwitch(p.id)}
-                  rightSection={p.isActive ? <Check size={14} /> : undefined}
-                  data-active-profile={p.isActive || undefined}
-                  aria-current={p.isActive || undefined}
-                  title={p.name}
+                  leftSection={<Plus size={14} />}
+                  disabled={busy || switchingLocked}
+                  onClick={() => setCreateOpen(true)}
                 >
-                  <div className="profile-menu-item">
-                    <span>{p.name}</span>
-                    <small>{profileMeta(p)}</small>
-                  </div>
+                  New profile
                 </Menu.Item>
-              ))}
-            </div>
-            <Menu.Divider />
-            <Menu.Item
-              leftSection={<Plus size={14} />}
-              disabled={busy || switchingLocked}
-              onClick={() => setCreateOpen(true)}
-            >
-              New profile
-            </Menu.Item>
-            <Menu.Item
-              leftSection={<Users size={14} />}
-              disabled={busy || switchingLocked}
-              onClick={() => setManageOpen(true)}
-            >
-              Manage profiles…
-            </Menu.Item>
+                <Menu.Item
+                  leftSection={<Users size={14} />}
+                  disabled={busy || switchingLocked}
+                  onClick={() => setManageOpen(true)}
+                >
+                  Manage profiles…
+                </Menu.Item>
+              </>
+            )}
+            {showProfiles && menuExtras != null && <Menu.Divider />}
+            {menuExtras}
           </Menu.Dropdown>
         </Menu>
       )}
