@@ -172,12 +172,11 @@ const AUDIT_PACKAGES = [
 const DEV_TOOLING = [
   {
     name: "unslop",
-    purpose: "Agent skill for UI polish",
-    version: "8091f22aaf30",
-    license: "CC-BY-4.0",
-    upstream: "https://github.com/heydamir/unslop",
-    notes:
-      "By Damir Sokolovsky ([@heydamir](https://x.com/heydamir)). Unmodified copy of `skills/unslop` in `.agents/skills/unslop/`, with the licence text and provenance beside it. Used by `.agents/skills/ui-polish/`.",
+    purpose: "Interface copy and general writing",
+    version: "2026-12-13 snapshot",
+    license: "MIT",
+    upstream: "https://github.com/cursor/plugins/tree/main/pstack/skills/unslop",
+    notes: "By Lauren Tan. See `.agents/skills/unslop/LICENSE` and the source note in `SKILL.md`.",
   },
 ];
 
