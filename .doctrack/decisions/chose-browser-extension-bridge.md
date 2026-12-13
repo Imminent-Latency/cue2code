@@ -13,7 +13,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Browser Extension Bridge"
-summary: "Cue2Code executes LeetCode Run/Submit judge requests, fetches premium/authenticated LeetCode problem metadata, and loads personal Advent of Code 2026 inputs and submits answers on behalf of a local..."
+summary: "Implement a Manifest V3 Chrome extension communicating with the local web app via chrome.runtime.onMessageExternal, paired with typed client probes."
 ---
 
 # Decision: Chose Browser Extension Bridge

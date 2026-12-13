@@ -36,7 +36,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Diagnostics, Feedback, and Reports"
-summary: "Provides Cue2Code's local-first AI observability, token/usage accounting, live in-chat agent activity projection, structured human-AI feedback dataset capture, and global visual problem reporting..."
+summary: "Provides Cue2Code's local-first AI observability, token/usage accounting, live in-chat agent activity projection, structured human-AI feedback dataset capture."
 ---
 
 # Diagnostics, Feedback, and Reports

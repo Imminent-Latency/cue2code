@@ -16,7 +16,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Global Report Inspector Over Inline Flags"
-summary: "Cue2Code needed two complementary human feedback loops across a complex, multi-surface workspace: 1."
+summary: "Replace scattered inline ReviewFlagButton controls with a two-part architecture."
 ---
 
 # Decision: Chose Global Report Inspector Over Inline Flags

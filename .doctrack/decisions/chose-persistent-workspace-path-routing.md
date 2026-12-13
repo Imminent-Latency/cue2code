@@ -15,7 +15,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Persistent Workspace Path Routing"
-summary: "Cue2Code spans eight top-level workspaces (today, catalog, aoc, history/progress, agents, evals, settings, attempt), deep-linkable sub-tabs and IDs (such as /agents/workflows/{traceId},..."
+summary: "Route all pages through Next.js App Router backed by a canonical AppRoute contract, while driving in-app navigation via the browser History API so <Workspace /> stays continuously mounted."
 ---
 
 # Decision: Chose Persistent Workspace Path Routing

@@ -24,7 +24,7 @@ related:
   - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
 aliases:
   - "Practice Server Lifecycle"
-summary: "Orchestrates local-first startup, crash recovery, legacy SQLite separation, periodic verified backups, CLI backup/restore, static browser runtime, editor and spellchecker asset staging, and the..."
+summary: "Orchestrates local-first startup, crash recovery, legacy SQLite separation, periodic verified backups, CLI backup/restore, static browser runtime, editor and spellchecker asset staging."
 ---
 
 # Practice Server Lifecycle
@@ -86,8 +86,3 @@ Stages client-side assets into `public/` prior to build/dev:
   - Enforces `nextAssessmentGate(target.history())` for practice (or checks for active/paused attempts in sandbox) and rejects `body.problem.locked`.
   - If `prescriptionId` is provided in practice mode, resolves it against `listSavedPrescriptionsById(target)` via `resolveLaunchPrescription()` (throwing HTTP `409` via `httpError()` on conflict), merges prescribed `supportCode`, computes `isManualTimeboxRated()`, and creates the attempt via `target.create(...)`.
 
-## Relationships
-- **Part of**: [[features/storage-and-profiles|Storage and Profiles]]
-- **Depends on**: [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]], [[components/storage-and-profiles/profile-registry|Profile Registry]], [[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]], [[components/storage-and-profiles/http-and-validation|HTTP and Validation]]
-- **Cross-feature**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/assessment-and-recording|Assessment and Recording]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]
-- **Concepts**: [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]

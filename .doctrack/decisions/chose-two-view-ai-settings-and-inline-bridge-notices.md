@@ -15,7 +15,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Two Views for AI Settings and Inline Notices for Bridge States"
-summary: "Between 2026-12-10 and 2026-12-11 Settings was reorganised into the tabs Profiles, Account, AI, IDE, Connections, Data & snapshots and Reports; profile management moved into Settings with a..."
+summary: "Settings › AI is two views."
 ---
 
 # Decision: Chose Two Views for AI Settings and Inline Notices for Bridge States

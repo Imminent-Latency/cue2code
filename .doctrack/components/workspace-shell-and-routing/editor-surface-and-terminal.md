@@ -24,7 +24,7 @@ used_by:
   - "[[features/agent-eval-suite|Agent Eval Suite]]"
 aliases:
   - "Editor Surface and Terminal"
-summary: "Provides the center editor chrome (EditorSurface with single/multi-file tabs and diagnostics/save status bar), the interactive TerminalPane for live compile/run output and run history, and the core..."
+summary: "Provides the center editor chrome, the interactive TerminalPane for live compile/run output and run history, and the core Mantine-backed UI primitive wrappers shared across all workspace views."
 ---
 
 # Editor Surface and Terminal
@@ -70,6 +70,3 @@ flowchart LR
     TP --> RUN[Live + Historical Runs]
 ```
 
-## Relationships
-- **Part of**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
-- **Used by**: [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]], [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/assessment-and-recording|Assessment and Recording]], [[features/editor-and-languages|Editor and Languages]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]], [[features/agent-eval-suite|Agent Eval Suite]]

@@ -13,7 +13,7 @@ related:
   - "[[features/platform-runtime-and-blob-seams|Platform Runtime and Blob Seams]]"
 aliases:
   - "Decision: Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings"
-summary: "Cue2Code needed to run cleanly in both its local-first single-user mode and multi-tenant / hosted deployments without embedding cloud vendor SDKs, third-party hosting configuration, or copyrighted..."
+summary: "Vendor-Neutral PlatformContext: Introduce an AsyncLocalStorage-backed PlatformContext covering RuntimeCapabilities, requestAuthorized, scoped settings/provider stores, JobDispatcher, RunCoordinator, LlmGatewayHooks."
 ---
 
 # Decision: Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings
@@ -49,6 +49,3 @@ Cue2Code needed to run cleanly in both its local-first single-user mode and mult
   - Hosted AI turns rely on client-supplied transient `problemSnapshot` / `aocProblemSnapshot` payloads when full problem statement context is desired.
   - `tools/prepare-app.mjs` post-processes bundled `clangd/browser.mjs` and `clangd.shared-worker.js` to propagate `?assetBase=`, adding a structural check against upstream bundle changes.
 
-## Relationships
-- **Extends**: [[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]], [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
-- **Implemented by**: [[features/platform-runtime-and-blob-seams|Platform Runtime and Blob Seams]]

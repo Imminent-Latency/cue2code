@@ -28,7 +28,7 @@ related:
   - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
 aliases:
   - "Evidence Auditor Harness"
-summary: "Implements Cue2Code's two-stage, progress-gated verification and repair pipeline: Stage A deterministic pre-verification and sequence hydration (hydrator.ts), Stage B bounded-tool stateful LLM..."
+summary: "Implements Cue2Code's two-stage, progress-gated verification and repair pipeline."
 ---
 
 # Evidence Auditor Harness
@@ -85,7 +85,4 @@ flowchart TD
   - Fires `onAuditFailed` (allowing callers to persist `PendingReflectionDraft` checkpoints) and calls `grantRecoveryAllowance(4)` before each `invokeRepair()`.
 
 ## Relationships
-- **Part of**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
-- **Used by**: [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/agent-eval-suite|Agent Eval Suite]]
 - **Depends on**: [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]] (`agent-evidence`), [[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]], [[features/coaching-and-reflection|Coaching and Reflection]] (`reflection`, `reflection-notebook`), [[features/assessment-and-recording|Assessment and Recording]] (`recording`, `assessment-time`)
-- **Concepts & Interfaces**: [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]], [[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]

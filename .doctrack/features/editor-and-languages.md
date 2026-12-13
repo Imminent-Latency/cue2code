@@ -62,7 +62,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Editor and Languages"
-summary: "Delivers Cue2Code's multi-language IDE experience for all 6 languages (Java 25, C++23, Python 3.14, JavaScript ES2024, TypeScript 7, and Rust) inside Monaco, pairing zero-companion open-source..."
+summary: "Delivers Cue2Code's multi-language IDE experience for all 6 languages inside Monaco, pairing zero-companion open-source browser WASM language servers with runnable entry-point detection, comment-only spellchecking."
 ---
 
 # Editor and Languages

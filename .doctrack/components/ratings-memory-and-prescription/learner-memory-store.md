@@ -25,7 +25,7 @@ related:
   - "[[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]"
 aliases:
   - "Learner Memory Store"
-summary: "Manages persistent coaching preferences, FTS5-indexed skill evidence extracted from sealed attempts, learner corrections/exclusions, and per-reply memory-use audit receipts, exposed via..."
+summary: "Manages persistent coaching preferences, FTS5-indexed skill evidence extracted from sealed attempts, learner corrections/exclusions."
 ---
 
 # Learner Memory Store
@@ -92,9 +92,6 @@ flowchart TD
 - **`CoachMemory` (`components/coach-memory.tsx`)**: Renders either standalone `PageTabs` (`Preferences`, `Skill evidence`, `What the coach used`) or an embedded `section` panel (`CoachMemorySection`) for the Agents hub, with `FIRST_BATCH = 8` "Show all N (M more)" bounding for preferences (`USES_FIRST_BATCH = 5` for the multi-line "Skill evidence" rows and for "What the coach used" receipts, whose recommendation reason is clamped to two lines via `.coach-memory-receipt-text` with the full text in the row `title`), revision-history modal (`Approve preference` for `proposed`), evidence correction/exclusion modal, and session deep-links (`onOpen`).
 
 ## Relationships
-- **Part of**: [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]
-- **Used by**: [[features/coaching-and-reflection|Coaching and Reflection]], [[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
 - **Depends on**: [[features/storage-and-profiles|Storage and Profiles]] (`database()` SQLite, `sandboxMode()`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`AgentRole`), [[features/assessment-and-recording|Assessment and Recording]] (`Attempt` schema)
-- **Concepts**: [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]
 
 When a storage provider opts out of bundled learner data, initialization removes the original imported notes, their matching skill evidence and search entries, and unchanged project preferences and revisions. The cleanup preserves learner corrections, edited preferences, other imports, and records of past coaching.

@@ -27,7 +27,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Advent of Code Workbench"
-summary: "Provides an untimed, local-first Advent of Code 2026 workbench (/aoc and /aoc/day/[day]) where learners solve multi-file projects across all 6 languages (Java 25, C++23, Python 3.14, JavaScript,..."
+summary: "Provides an untimed, local-first Advent of Code 2026 workbench where learners solve multi-file projects across all 6 languages on real disk directories."
 ---
 
 # Advent of Code Workbench

@@ -21,7 +21,7 @@ related:
   - "[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]"
 aliases:
   - "C++ Clangd LSP"
-summary: "Bridges the browser Monaco editor to a persistent server-side clangd child process (-std=c++23) over HTTP JSON-RPC, supporting both single-file LeetCode problems (with synthetic preamble +..."
+summary: "Bridges the browser Monaco editor to a persistent server-side clangd child process over HTTP JSON-RPC, supporting both single-file LeetCode problems and multi-file C++ workspaces."
 ---
 
 # C++ Clangd LSP
@@ -80,7 +80,4 @@ sequenceDiagram
 ```
 
 ## Relationships
-- **Part of**: [[features/editor-and-languages|Editor and Languages]]
-- **Used by**: [[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]]
 - **Depends on**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`lib/leetcode-support.ts`), [[features/advent-of-code-workbench|Advent of Code Workbench]] (`lib/aoc-project.ts` `normalizeProjectPath`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`lib/browser.ts`, `lib/http.ts`)
-- **Related Concepts**: [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]

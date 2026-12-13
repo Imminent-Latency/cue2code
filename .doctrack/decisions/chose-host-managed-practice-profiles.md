@@ -12,7 +12,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose a Host-Managed Practice Profile Seam"
-summary: "The local app keeps practice profiles in a registry file and one folder of databases per profile."
+summary: "The host owns the list, the selection and the storage."
 ---
 
 # Decision: Chose a Host-Managed Practice Profile Seam

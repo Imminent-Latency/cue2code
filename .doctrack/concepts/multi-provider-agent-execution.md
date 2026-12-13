@@ -11,7 +11,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Multi-Provider Agent Execution"
-summary: "Cue2Code executes every AI workflow through a single logical AgentRuntime (lib/agent-runtime.ts) that dispatches across three heterogeneous execution transports based on model-ID prefix and..."
+summary: "Cue2Code executes every AI workflow through a single logical AgentRuntime (lib/agent-runtime.ts) that dispatches across three heterogeneous execution transports based on model-ID prefix and per-feature settings."
 ---
 
 # Multi-Provider Agent Execution

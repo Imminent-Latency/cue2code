@@ -15,7 +15,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Local SQLite per Profile"
-summary: "Cue2Code records high-frequency UTF-16 editor edit events, source checkpoints every 50 sequence numbers, pause/continuation segments, coaching transcripts, FTS5 learner memory, Glicko/FSRS skill..."
+summary: "Use Node's built-in node:sqlite with WAL mode and foreign keys, partitioned into independent SQLite files per profile and domain inside practiceHome."
 ---
 
 # Decision: Chose Local SQLite per Profile

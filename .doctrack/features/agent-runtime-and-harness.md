@@ -42,7 +42,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Agent Runtime and Harness"
-summary: "Provides Cue2Code's multi-provider AI execution layer (Codex app-server, ACP subprocess adapters, and OpenAI-compatible HTTP endpoints), per-feature Low/Custom model routing, unified..."
+summary: "Provides Cue2Code's multi-provider AI execution layer, per-feature Low/Custom model routing, unified parallel/serial tool dispatch, two-stage evidence auditing and repair, cooperative abort/stall recovery."
 ---
 
 # Agent Runtime and Harness

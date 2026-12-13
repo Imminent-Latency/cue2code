@@ -63,7 +63,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Agent Eval Suite"
-summary: "Provides Cue2Code's optional isolated offline/live benchmarking infrastructure (evalSuite capability, off by default; opt in locally via C2C_ENABLE_EVAL_SUITE=1 or npm run dev:evals), multi-turn..."
+summary: "Provides Cue2Code's optional isolated offline/live benchmarking infrastructure, multi-turn simulated learner rollouts, agy CLI structured LLM-as-judge scoring, Phase 1–5 unified harness quality gates."
 ---
 
 # Agent Eval Suite

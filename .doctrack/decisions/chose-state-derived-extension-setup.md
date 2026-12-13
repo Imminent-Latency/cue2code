@@ -13,7 +13,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose a State-Derived Extension Setup with Its Own Screen and an Onboarding Step"
-summary: "Cue2Code Bridge is the browser extension that lets the app reach LeetCode and Advent of Code through the user's browser."
+summary: "Three stages, derived from the two probes. deriveExtensionSetup(leetcode, aoc?) in lib/extension-setup.ts returns the stages Install, Site access and Sign in, the status line for each, and which stage is next."
 ---
 
 # Decision: Chose a State-Derived Extension Setup with Its Own Screen and an Onboarding Step

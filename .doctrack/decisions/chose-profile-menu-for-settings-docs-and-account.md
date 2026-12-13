@@ -12,7 +12,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose the Profile Menu for Settings, Docs and Account Entries"
-summary: "The sidebar listed the practice destinations (Today, Problem library, Advent of Code, Progress, and Agents and the Eval suite when shown), then a divider, then Settings and Docs."
+summary: "The sidebar lists only practice destinations."
 ---
 
 # Decision: Chose the Profile Menu for Settings, Docs and Account Entries

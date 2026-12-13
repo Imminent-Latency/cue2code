@@ -23,7 +23,7 @@ depends_on:
   - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
 aliases:
   - "AoC Disk Workspace and Store"
-summary: "Defines the Advent of Code domain types, submission guardrails, multi-file project helpers, per-day/per-language real-disk workspace filesystem (day01/java, day01/cpp), and the SQLite-backed..."
+summary: "Defines the Advent of Code domain types, submission guardrails, multi-file project helpers, per-day/per-language real-disk workspace filesystem."
 ---
 
 # AoC Disk Workspace and Store
@@ -112,6 +112,4 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- **Used by**: [[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]], [[components/advent-of-code-workbench/aoc-local-runner|AoC Local Runner]], [[components/advent-of-code-workbench/aoc-workbench-ui|AoC Workbench UI]]
 - **Depends on**: [[features/storage-and-profiles|Storage and Profiles]] (`lib/practice-storage.mjs` for `aocFile`, `aocFileFor`, `aocWorkspacesRoot`; `closeProfileAocStores` on profile switch), [[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]] (`lib/file-tree.ts`), [[features/editor-and-languages|Editor and Languages]] (`LanguageId`), [[features/promptbook-reference-help|Promptbook Reference Help]] (`lib/promptbook.ts`, `lib/research-types.ts`)

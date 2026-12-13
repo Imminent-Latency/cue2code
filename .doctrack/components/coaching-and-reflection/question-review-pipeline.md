@@ -30,7 +30,7 @@ related:
   - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
 aliases:
   - "Question Review Pipeline"
-summary: "Executes the private 3-stage forensic Question Review pipeline (question-generation -> parallel question-analysis -> question-judgment, bounded to at most 2 rounds) with deterministic recording..."
+summary: "Executes the private 3-stage forensic Question Review pipeline with deterministic recording pre-indexing, receipt-backed normalization."
 ---
 
 # Question Review Pipeline
@@ -105,8 +105,3 @@ flowchart TD
 - **`createQuestionReviewTools(attempt, evidence)`**: Exposes parallel read-only tools `replay_seq` (1–8 seqs), `diff_seqs` (1–6 pairs via `simpleLineDiff` capped at 120 lines), `search_edits` (case-insensitive substring match up to 25 edits), `read_jobs` (`all | run | submit`), and `read_evidence` (with `seq: 0` returning `attempt.source`), all capturing receipts into `AgentEvidence`.
 - **`prepareQuestionReview()`**: Standalone entry point for pre-intake review (`app/api/agent/route.ts` `action=prepare`), using `questionReviewNotebookEnabled()` (defaults `false`; opt-in via `C2C_QR_NOTEBOOK=1`) so live pre-intake and `reflect()` Question Review runs default to parallel `createQuestionReviewTools` while managing `ReflectionNotebook` checkpointing when notebook mode is explicitly enabled.
 
-## Relationships
-- **Part of**: [[features/coaching-and-reflection|Coaching and Reflection]]
-- **Used by**: [[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]], [[features/agent-eval-suite|Agent Eval Suite]]
-- **Depends on**: [[components/coaching-and-reflection/reflection-notebook-sandbox|Reflection Notebook Sandbox]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/assessment-and-recording|Assessment and Recording]], [[features/editor-and-languages|Editor and Languages]]
-- **Concepts & Interfaces**: [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]], [[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]], [[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]

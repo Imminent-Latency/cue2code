@@ -19,7 +19,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Interface: Attempt Recording and Timeline Schema"
-summary: "Defines the canonical Attempt persistence schema, atomic UTF-16 EvidenceEvent edit replay, DAW-style TimelineProjection data model, and strict validateSnapshot integrity verification used across..."
+summary: "Defines the canonical Attempt persistence schema, atomic UTF-16 EvidenceEvent edit replay, DAW-style TimelineProjection data model."
 ---
 
 # Interface: Attempt Recording and Timeline Schema

@@ -33,7 +33,7 @@ related:
   - "[[decisions/chose-c-squared-placeholder-logo|Chose the \"c squared\" Mark as a Placeholder Logo]]"
 aliases:
   - "Workspace Controller"
-summary: "Acts as the persistent client coordinator (Workspace) that owns global navigation/URL synchronization, multi-profile teardown, bridge/runtime connection polling, attempt Web Lock ownership, live..."
+summary: "Acts as the persistent client coordinator that owns global navigation/URL synchronization, multi-profile teardown, bridge/runtime connection polling, attempt Web Lock ownership."
 ---
 
 # Workspace Controller
@@ -99,9 +99,3 @@ stateDiagram-v2
     SectionView --> SectionView: navigate() + pushState
 ```
 
-## Relationships
-- **Part of**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
-- **Uses**: [[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]], [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]], [[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]], [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]
-- **Depends on**: [[features/storage-and-profiles|Storage and Profiles]], [[features/editor-and-languages|Editor and Languages]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]], [[features/assessment-and-recording|Assessment and Recording]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]], [[features/agent-eval-suite|Agent Eval Suite]]
-- **Related Concepts**: [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]
-- **Related Decisions**: [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]], [[decisions/chose-c-squared-placeholder-logo|Chose the "c squared" Mark as a Placeholder Logo]]

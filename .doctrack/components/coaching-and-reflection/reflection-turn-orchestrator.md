@@ -39,7 +39,7 @@ related:
   - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
 aliases:
   - "Reflection Turn Orchestrator"
-summary: "Orchestrates Cue2Code's post-assessment reflection lifecycle: HTTP locking and cooperative abort (app/api/agent/route.ts), SQLite persistence and PendingReflectionDraft checkpointing..."
+summary: "Orchestrates Cue2Code's post-assessment reflection lifecycle."
 ---
 
 # Reflection Turn Orchestrator
@@ -118,8 +118,3 @@ flowchart TD
   2. **Phase 2 (Prose Delivery)**: Prompts for 2–5 Markdown sentences only after `commit_analysis()` succeeds, validated by `validateProseDelivery()` (no ` ```python `, no `**Question:**` label, no closing question if `status === "ready"`), up to 2 attempts, then runs `builder.validateCandidate()`.
   3. **Audit & Repair**: Strips SDK-only tracking keys (`askedQuestionIds`, `surfacedQuestionIds`, `coachingSelectionNote`) via `stripSdkDraft` and passes the draft through `runEvidenceAuditRepairLoop()`. On blocking audit failure, `invokeRepair` calls `builder.reopenCommit()` and re-runs Phase 1 + Phase 2.
 
-## Relationships
-- **Part of**: [[features/coaching-and-reflection|Coaching and Reflection]]
-- **Depends on**: [[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]], [[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]], [[components/coaching-and-reflection/reflection-notebook-sandbox|Reflection Notebook Sandbox]], [[components/coaching-and-reflection/debrief-synthesizer|Debrief Synthesizer]], [[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/assessment-and-recording|Assessment and Recording]], [[features/editor-and-languages|Editor and Languages]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]], [[features/storage-and-profiles|Storage and Profiles]]
-- **Used by**: [[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]], [[features/agent-eval-suite|Agent Eval Suite]]
-- **Concepts, Decisions & Interfaces**: [[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]], [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]], [[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness Over SDK Rollout]], [[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]

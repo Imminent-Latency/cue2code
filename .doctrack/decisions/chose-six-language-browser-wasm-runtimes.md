@@ -15,7 +15,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Six-Language Browser WASM Runtimes and Licensing Compliance Architecture"
-summary: "Cue2Code originally supported only Java 25 (via CheerpJ javacs Web Worker) and C++23 (via local clangd child process) and required local JDK/clang++ toolchains for AoC execution."
+summary: "Six zero-companion browser runtimes + LSPs staged under public/runtimes/ (tools/prepare-app.mjs)."
 ---
 
 # Decision: Chose Six-Language Browser WASM Runtimes and Licensing Compliance Architecture

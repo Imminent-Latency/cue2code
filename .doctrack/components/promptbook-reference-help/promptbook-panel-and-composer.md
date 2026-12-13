@@ -25,7 +25,7 @@ implements:
   - "[[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]"
 aliases:
   - "Promptbook Panel and Composer"
-summary: "Implements Cue2Code's Promptbook chat UI across both timed LeetCode assessments (JavaHelpChat, JavaHelpLog) and the untimed Advent of Code workbench (AocHelpChat), built atop the shared..."
+summary: "Implements Cue2Code's Promptbook chat UI across both timed LeetCode assessments and the untimed Advent of Code workbench, built atop the shared PromptbookPanel shell and ChatComposer form with thread switching."
 ---
 
 # Promptbook Panel and Composer
@@ -83,7 +83,4 @@ flowchart TD
   - Renders each exchange without speaker headers using the shared `.promptbook-user-row` / `.promptbook-user-bubble` user bubble, showing a `.promptbook-redirect-note` badge (`"Reference boundary"`) only on `kind === "redirect"` answers, and renders `AiFeedbackPrompt` with `kind: "aoc-reference-help"`, `day`, `messageId`, and `language`.
 
 ## Relationships
-- **Part of**: [[features/promptbook-reference-help|Promptbook Reference Help]]
-- **Uses**: [[components/promptbook-reference-help/promptbook-threads-and-service|Promptbook Threads and Service]], [[components/promptbook-reference-help/editor-chat-binding|Editor Chat Binding]]
 - **Depends on**: [[features/advent-of-code-workbench|Advent of Code Workbench]] (`/api/aoc/help`, `AocHelpEntry`), [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`AgentActivity`, `AiFeedbackPrompt`, `data-report-*`), [[features/editor-and-languages|Editor and Languages]] (`languageConfig`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`ResearchSources`)
-- **Interfaces**: [[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]

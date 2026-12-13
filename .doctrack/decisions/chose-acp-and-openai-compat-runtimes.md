@@ -15,7 +15,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose ACP and OpenAI-Compat Runtimes"
-summary: "Cue2Code initially ran all AI workflows through a local codex app-server subprocess backed by the learner's existing ChatGPT sign-in."
+summary: "Keep AgentRuntime as a single HMR-safe facade that dispatches by model-ID prefix across three complementary runtimes, configurable per feature slot in AgentSettings."
 ---
 
 # Decision: Chose ACP and OpenAI-Compat Runtimes

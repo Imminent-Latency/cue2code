@@ -14,7 +14,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Human-in-the-Loop Eval Feedback"
-summary: "Cue2Code turns real learner sessions and offline benchmark runs into self-contained, redaction-clean evaluation datasets through three complementary human-in-the-loop mechanisms: 1."
+summary: "Cue2Code turns real learner sessions and offline benchmark runs into self-contained, redaction-clean evaluation datasets through three complementary human-in-the-loop mechanisms."
 ---
 
 # Human-in-the-Loop Eval Feedback

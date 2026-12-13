@@ -49,7 +49,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Coaching and Reflection"
-summary: "Drives Cue2Code's evidence-grounded post-assessment coaching lifecycle across the \"review\" and \"learn\" phases: pre-reflection intake, a 3-stage forensic Question Review pipeline over recorded..."
+summary: "Drives Cue2Code's evidence-grounded post-assessment coaching lifecycle across the \"review\" and \"learn\" phases."
 ---
 
 # Coaching and Reflection

@@ -36,7 +36,7 @@ related:
   - "[[references/imported/spikes-leetcode-README|spikes/leetcode README]]"
 aliases:
   - "Chrome Extension Bridge"
-summary: "Implements the Manifest V3 Chrome extension service worker (Cue2Code Bridge, v0.4.0), PNG icons, and build/packaging scripts, exposing (a) an origin-restricted chrome.runtime.onMessageExternal RPC..."
+summary: "Implements the Manifest V3 Chrome extension service worker, PNG icons."
 ---
 
 # Chrome Extension Bridge
@@ -137,10 +137,3 @@ sequenceDiagram
     BG-->>App: { ok, data } or { ok, error, errorCode }
 ```
 
-## Relationships
-- **Part of**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]
-- **Called by**: [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]]
-- **Used by**: [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/assessment-and-recording|Assessment and Recording]]
-- **Implements**: [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
-- **Informed by**: [[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]]
-- **References**: [[references/imported/spikes-leetcode-README|spikes/leetcode README]]

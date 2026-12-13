@@ -15,7 +15,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Modular Dockable Workbench"
-summary: "Cue2Code hosts multiple coding environments that share the same core primitives—Monaco editing with Java 25 / C++23 LSPs, Promptbook reference chat (JavaHelpChat / AocHelpChat), problem statements,..."
+summary: "Build a unified, preset-driven modular workbench (components/workbench/, lib/workbench-layout.ts) shared across LeetCode and Advent of Code, paired with IntelliJ-style Monaco gutter runnable icons (lib/runnable-lines.ts)."
 ---
 
 # Decision: Chose Modular Dockable Workbench

@@ -25,7 +25,7 @@ related:
   - "[[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]"
 aliases:
   - "ACP Provider Pool"
-summary: "Manages persistent Agent Client Protocol (ACP) adapter subprocesses (claude-acp, agy-acp, codex-acp), exposes Cue2Code's scoped dynamic tools over a private Unix-socket MCP bridge..."
+summary: "Manages persistent Agent Client Protocol adapter subprocesses, exposes Cue2Code's scoped dynamic tools over a private Unix-socket MCP bridge, enforces read-only/allowlisted tool permissions."
 ---
 
 # ACP Provider Pool
@@ -86,7 +86,4 @@ sequenceDiagram
 - **`tools/setup-acp-companion.mjs` & `lib/extension-acp-client.ts`**: `setup-acp-companion.mjs` installs/uninstalls `com.cue2code.acp.json` into Chromium `NativeMessagingHosts`; browser-safe `ExtensionAcpClient` + `probeExtensionAcpCapability()` speak `cue2code-acp-v1` over `chrome.runtime.connect`.
 
 ## Relationships
-- **Part of**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
-- **Used by**: [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]]
 - **Depends on**: [[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]], [[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`agent-traces`)
-- **Concepts & Decisions**: [[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]], [[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]

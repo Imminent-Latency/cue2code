@@ -18,7 +18,7 @@ depends_on:
   - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
 aliases:
   - "Problem Catalog UI"
-summary: "Renders the live searchable/paginated LeetCode problem browser (ProblemCatalog) backed by the Chrome extension bridge and the sanitized, example-card-grouped problem statement renderer..."
+summary: "Renders the live searchable/paginated LeetCode problem browser (ProblemCatalog) backed by the Chrome extension bridge and the sanitized, example-card-grouped problem statement renderer (ProblemDescription)."
 ---
 
 # Problem Catalog UI
@@ -58,7 +58,6 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]
 - **Uses**: [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]] (`bridge`, `BridgeConnection`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`useManagedToast`, `components/ui.tsx`)
 - **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`Workspace` `/catalog` view), [[features/assessment-and-recording|Assessment and Recording]] (`ProblemDescription` inside active attempt/review)
 

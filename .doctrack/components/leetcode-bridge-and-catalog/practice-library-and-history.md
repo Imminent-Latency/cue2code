@@ -19,7 +19,7 @@ depends_on:
   - "[[features/editor-and-languages|Editor and Languages]]"
 aliases:
   - "Practice Library and History"
-summary: "Implements the saved session history browser (PracticeLibrary), staged Pages import preview (ImportPreview), full saved-attempt replay/judge/coaching inspector (SavedSession), and post-assessment..."
+summary: "Implements the saved session history browser, staged Pages import preview, full saved-attempt replay/judge/coaching inspector, and post-assessment continuation logger."
 ---
 
 # Practice Library and History
@@ -64,6 +64,5 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]
 - **Uses**: [[components/leetcode-bridge-and-catalog/catalog-sync-and-support|Catalog Sync and Support]] (`/api/library`), [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]] (`api`), [[features/assessment-and-recording|Assessment and Recording]] (`replay`, `JudgeResults`, `/api/attempts/{id}`), [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]] (`buildTimelineProjection`, `TimelineOverlayTrack`, `TimelineInspectorCard`, `useAttemptReviewFlags`, `timeAtSequence`), [[features/editor-and-languages|Editor and Languages]] (`languageConfig`)
 - **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`/progress` history/sessions views)

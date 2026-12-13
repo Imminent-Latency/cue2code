@@ -14,7 +14,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Canonical Path Routing Without Unmount"
-summary: "Cue2Code pairs clean, deep-linkable Next.js App Router URLs (/, /today, /catalog, /aoc/day/{1..25}, /progress/{tab}, /agents/{tab}/{id}, /evals/..., /settings/{page}, /attempt/{attemptId}) with a..."
+summary: "Cue2Code pairs clean, deep-linkable Next.js App Router URLs with a persistent client shell that never unmounts on in-app navigation."
 ---
 
 # Canonical Path Routing Without Unmount

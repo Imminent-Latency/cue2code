@@ -19,7 +19,7 @@ related:
   - "[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]"
 aliases:
   - "Language Reference and Research"
-summary: "Provides allowlisted, cached official documentation readers for Promptbook (read_java_reference, read_cpp_reference) and verified multi-tier research harnesses (JavaResearch, CppResearch) with..."
+summary: "Provides allowlisted, cached official documentation readers for Promptbook and verified multi-tier research harnesses with source-receipt verification for coaching and assessment agents."
 ---
 
 # Language Reference and Research
@@ -75,7 +75,4 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/editor-and-languages|Editor and Languages]]
-- **Used by**: [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/assessment-and-recording|Assessment and Recording]]
 - **Depends on**: `lib/agent-symbols.ts` (LSP symbol inspection), `lib/research-types.ts`
-- **Related Concepts**: [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]

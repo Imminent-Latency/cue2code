@@ -27,7 +27,7 @@ related:
   - "[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]"
 aliases:
   - "Java Browser LSP"
-summary: "Runs an open-source, zero-companion Java 25 language server (@cue2code/java-lsp-wasm) compiling OpenJDK 25 javac via TeaVM 0.14.1 WasmGC inside a standard module Web Worker..."
+summary: "Runs an open-source, zero-companion Java 25 language server compiling OpenJDK 25 javac via TeaVM 0.14.1 WasmGC inside a standard module Web Worker against a stripped 7,367-class jdk25-api-stubs.bin archive."
 ---
 
 # Java Browser LSP
@@ -87,8 +87,4 @@ sequenceDiagram
 ```
 
 ## Relationships
-- **Part of**: [[features/editor-and-languages|Editor and Languages]]
-- **Used by**: [[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]]
 - **Depends on**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`lib/leetcode-support.ts` for `wrapJavaForLsp` and position shifting)
-- **References**: [[references/imported/spikes-java-browser-README|Java Browser LSP Spike README]]
-- **Related Concepts**: [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]

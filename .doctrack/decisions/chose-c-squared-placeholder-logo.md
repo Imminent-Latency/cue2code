@@ -11,7 +11,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose the \"c squared\" Mark as a Placeholder Logo"
-summary: "The brand tile in the sidebar and in onboarding showed the lucide Code2 glyph (</>), the same glyph the app uses for \"code\" in a dozen other places, and the app had no favicon."
+summary: "The mark is \"c squared\": a lowercase c with a raised 2 (candidate H1a on the canvas)."
 ---
 
 # Decision: Chose the "c squared" Mark as a Placeholder Logo

@@ -23,7 +23,7 @@ related:
   - "[[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]"
 aliases:
   - "Work Segments and Completion"
-summary: "Derives authoritative assessment work segments and continuation history (lib/work-segments.ts), classifies submission completion and exit reasons (lib/assessment-completion.ts), and builds bounded,..."
+summary: "Derives authoritative assessment work segments and continuation history, classifies submission completion and exit reasons, and builds bounded, non-inferential code-change retrieval hints and compacted judge payloads."
 ---
 
 # Work Segments and Completion
@@ -74,8 +74,3 @@ flowchart TD
 - `lib/assessment-completion.ts`: `AttemptCompletionReason`, `AttemptCompletionSummary`, `acceptedSubmission`, `isIncompleteAttempt`, `attemptCompletionSummary`
 - `lib/implementation-evidence.ts`: `compactJobsForPrompt`, `implementationEvidence`
 
-## Relationships
-- **Part of**: [[features/assessment-and-recording|Assessment and Recording]]
-- **Depends on**: [[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]], [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]
-- **Used by**: [[components/assessment-and-recording/solving-chunks-segmentation|Solving Chunks Segmentation]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
-- **Concepts & Interfaces**: [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]], [[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]

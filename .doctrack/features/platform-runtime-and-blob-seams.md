@@ -27,7 +27,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Platform Runtime and Blob Seams"
-summary: "Provides vendor-neutral extension seams for request authorization, runtime capability gating, LLM gateway concurrency/failover/metering, background job dispatching, distributed abort/lock..."
+summary: "Provides vendor-neutral extension seams for request authorization, runtime capability gating, LLM gateway concurrency/failover/metering, background job dispatching, distributed abort/lock coordination."
 ---
 
 # Platform Runtime and Blob Seams

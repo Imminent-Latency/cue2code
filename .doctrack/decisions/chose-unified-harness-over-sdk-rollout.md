@@ -15,7 +15,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Unified Harness Over SDK Rollout"
-summary: "Cue2Code's 10 LLM workflows originally ran through a coupled TypeScript monolith (lib/agents.ts, 3,528 lines; lib/openai-compat-runtime.ts, 1,317 lines) alongside an experimental Stage-C Python..."
+summary: "Reject global Python SDK rollout and adopt a modular TypeScript Unified Agent Harness anchored by a two-stage deterministic + stateful Evidence Auditor."
 ---
 
 # Decision: Chose Unified Harness Over SDK Rollout

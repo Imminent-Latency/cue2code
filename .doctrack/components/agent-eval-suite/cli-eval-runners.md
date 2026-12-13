@@ -52,7 +52,7 @@ related:
   - "[[references/imported/UNIFIED_AGENT_HARNESS_ARCHITECTURE|Unified Agent Harness Architecture]]"
 aliases:
   - "CLI Eval Runners"
-summary: "Provides Cue2Code's isolated CLI evaluation orchestrator (tools/coaching-model-eval.ts), 5 modular Phase 1–5 benchmark runners under tools/evals/, runtime/ACP/trace smoke probes, targeted live..."
+summary: "Provides Cue2Code's isolated CLI evaluation orchestrator, 5 modular Phase 1–5 benchmark runners under tools/evals/, runtime/ACP/trace smoke probes, targeted live regression harnesses."
 ---
 
 # CLI Eval Runners
@@ -111,8 +111,3 @@ flowchart TD
 - **Offline Pages History Import Tools**:
   - `tools/prepare-pages-history.ts` and `tools/validate-pages-history.ts`: Offline converters and integrity validators transforming "imports/pages-history-2026-11-10/sources/page_*.json" into sealed `history.snapshot.json` / `normalized-history.json` (18 sessions, 49 drill items) and verifying round-trip import into `AttemptStore` + `replaceLibrary()`.
 
-## Relationships
-- **Part of**: [[features/agent-eval-suite|Agent Eval Suite]]
-- **Depends on**: [[components/agent-eval-suite/coaching-rollout-and-judge|Coaching Rollout and Judge]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]], [[features/storage-and-profiles|Storage and Profiles]]
-- **Produces data for**: [[components/agent-eval-suite/eval-suite-store-and-hints|Eval Suite Store and Hints]]
-- **Decisions & References**: [[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness Over SDK Rollout]], [[references/imported/AGENT_EVALS_DESIGN|Agent Evals Design]], [[references/imported/UNIFIED_AGENT_HARNESS_ARCHITECTURE|Unified Agent Harness Architecture]]

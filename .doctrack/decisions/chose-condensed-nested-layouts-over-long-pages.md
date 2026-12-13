@@ -17,7 +17,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Condensed, Nested Layouts over Long Pages"
-summary: "Between 2026-12-01 and 2026-12-06 the app gained the Eval Suite, the Advent of Code workbench, the modular dockable workbench, Promptbook threads, human AI feedback, the report-a-problem inspector,..."
+summary: "Bring every new surface under the shared conventions by restructuring presentation only (no changes to lib/, API routes, route contracts or state semantics; every capability stays reachable)."
 ---
 
 # Decision: Chose Condensed, Nested Layouts over Long Pages

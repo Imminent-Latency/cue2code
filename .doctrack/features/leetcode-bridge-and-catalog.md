@@ -42,7 +42,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "LeetCode Bridge and Catalog"
-summary: "Bridges the Cue2Code web app (https://cue2code.com and local dev) to the user's authenticated browser sessions on LeetCode and Advent of Code 2026 via an MV3 Chrome extension (Cue2Code Bridge,..."
+summary: "Bridges the Cue2Code web app to the user's authenticated browser sessions on LeetCode and Advent of Code 2026 via an MV3 Chrome extension without ever exporting login cookies."
 ---
 
 # LeetCode Bridge and Catalog

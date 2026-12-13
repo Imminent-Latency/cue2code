@@ -19,7 +19,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose One Control per Action and Merged Row Cards"
-summary: "Between 2026-12-07 and 2026-12-08 the app gained the modular IDE platform (the workbench moved into packages/workbench, plus packages/ide, packages/agents and a standalone /ide page with Search,..."
+summary: "Bring the new surfaces under the conventions by restructuring presentation only (no changes to lib/, API routes, route contracts or storage keys; every capability stays reachable)."
 ---
 
 # Decision: Chose One Control per Action and Merged Row Cards

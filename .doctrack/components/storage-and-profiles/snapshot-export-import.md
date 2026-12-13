@@ -26,7 +26,7 @@ related:
   - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
 aliases:
   - "Snapshot Export and Import"
-summary: "Provides integrity-verified JSON snapshot creation, legacy practice-export ingestion, deterministic diff/preview projection (restore and reset), crash-safe dual-database mutation with a recovery..."
+summary: "Provides integrity-verified JSON snapshot creation, legacy practice-export ingestion, deterministic diff/preview projection, crash-safe dual-database mutation with a recovery journal, and the /api/data endpoint."
 ---
 
 # Snapshot Export and Import
@@ -88,8 +88,5 @@ sequenceDiagram
 Diagnostic archive export and restore are available in Settings through `/api/data/diagnostics` and through the standalone command. Settings restore adds missing reports by ID and missing feedback by ID or subject in a single transaction in one diagnostics database. The dry run token verifies the scope, archive checksum, and exact entries to add. SQLite rolls back any partial insertion. The existing library recovery journal still handles operations that change several stores. See [[guides/diagnostic-artifact-rollback|Diagnostic Artifact Compatibility and Rollback]].
 
 ## Relationships
-- **Part of**: [[features/storage-and-profiles|Storage and Profiles]]
-- **Depends on**: [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]], [[components/storage-and-profiles/profile-registry|Profile Registry]], [[components/storage-and-profiles/http-and-validation|HTTP and Validation]]
 - **Used by**: [[components/storage-and-profiles/data-management-ui|Data Management UI]], [[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]] (`recover-data.ts`)
 - **Cross-feature**: [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] (`mergeRatingSnapshots`, `evidenceFromAttempt`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agentSettingsSchema`, `lowSettings`)
-- **Concepts**: [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]

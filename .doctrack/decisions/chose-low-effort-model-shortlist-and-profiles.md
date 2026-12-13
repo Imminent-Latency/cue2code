@@ -15,7 +15,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate"
-summary: "After running a 27-model × 8-mode @low-effort evaluation sweep across faithful strict-MCP claude-acp, Antigravity agy-acp, Codex baselines, and newly requested Ollama Cloud flagships, plus a..."
+summary: "Maintain one cross-provider Best Balance plus four provider-specific profiles, exposed via availableTeamProfiles, recommendedDefaultProfile, and recommendedDefaultSettings."
 ---
 
 # Decision: Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate

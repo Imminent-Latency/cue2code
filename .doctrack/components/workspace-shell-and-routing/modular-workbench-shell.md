@@ -28,7 +28,7 @@ related:
   - "[[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]"
 aliases:
   - "Modular Workbench Shell"
-summary: "Implements the feature-flagged, dockable 3-zone IDE layout (left, right, bottom around a center editor stage) with drag-and-drop window docking, tab reordering, localStorage layout persistence,..."
+summary: "Implements the feature-flagged, dockable 3-zone IDE layout with drag-and-drop window docking, tab reordering, localStorage layout persistence, responsive SplitPane dividers, and a shared WorkbenchToolbar."
 ---
 
 # Modular Workbench Shell
@@ -101,8 +101,3 @@ flowchart TD
     RAIL -->|Toggle / DnD| HOOK
 ```
 
-## Relationships
-- **Part of**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
-- **Used by**: [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]], [[features/assessment-and-recording|Assessment and Recording]], [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- **Composes**: [[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]], [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]
-- **Related Decisions**: [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]

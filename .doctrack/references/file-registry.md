@@ -6,6 +6,8 @@ tags:
   - doctrack/type/reference
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "File Registry"
 ---
 
 # File Registry

@@ -15,7 +15,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Modular, Language-Agnostic IDE Platform Architecture with Progressive Install Model"
-summary: "Cue2Code's Monaco editor, 6-language browser WASM LSP/runner stack, and modular dockable workbench were initially coupled directly into Cue2Code-specific components (components/code-editor.tsx,..."
+summary: "Eight npm workspace packages with strict isolated folders and subpath exports (Option A)."
 ---
 
 # Decision: Chose Modular, Language-Agnostic IDE Platform Architecture with Progressive Install Model

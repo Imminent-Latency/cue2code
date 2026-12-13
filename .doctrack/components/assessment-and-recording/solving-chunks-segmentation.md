@@ -24,7 +24,7 @@ related:
   - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
 aliases:
   - "Solving Chunks Segmentation"
-summary: "Detects meaningful active-solving stretches (lib/solving-chunks.ts) and runs a throttled, non-intrusive background agent harness (lib/harnesses/solving-chunks/index.ts,..."
+summary: "Detects meaningful active-solving stretches and runs a throttled, non-intrusive background agent harness to capture private observational SolvingChunkNotes for post-assessment reflection and timeline replay."
 ---
 
 # Solving Chunks Segmentation
@@ -76,8 +76,3 @@ flowchart TD
 - `lib/solving-chunks.ts`: `chunkCaptureSignals`, `CaptureSignal`, `solvingChunkObservationSchema`, `solvingChunkQuestionSchema`, `solvingChunkOutputSchema`, `solvingChunkNoteSchema`, `SolvingChunkNote`, `SolvingChunkOutput`, `SolvingMilestone`, `stripCommentsAndSpace`, `describeCaptureSignal`, `MAX_SOLVING_CHUNKS`, `detectSolvingMilestone`, `solvingChunkPolicyFor`, `solvingChunkPolicy`, `validateSolvingChunkOutput`, `buildSolvingChunkNote`
 - `lib/harnesses/solving-chunks/index.ts` & `lib/harnesses/solving-chunks/runner.ts`: `SOLVING_CHUNKS_MAX_ROUNDS`, `buildSolvingChunkContext`, `analyzeAttemptSolvingChunk`, `runBackgroundSolvingCheck`, `scheduleBackgroundSolvingCheck`
 
-## Relationships
-- **Part of**: [[features/assessment-and-recording|Assessment and Recording]]
-- **Depends on**: [[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]], [[components/assessment-and-recording/work-segments-and-completion|Work Segments and Completion]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/editor-and-languages|Editor and Languages]]
-- **Used by**: [[components/assessment-and-recording/attempt-api-and-lifecycle|Attempt API and Lifecycle]], [[components/assessment-and-recording/timeline-markers-and-replay|Timeline Markers and Replay]]
-- **Concepts & Interfaces**: [[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]], [[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]

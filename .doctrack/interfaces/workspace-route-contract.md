@@ -20,7 +20,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Interface: Workspace Route Contract"
-summary: "Defines the bidirectional mapping between canonical URL pathnames (AppRoute), Next.js App Router server entrypoints (app/page.tsx, app/[...slug]/page.tsx), legacy query-parameter redirects, and..."
+summary: "Defines the bidirectional mapping between canonical URL pathnames, Next.js App Router server entrypoints, legacy query-parameter redirects."
 ---
 
 # Interface: Workspace Route Contract

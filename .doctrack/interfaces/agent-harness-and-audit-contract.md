@@ -23,7 +23,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Interface: Agent Harness and Audit Contract"
-summary: "Defines the provider-neutral model transport, tool-batch dispatching, round-budget enforcement, and two-stage Evidence Auditor + progress-gated repair loop shared across Codex app-server, ACP..."
+summary: "Defines the provider-neutral model transport, tool-batch dispatching, round-budget enforcement."
 ---
 
 # Interface: Agent Harness and Audit Contract

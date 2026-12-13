@@ -20,7 +20,7 @@ depends_on:
   - "[[features/storage-and-profiles|Storage and Profiles]]"
 aliases:
   - "Reflection Intake and Development"
-summary: "Defines the pre-reflection learner check-in intake schemas (lib/reflection-intake.ts) and the longitudinal approach-evolution, optimization, and revisit tracking model..."
+summary: "Defines the pre-reflection learner check-in intake schemas and the longitudinal approach-evolution, optimization, and revisit tracking model carried across reflection turns and into debrief/focused learning."
 ---
 
 # Reflection Intake and Development
@@ -66,6 +66,4 @@ stateDiagram-v2
 - **`developmentPolicy`**: Appended to `reflectionPolicyFor()`. Enforces separation of technical `observation` from `intent`, forbids treating coach-introduced ideas as independent learner mastery, keeps `"offered"` optimizations non-blocking with a saved open revisit target, preserves deferred state via `optimizationDeferredAt`, prevents micro-pruning TLE loops, and requires explicit evidence to resolve or dismiss open revisits across turns.
 
 ## Relationships
-- **Part of**: [[features/coaching-and-reflection|Coaching and Reflection]]
-- **Used by**: [[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]], [[components/coaching-and-reflection/debrief-synthesizer|Debrief Synthesizer]], [[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]], [[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]]
 - **Depends on**: [[features/assessment-and-recording|Assessment and Recording]] (`assessment-completion`), [[features/storage-and-profiles|Storage and Profiles]] (`types`)

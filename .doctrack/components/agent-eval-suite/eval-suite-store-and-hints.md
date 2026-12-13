@@ -23,7 +23,7 @@ related:
   - "[[references/imported/STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION|Stage-C SDK Pilot Results and Recommendation]]"
 aliases:
   - "Eval Suite Store and Hints"
-summary: "Provides the server-side filesystem/SQLite reader, statistical comparison engine, leaderboard aggregator, trace digest builder, human-label persistence, and model-picker performance hint cache for..."
+summary: "Provides the server-side filesystem/SQLite reader, statistical comparison engine, leaderboard aggregator, trace digest builder, human-label persistence."
 ---
 
 # Eval Suite Store and Hints
@@ -80,7 +80,4 @@ flowchart TD
 - **`collectEvalModelHints()`**: Caches results in memory keyed by `${getEvalsRootDir()}::${id:mtimeMs...}` and invokes `getEvalRunDetail(id, undefined, { skipTraces: true })` to avoid opening SQLite trace DBs during settings requests.
 
 ## Relationships
-- **Part of**: [[features/agent-eval-suite|Agent Eval Suite]]
 - **Depends on**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`agent-trace-presentation`, `agent-trace-types`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`EvalModelHint` in `agent-settings`)
-- **Used by**: [[components/agent-eval-suite/eval-api-routes|Eval API Routes]], [[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]]
-- **Concepts & References**: [[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]], [[references/imported/AGENT_EVALS_DESIGN|Agent Evals Design]], [[references/imported/STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION|Stage-C SDK Pilot Results and Recommendation]]

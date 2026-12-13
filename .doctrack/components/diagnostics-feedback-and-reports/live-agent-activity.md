@@ -21,7 +21,7 @@ depends_on:
   - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
 aliases:
   - "Live Agent Activity"
-summary: "Projects in-progress and completed trace families into human-friendly activity timelines (projectActivity, readActivity), gates detail visibility by assessment/delivery state via..."
+summary: "Projects in-progress and completed trace families into human-friendly activity timelines, gates detail visibility by assessment/delivery state via /api/agent/activity."
 ---
 
 # Live Agent Activity
@@ -68,6 +68,4 @@ sequenceDiagram
 - Renders a collapsible toggle button (`role="status"` label, elapsed duration, step count, optional `"Stop"` button when running via `onStop`), a collapsed `liveReasoning` preview banner (`aria-live="polite"`), expandable step `<details>` blocks with JSON `Input`/`Result` inspection, bold `**...**` summary rendering (`renderSummaryText`), and an `"Open full diagnostics"` link to `traceRouteHref(data.traceId)` (hidden until `java-help` delivery). The `.agent-activity-toggle` has `min-width: 0` so its label ellipsizes and the `"Stop"` button stays inside narrow panes (Promptbook rail); step `<pre>` blocks use `--type-caption` (12px).
 
 ## Relationships
-- **Part of**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
 - **Depends on**: [[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]], [[features/storage-and-profiles|Storage and Profiles]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`traceRouteHref`)
-- **Used by**: [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]]

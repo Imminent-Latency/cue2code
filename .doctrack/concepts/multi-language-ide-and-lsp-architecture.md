@@ -13,7 +13,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Multi-Language IDE and LSP Architecture"
-summary: "Cue2Code delivers an IntelliJ/VS Code-grade IDE for all 6 languages (Java 25, C++23, Python 3.14, JavaScript ES2024, TypeScript 7, and Rust) across both single-file timed LeetCode assessments and..."
+summary: "Cue2Code delivers an IntelliJ/VS Code-grade IDE for all 6 languages across both single-file timed LeetCode assessments and multi-file Advent of Code workspaces, built on four coordinated layers."
 ---
 
 # Multi-Language IDE and LSP Architecture

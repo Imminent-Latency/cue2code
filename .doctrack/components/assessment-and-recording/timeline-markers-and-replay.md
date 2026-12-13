@@ -21,7 +21,7 @@ implements:
   - "[[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]"
 aliases:
   - "Timeline Markers and Replay"
-summary: "Projects Attempt solving chunks, evaluated approaches, coach/heuristic moments, Promptbook lookups, developer review flags, and learner annotations onto active solving-time tracks..."
+summary: "Projects Attempt solving chunks, evaluated approaches, coach/heuristic moments, Promptbook lookups, developer review flags."
 ---
 
 # Timeline Markers and Replay
@@ -75,8 +75,3 @@ flowchart TD
 - `lib/timeline-markers.ts`: `LinkedQuestionVerdict`, `LinkedApproachStage`, `TimelineWindowItem`, `TimelineFlagItem`, `TimelineSelection`, `TimelineProjection`, `formatSignalLabel`, `buildTimelineProjection`, `clampTimelineMs`, `timelineMsFromRatio`, `computeLoopDragRange`, `computeTimelineTicks`
 - `components/timeline-markers.tsx`: `useAttemptReviewFlags`, `TimelineOverlayTrack`, `TimelineInspectorCard`
 
-## Relationships
-- **Part of**: [[features/assessment-and-recording|Assessment and Recording]]
-- **Depends on**: [[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]], [[components/assessment-and-recording/solving-chunks-segmentation|Solving Chunks Segmentation]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
-- **Used by**: [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]
-- **Implements**: [[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]

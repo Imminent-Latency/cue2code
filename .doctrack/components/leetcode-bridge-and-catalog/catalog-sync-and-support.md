@@ -24,7 +24,7 @@ depends_on:
   - "[[features/editor-and-languages|Editor and Languages]]"
 aliases:
   - "Catalog Sync and Support"
-summary: "Implements server-side LeetCode catalog pagination sync (lib/catalog-sync.ts, app/api/catalog-sync/route.ts), practice library export/backup/import-preview endpoints (app/api/library/route.ts),..."
+summary: "Implements server-side LeetCode catalog pagination sync, practice library export/backup/import-preview endpoints, provenance-labeled historical coaching seeds."
 ---
 
 # Catalog Sync and Support
@@ -83,6 +83,5 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]
 - **Depends on**: [[features/storage-and-profiles|Storage and Profiles]] (`lib/store.ts`, `lib/rating-store.ts`, `lib/practice-storage.mjs`), [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]] (`CatalogSyncManager` in `lib/skill-ratings.ts`), [[features/editor-and-languages|Editor and Languages]] (`maskJavaNonCode` in `lib/java-imports.ts`, Java/C++ LSP bridges)
 - **Called by**: [[components/leetcode-bridge-and-catalog/problem-catalog-ui|Problem Catalog UI]] (`/api/catalog-sync`), [[components/leetcode-bridge-and-catalog/practice-library-and-history|Practice Library and History]] (`/api/library`, `historySeed`), [[features/editor-and-languages|Editor and Languages]] (`wrapJavaForLsp`, `wrapCppForLsp`), [[features/assessment-and-recording|Assessment and Recording]] (`analyzeLeetCodeSupport`)

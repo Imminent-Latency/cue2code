@@ -19,7 +19,7 @@ related:
   - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
 aliases:
   - "Test Cases and Judge Workbench"
-summary: "Parses LeetCode problem parameter signatures, validates and edits multi-case test inputs, diffs expected vs. actual judge outputs with bounded LCS, and renders run/submission verdict histories with..."
+summary: "Parses LeetCode problem parameter signatures, validates and edits multi-case test inputs, diffs expected vs. actual judge outputs with bounded LCS."
 ---
 
 # Test Cases and Judge Workbench
@@ -65,7 +65,4 @@ flowchart TD
 - `components/test-workbench.tsx`: `TestCases`, `JudgeResults`
 
 ## Relationships
-- **Part of**: [[features/assessment-and-recording|Assessment and Recording]]
 - **Depends on**: [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]] (`JudgeJob`, `Problem`)
-- **Used by**: [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]], [[components/assessment-and-recording/attempt-api-and-lifecycle|Attempt API and Lifecycle]]
-- **Integrates with**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]

@@ -16,7 +16,7 @@ depends_on:
   - "[[features/editor-and-languages|Editor and Languages]]"
 aliases:
   - "AoC Local Runner"
-summary: "Discovers local Java (JDK 25+ preferred) and C++23 (clang++/g++) toolchains and compiles/executes Advent of Code projects in two modes: streamed terminal execution directly against the on-disk day..."
+summary: "Discovers local Java and C++23 toolchains and compiles/executes Advent of Code projects in two modes."
 ---
 
 # AoC Local Runner
@@ -68,6 +68,5 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/advent-of-code-workbench|Advent of Code Workbench]]
 - **Used by**: [[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]] (`app/api/aoc/run/route.ts` and `app/api/aoc/route.ts` for `probeAocToolchains`)
 - **Depends on**: [[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]] (`lib/aoc-project.ts`, `lib/aoc-types.ts`), [[features/editor-and-languages|Editor and Languages]] (`CPP_PREAMBLE` from `lib/cpp-lsp.ts`, `LanguageId`)

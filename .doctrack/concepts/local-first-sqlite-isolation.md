@@ -13,7 +13,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Local-First SQLite Isolation"
-summary: "Cue2Code persists all user data locally through its async SqlDatabase adapter (lib/db/), backed locally by Node's built-in node:sqlite (NodeSqliteAdapter in WAL mode with PRAGMA foreign_keys=ON),..."
+summary: "Cue2Code persists all user data locally through its async SqlDatabase adapter, backed locally by Node's built-in node:sqlite, enforcing strict filesystem, database."
 ---
 
 # Local-First SQLite Isolation

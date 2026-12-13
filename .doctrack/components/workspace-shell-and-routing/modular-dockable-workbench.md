@@ -28,7 +28,7 @@ related:
   - "[[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]"
 aliases:
   - "Modular Dockable Workbench (Standalone IDE and Built-in Extensions)"
-summary: "Assembles the packaged workbench shell into a batteries-included browser IDE (<DefaultWorkbench /> in @cue2code/ide), mounts it full-viewport at /ide, and provides the built-in extension panes that..."
+summary: "Assembles the packaged workbench shell into a batteries-included browser IDE, mounts it full-viewport at /ide, and provides the built-in extension panes that plug into the shell through WorkbenchExtensionHost."
 ---
 
 # Modular Dockable Workbench (Standalone IDE and Built-in Extensions)
@@ -84,9 +84,5 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
-- **Composes**: [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]], [[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]]
-- **Related Decisions**: [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]], [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]]
-- **Conventions**: [[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]
 
 The standalone IDE forwards optional trailing actions into the workbench toolbar.

@@ -13,7 +13,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose a Host-Reported AI Allowance Meter"
-summary: "A host can provide the AI behind coaching and review and say so through PlatformContext.aiConfiguration."
+summary: "The host reports; the app displays."
 ---
 
 # Decision: Chose a Host-Reported AI Allowance Meter

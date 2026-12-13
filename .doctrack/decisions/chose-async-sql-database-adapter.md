@@ -14,7 +14,7 @@ related:
   - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
 aliases:
   - "Decision: Chose Async SqlDatabase Adapter over DocumentDB and ORMs"
-summary: "Cue2Code originally bound every persistence store (AttemptStore, LearnerMemory, RatingStore, TraceStore, AiFeedbackStore, ReviewFlags, and AocStore) directly to synchronous node:sqlite..."
+summary: "Introduce a thin, asynchronous SqlDatabase / SqlExecutor interface with a local NodeSqliteAdapter, an AsyncLocalStorage-backed StorageProvider injection seam."
 ---
 
 # Decision: Chose Async SqlDatabase Adapter over DocumentDB and ORMs
@@ -51,7 +51,3 @@ flowchart LR
   - Store methods, routes, tools, and tests transitioned from sync to async (`Promise<T>`), requiring disciplined awaiting (`flush()` in `TraceStore`, `try ... finally` checkpoints in reflection/coaching).
   - Offline/local-disk-only helpers (`lib/practice-storage.mjs`, offline eval tools in `tools/notebook-benchmark-eval.ts`, `lib/eval-suite-store.ts`, `lib/coaching-eval.ts`) intentionally remain synchronous on `DatabaseSync` when reading local `.sqlite` artifacts directly from disk.
 
-## Relationships
-- **Supersedes / Extends**: [[decisions/chose-local-sqlite-per-profile|Chose Local SQLite Per Profile]]
-- **Implemented by**: [[components/storage-and-profiles/sql-database-adapter|SQL Database Adapter]], [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]
-- **Related Concept**: [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]

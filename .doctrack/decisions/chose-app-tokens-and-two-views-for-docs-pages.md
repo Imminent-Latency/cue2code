@@ -14,7 +14,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose the App's Tokens and Two Views for the Public Docs Pages"
-summary: "The public docs pages (/docs, /docs/leaderboards, /docs/evals, /docs/usage) shipped after the visual polish pass with their own stylesheet, components/docs/docs.module.css."
+summary: "One set of tokens. components/docs/docs.module.css holds no colour literal and no size outside the app's scale."
 ---
 
 # Decision: Chose the App's Tokens and Two Views for the Public Docs Pages

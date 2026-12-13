@@ -21,7 +21,7 @@ implements:
   - "[[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]"
 aliases:
   - "Event Recorder and Clock"
-summary: "Provides deterministic UTF-16 document edit application and checkpointed replay (lib/recording.ts), along with active solving-time accounting, optimistic pause/resume clock state transitions, and..."
+summary: "Provides deterministic UTF-16 document edit application and checkpointed replay, along with active solving-time accounting, optimistic pause/resume clock state transitions."
 ---
 
 # Event Recorder and Clock
@@ -74,7 +74,3 @@ flowchart TD
 - `lib/recording.ts`: `sameEvent`, `applyEdits`, `replay`, `candidateMoments`, `clockRemaining`
 - `lib/assessment-time.ts`: `solvingTime`, `pauseAt`, `applyPauseEvent`, `pauseMetadata`, `timedEvidence`
 
-## Relationships
-- **Part of**: [[features/assessment-and-recording|Assessment and Recording]]
-- **Used by**: [[components/assessment-and-recording/attempt-api-and-lifecycle|Attempt API and Lifecycle]], [[components/assessment-and-recording/timeline-markers-and-replay|Timeline Markers and Replay]], [[components/assessment-and-recording/solving-chunks-segmentation|Solving Chunks Segmentation]], [[components/assessment-and-recording/work-segments-and-completion|Work Segments and Completion]], [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]], [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]
-- **Implements**: [[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]

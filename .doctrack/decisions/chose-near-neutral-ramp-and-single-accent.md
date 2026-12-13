@@ -19,7 +19,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose a Near-Neutral Ramp and a Single Accent"
-summary: "Four UI quality passes had fixed density, navigation and page length."
+summary: "Polish, not redesign: keep the layout, the typefaces (DM Sans, Manrope) and the mint accent, and fix only what the audit found."
 ---
 
 # Decision: Chose a Near-Neutral Ramp and a Single Accent

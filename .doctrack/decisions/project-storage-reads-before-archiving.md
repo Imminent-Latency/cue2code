@@ -9,7 +9,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Project Storage Reads Before Archiving"
-summary: "A practice list query transmitted the complete attempt JSON, including source and coaching payloads."
+summary: "SQL projects practice summaries directly from their authoritative rows."
 ---
 
 # Project Storage Reads Before Archiving

@@ -25,7 +25,7 @@ depends_on:
   - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
 aliases:
   - "Agent Traces and Workflow Graph"
-summary: "Provides the profile-isolated SQLite trace and token-usage ledger (TraceStore, AgentTrace, traced()), stream-folding event presentation (presentTraceDetail), agent roster & workflow DAG/waterfall..."
+summary: "Provides the profile-isolated SQLite trace and token-usage ledger, stream-folding event presentation, agent roster & workflow DAG/waterfall layout engines, and the local-only /api/diagnostics HTTP boundary."
 ---
 
 # Agent Traces and Workflow Graph
@@ -90,7 +90,3 @@ flowchart TD
 
 `traces(scope)` resolves the explicit Practice or Test diagnostics database for Settings archives and defaults to the current runtime mode for other callers. The artifact reader uses the bound trace store scope rather than the page runtime mode.
 
-## Relationships
-- **Part of**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
-- **Used by**: [[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]], [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]
-- **Depends on**: [[features/storage-and-profiles|Storage and Profiles]], [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]

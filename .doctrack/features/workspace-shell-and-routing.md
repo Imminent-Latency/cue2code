@@ -47,7 +47,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Workspace Shell and Routing"
-summary: "Owns the persistent Next.js App Router shell, canonical path routing without unmounting client state, Mantine dark theme and design tokens, the feature-flagged dockable IDE workbench..."
+summary: "Owns the persistent Next.js App Router shell, canonical path routing without unmounting client state, Mantine dark theme and design tokens, the feature-flagged dockable IDE workbench."
 ---
 
 # Workspace Shell and Routing
