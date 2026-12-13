@@ -42,7 +42,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "LeetCode Bridge and Catalog"
-summary: "Bridges the Cue2Code web app (https://cue2code.com and local dev) to the user's authenticated browser sessions on LeetCode and Advent of Code 2026 via an MV3 Chrome extension (Cue2Code Bridge, v0.4.0) without ever exporting login cookies, powers the live problem catalog and sanitized problem descriptions, syncs catalog metadata into local SQLite, extracts LeetCode helper types (ListNode, TreeNode, Node, API classes) for local Java/C++ LSPs, and manages the saved practice session library, backups, and JSON exports."
+summary: "Connects the Cue2Code web app to the user's LeetCode and Advent of Code sessions through a Chrome extension without exporting cookies, and powers the problem catalog, LeetCode helper types for local language servers and the saved session library."
 ---
 
 # LeetCode Bridge and Catalog

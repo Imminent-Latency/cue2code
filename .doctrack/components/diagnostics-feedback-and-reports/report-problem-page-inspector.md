@@ -21,7 +21,7 @@ related:
   - "[[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]"
 aliases:
   - "Report Problem Page Inspector"
-summary: "Implements the global \"Report a problem\" capture flow (ReportProblemProvider, ReportProblemButton, useRegisterReportContext) that freezes a viewport JPEG screenshot via modern-screenshot, aggregates live page/editor context from mounted views, lets the user visually pick a DOM element (inspectElementAtPoint), and submits a page-report bundle to /api/review-flags."
+summary: "Implements the global Report a problem flow, which takes a screenshot of the page, gathers live page and editor context, lets the user pick a DOM element and submits the bundle to /api/review-flags."
 ---
 
 # Report Problem Page Inspector

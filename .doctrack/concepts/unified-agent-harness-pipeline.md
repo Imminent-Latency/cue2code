@@ -14,7 +14,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Unified Agent Harness Pipeline"
-summary: "Cue2Code's Unified Agent Harness Pipeline replaces a monolithic lib/agents.ts orchestration layer (which previously suffered from serial tool round-trips, moving-goalpost audits, unrendered debrief bloat inside live turns, and accidental tool/audit attachment to zero-tool workflows) with a clean three-layer architecture documented in Unified Agent Harness Architecture."
+summary: "Cue2Code's Unified Agent Harness Pipeline replaces the old monolithic lib/agents.ts orchestration, which made serial tool calls and attached audits and tools where they didn't belong, with a clean three-layer architecture."
 ---
 
 # Unified Agent Harness Pipeline

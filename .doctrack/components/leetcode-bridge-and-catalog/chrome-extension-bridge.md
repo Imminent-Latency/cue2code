@@ -36,7 +36,7 @@ related:
   - "[[references/imported/spikes-leetcode-README|spikes/leetcode README]]"
 aliases:
   - "Chrome Extension Bridge"
-summary: "Implements the Manifest V3 Chrome extension service worker (Cue2Code Bridge, v0.4.0), PNG icons, and build/packaging scripts, exposing (a) an origin-restricted chrome.runtime.onMessageExternal RPC bridge so the Cue2Code web app (https://cue2code.com and local dev) can query LeetCode and Advent of Code 2026, run/submit solutions using the browser's existing authenticated session cookies without exporting session tokens, and maintain an idempotent local judge journal, and (b) an origin-restricted chrome.runtime.onConnectExternal Native Messaging ACP/MCP relay (cue2code-acp-v1) so local or hosted Cue2Code pages can drive the local companion host (com.cue2code.acp) without a local webserver."
+summary: "Implements the Cue2Code Bridge Chrome extension (Manifest V3), which lets the Cue2Code web app use the browser's existing LeetCode and Advent of Code sessions without exporting cookies, and relays pages to the local ACP companion host through Native Messaging."
 ---
 
 # Chrome Extension Bridge

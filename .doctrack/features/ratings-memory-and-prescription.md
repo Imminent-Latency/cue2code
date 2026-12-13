@@ -43,7 +43,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Ratings, Memory, and Prescription"
-summary: "Drives Cue2Code's longitudinal learning loop: extracts and indexes dated skill evidence and revisioned coaching preferences in SQLite (LearnerMemory), attributes completed timed attempts to a 13-domain hierarchical Glicko/Bradley-Terry rating ledger and 24-concept FSRS retention tracker (skill-ratings, rating-attribution-harness, rating-worker), plans and steers personalized next-problem prescriptions without selection spoilers (prescription-planner, prescription-steerer), and visualizes rating trajectories, domain radars, heatmaps, and session insights (progress-and-skill-visuals)."
+summary: "Drives Cue2Code's long-term learning loop: it records skill evidence and coaching preferences, rates timed attempts across 13 domains and tracks retention of 24 concepts, prescribes the next problem without spoilers and charts progress."
 ---
 
 # Ratings, Memory, and Prescription

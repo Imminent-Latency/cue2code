@@ -20,7 +20,7 @@ related:
   - "[[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]"
 aliases:
   - "AoC Calendar and Bridge"
-summary: "Handles unauthenticated, throttled fetching of public Advent of Code 2026 calendar and puzzle pages on the server (lib/aoc-public.ts) and browser-side Chrome extension bridge probing, state classification, and OAuth login popup polling (lib/aoc-bridge.ts) so personal puzzle inputs, Part 2 statements, stars, and answer submissions run via the user's browser session without storing AoC cookies on the Next.js server."
+summary: "Fetches public Advent of Code calendar and puzzle pages on the server with throttling, and drives the browser's Chrome extension bridge so personal inputs, stars and answer submissions use the user's own session without storing AoC cookies on the server."
 ---
 
 # AoC Calendar and Bridge

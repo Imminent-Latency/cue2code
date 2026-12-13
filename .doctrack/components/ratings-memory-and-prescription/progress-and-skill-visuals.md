@@ -23,7 +23,7 @@ depends_on:
   - "[[features/storage-and-profiles|Storage and Profiles]]"
 aliases:
   - "Progress and Skill Visuals"
-summary: "Renders the multi-tab Progress workspace (ProgressView), Today rating calibration & failed-job retry card (TodayRatingCard), 13-domain SVG tridecagon radar (DomainTridecagonChart), global rating & ±1σ SVG trajectory + Track B recall queue (RatingTrajectoryCard, RecallAttentionSection), 53-week activity heatmap (PracticeHeatmap), and 3-card session analytics grid (SessionInsightsGrid)."
+summary: "Renders the Progress workspace: today's rating card with failed-job retry, the 13-domain radar chart, the rating trajectory with its recall queue, a 53-week activity heatmap and the session insights grid."
 ---
 
 # Progress and Skill Visuals

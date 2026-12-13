@@ -25,7 +25,7 @@ related:
   - "[[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]"
 aliases:
   - "ACP Provider Pool"
-summary: "Manages persistent Agent Client Protocol (ACP) adapter subprocesses (claude-acp, agy-acp, codex-acp), exposes Cue2Code's scoped dynamic tools over a private Unix-socket MCP bridge (tools/acp-mcp-bridge.mjs), enforces read-only/allowlisted tool permissions (plus a workspace-scoped cue2code-sandbox agent for agy-acp), and parses structured JSON responses with automatic single-turn JSON repair."
+summary: "Keeps Agent Client Protocol adapter subprocesses (claude-acp, agy-acp, codex-acp) running, gives them Cue2Code's scoped tools over a private MCP bridge with read-only or allowlisted permissions, and parses their JSON replies with one automatic repair turn."
 ---
 
 # ACP Provider Pool

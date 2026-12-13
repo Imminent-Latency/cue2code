@@ -49,7 +49,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Coaching and Reflection"
-summary: "Drives Cue2Code's evidence-grounded post-assessment coaching lifecycle across the \"review\" and \"learn\" phases: pre-reflection intake, a 3-stage forensic Question Review pipeline over recorded coding sessions, replay-synchronized Socratic reflection turns (via classic tool harness or two-phase Monty Python SDK), asynchronous debrief & exercise synthesis, focused conceptual practice, and source-verified UI rendering."
+summary: "Drives Cue2Code's evidence-based coaching after an assessment: intake, a forensic review of the recorded session, Socratic reflection turns synced to the replay, debrief and exercise synthesis, focused practice and source-checked rendering."
 ---
 
 # Coaching and Reflection

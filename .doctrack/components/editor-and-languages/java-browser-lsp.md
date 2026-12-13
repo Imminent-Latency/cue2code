@@ -27,7 +27,7 @@ related:
   - "[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]"
 aliases:
   - "Java Browser LSP"
-summary: "Runs an open-source, zero-companion Java 25 language server (@cue2code/java-lsp-wasm) compiling OpenJDK 25 javac via TeaVM 0.14.1 WasmGC inside a standard module Web Worker (/runtimes/java/lsp-worker.js) against a stripped 7,367-class jdk25-api-stubs.bin archive, with optional local JDK javacs fallback (/api/java/lsp), synthetic LeetCode support-type wrapping/unshifting, auto-import completion synthesis, and unresolved-symbol quick fixes."
+summary: "Runs a Java 25 language server in a browser Web Worker by compiling OpenJDK javac to WebAssembly with TeaVM, with an optional local JDK fallback, LeetCode helper types, auto-import completions and quick fixes for unresolved symbols."
 ---
 
 # Java Browser LSP

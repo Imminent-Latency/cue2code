@@ -25,7 +25,7 @@ implements:
   - "[[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]"
 aliases:
   - "Promptbook Panel and Composer"
-summary: "Implements Cue2Code's Promptbook chat UI across both timed LeetCode assessments (JavaHelpChat, JavaHelpLog) and the untimed Advent of Code workbench (AocHelpChat), built atop the shared PromptbookPanel shell and ChatComposer form with thread switching, optimistic/crash-resilient submission, two-step recording delivery, inline AI feedback, and live agent activity telemetry."
+summary: "Implements the Promptbook chat UI for timed LeetCode assessments and the Advent of Code workbench, on a shared panel and composer with thread switching, crash-resilient submission, recording delivery, inline AI feedback and live agent activity."
 ---
 
 # Promptbook Panel and Composer

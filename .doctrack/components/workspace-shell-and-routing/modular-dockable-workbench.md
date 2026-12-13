@@ -28,7 +28,7 @@ related:
   - "[[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]"
 aliases:
   - "Modular Dockable Workbench (Standalone IDE and Built-in Extensions)"
-summary: "Assembles the packaged workbench shell into a batteries-included browser IDE (<DefaultWorkbench /> in @cue2code/ide), mounts it full-viewport at /ide, and provides the built-in extension panes that plug into the shell through WorkbenchExtensionHost: Search, Outline, Settings, the AI assistant, the command palette and the status bar."
+summary: "Assembles the packaged workbench shell into a ready-made browser IDE (DefaultWorkbench in @cue2code/ide), mounts it at /ide and supplies its built-in panes: Search, Outline, Settings, the AI assistant, the command palette and the status bar."
 ---
 
 # Modular Dockable Workbench (Standalone IDE and Built-in Extensions)
