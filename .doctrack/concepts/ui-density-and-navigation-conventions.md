@@ -44,7 +44,7 @@ The presentation rules every Cue2Code page follows. They were established over f
 - A link that opens in a new tab ends with lucide `ArrowUpRight` at 14px (class `inline-link-icon` in `app/globals.css`), never a typed "↗". Counts use real singular and plural forms ("1 run", "8 runs"), never "run(s)", and are written as words ("6 stars", never "★ 6").
 - A button's trailing icon says what the button does: `ArrowRight` goes to another page in the app, `ArrowUpRight` opens a new tab, `RotateCcw` checks or loads again ("Check again", "Retry problem list", "Refresh runtimes"). A list row that opens its record ends with `ChevronRight` (problem list, Sessions, recent workflows).
 - A data series is marked by a dot in the series colour followed by its label (chart legends, the provider family beside a model on `/docs/leaderboards`), never by a coloured pill.
-- Cue2Code currently uses no logo mark or favicon — sidebar and onboarding render wordmark-only `"cue2code"`. lucide `Code2` means "code" and is never used as the brand.
+- Cue2Code uses the browser extension’s terminal artwork as its placeholder brand icon. It appears beside the wordmark in the sidebar, onboarding, and Docs, and supplies the browser and install icons. Lucide `Code2` retains its “code” meaning.
 
 **Switch hierarchy (never more than three levels)**
 1. Sidebar (`PRIMARY_NAV` in `components/workspace.tsx`). It lists places to practise and review. Settings, Docs and a host's account entries are in the profile menu at the foot of the sidebar.
@@ -129,7 +129,7 @@ graph LR
 - [[decisions/chose-profile-menu-for-settings-docs-and-account|Chose the Profile Menu for Settings, Docs and Account Entries]] records why the sidebar lists only practice destinations and what moved into the profile menu.
 - [[decisions/chose-host-reported-ai-allowance-meter|Chose a Host-Reported AI Allowance Meter]] records the sidebar meter: a neutral bar and a percentage, amber from 80%, red with "AI limit reached" at the limit, the reset time shown only from amber, and the figures in Settings › AI.
 - [[decisions/chose-state-derived-extension-setup|Chose a State-Derived Extension Setup with Its Own Screen and an Onboarding Step]] records browser extension setup: three stages derived from the bridge probes, the `/extension` screen, the optional onboarding step, and the alternatives rejected.
-- [[decisions/chose-c-squared-placeholder-logo|Chose the "c squared" Mark as a Placeholder Logo]] records the placeholder logo mark and the candidates rejected, including two that resembled other developer-tool logos.
+- [[decisions/chose-c-squared-placeholder-logo|Chose the "c squared" Mark as a Placeholder Logo]] records the retired mark and the candidates rejected, including two that resembled other developer-tool logos.
 - [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]: level-2 tabs are part of the URL; level-3 switches are local state and are not deep-linkable.
 - Presentation changes must not change behaviour: no changes to data flow, API calls or route contracts, and every capability stays reachable.
 - UI tests assert on rendered component output (`renderToStaticMarkup` in `tests/ui-modules.test.ts`, `tests/overlay-toast.test.ts`, `tests/report-problem.test.ts`); check them when changing rendered labels or ARIA attributes. `tests/practice-metrics.test.ts` and `tests/ide-extensions.test.ts` also match label text, and `tools/verify-ide-e2e.mjs` types command names into the palette.

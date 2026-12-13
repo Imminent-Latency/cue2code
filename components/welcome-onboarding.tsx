@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { Button, Panel } from "./ui";
+import { BrandIcon } from "./brand-icon";
 import { ReportProblemButton } from "./report-problem";
 import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { ConnectionLine } from "./connections-view";
@@ -296,6 +297,7 @@ export default function WelcomeOnboarding({
         className={`onboarding-topbar${accountLink ? " with-account" : ""}`}
       >
         <div className="onboarding-brand">
+          <BrandIcon />
           <span>
             cue2<span className="brand-light">code</span>
           </span>
