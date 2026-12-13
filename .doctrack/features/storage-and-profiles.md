@@ -36,7 +36,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Storage and Profiles"
-summary: "Provides Cue2Code's local-first persistence layer, multi-profile filesystem/SQLite isolation, sandbox separation, crash-safe snapshot backup/restore/reset workflows, local-only HTTP security boundaries."
+summary: "Provides Cue2Code's local-first persistence layer, multi-profile filesystem/SQLite isolation, sandbox separation, crash-safe snapshot backup/restore/reset workflows, local-only HTTP security boundaries, and server startup/recovery lifecycle."
 ---
 
 # Storage and Profiles

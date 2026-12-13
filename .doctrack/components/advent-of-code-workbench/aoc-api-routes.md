@@ -23,7 +23,7 @@ depends_on:
   - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
 aliases:
   - "AoC API Routes"
-summary: "Exposes the Node.js Next.js App Router HTTP endpoints for Advent of Code calendar/day state, disk workspace file CRUD, NDJSON streaming terminal & batch code execution, Promptbook reference help."
+summary: "Exposes the Node.js Next.js App Router HTTP endpoints for Advent of Code calendar/day state, disk workspace file CRUD, NDJSON streaming terminal & batch code execution, Promptbook reference help, and visit/snapshot telemetry."
 ---
 
 # AoC API Routes
@@ -89,4 +89,4 @@ sequenceDiagram
 ```
 
 ## Relationships
-- **Depends on**: [[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]], [[components/advent-of-code-workbench/aoc-local-runner|AoC Local Runner]], [[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]], [[features/storage-and-profiles|Storage and Profiles]] (`lib/http.ts`, `lib/store.ts`, `lib/profiles.ts`, `lib/practice-storage.mjs`), [[features/promptbook-reference-help|Promptbook Reference Help]] (`lib/agents.ts`, `lib/promptbook.ts`, `lib/editor-context.ts`)
+- **Depends on**: [[features/storage-and-profiles|Storage and Profiles]] (`lib/http.ts`, `lib/store.ts`, `lib/profiles.ts`, `lib/practice-storage.mjs`), [[features/promptbook-reference-help|Promptbook Reference Help]] (`lib/agents.ts`, `lib/promptbook.ts`, `lib/editor-context.ts`)

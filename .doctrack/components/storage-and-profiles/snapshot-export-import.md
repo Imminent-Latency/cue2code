@@ -88,5 +88,5 @@ sequenceDiagram
 Diagnostic archive export and restore are available in Settings through `/api/data/diagnostics` and through the standalone command. Settings restore adds missing reports by ID and missing feedback by ID or subject in a single transaction in one diagnostics database. The dry run token verifies the scope, archive checksum, and exact entries to add. SQLite rolls back any partial insertion. The existing library recovery journal still handles operations that change several stores. See [[guides/diagnostic-artifact-rollback|Diagnostic Artifact Compatibility and Rollback]].
 
 ## Relationships
-- **Used by**: [[components/storage-and-profiles/data-management-ui|Data Management UI]], [[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]] (`recover-data.ts`)
+- **Used by**: [[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]] (`recover-data.ts`)
 - **Cross-feature**: [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] (`mergeRatingSnapshots`, `evidenceFromAttempt`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agentSettingsSchema`, `lowSettings`)

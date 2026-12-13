@@ -80,9 +80,6 @@ flowchart TD
 - **Strangler migration surface**: `lib/agents.ts` delegates runtime orchestration to `lib/harness/` and `lib/harnesses/` slices while maintaining backward compatibility for callers and existing persisted `Evaluation` records (`isDebriefReady()` handles both inline legacy debriefs and async `debriefStatus: "ready"`).
 
 ## Related Documentation
-- [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
-- [[features/coaching-and-reflection|Coaching and Reflection]]
-- [[features/agent-eval-suite|Agent Eval Suite]]
 - [[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]
 - [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]
 - [[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]

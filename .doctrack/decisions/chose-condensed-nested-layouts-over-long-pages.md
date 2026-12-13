@@ -108,7 +108,3 @@ flowchart TD
 - [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]
 - [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]
 - [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector over Inline Flags]]
-- [[features/agent-eval-suite|Agent Eval Suite]]
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
-- [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]

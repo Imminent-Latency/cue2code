@@ -32,7 +32,7 @@ related:
   - "[[references/imported/PRESCRIPTION_AND_ONBOARDING_DESIGN|Prescription and Onboarding Design]]"
 aliases:
   - "Skill Ratings and Worker"
-summary: "Implements Cue2Code's hierarchical Glicko/Bradley-Terry skill rating engine, FSRS-style concept stability tracker, 5-slot Director intent scheduler, SQLite event ledger, single-flight background rating drain worker."
+summary: "Implements Cue2Code's hierarchical Glicko/Bradley-Terry skill rating engine, FSRS-style concept stability tracker, 5-slot Director intent scheduler, SQLite event ledger, single-flight background rating drain worker, client-safe visualization geometry builders, and /api/ratings endpoint."
 ---
 
 # Skill Ratings and Worker
@@ -98,6 +98,6 @@ flowchart TD
 - **`buildPracticeInsights()`**: Computes pacing (`solvingTime`, median/avg, budget utilization, Easy/Medium/Hard breakdown and the IDs behind the timeout count), independence (`referenceFreeCount`, `avgLookups`, `cleanCompileCount`, `firstSubmitAcceptedCount`, `avgRunsPerAttempt`), and reflection alignment across `approach`, `timeComplexity`, `spaceComplexity` into 4 quadrants (`solid`, `codeAheadOfConcept`, `conceptClarifiedAfterStruggle`, `stillBuilding`).
 
 ## Relationships
-- **Depends on**: [[components/ratings-memory-and-prescription/rating-attribution-harness|Rating Attribution Harness]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`catalog-sync`), [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`agent-traces`), [[features/storage-and-profiles|Storage and Profiles]] (`store`, `profiles`), [[features/assessment-and-recording|Assessment and Recording]] (`assessment-time`), [[features/editor-and-languages|Editor and Languages]] (`languages`)
+- **Depends on**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`catalog-sync`), [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`agent-traces`), [[features/storage-and-profiles|Storage and Profiles]] (`store`, `profiles`), [[features/assessment-and-recording|Assessment and Recording]] (`assessment-time`), [[features/editor-and-languages|Editor and Languages]] (`languages`)
 
 The rating store persists the canonical language ID for all six practice languages and includes it in rating snapshots. The local settings mirror applies only when local profiles are available.

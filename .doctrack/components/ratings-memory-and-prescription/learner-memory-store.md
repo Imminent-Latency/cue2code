@@ -25,7 +25,7 @@ related:
   - "[[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]"
 aliases:
   - "Learner Memory Store"
-summary: "Manages persistent coaching preferences, FTS5-indexed skill evidence extracted from sealed attempts, learner corrections/exclusions."
+summary: "Manages persistent coaching preferences, FTS5-indexed skill evidence extracted from sealed attempts, learner corrections/exclusions, and per-reply memory-use audit receipts, exposed via LearnerContext runtime tools, /api/memory, and CoachMemory."
 ---
 
 # Learner Memory Store

@@ -30,7 +30,7 @@ related:
   - "[[interfaces/workspace-route-contract|Workspace Route Contract]]"
 aliases:
   - "App Router and Paths"
-summary: "Provides the Next.js App Router entry points, forced-dark Mantine v8 theme configuration, global design tokens/stylesheets."
+summary: "Provides the Next.js App Router entry points, forced-dark Mantine v8 theme configuration, global design tokens/stylesheets, and bidirectional canonical URL path parsing/formatting so every deep link resolves into the persistent client workspace shell."
 ---
 
 # App Router and Paths

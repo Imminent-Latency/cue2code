@@ -26,7 +26,7 @@ related:
   - "[[references/imported/PRESCRIPTION_AND_ONBOARDING_DESIGN|Prescription and Onboarding Design]]"
 aliases:
   - "Prescription Planner"
-summary: "Orchestrates personalized next-problem selection, 24h context-keyed prescription caching, browser-bridged LeetCode problem inspection and custom type stubbing, session gating, conversational steering dispatch."
+summary: "Orchestrates personalized next-problem selection, 24h context-keyed prescription caching, browser-bridged LeetCode problem inspection and custom type stubbing, session gating, conversational steering dispatch, and /api/prescription."
 ---
 
 # Prescription Planner
@@ -86,7 +86,7 @@ flowchart TD
 - `POST` discriminated actions: `start`, `catalog-result` (feeds `answerCatalogRequest()`), `coach` (wrapped in `registerActiveRun(PRESCRIPTION_COACH_RUN_KEY)` + `withAbortSignal()`), `stop-coach` (`cancelAndWait(..., 5000)`), and `reveal-spoiler`.
 
 ## Relationships
-- **Used by**: [[components/ratings-memory-and-prescription/prescription-ui-and-coach|Prescription UI and Coach]], [[features/assessment-and-recording|Assessment and Recording]] (`resolveLaunchPrescription` on attempt start)
-- **Depends on**: [[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]], [[components/ratings-memory-and-prescription/learner-memory-store|Learner Memory Store]], [[components/ratings-memory-and-prescription/prescription-steerer|Prescription Steerer]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`leetcode-support`, `validation`), [[features/storage-and-profiles|Storage and Profiles]]
+- **Used by**: [[features/assessment-and-recording|Assessment and Recording]] (`resolveLaunchPrescription` on attempt start)
+- **Depends on**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`leetcode-support`, `validation`)
 
 When a host implements `PracticeSessionUsage`, the prescription job ID also identifies its search. A reroll links to the previous recommendation, generation emits a ready or failed outcome, and a saved assessment carries its chosen recommendation ID to the host. The planner's model calls inherit the search ID while pre-search rating work remains attributed to its own assessments.

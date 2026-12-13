@@ -66,4 +66,4 @@ flowchart TD
   - When `id` is provided, calls `getEvalTraceDetail(q.run, q.id, q.raw === "1")` returning `{ runId, detail, digest }`.
 
 ## Relationships
-- **Depends on**: [[components/agent-eval-suite/eval-suite-store-and-hints|Eval Suite Store and Hints]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`lib/http` `localRequest`, `json`, `failure`)
+- **Depends on**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`lib/http` `localRequest`, `json`, `failure`)

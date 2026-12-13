@@ -23,7 +23,7 @@ related:
   - "[[references/imported/STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION|Stage-C SDK Pilot Results and Recommendation]]"
 aliases:
   - "Eval Suite Store and Hints"
-summary: "Provides the server-side filesystem/SQLite reader, statistical comparison engine, leaderboard aggregator, trace digest builder, human-label persistence."
+summary: "Provides the server-side filesystem/SQLite reader, statistical comparison engine, leaderboard aggregator, trace digest builder, human-label persistence, and model-picker performance hint cache for Cue2Code's evaluation suite."
 ---
 
 # Eval Suite Store and Hints

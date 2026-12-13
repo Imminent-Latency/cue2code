@@ -66,6 +66,4 @@ Cue2Code's Monaco editor, 6-language browser WASM LSP/runner stack, and modular 
 ## Related Documentation
 - [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]
 - [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
-- [[features/editor-and-languages|Editor and Languages]]
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
 - [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]

@@ -86,7 +86,7 @@ flowchart TD
 ```
 
 ## Relationships
-- **Cross-cuts**: [[features/advent-of-code-workbench|Advent of Code Workbench]] (`lib/aoc-bridge.ts` parallels `lib/leetcode-bridge.ts`), [[features/editor-and-languages|Editor and Languages]]
+- **Cross-cuts**: [[features/advent-of-code-workbench|Advent of Code Workbench]] (`lib/aoc-bridge.ts` parallels `lib/leetcode-bridge.ts`)
 
 The demo omits the bridge when requesting connection alerts. AI availability and editor warnings still reach the workspace.
 

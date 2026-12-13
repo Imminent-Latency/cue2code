@@ -24,7 +24,7 @@ related:
   - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
 aliases:
   - "Practice Server Lifecycle"
-summary: "Orchestrates local-first startup, crash recovery, legacy SQLite separation, periodic verified backups, CLI backup/restore, static browser runtime, editor and spellchecker asset staging."
+summary: "Orchestrates local-first startup, crash recovery, legacy SQLite separation, periodic verified backups, CLI backup/restore, static browser runtime, editor and spellchecker asset staging, and the /api/state workspace bootstrap and attempt-launch endpoint."
 ---
 
 # Practice Server Lifecycle

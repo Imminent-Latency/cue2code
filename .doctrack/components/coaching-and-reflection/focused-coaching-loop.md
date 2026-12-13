@@ -81,5 +81,5 @@ flowchart TD
 - **`runFocusedCoach()` / `coach()` (`lib/harnesses/focused-coach/runner.ts`)**: Calls `runtime.run("coach", ...)` with `learnerOptions(a, "coach", memory)`, `disableResearch: true`, `skipEvidenceAudit: true`, `FOCUSED_COACH_MAX_ROUNDS = 2`, and `validateOutput` calling `coachingResultSchema.parse` + `validateUnderstanding`.
 
 ## Relationships
-- **Used by**: [[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]] (`app/api/agent/route.ts`), [[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]], [[features/assessment-and-recording|Assessment and Recording]] (`lib/coaching-service.ts`), [[features/agent-eval-suite|Agent Eval Suite]]
-- **Depends on**: [[components/coaching-and-reflection/debrief-synthesizer|Debrief Synthesizer]] (provides `exercise`), [[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]], [[features/storage-and-profiles|Storage and Profiles]]
+- **Used by**: [[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]] (`app/api/agent/route.ts`), [[features/assessment-and-recording|Assessment and Recording]] (`lib/coaching-service.ts`)
+- **Depends on**: [[components/coaching-and-reflection/debrief-synthesizer|Debrief Synthesizer]] (provides `exercise`)

@@ -19,7 +19,7 @@ related:
   - "[[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]"
 aliases:
   - "File Explorer and Tree"
-summary: "Validates and constructs deterministic hierarchical project trees and renders the interactive multi-file FileExplorer dock pane with inline CRUD, drag-and-drop reparenting, folder auto-expansion."
+summary: "Validates and constructs deterministic hierarchical project trees and renders the interactive multi-file FileExplorer dock pane with inline CRUD, drag-and-drop reparenting, folder auto-expansion, and portal context menus."
 ---
 
 # File Explorer and Tree

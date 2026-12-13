@@ -27,7 +27,7 @@ related:
   - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
 aliases:
   - "Promptbook Threads and Service"
-summary: "Manages Promptbook multi-thread derivation, redacted evidence projections and recording moments, recording-anchored two-phase request/deliver/stop persistence."
+summary: "Manages Promptbook multi-thread derivation, redacted evidence projections and recording moments, recording-anchored two-phase request/deliver/stop persistence, and the local-only /api/java-help HTTP route handler with per-attempt concurrency locking, tracing, and cooperative cancellation."
 ---
 
 # Promptbook Threads and Service

@@ -23,7 +23,7 @@ related:
   - "[[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]"
 aliases:
   - "Prescription Steerer"
-summary: "Zero-tool LLM steering harness that translates conversational learner scheduling requests into structured Director overrides and provisional preference proposals."
+summary: "Zero-tool LLM steering harness that translates conversational learner scheduling requests into structured Director overrides and provisional preference proposals while enforcing anti-spoiler protection during selection-mode sessions."
 ---
 
 # Prescription Steerer

@@ -62,11 +62,7 @@ flowchart LR
 - **Explicit profile-switch reset**: Because `Workspace` stays mounted across routes, `teardownSessionForProfileChange()` must explicitly stop in-flight agent calls, flush/pause `Recorder`, release Web Locks, reset sub-view state to `"today"`, and reset the browser path to `/`.
 
 ## Related Documentation
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
 - [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]
 - [[interfaces/workspace-route-contract|Workspace Route Contract]]
 - [[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]]
 - [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]
-- [[features/assessment-and-recording|Assessment and Recording]]
-- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
-- [[features/agent-eval-suite|Agent Eval Suite]]

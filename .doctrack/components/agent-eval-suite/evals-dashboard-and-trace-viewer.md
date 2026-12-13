@@ -30,7 +30,7 @@ related:
   - "[[references/imported/STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION|Stage-C SDK Pilot Results and Recommendation]]"
 aliases:
   - "Evals Dashboard and Trace Viewer"
-summary: "Renders Cue2Code's 5-tab /evals dashboard for browsing cross-run leaderboards, single-run KPI gates, paired Stage-B vs. Stage-C comparisons, interactive results matrices with human spot-labeling, SVG telemetry charts."
+summary: "Renders Cue2Code's 5-tab /evals dashboard for browsing cross-run leaderboards, single-run KPI gates, paired Stage-B vs. Stage-C comparisons, interactive results matrices with human spot-labeling, SVG telemetry charts, and SQLite multi-stage trace inspection."
 ---
 
 # Evals Dashboard and Trace Viewer
@@ -98,4 +98,4 @@ flowchart TD
 - **Copy**: `/docs/usage` quotes Settings labels exactly as the app shows them ("Problem library", "Evidence verification", "Background & usage controls"); check them when a Settings label changes.
 
 ## Relationships
-- **Depends on**: [[components/agent-eval-suite/eval-api-routes|Eval API Routes]], [[components/agent-eval-suite/eval-suite-store-and-hints|Eval Suite Store and Hints]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`workflow-trace-visuals`, `agent-workflow-graph`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`ui`, `overlay-toast`, `coach-text`)
+- **Depends on**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`workflow-trace-visuals`, `agent-workflow-graph`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`ui`, `overlay-toast`, `coach-text`)

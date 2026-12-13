@@ -76,5 +76,5 @@ flowchart TD
   - Rejects `exercise.prompt` matching `RUBRIC_LEAK_RE` (`hasExerciseRubricLeak`: `rubric:`, `expected answer:`, `model answer:`, `grading criteria:`, `answer key:`).
 
 ## Relationships
-- **Used by**: [[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]] (`reflection-service.ts`, `app/api/agent/route.ts`), [[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`evaluate()`), [[features/agent-eval-suite|Agent Eval Suite]]
-- **Depends on**: [[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]] (`recording-indexer`, `receipt-validator`, `question-review`), [[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]], [[features/assessment-and-recording|Assessment and Recording]], [[features/editor-and-languages|Editor and Languages]]
+- **Used by**: [[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]] (`reflection-service.ts`, `app/api/agent/route.ts`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`evaluate()`)
+- **Depends on**: [[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]] (`recording-indexer`, `receipt-validator`, `question-review`)

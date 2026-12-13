@@ -30,7 +30,7 @@ related:
   - "[[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]"
 aliases:
   - "Human AI Feedback System"
-summary: "Captures structured human sentiment ratings and optional explanations across 11 AI interaction targets, snapshots full redaction-clean eval bundles into SQLite, exports JSONL datasets via /api/feedback."
+summary: "Captures structured human sentiment ratings and optional explanations across 11 AI interaction targets, snapshots full redaction-clean eval bundles into SQLite, exports JSONL datasets via /api/feedback, and renders inline, modal, and dataset-browser UIs."
 ---
 
 # Human AI Feedback System
@@ -95,4 +95,4 @@ flowchart TD
 - **`AiFeedbackView` (`ai-feedback-view.tsx`)**: Follows the Workflows layout: one row of 5 compact `StatTile` rollups (`.ai-feedback-stat`, sentence-case label, positive/negative edge tone; 4 sentiments + positive rate `%`, all-time and unfiltered), a `diag-toolbar` with kind/sentiment filters on the left and `"Refresh"` + `"Export JSONL"` download link on the right, list/detail grid (`"N ratings · newest first"`, filtered empty line, row `title`), and an `"About this dataset"` footer disclosure holding the help copy. Live refresh on `"cue2code-ai-feedback-changed"`, `CoachText` output preview (`h4` "AI output"), and raw bundle JSON inspector; errors route through `useManagedToast("ai-feedback-error", ...)`.
 
 ## Relationships
-- **Depends on**: [[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]], [[features/storage-and-profiles|Storage and Profiles]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-settings-store`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`)
+- **Depends on**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-settings-store`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`)

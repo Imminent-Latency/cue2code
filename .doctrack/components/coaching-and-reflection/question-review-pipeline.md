@@ -30,7 +30,7 @@ related:
   - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
 aliases:
   - "Question Review Pipeline"
-summary: "Executes the private 3-stage forensic Question Review pipeline with deterministic recording pre-indexing, receipt-backed normalization."
+summary: "Executes the private 3-stage forensic Question Review pipeline with deterministic recording pre-indexing, receipt-backed normalization, and notebook/parallel tool execution so the reflection coach receives only verified or cleanly scoped investigative findings."
 ---
 
 # Question Review Pipeline

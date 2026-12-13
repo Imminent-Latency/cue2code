@@ -34,7 +34,7 @@ related:
   - "[[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]]"
 aliases:
   - "Profile Registry"
-summary: "Manages multi-profile directory and SQLite path resolution, atomic profiles.json registry CRUD, per-profile snapshot/backup primitives, per-profile environment extras, browser localStorage/IndexedDB cleanup."
+summary: "Manages multi-profile directory and SQLite path resolution, atomic profiles.json registry CRUD, per-profile snapshot/backup primitives, per-profile environment extras, browser localStorage/IndexedDB cleanup, the /api/profiles endpoint, and the ProfileSwitcher UI."
 ---
 
 # Profile Registry
@@ -88,7 +88,7 @@ Every profile isolates its own databases, backups, snapshots, and AoC workspaces
 - **`components/profile-switcher.tsx`**: Renders `ProfileSwitcher` (`sidebar`, `pill` and `settings` variants) with Mantine `Menu` and `Modal` workflows for creating, switching, renaming and deleting profiles while honoring `sandboxMode` and `lockedToEnvDatabase`. `menuExtras` appends entries after the profile actions (the sidebar passes Settings, Docs and a host's account entries). With extras the trigger stays enabled while the app is busy and the profile items carry the disabled state; the profile section is left out when there is one profile and `managementAvailable` is `false`; and before profiles have loaded the sidebar shows a "Menu" trigger holding only the extras. The `settings` variant is one bordered card whose first row holds the title, help and "New profile"; the "Manage profiles" dialog shows the same rows under a one-line intro. Deleting needs the word `DELETE` typed: the row gains the class `confirming` and wraps, with a full-width `<label class="profile-delete-prompt">` naming the profile above the field, "Delete profile" and "Cancel", so it fits the 520px dialog.
 
 ## Relationships
-- **Depends on**: [[components/storage-and-profiles/http-and-validation|HTTP and Validation]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-settings-store`, `agent-traces`), [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] (`skill-ratings`)
+- **Depends on**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-settings-store`, `agent-traces`), [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] (`skill-ratings`)
 
 When local profile management is disabled, the workspace summarizes the bound practice store. Its language, onboarding state and non-demo attempt count come from that store. The runtime can supply a stable browser-safe `practiceProfileId` for resume and feedback state. Local profiles continue to use the filesystem registry. The browser carries an older default resume pointer forward only when the active store contains that attempt, and only for the default profile.
 

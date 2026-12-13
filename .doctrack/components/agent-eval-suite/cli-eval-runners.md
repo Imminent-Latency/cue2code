@@ -52,7 +52,7 @@ related:
   - "[[references/imported/UNIFIED_AGENT_HARNESS_ARCHITECTURE|Unified Agent Harness Architecture]]"
 aliases:
   - "CLI Eval Runners"
-summary: "Provides Cue2Code's isolated CLI evaluation orchestrator, 5 modular Phase 1–5 benchmark runners under tools/evals/, runtime/ACP/trace smoke probes, targeted live regression harnesses."
+summary: "Provides Cue2Code's isolated CLI evaluation orchestrator, 5 modular Phase 1-5 benchmark runners under tools/evals/, runtime/ACP/trace smoke probes, targeted live regression harnesses, and offline Pages-history snapshot import/validation scripts."
 ---
 
 # CLI Eval Runners

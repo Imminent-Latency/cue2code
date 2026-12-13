@@ -19,7 +19,7 @@ related:
   - "[[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]"
 aliases:
   - "Java and C++ Doc Providers"
-summary: "Implements the concrete ReferenceLanguageProvider plugins for Java 25 and C++23, supplying local curated doc indexes for candidate scoring/prefetch, strict official URL allowlists, solution entry-point regexes."
+summary: "Implements the concrete ReferenceLanguageProvider plugins for Java 25 and C++23, supplying local curated doc indexes for candidate scoring/prefetch, strict official URL allowlists, solution entry-point regexes, and readDoc delegation to Cue2Code's verified language reference tools."
 ---
 
 # Java and C++ Doc Providers

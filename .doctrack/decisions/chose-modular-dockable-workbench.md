@@ -74,10 +74,6 @@ flowchart TD
 - **Lightweight lexical runnable detection**: `findRunnableGutterLines()` parses syntax lexically without waiting on full browser JVM (`javacs`) or `clangd` initialization, though exotic C++ macro-generated `main` definitions remain intentionally outside its heuristic.
 
 ## Related Documentation
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
-- [[features/editor-and-languages|Editor and Languages]]
-- [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- [[features/promptbook-reference-help|Promptbook Reference Help]]
 - [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]]
 - [[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]]
 - [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]

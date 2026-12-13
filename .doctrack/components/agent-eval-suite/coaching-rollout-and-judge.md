@@ -24,7 +24,7 @@ related:
   - "[[references/imported/AGENT_EVALS_DESIGN|Agent Evals Design]]"
 aliases:
   - "Coaching Rollout and Judge"
-summary: "Discovers historical deliberate-practice attempts for prefix-safe single-turn coaching evaluation, orchestrates multi-turn simulated learner rollouts with distilled personas."
+summary: "Discovers historical deliberate-practice attempts for prefix-safe single-turn coaching evaluation, orchestrates multi-turn simulated learner rollouts with distilled personas, and invokes isolated agy CLI subprocesses for schema-validated LLM judging and persona simulation."
 ---
 
 # Coaching Rollout and Judge

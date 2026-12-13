@@ -63,7 +63,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Agent Eval Suite"
-summary: "Provides Cue2Code's optional isolated offline/live benchmarking infrastructure, multi-turn simulated learner rollouts, agy CLI structured LLM-as-judge scoring, Phase 1–5 unified harness quality gates."
+summary: "Provides Cue2Code's optional isolated offline/live benchmarking infrastructure, multi-turn simulated learner rollouts, agy CLI structured LLM-as-judge scoring, Phase 1-5 unified harness quality gates."
 ---
 
 # Agent Eval Suite

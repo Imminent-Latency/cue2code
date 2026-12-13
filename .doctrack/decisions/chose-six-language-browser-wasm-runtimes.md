@@ -50,7 +50,4 @@ Cue2Code originally supported only Java 25 (via CheerpJ `javacs` Web Worker) and
 - Untracked research clones under `spikes/browser-runtimes/vendor/` (including `ra-monaco-astro` and broken-symlinked `b-jvm`) are permanently removed and excluded.
 
 ## Related Documentation
-- [[features/editor-and-languages|Editor and Languages]]
-- [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- [[features/promptbook-reference-help|Promptbook Reference Help]]
 - [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]

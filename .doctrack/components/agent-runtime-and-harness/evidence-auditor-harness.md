@@ -85,4 +85,4 @@ flowchart TD
   - Fires `onAuditFailed` (allowing callers to persist `PendingReflectionDraft` checkpoints) and calls `grantRecoveryAllowance(4)` before each `invokeRepair()`.
 
 ## Relationships
-- **Depends on**: [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]] (`agent-evidence`), [[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]], [[features/coaching-and-reflection|Coaching and Reflection]] (`reflection`, `reflection-notebook`), [[features/assessment-and-recording|Assessment and Recording]] (`recording`, `assessment-time`)
+- **Depends on**: [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]] (`agent-evidence`), [[features/coaching-and-reflection|Coaching and Reflection]] (`reflection`, `reflection-notebook`), [[features/assessment-and-recording|Assessment and Recording]] (`recording`, `assessment-time`)

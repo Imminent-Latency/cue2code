@@ -18,7 +18,7 @@ depends_on:
   - "[[components/editor-and-languages/language-registry-and-runnables|Language Registry and Snippets]]"
 aliases:
   - "Comment Spellchecker"
-summary: "Provides non-intrusive, background Web Worker spellchecking exclusively for prose inside Java and C++ code comments."
+summary: "Provides non-intrusive, background Web Worker spellchecking exclusively for prose inside Java and C++ code comments, surfacing Info-level Monaco markers and Quick Fix replacement/ignore actions without flagging code identifiers or literals."
 ---
 
 # Comment Spellchecker

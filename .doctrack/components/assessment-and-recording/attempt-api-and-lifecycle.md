@@ -23,7 +23,7 @@ implements:
   - "[[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]"
 aliases:
   - "Attempt API and Lifecycle"
-summary: "Exposes the authenticated local-only GET/POST HTTP endpoint for mutating and reading Attempt state —enforcing replay integrity, judge snapshot verification."
+summary: "Exposes the authenticated local-only GET/POST HTTP endpoint for mutating and reading Attempt state, enforcing replay integrity, judge snapshot verification, and phase-gated redaction, and renders the secondary assessment action menu."
 ---
 
 # Attempt API and Lifecycle

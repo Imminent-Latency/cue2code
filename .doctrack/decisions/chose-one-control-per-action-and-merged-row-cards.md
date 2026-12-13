@@ -129,7 +129,3 @@ flowchart TD
 - [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]]
 - [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]
 - [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
-- [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- [[features/agent-eval-suite|Agent Eval Suite]]
-- [[features/editor-and-languages|Editor and Languages]]

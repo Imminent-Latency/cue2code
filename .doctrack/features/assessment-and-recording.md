@@ -25,7 +25,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Assessment and Recording"
-summary: "Manages the timed coding assessment lifecycle, immutable UTF-16 edit/event recording and checkpointed replay, active solving-time and pause accounting, LeetCode test-case editing and judge result inspection."
+summary: "Manages the timed coding assessment lifecycle, immutable UTF-16 edit/event recording and checkpointed replay, active solving-time and pause accounting, LeetCode test-case editing and judge result inspection, background solving-chunk segmentation, completion classification, and interactive DAW-style timeline replay projection."
 ---
 
 # Assessment and Recording

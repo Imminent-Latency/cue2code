@@ -21,7 +21,7 @@ depends_on:
   - "[[features/editor-and-languages|Editor and Languages]]"
 aliases:
   - "Prescription UI and Coach"
-summary: "Provides the workspace-level prescription polling/bridge controller, the home recommendation card with selection-mode spoiler gating and prior-session evidence rendering."
+summary: "Provides the workspace-level prescription polling/bridge controller, the home recommendation card with selection-mode spoiler gating and prior-session evidence rendering, and the conversational steering drawer with quick override chips and cooperative stop support."
 ---
 
 # Prescription UI and Coach
@@ -61,6 +61,6 @@ flowchart TD
 - **Conversational Steering & Cancellation**: Submits `action: "coach"` with an `AbortController`; supports mid-flight cancellation via `"Stop"` button (`coachAbort.current?.abort()` + `POST /api/prescription { action: "stop-coach" }`) and attaches inline `AiFeedbackPrompt` (`target.kind: "prescription-coach"`) to the latest reply.
 
 ## Relationships
-- **Depends on**: [[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]], [[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]] (`PrescriptionOverrideInput`), [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`bridge`), [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`AiFeedbackPrompt`), [[features/coaching-and-reflection|Coaching and Reflection]] (`CoachText`), [[features/editor-and-languages|Editor and Languages]] (`languages`)
+- **Depends on**: [[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]] (`PrescriptionOverrideInput`), [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`bridge`), [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`AiFeedbackPrompt`), [[features/coaching-and-reflection|Coaching and Reflection]] (`CoachText`), [[features/editor-and-languages|Editor and Languages]] (`languages`)
 
 The recommendation drawer uses “Adjust with Cue” to open the coaching conversation.

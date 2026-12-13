@@ -62,7 +62,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Editor and Languages"
-summary: "Delivers Cue2Code's multi-language IDE experience for all 6 languages inside Monaco, pairing zero-companion open-source browser WASM language servers with runnable entry-point detection, comment-only spellchecking."
+summary: "Delivers Cue2Code's multi-language IDE experience for all 6 languages inside Monaco, pairing zero-companion open-source browser WASM language servers with runnable entry-point detection, comment-only spellchecking, snapshot-validated Promptbook editor context, and verified official documentation/source research tools."
 ---
 
 # Editor and Languages

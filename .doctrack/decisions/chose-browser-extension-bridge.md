@@ -69,8 +69,6 @@ sequenceDiagram
 - **Clear failure diagnostics without secret leakage**: Non-OK responses are inspected inside the worker (`rejectionDetail()` capped at 8,192 bytes) and surfaced only as typed states (`signed-out`, `verification-required`, `rate-limited`, `permissions-missing`, `extension-outdated`) rather than raw HTML or cookie data.
 
 ## Related Documentation
-- [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]
-- [[features/advent-of-code-workbench|Advent of Code Workbench]]
 - [[components/leetcode-bridge-and-catalog/chrome-extension-bridge|Chrome Extension Bridge]]
 - [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]]
 - [[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]]

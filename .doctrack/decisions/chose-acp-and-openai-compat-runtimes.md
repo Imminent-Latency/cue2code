@@ -71,7 +71,6 @@ flowchart TD
 - **Lifecycle & secret hygiene**: `AgentRuntime.close()` must tear down Codex, `AcpRuntimePool` subprocesses/sockets, and `OpenAiCompatRuntime` caches on exit, while provider API keys in ".local/openai-providers.json" are stored `0o600`, masked in `/api/agent/providers`, and redacted from HTTP error diagnostics (`sanitizeHttpErrorBody`).
 
 ## Related Documentation
-- [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
 - [[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]]
 - [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]]
 - [[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]]

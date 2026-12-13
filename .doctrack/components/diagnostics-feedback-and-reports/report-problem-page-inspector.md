@@ -21,7 +21,7 @@ related:
   - "[[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]"
 aliases:
   - "Report Problem Page Inspector"
-summary: "Implements the global \"Report a problem\" capture flow that freezes a viewport JPEG screenshot via modern-screenshot, aggregates live page/editor context from mounted views, lets the user visually pick a DOM element."
+summary: "Implements the global \"Report a problem\" capture flow that freezes a viewport JPEG screenshot via modern-screenshot, aggregates live page/editor context from mounted views, lets the user visually pick a DOM element, and submits a page-report bundle to /api/review-flags."
 ---
 
 # Report Problem Page Inspector
@@ -61,5 +61,5 @@ stateDiagram-v2
 - Screenshot capture excludes problem descriptions and the personal input editor. Protected selections retain their bounds and omit visible text. Portable diagnostic archives carry validated JSON and leave legacy screenshot bytes in the local store.
 
 ## Relationships
-- **Depends on**: [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`, `reportRouteHref` opens Settings → Reports)
+- **Depends on**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`, `reportRouteHref` opens Settings → Reports)
 - **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (global shell header/provider), [[features/editor-and-languages|Editor and Languages]] (`useRegisterReportContext`)

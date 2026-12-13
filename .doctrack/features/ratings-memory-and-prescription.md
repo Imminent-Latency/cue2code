@@ -43,7 +43,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Ratings, Memory, and Prescription"
-summary: "Drives Cue2Code's longitudinal learning loop: extracts and indexes dated skill evidence and revisioned coaching preferences in SQLite."
+summary: "Drives Cue2Code's longitudinal learning loop."
 ---
 
 # Ratings, Memory, and Prescription

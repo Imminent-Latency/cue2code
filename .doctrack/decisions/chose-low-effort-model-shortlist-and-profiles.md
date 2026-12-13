@@ -65,6 +65,5 @@ Although `clef:27b` returns decision-head probabilities in `0.41s–1.00s` media
 - `recommendedDefaultProfile()` and `recommendedDefaultSettings()` provide programmatic access to the cross-provider or single-provider default without altering `Low` baseline `baselineAgentModel()` semantics or test isolation.
 
 ## Related Documentation
-- [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
 - [[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]]
 - [[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]

@@ -70,7 +70,6 @@ flowchart TD
 - **Process-local store cache**: When running without an explicit `StorageProvider`, `globalThis.duoPracticeStores` caches open `AttemptStore` instances per profile path; profile deletion, restore, and Next.js HMR must explicitly await `closeProfileStores()` (plus `closeProfileTraceStores()` and `closeProfileAocStores()`) before replacing or deleting underlying SQLite files. (Note: `[[decisions/chose-async-sql-database-adapter]]` layers an async `SqlDatabase` + `StorageProvider` adapter over `node:sqlite` for clean per-scope and custom driver pluggability.)
 
 ## Related Documentation
-- [[features/storage-and-profiles|Storage and Profiles]]
 - [[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]
 - [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]
 - [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]

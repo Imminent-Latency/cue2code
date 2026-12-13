@@ -27,7 +27,7 @@ related:
   - "[[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]"
 aliases:
   - "Review Flags Store and UI"
-summary: "Manages durable problem reports and legacy review flags in SQLite with on-disk 0o600 screenshot binary storage, idempotent capture of linked attempts/prescriptions/traces/AgentSettings."
+summary: "Manages durable problem reports and legacy review flags in SQLite with on-disk 0o600 screenshot binary storage, idempotent capture of linked attempts/prescriptions/traces/AgentSettings, local-only HTTP access via /api/review-flags, and the ReviewFlags report browser UI."
 ---
 
 # Review Flags Store and UI
@@ -85,4 +85,4 @@ flowchart TD
 - The screenshot is scaled to fit inside `.report-screenshot-frame.detail` (max 360px tall, never cropped) within an image-sized `.review-captured-shot` stage, so the `computeHighlightPercentBox()` percentage box always lands on the captured element.
 
 ## Relationships
-- **Depends on**: [[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]], [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]], [[features/storage-and-profiles|Storage and Profiles]], [[features/editor-and-languages|Editor and Languages]] (`editor-context`), [[features/assessment-and-recording|Assessment and Recording]] (`replay`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-settings-store`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`)
+- **Depends on**: [[features/editor-and-languages|Editor and Languages]] (`editor-context`), [[features/assessment-and-recording|Assessment and Recording]] (`replay`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-settings-store`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`)

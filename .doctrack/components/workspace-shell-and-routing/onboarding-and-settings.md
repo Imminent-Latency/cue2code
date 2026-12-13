@@ -28,7 +28,7 @@ depends_on:
   - "[[features/editor-and-languages|Editor and Languages]]"
 aliases:
   - "Onboarding and Settings"
-summary: "Implements the 5-step first-run profile onboarding wizard, the three-stage browser extension setup screen at /extension, the tabbed SettingsView hub for profile, AI, IDE and connection preferences."
+summary: "Implements the 5-step first-run profile onboarding wizard, the three-stage browser extension setup screen at /extension, the tabbed SettingsView hub for profile, AI, IDE and connection preferences, and the ConnectionsView service/toolchain diagnostics panel."
 ---
 
 # Onboarding and Settings

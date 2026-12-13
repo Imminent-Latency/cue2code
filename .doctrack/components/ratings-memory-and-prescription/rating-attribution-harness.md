@@ -25,7 +25,7 @@ related:
   - "[[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]"
 aliases:
   - "Rating Attribution Harness"
-summary: "Zero-tool LLM evaluation harness that grades a sealed timed coding attempt against the 7-row complexity/correctness rubric, clamps the rubric row against verified submission/timebox facts."
+summary: "Zero-tool LLM evaluation harness that grades a sealed timed coding attempt against the 7-row complexity/correctness rubric, clamps the rubric row against verified submission/timebox facts, and translates the result into Track A domain-facet updates and Track B canonical concept outcomes."
 ---
 
 # Rating Attribution Harness
@@ -80,4 +80,4 @@ flowchart TD
 
 ## Relationships
 - **Used by**: [[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]] (`rating-worker`)
-- **Depends on**: [[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]] (`skill-ratings`), [[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]] (`prescription-types`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/assessment-and-recording|Assessment and Recording]] (`assessment-completion`, `assessment-time`), [[features/editor-and-languages|Editor and Languages]] (`languages`)
+- **Depends on**: [[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]] (`skill-ratings`), [[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]] (`prescription-types`), [[features/assessment-and-recording|Assessment and Recording]] (`assessment-completion`, `assessment-time`), [[features/editor-and-languages|Editor and Languages]] (`languages`)
