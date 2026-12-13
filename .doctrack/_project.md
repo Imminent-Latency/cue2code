@@ -4,7 +4,7 @@ type: index
 doctrack_version: "4.0.0"
 monorepo: false
 initialized: 2026-12-05
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 tags:
   - doctrack/type/index
   - doctrack/status/active
@@ -150,6 +150,7 @@ flowchart TD
 | components/diagnostic-archives.tsx                         | storage-and-profiles             | data-management-ui               |
 | app/api/data/diagnostics/route.ts                          | storage-and-profiles             | snapshot-export-import           |
 | components/data-management.tsx                             | storage-and-profiles             | data-management-ui                |
+| components/brand-icon.tsx                                  | workspace-shell-and-routing      | app-router-and-paths              |
 | app/layout.tsx                                             | workspace-shell-and-routing      | app-router-and-paths              |
 | app/page.tsx                                               | workspace-shell-and-routing      | app-router-and-paths              |
 | app/[...slug]/page.tsx                                     | workspace-shell-and-routing      | app-router-and-paths              |
@@ -518,6 +519,11 @@ flowchart TD
 | packages/workbench/src/ext/status-bar.tsx                  | workspace-shell-and-routing      | modular-dockable-workbench        |
 | packages/agents/src/ext/ai-assistant.tsx                   | workspace-shell-and-routing      | modular-dockable-workbench        |
 | public/ide-sw.js                                           | workspace-shell-and-routing      | modular-dockable-workbench        |
+| public/brand/icon-32.png                                   | workspace-shell-and-routing      | app-router-and-paths              |
+| public/brand/icon-48.png                                   | workspace-shell-and-routing      | app-router-and-paths              |
+| public/brand/icon-180.png                                  | workspace-shell-and-routing      | app-router-and-paths              |
+| public/brand/icon-192.png                                  | workspace-shell-and-routing      | app-router-and-paths              |
+| public/brand/icon-512.png                                  | workspace-shell-and-routing      | app-router-and-paths              |
 | public/manifest.webmanifest                                | workspace-shell-and-routing      | modular-dockable-workbench        |
 | packages/companion/src/server.mjs                          | leetcode-bridge-and-catalog      | modular-ide-platform              |
 | packages/companion/src/security.mjs                        | leetcode-bridge-and-catalog      | modular-ide-platform              |

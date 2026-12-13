@@ -6,6 +6,10 @@ import "./globals.css";
 import "./mantine.css";
 export const metadata: Metadata = {
   description: "A focused loop for coding practice, evidence, and learning.",
+  icons: {
+    icon: { url: "/brand/icon-32.png", sizes: "32x32", type: "image/png" },
+    apple: { url: "/brand/icon-180.png", sizes: "180x180", type: "image/png" },
+  },
 };
 export default function RootLayout({
   children,
