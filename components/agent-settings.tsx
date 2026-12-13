@@ -307,7 +307,7 @@ export default function AgentSettings({
                 <Checkbox
                   classNames={{ description: "settings-check-description" }}
                   label={`Use ${policy.label}`}
-                  description="Cue, your coding coach, uses the included models. Turn this off to choose your own provider."
+                  description="This setting applies to all profiles. Turn it off to choose your own provider for Cue, your coding coach."
                   checked={managed}
                   disabled={busy}
                   onChange={(e) =>
@@ -339,7 +339,7 @@ export default function AgentSettings({
                 <Text className="settings-help">
                   Your {policy.label} allowance is shared across profiles.
                   {!managed && ` Only AI use that falls back to ${policy.label} counts.`}
-                  {allowance.preview && " These limits are a preview."}
+                  {allowance.preview && " During preview, we track usage without enforcing the limits shown here."}
                 </Text>
               </div>
               <AiAllowanceDetails allowance={allowance} now={allowanceNow ?? Date.now()} />

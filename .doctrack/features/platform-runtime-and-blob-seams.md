@@ -63,3 +63,5 @@ A runtime can implement `PlatformContext.practiceSessionUsage` alongside its gat
 `AttemptStore.create` reports an assessment only after its save transaction commits. The launch event includes the saved attempt ID and its validated prescription ID where applicable. Test assessments skip the launch event. Once created, the attempt carries its ID, its prescription ID and its demonstration status into coaching, including model calls from background work. A failed launch report leaves the assessment usable and gives the runtime another chance to match the IDs during a model call.
 
 The OpenAI-compatible runtime shares an interaction ID across model rounds and nested agent calls. Each provider call has its own request ID, which survives retries and failover. The effective provider and model describe actual usage and the original pair describes the routing choice at the start of the call. No hook changes the local workflow.
+
+The collapsed rail labels the percentage AI. Settings identifies the shared allowance and explains when the displayed limits are in preview.

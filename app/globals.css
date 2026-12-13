@@ -3780,6 +3780,10 @@ hr {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   }
 }
+.today-grid .mantine-Button-root.text-button,
+.onboarding-topbar-actions .mantine-Button-root.text-button {
+  min-height: 24px;
+}
 /* Header links sit flush with the card edge, also when they wrap. */
 .today-side .section-heading .mantine-Button-root.text-button {
   padding-inline: 0;
@@ -7513,6 +7517,9 @@ section.library-record > .section-switch {
   justify-content: space-between;
   gap: var(--space-2);
 }
+.ai-usage-short {
+  display: none;
+}
 .ai-usage-value,
 .ai-usage-row-value {
   color: var(--text);
@@ -7575,8 +7582,13 @@ section.library-record > .section-switch {
   .ai-usage {
     padding-inline: var(--space-1);
   }
+  .ai-usage-short {
+    display: inline;
+  }
   .ai-usage-head {
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
   }
   .ai-usage-label,
   .ai-usage-note {

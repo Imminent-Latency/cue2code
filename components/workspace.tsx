@@ -1798,6 +1798,14 @@ export default function Workspace({
       setBusy("");
     }
   };
+  const choosePracticeProblem = (slug: string) => {
+    setSelectedPrescription(undefined);
+    setMinutes(25);
+    setTestSession(false);
+    setPrepareOptionsOpen(true);
+    void choose(slug);
+  };
+  const openDemo = () => choosePracticeProblem(demoProblem.titleSlug);
   const activateAttempt = async (
     raw: Attempt,
     serverTime: number,
@@ -2751,6 +2759,7 @@ export default function Workspace({
             busy={!!busy}
             completedCount={completed.length}
             onOpen={open}
+            onOpenDemo={openDemo}
             onChoosePrescribed={(slug, budget, rx) => {
               setMinutes(budget);
               setSelectedPrescription(rx);
@@ -2781,13 +2790,7 @@ export default function Workspace({
         )}
         {view === "catalog" && (
           <ProblemCatalog
-            onChoose={(slug) => {
-              setSelectedPrescription(undefined);
-              setMinutes(25);
-              setTestSession(false);
-              setPrepareOptionsOpen(true);
-              void choose(slug);
-            }}
+            onChoose={choosePracticeProblem}
             disabled={!!busy}
             connection={connection}
             onBridgeAction={connect}
@@ -2958,13 +2961,7 @@ export default function Workspace({
                       .verify({ force: true })
                       .catch(showError);
                   }}
-                  onOpenDemo={() => {
-                    setSelectedPrescription(undefined);
-                    setMinutes(25);
-                    setTestSession(false);
-                    setPrepareOptionsOpen(true);
-                    void choose(demoProblem.titleSlug);
-                  }}
+                  onOpenDemo={openDemo}
                 />
               ),
               reports: (
