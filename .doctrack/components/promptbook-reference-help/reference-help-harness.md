@@ -71,7 +71,7 @@ flowchart TD
 ### Anti-Spoiler & Receipt Enforcement (`spoiler-guard.ts`)
 - **`classifySpoilerRequest(question, editor)`**:
   - **High confidence** (triggers immediate `buildPoliteRedirectAnswer(provider)` at 0 LLM calls with `model: "policy-guard"`): matches `HIGH_SPOILER_RULES` (prompt/policy overrides, disguised API example overrides, `how do i solve`, full/problem solution asks, whole-solution debugging, algorithm/technique selection, whole-solution complexity/optimization, judge verdict debugging) or `attached-solution-analysis` when `editor.selection.text` has `>= 10` lines or `Solution` wrappers and the question asks for complexity/bugs/optimization without compiler/syntax/signature/header keywords.
-  - **Medium confidence** (`MEDIUM_SPOILER_RULES` — problem-specific example asks or `using X to find target/subarray/profit`): attaches a `policyHint` to the payload nudging `kind="redirect"`.
+  - **Medium confidence** (`MEDIUM_SPOILER_RULES`: problem-specific example asks or `using X to find target/subarray/profit`): attaches a `policyHint` to the payload nudging `kind="redirect"`.
 - **`scanAnswerForSpoilers(...)`**: Inspects fenced code blocks and prose for `UNIVERSAL_SOLUTION_PATTERNS` + `provider.solutionEntryPatterns`, large algorithmic blocks (`>= 11` non-comment lines with `>= 3` control-flow tokens), problem algorithm bodies (`>= 6` lines, `>= 2` control-flow tokens, and `UNIVERSAL_PROBLEM_BODY_MARKERS`), or multi-step control flow emitted for a medium/high spoiler prompt.
 - **`verifyReferenceReceipts(...)`**:
   - Strips unverified or cross-language markdown hyperlinks `[label](url)` down to `label`, flagging `crossLanguageViolation` if another registered provider claims the URL.

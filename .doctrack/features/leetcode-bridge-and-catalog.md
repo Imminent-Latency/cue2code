@@ -69,11 +69,11 @@ flowchart TD
 ```
 
 ### Components
-- [[components/leetcode-bridge-and-catalog/chrome-extension-bridge|Chrome Extension Bridge]] — MV3 service worker with lazy `optional_permissions` / `optional_host_permissions` (`background.mjs`, `bridge.mjs`, `browser-session.mjs`, `judge-headers.mjs`), canonical GraphQL/HTML clients (`client.mjs`, `aoc-client.mjs`), `prepare-extension.mjs` build sync, and optional `@cue2code/companion` loopback CLI + `tools/cue2code-acp-host.mjs` pinned-config local bridge.
-- [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]] — Typed `chrome.runtime.sendMessage` client (`lib/browser.ts`), connection state probe + auth popup watcher (`lib/leetcode-bridge.ts`), and start-blocker / alert builders (`lib/connection-alerts.ts`).
-- [[components/leetcode-bridge-and-catalog/catalog-sync-and-support|Catalog Sync and Support]] — Catalog page ingestion (`lib/catalog-sync.ts`, `app/api/catalog-sync/route.ts`), library export/backup/import-preview API (`app/api/library/route.ts`), imported coaching seeds (`lib/history-seed.ts`), and Java/C++ helper extraction & LSP line-offset wrapping (`lib/leetcode-support.ts`).
-- [[components/leetcode-bridge-and-catalog/problem-catalog-ui|Problem Catalog UI]] — Debounced problem search/difficulty/pagination view (`components/problem-catalog.tsx`) and `DOMPurify`-sanitized, example-card-grouped problem statement renderer (`components/problem-description.tsx`). The renderer handles an empty sanitizer result and loads diagrams directly from approved LeetCode origins.
-- [[components/leetcode-bridge-and-catalog/practice-library-and-history|Practice Library and History]] — Practice/test/preview session browser (`PracticeLibrary`), staged Pages preview (`ImportPreview`), full attempt replay/judge/coaching inspector (`SavedSession`), and continuation logger (`WorkSegmentLog`).
+- [[components/leetcode-bridge-and-catalog/chrome-extension-bridge|Chrome Extension Bridge]]: MV3 service worker with lazy `optional_permissions` / `optional_host_permissions` (`background.mjs`, `bridge.mjs`, `browser-session.mjs`, `judge-headers.mjs`), canonical GraphQL/HTML clients (`client.mjs`, `aoc-client.mjs`), `prepare-extension.mjs` build sync, and optional `@cue2code/companion` loopback CLI + `tools/cue2code-acp-host.mjs` pinned-config local bridge.
+- [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]]: Typed `chrome.runtime.sendMessage` client (`lib/browser.ts`), connection state probe + auth popup watcher (`lib/leetcode-bridge.ts`), and start-blocker / alert builders (`lib/connection-alerts.ts`).
+- [[components/leetcode-bridge-and-catalog/catalog-sync-and-support|Catalog Sync and Support]]: Catalog page ingestion (`lib/catalog-sync.ts`, `app/api/catalog-sync/route.ts`), library export/backup/import-preview API (`app/api/library/route.ts`), imported coaching seeds (`lib/history-seed.ts`), and Java/C++ helper extraction & LSP line-offset wrapping (`lib/leetcode-support.ts`).
+- [[components/leetcode-bridge-and-catalog/problem-catalog-ui|Problem Catalog UI]]: Debounced problem search/difficulty/pagination view (`components/problem-catalog.tsx`) and `DOMPurify`-sanitized, example-card-grouped problem statement renderer (`components/problem-description.tsx`). The renderer handles an empty sanitizer result and loads diagrams directly from approved LeetCode origins.
+- [[components/leetcode-bridge-and-catalog/practice-library-and-history|Practice Library and History]]: Practice/test/preview session browser (`PracticeLibrary`), staged Pages preview (`ImportPreview`), full attempt replay/judge/coaching inspector (`SavedSession`), and continuation logger (`WorkSegmentLog`).
 
 ```base
 filters:
@@ -91,14 +91,14 @@ views:
 ```
 
 ## Key Files
-- `spikes/leetcode/extension/manifest.json`, `spikes/leetcode/tools/prepare-extension.mjs`, `spikes/leetcode/tools/generate-icons.mjs`, `spikes/leetcode/tools/package-extension.mjs` — MV3 manifest (`v0.4.0`, `16`/`32`/`48`/`128` PNG icons, pinned dev RSA public key), origin/client sync script, and dual Chrome Web Store (`key`-stripped) + sideload (`key`-preserved) zip packager (`npm run leetcode:extension:pack`).
-- `spikes/leetcode/extension/background.mjs`, `spikes/leetcode/extension/bridge.mjs` — External message router, origin/incognito guard (`checkSender`), serialized queue, auth popup lifecycle, and idempotent `chrome.storage.local` judge journal.
-- `spikes/leetcode/extension/browser-session.mjs`, `spikes/leetcode/extension/judge-headers.mjs` — Credentialed `fetch` wrappers (`BrowserSession`, `AocBrowserSession`), CSRF/cookie checks, 8 KB rejection classifier, and scoped `declarativeNetRequest` `Origin`/`Referer` rules.
-- `spikes/leetcode/client.mjs`, `spikes/leetcode/aoc-client.mjs` (+ `extension/` copies) — Canonical `LeetCodeClient` GraphQL/judge client and `AocClient` HTML parser/submitter.
-- `lib/browser.ts`, `lib/leetcode-bridge.ts`, `lib/connection-alerts.ts` — `bridge()`, `mergeJob()`, `probeLeetCodeBridge()`, `watchLeetCodeLogin()`, sessionStorage caching, and connection alert/blocker logic.
-- `lib/leetcode-support.ts` — Commented/canonical Java & C++ helper extraction (`extractJavaSupportTypes`, `extractCppSupportTypes`), `wrapJavaForLsp`/`wrapCppForLsp`, and `analyzeLeetCodeSupport`.
-- `lib/catalog-sync.ts`, `app/api/catalog-sync/route.ts`, `app/api/library/route.ts`, `lib/history-seed.ts` — Catalog pagination sync, library JSON export/backup/preview endpoints, and imported coaching notes.
-- `components/problem-catalog.tsx`, `components/problem-description.tsx`, `components/practice-library.tsx` — Problem browser, description sanitizer, and saved session library/replay UI.
+- `spikes/leetcode/extension/manifest.json`, `spikes/leetcode/tools/prepare-extension.mjs`, `spikes/leetcode/tools/generate-icons.mjs`, `spikes/leetcode/tools/package-extension.mjs`: MV3 manifest (`v0.4.0`, `16`/`32`/`48`/`128` PNG icons, pinned dev RSA public key), origin/client sync script, and dual Chrome Web Store (`key`-stripped) + sideload (`key`-preserved) zip packager (`npm run leetcode:extension:pack`).
+- `spikes/leetcode/extension/background.mjs`, `spikes/leetcode/extension/bridge.mjs`: External message router, origin/incognito guard (`checkSender`), serialized queue, auth popup lifecycle, and idempotent `chrome.storage.local` judge journal.
+- `spikes/leetcode/extension/browser-session.mjs`, `spikes/leetcode/extension/judge-headers.mjs`: Credentialed `fetch` wrappers (`BrowserSession`, `AocBrowserSession`), CSRF/cookie checks, 8 KB rejection classifier, and scoped `declarativeNetRequest` `Origin`/`Referer` rules.
+- `spikes/leetcode/client.mjs`, `spikes/leetcode/aoc-client.mjs` (+ `extension/` copies): Canonical `LeetCodeClient` GraphQL/judge client and `AocClient` HTML parser/submitter.
+- `lib/browser.ts`, `lib/leetcode-bridge.ts`, `lib/connection-alerts.ts`: `bridge()`, `mergeJob()`, `probeLeetCodeBridge()`, `watchLeetCodeLogin()`, sessionStorage caching, and connection alert/blocker logic.
+- `lib/leetcode-support.ts`: Commented/canonical Java & C++ helper extraction (`extractJavaSupportTypes`, `extractCppSupportTypes`), `wrapJavaForLsp`/`wrapCppForLsp`, and `analyzeLeetCodeSupport`.
+- `lib/catalog-sync.ts`, `app/api/catalog-sync/route.ts`, `app/api/library/route.ts`, `lib/history-seed.ts`: Catalog pagination sync, library JSON export/backup/preview endpoints, and imported coaching notes.
+- `components/problem-catalog.tsx`, `components/problem-description.tsx`, `components/practice-library.tsx`: Problem browser, description sanitizer, and saved session library/replay UI.
 
 ## Dependencies
 - **Internal**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/assessment-and-recording|Assessment and Recording]], [[features/editor-and-languages|Editor and Languages]], [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/storage-and-profiles|Storage and Profiles]]
@@ -110,8 +110,8 @@ views:
 ## API Surface
 - **Extension RPC (`protocol: 1` via `lib/browser.ts` `bridge(op, args)`)**: `ping`, `diagnostics`, `judgeDiagnostics`, `openAuthWindow`, `closeAuthWindow`, `status`, `list`, `problem`, `start`, `job`, `verify`, `recent`, `aocStatus`, `aocCalendar`, `aocDay`, `aocInput`, `aocSubmit`.
 - **HTTP Routes**:
-  - `GET/POST /api/catalog-sync` — Read sync progress or ingest/error/reset LeetCode problem catalog pages.
-  - `GET/POST /api/library` — Download profile library JSON (`?kind=export`), read staged Pages preview (`?kind=preview`), check latest backup, or trigger `manualBackup()`.
+  - `GET/POST /api/catalog-sync`: Read sync progress or ingest/error/reset LeetCode problem catalog pages.
+  - `GET/POST /api/library`: Download profile library JSON (`?kind=export`), read staged Pages preview (`?kind=preview`), check latest backup, or trigger `manualBackup()`.
 - **Support & Alert Helpers**: `probeLeetCodeBridge`, `watchLeetCodeLogin`, `getStartProblemBlocker`, `getConnectionAlert`, `getConnectionPendingStatus`, `extractJavaSupportTypes`, `extractCppSupportTypes`, `wrapJavaForLsp`, `wrapCppForLsp`, `analyzeLeetCodeSupport`.
 
 ## Notes

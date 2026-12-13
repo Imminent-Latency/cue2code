@@ -70,13 +70,13 @@ flowchart TD
 ```
 
 ### Components
-- [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]] — Singleton `AgentRuntime`, Codex `app-server` JSON-RPC lifecycle (`openai_http` transport, stall/429 Sol fallback), `lib/agents.ts` harness facade, `AgentEvidence` receipt ledger, `agentFormattingPolicy`, `ResearchBundle` types, and `ResearchSources`.
-- [[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]] — `AcpRuntimePool` for `claude-acp` and `codex-acp` subprocesses, private `0o600` Unix-socket `AcpToolBroker` + stdio `tools/acp-mcp-bridge.mjs`, `choosePermissionOption()` sandboxing, and `extractStructuredJson()` with JSON repair.
-- [[components/agent-runtime-and-harness/openai-compat-runtime|OpenAI-Compat Runtime]] — `OpenAiCompatRuntime` and ".local/openai-providers.json" (runtime config store) for Ollama Cloud, OpenRouter, local Ollama, and custom HTTP endpoints, with HTTP 400/422 capability downgrades, loop breaking, plain-text SDK REPL mode, `/api/agent/providers`, and `OpenAiProvidersCard`.
-- [[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]] — `agentFeatures` & Low/Custom presets (`resolveAgentChoice`, `resolveAuditorChoice`), role-paired team profiles, `.local/agent-settings.json` persistence/migration, `/api/agent/settings`, and `AgentSettings` UI.
-- [[components/agent-runtime-and-harness/unified-harness-dispatcher|Unified Harness Dispatcher]] — `dispatchToolBatch()` (concurrent `read-only-parallel` spans vs. `stateful-serial` barriers and 40KB two-pass payload budgeting), `RoundBudgetGuard`, `ReceiptLedger`, and `ModelTransport` contracts.
-- [[components/agent-runtime-and-harness/evidence-auditor-harness|Evidence Auditor Harness]] — Stage A deterministic `hydrateAndVerifyCandidate()` pre-verifier, Stage B `compactAuditPayload()` + bounded-tool `postProcessStatefulAudit()` (anti-goalpost & stdlib filters), and progress-gated `runEvidenceAuditRepairLoop()`.
-- [[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]] — `AsyncLocalStorage` abort scopes & active-run registry (`agent-abort`), `shouldAutoRetryReflectError()`, and browser Java CheerpJ / server `clangd` symbol inspection (`agent-symbols`, `/api/agent/symbols`, `use-agent-symbols`).
+- [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]]: Singleton `AgentRuntime`, Codex `app-server` JSON-RPC lifecycle (`openai_http` transport, stall/429 Sol fallback), `lib/agents.ts` harness facade, `AgentEvidence` receipt ledger, `agentFormattingPolicy`, `ResearchBundle` types, and `ResearchSources`.
+- [[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]]: `AcpRuntimePool` for `claude-acp` and `codex-acp` subprocesses, private `0o600` Unix-socket `AcpToolBroker` + stdio `tools/acp-mcp-bridge.mjs`, `choosePermissionOption()` sandboxing, and `extractStructuredJson()` with JSON repair.
+- [[components/agent-runtime-and-harness/openai-compat-runtime|OpenAI-Compat Runtime]]: `OpenAiCompatRuntime` and ".local/openai-providers.json" (runtime config store) for Ollama Cloud, OpenRouter, local Ollama, and custom HTTP endpoints, with HTTP 400/422 capability downgrades, loop breaking, plain-text SDK REPL mode, `/api/agent/providers`, and `OpenAiProvidersCard`.
+- [[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]]: `agentFeatures` & Low/Custom presets (`resolveAgentChoice`, `resolveAuditorChoice`), role-paired team profiles, `.local/agent-settings.json` persistence/migration, `/api/agent/settings`, and `AgentSettings` UI.
+- [[components/agent-runtime-and-harness/unified-harness-dispatcher|Unified Harness Dispatcher]]: `dispatchToolBatch()` (concurrent `read-only-parallel` spans vs. `stateful-serial` barriers and 40KB two-pass payload budgeting), `RoundBudgetGuard`, `ReceiptLedger`, and `ModelTransport` contracts.
+- [[components/agent-runtime-and-harness/evidence-auditor-harness|Evidence Auditor Harness]]: Stage A deterministic `hydrateAndVerifyCandidate()` pre-verifier, Stage B `compactAuditPayload()` + bounded-tool `postProcessStatefulAudit()` (anti-goalpost & stdlib filters), and progress-gated `runEvidenceAuditRepairLoop()`.
+- [[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]]: `AsyncLocalStorage` abort scopes & active-run registry (`agent-abort`), `shouldAutoRetryReflectError()`, and browser Java CheerpJ / server `clangd` symbol inspection (`agent-symbols`, `/api/agent/symbols`, `use-agent-symbols`).
 
 ```base
 filters:
@@ -94,14 +94,14 @@ views:
 ```
 
 ## Key Files
-- `lib/agent-runtime.ts`, `lib/agents.ts` — `AgentRuntime` singleton (`agent()`), `evaluate()`, `answerJavaReference()`, and harness re-exports
-- `lib/agent-evidence.ts`, `lib/agent-formatting.ts`, `lib/research-types.ts`, `components/research-sources.tsx` — Evidence receipts, GFM formatting rules, and citation UI
-- `lib/acp-runtime.ts`, `tools/acp-mcp-bridge.mjs` — ACP subprocess pool and stdio-to-Unix-socket MCP bridge
-- `lib/openai-compat-runtime.ts`, `lib/openai-compat-store.ts`, `app/api/agent/providers/route.ts`, `components/openai-providers-card.tsx` — OpenAI-compatible HTTP transport, config store, API, and Connections card
-- `lib/agent-settings.ts`, `lib/agent-settings-store.ts`, `app/api/agent/settings/route.ts`, `components/agent-settings.tsx` — Feature routing, Low/Custom presets, team profiles, and Settings UI
-- `lib/harness/dispatcher.ts`, `lib/harness/receipts.ts`, `lib/harness/round-guard.ts`, `lib/harness/types.ts` — Shared tool-batch dispatcher, round/deadline guard, and receipt ledger
-- `lib/harnesses/evidence-auditor/auditor.ts`, `lib/harnesses/evidence-auditor/hydrator.ts`, `lib/harnesses/evidence-auditor/index.ts`, `lib/harnesses/evidence-auditor/repair-loop.ts`, `lib/harnesses/evidence-auditor/tools.ts`, `lib/harnesses/evidence-auditor/types.ts` — Two-stage Evidence Auditor & repair loop
-- `lib/agent-abort.ts`, `lib/agent-retry.ts`, `lib/agent-symbols.ts`, `app/api/agent/symbols/route.ts`, `components/use-agent-symbols.ts` — Cancellation, retry gating, and Java/C++ symbol resolution
+- `lib/agent-runtime.ts`, `lib/agents.ts`: `AgentRuntime` singleton (`agent()`), `evaluate()`, `answerJavaReference()`, and harness re-exports
+- `lib/agent-evidence.ts`, `lib/agent-formatting.ts`, `lib/research-types.ts`, `components/research-sources.tsx`: Evidence receipts, GFM formatting rules, and citation UI
+- `lib/acp-runtime.ts`, `tools/acp-mcp-bridge.mjs`: ACP subprocess pool and stdio-to-Unix-socket MCP bridge
+- `lib/openai-compat-runtime.ts`, `lib/openai-compat-store.ts`, `app/api/agent/providers/route.ts`, `components/openai-providers-card.tsx`: OpenAI-compatible HTTP transport, config store, API, and Connections card
+- `lib/agent-settings.ts`, `lib/agent-settings-store.ts`, `app/api/agent/settings/route.ts`, `components/agent-settings.tsx`: Feature routing, Low/Custom presets, team profiles, and Settings UI
+- `lib/harness/dispatcher.ts`, `lib/harness/receipts.ts`, `lib/harness/round-guard.ts`, `lib/harness/types.ts`: Shared tool-batch dispatcher, round/deadline guard, and receipt ledger
+- `lib/harnesses/evidence-auditor/auditor.ts`, `lib/harnesses/evidence-auditor/hydrator.ts`, `lib/harnesses/evidence-auditor/index.ts`, `lib/harnesses/evidence-auditor/repair-loop.ts`, `lib/harnesses/evidence-auditor/tools.ts`, `lib/harnesses/evidence-auditor/types.ts`: Two-stage Evidence Auditor & repair loop
+- `lib/agent-abort.ts`, `lib/agent-retry.ts`, `lib/agent-symbols.ts`, `app/api/agent/symbols/route.ts`, `components/use-agent-symbols.ts`: Cancellation, retry gating, and Java/C++ symbol resolution
 
 ## Dependencies
 - **Internal**: [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]], [[features/agent-eval-suite|Agent Eval Suite]], [[features/storage-and-profiles|Storage and Profiles]], [[features/editor-and-languages|Editor and Languages]]

@@ -56,12 +56,12 @@ flowchart TD
 ```
 
 ### Components
-- [[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]] — `applyEdits`, `replay`, `sameEvent`, `candidateMoments`, `clockRemaining` (`lib/recording.ts`) and `solvingTime`, `pauseAt`, `applyPauseEvent`, `pauseMetadata`, `timedEvidence` (`lib/assessment-time.ts`), shared with the client IndexedDB `Recorder` (`lib/browser.ts`) and single-tab Web Locks ownership (`components/workspace.tsx`).
-- [[components/assessment-and-recording/attempt-api-and-lifecycle|Attempt API and Lifecycle]] — `GET`/`POST /api/attempts/[id]` (`app/api/attempts/[id]/route.ts`) for local-only event batching, judge job verification, phase transitions, intake/annotations/follow-ups, and pre-submission redaction (`publicAttempt`), paired with `AssessmentMenu` (`components/assessment-menu.tsx`).
-- [[components/assessment-and-recording/test-cases-and-judge-workbench|Test Cases and Judge Workbench]] — Parameter signature extraction (`testParameters`), multi-case input validation/deduplication (`splitTestCases`, `appendTestCase`), bounded LCS output diffing (`diffOutputStrings`), verdict descriptions (`describeSubmissionOutcome`), and the `TestCases` / `JudgeResults` UI (`lib/test-cases.ts`, `components/test-workbench.tsx`).
-- [[components/assessment-and-recording/timeline-markers-and-replay|Timeline Markers and Replay]] — `buildTimelineProjection`, drag/loop geometry (`computeLoopDragRange`, `computeTimelineTicks`), `useAttemptReviewFlags`, `TimelineOverlayTrack`, and `TimelineInspectorCard` (`lib/timeline-markers.ts`, `components/timeline-markers.tsx`).
-- [[components/assessment-and-recording/solving-chunks-segmentation|Solving Chunks Segmentation]] — Priority-ranked active-solving milestone detector (`detectSolvingMilestone`), debounced `replaced-block`/`example-run`/`judge-submit`/`pause-boundary`/`quiet-interval` capture, schema/URL-receipt validation (`validateSolvingChunkOutput`), and throttled background runner (`lib/solving-chunks.ts`, `lib/harnesses/solving-chunks/index.ts`, `lib/harnesses/solving-chunks/runner.ts`).
-- [[components/assessment-and-recording/work-segments-and-completion|Work Segments and Completion]] — Authoritative timer-derived `workSegments` (`lib/work-segments.ts`), verified full-suite completion rules (`acceptedSubmission`, `attemptCompletionSummary` in `lib/assessment-completion.ts`), and bounded retrieval hints/job compaction (`implementationEvidence`, `compactJobsForPrompt` in `lib/implementation-evidence.ts`).
+- [[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]]: `applyEdits`, `replay`, `sameEvent`, `candidateMoments`, `clockRemaining` (`lib/recording.ts`) and `solvingTime`, `pauseAt`, `applyPauseEvent`, `pauseMetadata`, `timedEvidence` (`lib/assessment-time.ts`), shared with the client IndexedDB `Recorder` (`lib/browser.ts`) and single-tab Web Locks ownership (`components/workspace.tsx`).
+- [[components/assessment-and-recording/attempt-api-and-lifecycle|Attempt API and Lifecycle]]: `GET`/`POST /api/attempts/[id]` (`app/api/attempts/[id]/route.ts`) for local-only event batching, judge job verification, phase transitions, intake/annotations/follow-ups, and pre-submission redaction (`publicAttempt`), paired with `AssessmentMenu` (`components/assessment-menu.tsx`).
+- [[components/assessment-and-recording/test-cases-and-judge-workbench|Test Cases and Judge Workbench]]: Parameter signature extraction (`testParameters`), multi-case input validation/deduplication (`splitTestCases`, `appendTestCase`), bounded LCS output diffing (`diffOutputStrings`), verdict descriptions (`describeSubmissionOutcome`), and the `TestCases` / `JudgeResults` UI (`lib/test-cases.ts`, `components/test-workbench.tsx`).
+- [[components/assessment-and-recording/timeline-markers-and-replay|Timeline Markers and Replay]]: `buildTimelineProjection`, drag/loop geometry (`computeLoopDragRange`, `computeTimelineTicks`), `useAttemptReviewFlags`, `TimelineOverlayTrack`, and `TimelineInspectorCard` (`lib/timeline-markers.ts`, `components/timeline-markers.tsx`).
+- [[components/assessment-and-recording/solving-chunks-segmentation|Solving Chunks Segmentation]]: Priority-ranked active-solving milestone detector (`detectSolvingMilestone`), debounced `replaced-block`/`example-run`/`judge-submit`/`pause-boundary`/`quiet-interval` capture, schema/URL-receipt validation (`validateSolvingChunkOutput`), and throttled background runner (`lib/solving-chunks.ts`, `lib/harnesses/solving-chunks/index.ts`, `lib/harnesses/solving-chunks/runner.ts`).
+- [[components/assessment-and-recording/work-segments-and-completion|Work Segments and Completion]]: Authoritative timer-derived `workSegments` (`lib/work-segments.ts`), verified full-suite completion rules (`acceptedSubmission`, `attemptCompletionSummary` in `lib/assessment-completion.ts`), and bounded retrieval hints/job compaction (`implementationEvidence`, `compactJobsForPrompt` in `lib/implementation-evidence.ts`).
 
 ```base
 filters:
@@ -79,20 +79,20 @@ views:
 ```
 
 ## Key Files
-- `lib/recording.ts` — UTF-16 edit application, checkpointed replay, event equality, heuristic moments, remaining clock
-- `lib/assessment-time.ts` — Active `solvingTime`, `applyPauseEvent`, `pauseMetadata`, `timedEvidence`
-- `app/api/attempts/[id]/route.ts` — Local `Attempt` REST endpoint with `publicAttempt` redaction and replay checks
-- `components/assessment-menu.tsx` — `AssessmentMenu` split-button dropdown for early finish and outside-help logging
-- `lib/test-cases.ts` — Parameter parsing, case splitting/appending, LCS output diffing, verdict formatting
-- `components/test-workbench.tsx` — `TestCases` editor and `JudgeResults` history/diff/failing-case inspector
-- `lib/timeline-markers.ts` — `buildTimelineProjection`, loop-drag geometry, and ruler tick computation
-- `components/timeline-markers.tsx` — `TimelineOverlayTrack`, `TimelineInspectorCard`, and `useAttemptReviewFlags`
-- `lib/solving-chunks.ts` — `detectSolvingMilestone`, observational policies, Zod schemas, and output validation
-- `lib/harnesses/solving-chunks/index.ts` — Barrel exports for solving-chunks harness
-- `lib/harnesses/solving-chunks/runner.ts` — `buildSolvingChunkContext`, `analyzeAttemptSolvingChunk`, `runBackgroundSolvingCheck`, `scheduleBackgroundSolvingCheck`
-- `lib/work-segments.ts` — `workSegments` splitting on pauses and appending post-session continuations
-- `lib/assessment-completion.ts` — `acceptedSubmission`, `isIncompleteAttempt`, `attemptCompletionSummary`
-- `lib/implementation-evidence.ts` — `compactJobsForPrompt` and `implementationEvidence`
+- `lib/recording.ts`: UTF-16 edit application, checkpointed replay, event equality, heuristic moments, remaining clock
+- `lib/assessment-time.ts`: Active `solvingTime`, `applyPauseEvent`, `pauseMetadata`, `timedEvidence`
+- `app/api/attempts/[id]/route.ts`: Local `Attempt` REST endpoint with `publicAttempt` redaction and replay checks
+- `components/assessment-menu.tsx`: `AssessmentMenu` split-button dropdown for early finish and outside-help logging
+- `lib/test-cases.ts`: Parameter parsing, case splitting/appending, LCS output diffing, verdict formatting
+- `components/test-workbench.tsx`: `TestCases` editor and `JudgeResults` history/diff/failing-case inspector
+- `lib/timeline-markers.ts`: `buildTimelineProjection`, loop-drag geometry, and ruler tick computation
+- `components/timeline-markers.tsx`: `TimelineOverlayTrack`, `TimelineInspectorCard`, and `useAttemptReviewFlags`
+- `lib/solving-chunks.ts`: `detectSolvingMilestone`, observational policies, Zod schemas, and output validation
+- `lib/harnesses/solving-chunks/index.ts`: Barrel exports for solving-chunks harness
+- `lib/harnesses/solving-chunks/runner.ts`: `buildSolvingChunkContext`, `analyzeAttemptSolvingChunk`, `runBackgroundSolvingCheck`, `scheduleBackgroundSolvingCheck`
+- `lib/work-segments.ts`: `workSegments` splitting on pauses and appending post-session continuations
+- `lib/assessment-completion.ts`: `acceptedSubmission`, `isIncompleteAttempt`, `attemptCompletionSummary`
+- `lib/implementation-evidence.ts`: `compactJobsForPrompt` and `implementationEvidence`
 
 ## Dependencies
 - **Internal**: [[features/storage-and-profiles|Storage and Profiles]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/editor-and-languages|Editor and Languages]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]

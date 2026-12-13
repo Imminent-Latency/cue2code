@@ -111,16 +111,16 @@ export type AppRoute =
   - If an `"attempt"` deep link references an attempt ID not present in the active profile/mode's `data.attempts`, `Workspace` falls back via `syncBrowserUrl({ view: "today" }, "replace")`.
 
 ## Implementors
-- [[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]] (`lib/routes.ts`, `app/[...slug]/page.tsx`, `app/page.tsx`) — Implements `parseAppRoute()`, `formatAppRoute()`, `parseLegacyQueryRoute()`, href builders, and server-side `notFound()` validation.
-- [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]] (`components/workspace.tsx`) — Implements `initialPath` hydration, `syncBrowserUrl()`, `navigate()`, `open()`, `popstate` handling, and `localStorage` attempt restoration.
+- [[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]] (`lib/routes.ts`, `app/[...slug]/page.tsx`, `app/page.tsx`): Implements `parseAppRoute()`, `formatAppRoute()`, `parseLegacyQueryRoute()`, href builders, and server-side `notFound()` validation.
+- [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]] (`components/workspace.tsx`): Implements `initialPath` hydration, `syncBrowserUrl()`, `navigate()`, `open()`, `popstate` handling, and `localStorage` attempt restoration.
 
 ## Consumers
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]] — Primary navigation sidebar, settings tabs, persistent shell rendering, and the full-screen extension setup at `/extension` ([[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]).
-- [[features/advent-of-code-workbench|Advent of Code Workbench]] — `/aoc` and `/aoc/day/{1..25}` day selection.
-- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] — `/agents/...` tabs, `traceRouteHref()`, and `reportRouteHref()` deep links from problem reports and workflow traces.
-- [[features/agent-eval-suite|Agent Eval Suite]] — `/evals/...` catalog, docs, run overview, matrix, and trace routes.
-- [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] — `/progress/...` sub-tabs.
-- [[features/assessment-and-recording|Assessment and Recording]] — `/attempt/{attemptId}` session recovery and `attemptRouteHref()`.
+- [[features/workspace-shell-and-routing|Workspace Shell and Routing]]: Primary navigation sidebar, settings tabs, persistent shell rendering, and the full-screen extension setup at `/extension` ([[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]).
+- [[features/advent-of-code-workbench|Advent of Code Workbench]]: `/aoc` and `/aoc/day/{1..25}` day selection.
+- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]: `/agents/...` tabs, `traceRouteHref()`, and `reportRouteHref()` deep links from problem reports and workflow traces.
+- [[features/agent-eval-suite|Agent Eval Suite]]: `/evals/...` catalog, docs, run overview, matrix, and trace routes.
+- [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]: `/progress/...` sub-tabs.
+- [[features/assessment-and-recording|Assessment and Recording]]: `/attempt/{attemptId}` session recovery and `attemptRouteHref()`.
 
 ## Validation rules
 1. **Strict segment decoding**: `parseAppRoute` strips `?query` and `#hash` first and runs `decodeURIComponent` on every non-empty segment; malformed URI encoding or empty decoded segments return `null` (triggering `notFound()` in `app/[...slug]/page.tsx`).

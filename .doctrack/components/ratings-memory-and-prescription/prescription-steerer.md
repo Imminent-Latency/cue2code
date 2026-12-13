@@ -55,7 +55,7 @@ flowchart TD
 
 ### Policy & Anti-Spoiler Rewrite (`lib/harnesses/prescription-steerer/policy.ts`, `lib/harnesses/prescription-steerer/runner.ts`)
 - **`buildPrescriptionSteererPolicy(args?)`**:
-  - Maps single-topic requests to `override.domainOverride`, multi-domain pools (2–5 domains) to `override.domainPoolOverride`, intensity/slot requests to `override.slotOverride`, and durable future changes to `proposedPreference` (never directly applied).
+  - Maps single-topic requests to `override.domainOverride`, multi-domain pools (2-5 domains) to `override.domainPoolOverride`, intensity/slot requests to `override.slotOverride`, and durable future changes to `proposedPreference` (never directly applied).
   - Forbids spoiling the hidden target domain when `targetFacet === "selection"` across 3+ domains.
   - When `antiSpoilerCorrection` is supplied, appends an `ANTI-SPOILER REWRITE` directive instructing the model to rewrite only `reply` while preserving `override` and `proposedPreference`.
 - **`steerPrescription(input, deps?)`**:

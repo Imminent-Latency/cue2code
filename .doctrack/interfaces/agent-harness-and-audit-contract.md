@@ -175,17 +175,17 @@ export const DEFAULT_ROUND_BUDGET: Omit<RoundBudget, "deadlineMs"> = {
 - **Timeouts & stripping**: Defaults `turnTimeoutMs = 180000`, `idleStallMs = 45000`, `midStreamIdleStallMs = 40000`, `activeStreamGraceMs = 30000`, `finalAuditAllowanceMs = 30000`, `rateLimitCooldownMs = 180000`. `stripInternalAuditFields` strips `askedQuestionIds`, `surfacedQuestionIds`, and `coachingSelectionNote` from both candidate and JSON schema before auditing.
 
 ## Implementors
-- [[components/agent-runtime-and-harness/unified-harness-dispatcher|Unified Harness Dispatcher]] (`lib/harness/types.ts`, `lib/harness/dispatcher.ts`, `lib/harness/round-guard.ts`, `lib/harness/receipts.ts`) — Tool batch scheduling, byte budgeting, round guards, and SHA-256 receipt ledger.
-- [[components/agent-runtime-and-harness/evidence-auditor-harness|Evidence Auditor Harness]] (`lib/harnesses/evidence-auditor/types.ts`, `lib/harnesses/evidence-auditor/repair-loop.ts`, `lib/harnesses/evidence-auditor/auditor.ts`, `lib/harnesses/evidence-auditor/hydrator.ts`, `lib/harnesses/evidence-auditor/tools.ts`) — Stage-A hydration, Stage-B stateful auditing, goalpost downgrade protection, and progress-gated repair loop.
-- [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]] (`lib/agent-runtime.ts`) — Orchestrates Codex `app-server`, [[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]], and [[components/agent-runtime-and-harness/openai-compat-runtime|OpenAI-Compat Runtime]] over this contract.
+- [[components/agent-runtime-and-harness/unified-harness-dispatcher|Unified Harness Dispatcher]] (`lib/harness/types.ts`, `lib/harness/dispatcher.ts`, `lib/harness/round-guard.ts`, `lib/harness/receipts.ts`): Tool batch scheduling, byte budgeting, round guards, and SHA-256 receipt ledger.
+- [[components/agent-runtime-and-harness/evidence-auditor-harness|Evidence Auditor Harness]] (`lib/harnesses/evidence-auditor/types.ts`, `lib/harnesses/evidence-auditor/repair-loop.ts`, `lib/harnesses/evidence-auditor/auditor.ts`, `lib/harnesses/evidence-auditor/hydrator.ts`, `lib/harnesses/evidence-auditor/tools.ts`): Stage-A hydration, Stage-B stateful auditing, goalpost downgrade protection, and progress-gated repair loop.
+- [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]] (`lib/agent-runtime.ts`): Orchestrates Codex `app-server`, [[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]], and [[components/agent-runtime-and-harness/openai-compat-runtime|OpenAI-Compat Runtime]] over this contract.
 
 ## Consumers
-- [[features/agent-runtime-and-harness|Agent Runtime and Harness]] — Runtime execution, provider routing, and fallback (`resolveSolFallbackChoice`).
-- [[features/coaching-and-reflection|Coaching and Reflection]] — Reflection turns, Question Review, debrief synthesis, and focused coaching.
-- [[features/promptbook-reference-help|Promptbook Reference Help]] — Spoiler-guarded reference research with verified receipts.
-- [[features/assessment-and-recording|Assessment and Recording]] — Background solving-chunk segmentation.
-- [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] — Rating attribution and problem steering.
-- [[features/agent-eval-suite|Agent Eval Suite]] — Isolated rollouts and Stage-C SDK evaluations.
+- [[features/agent-runtime-and-harness|Agent Runtime and Harness]]: Runtime execution, provider routing, and fallback (`resolveSolFallbackChoice`).
+- [[features/coaching-and-reflection|Coaching and Reflection]]: Reflection turns, Question Review, debrief synthesis, and focused coaching.
+- [[features/promptbook-reference-help|Promptbook Reference Help]]: Spoiler-guarded reference research with verified receipts.
+- [[features/assessment-and-recording|Assessment and Recording]]: Background solving-chunk segmentation.
+- [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]: Rating attribution and problem steering.
+- [[features/agent-eval-suite|Agent Eval Suite]]: Isolated rollouts and Stage-C SDK evaluations.
 
 ## Validation rules
 1. **Per-round & per-batch caps**: Calls at index `>= maxCallsPerRound` (`24`) fail fast without executing (`ok: false`, `durationMs: 0`). After execution, `enforceBatchPayloadBudget` trims largest `serializedContent` entries down to `max(512, floor(maxBatchOutputBytes / entries.length))` (and a `280`-byte second pass if needed) so total UTF-8 output stays `<= maxBatchOutputBytes` (`40_000` bytes).

@@ -69,7 +69,7 @@ summary: "Provides Cue2Code's optional isolated offline/live benchmarking infras
 # Agent Eval Suite
 
 ## Purpose
-Provides Cue2Code's optional isolated offline/live benchmarking infrastructure (`evalSuite` capability, off by default; opt in locally via `C2C_ENABLE_EVAL_SUITE=1` or `npm run dev:evals`), multi-turn simulated learner rollouts, `agy` CLI structured LLM-as-judge scoring, Phase 1–5 unified harness quality gates, `/evals` analytics dashboard, human spot-labeling with Cohen's kappa calibration, published `data/eval-benchmarks.json` snapshots (`npm run eval:publish-snapshot`), public `/docs` documentation & BYOK Model Leaderboards (`/docs`, `/docs/leaderboards`, `/docs/evals`, `/docs/usage`), and model-picker performance hints.
+Provides Cue2Code's optional isolated offline/live benchmarking infrastructure (`evalSuite` capability, off by default; opt in locally via `C2C_ENABLE_EVAL_SUITE=1` or `npm run dev:evals`), multi-turn simulated learner rollouts, `agy` CLI structured LLM-as-judge scoring, Phase 1-5 unified harness quality gates, `/evals` analytics dashboard, human spot-labeling with Cohen's kappa calibration, published `data/eval-benchmarks.json` snapshots (`npm run eval:publish-snapshot`), public `/docs` documentation & BYOK Model Leaderboards (`/docs`, `/docs/leaderboards`, `/docs/evals`, `/docs/usage`), and model-picker performance hints.
 
 ## Architecture
 
@@ -89,11 +89,11 @@ flowchart TD
 ```
 
 ### Components
-- [[components/agent-eval-suite/eval-suite-store-and-hints|Eval Suite Store and Hints]] — `.local/evals/` `report.json` & read-only `traces.sqlite` reader, exact McNemar paired comparisons, 8-mode pass-gate leaderboards, `human-labels.json` Cohen's kappa calculator, multi-stage `EvalTraceDigest` builder, allowlisted design-doc loader, and `collectEvalModelHints()` cache for Settings model pickers.
-- [[components/agent-eval-suite/coaching-rollout-and-judge|Coaching Rollout and Judge]] — Read-only SQLite attempt discovery, anti-leakage `selectCleanPrefixQuestionReview()` slicing, deterministic coaching checks, distilled `LearnerPersona` multi-turn rollout loop (`runCoachingRollout`), and sandboxed `agy` CLI structured prompt/judge runner (`runAgyStructuredPrompt`).
-- [[components/agent-eval-suite/eval-api-routes|Eval API Routes]] — Local-only Node.js Next.js App Router handlers (`GET /api/evals`, `POST`/`DELETE /api/evals/labels`, `GET /api/evals/trace`) with Zod validation and path-traversal guards.
-- [[components/agent-eval-suite/evals-dashboard-and-trace-viewer|Evals Dashboard and Trace Viewer]] — Five-tab `/evals` UI (`EvalsView`), interactive SVG charts and mode scorecards (`ModelPassRateChart`, `LatencyVsTokensScatter`, `FailureTaxonomyChart`, `RolloutOutcomeChart`, `ModeScorecardTable`), human spot-labeling bar, and `EvalsTraceViewer` (Story / Workflow map / Event log).
-- [[components/agent-eval-suite/cli-eval-runners|CLI Eval Runners]] — Unified 8-mode `tools/coaching-model-eval.ts` CLI, Phase 1–5 benchmark harnesses in `tools/evals/*` (`auditor`, `question-review`, `reference-help`, `debrief`, `rating`, `mine-auditor-fixtures`), standalone runtime/ACP/trace smoke and regression scripts, and offline Pages history import/validation tools.
+- [[components/agent-eval-suite/eval-suite-store-and-hints|Eval Suite Store and Hints]]: `.local/evals/` `report.json` & read-only `traces.sqlite` reader, exact McNemar paired comparisons, 8-mode pass-gate leaderboards, `human-labels.json` Cohen's kappa calculator, multi-stage `EvalTraceDigest` builder, allowlisted design-doc loader, and `collectEvalModelHints()` cache for Settings model pickers.
+- [[components/agent-eval-suite/coaching-rollout-and-judge|Coaching Rollout and Judge]]: Read-only SQLite attempt discovery, anti-leakage `selectCleanPrefixQuestionReview()` slicing, deterministic coaching checks, distilled `LearnerPersona` multi-turn rollout loop (`runCoachingRollout`), and sandboxed `agy` CLI structured prompt/judge runner (`runAgyStructuredPrompt`).
+- [[components/agent-eval-suite/eval-api-routes|Eval API Routes]]: Local-only Node.js Next.js App Router handlers (`GET /api/evals`, `POST`/`DELETE /api/evals/labels`, `GET /api/evals/trace`) with Zod validation and path-traversal guards.
+- [[components/agent-eval-suite/evals-dashboard-and-trace-viewer|Evals Dashboard and Trace Viewer]]: Five-tab `/evals` UI (`EvalsView`), interactive SVG charts and mode scorecards (`ModelPassRateChart`, `LatencyVsTokensScatter`, `FailureTaxonomyChart`, `RolloutOutcomeChart`, `ModeScorecardTable`), human spot-labeling bar, and `EvalsTraceViewer` (Story / Workflow map / Event log).
+- [[components/agent-eval-suite/cli-eval-runners|CLI Eval Runners]]: Unified 8-mode `tools/coaching-model-eval.ts` CLI, Phase 1-5 benchmark harnesses in `tools/evals/*` (`auditor`, `question-review`, `reference-help`, `debrief`, `rating`, `mine-auditor-fixtures`), standalone runtime/ACP/trace smoke and regression scripts, and offline Pages history import/validation tools.
 
 ```base
 filters:
@@ -111,11 +111,11 @@ views:
 ```
 
 ## Key Files
-- `lib/eval-suite-store.ts`, `lib/eval-suite-types.ts`, `lib/eval-model-hints.ts` — Eval store, aggregations, trace digests, and model hints
-- `lib/coaching-eval.ts`, `lib/coaching-rollout.ts`, `lib/agy-judge.ts` — Single-turn extraction, multi-turn rollouts, and `agy` CLI judge/simulator
-- `app/api/evals/route.ts`, `app/api/evals/labels/route.ts`, `app/api/evals/trace/route.ts` — Local-only HTTP endpoints
-- `components/evals-view.tsx`, `components/evals-charts.tsx`, `components/evals-trace-viewer.tsx` — `/evals` UI, SVG charts, and trace viewer
-- `tools/coaching-model-eval.ts`, `tools/evals/auditor-eval.ts`, `tools/evals/debrief-eval.ts`, `tools/evals/mine-auditor-fixtures.ts`, `tools/evals/question-review-eval.ts`, `tools/evals/rating-eval.ts`, `tools/evals/reference-help-eval.ts`, standalone `tools/` eval and smoke scripts (`tools/acp-smoke.ts`, `tools/agent-smoke.ts`, `tools/trace-smoke.ts`, `tools/coaching-eval.ts`, `tools/question-review-eval.ts`, etc.), and `tools/prepare-pages-history.ts`, `tools/validate-pages-history.ts` — CLI benchmarks, smoke checks, regression fixtures, and history migration scripts
+- `lib/eval-suite-store.ts`, `lib/eval-suite-types.ts`, `lib/eval-model-hints.ts`: Eval store, aggregations, trace digests, and model hints
+- `lib/coaching-eval.ts`, `lib/coaching-rollout.ts`, `lib/agy-judge.ts`: Single-turn extraction, multi-turn rollouts, and `agy` CLI judge/simulator
+- `app/api/evals/route.ts`, `app/api/evals/labels/route.ts`, `app/api/evals/trace/route.ts`: Local-only HTTP endpoints
+- `components/evals-view.tsx`, `components/evals-charts.tsx`, `components/evals-trace-viewer.tsx`: `/evals` UI, SVG charts, and trace viewer
+- `tools/coaching-model-eval.ts`, `tools/evals/auditor-eval.ts`, `tools/evals/debrief-eval.ts`, `tools/evals/mine-auditor-fixtures.ts`, `tools/evals/question-review-eval.ts`, `tools/evals/rating-eval.ts`, `tools/evals/reference-help-eval.ts`, standalone `tools/` eval and smoke scripts (`tools/acp-smoke.ts`, `tools/agent-smoke.ts`, `tools/trace-smoke.ts`, `tools/coaching-eval.ts`, `tools/question-review-eval.ts`, etc.), and `tools/prepare-pages-history.ts`, `tools/validate-pages-history.ts`: CLI benchmarks, smoke checks, regression fixtures, and history migration scripts
 
 ## Dependencies
 - **Internal**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]]

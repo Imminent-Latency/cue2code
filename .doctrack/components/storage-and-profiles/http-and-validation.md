@@ -60,7 +60,7 @@ flowchart TD
 
 ### Shared Domain Zod Schemas (`lib/validation.ts`)
 - **`eventSchema`**: Validates `EvidenceEvent` (`seq` positive int, finite `at`, `type` in `edit | focus | pause-activity | pause | resume | run | submit | assistance | finish | recover`, up to 500 `edits` with `text` capped at 200,000 chars, optional `version`, `origin`, `detail`, `jobId`, UUID `assistanceId`, `assistanceStage`).
-- **`problemSchema`**: Validates `Problem` metadata (`questionId`, `questionFrontendId`, `title`, `titleSlug` matching `/^[a-z0-9-]+$/`, `difficulty`, `content` <= 200,000 chars, `javaStarter` <= 200,000 chars, optional/nullable `cppStarter`, `exampleInputs.raw` <= 100,000 chars, optional `metadata.params` up to 100 items, `topicTags` up to 50 items, `acRate` 0–100, `locked`, and `supportCode` for `java`/`cpp` <= 20,000 chars).
+- **`problemSchema`**: Validates `Problem` metadata (`questionId`, `questionFrontendId`, `title`, `titleSlug` matching `/^[a-z0-9-]+$/`, `difficulty`, `content` <= 200,000 chars, `javaStarter` <= 200,000 chars, optional/nullable `cppStarter`, `exampleInputs.raw` <= 100,000 chars, optional `metadata.params` up to 100 items, `topicTags` up to 50 items, `acRate` 0-100, `locked`, and `supportCode` for `java`/`cpp` <= 20,000 chars).
 - **`jobSchema`**: Validates `JudgeJob` (`id` UUID, `kind: "run" | "submit"`, `state`, optional `remoteId`, `source` <= 200,000 chars, `sourceSha256`, `input` <= 100,000 chars, `seq`, `createdAt`, `result`, `summary.verdict`, `url` restricted to `https://leetcode.com/`, `sourceVerification`, and `error`).
 
 ## Relationships

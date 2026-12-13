@@ -63,7 +63,7 @@ Provides the client-side Monaco editor and inline diff viewer (`CodeEditor`), wi
 
 ### `lib/editor-context.ts`
 - **`editorContextSchema` & `workspaceEditorContextSchema`**: `editorContextSchema` enforces canonical single-file filenames (`CANONICAL_FILENAMES`) for LeetCode snapshots, while `workspaceEditorContextSchema` permits safe relative workspace paths for AoC Promptbook queries (`/api/aoc/help`).
-- **`validateEditorContext(a, input, expectedSeq?)`**: Verifies incoming Promptbook editor context against the persisted snapshot (`replay(a, context.seq)` for `"recording"`, or `a.followup.coachedCode` for `"coached"`)—never the unsaved live buffer. Checks UTF-16 1-based line/column bounds, exact `lineText`, and exact `selection.text` slice.
+- **`validateEditorContext(a, input, expectedSeq?)`**: Verifies incoming Promptbook editor context against the persisted snapshot (`replay(a, context.seq)` for `"recording"`, or `a.followup.coachedCode` for `"coached"`), never against the unsaved live buffer. Checks UTF-16 1-based line/column bounds, exact `lineText`, and exact `selection.text` slice.
 - **`sameEditorContext(a?, b?)`**: Structural equality check via `JSON.stringify`.
 - **`minimalTextChange(prev, next)`**: Computes the minimal UTF-16 `{ startOffset, endOffset, text }` replacement span transforming `prev` into `next` (or `null` when equal) so read-only replay updates can use `model.applyEdits` without flushing cursor/scroll state.
 

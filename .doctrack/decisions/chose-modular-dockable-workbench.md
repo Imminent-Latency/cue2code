@@ -24,8 +24,8 @@ summary: "Build a unified, preset-driven modular workbench (components/workbench
 **Accepted**
 
 ## Context
-Cue2Code hosts multiple coding environments that share the same core primitives—Monaco editing with Java 25 / C++23 LSPs, Promptbook reference chat (`JavaHelpChat` / `AocHelpChat`), problem statements, test/submission tabs, and multi-file disk workspaces (Advent of Code 2026)—but differ in which tools should be active:
-- **Timed LeetCode Assessment (`"leetcode"` preset)**: Single-file ("Solution.java" / "solution.cpp"), problem statement, sample tests & judge results, and Promptbook `help`—without file explorer or local terminal execution.
+Cue2Code hosts multiple coding environments that share the same core pieces: Monaco editing with Java 25 / C++23 LSPs, Promptbook reference chat (`JavaHelpChat` / `AocHelpChat`), problem statements, test/submission tabs, and multi-file disk workspaces (Advent of Code 2026). They differ in which tools should be active:
+- **Timed LeetCode Assessment (`"leetcode"` preset)**: Single-file ("Solution.java" / "solution.cpp"), problem statement, sample tests & judge results, and Promptbook `help`, without file explorer or local terminal execution.
 - **Advent of Code 2026 Workbench (`"aoc"` preset)**: Multi-file disk workspace (`FileExplorer`), puzzle Part 1/2 viewer, streaming NDJSON `TerminalPane`, `submissions` tab with guardrails, and Promptbook `help`, plus runnable entry-point execution (`main()`) directly from code.
 - **Layout & state preservation**: Learners customize pane proportions and dock locations (`left`, `right`, `bottom` around `center`), and switching dock tabs (e.g., `files` vs. `puzzle`, `tests` vs. `judge`, or toggling `help`) must never unmount Monaco, test input edits, or in-progress Promptbook composers.
 - **Discoverable runnable entry points without tree clutter**: In multi-file AoC projects, learners need an immediate visual way to run a `main()` class/file from the code they are editing without adding noisy play icons or runnable badges inline next to every filename in the file tree.

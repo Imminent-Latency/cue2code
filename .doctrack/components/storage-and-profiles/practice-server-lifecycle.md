@@ -81,7 +81,7 @@ Stages client-side assets into `public/` prior to build/dev:
 
 ### Workspace State & Attempt Creation API (`app/api/state/route.ts`)
 - **`GET /api/state`**: Guarded by `localRequest(req)`. Loads `practice` (`database()`) and `sandbox` (`sandboxMode() ? [] : database("sandbox").list()`), returning `attempts` (sorted newest first), `sandboxMode`, `defaultLanguage`, `profiles` (`listProfiles()`), `importedHistory`, `recommendation`, `ratings` (`buildRatingProfile(practice)`), `insights` (`buildPracticeInsights(history)`), `skills` (strengths labeled `"explained in reflection"` vs `"observed"`), `followups` (outcome, reflection check counts, `learningExit`), and `serverTime`.
-- **`POST /api/state`**: Guarded by `localRequest(req)`. Validates `problemSchema`, `budgetMs` (60,000–5,400,000 ms), `demonstration`, `language`, `prescriptionId`, `selectionSpoilerRevealed`, and `isPremium`.
+- **`POST /api/state`**: Guarded by `localRequest(req)`. Validates `problemSchema`, `budgetMs` (60,000-5,400,000 ms), `demonstration`, `language`, `prescriptionId`, `selectionSpoilerRevealed`, and `isPremium`.
   - Routes to `"sandbox"` if `sandboxMode() || body.demonstration || body.problem.titleSlug === demoProblem.titleSlug`.
   - Enforces `nextAssessmentGate(target.history())` for practice (or checks for active/paused attempts in sandbox) and rejects `body.problem.locked`.
   - If `prescriptionId` is provided in practice mode, resolves it against `listSavedPrescriptionsById(target)` via `resolveLaunchPrescription()` (throwing HTTP `409` via `httpError()` on conflict), merges prescribed `supportCode`, computes `isManualTimeboxRated()`, and creates the attempt via `target.create(...)`.

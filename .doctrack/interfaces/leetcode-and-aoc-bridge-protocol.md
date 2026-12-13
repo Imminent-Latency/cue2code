@@ -160,22 +160,22 @@ export type AocConnection = {
 export type PopupHandle = { closed: boolean; close: () => void; focus?: () => void };
 ```
 
-- `isBridgeVersionAtLeast(version, minimum)` — Semver-style numeric dotted tuple comparison (`^\d+(?:\.\d+)*$`).
-- `probeLeetCodeBridge(send = bridge, now = Date.now())` — Sends `"ping"`, falls back to `"diagnostics"` on older `0.1.4` extensions lacking permission flags on `ping`, then sends `"status"` and maps errors into `BridgeStateKind`.
-- `probeAocBridge(send = bridge, now = Date.now())` — Sends `"ping"`, enforces `AOC_MIN_BRIDGE_VERSION` (`"0.1.10"`, yielding `"extension-outdated"` if below), checks `meta.aocPermission !== false`, then sends `"aocStatus"`.
-- `watchLeetCodeLogin` / `watchAocLogin` — Poll `check()` starting at `firstDelayMs = 1800`, every `intervalMs = 2500`, up to `maxDurationMs = 180_000`; auto-close `popup` and stop once `kind === "ready"`.
-- `popupWindowBounds(win, width = 520, height = 700)` / `popupWindowFeatures(...)` — Centers auth popups (`left >= 0`, `top >= 0`).
+- `isBridgeVersionAtLeast(version, minimum)`: Semver-style numeric dotted tuple comparison (`^\d+(?:\.\d+)*$`).
+- `probeLeetCodeBridge(send = bridge, now = Date.now())`: Sends `"ping"`, falls back to `"diagnostics"` on older `0.1.4` extensions lacking permission flags on `ping`, then sends `"status"` and maps errors into `BridgeStateKind`.
+- `probeAocBridge(send = bridge, now = Date.now())`: Sends `"ping"`, enforces `AOC_MIN_BRIDGE_VERSION` (`"0.1.10"`, yielding `"extension-outdated"` if below), checks `meta.aocPermission !== false`, then sends `"aocStatus"`.
+- `watchLeetCodeLogin` / `watchAocLogin`: Poll `check()` starting at `firstDelayMs = 1800`, every `intervalMs = 2500`, up to `maxDurationMs = 180_000`; auto-close `popup` and stop once `kind === "ready"`.
+- `popupWindowBounds(win, width = 520, height = 700)` / `popupWindowFeatures(...)`: Centers auth popups (`left >= 0`, `top >= 0`).
 
 ## Implementors
-- [[components/leetcode-bridge-and-catalog/chrome-extension-bridge|Chrome Extension Bridge]] (`spikes/leetcode/extension/bridge.mjs`, `spikes/leetcode/extension/background.mjs`) — Implements `Bridge.dispatch()`, serialized queue execution, `chrome.storage.local` idempotent judge journal (`job:*`), and cookie-driven auth window cleanup.
-- [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]] (`lib/browser.ts`, `lib/leetcode-bridge.ts`) — Implements `bridge()`, `probeLeetCodeBridge()`, `watchLeetCodeLogin()`, and `isBridgeVersionAtLeast()`.
-- [[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]] (`lib/aoc-bridge.ts`) — Implements `probeAocBridge()` and `watchAocLogin()`.
+- [[components/leetcode-bridge-and-catalog/chrome-extension-bridge|Chrome Extension Bridge]] (`spikes/leetcode/extension/bridge.mjs`, `spikes/leetcode/extension/background.mjs`): Implements `Bridge.dispatch()`, serialized queue execution, `chrome.storage.local` idempotent judge journal (`job:*`), and cookie-driven auth window cleanup.
+- [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]] (`lib/browser.ts`, `lib/leetcode-bridge.ts`): Implements `bridge()`, `probeLeetCodeBridge()`, `watchLeetCodeLogin()`, and `isBridgeVersionAtLeast()`.
+- [[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]] (`lib/aoc-bridge.ts`): Implements `probeAocBridge()` and `watchAocLogin()`.
 
 ## Consumers
-- [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] — Catalog search/fetch, problem loading, and connection alerts.
-- [[features/advent-of-code-workbench|Advent of Code Workbench]] — AoC 2026 calendar, puzzle day fetching, input downloads, and answer submission.
-- [[features/assessment-and-recording|Assessment and Recording]] — Remote judge `start`, `job` polling, and `verify` source-hash verification.
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]] — Connections status UI and login popup flows.
+- [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]: Catalog search/fetch, problem loading, and connection alerts.
+- [[features/advent-of-code-workbench|Advent of Code Workbench]]: AoC 2026 calendar, puzzle day fetching, input downloads, and answer submission.
+- [[features/assessment-and-recording|Assessment and Recording]]: Remote judge `start`, `job` polling, and `verify` source-hash verification.
+- [[features/workspace-shell-and-routing|Workspace Shell and Routing]]: Connections status UI and login popup flows.
 
 ## Validation rules
 1. **Caller origin & context (`checkSender`)**: Rejects with `"Untrusted caller"` (`errorCode: "UNTRUSTED_CALLER"`) unless `url.origin` is `http://127.0.0.1:4318` or `http://localhost:4318`, `sender.frameId === 0`, `Number.isInteger(sender.tab?.id)`, and `!sender.tab?.incognito`.

@@ -113,11 +113,11 @@ flowchart LR
 
 ### 2. Deterministic Replay & Clock (`lib/recording.ts`)
 
-- `sameEvent(a, b)` — Compares canonical JSON tuple `[seq, at, type, version, origin, detail, jobId, assistanceId, assistanceStage, edits]`.
-- `applyEdits(source, edits)` — Sorts `edits` descending by `offset` against a shrinking `boundary = source.length` so all UTF-16 offsets apply atomically to the pre-change string.
-- `replay(attempt, seq)` — Starts from the latest `checkpoint` with `c.seq <= seq` (or `initialSource`) and applies `"edit"` events in `(checkpoint.seq, seq]`.
-- `candidateMoments(events, timing?)` — Scores heuristic moments (`removed >= 60` -> score `4`; `"run" | "submit"` -> score `3`; `"edit"` after `gap >= 90000` ms -> score `2`; `"focus"` `"hidden"` -> score `1`), keeping top `3` sorted chronologically.
-- `clockRemaining(attempt, now = Date.now())` — Computes remaining `budgetMs` accounting for the active pause timestamp when `phase === "paused"`.
+- `sameEvent(a, b)`: Compares canonical JSON tuple `[seq, at, type, version, origin, detail, jobId, assistanceId, assistanceStage, edits]`.
+- `applyEdits(source, edits)`: Sorts `edits` descending by `offset` against a shrinking `boundary = source.length` so all UTF-16 offsets apply atomically to the pre-change string.
+- `replay(attempt, seq)`: Starts from the latest `checkpoint` with `c.seq <= seq` (or `initialSource`) and applies `"edit"` events in `(checkpoint.seq, seq]`.
+- `candidateMoments(events, timing?)`: Scores heuristic moments (`removed >= 60` -> score `4`; `"run" | "submit"` -> score `3`; `"edit"` after `gap >= 90000` ms -> score `2`; `"focus"` `"hidden"` -> score `1`), keeping top `3` sorted chronologically.
+- `clockRemaining(attempt, now = Date.now())`: Computes remaining `budgetMs` accounting for the active pause timestamp when `phase === "paused"`.
 
 ### 3. Timeline Projection (`lib/timeline-markers.ts`)
 
@@ -138,17 +138,17 @@ flowchart LR
 - `operationSchema` (`.strict()`): `{ action: "restore" | "reset", selection: { practice, sandbox, settings, browser, pagesPreview }, attemptMode: "whole" | "coaching", conflicts: "keep" | "replace" }`.
 
 ## Implementors
-- [[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]] (`lib/recording.ts`) — Implements `applyEdits()`, `replay()`, `sameEvent()`, `candidateMoments()`, and `clockRemaining()`.
-- [[components/assessment-and-recording/attempt-api-and-lifecycle|Attempt API and Lifecycle]] (`lib/types.ts`) — Defines `Attempt`, `EvidenceEvent`, `JudgeJob`, `Evaluation`, and reflection types.
-- [[components/assessment-and-recording/timeline-markers-and-replay|Timeline Markers and Replay]] (`lib/timeline-markers.ts`) — Implements `buildTimelineProjection()` and timeline track math.
-- [[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]] (`lib/snapshot-schema.ts`) — Implements `snapshotSchema`, `operationSchema`, `browserDataSchema`, and `validateSnapshot()`.
+- [[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]] (`lib/recording.ts`): Implements `applyEdits()`, `replay()`, `sameEvent()`, `candidateMoments()`, and `clockRemaining()`.
+- [[components/assessment-and-recording/attempt-api-and-lifecycle|Attempt API and Lifecycle]] (`lib/types.ts`): Defines `Attempt`, `EvidenceEvent`, `JudgeJob`, `Evaluation`, and reflection types.
+- [[components/assessment-and-recording/timeline-markers-and-replay|Timeline Markers and Replay]] (`lib/timeline-markers.ts`): Implements `buildTimelineProjection()` and timeline track math.
+- [[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]] (`lib/snapshot-schema.ts`): Implements `snapshotSchema`, `operationSchema`, `browserDataSchema`, and `validateSnapshot()`.
 
 ## Consumers
-- [[features/assessment-and-recording|Assessment and Recording]] — Live event capture, solving-chunk segmentation, work-segment logging, and DAW replay scrubber.
-- [[features/coaching-and-reflection|Coaching and Reflection]] — Question Review, reflection checks/focus ranges, and debrief synthesis.
-- [[features/storage-and-profiles|Storage and Profiles]] — [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]] persistence and full-snapshot backup/restore validation.
-- [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] — Reads `evaluations`, `learningExit`, `prescription`, and `memory` structures.
-- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] — Anchors `AttemptReviewFlag` markers onto the timeline.
+- [[features/assessment-and-recording|Assessment and Recording]]: Live event capture, solving-chunk segmentation, work-segment logging, and DAW replay scrubber.
+- [[features/coaching-and-reflection|Coaching and Reflection]]: Question Review, reflection checks/focus ranges, and debrief synthesis.
+- [[features/storage-and-profiles|Storage and Profiles]]: [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]] persistence and full-snapshot backup/restore validation.
+- [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]: Reads `evaluations`, `learningExit`, `prescription`, and `memory` structures.
+- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]: Anchors `AttemptReviewFlag` markers onto the timeline.
 
 ## Validation rules
 1. **Atomic edit offsets (`applyEdits`)**: Each `Edit` must have integer `offset >= 0`, integer `length >= 0`, and non-overlapping `offset + length <= boundary` (after descending sort); throws `"Overlapping or invalid document change"` otherwise.

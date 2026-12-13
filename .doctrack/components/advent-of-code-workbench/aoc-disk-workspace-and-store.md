@@ -79,14 +79,14 @@ Manages the on-disk directory layout under `aocWorkspacesRoot()` (`<rootBase>/<y
 ### `lib/aoc-store.ts` — Async SQLite Persistence, Snapshots & Activity Telemetry
 `AocStore` operates asynchronously over the `SqlDatabase` adapter (`lib/db/`), via `await AocStore.open(locationOrDb?)` (or lazy `ready()`), backed locally by `openNodeSqlite()` with WAL mode, foreign keys, and `0o700`/`0o600` file permissions. Uses reentrant `db.transaction()` instead of manual savepoint tracking, batches `aoc_file_blobs` writes (`captureWorkspaceSnapshotInTx()`), and fetches hydrated blobs without N+1 queries (`getSnapshot()`). When `getStorageProvider()` is active, `await aocDatabase()` caches instances in `WeakMap<SqlDatabase, AocStore>`; otherwise caches on `globalThis.duoAocStores` with `await closeProfileAocStores(profileId)` cleanup. (Pure disk workspace helpers `projectDirFor`, `getProject`, `createProjectFile`, `createProjectFolder`, and `deleteProjectPath` remain synchronous.)
 - **SQLite Schema**:
-  - `aoc_meta(key, value)` — stores `calendar:<year>` JSON and `ws-init:<year>:<day>:<language>` migration flags.
-  - `aoc_days(year, day, data)` — JSON-serialized `AocDayRecord`.
-  - `aoc_project_files`, `aoc_project_folders` — legacy VFS tables retained for migration inspection in `ensureProjectForDay` and `listDaySummaries`.
-  - `aoc_file_blobs(sha256, content, bytes, created_at)` — deduplicated file content blobs.
-  - `aoc_snapshots(id, year, day, language, manifest_sha256, manifest_json, file_count, code_files, code_lines, code_bytes, has_custom_code, created_at)` — content-addressed workspace snapshots (`UNIQUE(year, day, language, manifest_sha256)`).
-  - `aoc_sessions(id, year, day, opened_at, left_at, last_seen_at, elapsed_ms, active_ms, open_language, leave_language, open_part, leave_part, open_stars, leave_stars, open_snapshot_id, leave_snapshot_id, leave_reason)` — per-visit timing and state transitions.
-  - `aoc_solutions(id, year, day, part, language, entry_path, answer, submission_id, session_id, snapshot_id, captured_at)` — verified solved snapshots.
-  - `aoc_activity_events(id, year, day, part, language, kind, session_id, entity_id, snapshot_id, occurred_at, payload_json)` — append-only event log (truncates run stdout/stderr/compileError at `MAX_EVENT_TEXT_CHARS = 32_768`).
+  - `aoc_meta(key, value)`: stores `calendar:<year>` JSON and `ws-init:<year>:<day>:<language>` migration flags.
+  - `aoc_days(year, day, data)`: JSON-serialized `AocDayRecord`.
+  - `aoc_project_files`, `aoc_project_folders`: legacy VFS tables retained for migration inspection in `ensureProjectForDay` and `listDaySummaries`.
+  - `aoc_file_blobs(sha256, content, bytes, created_at)`: deduplicated file content blobs.
+  - `aoc_snapshots(id, year, day, language, manifest_sha256, manifest_json, file_count, code_files, code_lines, code_bytes, has_custom_code, created_at)`: content-addressed workspace snapshots (`UNIQUE(year, day, language, manifest_sha256)`).
+  - `aoc_sessions(id, year, day, opened_at, left_at, last_seen_at, elapsed_ms, active_ms, open_language, leave_language, open_part, leave_part, open_stars, leave_stars, open_snapshot_id, leave_snapshot_id, leave_reason)`: per-visit timing and state transitions.
+  - `aoc_solutions(id, year, day, part, language, entry_path, answer, submission_id, session_id, snapshot_id, captured_at)`: verified solved snapshots.
+  - `aoc_activity_events(id, year, day, part, language, kind, session_id, entity_id, snapshot_id, occurred_at, payload_json)`: append-only event log (truncates run stdout/stderr/compileError at `MAX_EVENT_TEXT_CHARS = 32_768`).
 - **Key Workflows**:
   - `ensureProjectForDay(day, language, year)`: Performs one-time migration from legacy `aoc_project_files` / `aoc_days.sources` into disk workspace (`ws-init:*` flag), syncs `entryFiles[language]`, and returns `AocProjectSnapshot`.
   - `putProjectFile` / `renameProjectPath` / `resetDayStarter`: Mirror `input.txt` edits back to `aoc_days.puzzleInput`, update `entryFiles[language]` on rename, and capture a pre-reset snapshot + `"workspace-reset"` event on reset.

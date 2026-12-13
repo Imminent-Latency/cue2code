@@ -26,7 +26,7 @@ summary: "Replace scattered inline ReviewFlagButton controls with a two-part arc
 
 ## Context
 Cue2Code needed two complementary human feedback loops across a complex, multi-surface workspace:
-1. **Rich bug and UI/AI problem reporting**: Issues frequently cross component boundaries—a Monaco editor LSP glitch, an AoC terminal layout bug, a misleading AI response, or a browser exception—requiring visual context (what the user saw and clicked), exact editor cursor/selection state, recent console/promise errors, and linked agent traces. Scattering inline `ReviewFlagButton` controls on individual AI cards added visual noise, failed to cover non-AI surfaces (editor, layout, judge runner, AoC), and captured only narrow record IDs without screenshots or DOM selectors.
+1. **Rich bug and UI/AI problem reporting**: Issues frequently cross component boundaries, such as a Monaco editor LSP glitch, an AoC terminal layout bug, a misleading AI response, or a browser exception. They require visual context (what the user saw and clicked), exact editor cursor/selection state, recent console/promise errors, and linked agent traces. Scattering inline `ReviewFlagButton` controls on individual AI cards added visual noise, failed to cover non-AI surfaces (editor, layout, judge runner, AoC), and captured only narrow record IDs without screenshots or DOM selectors.
 2. **Structured human AI quality evaluation**: For AI coaching, reflection, debriefs, Promptbook help, and problem prescriptions, Cue2Code also needed lightweight 4-point sentiment labels (`great`, `good`, `mixed`, `poor`) that build an exportable JSONL evaluation dataset (`cue2code-ai-feedback.jsonl`) with self-contained trace copies.
 
 ## Decision

@@ -85,7 +85,7 @@ Implements the Manifest V3 Chrome extension service worker (`Cue2Code Bridge`, v
   - Keys records as `job:{idempotencyKey}` (`key` length `16..100`, `^[\w-]+$`).
   - Computes `fingerprint = SHA-256(JSON.stringify({ kind, slug, code, input }))` (including `lang` when `lang !== 'java'`). Replaying the same `idempotencyKey` returns the stored record (marking interrupted `sending` jobs as `unknown`) and rejects mismatched `account` or `fingerprint`.
   - Enforces max `1` active `judging` job per account (scanning strictly `job:` keys and ignoring non-job/null storage entries such as `ui:authWindow`) and max `100` `job:` records in `chrome.storage.local`.
-  - Writes `state: 'sending'` before issuing the `POST` (`client.execute`), transitions to `state: 'judging'` with `remoteId` on valid response (or `state: 'unknown'` on error — never auto-retries a write).
+  - Writes `state: 'sending'` before issuing the `POST` (`client.execute`), transitions to `state: 'judging'` with `remoteId` on valid response (or `state: 'unknown'` on error, and it never auto-retries a write).
   - `poll(id)` filters remote `/check/` fields through `resultKeys` allowlist (`state`, `status_code`, `status_msg`, `correct_answer`, `code_answer`, `expected_code_answer`, `code_output`, `compare_result`, `total_correct`, `total_testcases`, `status_runtime`, `status_memory`, compile/runtime errors, `std_output*`, `elapsed_time`, `task_finish_time`), finalizing `SUCCESS`/`FAILURE` into `state: 'complete'` with `summary.verdict`.
   - `verify(id)` fetches `client.submission(job.remoteId)` via GraphQL and compares `SHA-256(remote.code)` against `job.sourceSha256` plus `questionId`.
 

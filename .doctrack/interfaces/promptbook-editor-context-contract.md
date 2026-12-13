@@ -108,8 +108,8 @@ export type EditorChatContext = EditorContextDraft & {
   - `requestHelp(context)` runs `onChange(context)`, `attach(context)`, and increments `focusRequest` so chat panels focus their composer.
   - `context()` falls back to `{ line: 1, column: 1, lineText: firstLine }` if Monaco has not emitted a cursor event yet, resolves `file` via `languageConfig(language).filename`, and enforces the `12000`-character limit before sending.
 - **Presentation components (`components/chat-code-context.tsx`)**:
-  - `ChatCodeContext({ current, selection, onAttach, onRemove })` — Renders live cursor status (`Cursor L{line}:C{column} · line included`), attach/remove selection controls, and a `12,000`-character alert.
-  - `SavedCodeContext({ context })` — Renders persisted `EditorChatContext` (`Snapshot ${seq}` or `Coached code`).
+  - `ChatCodeContext({ current, selection, onAttach, onRemove })`: Renders live cursor status (`Cursor L{line}:C{column} · line included`), attach/remove selection controls, and a `12,000`-character alert.
+  - `SavedCodeContext({ context })`: Renders persisted `EditorChatContext` (`Snapshot ${seq}` or `Coached code`).
 
 ### 2. Server Snapshot Verification (`lib/editor-context.ts`)
 
@@ -127,25 +127,25 @@ export type EditorChatContext = EditorContextDraft & {
 
 - **Constants & helpers**:
   - `PROMPTBOOK_NAME = "Promptbook"`, `DEFAULT_PROMPTBOOK_THREAD_ID = "default"`
-  - `normalizePromptbookThreadId(threadId?)` — Trims whitespace; falls back to `"default"`.
-  - `derivePromptbookThreads(entries, draftThreadIds = []): PromptbookThreadSummary[]` — Groups `JavaHelp`-like records by normalized `threadId`, orders populated threads ascending by earliest `askedAt`, resolves title from the latest sanitized `chatTitle` (`normalizePromptbookChatTitle`) or `autoTitleFromQuestion(firstQuestion)`, appends unseen `draftThreadIds` as `"New chat"` (`isDraft: true`), and guarantees at least one default draft thread.
-  - `promptbookThreadLabel(thread)` — Formats `"New chat"` for drafts or `"${label} (${count})"` for populated threads.
+  - `normalizePromptbookThreadId(threadId?)`: Trims whitespace; falls back to `"default"`.
+  - `derivePromptbookThreads(entries, draftThreadIds = []): PromptbookThreadSummary[]`: Groups `JavaHelp`-like records by normalized `threadId`, orders populated threads ascending by earliest `askedAt`, resolves title from the latest sanitized `chatTitle` (`normalizePromptbookChatTitle`) or `autoTitleFromQuestion(firstQuestion)`, appends unseen `draftThreadIds` as `"New chat"` (`isDraft: true`), and guarantees at least one default draft thread.
+  - `promptbookThreadLabel(thread)`: Formats `"New chat"` for drafts or `"${label} (${count})"` for populated threads.
 - **`PromptbookPanel` props**:
   - Thread & language state: `language: LanguageId`, `threads: PromptbookThreadSummary[]`, `activeThreadId`, `onSelectThread`, `onNewChat`, `newChatDisabled`, `threadSwitchDisabled`.
   - Composer & binding: `editor: EditorChatBinding`, `draft`, `onDraftChange`, `onAsk`, `onStop`, `working`, `stopping`, `inputDisabled`, `submitDisabled`, `textareaRef?` (`maxLength={5000}` passed to `ChatComposer`).
   - Layout & slots: `embedded?`, `onClose`, `barActions?`, `note?`, `hasVisibleMessages`, `messages`, `afterMessages?`, `scrollKey?`, `error?`, `placeholder?`.
 
 ## Implementors
-- [[components/promptbook-reference-help/editor-chat-binding|Editor Chat Binding]] (`components/use-editor-chat.ts`, `components/chat-code-context.tsx`) — Implements `useEditorChat()`, `ChatCodeContext`, and `SavedCodeContext`.
-- [[components/promptbook-reference-help/promptbook-threads-and-service|Promptbook Threads and Service]] (`lib/editor-context.ts`, `lib/promptbook.ts`) — Implements `editorContextSchema`, `validateEditorContext()`, and `derivePromptbookThreads()`.
-- [[components/promptbook-reference-help/promptbook-panel-and-composer|Promptbook Panel and Composer]] (`components/chat/promptbook-panel.tsx`) — Implements `PromptbookPanel` wired to `EditorChatBinding` and `ChatComposer`.
+- [[components/promptbook-reference-help/editor-chat-binding|Editor Chat Binding]] (`components/use-editor-chat.ts`, `components/chat-code-context.tsx`): Implements `useEditorChat()`, `ChatCodeContext`, and `SavedCodeContext`.
+- [[components/promptbook-reference-help/promptbook-threads-and-service|Promptbook Threads and Service]] (`lib/editor-context.ts`, `lib/promptbook.ts`): Implements `editorContextSchema`, `validateEditorContext()`, and `derivePromptbookThreads()`.
+- [[components/promptbook-reference-help/promptbook-panel-and-composer|Promptbook Panel and Composer]] (`components/chat/promptbook-panel.tsx`): Implements `PromptbookPanel` wired to `EditorChatBinding` and `ChatComposer`.
 
 ## Consumers
-- [[features/editor-and-languages|Editor and Languages]] — [[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]] emits `EditorContextDraft` and invokes `requestHelp`; [[components/editor-and-languages/language-registry-and-runnables|Language Registry and Runnables]] supplies expected `filename`.
-- [[features/promptbook-reference-help|Promptbook Reference Help]] — Anchors `JavaHelp` requests/responses to recording `requestSeq`/`responseSeq` and `EditorChatContext`.
-- [[features/coaching-and-reflection|Coaching and Reflection]] — Reuses `useEditorChat`, `ChatCodeContext`, `SavedCodeContext`, and `validateEditorContext` for reflection and coached-workspace chat messages.
-- [[features/assessment-and-recording|Assessment and Recording]] — Stores validated `EditorChatContext` on `JavaHelp`, `ReflectionMessage`, and `CoachingMessage`.
-- [[features/advent-of-code-workbench|Advent of Code Workbench]] — Hosts embedded `PromptbookPanel` with AoC editor bindings.
+- [[features/editor-and-languages|Editor and Languages]]: [[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]] emits `EditorContextDraft` and invokes `requestHelp`; [[components/editor-and-languages/language-registry-and-runnables|Language Registry and Runnables]] supplies expected `filename`.
+- [[features/promptbook-reference-help|Promptbook Reference Help]]: Anchors `JavaHelp` requests/responses to recording `requestSeq`/`responseSeq` and `EditorChatContext`.
+- [[features/coaching-and-reflection|Coaching and Reflection]]: Reuses `useEditorChat`, `ChatCodeContext`, `SavedCodeContext`, and `validateEditorContext` for reflection and coached-workspace chat messages.
+- [[features/assessment-and-recording|Assessment and Recording]]: Stores validated `EditorChatContext` on `JavaHelp`, `ReflectionMessage`, and `CoachingMessage`.
+- [[features/advent-of-code-workbench|Advent of Code Workbench]]: Hosts embedded `PromptbookPanel` with AoC editor bindings.
 
 ## Validation rules
 1. **Language filename match**: `context.file` must equal `languageConfig(attempt.language).filename` (`"Solution.java"` or `"solution.cpp"`).

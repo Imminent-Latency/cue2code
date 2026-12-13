@@ -92,7 +92,7 @@ flowchart TD
 
 ### Client Metrics & SVG Geometry (`lib/practice-metrics.ts`)
 - **`computeTridecagonScale()` & `buildTridecagonGeometry()`**: Computes 13-spoke radar rings (`auto` around `globalMu` or `full` `[600, >=1800]`), global-rating reference polygon, and implementation/selection vertex polygons.
-- **`buildPracticeHeatmap()`**: Aggregates non-demo attempts + `continuationDates` into a 53-week Sunday–Saturday local-date grid with `level 0..4`, month labels, `currentStreak`, and `longestStreak`.
+- **`buildPracticeHeatmap()`**: Aggregates non-demo attempts + `continuationDates` into a 53-week Sunday to Saturday local-date grid with `level 0..4`, month labels, `currentStreak`, and `longestStreak`.
 - **`buildTrajectoryChartGeometry()`**: Maps `RatingTrajectoryPoint[]` to SVG `linePath`, `±1σ` `bandPath`, and `1000` baseline.
 - **`buildRecallQueue()`**: Ranks active concepts into `Lapsed (0) -> Needs coaching (1) -> Ready to apply (2) -> Fading recall (R < 0.85, 3) -> Fresh (4)` and appends `rustyDomains`. The attention count includes the first four ranks and rusty domains. Every counted concept has warning tone and is included in `attentionItems`, with fresh concepts filling the list up to six.
 - **`buildPracticeInsights()`**: Computes pacing (`solvingTime`, median/avg, budget utilization, Easy/Medium/Hard breakdown and the IDs behind the timeout count), independence (`referenceFreeCount`, `avgLookups`, `cleanCompileCount`, `firstSubmitAcceptedCount`, `avgRunsPerAttempt`), and reflection alignment across `approach`, `timeComplexity`, `spaceComplexity` into 4 quadrants (`solid`, `codeAheadOfConcept`, `conceptClarifiedAfterStruggle`, `stillBuilding`).

@@ -44,10 +44,10 @@ Cue2Code's Monaco editor, 6-language browser WASM LSP/runner stack, and modular 
    - `ctx.policy` enforces Cue2Code's timed-assessment guardrails at the platform boundary (disabling write actions, AI patch apply, and Solutions during timed assessments).
 3. **Zero-dependency progressive delivery model (orthogonal, mutually independent add-ons)**:
    - **Level 0 (Plain Browser Tab, 0 installs)**: Full IDE, 6 WASM languages + IntelliSense, pluggable FS, BYOK (`DirectBrowserTransport` + `HostProxyTransport`), and optional in-tab Service Worker offline caching (selective per-language runtime downloads; `/api/*` network-only; disabled in `next dev`; graceful CheerpJ CDN offline fallback).
-   - **Optional A — PWA Install**: 1-click installable window + OS `file_handlers` (`launchQueue`), disabled via `pwa: false` when embedded.
-   - **Optional B — `LocalBridgeTransport`**: Swappable between `HttpWsBridgeTransport` (local Next.js server or Phase 5 `@cue2code/companion` CLI, zero Chrome extension) and `ChromeExtensionBridgeTransport` (zero-daemon Native Messaging).
-   - **Optional C — Cue2Code Domain Extension**: Cue2Code-only `leetcode.com` / `adventofcode.com` cookie & judge bridging.
-4. **Phased execution (Implemented Phases 0–5)**:
+   - **Optional A, PWA Install**: 1-click installable window + OS `file_handlers` (`launchQueue`), disabled via `pwa: false` when embedded.
+   - **Optional B, `LocalBridgeTransport`**: Swappable between `HttpWsBridgeTransport` (local Next.js server or Phase 5 `@cue2code/companion` CLI, zero Chrome extension) and `ChromeExtensionBridgeTransport` (zero-daemon Native Messaging).
+   - **Optional C, Cue2Code Domain Extension**: Cue2Code-only `leetcode.com` / `adventofcode.com` cookie & judge bridging.
+4. **Phased execution (Implemented Phases 0-5)**:
    - Phase 0/1: Architecture ADR + immediate P0 stabilization PR (`fix/editor-runtime-intellisense-p0`) merged to `main`.
    - Phase 2: Core 8-package extraction + Cue2Code migration with strict zero-`@/lib` import boundaries.
    - Phase 3: Full IDE IntelliSense pass across all 6 languages + Hybrid Rust (`/api/rust/lsp` + upgraded clean-room browser worker).
@@ -55,7 +55,7 @@ Cue2Code's Monaco editor, 6-language browser WASM LSP/runner stack, and modular 
    - Phase 5: Standalone `@cue2code/companion` loopback WebSocket CLI (`Origin` + pairing token + symlink-safe workspace/command jail), opt-in pinned Native Messaging extensions in `tools/cue2code-acp-host.mjs`, and lazy MV3 `optional_permissions` in `spikes/leetcode/extension/`.
 
 ## Alternatives Considered
-- **15+ separate packages upfront (`packages/lang-*`, `packages/ext-*`)**: Rejected for Phases 2–4 due to workspace config boilerplate while contracts settle; subpath exports inside isolated folders preserve identical tree-shaking and allow a mechanical split later.
+- **15+ separate packages upfront (`packages/lang-*`, `packages/ext-*`)**: Rejected for Phases 2-4 due to workspace config boilerplate while contracts settle; subpath exports inside isolated folders preserve identical tree-shaking and allow a mechanical split later.
 - **Iframe / worker-sandboxed UI extensions**: Rejected because React pane/tab integration (Promptbook, Reflection Replay, Solutions) requires synchronous UI composition and low-latency editor selection/edit events; WASM LSPs and runners already remain isolated in Web Workers.
 - **Mandatory Chrome extension or PWA for core IDE features**: Rejected because outside adopters and plain-browser Cue2Code users should get full Level 0 functionality with zero install friction.
 

@@ -63,13 +63,13 @@ flowchart TD
 ```
 
 ### Components
-- [[components/storage-and-profiles/sql-database-adapter|SQL Database Adapter]] — Thin async `SqlDatabase` / `SqlExecutor` contract (`lib/db/types.ts`), local `NodeSqliteAdapter` (`lib/db/node-sqlite.ts`), `AsyncLocalStorage` `StorageProvider` context (`lib/db/context.ts`), and `runSqlDatabaseConformanceSuite` (`lib/db/conformance.ts`).
-- [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]] — Async `AttemptStore` (`SqlDatabase` adapter, `attempts`/`events`/`checkpoints`/`historical_evidence`/`library_meta` tables, append-only recording invariants, phase transitions, `LearnerMemory` + `RatingStore` coordination, and `demoProblem`).
-- [[components/storage-and-profiles/profile-registry|Profile Registry]] — `practiceHome()` resolution, atomic `profiles.json` registry, per-profile SQLite/backup/AoC path isolation, verified `VACUUM INTO` snapshots/backups, `data-environment` `.generation`/extras, browser state cleanup, `/api/profiles`, and `ProfileSwitcher`.
-- [[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]] — SHA-256 sealed JSON snapshots, full event-log replay validation (`validateSnapshot`), dry-run diff previews (`projectOperation`), two-DB atomic apply with `.pending-operation.json` recovery journal (`applyProjected`), and `/api/data`.
-- [[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]] — `tools/practice-server.mjs` startup/CLI backup/restore, `tools/recover-data.ts` startup rollback, `tools/prepare-app.mjs` client asset staging, and `/api/state` workspace bootstrap + attempt launch.
-- [[components/storage-and-profiles/http-and-validation|HTTP and Validation]] — `localRequest()` localhost/origin/JSON/recovery-journal/generation-header guard and shared `eventSchema`, `problemSchema`, `jobSchema` Zod schemas.
-- [[components/storage-and-profiles/data-management-ui|Data Management UI]] — `DataManagement` and `LibraryChoices` UI for snapshot shelf management, selective restore/reset previews, read-only session inspection, and non-default profile deletion.
+- [[components/storage-and-profiles/sql-database-adapter|SQL Database Adapter]]: Thin async `SqlDatabase` / `SqlExecutor` contract (`lib/db/types.ts`), local `NodeSqliteAdapter` (`lib/db/node-sqlite.ts`), `AsyncLocalStorage` `StorageProvider` context (`lib/db/context.ts`), and `runSqlDatabaseConformanceSuite` (`lib/db/conformance.ts`).
+- [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]: Async `AttemptStore` (`SqlDatabase` adapter, `attempts`/`events`/`checkpoints`/`historical_evidence`/`library_meta` tables, append-only recording invariants, phase transitions, `LearnerMemory` + `RatingStore` coordination, and `demoProblem`).
+- [[components/storage-and-profiles/profile-registry|Profile Registry]]: `practiceHome()` resolution, atomic `profiles.json` registry, per-profile SQLite/backup/AoC path isolation, verified `VACUUM INTO` snapshots/backups, `data-environment` `.generation`/extras, browser state cleanup, `/api/profiles`, and `ProfileSwitcher`.
+- [[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]]: SHA-256 sealed JSON snapshots, full event-log replay validation (`validateSnapshot`), dry-run diff previews (`projectOperation`), two-DB atomic apply with `.pending-operation.json` recovery journal (`applyProjected`), and `/api/data`.
+- [[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]]: `tools/practice-server.mjs` startup/CLI backup/restore, `tools/recover-data.ts` startup rollback, `tools/prepare-app.mjs` client asset staging, and `/api/state` workspace bootstrap + attempt launch.
+- [[components/storage-and-profiles/http-and-validation|HTTP and Validation]]: `localRequest()` localhost/origin/JSON/recovery-journal/generation-header guard and shared `eventSchema`, `problemSchema`, `jobSchema` Zod schemas.
+- [[components/storage-and-profiles/data-management-ui|Data Management UI]]: `DataManagement` and `LibraryChoices` UI for snapshot shelf management, selective restore/reset previews, read-only session inspection, and non-default profile deletion.
 
 ```base
 filters:
@@ -87,27 +87,27 @@ views:
 ```
 
 ## Key Files
-- `lib/db/types.ts`, `lib/db/node-sqlite.ts`, `lib/db/context.ts`, `lib/db/conformance.ts` and `lib/db/index.ts` — `SqlDatabase` / `SqlExecutor` adapter interface, `openNodeSqlite()`, `withStorageProvider()`, and driver conformance suite
-- `lib/store.ts` — Async `AttemptStore`, `database()`, `store()`, `closeProfileStores()`
-- `lib/types.ts` — Core `Attempt`, `EvidenceEvent`, `Evaluation`, `ReflectionMessage`, `WorkSegment` types
-- `lib/demo.ts` — Standalone `demoProblem` (`local-repeated-reading`)
-- `lib/practice-storage.mjs` — Filesystem layout, `profiles.json` I/O, `snapshot()`, `bootstrapLegacy()`, `dailyBackup()`, `manualBackup()`
-- `lib/profiles.ts` — Multi-profile CRUD, read-only inactive profile summarization, language resolution
-- `lib/data-environment.ts` — `.generation` token, `.pending-operation.json` path, `readExtras()`/`writeExtras()`
-- `lib/browser-data.ts` — Profile-scoped `localStorage` keys and IndexedDB `duoleetcode-recovery` cleanup
-- `lib/snapshots.ts` — Snapshot sealing, legacy import upgrade, `projectOperation()`, `assertIdle()`, `applyProjected()`
-- `lib/snapshot-schema.ts` — Zod schemas + deep replay/memory invariant checker (`validateSnapshot()`)
-- `lib/snapshot-types.ts` — `SnapshotData`, `SnapshotArchive`, `DataOperation`, `browserPreferenceKeys`
-- `lib/http.ts` — `localRequest()`, `json()`, `httpError()`, `failure()`
-- `lib/validation.ts` — `eventSchema`, `problemSchema`, `jobSchema`
-- `app/api/state/route.ts` — `GET /api/state` workspace hydration and `POST /api/state` attempt launch
-- `app/api/profiles/route.ts` — `GET/POST /api/profiles` profile lifecycle and language mutation
-- `app/api/data/route.ts` — `GET/POST /api/data` snapshot shelf, download, preview, and apply
-- `components/profile-switcher.tsx` — `ProfileSwitcher` sidebar/pill menu and modals
-- `components/data-management.tsx` — `DataManagement` and `LibraryChoices`
-- `tools/practice-server.mjs` — Server runner (`dev`/`start`/`test`) and `backup`/`restore` CLI
-- `tools/recover-data.ts` — Pre-startup crash recovery from `.pending-operation.json`
-- `tools/prepare-app.mjs` — Stages Hunspell, Monaco and six browser runtimes for local and contributor entry points (see [[guides/setup|Setup]])
+- `lib/db/types.ts`, `lib/db/node-sqlite.ts`, `lib/db/context.ts`, `lib/db/conformance.ts` and `lib/db/index.ts`: `SqlDatabase` / `SqlExecutor` adapter interface, `openNodeSqlite()`, `withStorageProvider()`, and driver conformance suite
+- `lib/store.ts`: Async `AttemptStore`, `database()`, `store()`, `closeProfileStores()`
+- `lib/types.ts`: Core `Attempt`, `EvidenceEvent`, `Evaluation`, `ReflectionMessage`, `WorkSegment` types
+- `lib/demo.ts`: Standalone `demoProblem` (`local-repeated-reading`)
+- `lib/practice-storage.mjs`: Filesystem layout, `profiles.json` I/O, `snapshot()`, `bootstrapLegacy()`, `dailyBackup()`, `manualBackup()`
+- `lib/profiles.ts`: Multi-profile CRUD, read-only inactive profile summarization, language resolution
+- `lib/data-environment.ts`: `.generation` token, `.pending-operation.json` path, `readExtras()`/`writeExtras()`
+- `lib/browser-data.ts`: Profile-scoped `localStorage` keys and IndexedDB `duoleetcode-recovery` cleanup
+- `lib/snapshots.ts`: Snapshot sealing, legacy import upgrade, `projectOperation()`, `assertIdle()`, `applyProjected()`
+- `lib/snapshot-schema.ts`: Zod schemas + deep replay/memory invariant checker (`validateSnapshot()`)
+- `lib/snapshot-types.ts`: `SnapshotData`, `SnapshotArchive`, `DataOperation`, `browserPreferenceKeys`
+- `lib/http.ts`: `localRequest()`, `json()`, `httpError()`, `failure()`
+- `lib/validation.ts`: `eventSchema`, `problemSchema`, `jobSchema`
+- `app/api/state/route.ts`: `GET /api/state` workspace hydration and `POST /api/state` attempt launch
+- `app/api/profiles/route.ts`: `GET/POST /api/profiles` profile lifecycle and language mutation
+- `app/api/data/route.ts`: `GET/POST /api/data` snapshot shelf, download, preview, and apply
+- `components/profile-switcher.tsx`: `ProfileSwitcher` sidebar/pill menu and modals
+- `components/data-management.tsx`: `DataManagement` and `LibraryChoices`
+- `tools/practice-server.mjs`: Server runner (`dev`/`start`/`test`) and `backup`/`restore` CLI
+- `tools/recover-data.ts`: Pre-startup crash recovery from `.pending-operation.json`
+- `tools/prepare-app.mjs`: Stages Hunspell, Monaco and six browser runtimes for local and contributor entry points (see [[guides/setup|Setup]])
 
 ## Dependencies
 - **Internal**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/assessment-and-recording|Assessment and Recording]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]], [[features/advent-of-code-workbench|Advent of Code Workbench]]

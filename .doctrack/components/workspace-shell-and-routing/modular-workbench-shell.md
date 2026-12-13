@@ -51,7 +51,7 @@ Pure layout state machine and preset feature-flag resolver:
 - **State Transitions & Persistence**:
   - `isZoneAllowed(win, zone)`: Checks `allowedZones` constraint (defaults to all zones).
   - `createDefaultLayout(windows, initialCollapsed?)`: Places each window into `defaultZone` (or first `allowedZones` entry); collapses empty zones or zones where `initialCollapsed?.[zone]` is set or all windows have `defaultCollapsed`.
-  - `reconcileLayout(saved, windows, initialCollapsed?)`: Safely merges persisted JSON against current `windows` definitions—deduplicates IDs, drops removed/disallowed windows, inserts newly added windows into defaults, repairs `activeTab`, and preserves valid `collapsed` booleans.
+  - `reconcileLayout(saved, windows, initialCollapsed?)`: Safely merges persisted JSON against current `windows` definitions. It deduplicates IDs, drops removed/disallowed windows, inserts newly added windows into defaults, repairs `activeTab`, and preserves valid `collapsed` booleans.
   - `findWindowZone(layout, windowId)`, `toggleRailWindow(layout, windowId)`, `openWindow(layout, windowId)`, `collapseZone(layout, zone, collapsed?)`, `moveWindowToZone(layout, windowId, targetZone, windows, targetIndex?)` (adjusts index when reordering within the same zone, collapses source zone when emptied, selects neighboring `activeTab`), `isLayoutCustomized(layout, defaultLayout)`.
   - `loadWorkbenchLayout(storageKey, windows, initialCollapsed?)` & `saveWorkbenchLayout(storageKey, layout)`: Safe `localStorage` helpers.
 

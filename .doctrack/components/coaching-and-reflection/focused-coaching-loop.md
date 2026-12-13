@@ -56,7 +56,7 @@ flowchart TD
 ## Internal Logic
 
 ### Schema, Evidence Validation & Exit Transitions (`lib/coaching.ts`)
-- **`coachingResultSchema`**: Requires `feedback` (1–12000 chars), `outcome` (`"independent" | "partial" | "needs-practice" | "unassessed"` — strictly grading `FIRST_RESPONSE` only), and `understanding` (`status`: `"sufficient" | "needs-evidence"`, `summary`, and 1–4 `criteria` with `concept`, `status`: `"demonstrated" | "open"`, and verbatim `evidence[]`).
+- **`coachingResultSchema`**: Requires `feedback` (1-12000 chars), `outcome` (`"independent" | "partial" | "needs-practice" | "unassessed"`, grading `FIRST_RESPONSE` only), and `understanding` (`status`: `"sufficient" | "needs-evidence"`, `summary`, and 1-4 `criteria` with `concept`, `status`: `"demonstrated" | "open"`, and verbatim `evidence[]`).
 - **State Queries**: `latestCoaching(a)` finds the last assistant message in `a.followup.messages`; `pendingCoaching(a)` checks if the trailing message is `"user"`; `readyToMoveOn(a)` is true when `!pendingCoaching(a)` and `latestCoaching(a)?.understanding?.status === "sufficient"`.
 - **`validateUnderstanding(a, result)`**:
   - Maps `FIRST_RESPONSE` (`"first-response"`) to `a.followup.answer` plus all `"user"` follow-up message IDs.
@@ -76,7 +76,7 @@ flowchart TD
 - **`discardPendingCoachingMessage(db, id, messageId?)`**: Atomically pops an unanswered trailing user message in `"learn"` phase so the learner can edit and resend after a cancelled/failed turn.
 
 ### Policy & Harness Runner (`lib/harnesses/focused-coach/`)
-- **`buildFocusedCoachPolicy(language)` (`lib/harnesses/focused-coach/policy.ts`)**: Instructs the coach to evaluate underlying conceptual invariants rather than literal exercise wording, preserve 1–4 narrow criteria without inflating scope during optional exploration, separate `outcome` (always `FIRST_RESPONSE` only) from cumulative `understanding`, treat attached `editor` / `coachedWorkspace` code as context rather than learner explanation, and write concise Markdown without `**Question:**` labels.
+- **`buildFocusedCoachPolicy(language)` (`lib/harnesses/focused-coach/policy.ts`)**: Instructs the coach to evaluate underlying conceptual invariants rather than literal exercise wording, preserve 1-4 narrow criteria without inflating scope during optional exploration, separate `outcome` (always `FIRST_RESPONSE` only) from cumulative `understanding`, treat attached `editor` / `coachedWorkspace` code as context rather than learner explanation, and write concise Markdown without `**Question:**` labels.
 - **`buildFocusedCoachContext(a)` (`lib/harnesses/focused-coach/runner.ts`)**: Selects the `Evaluation` via `a.followup.evaluationRevision` or the latest evaluation with a non-empty `exercise.prompt`, passing `exercise`, `firstResponse`, `earlierFeedback`, `conversation`, `demonstration`, `source`, optional `coachedWorkspace` (`a.followup.coachedCode` with non-replacement warning), `assessmentContext` (`e.summary`), and `priorFamiliarity`.
 - **`runFocusedCoach()` / `coach()` (`lib/harnesses/focused-coach/runner.ts`)**: Calls `runtime.run("coach", ...)` with `learnerOptions(a, "coach", memory)`, `disableResearch: true`, `skipEvidenceAudit: true`, `FOCUSED_COACH_MAX_ROUNDS = 2`, and `validateOutput` calling `coachingResultSchema.parse` + `validateUnderstanding`.
 

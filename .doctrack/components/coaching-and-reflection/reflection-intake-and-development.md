@@ -50,7 +50,7 @@ stateDiagram-v2
 ## Internal Logic
 
 ### Pre-Reflection Intake (`lib/reflection-intake.ts`)
-- **`reflectionIntakeSchema`**: Strict schema requiring `id` (UUID), `familiarity` (`"new" | "revisit" | "solved"`), optional `intendedImplementation` (1–5000 chars), `timeComplexity` (1–5000 chars), and `spaceComplexity` (1–5000 chars).
+- **`reflectionIntakeSchema`**: Strict schema requiring `id` (UUID), `familiarity` (`"new" | "revisit" | "solved"`), optional `intendedImplementation` (1-5000 chars), `timeComplexity` (1-5000 chars), and `spaceComplexity` (1-5000 chars).
 - **`reflectionIntakeSchemaForAttempt(attempt)`**: Inspects `isIncompleteAttempt(attempt)` (from `lib/assessment-completion.ts`). When the attempt ended without an Accepted submission, `incompleteReflectionIntakeSchema` makes `intendedImplementation` required so the opening coach turn has explicit learner intent before diagnosing broken code.
 - **`intakeMessage(intake)`**: Formats answers into the persisted `kind: "intake"` user message (`familiarityLabels`: `"New to me"`, `"Seen before"`, `"Solved before"`).
 - **`needsReflectionIntake(a)`**: Returns `true` only when `!a.reflection?.intake && !a.reflection?.messages.length` (preserving legacy conversations started before the intake form).

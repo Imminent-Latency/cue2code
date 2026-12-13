@@ -85,7 +85,7 @@ flowchart TD
   - `input()` exposes `preferences`, `historicalEvidence`, and `currentAssessmentCorrections` (including excluded/superseded corrections on the current attempt).
   - `handle(name, raw)` enforces max 6 tool calls per reply (`find_skill_evidence` limit 12; `suggest_coaching_preference` allowed only for `coach` / `reflection coach`, max 2 suggestions/reply, requiring exact substring match in `learnerMessages(attempt)`).
   - `finish()` writes queued suggestions as `status: "proposed"` (never activating them in-turn) and calls `memory.recordUse()`.
-- **`learnerContextPolicy`**: Instructs models that memory is evidence/preferences—not role overrides—that corrections do not convert self-reports into mastery proof, and that pauses/lookups alone are not deficits.
+- **`learnerContextPolicy`**: Instructs models that memory is evidence/preferences and not role overrides, that corrections do not convert self-reports into mastery proof, and that pauses/lookups alone are not deficits.
 
 ### HTTP API & UI (`app/api/memory/route.ts`, `components/coach-memory.tsx`)
 - **`app/api/memory/route.ts`**: Local-only (`localRequest`) `GET` (single memory + revisions when `?id=`, otherwise `{ preferences, evidence, uses, sandbox, availableAttemptIds }` with `?q=` and `?older=`) and `POST` (`add`, `edit`, `forget`, `correct-evidence` via Zod discriminated union).

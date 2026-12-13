@@ -55,7 +55,7 @@ flowchart TD
 - **Signal Priority Order (`CaptureSignal`)**:
   1. **`judge-submit`**: Latest completed `"submit"` job in `(startSeq, lastSeq]` with non-`"Accepted"` verdict.
   2. **`example-run`**: Latest completed `"run"` job when no `"run"` job is currently `"sending" | "judging"`, settled for `>= 15_000 ms` active time, and coalesced from rapid typo loops (`lastChunk?.signal !== "example-run"` or `>= 90_000 ms` active gap or `>= 80` changed code chars).
-  3. **`replaced-block`**: Scans active non-`undo` edits removing `>= 60` chars that occurred `>= 25_000 ms` active time ago, with `>= 5_000 ms` active quiet since the last edit, `>= 40` code chars written prior to deletion, and `>= 30` normalized non-starter code lines removed—rejecting edits where `>= 50%` of removed chars reappear in current source or anywhere inside the `25s` active debounce window (filtering slip+Undo and cut-and-paste moves).
+  3. **`replaced-block`**: Scans active non-`undo` edits removing `>= 60` chars that occurred `>= 25_000 ms` active time ago, with `>= 5_000 ms` active quiet since the last edit, `>= 40` code chars written prior to deletion, and `>= 30` normalized non-starter code lines removed. It rejects edits where `>= 50%` of removed chars reappear in current source or anywhere inside the `25s` active debounce window (filtering slip+Undo and cut-and-paste moves).
   4. **`pause-boundary`**: When `phase === "paused"` and either `>= 180_000 ms` active time elapsed or `>= 120` code chars changed since `lastChunk`.
   5. **`quiet-interval`**: When `phase === "active"`, `>= 300_000 ms` active time elapsed since `lastChunk`, and `>= 12_000 ms` typing lull since `lastEdit`.
 - **Observational Policy & Output Validation**:

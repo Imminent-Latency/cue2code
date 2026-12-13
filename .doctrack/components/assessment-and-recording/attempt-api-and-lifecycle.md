@@ -29,7 +29,7 @@ summary: "Exposes the authenticated local-only GET/POST HTTP endpoint for mutati
 # Attempt API and Lifecycle
 
 ## Responsibility
-Exposes the authenticated local-only `GET`/`POST` HTTP endpoint for mutating and reading `Attempt` state (`app/api/attempts/[id]/route.ts`)—enforcing replay integrity, judge snapshot verification, and phase-gated redaction—and renders the secondary assessment action menu (`components/assessment-menu.tsx`).
+Exposes the authenticated local-only `GET`/`POST` HTTP endpoint for mutating and reading `Attempt` state (`app/api/attempts/[id]/route.ts`), enforcing replay integrity, judge snapshot verification, and phase-gated redaction. It also renders the secondary assessment action menu (`components/assessment-menu.tsx`).
 
 ## Architecture & Request Flow
 

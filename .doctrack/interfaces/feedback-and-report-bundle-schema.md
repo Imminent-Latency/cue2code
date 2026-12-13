@@ -125,8 +125,8 @@ sequenceDiagram
   - `"page-report"` (`pageReportTargetSchema`): `{ url, pageTitle?, viewport: { width, height }, capturedAt, selectedElement?, codeSnapshot?, pageContext?, screenshotDataUrl?, screenshotNote? }`
 - **`ReviewFlagInput` (Zod)**: `{ id: uuid, category, note (trimmed <= 4000), target: reviewTargetSchema }`.
 - **Persistence projections**:
-  - `AttemptReviewFlag` — Lightweight projection attached to attempts (`messageId?`, `evaluationCreatedAt?`, `traceId?`, `focus?`, `editor?`) for timeline rendering without loading screenshots/traces.
-  - `ReviewFlag` — Full persisted bundle `{ format: "cue2code-review-flag" | "duoleetcode-review-flag", version: 1, capturedAt, target, context, settingsAtCapture, traces, traceNote }`.
+  - `AttemptReviewFlag`: Lightweight projection attached to attempts (`messageId?`, `evaluationCreatedAt?`, `traceId?`, `focus?`, `editor?`) for timeline rendering without loading screenshots/traces.
+  - `ReviewFlag`: Full persisted bundle `{ format: "cue2code-review-flag" | "duoleetcode-review-flag", version: 1, capturedAt, target, context, settingsAtCapture, traces, traceNote }`.
 
 ### 3. Page Inspector & Report Context Registration (`lib/page-inspector.ts`, `components/report-problem.tsx`)
 
@@ -140,22 +140,22 @@ sequenceDiagram
   - Auto-selects default category from `selectedElement.semantic.region` (`"AI / Coach response"`, `"Poor recommendation"`, `"Editor issue"`, or `"UI / Layout"`), posts `{ action: "create", flag }` to `/api/review-flags`, and emits `"c2c-review-flags-changed"`.
 
 ## Implementors
-- [[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]] (`lib/ai-feedback-types.ts`) — Defines `aiFeedbackTargetSchema`, `aiFeedbackInputSchema`, `feedbackSubjectKey()`, and `AiFeedbackRecord`.
-- [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]] (`lib/review-flag-types.ts`) — Defines `pageReportTargetSchema`, `reviewTargetSchema`, `reviewFlagInputSchema`, `AttemptReviewFlag`, and `ReviewFlag`.
-- [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]] (`lib/page-inspector.ts`, `components/report-problem.tsx`) — Implements `ReportProblemProvider`, `useRegisterReportContext`, `inspectElementAtPoint`, `extractSemanticReportContext`, and `computeHighlightPercentBox`.
+- [[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]] (`lib/ai-feedback-types.ts`): Defines `aiFeedbackTargetSchema`, `aiFeedbackInputSchema`, `feedbackSubjectKey()`, and `AiFeedbackRecord`.
+- [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]] (`lib/review-flag-types.ts`): Defines `pageReportTargetSchema`, `reviewTargetSchema`, `reviewFlagInputSchema`, `AttemptReviewFlag`, and `ReviewFlag`.
+- [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]] (`lib/page-inspector.ts`, `components/report-problem.tsx`): Implements `ReportProblemProvider`, `useRegisterReportContext`, `inspectElementAtPoint`, `extractSemanticReportContext`, and `computeHighlightPercentBox`.
 
 ## Report attempt projections
 
 New report summaries can include a linked `traceId`. Attempt overlays retain their existing message ID, evaluation timestamp, focus, and editor coordinates without requiring report detail hydration. Both legacy and projected records return the same overlay contract.
 
 ## Consumers
-- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] — Settings → Reports displays captured issue reports at `/settings/reports`. The Agents feedback tab displays AI feedback at `/agents/feedback` and offers its JSONL export.
-- [[features/assessment-and-recording|Assessment and Recording]] — Projects `AttemptReviewFlag` pins onto `TimelineProjection` (isolated from coach memory/skill evidence).
-- [[features/coaching-and-reflection|Coaching and Reflection]] — Hosts 4-point feedback thumbs/ratings on reflection/coaching/debrief messages.
-- [[features/promptbook-reference-help|Promptbook Reference Help]] — Hosts feedback controls on `reference-help` and `aoc-reference-help` answers.
-- [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] — Hosts feedback controls on prescriptions and prescription-coach chats.
-- [[features/agent-eval-suite|Agent Eval Suite]] — Consumes exported human feedback bundles for eval calibration.
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]] — Mounts `ReportProblemProvider` and `AiFeedbackProvider` globally and registers live workspace context.
+- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]: Settings → Reports displays captured issue reports at `/settings/reports`. The Agents feedback tab displays AI feedback at `/agents/feedback` and offers its JSONL export.
+- [[features/assessment-and-recording|Assessment and Recording]]: Projects `AttemptReviewFlag` pins onto `TimelineProjection` (isolated from coach memory/skill evidence).
+- [[features/coaching-and-reflection|Coaching and Reflection]]: Hosts 4-point feedback thumbs/ratings on reflection/coaching/debrief messages.
+- [[features/promptbook-reference-help|Promptbook Reference Help]]: Hosts feedback controls on `reference-help` and `aoc-reference-help` answers.
+- [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]: Hosts feedback controls on prescriptions and prescription-coach chats.
+- [[features/agent-eval-suite|Agent Eval Suite]]: Consumes exported human feedback bundles for eval calibration.
+- [[features/workspace-shell-and-routing|Workspace Shell and Routing]]: Mounts `ReportProblemProvider` and `AiFeedbackProvider` globally and registers live workspace context.
 
 ## Validation rules
 1. **Strict target & size limits (`aiFeedbackInputSchema`, `reviewFlagInputSchema`)**:

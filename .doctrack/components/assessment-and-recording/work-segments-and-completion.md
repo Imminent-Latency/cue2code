@@ -47,13 +47,13 @@ flowchart TD
 
 ### Authoritative Work Segments (`lib/work-segments.ts`)
 - **`workSegments(a)`**:
-  - Uses only the assessment clock (`createdAt`, `pauses`, `endedAt`, `phase`)—explicitly excluding browser focus events, review visits, and coaching intervals.
+  - Uses only the assessment clock (`createdAt`, `pauses`, `endedAt`, `phase`) and excludes browser focus events, review visits, and coaching intervals.
   - Iterates `a.pauses`, closing each segment with `endReason: "pause"` at `pause.start`, breaking on open pauses (`pause.end === undefined`) or pauses extending past `a.endedAt`, and advancing `start = pause.end`.
   - If not stopped in a pause, appends a final `"assessment"` segment ending at `a.endedAt` (`endReason: "assessment-ended"`) or `null` when `a.phase === "active"`.
   - Preserves and appends all `kind === "continuation"` entries from `a.workSegments` (logged via `AttemptStore.recordContinuation()`). Called inside `AttemptStore.save()` (`lib/store.ts`) on every persistence write.
 
 ### Completion & Verdict Classification (`lib/assessment-completion.ts`)
-- **`acceptedSubmission(jobs)`**: Inspects only the latest `"submit"` job (`jobs.findLast((j) => j.kind === "submit")`). Returns it only when `state === "complete"`, `summary?.verdict === "Accepted"`, and—if `sourceVerification` is attached—both `matches` and `questionMatches` are true. Sample `"run"` jobs never count as completion.
+- **`acceptedSubmission(jobs)`**: Inspects only the latest `"submit"` job (`jobs.findLast((j) => j.kind === "submit")`). Returns it only when `state === "complete"` and `summary?.verdict === "Accepted"`. If `sourceVerification` is attached, both `matches` and `questionMatches` must also be true. Sample `"run"` jobs never count as completion.
 - **`isIncompleteAttempt(attempt)`**: Returns `!acceptedSubmission(attempt.jobs)`.
 - **`attemptCompletionSummary(attempt)`**: Returns `{ complete, incomplete, reason, latestSubmitVerdict, hasPendingSubmit }`:
   - `reason === "accepted"` when `acceptedSubmission()` succeeds.
