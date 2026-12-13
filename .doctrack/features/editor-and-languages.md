@@ -54,7 +54,7 @@ files:
   - lib/java-research.ts
   - lib/cpp-reference.ts
   - lib/cpp-research.ts
-last_updated: 2026-12-09
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/feature
@@ -66,6 +66,8 @@ tags:
 
 ## Purpose
 Delivers Cue2Code's multi-language IDE experience for **all 6 languages** (**Java 25**, **C++23**, **Python 3.14**, **JavaScript ES2024**, **TypeScript 7**, and **Rust**) inside Monaco, pairing zero-companion open-source browser WASM language servers (`@cue2code/java-lsp-wasm` TeaVM WasmGC OpenJDK 25 `javac` with optional `/api/java/lsp` fallback, `@algoproclub/clangd-wasm` with local `clangd` fallback, `ty_wasm` + `ruff-wasm-web`, Monaco ES2024 JS/TS + `@tsrs/wasm` `--strict false`, and clean-room `MIT OR Apache-2.0` Rust stdlib LSP + `@cue2code/rustc-wasm` `--emit metadata` borrow-checker/type diagnostics) with runnable entry-point detection, comment-only spellchecking, snapshot-validated Promptbook editor context, and verified official documentation/source research tools.
+
+The notice generator lists the MIT writing skill only in the root development tooling table. The runtime notices continue to cover shipped dependencies.
 
 ## Architecture
 

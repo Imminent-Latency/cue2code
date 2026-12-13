@@ -4,7 +4,7 @@
 //
 //   --tolerance <px>  height changes at or under this are not listed (default 40)
 //   --partial         the after walk was filtered with --only, so pages missing from it are not lost
-//   --strict          exit 1 when anything got worse, for use as a gate
+//   --strict          exit nonzero on regressions or incomplete comparisons
 //
 // Either argument may be a folder of reports or one report file. A polish pass should end with
 // no probe worse than its baseline and every height change explained in the report.
@@ -20,6 +20,7 @@ const key = (r) => `${r.name}@${r.width}`;
 const index = (rows) => new Map(rows.map((r) => [key(r), r]));
 const a = index(before);
 const b = index(after);
+if (a.size !== before.length || b.size !== after.length) fail("Duplicate page and width. Compare one run at a time.");
 const height = (r) => r.mainScrollHeight ?? r.docHeight;
 const sum = (list) => (list ?? []).reduce((n, [, count]) => n + count, 0);
 // Every probe as a number, higher is worse.
@@ -38,15 +39,28 @@ const probes = {
 
 const onlyBefore = [...a.keys()].filter((k) => !b.has(k));
 const onlyAfter = [...b.keys()].filter((k) => !a.has(k));
-const shared = [...a.keys()].filter((k) => b.has(k));
-console.log(`baseline ${before.length} renders, after ${after.length} renders, ${shared.length} in both`);
+const matched = [...a.keys()].filter((k) => b.has(k));
+console.log(`baseline ${before.length} renders, after ${after.length} renders, ${matched.length} in both`);
 if (onlyBefore.length && !flags.partial) console.log(`\nonly in baseline (${onlyBefore.length}): ${onlyBefore.slice(0, 30).join(", ")}${onlyBefore.length > 30 ? " …" : ""}\n  A page missing from the after walk was lost, unless that walk was filtered; then pass --partial.`);
 if (onlyAfter.length) console.log(`\nonly in after (${onlyAfter.length}): ${onlyAfter.slice(0, 30).join(", ")}`);
 
+// Filtered runs may omit baseline pages. Every remaining pair still needs
+// the same role and destination, even if both renders passed their probes.
+const invalid = [];
+const shared = [];
+for (const k of matched) {
+  const x = a.get(k);
+  const y = b.get(k);
+  const changed = ["account", "url", "finalPath", "status"].filter((field) => x[field] !== y[field]);
+  if (changed.length) invalid.push(k + " changed " + changed.join(", "));
+  else if (x.failed || y.failed || x.readyOk === false || y.readyOk === false) invalid.push(k + " failed or was not ready");
+  else shared.push(k);
+}
+if (invalid.length) console.log("Incomparable renders:\n" + invalid.join("\n"));
+if (!shared.length) fail("No comparable renders. Check page names, roles, routes and widths.");
 const heights = [];
 for (const k of shared) {
   const [x, y] = [a.get(k), b.get(k)];
-  if (x.failed || y.failed) continue;
   const delta = height(y) - height(x);
   if (Math.abs(delta) > tolerance) heights.push({ k, from: height(x), to: height(y), delta });
 }
@@ -76,6 +90,6 @@ for (const [name, read] of Object.entries(probes)) {
   const to = shared.reduce((n, k) => n + read(b.get(k)), 0);
   console.log(`  ${name.padEnd(10)} ${String(from).padStart(5)} → ${String(to).padStart(5)}${to > from ? "   worse" : to < from ? "   better" : ""}`);
 }
-const regressions = worse.length + (flags.partial ? 0 : onlyBefore.length);
+const regressions = worse.length + invalid.length + (flags.partial ? onlyAfter.length : onlyBefore.length);
 console.log(`\n${regressions ? `${regressions} to explain or fix` : "nothing worse than the baseline"}; ${heights.length} height change${heights.length === 1 ? "" : "s"} to explain.`);
 if (flags.strict && regressions) process.exitCode = 1;
