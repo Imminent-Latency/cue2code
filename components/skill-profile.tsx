@@ -135,10 +135,13 @@ export function TodayRatingCard({
       (ratings.prescribedGradedCount / ratings.calibrationTarget) * 100,
     ),
   );
+  const remaining = Math.max(0, ratings.calibrationTarget - ratings.prescribedGradedCount);
   const syncedText =
     ratings.catalogSync.totalNum && ratings.catalogSync.lastCompletedAt === null
       ? `Syncing catalog (${ratings.catalogSync.catalogCount}/${ratings.catalogSync.totalNum})`
-      : `${ratings.catalogSync.catalogCount} problems cached`;
+      : ratings.catalogSync.catalogCount
+        ? `${ratings.catalogSync.catalogCount} problems cached`
+        : null;
 
   const failedSessions = ratings.failedJobs;
   useManagedToast(
@@ -211,19 +214,15 @@ export function TodayRatingCard({
               : `Rating calibration (${ratings.prescribedGradedCount} of ${ratings.calibrationTarget})`}
           </h3>
         </div>
-        <span className="small text-muted">{syncedText}</span>
+        {syncedText && <span className="small text-muted">{syncedText}</span>}
       </div>
       {!ratings.revealed ? (
         <>
           <MantineProgress value={progressPct} size="sm" radius="xl" mb="xs" />
           <p className="small">
-            Complete{" "}
-            {Math.max(
-              0,
-              ratings.calibrationTarget - ratings.prescribedGradedCount,
-            )}{" "}
-            more prescribed timed sessions to reveal your hierarchical rating
-            profile.
+            {remaining
+              ? `Complete ${remaining} more recommended timed ${remaining === 1 ? "session" : "sessions"} to see your skill ratings.`
+              : "Your skill ratings will appear here when grading is complete."}
           </p>
         </>
       ) : (

@@ -25,6 +25,7 @@ export type TodayViewProps = {
     minutes: number,
     prescription?: Prescription,
   ) => void;
+  onOpenDemo: () => void;
   onBrowse: () => void;
   onManageConnections: () => void;
   onBridgeAction: () => void;
@@ -43,6 +44,7 @@ export default function TodayView({
   completedCount,
   onOpen,
   onChoosePrescribed,
+  onOpenDemo,
   onBrowse,
   onManageConnections,
   onBridgeAction,
@@ -89,6 +91,7 @@ export default function TodayView({
             disabled={busy}
             onOpen={onOpen}
             onChoose={onChoosePrescribed}
+            onOpenDemo={onOpenDemo}
             onBrowse={onBrowse}
             onConnect={onManageConnections}
             onBridgeAction={onBridgeAction}

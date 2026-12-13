@@ -14,6 +14,7 @@ import { ChatComposer, PromptbookPanel } from "../components/chat";
 import { JavaHelpLog } from "../components/java-help";
 import AocHelpChat from "../components/aoc-help";
 import type { EditorChatBinding } from "../components/use-editor-chat";
+import { initialBridgeState } from "../lib/leetcode-bridge";
 import ProblemPrescription from "../components/problem-prescription";
 import SettingsView from "../components/settings-view";
 import CoachText from "../components/coach-text";
@@ -355,6 +356,7 @@ test("ProblemPrescription labels prior-session evidence and prescriptionPolicyFo
       disabled: false,
       onOpen: () => {},
       onChoose: () => {},
+      onOpenDemo: () => {},
       onBrowse: () => {},
       onConnect: () => {},
     }),
@@ -401,6 +403,7 @@ test("ProblemPrescription renders breadth rationale honestly and gates selection
         disabled: false,
         onOpen: () => {},
         onChoose: () => {},
+        onOpenDemo: () => {},
         onBrowse: () => {},
         onConnect: () => {},
       }),
@@ -511,6 +514,7 @@ test("CoachText inline renders phrasing Markdown safely, and ProblemPrescription
       disabled: false,
       onOpen: () => {},
       onChoose: () => {},
+      onOpenDemo: () => {},
       onBrowse: () => {},
       onConnect: () => {},
     }),
@@ -838,4 +842,32 @@ test("Progress Overview and Skills render calibration disclaimers and About thes
     }),
   );
   assert.doesNotMatch(recallOnlyHtml, /class="ratings-about"/);
+});
+
+test("Today offers the demo when Bridge is missing or signed out", () => {
+  const today = (kind: "extension-missing" | "signed-out" | "ready" | "checking") =>
+    render(createElement(ProblemPrescription, {
+      controller: {
+        status: {}, setStatus: () => {}, error: "", busy: false, start: async () => {},
+      },
+      bridgeConnection: {
+        ...initialBridgeState(), kind, isSignedIn: kind === "ready",
+        bridgeReachable: kind === "signed-out" || kind === "ready",
+      },
+      ready: kind === "ready",
+      disabled: false,
+      onOpen: () => {},
+      onChoose: () => {},
+      onOpenDemo: () => {},
+      onBrowse: () => {},
+      onConnect: () => {},
+    }));
+  const missing = today("extension-missing");
+  assert.match(missing, /Open connection settings/);
+  assert.match(missing, /Try demo exercise/);
+  assert.doesNotMatch(missing, /Browse problems|your connected LeetCode/);
+  assert.match(today("signed-out"), /Sign in to LeetCode.*Try demo exercise/s);
+  assert.doesNotMatch(today("checking"), /Try demo exercise/);
+  assert.match(today("ready"), /Choose my next problem/);
+  assert.doesNotMatch(today("ready"), /Try demo exercise/);
 });
