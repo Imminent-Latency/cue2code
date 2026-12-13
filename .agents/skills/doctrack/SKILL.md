@@ -31,7 +31,7 @@ Doctrack maintains a local **knowledge graph** in `.doctrack/` (a standard Obsid
 | **Interfaces** | `interfaces/{name}.md` | Contracts and boundaries between modules | Agent + Human |
 | **Guides** | `guides/{name}.md` | Procedural workflows only (setup, build, test) | Human |
 | **Specs** | `specs/{name}.md` | Machine-readable specs (OpenAPI, schemas) | Machine |
-| **References** | `references/{name}.md` | Imported pre-existing docs | Agent |
+| **References** | `references/{name}.md` | Links to pre-existing repo docs (not copies) | Agent |
 
 **Rules for every note:**
 - **Wikilinks are edges:** Connect related notes with `[[path|Display]]` syntax. Avoid orphan notes. Put structural relationships in quoted link properties (`feature: "[[features/auth]]"`, `depends_on`, `used_by`, `implements`) and give each note an `aliases` title and a one-line `summary`, as in [references/templates.md](references/templates.md) "Properties and Links". Obsidian's graph, backlinks and the Bases views in `_views.base` read those properties.
@@ -71,11 +71,13 @@ Runs at session start when `.doctrack/` exists (idempotent):
 ## Updating Documentation After Code Changes
 
 1. **Before editing:** Run `doctrack docs <file>` (or `doctrack search <query>`) and read the linked feature, component, concept, and decision notes.
-2. **After editing:** Run `doctrack impact <file>` to list vault notes referencing that file or its symbols.
+2. **After editing:** Run `doctrack impact <file>` to list vault notes referencing that file or its symbols. A new file lists none, because no note covers it yet.
+   - **New module:** write a component note under `components/<feature>/` that lists its files in `files:`, then add File Registry rows. Never add a registry row for a component or feature that has no note: `doctrack validate` flags it.
 3. **Edit notes directly:** Update changed architecture, symbols, interfaces, or File Registry entries, and set `last_updated` to today's UTC date. Write the prose by the numbered rules in [references/writing.md](references/writing.md); load it only when writing or updating notes. When you edit an existing note for any reason, also bring that note's prose in line with the rules, keeping its meaning, `[[wikilinks]]`, file references and frontmatter intact.
 4. **Record choices:** Create a note in `decisions/` for non-trivial choices or rejected alternatives.
 5. **Rename safely:** Use `doctrack mv <old> <new>` instead of bare filesystem renames so all incoming `[[wikilinks]]` update automatically with `#anchor` and `|alias` preserved.
-6. **Validate:** Run `doctrack validate <note>` (or `doctrack validate --all`) to verify file refs, wikilinks, tags, and Mermaid hygiene.
+6. **Validate:** Run `doctrack validate <note>` (or `doctrack validate --all`) to verify file refs, wikilinks, tags, Mermaid hygiene, and that every File Registry row names a note that exists.
+7. **Check coverage:** `doctrack coverage` lists files no note names by path. "Named only by a symbol" means a note mentions a name the file defines but never names the file, so treat those as undocumented too.
 
 ## Refresh Workflow (`doctrack refresh`)
 
@@ -110,7 +112,7 @@ All query/mutation commands support `--json` and `--root <DIR>` (default: `DOCTR
 | `doctrack impact <FILE>` | Full index (cached) | Notes affected by edits to `<FILE>` |
 | `doctrack docs <FILE>` | Full index (cached) | Notes documenting `<FILE>` (separates verified vs fuzzy hints) |
 | `doctrack resolve <SYMBOL>` | Full index (cached) | Source file + line span for `<SYMBOL>` and which notes document it |
-| `doctrack stale` | Fast vault-only | List all broken file/line refs and broken/ambiguous wikilinks |
+| `doctrack stale` | Fast vault-only | List all broken file/line refs and broken/ambiguous wikilinks. Refs that are globs or placeholders, gitignored paths, or in a superseded note are not counted as stale |
 | `doctrack refresh` | Full index (cached) | Prioritized refresh plan (mtime drift, missing symbols, undocumented files) |
 | `doctrack search <QUERY>` | Full index (cached) | Fuzzy search across note titles, summaries, tags, body lines, and symbols |
 | `doctrack mv <OLD> <NEW> [--dry-run]` | Fast vault-only | Move/rename a note and rewrite all incoming `[[wikilinks]]` |
