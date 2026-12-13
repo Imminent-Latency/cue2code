@@ -3,6 +3,7 @@ import { ToastProvider } from "@/components/overlay-toast";
 import { ReportProblemProvider } from "@/components/report-problem";
 import { AiFeedbackProvider } from "@/components/feedback";
 import Workspace from "@/components/workspace";
+import { sandboxMode } from "@/lib/practice-storage.mjs";
 import { isEvalSuiteEnabled } from "@/lib/platform";
 import { parseAppRoute } from "@/lib/routes";
 
@@ -24,7 +25,11 @@ export default async function RoutePage({
     <ToastProvider>
       <ReportProblemProvider>
         <AiFeedbackProvider>
-          <Workspace initialPath={pathname} evalSuiteEnabled={evalSuiteEnabled} />
+          <Workspace
+            initialPath={pathname}
+            initialSandboxMode={sandboxMode()}
+            evalSuiteEnabled={evalSuiteEnabled}
+          />
         </AiFeedbackProvider>
       </ReportProblemProvider>
     </ToastProvider>

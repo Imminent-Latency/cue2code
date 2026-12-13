@@ -26,7 +26,10 @@ const MIN_GAP_MS = 5_000;
  * keeps the last value.
  */
 export function useAiAllowance(enabled: boolean, signal?: unknown) {
-  const [allowance, setAllowance] = useState<AiAllowance | null>(null);
+  // Undefined is the first read. A successful null means this host has no meter.
+  const [allowance, setAllowance] = useState<AiAllowance | null>();
+  const [failed, setFailed] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const lastRead = useRef(0);
   const readAfterReset = useRef<number | undefined>(undefined);
@@ -38,12 +41,14 @@ export function useAiAllowance(enabled: boolean, signal?: unknown) {
       const response = await fetch("/api/agent/allowance", {
         cache: "no-store",
       });
-      if (!response.ok) return;
+      if (!response.ok) throw new Error("Usage unavailable");
       const data = await response.json();
+      setFailed(false);
       setAllowance(normalizeAiAllowance(data?.allowance));
       setNow(Date.now());
     } catch {
-      // Keep the last reading. The next refresh tries again.
+      // Leave the previous reading visible during a failed refresh.
+      setFailed(true);
     }
   }, []);
 
@@ -69,7 +74,7 @@ export function useAiAllowance(enabled: boolean, signal?: unknown) {
     }
     const timer = window.setTimeout(() => void refresh(), delay);
     return () => window.clearTimeout(timer);
-  }, [enabled, signal, refresh]);
+  }, [enabled, signal, refresh, retryCount]);
 
   // Keeps "Resets in…" current without asking the host, then reads once when the reset time passes.
   const resetsAt = enabled ? allowance?.resetsAt : undefined;
@@ -86,7 +91,46 @@ export function useAiAllowance(enabled: boolean, signal?: unknown) {
     return () => window.clearInterval(timer);
   }, [resetsAt, refresh]);
 
-  return { allowance: enabled ? allowance : null, now };
+  return {
+    allowance: enabled ? allowance ?? null : null,
+    loading: enabled && allowance === undefined && !failed,
+    unavailable: enabled && !allowance && failed,
+    retry: () => {
+      setFailed(false);
+      setRetryCount(count => count + 1);
+    },
+    now,
+  };
+}
+
+export function AllowanceMeterSkeleton() {
+  return (
+    <div className="ai-usage" aria-hidden="true">
+      <div className="ai-usage-head">
+        <span className="ai-usage-label">AI usage</span>
+        <span className="ai-usage-short">AI</span>
+        <span className="loading-shape" />
+      </div>
+      <span className="ai-usage-bar loading-shape" />
+    </div>
+  );
+}
+
+/** Match the two common meter rows, their descriptions and the reset line. */
+export function AllowanceRowsSkeleton() {
+  return (
+    <div className="ai-usage-details" aria-hidden="true">
+      {[0, 1].map(index => (
+        <div className="ai-usage-row" key={index}>
+          <span className="loading-shape" />
+          <span className="ai-usage-bar loading-shape" />
+          <span className="ai-usage-row-value loading-shape" />
+          <div className="ai-usage-row-description"><span className="loading-shape" /></div>
+        </div>
+      ))}
+      <p className="settings-help usage-reset-placeholder"><span className="loading-shape" /></p>
+    </div>
+  );
 }
 
 /** The sidebar meter: the fullest allowance as a percentage and a bar. It opens the AI settings. */

@@ -16,7 +16,8 @@ import {
 } from "@mantine/core";
 import { useManagedToast } from "./overlay-toast";
 import type { AiAllowance, PlatformContext } from "@/lib/platform/types";
-import { AiAllowanceDetails } from "./ai-allowance";
+import { AiAllowanceDetails, AllowanceRowsSkeleton } from "./ai-allowance";
+import { LoadingRows } from "./ui";
 import { api } from "@/lib/browser";
 import {
   agentFeatures,
@@ -79,16 +80,18 @@ function ExpectationPills({
 
 export default function AgentSettings({
   policy, onPolicyChange,
-  allowance, allowanceNow,
+  allowance, allowanceNow, loadingAllowance, onRetryAllowance,
   onOpenUsage,
 }: {
   policy?: PlatformContext["aiConfiguration"];
   /** The host's reading of this account's AI allowance, when it meters one. */
   allowance?: AiAllowance | null;
   allowanceNow?: number;
+  loadingAllowance?: boolean;
+  onRetryAllowance?: () => void;
   onPolicyChange?: (policy: NonNullable<PlatformContext["aiConfiguration"]>) => void;
   onOpenUsage?: () => void;
-} = {}) {
+}) {
   const [settings, setSettings] = useState<Settings>();
   const [baseline, setBaseline] = useState<Settings>();
   const [saved, setSaved] = useState("");
@@ -97,6 +100,7 @@ export default function AgentSettings({
   const [usage, setUsage] = useState<UsageSummary>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
   const managed = policy?.mode === "managed";
   async function changeMode(mode: "custom" | "managed", allowManagedFallback: boolean) {
@@ -113,6 +117,7 @@ export default function AgentSettings({
   }
   const load = async () => {
     if (managed) return;
+    setLoadError("");
     setBusy(true);
     setError("");
     try {
@@ -127,7 +132,9 @@ export default function AgentSettings({
       setModelHints(data.modelHints ?? {});
       if (usageData) setUsage(usageData);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      if (settings) setError(message);
+      else setLoadError(message || "Try again.");
     } finally {
       setBusy(false);
     }
@@ -330,6 +337,24 @@ export default function AgentSettings({
               </div>
             </div>
           )}
+          {policy && loadingAllowance && (
+            <div className="settings-row settings-row-stack usage-loading" role="status" aria-label="Loading AI usage" aria-busy="true">
+              <div className="settings-row-text">
+                <Title order={2} className="settings-row-title">Usage</Title>
+                <div className="usage-intro-placeholder" aria-hidden="true">
+                  <span className="loading-shape" />
+                  <span className="loading-shape" />
+                </div>
+              </div>
+              <AllowanceRowsSkeleton />
+            </div>
+          )}
+          {policy && onRetryAllowance && (
+            <div className="settings-row">
+              <Text className="settings-help" role="status">AI usage is unavailable.</Text>
+              <Button size="compact-sm" variant="default" onClick={onRetryAllowance}>Retry</Button>
+            </div>
+          )}
           {policy && allowance && (
             <div className="settings-row settings-row-stack">
               <div className="settings-row-text">
@@ -345,11 +370,16 @@ export default function AgentSettings({
               <AiAllowanceDetails allowance={allowance} now={allowanceNow ?? Date.now()} />
             </div>
           )}
-          {!managed && !settings && !error && (
+          {!managed && !settings && (loadError ? (
             <div className="settings-row">
-              <Text className="settings-help">Loading settings…</Text>
+              <Text className="settings-help" role="status">Couldn’t load model settings. {loadError}</Text>
+              <Button size="compact-sm" variant="default" disabled={busy} onClick={() => void load()}>
+                Retry model settings
+              </Button>
             </div>
-          )}
+          ) : (
+            <LoadingRows label="Loading model settings" rows={1} />
+          ))}
           {!managed && settings && (
             <div className="settings-row">
               <div className="settings-row-text">
@@ -448,6 +478,7 @@ export default function AgentSettings({
             </div>
           )}
         </Paper>
+        {!managed && !settings && !loadError && <LoadingRows rows={6} />}
         {!managed && settings && (
           <>
             <Paper withBorder className="settings-card">
