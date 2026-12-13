@@ -19,7 +19,7 @@ files:
   - spikes/leetcode/tools/prepare-extension.mjs
   - spikes/leetcode/tools/generate-icons.mjs
   - spikes/leetcode/tools/package-extension.mjs
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/component
@@ -42,7 +42,7 @@ Implements the Manifest V3 Chrome extension service worker (`Cue2Code Bridge`, v
   - **CSP**: `script-src 'self'; object-src 'none'; connect-src https://leetcode.com https://adventofcode.com`.
 - **`origins.mjs`**: Generated module exporting `ALLOWED_ORIGINS` (`http://127.0.0.1:4318`, `http://localhost:4318`, `https://cue2code.com`, plus validated `--origin https://...` targets) consumed by `bridge.mjs`'s `checkSender()`.
 - **`prepare-extension.mjs`**: Syncs client sources, derives the dev extension ID, updates `externally_connectable.matches` and `extension/origins.mjs`, copies `client.mjs` / `aoc-client.mjs` into `extension/`, and writes `spikes/leetcode/public/extension-config.js`.
-- **`generate-icons.mjs`**: Deterministic pure-Node SDF PNG + SVG generator producing `16`, `32`, `48`, and `128` px dark terminal (`>_`) icons under `extension/icons/` plus `tools/extension-icon.svg`.
+- **`generate-icons.mjs`**: Deterministic pure-Node SDF PNG + SVG generator producing `16`, `32`, `48`, and `128` px dark terminal (`>_`) icons under `extension/icons/` plus `tools/extension-icon.svg`. The same command renders the web app’s 32, 48, 180, 192, and 512px PNGs under `public/brand/` using the same artwork.
 - **`package-extension.mjs` (`npm run leetcode:extension:pack`)**: Validates icons and required extension files, then writes root-level `cue2code-bridge-v<version>-chrome-web-store.zip` (strips `"key"` for CWS upload), `cue2code-bridge-v<version>-sideload.zip` (keeps `"key"` for deterministic Load Unpacked / GitHub Release beta installs), and `SHA256SUMS.txt` into `spikes/leetcode/results/extension-dist/` (or `--out <dir>`).
 
 ### Bridge setup page

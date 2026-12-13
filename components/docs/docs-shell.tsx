@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BrandIcon } from "../brand-icon";
 import { usePathname } from "next/navigation";
 import {
   ArrowUpRight,
@@ -36,7 +37,10 @@ export default function DocsShell({ children }: { children: React.ReactNode }) {
         <div className={styles.headerInner}>
           <div className={styles.headerLeft}>
             <Link href="/" className={styles.brand} aria-label="Cue2Code home">
-              cue2<span className={styles.brandLight}>code</span>
+              <BrandIcon />
+              <span>
+                cue2<span className={styles.brandLight}>code</span>
+              </span>
             </Link>
             <span className={styles.docsLabel}>Docs</span>
           </div>

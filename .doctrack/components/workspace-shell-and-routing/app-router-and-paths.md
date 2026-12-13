@@ -3,6 +3,13 @@ feature: workspace-shell-and-routing
 type: component
 files:
   - app/layout.tsx
+  - components/brand-icon.tsx
+  - public/brand/icon-32.png
+  - public/brand/icon-48.png
+  - public/brand/icon-180.png
+  - public/brand/icon-192.png
+  - public/brand/icon-512.png
+  - public/manifest.webmanifest
   - app/page.tsx
   - app/[...slug]/page.tsx
   - app/not-found.tsx
@@ -11,7 +18,7 @@ files:
   - components/app-provider.tsx
   - app/mantine.css
   - app/globals.css
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/component
@@ -27,7 +34,7 @@ Provides the Next.js App Router entry points, forced-dark Mantine v8 theme confi
 ## Architecture & Key Symbols
 
 ### `app/layout.tsx`
-- The root layout supplies the shared description. The workspace renders its own `<title>` with the Cue2Code name first, followed by the visible view or session state. The standalone IDE supplies its title through page metadata, and the 404 page renders `Cue2Code · Page not found`.
+- The root layout supplies the shared description, the 32px browser icon and the 180px Apple touch icon. The IDE manifest supplies 192px and 512px install icons. `BrandIcon` displays the 48px asset at 24px beside the wordmark with empty alt text because the adjacent wordmark names the product. The web and extension icons come from the same generator in [[components/leetcode-bridge-and-catalog/chrome-extension-bridge|Chrome Extension Bridge]]. The workspace renders its own `<title>` with the Cue2Code name first, followed by the visible view or session state. The standalone IDE supplies its title through page metadata, and the 404 page renders `Cue2Code · Page not found`.
 - **`RootLayout`**: Imports `@mantine/core/styles.css`, `./globals.css`, and `./mantine.css`. Sets `mantineHtmlProps`, `data-mantine-color-scheme="dark"` and `style={{ colorScheme: "dark" }}` on `<html>`, and wraps `{children}` in `<AppProvider>`. The layout renders no `ColorSchemeScript`: with a forced scheme that inline script only sets the same attribute, and React logs "Encountered a script tag while rendering React component" for it when the layout renders in the browser, as it does for the not-found page.
 
 ### `app/page.tsx` & `app/[...slug]/page.tsx`

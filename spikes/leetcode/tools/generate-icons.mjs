@@ -6,8 +6,10 @@ import { deflateSync } from "node:zlib";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const ICONS_DIR = path.join(ROOT, "extension/icons");
+const WEB_ICONS_DIR = fileURLToPath(new URL("../../../public/brand/", import.meta.url));
 const SVG_PATH = path.join(ROOT, "tools/extension-icon.svg");
-const SIZES = [16, 32, 48, 128];
+const EXTENSION_SIZES = [16, 32, 48, 128];
+const WEB_SIZES = [32, 48, 180, 192, 512];
 
 // Normalized coordinate space: 0..100
 const BADGE_INSET = 5.0;
@@ -222,10 +224,14 @@ function renderSvg() {
 `;
 }
 
-await mkdir(ICONS_DIR, { recursive: true });
 await writeFile(SVG_PATH, renderSvg(), "utf8");
-for (const size of SIZES) {
-  const outPath = path.join(ICONS_DIR, `icon-${size}.png`);
-  await writeFile(outPath, renderIcon(size));
+for (const [directory, sizes] of [
+  [ICONS_DIR, EXTENSION_SIZES],
+  [WEB_ICONS_DIR, WEB_SIZES],
+]) {
+  await mkdir(directory, { recursive: true });
+  for (const size of sizes) {
+    await writeFile(path.join(directory, `icon-${size}.png`), renderIcon(size));
+  }
 }
-console.log(`Generated extension SVG reference and PNG icons (${SIZES.join(", ")} px).`);
+console.log("Generated the Cue2Code web and extension icons.");
