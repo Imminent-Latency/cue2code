@@ -5,7 +5,7 @@ files:
   - components/workspace.tsx
   - components/today-view.tsx
   - lib/sidebar-session.ts
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/component
@@ -55,8 +55,10 @@ Acts as the persistent client coordinator (`Workspace`) that owns global navigat
 
 ### `components/today-view.tsx`
 - **`TodayView`** (`TodayViewProps`): Stateless presentational view rendered for `{ view: "today" }`. Displays `PageHeader` with localized date chip (`now`), and a two-column `.today-grid`:
-  - `.today-main`: `<ProblemPrescription>` (gated on `connection?.isSignedIn && agentStatus?.signedIn && !state?.sandboxMode`) and `<TodayRatingCard>` (hidden in `sandboxMode`).
-  - `.today-side`: `Progress` summary `Panel` showing zero-padded `completedCount` ("assessments finished") and answered reflection count (both render "—" until `state` has loaded, so a pending load does not read as a real zero), with `"View progress"` button.
+  - `.today-main`: `<ProblemPrescription>` (gated on `connection?.isSignedIn && agentStatus?.signedIn && !state?.sandboxMode`) and `<TodayRatingCard>`. The standalone entry points pass `initialSandboxMode` so test sessions skip the rating placeholder. Practice sessions reserve the card while loading.
+  - `.today-side`: `Progress` summary `Panel` showing `completedCount` ("assessments finished") and answered reflection count (both reserve the count until the first state read finishes), with `"View progress"` button.
+
+Settings keeps the active tab and header while state loads. Progress waits for the selected profile before mounting its history and renders placeholders for unknown counts. The initial read failure offers a reload. The account page can render independently of practice state.
 
 ## Internal Logic
 

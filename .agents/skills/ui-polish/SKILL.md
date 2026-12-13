@@ -31,6 +31,12 @@ For a full pass, capture the required baseline before edits. For a focused revie
 
 For measured passes see the [measurement guide](references/measurements.md). Inspect both measurements and renders. Start with layout failures, then visual hierarchy and wording. In audit mode stop at findings. In polish or implementation mode, address the evidenced issues and repeat the same checks. Preserve any stricter project gates.
 
+### Watch content arrive
+
+For every asynchronous surface in scope, inspect the transition before judging the settled screen. Follow [loading and layout stability](references/interaction.md#loading-and-layout-stability). Start before navigation or interaction, hold one relevant response and compare pending, arrival and ready states. Check late components separately even when the page looks complete. Repeat with normal timing to catch flashes.
+
+Report what appeared, disappeared or moved and whether the user could keep reading or acting. Include evidence for at least one delayed transition per distinct loading pattern. A settled screenshot alone leaves loading unverified. In edit mode, repeat under the same delay after the change.
+
 ## Review the task
 
 Use the real screen and representative authorized data when available. Start with one concrete task and define the observable result. Pick the checks that could change your recommendation.

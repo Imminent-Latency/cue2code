@@ -1,5 +1,5 @@
 "use client";
-import { Button, Panel, TextInput, Textarea } from "./ui";
+import { Button, LoadingRows, PageHeader, Panel, TextInput, Textarea } from "./ui";
 import {
   useCallback,
   useEffect,
@@ -160,7 +160,7 @@ import {
   type LanguageId,
 } from "@/lib/languages";
 import ProfileSwitcher, { type ProfilesPayloadDto } from "./profile-switcher";
-import { AiAllowanceMeter, useAiAllowance } from "./ai-allowance";
+import { AiAllowanceMeter, AllowanceMeterSkeleton, useAiAllowance } from "./ai-allowance";
 import WelcomeOnboarding from "./welcome-onboarding";
 import { useAgentSymbols } from "./use-agent-symbols";
 import { splitTestCases, testParameters } from "@/lib/test-cases";
@@ -246,11 +246,14 @@ const openAttemptKey = (mode: "practice" | "test", profileId = "default") =>
 export default function Workspace({
   initialPath = "/",
   evalSuiteEnabled = false,
+  initialSandboxMode = false,
   accountSettings,
   accountMenu,
 }: {
   initialPath?: string;
   evalSuiteEnabled?: boolean;
+  /** Avoid reserving a rating card in test sessions before state arrives. */
+  initialSandboxMode?: boolean;
   accountSettings?: ReactNode;
   /** Menu entries a host adds to the end of the profile menu, such as its account page and sign-out. */
   accountMenu?: ReactNode;
@@ -299,6 +302,7 @@ export default function Workspace({
     initialRoute.view !== "today",
   );
   const [state, setState] = useState<any>();
+  const [initialReadFailed, setInitialReadFailed] = useState(false);
   const showAiSettings = Boolean(state) && state.aiConfiguration?.mode !== "managed";
   const snapshotsAvailable = state ? state.capabilities?.localSnapshots === true : undefined;
   const showEvalSuite = Boolean(state?.capabilities?.evalSuite ?? evalSuiteEnabled);
@@ -438,10 +442,16 @@ export default function Workspace({
     () => ({ state, searchId, searchState, aiSettingsOpen }),
     [state, searchId, searchState, aiSettingsOpen],
   );
-  const { allowance, now: allowanceNow } = useAiAllowance(
-    Boolean(state?.aiConfiguration),
-    allowanceSignal,
-  );
+  const policy = state?.aiConfiguration;
+  const {
+    allowance,
+    now: allowanceNow,
+    loading: loadingAllowance,
+    unavailable: allowanceUnavailable,
+    retry: retryAllowance,
+  } = useAiAllowance(Boolean(policy), allowanceSignal);
+  const expectsAllowance = policy?.available !== false &&
+    (policy?.mode === "managed" || policy?.allowManagedFallback);
   const catalogSyncBusy = useRef(false);
   const applyConnection = useCallback((next: BridgeConnection) => {
     if (connectionRef.current.isSignedIn && !next.isSignedIn && viewRef.current === "attempt"
@@ -849,7 +859,10 @@ export default function Workspace({
           localStorage.removeItem(openKey);
         }
       })
-      .catch(showError);
+      .catch((error) => {
+        setInitialReadFailed(true);
+        showError(error);
+      });
     void api("/api/agent")
       .then(applyAgentStatus)
       .catch(() => applyAgentStatus({ signedIn: false }));
@@ -2327,6 +2340,12 @@ export default function Workspace({
   }, [state, showOnboarding, activeLanguage, view, attempt?.phase]);
   const demoWorkspace = selected?.questionId === "demo" || (view === "attempt" && attempt?.problem.questionId === "demo");
   const onAccountPage = view === "settings" && settingsPage === "account";
+  const initialError = !state && initialReadFailed ? (
+    <Panel className="panel workspace-load-error">
+      <span>Couldn’t load your workspace.</span>
+      <Button className="button secondary" onClick={() => window.location.reload()}>Reload page</Button>
+    </Panel>
+  ) : null;
   const showCppBridgeToast = Boolean(
     !demoWorkspace && view === "attempt" &&
       live &&
@@ -2671,6 +2690,7 @@ export default function Workspace({
           </Button>
         )}
         <div className="sidebar-footer">
+          {expectsAllowance && loadingAllowance && <AllowanceMeterSkeleton />}
           {allowance && (
             <AiAllowanceMeter
               allowance={allowance}
@@ -2758,6 +2778,8 @@ export default function Workspace({
             agentStatus={agentStatus}
             busy={!!busy}
             completedCount={completed.length}
+            initialSandboxMode={initialSandboxMode}
+            loadError={initialError}
             onOpen={open}
             onOpenDemo={openDemo}
             onChoosePrescribed={(slug, budget, rx) => {
@@ -2823,6 +2845,7 @@ export default function Workspace({
             key={`${activeProfileId}:${Boolean(state?.sandboxMode)}`}
             state={state}
             tab={progressTab}
+            loadError={initialError}
             onTabChange={(nextTab) => {
               setProgressTab(nextTab);
               syncBrowserUrl({ view: "history", tab: nextTab }, "push");
@@ -2890,9 +2913,18 @@ export default function Workspace({
             }}
           />
         )}
-        {(view === "settings" || (view === "agents" && !showAiSettings)) && (onAccountPage || state) && (
+        {view === "agents" && !state && (
+          <div className="page-content">
+            <PageHeader title="Agents" />
+            {initialError ?? <LoadingRows label="Loading agents" />}
+          </div>
+        )}
+        {(view === "settings" || (view === "agents" && state && !showAiSettings)) && (
           <SettingsView
             page={view === "agents" ? "ai" : settingsPage}
+            pending={!state && !onAccountPage ? initialError ?? (
+              <LoadingRows label="Loading settings" rows={settingsPage === "ai" ? 5 : 4} />
+            ) : null}
             onPageChange={(page) => navigate("settings", page)}
             pages={{
               account: accountSettings,
@@ -2915,6 +2947,8 @@ export default function Workspace({
                       policy={state?.aiConfiguration}
                       allowance={allowance}
                       allowanceNow={allowanceNow}
+                      loadingAllowance={expectsAllowance && loadingAllowance}
+                      onRetryAllowance={expectsAllowance && allowanceUnavailable ? retryAllowance : undefined}
                       onPolicyChange={aiConfiguration => {
                         setState((current: typeof state) => ({ ...current, aiConfiguration }));
                         void api("/api/agent").then(setAgentStatus).catch(showError);
@@ -3064,6 +3098,11 @@ export default function Workspace({
               onRevisit={(opts) => startRevisit(attempt, opts)}
             />
           ))}
+        {view === "attempt" && !attempt && (!state || busy) && (
+          <div className="page-content">
+            {initialError ?? <LoadingRows label="Loading assessment" rows={5} />}
+          </div>
+        )}
         {view === "attempt" && state && !attempt && !busy && (
           <div className="empty-state">
             Choose an assessment to get started.

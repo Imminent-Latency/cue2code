@@ -10,7 +10,7 @@ related_features:
   - agent-runtime-and-harness
   - ratings-memory-and-prescription
   - editor-and-languages
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/concept
@@ -140,3 +140,5 @@ graph LR
 - A walkthrough visits every route in `lib/routes.ts` by URL at 1440, 1024 and 760px and records page height, internal scroll regions, horizontal overflow, clipped elements, text below 12px (including SVG text at rendered size) and console errors. The walkthrough waits for the app state request and for late-mounting views (reflection workspace, Advent of Code day, `/ide`) before it measures, because under load a page can still be showing Today with zero counts. States the walkthrough cannot reach (open menus, populated lists where the data is empty, error and loading states) are rendered with fixtures.
 
 Today and onboarding text actions keep at least 24px of clickable height, including in the compact layout.
+
+**Loading.** Keep navigation and available controls usable while each independent read resolves. Use `LoadingRows` for form sections and match the existing layout for statistics, meters and list rows. Decorative shapes pulse only after 240ms and stay still under reduced motion. Show real zeroes only after a successful read. Keep existing results visible while updating a search. Check the transition with the guarded loading example in the UI polish procedure.
