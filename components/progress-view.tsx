@@ -1,7 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { SegmentedControl } from "@mantine/core";
 import {
+  LoadingRows,
   PageHeader,
   PageTabPanel,
   PageTabs,
@@ -55,6 +56,7 @@ const date = (ms: number) =>
 export type ProgressViewProps = {
   state: any;
   tab: ProgressTab;
+  loadError?: ReactNode;
   onTabChange: (tab: ProgressTab) => void;
   onOpen: (id: string) => void;
   onRefresh: () => Promise<unknown>;
@@ -91,6 +93,7 @@ export const evidenceText = (s: any) =>
 export default function ProgressView({
   state,
   tab,
+  loadError,
   onTabChange,
   onOpen,
   onRefresh,
@@ -135,16 +138,42 @@ export default function ProgressView({
           {
             value: "sessions",
             label: PROGRESS_TAB_LABELS.sessions,
-            count: attempts.length,
+            count: state ? attempts.length : null,
           },
           {
             value: "earlier",
             label: PROGRESS_TAB_LABELS.earlier,
-            count: state?.importedHistory?.length ?? 0,
+            count: state ? state.importedHistory?.length ?? 0 : null,
           },
         ]}
       >
-        <PageTabPanel value="overview">
+        {!state && (
+          <PageTabPanel value={pageTab}>
+            {loadError ?? (
+              <>
+                {pageTab === "overview" && (
+                  <div className="stats-grid" aria-busy="true">
+                    {["Assessments", "Accepted", "Days practiced", "Reflections"].map((label) => (
+                      <StatTile
+                        key={label}
+                        asCard
+                        label={label}
+                        value={<strong><span className="loading-shape" /></strong>}
+                      />
+                    ))}
+                  </div>
+                )}
+                {pageTab === "overview" ? (
+                  <Panel className="panel practice-heatmap-panel" aria-busy="true">
+                    <div className="heatmap-header"><h3>Practice activity</h3></div>
+                    <div className="loading-shape activity-placeholder" aria-hidden="true" />
+                  </Panel>
+                ) : <LoadingRows label="Loading progress" />}
+              </>
+            )}
+          </PageTabPanel>
+        )}
+        {state && <PageTabPanel value="overview">
           <div className="stats-grid">
             <StatTile asCard label="Assessments" value={real.length} />
             <StatTile asCard label="Accepted" value={accepted.length} />
@@ -179,8 +208,8 @@ export default function ProgressView({
               onViewSkills={() => onTabChange("skills")}
             />
           )}
-        </PageTabPanel>
-        <PageTabPanel value="skills">
+        </PageTabPanel>}
+        {state && <PageTabPanel value="skills">
           <div className="progress-skills-toolbar">
             <SectionSwitch
               aria-label="Skills view"
@@ -254,8 +283,8 @@ export default function ProgressView({
                 </p>
               </Panel>
             ))}
-        </PageTabPanel>
-        <PageTabPanel value="sessions">
+        </PageTabPanel>}
+        {state && <PageTabPanel value="sessions">
           <PracticeLibrary
             key={`${activeProfileId}:${Boolean(state?.sandboxMode)}`}
             profileName={activeProfileName}
@@ -266,10 +295,10 @@ export default function ProgressView({
             sandboxMode={Boolean(state?.sandboxMode)}
             onOpen={onOpen}
           />
-        </PageTabPanel>
-        <PageTabPanel value="earlier">
+        </PageTabPanel>}
+        {state && <PageTabPanel value="earlier">
           <EarlierPractice items={state?.importedHistory ?? []} />
-        </PageTabPanel>
+        </PageTabPanel>}
       </PageTabs>
     </div>
   );

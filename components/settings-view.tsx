@@ -20,6 +20,7 @@ const ORDER: SettingsPage[] = ["profiles", "account", "ai", "ide", "connections"
 // only the active one is mounted.
 export type SettingsViewProps = {
   page: SettingsPage;
+  pending?: ReactNode;
   onPageChange: (page: SettingsPage) => void;
   pages: Record<Exclude<SettingsPage, "account">, ReactNode> & { account?: ReactNode };
 };
@@ -28,6 +29,7 @@ export default function SettingsView({
   page,
   onPageChange,
   pages,
+  pending,
 }: SettingsViewProps) {
   const tabs = ORDER.filter(value => pages[value] != null);
   return (
@@ -44,10 +46,11 @@ export default function SettingsView({
       >
         {tabs.map((value) => (
           <PageTabPanel key={value} value={value}>
-            {pages[value]}
+            {pending ?? pages[value]}
           </PageTabPanel>
         ))}
       </PageTabs>
+      {!tabs.includes(page) && pending}
     </div>
   );
 }

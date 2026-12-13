@@ -78,6 +78,7 @@ export default function ProblemCatalog({
     retry,
   ]);
   const checking = connection.kind === "checking";
+  const awaitingList = connection.bridgeReachable && !checking && !data && !error;
   const showConnectionActions = !connection.isSignedIn && !checking;
   // Not installed, or installed without access to LeetCode: both are fixed in
   // extension setup, not by checking again.
@@ -196,10 +197,10 @@ export default function ProblemCatalog({
           </EmptyState>
         </Panel>
       )}
-      {(data || loading) && (
-        <Panel className="panel problem-list">
+      {(data || awaitingList) && (
+        <Panel className="panel problem-list" aria-busy={awaitingList || loading}>
           <div className="table-header">
-            <span>Problem</span>
+            <span>Problem {data && loading && <span role="status">· Updating…</span>}</span>
             <span>Difficulty</span>
             <span>Access</span>
           </div>
@@ -226,10 +227,16 @@ export default function ProblemCatalog({
               </span>
             </Button>
           ))}
-          {loading && (
-            <EmptyState icon={<LoaderCircle className="spin" size={20} />}>
-              Loading problems…
-            </EmptyState>
+          {awaitingList && (
+            <div role="status" aria-label="Loading problems">
+              {Array.from({ length: 10 }, (_, index) => (
+                <div className="problem-row" key={index} aria-hidden="true">
+                  <span className="loading-shape" />
+                  <span className="loading-shape" />
+                  <span className="loading-shape" />
+                </div>
+              ))}
+            </div>
           )}
           {!loading && data?.questions?.length === 0 && (
             <EmptyState>No problems matched. Try another search.</EmptyState>

@@ -17,6 +17,8 @@ import type { EditorChatBinding } from "../components/use-editor-chat";
 import { initialBridgeState } from "../lib/leetcode-bridge";
 import ProblemPrescription from "../components/problem-prescription";
 import SettingsView from "../components/settings-view";
+import AgentSettings from "../components/agent-settings";
+import ProblemCatalog from "../components/problem-catalog";
 import CoachText from "../components/coach-text";
 import QuestionReviewDetails from "../components/question-review-details";
 import ProgressView, { SKILLS_VIEW_INTRO } from "../components/progress-view";
@@ -870,4 +872,56 @@ test("Today offers the demo when Bridge is missing or signed out", () => {
   assert.doesNotMatch(today("checking"), /Try demo exercise/);
   assert.match(today("ready"), /Choose my next problem/);
   assert.doesNotMatch(today("ready"), /Try demo exercise/);
+});
+
+test("Progress reserves its cards without displaying a zero history before the first read", () => {
+  const props = {
+    tab: "overview" as const,
+    onTabChange: () => {},
+    onOpen: () => {},
+    onRefresh: async () => {},
+    onError: () => {},
+  };
+  const pending = render(createElement(ProgressView, { ...props, state: undefined }));
+  assert.match(pending, /aria-busy="true"/);
+  assert.doesNotMatch(pending, /<strong>0<|0 sessions|Current streak/);
+  const empty = render(createElement(ProgressView, {
+    ...props, state: { attempts: [], followups: [] },
+  }));
+  assert.match(empty, /<strong>0<\/strong>/);
+  assert.doesNotMatch(empty, /loading-shape/);
+});
+
+test("AI usage distinguishes a pending read, no allowance, a failed read and measured zero", () => {
+  const policy = { mode: "managed" as const, label: "Cue2Code AI", available: true, allowManagedFallback: true };
+  const pending = render(createElement(AgentSettings, { policy, loadingAllowance: true }));
+  assert.match(pending, /Loading AI usage/);
+  assert.doesNotMatch(pending, /role="meter"|0 of|Platform preset/);
+  const none = render(createElement(AgentSettings, { policy, allowance: null }));
+  assert.doesNotMatch(none, /Loading AI usage|>Usage<|role="meter"/);
+  const failed = render(createElement(AgentSettings, { policy, onRetryAllowance: () => {} }));
+  assert.match(failed, /AI usage is unavailable/);
+  assert.match(failed, /Retry/);
+  assert.doesNotMatch(failed, /loading-shape/);
+  const ready = render(createElement(AgentSettings, {
+    policy, allowance: { meters: [{ id: "credits", unit: "credits", used: 0, limit: 100 }] },
+  }));
+  assert.match(ready, /aria-valuenow="0"/);
+  assert.doesNotMatch(ready, /loading-shape/);
+});
+
+test("Library reserves rows during the first search only when Bridge can list problems", () => {
+  const props = {
+    disabled: false, onChoose: () => {}, onBridgeAction: () => {},
+    onRecheck: () => {}, onOpenExtensionSetup: () => {},
+  };
+  const pending = render(createElement(ProblemCatalog, {
+    ...props, connection: { ...initialBridgeState(), kind: "ready", bridgeReachable: true, isSignedIn: true },
+  }));
+  assert.match(pending, /Loading problems/);
+  const missing = render(createElement(ProblemCatalog, {
+    ...props, connection: { ...initialBridgeState(), kind: "extension-missing" },
+  }));
+  assert.doesNotMatch(missing, /Loading problems/);
+  assert.match(missing, /Try demo exercise/);
 });

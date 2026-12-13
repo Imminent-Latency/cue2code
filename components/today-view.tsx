@@ -19,6 +19,8 @@ export type TodayViewProps = {
   agentStatus: any;
   busy: boolean;
   completedCount: number;
+  loadError?: React.ReactNode;
+  initialSandboxMode?: boolean;
   onOpen: (id: string) => void;
   onChoosePrescribed: (
     slug: string,
@@ -42,6 +44,8 @@ export default function TodayView({
   agentStatus,
   busy,
   completedCount,
+  loadError,
+  initialSandboxMode,
   onOpen,
   onChoosePrescribed,
   onOpenDemo,
@@ -51,6 +55,8 @@ export default function TodayView({
   onViewProgress,
   onRetryDrain,
 }: TodayViewProps) {
+  const loading = !state && !loadError;
+  const pendingCount = loading ? <span className="loading-shape" aria-hidden="true" /> : "—";
   return (
     <div className="page-content">
       <PageHeader
@@ -96,6 +102,15 @@ export default function TodayView({
             onConnect={onManageConnections}
             onBridgeAction={onBridgeAction}
           />
+          {loading && !initialSandboxMode && (
+            <Panel className="panel rating-summary-card" aria-label="Loading skill ratings" aria-busy="true">
+              <div className="section-heading"><h3>Skill rating</h3></div>
+              <div className="rating-placeholder" aria-hidden="true">
+                <span className="loading-shape" />
+                <span className="loading-shape" />
+              </div>
+            </Panel>
+          )}
           {!state?.sandboxMode && state?.ratings && (
             <TodayRatingCard
               ratings={state.ratings as RatingsProfileDto}
@@ -105,7 +120,7 @@ export default function TodayView({
           )}
         </div>
         <div className="today-side">
-          <Panel className="panel progress-preview">
+          <Panel className="panel progress-preview" aria-busy={loading}>
             <div className="section-heading">
               <h3>Progress</h3>
               <Button className="text-button" onClick={onViewProgress}>
@@ -115,7 +130,7 @@ export default function TodayView({
             <div className="mini-stats">
               <div>
                 {/* Until the app state arrives there is no count to show; a zero would read as a real count. */}
-                <strong>{state ? completedCount : "—"}</strong>
+                <strong>{state ? completedCount : pendingCount}</strong>
                 <span>assessments finished</span>
               </div>
               <div>
@@ -124,12 +139,13 @@ export default function TodayView({
                     ? state.followups.filter(
                         (s: any) => s.hasResponse || s.hasReflectionResponse,
                       ).length
-                    : "—"}
+                    : pendingCount}
                 </strong>
                 <span>reflections answered</span>
               </div>
             </div>
           </Panel>
+          {loadError}
         </div>
       </div>
     </div>
