@@ -104,6 +104,21 @@ export function Panel({
   );
 }
 
+export function LoadingRows({ label, rows = 3 }: { label?: string; rows?: number }) {
+  return (
+    <div className="loading-rows" role={label ? "status" : undefined} aria-label={label}
+      aria-hidden={!label} aria-busy="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <div className="loading-row" key={i} aria-hidden="true">
+          <span className="loading-shape" />
+          <span className="loading-shape" />
+          <span className="loading-shape" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // One page title block for every top-level page. Emits the legacy
 // `.page-heading.compact` layout so existing responsive rules keep applying.
 export function PageHeader({
@@ -131,8 +146,8 @@ export function PageHeader({
 export type PageTab<T extends string> = {
   value: T;
   label: ReactNode;
-  /** Optional count shown as a small badge after the label. */
-  count?: number;
+  /** Null reserves the badge while its count is pending. */
+  count?: number | null;
 };
 
 // The single second-level tab strip (Settings, Progress, Agents).
@@ -170,7 +185,9 @@ export function PageTabs<T extends string>({
             className="page-tabs-tab"
             rightSection={
               tab.count === undefined ? undefined : (
-                <span className="page-tabs-count">{tab.count}</span>
+                <span className="page-tabs-count" aria-hidden={tab.count === null}>
+                  {tab.count ?? "\u00a0"}
+                </span>
               )
             }
           >

@@ -66,6 +66,16 @@ When a route was added, renamed or removed since the last pass, update `scripts/
 
 ### 3. Capture the states the walk cannot reach
 
+Before relying on the settled walk, run the [loading checks](skills/ui-polish/references/interaction.md#loading-and-layout-stability) for the asynchronous patterns in scope.
+
+```sh
+node "$S/loading.example.mjs" --base "$QA_BASE"
+```
+
+The example exercises Today at normal speed, with a delayed state request, with reduced motion and with a failed read. It also delays an invented AI allowance independently. Inspect the frames under `.local/ui-qa/loading/` and the printed bounding boxes at 760 and 1440px. Preserve the before folder before repeating. The script verifies fixture delivery and captures evidence. Review the frames for abrupt changes even when the script succeeds.
+
+For other components adapt the example using `observeLoading` from `scripts/loading.mjs`. Use a guarded page, an exact read path, a trigger that returns before the read finishes, a nearby anchor and a readiness assertion specific to the result. Repeat on in-app navigation and check focus, retry and refresh where applicable. Include the observed transition and untested cases in the report.
+
 Open menus, dialogs, confirmations, loading and error states, bridge states and populated lists. Copy the template and list the states your change touches:
 
 ```sh

@@ -19,7 +19,7 @@ files:
   - lib/problem-content.ts
   - lib/client-problem-cache.ts
   - packages/runtimes/src/asset-urls.ts
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/feature
@@ -65,3 +65,5 @@ A runtime can implement `PlatformContext.practiceSessionUsage` alongside its gat
 The OpenAI-compatible runtime shares an interaction ID across model rounds and nested agent calls. Each provider call has its own request ID, which survives retries and failover. The effective provider and model describe actual usage and the original pair describes the routing choice at the start of the call. No hook changes the local workflow.
 
 The collapsed rail labels the percentage AI. Settings identifies the shared allowance and explains when the displayed limits are in preview.
+
+The AI usage meter and settings rows reserve space during the first allowance read. A successful null response removes the placeholders. A failed first read offers Retry in AI settings through the existing throttled refresh. Later reads retain a valid previous reading during refresh or failure.
