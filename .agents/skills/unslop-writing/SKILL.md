@@ -1,5 +1,5 @@
 ---
-name: unslop
+name: unslop-writing
 description: Cut AI tells from any writing.
 ---
 
