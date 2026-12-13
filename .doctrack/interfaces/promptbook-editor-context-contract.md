@@ -20,7 +20,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Interface: Promptbook Editor Context Contract"
-summary: "Defines the Monaco cursor/selection capture hook, the snapshot-verified EditorChatContext Zod contract, and the Promptbook multi-thread summary and UI panel contract shared between the code editor, Promptbook reference help, and coaching/reflection composers."
+summary: "Defines the Monaco cursor/selection capture hook (EditorChatBinding), the snapshot-verified EditorChatContext Zod contract (validateEditorContext), and the Promptbook multi-thread summary and UI panel contract shared between the code editor, Promptbook reference help, and coaching/reflection composers."
 ---
 
 # Interface: Promptbook Editor Context Contract

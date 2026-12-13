@@ -26,7 +26,7 @@ related:
   - "[[references/imported/COACHING_UX_AND_FLOW_NOTES|Coaching UX and Flow Notes]]"
 aliases:
   - "Reflection and Coaching UI"
-summary: "Implements Cue2Code's post-assessment interactive UI across the \"review\" and \"learn\" phases."
+summary: "Implements Cue2Code's post-assessment interactive UI across the \"review\" and \"learn\" phases: the replay-synchronized reflection split workspace (reflection-workspace.tsx), pre-reflection intake form (reflection-intake.tsx), approach/revisit inspector (reflection-development.tsx), focused practice view (focused-learning.tsx), forensic Question Review inspector (question-review-details.tsx), and source-verified Markdown renderer (coach-text.tsx)."
 ---
 
 # Reflection and Coaching UI

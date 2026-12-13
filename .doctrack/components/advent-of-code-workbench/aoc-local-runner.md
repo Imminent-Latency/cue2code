@@ -16,7 +16,7 @@ depends_on:
   - "[[features/editor-and-languages|Editor and Languages]]"
 aliases:
   - "AoC Local Runner"
-summary: "Discovers local Java and C++23 toolchains and compiles/executes Advent of Code projects in two modes."
+summary: "Discovers local Java (JDK 25+ preferred) and C++23 (clang++/g++) toolchains and compiles/executes Advent of Code projects in two modes: streamed terminal execution directly against the on-disk day workspace (runAocTerminal) and isolated temp-directory batch test/puzzle runs (runAocBatch), with process-group cancellation via stopAocRun."
 ---
 
 # AoC Local Runner

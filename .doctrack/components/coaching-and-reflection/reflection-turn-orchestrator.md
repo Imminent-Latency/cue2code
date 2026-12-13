@@ -39,7 +39,7 @@ related:
   - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
 aliases:
   - "Reflection Turn Orchestrator"
-summary: "Orchestrates Cue2Code's post-assessment reflection lifecycle."
+summary: "Orchestrates Cue2Code's post-assessment reflection lifecycle: HTTP locking and cooperative abort (app/api/agent/route.ts), SQLite persistence and PendingReflectionDraft checkpointing (lib/reflection-service.ts), 4-rung pedagogical policy and conversation-guide routing (lib/reflection-policy.ts, lib/harnesses/reflection-turn/), deterministic output normalization/validation and UI control state (lib/reflection.ts), and the two-phase Monty Python SDK coach runner (lib/reflection-coach-sdk.ts)."
 ---
 
 # Reflection Turn Orchestrator

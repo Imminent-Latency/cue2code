@@ -19,7 +19,7 @@ related:
   - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
 aliases:
   - "Test Cases and Judge Workbench"
-summary: "Parses LeetCode problem parameter signatures, validates and edits multi-case test inputs, diffs expected vs. actual judge outputs with bounded LCS, and renders run/submission verdict histories with failing-case promotion."
+summary: "Parses LeetCode problem parameter signatures, validates and edits multi-case test inputs, diffs expected vs. actual judge outputs with bounded LCS, and renders run/submission verdict histories with failing-case promotion (lib/test-cases.ts, components/test-workbench.tsx)."
 ---
 
 # Test Cases and Judge Workbench

@@ -15,7 +15,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Persistent Workspace Path Routing"
-summary: "Route all pages through Next.js App Router backed by a canonical AppRoute contract, while driving in-app navigation via the browser History API so <Workspace /> stays continuously mounted."
+summary: "Route all pages through Next.js App Router (app/page.tsx + catch-all app/[...slug]/page.tsx) backed by a canonical AppRoute contract (lib/routes.ts), while driving in-app navigation via the browser History API (pushState / replaceState / popstate) so <Workspace /> stays continuously mounted."
 ---
 
 # Decision: Chose Persistent Workspace Path Routing

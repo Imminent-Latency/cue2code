@@ -27,7 +27,7 @@ related:
   - "[[decisions/chose-low-effort-model-shortlist-and-profiles|Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate]]"
 aliases:
   - "Agent Settings and Routing"
-summary: "Defines per-feature model and reasoning-effort schemas, Low vs. Custom routing resolution, role-paired team profiles, atomic .local/agent-settings.json persistence with legacy migration, the /api/agent/settings endpoint, and the AgentSettings UI."
+summary: "Defines per-feature model and reasoning-effort schemas, Low vs. Custom routing resolution (resolveAgentChoice, resolveAuditorChoice), role-paired team profiles, atomic .local/agent-settings.json persistence with legacy migration, the /api/agent/settings endpoint, and the AgentSettings UI."
 ---
 
 # Agent Settings and Routing

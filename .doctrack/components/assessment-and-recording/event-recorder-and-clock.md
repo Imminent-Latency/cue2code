@@ -21,7 +21,7 @@ implements:
   - "[[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]"
 aliases:
   - "Event Recorder and Clock"
-summary: "Provides deterministic UTF-16 document edit application and checkpointed replay, along with active solving-time accounting, optimistic pause/resume clock state transitions, and heuristic moment detection shared between client recording/recovery and server persistence."
+summary: "Provides deterministic UTF-16 document edit application and checkpointed replay (lib/recording.ts), along with active solving-time accounting, optimistic pause/resume clock state transitions, and heuristic moment detection (lib/assessment-time.ts) shared between client recording/recovery and server persistence."
 ---
 
 # Event Recorder and Clock

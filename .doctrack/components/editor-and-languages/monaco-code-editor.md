@@ -26,7 +26,7 @@ related:
   - "[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]"
 aliases:
   - "Monaco Code Editor"
-summary: "Provides the client-side Monaco editor and inline diff viewer, wiring language diagnostics, semantic LSP completions, quick fixes, hover, Promptbook cursor/selection context capture, runnable entry-point gutter glyphs, comment spellchecking, and edit-stream recording."
+summary: "Provides the client-side Monaco editor and inline diff viewer (CodeEditor), wiring language diagnostics, semantic LSP completions, quick fixes, hover, Promptbook cursor/selection context capture, runnable entry-point gutter glyphs, comment spellchecking, and edit-stream recording."
 ---
 
 # Monaco Code Editor

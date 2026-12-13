@@ -21,7 +21,7 @@ depends_on:
   - "[[features/editor-and-languages|Editor and Languages]]"
 aliases:
   - "Prescription UI and Coach"
-summary: "Provides the workspace-level prescription polling/bridge controller, the home recommendation card with selection-mode spoiler gating and prior-session evidence rendering, and the conversational steering drawer with quick override chips and cooperative stop support."
+summary: "Provides the workspace-level prescription polling/bridge controller (useProblemPrescription), the home recommendation card (ProblemPrescription) with selection-mode spoiler gating and prior-session evidence rendering, and the conversational steering drawer (PrescriptionCoachDrawer) with quick override chips and cooperative stop support."
 ---
 
 # Prescription UI and Coach

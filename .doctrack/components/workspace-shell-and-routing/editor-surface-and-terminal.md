@@ -24,7 +24,7 @@ used_by:
   - "[[features/agent-eval-suite|Agent Eval Suite]]"
 aliases:
   - "Editor Surface and Terminal"
-summary: "Provides the center editor chrome, the interactive TerminalPane for live compile/run output and run history, and the core Mantine-backed UI primitive wrappers shared across all workspace views."
+summary: "Provides the center editor chrome (EditorSurface with single/multi-file tabs and diagnostics/save status bar), the interactive TerminalPane for live compile/run output and run history, and the core Mantine-backed UI primitive wrappers (components/ui.tsx) shared across all workspace views."
 ---
 
 # Editor Surface and Terminal

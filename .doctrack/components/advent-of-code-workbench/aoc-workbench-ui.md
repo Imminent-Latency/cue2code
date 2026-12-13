@@ -25,7 +25,7 @@ depends_on:
   - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]]"
 aliases:
   - "AoC Workbench UI"
-summary: "Implements the Advent of Code 2026 client experience."
+summary: "Implements the Advent of Code 2026 client experience: the 12-day calendar dashboard (AocView at /aoc), the disk-backed project explorer adapter (AocFileTree), and the dockable multi-file IDE workbench (AocWorkbench at /aoc/day/[day]) with NDJSON streaming terminal output, LSP-backed Monaco editing, submission guardrails inside the Submissions tab, and visit/activity telemetry."
 ---
 
 # AoC Workbench UI

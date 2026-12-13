@@ -16,7 +16,7 @@ used_by:
   - "[[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]"
 aliases:
   - "Overlay Toast System"
-summary: "Provides a priority-ordered, deduplicated notification queue and an interactive stacked ToastDeck with RAF-animated auto-dismiss rings, wheel/button deck cycling, and content-keyed dismissal tracking."
+summary: "Provides a priority-ordered, deduplicated notification queue (lib/toast-queue.ts) and an interactive stacked ToastDeck (ToastProvider + useManagedToast) with RAF-animated auto-dismiss rings, wheel/button deck cycling, and content-keyed dismissal tracking."
 ---
 
 # Overlay Toast System

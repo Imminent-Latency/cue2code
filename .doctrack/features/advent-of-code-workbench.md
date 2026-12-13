@@ -27,7 +27,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Advent of Code Workbench"
-summary: "Provides an untimed, local-first Advent of Code 2026 workbench where learners solve multi-file projects across all 6 languages on real disk directories."
+summary: "Provides an untimed, local-first Advent of Code 2026 workbench (/aoc and /aoc/day/[day]) where learners solve multi-file projects across all 6 languages (Java 25, C++23, Python 3.14, JavaScript, TypeScript 7, and Rust) on real disk directories (dayNN/<language>), execute code either zero-companion in-browser via WebAssembly (runInBrowser) or locally via NDJSON streaming (python3, node, tsx, rustc, javac/java, clang++/g++), fetch public or authenticated puzzle HTML and personal input.txt via the Chrome extension bridge, submit answers with client-side guardrails, and record content-addressed snapshots and session activity telemetry."
 ---
 
 # Advent of Code Workbench

@@ -28,7 +28,7 @@ related:
   - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
 aliases:
   - "Evidence Auditor Harness"
-summary: "Implements Cue2Code's two-stage, progress-gated verification and repair pipeline."
+summary: "Implements Cue2Code's two-stage, progress-gated verification and repair pipeline: Stage A deterministic pre-verification and sequence hydration (hydrator.ts), Stage B bounded-tool stateful LLM auditing with payload compaction and anti-goalpost safeguards (auditor.ts, lib/harnesses/evidence-auditor/tools.ts, lib/harnesses/evidence-auditor/types.ts), and the cross-runtime repair loop (repair-loop.ts)."
 ---
 
 # Evidence Auditor Harness

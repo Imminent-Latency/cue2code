@@ -19,7 +19,7 @@ related:
   - "[[features/editor-and-languages|Editor and Languages]]"
 aliases:
   - "Editor Chat Binding"
-summary: "Binds live Monaco cursor position and explicit code selections to Promptbook and coaching chat composers, and renders persisted snapshot/coached code attachments inside message logs while enforcing source-staleness invalidation and the 12,000-character attachment ceiling."
+summary: "Binds live Monaco cursor position and explicit code selections (useEditorChat) to Promptbook and coaching chat composers (ChatCodeContext), and renders persisted snapshot/coached code attachments (SavedCodeContext) inside message logs while enforcing source-staleness invalidation and the 12,000-character attachment ceiling."
 ---
 
 # Editor Chat Binding

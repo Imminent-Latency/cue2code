@@ -15,7 +15,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate"
-summary: "Maintain one cross-provider Best Balance plus four provider-specific profiles, exposed via availableTeamProfiles, recommendedDefaultProfile, and recommendedDefaultSettings."
+summary: "Maintain one cross-provider Best Balance (Default) (hybrid-eval, placed first and marked recommended: true when >= 2 providers exist) plus four provider-specific profiles, exposed via availableTeamProfiles(), recommendedDefaultProfile(), and recommendedDefaultSettings()."
 ---
 
 # Decision: Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate

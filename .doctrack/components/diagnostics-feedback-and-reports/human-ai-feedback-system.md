@@ -30,7 +30,7 @@ related:
   - "[[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]"
 aliases:
   - "Human AI Feedback System"
-summary: "Captures structured human sentiment ratings and optional explanations across 11 AI interaction targets, snapshots full redaction-clean eval bundles into SQLite, exports JSONL datasets via /api/feedback, and renders inline, modal, and dataset-browser UIs."
+summary: "Captures structured human sentiment ratings (great, good, mixed, poor) and optional explanations across 11 AI interaction targets, snapshots full redaction-clean eval bundles (context, AgentSettings, and independent multi-root trace-family copies) into SQLite (ai_feedback), exports JSONL datasets via /api/feedback, and renders inline, modal, and dataset-browser UIs."
 ---
 
 # Human AI Feedback System

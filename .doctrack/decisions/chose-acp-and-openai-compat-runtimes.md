@@ -15,7 +15,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose ACP and OpenAI-Compat Runtimes"
-summary: "Keep AgentRuntime as a single HMR-safe facade that dispatches by model-ID prefix across three complementary runtimes, configurable per feature slot in AgentSettings."
+summary: "Keep AgentRuntime (lib/agent-runtime.ts) as a single HMR-safe facade that dispatches by model-ID prefix across three complementary runtimes, configurable per feature slot in AgentSettings (lib/agent-settings.ts, lib/agent-settings-store.ts)."
 ---
 
 # Decision: Chose ACP and OpenAI-Compat Runtimes

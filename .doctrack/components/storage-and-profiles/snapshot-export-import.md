@@ -26,7 +26,7 @@ related:
   - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
 aliases:
   - "Snapshot Export and Import"
-summary: "Provides integrity-verified JSON snapshot creation, legacy practice-export ingestion, deterministic diff/preview projection, crash-safe dual-database mutation with a recovery journal, and the /api/data endpoint."
+summary: "Provides integrity-verified JSON snapshot creation, legacy practice-export ingestion, deterministic diff/preview projection (restore and reset), crash-safe dual-database mutation with a recovery journal, and the /api/data endpoint."
 ---
 
 # Snapshot Export and Import

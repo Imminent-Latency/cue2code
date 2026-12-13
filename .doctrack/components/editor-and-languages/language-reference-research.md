@@ -19,7 +19,7 @@ related:
   - "[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]"
 aliases:
   - "Language Reference and Research"
-summary: "Provides allowlisted, cached official documentation readers for Promptbook and verified multi-tier research harnesses with source-receipt verification for coaching and assessment agents."
+summary: "Provides allowlisted, cached official documentation readers for Promptbook (read_java_reference, read_cpp_reference) and verified multi-tier research harnesses (JavaResearch, CppResearch) with source-receipt verification for coaching and assessment agents."
 ---
 
 # Language Reference and Research

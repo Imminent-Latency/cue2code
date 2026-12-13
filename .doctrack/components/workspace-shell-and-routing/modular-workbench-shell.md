@@ -28,7 +28,7 @@ related:
   - "[[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]"
 aliases:
   - "Modular Workbench Shell"
-summary: "Implements the feature-flagged, dockable 3-zone IDE layout with drag-and-drop window docking, tab reordering, localStorage layout persistence, responsive SplitPane dividers, and a shared WorkbenchToolbar."
+summary: "Implements the feature-flagged, dockable 3-zone IDE layout (left, right, bottom around a center editor stage) with drag-and-drop window docking, tab reordering, localStorage layout persistence, responsive SplitPane dividers, and a shared WorkbenchToolbar."
 ---
 
 # Modular Workbench Shell

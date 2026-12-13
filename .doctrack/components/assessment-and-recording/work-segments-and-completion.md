@@ -23,7 +23,7 @@ related:
   - "[[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]"
 aliases:
   - "Work Segments and Completion"
-summary: "Derives authoritative assessment work segments and continuation history, classifies submission completion and exit reasons, and builds bounded, non-inferential code-change retrieval hints and compacted judge payloads."
+summary: "Derives authoritative assessment work segments and continuation history (lib/work-segments.ts), classifies submission completion and exit reasons (lib/assessment-completion.ts), and builds bounded, non-inferential code-change retrieval hints and compacted judge payloads (lib/implementation-evidence.ts)."
 ---
 
 # Work Segments and Completion

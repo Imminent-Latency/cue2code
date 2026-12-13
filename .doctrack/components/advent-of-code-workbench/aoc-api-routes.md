@@ -23,7 +23,7 @@ depends_on:
   - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
 aliases:
   - "AoC API Routes"
-summary: "Exposes the Node.js Next.js App Router HTTP endpoints for Advent of Code calendar/day state, disk workspace file CRUD, NDJSON streaming terminal & batch code execution, Promptbook reference help, and visit/snapshot telemetry."
+summary: "Exposes the Node.js Next.js App Router HTTP endpoints (/api/aoc, /api/aoc/day/[day], /api/aoc/run, /api/aoc/help, /api/aoc/activity) for Advent of Code calendar/day state, disk workspace file CRUD, NDJSON streaming terminal & batch code execution, Promptbook reference help, and visit/snapshot telemetry."
 ---
 
 # AoC API Routes

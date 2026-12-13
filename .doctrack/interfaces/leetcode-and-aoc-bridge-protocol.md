@@ -23,7 +23,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Interface: LeetCode and AoC Bridge Protocol"
-summary: "Defines the external Chrome MV3 messaging contract between the local Cue2Code Next.js app and the Cue2Code Local Bridge extension, plus the typed connection-probing and login-popup watcher state machines in lib/leetcode-bridge.ts and lib/aoc-bridge.ts."
+summary: "Defines the external Chrome MV3 messaging contract (protocol: 1) between the local Cue2Code Next.js app (http://127.0.0.1:4318 / http://localhost:4318) and the Cue2Code Local Bridge extension (lodbloofininlhaelhppdkahkfiglmbm), plus the typed connection-probing and login-popup watcher state machines in lib/leetcode-bridge.ts and lib/aoc-bridge.ts."
 ---
 
 # Interface: LeetCode and AoC Bridge Protocol

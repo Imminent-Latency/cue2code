@@ -23,7 +23,7 @@ depends_on:
   - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
 aliases:
   - "AoC Disk Workspace and Store"
-summary: "Defines the Advent of Code domain types, submission guardrails, multi-file project helpers, per-day/per-language real-disk workspace filesystem, and the SQLite-backed AocStore managing day state, content-addressed code snapshots, session telemetry, activity events, and solved solutions."
+summary: "Defines the Advent of Code domain types, submission guardrails, multi-file project helpers, per-day/per-language real-disk workspace filesystem (day01/java, day01/cpp), and the SQLite-backed AocStore managing day state, content-addressed code snapshots, session telemetry, activity events, and solved solutions."
 ---
 
 # AoC Disk Workspace and Store

@@ -27,7 +27,7 @@ depends_on:
   - "[[features/storage-and-profiles|Storage and Profiles]]"
 aliases:
   - "Agent Symbols and Abort"
-summary: "Provides cross-turn cooperative cancellation, reflection auto-retry classification, and bidirectional Java and C++ symbol resolution for evidence-backed coaching."
+summary: "Provides cross-turn cooperative cancellation (AsyncLocalStorage abort scopes and active-run registry), reflection auto-retry classification, and bidirectional Java (browser CheerpJ LSP bridge) and C++ (clangd server LSP) symbol resolution for evidence-backed coaching."
 ---
 
 # Agent Symbols and Abort

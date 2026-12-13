@@ -17,7 +17,7 @@ related:
   - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
 aliases:
   - "Data Management UI"
-summary: "Provides the client UI for saving, uploading, downloading, inspecting, selectively restoring, or selectively resetting local practice/sandbox libraries, browser preferences, and non-default profile accounts."
+summary: "Provides the client UI (DataManagement and LibraryChoices) for saving, uploading, downloading, inspecting, selectively restoring, or selectively resetting local practice/sandbox libraries, browser preferences, and non-default profile accounts."
 ---
 
 # Data Management UI

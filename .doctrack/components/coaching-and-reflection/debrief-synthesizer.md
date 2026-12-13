@@ -28,7 +28,7 @@ implements:
   - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
 aliases:
   - "Debrief Synthesizer"
-summary: "Synthesizes the post-reflection Evaluation debrief offline or on background warmup after live reflection turns, enforcing strict evidence grounding and prompt/rubric separation."
+summary: "Synthesizes the post-reflection Evaluation debrief (summary, strengths, gaps, moments, and focused practice exercise + rubric) offline or on background warmup after live reflection turns, enforcing strict evidence grounding and prompt/rubric separation."
 ---
 
 # Debrief Synthesizer

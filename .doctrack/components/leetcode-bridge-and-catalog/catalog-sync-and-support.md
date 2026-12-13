@@ -24,7 +24,7 @@ depends_on:
   - "[[features/editor-and-languages|Editor and Languages]]"
 aliases:
   - "Catalog Sync and Support"
-summary: "Implements server-side LeetCode catalog pagination sync, practice library export/backup/import-preview endpoints, provenance-labeled historical coaching seeds, and static Java/C++ LeetCode support-type extraction and LSP buffer wrapping."
+summary: "Implements server-side LeetCode catalog pagination sync (lib/catalog-sync.ts, app/api/catalog-sync/route.ts), practice library export/backup/import-preview endpoints (app/api/library/route.ts), provenance-labeled historical coaching seeds (lib/history-seed.ts), and static Java/C++ LeetCode support-type extraction and LSP buffer wrapping (lib/leetcode-support.ts)."
 ---
 
 # Catalog Sync and Support

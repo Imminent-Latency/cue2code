@@ -33,7 +33,7 @@ related:
   - "[[decisions/chose-c-squared-placeholder-logo|Chose the \"c squared\" Mark as a Placeholder Logo]]"
 aliases:
   - "Workspace Controller"
-summary: "Acts as the persistent client coordinator that owns global navigation/URL synchronization, multi-profile teardown, bridge/runtime connection polling, attempt Web Lock ownership, live Assessment / post-attempt Review orchestration, managed toast registration, and delegates the home screen to the pure TodayView."
+summary: "Acts as the persistent client coordinator (Workspace) that owns global navigation/URL synchronization, multi-profile teardown, bridge/runtime connection polling, attempt Web Lock ownership, live Assessment / post-attempt Review orchestration, managed toast registration, and delegates the home screen to the pure TodayView."
 ---
 
 # Workspace Controller

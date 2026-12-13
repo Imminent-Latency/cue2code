@@ -15,7 +15,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Unified Harness Over SDK Rollout"
-summary: "Reject global Python SDK rollout and adopt a modular TypeScript Unified Agent Harness anchored by a two-stage deterministic + stateful Evidence Auditor."
+summary: "Reject global Python SDK rollout (NO-GO globally; retain --harness=sdk only as an explicit eval/opt-in path in lib/harnesses/reflection-turn/orchestrator.ts) and adopt a modular TypeScript Unified Agent Harness (lib/harness/ + lib/harnesses/) anchored by a two-stage deterministic + stateful Evidence Auditor."
 ---
 
 # Decision: Chose Unified Harness Over SDK Rollout

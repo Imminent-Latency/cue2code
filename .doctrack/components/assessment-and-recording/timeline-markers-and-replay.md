@@ -21,7 +21,7 @@ implements:
   - "[[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]"
 aliases:
   - "Timeline Markers and Replay"
-summary: "Projects Attempt solving chunks, evaluated approaches, coach/heuristic moments, Promptbook lookups, developer review flags, and learner annotations onto active solving-time tracks and renders the interactive DAW-style timeline scrub/loop track and marker inspector."
+summary: "Projects Attempt solving chunks, evaluated approaches, coach/heuristic moments, Promptbook lookups, developer review flags, and learner annotations onto active solving-time tracks (lib/timeline-markers.ts) and renders the interactive DAW-style timeline scrub/loop track and marker inspector (components/timeline-markers.tsx)."
 ---
 
 # Timeline Markers and Replay

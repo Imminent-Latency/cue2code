@@ -25,7 +25,7 @@ depends_on:
   - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
 aliases:
   - "Agent Traces and Workflow Graph"
-summary: "Provides the profile-isolated SQLite trace and token-usage ledger, stream-folding event presentation, agent roster & workflow DAG/waterfall layout engines, and the local-only /api/diagnostics HTTP boundary."
+summary: "Provides the profile-isolated SQLite trace and token-usage ledger (TraceStore, AgentTrace, traced()), stream-folding event presentation (presentTraceDetail), agent roster & workflow DAG/waterfall layout engines (buildWorkflowGraph, buildWorkflowWaterfall), and the local-only /api/diagnostics HTTP boundary."
 ---
 
 # Agent Traces and Workflow Graph

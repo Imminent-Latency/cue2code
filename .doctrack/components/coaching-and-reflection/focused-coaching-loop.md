@@ -29,7 +29,7 @@ related:
   - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
 aliases:
   - "Focused Coaching Loop"
-summary: "Manages the post-debrief \"learn\" phase focused practice exercise loop."
+summary: "Manages the post-debrief \"learn\" phase focused practice exercise loop: persisting learner follow-up turns (lib/coaching-service.ts), executing the focused coach harness with evidence-validated conceptual understanding checks (lib/harnesses/focused-coach/), and computing learning exit transitions (lib/coaching.ts)."
 ---
 
 # Focused Coaching Loop

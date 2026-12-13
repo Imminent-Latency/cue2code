@@ -34,7 +34,7 @@ related:
   - "[[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]]"
 aliases:
   - "Profile Registry"
-summary: "Manages multi-profile directory and SQLite path resolution, atomic profiles.json registry CRUD, per-profile snapshot/backup primitives, per-profile environment extras, browser localStorage/IndexedDB cleanup, the /api/profiles endpoint, and the ProfileSwitcher UI."
+summary: "Manages multi-profile directory and SQLite path resolution, atomic profiles.json registry CRUD, per-profile snapshot/backup primitives, per-profile environment extras (settings, pages-import-preview.json, .generation), browser localStorage/IndexedDB cleanup, the /api/profiles endpoint, and the ProfileSwitcher UI."
 ---
 
 # Profile Registry

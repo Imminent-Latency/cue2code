@@ -19,7 +19,7 @@ depends_on:
   - "[[features/editor-and-languages|Editor and Languages]]"
 aliases:
   - "Practice Library and History"
-summary: "Implements the saved session history browser, staged Pages import preview, full saved-attempt replay/judge/coaching inspector, and post-assessment continuation logger."
+summary: "Implements the saved session history browser (PracticeLibrary), staged Pages import preview (ImportPreview), full saved-attempt replay/judge/coaching inspector (SavedSession), and post-assessment continuation logger (WorkSegmentLog)."
 ---
 
 # Practice Library and History

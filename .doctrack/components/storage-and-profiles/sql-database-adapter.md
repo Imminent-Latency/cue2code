@@ -25,7 +25,7 @@ related:
   - "[[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]"
 aliases:
   - "SQL Database Adapter"
-summary: "Provides the runtime-agnostic async SqlDatabase / SqlExecutor contract, the local node:sqlite implementation, AsyncLocalStorage-scoped StorageProvider multi-tenant resolution, and the reusable driver conformance test suite."
+summary: "Provides the runtime-agnostic async SqlDatabase / SqlExecutor contract, the local node:sqlite implementation (NodeSqliteAdapter), AsyncLocalStorage-scoped StorageProvider multi-tenant resolution, and the reusable driver conformance test suite (runSqlDatabaseConformanceSuite)."
 ---
 
 # SQL Database Adapter

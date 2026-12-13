@@ -26,7 +26,7 @@ related:
   - "[[references/imported/PRESCRIPTION_AND_ONBOARDING_DESIGN|Prescription and Onboarding Design]]"
 aliases:
   - "Prescription Planner"
-summary: "Orchestrates personalized next-problem selection, 24h context-keyed prescription caching, browser-bridged LeetCode problem inspection and custom type stubbing, session gating, conversational steering dispatch, and /api/prescription."
+summary: "Orchestrates personalized next-problem selection (startPrescription, generatePrescription), 24h context-keyed prescription caching (savedPrescription), browser-bridged LeetCode problem inspection and custom type stubbing, session gating (recommend), conversational steering dispatch (coachPrescription), and /api/prescription."
 ---
 
 # Prescription Planner

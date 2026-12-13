@@ -32,7 +32,7 @@ related:
   - "[[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]"
 aliases:
   - "Agent Runtime Core"
-summary: "Provides the singleton AgentRuntime multi-provider orchestrator, the legacy-compatible lib/agents.ts facade over extracted harnesses, the AgentEvidence receipt/snapshot ledger, shared Markdown formatting policy, and ResearchBundle citation types and UI renderer."
+summary: "Provides the singleton AgentRuntime multi-provider orchestrator (Codex app-server, ACP, and OpenAI-compatible HTTP runtimes), the legacy-compatible lib/agents.ts facade over extracted harnesses, the AgentEvidence receipt/snapshot ledger, shared Markdown formatting policy, and ResearchBundle citation types and UI renderer."
 ---
 
 # Agent Runtime Core

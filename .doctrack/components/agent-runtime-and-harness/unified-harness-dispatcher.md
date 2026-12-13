@@ -26,7 +26,7 @@ related:
   - "[[references/imported/UNIFIED_AGENT_HARNESS_ARCHITECTURE|Unified Agent Harness Architecture]]"
 aliases:
   - "Unified Harness Dispatcher"
-summary: "Provides the shared harness execution primitives that govern parallel read-only vs. serial stateful tool execution, round/wall-clock caps, UTF-8 batch payload budgeting, and tamper-evident tool receipts."
+summary: "Provides the shared harness execution primitives (dispatchToolBatch, RoundBudgetGuard, ReceiptLedger, and ModelTransport / ToolSpec contracts) that govern parallel read-only vs. serial stateful tool execution, round/wall-clock caps, UTF-8 batch payload budgeting, and tamper-evident tool receipts."
 ---
 
 # Unified Harness Dispatcher

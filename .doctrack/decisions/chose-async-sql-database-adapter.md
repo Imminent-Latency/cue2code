@@ -14,7 +14,7 @@ related:
   - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
 aliases:
   - "Decision: Chose Async SqlDatabase Adapter over DocumentDB and ORMs"
-summary: "Introduce a thin, asynchronous SqlDatabase / SqlExecutor interface with a local NodeSqliteAdapter, an AsyncLocalStorage-backed StorageProvider injection seam, and a shared conformance suite, keeping the core repository free of third-party database SDK dependencies."
+summary: "Introduce a thin, asynchronous SqlDatabase / SqlExecutor interface (lib/db/types.ts) with a local NodeSqliteAdapter (lib/db/node-sqlite.ts), an AsyncLocalStorage-backed StorageProvider injection seam (lib/db/context.ts), and a shared conformance suite (lib/db/conformance.ts), keeping the core repository free of third-party database SDK dependencies."
 ---
 
 # Decision: Chose Async SqlDatabase Adapter over DocumentDB and ORMs

@@ -20,7 +20,7 @@ depends_on:
   - "[[features/storage-and-profiles|Storage and Profiles]]"
 aliases:
   - "Reflection Intake and Development"
-summary: "Defines the pre-reflection learner check-in intake schemas and the longitudinal approach-evolution, optimization, and revisit tracking model carried across reflection turns and into debrief/focused learning."
+summary: "Defines the pre-reflection learner check-in intake schemas (lib/reflection-intake.ts) and the longitudinal approach-evolution, optimization, and revisit tracking model (lib/reflection-development.ts) carried across reflection turns and into debrief/focused learning."
 ---
 
 # Reflection Intake and Development

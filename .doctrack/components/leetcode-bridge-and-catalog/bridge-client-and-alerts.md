@@ -25,7 +25,7 @@ related:
   - "[[features/editor-and-languages|Editor and Languages]]"
 aliases:
   - "Bridge Client and Alerts"
-summary: "Provides the typed client RPC wrapper, LeetCode extension probe and login-popup watcher, sessionStorage connection caching, start-problem gating, and unified connection alert/pending-status derivation."
+summary: "Provides the typed client RPC wrapper (bridge() in lib/browser.ts), LeetCode extension probe and login-popup watcher (lib/leetcode-bridge.ts), sessionStorage connection caching, start-problem gating, and unified connection alert/pending-status derivation (lib/connection-alerts.ts)."
 ---
 
 # Bridge Client and Alerts

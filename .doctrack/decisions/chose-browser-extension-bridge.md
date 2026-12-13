@@ -13,7 +13,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Browser Extension Bridge"
-summary: "Implement a Manifest V3 Chrome extension communicating with the local web app via chrome.runtime.onMessageExternal, paired with typed client probes."
+summary: "Implement a Manifest V3 Chrome extension (Cue2Code Local Bridge, v0.1.10, spikes/leetcode/extension/) communicating with the local web app (http://127.0.0.1:4318 / http://localhost:4318) via chrome.runtime.onMessageExternal (protocol: 1), paired with typed client probes (lib/browser.ts, lib/leetcode-bridge.ts, lib/aoc-bridge.ts)."
 ---
 
 # Decision: Chose Browser Extension Bridge

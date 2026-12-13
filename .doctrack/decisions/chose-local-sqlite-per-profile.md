@@ -15,7 +15,7 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Decision: Chose Local SQLite per Profile"
-summary: "Use Node's built-in node:sqlite with WAL mode and foreign keys, partitioned into independent SQLite files per profile and domain inside practiceHome."
+summary: "Use Node's built-in node:sqlite (DatabaseSync) with WAL mode (PRAGMA journal_mode=WAL) and foreign keys (PRAGMA foreign_keys=ON), partitioned into independent SQLite files per profile and domain inside practiceHome() (lib/practice-storage.mjs, lib/profiles.ts, lib/store.ts)."
 ---
 
 # Decision: Chose Local SQLite per Profile

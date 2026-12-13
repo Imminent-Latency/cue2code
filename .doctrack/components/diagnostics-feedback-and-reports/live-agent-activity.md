@@ -21,7 +21,7 @@ depends_on:
   - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
 aliases:
   - "Live Agent Activity"
-summary: "Projects in-progress and completed trace families into human-friendly activity timelines, gates detail visibility by assessment/delivery state via /api/agent/activity, and renders the polling disclosure panel inside reflection, coaching, and Promptbook chats."
+summary: "Projects in-progress and completed trace families into human-friendly activity timelines (projectActivity, readActivity), gates detail visibility by assessment/delivery state via /api/agent/activity, and renders the polling disclosure panel (AgentActivity) inside reflection, coaching, and Promptbook chats."
 ---
 
 # Live Agent Activity

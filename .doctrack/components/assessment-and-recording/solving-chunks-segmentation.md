@@ -24,7 +24,7 @@ related:
   - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
 aliases:
   - "Solving Chunks Segmentation"
-summary: "Detects meaningful active-solving stretches and runs a throttled, non-intrusive background agent harness to capture private observational SolvingChunkNotes for post-assessment reflection and timeline replay."
+summary: "Detects meaningful active-solving stretches (lib/solving-chunks.ts) and runs a throttled, non-intrusive background agent harness (lib/harnesses/solving-chunks/index.ts, lib/harnesses/solving-chunks/runner.ts) to capture private observational SolvingChunkNotes for post-assessment reflection and timeline replay."
 ---
 
 # Solving Chunks Segmentation

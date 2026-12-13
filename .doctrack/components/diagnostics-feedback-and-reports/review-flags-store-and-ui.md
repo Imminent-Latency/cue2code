@@ -27,7 +27,7 @@ related:
   - "[[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]"
 aliases:
   - "Review Flags Store and UI"
-summary: "Manages durable problem reports and legacy review flags in SQLite with on-disk 0o600 screenshot binary storage, idempotent capture of linked attempts/prescriptions/traces/AgentSettings, local-only HTTP access via /api/review-flags, and the ReviewFlags report browser UI."
+summary: "Manages durable problem reports and legacy review flags (ReviewFlags) in SQLite (review_flags) with on-disk 0o600 screenshot binary storage, idempotent capture of linked attempts/prescriptions/traces/AgentSettings, local-only HTTP access via /api/review-flags, and the ReviewFlags report browser UI."
 ---
 
 # Review Flags Store and UI

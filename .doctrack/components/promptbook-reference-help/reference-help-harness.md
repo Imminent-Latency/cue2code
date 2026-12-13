@@ -25,7 +25,7 @@ related:
   - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
 aliases:
   - "Reference Help Harness"
-summary: "Implements the language-agnostic reference-help execution pipeline."
+summary: "Implements the language-agnostic reference-help execution pipeline (answerReferenceHelp): provider registry, system policy generation, parallel local/official documentation prefetching with query-focused snippet extraction, deterministic anti-spoiler input/output guards, and verified URL receipt enforcement."
 ---
 
 # Reference Help Harness

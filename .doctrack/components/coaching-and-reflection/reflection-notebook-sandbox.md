@@ -19,7 +19,7 @@ depends_on:
   - "[[features/editor-and-languages|Editor and Languages]]"
 aliases:
   - "Reflection Notebook Sandbox"
-summary: "Provides a persistent, checkpointed @pydantic/monty Python sandbox for Question Review and Reflection Coach stages, exposing lazy recording/edit/diff/assistance helpers that record authoritative AgentEvidence receipts and support branching and .ipynb trace export."
+summary: "Provides a persistent, checkpointed @pydantic/monty Python sandbox (ReflectionNotebook) for Question Review and Reflection Coach stages, exposing lazy recording/edit/diff/assistance helpers that record authoritative AgentEvidence receipts and support branching (fork/mergeBranch) and .ipynb trace export."
 ---
 
 # Reflection Notebook Sandbox

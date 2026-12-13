@@ -26,7 +26,7 @@ related:
   - "[[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]"
 aliases:
   - "OpenAI-Compat Runtime"
-summary: "Manages OpenAI Chat Completions-compatible HTTP providers, persists encrypted-permissioned local provider configs, executes multi-round tool loops with automatic capability downgrade and stall detection, and exposes the /api/agent/providers endpoint and OpenAiProvidersCard UI."
+summary: "Manages OpenAI Chat Completions-compatible HTTP providers (Ollama Cloud, OpenRouter, local Ollama, and custom endpoints), persists encrypted-permissioned local provider configs (0o600), executes multi-round tool loops with automatic capability downgrade and stall detection, and exposes the /api/agent/providers endpoint and OpenAiProvidersCard UI."
 ---
 
 # OpenAI-Compat Runtime

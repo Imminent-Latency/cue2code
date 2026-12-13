@@ -24,7 +24,7 @@ depends_on:
   - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
 aliases:
   - "Agents Hub and Diagnostics UI"
-summary: "Provides the /agents/... observability hub, the workflow/run trace inspector, rolling token/cost/latency analytics, and interactive SVG workflow blueprints, DAGs, and waterfall timelines."
+summary: "Provides the /agents/... observability hub (AgentsHub), the workflow/run trace inspector (WorkflowTracesView, legacy AgentDiagnostics), rolling token/cost/latency analytics (UsageDiagnostics), and interactive SVG workflow blueprints, DAGs, and waterfall timelines (AgentBlueprintGraphic, WorkflowTraceVisuals)."
 ---
 
 # Agents Hub and Diagnostics UI

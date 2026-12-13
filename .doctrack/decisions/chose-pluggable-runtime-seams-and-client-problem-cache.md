@@ -13,7 +13,7 @@ related:
   - "[[features/platform-runtime-and-blob-seams|Platform Runtime and Blob Seams]]"
 aliases:
   - "Decision: Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings"
-summary: "Vendor-Neutral PlatformContext: Introduce an AsyncLocalStorage-backed PlatformContext covering RuntimeCapabilities, requestAuthorized, scoped settings/provider stores, JobDispatcher, RunCoordinator, LlmGatewayHooks, TracePreprocessor, and withLlmPriority."
+summary: "Vendor-Neutral PlatformContext (lib/platform/): Introduce an AsyncLocalStorage-backed PlatformContext covering RuntimeCapabilities, requestAuthorized, scoped settings/provider stores, JobDispatcher, RunCoordinator, LlmGatewayHooks, TracePreprocessor, and withLlmPriority."
 ---
 
 # Decision: Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings
