@@ -49,4 +49,4 @@ Cue2Code bundles client-side WebAssembly toolchains and libraries across **Java 
 
 | Component | Purpose | Version | Verified License | Upstream Source | Notes |
 |---|---|---:|---|---|---|
-| `unslop` | Agent skill for UI polish | `8091f22aaf30` | `CC-BY-4.0` | <https://github.com/heydamir/unslop> | By Damir Sokolovsky ([@heydamir](https://x.com/heydamir)). Unmodified copy of `skills/unslop` in `.agents/skills/unslop/`, with the licence text and provenance beside it. Used by `.agents/skills/ui-polish/`. |
+| `unslop` | Interface copy and general writing | `2026-12-13 snapshot` | `MIT` | <https://github.com/cursor/plugins/tree/main/pstack/skills/unslop> | By Lauren Tan. See `.agents/skills/unslop/LICENSE` and the source note in `SKILL.md`. |

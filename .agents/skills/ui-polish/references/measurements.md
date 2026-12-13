@@ -63,6 +63,8 @@ Every pass starts with a baseline walk on the unchanged branch and ends with a w
 - A page that appears only in the baseline was lost. A page that appears only in the after walk is new and gets its own screenshot review.
 - When the after walk was filtered with `--only`, pass `--partial` so the pages it skipped are not counted as lost.
 
+Use `--strict` to fail on regressions or incomparable pairs. Even a partial run needs at least one matched render and a baseline for every page in that subset. Compare one report per run. Duplicate keys, changed roles, different URLs or destinations, different status codes and failed or unready pages invalidate the comparison. Check the requested cases and intended routes manually too. A pair of identical login redirects can still hide a missing screen.
+
 ## What the walk cannot see
 
 Open menus, dialogs, confirmations, loading and error states, signed-in and signed-out bridge states, and populated lists in an empty sandbox. Those come from a state script (`scripts/states.example.mjs` is the template). Colour, alignment, rhythm, copy and icon choice come from reading the screenshots. The numbers find defects; they do not find a page that is correct and still looks wrong.
