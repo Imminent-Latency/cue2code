@@ -17,7 +17,7 @@ files:
   - lib/work-segments.ts
   - lib/assessment-completion.ts
   - lib/implementation-evidence.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/feature
@@ -96,3 +96,5 @@ flowchart TD
 The first-party demo starts without a bridge or a warmed language server. Run grades learner-supplied input arrays, while Submit uses the bundled test suite. Each language uses the existing browser runner. Completed verdicts use the normal recording and review flow. Demo attempts remain excluded from progress.
 
 Demo assessments select the saved practice language across all six runtimes. The tests panel identifies the browser judge and suppresses bridge connection notices during a demo.
+
+Today offers the same demo as the library when the learner has no recommendation or continuation and Bridge is unavailable or signed out. The demo opens preparation in the selected practice language.
