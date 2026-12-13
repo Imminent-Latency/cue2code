@@ -1,0 +1,4 @@
+interface:
+  display_name: "UI Polish"
+  short_description: "Audit, polish or redesign interfaces and their copy"
+  default_prompt: "Use $ui-polish to review this interface and its copy. Report evidence and priorities before making any changes."

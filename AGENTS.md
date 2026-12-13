@@ -14,7 +14,7 @@ When asked to set up this repository for development, follow [CONTRIBUTING.md](C
 
 # UI changes
 
-For a UI quality pass or a polish pass, follow [.agents/skills/ui-polish/SKILL.md](.agents/skills/ui-polish/SKILL.md). New and changed screens are held to the rules in its [design-rules.md](.agents/skills/ui-polish/references/design-rules.md).
+For a UI quality pass or a polish pass, follow [ui-polish](.agents/skills/ui-polish/SKILL.md) and the [project procedure](.agents/ui-polish.md). New and changed screens are held to the rules in its [design-rules.md](.agents/skills/ui-polish/references/design-rules.md).
 
 # Credit your coding agents
 
