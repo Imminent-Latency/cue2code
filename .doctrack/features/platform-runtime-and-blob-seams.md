@@ -46,6 +46,11 @@ See [[guides/storage-baseline|Storage Inventory and Baseline]] for artifact fami
 
 The versioned JSON artifact helper publishes scoped, content-addressed payloads through the existing BlobStore contract. See [[guides/diagnostic-artifact-rollback|Diagnostic Artifact Compatibility and Rollback]] for diagnostic migration and portable restore.
 
+## Components
+- [[components/platform-runtime-and-blob-seams/platform-context-and-capabilities|Platform Context and Capabilities]]: `PlatformContext` hooks bound per request through `AsyncLocalStorage`, runtime capability gates, and the host-reported AI allowance.
+- [[components/platform-runtime-and-blob-seams/blob-store-abstraction|Blob Store Abstraction]]: the `BlobStore` contract, the local `NodeFsBlobStore`, `withBlobStore` binding and the shared conformance suite.
+- [[components/platform-runtime-and-blob-seams/zero-verbatim-problem-policy|Zero-Verbatim Problem Policy]]: server-side stripping of third-party problem text and the browser IndexedDB cache that restores it.
+
 ## Decisions
 - [[decisions/chose-pluggable-runtime-seams-and-client-problem-cache|Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings]]
 - [[decisions/chose-host-reported-ai-allowance-meter|Chose a Host-Reported AI Allowance Meter]]
