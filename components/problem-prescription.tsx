@@ -203,6 +203,7 @@ export default function ProblemPrescription({
   disabled,
   onOpen,
   onChoose,
+  onOpenDemo,
   onBrowse,
   onConnect,
   onBridgeAction,
@@ -227,6 +228,7 @@ export default function ProblemPrescription({
     minutes: number,
     prescription?: Prescription,
   ) => void;
+  onOpenDemo: () => void;
   onBrowse: () => void;
   onConnect: () => void;
   onBridgeAction?: () => void;
@@ -248,6 +250,20 @@ export default function ProblemPrescription({
     agentSignedIn !== false &&
     (bridgeConnection?.kind === "signed-out" ||
       bridgeConnection?.kind === "verification-required");
+
+  const disconnected = bridgeConnection && !bridgeConnection.isSignedIn &&
+    bridgeConnection.kind !== "checking";
+  const offerDemo = disconnected && !p && !loading;
+  const problem = `a timed ${cfg.shortLabel} problem`;
+  const description = bridgeConnection?.kind === "checking"
+    ? "Checking your LeetCode connection…"
+    : bridgeConnection?.kind === "extension-missing"
+      ? `Set up Cue2Code Bridge to choose ${problem} from LeetCode, or try the demo without the extension.`
+      : bridgeConnection?.kind === "signed-out"
+        ? `Sign in to LeetCode for ${problem}, or try the demo without signing in.`
+        : disconnected
+          ? `Check your LeetCode connection for ${problem}, or try the demo now.`
+          : `Choose ${problem} from LeetCode.`;
 
   const revealSpoiler = async () => {
     if (!p) return;
@@ -301,7 +317,7 @@ export default function ProblemPrescription({
             (loading
               ? // The live stage is shown in the status line below.
                 "Matching your skill profile with a timed problem from LeetCode."
-              : `Pick a timed ${cfg.shortLabel} problem from your connected LeetCode account.`)}
+              : description)}
         </p>
       )}
       {!continuation && !loading && p?.overrideWarning && (
@@ -412,20 +428,11 @@ export default function ProblemPrescription({
           {error}
         </p>
       )}
-      {!continuation &&
-        !loading &&
-        !ready &&
-        bridgeConnection &&
-        bridgeConnection.kind !== "checking" && (
-          <p className="prescription-hint">
-            {/* Bridge problems are spelled out in the Connections card beside this one. */}
-            {!bridgeConnection.isSignedIn
-              ? ""
-              : !agentSignedIn && !p
-                ? "ChatGPT sign-in needed to choose a personalized next problem."
-                : ""}
-          </p>
-        )}
+      {!continuation && !loading && !p && bridgeConnection?.isSignedIn && !agentSignedIn && (
+        <p className="prescription-hint">
+          Set up AI to get a recommendation, or browse problems yourself.
+        </p>
+      )}
       <div className="recommendation-footer">
         {continuation ? (
           <Button
@@ -470,7 +477,9 @@ export default function ProblemPrescription({
                 ? "Choose my next problem"
                 : needsLeetCodeLogin
                   ? bridgeConnection?.actionLabel
-                  : "Connect to choose a problem"}{" "}
+                  : bridgeConnection?.isSignedIn
+                    ? "Open AI settings"
+                    : "Open connection settings"}{" "}
               {needsLeetCodeLogin ? (
                 <ArrowUpRight size={16} />
               ) : (
@@ -481,6 +490,11 @@ export default function ProblemPrescription({
         )}
         {!continuation && (
           <div className="prescription-actions">
+            {offerDemo && (
+              <Button className="button secondary" disabled={disabled} onClick={onOpenDemo}>
+                Try demo exercise
+              </Button>
+            )}
             {p && (
               <Button
                 className="text-button"
@@ -490,13 +504,11 @@ export default function ProblemPrescription({
                 <RefreshCw size={14} /> Choose another
               </Button>
             )}
-            <Button
-              className="text-button"
-              disabled={disabled}
-              onClick={onBrowse}
-            >
-              <BookOpen size={14} /> Browse problems
-            </Button>
+            {(!offerDemo || bridgeConnection.kind !== "extension-missing") && (
+              <Button className="text-button" disabled={disabled} onClick={onBrowse}>
+                <BookOpen size={14} /> Browse problems
+              </Button>
+            )}
             {ready && (
               <PrescriptionCoachDrawer
                 language={language}

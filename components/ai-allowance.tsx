@@ -116,6 +116,7 @@ export function AiAllowanceMeter({
     >
       <span className="ai-usage-head">
         <span className="ai-usage-label">{label}</span>
+        <span className="ai-usage-short" aria-hidden="true">AI</span>
         <span className="ai-usage-value">{summary.percent}%</span>
       </span>
       <span className="ai-usage-bar" aria-hidden="true">
