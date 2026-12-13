@@ -1,7 +1,7 @@
 ---
 feature: promptbook-reference-help
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/harnesses/reference-help/index.ts
   - lib/harnesses/reference-help/runner.ts
@@ -29,12 +29,15 @@ files:
   - components/aoc-help.tsx
   - components/use-editor-chat.ts
   - components/chat-code-context.tsx
-last_updated: 2026-12-09
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Promptbook Reference Help"
+summary: "Provides Promptbook, Cue2Code's spoiler-guarded, multi-thread API and syntax reference assistant across all 6 languages (Java 25, C++23, Python 3.14, JavaScript, TypeScript 7, and Rust)."
 ---
 
 # Promptbook Reference Help
@@ -65,6 +68,21 @@ flowchart TD
 - [[components/promptbook-reference-help/promptbook-threads-and-service|Promptbook Threads and Service]] — Multi-thread derivation (`derivePromptbookThreads`), undelivered-answer redaction (`publicJavaHelp`), auditor evidence/moment projections (`referenceEvidence`, `javaHelpMoments`), recording-anchored two-phase persistence (`askJavaHelp`, `deliverJavaHelp`, `markPendingJavaHelpStopped`), and the local-only `GET/POST /api/java-help` endpoint.
 - [[components/promptbook-reference-help/promptbook-panel-and-composer|Promptbook Panel and Composer]] — Shared `PromptbookPanel` and `ChatComposer` UI primitives, timed `JavaHelpChat` / `JavaHelpLog` (with `localStorage` crash recovery, 2s polling, and automatic delivery confirmation), and untimed `AocHelpChat` (with optimistic pending entries and archived thread clearing).
 - [[components/promptbook-reference-help/editor-chat-binding|Editor Chat Binding]] — `useEditorChat()` hook tracking source-matched Monaco cursor/selection state with `CtrlCmd+Shift+H` / context-menu `requestHelp()`, plus `ChatCodeContext` and `SavedCodeContext` rendering live and persisted attachments up to 12,000 characters.
+
+```base
+filters:
+  and:
+    - file.inFolder("components")
+    - file.hasLink(this.file)
+views:
+  - type: table
+    name: Components
+    order:
+      - file.name
+      - summary
+      - status
+      - last_updated
+```
 
 ## Key Files
 - `lib/harnesses/reference-help/index.ts`, `lib/harnesses/reference-help/runner.ts`, `lib/harnesses/reference-help/policy.ts`, `lib/harnesses/reference-help/registry.ts`, `lib/harnesses/reference-help/doc-index.ts`, `lib/harnesses/reference-help/spoiler-guard.ts`, `lib/harnesses/reference-help/types.ts` — Core language-agnostic reference harness, prefetch indexer, anti-spoiler rules, and URL receipt verifier

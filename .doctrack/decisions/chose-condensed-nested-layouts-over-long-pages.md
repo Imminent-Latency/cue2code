@@ -3,18 +3,21 @@ type: decision
 status: accepted
 date: 2026-12-07
 related_features:
-  - workspace-shell-and-routing
-  - agent-eval-suite
-  - advent-of-code-workbench
-  - diagnostics-feedback-and-reports
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - agent-runtime-and-harness
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/agent-eval-suite]]"
+  - "[[features/advent-of-code-workbench]]"
+  - "[[features/diagnostics-feedback-and-reports]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/agent-runtime-and-harness]]"
 last_updated: 2026-12-09
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Condensed, Nested Layouts over Long Pages"
+summary: "Between 2026-12-01 and 2026-12-06 the app gained the Eval Suite, the Advent of Code workbench, the modular dockable workbench, Promptbook threads, human AI feedback, the report-a-problem inspector,..."
 ---
 
 # Decision: Chose Condensed, Nested Layouts over Long Pages

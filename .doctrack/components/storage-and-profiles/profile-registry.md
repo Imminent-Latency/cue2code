@@ -1,5 +1,5 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: component
 files:
   - lib/env.mjs
@@ -17,6 +17,24 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]"
+  - "[[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]]"
+  - "[[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]]"
+  - "[[components/storage-and-profiles/data-management-ui|Data Management UI]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+depends_on:
+  - "[[components/storage-and-profiles/http-and-validation|HTTP and Validation]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+related:
+  - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
+  - "[[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]]"
+aliases:
+  - "Profile Registry"
+summary: "Manages multi-profile directory and SQLite path resolution, atomic profiles.json registry CRUD, per-profile snapshot/backup primitives, per-profile environment extras (settings,..."
 ---
 
 # Profile Registry

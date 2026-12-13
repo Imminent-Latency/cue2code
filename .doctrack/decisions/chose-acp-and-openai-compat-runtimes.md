@@ -3,16 +3,19 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - agent-runtime-and-harness
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - agent-eval-suite
-  - diagnostics-feedback-and-reports
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/agent-eval-suite]]"
+  - "[[features/diagnostics-feedback-and-reports]]"
 last_updated: 2026-12-05
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose ACP and OpenAI-Compat Runtimes"
+summary: "Cue2Code initially ran all AI workflows through a local codex app-server subprocess backed by the learner's existing ChatGPT sign-in."
 ---
 
 # Decision: Chose ACP and OpenAI-Compat Runtimes

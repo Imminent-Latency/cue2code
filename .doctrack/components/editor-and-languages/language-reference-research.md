@@ -1,5 +1,5 @@
 ---
-feature: editor-and-languages
+feature: "[[features/editor-and-languages]]"
 type: component
 files:
   - lib/java-reference.ts
@@ -12,6 +12,14 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+related:
+  - "[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]"
+aliases:
+  - "Language Reference and Research"
+summary: "Provides allowlisted, cached official documentation readers for Promptbook (read_java_reference, read_cpp_reference) and verified multi-tier research harnesses (JavaResearch, CppResearch) with..."
 ---
 
 # Language Reference and Research

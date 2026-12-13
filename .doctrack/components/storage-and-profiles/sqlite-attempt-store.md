@@ -1,5 +1,5 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: component
 files:
   - lib/store.ts
@@ -11,6 +11,22 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]]"
+  - "[[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]]"
+depends_on:
+  - "[[components/storage-and-profiles/sql-database-adapter|SQL Database Adapter]]"
+  - "[[components/storage-and-profiles/profile-registry|Profile Registry]]"
+related:
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+  - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
+  - "[[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]]"
+  - "[[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]"
+aliases:
+  - "SQLite Attempt Store"
+summary: "Owns the core Attempt domain schema, local-first SQLite persistence (AttemptStore), append-only event/checkpoint recording invariants, phase transitions, sandbox isolation, and the standalone local..."
 ---
 
 # SQLite Attempt Store

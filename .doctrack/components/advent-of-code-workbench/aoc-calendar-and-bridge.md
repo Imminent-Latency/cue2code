@@ -1,5 +1,5 @@
 ---
-feature: advent-of-code-workbench
+feature: "[[features/advent-of-code-workbench]]"
 type: component
 files:
   - lib/aoc-public.ts
@@ -10,6 +10,17 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]]"
+  - "[[components/advent-of-code-workbench/aoc-workbench-ui|AoC Workbench UI]]"
+depends_on:
+  - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
+related:
+  - "[[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]]"
+  - "[[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]"
+aliases:
+  - "AoC Calendar and Bridge"
+summary: "Handles unauthenticated, throttled fetching of public Advent of Code 2026 calendar and puzzle pages on the server (lib/aoc-public.ts) and browser-side Chrome extension bridge probing, state..."
 ---
 
 # AoC Calendar and Bridge

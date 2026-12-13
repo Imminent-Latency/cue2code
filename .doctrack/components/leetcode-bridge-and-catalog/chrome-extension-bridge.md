@@ -1,5 +1,5 @@
 ---
-feature: leetcode-bridge-and-catalog
+feature: "[[features/leetcode-bridge-and-catalog]]"
 type: component
 files:
   - spikes/leetcode/client.mjs
@@ -25,6 +25,18 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+implements:
+  - "[[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]"
+related:
+  - "[[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]]"
+  - "[[references/imported/spikes-leetcode-README|spikes/leetcode README]]"
+aliases:
+  - "Chrome Extension Bridge"
+summary: "Implements the Manifest V3 Chrome extension service worker (Cue2Code Bridge, v0.4.0), PNG icons, and build/packaging scripts, exposing (a) an origin-restricted chrome.runtime.onMessageExternal RPC..."
 ---
 
 # Chrome Extension Bridge

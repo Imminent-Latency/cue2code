@@ -1,5 +1,5 @@
 ---
-feature: assessment-and-recording
+feature: "[[features/assessment-and-recording]]"
 type: component
 files:
   - app/api/attempts/[id]/route.ts
@@ -11,6 +11,19 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]"
+depends_on:
+  - "[[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]]"
+  - "[[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]"
+  - "[[components/storage-and-profiles/http-and-validation|HTTP and Validation]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+implements:
+  - "[[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]"
+aliases:
+  - "Attempt API and Lifecycle"
+summary: "Exposes the authenticated local-only GET/POST HTTP endpoint for mutating and reading Attempt state (app/api/attempts/[id]/route.ts)—enforcing replay integrity, judge snapshot verification, and..."
 ---
 
 # Attempt API and Lifecycle
@@ -29,7 +42,7 @@ flowchart TD
     API --> HTTP[http-and-validation]
     API --> COACH[coaching-and-reflection]
     API --> AGENT[agent-runtime-and-harness]
-    class UI,API,WS,REC,STORE,HTTP,COACH,AGENT internal-link;
+    class API,WS,REC,STORE,HTTP,COACH,AGENT internal-link;
 ```
 
 ## Internal Logic

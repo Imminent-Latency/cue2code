@@ -1,7 +1,7 @@
 ---
 feature: agent-eval-suite
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/eval-suite-store.ts
   - lib/eval-suite-types.ts
@@ -55,12 +55,15 @@ files:
   - tools/trace-smoke.ts
   - tools/prepare-pages-history.ts
   - tools/validate-pages-history.ts
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Agent Eval Suite"
+summary: "Provides Cue2Code's optional isolated offline/live benchmarking infrastructure (evalSuite capability, off by default; opt in locally via C2C_ENABLE_EVAL_SUITE=1 or npm run dev:evals), multi-turn..."
 ---
 
 # Agent Eval Suite
@@ -91,6 +94,21 @@ flowchart TD
 - [[components/agent-eval-suite/eval-api-routes|Eval API Routes]] — Local-only Node.js Next.js App Router handlers (`GET /api/evals`, `POST`/`DELETE /api/evals/labels`, `GET /api/evals/trace`) with Zod validation and path-traversal guards.
 - [[components/agent-eval-suite/evals-dashboard-and-trace-viewer|Evals Dashboard and Trace Viewer]] — Five-tab `/evals` UI (`EvalsView`), interactive SVG charts and mode scorecards (`ModelPassRateChart`, `LatencyVsTokensScatter`, `FailureTaxonomyChart`, `RolloutOutcomeChart`, `ModeScorecardTable`), human spot-labeling bar, and `EvalsTraceViewer` (Story / Workflow map / Event log).
 - [[components/agent-eval-suite/cli-eval-runners|CLI Eval Runners]] — Unified 8-mode `tools/coaching-model-eval.ts` CLI, Phase 1–5 benchmark harnesses in `tools/evals/*` (`auditor`, `question-review`, `reference-help`, `debrief`, `rating`, `mine-auditor-fixtures`), standalone runtime/ACP/trace smoke and regression scripts, and offline Pages history import/validation tools.
+
+```base
+filters:
+  and:
+    - file.inFolder("components")
+    - file.hasLink(this.file)
+views:
+  - type: table
+    name: Components
+    order:
+      - file.name
+      - summary
+      - status
+      - last_updated
+```
 
 ## Key Files
 - `lib/eval-suite-store.ts`, `lib/eval-suite-types.ts`, `lib/eval-model-hints.ts` — Eval store, aggregations, trace digests, and model hints

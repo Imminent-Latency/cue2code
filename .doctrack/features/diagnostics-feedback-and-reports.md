@@ -1,7 +1,7 @@
 ---
 feature: diagnostics-feedback-and-reports
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/agent-traces.ts
   - lib/agent-trace-types.ts
@@ -28,12 +28,15 @@ files:
   - components/agent-diagnostics.tsx
   - components/usage-diagnostics.tsx
   - components/workflow-trace-visuals.tsx
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Diagnostics, Feedback, and Reports"
+summary: "Provides Cue2Code's local-first AI observability, token/usage accounting, live in-chat agent activity projection, structured human-AI feedback dataset capture, and global visual problem reporting..."
 ---
 
 # Diagnostics, Feedback, and Reports
@@ -71,6 +74,21 @@ flowchart TD
 - [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]] — Global `ReportProblemProvider` and `ReportProblemButton`, `modern-screenshot` JPEG capture, live editor/view context aggregation (`useRegisterReportContext`), browser error ring buffer, and `lib/page-inspector.ts` DOM/semantic element picker.
 - [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]] — Idempotent `ReviewFlags` persistence (`review_flags` table + `0o600` `review-screenshots/` files), `/api/review-flags` JSON & binary screenshot routes, anti-spoiler `javaHelp` scrubbing, and `ReviewFlags` UI with highlight overlays and JSON bundle downloads.
 - [[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]] — `/agents/...` `AgentsHub` (Agents roster + `CoachMemory`, Workflows, Usage, AI Feedback), `WorkflowTracesView`, `UsageDiagnostics`, `AgentBlueprintGraphic`, and `WorkflowTraceVisuals`.
+
+```base
+filters:
+  and:
+    - file.inFolder("components")
+    - file.hasLink(this.file)
+views:
+  - type: table
+    name: Components
+    order:
+      - file.name
+      - summary
+      - status
+      - last_updated
+```
 
 ## Key Files
 - `lib/agent-traces.ts`, `lib/agent-trace-types.ts`, `lib/agent-trace-presentation.ts`, `lib/agent-workflow-graph.ts`, `app/api/diagnostics/route.ts` — Core trace/usage SQLite store, event condensing, workflow graph/waterfall engine, and `/api/diagnostics`

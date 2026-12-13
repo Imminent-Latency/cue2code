@@ -1,5 +1,5 @@
 ---
-feature: agent-eval-suite
+feature: "[[features/agent-eval-suite]]"
 type: component
 files:
   - lib/coaching-eval.ts
@@ -11,6 +11,20 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/agent-eval-suite/cli-eval-runners|CLI Eval Runners]]"
+depends_on:
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+related:
+  - "[[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]"
+  - "[[references/imported/AGENT_EVALS_DESIGN|Agent Evals Design]]"
+aliases:
+  - "Coaching Rollout and Judge"
+summary: "Discovers historical deliberate-practice attempts for prefix-safe single-turn coaching evaluation, orchestrates multi-turn simulated learner rollouts with distilled personas, and invokes isolated..."
 ---
 
 # Coaching Rollout and Judge
@@ -30,7 +44,7 @@ flowchart TD
     CLI --> AGY
     COACH[coaching-and-reflection] --> CR
     OAI[openai-compat-runtime] --> AGY
-    class CE,CR,AGY,CLI,COACH,OAI internal-link;
+    class CLI,COACH,OAI internal-link;
 ```
 
 ## Internal Logic

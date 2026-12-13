@@ -1,5 +1,5 @@
 ---
-feature: agent-runtime-and-harness
+feature: "[[features/agent-runtime-and-harness]]"
 type: component
 files:
   - lib/harness/dispatcher.ts
@@ -12,6 +12,21 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/agent-runtime-and-harness/openai-compat-runtime|OpenAI-Compat Runtime]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
+depends_on:
+  - "[[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]]"
+  - "[[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]]"
+related:
+  - "[[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]"
+  - "[[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness Over SDK Rollout]]"
+  - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
+  - "[[references/imported/UNIFIED_AGENT_HARNESS_ARCHITECTURE|Unified Agent Harness Architecture]]"
+aliases:
+  - "Unified Harness Dispatcher"
+summary: "Provides the shared harness execution primitives (dispatchToolBatch, RoundBudgetGuard, ReceiptLedger, and ModelTransport / ToolSpec contracts) that govern parallel read-only vs. serial stateful..."
 ---
 
 # Unified Harness Dispatcher
@@ -32,7 +47,7 @@ flowchart LR
     PAR --> BUD["enforceBatchPayloadBudget (40 KB)"]
     SER --> BUD
     RCPT[ReceiptLedger] -. SHA-256 receipts .-> HARNESS[Domain Harnesses]
-    class OAI,DISP,GUARD,RCPT internal-link;
+    class OAI internal-link;
 ```
 
 ## Internal Logic

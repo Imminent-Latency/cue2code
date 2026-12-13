@@ -1,5 +1,5 @@
 ---
-feature: ratings-memory-and-prescription
+feature: "[[features/ratings-memory-and-prescription]]"
 type: component
 files:
   - lib/prescription.ts
@@ -12,6 +12,21 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/ratings-memory-and-prescription/prescription-ui-and-coach|Prescription UI and Coach]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+depends_on:
+  - "[[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]]"
+  - "[[components/ratings-memory-and-prescription/learner-memory-store|Learner Memory Store]]"
+  - "[[components/ratings-memory-and-prescription/prescription-steerer|Prescription Steerer]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+related:
+  - "[[references/imported/PRESCRIPTION_AND_ONBOARDING_DESIGN|Prescription and Onboarding Design]]"
+aliases:
+  - "Prescription Planner"
+summary: "Orchestrates personalized next-problem selection (startPrescription, generatePrescription), 24h context-keyed prescription caching (savedPrescription), browser-bridged LeetCode problem inspection..."
 ---
 
 # Prescription Planner

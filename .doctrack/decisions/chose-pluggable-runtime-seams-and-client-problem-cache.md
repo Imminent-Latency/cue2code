@@ -1,12 +1,19 @@
 ---
-feature: platform-runtime-and-blob-seams
+feature: "[[features/platform-runtime-and-blob-seams]]"
 type: decision
 status: accepted
 last_updated: 2026-12-10
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+related:
+  - "[[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]"
+  - "[[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]"
+  - "[[features/platform-runtime-and-blob-seams|Platform Runtime and Blob Seams]]"
+aliases:
+  - "Decision: Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings"
+summary: "Cue2Code needed to run cleanly in both its local-first single-user mode and multi-tenant / hosted deployments without embedding cloud vendor SDKs, third-party hosting configuration, or copyrighted..."
 ---
 
 # Decision: Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings

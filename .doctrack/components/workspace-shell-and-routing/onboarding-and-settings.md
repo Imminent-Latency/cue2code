@@ -1,5 +1,5 @@
 ---
-feature: workspace-shell-and-routing
+feature: "[[features/workspace-shell-and-routing]]"
 type: component
 files:
   - components/welcome-onboarding.tsx
@@ -16,6 +16,19 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]"
+depends_on:
+  - "[[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]"
+  - "[[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+aliases:
+  - "Onboarding and Settings"
+summary: "Implements the 5-step first-run profile onboarding wizard (WelcomeOnboarding), the three-stage browser extension setup screen at /extension (ExtensionSetupWizard, derived by deriveExtensionSetup),..."
 ---
 
 # Onboarding and Settings

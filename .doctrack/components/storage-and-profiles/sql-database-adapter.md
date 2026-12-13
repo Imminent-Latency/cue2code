@@ -1,5 +1,5 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: component
 files:
   - lib/db/types.ts
@@ -13,6 +13,19 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]"
+  - "[[components/ratings-memory-and-prescription/learner-memory-store|Learner Memory Store]]"
+  - "[[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]]"
+  - "[[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]]"
+  - "[[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]]"
+  - "[[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]]"
+  - "[[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]]"
+related:
+  - "[[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]"
+aliases:
+  - "SQL Database Adapter"
+summary: "Provides the runtime-agnostic async SqlDatabase / SqlExecutor contract, the local node:sqlite implementation (NodeSqliteAdapter), AsyncLocalStorage-scoped StorageProvider multi-tenant resolution,..."
 ---
 
 # SQL Database Adapter
@@ -30,7 +43,6 @@ flowchart TD
     CTX --> PROV[StorageProvider openDatabase kind]
     NODE --> SQLITE[node:sqlite DatabaseSync]
     CONF --> VERIFY[Tests and External Drivers]
-    class TYPES,NODE,CTX,CONF internal-link;
 ```
 
 ## Internal Logic

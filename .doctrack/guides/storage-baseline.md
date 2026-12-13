@@ -1,5 +1,5 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: guide
 files:
   - tools/storage-baseline.ts
@@ -9,6 +9,8 @@ tags:
   - doctrack/type/guide
   - doctrack/status/active
   - doctrack/audience/human
+aliases:
+  - "Storage inventory and baseline"
 ---
 
 # Storage inventory and baseline

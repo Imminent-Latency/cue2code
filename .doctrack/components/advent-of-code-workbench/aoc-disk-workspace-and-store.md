@@ -1,5 +1,5 @@
 ---
-feature: advent-of-code-workbench
+feature: "[[features/advent-of-code-workbench]]"
 type: component
 files:
   - lib/aoc-types.ts
@@ -12,6 +12,18 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]]"
+  - "[[components/advent-of-code-workbench/aoc-local-runner|AoC Local Runner]]"
+  - "[[components/advent-of-code-workbench/aoc-workbench-ui|AoC Workbench UI]]"
+depends_on:
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
+aliases:
+  - "AoC Disk Workspace and Store"
+summary: "Defines the Advent of Code domain types, submission guardrails, multi-file project helpers, per-day/per-language real-disk workspace filesystem (day01/java, day01/cpp), and the SQLite-backed..."
 ---
 
 # AoC Disk Workspace and Store

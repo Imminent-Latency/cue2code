@@ -11,7 +11,7 @@ compatibility: >
   Works with any coding agent that can read/write files. Optional doctrack and
   doctrack-lsp binaries add tree-sitter code-to-doc indexing and validation.
 metadata:
-  version: "4.0.0"
+  version: "4.1.0"
   author: liamstar97
 ---
 
@@ -34,14 +34,14 @@ Doctrack maintains a local **knowledge graph** in `.doctrack/` (a standard Obsid
 | **References** | `references/{name}.md` | Imported pre-existing docs | Agent |
 
 **Rules for every note:**
-- **Wikilinks are edges:** Connect related notes with `[[path|Display]]` syntax. Avoid orphan notes.
-- **Mermaid for all diagrams:** Never use ASCII art. Use `class A,B internal-link;` with node labels matching note filenames/titles for clickable graph links. **Never** put `[[wikilinks]]` or `#hex` colors (`#e1f5fe`) inside Mermaid code fences (Obsidian turns `#hex` into spurious tags).
+- **Wikilinks are edges:** Connect related notes with `[[path|Display]]` syntax. Avoid orphan notes. Put structural relationships in quoted link properties (`feature: "[[features/auth]]"`, `depends_on`, `used_by`, `implements`) and give each note an `aliases` title and a one-line `summary`, as in [references/templates.md](references/templates.md) "Properties and Links". Obsidian's graph, backlinks and the Bases views in `_views.base` read those properties.
+- **Mermaid for all diagrams:** Never use ASCII art. Use `class A,B internal-link;` with node labels matching note paths or titles for clickable graph links (`doctrack validate` warns about ones that match no note). **Never** put `[[wikilinks]]` or `#hex` colors (`#e1f5fe`) inside Mermaid code fences (Obsidian turns `#hex` into spurious tags).
 - **Controlled `doctrack/` tag taxonomy:** Every note carries three frontmatter tags:
   - `doctrack/type/{index|feature|component|concept|decision|interface|guide|spec|reference}`
-  - `doctrack/status/{active|accepted|rejected|deprecated|draft}`
+  - `doctrack/status/{active|accepted|rejected|superseded|deprecated|draft}`
   - `doctrack/audience/{agent|human|machine}` *(legacy `doctrack/audience/claude` is accepted in unmigrated vaults)*
   - Optional: `doctrack/project/{name}`, `doctrack/package/{name}`. Never invent domain-specific tags.
-- **Accurate file references:** Put full project-relative paths in YAML `files:` and `_project.md`'s File Registry table. Keep illustrative/non-existent example filenames inside fenced code blocks (not inline backticks in prose, which the indexer treats as real file references).
+- **Accurate file references:** Put full project-relative paths in YAML `files:` and the File Registry table (`references/file-registry.md`, or `_project.md` in small projects). Keep illustrative/non-existent example filenames inside fenced code blocks (not inline backticks in prose, which the indexer treats as real file references).
 
 ## When to Use Doctrack
 
@@ -58,7 +58,7 @@ Runs at session start when `.doctrack/` exists (idempotent):
 1. **Check init state:** Read `.doctrack/_project.md`.
    - If `.doctrack/` exists without `_project.md`, or `Current phase` is not `complete`, tell the user init was interrupted and offer to resume from [references/init-workflow.md](references/init-workflow.md).
 2. **Check schema version & legacy setup:**
-   - Read `doctrack_version` in `_project.md`. If `"3.0.0"` or older, or if legacy `.mcp.json` / `doctrack-mcp` hooks exist, inform the user: *"This repo uses an older doctrack layout. Run `doctrack migrate --dry-run` to preview upgrading to v4 (AGENTS.md + doctrack CLI)."*
+   - `doctrack coverage` automatically surfaces migration notices, or run `doctrack migrate --check` explicitly (`doctrack_version` < `4.1.0`, legacy `.mcp.json`, `doctrack-mcp` hooks, or `doctrack/audience/claude`). If migration is needed, inform the user and offer `doctrack migrate --dry-run` (or `doctrack migrate --harness-only` when active pre-v4 branches exist).
 3. **Verify `doctrack` CLI (optional but recommended):**
    ```bash
    doctrack --version 2>/dev/null
@@ -66,12 +66,13 @@ Runs at session start when `.doctrack/` exists (idempotent):
    - If missing, offer single-command install: `npx github:liamstar97/doctrack` (or `curl -fsSL https://raw.githubusercontent.com/liamstar97/doctrack/main/install.sh | sh`; fallback: `cargo install --git https://github.com/liamstar97/doctrack doctrack`).
    - If unavailable, proceed using native file read/write tools.
 4. **Orient:** Run `doctrack coverage` (or `doctrack refresh` if code changed recently) and read only the notes relevant to the current task.
+   - If `doctrack coverage` reports an **Update available** or **Skill outdated** notice, inform the user and offer to run the upgrade flow (`doctrack update` → `doctrack install-skill` (or `--global`) → `doctrack migrate --check` / `doctrack migrate` → `doctrack validate --all --strict`).
 
 ## Updating Documentation After Code Changes
 
 1. **Before editing:** Run `doctrack docs <file>` (or `doctrack search <query>`) and read the linked feature, component, concept, and decision notes.
 2. **After editing:** Run `doctrack impact <file>` to list vault notes referencing that file or its symbols.
-3. **Edit notes directly:** Update changed architecture, symbols, interfaces, or `_project.md` File Registry entries, and set `last_updated` to today's UTC date.
+3. **Edit notes directly:** Update changed architecture, symbols, interfaces, or File Registry entries, and set `last_updated` to today's UTC date. Write the prose by the numbered rules in [references/writing.md](references/writing.md); load it only when writing or updating notes. When you edit an existing note for any reason, also bring that note's prose in line with the rules, keeping its meaning, `[[wikilinks]]`, file references and frontmatter intact.
 4. **Record choices:** Create a note in `decisions/` for non-trivial choices or rejected alternatives.
 5. **Rename safely:** Use `doctrack mv <old> <new>` instead of bare filesystem renames so all incoming `[[wikilinks]]` update automatically with `#anchor` and `|alias` preserved.
 6. **Validate:** Run `doctrack validate <note>` (or `doctrack validate --all`) to verify file refs, wikilinks, tags, and Mermaid hygiene.
@@ -84,6 +85,19 @@ When asked to refresh or sync docs:
 2. Work through stale notes in priority order: read the note and changed source files, patch the note, update `last_updated`, and run `doctrack validate <note>`.
 3. Document any newly added code files as component/feature notes and register them in `_project.md`.
 4. Re-run `doctrack refresh` until it reports `"All documentation is up to date. No refresh needed."`
+
+## Rewrite Notes for Style (optional, one-time)
+
+Run only when the user asks (`doctrack migrate` may suggest it for notes older than the writing rules). `doctrack migrate` never rewrites prose itself.
+
+1. Work on a new branch and load [references/writing.md](references/writing.md).
+2. Rewrite each note's prose by the rules. Keep meaning, frontmatter (except `last_updated`, set to today's UTC date), headings, `[[wikilinks]]`, file references, Mermaid and code unchanged.
+3. Run `doctrack validate --all --strict`, then deliver the whole pass as one reviewable change (a single PR or diff) for the user to approve.
+
+## Merging Branches & Resolving Vault Conflicts
+
+- **Before merging an outdated branch:** Run `doctrack migrate` on the branch first (deterministic hunks auto-merge cleanly with `main`), or enable the semantic `.doctrack/` merge driver (`doctrack setup-hooks git`).
+- **Resolving divergent `.doctrack/` prose conflicts:** Resolve code conflicts first so the source tree is final, resolve note body conflicts against the merged code, then run `doctrack validate --all --strict` and `doctrack refresh` (see [references/migrations.md](references/migrations.md)).
 
 ## `doctrack` CLI Reference
 
@@ -101,10 +115,12 @@ All query/mutation commands support `--json` and `--root <DIR>` (default: `DOCTR
 | `doctrack search <QUERY>` | Full index (cached) | Fuzzy search across note titles, summaries, tags, body lines, and symbols |
 | `doctrack mv <OLD> <NEW> [--dry-run]` | Fast vault-only | Move/rename a note and rewrite all incoming `[[wikilinks]]` |
 | `doctrack backlinks <NOTE>` | Fast vault-only | List every note linking to `<NOTE>` |
-| `doctrack setup-hooks [TARGET]` | Instant | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git` |
-| `doctrack migrate [--dry-run]` | Fast vault-only | Upgrade v2/v3 repos (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
-| `doctrack install-skill [-g\|--global]` | Instant | Install the embedded doctrack Agent Skill into `.agents/skills/doctrack/` |
-| `doctrack update [--no-lsp] [--from-source]` | Network | Update `doctrack` and `doctrack-lsp` from GitHub Releases (or source) |
+| `doctrack setup-hooks [TARGET] [--install-script]` | Instant | Install hooks for `auto\|claude\|gemini\|cursor\|codex\|copilot\|git` (skip silently without doctrack); `--install-script` adds a session-start installer |
+| `doctrack migrate [--check\|--dry-run] [--harness-only\|--vault-only]` | Fast vault-only | Check/apply v2/v3 → v4 upgrades (`AGENTS.md`, `doctrack/audience/agent`, hooks, `.mcp.json`) |
+| `doctrack merge-driver <BASE> <OURS> <THEIRS> [PATH]` | Instant | Semantic 3-way YAML frontmatter + body Git merge driver for `.doctrack/` |
+| `doctrack cache [status \| clear]` | Instant | Inspect or clear the `.doctrack/.cache/` symbol cache |
+| `doctrack install-skill [-g\|--global]` | Instant | Install the embedded doctrack Agent Skill into `.agents/skills/doctrack/` and link `.claude/skills/doctrack` to it |
+| `doctrack update [--check] [--no-lsp] [--from-source]` | Network | Check for or install `doctrack` and `doctrack-lsp` updates from GitHub Releases |
 
 Parsed tree-sitter symbols are cached atomically in `.doctrack/.cache/symbols-v1.json` (gitignored) keyed by file `(mtime, size)` so warm CLI and `doctrack-lsp` runs skip unchanged files.
 
@@ -120,3 +136,4 @@ Parsed tree-sitter symbols are cached atomically in `.doctrack/.cache/symbols-v1
 - **Resumable 4-phase init & monorepos (`doctrack init`):** [references/init-workflow.md](references/init-workflow.md)
 - **Version history & v1/v2/v3 → v4 migration:** [references/migrations.md](references/migrations.md)
 - **Cross-harness install, `AGENTS.md`, hooks & LSP:** [references/harness-integration.md](references/harness-integration.md)
+- **Writing rules for note prose (load when writing or updating notes):** [references/writing.md](references/writing.md)

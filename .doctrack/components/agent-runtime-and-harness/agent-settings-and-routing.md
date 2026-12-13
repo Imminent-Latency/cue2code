@@ -1,5 +1,5 @@
 ---
-feature: agent-runtime-and-harness
+feature: "[[features/agent-runtime-and-harness]]"
 type: component
 files:
   - lib/agent-settings.ts
@@ -12,6 +12,22 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+depends_on:
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+related:
+  - "[[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]]"
+  - "[[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]"
+  - "[[decisions/chose-low-effort-model-shortlist-and-profiles|Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate]]"
+aliases:
+  - "Agent Settings and Routing"
+summary: "Defines per-feature model and reasoning-effort schemas, Low vs. Custom routing resolution (resolveAgentChoice, resolveAuditorChoice), role-paired team profiles, atomic .local/agent-settings.json..."
 ---
 
 # Agent Settings and Routing
@@ -30,7 +46,7 @@ flowchart TD
     STORE --> SCH[agent-settings]
     RT --> SCH
     UI --> SCH
-    class RT,STORE,SCH internal-link;
+    class RT internal-link;
 ```
 
 ## Internal Logic

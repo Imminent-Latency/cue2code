@@ -1,7 +1,7 @@
 ---
 feature: assessment-and-recording
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/recording.ts
   - lib/assessment-time.ts
@@ -17,12 +17,15 @@ files:
   - lib/work-segments.ts
   - lib/assessment-completion.ts
   - lib/implementation-evidence.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Assessment and Recording"
+summary: "Manages the timed coding assessment lifecycle, immutable UTF-16 edit/event recording and checkpointed replay, active solving-time and pause accounting, LeetCode test-case editing and judge result..."
 ---
 
 # Assessment and Recording
@@ -59,6 +62,21 @@ flowchart TD
 - [[components/assessment-and-recording/timeline-markers-and-replay|Timeline Markers and Replay]] — `buildTimelineProjection`, drag/loop geometry (`computeLoopDragRange`, `computeTimelineTicks`), `useAttemptReviewFlags`, `TimelineOverlayTrack`, and `TimelineInspectorCard` (`lib/timeline-markers.ts`, `components/timeline-markers.tsx`).
 - [[components/assessment-and-recording/solving-chunks-segmentation|Solving Chunks Segmentation]] — Priority-ranked active-solving milestone detector (`detectSolvingMilestone`), debounced `replaced-block`/`example-run`/`judge-submit`/`pause-boundary`/`quiet-interval` capture, schema/URL-receipt validation (`validateSolvingChunkOutput`), and throttled background runner (`lib/solving-chunks.ts`, `lib/harnesses/solving-chunks/index.ts`, `lib/harnesses/solving-chunks/runner.ts`).
 - [[components/assessment-and-recording/work-segments-and-completion|Work Segments and Completion]] — Authoritative timer-derived `workSegments` (`lib/work-segments.ts`), verified full-suite completion rules (`acceptedSubmission`, `attemptCompletionSummary` in `lib/assessment-completion.ts`), and bounded retrieval hints/job compaction (`implementationEvidence`, `compactJobsForPrompt` in `lib/implementation-evidence.ts`).
+
+```base
+filters:
+  and:
+    - file.inFolder("components")
+    - file.hasLink(this.file)
+views:
+  - type: table
+    name: Components
+    order:
+      - file.name
+      - summary
+      - status
+      - last_updated
+```
 
 ## Key Files
 - `lib/recording.ts` — UTF-16 edit application, checkpointed replay, event equality, heuristic moments, remaining clock

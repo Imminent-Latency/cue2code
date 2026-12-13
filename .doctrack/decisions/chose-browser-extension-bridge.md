@@ -3,14 +3,17 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - leetcode-bridge-and-catalog
-  - advent-of-code-workbench
-  - assessment-and-recording
+  - "[[features/leetcode-bridge-and-catalog]]"
+  - "[[features/advent-of-code-workbench]]"
+  - "[[features/assessment-and-recording]]"
 last_updated: 2026-12-08
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Browser Extension Bridge"
+summary: "Cue2Code executes LeetCode Run/Submit judge requests, fetches premium/authenticated LeetCode problem metadata, and loads personal Advent of Code 2026 inputs and submits answers on behalf of a local..."
 ---
 
 # Decision: Chose Browser Extension Bridge

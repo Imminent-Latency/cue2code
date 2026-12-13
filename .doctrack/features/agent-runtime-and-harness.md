@@ -1,7 +1,7 @@
 ---
 feature: agent-runtime-and-harness
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/agent-runtime.ts
   - lib/agents.ts
@@ -34,12 +34,15 @@ files:
   - lib/agent-symbols.ts
   - app/api/agent/symbols/route.ts
   - components/use-agent-symbols.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Agent Runtime and Harness"
+summary: "Provides Cue2Code's multi-provider AI execution layer (Codex app-server, ACP subprocess adapters, and OpenAI-compatible HTTP endpoints), per-feature Low/Custom model routing, unified..."
 ---
 
 # Agent Runtime and Harness
@@ -74,6 +77,21 @@ flowchart TD
 - [[components/agent-runtime-and-harness/unified-harness-dispatcher|Unified Harness Dispatcher]] — `dispatchToolBatch()` (concurrent `read-only-parallel` spans vs. `stateful-serial` barriers and 40KB two-pass payload budgeting), `RoundBudgetGuard`, `ReceiptLedger`, and `ModelTransport` contracts.
 - [[components/agent-runtime-and-harness/evidence-auditor-harness|Evidence Auditor Harness]] — Stage A deterministic `hydrateAndVerifyCandidate()` pre-verifier, Stage B `compactAuditPayload()` + bounded-tool `postProcessStatefulAudit()` (anti-goalpost & stdlib filters), and progress-gated `runEvidenceAuditRepairLoop()`.
 - [[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]] — `AsyncLocalStorage` abort scopes & active-run registry (`agent-abort`), `shouldAutoRetryReflectError()`, and browser Java CheerpJ / server `clangd` symbol inspection (`agent-symbols`, `/api/agent/symbols`, `use-agent-symbols`).
+
+```base
+filters:
+  and:
+    - file.inFolder("components")
+    - file.hasLink(this.file)
+views:
+  - type: table
+    name: Components
+    order:
+      - file.name
+      - summary
+      - status
+      - last_updated
+```
 
 ## Key Files
 - `lib/agent-runtime.ts`, `lib/agents.ts` — `AgentRuntime` singleton (`agent()`), `evaluate()`, `answerJavaReference()`, and harness re-exports

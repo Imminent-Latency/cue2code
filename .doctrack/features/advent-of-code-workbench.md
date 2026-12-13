@@ -1,7 +1,7 @@
 ---
 feature: advent-of-code-workbench
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/aoc-types.ts
   - lib/aoc-project.ts
@@ -19,12 +19,15 @@ files:
   - components/aoc-file-tree.tsx
   - components/aoc-workbench.tsx
   - lib/browser-runtimes/runner.ts
-last_updated: 2026-12-09
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Advent of Code Workbench"
+summary: "Provides an untimed, local-first Advent of Code 2026 workbench (/aoc and /aoc/day/[day]) where learners solve multi-file projects across all 6 languages (Java 25, C++23, Python 3.14, JavaScript,..."
 ---
 
 # Advent of Code Workbench
@@ -57,6 +60,21 @@ flowchart TD
 - [[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]] — Domain types and `computeSubmissionGuardrails` (`lib/aoc-types.ts`), multi-file project/entry utilities (`lib/aoc-project.ts`), path-safe per-day/per-language disk FS (`lib/aoc-workspace.ts`), and SQLite `AocStore` (`lib/aoc-store.ts`) with SHA-256 blob snapshots and telemetry tables.
 - [[components/advent-of-code-workbench/aoc-local-runner|AoC Local Runner]] — Probes local JDK 25+, C++23 (`clang++`/`g++`), `python3`, `node`, `tsx`, and `rustc` toolchains (`probeAocToolchains`), with process-group cancellation (`stopAocRun`), NDJSON-streamed terminal execution (`runAocTerminal`), and temp-sandboxed multi-target batch runs (`runAocBatch`), paired in `AocWorkbench` with zero-companion Browser WASM execution (`runInBrowser` via Pyodide 3.14, QuickJS-NG, YoWASP Clang, and TeaVM).
 - [[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]] — Throttled 2s-interval public AoC 2026 HTML fetcher (`lib/aoc-public.ts`) and Chrome extension bridge probe + OAuth popup watcher (`lib/aoc-bridge.ts`).
+
+```base
+filters:
+  and:
+    - file.inFolder("components")
+    - file.hasLink(this.file)
+views:
+  - type: table
+    name: Components
+    order:
+      - file.name
+      - summary
+      - status
+      - last_updated
+```
 
 ## Key Files
 - `lib/aoc-types.ts`, `lib/aoc-project.ts`, `lib/aoc-workspace.ts`, `lib/aoc-store.ts` — Core types, submission guardrails, multi-file rules, real-disk workspace FS (`<year>/dayNN/<language>/`), and SQLite store (`aoc_days`, `aoc_snapshots`, `aoc_file_blobs`, `aoc_sessions`, `aoc_solutions`, `aoc_activity_events`).

@@ -3,20 +3,23 @@ type: decision
 status: accepted
 date: 2026-12-09
 related_features:
-  - workspace-shell-and-routing
-  - editor-and-languages
-  - advent-of-code-workbench
-  - agent-eval-suite
-  - agent-runtime-and-harness
-  - diagnostics-feedback-and-reports
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - ratings-memory-and-prescription
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/editor-and-languages]]"
+  - "[[features/advent-of-code-workbench]]"
+  - "[[features/agent-eval-suite]]"
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/diagnostics-feedback-and-reports]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/ratings-memory-and-prescription]]"
 last_updated: 2026-12-09
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose One Control per Action and Merged Row Cards"
+summary: "Between 2026-12-07 and 2026-12-08 the app gained the modular IDE platform (the workbench moved into packages/workbench, plus packages/ide, packages/agents and a standalone /ide page with Search,..."
 ---
 
 # Decision: Chose One Control per Action and Merged Row Cards

@@ -1,13 +1,15 @@
 ---
 type: reference
 original_path: "docs/COACHING_UX_AND_FLOW_NOTES.md"
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 last_updated: 2026-12-05
 status: active
 tags:
   - doctrack/type/reference
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Coaching UX & Conversation Flow Notes (2026-11-27)"
 ---
 # Coaching UX & Conversation Flow Notes (2026-11-27)
 

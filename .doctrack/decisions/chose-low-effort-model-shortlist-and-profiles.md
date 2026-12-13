@@ -3,16 +3,19 @@ type: decision
 status: accepted
 date: 2026-12-08
 related_features:
-  - agent-runtime-and-harness
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - ratings-memory-and-prescription
-  - agent-eval-suite
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/ratings-memory-and-prescription]]"
+  - "[[features/agent-eval-suite]]"
 last_updated: 2026-12-08
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate"
+summary: "After running a 27-model × 8-mode @low-effort evaluation sweep across faithful strict-MCP claude-acp, Antigravity agy-acp, Codex baselines, and newly requested Ollama Cloud flagships, plus a..."
 ---
 
 # Decision: Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate

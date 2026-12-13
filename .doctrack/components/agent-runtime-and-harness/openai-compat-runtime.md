@@ -1,5 +1,5 @@
 ---
-feature: agent-runtime-and-harness
+feature: "[[features/agent-runtime-and-harness]]"
 type: component
 files:
   - lib/openai-compat-runtime.ts
@@ -12,6 +12,21 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+depends_on:
+  - "[[components/agent-runtime-and-harness/unified-harness-dispatcher|Unified Harness Dispatcher]]"
+  - "[[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]]"
+  - "[[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]]"
+  - "[[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+related:
+  - "[[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]]"
+  - "[[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]"
+aliases:
+  - "OpenAI-Compat Runtime"
+summary: "Manages OpenAI Chat Completions-compatible HTTP providers (Ollama Cloud, OpenRouter, local Ollama, and custom endpoints), persists encrypted-permissioned local provider configs (0o600), executes..."
 ---
 
 # OpenAI-Compat Runtime
@@ -30,7 +45,7 @@ flowchart TD
     RT --> DISP[unified-harness-dispatcher]
     CORE[agent-runtime-core] --> RT
     CORE --> STORE
-    class UI,RT,STORE,DISP,CORE internal-link;
+    class RT,DISP,CORE internal-link;
 ```
 
 ## Internal Logic

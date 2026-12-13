@@ -1,5 +1,5 @@
 ---
-feature: assessment-and-recording
+feature: "[[features/assessment-and-recording]]"
 type: component
 files:
   - lib/test-cases.ts
@@ -10,6 +10,16 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]"
+  - "[[components/assessment-and-recording/attempt-api-and-lifecycle|Attempt API and Lifecycle]]"
+depends_on:
+  - "[[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]"
+related:
+  - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
+aliases:
+  - "Test Cases and Judge Workbench"
+summary: "Parses LeetCode problem parameter signatures, validates and edits multi-case test inputs, diffs expected vs. actual judge outputs with bounded LCS, and renders run/submission verdict histories with..."
 ---
 
 # Test Cases and Judge Workbench

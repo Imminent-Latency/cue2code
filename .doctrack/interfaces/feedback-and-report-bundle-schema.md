@@ -19,6 +19,9 @@ tags:
   - doctrack/type/interface
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Interface: Feedback and Report Bundle Schema"
+summary: "Defines the two observability/diagnostics bundle schemas in Cue2Code: (1) the 4-point human AI feedback contract (AiFeedbackInput, AiFeedbackTarget, AiFeedbackRecord) for rating coaching,..."
 ---
 
 # Interface: Feedback and Report Bundle Schema

@@ -1,5 +1,5 @@
 ---
-feature: agent-eval-suite
+feature: "[[features/agent-eval-suite]]"
 type: component
 files:
   - app/api/evals/route.ts
@@ -11,6 +11,16 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/agent-eval-suite/evals-dashboard-and-trace-viewer|Evals Dashboard and Trace Viewer]]"
+depends_on:
+  - "[[components/agent-eval-suite/eval-suite-store-and-hints|Eval Suite Store and Hints]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+related:
+  - "[[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]"
+aliases:
+  - "Eval API Routes"
+summary: "Exposes local-only Node.js Next.js App Router endpoints for querying eval runs, leaderboards, paired comparisons, architecture docs, human feedback labels, and SQLite trace digests."
 ---
 
 # Eval API Routes
@@ -31,7 +41,7 @@ flowchart TD
     HTTP[lib/http localRequest] --> ER
     HTTP --> EL
     HTTP --> ET
-    class UI,ER,EL,ET,STORE internal-link;
+    class UI,STORE internal-link;
 ```
 
 ## Internal Logic

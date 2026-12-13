@@ -1,5 +1,5 @@
 ---
-feature: advent-of-code-workbench
+feature: "[[features/advent-of-code-workbench]]"
 type: component
 files:
   - lib/aoc-runner.ts
@@ -9,6 +9,14 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]]"
+depends_on:
+  - "[[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+aliases:
+  - "AoC Local Runner"
+summary: "Discovers local Java (JDK 25+ preferred) and C++23 (clang++/g++) toolchains and compiles/executes Advent of Code projects in two modes: streamed terminal execution directly against the on-disk day..."
 ---
 
 # AoC Local Runner

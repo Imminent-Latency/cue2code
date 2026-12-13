@@ -1,5 +1,5 @@
 ---
-feature: diagnostics-feedback-and-reports
+feature: "[[features/diagnostics-feedback-and-reports]]"
 type: component
 files:
   - lib/agent-traces.ts
@@ -13,6 +13,19 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]]"
+  - "[[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+depends_on:
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
+aliases:
+  - "Agent Traces and Workflow Graph"
+summary: "Provides the profile-isolated SQLite trace and token-usage ledger (TraceStore, AgentTrace, traced()), stream-folding event presentation (presentTraceDetail), agent roster & workflow DAG/waterfall..."
 ---
 
 # Agent Traces and Workflow Graph

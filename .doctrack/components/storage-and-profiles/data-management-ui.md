@@ -1,5 +1,5 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: component
 files:
   - components/data-management.tsx
@@ -10,6 +10,14 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+depends_on:
+  - "[[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]]"
+  - "[[components/storage-and-profiles/profile-registry|Profile Registry]]"
+related:
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+aliases:
+  - "Data Management UI"
+summary: "Provides the client UI (DataManagement and LibraryChoices) for saving, uploading, downloading, inspecting, selectively restoring, or selectively resetting local practice/sandbox libraries, browser..."
 ---
 
 # Data Management UI

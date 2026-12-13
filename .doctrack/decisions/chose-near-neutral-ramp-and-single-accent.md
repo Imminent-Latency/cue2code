@@ -3,20 +3,23 @@ type: decision
 status: accepted
 date: 2026-12-10
 related_features:
-  - workspace-shell-and-routing
-  - editor-and-languages
-  - advent-of-code-workbench
-  - agent-eval-suite
-  - agent-runtime-and-harness
-  - diagnostics-feedback-and-reports
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - ratings-memory-and-prescription
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/editor-and-languages]]"
+  - "[[features/advent-of-code-workbench]]"
+  - "[[features/agent-eval-suite]]"
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/diagnostics-feedback-and-reports]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/ratings-memory-and-prescription]]"
 last_updated: 2026-12-10
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose a Near-Neutral Ramp and a Single Accent"
+summary: "Four UI quality passes had fixed density, navigation and page length."
 ---
 
 # Decision: Chose a Near-Neutral Ramp and a Single Accent

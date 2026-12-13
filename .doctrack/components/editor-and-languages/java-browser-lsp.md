@@ -1,5 +1,5 @@
 ---
-feature: editor-and-languages
+feature: "[[features/editor-and-languages]]"
 type: component
 files:
   - lib/java.ts
@@ -18,6 +18,16 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]]"
+depends_on:
+  - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
+related:
+  - "[[references/imported/spikes-java-browser-README|Java Browser LSP Spike README]]"
+  - "[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]"
+aliases:
+  - "Java Browser LSP"
+summary: "Runs an open-source, zero-companion Java 25 language server (@cue2code/java-lsp-wasm) compiling OpenJDK 25 javac via TeaVM 0.14.1 WasmGC inside a standard module Web Worker..."
 ---
 
 # Java Browser LSP

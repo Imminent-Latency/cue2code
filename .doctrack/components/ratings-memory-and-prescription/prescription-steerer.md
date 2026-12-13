@@ -1,5 +1,5 @@
 ---
-feature: ratings-memory-and-prescription
+feature: "[[features/ratings-memory-and-prescription]]"
 type: component
 files:
   - lib/harnesses/prescription-steerer/index.ts
@@ -12,6 +12,18 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]]"
+depends_on:
+  - "[[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]]"
+  - "[[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+related:
+  - "[[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]"
+aliases:
+  - "Prescription Steerer"
+summary: "Zero-tool LLM steering harness that translates conversational learner scheduling requests into structured Director overrides (domainOverride, domainPoolOverride, slotOverride, maxMinutes) and..."
 ---
 
 # Prescription Steerer

@@ -3,18 +3,22 @@ type: decision
 status: superseded
 date: 2026-12-10
 related_features:
-  - workspace-shell-and-routing
-last_updated: 2026-12-10
+  - "[[features/workspace-shell-and-routing]]"
+last_updated: 2026-12-13
 tags:
   - doctrack/type/decision
   - doctrack/status/superseded
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose the \"c squared\" Mark as a Placeholder Logo"
+summary: "The brand tile in the sidebar and in onboarding showed the lucide Code2 glyph (</>), the same glyph the app uses for \"code\" in a dozen other places, and the app had no favicon."
 ---
 
 # Decision: Chose the "c squared" Mark as a Placeholder Logo
 
 ## Status
-Superseded on 2026-12-10: the owner removed the "c squared" placeholder logo (`components/brand-mark.tsx` and `app/icon.svg`) in favor of no logo / wordmark-only (`cue2code`) for now. Do not re-propose the c-squared mark.
+> [!caution] Superseded on 2026-12-10
+> the owner removed the "c squared" placeholder logo (`components/brand-mark.tsx` and `app/icon.svg`) in favor of no logo / wordmark-only (`cue2code`) for now. Do not re-propose the c-squared mark.
 
 ## Context
 The brand tile in the sidebar and in onboarding showed the lucide `Code2` glyph (`</>`), the same glyph the app uses for "code" in a dozen other places, and the app had no favicon. The owner wanted a mark that belongs to Cue2Code and chose one from six rounds of candidates drawn on a design canvas (kept outside the repository).

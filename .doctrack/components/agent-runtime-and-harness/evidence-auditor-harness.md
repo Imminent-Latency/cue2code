@@ -1,5 +1,5 @@
 ---
-feature: agent-runtime-and-harness
+feature: "[[features/agent-runtime-and-harness]]"
 type: component
 files:
   - lib/harnesses/evidence-auditor/auditor.ts
@@ -14,6 +14,21 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+depends_on:
+  - "[[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]]"
+  - "[[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+related:
+  - "[[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]"
+  - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
+aliases:
+  - "Evidence Auditor Harness"
+summary: "Implements Cue2Code's two-stage, progress-gated verification and repair pipeline: Stage A deterministic pre-verification and sequence hydration (hydrator.ts), Stage B bounded-tool stateful LLM..."
 ---
 
 # Evidence Auditor Harness
@@ -40,7 +55,6 @@ flowchart TD
     REP1 --> VAL
     REP2 --> VAL
     REP3 --> VAL
-    class DRAFT,HYD,COMP,POST,GATE,DONE internal-link;
 ```
 
 ## Internal Logic

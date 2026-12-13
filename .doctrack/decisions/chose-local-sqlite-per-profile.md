@@ -3,16 +3,19 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - storage-and-profiles
-  - assessment-and-recording
-  - ratings-memory-and-prescription
-  - advent-of-code-workbench
-  - diagnostics-feedback-and-reports
+  - "[[features/storage-and-profiles]]"
+  - "[[features/assessment-and-recording]]"
+  - "[[features/ratings-memory-and-prescription]]"
+  - "[[features/advent-of-code-workbench]]"
+  - "[[features/diagnostics-feedback-and-reports]]"
 last_updated: 2026-12-06
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Local SQLite per Profile"
+summary: "Cue2Code records high-frequency UTF-16 editor edit events, source checkpoints every 50 sequence numbers, pause/continuation segments, coaching transcripts, FTS5 learner memory, Glicko/FSRS skill..."
 ---
 
 # Decision: Chose Local SQLite per Profile

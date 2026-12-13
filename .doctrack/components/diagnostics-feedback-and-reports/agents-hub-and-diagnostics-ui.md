@@ -1,5 +1,5 @@
 ---
-feature: diagnostics-feedback-and-reports
+feature: "[[features/diagnostics-feedback-and-reports]]"
 type: component
 files:
   - components/agents-hub.tsx
@@ -12,6 +12,19 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+depends_on:
+  - "[[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]]"
+  - "[[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]]"
+  - "[[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+aliases:
+  - "Agents Hub and Diagnostics UI"
+summary: "Provides the /agents/..."
 ---
 
 # Agents Hub and Diagnostics UI

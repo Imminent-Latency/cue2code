@@ -1,5 +1,5 @@
 ---
-feature: diagnostics-feedback-and-reports
+feature: "[[features/diagnostics-feedback-and-reports]]"
 type: component
 files:
   - lib/ai-feedback.ts
@@ -14,6 +14,23 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+  - "[[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]]"
+depends_on:
+  - "[[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+related:
+  - "[[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]"
+  - "[[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]"
+aliases:
+  - "Human AI Feedback System"
+summary: "Captures structured human sentiment ratings (great, good, mixed, poor) and optional explanations across 11 AI interaction targets, snapshots full redaction-clean eval bundles (context,..."
 ---
 
 # Human AI Feedback System

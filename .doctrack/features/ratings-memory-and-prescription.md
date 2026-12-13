@@ -1,7 +1,7 @@
 ---
 feature: ratings-memory-and-prescription
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/learner-memory.ts
   - lib/learner-memory-types.ts
@@ -35,12 +35,15 @@ files:
   - components/rating-trajectory.tsx
   - components/practice-heatmap.tsx
   - components/session-insights.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Ratings, Memory, and Prescription"
+summary: "Drives Cue2Code's longitudinal learning loop: extracts and indexes dated skill evidence and revisioned coaching preferences in SQLite (LearnerMemory), attributes completed timed attempts to a..."
 ---
 
 # Ratings, Memory, and Prescription
@@ -76,6 +79,21 @@ flowchart TD
 - [[components/ratings-memory-and-prescription/prescription-steerer|Prescription Steerer]] — Zero-tool `steerPrescription()` harness translating learner requests into Director overrides & provisional preferences with strict nullable schema normalization and single-pass anti-spoiler rewrite.
 - [[components/ratings-memory-and-prescription/prescription-ui-and-coach|Prescription UI and Coach]] — Workspace-level `useProblemPrescription()` polling/bridge hook, `ProblemPrescription` card with selection spoiler gate and prior-session evidence links, and `PrescriptionCoachDrawer`.
 - [[components/ratings-memory-and-prescription/progress-and-skill-visuals|Progress and Skill Visuals]] — `ProgressView`, `TodayRatingCard`, `ProgressSkillSummary` / `ProgressSkillProfile`, `DomainTridecagonChart`, `RatingTrajectoryCard`, `RecallAttentionSection`, `PracticeHeatmap`, and `SessionInsightsGrid`.
+
+```base
+filters:
+  and:
+    - file.inFolder("components")
+    - file.hasLink(this.file)
+views:
+  - type: table
+    name: Components
+    order:
+      - file.name
+      - summary
+      - status
+      - last_updated
+```
 
 ## Key Files
 - `lib/learner-memory.ts`, `lib/learner-memory-types.ts`, `lib/learner-context.ts`, `app/api/memory/route.ts`, `components/coach-memory.tsx` — Preferences, FTS5 skill evidence, corrections, memory-use receipts, and Coach Memory UI.

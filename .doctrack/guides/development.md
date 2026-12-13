@@ -1,12 +1,15 @@
 ---
 type: guide
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/guide
   - doctrack/status/active
   - doctrack/audience/human
+aliases:
+  - "Guide: Development"
+summary: "Step-by-step workflow for running the local Cue2Code server, managing practice/sandbox databases, and developing safely."
 ---
 
 # Guide: Development

@@ -3,14 +3,17 @@ type: decision
 status: accepted
 date: 2026-12-11
 related_features:
-  - platform-runtime-and-blob-seams
-  - workspace-shell-and-routing
-  - agent-runtime-and-harness
+  - "[[features/platform-runtime-and-blob-seams]]"
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/agent-runtime-and-harness]]"
 last_updated: 2026-12-12
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose a Host-Reported AI Allowance Meter"
+summary: "A host can provide the AI behind coaching and review and say so through PlatformContext.aiConfiguration."
 ---
 
 # Decision: Chose a Host-Reported AI Allowance Meter

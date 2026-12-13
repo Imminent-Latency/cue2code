@@ -3,16 +3,19 @@ type: decision
 status: accepted
 date: 2026-12-11
 related_features:
-  - workspace-shell-and-routing
-  - agent-runtime-and-harness
-  - storage-and-profiles
-  - leetcode-bridge-and-catalog
-  - advent-of-code-workbench
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/storage-and-profiles]]"
+  - "[[features/leetcode-bridge-and-catalog]]"
+  - "[[features/advent-of-code-workbench]]"
 last_updated: 2026-12-11
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Two Views for AI Settings and Inline Notices for Bridge States"
+summary: "Between 2026-12-10 and 2026-12-11 Settings was reorganised into the tabs Profiles, Account, AI, IDE, Connections, Data & snapshots and Reports; profile management moved into Settings with a..."
 ---
 
 # Decision: Chose Two Views for AI Settings and Inline Notices for Bridge States

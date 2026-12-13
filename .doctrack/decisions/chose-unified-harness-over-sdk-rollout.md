@@ -3,16 +3,19 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - agent-runtime-and-harness
-  - coaching-and-reflection
-  - agent-eval-suite
-  - promptbook-reference-help
-  - ratings-memory-and-prescription
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/agent-eval-suite]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/ratings-memory-and-prescription]]"
 last_updated: 2026-12-05
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Unified Harness Over SDK Rollout"
+summary: "Cue2Code's 10 LLM workflows originally ran through a coupled TypeScript monolith (lib/agents.ts, 3,528 lines; lib/openai-compat-runtime.ts, 1,317 lines) alongside an experimental Stage-C Python..."
 ---
 
 # Decision: Chose Unified Harness Over SDK Rollout
@@ -60,7 +63,7 @@ flowchart TD
     POST -->|ok| PASS[Approved Output]
     POST -->|progress gate| REP
     ORCH -->|warmup or lazy| DEB[debrief-synthesizer]
-    class ORCH,HAR,SDK,HYD,AUD,DEB internal-link;
+    class ORCH,HAR,SDK,DEB internal-link;
 ```
 
 ## Alternatives considered

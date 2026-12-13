@@ -1,5 +1,5 @@
 ---
-feature: promptbook-reference-help
+feature: "[[features/promptbook-reference-help]]"
 type: component
 files:
   - lib/harnesses/reference-help/index.ts
@@ -15,6 +15,17 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/promptbook-reference-help/promptbook-threads-and-service|Promptbook Threads and Service]]"
+depends_on:
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+related:
+  - "[[components/promptbook-reference-help/java-and-cpp-doc-providers|Java and C++ Doc Providers]]"
+  - "[[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]"
+  - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
+aliases:
+  - "Reference Help Harness"
+summary: "Implements the language-agnostic reference-help execution pipeline (answerReferenceHelp): provider registry, system policy generation, parallel local/official documentation prefetching with..."
 ---
 
 # Reference Help Harness
@@ -42,7 +53,6 @@ flowchart TD
     RCPT2 -->|no| ERR[Throw Reference Unverified Error]
     RCPT2 -->|yes| OUT[ReferenceHelpResult + ResearchBundle]
     RCPT -->|valid| OUT
-    class REG,IDX,REDIR internal-link;
 ```
 
 ## Internal Logic

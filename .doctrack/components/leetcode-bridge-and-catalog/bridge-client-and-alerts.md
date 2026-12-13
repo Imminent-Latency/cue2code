@@ -1,5 +1,5 @@
 ---
-feature: leetcode-bridge-and-catalog
+feature: "[[features/leetcode-bridge-and-catalog]]"
 type: component
 files:
   - lib/leetcode-bridge.ts
@@ -11,6 +11,21 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[components/leetcode-bridge-and-catalog/problem-catalog-ui|Problem Catalog UI]]"
+  - "[[components/leetcode-bridge-and-catalog/practice-library-and-history|Practice Library and History]]"
+depends_on:
+  - "[[components/leetcode-bridge-and-catalog/chrome-extension-bridge|Chrome Extension Bridge]]"
+implements:
+  - "[[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]"
+related:
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+aliases:
+  - "Bridge Client and Alerts"
+summary: "Provides the typed client RPC wrapper (bridge() in lib/browser.ts), LeetCode extension probe and login-popup watcher (lib/leetcode-bridge.ts), sessionStorage connection caching, start-problem..."
 ---
 
 # Bridge Client and Alerts

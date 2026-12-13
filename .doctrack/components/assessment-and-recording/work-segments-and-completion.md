@@ -1,5 +1,5 @@
 ---
-feature: assessment-and-recording
+feature: "[[features/assessment-and-recording]]"
 type: component
 files:
   - lib/work-segments.ts
@@ -11,6 +11,19 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/assessment-and-recording/solving-chunks-segmentation|Solving Chunks Segmentation]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+depends_on:
+  - "[[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]]"
+  - "[[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]"
+related:
+  - "[[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]"
+  - "[[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]"
+aliases:
+  - "Work Segments and Completion"
+summary: "Derives authoritative assessment work segments and continuation history (lib/work-segments.ts), classifies submission completion and exit reasons (lib/assessment-completion.ts), and builds bounded,..."
 ---
 
 # Work Segments and Completion

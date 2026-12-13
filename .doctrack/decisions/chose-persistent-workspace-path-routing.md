@@ -3,16 +3,19 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - workspace-shell-and-routing
-  - assessment-and-recording
-  - diagnostics-feedback-and-reports
-  - agent-eval-suite
-  - advent-of-code-workbench
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/assessment-and-recording]]"
+  - "[[features/diagnostics-feedback-and-reports]]"
+  - "[[features/agent-eval-suite]]"
+  - "[[features/advent-of-code-workbench]]"
 last_updated: 2026-12-05
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Persistent Workspace Path Routing"
+summary: "Cue2Code spans eight top-level workspaces (today, catalog, aoc, history/progress, agents, evals, settings, attempt), deep-linkable sub-tabs and IDs (such as /agents/workflows/{traceId},..."
 ---
 
 # Decision: Chose Persistent Workspace Path Routing
@@ -43,7 +46,6 @@ flowchart LR
     MOUNT -->|legacy ?view=...| LEG["parseLegacyQueryRoute() + replaceState"]
     NAV --> MOUNT
     POP --> MOUNT
-    class MOUNT internal-link;
 ```
 
 ## Alternatives considered

@@ -1,21 +1,24 @@
 ---
 type: concept
 related_features:
-  - workspace-shell-and-routing
-  - agent-eval-suite
-  - advent-of-code-workbench
-  - diagnostics-feedback-and-reports
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - agent-runtime-and-harness
-  - ratings-memory-and-prescription
-  - editor-and-languages
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/agent-eval-suite]]"
+  - "[[features/advent-of-code-workbench]]"
+  - "[[features/diagnostics-feedback-and-reports]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/ratings-memory-and-prescription]]"
+  - "[[features/editor-and-languages]]"
 last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/concept
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "UI Density and Navigation Conventions"
+summary: "The presentation rules every Cue2Code page follows."
 ---
 
 # UI Density and Navigation Conventions

@@ -1,5 +1,5 @@
 ---
-feature: leetcode-bridge-and-catalog
+feature: "[[features/leetcode-bridge-and-catalog]]"
 type: component
 files:
   - lib/leetcode-support.ts
@@ -13,6 +13,18 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/leetcode-bridge-and-catalog/problem-catalog-ui|Problem Catalog UI]]"
+  - "[[components/leetcode-bridge-and-catalog/practice-library-and-history|Practice Library and History]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+depends_on:
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+aliases:
+  - "Catalog Sync and Support"
+summary: "Implements server-side LeetCode catalog pagination sync (lib/catalog-sync.ts, app/api/catalog-sync/route.ts), practice library export/backup/import-preview endpoints (app/api/library/route.ts),..."
 ---
 
 # Catalog Sync and Support

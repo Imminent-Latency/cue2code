@@ -1,5 +1,5 @@
 ---
-feature: ratings-memory-and-prescription
+feature: "[[features/ratings-memory-and-prescription]]"
 type: component
 files:
   - lib/learner-memory.ts
@@ -13,6 +13,19 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+depends_on:
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+related:
+  - "[[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]"
+aliases:
+  - "Learner Memory Store"
+summary: "Manages persistent coaching preferences, FTS5-indexed skill evidence extracted from sealed attempts, learner corrections/exclusions, and per-reply memory-use audit receipts, exposed via..."
 ---
 
 # Learner Memory Store

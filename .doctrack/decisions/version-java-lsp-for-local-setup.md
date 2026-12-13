@@ -4,12 +4,15 @@ status: accepted
 date: 2026-12-09
 last_updated: 2026-12-09
 related_features:
-  - editor-and-languages
-  - storage-and-profiles
+  - "[[features/editor-and-languages]]"
+  - "[[features/storage-and-profiles]]"
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Version the Java browser bundle for local setup"
+summary: "A fresh checkout previously compiled the Java language server with JDK 25, Gradle and TeaVM."
 ---
 
 # Version the Java browser bundle for local setup

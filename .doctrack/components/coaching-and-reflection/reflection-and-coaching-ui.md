@@ -1,5 +1,5 @@
 ---
-feature: coaching-and-reflection
+feature: "[[features/coaching-and-reflection]]"
 type: component
 files:
   - components/reflection-workspace.tsx
@@ -14,6 +14,19 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+depends_on:
+  - "[[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]]"
+  - "[[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]]"
+  - "[[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]]"
+  - "[[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+related:
+  - "[[references/imported/COACHING_UX_AND_FLOW_NOTES|Coaching UX and Flow Notes]]"
+aliases:
+  - "Reflection and Coaching UI"
+summary: "Implements Cue2Code's post-assessment interactive UI across the \"review\" and \"learn\" phases: the replay-synchronized reflection split workspace (reflection-workspace.tsx), pre-reflection intake..."
 ---
 
 # Reflection and Coaching UI

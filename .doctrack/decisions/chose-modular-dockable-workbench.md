@@ -3,16 +3,19 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - workspace-shell-and-routing
-  - editor-and-languages
-  - advent-of-code-workbench
-  - promptbook-reference-help
-  - assessment-and-recording
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/editor-and-languages]]"
+  - "[[features/advent-of-code-workbench]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/assessment-and-recording]]"
 last_updated: 2026-12-08
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Modular Dockable Workbench"
+summary: "Cue2Code hosts multiple coding environments that share the same core primitives—Monaco editing with Java 25 / C++23 LSPs, Promptbook reference chat (JavaHelpChat / AocHelpChat), problem statements,..."
 ---
 
 # Decision: Chose Modular Dockable Workbench

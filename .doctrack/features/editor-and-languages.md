@@ -1,7 +1,7 @@
 ---
 feature: editor-and-languages
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/cue2code-intellisense.ts
   - lib/rust-lsp.ts
@@ -54,12 +54,15 @@ files:
   - lib/java-research.ts
   - lib/cpp-reference.ts
   - lib/cpp-research.ts
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Editor and Languages"
+summary: "Delivers Cue2Code's multi-language IDE experience for all 6 languages (Java 25, C++23, Python 3.14, JavaScript ES2024, TypeScript 7, and Rust) inside Monaco, pairing zero-companion open-source..."
 ---
 
 # Editor and Languages
@@ -98,6 +101,21 @@ flowchart TD
 - **Built-in Extensions, Split Groups, AI Assistant & Standalone `/ide` (Phase 4)**: Upgraded `@cue2code/workbench` (`EditorSurface` split groups + virtual tabs, `WorkbenchExtensionHost` reactive panes), added toggleable built-in extensions (`packages/workbench/src/ext/search.tsx`, `outline.tsx`, `command-palette.tsx`, `settings.tsx`, `status-bar.tsx`), added policy-gated `packages/agents/src/ext/ai-assistant.tsx`, added `@cue2code/vfs/pwa` (`OfflineAssetManager`, `public/ide-sw.js`, `public/manifest.webmanifest`, `pwa: false` opt-out), and wired `<DefaultWorkbench />` + `/ide` (`app/ide/page.tsx`, `components/standalone-ide.tsx`).
 - [[components/editor-and-languages/comment-spellchecker|Comment Spellchecker]] — `installSpelling` + `SpellingClient` + `nspell` Web Worker (`/spell/worker.js`) checking only comment prose (`commentWords`) with a curated `codingVocabulary` allowlist and Quick Fix suggestions/session ignores.
 - [[components/editor-and-languages/language-reference-research|Language Reference and Research]] — Allowlisted official doc readers (`read_java_reference`, `read_cpp_reference`) and verified multi-tier research harnesses (`JavaResearch`, `CppResearch`) enforcing source-receipt integrity on coaching `technicalClaims`.
+
+```base
+filters:
+  and:
+    - file.inFolder("components")
+    - file.hasLink(this.file)
+views:
+  - type: table
+    name: Components
+    order:
+      - file.name
+      - summary
+      - status
+      - last_updated
+```
 
 ## Key Files
 - `components/code-editor.tsx` — Client Monaco editor & inline diff editor component (`CodeEditor`)

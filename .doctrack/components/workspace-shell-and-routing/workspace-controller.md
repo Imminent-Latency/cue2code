@@ -1,5 +1,5 @@
 ---
-feature: workspace-shell-and-routing
+feature: "[[features/workspace-shell-and-routing]]"
 type: component
 files:
   - components/workspace.tsx
@@ -11,6 +11,29 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+depends_on:
+  - "[[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]]"
+  - "[[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]]"
+  - "[[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]"
+  - "[[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]"
+  - "[[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+related:
+  - "[[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]"
+  - "[[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]]"
+  - "[[decisions/chose-c-squared-placeholder-logo|Chose the \"c squared\" Mark as a Placeholder Logo]]"
+aliases:
+  - "Workspace Controller"
+summary: "Acts as the persistent client coordinator (Workspace) that owns global navigation/URL synchronization, multi-profile teardown, bridge/runtime connection polling, attempt Web Lock ownership, live..."
 ---
 
 # Workspace Controller

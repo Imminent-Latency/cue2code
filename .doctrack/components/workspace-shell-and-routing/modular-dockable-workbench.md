@@ -1,5 +1,5 @@
 ---
-feature: workspace-shell-and-routing
+feature: "[[features/workspace-shell-and-routing]]"
 type: component
 files:
   - app/ide/page.tsx
@@ -18,6 +18,17 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+related:
+  - "[[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]]"
+  - "[[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]"
+  - "[[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]]"
+  - "[[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]]"
+  - "[[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]"
+  - "[[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]]"
+  - "[[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]"
+aliases:
+  - "Modular Dockable Workbench (Standalone IDE and Built-in Extensions)"
+summary: "Assembles the packaged workbench shell into a batteries-included browser IDE (<DefaultWorkbench /> in @cue2code/ide), mounts it full-viewport at /ide, and provides the built-in extension panes that..."
 ---
 
 # Modular Dockable Workbench (Standalone IDE and Built-in Extensions)

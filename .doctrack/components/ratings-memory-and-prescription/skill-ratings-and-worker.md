@@ -1,5 +1,5 @@
 ---
-feature: ratings-memory-and-prescription
+feature: "[[features/ratings-memory-and-prescription]]"
 type: component
 files:
   - lib/skill-ratings.ts
@@ -14,6 +14,25 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]]"
+  - "[[components/ratings-memory-and-prescription/progress-and-skill-visuals|Progress and Skill Visuals]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+depends_on:
+  - "[[components/ratings-memory-and-prescription/rating-attribution-harness|Rating Attribution Harness]]"
+  - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+related:
+  - "[[references/imported/SKILL_RATINGS_DESIGN|Skill Ratings Design]]"
+  - "[[references/imported/PRESCRIPTION_AND_ONBOARDING_DESIGN|Prescription and Onboarding Design]]"
+aliases:
+  - "Skill Ratings and Worker"
+summary: "Implements Cue2Code's hierarchical Glicko/Bradley-Terry skill rating engine, FSRS-style concept stability tracker, 5-slot Director intent scheduler, SQLite event ledger, single-flight background..."
 ---
 
 # Skill Ratings and Worker

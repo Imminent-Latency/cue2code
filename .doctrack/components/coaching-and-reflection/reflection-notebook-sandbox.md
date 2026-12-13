@@ -1,5 +1,5 @@
 ---
-feature: coaching-and-reflection
+feature: "[[features/coaching-and-reflection]]"
 type: component
 files:
   - lib/reflection-notebook.ts
@@ -9,6 +9,17 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]]"
+  - "[[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+depends_on:
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+aliases:
+  - "Reflection Notebook Sandbox"
+summary: "Provides a persistent, checkpointed @pydantic/monty Python sandbox (ReflectionNotebook) for Question Review and Reflection Coach stages, exposing lazy recording/edit/diff/assistance helpers that..."
 ---
 
 # Reflection Notebook Sandbox
@@ -31,7 +42,6 @@ flowchart TD
     FORK --> MERGE[mergeBranch -> parent cells & stats]
     SNAP --> CP[cacheNotebookCheckpoint max 32]
     EXEC --> EV[AgentEvidence Receipts]
-    class CREATE,CACHE,EXEC,FORK,MERGE internal-link;
 ```
 
 ## Internal Logic

@@ -1,16 +1,19 @@
 ---
 type: concept
 related_features:
-  - storage-and-profiles
-  - diagnostics-feedback-and-reports
-  - ratings-memory-and-prescription
-  - advent-of-code-workbench
+  - "[[features/storage-and-profiles]]"
+  - "[[features/diagnostics-feedback-and-reports]]"
+  - "[[features/ratings-memory-and-prescription]]"
+  - "[[features/advent-of-code-workbench]]"
 last_updated: 2026-12-06
 status: active
 tags:
   - doctrack/type/concept
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Local-First SQLite Isolation"
+summary: "Cue2Code persists all user data locally through its async SqlDatabase adapter (lib/db/), backed locally by Node's built-in node:sqlite (NodeSqliteAdapter in WAL mode with PRAGMA foreign_keys=ON),..."
 ---
 
 # Local-First SQLite Isolation

@@ -1,5 +1,5 @@
 ---
-feature: promptbook-reference-help
+feature: "[[features/promptbook-reference-help]]"
 type: component
 files:
   - components/use-editor-chat.ts
@@ -10,6 +10,16 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/promptbook-reference-help/promptbook-panel-and-composer|Promptbook Panel and Composer]]"
+implements:
+  - "[[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]"
+related:
+  - "[[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+aliases:
+  - "Editor Chat Binding"
+summary: "Binds live Monaco cursor position and explicit code selections (useEditorChat) to Promptbook and coaching chat composers (ChatCodeContext), and renders persisted snapshot/coached code attachments..."
 ---
 
 # Editor Chat Binding

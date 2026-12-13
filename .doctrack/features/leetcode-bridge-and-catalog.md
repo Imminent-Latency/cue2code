@@ -1,7 +1,7 @@
 ---
 feature: leetcode-bridge-and-catalog
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - spikes/leetcode/client.mjs
   - spikes/leetcode/aoc-client.mjs
@@ -34,12 +34,15 @@ files:
   - components/problem-catalog.tsx
   - components/problem-description.tsx
   - components/practice-library.tsx
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "LeetCode Bridge and Catalog"
+summary: "Bridges the Cue2Code web app (https://cue2code.com and local dev) to the user's authenticated browser sessions on LeetCode and Advent of Code 2026 via an MV3 Chrome extension (Cue2Code Bridge,..."
 ---
 
 # LeetCode Bridge and Catalog
@@ -71,6 +74,21 @@ flowchart TD
 - [[components/leetcode-bridge-and-catalog/catalog-sync-and-support|Catalog Sync and Support]] — Catalog page ingestion (`lib/catalog-sync.ts`, `app/api/catalog-sync/route.ts`), library export/backup/import-preview API (`app/api/library/route.ts`), imported coaching seeds (`lib/history-seed.ts`), and Java/C++ helper extraction & LSP line-offset wrapping (`lib/leetcode-support.ts`).
 - [[components/leetcode-bridge-and-catalog/problem-catalog-ui|Problem Catalog UI]] — Debounced problem search/difficulty/pagination view (`components/problem-catalog.tsx`) and `DOMPurify`-sanitized, example-card-grouped problem statement renderer (`components/problem-description.tsx`). The renderer handles an empty sanitizer result and loads diagrams directly from approved LeetCode origins.
 - [[components/leetcode-bridge-and-catalog/practice-library-and-history|Practice Library and History]] — Practice/test/preview session browser (`PracticeLibrary`), staged Pages preview (`ImportPreview`), full attempt replay/judge/coaching inspector (`SavedSession`), and continuation logger (`WorkSegmentLog`).
+
+```base
+filters:
+  and:
+    - file.inFolder("components")
+    - file.hasLink(this.file)
+views:
+  - type: table
+    name: Components
+    order:
+      - file.name
+      - summary
+      - status
+      - last_updated
+```
 
 ## Key Files
 - `spikes/leetcode/extension/manifest.json`, `spikes/leetcode/tools/prepare-extension.mjs`, `spikes/leetcode/tools/generate-icons.mjs`, `spikes/leetcode/tools/package-extension.mjs` — MV3 manifest (`v0.4.0`, `16`/`32`/`48`/`128` PNG icons, pinned dev RSA public key), origin/client sync script, and dual Chrome Web Store (`key`-stripped) + sideload (`key`-preserved) zip packager (`npm run leetcode:extension:pack`).

@@ -1,5 +1,5 @@
 ---
-feature: workspace-shell-and-routing
+feature: "[[features/workspace-shell-and-routing]]"
 type: component
 files:
   - components/workbench/editor-surface.tsx
@@ -13,6 +13,18 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]"
+  - "[[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]]"
+  - "[[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+aliases:
+  - "Editor Surface and Terminal"
+summary: "Provides the center editor chrome (EditorSurface with single/multi-file tabs and diagnostics/save status bar), the interactive TerminalPane for live compile/run output and run history, and the core..."
 ---
 
 # Editor Surface and Terminal

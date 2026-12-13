@@ -1,5 +1,5 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: component
 files:
   - tools/practice-server.mjs
@@ -12,6 +12,19 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+depends_on:
+  - "[[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]"
+  - "[[components/storage-and-profiles/profile-registry|Profile Registry]]"
+  - "[[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]]"
+  - "[[components/storage-and-profiles/http-and-validation|HTTP and Validation]]"
+related:
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+  - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
+aliases:
+  - "Practice Server Lifecycle"
+summary: "Orchestrates local-first startup, crash recovery, legacy SQLite separation, periodic verified backups, CLI backup/restore, static browser runtime, editor and spellchecker asset staging, and the..."
 ---
 
 # Practice Server Lifecycle

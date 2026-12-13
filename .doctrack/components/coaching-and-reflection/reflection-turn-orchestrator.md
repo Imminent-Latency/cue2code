@@ -1,5 +1,5 @@
 ---
-feature: coaching-and-reflection
+feature: "[[features/coaching-and-reflection]]"
 type: component
 files:
   - lib/reflection.ts
@@ -18,6 +18,28 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+depends_on:
+  - "[[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]]"
+  - "[[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]]"
+  - "[[components/coaching-and-reflection/reflection-notebook-sandbox|Reflection Notebook Sandbox]]"
+  - "[[components/coaching-and-reflection/debrief-synthesizer|Debrief Synthesizer]]"
+  - "[[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+related:
+  - "[[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]"
+  - "[[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]"
+  - "[[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness Over SDK Rollout]]"
+  - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
+aliases:
+  - "Reflection Turn Orchestrator"
+summary: "Orchestrates Cue2Code's post-assessment reflection lifecycle: HTTP locking and cooperative abort (app/api/agent/route.ts), SQLite persistence and PendingReflectionDraft checkpointing..."
 ---
 
 # Reflection Turn Orchestrator

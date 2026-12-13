@@ -1,13 +1,15 @@
 ---
 type: reference
 original_path: "docs/PRESCRIPTION_AND_ONBOARDING_DESIGN.md"
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 last_updated: 2026-12-05
 status: active
 tags:
   - doctrack/type/reference
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Design Specification (v2): Adaptive Onboarding, Problem Picking & Interactive Prescription Coach"
 ---
 # Design Specification (v2): Adaptive Onboarding, Problem Picking & Interactive Prescription Coach
 

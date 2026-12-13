@@ -1,5 +1,5 @@
 ---
-feature: promptbook-reference-help
+feature: "[[features/promptbook-reference-help]]"
 type: component
 files:
   - lib/promptbook.ts
@@ -12,6 +12,22 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/promptbook-reference-help/promptbook-panel-and-composer|Promptbook Panel and Composer]]"
+depends_on:
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+implements:
+  - "[[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]"
+  - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
+related:
+  - "[[components/promptbook-reference-help/reference-help-harness|Reference Help Harness]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+aliases:
+  - "Promptbook Threads and Service"
+summary: "Manages Promptbook multi-thread derivation (lib/promptbook.ts), redacted evidence projections and recording moments (lib/java-help.ts), recording-anchored two-phase request/deliver/stop persistence..."
 ---
 
 # Promptbook Threads and Service

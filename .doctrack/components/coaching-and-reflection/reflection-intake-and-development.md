@@ -1,5 +1,5 @@
 ---
-feature: coaching-and-reflection
+feature: "[[features/coaching-and-reflection]]"
 type: component
 files:
   - lib/reflection-intake.ts
@@ -10,6 +10,17 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]]"
+  - "[[components/coaching-and-reflection/debrief-synthesizer|Debrief Synthesizer]]"
+  - "[[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]]"
+  - "[[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]]"
+depends_on:
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+aliases:
+  - "Reflection Intake and Development"
+summary: "Defines the pre-reflection learner check-in intake schemas (lib/reflection-intake.ts) and the longitudinal approach-evolution, optimization, and revisit tracking model..."
 ---
 
 # Reflection Intake and Development

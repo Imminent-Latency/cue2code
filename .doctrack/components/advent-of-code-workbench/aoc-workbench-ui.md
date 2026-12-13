@@ -1,5 +1,5 @@
 ---
-feature: advent-of-code-workbench
+feature: "[[features/advent-of-code-workbench]]"
 type: component
 files:
   - components/aoc-view.tsx
@@ -11,6 +11,21 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+depends_on:
+  - "[[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]]"
+  - "[[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]]"
+  - "[[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]]"
+  - "[[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]]"
+  - "[[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]"
+  - "[[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]]"
+  - "[[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]]"
+aliases:
+  - "AoC Workbench UI"
+summary: "Implements the Advent of Code 2026 client experience: the 12-day calendar dashboard (AocView at /aoc), the disk-backed project explorer adapter (AocFileTree), and the dockable multi-file IDE..."
 ---
 
 # AoC Workbench UI

@@ -1,5 +1,5 @@
 ---
-feature: promptbook-reference-help
+feature: "[[features/promptbook-reference-help]]"
 type: component
 files:
   - components/chat/index.ts
@@ -14,6 +14,18 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+depends_on:
+  - "[[components/promptbook-reference-help/promptbook-threads-and-service|Promptbook Threads and Service]]"
+  - "[[components/promptbook-reference-help/editor-chat-binding|Editor Chat Binding]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+implements:
+  - "[[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]"
+aliases:
+  - "Promptbook Panel and Composer"
+summary: "Implements Cue2Code's Promptbook chat UI across both timed LeetCode assessments (JavaHelpChat, JavaHelpLog) and the untimed Advent of Code workbench (AocHelpChat), built atop the shared..."
 ---
 
 # Promptbook Panel and Composer
@@ -35,7 +47,7 @@ flowchart TD
     AHC --> API2["/api/aoc/help"]
     AHC --> AOC[advent-of-code-workbench]
     JHC --> DIAG[diagnostics-feedback-and-reports]
-    class PP,CC,CCC,SCC,AOC,DIAG internal-link;
+    class AOC,DIAG internal-link;
 ```
 
 ## Internal Logic

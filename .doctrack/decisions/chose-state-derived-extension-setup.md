@@ -3,14 +3,17 @@ type: decision
 status: accepted
 date: 2026-12-12
 related_features:
-  - workspace-shell-and-routing
-  - leetcode-bridge-and-catalog
-  - advent-of-code-workbench
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/leetcode-bridge-and-catalog]]"
+  - "[[features/advent-of-code-workbench]]"
 last_updated: 2026-12-12
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose a State-Derived Extension Setup with Its Own Screen and an Onboarding Step"
+summary: "Cue2Code Bridge is the browser extension that lets the app reach LeetCode and Advent of Code through the user's browser."
 ---
 
 # Decision: Chose a State-Derived Extension Setup with Its Own Screen and an Onboarding Step

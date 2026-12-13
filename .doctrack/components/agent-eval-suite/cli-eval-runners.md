@@ -1,5 +1,5 @@
 ---
-feature: agent-eval-suite
+feature: "[[features/agent-eval-suite]]"
 type: component
 files:
   - tools/coaching-model-eval.ts
@@ -37,6 +37,22 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+depends_on:
+  - "[[components/agent-eval-suite/coaching-rollout-and-judge|Coaching Rollout and Judge]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+related:
+  - "[[components/agent-eval-suite/eval-suite-store-and-hints|Eval Suite Store and Hints]]"
+  - "[[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness Over SDK Rollout]]"
+  - "[[references/imported/AGENT_EVALS_DESIGN|Agent Evals Design]]"
+  - "[[references/imported/UNIFIED_AGENT_HARNESS_ARCHITECTURE|Unified Agent Harness Architecture]]"
+aliases:
+  - "CLI Eval Runners"
+summary: "Provides Cue2Code's isolated CLI evaluation orchestrator (tools/coaching-model-eval.ts), 5 modular Phase 1–5 benchmark runners under tools/evals/, runtime/ACP/trace smoke probes, targeted live..."
 ---
 
 # CLI Eval Runners
@@ -59,7 +75,7 @@ flowchart TD
     CLI -->|writes report.json & traces.sqlite| DISK[eval-suite-store-and-hints]
     REG["Live Regression & Smoke Scripts (tools/*.ts)"] --> RUNTIME[agent-runtime-core]
     PAGES["tools/prepare-pages-history.ts & validate-pages-history.ts"] --> SNAP[storage-and-profiles]
-    class CLI,CORE,DISK,RUNTIME,SNAP internal-link;
+    class CORE,DISK,RUNTIME,SNAP internal-link;
 ```
 
 ## Internal Logic

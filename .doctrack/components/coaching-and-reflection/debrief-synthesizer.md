@@ -1,5 +1,5 @@
 ---
-feature: coaching-and-reflection
+feature: "[[features/coaching-and-reflection]]"
 type: component
 files:
   - lib/harnesses/debrief-synthesizer/index.ts
@@ -14,6 +14,21 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]]"
+  - "[[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+depends_on:
+  - "[[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]]"
+  - "[[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+implements:
+  - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
+aliases:
+  - "Debrief Synthesizer"
+summary: "Synthesizes the post-reflection Evaluation debrief (summary, strengths, gaps, moments, and focused practice exercise + rubric) offline or on background warmup after live reflection turns, enforcing..."
 ---
 
 # Debrief Synthesizer
@@ -33,7 +48,6 @@ flowchart TD
     NORM --> SCHEMA[debriefOutputSchema]
     SCHEMA --> VAL[validateDebriefOutput]
     VAL --> MERGE["Merge Evaluation (debriefStatus=ready)"]
-    class IDX internal-link;
 ```
 
 ## Internal Logic

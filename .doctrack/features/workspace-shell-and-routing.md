@@ -1,7 +1,7 @@
 ---
 feature: workspace-shell-and-routing
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - app/layout.tsx
   - app/page.tsx
@@ -39,12 +39,15 @@ files:
   - packages/workbench/src/components/file-explorer.tsx
   - packages/workbench/src/workbench.css
   - packages/ide/src/default-workbench.tsx
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Workspace Shell and Routing"
+summary: "Owns the persistent Next.js App Router shell, canonical path routing without unmounting client state, Mantine dark theme and design tokens, the feature-flagged dockable IDE workbench..."
 ---
 
 # Workspace Shell and Routing
@@ -83,6 +86,21 @@ flowchart TD
 - [[components/workspace-shell-and-routing/modular-dockable-workbench|Modular Dockable Workbench]] — **Built-in IDE Extensions, AI Assistant & Offline/PWA Sandbox (Phase 4)** (`packages/workbench/src/ext/*`, `packages/agents/src/ext/ai-assistant.tsx`, `packages/vfs/src/pwa.ts`, `packages/ide`): Toggleable built-in `search`, `outline`, `command-palette`, `settings`, and `status-bar` extensions, policy-gated right-dock AI assistant, selective offline WASM caching + optional PWA (`/ide` standalone sandbox via `app/ide/page.tsx`).
 - [[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]] — Priority-sorted `ToastProvider`/`useManagedToast`/`ToastDeck` (`lib/toast-queue.ts`, `components/overlay-toast.tsx`) with RAF countdown rings, wheel/button deck cycling, and content-keyed dismissal.
 - [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]] — 5-step `WelcomeOnboarding` setup wizard, the three-stage browser extension setup screen at `/extension` (`ExtensionSetupWizard`), `SettingsView` hub (Profiles, optional Account, AI, IDE, Connections, Data & snapshots, and Reports), and `ConnectionsView` / `ConnectionLine` diagnostics.
+
+```base
+filters:
+  and:
+    - file.inFolder("components")
+    - file.hasLink(this.file)
+views:
+  - type: table
+    name: Components
+    order:
+      - file.name
+      - summary
+      - status
+      - last_updated
+```
 
 ## Key Files
 - `app/layout.tsx`, `app/page.tsx`, `app/[...slug]/page.tsx`, `app/not-found.tsx` — SSR root, catch-all route validation (`parseAppRoute` → `notFound()`), and the dark "Page not found" page that `notFound()` renders.

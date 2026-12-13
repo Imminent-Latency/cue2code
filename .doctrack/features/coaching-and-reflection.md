@@ -1,7 +1,7 @@
 ---
 feature: coaching-and-reflection
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/reflection.ts
   - lib/reflection-service.ts
@@ -41,12 +41,15 @@ files:
   - components/focused-learning.tsx
   - components/question-review-details.tsx
   - components/coach-text.tsx
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Coaching and Reflection"
+summary: "Drives Cue2Code's evidence-grounded post-assessment coaching lifecycle across the \"review\" and \"learn\" phases: pre-reflection intake, a 3-stage forensic Question Review pipeline over recorded..."
 ---
 
 # Coaching and Reflection
@@ -83,6 +86,21 @@ flowchart TD
 - [[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]] — Pre-reflection check-in schemas (`intendedImplementation` required on incomplete attempts) and longitudinal `ReflectionDevelopment` trajectory (`approaches`, `baselineApproachId`, `activeApproachId`, `optimization`, `revisits`).
 - [[components/coaching-and-reflection/reflection-notebook-sandbox|Reflection Notebook Sandbox]] — Persistent `@pydantic/monty` native/WASM Python pool (`ReflectionNotebook`) with `session.dump()`/`loadSession()` checkpoints, LRU cache (max 32), `fork()`/`mergeBranch()` isolation, receipt-recording replay/diff/edit-search helpers, and `.ipynb` export.
 - [[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]] — Replay-synchronized `ReflectionWorkspace`, `ReflectionIntakeForm`, `DevelopmentSummary` / `ApproachContext`, `FocusedLearning`, `QuestionReviewDetails`, and citation-gated GFM `CoachText`.
+
+```base
+filters:
+  and:
+    - file.inFolder("components")
+    - file.hasLink(this.file)
+views:
+  - type: table
+    name: Components
+    order:
+      - file.name
+      - summary
+      - status
+      - last_updated
+```
 
 ## Key Files
 - `lib/reflection.ts`, `lib/reflection-service.ts`, `lib/reflection-policy.ts`, `lib/reflection-coach-sdk.ts`, `app/api/agent/route.ts` — Reflection schemas, normalizer/validator, persistence & debrief warmup, 4-rung policy, Stage-C SDK coach, and `/api/agent` route

@@ -1,13 +1,15 @@
 ---
 type: reference
 original_path: "spikes/leetcode/README.md"
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 last_updated: 2026-12-05
 status: active
 tags:
   - doctrack/type/reference
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "LeetCode browser extension spike"
 ---
 # LeetCode browser extension spike
 

@@ -1,7 +1,7 @@
 ---
 feature: storage-and-profiles
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/db/types.ts
   - lib/db/node-sqlite.ts
@@ -28,12 +28,15 @@ files:
   - lib/http.ts
   - lib/validation.ts
   - components/data-management.tsx
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Storage and Profiles"
+summary: "Provides Cue2Code's local-first persistence layer, multi-profile filesystem/SQLite isolation, sandbox separation, crash-safe snapshot backup/restore/reset workflows, local-only HTTP security..."
 ---
 
 # Storage and Profiles
@@ -67,6 +70,21 @@ flowchart TD
 - [[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]] — `tools/practice-server.mjs` startup/CLI backup/restore, `tools/recover-data.ts` startup rollback, `tools/prepare-app.mjs` client asset staging, and `/api/state` workspace bootstrap + attempt launch.
 - [[components/storage-and-profiles/http-and-validation|HTTP and Validation]] — `localRequest()` localhost/origin/JSON/recovery-journal/generation-header guard and shared `eventSchema`, `problemSchema`, `jobSchema` Zod schemas.
 - [[components/storage-and-profiles/data-management-ui|Data Management UI]] — `DataManagement` and `LibraryChoices` UI for snapshot shelf management, selective restore/reset previews, read-only session inspection, and non-default profile deletion.
+
+```base
+filters:
+  and:
+    - file.inFolder("components")
+    - file.hasLink(this.file)
+views:
+  - type: table
+    name: Components
+    order:
+      - file.name
+      - summary
+      - status
+      - last_updated
+```
 
 ## Key Files
 - `lib/db/types.ts`, `lib/db/node-sqlite.ts`, `lib/db/context.ts`, `lib/db/conformance.ts` and `lib/db/index.ts` — `SqlDatabase` / `SqlExecutor` adapter interface, `openNodeSqlite()`, `withStorageProvider()`, and driver conformance suite

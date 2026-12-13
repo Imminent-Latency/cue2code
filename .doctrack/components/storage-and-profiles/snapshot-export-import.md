@@ -1,5 +1,5 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: component
 files:
   - lib/snapshots.ts
@@ -13,6 +13,20 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/storage-and-profiles/data-management-ui|Data Management UI]]"
+  - "[[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]]"
+depends_on:
+  - "[[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]"
+  - "[[components/storage-and-profiles/profile-registry|Profile Registry]]"
+  - "[[components/storage-and-profiles/http-and-validation|HTTP and Validation]]"
+related:
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
+aliases:
+  - "Snapshot Export and Import"
+summary: "Provides integrity-verified JSON snapshot creation, legacy practice-export ingestion, deterministic diff/preview projection (restore and reset), crash-safe dual-database mutation with a recovery..."
 ---
 
 # Snapshot Export and Import

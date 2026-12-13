@@ -1,6 +1,6 @@
 ---
 type: spec
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - app/api/agent/activity/route.ts
   - app/api/agent/allowance/route.ts
@@ -36,6 +36,9 @@ tags:
   - doctrack/type/spec
   - doctrack/status/active
   - doctrack/audience/machine
+aliases:
+  - "Spec: HTTP API Routes"
+summary: "Machine specification of all 27 Next.js App Router Route Handlers (app/api//route.ts)."
 ---
 
 # Spec: HTTP API Routes

@@ -1,16 +1,19 @@
 ---
 type: concept
 related_features:
-  - agent-runtime-and-harness
-  - coaching-and-reflection
-  - assessment-and-recording
-  - ratings-memory-and-prescription
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/assessment-and-recording]]"
+  - "[[features/ratings-memory-and-prescription]]"
 last_updated: 2026-12-05
 status: active
 tags:
   - doctrack/type/concept
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Evidence-Backed Coaching and Auditing"
+summary: "Cue2Code treats post-assessment coaching, forensic session analysis, and skill attribution as evidence-backed claims rather than ungrounded LLM prose."
 ---
 
 # Evidence-Backed Coaching and Auditing

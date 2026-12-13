@@ -1,12 +1,15 @@
 ---
 type: guide
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 last_updated: 2026-12-09
 status: active
 tags:
   - doctrack/type/guide
   - doctrack/status/active
   - doctrack/audience/human
+aliases:
+  - "Guide: Setup"
+summary: "Follow the local launch instructions."
 ---
 
 # Guide: Setup

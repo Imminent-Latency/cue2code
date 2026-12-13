@@ -1,5 +1,5 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: guide
 files:
   - tools/storage-archive-trials.ts
@@ -9,6 +9,9 @@ tags:
   - doctrack/type/guide
   - doctrack/status/active
   - doctrack/audience/human
+aliases:
+  - "Archive layout trials"
+summary: "Run ./node_modules/.bin/tsx tools/storage-archive-trials.ts after contributor setup."
 ---
 
 # Archive layout trials

@@ -18,6 +18,9 @@ tags:
   - doctrack/type/interface
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Interface: Workspace Route Contract"
+summary: "Defines the bidirectional mapping between canonical URL pathnames (AppRoute), Next.js App Router server entrypoints (app/page.tsx, app/[...slug]/page.tsx), legacy query-parameter redirects, and..."
 ---
 
 # Interface: Workspace Route Contract
@@ -37,7 +40,6 @@ flowchart TD
     CUR -->|today + localStorage| RESTORE[Reopen last attempt]
     CUR -->|deep link| APPLY[applyParsedRouteState / open]
     WS -->|navigate / popstate| HIST[pushState / replaceState without unmount]
-    class WS internal-link;
 ```
 
 ### 1. Discriminated Union & Tab Types (`lib/routes.ts`)

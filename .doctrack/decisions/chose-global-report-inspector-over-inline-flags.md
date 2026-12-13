@@ -3,17 +3,20 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - diagnostics-feedback-and-reports
-  - workspace-shell-and-routing
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - ratings-memory-and-prescription
-  - editor-and-languages
+  - "[[features/diagnostics-feedback-and-reports]]"
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/ratings-memory-and-prescription]]"
+  - "[[features/editor-and-languages]]"
 last_updated: 2026-12-11
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Global Report Inspector Over Inline Flags"
+summary: "Cue2Code needed two complementary human feedback loops across a complex, multi-surface workspace: 1."
 ---
 
 # Decision: Chose Global Report Inspector Over Inline Flags
@@ -49,7 +52,7 @@ flowchart TD
     FBAPI --> FBDB[ai_feedback + JSONL Export]
     RFDB --> HUB[agents-hub-and-diagnostics-ui]
     FBDB --> HUB
-    class RFAPI,FBAPI,HUB internal-link;
+    class HUB internal-link;
 ```
 
 ## Alternatives considered

@@ -3,13 +3,16 @@ type: decision
 status: accepted
 date: 2026-12-12
 related_features:
-  - platform-runtime-and-blob-seams
-  - storage-and-profiles
+  - "[[features/platform-runtime-and-blob-seams]]"
+  - "[[features/storage-and-profiles]]"
 last_updated: 2026-12-12
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose a Host-Managed Practice Profile Seam"
+summary: "The local app keeps practice profiles in a registry file and one folder of databases per profile."
 ---
 
 # Decision: Chose a Host-Managed Practice Profile Seam

@@ -1,13 +1,15 @@
 ---
 type: reference
 original_path: "docs/VALIDATION.md"
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 last_updated: 2026-12-05
 status: active
 tags:
   - doctrack/type/reference
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "POC validation — November 5, 2026"
 ---
 # POC validation — November 5, 2026
 

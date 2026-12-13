@@ -1,7 +1,7 @@
 ---
 feature: platform-runtime-and-blob-seams
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/platform/types.ts
   - lib/platform/context.ts
@@ -25,6 +25,9 @@ tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Platform Runtime and Blob Seams"
+summary: "Provides vendor-neutral extension seams for request authorization, runtime capability gating, LLM gateway concurrency/failover/metering, background job dispatching, distributed abort/lock..."
 ---
 
 # Platform Runtime and Blob Seams

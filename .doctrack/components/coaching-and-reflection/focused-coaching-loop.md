@@ -1,5 +1,5 @@
 ---
-feature: coaching-and-reflection
+feature: "[[features/coaching-and-reflection]]"
 type: component
 files:
   - lib/coaching.ts
@@ -13,6 +13,23 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]]"
+  - "[[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+depends_on:
+  - "[[components/coaching-and-reflection/debrief-synthesizer|Debrief Synthesizer]]"
+  - "[[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+related:
+  - "[[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]"
+  - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
+aliases:
+  - "Focused Coaching Loop"
+summary: "Manages the post-debrief \"learn\" phase focused practice exercise loop: persisting learner follow-up turns (lib/coaching-service.ts), executing the focused coach harness with evidence-validated..."
 ---
 
 # Focused Coaching Loop
@@ -33,7 +50,7 @@ flowchart TD
     SVC -->|readyToMoveOn & deps.plan| PLAN[ratings-memory-and-prescription]
     UI -->|finish / move on| CLOSE[closeLearning]
     CLOSE -->|phase=complete| EXIT[LearningExit]
-    class UI,API,AR,PLAN internal-link;
+    class UI,AR,PLAN internal-link;
 ```
 
 ## Internal Logic

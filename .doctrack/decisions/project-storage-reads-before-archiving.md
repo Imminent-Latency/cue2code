@@ -1,12 +1,15 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: decision
 status: accepted
 last_updated: 2026-12-11
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Project Storage Reads Before Archiving"
+summary: "A practice list query transmitted the complete attempt JSON, including source and coaching payloads."
 ---
 
 # Project Storage Reads Before Archiving

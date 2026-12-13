@@ -3,15 +3,18 @@ type: decision
 status: accepted
 date: 2026-12-10
 related_features:
-  - agent-eval-suite
-  - workspace-shell-and-routing
-  - leetcode-bridge-and-catalog
-  - agent-runtime-and-harness
+  - "[[features/agent-eval-suite]]"
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/leetcode-bridge-and-catalog]]"
+  - "[[features/agent-runtime-and-harness]]"
 last_updated: 2026-12-10
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose the App's Tokens and Two Views for the Public Docs Pages"
+summary: "The public docs pages (/docs, /docs/leaderboards, /docs/evals, /docs/usage) shipped after the visual polish pass with their own stylesheet, components/docs/docs.module.css."
 ---
 
 # Decision: Chose the App's Tokens and Two Views for the Public Docs Pages

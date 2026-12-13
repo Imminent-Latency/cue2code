@@ -1,13 +1,15 @@
 ---
 type: reference
 original_path: "docs/PEDAGOGY_LITERATURE_LIBRARY.md"
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 last_updated: 2026-12-05
 status: active
 tags:
   - doctrack/type/reference
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Pedagogy & AI-Tutoring Literature Library"
 ---
 # Pedagogy & AI-Tutoring Literature Library
 

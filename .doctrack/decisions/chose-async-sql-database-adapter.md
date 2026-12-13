@@ -1,12 +1,20 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: decision
 status: accepted
 last_updated: 2026-12-06
 tags:
   - doctrack/type/decision
-  - doctrack/status/active
+  - doctrack/status/accepted
   - doctrack/audience/agent
+related:
+  - "[[decisions/chose-local-sqlite-per-profile|Chose Local SQLite Per Profile]]"
+  - "[[components/storage-and-profiles/sql-database-adapter|SQL Database Adapter]]"
+  - "[[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]"
+  - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
+aliases:
+  - "Decision: Chose Async SqlDatabase Adapter over DocumentDB and ORMs"
+summary: "Cue2Code originally bound every persistence store (AttemptStore, LearnerMemory, RatingStore, TraceStore, AiFeedbackStore, ReviewFlags, and AocStore) directly to synchronous node:sqlite..."
 ---
 
 # Decision: Chose Async SqlDatabase Adapter over DocumentDB and ORMs
@@ -25,7 +33,6 @@ flowchart LR
     CTX[withStorageProvider AsyncLocalStorage] --> IFACE
     IFACE --> NODE[NodeSqliteAdapter node:sqlite]
     IFACE -. custom driver .-> ALT[Pluggable SqlDatabase Drivers]
-    class STORES,IFACE,CTX internal-link;
 ```
 
 ## Alternatives Rejected

@@ -1,5 +1,5 @@
 ---
-feature: agent-eval-suite
+feature: "[[features/agent-eval-suite]]"
 type: component
 files:
   - components/evals-view.tsx
@@ -19,6 +19,18 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+depends_on:
+  - "[[components/agent-eval-suite/eval-api-routes|Eval API Routes]]"
+  - "[[components/agent-eval-suite/eval-suite-store-and-hints|Eval Suite Store and Hints]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+related:
+  - "[[decisions/chose-app-tokens-and-two-views-for-docs-pages|Chose the App's Tokens and Two Views for the Public Docs Pages]]"
+  - "[[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]"
+  - "[[references/imported/STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION|Stage-C SDK Pilot Results and Recommendation]]"
+aliases:
+  - "Evals Dashboard and Trace Viewer"
+summary: "Renders Cue2Code's 5-tab /evals dashboard for browsing cross-run leaderboards, single-run KPI gates, paired Stage-B vs. Stage-C comparisons, interactive results matrices with human spot-labeling,..."
 ---
 
 # Evals Dashboard and Trace Viewer
@@ -36,7 +48,7 @@ flowchart TD
     TRACE --> WF[workflow-trace-visuals]
     VIEW -->|GET /api/evals & POST/DELETE /api/evals/labels| API[eval-api-routes]
     TRACE -->|GET /api/evals/trace| API
-    class VIEW,CHARTS,TRACE,API,SHELL internal-link;
+    class API,SHELL internal-link;
 ```
 
 ## Internal Logic

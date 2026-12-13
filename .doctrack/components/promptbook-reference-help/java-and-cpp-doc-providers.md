@@ -1,5 +1,5 @@
 ---
-feature: promptbook-reference-help
+feature: "[[features/promptbook-reference-help]]"
 type: component
 files:
   - lib/harnesses/reference-help/providers/java.ts
@@ -10,6 +10,16 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+depends_on:
+  - "[[components/editor-and-languages/language-reference-research|Language Reference and Research]]"
+related:
+  - "[[components/promptbook-reference-help/reference-help-harness|Reference Help Harness]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]"
+  - "[[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]"
+aliases:
+  - "Java and C++ Doc Providers"
+summary: "Implements the concrete ReferenceLanguageProvider plugins for Java 25 (javaReferenceProvider) and C++23 (cppReferenceProvider), supplying local curated doc indexes for candidate scoring/prefetch,..."
 ---
 
 # Java and C++ Doc Providers
@@ -28,7 +38,7 @@ flowchart TD
     CPP --> CURL[cppReferenceUrl + readCppReference]
     JURL --> RES[language-reference-research]
     CURL --> RES
-    class JAVA,CPP,RES internal-link;
+    class RES internal-link;
 ```
 
 ## Internal Logic
