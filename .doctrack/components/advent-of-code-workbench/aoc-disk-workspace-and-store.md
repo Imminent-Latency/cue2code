@@ -6,7 +6,7 @@ files:
   - lib/aoc-project.ts
   - lib/aoc-workspace.ts
   - lib/aoc-store.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -27,6 +27,9 @@ summary: "Defines the Advent of Code domain types, submission guardrails, multi-
 ---
 
 # AoC Disk Workspace and Store
+
+> [!abstract] At a glance
+> Owns Advent of Code domain types, submission guardrails (`computeSubmissionGuardrails`), per-day disk workspaces (`day01/java`, `day01/cpp`), and the SQLite `AocStore` with SHA-256 code snapshots and session telemetry. Open this note when working on disk path safety, SQLite schema tables, or submission validation.
 
 ## Responsibility
 Defines the Advent of Code domain types, submission guardrails, multi-file project helpers, per-day/per-language real-disk workspace filesystem (`day01/java`, `day01/cpp`), and the SQLite-backed `AocStore` managing day state, content-addressed code snapshots, session telemetry, activity events, and solved solutions.

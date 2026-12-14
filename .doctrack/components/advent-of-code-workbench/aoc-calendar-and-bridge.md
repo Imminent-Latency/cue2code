@@ -4,7 +4,7 @@ type: component
 files:
   - lib/aoc-public.ts
   - lib/aoc-bridge.ts
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -20,10 +20,13 @@ related:
   - "[[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]"
 aliases:
   - "AoC Calendar and Bridge"
-summary: "Handles unauthenticated, throttled fetching of public Advent of Code 2026 calendar and puzzle pages on the server (lib/aoc-public.ts) and browser-side Chrome extension bridge probing, state classification, and OAuth login popup polling (lib/aoc-bridge.ts) so personal puzzle inputs, Part 2 statements, stars, and answer submissions run via the user's browser session without storing AoC cookies on the Next.js server."
+summary: "Combines throttled server-side fetching of public Advent of Code 2026 pages (lib/aoc-public.ts) with Chrome extension bridge probing and login polling (lib/aoc-bridge.ts) so personal inputs and submissions stay in the browser session."
 ---
 
 # AoC Calendar and Bridge
+
+> [!abstract] At a glance
+> Combines throttled public Advent of Code page scraping (`lib/aoc-public.ts`) with Chrome extension bridge probing and login polling (`lib/aoc-bridge.ts`). Read this note when changing request pacing (`MIN_REQUEST_INTERVAL_MS`), minimum extension versions (`AOC_MIN_BRIDGE_VERSION`), or sign-in state handling.
 
 ## Responsibility
 Handles unauthenticated, throttled fetching of public Advent of Code 2026 calendar and puzzle pages on the server (`lib/aoc-public.ts`) and browser-side Chrome extension bridge probing, state classification, and OAuth login popup polling (`lib/aoc-bridge.ts`) so personal puzzle inputs, Part 2 statements, stars, and answer submissions run via the user's browser session without storing AoC cookies on the Next.js server.

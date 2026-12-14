@@ -7,7 +7,7 @@ files:
   - app/api/aoc/run/route.ts
   - app/api/aoc/help/route.ts
   - app/api/aoc/activity/route.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -27,6 +27,9 @@ summary: "Exposes the Node.js Next.js App Router HTTP endpoints (/api/aoc, /api/
 ---
 
 # AoC API Routes
+
+> [!abstract] At a glance
+> Defines the five localhost-only Node.js Next.js App Router endpoints under `/api/aoc` for puzzle state, disk workspace files, NDJSON streaming execution, Promptbook help, and session telemetry. Open this note when adding an `/api/aoc` action or debugging request validation (`localRequest`, Zod unions).
 
 ## Responsibility
 Exposes the Node.js Next.js App Router HTTP endpoints (`/api/aoc`, `/api/aoc/day/[day]`, `/api/aoc/run`, `/api/aoc/help`, `/api/aoc/activity`) for Advent of Code calendar/day state, disk workspace file CRUD, NDJSON streaming terminal & batch code execution, Promptbook reference help, and visit/snapshot telemetry. All routes enforce `localRequest(req)` and validate payloads with Zod.
