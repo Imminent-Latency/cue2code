@@ -1,7 +1,7 @@
 ---
 type: guide
 doctrack_version: "4.1.0"
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/guide
@@ -13,6 +13,9 @@ summary: "Step-by-step verification commands for Cue2Code across TypeScript, uni
 ---
 
 # Guide: Testing
+
+> [!abstract] At a glance
+> Lists the verification commands for Cue2Code across `npm run typecheck`, `npm test`, `npm run build`, extension tests, Playwright E2E scripts, and standalone coaching/harness eval suites. Read this guide before running checks or benchmarking prompts.
 
 Step-by-step verification commands for Cue2Code across TypeScript, unit/integration suites, Chrome extension tests, production builds, and agent eval suites. See [[features/agent-eval-suite|Agent Eval Suite]] for benchmark architecture.
 
