@@ -64,7 +64,9 @@ export async function probeExtensionAcpCapability(
       nativeMessagingPermission,
       ...(!supported
         ? {
-            reason: !versionOk || !acpRelay
+            reason: ping?.transport === "firefox-extension"
+              ? "The local ACP companion requires a desktop Chromium browser."
+              : !versionOk || !acpRelay
               ? `Reload Cue2Code Local Bridge (>= v${ACP_COMPANION_MIN_BRIDGE_VERSION}) to enable local ACP companion.`
               : "Native messaging permission is missing on the Cue2Code Chrome extension.",
           }

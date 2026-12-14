@@ -13,10 +13,14 @@ import {
   syncExtensionClientFiles,
 } from "./prepare-extension.mjs";
 
+const FIREFOX_ID = "bridge@cue2code.com";
+const FIREFOX_FILES = ["firefox-background.html", "firefox-content.js"];
+
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const REQUIRED_EXTENSION_FILES = [
   "manifest.json",
   "background.mjs",
+  "chromium-background.mjs",
   "bridge.mjs",
   "browser-session.mjs",
   "judge-headers.mjs",
@@ -89,11 +93,9 @@ function sha256Hex(buffer) {
 }
 
 /**
- * Packages the Cue2Code Bridge extension into both a Chrome Web Store zip
- * (with manifest `key` stripped so CWS assigns a Store ID) and a GitHub Release
- * sideload zip (with manifest `key` preserved so unpacked/sideload ID stays
- * deterministic). Never mutates checked-in manifest or origins files when
- * `extraOrigins` is supplied.
+ * Builds Chrome Web Store, Chromium unpacked, and Firefox packages. The
+ * Firefox ZIP is suitable for AMO submission or temporary testing. Extra app
+ * origins only change the packaged files.
  */
 export async function packageExtension({
   rootDir = fileURLToPath(new URL("../", import.meta.url)),
@@ -157,21 +159,53 @@ export async function packageExtension({
   const cwsManifest = structuredClone(sideloadManifest);
   delete cwsManifest.key;
 
+  const firefoxManifest = structuredClone(cwsManifest);
+  delete firefoxManifest.minimum_chrome_version;
+  delete firefoxManifest.externally_connectable;
+  firefoxManifest.optional_permissions = ["cookies"];
+  firefoxManifest.permissions.push("declarativeNetRequestWithHostAccess");
+  firefoxManifest.background = { page: "firefox-background.html" };
+  firefoxManifest.content_scripts = [{
+    matches: connectableMatches,
+    js: ["firefox-content.js"],
+    run_at: "document_start",
+  }];
+  firefoxManifest.options_ui = { page: firefoxManifest.options_page, open_in_tab: true };
+  delete firefoxManifest.options_page;
+  firefoxManifest.browser_specific_settings = {
+    gecko: {
+      id: FIREFOX_ID,
+      strict_min_version: "142.0",
+      data_collection_permissions: { required: ["none"] },
+    },
+  };
+
+  const firefoxFiles = new Map(fileMap);
+  firefoxFiles.delete("chromium-background.mjs");
+  for (const file of FIREFOX_FILES) {
+    if (!fileMap.delete(file)) throw new Error(`Missing Firefox extension file: ${file}`);
+  }
+
   const cwsName = `cue2code-bridge-v${version}-chrome-web-store.zip`;
   const sideloadName = `cue2code-bridge-v${version}-sideload.zip`;
+  const firefoxName = `cue2code-bridge-v${version}-firefox.zip`;
+  const firefoxBuf = buildZipBuffer(firefoxFiles, firefoxManifest, originsSource);
   const cwsBuf = buildZipBuffer(fileMap, cwsManifest, originsSource);
   const sideloadBuf = buildZipBuffer(fileMap, sideloadManifest, originsSource);
 
   await mkdir(resolvedOutDir, { recursive: true });
   const cwsPath = path.join(resolvedOutDir, cwsName);
   const sideloadPath = path.join(resolvedOutDir, sideloadName);
+  const firefoxPath = path.join(resolvedOutDir, firefoxName);
   const checksumPath = path.join(resolvedOutDir, "SHA256SUMS.txt");
 
   await writeFile(cwsPath, cwsBuf);
   await writeFile(sideloadPath, sideloadBuf);
+  await writeFile(firefoxPath, firefoxBuf);
   const sums =
     `${sha256Hex(cwsBuf)}  ${cwsName}\n` +
-    `${sha256Hex(sideloadBuf)}  ${sideloadName}\n`;
+    `${sha256Hex(sideloadBuf)}  ${sideloadName}\n` +
+    `${sha256Hex(firefoxBuf)}  ${firefoxName}\n`;
   await writeFile(checksumPath, sums, "utf8");
 
   return {
@@ -180,6 +214,7 @@ export async function packageExtension({
     allowedOrigins,
     cwsPath,
     sideloadPath,
+    firefoxPath,
     checksumPath,
   };
 }
@@ -196,6 +231,7 @@ if (
     `Packaged Cue2Code Bridge v${res.version}\n` +
       `  Chrome Web Store: ${res.cwsPath}\n` +
       `  GitHub Sideload:  ${res.sideloadPath} (ID: ${res.sideloadExtensionId})\n` +
+      `  Firefox:         ${res.firefoxPath}\n` +
       `  Checksums:        ${res.checksumPath}\n` +
       `  Allowed origins:  ${res.allowedOrigins.join(", ")}`,
   );

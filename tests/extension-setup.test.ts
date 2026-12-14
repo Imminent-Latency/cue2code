@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MantineProvider } from "@mantine/core";
-import { ExtensionSetupStage } from "../components/extension-setup";
+import { ExtensionInstallInstructions, ExtensionSetupStage } from "../components/extension-setup";
 import {
   DEV_EXTENSION_ID,
   getStoreExtensionId,
@@ -17,6 +17,8 @@ import {
 import {
   chromeWebStoreUrl,
   deriveExtensionSetup,
+  detectExtensionInstallBrowser,
+  type ExtensionInstallBrowser,
   EXTENSION_RELEASES_URL,
   EXTENSION_SETUP_STAGES,
   furthestOpenStage,
@@ -334,37 +336,67 @@ test("an extension removed while a request is open reads as a missing extension"
   }
 });
 
-test("the install step links to the store listing, or to the published package without one", async () => {
+test("the install step offers a desktop browser selector without guessing during server rendering", async () => {
   const [leetcode, aoc] = await probe({});
   const setup = deriveExtensionSetup(leetcode, aoc);
-  const install = (storeUrl?: string) =>
-    renderToStaticMarkup(
-      createElement(
-        MantineProvider,
-        null,
-        createElement(ExtensionSetupStage, {
-          stage: "install",
-          setup,
-          storeUrl,
-          onSignIn: () => {},
-        }),
-      ),
-    );
+  const markup = renderToStaticMarkup(createElement(
+    MantineProvider,
+    null,
+    createElement(ExtensionSetupStage, {
+      stage: "install",
+      setup,
+      onSignIn: () => {},
+    }),
+  ));
+  assert.match(markup, /Browser for installation/);
+  assert.match(markup, /Choose a desktop browser/);
+  assert.match(markup, /Microsoft Edge/);
+  assert.match(markup, /Firefox/);
+  assert.doesNotMatch(markup, /Load unpacked/);
+});
 
-  // No store listing: the package has to come from somewhere a hosted user can reach.
-  const sideload = install();
-  assert.ok(sideload.includes(`href="${EXTENSION_RELEASES_URL}"`));
-  assert.match(sideload, /Open the download page/);
-  assert.match(sideload, /Download the <strong>Cue2Code Bridge<\/strong> package/);
-  assert.match(sideload, /Load unpacked/);
-  assert.doesNotMatch(sideload, /Chrome Web Store/);
+test("install instructions include the matching store action and a manual fallback", () => {
+  const install = (browser: ExtensionInstallBrowser, storeUrl?: string) =>
+    renderToStaticMarkup(createElement(
+      MantineProvider,
+      null,
+      createElement(ExtensionInstallInstructions, { browser, storeUrl }),
+    ));
+  for (const [browser, extensionsUrl, button] of [
+    ["chrome", "chrome://extensions", "Add to Chrome"],
+    ["edge", "edge://extensions", "Get extension"],
+    ["brave", "brave://extensions", "Add to Brave"],
+  ] as const) {
+    const sideload = install(browser);
+    assert.ok(sideload.includes(`href="${EXTENSION_RELEASES_URL}"`));
+    assert.ok(sideload.includes(extensionsUrl));
+    assert.match(sideload, /Load unpacked/);
+    assert.doesNotMatch(sideload, /Open Chrome Web Store/);
+    const storeUrl = chromeWebStoreUrl("c".repeat(32));
+    const store = install(browser, storeUrl);
+    assert.ok(store.includes(`href="${storeUrl}"`));
+    assert.ok(store.includes(button));
+    assert.match(store, /<summary>Install manually<\/summary>/);
+    assert.ok(store.includes(extensionsUrl));
+  }
 
-  const storeUrl = chromeWebStoreUrl("c".repeat(32));
-  const store = install(storeUrl);
-  assert.ok(store.includes(`href="${storeUrl}"`));
-  assert.match(store, /Open Chrome Web Store/);
-  assert.doesNotMatch(store, /Load unpacked/);
-  assert.ok(!store.includes(EXTENSION_RELEASES_URL));
+  const firefox = install("firefox", "https://addons.mozilla.org/firefox/addon/cue2code-bridge/");
+  assert.match(firefox, /Add to Firefox/);
+  assert.match(firefox, /about:debugging/);
+  assert.match(firefox, /Load Temporary Add-on/);
+  assert.doesNotMatch(firefox, /Chrome Web Store|Load unpacked/);
+  assert.match(install("chromium"), /Open your browser’s extensions page/);
+});
+
+test("browser detection prefers specific desktop browser signals over Chromium tokens", () => {
+  const chromium = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/145.0.0.0 Safari/537.36";
+  assert.equal(detectExtensionInstallBrowser({ userAgent: chromium }), "chrome");
+  assert.equal(detectExtensionInstallBrowser({ userAgent: chromium + " Edg/145.0" }), "edge");
+  assert.equal(detectExtensionInstallBrowser({ userAgent: chromium, brave: {} }), "brave");
+  assert.equal(detectExtensionInstallBrowser({ userAgent: chromium + " Dia/1.0" }), "chromium");
+  assert.equal(detectExtensionInstallBrowser({ userAgent: "Mozilla/5.0 Gecko/20100101 Firefox/145.0" }), "firefox");
+  assert.equal(detectExtensionInstallBrowser({ userAgent: "Mozilla/5.0 (Macintosh) Version/18.0 Safari/605.1.15" }), undefined);
+  assert.equal(detectExtensionInstallBrowser({ userAgent: chromium, userAgentData: { mobile: true } }), undefined);
 });
 
 test("the store link is built only from a published extension ID", () => {

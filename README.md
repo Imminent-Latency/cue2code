@@ -27,10 +27,13 @@ The first run needs internet access. It installs locked dependencies, prepares t
 
 ### Connect LeetCode or Advent of Code
 
-1. Open `chrome://extensions` in your regular Chromium browser profile. In Edge, use `edge://extensions`.
-2. Enable **Developer mode**, choose **Load unpacked**, and select the **`spikes/leetcode/extension`** folder inside the checkout. The launcher prints its full path.
-3. The **Cue2Code Local Bridge** setup tab opens. Select the site you want and approve the browser prompt. You can return here from the extension’s **Details → Extension options**.
-4. Return to Cue2Code in that browser. **Extension setup** (http://127.0.0.1:4318/extension, also linked from **Settings → Connections**) shows each step and whether the connection works; it notices the extension without a refresh. Site sign-in is optional. Use Advent of Code while signed out to browse public puzzles, then sign in for personal inputs and submissions. After an extension update, click **Reload** on its extensions page.
+Open **Settings → Connections → Open extension setup**. The Install step selects your desktop browser when it recognizes it. Use **Browser for installation** to choose a different browser. After installing, return to Cue2Code in that browser and grant access to LeetCode, Advent of Code, or both.
+
+- **Chrome, Edge, and Brave.** In the Chrome Web Store, choose **Add to Chrome**, **Get extension** in Edge, or **Add to Brave**. Edge may ask you to allow extensions from other stores.
+- **Manual Chromium install.** Unzip the `-sideload.zip` from [extension releases](https://github.com/Imminent-Latency/cue2code/releases), or use `spikes/leetcode/extension` from a checkout. Open `chrome://extensions`, `edge://extensions`, or `brave://extensions` for your browser. In other Chromium browsers, open the extensions page from the browser menu. Turn on **Developer mode**, choose **Load unpacked**, and select the folder containing `manifest.json`.
+- **Firefox desktop (142+).** Use Firefox Add-ons once the listing is available. To test a build, run `npm ci` and `npm run leetcode:extension:pack` in a checkout, then open `about:debugging#/runtime/this-firefox` and select the generated `-firefox.zip` with **Load Temporary Add-on**. Firefox removes temporary installs on restart. The local ACP companion currently requires Chromium.
+
+**Updates.** Settings → Connections shows the installed version and update instructions. Store builds use the browser’s updater. In Chromium you can force a check with **Developer mode → Update** on the extensions page. In Firefox, use **Check for Updates** in the gear menu on `about:addons`. For a manual Chromium install, replace the files in the same extension folder or update your checkout, then use **Reload**. To update a temporary Firefox install, load the new Firefox ZIP from `about:debugging`.
 
 <details>
 <summary>Enable AI coaching</summary>

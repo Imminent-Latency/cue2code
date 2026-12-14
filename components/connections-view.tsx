@@ -1,5 +1,6 @@
 "use client";
 import { Button, Panel } from "./ui";
+import ExtensionUpdateStatus from "./extension-update";
 import {
   AlertTriangle,
   ArrowRight,
@@ -89,6 +90,11 @@ export default function ConnectionsView({
               </Button>
             )}
           </div>
+          {extension.version && (
+            <div className="connection-setup">
+              <ExtensionUpdateStatus key={extension.version} version={extension.version} />
+            </div>
+          )}
         </Panel>
         <Panel className="panel connection-card">
           <span className="connection-icon" aria-hidden="true">

@@ -1,8 +1,10 @@
 const ruleId=1;
 const aocRuleId=2;
+const extensionHost=/^(?:[a-p]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/;
+
 export function judgeHeaderRule(endpoint,extensionId){
   const match=/^\/problems\/([a-z0-9-]+)\/(interpret_solution|submit)\/$/.exec(endpoint);
-  if(!match||!/^[a-p]{32}$/.test(extensionId))throw new Error('Unsupported judge header scope');
+  if(!match||!extensionHost.test(extensionId))throw new Error('Unsupported judge header scope');
   return {
     id:ruleId,priority:1,
     action:{type:'modifyHeaders',requestHeaders:[
@@ -18,7 +20,7 @@ export function judgeHeaderRule(endpoint,extensionId){
 
 export function aocHeaderRule(endpoint,extensionId){
   const match=/^\/2026\/day\/([1-9]|1\d|2[0-5])\/answer$/.exec(endpoint);
-  if(!match||!/^[a-p]{32}$/.test(extensionId))throw new Error('Unsupported AoC header scope');
+  if(!match||!extensionHost.test(extensionId))throw new Error('Unsupported AoC header scope');
   return {
     id:aocRuleId,priority:1,
     action:{type:'modifyHeaders',requestHeaders:[
