@@ -4,17 +4,20 @@ type: guide
 files:
   - tools/storage-archive-trials.ts
 status: active
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 tags:
   - doctrack/type/guide
   - doctrack/status/active
   - doctrack/audience/human
 aliases:
   - "Archive layout trials"
-summary: "Run ./node_modules/.bin/tsx tools/storage-archive-trials.ts after contributor setup."
+summary: "Benchmarks SQLite inline reads versus packed and segmented archive layouts across agent traces, AoC snapshots, and practice recordings via tools/storage-archive-trials.ts."
 ---
 
 # Archive layout trials
+
+> [!abstract] At a glance
+> Benchmarks SQLite inline storage against packed and segmented object layouts for trace families, AoC snapshots, and practice recordings using `tools/storage-archive-trials.ts`. Open this guide before changing persistence layouts or re-running storage read benchmarks.
 
 Run `./node_modules/.bin/tsx tools/storage-archive-trials.ts` after contributor setup. The experiment generates a completed parent and nested child trace, an AoC snapshot with small and large files, and a sealed recording with 600 events. The script writes only to a temporary directory and leaves the application's storage format untouched.
 
