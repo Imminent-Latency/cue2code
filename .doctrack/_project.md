@@ -70,29 +70,32 @@ flowchart TD
 - [[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]
 
 ### Decisions
-- [[decisions/version-java-lsp-for-local-setup|Version the Java browser bundle for local setup]]
-- [[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]]
-- [[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]
-- [[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]]
-- [[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness over SDK Rollout]]
-- [[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]
-- [[decisions/chose-low-effort-model-shortlist-and-profiles|Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate]]
-- [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]]
-- [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]
-- [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector over Inline Flags]]
-- [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]]
-- [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]]
-- [[decisions/chose-near-neutral-ramp-and-single-accent|Chose a Near-Neutral Ramp and a Single Accent]]
-- [[decisions/chose-c-squared-placeholder-logo|Chose the "c squared" Mark as a Placeholder Logo]]
-- [[decisions/chose-app-tokens-and-two-views-for-docs-pages|Chose the App's Tokens and Two Views for the Public Docs Pages]]
-- [[decisions/chose-two-view-ai-settings-and-inline-bridge-notices|Chose Two Views for AI Settings and Inline Notices for Bridge States]]
-- [[decisions/chose-profile-menu-for-settings-docs-and-account|Chose the Profile Menu for Settings, Docs and Account Entries]]
-- [[decisions/chose-host-reported-ai-allowance-meter|Chose a Host-Reported AI Allowance Meter]]
-- [[decisions/chose-state-derived-extension-setup|Chose a State-Derived Extension Setup with Its Own Screen and an Onboarding Step]]
-- [[decisions/chose-host-managed-practice-profiles|Chose a Host-Managed Practice Profile Seam]]
-- [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
-- [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]]
-- [[decisions/chose-pluggable-runtime-seams-and-client-problem-cache|Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings]]
+
+| Decision |
+| --- |
+| [[decisions/version-java-lsp-for-local-setup\|Version the Java browser bundle for local setup]] |
+| [[decisions/chose-local-sqlite-per-profile\|Chose Local SQLite per Profile]] |
+| [[decisions/chose-async-sql-database-adapter\|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]] |
+| [[decisions/chose-browser-extension-bridge\|Chose Browser Extension Bridge]] |
+| [[decisions/chose-unified-harness-over-sdk-rollout\|Chose Unified Harness over SDK Rollout]] |
+| [[decisions/chose-acp-and-openai-compat-runtimes\|Chose ACP and OpenAI-Compat Runtimes]] |
+| [[decisions/chose-low-effort-model-shortlist-and-profiles\|Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate]] |
+| [[decisions/chose-persistent-workspace-path-routing\|Chose Persistent Workspace Path Routing]] |
+| [[decisions/chose-modular-dockable-workbench\|Chose Modular Dockable Workbench]] |
+| [[decisions/chose-global-report-inspector-over-inline-flags\|Chose Global Report Inspector over Inline Flags]] |
+| [[decisions/chose-condensed-nested-layouts-over-long-pages\|Chose Condensed, Nested Layouts over Long Pages]] |
+| [[decisions/chose-one-control-per-action-and-merged-row-cards\|Chose One Control per Action and Merged Row Cards]] |
+| [[decisions/chose-near-neutral-ramp-and-single-accent\|Chose a Near-Neutral Ramp and a Single Accent]] |
+| [[decisions/chose-c-squared-placeholder-logo\|Chose the "c squared" Mark as a Placeholder Logo]] |
+| [[decisions/chose-app-tokens-and-two-views-for-docs-pages\|Chose the App's Tokens and Two Views for the Public Docs Pages]] |
+| [[decisions/chose-two-view-ai-settings-and-inline-bridge-notices\|Chose Two Views for AI Settings and Inline Notices for Bridge States]] |
+| [[decisions/chose-profile-menu-for-settings-docs-and-account\|Chose the Profile Menu for Settings, Docs and Account Entries]] |
+| [[decisions/chose-host-reported-ai-allowance-meter\|Chose a Host-Reported AI Allowance Meter]] |
+| [[decisions/chose-state-derived-extension-setup\|Chose a State-Derived Extension Setup with Its Own Screen and an Onboarding Step]] |
+| [[decisions/chose-host-managed-practice-profiles\|Chose a Host-Managed Practice Profile Seam]] |
+| [[decisions/chose-six-language-browser-wasm-runtimes\|Chose Six-Language Browser WASM Runtimes]] |
+| [[decisions/chose-modular-ide-platform-architecture\|Chose Modular IDE Platform Architecture]] |
+| [[decisions/chose-pluggable-runtime-seams-and-client-problem-cache\|Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings]] |
 
 ### Interfaces
 - [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
