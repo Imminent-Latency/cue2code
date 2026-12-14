@@ -104,7 +104,7 @@ flowchart TD
 - [[guides/storage-archive-trials|Archive Layout Trials]]
 - [[guides/diagnostic-artifact-rollback|Diagnostic Artifact Compatibility and Rollback]]
 - [[guides/storage-baseline|Storage Inventory and Baseline]]
-- [[guides/setup|Setup Guide]] · [[guides/development|Development Guide]] · [[guides/testing|Testing Guide]]
+- [[guides/setup|Setup Guide]] · [[guides/development|Development Guide]] · [[guides/testing|Testing Guide]] · [[guides/hosted-practice-test-plan|Hosted Fresh-Profile Practice Test Plan]]
 - [[specs/api-routes|HTTP API Routes Specification]]
 
 ### Imported References (18)

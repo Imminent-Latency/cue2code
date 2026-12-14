@@ -1,7 +1,7 @@
 ---
 type: guide
 doctrack_version: "4.0.0"
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/guide
@@ -68,6 +68,7 @@ npx tsx tools/evals/rating-eval.ts
 ```
 
 ## Related
+- [[guides/hosted-practice-test-plan|Hosted Fresh-Profile Practice Test Plan]]
 - [[guides/setup|Setup Guide]]
 - [[guides/development|Development Guide]]
 - [[features/agent-eval-suite|Agent Eval Suite]]
