@@ -1,6 +1,14 @@
 import { AOC_MIN_BRIDGE_VERSION, type AocConnection } from "./aoc-bridge";
 import { isDesktopFirefox } from "./browser";
 import type { BridgeConnection } from "./leetcode-bridge";
+import {
+  LOCAL_OLLAMA_MIN_BRIDGE_VERSION,
+  type LocalOllamaConnection,
+} from "./local-ollama-bridge";
+import {
+  SC_MIN_BRIDGE_VERSION,
+  type SystemsCheckConnection,
+} from "./systemscheck-bridge";
 
 // Extension setup reads as three stages, in the order a person does them:
 // install the extension, allow it to reach a site, sign in to that site.
@@ -19,21 +27,21 @@ export const EXTENSION_SETUP_STAGES: ReadonlyArray<{
     label: "Install",
     title: "Install the browser extension",
     description:
-      "Cue2Code Bridge lets this page reach LeetCode and Advent of Code through your browser. Your logins stay in the browser.",
+      "Cue2Code Bridge connects this page to LeetCode, Advent of Code, Systems Check, and Local Ollama through your browser. Your logins stay in the browser.",
   },
   {
     id: "access",
     label: "Site access",
-    title: "Allow the sites you practice on",
+    title: "Allow the sites and local AI you use",
     description:
-      "The extension asks before it reaches a site. Allow LeetCode, Advent of Code or both.",
+      "The extension asks before it reaches a site or localhost endpoint. Allow only what you plan to use.",
   },
   {
     id: "signin",
     label: "Sign in",
     title: "Sign in to your sites",
     description:
-      "Sign in to use your own account on each site. Both sign-ins are optional.",
+      "Sign in to use your own account on each practice site. Sign-ins are optional, and Local Ollama needs no account.",
   },
 ];
 
@@ -44,7 +52,7 @@ export type ExtensionPresence =
   | "blocked"
   | "detected";
 
-export type ExtensionSiteId = "leetcode" | "aoc";
+export type ExtensionSiteId = "leetcode" | "aoc" | "systemscheck" | "ollama";
 export type ExtensionSiteAccess = "unknown" | "needed" | "outdated" | "granted";
 export type ExtensionSiteSession =
   | "unknown"
@@ -61,6 +69,7 @@ export type ExtensionSetupLine = {
 export type ExtensionSiteSetup = {
   id: ExtensionSiteId;
   name: string;
+  requiresSignIn?: boolean;
   access: ExtensionSiteAccess;
   session: ExtensionSiteSession;
   accessLine: ExtensionSetupLine;
@@ -128,22 +137,32 @@ export function chromeWebStoreUrl(extensionId: string): string {
  * answer decides whether the extension is there; a probe that has not answered
  * yet decides nothing.
  */
+type AnyBridgeProbe =
+  | BridgeConnection
+  | AocConnection
+  | SystemsCheckConnection
+  | {
+      kind: string;
+      bridgeReachable: boolean;
+      version?: string;
+      detail: string;
+      checkedAt: number;
+    };
+
 function latestAnswer(
-  leetcode: BridgeConnection,
-  aoc: AocConnection | undefined,
-): BridgeConnection | AocConnection | undefined {
-  const answered = [leetcode, aoc].filter(
-    (c): c is BridgeConnection | AocConnection =>
-      c !== undefined && c.kind !== "checking",
+  ...probes: Array<AnyBridgeProbe | undefined>
+): AnyBridgeProbe | undefined {
+  const answered = probes.filter(
+    (c): c is AnyBridgeProbe => c !== undefined && c.kind !== "checking",
   );
-  return answered.reduce<BridgeConnection | AocConnection | undefined>(
+  return answered.reduce<AnyBridgeProbe | undefined>(
     (latest, c) => (!latest || c.checkedAt > latest.checkedAt ? c : latest),
     undefined,
   );
 }
 
 function presenceOf(
-  latest: BridgeConnection | AocConnection | undefined,
+  latest: AnyBridgeProbe | undefined,
 ): ExtensionPresence {
   if (!latest) return "checking";
   if (latest.bridgeReachable) return "detected";
@@ -155,7 +174,7 @@ function presenceOf(
 function installLineOf(
   presence: ExtensionPresence,
   version: string | undefined,
-  latest: BridgeConnection | AocConnection | undefined,
+  latest: AnyBridgeProbe | undefined,
 ): ExtensionSetupLine {
   switch (presence) {
     case "checking":
@@ -434,6 +453,200 @@ function aocSite(
   };
 }
 
+function systemsCheckSite(
+  presence: ExtensionPresence,
+  connection: SystemsCheckConnection,
+): ExtensionSiteSetup {
+  const name = "Systems Check";
+  const base = { id: "systemscheck" as const, name, requiresSignIn: true };
+  if (presence !== "detected") {
+    return {
+      ...base,
+      access: "unknown",
+      session: "unknown",
+      accessLine: WAITING_FOR_EXTENSION,
+      sessionLine: WAITING_FOR_EXTENSION,
+    };
+  }
+  if (!connection.bridgeReachable) {
+    const checking: ExtensionSetupLine = {
+      tone: "pending",
+      label: "Checking Systems Check access",
+      detail: "Asking the extension whether it can reach systemscheck.dev.",
+    };
+    return {
+      ...base,
+      access: "unknown",
+      session: "unknown",
+      accessLine: checking,
+      sessionLine: checking,
+    };
+  }
+  if (connection.kind === "extension-outdated") {
+    const outdated: ExtensionSetupLine = {
+      tone: "warn",
+      label: "Update the extension for Systems Check",
+      detail: `Systems Check needs ${EXTENSION_NAME} ${SC_MIN_BRIDGE_VERSION} or newer. Version ${
+        connection.version ?? "unknown"
+      } is installed.`,
+    };
+    return {
+      ...base,
+      access: "outdated",
+      session: "unknown",
+      accessLine: outdated,
+      sessionLine: outdated,
+    };
+  }
+  if (connection.kind === "permissions-missing") {
+    return {
+      ...base,
+      access: "needed",
+      session: "unknown",
+      accessLine: {
+        tone: "warn",
+        label: "Systems Check access is off",
+        detail:
+          "Allow access to Systems Check in the extension's setup tab and approve the browser prompt.",
+      },
+      sessionLine: {
+        tone: "pending",
+        label: "Allow Systems Check access first",
+        detail:
+          "Allow access to Systems Check in the extension's setup tab, then come back here.",
+      },
+    };
+  }
+  const accessLine: ExtensionSetupLine = {
+    tone: "ok",
+    label: "Systems Check access is on",
+    detail: "The extension can reach systemscheck.dev.",
+  };
+  if (connection.kind === "ready") {
+    return {
+      ...base,
+      access: "granted",
+      session: "signed-in",
+      accessLine,
+      sessionLine: {
+        tone: "ok",
+        label: `Signed in to Systems Check as ${connection.username || "Cadet"}`,
+        detail: "You get your own mission inputs and can transmit answers.",
+      },
+    };
+  }
+  if (connection.kind === "signed-out") {
+    return {
+      ...base,
+      access: "granted",
+      session: "signed-out",
+      accessLine,
+      sessionLine: {
+        tone: "warn",
+        label: "Not signed in to Systems Check",
+        detail:
+          "Sign in for personal inputs and answer transmission. Mission briefs work without it.",
+      },
+      signInLabel: "Sign in to Systems Check",
+    };
+  }
+  return {
+    ...base,
+    access: "granted",
+    session: "attention",
+    accessLine,
+    sessionLine: {
+      tone: "warn",
+      label:
+        connection.kind === "rate-limited"
+          ? "Systems Check is rate-limiting this browser"
+          : "Could not check your Systems Check sign-in",
+      detail: connection.detail,
+    },
+  };
+}
+
+function localOllamaSite(
+  presence: ExtensionPresence,
+  connection: LocalOllamaConnection,
+): ExtensionSiteSetup {
+  const name = "Local Ollama";
+  const base = { id: "ollama" as const, name, requiresSignIn: false };
+  if (presence !== "detected") {
+    return {
+      ...base,
+      access: "unknown",
+      session: "unknown",
+      accessLine: WAITING_FOR_EXTENSION,
+      sessionLine: WAITING_FOR_EXTENSION,
+    };
+  }
+  if (!connection.bridgeReachable) {
+    const checking: ExtensionSetupLine = {
+      tone: "pending",
+      label: "Checking Local Ollama access",
+      detail: "Asking the extension whether it can reach 127.0.0.1 / localhost.",
+    };
+    return {
+      ...base,
+      access: "unknown",
+      session: "unknown",
+      accessLine: checking,
+      sessionLine: checking,
+    };
+  }
+  if (connection.kind === "extension-outdated") {
+    const outdated: ExtensionSetupLine = {
+      tone: "warn",
+      label: "Update the extension for Local Ollama",
+      detail: `Local Ollama proxying needs ${EXTENSION_NAME} ${LOCAL_OLLAMA_MIN_BRIDGE_VERSION} or newer. Version ${
+        connection.version ?? "unknown"
+      } is installed.`,
+    };
+    return {
+      ...base,
+      access: "outdated",
+      session: "unknown",
+      accessLine: outdated,
+      sessionLine: outdated,
+    };
+  }
+  if (connection.kind === "permissions-missing") {
+    return {
+      ...base,
+      access: "needed",
+      session: "unknown",
+      accessLine: {
+        tone: "warn",
+        label: "Local Ollama access is off",
+        detail:
+          "Allow access to Local Ollama (127.0.0.1 / localhost) in the extension's setup tab so Settings → AI can reach your local models.",
+      },
+      sessionLine: {
+        tone: "pending",
+        label: "Allow Local Ollama access in Extension setup",
+        detail: "Required when connecting Local Ollama.",
+      },
+    };
+  }
+  const accessLine: ExtensionSetupLine = {
+    tone: "ok",
+    label: "Local Ollama access is on",
+    detail: "The extension can proxy requests to Ollama on 127.0.0.1 or localhost.",
+  };
+  return {
+    ...base,
+    access: "granted",
+    session: "signed-in",
+    accessLine,
+    sessionLine: {
+      tone: "ok",
+      label: "Local Ollama ready via Cue2Code Bridge",
+      detail: "Enable Ollama (Local) in Settings → AI → Providers to use local models.",
+    },
+  };
+}
+
 function joinNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? "";
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
@@ -447,26 +660,49 @@ function summaryOf(
   if (presence !== "detected") return "Not set up";
   const granted = sites.filter((s) => s.access === "granted");
   if (granted.length === 0) return "Installed · site access needed";
-  const signedIn = granted.filter((s) => s.session === "signed-in");
-  if (signedIn.length === 0) return "Installed · not signed in";
-  return `Signed in to ${joinNames(signedIn.map((s) => s.name))}`;
+  const signedIn = granted.filter(
+    (s) => s.requiresSignIn !== false && s.session === "signed-in",
+  );
+  if (signedIn.length > 0) {
+    return `Signed in to ${joinNames(signedIn.map((s) => s.name))}`;
+  }
+  if (granted.some((s) => s.id === "ollama")) {
+    return "Installed · Local Ollama connected";
+  }
+  return "Installed · not signed in";
 }
 
 export function deriveExtensionSetup(
   leetcode: BridgeConnection,
   aoc?: AocConnection,
+  systemsCheck?: SystemsCheckConnection,
+  localOllama?: LocalOllamaConnection,
 ): ExtensionSetup {
-  const latest = latestAnswer(leetcode, aoc);
+  const latest = latestAnswer(leetcode, aoc, systemsCheck, localOllama);
   const presence = presenceOf(latest);
   const version =
     presence === "detected"
-      ? (latest?.version ?? leetcode.version ?? aoc?.version)
+      ? (latest?.version ??
+        leetcode.version ??
+        aoc?.version ??
+        systemsCheck?.version ??
+        localOllama?.version)
       : undefined;
-  const sites = [leetcodeSite(presence, leetcode), aocSite(presence, aoc)];
+  const sites: ExtensionSiteSetup[] = [
+    leetcodeSite(presence, leetcode),
+    aocSite(presence, aoc),
+  ];
+  if (systemsCheck) sites.push(systemsCheckSite(presence, systemsCheck));
+  if (localOllama) sites.push(localOllamaSite(presence, localOllama));
+
   const granted = sites.filter((s) => s.access === "granted");
   const install = presence === "detected";
   const access = install && granted.length > 0;
-  const signin = access && granted.every((s) => s.session === "signed-in");
+  const grantedSignInSites = granted.filter((s) => s.requiresSignIn !== false);
+  const signin =
+    access &&
+    grantedSignInSites.length > 0 &&
+    grantedSignInSites.every((s) => s.session === "signed-in");
   return {
     presence,
     version,

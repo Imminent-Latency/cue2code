@@ -50,7 +50,7 @@ export type AocRunTarget = {
 export type AocRunBatchRequest = {
   runId: string;
   language: LanguageId;
-  part: 1 | 2;
+  part: number;
   day?: number;
   source?: string;
   files?: Record<string, string>;
@@ -766,11 +766,11 @@ public class AocRunner {
 }
 
 function generateCppRunnerSource(
-  part: 1 | 2,
+  part: number,
   hasSolutionClass: boolean,
   entryIncludePath = "solution.cpp",
 ): string {
-  const fnName = part === 1 ? "part1" : "part2";
+  const fnName = `part${part}`;
   const solveSection = hasSolutionClass
     ? `template <typename S>
 concept has_member_solve = requires(S s, const std::string& in) {
@@ -891,7 +891,7 @@ function hasCppSolutionClass(source: string): boolean {
 
 function makeCompileErrorResult(
   target: AocRunTarget,
-  part: 1 | 2,
+  part: number,
   language: LanguageId,
   compileError: string,
   compileMs: number,
@@ -948,7 +948,7 @@ async function runJavaBatch(
 
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-aoc-java-"));
   const timeoutMs = clampTimeout(req.timeoutMs);
-  const partMethod = req.part === 1 ? "part1" : "part2";
+  const partMethod = `part${req.part}`;
   const runEnv: Record<string, string> = {
     AOC_PART: String(req.part),
     ...(req.day !== undefined ? { AOC_DAY: String(req.day) } : {}),
@@ -1464,7 +1464,7 @@ export type AocTerminalStreamEvent =
 export type AocTerminalRunRequest = {
   runId: string;
   day: number;
-  part: 1 | 2;
+  part: number;
   language: LanguageId;
   projectDir: string;
   entryPath: string;

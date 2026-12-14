@@ -267,9 +267,9 @@ export function ExtensionSetupStage({
               )}
             </li>
             <li>
-              Choose <strong>Connect LeetCode</strong>,{" "}
-              <strong>Connect Advent of Code</strong> or both, and approve the
-              browser prompt.
+              Choose <strong>Allow access</strong> next to the sites or local
+              AI endpoints you want to use (LeetCode, Advent of Code, Systems
+              Check, or Local Ollama), and approve the browser prompt.
             </li>
             <li>Come back to this tab. It moves on by itself.</li>
           </ol>
@@ -295,7 +295,9 @@ export function ExtensionSetupStage({
         className="onboarding-connection-list extension-signin-list"
         aria-live="polite"
       >
-        {setup.sites.map((site) => (
+        {setup.sites
+          .filter((site) => site.requiresSignIn !== false)
+          .map((site) => (
           <div key={site.id} className="onboarding-connection-row">
             <StatusLine line={site.sessionLine} />
             {site.signInLabel && (

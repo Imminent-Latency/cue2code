@@ -121,6 +121,37 @@ export function bridgeStub(mode) {
       isPaidOnly: i % 7 === 6,
     })),
   };
+  const scMissionsTemplate = {
+    missions: [
+      { id: 1, title: "critical capacity", unlocked: true, solved: true, complete: true, score: 2, maxScore: 2, statusText: "2 / 2" },
+      { id: 2, title: "relay drift", unlocked: true, solved: true, complete: false, score: 1, maxScore: 3, statusText: "1 / 3" },
+      { id: 3, title: "core containment", unlocked: false, solved: false, complete: false, statusText: "locked" },
+    ],
+  };
+  const scMission1Template = {
+    mission: 1,
+    title: "critical capacity",
+    publishedDate: "2026-07-19",
+    hasInputLink: true,
+    parts: [
+      {
+        part: 1,
+        html: '<article class="mission-doc"><h1>critical capacity</h1><p>Inspect the shutdown logs to find the longest offline window.</p><pre><code>t=0 #0 disabled\nt=1 #0 enabled</code></pre></article>',
+        statText: "part 1 // 159 of 259 cadets solved (61%)",
+        locked: false,
+        solved: false,
+        hasSubmitForm: true,
+      },
+      {
+        part: 2,
+        locked: true,
+        lockedMessage: "part 2 locked // solve the previous part to unlock.",
+        solved: false,
+        hasSubmitForm: false,
+      },
+    ],
+    examples: [{ id: "ex-1", label: "Example 1", input: "t=0 #0 disabled\nt=1 #0 enabled" }],
+  };
   return `
   window.chrome = window.chrome || {};
   window.chrome.runtime = {
@@ -130,9 +161,26 @@ export function bridgeStub(mode) {
       const mode = ${JSON.stringify(mode)};
       if (mode === "checking") return;
       const signed = mode === "signed" || mode === "listfail";
-      const data = op === "ping" ? { version: "0.6.0", hasCsrfCookie: signed, leetcodePermission: true, judgeHeaderPermission: true, aocPermission: true, hasAocSessionCookie: signed }
+      const scMissions = {
+        ...${JSON.stringify(scMissionsTemplate)},
+        isSignedIn: signed,
+        username: signed ? "sam-codes" : undefined,
+        fetchedAt: Date.now(),
+      };
+      const scMissionBase = ${JSON.stringify(scMission1Template)};
+      const scMission1 = {
+        ...scMissionBase,
+        isSignedIn: signed,
+        username: signed ? "sam-codes" : undefined,
+        parts: scMissionBase.parts.map((p) => p.part === 1 ? { ...p, hasSubmitForm: signed } : p),
+        fetchedAt: Date.now(),
+      };
+      const data = op === "ping" ? { version: "0.6.0", hasCsrfCookie: signed, leetcodePermission: true, judgeHeaderPermission: true, aocPermission: true, hasAocSessionCookie: signed, systemsCheckPermission: true, hasSystemsCheckSessionCookie: signed, localOllamaPermission: true }
         : op === "status" ? (signed ? { isSignedIn: true, username: "sam-codes", isPremium: true } : { isSignedIn: false })
         : op === "aocStatus" ? (signed ? { isSignedIn: true, username: "sam-codes", stars: 14 } : { isSignedIn: false })
+        : op === "scStatus" ? (signed ? { isSignedIn: true, username: "sam-codes" } : { isSignedIn: false })
+        : op === "scMissions" ? scMissions
+        : op === "scMission" ? scMission1
         : op === "list" && mode !== "listfail" ? ${JSON.stringify(list)}
         : null;
       setTimeout(() => cb(data ? { ok: true, data } : { ok: false, error: op === "list" ? "The problem list request was not answered (HTTP 503). Try again in a moment." : "QA stub: " + op }), 60);

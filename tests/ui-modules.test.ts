@@ -15,8 +15,14 @@ import { JavaHelpLog } from "../components/java-help";
 import AocHelpChat from "../components/aoc-help";
 import type { EditorChatBinding } from "../components/use-editor-chat";
 import { initialBridgeState } from "../lib/leetcode-bridge";
+import { initialAocConnection } from "../lib/aoc-bridge";
+import { initialSystemsCheckConnection } from "../lib/systemscheck-bridge";
+import { initialLocalOllamaConnection } from "../lib/local-ollama-bridge";
 import ProblemPrescription from "../components/problem-prescription";
 import SettingsView from "../components/settings-view";
+import PuzzlesView from "../components/puzzles-view";
+import ConnectionsView from "../components/connections-view";
+import { AiConnections } from "../components/ai-connections";
 import { AiAllowanceMeter, AllowanceMeterSkeleton } from "../components/ai-allowance";
 import AgentSettings from "../components/agent-settings";
 import ProblemCatalog from "../components/problem-catalog";
@@ -52,15 +58,28 @@ test("sidebar usage reserves space without claiming figures while loading or una
   assert.doesNotMatch(failed, /loading-shape|ai-usage-value/);
 });
 
-test("Settings offers the snapshot tab and mounts its panel only when available", () => {
-  const pages = { profiles: "Profile settings", ai: "AI", ide: "IDE", connections: "Connections", reports: "Reports" };
+test("Settings offers the snapshot tab and library tab and mounts panels appropriately", () => {
+  const pages = {
+    profiles: "Profile settings",
+    ai: "AI",
+    ide: "IDE",
+    connections: "Connections",
+    library: "Catalog panel",
+    reports: "Reports",
+  };
   const showSettings = (data: string | null) => render(createElement(SettingsView, {
     page: "data", onPageChange() {}, pages: { ...pages, data },
   }));
   const local = showSettings("Snapshot shelf");
   assert.match(local, /Data &amp; snapshots/);
+  assert.match(local, /Problem library/);
   assert.match(local, /Snapshot shelf/);
   assert.doesNotMatch(showSettings(null), /Data &amp; snapshots|Snapshot shelf/);
+
+  const libraryView = render(createElement(SettingsView, {
+    page: "library", onPageChange() {}, pages: { ...pages, data: null },
+  }));
+  assert.match(libraryView, /Catalog panel/);
 });
 
 const mockEditorBinding: EditorChatBinding = {
@@ -373,7 +392,6 @@ test("ProblemPrescription labels prior-session evidence and prescriptionPolicyFo
       onOpen: () => {},
       onChoose: () => {},
       onOpenDemo: () => {},
-      onBrowse: () => {},
       onConnect: () => {},
     }),
   );
@@ -420,7 +438,6 @@ test("ProblemPrescription renders breadth rationale honestly and gates selection
         onOpen: () => {},
         onChoose: () => {},
         onOpenDemo: () => {},
-        onBrowse: () => {},
         onConnect: () => {},
       }),
     );
@@ -531,7 +548,6 @@ test("CoachText inline renders phrasing Markdown safely, and ProblemPrescription
       onOpen: () => {},
       onChoose: () => {},
       onOpenDemo: () => {},
-      onBrowse: () => {},
       onConnect: () => {},
     }),
   );
@@ -875,7 +891,6 @@ test("Today offers the demo when Bridge is missing or signed out", () => {
       onOpen: () => {},
       onChoose: () => {},
       onOpenDemo: () => {},
-      onBrowse: () => {},
       onConnect: () => {},
     }));
   const missing = today("extension-missing");
@@ -884,8 +899,9 @@ test("Today offers the demo when Bridge is missing or signed out", () => {
   assert.doesNotMatch(missing, /Browse problems|your connected LeetCode/);
   assert.match(today("signed-out"), /Sign in to LeetCode.*Try demo exercise/s);
   assert.doesNotMatch(today("checking"), /Try demo exercise/);
-  assert.match(today("ready"), /Choose my next problem/);
-  assert.doesNotMatch(today("ready"), /Try demo exercise/);
+  const readyHtml = today("ready");
+  assert.match(readyHtml, /Choose my next problem/);
+  assert.doesNotMatch(readyHtml, /Browse problems|Try demo exercise/);
 });
 
 test("Progress reserves its cards without displaying a zero history before the first read", () => {
@@ -938,4 +954,57 @@ test("Library reserves rows during the first search only when Bridge can list pr
   }));
   assert.doesNotMatch(missing, /Loading problems/);
   assert.match(missing, /Try demo exercise/);
+});
+
+test("PuzzlesView renders Collected puzzles tabs for Advent of Code and Systems Check", () => {
+  const html = render(createElement(PuzzlesView, {
+    collection: "systemscheck",
+    aocConnection: initialAocConnection(),
+    systemsCheckConnection: initialSystemsCheckConnection(),
+    onCollectionChange: () => {},
+    onAocBridgeAction: () => {},
+    onRecheckAocBridge: () => {},
+    onSystemsCheckBridgeAction: () => {},
+    onRecheckSystemsCheckBridge: () => {},
+    onOpenExtensionSetup: () => {},
+    onActiveAocDayChange: () => {},
+    onActiveSystemsCheckMissionChange: () => {},
+  }));
+  assert.match(html, /Collected puzzles/);
+  assert.match(html, /Advent of Code/);
+  assert.match(html, /Systems Check/);
+});
+
+test("ConnectionsView and AiConnections clearly explain the Cue2Code Bridge requirement for Local Ollama", () => {
+  const connHtml = render(createElement(ConnectionsView, {
+    connection: initialBridgeState(),
+    aocConnection: initialAocConnection(),
+    systemsCheckConnection: initialSystemsCheckConnection(),
+    localOllamaConnection: initialLocalOllamaConnection(),
+    busy: false,
+    onBridgeAction: () => {},
+    onRecheckBridge: () => {},
+  }));
+  assert.match(connHtml, /Local Ollama &amp; localhost AI/);
+  assert.match(connHtml, /Requires Cue2Code Bridge to reach Local Ollama/);
+
+  const aiConnHtml = render(createElement(AiConnections, {
+    agentStatus: {
+      signedIn: false,
+      providers: [
+        {
+          id: "openai-compat",
+          name: "Ollama (Local)",
+          signedIn: false,
+          transport: "Local via Cue2Code Bridge",
+          detail: "Enable Ollama (Local) in Settings.",
+        },
+      ],
+    },
+    localOllamaConnection: initialLocalOllamaConnection(),
+    busy: false,
+    onRefreshRuntimes: () => {},
+  }));
+  assert.match(aiConnHtml, /Extension setup or enable needed/);
+  assert.match(aiConnHtml, /Requires Cue2Code Bridge extension/);
 });

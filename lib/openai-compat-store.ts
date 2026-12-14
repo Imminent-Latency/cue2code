@@ -103,6 +103,7 @@ export type ResolvedOpenAiCompatProvider = OpenAiCompatProviderRecord & {
   builtIn: boolean;
   apiKeyRequired: boolean;
   supportsOllamaTagsFallback: boolean;
+  requiresExtension: boolean;
   resolvedApiKey: string | undefined;
   apiKeySource: "saved" | "env" | "none";
   defaultHeaders: Record<string, string>;
@@ -116,6 +117,7 @@ export type PublicOpenAiCompatProvider = {
   builtIn: boolean;
   apiKeyRequired: boolean;
   supportsOllamaTagsFallback: boolean;
+  requiresExtension: boolean;
   hasApiKey: boolean;
   apiKeySource: "saved" | "env" | "none";
   apiKeyPreview: string | null;
@@ -123,6 +125,20 @@ export type PublicOpenAiCompatProvider = {
   models: string[];
   structuredOutputs: OpenAiCompatStructuredMode;
 };
+
+export function isLocalhostBaseUrl(baseUrl: string): boolean {
+  try {
+    const host = new URL(baseUrl).hostname.toLowerCase();
+    return (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "[::1]"
+    );
+  } catch {
+    return false;
+  }
+}
 
 type BuiltInPresetSpec = {
   id: "ollama-cloud" | "openrouter" | "ollama-local";
@@ -301,10 +317,11 @@ export function readOpenAiCompatProviders(
       envKey,
     );
     const defaultUrl = spec.defaultBaseUrl();
+    const resolvedBaseUrl = saved?.baseUrl ?? defaultUrl;
     result.push({
       id: spec.id,
       name: saved?.name ?? spec.name,
-      baseUrl: saved?.baseUrl ?? defaultUrl,
+      baseUrl: resolvedBaseUrl,
       ...(saved?.apiKey ? { apiKey: saved.apiKey } : {}),
       ...(envVarName ? { apiKeyEnv: envVarName } : {}),
       enabled:
@@ -317,6 +334,7 @@ export function readOpenAiCompatProviders(
       builtIn: true,
       apiKeyRequired: spec.apiKeyRequired,
       supportsOllamaTagsFallback: spec.supportsOllamaTagsFallback,
+      requiresExtension: isLocalhostBaseUrl(resolvedBaseUrl),
       resolvedApiKey,
       apiKeySource,
       defaultHeaders: { ...spec.defaultHeaders },
@@ -336,6 +354,7 @@ export function readOpenAiCompatProviders(
       builtIn: false,
       apiKeyRequired: Boolean(resolvedApiKey),
       supportsOllamaTagsFallback: false,
+      requiresExtension: isLocalhostBaseUrl(envCustom.baseUrl),
       resolvedApiKey,
       apiKeySource,
       defaultHeaders: {},
@@ -356,6 +375,7 @@ export function readOpenAiCompatProviders(
       builtIn: false,
       apiKeyRequired: false,
       supportsOllamaTagsFallback: false,
+      requiresExtension: isLocalhostBaseUrl(saved.baseUrl),
       resolvedApiKey,
       apiKeySource,
       defaultHeaders: {},
@@ -391,6 +411,8 @@ export function toPublicOpenAiCompatProvider(
     builtIn: provider.builtIn,
     apiKeyRequired: provider.apiKeyRequired,
     supportsOllamaTagsFallback: provider.supportsOllamaTagsFallback,
+    requiresExtension:
+      provider.requiresExtension ?? isLocalhostBaseUrl(provider.baseUrl),
     hasApiKey: Boolean(provider.resolvedApiKey),
     apiKeySource: provider.apiKeySource,
     apiKeyPreview: maskSecretPreview(provider.resolvedApiKey),

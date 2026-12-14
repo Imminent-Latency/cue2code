@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, RefreshCw } from "lucide-react";
-import type { AocProjectSnapshot } from "@/lib/aoc-project";
+import type { LanguageId } from "@/lib/languages";
 import { FileExplorer } from "./workbench";
 
 export default function AocFileTree({
@@ -10,6 +10,9 @@ export default function AocFileTree({
   activeEntryPath,
   runnableSet,
   currentDay,
+  rootLabel,
+  ariaLabel,
+  fetchTitle,
   onSelectFile,
   onSetEntryFile,
   onCreateFile,
@@ -21,11 +24,19 @@ export default function AocFileTree({
   canFetchInput,
   onRefreshFiles,
 }: {
-  project: AocProjectSnapshot;
+  project: {
+    language: LanguageId;
+    rootDir: string;
+    files: Record<string, string>;
+    folders: string[];
+  };
   activeFile: string;
   activeEntryPath: string;
   runnableSet: Set<string>;
-  currentDay: number;
+  currentDay?: number;
+  rootLabel?: string;
+  ariaLabel?: string;
+  fetchTitle?: string;
   onSelectFile: (filePath: string) => void;
   onSetEntryFile: (filePath: string) => void;
   onCreateFile: (filePath: string) => Promise<boolean>;
@@ -37,7 +48,9 @@ export default function AocFileTree({
   canFetchInput?: boolean;
   onRefreshFiles?: () => void;
 }) {
-  const shortDirLabel = `day${String(currentDay).padStart(2, "0")}/${project.language}`;
+  const shortDirLabel =
+    rootLabel ??
+    `day${String(currentDay ?? 1).padStart(2, "0")}/${project.language}`;
 
   return (
     <FileExplorer
@@ -48,7 +61,7 @@ export default function AocFileTree({
       runnableSet={runnableSet}
       rootDir={project.rootDir}
       rootLabel={shortDirLabel}
-      ariaLabel="AoC project files"
+      ariaLabel={ariaLabel ?? "AoC project files"}
       onSelectFile={onSelectFile}
       onSetEntryFile={onSetEntryFile}
       onCreateFile={onCreateFile}
@@ -62,7 +75,10 @@ export default function AocFileTree({
             type="button"
             className="aoc-tree-fetch-btn"
             disabled={fetchingInput}
-            title="Download your personal Advent of Code input into input.txt"
+            title={
+              fetchTitle ??
+              "Download your personal Advent of Code input into input.txt"
+            }
             onClick={onFetchInput}
           >
             {fetchingInput ? (

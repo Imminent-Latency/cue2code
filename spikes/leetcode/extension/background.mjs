@@ -1,7 +1,8 @@
 import {permissionScope} from './permission-scopes.mjs';
-import {BrowserSession,AocBrowserSession} from './browser-session.mjs';
+import {BrowserSession,AocBrowserSession,SystemsCheckBrowserSession,LocalOllamaSession} from './browser-session.mjs';
 import {LeetCodeClient} from './client.mjs';
 import {AocClient} from './aoc-client.mjs';
+import {SystemsCheckClient} from './systemscheck-client.mjs';
 import {Bridge,checkSender} from './bridge.mjs';
 import {JudgeHeaders} from './judge-headers.mjs';
 import {createAcpRelay} from './acp-relay.mjs';
@@ -23,7 +24,17 @@ const lazyCookies={
 const judgeHeaders=new JudgeHeaders({netRequest:lazyNetRequest,extensionId:new URL(chrome.runtime.getURL('/')).hostname});
 const session=new BrowserSession({cookies:lazyCookies,judgeHeaders});
 const aocSession=new AocBrowserSession({cookies:lazyCookies,judgeHeaders});
-const bridge=new Bridge({client:new LeetCodeClient(session),aocClient:new AocClient(aocSession),storage:chrome.storage.local,windows:chrome.windows,tabs:chrome.tabs});
+const scSession=new SystemsCheckBrowserSession({cookies:lazyCookies,judgeHeaders});
+const localLlmSession=new LocalOllamaSession({judgeHeaders});
+const bridge=new Bridge({
+  client:new LeetCodeClient(session),
+  aocClient:new AocClient(aocSession),
+  scClient:new SystemsCheckClient(scSession),
+  localLlmSession,
+  storage:chrome.storage.local,
+  windows:chrome.windows,
+  tabs:chrome.tabs
+});
 const acpRelay=createAcpRelay({
   checkSender,
   connectNative:name=>{
@@ -43,8 +54,11 @@ async function capabilityFlags(){
     version:chrome.runtime.getManifest().version,
     hasCsrfCookie:await session.hasCsrfCookie(),
     hasAocSessionCookie:await aocSession.hasSessionCookie(),
+    hasSystemsCheckSessionCookie:await scSession.hasSessionCookie(),
     leetcodePermission:await contains({origins:['https://leetcode.com/*'],permissions:['cookies']}),
     aocPermission:await contains({origins:['https://adventofcode.com/*'],permissions:['cookies']}),
+    systemsCheckPermission:await contains({origins:['https://systemscheck.dev/*'],permissions:['cookies']}),
+    localOllamaPermission:await contains(permissionScope('ollama',chrome.runtime.getManifest())),
     judgeHeaderPermission:await contains({permissions:['declarativeNetRequestWithHostAccess']}),
     acpRelay:!firefox,
     nativeMessagingPermission:await contains({permissions:['nativeMessaging']})
@@ -62,6 +76,9 @@ function attachCookieListener(){
     }
     if(!changeInfo.removed&&changeInfo.cookie?.name==='session'&&changeInfo.cookie?.domain?.endsWith('adventofcode.com')){
       void bridge.onAocSessionCookieDetected().catch(()=>{});
+    }
+    if(!changeInfo.removed&&changeInfo.cookie?.name==='session'&&changeInfo.cookie?.domain?.endsWith('systemscheck.dev')){
+      void bridge.onSystemsCheckSessionCookieDetected().catch(()=>{});
     }
   });
 }
@@ -106,6 +123,20 @@ function reply(message,sender,sendResponse){
   if(message?.protocol===1&&['diagnostics','judgeDiagnostics'].includes(message.op)){
     try{checkSender(sender);}catch{sendResponse({ok:false,error:'Untrusted caller',errorCode:'UNTRUSTED_CALLER'});return false;}
     (async()=>({...(await capabilityFlags()),requests:await (message.op==='judgeDiagnostics'?session.judgeDiagnostics():session.diagnostics()),headerCleanupFailed:judgeHeaders.cleanupFailed}))().then(data=>sendResponse({ok:true,data})).catch(()=>sendResponse({ok:false,error:'Could not read extension diagnostics',errorCode:'DIAGNOSTICS_ERROR'}));return true;
+  }
+  if(message?.protocol===1&&message.op==='localLlmRequest'){
+    try{checkSender(sender);}catch{sendResponse({ok:false,error:'Untrusted caller',errorCode:'UNTRUSTED_CALLER'});return false;}
+    (async()=>{
+      const ollamaScope=permissionScope('ollama',chrome.runtime.getManifest());
+      const hasOllamaPerm=await chrome.permissions.contains(ollamaScope).catch(()=>false);
+      if(!hasOllamaPerm){
+        sendResponse({ok:false,error:'Grant Local Ollama access in Cue2Code Bridge (Extension setup → Site access) before calling localhost AI endpoints.',errorCode:'LOCAL_LLM_PERMISSION_MISSING'});
+        return;
+      }
+      const data=await bridge.dispatch(message,sender);
+      sendResponse({ok:true,data});
+    })().catch(error=>sendResponse({ok:false,error:error.message,errorCode:error.code||'BRIDGE_ERROR'}));
+    return true;
   }
   bridge.dispatch(message,sender).then(async data=>{
     if(message?.op==='ping'){

@@ -44,6 +44,7 @@ function isolatedProviderEnv(
     OPENAI_COMPAT_BASE_URL: undefined,
     OPENAI_COMPAT_API_KEY: undefined,
     OPENAI_COMPAT_MODELS: undefined,
+    C2C_LOCAL_LLM_DIRECT: undefined,
     ...extra,
   };
 }
@@ -184,9 +185,15 @@ test("provider config store resolves env keys, persists 0o600 files, masks secre
         const ollama = initial.find((p) => p.id === "ollama-cloud");
         assert.ok(ollama);
         assert.equal(ollama.enabled, true);
+        assert.equal(ollama.requiresExtension, false);
         assert.equal(ollama.apiKeySource, "env");
         assert.equal(ollama.resolvedApiKey, "ollama-secret-12345678");
+        const ollamaLocal = initial.find((p) => p.id === "ollama-local");
+        assert.ok(ollamaLocal);
+        assert.equal(ollamaLocal.requiresExtension, true);
         const pub = toPublicOpenAiCompatProvider(ollama);
+        assert.equal(pub.requiresExtension, false);
+        assert.equal(toPublicOpenAiCompatProvider(ollamaLocal).requiresExtension, true);
         assert.equal(pub.hasApiKey, true);
         assert.equal(pub.apiKeyPreview, "••••5678");
         assert.equal((pub as any).apiKey, undefined);
@@ -203,6 +210,18 @@ test("provider config store resolves env keys, persists 0o600 files, masks secre
           },
           file,
         );
+        assert.equal(saved.requiresExtension, false);
+        const customLocal = upsertOpenAiCompatProvider(
+          {
+            id: "local-vllm",
+            name: "Local vLLM",
+            baseUrl: "http://127.0.0.1:8000/v1",
+            enabled: true,
+          },
+          file,
+        );
+        assert.equal(customLocal.requiresExtension, true);
+        assert.equal(deleteOpenAiCompatProvider("local-vllm", file), true);
         assert.equal(saved.baseUrl, "https://api.together.xyz/v1");
         assert.equal(saved.apiKeySource, "saved");
         assert.equal(statSync(file).mode & 0o777, 0o600);
@@ -409,6 +428,7 @@ test("OpenAiCompatRuntime lists /models, falls back to /api/tags, executes tools
             C2C_OPENAI_PROVIDERS_FILE: file,
             OLLAMA_CLOUD_BASE_URL: baseUrl,
             OLLAMA_API_KEY: secretKey,
+            C2C_LOCAL_LLM_DIRECT: "1",
           },
           async () => {
             upsertOpenAiCompatProvider(
@@ -501,7 +521,7 @@ test("OpenAiCompatRuntime respects AbortSignal during HTTP requests", async () =
       },
       async (baseUrl) => {
         await withEnv(
-          isolatedProviderEnv(file),
+          isolatedProviderEnv(file, { C2C_LOCAL_LLM_DIRECT: "1" }),
           async () => {
             upsertOpenAiCompatProvider(
               {
@@ -643,7 +663,7 @@ test("AgentRuntime.run executes validateOutput + evidence audit + revision loop 
       },
       async (baseUrl) => {
         await withEnv(
-          isolatedProviderEnv(file),
+          isolatedProviderEnv(file, { C2C_LOCAL_LLM_DIRECT: "1" }),
           async () => {
             upsertOpenAiCompatProvider(
               {
@@ -743,7 +763,7 @@ test("OpenAiCompatRuntime executes inline JSON tool call emitted in content and 
         );
       },
       async (baseUrl) => {
-        await withEnv(isolatedProviderEnv(file), async () => {
+        await withEnv(isolatedProviderEnv(file, { C2C_LOCAL_LLM_DIRECT: "1" }), async () => {
           upsertOpenAiCompatProvider(
             {
               id: "ollama-cloud",
@@ -917,7 +937,7 @@ test("OpenAiCompatRuntime breaks 2-round no-op loops and AgentRuntime separates 
         );
       },
       async (baseUrl) => {
-        await withEnv(isolatedProviderEnv(file), async () => {
+        await withEnv(isolatedProviderEnv(file, { C2C_LOCAL_LLM_DIRECT: "1" }), async () => {
           upsertOpenAiCompatProvider(
             {
               id: "ollama-cloud",
@@ -1020,7 +1040,7 @@ test("openai-compat fast-fails hard quota 429 errors without retrying while retr
         );
       },
       async (baseUrl) => {
-        await withEnv(isolatedProviderEnv(file), async () => {
+        await withEnv(isolatedProviderEnv(file, { C2C_LOCAL_LLM_DIRECT: "1" }), async () => {
           upsertOpenAiCompatProvider(
             {
               id: "ollama-cloud",

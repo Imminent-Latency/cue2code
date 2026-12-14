@@ -9,8 +9,8 @@ const enc = encodeURIComponent;
 
 const STATIC_PAGES = [
   ["today", "/"],
-  ["catalog", "/catalog"],
-  ["aoc", "/aoc"],
+  ["puzzles-aoc", "/puzzles/aoc"],
+  ["puzzles-systemscheck", "/puzzles/systemscheck"],
   ["progress-overview", "/progress"],
   ["progress-skills", "/progress/skills"],
   ["progress-sessions", "/progress/sessions"],
@@ -26,6 +26,8 @@ const STATIC_PAGES = [
   ["settings-connections", "/settings/connections"],
   ["settings-data", "/settings/data"],
   ["settings-reports", "/settings/reports"],
+  ["settings-library", "/settings/library"],
+  ["extension", "/extension"],
   ["docs", "/docs", "plain"],
   ["docs-leaderboards", "/docs/leaderboards", "plain"],
   ["docs-evals", "/docs/evals", "plain"],
@@ -65,7 +67,7 @@ export default async function pages({ api }) {
   await attempt(async () => {
     const aoc = await api("/api/aoc");
     const days = (aoc.days ?? aoc.calendar?.days ?? []).filter((d) => d.unlocked !== false).map((d) => d.day);
-    for (const day of days.slice(0, 2)) add(`aoc-day-${day}`, `/aoc/day/${day}`, { ready: ".wb-workbench, .aoc-page .empty-state" });
+    for (const day of days.slice(0, 2)) add(`puzzles-aoc-day-${day}`, `/puzzles/aoc/day/${day}`, { ready: ".wb-workbench, .puzzles-page .empty-state" });
   });
   await attempt(async () => {
     const diagnostics = await api("/api/diagnostics?offset=0");

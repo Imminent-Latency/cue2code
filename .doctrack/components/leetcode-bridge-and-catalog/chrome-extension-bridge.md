@@ -4,6 +4,7 @@ type: component
 files:
   - spikes/leetcode/client.mjs
   - spikes/leetcode/aoc-client.mjs
+  - spikes/leetcode/systemscheck-client.mjs
   - spikes/leetcode/extension/manifest.json
   - spikes/leetcode/extension/permission-scopes.mjs
   - spikes/leetcode/extension/setup.html
@@ -17,6 +18,7 @@ files:
   - spikes/leetcode/extension/browser-session.mjs
   - spikes/leetcode/extension/client.mjs
   - spikes/leetcode/extension/aoc-client.mjs
+  - spikes/leetcode/extension/systemscheck-client.mjs
   - spikes/leetcode/extension/judge-headers.mjs
   - spikes/leetcode/extension/origins.mjs
   - spikes/leetcode/extension/acp-relay.mjs
@@ -40,7 +42,7 @@ related:
   - "[[references/imported/spikes-leetcode-README|spikes/leetcode README]]"
 aliases:
   - "Chrome Extension Bridge"
-summary: "Implements the MV3 Chrome/Firefox extension (Cue2Code Bridge v0.4.1), icon/packaging scripts, origin-guarded RPC bridge for authenticated LeetCode and AoC 2026 access, and Chromium Native Messaging ACP relay."
+summary: "Implements the MV3 Chrome/Firefox extension (Cue2Code Bridge v0.5.0), icon/packaging scripts, origin-guarded RPC bridge for authenticated LeetCode, AoC 2026, Systems Check, and Local Ollama access, and Chromium Native Messaging ACP relay."
 ---
 
 # Chrome Extension Bridge
@@ -49,16 +51,16 @@ summary: "Implements the MV3 Chrome/Firefox extension (Cue2Code Bridge v0.4.1), 
 > This MV3 extension injects browser session cookies via credentialed worker fetches so Cue2Code never handles raw auth tokens across origins. It serializes requests on a local queue, tracks judge jobs in `chrome.storage.local`, and relays ACP traffic on Chromium.
 
 ## Responsibility
-Implements the Manifest V3 Chromium and Firefox extension (`Cue2Code Bridge`, v`0.4.1`), PNG icons, and build/packaging scripts, exposing (a) an origin-restricted `chrome.runtime.onMessageExternal` RPC bridge so the Cue2Code web app (`https://cue2code.com` and local dev) can query LeetCode and Advent of Code 2026, run/submit solutions using the browser's existing authenticated session cookies without exporting session tokens, and maintain an idempotent local judge journal, and (b) an origin-restricted `chrome.runtime.onConnectExternal` Native Messaging ACP/MCP relay (`cue2code-acp-v1`) so local or hosted Cue2Code pages can drive the local companion host (`com.cue2code.acp`) without a local webserver.
+Implements the Manifest V3 Chromium and Firefox extension (`Cue2Code Bridge`, v`0.5.0`), PNG icons, and build/packaging scripts, exposing (a) an origin-restricted `chrome.runtime.onMessageExternal` RPC bridge so the Cue2Code web app (`https://cue2code.com` and local dev) can query LeetCode, Advent of Code 2026, Systems Check, and loopback Local Ollama endpoints using browser-managed permissions and session cookies without exporting tokens, and (b) an origin-restricted `chrome.runtime.onConnectExternal` Native Messaging ACP/MCP relay (`cue2code-acp-v1`) so local or hosted Cue2Code pages can drive the local companion host (`com.cue2code.acp`) without a local webserver.
 
 ## Architecture & Key Symbols
 
 ### `spikes/leetcode/extension/manifest.json`, `origins.mjs`, `prepare-extension.mjs`, `generate-icons.mjs` & `package-extension.mjs`
 - **`manifest.json`**: MV3 Chromium service worker (`chromium-background.mjs`, `"type": "module"`), `"homepage_url": "https://cue2code.com"`, `"icons"` (`16`/`32`/`48`/`128` PNGs under `extension/icons/`), `"minimum_chrome_version": "120"`, `"incognito": "not_allowed"`, pinned dev RSA public `key` (`lodbloofininlhaelhppdkahkfiglmbm`).
   - **Permissions**: Install with `storage`. Cookie access, request rules and native messaging are optional.
-  - **Optional Host Permissions**: `https://leetcode.com/*`, `https://adventofcode.com/*`.
+  - **Optional Host Permissions**: `https://leetcode.com/*`, `https://adventofcode.com/*`, `https://systemscheck.dev/*`, `http://127.0.0.1/*`, `http://localhost/*`.
   - **Externally Connectable**: `http://127.0.0.1/*`, `http://localhost/*`, `https://cue2code.com/*`, plus any `--origin https://...` entries configured via `prepare-extension.mjs`.
-  - **CSP**: `script-src 'self'; object-src 'none'; connect-src https://leetcode.com https://adventofcode.com`.
+  - **CSP**: `script-src 'self'; object-src 'none'; connect-src https://leetcode.com https://adventofcode.com https://systemscheck.dev http://127.0.0.1:* http://localhost:*`.
 - **`origins.mjs`**: Generated module exporting `ALLOWED_ORIGINS` (`http://127.0.0.1:4318`, `http://localhost:4318`, `https://cue2code.com`, plus validated `--origin https://...` targets) consumed by `bridge.mjs`'s `checkSender()`.
 - **`prepare-extension.mjs`**: Syncs client sources, derives the dev extension ID, updates `externally_connectable.matches` and `extension/origins.mjs`, copies `client.mjs` / `aoc-client.mjs` into `extension/`, and writes `spikes/leetcode/public/extension-config.js`.
 - **`generate-icons.mjs`**: Deterministic pure-Node SDF PNG + SVG generator producing `16`, `32`, `48`, and `128` px dark terminal (`>_`) icons under `extension/icons/` plus `tools/extension-icon.svg`. The same command renders the web app’s 32, 48, 180, 192, and 512px PNGs under `public/brand/` using the same artwork.

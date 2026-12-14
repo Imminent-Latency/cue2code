@@ -128,7 +128,8 @@ function defaultCategoryForElement(
     region === "reflection-message" ||
     region === "evaluation" ||
     region === "reference-help" ||
-    region === "aoc-reference-help"
+    region === "aoc-reference-help" ||
+    region === "systemscheck-reference-help"
   ) {
     return "AI / Coach response";
   }

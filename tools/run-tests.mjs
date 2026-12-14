@@ -41,6 +41,7 @@ for (const key of [
   "C2C_OPENAI_PROVIDERS_FILE",
   "C2C_EVALS_DIR",
   "C2C_PORT",
+  "C2C_LOCAL_LLM_DIRECT",
   "DUO_AGENT_MODEL",
   "DUO_DATABASE",
   "DUO_TRACE_DATABASE",
@@ -55,6 +56,7 @@ for (const key of [
   "DUO_OPENAI_PROVIDERS_FILE",
   "DUO_EVALS_DIR",
   "DUO_PORT",
+  "DUO_LOCAL_LLM_DIRECT",
 ]) {
   delete env[key];
 }

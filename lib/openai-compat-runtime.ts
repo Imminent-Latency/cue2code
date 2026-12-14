@@ -22,11 +22,16 @@ import {
 } from "./platform";
 import {
   getOpenAiCompatProvider,
+  isLocalhostBaseUrl,
   parseOpenAiCompatModelId,
   readOpenAiCompatProviders,
   type OpenAiCompatStructuredMode,
   type ResolvedOpenAiCompatProvider,
 } from "./openai-compat-store";
+import {
+  localLlmDirectBypassEnabled,
+  requestLocalLlmViaBridge,
+} from "./local-llm-bridge";
 import {
   normalizeSafeError,
   redactStringPatterns,
@@ -90,12 +95,34 @@ export function stripThinkTags(text: string): string {
 }
 
 function isLocalhostUrl(baseUrl: string): boolean {
-  try {
-    const host = new URL(baseUrl).hostname.toLowerCase();
-    return host === "localhost" || host === "127.0.0.1" || host === "::1";
-  } catch {
-    return false;
+  return isLocalhostBaseUrl(baseUrl);
+}
+
+function shouldRouteViaExtension(provider: ResolvedOpenAiCompatProvider): boolean {
+  return (
+    (provider.requiresExtension ?? isLocalhostUrl(provider.baseUrl)) &&
+    !localLlmDirectBypassEnabled()
+  );
+}
+
+async function fetchProviderHttp(
+  provider: ResolvedOpenAiCompatProvider,
+  url: string,
+  init: { method: "GET" | "POST"; headers: Record<string, string>; body?: string },
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<{ status: number; ok: boolean; headers: Headers; text: string }> {
+  if (shouldRouteViaExtension(provider)) {
+    return requestLocalLlmViaBridge({
+      url,
+      method: init.method,
+      headers: init.headers,
+      body: init.body,
+      timeoutMs,
+      signal,
+    });
   }
+  return fetchJsonWithTimeout(url, init, timeoutMs, signal);
 }
 
 function buildHeaders(
@@ -425,9 +452,10 @@ export class OpenAiCompatRuntime {
 
     if (shouldProbeRemote) {
       const timeoutMs =
-        options?.timeoutMs ?? (isLocalhostUrl(provider.baseUrl) ? 1500 : 5000);
+        options?.timeoutMs ?? (isLocalhostUrl(provider.baseUrl) ? 5000 : 5000);
       try {
-        const res = await fetchJsonWithTimeout(
+        const res = await fetchProviderHttp(
+          provider,
           `${provider.baseUrl}/models`,
           {
             method: "GET",
@@ -446,7 +474,8 @@ export class OpenAiCompatRuntime {
 
       if (discovered.length === 0 && provider.supportsOllamaTagsFallback) {
         try {
-          const tagsRes = await fetchJsonWithTimeout(
+          const tagsRes = await fetchProviderHttp(
+            provider,
             ollamaTagsUrl(provider.baseUrl),
             {
               method: "GET",
@@ -563,22 +592,25 @@ export class OpenAiCompatRuntime {
       const hasCreds = !p.apiKeyRequired || Boolean(p.resolvedApiKey);
       const cached = this.cache.get(this.catalogKey(p.id));
       const count = cached?.models.length ?? p.models?.length;
+      const viaBridge = p.requiresExtension ?? isLocalhostUrl(p.baseUrl);
       let detail: string;
       if (!hasCreds) {
         detail = p.apiKeyEnv
           ? `Set ${p.apiKeyEnv} or add a key in Settings → AI.`
           : "Add an API key in Settings → AI.";
       } else if (!p.enabled) {
-        detail = `Disabled (${p.baseUrl})`;
+        detail = `Disabled (${p.baseUrl})${viaBridge ? " · requires Cue2Code Bridge" : ""}`;
       } else if (cached?.error && !count) {
-        detail = `Configured (${p.baseUrl}) · ${cached.error}`;
+        detail = `${viaBridge ? "Requires Cue2Code Bridge" : `Configured (${p.baseUrl})`} · ${cached.error}`;
       } else {
-        detail = `Ready · ${p.baseUrl}`;
+        detail = `${viaBridge ? "Ready via Cue2Code Bridge" : "Ready"} · ${p.baseUrl}`;
       }
       statuses.push({
         id: "openai-compat",
         name: p.name,
-        transport: "OpenAI-compatible HTTP",
+        transport: viaBridge
+          ? "Local via Cue2Code Bridge"
+          : "OpenAI-compatible HTTP",
         signedIn: Boolean(p.enabled && hasCreds),
         plan: p.apiKeySource === "env" ? p.apiKeyEnv ?? "env" : null,
         detail,
@@ -620,7 +652,7 @@ export class OpenAiCompatRuntime {
     };
     const res = await this.fetchProviderModelEntries(probeProvider, {
       force: true,
-      timeoutMs: isLocalhostUrl(provider.baseUrl) ? 2500 : 8000,
+      timeoutMs: isLocalhostUrl(provider.baseUrl) ? 8000 : 8000,
     });
     const latencyMs = Date.now() - startedAt;
     const rawModels = res.models
@@ -829,7 +861,8 @@ export class OpenAiCompatRuntime {
 
             let res: { status: number; ok: boolean; headers: Headers; text: string };
             try {
-              res = await fetchJsonWithTimeout(
+              res = await fetchProviderHttp(
+                activeProvider,
                 `${activeProvider.baseUrl}/chat/completions`,
                 {
                   method: "POST",
@@ -1453,7 +1486,8 @@ export class OpenAiCompatRuntime {
         const res = await withSecretRedactionScope(
           collectProviderSecrets(provider),
           () =>
-            fetchJsonWithTimeout(
+            fetchProviderHttp(
+              provider,
               `${provider.baseUrl}/chat/completions`,
               {
                 method: "POST",

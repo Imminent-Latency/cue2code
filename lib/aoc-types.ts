@@ -46,7 +46,7 @@ export type AocRunResult = {
   targetKind: "example" | "puzzle" | "terminal";
   targetId?: string;
   targetLabel: string;
-  part: 1 | 2;
+  part: number;
   language: LanguageId;
   status: AocRunStatus;
   command?: string;
@@ -109,7 +109,7 @@ export type AocHelpEntry = {
   generatedAt?: number;
   error?: string;
   editor?: EditorChatContext;
-  part?: 1 | 2;
+  part?: number;
   activeFile?: string;
   entryPath?: string;
   snapshotId?: string;
@@ -251,7 +251,7 @@ export type AocSolutionRecord = {
   id: string;
   year: number;
   day: number;
-  part: 1 | 2;
+  part: number;
   language: LanguageId;
   entryPath?: string;
   answer: string;

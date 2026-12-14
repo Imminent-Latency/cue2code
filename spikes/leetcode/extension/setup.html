@@ -18,8 +18,8 @@
 
       <section aria-labelledby="site-access">
         <div class="section-heading">
-          <h2 id="site-access">Site access</h2>
-          <p>Choose which practice sites Cue2Code can use through this browser.</p>
+          <h2 id="site-access">Site &amp; local AI access</h2>
+          <p>Choose which practice sites and local AI endpoints Cue2Code can reach through this browser.</p>
         </div>
         <ul class="sites">
           <li class="site" data-scope="leetcode">
@@ -42,6 +42,28 @@
             <div class="site-actions">
               <button type="button" data-grant aria-label="Allow access to Advent of Code" disabled>Allow access</button>
               <button type="button" data-remove aria-label="Remove access to Advent of Code" hidden>Remove access</button>
+            </div>
+          </li>
+          <li class="site" data-scope="systemscheck">
+            <div>
+              <h3>Systems Check</h3>
+              <p>systemscheck.dev</p>
+            </div>
+            <span class="access-status" data-status aria-live="polite">Checking access</span>
+            <div class="site-actions">
+              <button type="button" data-grant aria-label="Allow access to Systems Check" disabled>Allow access</button>
+              <button type="button" data-remove aria-label="Remove access to Systems Check" hidden>Remove access</button>
+            </div>
+          </li>
+          <li class="site" data-scope="ollama">
+            <div>
+              <h3>Local Ollama</h3>
+              <p>127.0.0.1 · localhost</p>
+            </div>
+            <span class="access-status" data-status aria-live="polite">Checking access</span>
+            <div class="site-actions">
+              <button type="button" data-grant aria-label="Allow access to Local Ollama" disabled>Allow access</button>
+              <button type="button" data-remove aria-label="Remove access to Local Ollama" hidden>Remove access</button>
             </div>
           </li>
         </ul>

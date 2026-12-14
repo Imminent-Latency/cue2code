@@ -64,9 +64,9 @@ Implements the 5-step first-run profile onboarding wizard (`WelcomeOnboarding`),
 > - Step 4 runs `useExtensionSetupWatch` only while active and demotes the advance button to secondary until extension setup completes. Step 5 omits a separate LeetCode row since Extension covers it.
 
 ### `lib/extension-setup.ts`
-- **`deriveExtensionSetup(leetcode, aoc?)`** -> `ExtensionSetup`: Pure function over [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]] and [[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]] probes without storing state.
+- **`deriveExtensionSetup(leetcode, aoc?, systemsCheck?, localOllama?)`** -> `ExtensionSetup`: Pure function over [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]], [[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]], `lib/systemscheck-bridge.ts`, and `lib/local-ollama-bridge.ts` without storing state.
   - `presence`: `"checking" | "missing" | "unsupported" | "blocked" | "detected"`. `latestAnswer` selects the probe with newer `checkedAt` so stale site answers cannot mask removed extensions.
-  - `sites`: `ExtensionSiteSetup` per `ExtensionSiteId` (`"leetcode" | "aoc"`) carrying `access` (`"unknown" | "needed" | "outdated" | "granted"`), `session` (`"unknown" | "signed-out" | "signed-in" | "attention"`), `accessLine`, `sessionLine`, and `signInLabel`.
+  - `sites`: `ExtensionSiteSetup` per `ExtensionSiteId` (`"leetcode" | "aoc" | "systemscheck" | "ollama"`) carrying `access` (`"unknown" | "needed" | "outdated" | "granted"`), `session` (`"unknown" | "signed-out" | "signed-in" | "attention"`), `requiresSignIn`, `accessLine`, `sessionLine`, and `signInLabel`.
   - `done` (`EXTENSION_SETUP_STAGES`: `install`, `access`, `signin`): Tracks extension response, site permission, and signed-in state, computing `stage`, `complete`, and `summary`.
 - **`furthestOpenStage(setup)`** & **`sitesAwaitingAccess(setup)`**: Expose furthest unlocked stage and sites still needing permission checks.
 - **`chromeWebStoreUrl(id)`**, `EXTENSION_RELEASES_URL`, and `EXTENSION_NAME` (`"Cue2Code Bridge"`): Publish store/release URLs and display name.
@@ -97,7 +97,8 @@ Settings opens on Profiles (also handling legacy General URLs) using the workspa
 - **Account**: Rendered when host supplies `accountSettings`.
 - **AI**: `AiSettingsSections` (`components/ai-connections.tsx`) switches between **Models** (`AgentSettings`) and **Providers** (`AiConnections`) in custom mode via `SectionSwitch` and `aiSettingsSection`.
 - **IDE**: Standalone IDE link, demo exercise, and language runtime checks.
-- **Connections**: Browser extension status, extension setup link, and LeetCode/Advent of Code bridge status and sign-in actions.
+- **Connections**: Browser extension status, extension setup link, and LeetCode, Advent of Code, Systems Check, and Local Ollama bridge status and sign-in actions.
+- **Problem library**: Hosts `ProblemCatalog` (`/settings/library`, aliasing `/catalog`) as an opt-in diagnostics catalog rather than primary navigation.
 - **Data & snapshots**: Shown when workspace state advertises snapshot support (redirecting to Profiles otherwise); **Reports** remains independently available.
 
 > [!info]- Details: kept-mounted AI subviews

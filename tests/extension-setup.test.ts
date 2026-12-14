@@ -30,6 +30,14 @@ import {
   type BridgeConnection,
   type BridgeSender,
 } from "../lib/leetcode-bridge";
+import {
+  probeLocalOllamaBridge,
+  type LocalOllamaConnection,
+} from "../lib/local-ollama-bridge";
+import {
+  probeSystemsCheckBridge,
+  type SystemsCheckConnection,
+} from "../lib/systemscheck-bridge";
 
 const NOW = 1_700_000_000_000;
 
@@ -409,4 +417,54 @@ test("the store link is built only from a published extension ID", () => {
     chromeWebStoreUrl(storeId),
     `https://chromewebstore.google.com/detail/${storeId}`,
   );
+});
+
+test("4-arg deriveExtensionSetup tracks Systems Check and Local Ollama (no sign-in required) alongside LeetCode and AoC", async () => {
+  const send = extension({
+    ping: {
+      version: "0.5.0",
+      leetcodePermission: true,
+      aocPermission: true,
+      systemsCheckPermission: true,
+      localOllamaPermission: true,
+    },
+    status: { isSignedIn: true, username: "ada" },
+    aocStatus: { isSignedIn: true, username: "ada-aoc", stars: 2 },
+    scStatus: { isSignedIn: true, username: "cadet@orion.ship" },
+  });
+  const [lc, aoc, sc, ollama]: [
+    BridgeConnection,
+    AocConnection,
+    SystemsCheckConnection,
+    LocalOllamaConnection,
+  ] = [
+    await probeLeetCodeBridge(send, NOW),
+    await probeAocBridge(send, NOW),
+    await probeSystemsCheckBridge(send, NOW),
+    await probeLocalOllamaBridge(send, NOW),
+  ];
+  const ready = deriveExtensionSetup(lc, aoc, sc, ollama);
+  assert.equal(ready.complete, true);
+  assert.deepEqual(ready.sites.map((s) => s.id), ["leetcode", "aoc", "systemscheck", "ollama"]);
+  assert.equal(ready.sites[2].session, "signed-in");
+  assert.equal(ready.sites[2].sessionLine.label, "Signed in to Systems Check as cadet@orion.ship");
+  assert.equal(ready.sites[3].requiresSignIn, false);
+  assert.equal(ready.sites[3].access, "granted");
+  assert.equal(ready.sites[3].sessionLine.label, "Local Ollama ready via Cue2Code Bridge");
+
+  // Bridge < 0.5.0 marks Systems Check and Local Ollama as outdated while newer sites await access.
+  const oldSend = extension({
+    ping: { version: "0.4.1", leetcodePermission: true, aocPermission: true },
+    status: { isSignedIn: true, username: "ada" },
+    aocStatus: { isSignedIn: true, username: "ada-aoc", stars: 0 },
+  });
+  const outdated = deriveExtensionSetup(
+    await probeLeetCodeBridge(oldSend, NOW),
+    await probeAocBridge(oldSend, NOW),
+    await probeSystemsCheckBridge(oldSend, NOW),
+    await probeLocalOllamaBridge(oldSend, NOW),
+  );
+  assert.equal(outdated.sites[2].access, "outdated");
+  assert.equal(outdated.sites[3].access, "outdated");
+  assert.deepEqual(sitesAwaitingAccess(outdated), ["systemscheck", "ollama"]);
 });

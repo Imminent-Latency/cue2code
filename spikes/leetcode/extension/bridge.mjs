@@ -18,12 +18,21 @@ const resultKeys=['state','status_code','status_msg','status_message','correct_a
 
 export class Bridge {
   queue=Promise.resolve();
-  constructor({client,aocClient,storage,windows,tabs}){this.client=client;this.aocClient=aocClient;this.storage=storage;this.windows=windows;this.tabs=tabs;}
+  constructor({client,aocClient,scClient,localLlmSession,storage,windows,tabs}){this.client=client;this.aocClient=aocClient;this.scClient=scClient;this.localLlmSession=localLlmSession;this.storage=storage;this.windows=windows;this.tabs=tabs;}
   dispatch(message,sender){
     try{checkSender(sender);}catch(error){return Promise.reject(error);}
-    if(!message||message.protocol!==1||typeof message.op!=='string'||JSON.stringify(message).length>250000)return Promise.reject(new Error('Invalid extension message'));
-    // Serialize operations so concurrent Run/Submit requests cannot race the journal.
+    if(!message||message.protocol!==1||typeof message.op!=='string')return Promise.reject(new Error('Invalid extension message'));
+    const maxLen=message.op==='localLlmRequest'?4000000:250000;
+    if(JSON.stringify(message).length>maxLen)return Promise.reject(new Error('Invalid extension message'));
+    // Run local LLM HTTP calls outside the serialized puzzle/judge queue so
+    // long completions never block LeetCode, AoC, Systems Check, or concurrent turns.
+    if(message.op==='localLlmRequest')return this.handleLocalLlm(message.args??{});
+    // Serialize puzzle/judge operations so concurrent Run/Submit requests cannot race the journal.
     const promise=this.queue.then(()=>this.handle(message,sender));this.queue=promise.catch(()=>{});return promise;
+  }
+  async handleLocalLlm(args){
+    if(!this.localLlmSession)throw new Error('Local AI proxy is unavailable.');
+    return this.localLlmSession.request(args);
   }
   async save(job){await this.storage.set({[recordPrefix+job.id]:job});return job;}
   async read(id){key(id);const data=await this.storage.get(recordPrefix+id);if(!data[recordPrefix+id])throw new Error('Unknown request ID');return data[recordPrefix+id];}
@@ -46,8 +55,18 @@ export class Bridge {
     }
     return status;
   }
+  async scAuth(){
+    if(!this.scClient)throw new Error('Systems Check support is unavailable.');
+    const status=await this.scClient.status();
+    if(!status?.isSignedIn){
+      const err=new Error('Sign in to Systems Check in this browser, then return here to reconnect.');
+      err.code='SIGNED_OUT';
+      throw err;
+    }
+    return status;
+  }
   async openAuthWindow(args={},sender){
-    const url=args.mode==='verify'?'https://leetcode.com/':args.mode==='login'?'https://leetcode.com/accounts/login/':args.mode==='aoc-login'?'https://adventofcode.com/2026/auth/login':null;
+    const url=args.mode==='verify'?'https://leetcode.com/':args.mode==='login'?'https://leetcode.com/accounts/login/':args.mode==='aoc-login'?'https://adventofcode.com/2026/auth/login':args.mode==='sc-login'?'https://systemscheck.dev/login':null;
     if(!url)throw new Error('Invalid auth window mode');
     if(!this.windows?.create)throw new Error('Popup window management unavailable');
     const existing=(await this.storage.get(authWindowKey))?.[authWindowKey];
@@ -94,7 +113,7 @@ export class Bridge {
   onSessionCookieDetected(){
     const promise=this.queue.then(async()=>{
       const existing=(await this.storage.get(authWindowKey))?.[authWindowKey];
-      if(!Number.isInteger(existing?.windowId)||existing.mode==='aoc-login')return {closed:false};
+      if(!Number.isInteger(existing?.windowId)||(existing.mode!=='login'&&existing.mode!=='verify'))return {closed:false};
       const raw=await this.client.status();
       if(!raw?.isSignedIn)return {closed:false};
       return this.closeAuthWindow();
@@ -108,6 +127,18 @@ export class Bridge {
       const existing=(await this.storage.get(authWindowKey))?.[authWindowKey];
       if(!Number.isInteger(existing?.windowId)||existing.mode!=='aoc-login')return {closed:false};
       const raw=await this.aocClient.status();
+      if(!raw?.isSignedIn)return {closed:false};
+      return this.closeAuthWindow();
+    });
+    this.queue=promise.catch(()=>{});
+    return promise;
+  }
+  onSystemsCheckSessionCookieDetected(){
+    const promise=this.queue.then(async()=>{
+      if(!this.scClient)return {closed:false};
+      const existing=(await this.storage.get(authWindowKey))?.[authWindowKey];
+      if(!Number.isInteger(existing?.windowId)||existing.mode!=='sc-login')return {closed:false};
+      const raw=await this.scClient.status();
       if(!raw?.isSignedIn)return {closed:false};
       return this.closeAuthWindow();
     });
@@ -177,6 +208,41 @@ export class Bridge {
       if(!answer||answer.length>500||/[\r\n]/.test(answer))throw new Error('Invalid Advent of Code answer.');
       await this.aocAuth();
       return this.aocClient.submit(year,day,level,answer);
+    }
+    if(op==='scStatus'){
+      if(!this.scClient)throw new Error('Systems Check support is unavailable.');
+      const raw=await this.scClient.status();
+      if(raw?.isSignedIn){
+        const existing=(await this.storage.get(authWindowKey))?.[authWindowKey];
+        if(existing?.mode==='sc-login')await this.closeAuthWindow(sender);
+      }
+      return raw;
+    }
+    if(op==='scMissions'){
+      if(!this.scClient)throw new Error('Systems Check support is unavailable.');
+      return this.scClient.missions();
+    }
+    if(op==='scMission'){
+      if(!this.scClient)throw new Error('Systems Check support is unavailable.');
+      const mission=Number(args.mission);
+      if(!Number.isInteger(mission)||mission<1||mission>999)throw new Error('Invalid Systems Check mission.');
+      return this.scClient.mission(mission);
+    }
+    if(op==='scInput'){
+      const mission=Number(args.mission);
+      if(!Number.isInteger(mission)||mission<1||mission>999)throw new Error('Invalid Systems Check mission.');
+      await this.scAuth();
+      return {mission,input:await this.scClient.input(mission)};
+    }
+    if(op==='scSubmit'){
+      const mission=Number(args.mission);
+      const part=Number(args.part);
+      const answer=typeof args.answer==='string'?args.answer.trim():'';
+      if(!Number.isInteger(mission)||mission<1||mission>999)throw new Error('Invalid Systems Check mission.');
+      if(!Number.isInteger(part)||part<1||part>20)throw new Error('Invalid Systems Check part.');
+      if(!answer||answer.length>500||/[\r\n]/.test(answer))throw new Error('Invalid Systems Check answer.');
+      await this.scAuth();
+      return this.scClient.submit(mission,part,answer);
     }
     throw new Error('Unsupported extension operation');
   }

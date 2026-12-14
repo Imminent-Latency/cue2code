@@ -11,6 +11,7 @@ import { ChevronRight, KeyRound, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { api } from "@/lib/browser";
 import type { PublicOpenAiCompatProvider } from "@/lib/openai-compat-store";
+import type { LocalOllamaConnection } from "@/lib/local-ollama-bridge";
 import { Button, Panel } from "./ui";
 import { ConnectionLine } from "./connections-view";
 
@@ -66,9 +67,15 @@ function makeDraft(p: PublicOpenAiCompatProvider): DraftState {
 }
 
 export default function OpenAiProvidersCard({
+  localOllamaConnection,
   onProvidersChanged,
+  onOpenExtensionSetup,
+  onRecheckExtension,
 }: {
+  localOllamaConnection?: LocalOllamaConnection;
   onProvidersChanged?: () => void;
+  onOpenExtensionSetup?: () => void;
+  onRecheckExtension?: () => void;
 }) {
   const [providers, setProviders] = useState<PublicOpenAiCompatProvider[]>([]);
   const [drafts, setDrafts] = useState<Record<string, DraftState>>({});
@@ -397,6 +404,17 @@ export default function OpenAiProvidersCard({
               const dirty = isDirty(p, draft);
               const pinned = p.models.length;
               const formId = `provider-form-${p.id}`;
+              const needsExtension =
+                p.requiresExtension ||
+                /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(
+                  draft.baseUrl.trim(),
+                );
+              const extensionReady = localOllamaConnection?.kind === "ready";
+              const extensionMissing =
+                needsExtension &&
+                localOllamaConnection &&
+                localOllamaConnection.kind !== "ready" &&
+                localOllamaConnection.kind !== "checking";
               return (
                 <li
                   key={p.id}
@@ -424,10 +442,25 @@ export default function OpenAiProvidersCard({
                     <span
                       className="provider-key"
                       data-report-redact="block"
-                      data-ok={key.ok || undefined}
-                      title={key.label}
+                      data-ok={
+                        (key.ok && (!needsExtension || !extensionMissing)) ||
+                        undefined
+                      }
+                      title={
+                        needsExtension
+                          ? extensionMissing
+                            ? "Requires Cue2Code Bridge"
+                            : `${key.label} · via Cue2Code Bridge`
+                          : key.label
+                      }
                     >
-                      {key.label}
+                      {needsExtension
+                        ? extensionMissing
+                          ? "Extension required"
+                          : extensionReady
+                            ? `${key.label} · via extension`
+                            : `${key.label} · extension`
+                        : key.label}
                     </span>
                     <span className="provider-row-models">
                       {dirty
@@ -448,6 +481,49 @@ export default function OpenAiProvidersCard({
                   </div>
                   {open && (
                     <div className="provider-form" id={formId}>
+                      {needsExtension && (
+                        <div className="inline-notice provider-extension-notice">
+                          <span>
+                            {extensionReady ? (
+                              <>
+                                Connects through <strong>Cue2Code Bridge</strong>{" "}
+                                {localOllamaConnection?.version
+                                  ? `(v${localOllamaConnection.version}) `
+                                  : ""}
+                                so this endpoint works in both local and hosted sessions.
+                              </>
+                            ) : (
+                              <>
+                                <strong>Cue2Code Bridge</strong> extension is required to
+                                reach localhost endpoints such as Local Ollama in both local
+                                and hosted sessions.{" "}
+                                {localOllamaConnection?.detail ??
+                                  "Install the extension and allow Local Ollama access."}
+                              </>
+                            )}
+                          </span>
+                          {!extensionReady && (onOpenExtensionSetup || onRecheckExtension) && (
+                            <div className="connection-actions">
+                              {onOpenExtensionSetup && (
+                                <Button
+                                  className="button secondary compact"
+                                  onClick={onOpenExtensionSetup}
+                                >
+                                  Open extension setup
+                                </Button>
+                              )}
+                              {onRecheckExtension && (
+                                <Button
+                                  className="button secondary compact"
+                                  onClick={onRecheckExtension}
+                                >
+                                  Check again
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
                       <div className="provider-fields">
                         <TextInput
                           label="Base URL"
@@ -570,8 +646,11 @@ export default function OpenAiProvidersCard({
           </ul>
         )}
         <p className="provider-footnote">
-          Keys stay local in <code>.local/openai-providers.json</code> (mode
-          0600) or env vars.
+          Localhost endpoints (including Local Ollama) connect through Cue2Code
+          Bridge in both local and hosted sessions. Remote endpoints (Ollama Cloud,
+          OpenRouter, remote HTTPS) connect directly without the extension. Keys
+          stay local in <code>.local/openai-providers.json</code> (mode 0600) or
+          env vars.
         </p>
       </div>
       )}

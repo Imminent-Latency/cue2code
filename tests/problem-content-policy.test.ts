@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { AttemptStore } from "../lib/store";
 import { AocStore } from "../lib/aoc-store";
+import { SystemsCheckStore } from "../lib/systemscheck-store";
 import { TraceStore, traced } from "../lib/agent-traces";
 import { AiFeedbackStore } from "../lib/ai-feedback";
 import { ReviewFlags } from "../lib/review-flags";
@@ -18,13 +19,17 @@ import {
 import {
   cacheAocDay,
   cacheLeetCodeProblem,
+  cacheSystemsCheckMission,
   clearProblemCache,
   getCachedAocDay,
   getCachedLeetCodeProblem,
+  getCachedSystemsCheckMission,
   hydrateAocDayFromCache,
   hydrateProblemFromCache,
+  hydrateSystemsCheckMissionFromCache,
   preserveHydratedAocDay,
   preserveHydratedProblem,
+  preserveHydratedSystemsCheckMission,
 } from "../lib/client-problem-cache";
 import { Recorder } from "../lib/browser";
 import { openDB } from "idb";
@@ -540,4 +545,134 @@ test("preserveHydratedAocDay keeps puzzle HTML, input, and examples across strip
     replacedExamples.examples.map((e) => e.input),
     ["saved-input"],
   );
+});
+
+test("SystemsCheckStore and stripVerbatimProblemContentDeep strip Systems Check HTML, inputs, and scraped examples", async () => {
+  const store = await SystemsCheckStore.open(":memory:");
+  try {
+    await store.saveExamples(1, [
+      { id: "user-sc-1", label: "Custom Case", input: "t=0 #0 disabled\n", expectedPart1: "1" },
+    ]);
+    const saved = await store.saveFetchedMission(
+      {
+        mission: 1,
+        title: "critical capacity",
+        parts: [
+          {
+            part: 1,
+            html: "<article>SECRET_SC_PART1_HTML</article>",
+            statText: "part 1 // 61%",
+            locked: false,
+            solved: false,
+            hasSubmitForm: true,
+          },
+          {
+            part: 2,
+            html: "<article>SECRET_SC_PART2_HTML</article>",
+            locked: false,
+            solved: true,
+            solvedAnswer: "42",
+            hasSubmitForm: false,
+          },
+        ],
+        hasInputLink: true,
+        examples: [{ id: "scraped-sc-1", label: "Example 1", input: "SCRAPED_SC_EX_INPUT" }],
+      },
+      "java",
+    );
+    assert.equal(saved.parts[0].html, undefined);
+    assert.equal(saved.parts[1].html, undefined);
+    assert.equal(saved.parts[0].htmlSha256, sha256Hex("<article>SECRET_SC_PART1_HTML</article>"));
+    assert.deepEqual(saved.examples.map((e) => e.id), ["user-sc-1"]);
+
+    await store.ensureProjectForMission(1, "java");
+    await store.saveInput(1, "SECRET_SC_LOG_INPUT\n", "bridge");
+    await store.openSession({ visitId: "sc-visit-1", mission: 1, language: "java", part: 1 });
+
+    const row = await store.db.get<{ data: string }>("SELECT data FROM sc_missions WHERE mission=1");
+    assert.ok(row);
+    assert.equal(row.data.includes("SECRET_SC_PART1_HTML"), false);
+    assert.equal(row.data.includes("SECRET_SC_PART2_HTML"), false);
+    assert.equal(row.data.includes("SCRAPED_SC_EX_INPUT"), false);
+    assert.equal(row.data.includes("SECRET_SC_LOG_INPUT"), false);
+
+    const blobRows = await store.db.all<{ content: string }>("SELECT content FROM sc_file_blobs");
+    assert.equal(blobRows.some((r) => r.content.includes("SECRET_SC_LOG_INPUT")), false);
+
+    const deepStripped = stripVerbatimProblemContentDeep({
+      scProblemSnapshot: {
+        mission: 1,
+        title: "critical capacity",
+        parts: [{ part: 1, html: "<article>SECRET_DEEP_SC</article>", locked: false, solved: false, hasSubmitForm: true }],
+        puzzleInput: "SECRET_DEEP_INPUT",
+        examples: [{ id: "scraped-1", label: "Example 1", input: "SECRET_DEEP_EX" }],
+      },
+      systemsCheckMission: {
+        mission: 2,
+        title: "relay drift",
+        parts: [{ part: 1, html: "<article>SECRET_DEEP_SC_2</article>", locked: false, solved: false, hasSubmitForm: true }],
+        puzzleInput: "SECRET_DEEP_INPUT_2",
+        examples: [
+          { id: "scraped-2", label: "Example 1", source: "scraped", input: "SECRET_DEEP_EX_2" },
+          { id: "user-2", label: "Custom", input: "USER_KEPT_EX" },
+        ],
+      },
+    }) as {
+      scProblemSnapshot: { parts: Array<{ html?: string }>; puzzleInput?: string; examples?: unknown[] };
+      systemsCheckMission: { parts: Array<{ html?: string }>; puzzleInput?: string; examples: Array<{ id: string }> };
+    };
+    assert.equal(deepStripped.scProblemSnapshot.parts[0].html, undefined);
+    assert.equal(deepStripped.scProblemSnapshot.puzzleInput, undefined);
+    assert.equal(deepStripped.scProblemSnapshot.examples, undefined);
+    assert.equal(deepStripped.systemsCheckMission.parts[0].html, undefined);
+    assert.equal(deepStripped.systemsCheckMission.puzzleInput, undefined);
+    assert.deepEqual(deepStripped.systemsCheckMission.examples.map((e) => e.id), ["user-2"]);
+  } finally {
+    await store.close();
+  }
+});
+
+test("client-problem-cache stores, hydrates, and preserves Systems Check mission HTML, input, and examples", async () => {
+  await clearProblemCache();
+  await cacheSystemsCheckMission(1, {
+    title: "critical capacity",
+    parts: [
+      { part: 1, html: "<article>PART_1_CACHE</article>", locked: false, solved: false, hasSubmitForm: true },
+      { part: 2, locked: true, lockedMessage: "locked", solved: false, hasSubmitForm: false },
+    ],
+    examples: [{ id: "ex-1", label: "Example 1", input: "t=0 #0 disabled" }],
+  });
+  await cacheSystemsCheckMission(1, { puzzleInput: "t=0 #0 disabled\nt=5 #0 enabled\n" });
+
+  const cached = await getCachedSystemsCheckMission(1);
+  assert.equal(cached?.parts?.[0]?.html, "<article>PART_1_CACHE</article>");
+  assert.equal(cached?.puzzleInput, "t=0 #0 disabled\nt=5 #0 enabled\n");
+
+  const strippedRecord = {
+    mission: 1,
+    title: "critical capacity",
+    parts: [
+      { part: 1, locked: false, solved: false, hasSubmitForm: true },
+      { part: 2, locked: true, lockedMessage: "locked", solved: false, hasSubmitForm: false },
+    ],
+    hasInputLink: true,
+    hasPuzzleInput: true,
+    examples: [{ id: "user-1", label: "Custom", input: "custom-in" }],
+    activeLanguage: "java" as const,
+    activePart: 1,
+    sources: { java: "class Solution {}", cpp: "int main(){}" },
+    runs: [],
+    submissions: [],
+    help: [],
+    updatedAt: 1000,
+  };
+  const hydrated = await hydrateSystemsCheckMissionFromCache(strippedRecord);
+  assert.equal(hydrated.parts[0].html, "<article>PART_1_CACHE</article>");
+  assert.equal(hydrated.puzzleInput, "t=0 #0 disabled\nt=5 #0 enabled\n");
+  assert.equal(hydrated.examples.length, 2);
+
+  const preserved = preserveHydratedSystemsCheckMission(strippedRecord, hydrated);
+  assert.equal(preserved.parts[0].html, "<article>PART_1_CACHE</article>");
+  assert.equal(preserved.puzzleInput, "t=0 #0 disabled\nt=5 #0 enabled\n");
+  assert.equal(preserved.examples.length, 2);
 });

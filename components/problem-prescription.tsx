@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
-  BookOpen,
   Code2,
   Eye,
   LoaderCircle,
@@ -204,7 +203,6 @@ export default function ProblemPrescription({
   onOpen,
   onChoose,
   onOpenDemo,
-  onBrowse,
   onConnect,
   onBridgeAction,
 }: {
@@ -229,7 +227,6 @@ export default function ProblemPrescription({
     prescription?: Prescription,
   ) => void;
   onOpenDemo: () => void;
-  onBrowse: () => void;
   onConnect: () => void;
   onBridgeAction?: () => void;
 }) {
@@ -502,11 +499,6 @@ export default function ProblemPrescription({
                 onClick={() => void start(true)}
               >
                 <RefreshCw size={14} /> Choose another
-              </Button>
-            )}
-            {(!offerDemo || bridgeConnection.kind !== "extension-missing") && (
-              <Button className="text-button" disabled={disabled} onClick={onBrowse}>
-                <BookOpen size={14} /> Browse problems
               </Button>
             )}
             {ready && (

@@ -141,3 +141,148 @@ export class AocBrowserSession {
     return response.text();
   }
 }
+
+export class SystemsCheckBrowserSession {
+  constructor({cookies,fetcher=(...args)=>fetch(...args),judgeHeaders}){
+    this.cookies=cookies;
+    this.fetcher=fetcher;
+    this.judgeHeaders=judgeHeaders;
+  }
+  async hasSessionCookie(){
+    try{return Boolean((await this.cookies.get({url:'https://systemscheck.dev/',name:'session'}))?.value);}
+    catch{return false;}
+  }
+  async requestText(endpoint,{method='GET',formBody,authenticated=false}={}){
+    const allowed=/^\/(?:$|missions(?:\?page=[1-9]\d?)?$|missions\/[1-9]\d{0,3}(?:\/input|\/parts\/[1-9]\d?\/answer)?$)/.test(endpoint);
+    if(!allowed)throw new Error('Unsupported Systems Check operation');
+    if(method!=='GET'&&method!=='POST')throw new Error('Unsupported HTTP method');
+    if(method==='POST'&&!/^\/missions\/[1-9]\d{0,3}\/parts\/[1-9]\d?\/answer$/.test(endpoint))throw new Error('Unsupported Systems Check POST operation');
+    if(authenticated){
+      const hasCookie=await this.hasSessionCookie();
+      if(!hasCookie)throw bridgeError('SIGNED_OUT','Sign in to Systems Check in this browser first.');
+    }
+    const headers={Accept:'text/html, text/plain'};
+    if(method==='POST'){
+      headers['Content-Type']='application/x-www-form-urlencoded';
+    }
+    let response;
+    try{
+      const send=()=>this.fetcher('https://systemscheck.dev'+endpoint,{
+        method,
+        headers,
+        body:method==='POST'?formBody:undefined,
+        credentials:'include',
+        cache:'no-store',
+        redirect:'follow',
+        signal:AbortSignal.timeout(20000)
+      });
+      response=await (this.judgeHeaders?.runSystemsCheck?this.judgeHeaders.runSystemsCheck(endpoint,method,send):send());
+    }catch{
+      throw bridgeError('NETWORK_ERROR','Systems Check did not complete the request. Check your connection or session.');
+    }
+    if(response.url){
+      let finalUrl;
+      try{finalUrl=new URL(response.url);}catch{}
+      if(finalUrl){
+        if(finalUrl.origin!=='https://systemscheck.dev'){
+          throw bridgeError('NETWORK_ERROR','Systems Check redirected to an unexpected origin.');
+        }
+        if(authenticated&&finalUrl.pathname.startsWith('/login')){
+          throw bridgeError('SIGNED_OUT','Sign in to Systems Check in this browser first.');
+        }
+      }
+    }
+    if(!response.ok){
+      if(response.status===401||response.status===403)throw bridgeError('SIGNED_OUT','Sign in to Systems Check in this browser first.');
+      if(response.status===404)throw bridgeError('NOT_FOUND','This Systems Check mission is not available yet.');
+      if(response.status===429)throw bridgeError('RATE_LIMITED','Systems Check rate limited this request. Wait a moment and retry.');
+      throw bridgeError('HTTP_ERROR',`Systems Check returned HTTP ${response.status}.`);
+    }
+    return response.text();
+  }
+}
+
+const LOCAL_LLM_HOSTS=new Set(['127.0.0.1','localhost','[::1]','::1']);
+const LOCAL_LLM_ALLOWED_HEADERS=new Set(['accept','content-type','authorization','x-title','http-referer']);
+const MAX_LOCAL_LLM_RESPONSE_CHARS=4_000_000;
+
+export function validateLocalLlmRequest({url,method='GET',headers={},body,timeoutMs=120_000}){
+  if(typeof url!=='string'||!url.trim())throw bridgeError('INVALID_LOCAL_LLM_URL','Local AI endpoint URL is required.');
+  let parsed;
+  try{parsed=new URL(url);}catch{throw bridgeError('INVALID_LOCAL_LLM_URL','Invalid local AI endpoint URL.');}
+  if(parsed.protocol!=='http:'&&parsed.protocol!=='https:')throw bridgeError('INVALID_LOCAL_LLM_URL','Local AI endpoint must use http:// or https://.');
+  if(parsed.username||parsed.password)throw bridgeError('INVALID_LOCAL_LLM_URL','Local AI endpoint URL must not include credentials.');
+  if(!LOCAL_LLM_HOSTS.has(parsed.hostname.toLowerCase()))throw bridgeError('INVALID_LOCAL_LLM_URL','Cue2Code Bridge only proxies loopback (127.0.0.1 or localhost) AI endpoints.');
+  if(!/^\/(?:[a-zA-Z0-9._-]+\/)*(?:models|api\/tags|chat\/completions)$/.test(parsed.pathname)){
+    throw bridgeError('INVALID_LOCAL_LLM_URL','Unsupported local AI endpoint path.');
+  }
+  const upperMethod=String(method||'GET').toUpperCase();
+  if(upperMethod==='GET'){
+    if(!parsed.pathname.endsWith('/models')&&!parsed.pathname.endsWith('/api/tags')){
+      throw bridgeError('INVALID_LOCAL_LLM_URL','GET requests are only allowed on /models or /api/tags.');
+    }
+  }else if(upperMethod==='POST'){
+    if(!parsed.pathname.endsWith('/chat/completions')){
+      throw bridgeError('INVALID_LOCAL_LLM_URL','POST requests are only allowed on /chat/completions.');
+    }
+  }else{
+    throw bridgeError('INVALID_LOCAL_LLM_URL','Unsupported HTTP method for local AI request.');
+  }
+  const cleanHeaders={};
+  if(headers&&typeof headers==='object'){
+    for(const [k,v] of Object.entries(headers)){
+      if(typeof v!=='string')continue;
+      const lower=k.toLowerCase();
+      if(LOCAL_LLM_ALLOWED_HEADERS.has(lower))cleanHeaders[k]=v;
+    }
+  }
+  const clampedTimeout=Number.isFinite(timeoutMs)?Math.min(300_000,Math.max(1_000,Math.round(timeoutMs))):120_000;
+  return {
+    origin:parsed.origin,
+    url:parsed.toString(),
+    method:upperMethod,
+    headers:cleanHeaders,
+    body:upperMethod==='POST'&&typeof body==='string'?body:undefined,
+    timeoutMs:clampedTimeout,
+  };
+}
+
+export class LocalOllamaSession {
+  constructor({fetcher=(...args)=>fetch(...args),judgeHeaders}={}){
+    this.fetcher=fetcher;
+    this.judgeHeaders=judgeHeaders;
+  }
+  async request(input){
+    const req=validateLocalLlmRequest(input??{});
+    const send=()=>this.fetcher(req.url,{
+      method:req.method,
+      headers:req.headers,
+      body:req.body,
+      credentials:'omit',
+      cache:'no-store',
+      redirect:'error',
+      signal:AbortSignal.timeout(req.timeoutMs),
+    });
+    let response;
+    try{
+      response=await (this.judgeHeaders?.runLocalLlm?this.judgeHeaders.runLocalLlm(send):send());
+    }catch(err){
+      if(err?.code==='MISSING_PERMISSION')throw err;
+      if(err?.name==='TimeoutError'||err?.name==='AbortError'){
+        throw bridgeError('LOCAL_LLM_TIMEOUT',`Local AI request to ${req.origin} timed out.`);
+      }
+      throw bridgeError('LOCAL_LLM_UNREACHABLE',`Could not reach ${req.origin} from Cue2Code Bridge. Make sure Ollama (or your local server) is running.`);
+    }
+    const text=await response.text();
+    if(text.length>MAX_LOCAL_LLM_RESPONSE_CHARS){
+      throw bridgeError('LOCAL_LLM_RESPONSE_TOO_LARGE','Local AI response exceeded the maximum allowed size.');
+    }
+    const retryAfter=response.headers?.get?.('retry-after')??null;
+    return {
+      status:response.status,
+      ok:Boolean(response.ok),
+      text,
+      ...(retryAfter?{retryAfter}:{}),
+    };
+  }
+}

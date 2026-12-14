@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { AocDayRecord } from "./aoc-types";
+import type { SystemsCheckMissionRecord } from "./systemscheck-types";
 import { demoProblem } from "./demo";
 import { getPlatformContext } from "./platform/context";
 import { protectedKeyHashPreview } from "./secret-redaction";
@@ -169,6 +170,46 @@ export function stripAocDayForStorage(record: AocDayRecord): AocDayRecord {
   };
 }
 
+/**
+ * Strip third-party Systems Check mission HTML, scraped examples, and
+ * personal telemetry input from a `SystemsCheckMissionRecord` before
+ * persistence, keeping part/input SHA-256 digests and solved metadata.
+ */
+export function stripSystemsCheckMissionForStorage(
+  record: SystemsCheckMissionRecord,
+): SystemsCheckMissionRecord {
+  const puzzleInputSha256 =
+    record.puzzleInput && record.puzzleInput.length > 0
+      ? sha256Hex(record.puzzleInput)
+      : record.puzzleInputSha256;
+  const hasPuzzleInput = Boolean(
+    (record.puzzleInput && record.puzzleInput.length > 0) ||
+      record.hasPuzzleInput ||
+      puzzleInputSha256,
+  );
+
+  const { puzzleInput: _puzzleInput, ...rest } = record;
+  return {
+    ...rest,
+    parts: (Array.isArray(rest.parts) ? rest.parts : []).map((part) => {
+      const htmlSha256 =
+        part.html && part.html.length > 0
+          ? sha256Hex(part.html)
+          : part.htmlSha256;
+      const { html: _html, ...partRest } = part;
+      return {
+        ...partRest,
+        ...(htmlSha256 ? { htmlSha256 } : {}),
+      };
+    }),
+    ...(Array.isArray(rest.examples)
+      ? { examples: rest.examples.filter((ex) => ex?.source !== "scraped") }
+      : {}),
+    ...(hasPuzzleInput ? { hasPuzzleInput: true } : {}),
+    ...(puzzleInputSha256 ? { puzzleInputSha256 } : {}),
+  };
+}
+
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const proto = Object.getPrototypeOf(value);
@@ -312,8 +353,61 @@ function stripAocLikeRecord(
   return next;
 }
 
+function stripSystemsCheckLikeRecord(
+  obj: Record<string, unknown>,
+  isTransientSnapshot = false,
+): Record<string, unknown> {
+  const hasScParts =
+    Array.isArray(obj.parts) &&
+    obj.parts.some(
+      (p) =>
+        isPlainRecord(p) &&
+        ("html" in p || "hasSubmitForm" in p || "lockedMessage" in p),
+    );
+  if (!hasScParts && !isTransientSnapshot) return obj;
+
+  const puzzleInput = typeof obj.puzzleInput === "string" ? obj.puzzleInput : "";
+  const puzzleInputSha256 =
+    puzzleInput.length > 0
+      ? sha256Hex(puzzleInput)
+      : typeof obj.puzzleInputSha256 === "string"
+        ? obj.puzzleInputSha256
+        : undefined;
+
+  const next: Record<string, unknown> = { ...obj };
+  delete next.puzzleInput;
+  if (Array.isArray(next.parts)) {
+    next.parts = next.parts.map((part) => {
+      if (!isPlainRecord(part)) return part;
+      const pCopy: Record<string, unknown> = { ...part };
+      const html = typeof pCopy.html === "string" ? pCopy.html : "";
+      if (html.length > 0 && !pCopy.htmlSha256) {
+        pCopy.htmlSha256 = sha256Hex(html);
+      }
+      delete pCopy.html;
+      return pCopy;
+    });
+  }
+  if (isTransientSnapshot && "examples" in next) {
+    delete next.examples;
+  } else if (Array.isArray(next.examples)) {
+    next.examples = next.examples.filter(
+      (ex) => !(isPlainRecord(ex) && ex.source === "scraped"),
+    );
+  }
+  if (puzzleInputSha256) next.puzzleInputSha256 = puzzleInputSha256;
+  if (
+    puzzleInput.length > 0 ||
+    obj.hasPuzzleInput === true ||
+    puzzleInputSha256
+  ) {
+    next.hasPuzzleInput = true;
+  }
+  return next;
+}
+
 const PROTECTED_JSON_MARKER_RE =
-  /"(?:content|exampleInputs|javaStarter|cppStarter|starters|part1Html|part2Html|puzzleInput|statement|api[_-]?key|authorization|LEETCODE_SESSION)"\s*:/;
+  /"(?:content|exampleInputs|javaStarter|cppStarter|starters|part1Html|part2Html|puzzleInput|missionSnapshot|statement|api[_-]?key|authorization|LEETCODE_SESSION)"\s*:/;
 
 export type DeepStripOptions = {
   maxDepth?: number;
@@ -379,6 +473,7 @@ function stripDeepInternal(
 
   let working = stripProblemLikeRecord(value);
   working = stripAocLikeRecord(working, false);
+  working = stripSystemsCheckLikeRecord(working, false);
 
   const out: Record<string, unknown> = {};
   for (const [key, entry] of Object.entries(working)) {
@@ -389,6 +484,14 @@ function stripDeepInternal(
     }
     if (key === "aocProblemSnapshot" && isPlainRecord(entry)) {
       const strippedSnap = stripAocLikeRecord(entry, true);
+      out[key] = stripDeepInternal(strippedSnap, depth + 1, state);
+      continue;
+    }
+    if (
+      (key === "scProblemSnapshot" || key === "missionSnapshot") &&
+      isPlainRecord(entry)
+    ) {
+      const strippedSnap = stripSystemsCheckLikeRecord(entry, true);
       out[key] = stripDeepInternal(strippedSnap, depth + 1, state);
       continue;
     }

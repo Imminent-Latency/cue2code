@@ -51,7 +51,7 @@ import DataManagement from "./data-management";
 import { useProblemPrescription } from "./problem-prescription";
 import TodayView from "./today-view";
 import ProblemCatalog from "./problem-catalog";
-import AocView from "./aoc-view";
+import PuzzlesView, { PUZZLE_COLLECTION_LABELS } from "./puzzles-view";
 import ProgressView, {
   PROGRESS_TAB_LABELS,
   type ProgressTab,
@@ -95,10 +95,10 @@ import {
   LoaderCircle,
   Pause,
   Play,
+  Puzzle,
   Search,
   ShieldCheck,
   SlidersHorizontal,
-  Snowflake,
   Target,
   Timer,
   TrendingUp,
@@ -146,6 +146,19 @@ import {
   type AocConnection,
 } from "@/lib/aoc-bridge";
 import {
+  initialSystemsCheckConnection,
+  canOpenSystemsCheck,
+  probeSystemsCheckBridge,
+  watchSystemsCheckLogin,
+  type SystemsCheckConnection,
+} from "@/lib/systemscheck-bridge";
+import {
+  initialLocalOllamaConnection,
+  probeLocalOllamaBridge,
+  type LocalOllamaConnection,
+} from "@/lib/local-ollama-bridge";
+import { useLocalLlmBridge } from "./use-local-llm-bridge";
+import {
   deriveExtensionSetup,
   type ExtensionSiteId,
 } from "@/lib/extension-setup";
@@ -188,6 +201,7 @@ import {
   parseAppRoute,
   parseLegacyQueryRoute,
   type AppRoute,
+  type PuzzleCollectionId,
 } from "@/lib/routes";
 import type {
   Attempt,
@@ -202,12 +216,11 @@ const ProblemDescription = dynamic(() => import("./problem-description"), {
 const CodeEditor = dynamic(() => import("./code-editor"), { ssr: false });
 // Top-level sections. Settings, Agents, and Progress have nested sub-pages kept in
 // separate state (settingsPage / agentsTab / progressTab) so the last one is remembered.
-type View = "today" | "catalog" | "aoc" | "history" | "agents" | "evals" | "settings" | "extension" | "attempt";
+type View = "today" | "puzzles" | "history" | "agents" | "evals" | "settings" | "extension" | "attempt";
 type Section = Exclude<View, "attempt">;
 const SECTION_LABELS: Record<Section, string> = {
   today: "Today",
-  catalog: "Problem library",
-  aoc: "Advent of Code",
+  puzzles: "Collected puzzles",
   history: "Progress",
   agents: "Agents",
   evals: "Eval suite",
@@ -224,8 +237,7 @@ const EVALS_TAB_LABELS: Record<EvalsTab, string> = {
 };
 const PRIMARY_NAV = [
   { id: "today", label: "Today", icon: Compass },
-  { id: "catalog", label: "Problem library", icon: BookOpen },
-  { id: "aoc", label: "Advent of Code", icon: Snowflake },
+  { id: "puzzles", label: "Collected puzzles", icon: Puzzle },
   { id: "history", label: "Progress", icon: TrendingUp },
   { id: "agents", label: "Agents", icon: Bot },
   { id: "evals", label: "Eval suite", icon: BarChart3 },
@@ -343,10 +355,24 @@ export default function Workspace({
   const [aocConnection, setAocConnection] = useState<AocConnection>(() =>
     initialAocConnection(),
   );
-  const [aocDay, setAocDay] = useState<number | undefined>(
-    initialRoute.view === "aoc" ? initialRoute.day : undefined,
+  const [puzzleCollection, setPuzzleCollection] = useState<PuzzleCollectionId>(
+    initialRoute.view === "puzzles" ? initialRoute.collection : "aoc",
   );
-  const aocDayOpen = view === "aoc" && aocDay !== undefined && canOpenAoc(aocConnection);
+  const [aocDay, setAocDay] = useState<number | undefined>(
+    initialRoute.view === "puzzles" && initialRoute.collection === "aoc"
+      ? initialRoute.item
+      : undefined,
+  );
+  const [scMission, setScMission] = useState<number | undefined>(
+    initialRoute.view === "puzzles" && initialRoute.collection === "systemscheck"
+      ? initialRoute.item
+      : undefined,
+  );
+  const aocDayOpen =
+    view === "puzzles" &&
+    puzzleCollection === "aoc" &&
+    aocDay !== undefined &&
+    canOpenAoc(aocConnection);
   const aocConnectionRef = useRef<AocConnection>(aocConnection);
   aocConnectionRef.current = aocConnection;
   const aocProbeInFlight = useRef<Promise<AocConnection> | undefined>(
@@ -355,6 +381,27 @@ export default function Workspace({
   const awaitingAocLogin = useRef(false);
   const aocLoginPopupRef = useRef<PopupHandle | null>(null);
   const stopAocLoginWatchRef = useRef<(() => void) | undefined>(undefined);
+  const [systemsCheckConnection, setSystemsCheckConnection] =
+    useState<SystemsCheckConnection>(() => initialSystemsCheckConnection());
+  const scMissionOpen =
+    view === "puzzles" &&
+    puzzleCollection === "systemscheck" &&
+    scMission !== undefined &&
+    canOpenSystemsCheck(systemsCheckConnection);
+  const scConnectionRef = useRef<SystemsCheckConnection>(systemsCheckConnection);
+  scConnectionRef.current = systemsCheckConnection;
+  const scProbeInFlight = useRef<Promise<SystemsCheckConnection> | undefined>(
+    undefined,
+  );
+  const awaitingScLogin = useRef(false);
+  const scLoginPopupRef = useRef<PopupHandle | null>(null);
+  const stopScLoginWatchRef = useRef<(() => void) | undefined>(undefined);
+  const [localOllamaConnection, setLocalOllamaConnection] =
+    useState<LocalOllamaConnection>(() => initialLocalOllamaConnection());
+  const localOllamaProbeInFlight = useRef<
+    Promise<LocalOllamaConnection> | undefined
+  >(undefined);
+  const puzzleWorkbenchOpen = aocDayOpen || scMissionOpen;
   const [agentStatus, setAgentStatus] = useState<any>();
   const [preferredLanguage, setPreferredLanguage] =
     useState<LanguageId>("java");
@@ -734,29 +781,31 @@ export default function Workspace({
       switch (route.view) {
         case "today":
           setAocDay(undefined);
+          setScMission(undefined);
           setView("today");
           break;
-        case "catalog":
-          setAocDay(undefined);
-          setView("catalog");
-          break;
-        case "aoc":
-          setAocDay(route.day);
-          setView("aoc");
+        case "puzzles":
+          setPuzzleCollection(route.collection);
+          setAocDay(route.collection === "aoc" ? route.item : undefined);
+          setScMission(route.collection === "systemscheck" ? route.item : undefined);
+          setView("puzzles");
           break;
         case "history":
           setAocDay(undefined);
+          setScMission(undefined);
           setProgressTab(route.tab);
           setView("history");
           break;
         case "agents":
           setAocDay(undefined);
+          setScMission(undefined);
           setAgentsTab(route.tab);
           setDiagnosticId(route.traceId);
           setView("agents");
           break;
         case "evals":
           setAocDay(undefined);
+          setScMission(undefined);
           if (!evalAllowed) {
             setView("today");
             return false;
@@ -768,12 +817,14 @@ export default function Workspace({
           break;
         case "settings":
           setAocDay(undefined);
+          setScMission(undefined);
           setSettingsPage(route.page);
           setReviewFlagId(route.flagId);
           setView("settings");
           break;
         case "extension":
           setAocDay(undefined);
+          setScMission(undefined);
           setView("extension");
           break;
       }
@@ -1321,6 +1372,7 @@ export default function Workspace({
       }
       if (route.view === "attempt") {
         setAocDay(undefined);
+        setScMission(undefined);
         if (active.current?.id === route.attemptId) {
           setView("attempt");
           localStorage.setItem(
@@ -1337,29 +1389,31 @@ export default function Workspace({
       switch (route.view) {
         case "today":
           setAocDay(undefined);
+          setScMission(undefined);
           setView("today");
           break;
-        case "catalog":
-          setAocDay(undefined);
-          setView("catalog");
-          break;
-        case "aoc":
-          setAocDay(route.day);
-          setView("aoc");
+        case "puzzles":
+          setPuzzleCollection(route.collection);
+          setAocDay(route.collection === "aoc" ? route.item : undefined);
+          setScMission(route.collection === "systemscheck" ? route.item : undefined);
+          setView("puzzles");
           break;
         case "history":
           setAocDay(undefined);
+          setScMission(undefined);
           setProgressTab(route.tab);
           setView("history");
           break;
         case "agents":
           setAocDay(undefined);
+          setScMission(undefined);
           setAgentsTab(route.tab);
           setDiagnosticId(route.traceId);
           setView("agents");
           break;
         case "evals":
           setAocDay(undefined);
+          setScMission(undefined);
           setEvalTab(route.tab);
           setEvalRunId(route.runId);
           setEvalTraceId(route.traceId);
@@ -1367,12 +1421,14 @@ export default function Workspace({
           break;
         case "settings":
           setAocDay(undefined);
+          setScMission(undefined);
           setSettingsPage(route.page);
           setReviewFlagId(route.flagId);
           setView("settings");
           break;
         case "extension":
           setAocDay(undefined);
+          setScMission(undefined);
           setView("extension");
           break;
       }
@@ -1390,7 +1446,10 @@ export default function Workspace({
     sub?: SettingsPage | ProgressTab | AgentsTab,
   ) {
     if (next !== "attempt") void changePause("pause");
-    if (next !== "aoc") setAocDay(undefined);
+    if (next !== "puzzles") {
+      setAocDay(undefined);
+      setScMission(undefined);
+    }
     if (next === "extension" && view !== "extension") {
       extensionReturnRef.current = view;
     }
@@ -1406,12 +1465,10 @@ export default function Workspace({
       case "today":
         targetRoute = { view: "today" };
         break;
-      case "catalog":
-        targetRoute = { view: "catalog" };
-        break;
-      case "aoc":
+      case "puzzles":
         setAocDay(undefined);
-        targetRoute = { view: "aoc" };
+        setScMission(undefined);
+        targetRoute = { view: "puzzles", collection: puzzleCollection };
         break;
       case "history":
         setProgressTab(nextProgressTab);
@@ -1560,7 +1617,7 @@ export default function Workspace({
         ["active", "paused"].includes(active.current?.phase ?? "") ||
         !(
           view === "today" ||
-          view === "catalog" ||
+          (view === "settings" && settingsPage === "library") ||
           view === "extension" ||
           (view === "settings" && settingsPage === "connections")
         )
@@ -1693,10 +1750,9 @@ export default function Workspace({
     },
     [closeAocLoginPopup, runAocProbe],
   );
-  // Screens that show the Advent of Code connection: its page, Settings ›
-  // Connections, and extension setup (the wizard and the onboarding step).
+  // Screens that show the Advent of Code / Systems Check / Local Ollama connectors.
   const aocWatched =
-    view === "aoc" ||
+    (view === "puzzles" && puzzleCollection === "aoc") ||
     view === "extension" ||
     showOnboarding ||
     (view === "settings" && settingsPage === "connections");
@@ -1704,7 +1760,7 @@ export default function Workspace({
     if (aocWatched) {
       void runAocProbe().then(setAocConnection);
     }
-  }, [aocWatched, view, settingsPage, runAocProbe]);
+  }, [aocWatched, view, settingsPage, puzzleCollection, runAocProbe]);
   useEffect(() => {
     const onFocusAoc = () => {
       if (document.hidden || !aocWatched) return;
@@ -1766,18 +1822,192 @@ export default function Workspace({
     }
     void checkAocBridge({ manual: true });
   };
-  // Extension setup (the wizard and the onboarding step) covers both sites.
+
+  const closeSystemsCheckLoginPopup = useCallback(() => {
+    stopScLoginWatchRef.current?.();
+    stopScLoginWatchRef.current = undefined;
+    awaitingScLogin.current = false;
+    void bridge("closeAuthWindow").catch(() => {});
+    const popup = scLoginPopupRef.current;
+    scLoginPopupRef.current = null;
+    if (popup) {
+      try {
+        popup.close();
+      } catch {}
+    }
+  }, []);
+  const runSystemsCheckProbe = useCallback(() => {
+    if (!scProbeInFlight.current) {
+      scProbeInFlight.current = probeSystemsCheckBridge().finally(() => {
+        scProbeInFlight.current = undefined;
+      });
+    }
+    return scProbeInFlight.current;
+  }, []);
+  const checkSystemsCheckBridge = useCallback(
+    async (options: { manual?: boolean } = {}) => {
+      if (options.manual) {
+        setBusy("Checking Systems Check bridge");
+        setError("");
+        setNotice("");
+      }
+      try {
+        const prev = scConnectionRef.current;
+        const hadPendingLogin = awaitingScLogin.current;
+        const hadPopup = Boolean(scLoginPopupRef.current);
+        const next = await runSystemsCheckProbe();
+        setSystemsCheckConnection(next);
+        if (next.kind === "ready") {
+          closeSystemsCheckLoginPopup();
+          if (hadPopup) window.focus();
+          if (
+            options.manual ||
+            hadPendingLogin ||
+            (prev.kind !== "checking" && !prev.isSignedIn)
+          ) {
+            setError("");
+            setNotice(
+              `Connected to Systems Check as ${next.username || "Cadet"}.`,
+            );
+          }
+          return next;
+        }
+        return next;
+      } finally {
+        if (options.manual) setBusy("");
+      }
+    },
+    [closeSystemsCheckLoginPopup, runSystemsCheckProbe],
+  );
+  const scWatched =
+    (view === "puzzles" && puzzleCollection === "systemscheck") ||
+    view === "extension" ||
+    showOnboarding ||
+    (view === "settings" && settingsPage === "connections");
+  useEffect(() => {
+    if (scWatched) {
+      void runSystemsCheckProbe().then(setSystemsCheckConnection);
+    }
+  }, [scWatched, view, settingsPage, puzzleCollection, runSystemsCheckProbe]);
+  useEffect(() => {
+    const onFocusSc = () => {
+      if (document.hidden || !scWatched) return;
+      if (awaitingScLogin.current || !scConnectionRef.current.isSignedIn) {
+        void checkSystemsCheckBridge();
+      }
+    };
+    window.addEventListener("focus", onFocusSc);
+    document.addEventListener("visibilitychange", onFocusSc);
+    return () => {
+      window.removeEventListener("focus", onFocusSc);
+      document.removeEventListener("visibilitychange", onFocusSc);
+    };
+  }, [scWatched, checkSystemsCheckBridge]);
+  const connectSystemsCheck = async () => {
+    if (
+      systemsCheckConnection.kind === "signed-out" &&
+      systemsCheckConnection.externalUrl
+    ) {
+      stopScLoginWatchRef.current?.();
+      const bounds = popupWindowBounds(window);
+      try {
+        await bridge("openAuthWindow", { mode: "sc-login", ...bounds });
+        scLoginPopupRef.current = null;
+        awaitingScLogin.current = true;
+        setError("");
+        setNotice(
+          "Sign in to Systems Check in the popup window. It will close automatically once signed in.",
+        );
+        stopScLoginWatchRef.current = watchSystemsCheckLogin({
+          popup: null,
+          check: () => checkSystemsCheckBridge(),
+          shouldStop: () =>
+            ["active", "paused"].includes(active.current?.phase ?? ""),
+        });
+        return;
+      } catch {
+        const popup = window.open(
+          systemsCheckConnection.externalUrl,
+          "cue2code-sc-signin",
+          popupWindowFeatures(window),
+        );
+        if (!popup) {
+          setError(
+            "Your browser blocked the sign-in popup. Allow popups for this origin or sign in on systemscheck.dev.",
+          );
+          return;
+        }
+        popup.focus?.();
+        scLoginPopupRef.current = popup;
+        awaitingScLogin.current = true;
+        setError("");
+        setNotice("Sign in to Systems Check in the popup window.");
+        stopScLoginWatchRef.current = watchSystemsCheckLogin({
+          popup,
+          check: () => checkSystemsCheckBridge(),
+          shouldStop: () =>
+            ["active", "paused"].includes(active.current?.phase ?? ""),
+        });
+        return;
+      }
+    }
+    void checkSystemsCheckBridge({ manual: true });
+  };
+
+  const runLocalOllamaProbe = useCallback(() => {
+    if (!localOllamaProbeInFlight.current) {
+      localOllamaProbeInFlight.current = probeLocalOllamaBridge().finally(() => {
+        localOllamaProbeInFlight.current = undefined;
+      });
+    }
+    return localOllamaProbeInFlight.current;
+  }, []);
+  const checkLocalOllamaBridge = useCallback(
+    async (options: { manual?: boolean } = {}) => {
+      if (options.manual) {
+        setBusy("Checking Local Ollama bridge");
+        setError("");
+        setNotice("");
+      }
+      try {
+        const next = await runLocalOllamaProbe();
+        setLocalOllamaConnection(next);
+        return next;
+      } finally {
+        if (options.manual) setBusy("");
+      }
+    },
+    [runLocalOllamaProbe],
+  );
+  useEffect(() => {
+    if (
+      showAiSettings ||
+      view === "extension" ||
+      showOnboarding ||
+      (view === "settings" && (settingsPage === "ai" || settingsPage === "connections"))
+    ) {
+      void runLocalOllamaProbe().then(setLocalOllamaConnection);
+    }
+  }, [showAiSettings, view, settingsPage, showOnboarding, runLocalOllamaProbe]);
+  useLocalLlmBridge(localOllamaConnection, showAiSettings);
+
+  // Extension setup (the wizard and onboarding step) covers all connectors.
   const recheckExtension = () => {
     void checkBridge({ manual: true });
     void checkAocBridge();
+    void checkSystemsCheckBridge();
+    void checkLocalOllamaBridge();
   };
   const watchExtension = (site: ExtensionSiteId) => {
     if (site === "leetcode") void checkBridge();
-    else void checkAocBridge();
+    else if (site === "aoc") void checkAocBridge();
+    else if (site === "systemscheck") void checkSystemsCheckBridge();
+    else void checkLocalOllamaBridge();
   };
   const signInThroughExtension = (site: ExtensionSiteId) => {
     if (site === "leetcode") void connect();
-    else void connectAoc();
+    else if (site === "aoc") void connectAoc();
+    else if (site === "systemscheck") void connectSystemsCheck();
   };
   const choose = async (slug: string) => {
     setBusy("Preparing your problem");
@@ -2239,6 +2469,7 @@ export default function Workspace({
     setEvalRunId(undefined);
     setEvalTraceId(undefined);
     setAocDay(undefined);
+    setScMission(undefined);
     syncBrowserUrl({ view: "today" }, "replace");
     setError("");
     setNotice("");
@@ -2332,7 +2563,7 @@ export default function Workspace({
     ? sessionLanguage
     : attempt && view === "attempt"
       ? attemptLanguage(attempt)
-      : view === "aoc" && aocDayOpen
+      : view === "puzzles" && puzzleWorkbenchOpen
         ? aocLanguage
         : preferredLanguage;
   lifecycleStateRef.current = {
@@ -2498,6 +2729,8 @@ export default function Workspace({
           engineStatuses={engineStatuses}
           connection={connection}
           aocConnection={aocConnection}
+          systemsCheckConnection={systemsCheckConnection}
+          localOllamaConnection={localOllamaConnection}
           agentStatus={agentStatus}
           profiles={profiles}
           disabled={!!busy}
@@ -2529,7 +2762,12 @@ export default function Workspace({
       <>
         <title>Cue2Code · Extension setup</title>
         <ExtensionSetupWizard
-          setup={deriveExtensionSetup(connection, aocConnection)}
+          setup={deriveExtensionSetup(
+            connection,
+            aocConnection,
+            systemsCheckConnection,
+            localOllamaConnection,
+          )}
           busy={!!busy}
           onCheck={recheckExtension}
           onBackgroundCheck={watchExtension}
@@ -2560,10 +2798,8 @@ export default function Workspace({
     switch (id) {
       case "today":
         return formatAppRoute({ view: "today" });
-      case "catalog":
-        return formatAppRoute({ view: "catalog" });
-      case "aoc":
-        return formatAppRoute({ view: "aoc" });
+      case "puzzles":
+        return formatAppRoute({ view: "puzzles", collection: puzzleCollection });
       case "history":
         return formatAppRoute({ view: "history", tab: progressTab });
       case "agents":
@@ -2577,12 +2813,15 @@ export default function Workspace({
     view === "settings" ||
     view === "agents" ||
     view === "evals" ||
-    view === "history"
+    view === "history" ||
+    view === "puzzles"
       ? SECTION_LABELS[view]
       : null;
   const breadcrumbLeaf =
     view === "settings"
       ? SETTINGS_PAGE_LABELS[settingsPage]
+      : view === "puzzles"
+        ? PUZZLE_COLLECTION_LABELS[puzzleCollection]
       : view === "agents"
         ? AGENTS_TAB_LABELS[agentsTab]
         : view === "evals"
@@ -2598,7 +2837,9 @@ export default function Workspace({
   if (view === "attempt" && attempt) {
     tabContext = `${SESSION_PHASE_LABELS[attempt.phase]} · ${attempt.problem.title}`;
   } else if (aocDayOpen) {
-    tabContext = `Day ${aocDay} · ${SECTION_LABELS.aoc}`;
+    tabContext = `Day ${aocDay} · Advent of Code`;
+  } else if (scMissionOpen) {
+    tabContext = `Mission ${scMission} · Systems Check`;
   } else if (breadcrumbSection && breadcrumbSection !== breadcrumbLeaf) {
     tabContext = `${breadcrumbSection} · ${breadcrumbLeaf}`;
   }
@@ -2606,7 +2847,7 @@ export default function Workspace({
     <div
       className={
         "app-shell" +
-        ((view === "attempt" && attempt) || (view === "aoc" && aocDayOpen)
+        ((view === "attempt" && attempt) || puzzleWorkbenchOpen
           ? " assessment-shell"
           : "")
       }
@@ -2753,7 +2994,7 @@ export default function Workspace({
       </aside>
       <main
         className={
-          view === "attempt" || (view === "aoc" && aocDayOpen)
+          view === "attempt" || puzzleWorkbenchOpen
             ? "app-main main-session"
             : "app-main"
         }
@@ -2795,10 +3036,6 @@ export default function Workspace({
               setPrepareOptionsOpen(false);
               void choose(slug);
             }}
-            onBrowse={() => {
-              setSelectedPrescription(undefined);
-              navigate("catalog");
-            }}
             onManageConnections={() => {
               // LeetCode is connected, so what is missing is an AI runtime.
               if (connection.isSignedIn) setAiSettingsSection("providers");
@@ -2816,30 +3053,53 @@ export default function Workspace({
             }}
           />
         )}
-        {view === "catalog" && (
-          <ProblemCatalog
-            onChoose={choosePracticeProblem}
-            disabled={!!busy}
-            connection={connection}
-            onBridgeAction={connect}
-            onOpenExtensionSetup={() => navigate("extension")}
-            onRecheck={() => void checkBridge({ manual: true })}
-          />
-        )}
-        {view === "aoc" && (
-          <AocView
+        {view === "puzzles" && (
+          <PuzzlesView
             key={activeProfileId}
-            connection={aocConnection}
-            activeDayNumber={aocDay}
-            onBridgeAction={connectAoc}
-            onRecheckBridge={() => void checkAocBridge({ manual: true })}
+            collection={puzzleCollection}
+            activeAocDay={aocDay}
+            activeSystemsCheckMission={scMission}
+            aocConnection={aocConnection}
+            systemsCheckConnection={systemsCheckConnection}
+            onCollectionChange={(nextCollection) => {
+              setPuzzleCollection(nextCollection);
+              setAocDay(undefined);
+              setScMission(undefined);
+              syncBrowserUrl(
+                { view: "puzzles", collection: nextCollection },
+                "push",
+              );
+            }}
+            onAocBridgeAction={connectAoc}
+            onRecheckAocBridge={() => void checkAocBridge({ manual: true })}
+            onSystemsCheckBridgeAction={connectSystemsCheck}
+            onRecheckSystemsCheckBridge={() =>
+              void checkSystemsCheckBridge({ manual: true })
+            }
             onOpenExtensionSetup={() => navigate("extension")}
             onLanguageChange={setAocLanguage}
-            onActiveDayChange={(dayNum) => {
+            onActiveAocDayChange={(dayNum) => {
               setAocDay(dayNum ?? undefined);
-              if (viewRef.current === "aoc") {
+              if (viewRef.current === "puzzles") {
                 syncBrowserUrl(
-                  dayNum !== null ? { view: "aoc", day: dayNum } : { view: "aoc" },
+                  dayNum !== null
+                    ? { view: "puzzles", collection: "aoc", item: dayNum }
+                    : { view: "puzzles", collection: "aoc" },
+                  "push",
+                );
+              }
+            }}
+            onActiveSystemsCheckMissionChange={(missionNum) => {
+              setScMission(missionNum ?? undefined);
+              if (viewRef.current === "puzzles") {
+                syncBrowserUrl(
+                  missionNum !== null
+                    ? {
+                        view: "puzzles",
+                        collection: "systemscheck",
+                        item: missionNum,
+                      }
+                    : { view: "puzzles", collection: "systemscheck" },
                   "push",
                 );
               }
@@ -2965,7 +3225,14 @@ export default function Workspace({
                   }
                   providers={
                     showAiSettings ? (
-                      <AiConnections agentStatus={agentStatus} busy={!!busy} onRefreshRuntimes={refreshRuntimes} />
+                      <AiConnections
+                        agentStatus={agentStatus}
+                        localOllamaConnection={localOllamaConnection}
+                        busy={!!busy}
+                        onRefreshRuntimes={refreshRuntimes}
+                        onOpenExtensionSetup={() => navigate("extension")}
+                        onRecheckExtension={() => void checkLocalOllamaBridge({ manual: true })}
+                      />
                     ) : undefined
                   }
                 />
@@ -2974,11 +3241,20 @@ export default function Workspace({
                 <ConnectionsView
                   connection={connection}
                   aocConnection={aocConnection}
+                  systemsCheckConnection={systemsCheckConnection}
+                  localOllamaConnection={localOllamaConnection}
                   busy={!!busy}
                   onBridgeAction={connect}
                   onRecheckBridge={() => void checkBridge({ manual: true })}
                   onAocBridgeAction={connectAoc}
                   onRecheckAocBridge={() => void checkAocBridge({ manual: true })}
+                  onSystemsCheckBridgeAction={connectSystemsCheck}
+                  onRecheckSystemsCheckBridge={() =>
+                    void checkSystemsCheckBridge({ manual: true })
+                  }
+                  onRecheckLocalOllama={() =>
+                    void checkLocalOllamaBridge({ manual: true })
+                  }
                   onOpenExtensionSetup={() => navigate("extension")}
                 />
               ),
@@ -3016,6 +3292,16 @@ export default function Workspace({
                       "push",
                     );
                   }}
+                />
+              ),
+              library: (
+                <ProblemCatalog
+                  onChoose={choosePracticeProblem}
+                  disabled={!!busy}
+                  connection={connection}
+                  onBridgeAction={connect}
+                  onOpenExtensionSetup={() => navigate("extension")}
+                  onRecheck={() => void checkBridge({ manual: true })}
                 />
               ),
               data: snapshotsAvailable ? (

@@ -29,6 +29,7 @@ const REQUIRED_EXTENSION_FILES = [
   "permission-scopes.mjs",
   "client.mjs",
   "aoc-client.mjs",
+  "systemscheck-client.mjs",
   "setup.html",
   "setup.css",
   "setup.mjs",

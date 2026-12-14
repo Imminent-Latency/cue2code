@@ -49,15 +49,15 @@ flowchart TD
 ### 1. Discriminated Union & Tab Types (`lib/routes.ts`)
 
 ```ts
+export type PuzzleCollectionId = "aoc" | "systemscheck";
 export type ProgressTabId = "overview" | "skills" | "sessions" | "evidence" | "earlier";
 export type AgentsTabId = "agents" | "workflows" | "usage" | "feedback";
-export type SettingsPageId = "profiles" | "account" | "ai" | "ide" | "connections" | "data" | "reports";
+export type SettingsPageId = "account" | "profiles" | "ai" | "ide" | "connections" | "data" | "reports" | "library";
 export type EvalsTabId = "catalog" | "overview" | "matrix" | "traces" | "docs";
 
 export type AppRoute =
   | { view: "today" }
-  | { view: "catalog" }
-  | { view: "aoc"; day?: number }
+  | { view: "puzzles"; collection: PuzzleCollectionId; item?: number }
   | { view: "history"; tab: ProgressTabId }
   | { view: "agents"; tab: AgentsTabId; traceId?: string }
   | { view: "evals"; tab: EvalsTabId; runId?: string; traceId?: string }
@@ -71,9 +71,10 @@ export type AppRoute =
 | `AppRoute` | Canonical Path (`formatAppRoute`) | Accepted Aliases (`parseAppRoute`) |
 |---|---|---|
 | `{ view: "today" }` | `/` | `/`, `/today` |
-| `{ view: "catalog" }` | `/catalog` | `/catalog` |
-| `{ view: "aoc" }` | `/aoc` | `/aoc` |
-| `{ view: "aoc", day }` | `/aoc/day/{day}` | `/aoc/day/{1..25}` |
+| `{ view: "puzzles", collection: "aoc" }` | `/puzzles/aoc` | `/puzzles`, `/puzzles/aoc`, `/aoc` |
+| `{ view: "puzzles", collection: "aoc", item }` | `/puzzles/aoc/day/{item}` | `/puzzles/aoc/day/{1..25}`, `/aoc/day/{1..25}` |
+| `{ view: "puzzles", collection: "systemscheck" }` | `/puzzles/systemscheck` | `/puzzles/systemscheck` |
+| `{ view: "puzzles", collection: "systemscheck", item }` | `/puzzles/systemscheck/mission/{item}` | `/puzzles/systemscheck/mission/{1..999}` |
 | `{ view: "history", tab }` | `/progress` (when `"overview"`), `/progress/{tab}` | `/progress`, `/progress/{overview\|skills\|sessions\|evidence\|earlier}` |
 | `{ view: "agents", tab: "agents" }` | `/agents` | `/agents` |
 | `{ view: "agents", tab: "workflows", traceId? }` | `/agents/workflows`, `/agents/workflows/{traceId}` | `/agents/workflows`, `/agents/workflows/{traceId}` |
@@ -84,7 +85,7 @@ export type AppRoute =
 | `{ view: "evals", tab: "overview", runId }` | `/evals/runs/{runId}` (falls back to `/evals` without `runId`) | `/evals/runs/{runId}` |
 | `{ view: "evals", tab: "matrix", runId }` | `/evals/runs/{runId}/matrix` | `/evals/runs/{runId}/matrix` |
 | `{ view: "evals", tab: "traces", runId, traceId? }` | `/evals/runs/{runId}/traces`, `/evals/runs/{runId}/traces/{traceId}` | `/evals/runs/{runId}/traces`, `/evals/runs/{runId}/traces/{traceId}` |
-| `{ view: "settings", page }` | `/settings/{page}` | Profiles also accepts `/settings` and `/settings/general`. Account requires an account panel. |
+| `{ view: "settings", page }` | `/settings/{page}` | Profiles also accepts `/settings` and `/settings/general`. Problem library at `/settings/library` also accepts `/catalog`. Account requires an account panel. |
 | `{ view: "settings", page: "reports", flagId? }` | `/settings/reports[/{flagId}]` | `/settings/reports[/{flagId}]`, `/agents/reports[/{flagId}]`, `/agents/flags[/{flagId}]` |
 | `{ view: "extension" }` | `/extension` | `/extension` |
 | `{ view: "attempt", attemptId }` | `/attempt/{attemptId}` | `/attempt/{attemptId}` |
@@ -129,7 +130,7 @@ export type AppRoute =
 ## Validation rules
 1. **Strict segment decoding**: `parseAppRoute` strips `?query` and `#hash` first and runs `decodeURIComponent` on every non-empty segment; malformed URI encoding or empty decoded segments return `null` (triggering `notFound()` in `app/[...slug]/page.tsx`).
 2. **Exact segment & enum bounds**:
-   - `aoc` day segment must match `/^\d+$/` with `1 <= day <= 25`.
+   - `puzzles` collection `"aoc"` day segment must match `/^\d+$/` with `1 <= day <= 25`; collection `"systemscheck"` mission segment must match `/^\d+$/` with `1 <= mission <= 999`.
    - `progress` tabs must belong to `PROGRESS_TABS`; `settings` pages must belong to `SETTINGS_PAGES`.
    - `extension` takes no further segment: `/extension/anything` returns `null`.
    - `evals` sub-routes `overview`, `matrix`, and `traces` require a non-empty `runId` segment; `formatAppRoute` degrades missing `runId` back to `"/evals"`.

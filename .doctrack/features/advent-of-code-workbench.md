@@ -18,6 +18,18 @@ files:
   - components/aoc-view.tsx
   - components/aoc-file-tree.tsx
   - components/aoc-workbench.tsx
+  - lib/systemscheck-types.ts
+  - lib/systemscheck-workspace.ts
+  - lib/systemscheck-store.ts
+  - lib/systemscheck-bridge.ts
+  - app/api/systemscheck/route.ts
+  - app/api/systemscheck/mission/[mission]/route.ts
+  - app/api/systemscheck/run/route.ts
+  - app/api/systemscheck/help/route.ts
+  - app/api/systemscheck/activity/route.ts
+  - components/systemscheck-view.tsx
+  - components/systemscheck-workbench.tsx
+  - components/systemscheck-help.tsx
   - lib/browser-runtimes/runner.ts
 last_updated: 2026-12-14
 status: active
@@ -63,6 +75,7 @@ flowchart TD
 - [[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]] — Domain types and `computeSubmissionGuardrails` (`lib/aoc-types.ts`), multi-file project/entry utilities (`lib/aoc-project.ts`), path-safe per-day/per-language disk FS (`lib/aoc-workspace.ts`), and SQLite `AocStore` (`lib/aoc-store.ts`) with SHA-256 blob snapshots and telemetry tables.
 - [[components/advent-of-code-workbench/aoc-local-runner|AoC Local Runner]] — Probes local JDK 25+, C++23 (`clang++`/`g++`), `python3`, `node`, `tsx`, and `rustc` toolchains (`probeAocToolchains`), with process-group cancellation (`stopAocRun`), NDJSON-streamed terminal execution (`runAocTerminal`), and temp-sandboxed multi-target batch runs (`runAocBatch`), paired in `AocWorkbench` with zero-companion Browser WASM execution (`runInBrowser` via Pyodide 3.14, QuickJS-NG, YoWASP Clang, and TeaVM).
 - [[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]] — Throttled 2s-interval public AoC 2026 HTML fetcher (`lib/aoc-public.ts`) and Chrome extension bridge probe + OAuth popup watcher (`lib/aoc-bridge.ts`).
+- [[components/advent-of-code-workbench/systemscheck-workbench|Systems Check Workbench]] — Untimed Systems Check (`https://systemscheck.dev`) missions (`/puzzles/systemscheck` and `/puzzles/systemscheck/mission/{1..999}`) sharing SQLite via `SystemsCheckStore`, dynamic `1..N` part submissions, and 6-language execution.
 
 ## Key Files
 - `lib/aoc-types.ts`, `lib/aoc-project.ts`, `lib/aoc-workspace.ts`, `lib/aoc-store.ts` — Core types, submission guardrails, multi-file rules, real-disk workspace FS (`<year>/dayNN/<language>/`), and SQLite store (`aoc_days`, `aoc_snapshots`, `aoc_file_blobs`, `aoc_sessions`, `aoc_solutions`, `aoc_activity_events`).

@@ -1,3 +1,10 @@
+export type PuzzleCollectionId = "aoc" | "systemscheck";
+
+export const PUZZLE_COLLECTIONS: readonly PuzzleCollectionId[] = [
+  "aoc",
+  "systemscheck",
+];
+
 export type ProgressTabId =
   | "overview"
   | "skills"
@@ -11,14 +18,21 @@ export type AgentsTabId =
   | "usage"
   | "feedback";
 
-export type SettingsPageId = "account" | "profiles" | "ai" | "ide" | "connections" | "data" | "reports";
+export type SettingsPageId =
+  | "account"
+  | "profiles"
+  | "ai"
+  | "ide"
+  | "connections"
+  | "data"
+  | "reports"
+  | "library";
 
 export type EvalsTabId = "catalog" | "overview" | "matrix" | "traces" | "docs";
 
 export type AppRoute =
   | { view: "today" }
-  | { view: "catalog" }
-  | { view: "aoc"; day?: number }
+  | { view: "puzzles"; collection: PuzzleCollectionId; item?: number }
   | { view: "history"; tab: ProgressTabId }
   | { view: "agents"; tab: AgentsTabId; traceId?: string }
   | { view: "evals"; tab: EvalsTabId; runId?: string; traceId?: string }
@@ -41,6 +55,7 @@ const SETTINGS_PAGES = new Set<SettingsPageId>([
   "connections",
   "data",
   "reports",
+  "library",
 ]);
 
 function safeDecode(seg: string): string | null {
@@ -55,10 +70,15 @@ export function formatAppRoute(route: AppRoute): string {
   switch (route.view) {
     case "today":
       return "/";
-    case "catalog":
-      return "/catalog";
-    case "aoc":
-      return route.day !== undefined ? `/aoc/day/${route.day}` : "/aoc";
+    case "puzzles":
+      if (route.collection === "systemscheck") {
+        return route.item !== undefined
+          ? `/puzzles/systemscheck/mission/${route.item}`
+          : "/puzzles/systemscheck";
+      }
+      return route.item !== undefined
+        ? `/puzzles/aoc/day/${route.item}`
+        : "/puzzles/aoc";
     case "history":
       return route.tab === "overview" ? "/progress" : `/progress/${route.tab}`;
     case "agents":
@@ -127,14 +147,43 @@ export function parseAppRoute(pathname: string, options?: { accountSettings?: bo
   }
 
   if (head === "catalog" && segments.length === 1) {
-    return { view: "catalog" };
+    return { view: "settings", page: "library" };
   }
 
   if (head === "aoc") {
-    if (segments.length === 1) return { view: "aoc" };
+    if (segments.length === 1) return { view: "puzzles", collection: "aoc" };
     if (segments.length === 3 && s1 === "day" && /^\d+$/.test(s2)) {
       const day = Number(s2);
-      if (day >= 1 && day <= 25) return { view: "aoc", day };
+      if (day >= 1 && day <= 25) {
+        return { view: "puzzles", collection: "aoc", item: day };
+      }
+    }
+    return null;
+  }
+
+  if (head === "puzzles") {
+    if (segments.length === 1) return { view: "puzzles", collection: "aoc" };
+    if (s1 === "aoc") {
+      if (segments.length === 2) return { view: "puzzles", collection: "aoc" };
+      if (segments.length === 4 && s2 === "day" && /^\d+$/.test(s3)) {
+        const day = Number(s3);
+        if (day >= 1 && day <= 25) {
+          return { view: "puzzles", collection: "aoc", item: day };
+        }
+      }
+      return null;
+    }
+    if (s1 === "systemscheck") {
+      if (segments.length === 2) {
+        return { view: "puzzles", collection: "systemscheck" };
+      }
+      if (segments.length === 4 && s2 === "mission" && /^\d+$/.test(s3)) {
+        const mission = Number(s3);
+        if (mission >= 1 && mission <= 999) {
+          return { view: "puzzles", collection: "systemscheck", item: mission };
+        }
+      }
+      return null;
     }
     return null;
   }

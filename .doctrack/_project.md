@@ -165,6 +165,7 @@ flowchart TD
 | app/page-load-error.tsx                                    | workspace-shell-and-routing      | app-router-and-paths              |
 | app/page-load-error.module.css                             | workspace-shell-and-routing      | app-router-and-paths              |
 | lib/routes.ts                                              | workspace-shell-and-routing      | app-router-and-paths              |
+| components/puzzles-view.tsx                                | workspace-shell-and-routing      | collected-puzzles-hub             |
 | lib/timecode.ts                                            | workspace-shell-and-routing      | app-router-and-paths              |
 | components/app-provider.tsx                                | workspace-shell-and-routing      | app-router-and-paths              |
 | app/mantine.css                                            | workspace-shell-and-routing      | app-router-and-paths              |
@@ -252,6 +253,7 @@ flowchart TD
 | lib/cpp-research.ts                                        | editor-and-languages             | language-reference-research       |
 | spikes/leetcode/client.mjs                                 | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/aoc-client.mjs                             | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
+| spikes/leetcode/systemscheck-client.mjs                    | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/manifest.json                    | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/permission-scopes.mjs          | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/setup.css                     | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
@@ -265,6 +267,7 @@ flowchart TD
 | spikes/leetcode/extension/browser-session.mjs              | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/client.mjs                       | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/aoc-client.mjs                   | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
+| spikes/leetcode/extension/systemscheck-client.mjs          | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/judge-headers.mjs                | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/origins.mjs                      | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/acp-relay.mjs                    | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
@@ -312,6 +315,10 @@ flowchart TD
 | tools/setup-acp-companion.mjs                              | agent-runtime-and-harness        | acp-provider-pool                 |
 | lib/openai-compat-runtime.ts                               | agent-runtime-and-harness        | openai-compat-runtime             |
 | lib/openai-compat-store.ts                                 | agent-runtime-and-harness        | openai-compat-runtime             |
+| lib/local-llm-bridge.ts                                    | agent-runtime-and-harness        | local-llm-bridge-relay            |
+| lib/local-ollama-bridge.ts                                 | agent-runtime-and-harness        | local-llm-bridge-relay            |
+| app/api/agent/local-llm/route.ts                           | agent-runtime-and-harness        | local-llm-bridge-relay            |
+| components/use-local-llm-bridge.ts                         | agent-runtime-and-harness        | local-llm-bridge-relay            |
 | app/api/agent/providers/route.ts                           | agent-runtime-and-harness        | openai-compat-runtime             |
 | components/openai-providers-card.tsx                       | agent-runtime-and-harness        | openai-compat-runtime             |
 | lib/agent-settings.ts                                      | agent-runtime-and-harness        | agent-settings-and-routing        |
@@ -444,6 +451,18 @@ flowchart TD
 | components/aoc-view.tsx                                    | advent-of-code-workbench         | aoc-workbench-ui                  |
 | components/aoc-file-tree.tsx                               | advent-of-code-workbench         | aoc-workbench-ui                  |
 | components/aoc-workbench.tsx                               | advent-of-code-workbench         | aoc-workbench-ui                  |
+| lib/systemscheck-types.ts                                  | advent-of-code-workbench         | systemscheck-workbench            |
+| lib/systemscheck-workspace.ts                              | advent-of-code-workbench         | systemscheck-workbench            |
+| lib/systemscheck-store.ts                                  | advent-of-code-workbench         | systemscheck-workbench            |
+| lib/systemscheck-bridge.ts                                 | advent-of-code-workbench         | systemscheck-workbench            |
+| app/api/systemscheck/route.ts                              | advent-of-code-workbench         | systemscheck-workbench            |
+| app/api/systemscheck/mission/[mission]/route.ts            | advent-of-code-workbench         | systemscheck-workbench            |
+| app/api/systemscheck/run/route.ts                          | advent-of-code-workbench         | systemscheck-workbench            |
+| app/api/systemscheck/help/route.ts                         | advent-of-code-workbench         | systemscheck-workbench            |
+| app/api/systemscheck/activity/route.ts                     | advent-of-code-workbench         | systemscheck-workbench            |
+| components/systemscheck-view.tsx                           | advent-of-code-workbench         | systemscheck-workbench            |
+| components/systemscheck-workbench.tsx                      | advent-of-code-workbench         | systemscheck-workbench            |
+| components/systemscheck-help.tsx                           | advent-of-code-workbench         | systemscheck-workbench            |
 | lib/agent-traces.ts                                        | diagnostics-feedback-and-reports | agent-traces-and-workflow-graph   |
 | lib/secret-redaction.ts                                    | diagnostics-feedback-and-reports | agent-traces-and-workflow-graph   |
 | lib/agent-trace-types.ts                                   | diagnostics-feedback-and-reports | agent-traces-and-workflow-graph   |

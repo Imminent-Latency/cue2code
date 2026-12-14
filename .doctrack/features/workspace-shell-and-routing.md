@@ -35,6 +35,7 @@ files:
   - components/welcome-onboarding.tsx
   - components/settings-view.tsx
   - components/connections-view.tsx
+  - components/puzzles-view.tsx
   - packages/workbench/src/components/workbench-shell.tsx
   - packages/workbench/src/components/workbench-toolbar.tsx
   - packages/workbench/src/components/split-pane.tsx
@@ -92,7 +93,8 @@ flowchart TD
 - [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]: Center `EditorSurface` (tabs, split groups, save/diagnostics status), `TerminalPane` (streaming live runs and run selector), and Mantine adapters (`components/ui.tsx`).
 - [[components/workspace-shell-and-routing/modular-dockable-workbench|Modular Dockable Workbench]]: Built-in `search`, `outline`, `command-palette`, `settings`, and `status-bar` extensions (`packages/workbench/src/ext/*`), AI assistant (`packages/agents/src/ext/ai-assistant.tsx`), and `/ide` PWA sandbox (`packages/vfs/src/pwa.ts`, `packages/ide`, `app/ide/page.tsx`).
 - [[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]: Priority-sorted `ToastProvider`/`useManagedToast`/`ToastDeck` (`lib/toast-queue.ts`, `components/overlay-toast.tsx`) with RAF rings, deck cycling, and content-keyed dismissal.
-- [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]: 5-step `WelcomeOnboarding` wizard, `/extension` `ExtensionSetupWizard`, `SettingsView` tabs (Profiles, Account, AI, IDE, Connections, Data & snapshots, Reports), and `ConnectionsView` / `ConnectionLine`.
+- [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]: 5-step `WelcomeOnboarding` wizard, `/extension` `ExtensionSetupWizard`, `SettingsView` tabs (Profiles, Account, AI, IDE, Connections, Data & snapshots, Problem library, Reports), and `ConnectionsView` / `ConnectionLine`.
+- [[components/workspace-shell-and-routing/collected-puzzles-hub|Collected Puzzles Hub]]: Unified untimed `PuzzlesView` tab container at `/puzzles/aoc` and `/puzzles/systemscheck`.
 
 ## Key Files
 - `app/layout.tsx`, `app/page.tsx`, `app/[...slug]/page.tsx`, `app/not-found.tsx` — SSR root, catch-all route validation (`parseAppRoute` -> `notFound()`), and the dark `"Page not found"` page rendered by `notFound()`.
@@ -116,7 +118,7 @@ flowchart TD
 - **External**: `next`, `react`, `@mantine/core`, `lucide-react`
 
 ## API Surface
-- **Canonical Routes (`lib/routes.ts`)**: `/`, `/today`, `/catalog`, `/aoc`, `/aoc/day/{1..25}`, `/progress[/{tab}]`, `/agents[/{tab}[/{id}]]`, `/evals`, `/evals/docs`, `/evals/runs/{runId}[/matrix|/traces[/{traceId}]]`, `/settings[/{page}]`, `/attempt/{attemptId}`.
+- **Canonical Routes (`lib/routes.ts`)**: `/`, `/today`, `/puzzles/aoc`, `/puzzles/aoc/day/{1..25}`, `/puzzles/systemscheck`, `/puzzles/systemscheck/mission/{1..999}`, `/progress[/{tab}]`, `/agents[/{tab}[/{id}]]`, `/evals`, `/evals/docs`, `/evals/runs/{runId}[/matrix|/traces[/{traceId}]]`, `/settings[/{page}]` (including `/settings/library`, aliasing `/catalog`), `/attempt/{attemptId}`.
 - **Modular Workbench Exports (`components/workbench/index.ts`)**: `WorkbenchShell`, `useWorkbenchLayout`, `WorkbenchToolbar`, `EditorSurface`, `FileExplorer`, `TerminalPane`, `WORKBENCH_PRESETS`, `resolveWorkbenchFeatures`.
 - **Toast Hooks (`components/overlay-toast.tsx`)**: `ToastProvider`, `useManagedToast`, `OverlayToast`, `ToastDeck`, `ToastStack`.
 - **UI Primitives (`components/ui.tsx`)**: `Button`, `TextInput`, `Textarea`, `Panel`, `PageHeader`, `PageTabs`, `PageTabPanel`, `SectionSwitch`, `EmptyState`, `StatTile`, `ConfirmButton`.

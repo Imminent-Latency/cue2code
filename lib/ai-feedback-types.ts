@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AOC_YEAR } from "./aoc-types";
+import { SYSTEMSCHECK_MAX_MISSION } from "./systemscheck-types";
 import { languageIdSchema } from "./languages";
 
 export const feedbackSentiments = ["great", "good", "mixed", "poor"] as const;
@@ -50,6 +51,7 @@ export const feedbackInteractionKinds = [
   "debrief-evaluation",
   "reference-help",
   "aoc-reference-help",
+  "systemscheck-reference-help",
   "prescription",
   "prescription-coach",
 ] as const;
@@ -65,6 +67,7 @@ export const FEEDBACK_KIND_LABELS: Record<FeedbackInteractionKind, string> = {
   "debrief-evaluation": "Takeaways & evaluation",
   "reference-help": "Promptbook lookup",
   "aoc-reference-help": "AoC Promptbook lookup",
+  "systemscheck-reference-help": "Systems Check Promptbook lookup",
   prescription: "Problem recommendation",
   "prescription-coach": "Recommendation coach",
 };
@@ -115,6 +118,12 @@ export const aiFeedbackTargetSchema = z.discriminatedUnion("kind", [
     language: languageIdSchema.optional(),
   }),
   z.object({
+    kind: z.literal("systemscheck-reference-help"),
+    mission: z.number().int().min(1).max(SYSTEMSCHECK_MAX_MISSION),
+    messageId: z.string().min(1).max(200),
+    language: languageIdSchema.optional(),
+  }),
+  z.object({
     kind: z.literal("prescription"),
     prescriptionId: z.string().uuid(),
   }),
@@ -150,6 +159,8 @@ export function feedbackSubjectKey(target: AiFeedbackTarget): string {
       return `reference-help:${target.attemptId}:${target.messageId}`;
     case "aoc-reference-help":
       return `aoc-reference-help:${target.year ?? AOC_YEAR}:${target.day}:${target.messageId}`;
+    case "systemscheck-reference-help":
+      return `systemscheck-reference-help:${target.mission}:${target.messageId}`;
     case "prescription":
       return `prescription:${target.prescriptionId}`;
     case "prescription-coach":
