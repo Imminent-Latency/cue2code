@@ -155,6 +155,10 @@ flowchart TD
 | app/page.tsx                                               | workspace-shell-and-routing      | app-router-and-paths              |
 | app/[...slug]/page.tsx                                     | workspace-shell-and-routing      | app-router-and-paths              |
 | app/not-found.tsx                                          | workspace-shell-and-routing      | app-router-and-paths              |
+| app/error.tsx                                              | workspace-shell-and-routing      | app-router-and-paths              |
+| app/global-error.tsx                                       | workspace-shell-and-routing      | app-router-and-paths              |
+| app/page-load-error.tsx                                    | workspace-shell-and-routing      | app-router-and-paths              |
+| app/page-load-error.module.css                             | workspace-shell-and-routing      | app-router-and-paths              |
 | lib/routes.ts                                              | workspace-shell-and-routing      | app-router-and-paths              |
 | lib/timecode.ts                                            | workspace-shell-and-routing      | app-router-and-paths              |
 | components/app-provider.tsx                                | workspace-shell-and-routing      | app-router-and-paths              |
