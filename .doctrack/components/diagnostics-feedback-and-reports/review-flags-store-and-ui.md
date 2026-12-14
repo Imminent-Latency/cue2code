@@ -6,7 +6,7 @@ files:
   - lib/review-flag-types.ts
   - app/api/review-flags/route.ts
   - components/review-flags.tsx
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -31,6 +31,9 @@ summary: "Manages durable problem reports and legacy review flags (ReviewFlags) 
 ---
 
 # Review Flags Store and UI
+
+> [!abstract] At a glance
+> `ReviewFlags` persists idempotent problem reports and legacy flags inside `review_flags` while writing decoded `0o600` screenshots to disk and scrubbing undelivered Promptbook answers. `/api/review-flags` and the `ReviewFlags` UI serve the captured trace bundles alongside scaled screenshot highlights.
 
 ## Responsibility
 Manages durable problem reports and legacy review flags (`ReviewFlags`) in SQLite (`review_flags`) with on-disk `0o600` screenshot binary storage, idempotent capture of linked attempts/prescriptions/traces/`AgentSettings`, local-only HTTP access via `/api/review-flags`, and the `ReviewFlags` report browser UI.

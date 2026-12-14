@@ -4,7 +4,7 @@ type: component
 files:
   - lib/page-inspector.ts
   - components/report-problem.tsx
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -21,10 +21,13 @@ related:
   - "[[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]"
 aliases:
   - "Report Problem Page Inspector"
-summary: "Implements the global \"Report a problem\" capture flow (ReportProblemProvider, ReportProblemButton, useRegisterReportContext) that freezes a viewport JPEG screenshot via modern-screenshot, aggregates live page/editor context from mounted views, lets the user visually pick a DOM element (inspectElementAtPoint), and submits a page-report bundle to /api/review-flags."
+summary: "Implements the global Report a problem flow (ReportProblemProvider, ReportProblemButton, useRegisterReportContext) combining modern-screenshot JPEG capture, live editor context, DOM element picking (inspectElementAtPoint), and /api/review-flags submission."
 ---
 
 # Report Problem Page Inspector
+
+> [!abstract] At a glance
+> `ReportProblemProvider` freezes a JPEG viewport snapshot and merges live page/editor context from mounted views before letting users select a target DOM element via `inspectElementAtPoint`. Submitting packages DOM selectors, recent console errors, and coordinates into a `page-report` bundle posted to `/api/review-flags`.
 
 ## Responsibility
 Implements the global "Report a problem" capture flow (`ReportProblemProvider`, `ReportProblemButton`, `useRegisterReportContext`) that freezes a viewport JPEG screenshot via `modern-screenshot`, aggregates live page/editor context from mounted views, lets the user visually pick a DOM element (`inspectElementAtPoint`), and submits a `page-report` bundle to `/api/review-flags`.

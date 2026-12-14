@@ -43,6 +43,9 @@ summary: "Provides Cue2Code's local-first AI observability, token/usage accounti
 
 # Diagnostics, Feedback, and Reports
 
+> [!abstract] At a glance
+> Per-profile diagnostics SQLite databases isolate AI run traces, token usage rollups, live activity feeds, human sentiment bundles, and global screenshot bug reports from practice snapshots. Strict credential redaction and delivery gates scrub secrets and hide undelivered answers across all routes.
+
 ## Purpose
 Provides Cue2Code's local-first AI observability, token/usage accounting, live in-chat agent activity projection, structured human-AI feedback dataset capture, and global visual problem reporting with DOM element picking and JPEG screenshots—isolated from practice history in a dedicated per-profile SQLite diagnostics database.
 
@@ -94,8 +97,13 @@ flowchart TD
 
 ## API Surface & Guarantees
 - **Profile & Storage Isolation**: All diagnostics (`agent_runs`, `agent_events`, `diagnostic_settings`, `agent_usage_ledger`, `ai_feedback`, `review_flags`) reside in a separate `*.diagnostics.sqlite` file (`0o600` file, `0o700` dir, WAL mode), never inside practice history or snapshots. Clearing raw logs deletes completed root families while keeping `agent_usage_ledger` rollups and independent trace copies embedded inside `ai_feedback` and `review_flags` intact.
-- **Security & Redaction**: All routes enforce `localRequest(req)`. `redact()`, `redactStringPatterns()`, and request-scoped `withSecretRedactionScope()` (`lib/secret-redaction.ts`, covering URL-encoded and 3-alignment base64 literals plus normalized durable errors via `normalizeSafeError()`) strip secrets and third-party problem fields before SQLite persistence; `TraceStore` (`harnessVersion: "agent-trace-v2"`) isolates hook degradation per store via `TraceStore.health()` and compacts large payloads via `trace_static_blobs` and committed same-run `turn.input` refs with transactional reachability GC. `ReviewFlags` (`review_flag_screenshot_attachments`) validates image magic bytes, stores screenshots under scoped immutable keys with SQL-`pending` retry recovery, enforces an earlier of 30d-post-resolution or 90d-post-capture TTL via `sweepExpiredScreenshots()`, and relies on `redactCaptureClone()` `[data-report-redact="block"]` DOM masking; `scrubIncidentalPii()` and `scrubPortableArchivePii()` (`lib/boundary-pii.ts`, `sanitizationVersion >= 2`) scrub incidental PII while preserving user code and judge inputs.
+- **Security & Redaction**: All routes enforce `localRequest(req)` alongside `redact()`, `redactStringPatterns()`, `withSecretRedactionScope()`, `ReviewFlags` (`review_flag_screenshot_attachments`) attachment checks, and `scrubIncidentalPii()` (`lib/boundary-pii.ts`, `sanitizationVersion >= 2`) to strip secrets and incidental PII before persistence.
 - **Anti-Spoiler Boundaries**: `/api/agent/activity` hides step payloads (`detailsHidden: true`) for `java-help` until `deliveredAt` and blocks `reflection`/`coaching` inspection prior to assessment sealing (`review`/`learn`/`complete`). `ReviewFlags.create()` strips undelivered `javaHelp` answers before storing attempt context.
+
+> [!info]- Details: redaction, blob compaction, and screenshot retention
+> - `lib/secret-redaction.ts` scrubs URL-encoded and 3-alignment base64 literals and normalizes durable errors via `normalizeSafeError()`, stripping third-party problem fields while keeping user code and judge inputs via `scrubPortableArchivePii()`.
+> - `TraceStore` (`harnessVersion: "agent-trace-v2"`) isolates hook degradation via `TraceStore.health()` and compacts payloads using `trace_static_blobs` and committed same-run `turn.input` refs with transactional reachability GC.
+> - `ReviewFlags` validates image magic bytes, stores screenshots under scoped immutable keys with SQL-`pending` retry recovery, enforces an earlier of 30d-post-resolution or 90d-post-capture TTL via `sweepExpiredScreenshots()`, and masks `[data-report-redact="block"]` DOM blocks via `redactCaptureClone()`.
 
 ## Notes
 - `AgentHub` canonical routes are `/agents`, `/agents/workflows`, `/agents/workflows/{traceId}`, `/agents/usage`, and `/agents/feedback`. Platform reports live at `/settings/reports[/{flagId}]`. Former `/agents/reports` and `/agents/flags` links open the corresponding Settings report view.
