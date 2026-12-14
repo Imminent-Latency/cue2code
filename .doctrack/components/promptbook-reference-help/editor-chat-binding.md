@@ -1,5 +1,5 @@
 ---
-feature: promptbook-reference-help
+feature: "[[features/promptbook-reference-help]]"
 type: component
 files:
   - components/use-editor-chat.ts
@@ -10,6 +10,16 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/promptbook-reference-help/promptbook-panel-and-composer|Promptbook Panel and Composer]]"
+implements:
+  - "[[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]"
+related:
+  - "[[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+aliases:
+  - "Editor Chat Binding"
+summary: "Binds live Monaco cursor position and explicit code selections (useEditorChat) to Promptbook and coaching chat composers (ChatCodeContext), and renders persisted snapshot/coached code attachments (SavedCodeContext) inside message logs while enforcing source-staleness invalidation and the 12,000-character attachment ceiling."
 ---
 
 # Editor Chat Binding
@@ -46,8 +56,5 @@ flowchart LR
 - **`SavedCodeContext`**: Renders a collapsed `<details className="chat-code-context saved">` block for persisted `EditorChatContext` messages, labeling `file`, `L{line}:C{column}`, `Line(s) ...` or `Cursor line`, and provenance (`"Coached code"` vs. `"Snapshot ${context.seq}"`), with `selection?.text ?? cursor.lineText` inside `<code>`.
 
 ## Relationships
-- **Part of**: [[features/promptbook-reference-help|Promptbook Reference Help]]
-- **Consumed by**: [[components/promptbook-reference-help/promptbook-panel-and-composer|Promptbook Panel and Composer]]
 - **Fed by**: [[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]] (`CodeEditor`)
 - **Validated by**: [[features/editor-and-languages|Editor and Languages]] (`lib/editor-context.ts` `validateEditorContext`)
-- **Interfaces**: [[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]

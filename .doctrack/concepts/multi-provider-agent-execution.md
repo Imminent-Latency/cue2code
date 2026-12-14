@@ -1,14 +1,17 @@
 ---
 type: concept
 related_features:
-  - agent-runtime-and-harness
-  - diagnostics-feedback-and-reports
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/diagnostics-feedback-and-reports]]"
 last_updated: 2026-12-05
 status: active
 tags:
   - doctrack/type/concept
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Multi-Provider Agent Execution"
+summary: "Cue2Code executes every AI workflow through a single logical AgentRuntime (lib/agent-runtime.ts) that dispatches across three heterogeneous execution transports based on model-ID prefix and per-feature settings."
 ---
 
 # Multi-Provider Agent Execution

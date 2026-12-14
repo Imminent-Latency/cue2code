@@ -1,5 +1,5 @@
 ---
-feature: workspace-shell-and-routing
+feature: "[[features/workspace-shell-and-routing]]"
 type: component
 files:
   - components/welcome-onboarding.tsx
@@ -18,6 +18,19 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]"
+depends_on:
+  - "[[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]"
+  - "[[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+aliases:
+  - "Onboarding and Settings"
+summary: "Implements the 5-step first-run profile onboarding wizard (WelcomeOnboarding), the three-stage browser extension setup screen at /extension (ExtensionSetupWizard, derived by deriveExtensionSetup), the tabbed SettingsView hub for profile, AI, IDE and connection preferences, and the ConnectionsView service/toolchain diagnostics panel (ConnectionLine)."
 ---
 
 # Onboarding and Settings
@@ -75,10 +88,6 @@ Settings opens on Profiles. The former General URL also opens this tab. Tabs use
 - **Data & snapshots** appears when the workspace state advertises the local snapshot capability. Opening its saved URL with snapshots disabled returns the user to Profiles. **Reports** remains available independently.
 
 ## Relationships
-- **Part of**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
-- **Used by**: [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]
-- **Uses**: [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]], [[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]
-- **Depends on**: [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]], [[features/storage-and-profiles|Storage and Profiles]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/editor-and-languages|Editor and Languages]]
 
 Managed AI mode hides the agent roster, learning team and AI connector controls. Practice language, browser connections and the demo exercise remain accessible. Selecting custom mode restores model and connector configuration.
 

@@ -1,5 +1,5 @@
 ---
-feature: diagnostics-feedback-and-reports
+feature: "[[features/diagnostics-feedback-and-reports]]"
 type: decision
 status: accepted
 last_updated: 2026-12-11
@@ -7,6 +7,9 @@ tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Mirror Diagnostic Artifacts Before Inline Cleanup"
+summary: "The first artifact migration copies verified, policy-compliant diagnostic bodies into content-addressed JSON objects scoped by diagnostics database."
 ---
 
 # Mirror Diagnostic Artifacts Before Inline Cleanup

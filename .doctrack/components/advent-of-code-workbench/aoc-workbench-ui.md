@@ -1,5 +1,5 @@
 ---
-feature: advent-of-code-workbench
+feature: "[[features/advent-of-code-workbench]]"
 type: component
 files:
   - components/aoc-view.tsx
@@ -11,6 +11,21 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+depends_on:
+  - "[[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]]"
+  - "[[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]]"
+  - "[[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]]"
+  - "[[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]]"
+  - "[[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]"
+  - "[[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]]"
+  - "[[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]]"
+aliases:
+  - "AoC Workbench UI"
+summary: "Implements the Advent of Code 2026 client experience: the 12-day calendar dashboard (AocView at /aoc), the disk-backed project explorer adapter (AocFileTree), and the dockable multi-file IDE workbench (AocWorkbench at /aoc/day/[day]) with NDJSON streaming terminal output, LSP-backed Monaco editing, submission guardrails inside the Submissions tab, and visit/activity telemetry."
 ---
 
 # AoC Workbench UI
@@ -67,10 +82,7 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- **Calls**: [[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]], [[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]]
-- **Uses**: [[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]] (`aoc-types.ts`, `aoc-project.ts`), [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]], [[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]], [[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]
-- **Depends on**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/editor-and-languages|Editor and Languages]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]]
+- **Uses**: [[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]] (`aoc-types.ts`, `aoc-project.ts`)
 
 Bridge states follow the catalog's ([[decisions/chose-two-view-ai-settings-and-inline-bridge-notices|Chose Two Views for AI Settings and Inline Notices for Bridge States]]): while the bridge is checked or unreachable, `/aoc` and `/aoc/day/N` show an `EmptyState` inside a `Panel` (a spinner while checking; "Open extension setup" and "Check again" otherwise). Reachable and signed out, the calendar works from the public puzzle list and the day's puzzle pane shows one `.inline-notice` row ("Sign in to Advent of Code for your personal input and answer submissions." with "Sign in to AoC"). The header's bridge action carries `ArrowUpRight` when it opens the site and `RotateCcw` when it checks again.
 

@@ -1,5 +1,5 @@
 ---
-feature: agent-eval-suite
+feature: "[[features/agent-eval-suite]]"
 type: component
 files:
   - lib/coaching-eval.ts
@@ -11,6 +11,20 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/agent-eval-suite/cli-eval-runners|CLI Eval Runners]]"
+depends_on:
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+related:
+  - "[[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]"
+  - "[[references/imported/AGENT_EVALS_DESIGN|Agent Evals Design]]"
+aliases:
+  - "Coaching Rollout and Judge"
+summary: "Discovers historical deliberate-practice attempts for prefix-safe single-turn coaching evaluation, orchestrates multi-turn simulated learner rollouts with distilled personas, and invokes isolated agy CLI subprocesses for schema-validated LLM judging and persona simulation."
 ---
 
 # Coaching Rollout and Judge
@@ -59,7 +73,4 @@ flowchart TD
   - Supports cooperative cancellation (`AgentInterruptedError`, `SIGTERM` → 2s → `SIGKILL`), hard timeout (`timeoutMs + 10_000`), and a 1-retry schema repair loop if `envelope.structured_output` / `extractStructuredJson(envelope.response)` fails `zodSchema.parse()`. Aggregates token usage (`inputTokens`, `outputTokens`, `thinkingTokens`, `cacheReadTokens`) across retries and redacts secrets on error.
 
 ## Relationships
-- **Part of**: [[features/agent-eval-suite|Agent Eval Suite]]
 - **Depends on**: [[features/coaching-and-reflection|Coaching and Reflection]] (`reflection`, `reflection-policy`, `question-review`, `question-review-runner`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-abort`, `acp-runtime`, `openai-compat-runtime`), [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`agent-traces`), [[features/assessment-and-recording|Assessment and Recording]] (`work-segments`), [[features/editor-and-languages|Editor and Languages]] (`languages`)
-- **Used by**: [[components/agent-eval-suite/cli-eval-runners|CLI Eval Runners]]
-- **Concepts & References**: [[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]], [[references/imported/AGENT_EVALS_DESIGN|Agent Evals Design]]

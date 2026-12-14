@@ -1,5 +1,5 @@
 ---
-feature: coaching-and-reflection
+feature: "[[features/coaching-and-reflection]]"
 type: component
 files:
   - lib/coaching.ts
@@ -13,6 +13,23 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]]"
+  - "[[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+depends_on:
+  - "[[components/coaching-and-reflection/debrief-synthesizer|Debrief Synthesizer]]"
+  - "[[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+related:
+  - "[[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]"
+  - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
+aliases:
+  - "Focused Coaching Loop"
+summary: "Manages the post-debrief \"learn\" phase focused practice exercise loop: persisting learner follow-up turns (lib/coaching-service.ts), executing the focused coach harness with evidence-validated conceptual understanding checks (lib/harnesses/focused-coach/), and computing learning exit transitions (lib/coaching.ts)."
 ---
 
 # Focused Coaching Loop
@@ -64,7 +81,5 @@ flowchart TD
 - **`runFocusedCoach()` / `coach()` (`lib/harnesses/focused-coach/runner.ts`)**: Calls `runtime.run("coach", ...)` with `learnerOptions(a, "coach", memory)`, `disableResearch: true`, `skipEvidenceAudit: true`, `FOCUSED_COACH_MAX_ROUNDS = 2`, and `validateOutput` calling `coachingResultSchema.parse` + `validateUnderstanding`.
 
 ## Relationships
-- **Part of**: [[features/coaching-and-reflection|Coaching and Reflection]]
-- **Used by**: [[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]] (`app/api/agent/route.ts`), [[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]], [[features/assessment-and-recording|Assessment and Recording]] (`lib/coaching-service.ts`), [[features/agent-eval-suite|Agent Eval Suite]]
-- **Depends on**: [[components/coaching-and-reflection/debrief-synthesizer|Debrief Synthesizer]] (provides `exercise`), [[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]], [[features/storage-and-profiles|Storage and Profiles]]
-- **Concepts & Interfaces**: [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]], [[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]
+- **Used by**: [[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]] (`app/api/agent/route.ts`), [[features/assessment-and-recording|Assessment and Recording]] (`lib/coaching-service.ts`)
+- **Depends on**: [[components/coaching-and-reflection/debrief-synthesizer|Debrief Synthesizer]] (provides `exercise`)

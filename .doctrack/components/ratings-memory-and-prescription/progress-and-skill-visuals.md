@@ -1,5 +1,5 @@
 ---
-feature: ratings-memory-and-prescription
+feature: "[[features/ratings-memory-and-prescription]]"
 type: component
 files:
   - components/progress-view.tsx
@@ -14,6 +14,16 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+depends_on:
+  - "[[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+aliases:
+  - "Progress and Skill Visuals"
+summary: "Renders the multi-tab Progress workspace (ProgressView), Today rating calibration & failed-job retry card (TodayRatingCard), 13-domain SVG tridecagon radar (DomainTridecagonChart), global rating & ±1σ SVG trajectory + Track B recall queue (RatingTrajectoryCard, RecallAttentionSection), 53-week activity heatmap (PracticeHeatmap), and 3-card session analytics grid (SessionInsightsGrid)."
 ---
 
 # Progress and Skill Visuals
@@ -71,6 +81,4 @@ flowchart TD
     3. **Reflection vs. code**: coverage meters for `Approach`, `Time complexity`, `Space complexity` (`explained` + `inferred`) and 4 alignment buckets (`Solid`, `Code passed, concept gap`, `Clarified in reflection`, `Still building`).
 
 ## Relationships
-- **Part of**: [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]
-- **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
 - **Depends on**: [[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]] (`skill-ratings`, `practice-metrics`, `/api/ratings`), [[features/coaching-and-reflection|Coaching and Reflection]] (`CoachText`), [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`useManagedToast`), [[features/storage-and-profiles|Storage and Profiles]] (`PracticeLibrary`, `AttemptSummary`)

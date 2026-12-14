@@ -1,5 +1,5 @@
 ---
-feature: workspace-shell-and-routing
+feature: "[[features/workspace-shell-and-routing]]"
 type: component
 files:
   - lib/file-tree.ts
@@ -11,6 +11,15 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+related:
+  - "[[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]"
+aliases:
+  - "File Explorer and Tree"
+summary: "Validates and constructs deterministic hierarchical project trees (lib/file-tree.ts) and renders the interactive multi-file FileExplorer dock pane with inline CRUD, drag-and-drop reparenting, folder auto-expansion, and portal context menus."
 ---
 
 # File Explorer and Tree
@@ -62,7 +71,3 @@ flowchart TD
     EXP -->|Inline Form| CRUD[onCreateFile / onCreateFolder / onDeletePath]
 ```
 
-## Relationships
-- **Part of**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
-- **Used by**: [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/agent-eval-suite|Agent Eval Suite]]
-- **Connects to**: [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]

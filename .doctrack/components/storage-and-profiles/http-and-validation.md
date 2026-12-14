@@ -1,5 +1,5 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: component
 files:
   - lib/http.ts
@@ -10,6 +10,18 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]]"
+  - "[[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+depends_on:
+  - "[[components/storage-and-profiles/profile-registry|Profile Registry]]"
+aliases:
+  - "HTTP and Validation"
+summary: "Enforces local-only request origin, content-type, recovery-journal, and multi-tab generation guards (lib/http.ts), plus core Zod schemas for recording events, LeetCode problems, and judge jobs (lib/validation.ts)."
 ---
 
 # HTTP and Validation
@@ -52,7 +64,6 @@ flowchart TD
 - **`jobSchema`**: Validates `JudgeJob` (`id` UUID, `kind: "run" | "submit"`, `state`, optional `remoteId`, `source` <= 200,000 chars, `sourceSha256`, `input` <= 100,000 chars, `seq`, `createdAt`, `result`, `summary.verdict`, `url` restricted to `https://leetcode.com/`, `sourceVerification`, and `error`).
 
 ## Relationships
-- **Part of**: [[features/storage-and-profiles|Storage and Profiles]]
 - **Depends on**: [[components/storage-and-profiles/profile-registry|Profile Registry]] (`dataGeneration`, `operationJournal`)
 - **Used by**: [[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]], [[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]], and all Next.js App Router API endpoints across [[features/assessment-and-recording|Assessment and Recording]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]], and [[features/advent-of-code-workbench|Advent of Code Workbench]]
 

@@ -1,5 +1,5 @@
 ---
-feature: editor-and-languages
+feature: "[[features/editor-and-languages]]"
 type: component
 files:
   - lib/java.ts
@@ -18,6 +18,16 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]]"
+depends_on:
+  - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
+related:
+  - "[[references/imported/spikes-java-browser-README|Java Browser LSP Spike README]]"
+  - "[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]"
+aliases:
+  - "Java Browser LSP"
+summary: "Runs an open-source, zero-companion Java 25 language server (@cue2code/java-lsp-wasm) compiling OpenJDK 25 javac via TeaVM 0.14.1 WasmGC inside a standard module Web Worker (/runtimes/java/lsp-worker.js) against a stripped 7,367-class jdk25-api-stubs.bin archive, with optional local JDK javacs fallback (/api/java/lsp), synthetic LeetCode support-type wrapping/unshifting, auto-import completion synthesis, and unresolved-symbol quick fixes."
 ---
 
 # Java Browser LSP
@@ -77,8 +87,4 @@ sequenceDiagram
 ```
 
 ## Relationships
-- **Part of**: [[features/editor-and-languages|Editor and Languages]]
-- **Used by**: [[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]]
 - **Depends on**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`lib/leetcode-support.ts` for `wrapJavaForLsp` and position shifting)
-- **References**: [[references/imported/spikes-java-browser-README|Java Browser LSP Spike README]]
-- **Related Concepts**: [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]

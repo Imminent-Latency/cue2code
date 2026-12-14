@@ -3,14 +3,17 @@ type: decision
 status: accepted
 date: 2026-12-12
 related_features:
-  - workspace-shell-and-routing
-  - leetcode-bridge-and-catalog
-  - advent-of-code-workbench
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/leetcode-bridge-and-catalog]]"
+  - "[[features/advent-of-code-workbench]]"
 last_updated: 2026-12-12
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose a State-Derived Extension Setup with Its Own Screen and an Onboarding Step"
+summary: "Three stages, derived from the two probes. deriveExtensionSetup(leetcode, aoc?) in lib/extension-setup.ts returns the stages Install, Site access and Sign in, the status line for each, and which stage is next."
 ---
 
 # Decision: Chose a State-Derived Extension Setup with Its Own Screen and an Onboarding Step

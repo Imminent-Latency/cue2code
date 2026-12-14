@@ -3,14 +3,17 @@ type: decision
 status: accepted
 date: 2026-12-11
 related_features:
-  - platform-runtime-and-blob-seams
-  - workspace-shell-and-routing
-  - agent-runtime-and-harness
+  - "[[features/platform-runtime-and-blob-seams]]"
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/agent-runtime-and-harness]]"
 last_updated: 2026-12-12
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose a Host-Reported AI Allowance Meter"
+summary: "The host reports; the app displays."
 ---
 
 # Decision: Chose a Host-Reported AI Allowance Meter

@@ -3,16 +3,19 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - agent-runtime-and-harness
-  - coaching-and-reflection
-  - agent-eval-suite
-  - promptbook-reference-help
-  - ratings-memory-and-prescription
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/agent-eval-suite]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/ratings-memory-and-prescription]]"
 last_updated: 2026-12-05
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Unified Harness Over SDK Rollout"
+summary: "Reject global Python SDK rollout (NO-GO globally; retain --harness=sdk only as an explicit eval/opt-in path in lib/harnesses/reflection-turn/orchestrator.ts) and adopt a modular TypeScript Unified Agent Harness (lib/harness/ + lib/harnesses/) anchored by a two-stage deterministic + stateful Evidence Auditor."
 ---
 
 # Decision: Chose Unified Harness Over SDK Rollout
@@ -77,9 +80,6 @@ flowchart TD
 - **Strangler migration surface**: `lib/agents.ts` delegates runtime orchestration to `lib/harness/` and `lib/harnesses/` slices while maintaining backward compatibility for callers and existing persisted `Evaluation` records (`isDebriefReady()` handles both inline legacy debriefs and async `debriefStatus: "ready"`).
 
 ## Related Documentation
-- [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
-- [[features/coaching-and-reflection|Coaching and Reflection]]
-- [[features/agent-eval-suite|Agent Eval Suite]]
 - [[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]
 - [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]
 - [[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]

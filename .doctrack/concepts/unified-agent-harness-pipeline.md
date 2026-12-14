@@ -1,17 +1,20 @@
 ---
 type: concept
 related_features:
-  - agent-runtime-and-harness
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - ratings-memory-and-prescription
-  - agent-eval-suite
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/ratings-memory-and-prescription]]"
+  - "[[features/agent-eval-suite]]"
 last_updated: 2026-12-05
 status: active
 tags:
   - doctrack/type/concept
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Unified Agent Harness Pipeline"
+summary: "Cue2Code's Unified Agent Harness Pipeline replaces a monolithic lib/agents.ts orchestration layer (which previously suffered from serial tool round-trips, moving-goalpost audits, unrendered debrief bloat inside live turns, and accidental tool/audit attachment to zero-tool workflows) with a clean three-layer architecture documented in Unified Agent Harness Architecture."
 ---
 
 # Unified Agent Harness Pipeline

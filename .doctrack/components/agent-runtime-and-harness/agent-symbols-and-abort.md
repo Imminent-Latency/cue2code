@@ -1,5 +1,5 @@
 ---
-feature: agent-runtime-and-harness
+feature: "[[features/agent-runtime-and-harness]]"
 type: component
 files:
   - lib/agent-abort.ts
@@ -13,6 +13,21 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]]"
+  - "[[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]]"
+  - "[[components/agent-runtime-and-harness/openai-compat-runtime|OpenAI-Compat Runtime]]"
+  - "[[components/agent-runtime-and-harness/unified-harness-dispatcher|Unified Harness Dispatcher]]"
+  - "[[components/agent-runtime-and-harness/evidence-auditor-harness|Evidence Auditor Harness]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+depends_on:
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+aliases:
+  - "Agent Symbols and Abort"
+summary: "Provides cross-turn cooperative cancellation (AsyncLocalStorage abort scopes and active-run registry), reflection auto-retry classification, and bidirectional Java (browser CheerpJ LSP bridge) and C++ (clangd server LSP) symbol resolution for evidence-backed coaching."
 ---
 
 # Agent Symbols and Abort
@@ -61,6 +76,4 @@ sequenceDiagram
 - **Endpoint & Hook (`/api/agent/symbols`, `useAgentSymbols`)**: Local-only (`localRequest`) `GET`/`POST` routes paired with a 500ms polling React hook that calls `java().request("inspect", ...)` and deduplicates in-flight `job.id`s.
 
 ## Relationships
-- **Part of**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
-- **Used by**: [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]], [[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]], [[components/agent-runtime-and-harness/openai-compat-runtime|OpenAI-Compat Runtime]], [[components/agent-runtime-and-harness/unified-harness-dispatcher|Unified Harness Dispatcher]], [[components/agent-runtime-and-harness/evidence-auditor-harness|Evidence Auditor Harness]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
 - **Depends on**: [[features/editor-and-languages|Editor and Languages]] (`java-browser-lsp`, `cpp-clangd-lsp`), [[features/assessment-and-recording|Assessment and Recording]] (`recording`), [[features/storage-and-profiles|Storage and Profiles]] (`http-and-validation`)

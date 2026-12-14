@@ -1,7 +1,7 @@
 ---
 feature: agent-runtime-and-harness
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/agent-runtime.ts
   - lib/agents.ts
@@ -40,6 +40,9 @@ tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Agent Runtime and Harness"
+summary: "Provides Cue2Code's multi-provider AI execution layer (Codex app-server, ACP subprocess adapters, and OpenAI-compatible HTTP endpoints), per-feature Low/Custom model routing, unified parallel/serial tool dispatch, two-stage evidence auditing and repair, cooperative abort/stall recovery, and live Java/C++ LSP symbol resolution."
 ---
 
 # Agent Runtime and Harness

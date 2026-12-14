@@ -1,5 +1,5 @@
 ---
-feature: advent-of-code-workbench
+feature: "[[features/advent-of-code-workbench]]"
 type: component
 files:
   - lib/aoc-public.ts
@@ -10,6 +10,17 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]]"
+  - "[[components/advent-of-code-workbench/aoc-workbench-ui|AoC Workbench UI]]"
+depends_on:
+  - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
+related:
+  - "[[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]]"
+  - "[[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]"
+aliases:
+  - "AoC Calendar and Bridge"
+summary: "Handles unauthenticated, throttled fetching of public Advent of Code 2026 calendar and puzzle pages on the server (lib/aoc-public.ts) and browser-side Chrome extension bridge probing, state classification, and OAuth login popup polling (lib/aoc-bridge.ts) so personal puzzle inputs, Part 2 statements, stars, and answer submissions run via the user's browser session without storing AoC cookies on the Next.js server."
 ---
 
 # AoC Calendar and Bridge
@@ -60,9 +71,7 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/advent-of-code-workbench|Advent of Code Workbench]]
 - **Used by**: [[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]] (`app/api/aoc/route.ts`, `app/api/aoc/day/[day]/route.ts`), [[components/advent-of-code-workbench/aoc-workbench-ui|AoC Workbench UI]] (`components/aoc-view.tsx`, `components/aoc-workbench.tsx`)
 - **Depends on**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`lib/browser.ts`, `lib/leetcode-bridge.ts`, `spikes/leetcode/aoc-client.mjs`)
-- **Related Decisions & Interfaces**: [[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]], [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
 
 `canOpenAoc` admits signed-in and signed-out probes. Other probe outcomes show setup or retry on the requested route. The calendar and day workbench fetch public content through the bridge.

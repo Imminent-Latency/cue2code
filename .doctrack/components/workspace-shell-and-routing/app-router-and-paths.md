@@ -1,5 +1,5 @@
 ---
-feature: workspace-shell-and-routing
+feature: "[[features/workspace-shell-and-routing]]"
 type: component
 files:
   - app/layout.tsx
@@ -28,6 +28,20 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+related:
+  - "[[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]"
+  - "[[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]"
+  - "[[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]"
+  - "[[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]]"
+  - "[[interfaces/workspace-route-contract|Workspace Route Contract]]"
+aliases:
+  - "App Router and Paths"
+summary: "Provides the Next.js App Router entry points, forced-dark Mantine v8 theme configuration, global design tokens/stylesheets, and bidirectional canonical URL path parsing/formatting (AppRoute) so every deep link resolves into the persistent client workspace shell."
 ---
 
 # App Router and Paths
@@ -102,10 +116,3 @@ flowchart TD
     class WS internal-link;
 ```
 
-## Relationships
-- **Part of**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
-- **Connects to**: [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]], [[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]
-- **Used by**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]], [[features/agent-eval-suite|Agent Eval Suite]], [[features/assessment-and-recording|Assessment and Recording]], [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- **Related Concepts**: [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]
-- **Related Decisions**: [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]]
-- **Related Interfaces**: [[interfaces/workspace-route-contract|Workspace Route Contract]]

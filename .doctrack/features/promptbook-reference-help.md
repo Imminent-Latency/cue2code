@@ -1,7 +1,7 @@
 ---
 feature: promptbook-reference-help
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/harnesses/reference-help/index.ts
   - lib/harnesses/reference-help/runner.ts
@@ -35,6 +35,9 @@ tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Promptbook Reference Help"
+summary: "Provides Promptbook, Cue2Code's spoiler-guarded, multi-thread API and syntax reference assistant across all 6 languages (Java 25, C++23, Python 3.14, JavaScript, TypeScript 7, and Rust)."
 ---
 
 # Promptbook Reference Help

@@ -1,5 +1,5 @@
 ---
-feature: agent-runtime-and-harness
+feature: "[[features/agent-runtime-and-harness]]"
 type: component
 files:
   - lib/agent-runtime.ts
@@ -14,6 +14,25 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+depends_on:
+  - "[[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]]"
+  - "[[components/agent-runtime-and-harness/openai-compat-runtime|OpenAI-Compat Runtime]]"
+  - "[[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]]"
+  - "[[components/agent-runtime-and-harness/evidence-auditor-harness|Evidence Auditor Harness]]"
+  - "[[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+related:
+  - "[[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]]"
+  - "[[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]"
+  - "[[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]"
+aliases:
+  - "Agent Runtime Core"
+summary: "Provides the singleton AgentRuntime multi-provider orchestrator (Codex app-server, ACP, and OpenAI-compatible HTTP runtimes), the legacy-compatible lib/agents.ts facade over extracted harnesses, the AgentEvidence receipt/snapshot ledger, shared Markdown formatting policy, and ResearchBundle citation types and UI renderer."
 ---
 
 # Agent Runtime Core
@@ -67,7 +86,4 @@ Re-exports `agent`, `AgentRuntime`, `codexAppServerArgs`, `codexModelProvider`, 
 - **`ResearchSources` (`components/research-sources.tsx`)**: Client component rendering claims, excerpts, and "Other references consulted", filtering links through `citationUrl()` (HTTPS-only, allowlisted Java/C++/StackOverflow/GitHub openjdk/llvm/gcc hosts) plus an `"Inspect agent run"` link via `traceRouteHref(research.traceId)`.
 
 ## Relationships
-- **Part of**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
-- **Depends on**: [[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]], [[components/agent-runtime-and-harness/openai-compat-runtime|OpenAI-Compat Runtime]], [[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]], [[components/agent-runtime-and-harness/evidence-auditor-harness|Evidence Auditor Harness]], [[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`agent-traces`), [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] (`learner-context`, `learner-memory`)
-- **Used by**: [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/agent-eval-suite|Agent Eval Suite]]
-- **Concepts & Decisions**: [[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]], [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]], [[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]
+- **Depends on**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`agent-traces`), [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] (`learner-context`, `learner-memory`)

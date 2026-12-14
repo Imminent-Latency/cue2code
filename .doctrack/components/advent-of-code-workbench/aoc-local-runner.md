@@ -1,5 +1,5 @@
 ---
-feature: advent-of-code-workbench
+feature: "[[features/advent-of-code-workbench]]"
 type: component
 files:
   - lib/aoc-runner.ts
@@ -9,6 +9,14 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]]"
+depends_on:
+  - "[[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+aliases:
+  - "AoC Local Runner"
+summary: "Discovers local Java (JDK 25+ preferred) and C++23 (clang++/g++) toolchains and compiles/executes Advent of Code projects in two modes: streamed terminal execution directly against the on-disk day workspace (runAocTerminal) and isolated temp-directory batch test/puzzle runs (runAocBatch), with process-group cancellation via stopAocRun."
 ---
 
 # AoC Local Runner
@@ -60,6 +68,5 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/advent-of-code-workbench|Advent of Code Workbench]]
 - **Used by**: [[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]] (`app/api/aoc/run/route.ts` and `app/api/aoc/route.ts` for `probeAocToolchains`)
 - **Depends on**: [[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]] (`lib/aoc-project.ts`, `lib/aoc-types.ts`), [[features/editor-and-languages|Editor and Languages]] (`CPP_PREAMBLE` from `lib/cpp-lsp.ts`, `LanguageId`)

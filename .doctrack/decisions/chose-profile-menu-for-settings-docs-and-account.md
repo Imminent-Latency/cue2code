@@ -3,13 +3,16 @@ type: decision
 status: accepted
 date: 2026-12-11
 related_features:
-  - workspace-shell-and-routing
-  - storage-and-profiles
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/storage-and-profiles]]"
 last_updated: 2026-12-11
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose the Profile Menu for Settings, Docs and Account Entries"
+summary: "The sidebar lists only practice destinations."
 ---
 
 # Decision: Chose the Profile Menu for Settings, Docs and Account Entries

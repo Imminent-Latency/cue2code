@@ -1,5 +1,5 @@
 ---
-feature: agent-eval-suite
+feature: "[[features/agent-eval-suite]]"
 type: component
 files:
   - components/evals-view.tsx
@@ -19,6 +19,18 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+depends_on:
+  - "[[components/agent-eval-suite/eval-api-routes|Eval API Routes]]"
+  - "[[components/agent-eval-suite/eval-suite-store-and-hints|Eval Suite Store and Hints]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+related:
+  - "[[decisions/chose-app-tokens-and-two-views-for-docs-pages|Chose the App's Tokens and Two Views for the Public Docs Pages]]"
+  - "[[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]"
+  - "[[references/imported/STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION|Stage-C SDK Pilot Results and Recommendation]]"
+aliases:
+  - "Evals Dashboard and Trace Viewer"
+summary: "Renders Cue2Code's 5-tab /evals dashboard for browsing cross-run leaderboards, single-run KPI gates, paired Stage-B vs. Stage-C comparisons, interactive results matrices with human spot-labeling, SVG telemetry charts, and SQLite multi-stage trace inspection."
 ---
 
 # Evals Dashboard and Trace Viewer
@@ -86,7 +98,4 @@ flowchart TD
 - **Copy**: `/docs/usage` quotes Settings labels exactly as the app shows them ("Problem library", "Evidence verification", "Background & usage controls"); check them when a Settings label changes.
 
 ## Relationships
-- **Part of**: [[features/agent-eval-suite|Agent Eval Suite]]
-- **Decisions**: [[decisions/chose-app-tokens-and-two-views-for-docs-pages|Chose the App's Tokens and Two Views for the Public Docs Pages]]
-- **Depends on**: [[components/agent-eval-suite/eval-api-routes|Eval API Routes]], [[components/agent-eval-suite/eval-suite-store-and-hints|Eval Suite Store and Hints]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`workflow-trace-visuals`, `agent-workflow-graph`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`ui`, `overlay-toast`, `coach-text`)
-- **Concepts & References**: [[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]], [[references/imported/STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION|Stage-C SDK Pilot Results and Recommendation]]
+- **Depends on**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`workflow-trace-visuals`, `agent-workflow-graph`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`ui`, `overlay-toast`, `coach-text`)

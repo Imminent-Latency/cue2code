@@ -1,5 +1,5 @@
 ---
-feature: editor-and-languages
+feature: "[[features/editor-and-languages]]"
 type: component
 files:
   - components/editor-spelling.ts
@@ -12,6 +12,13 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]]"
+depends_on:
+  - "[[components/editor-and-languages/language-registry-and-runnables|Language Registry and Snippets]]"
+aliases:
+  - "Comment Spellchecker"
+summary: "Provides non-intrusive, background Web Worker spellchecking exclusively for prose inside Java and C++ code comments, surfacing Info-level Monaco markers and Quick Fix replacement/ignore actions without flagging code identifiers or literals."
 ---
 
 # Comment Spellchecker
@@ -61,6 +68,4 @@ sequenceDiagram
 ```
 
 ## Relationships
-- **Part of**: [[features/editor-and-languages|Editor and Languages]]
-- **Used by**: [[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]]
 - **Depends on**: [[components/editor-and-languages/language-registry-and-runnables|Language Registry and Snippets]] (`languageConfig`)

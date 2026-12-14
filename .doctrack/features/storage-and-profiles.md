@@ -1,7 +1,7 @@
 ---
 feature: storage-and-profiles
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/db/types.ts
   - lib/db/node-sqlite.ts
@@ -34,6 +34,9 @@ tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Storage and Profiles"
+summary: "Provides Cue2Code's local-first persistence layer, multi-profile filesystem/SQLite isolation, sandbox separation, crash-safe snapshot backup/restore/reset workflows, local-only HTTP security boundaries, and server startup/recovery lifecycle."
 ---
 
 # Storage and Profiles

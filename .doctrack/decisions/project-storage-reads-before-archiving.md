@@ -1,5 +1,5 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: decision
 status: accepted
 last_updated: 2026-12-11
@@ -7,6 +7,9 @@ tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Project Storage Reads Before Archiving"
+summary: "SQL projects practice summaries directly from their authoritative rows."
 ---
 
 # Project Storage Reads Before Archiving

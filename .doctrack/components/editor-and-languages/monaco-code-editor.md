@@ -1,5 +1,5 @@
 ---
-feature: editor-and-languages
+feature: "[[features/editor-and-languages]]"
 type: component
 files:
   - components/code-editor.tsx
@@ -11,6 +11,22 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+depends_on:
+  - "[[components/editor-and-languages/language-registry-and-runnables|Language Registry and Snippets]]"
+  - "[[components/editor-and-languages/java-browser-lsp|Java Browser LSP]]"
+  - "[[components/editor-and-languages/cpp-clangd-lsp|C++ Clangd LSP]]"
+  - "[[components/editor-and-languages/comment-spellchecker|Comment Spellchecker]]"
+implements:
+  - "[[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]"
+related:
+  - "[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]"
+aliases:
+  - "Monaco Code Editor"
+summary: "Provides the client-side Monaco editor and inline diff viewer (CodeEditor), wiring language diagnostics, semantic LSP completions, quick fixes, hover, Promptbook cursor/selection context capture, runnable entry-point gutter glyphs, comment spellchecking, and edit-stream recording."
 ---
 
 # Monaco Code Editor
@@ -73,9 +89,3 @@ flowchart TD
     class CE,JLS,CLS,LANG,SP,PB internal-link;
 ```
 
-## Relationships
-- **Part of**: [[features/editor-and-languages|Editor and Languages]]
-- **Depends on**: [[components/editor-and-languages/language-registry-and-runnables|Language Registry and Snippets]], [[components/editor-and-languages/java-browser-lsp|Java Browser LSP]], [[components/editor-and-languages/cpp-clangd-lsp|C++ Clangd LSP]], [[components/editor-and-languages/comment-spellchecker|Comment Spellchecker]]
-- **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/assessment-and-recording|Assessment and Recording]], [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- **Implements**: [[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]
-- **Related Concepts**: [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]

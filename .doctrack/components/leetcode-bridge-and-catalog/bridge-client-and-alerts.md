@@ -1,5 +1,5 @@
 ---
-feature: leetcode-bridge-and-catalog
+feature: "[[features/leetcode-bridge-and-catalog]]"
 type: component
 files:
   - lib/leetcode-bridge.ts
@@ -11,6 +11,21 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[components/leetcode-bridge-and-catalog/problem-catalog-ui|Problem Catalog UI]]"
+  - "[[components/leetcode-bridge-and-catalog/practice-library-and-history|Practice Library and History]]"
+depends_on:
+  - "[[components/leetcode-bridge-and-catalog/chrome-extension-bridge|Chrome Extension Bridge]]"
+implements:
+  - "[[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]"
+related:
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+aliases:
+  - "Bridge Client and Alerts"
+summary: "Provides the typed client RPC wrapper (bridge() in lib/browser.ts), LeetCode extension probe and login-popup watcher (lib/leetcode-bridge.ts), sessionStorage connection caching, start-problem gating, and unified connection alert/pending-status derivation (lib/connection-alerts.ts)."
 ---
 
 # Bridge Client and Alerts
@@ -71,11 +86,7 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]
-- **Calls**: [[components/leetcode-bridge-and-catalog/chrome-extension-bridge|Chrome Extension Bridge]]
-- **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/assessment-and-recording|Assessment and Recording]], [[components/leetcode-bridge-and-catalog/problem-catalog-ui|Problem Catalog UI]], [[components/leetcode-bridge-and-catalog/practice-library-and-history|Practice Library and History]]
-- **Implements**: [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
-- **Cross-cuts**: [[features/advent-of-code-workbench|Advent of Code Workbench]] (`lib/aoc-bridge.ts` parallels `lib/leetcode-bridge.ts`), [[features/editor-and-languages|Editor and Languages]]
+- **Cross-cuts**: [[features/advent-of-code-workbench|Advent of Code Workbench]] (`lib/aoc-bridge.ts` parallels `lib/leetcode-bridge.ts`)
 
 The demo omits the bridge when requesting connection alerts. AI availability and editor warnings still reach the workspace.
 

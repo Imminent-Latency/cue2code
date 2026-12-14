@@ -1,5 +1,5 @@
 ---
-feature: agent-runtime-and-harness
+feature: "[[features/agent-runtime-and-harness]]"
 type: component
 files:
   - lib/agent-settings.ts
@@ -12,6 +12,22 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+depends_on:
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+related:
+  - "[[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]]"
+  - "[[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]"
+  - "[[decisions/chose-low-effort-model-shortlist-and-profiles|Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate]]"
+aliases:
+  - "Agent Settings and Routing"
+summary: "Defines per-feature model and reasoning-effort schemas, Low vs. Custom routing resolution (resolveAgentChoice, resolveAuditorChoice), role-paired team profiles, atomic .local/agent-settings.json persistence with legacy migration, the /api/agent/settings endpoint, and the AgentSettings UI."
 ---
 
 # Agent Settings and Routing
@@ -56,10 +72,8 @@ flowchart TD
 - **`AgentSettings`**: Renders the practice language `Select` (all six languages), platform preset selector (exposing `"Best Balance (Default)"` or top recommended profile alongside `Low` / `Custom`; each option shows `.eval-pill` quality & speed badges plus aggregate detail/fallback hint, and the row renders `Expected: …` for the active preset), a "Feature configuration" heading with its state badge ("Best Balance" / "Custom controls" / "Set by Low") beside the title, background analysis toggles (`solvingAnalysis`, `preIntakeReview`) with 5h/30d practice usage summary from `/api/diagnostics?usage=1&mode=practice`, a condensed `"Team profile"` `Select` leading the feature table (options show provider, `.eval-pill` quality & speed badges, aggregate expectation, and pairing philosophy; selecting applies the profile and switches to Custom; active profile shows `Expected: …`), grouped model/effort dropdowns whose options render `.eval-pill` quality & speed badges alongside per-role metrics (`expectationForModel`), closed pickers with concise `quality · speed` captions (or `"Not benchmarked yet"` when discovered without eval runs, full raw `Eval benchmark: …` in `title`), a saved model that is no longer discovered shown as its id without the `openai-compat/` prefix plus "(unavailable)", the Promptbook row captioned "Look up language APIs and syntax during practice." in the UI (the shared `agentFeatures` description still names Java and C++ only), `auditorFallback` policy in Custom mode, and a dirty-state sticky save bar.
 
 ## Relationships
-- **Part of**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
-- **Used by**: [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`settings-view`), [[features/storage-and-profiles|Storage and Profiles]] (`data-environment`), [[features/agent-eval-suite|Agent Eval Suite]] (`eval-model-hints`)
+- **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`settings-view`), [[features/storage-and-profiles|Storage and Profiles]] (`data-environment`), [[features/agent-eval-suite|Agent Eval Suite]] (`eval-model-hints`)
 - **Depends on**: [[features/editor-and-languages|Editor and Languages]] (`languages`), [[features/storage-and-profiles|Storage and Profiles]] (`http-and-validation`), [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`/api/diagnostics`)
-- **Concepts & Decisions**: [[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]], [[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]], [[decisions/chose-low-effort-model-shortlist-and-profiles|Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate]]
 
 The AI mode controls are one stacked settings row (`.settings-row.settings-row-stack`, title "AI mode") holding Mantine `Checkbox` controls: "Use {label}" and, in custom mode, "Fall back to {label} when my provider is unavailable". `AgentSettings` is the Models view of Settings › AI; see [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]].
 

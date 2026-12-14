@@ -3,12 +3,15 @@ type: decision
 status: superseded
 date: 2026-12-10
 related_features:
-  - workspace-shell-and-routing
+  - "[[features/workspace-shell-and-routing]]"
 last_updated: 2026-12-13
 tags:
   - doctrack/type/decision
   - doctrack/status/superseded
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose the \"c squared\" Mark as a Placeholder Logo"
+summary: "The mark is \"c squared\": a lowercase c with a raised 2 (candidate H1a on the canvas)."
 ---
 
 # Decision: Chose the "c squared" Mark as a Placeholder Logo

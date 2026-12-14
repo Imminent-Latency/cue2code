@@ -1,7 +1,7 @@
 ---
 feature: diagnostics-feedback-and-reports
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/agent-traces.ts
   - lib/secret-redaction.ts
@@ -36,6 +36,9 @@ tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Diagnostics, Feedback, and Reports"
+summary: "Provides Cue2Code's local-first AI observability, token/usage accounting, live in-chat agent activity projection, structured human-AI feedback dataset capture, and global visual problem reporting with DOM element picking and JPEG screenshots, isolated from practice history in a dedicated per-profile SQLite diagnostics database."
 ---
 
 # Diagnostics, Feedback, and Reports

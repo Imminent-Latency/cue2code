@@ -1,5 +1,5 @@
 ---
-feature: ratings-memory-and-prescription
+feature: "[[features/ratings-memory-and-prescription]]"
 type: component
 files:
   - lib/harnesses/prescription-steerer/index.ts
@@ -12,6 +12,18 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]]"
+depends_on:
+  - "[[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]]"
+  - "[[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+related:
+  - "[[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]"
+aliases:
+  - "Prescription Steerer"
+summary: "Zero-tool LLM steering harness that translates conversational learner scheduling requests into structured Director overrides (domainOverride, domainPoolOverride, slotOverride, maxMinutes) and provisional preference proposals while enforcing anti-spoiler protection during selection-mode sessions."
 ---
 
 # Prescription Steerer
@@ -53,7 +65,5 @@ flowchart TD
   - Defaults `override.excludeSlug` to `input.currentProblemSlug` whenever an override is returned so steering moves to a fresh problem.
 
 ## Relationships
-- **Part of**: [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]
 - **Used by**: [[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]] (`coachPrescription`)
 - **Depends on**: [[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]] (`didCoachLeakSelectionTarget`), [[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]] (`prescription-types`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-runtime`, `agent-abort`, `agent-settings`), [[features/editor-and-languages|Editor and Languages]] (`languages`)
-- **Concepts**: [[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]

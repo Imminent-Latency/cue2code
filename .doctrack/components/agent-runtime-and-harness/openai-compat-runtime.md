@@ -1,5 +1,5 @@
 ---
-feature: agent-runtime-and-harness
+feature: "[[features/agent-runtime-and-harness]]"
 type: component
 files:
   - lib/openai-compat-runtime.ts
@@ -12,6 +12,21 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+depends_on:
+  - "[[components/agent-runtime-and-harness/unified-harness-dispatcher|Unified Harness Dispatcher]]"
+  - "[[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]]"
+  - "[[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]]"
+  - "[[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+related:
+  - "[[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]]"
+  - "[[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]"
+aliases:
+  - "OpenAI-Compat Runtime"
+summary: "Manages OpenAI Chat Completions-compatible HTTP providers (Ollama Cloud, OpenRouter, local Ollama, and custom endpoints), persists encrypted-permissioned local provider configs (0o600), executes multi-round tool loops with automatic capability downgrade and stall detection, and exposes the /api/agent/providers endpoint and OpenAiProvidersCard UI."
 ---
 
 # OpenAI-Compat Runtime
@@ -59,7 +74,5 @@ flowchart TD
 - **`OpenAiProvidersCard`**: A `connection-card` in Settings → Connections whose status reads "N of M providers ready" (enabled and keyed, or keyless) and whose action is "Add endpoint" (custom endpoint form). Providers render as a compact `.provider-list` of `.provider-row`s (name + host, `.provider-key` status chip for env/saved/needed/no key, pinned-model count or "Unsaved changes", enable `Switch`); the row toggle (`.provider-row-toggle`, one open at a time) expands `.provider-form` with base URL, masked API key (`clearApiKey`), pinned models, the `Test & list models` result (`.provider-test`, with "Add to pinned" chips), Clear saved key / Remove, and Save. Toggling the switch opens the row so Save is in reach. A footnote states where keys are stored.
 
 ## Relationships
-- **Part of**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
-- **Used by**: [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`connections-view`)
-- **Depends on**: [[components/agent-runtime-and-harness/unified-harness-dispatcher|Unified Harness Dispatcher]], [[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]] (`extractStructuredJson`), [[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]], [[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]], [[features/storage-and-profiles|Storage and Profiles]] (`http-and-validation`)
-- **Concepts & Decisions**: [[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]], [[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]
+- **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`connections-view`)
+- **Depends on**: [[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]] (`extractStructuredJson`), [[features/storage-and-profiles|Storage and Profiles]] (`http-and-validation`)

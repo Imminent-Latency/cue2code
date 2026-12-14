@@ -1,5 +1,5 @@
 ---
-feature: ratings-memory-and-prescription
+feature: "[[features/ratings-memory-and-prescription]]"
 type: component
 files:
   - lib/prescription.ts
@@ -12,6 +12,21 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/ratings-memory-and-prescription/prescription-ui-and-coach|Prescription UI and Coach]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+depends_on:
+  - "[[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]]"
+  - "[[components/ratings-memory-and-prescription/learner-memory-store|Learner Memory Store]]"
+  - "[[components/ratings-memory-and-prescription/prescription-steerer|Prescription Steerer]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+related:
+  - "[[references/imported/PRESCRIPTION_AND_ONBOARDING_DESIGN|Prescription and Onboarding Design]]"
+aliases:
+  - "Prescription Planner"
+summary: "Orchestrates personalized next-problem selection (startPrescription, generatePrescription), 24h context-keyed prescription caching (savedPrescription), browser-bridged LeetCode problem inspection and custom type stubbing, session gating (recommend), conversational steering dispatch (coachPrescription), and /api/prescription."
 ---
 
 # Prescription Planner
@@ -71,9 +86,7 @@ flowchart TD
 - `POST` discriminated actions: `start`, `catalog-result` (feeds `answerCatalogRequest()`), `coach` (wrapped in `registerActiveRun(PRESCRIPTION_COACH_RUN_KEY)` + `withAbortSignal()`), `stop-coach` (`cancelAndWait(..., 5000)`), and `reveal-spoiler`.
 
 ## Relationships
-- **Part of**: [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]
-- **Used by**: [[components/ratings-memory-and-prescription/prescription-ui-and-coach|Prescription UI and Coach]], [[features/assessment-and-recording|Assessment and Recording]] (`resolveLaunchPrescription` on attempt start)
-- **Depends on**: [[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]], [[components/ratings-memory-and-prescription/learner-memory-store|Learner Memory Store]], [[components/ratings-memory-and-prescription/prescription-steerer|Prescription Steerer]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`leetcode-support`, `validation`), [[features/storage-and-profiles|Storage and Profiles]]
-- **References**: [[references/imported/PRESCRIPTION_AND_ONBOARDING_DESIGN|Prescription and Onboarding Design]]
+- **Used by**: [[features/assessment-and-recording|Assessment and Recording]] (`resolveLaunchPrescription` on attempt start)
+- **Depends on**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`leetcode-support`, `validation`)
 
 When a host implements `PracticeSessionUsage`, the prescription job ID also identifies its search. A reroll links to the previous recommendation, generation emits a ready or failed outcome, and a saved assessment carries its chosen recommendation ID to the host. The planner's model calls inherit the search ID while pre-search rating work remains attributed to its own assessments.

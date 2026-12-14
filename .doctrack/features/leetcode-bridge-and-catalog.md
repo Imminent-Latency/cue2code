@@ -1,7 +1,7 @@
 ---
 feature: leetcode-bridge-and-catalog
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - spikes/leetcode/client.mjs
   - spikes/leetcode/aoc-client.mjs
@@ -41,6 +41,9 @@ tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "LeetCode Bridge and Catalog"
+summary: "Bridges the Cue2Code web app (https://cue2code.com and local dev) to the user's authenticated browser sessions on LeetCode and Advent of Code 2026 via an MV3 Chrome extension (Cue2Code Bridge, v0.4.0) without ever exporting login cookies, powers the live problem catalog and sanitized problem descriptions, syncs catalog metadata into local SQLite, extracts LeetCode helper types (ListNode, TreeNode, Node, API classes) for local Java/C++ LSPs, and manages the saved practice session library, backups, and JSON exports."
 ---
 
 # LeetCode Bridge and Catalog

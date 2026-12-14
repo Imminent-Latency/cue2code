@@ -1,5 +1,5 @@
 ---
-feature: diagnostics-feedback-and-reports
+feature: "[[features/diagnostics-feedback-and-reports]]"
 type: component
 files:
   - lib/review-flags.ts
@@ -12,6 +12,22 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/workspace-shell-and-routing/onboarding-and-settings|Settings → Reports]]"
+depends_on:
+  - "[[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]]"
+  - "[[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+related:
+  - "[[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector Over Inline Flags]]"
+  - "[[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]"
+aliases:
+  - "Review Flags Store and UI"
+summary: "Manages durable problem reports and legacy review flags (ReviewFlags) in SQLite (review_flags) with on-disk 0o600 screenshot binary storage, idempotent capture of linked attempts/prescriptions/traces/AgentSettings, local-only HTTP access via /api/review-flags, and the ReviewFlags report browser UI."
 ---
 
 # Review Flags Store and UI
@@ -69,7 +85,4 @@ flowchart TD
 - The screenshot is scaled to fit inside `.report-screenshot-frame.detail` (max 360px tall, never cropped) within an image-sized `.review-captured-shot` stage, so the `computeHighlightPercentBox()` percentage box always lands on the captured element.
 
 ## Relationships
-- **Part of**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
-- **Depends on**: [[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]], [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]], [[features/storage-and-profiles|Storage and Profiles]], [[features/editor-and-languages|Editor and Languages]] (`editor-context`), [[features/assessment-and-recording|Assessment and Recording]] (`replay`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-settings-store`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`)
-- **Used by**: [[components/workspace-shell-and-routing/onboarding-and-settings|Settings → Reports]]
-- **Decisions & Interfaces**: [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector Over Inline Flags]], [[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]
+- **Depends on**: [[features/editor-and-languages|Editor and Languages]] (`editor-context`), [[features/assessment-and-recording|Assessment and Recording]] (`replay`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-settings-store`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`)

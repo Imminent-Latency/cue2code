@@ -3,16 +3,19 @@ type: decision
 status: accepted
 date: 2026-12-08
 related_features:
-  - agent-runtime-and-harness
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - ratings-memory-and-prescription
-  - agent-eval-suite
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/ratings-memory-and-prescription]]"
+  - "[[features/agent-eval-suite]]"
 last_updated: 2026-12-08
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate"
+summary: "Maintain one cross-provider Best Balance (Default) (hybrid-eval, placed first and marked recommended: true when >= 2 providers exist) plus four provider-specific profiles, exposed via availableTeamProfiles(), recommendedDefaultProfile(), and recommendedDefaultSettings()."
 ---
 
 # Decision: Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate
@@ -62,6 +65,5 @@ Although `clef:27b` returns decision-head probabilities in `0.41s–1.00s` media
 - `recommendedDefaultProfile()` and `recommendedDefaultSettings()` provide programmatic access to the cross-provider or single-provider default without altering `Low` baseline `baselineAgentModel()` semantics or test isolation.
 
 ## Related Documentation
-- [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
 - [[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]]
 - [[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]

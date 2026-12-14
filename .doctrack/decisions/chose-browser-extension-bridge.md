@@ -3,14 +3,17 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - leetcode-bridge-and-catalog
-  - advent-of-code-workbench
-  - assessment-and-recording
+  - "[[features/leetcode-bridge-and-catalog]]"
+  - "[[features/advent-of-code-workbench]]"
+  - "[[features/assessment-and-recording]]"
 last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Browser Extension Bridge"
+summary: "Implement a Manifest V3 Chrome extension (Cue2Code Local Bridge, v0.1.10, spikes/leetcode/extension/) communicating with the local web app (http://127.0.0.1:4318 / http://localhost:4318) via chrome.runtime.onMessageExternal (protocol: 1), paired with typed client probes (lib/browser.ts, lib/leetcode-bridge.ts, lib/aoc-bridge.ts)."
 ---
 
 # Decision: Chose Browser Extension Bridge
@@ -66,15 +69,12 @@ sequenceDiagram
 - **Clear failure diagnostics without secret leakage**: Non-OK responses are inspected inside the worker (`rejectionDetail()` capped at 8,192 bytes) and surfaced only as typed states (`signed-out`, `verification-required`, `rate-limited`, `permissions-missing`, `extension-outdated`) rather than raw HTML or cookie data.
 
 ## Related Documentation
-- [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]
-- [[features/advent-of-code-workbench|Advent of Code Workbench]]
 - [[components/leetcode-bridge-and-catalog/chrome-extension-bridge|Chrome Extension Bridge]]
 - [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]]
 - [[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]]
 - [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
 - [[references/imported/spikes-leetcode-README|spikes/leetcode README]]
 - [[references/imported/IMPLEMENTATION|Implementation Log]]
-
 
 ## Firefox transport and release channels
 

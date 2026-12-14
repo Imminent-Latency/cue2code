@@ -1,7 +1,7 @@
 ---
 project: cue2code
 type: index
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 monorepo: false
 initialized: 2026-12-05
 last_updated: 2026-12-14
@@ -9,6 +9,8 @@ tags:
   - doctrack/type/index
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Cue2Code"
 ---
 
 # Cue2Code
@@ -41,19 +43,19 @@ flowchart TD
 
 | Feature | Note | Description | Status |
 |---------|------|-------------|--------|
-| storage-and-profiles | [[features/storage-and-profiles|Storage and Profiles]] | Local-first SQLite persistence, multi-profile/sandbox isolation, verified snapshots, crash recovery, and local-only HTTP boundaries | active |
-| workspace-shell-and-routing | [[features/workspace-shell-and-routing|Workspace Shell and Routing]] | Persistent Next.js App Router shell, canonical path routing without unmount, forced-dark Mantine theme, modular dockable IDE workbench, file explorer, overlay toast deck, and onboarding/settings hub | active |
-| editor-and-languages | [[features/editor-and-languages|Editor and Languages]] | Multi-language Monaco IDE across 6 languages (Java 25, C++23, Python 3.14, JS ES2024, TS 7, Rust), browser WASM LSPs & runners, runnable detection, comment spellchecker, Promptbook context, and research harnesses | active |
-| leetcode-bridge-and-catalog | [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] | MV3 Chromium and Firefox extension bridge for LeetCode/AoC sessions, problem catalog, catalog sync, 6-language starter & helper support extraction, and practice library/history | active |
-| assessment-and-recording | [[features/assessment-and-recording|Assessment and Recording]] | Timed assessment lifecycle, UTF-16 event recording & checkpointed replay, active solving-time/pause accounting, test-case & judge workbench, DAW timeline projection, and background solving-chunk segmentation | active |
-| agent-runtime-and-harness | [[features/agent-runtime-and-harness|Agent Runtime and Harness]] | Multi-provider agent execution (Codex app-server, ACP, OpenAI-compat HTTP), Low/Custom routing, unified tool batch dispatching, two-stage Evidence Auditor repair loop, cooperative abort, and Java/C++ LSP symbol resolution | active |
-| coaching-and-reflection | [[features/coaching-and-reflection|Coaching and Reflection]] | Pre-reflection intake, 3-stage forensic Question Review, 4-rung Socratic reflection turns (classic & Monty Python SDK), background debrief synthesis, focused conceptual coaching, and replay-synchronized UI | active |
-| promptbook-reference-help | [[features/promptbook-reference-help|Promptbook Reference Help]] | Spoiler-guarded 6-language API & syntax reference harness, official doc prefetch & receipt verification, multi-thread recording-anchored persistence, Promptbook UI panels, and Monaco cursor/selection binding | active |
-| ratings-memory-and-prescription | [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] | Persistent FTS5 learner memory & preferences, 13-domain hierarchical Glicko/Bradley-Terry skill ratings & FSRS concept retention ledger, background rating attribution worker, anti-spoiler problem prescription & steering, and Progress visualizations (tridecagon radar, trajectory, heatmap, session insights) | active |
-| advent-of-code-workbench | [[features/advent-of-code-workbench|Advent of Code Workbench]] | Untimed local-first Advent of Code 2026 workbench with per-day 6-language disk workspaces, browser WASM & NDJSON streaming runners, browser extension bridge, submission guardrails, and telemetry snapshots | active |
-| diagnostics-feedback-and-reports | [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] | Profile-isolated SQLite agent trace & usage ledger, workflow DAG/waterfall visuals, live activity polling, 4-point human AI feedback with JSONL export, global DOM/screenshot problem reporting, and `/agents/...` observability hub | active |
-| agent-eval-suite | [[features/agent-eval-suite|Agent Eval Suite]] | Optional local 8-mode CLI benchmarking, `/evals` dashboard (`C2C_ENABLE_EVAL_SUITE=1`), published `data/eval-benchmarks.json` snapshot, public `/docs` & model leaderboards, and model-picker hints | active |
-| platform-runtime-and-blob-seams | [[features/platform-runtime-and-blob-seams|Platform Runtime and Blob Seams]] | Vendor-neutral `PlatformContext` hooks, capability gates, `BlobStore` screenshot abstraction, zero-verbatim problem storage + IndexedDB cache, and external WASM asset URL resolution | active |
+| storage-and-profiles | [[features/storage-and-profiles\|Storage and Profiles]] | Local-first SQLite persistence, multi-profile/sandbox isolation, verified snapshots, crash recovery, and local-only HTTP boundaries | active |
+| workspace-shell-and-routing | [[features/workspace-shell-and-routing\|Workspace Shell and Routing]] | Persistent Next.js App Router shell, canonical path routing without unmount, forced-dark Mantine theme, modular dockable IDE workbench, file explorer, overlay toast deck, and onboarding/settings hub | active |
+| editor-and-languages | [[features/editor-and-languages\|Editor and Languages]] | Multi-language Monaco IDE across 6 languages (Java 25, C++23, Python 3.14, JS ES2024, TS 7, Rust), browser WASM LSPs & runners, runnable detection, comment spellchecker, Promptbook context, and research harnesses | active |
+| leetcode-bridge-and-catalog | [[features/leetcode-bridge-and-catalog\|LeetCode Bridge and Catalog]] | MV3 Chromium and Firefox extension bridge for LeetCode/AoC sessions, problem catalog, catalog sync, 6-language starter & helper support extraction, and practice library/history | active |
+| assessment-and-recording | [[features/assessment-and-recording\|Assessment and Recording]] | Timed assessment lifecycle, UTF-16 event recording & checkpointed replay, active solving-time/pause accounting, test-case & judge workbench, DAW timeline projection, and background solving-chunk segmentation | active |
+| agent-runtime-and-harness | [[features/agent-runtime-and-harness\|Agent Runtime and Harness]] | Multi-provider agent execution (Codex app-server, ACP, OpenAI-compat HTTP), Low/Custom routing, unified tool batch dispatching, two-stage Evidence Auditor repair loop, cooperative abort, and Java/C++ LSP symbol resolution | active |
+| coaching-and-reflection | [[features/coaching-and-reflection\|Coaching and Reflection]] | Pre-reflection intake, 3-stage forensic Question Review, 4-rung Socratic reflection turns (classic & Monty Python SDK), background debrief synthesis, focused conceptual coaching, and replay-synchronized UI | active |
+| promptbook-reference-help | [[features/promptbook-reference-help\|Promptbook Reference Help]] | Spoiler-guarded 6-language API & syntax reference harness, official doc prefetch & receipt verification, multi-thread recording-anchored persistence, Promptbook UI panels, and Monaco cursor/selection binding | active |
+| ratings-memory-and-prescription | [[features/ratings-memory-and-prescription\|Ratings, Memory, and Prescription]] | Persistent FTS5 learner memory & preferences, 13-domain hierarchical Glicko/Bradley-Terry skill ratings & FSRS concept retention ledger, background rating attribution worker, anti-spoiler problem prescription & steering, and Progress visualizations (tridecagon radar, trajectory, heatmap, session insights) | active |
+| advent-of-code-workbench | [[features/advent-of-code-workbench\|Advent of Code Workbench]] | Untimed local-first Advent of Code 2026 workbench with per-day 6-language disk workspaces, browser WASM & NDJSON streaming runners, browser extension bridge, submission guardrails, and telemetry snapshots | active |
+| diagnostics-feedback-and-reports | [[features/diagnostics-feedback-and-reports\|Diagnostics, Feedback, and Reports]] | Profile-isolated SQLite agent trace & usage ledger, workflow DAG/waterfall visuals, live activity polling, 4-point human AI feedback with JSONL export, global DOM/screenshot problem reporting, and `/agents/...` observability hub | active |
+| agent-eval-suite | [[features/agent-eval-suite\|Agent Eval Suite]] | Optional local 8-mode CLI benchmarking, `/evals` dashboard (`C2C_ENABLE_EVAL_SUITE=1`), published `data/eval-benchmarks.json` snapshot, public `/docs` & model leaderboards, and model-picker hints | active |
+| platform-runtime-and-blob-seams | [[features/platform-runtime-and-blob-seams\|Platform Runtime and Blob Seams]] | Vendor-neutral `PlatformContext` hooks, capability gates, `BlobStore` screenshot abstraction, zero-verbatim problem storage + IndexedDB cache, and external WASM asset URL resolution | active |
 
 ## Knowledge Graph Entry Points
 

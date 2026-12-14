@@ -18,6 +18,9 @@ tags:
   - doctrack/type/interface
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Interface: Workspace Route Contract"
+summary: "Defines the bidirectional mapping between canonical URL pathnames (AppRoute), Next.js App Router server entrypoints (app/page.tsx, app/[...slug]/page.tsx), legacy query-parameter redirects, and client-side History API synchronization inside Workspace without unmounting the persistent IDE shell."
 ---
 
 # Interface: Workspace Route Contract

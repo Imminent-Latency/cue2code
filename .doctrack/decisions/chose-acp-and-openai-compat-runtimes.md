@@ -3,16 +3,19 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - agent-runtime-and-harness
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - agent-eval-suite
-  - diagnostics-feedback-and-reports
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/agent-eval-suite]]"
+  - "[[features/diagnostics-feedback-and-reports]]"
 last_updated: 2026-12-05
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose ACP and OpenAI-Compat Runtimes"
+summary: "Keep AgentRuntime (lib/agent-runtime.ts) as a single HMR-safe facade that dispatches by model-ID prefix across three complementary runtimes, configurable per feature slot in AgentSettings (lib/agent-settings.ts, lib/agent-settings-store.ts)."
 ---
 
 # Decision: Chose ACP and OpenAI-Compat Runtimes
@@ -68,7 +71,6 @@ flowchart TD
 - **Lifecycle & secret hygiene**: `AgentRuntime.close()` must tear down Codex, `AcpRuntimePool` subprocesses/sockets, and `OpenAiCompatRuntime` caches on exit, while provider API keys in ".local/openai-providers.json" are stored `0o600`, masked in `/api/agent/providers`, and redacted from HTTP error diagnostics (`sanitizeHttpErrorBody`).
 
 ## Related Documentation
-- [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
 - [[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]]
 - [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]]
 - [[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]]

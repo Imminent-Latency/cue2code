@@ -3,20 +3,23 @@ type: decision
 status: accepted
 date: 2026-12-09
 related_features:
-  - workspace-shell-and-routing
-  - editor-and-languages
-  - advent-of-code-workbench
-  - agent-eval-suite
-  - agent-runtime-and-harness
-  - diagnostics-feedback-and-reports
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - ratings-memory-and-prescription
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/editor-and-languages]]"
+  - "[[features/advent-of-code-workbench]]"
+  - "[[features/agent-eval-suite]]"
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/diagnostics-feedback-and-reports]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/ratings-memory-and-prescription]]"
 last_updated: 2026-12-09
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose One Control per Action and Merged Row Cards"
+summary: "Bring the new surfaces under the conventions by restructuring presentation only (no changes to lib/, API routes, route contracts or storage keys; every capability stays reachable)."
 ---
 
 # Decision: Chose One Control per Action and Merged Row Cards
@@ -126,7 +129,3 @@ flowchart TD
 - [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]]
 - [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]
 - [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
-- [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- [[features/agent-eval-suite|Agent Eval Suite]]
-- [[features/editor-and-languages|Editor and Languages]]

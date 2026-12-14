@@ -1,17 +1,20 @@
 ---
 type: concept
 related_features:
-  - diagnostics-feedback-and-reports
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - ratings-memory-and-prescription
-  - agent-eval-suite
+  - "[[features/diagnostics-feedback-and-reports]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/ratings-memory-and-prescription]]"
+  - "[[features/agent-eval-suite]]"
 last_updated: 2026-12-11
 status: active
 tags:
   - doctrack/type/concept
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Human-in-the-Loop Eval Feedback"
+summary: "Cue2Code turns real learner sessions and offline benchmark runs into self-contained, redaction-clean evaluation datasets through three complementary human-in-the-loop mechanisms."
 ---
 
 # Human-in-the-Loop Eval Feedback

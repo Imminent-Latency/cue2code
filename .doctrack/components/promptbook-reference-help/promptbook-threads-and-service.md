@@ -1,5 +1,5 @@
 ---
-feature: promptbook-reference-help
+feature: "[[features/promptbook-reference-help]]"
 type: component
 files:
   - lib/promptbook.ts
@@ -12,6 +12,22 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/promptbook-reference-help/promptbook-panel-and-composer|Promptbook Panel and Composer]]"
+depends_on:
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+implements:
+  - "[[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]"
+  - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
+related:
+  - "[[components/promptbook-reference-help/reference-help-harness|Reference Help Harness]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+aliases:
+  - "Promptbook Threads and Service"
+summary: "Manages Promptbook multi-thread derivation (lib/promptbook.ts), redacted evidence projections and recording moments (lib/java-help.ts), recording-anchored two-phase request/deliver/stop persistence (lib/java-help-service.ts), and the local-only /api/java-help HTTP route handler (app/api/java-help/route.ts) with per-attempt concurrency locking, tracing, and cooperative cancellation."
 ---
 
 # Promptbook Threads and Service
@@ -63,8 +79,5 @@ stateDiagram-v2
   - `"ask"`: Requires `question` (1..5000 chars), acquires `duoReferenceLocks`, registers `registerActiveRun(javaHelpRunKey(attemptId))`, enters `withAbortSignal(...)` and `traced({ role: "java help", kind: "workflow", mode: sandbox || demonstration ? "test" : "practice" })`, resolves `attemptLanguage(attempt)`, and delegates to `askJavaHelp(..., answerJavaReference(..., lang))`, releasing lock and active run in `finally`.
 
 ## Relationships
-- **Part of**: [[features/promptbook-reference-help|Promptbook Reference Help]]
 - **Delegates Execution to**: [[components/promptbook-reference-help/reference-help-harness|Reference Help Harness]] (via `answerJavaReference` in [[features/agent-runtime-and-harness|Agent Runtime and Harness]])
-- **Consumed by**: [[components/promptbook-reference-help/promptbook-panel-and-composer|Promptbook Panel and Composer]]
 - **Depends on**: [[features/storage-and-profiles|Storage and Profiles]] (`store`, `http`), [[features/assessment-and-recording|Assessment and Recording]] (`Attempt`, `events`, `pauses`), [[features/editor-and-languages|Editor and Languages]] (`editor-context`, `languages`), [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`agent-traces`)
-- **Interfaces**: [[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]], [[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]

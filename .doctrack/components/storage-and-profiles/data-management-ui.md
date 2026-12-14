@@ -1,5 +1,5 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: component
 files:
   - components/data-management.tsx
@@ -10,6 +10,14 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+depends_on:
+  - "[[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]]"
+  - "[[components/storage-and-profiles/profile-registry|Profile Registry]]"
+related:
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+aliases:
+  - "Data Management UI"
+summary: "Provides the client UI (DataManagement and LibraryChoices) for saving, uploading, downloading, inspecting, selectively restoring, or selectively resetting local practice/sandbox libraries, browser preferences, and non-default profile accounts."
 ---
 
 # Data Management UI
@@ -58,7 +66,6 @@ flowchart TD
 - Profile deletion lives in Settings → Profiles. Selecting Delete profile requires the typed confirmation `DELETE`.
 
 ## Relationships
-- **Part of**: [[features/storage-and-profiles|Storage and Profiles]]
 - **Calls**: [[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]] (`/api/data`), [[components/storage-and-profiles/profile-registry|Profile Registry]] (`captureBrowserData`, `finishDataChange`, `onDeleteProfile`)
 - **Cross-feature**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`SavedSession`, `SectionSwitch`, `useManagedToast`)
 

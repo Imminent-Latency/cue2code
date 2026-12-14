@@ -3,17 +3,20 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - diagnostics-feedback-and-reports
-  - workspace-shell-and-routing
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - ratings-memory-and-prescription
-  - editor-and-languages
+  - "[[features/diagnostics-feedback-and-reports]]"
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/ratings-memory-and-prescription]]"
+  - "[[features/editor-and-languages]]"
 last_updated: 2026-12-11
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Global Report Inspector Over Inline Flags"
+summary: "Replace scattered inline ReviewFlagButton controls with a two-part architecture."
 ---
 
 # Decision: Chose Global Report Inspector Over Inline Flags
@@ -66,11 +69,9 @@ flowchart TD
 - **Best-effort screenshot tolerance**: Because DOM-to-JPEG rendering (`modern-screenshot`) can fail or exceed the `3500ms` / `5.5M`-char budget on heavy pages, `captureScreenshot()` degrades gracefully with `screenshotNote` so bug submission never blocks on screenshot generation.
 
 ## Related Documentation
-- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
 - [[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]
 - [[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]
 - [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]]
 - [[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]]
 - [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]]
 - [[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]]
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]]

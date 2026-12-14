@@ -1,5 +1,5 @@
 ---
-feature: diagnostics-feedback-and-reports
+feature: "[[features/diagnostics-feedback-and-reports]]"
 type: guide
 files:
   - lib/blob/json-artifact.ts
@@ -13,6 +13,9 @@ tags:
   - doctrack/type/guide
   - doctrack/status/draft
   - doctrack/audience/human
+aliases:
+  - "Diagnostic artifact compatibility and rollback"
+summary: "The diagnostic stores can read legacy inline bundles, verified mirrors, and artifact references."
 ---
 
 # Diagnostic artifact compatibility and rollback

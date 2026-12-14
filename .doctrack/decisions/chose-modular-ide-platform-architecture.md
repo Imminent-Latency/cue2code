@@ -3,16 +3,19 @@ type: decision
 status: accepted
 date: 2026-12-09
 related_features:
-  - editor-and-languages
-  - workspace-shell-and-routing
-  - advent-of-code-workbench
-  - promptbook-reference-help
-  - agent-runtime-and-harness
+  - "[[features/editor-and-languages]]"
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/advent-of-code-workbench]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/agent-runtime-and-harness]]"
 last_updated: 2026-12-09
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Modular, Language-Agnostic IDE Platform Architecture with Progressive Install Model"
+summary: "Eight npm workspace packages with strict isolated folders and subpath exports (Option A)."
 ---
 
 # Decision: Chose Modular, Language-Agnostic IDE Platform Architecture with Progressive Install Model
@@ -63,6 +66,4 @@ Cue2Code's Monaco editor, 6-language browser WASM LSP/runner stack, and modular 
 ## Related Documentation
 - [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]
 - [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]
-- [[features/editor-and-languages|Editor and Languages]]
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
 - [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]

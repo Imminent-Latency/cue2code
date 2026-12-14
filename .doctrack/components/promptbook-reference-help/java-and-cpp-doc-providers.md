@@ -1,5 +1,5 @@
 ---
-feature: promptbook-reference-help
+feature: "[[features/promptbook-reference-help]]"
 type: component
 files:
   - lib/harnesses/reference-help/providers/java.ts
@@ -10,6 +10,16 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+depends_on:
+  - "[[components/editor-and-languages/language-reference-research|Language Reference and Research]]"
+related:
+  - "[[components/promptbook-reference-help/reference-help-harness|Reference Help Harness]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]"
+  - "[[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]"
+aliases:
+  - "Java and C++ Doc Providers"
+summary: "Implements the concrete ReferenceLanguageProvider plugins for Java 25 (javaReferenceProvider) and C++23 (cppReferenceProvider), supplying local curated doc indexes for candidate scoring/prefetch, strict official URL allowlists, solution entry-point regexes, and readDoc delegation to Cue2Code's verified language reference tools."
 ---
 
 # Java and C++ Doc Providers
@@ -50,8 +60,5 @@ flowchart TD
   - `scoreCandidate` strips a leading `std::` from `title` for word-boundary matching (`+10` if `bare.length >= 3`), adds `+14` for `::`-qualified aliases and `+6` for bare aliases, and returns up to 3 top-scoring `fetchArgs` with `standard: "c++23"`.
 
 ## Relationships
-- **Part of**: [[features/promptbook-reference-help|Promptbook Reference Help]]
 - **Registered by**: [[components/promptbook-reference-help/reference-help-harness|Reference Help Harness]] (`registry.ts`)
 - **Depends on**: [[components/editor-and-languages/language-reference-research|Language Reference and Research]] (`java-reference`, `cpp-reference`)
-- **Related Feature**: [[features/editor-and-languages|Editor and Languages]]
-- **Concepts**: [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]], [[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]

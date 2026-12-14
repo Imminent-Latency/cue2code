@@ -1,5 +1,5 @@
 ---
-feature: leetcode-bridge-and-catalog
+feature: "[[features/leetcode-bridge-and-catalog]]"
 type: component
 files:
   - spikes/leetcode/client.mjs
@@ -29,6 +29,18 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+implements:
+  - "[[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]"
+related:
+  - "[[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]]"
+  - "[[references/imported/spikes-leetcode-README|spikes/leetcode README]]"
+aliases:
+  - "Chrome Extension Bridge"
+summary: "Implements the Manifest V3 Chromium and Firefox extension (Cue2Code Bridge, v0.4.1), PNG icons, and build/packaging scripts, exposing (a) an origin-restricted chrome.runtime.onMessageExternal RPC bridge so the Cue2Code web app (https://cue2code.com and local dev) can query LeetCode and Advent of Code 2026, run/submit solutions using the browser's existing authenticated session cookies without exporting session tokens, and maintain an idempotent local judge journal, and (b) an origin-restricted chrome.runtime.onConnectExternal Native Messaging ACP/MCP relay (cue2code-acp-v1) so local or hosted Cue2Code pages can drive the local companion host (com.cue2code.acp) without a local webserver."
 ---
 
 # Chrome Extension Bridge
@@ -135,10 +147,3 @@ sequenceDiagram
     BG-->>App: { ok, data } or { ok, error, errorCode }
 ```
 
-## Relationships
-- **Part of**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]
-- **Called by**: [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]]
-- **Used by**: [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/assessment-and-recording|Assessment and Recording]]
-- **Implements**: [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
-- **Informed by**: [[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]]
-- **References**: [[references/imported/spikes-leetcode-README|spikes/leetcode README]]

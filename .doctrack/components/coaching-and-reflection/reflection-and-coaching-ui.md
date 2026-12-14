@@ -1,5 +1,5 @@
 ---
-feature: coaching-and-reflection
+feature: "[[features/coaching-and-reflection]]"
 type: component
 files:
   - components/reflection-workspace.tsx
@@ -14,6 +14,19 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+depends_on:
+  - "[[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]]"
+  - "[[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]]"
+  - "[[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]]"
+  - "[[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+related:
+  - "[[references/imported/COACHING_UX_AND_FLOW_NOTES|Coaching UX and Flow Notes]]"
+aliases:
+  - "Reflection and Coaching UI"
+summary: "Implements Cue2Code's post-assessment interactive UI across the \"review\" and \"learn\" phases: the replay-synchronized reflection split workspace (reflection-workspace.tsx), pre-reflection intake form (reflection-intake.tsx), approach/revisit inspector (reflection-development.tsx), focused practice view (focused-learning.tsx), forensic Question Review inspector (question-review-details.tsx), and source-verified Markdown renderer (coach-text.tsx)."
 ---
 
 # Reflection and Coaching UI
@@ -76,8 +89,5 @@ flowchart TD
 - **`CoachText`**: Universal GFM Markdown renderer via `react-markdown` + `remark-gfm` (`skipHtml`, `className` passthrough, and verified-source link allowlisting that renders unverified links as plain `<span>`). Supports block mode (`disallowedElements: ["img"]`, scrollable `coach-table-scroll` tables, scoped GFM footnote IDs via `useId()`, legacy `prompt` paragraph splitting) and `inline` phrasing mode (`<span className="coach-prose-inline">`, `unwrapDisallowed` for block tags, phrasing `<span className="coach-inline-p/li">` wrappers) for headings, `<summary>`, buttons, list items, and compact metadata across coaching, reflection, timeline, diagnostics, feedback, and eval views. Code spans in both modes render at `max(12px, 0.92em)` so captions never drop below 12px, and block code scrolls inside its `<pre>` with an edge shade on whichever side has more code. The GFM footnote list is labelled by a 12px sentence-case "Footnotes" label (remark-gfm emits it as an `h2`, which the 16px heading rule used to enlarge) and reference markers (`sup`) render at 12px.
 
 ## Relationships
-- **Part of**: [[features/coaching-and-reflection|Coaching and Reflection]]
-- **Depends on**: [[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]], [[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]], [[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]], [[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]], [[features/assessment-and-recording|Assessment and Recording]], [[features/editor-and-languages|Editor and Languages]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
-- **References**: [[references/imported/COACHING_UX_AND_FLOW_NOTES|Coaching UX and Flow Notes]]
 
 Reflection and focused practice display Cue as the speaker in live and saved conversations. The stored message role stays `assistant`.

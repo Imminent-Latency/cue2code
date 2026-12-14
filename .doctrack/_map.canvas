@@ -1,0 +1,1855 @@
+{
+  "edges": [
+    {
+      "color": "#8b5cf6",
+      "fromNode": "0e2622c9e7917003",
+      "fromSide": "bottom",
+      "id": "460ef6ca6aa1c767",
+      "label": "5 links",
+      "toEnd": "arrow",
+      "toNode": "45718bc6ac4a5096",
+      "toSide": "top"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "0e2622c9e7917003",
+      "fromSide": "bottom",
+      "id": "b07eaf46b64a82a6",
+      "label": "5 links",
+      "toEnd": "arrow",
+      "toNode": "4371b6f6c296a767",
+      "toSide": "top"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "0e2622c9e7917003",
+      "fromSide": "bottom",
+      "id": "75cbcf5fe52289e1",
+      "label": "10 links",
+      "toEnd": "arrow",
+      "toNode": "a533c9a7f3afa302",
+      "toSide": "top"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "d42d6c69267321d6",
+      "fromSide": "right",
+      "id": "162211b75f3caf9e",
+      "label": "6 links",
+      "toEnd": "arrow",
+      "toNode": "10ca587bf42a7086",
+      "toSide": "left"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "d42d6c69267321d6",
+      "fromSide": "bottom",
+      "id": "6d0dd3737cc74e87",
+      "label": "7 links",
+      "toEnd": "arrow",
+      "toNode": "faf53e5b39a8627f",
+      "toSide": "top"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "d42d6c69267321d6",
+      "fromSide": "bottom",
+      "id": "6ee7ee211e40cdc7",
+      "label": "5 links",
+      "toEnd": "arrow",
+      "toNode": "bb885d1250576bbf",
+      "toSide": "top"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "10ca587bf42a7086",
+      "fromSide": "bottom",
+      "id": "8eabf02142463cbb",
+      "label": "3 links",
+      "toEnd": "arrow",
+      "toNode": "a9100c031a9c8005",
+      "toSide": "top"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "10ca587bf42a7086",
+      "fromSide": "bottom",
+      "id": "cb8a0f27831b69c9",
+      "label": "4 links",
+      "toEnd": "arrow",
+      "toNode": "bb885d1250576bbf",
+      "toSide": "top"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "10ca587bf42a7086",
+      "fromSide": "bottom",
+      "id": "2b595cf3b5856149",
+      "label": "3 links",
+      "toEnd": "arrow",
+      "toNode": "4371b6f6c296a767",
+      "toSide": "top"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "a9100c031a9c8005",
+      "fromSide": "bottom",
+      "id": "21352383a8d78ad9",
+      "label": "4 links",
+      "toEnd": "arrow",
+      "toNode": "45718bc6ac4a5096",
+      "toSide": "top"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "a9100c031a9c8005",
+      "fromSide": "bottom",
+      "id": "b42a1d782b73f497",
+      "label": "4 links",
+      "toEnd": "arrow",
+      "toNode": "59e3f83869468552",
+      "toSide": "top"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "a9100c031a9c8005",
+      "fromSide": "bottom",
+      "id": "9449cd22a235e8b0",
+      "label": "5 links",
+      "toEnd": "arrow",
+      "toNode": "4371b6f6c296a767",
+      "toSide": "top"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "faf53e5b39a8627f",
+      "fromSide": "right",
+      "id": "97ccd31a34af873f",
+      "label": "8 links",
+      "toEnd": "arrow",
+      "toNode": "10ca587bf42a7086",
+      "toSide": "left"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "faf53e5b39a8627f",
+      "fromSide": "right",
+      "id": "cd462c7dadd50866",
+      "label": "7 links",
+      "toEnd": "arrow",
+      "toNode": "a9100c031a9c8005",
+      "toSide": "left"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "faf53e5b39a8627f",
+      "fromSide": "right",
+      "id": "54397b0200446875",
+      "label": "5 links",
+      "toEnd": "arrow",
+      "toNode": "45718bc6ac4a5096",
+      "toSide": "left"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "bb885d1250576bbf",
+      "fromSide": "top",
+      "id": "02340dc8c8a60e75",
+      "label": "3 links",
+      "toEnd": "arrow",
+      "toNode": "10ca587bf42a7086",
+      "toSide": "bottom"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "bb885d1250576bbf",
+      "fromSide": "bottom",
+      "id": "4c1f6ca45b418ad6",
+      "label": "9 links",
+      "toEnd": "arrow",
+      "toNode": "4371b6f6c296a767",
+      "toSide": "top"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "bb885d1250576bbf",
+      "fromSide": "bottom",
+      "id": "5f7ee88378269c31",
+      "label": "7 links",
+      "toEnd": "arrow",
+      "toNode": "a533c9a7f3afa302",
+      "toSide": "top"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "45718bc6ac4a5096",
+      "fromSide": "right",
+      "id": "27df3c362f3b4c96",
+      "label": "3 links",
+      "toEnd": "arrow",
+      "toNode": "59e3f83869468552",
+      "toSide": "left"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "45718bc6ac4a5096",
+      "fromSide": "bottom",
+      "id": "82ae39885544ae6e",
+      "label": "2 links",
+      "toEnd": "arrow",
+      "toNode": "a533c9a7f3afa302",
+      "toSide": "top"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "59e3f83869468552",
+      "fromSide": "left",
+      "id": "4a0f090e3e887f1c",
+      "label": "2 links",
+      "toEnd": "arrow",
+      "toNode": "45718bc6ac4a5096",
+      "toSide": "right"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "59e3f83869468552",
+      "fromSide": "left",
+      "id": "d0250b6e797ed280",
+      "label": "2 links",
+      "toEnd": "arrow",
+      "toNode": "785441f06eb36e7e",
+      "toSide": "right"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "6ec7ebcdca85e04e",
+      "fromSide": "top",
+      "id": "f17014746e5fe51c",
+      "label": "4 links",
+      "toEnd": "arrow",
+      "toNode": "10ca587bf42a7086",
+      "toSide": "bottom"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "6ec7ebcdca85e04e",
+      "fromSide": "right",
+      "id": "80798557e1d02731",
+      "label": "5 links",
+      "toEnd": "arrow",
+      "toNode": "bb885d1250576bbf",
+      "toSide": "left"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "6ec7ebcdca85e04e",
+      "fromSide": "right",
+      "id": "236710a0452f31d8",
+      "label": "5 links",
+      "toEnd": "arrow",
+      "toNode": "45718bc6ac4a5096",
+      "toSide": "left"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "785441f06eb36e7e",
+      "fromSide": "top",
+      "id": "c9aba5f4163aa7a0",
+      "label": "4 links",
+      "toEnd": "arrow",
+      "toNode": "10ca587bf42a7086",
+      "toSide": "bottom"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "785441f06eb36e7e",
+      "fromSide": "top",
+      "id": "fd751725e060af25",
+      "label": "5 links",
+      "toEnd": "arrow",
+      "toNode": "bb885d1250576bbf",
+      "toSide": "bottom"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "785441f06eb36e7e",
+      "fromSide": "right",
+      "id": "f63d7708ef4fcf0d",
+      "label": "6 links",
+      "toEnd": "arrow",
+      "toNode": "4371b6f6c296a767",
+      "toSide": "left"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "4371b6f6c296a767",
+      "fromSide": "top",
+      "id": "3a95c8dac5ccfa89",
+      "label": "2 links",
+      "toEnd": "arrow",
+      "toNode": "10ca587bf42a7086",
+      "toSide": "bottom"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "4371b6f6c296a767",
+      "fromSide": "left",
+      "id": "dbc9d50eb5f9aa15",
+      "label": "2 links",
+      "toEnd": "arrow",
+      "toNode": "785441f06eb36e7e",
+      "toSide": "right"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "a533c9a7f3afa302",
+      "fromSide": "top",
+      "id": "92ef999b4178e71f",
+      "label": "5 links",
+      "toEnd": "arrow",
+      "toNode": "a9100c031a9c8005",
+      "toSide": "bottom"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "a533c9a7f3afa302",
+      "fromSide": "right",
+      "id": "505f1ea712e8e7f4",
+      "label": "5 links",
+      "toEnd": "arrow",
+      "toNode": "59e3f83869468552",
+      "toSide": "left"
+    },
+    {
+      "color": "#8b5cf6",
+      "fromNode": "a533c9a7f3afa302",
+      "fromSide": "right",
+      "id": "b5db5738da7d0f28",
+      "label": "5 links",
+      "toEnd": "arrow",
+      "toNode": "785441f06eb36e7e",
+      "toSide": "left"
+    }
+  ],
+  "nodes": [
+    {
+      "height": 324,
+      "id": "2c46985b563f380a",
+      "text": "# Cue2Code map\nEach box is a feature and the components that belong to it. Arrows point from a feature to the features it uses most; each feature card lists them all. Card colors match the note type: Features, Components, Concepts, Decisions, Interfaces, Guides, Specs, References. Gray cards no longer apply.\nGenerated by `doctrack obsidian` from the notes' link properties. Moving cards is fine, but the next run puts them back.",
+      "type": "text",
+      "width": 1560,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 1368,
+      "id": "94ef45f49bd9b23a",
+      "label": "Advent of Code Workbench",
+      "type": "group",
+      "width": 1200,
+      "x": 0,
+      "y": 384
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 616,
+      "id": "0e2622c9e7917003",
+      "text": "**[[features/advent-of-code-workbench|Advent of Code Workbench]]**\nProvides an untimed, local-first Advent of Code 2026 workbench (/aoc and /aoc/day/[day]) where learners solve multi-file projects across all 6 languages (Java 25, C++23, Python 3.14, JavaScript, TypeScript 7, and Rust) on real disk directories (dayNN/<language>), execute code either zero-companion in-browser via WebAssembly (runInBrowser) or locally via NDJSON streaming (python3, node, tsx, rustc, javac/java, clang++/g++), fetch public or authenticated puzzle HTML and personal input.txt via the Chrome extension bridge, submit answers with client-side guardrails, and record content-addressed snapshots and session activity telemetry, completely isolated from Cue2Code's timed LeetCode skill ratings, coaching, and prescriptions.\n5 components\nUses: Workspace Shell and Routing, Editor and Languages, Storage and Profiles, Promptbook Reference Help, LeetCode Bridge and Catalog, Diagnostics, Feedback, and Reports",
+      "type": "text",
+      "width": 1140,
+      "x": 30,
+      "y": 414
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "e8f2561d4b51ee46",
+      "text": "**[[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]]**\nExposes the Node.js Next.js App Router HTTP endpoints (/api/aoc, /api/aoc/day/[day], /api/aoc/run, /api/aoc/help, /api/aoc/activity) for Advent of Code calendar/day state, disk workspace file CRUD, NDJSON streaming terminal & batch code execution, Promptbook reference help, and visit/snapshot telemetry.",
+      "type": "text",
+      "width": 360,
+      "x": 30,
+      "y": 1060
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "cd040d8f7c717bf5",
+      "text": "**[[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]]**\nHandles unauthenticated, throttled fetching of public Advent of Code 2026 calendar and puzzle pages on the server (lib/aoc-public.ts) and browser-side Chrome extension bridge probing, state classification, and OAuth login popup polling (lib/aoc-bridge.ts) so personal puzzle inputs, Part 2 statements, stars, and answer submissions run via the user's browser session without storing AoC cookies on the Next.js server.",
+      "type": "text",
+      "width": 360,
+      "x": 420,
+      "y": 1060
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "eb98808c04ec65c6",
+      "text": "**[[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]]**\nDefines the Advent of Code domain types, submission guardrails, multi-file project helpers, per-day/per-language real-disk workspace filesystem (day01/java, day01/cpp), and the SQLite-backed AocStore managing day state, content-addressed code snapshots, session telemetry, activity events, and solved solutions.",
+      "type": "text",
+      "width": 360,
+      "x": 810,
+      "y": 1060
+    },
+    {
+      "color": "#3b82f6",
+      "height": 304,
+      "id": "714674f13566fe1b",
+      "text": "**[[components/advent-of-code-workbench/aoc-local-runner|AoC Local Runner]]**\nDiscovers local Java (JDK 25+ preferred) and C++23 (clang++/g++) toolchains and compiles/executes Advent of Code projects in two modes: streamed terminal execution directly against the on-disk day workspace (runAocTerminal) and isolated temp-directory batch test/puzzle runs (runAocBatch), with process-group cancellation via stopAocRun.",
+      "type": "text",
+      "width": 360,
+      "x": 30,
+      "y": 1418
+    },
+    {
+      "color": "#3b82f6",
+      "height": 304,
+      "id": "762e11d959acc6c9",
+      "text": "**[[components/advent-of-code-workbench/aoc-workbench-ui|AoC Workbench UI]]**\nImplements the Advent of Code 2026 client experience: the 12-day calendar dashboard (AocView at /aoc), the disk-backed project explorer adapter (AocFileTree), and the dockable multi-file IDE workbench (AocWorkbench at /aoc/day/[day]) with NDJSON streaming terminal output, LSP-backed Monaco editing, submission guardrails inside the Submissions tab, and visit/activity telemetry.",
+      "type": "text",
+      "width": 360,
+      "x": 420,
+      "y": 1418
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 1200,
+      "id": "529888a53f641bdb",
+      "label": "Agent Eval Suite",
+      "type": "group",
+      "width": 1200,
+      "x": 1260,
+      "y": 384
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 568,
+      "id": "d42d6c69267321d6",
+      "text": "**[[features/agent-eval-suite|Agent Eval Suite]]**\nProvides Cue2Code's optional isolated offline/live benchmarking infrastructure (evalSuite capability, off by default; opt in locally via C2C_ENABLE_EVAL_SUITE=1 or npm run dev:evals), multi-turn simulated learner rollouts, agy CLI structured LLM-as-judge scoring, Phase 1-5 unified harness quality gates, /evals analytics dashboard, human spot-labeling with Cohen's kappa calibration, published data/eval-benchmarks.json snapshots (npm run eval:publish-snapshot), public /docs documentation & BYOK Model Leaderboards (/docs, /docs/leaderboards, /docs/evals, /docs/usage), and model-picker performance hints.\n5 components\nUses: Coaching and Reflection, Agent Runtime and Harness, Diagnostics, Feedback, and Reports, Workspace Shell and Routing, Assessment and Recording, Editor and Languages, Promptbook Reference Help, Ratings, Memory, and Prescription, Storage and Profiles",
+      "type": "text",
+      "width": 1140,
+      "x": 1290,
+      "y": 414
+    },
+    {
+      "color": "#3b82f6",
+      "height": 256,
+      "id": "d803e6881860595d",
+      "text": "**[[components/agent-eval-suite/cli-eval-runners|CLI Eval Runners]]**\nProvides Cue2Code's isolated CLI evaluation orchestrator (tools/coaching-model-eval.ts), 5 modular Phase 1-5 benchmark runners under tools/evals/, runtime/ACP/trace smoke probes, targeted live regression harnesses, and offline Pages-history snapshot import/validation scripts.",
+      "type": "text",
+      "width": 360,
+      "x": 1290,
+      "y": 1012
+    },
+    {
+      "color": "#3b82f6",
+      "height": 256,
+      "id": "0a0aa2ec17b9cee8",
+      "text": "**[[components/agent-eval-suite/coaching-rollout-and-judge|Coaching Rollout and Judge]]**\nDiscovers historical deliberate-practice attempts for prefix-safe single-turn coaching evaluation, orchestrates multi-turn simulated learner rollouts with distilled personas, and invokes isolated agy CLI subprocesses for schema-validated LLM judging and persona simulation.",
+      "type": "text",
+      "width": 360,
+      "x": 1680,
+      "y": 1012
+    },
+    {
+      "color": "#3b82f6",
+      "height": 256,
+      "id": "953f60de635d638c",
+      "text": "**[[components/agent-eval-suite/eval-api-routes|Eval API Routes]]**\nExposes local-only Node.js Next.js App Router endpoints for querying eval runs, leaderboards, paired comparisons, architecture docs, human feedback labels, and SQLite trace digests.",
+      "type": "text",
+      "width": 360,
+      "x": 2070,
+      "y": 1012
+    },
+    {
+      "color": "#3b82f6",
+      "height": 256,
+      "id": "82c3bc4d68a93358",
+      "text": "**[[components/agent-eval-suite/eval-suite-store-and-hints|Eval Suite Store and Hints]]**\nProvides the server-side filesystem/SQLite reader, statistical comparison engine, leaderboard aggregator, trace digest builder, human-label persistence, and model-picker performance hint cache for Cue2Code's evaluation suite.",
+      "type": "text",
+      "width": 360,
+      "x": 1290,
+      "y": 1298
+    },
+    {
+      "color": "#3b82f6",
+      "height": 256,
+      "id": "d9549175c394811f",
+      "text": "**[[components/agent-eval-suite/evals-dashboard-and-trace-viewer|Evals Dashboard and Trace Viewer]]**\nRenders Cue2Code's 5-tab /evals dashboard for browsing cross-run leaderboards, single-run KPI gates, paired Stage-B vs. Stage-C comparisons, interactive results matrices with human spot-labeling, SVG telemetry charts, and SQLite multi-stage trace inspection.",
+      "type": "text",
+      "width": 360,
+      "x": 1680,
+      "y": 1298
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 1486,
+      "id": "ec65c43861ddacbd",
+      "label": "Agent Runtime and Harness",
+      "type": "group",
+      "width": 1200,
+      "x": 2520,
+      "y": 384
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 424,
+      "id": "10ca587bf42a7086",
+      "text": "**[[features/agent-runtime-and-harness|Agent Runtime and Harness]]**\nProvides Cue2Code's multi-provider AI execution layer (Codex app-server, ACP subprocess adapters, and OpenAI-compatible HTTP endpoints), per-feature Low/Custom model routing, unified parallel/serial tool dispatch, two-stage evidence auditing and repair, cooperative abort/stall recovery, and live Java/C++ LSP symbol resolution.\n7 components\nUses: Diagnostics, Feedback, and Reports, Assessment and Recording, Storage and Profiles, Coaching and Reflection, Editor and Languages, Agent Eval Suite, Ratings, Memory, and Prescription",
+      "type": "text",
+      "width": 1140,
+      "x": 2550,
+      "y": 414
+    },
+    {
+      "color": "#3b82f6",
+      "height": 304,
+      "id": "1a7cfef56156c0b5",
+      "text": "**[[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]]**\nManages persistent Agent Client Protocol (ACP) adapter subprocesses (claude-acp, agy-acp, codex-acp), exposes Cue2Code's scoped dynamic tools over a private Unix-socket MCP bridge (tools/acp-mcp-bridge.mjs), enforces read-only/allowlisted tool permissions (plus a workspace-scoped cue2code-sandbox agent for agy-acp), and parses structured JSON responses with automatic single-turn JSON repair.",
+      "type": "text",
+      "width": 360,
+      "x": 2550,
+      "y": 868
+    },
+    {
+      "color": "#3b82f6",
+      "height": 304,
+      "id": "274154f2f8bbed46",
+      "text": "**[[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]]**\nProvides the singleton AgentRuntime multi-provider orchestrator (Codex app-server, ACP, and OpenAI-compatible HTTP runtimes), the legacy-compatible lib/agents.ts facade over extracted harnesses, the AgentEvidence receipt/snapshot ledger, shared Markdown formatting policy, and ResearchBundle citation types and UI renderer.",
+      "type": "text",
+      "width": 360,
+      "x": 2940,
+      "y": 868
+    },
+    {
+      "color": "#3b82f6",
+      "height": 304,
+      "id": "446a981666352b48",
+      "text": "**[[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]]**\nDefines per-feature model and reasoning-effort schemas, Low vs. Custom routing resolution (resolveAgentChoice, resolveAuditorChoice), role-paired team profiles, atomic .local/agent-settings.json persistence with legacy migration, the /api/agent/settings endpoint, and the AgentSettings UI.",
+      "type": "text",
+      "width": 360,
+      "x": 3330,
+      "y": 868
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "558e26f8ba53db4c",
+      "text": "**[[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]]**\nProvides cross-turn cooperative cancellation (AsyncLocalStorage abort scopes and active-run registry), reflection auto-retry classification, and bidirectional Java (browser CheerpJ LSP bridge) and C++ (clangd server LSP) symbol resolution for evidence-backed coaching.",
+      "type": "text",
+      "width": 360,
+      "x": 2550,
+      "y": 1202
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "84a669ab47a622f9",
+      "text": "**[[components/agent-runtime-and-harness/evidence-auditor-harness|Evidence Auditor Harness]]**\nImplements Cue2Code's two-stage, progress-gated verification and repair pipeline: Stage A deterministic pre-verification and sequence hydration (hydrator.ts), Stage B bounded-tool stateful LLM auditing with payload compaction and anti-goalpost safeguards (auditor.ts, lib/harnesses/evidence-auditor/tools.ts, lib/harnesses/evidence-auditor/types.ts), and the cross-runtime repair loop (repair-loop.ts).",
+      "type": "text",
+      "width": 360,
+      "x": 2940,
+      "y": 1202
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "4f626a4a1f3e87e4",
+      "text": "**[[components/agent-runtime-and-harness/openai-compat-runtime|OpenAI-Compat Runtime]]**\nManages OpenAI Chat Completions-compatible HTTP providers (Ollama Cloud, OpenRouter, local Ollama, and custom endpoints), persists encrypted-permissioned local provider configs (0o600), executes multi-round tool loops with automatic capability downgrade and stall detection, and exposes the /api/agent/providers endpoint and OpenAiProvidersCard UI.",
+      "type": "text",
+      "width": 360,
+      "x": 3330,
+      "y": 1202
+    },
+    {
+      "color": "#3b82f6",
+      "height": 280,
+      "id": "e3ecfb00db10fecd",
+      "text": "**[[components/agent-runtime-and-harness/unified-harness-dispatcher|Unified Harness Dispatcher]]**\nProvides the shared harness execution primitives (dispatchToolBatch, RoundBudgetGuard, ReceiptLedger, and ModelTransport / ToolSpec contracts) that govern parallel read-only vs. serial stateful tool execution, round/wall-clock caps, UTF-8 batch payload budgeting, and tamper-evident tool receipts.",
+      "type": "text",
+      "width": 360,
+      "x": 2550,
+      "y": 1560
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 1176,
+      "id": "2db0e818621de394",
+      "label": "Assessment and Recording",
+      "type": "group",
+      "width": 1200,
+      "x": 1260,
+      "y": 1644
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 448,
+      "id": "a9100c031a9c8005",
+      "text": "**[[features/assessment-and-recording|Assessment and Recording]]**\nManages the timed coding assessment lifecycle, immutable UTF-16 edit/event recording and checkpointed replay, active solving-time and pause accounting, LeetCode test-case editing and judge result inspection, background solving-chunk segmentation, completion classification, and interactive DAW-style timeline replay projection.\n6 components\nUses: Storage and Profiles, Editor and Languages, LeetCode Bridge and Catalog, Coaching and Reflection, Workspace Shell and Routing, Agent Runtime and Harness, Ratings, Memory, and Prescription, Diagnostics, Feedback, and Reports",
+      "type": "text",
+      "width": 1140,
+      "x": 1290,
+      "y": 1674
+    },
+    {
+      "color": "#3b82f6",
+      "height": 304,
+      "id": "12dc51894defda72",
+      "text": "**[[components/assessment-and-recording/attempt-api-and-lifecycle|Attempt API and Lifecycle]]**\nExposes the authenticated local-only GET/POST HTTP endpoint for mutating and reading Attempt state (app/api/attempts/[id]/route.ts), enforcing replay integrity, judge snapshot verification, and phase-gated redaction, and renders the secondary assessment action menu (components/assessment-menu.tsx).",
+      "type": "text",
+      "width": 360,
+      "x": 1290,
+      "y": 2152
+    },
+    {
+      "color": "#3b82f6",
+      "height": 304,
+      "id": "2e74e750b4b89aff",
+      "text": "**[[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]]**\nProvides deterministic UTF-16 document edit application and checkpointed replay (lib/recording.ts), along with active solving-time accounting, optimistic pause/resume clock state transitions, and heuristic moment detection (lib/assessment-time.ts) shared between client recording/recovery and server persistence.",
+      "type": "text",
+      "width": 360,
+      "x": 1680,
+      "y": 2152
+    },
+    {
+      "color": "#3b82f6",
+      "height": 304,
+      "id": "56502ea8cfd234ad",
+      "text": "**[[components/assessment-and-recording/solving-chunks-segmentation|Solving Chunks Segmentation]]**\nDetects meaningful active-solving stretches (lib/solving-chunks.ts) and runs a throttled, non-intrusive background agent harness (lib/harnesses/solving-chunks/index.ts, lib/harnesses/solving-chunks/runner.ts) to capture private observational SolvingChunkNotes for post-assessment reflection and timeline replay.",
+      "type": "text",
+      "width": 360,
+      "x": 2070,
+      "y": 2152
+    },
+    {
+      "color": "#3b82f6",
+      "height": 304,
+      "id": "0e2f73ca2aa1cfa7",
+      "text": "**[[components/assessment-and-recording/test-cases-and-judge-workbench|Test Cases and Judge Workbench]]**\nParses LeetCode problem parameter signatures, validates and edits multi-case test inputs, diffs expected vs. actual judge outputs with bounded LCS, and renders run/submission verdict histories with failing-case promotion (lib/test-cases.ts, components/test-workbench.tsx).",
+      "type": "text",
+      "width": 360,
+      "x": 1290,
+      "y": 2486
+    },
+    {
+      "color": "#3b82f6",
+      "height": 304,
+      "id": "6d605d6ac1f01f2c",
+      "text": "**[[components/assessment-and-recording/timeline-markers-and-replay|Timeline Markers and Replay]]**\nProjects Attempt solving chunks, evaluated approaches, coach/heuristic moments, Promptbook lookups, developer review flags, and learner annotations onto active solving-time tracks (lib/timeline-markers.ts) and renders the interactive DAW-style timeline scrub/loop track and marker inspector (components/timeline-markers.tsx).",
+      "type": "text",
+      "width": 360,
+      "x": 1680,
+      "y": 2486
+    },
+    {
+      "color": "#3b82f6",
+      "height": 304,
+      "id": "ec4a9d4a5af03dd2",
+      "text": "**[[components/assessment-and-recording/work-segments-and-completion|Work Segments and Completion]]**\nDerives authoritative assessment work segments and continuation history (lib/work-segments.ts), classifies submission completion and exit reasons (lib/assessment-completion.ts), and builds bounded, non-inferential code-change retrieval hints and compacted judge payloads (lib/implementation-evidence.ts).",
+      "type": "text",
+      "width": 360,
+      "x": 2070,
+      "y": 2486
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 1678,
+      "id": "0fc94d193bc79248",
+      "label": "Coaching and Reflection",
+      "type": "group",
+      "width": 1200,
+      "x": 0,
+      "y": 1812
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 448,
+      "id": "faf53e5b39a8627f",
+      "text": "**[[features/coaching-and-reflection|Coaching and Reflection]]**\nDrives Cue2Code's evidence-grounded post-assessment coaching lifecycle across the \"review\" and \"learn\" phases: pre-reflection intake, a 3-stage forensic Question Review pipeline over recorded coding sessions, replay-synchronized Socratic reflection turns (via classic tool harness or two-phase Monty Python SDK), asynchronous debrief & exercise synthesis, focused conceptual practice, and source-verified UI rendering.\n7 components\nUses: Agent Runtime and Harness, Assessment and Recording, Editor and Languages, Diagnostics, Feedback, and Reports, Ratings, Memory, and Prescription, Storage and Profiles",
+      "type": "text",
+      "width": 1140,
+      "x": 30,
+      "y": 1842
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "503633f9a072ddbd",
+      "text": "**[[components/coaching-and-reflection/debrief-synthesizer|Debrief Synthesizer]]**\nSynthesizes the post-reflection Evaluation debrief (summary, strengths, gaps, moments, and focused practice exercise + rubric) offline or on background warmup after live reflection turns, enforcing strict evidence grounding and prompt/rubric separation.",
+      "type": "text",
+      "width": 360,
+      "x": 30,
+      "y": 2320
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "c1ac87f6b5375094",
+      "text": "**[[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]]**\nManages the post-debrief \"learn\" phase focused practice exercise loop: persisting learner follow-up turns (lib/coaching-service.ts), executing the focused coach harness with evidence-validated conceptual understanding checks (lib/harnesses/focused-coach/), and computing learning exit transitions (lib/coaching.ts).",
+      "type": "text",
+      "width": 360,
+      "x": 420,
+      "y": 2320
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "973d12c8365fbccd",
+      "text": "**[[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]]**\nExecutes the private 3-stage forensic Question Review pipeline (question-generation -> parallel question-analysis -> question-judgment, bounded to at most 2 rounds) with deterministic recording pre-indexing, receipt-backed normalization, and notebook/parallel tool execution so the reflection coach receives only verified (accept/qualify) or cleanly scoped (needs-evidence) investigative findings.",
+      "type": "text",
+      "width": 360,
+      "x": 810,
+      "y": 2320
+    },
+    {
+      "color": "#3b82f6",
+      "height": 352,
+      "id": "0760f2acc35eb82e",
+      "text": "**[[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]]**\nImplements Cue2Code's post-assessment interactive UI across the \"review\" and \"learn\" phases: the replay-synchronized reflection split workspace (reflection-workspace.tsx), pre-reflection intake form (reflection-intake.tsx), approach/revisit inspector (reflection-development.tsx), focused practice view (focused-learning.tsx), forensic Question Review inspector (question-review-details.tsx), and source-verified Markdown renderer (coach-text.tsx).",
+      "type": "text",
+      "width": 360,
+      "x": 30,
+      "y": 2678
+    },
+    {
+      "color": "#3b82f6",
+      "height": 352,
+      "id": "bc34e46e26b813ab",
+      "text": "**[[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]]**\nDefines the pre-reflection learner check-in intake schemas (lib/reflection-intake.ts) and the longitudinal approach-evolution, optimization, and revisit tracking model (lib/reflection-development.ts) carried across reflection turns and into debrief/focused learning.",
+      "type": "text",
+      "width": 360,
+      "x": 420,
+      "y": 2678
+    },
+    {
+      "color": "#3b82f6",
+      "height": 352,
+      "id": "c93cc9478a4c4fa0",
+      "text": "**[[components/coaching-and-reflection/reflection-notebook-sandbox|Reflection Notebook Sandbox]]**\nProvides a persistent, checkpointed @pydantic/monty Python sandbox (ReflectionNotebook) for Question Review and Reflection Coach stages, exposing lazy recording/edit/diff/assistance helpers that record authoritative AgentEvidence receipts and support branching (fork/mergeBranch) and .ipynb trace export.",
+      "type": "text",
+      "width": 360,
+      "x": 810,
+      "y": 2678
+    },
+    {
+      "color": "#3b82f6",
+      "height": 400,
+      "id": "5087436076ea729f",
+      "text": "**[[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]]**\nOrchestrates Cue2Code's post-assessment reflection lifecycle: HTTP locking and cooperative abort (app/api/agent/route.ts), SQLite persistence and PendingReflectionDraft checkpointing (lib/reflection-service.ts), 4-rung pedagogical policy and conversation-guide routing (lib/reflection-policy.ts, lib/harnesses/reflection-turn/), deterministic output normalization/validation and UI control state (lib/reflection.ts), and the two-phase Monty Python SDK coach runner (lib/reflection-coach-sdk.ts).",
+      "type": "text",
+      "width": 360,
+      "x": 30,
+      "y": 3060
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 1200,
+      "id": "f5a075c009fef2ca",
+      "label": "Diagnostics, Feedback, and Reports",
+      "type": "group",
+      "width": 1200,
+      "x": 2520,
+      "y": 1930
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 424,
+      "id": "bb885d1250576bbf",
+      "text": "**[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]**\nProvides Cue2Code's local-first AI observability, token/usage accounting, live in-chat agent activity projection, structured human-AI feedback dataset capture, and global visual problem reporting with DOM element picking and JPEG screenshots, isolated from practice history in a dedicated per-profile SQLite diagnostics database.\n6 components\nUses: Storage and Profiles, Workspace Shell and Routing, Agent Runtime and Harness, Assessment and Recording, Coaching and Reflection, Editor and Languages, Ratings, Memory, and Prescription",
+      "type": "text",
+      "width": 1140,
+      "x": 2550,
+      "y": 1960
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "b833da51a9f57df4",
+      "text": "**[[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]]**\nProvides the profile-isolated SQLite trace and token-usage ledger (TraceStore, AgentTrace, traced()), stream-folding event presentation (presentTraceDetail), agent roster & workflow DAG/waterfall layout engines (buildWorkflowGraph, buildWorkflowWaterfall), and the local-only /api/diagnostics HTTP boundary.",
+      "type": "text",
+      "width": 360,
+      "x": 2550,
+      "y": 2414
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "0ce1d92aeb878c7f",
+      "text": "**[[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]]**\nProvides the /agents/... observability hub (AgentsHub), the workflow/run trace inspector (WorkflowTracesView, legacy AgentDiagnostics), rolling token/cost/latency analytics (UsageDiagnostics), and interactive SVG workflow blueprints, DAGs, and waterfall timelines (AgentBlueprintGraphic, WorkflowTraceVisuals).",
+      "type": "text",
+      "width": 360,
+      "x": 2940,
+      "y": 2414
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "a8d5a2ea8f07c6c7",
+      "text": "**[[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]]**\nCaptures structured human sentiment ratings (great, good, mixed, poor) and optional explanations across 11 AI interaction targets, snapshots full redaction-clean eval bundles (context, AgentSettings, and independent multi-root trace-family copies) into SQLite (ai_feedback), exports JSONL datasets via /api/feedback, and renders inline, modal, and dataset-browser UIs.",
+      "type": "text",
+      "width": 360,
+      "x": 3330,
+      "y": 2414
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "fd27ce287e984701",
+      "text": "**[[components/diagnostics-feedback-and-reports/live-agent-activity|Live Agent Activity]]**\nProjects in-progress and completed trace families into human-friendly activity timelines (projectActivity, readActivity), gates detail visibility by assessment/delivery state via /api/agent/activity, and renders the polling disclosure panel (AgentActivity) inside reflection, coaching, and Promptbook chats.",
+      "type": "text",
+      "width": 360,
+      "x": 2550,
+      "y": 2772
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "8b9708d31e4f9925",
+      "text": "**[[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]]**\nImplements the global \"Report a problem\" capture flow (ReportProblemProvider, ReportProblemButton, useRegisterReportContext) that freezes a viewport JPEG screenshot via modern-screenshot, aggregates live page/editor context from mounted views, lets the user visually pick a DOM element (inspectElementAtPoint), and submits a page-report bundle to /api/review-flags.",
+      "type": "text",
+      "width": 360,
+      "x": 2940,
+      "y": 2772
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "9d6ebc9925327126",
+      "text": "**[[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]]**\nManages durable problem reports and legacy review flags (ReviewFlags) in SQLite (review_flags) with on-disk 0o600 screenshot binary storage, idempotent capture of linked attempts/prescriptions/traces/AgentSettings, local-only HTTP access via /api/review-flags, and the ReviewFlags report browser UI.",
+      "type": "text",
+      "width": 360,
+      "x": 3330,
+      "y": 2772
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 1320,
+      "id": "b9cea8137225f45f",
+      "label": "Editor and Languages",
+      "type": "group",
+      "width": 1200,
+      "x": 1260,
+      "y": 2880
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 592,
+      "id": "45718bc6ac4a5096",
+      "text": "**[[features/editor-and-languages|Editor and Languages]]**\nDelivers Cue2Code's multi-language IDE experience for all 6 languages (Java 25, C++23, Python 3.14, JavaScript ES2024, TypeScript 7, and Rust) inside Monaco, pairing zero-companion open-source browser WASM language servers (@cue2code/java-lsp-wasm TeaVM WasmGC OpenJDK 25 javac with optional /api/java/lsp fallback, @algoproclub/clangd-wasm with local clangd fallback, ty_wasm + ruff-wasm-web, Monaco ES2024 JS/TS + @tsrs/wasm --strict false, and clean-room MIT OR Apache-2.0 Rust stdlib LSP + @cue2code/rustc-wasm --emit metadata borrow-checker/type diagnostics) with runnable entry-point detection, comment-only spellchecking, snapshot-validated Promptbook editor context, and verified official documentation/source research tools.\n6 components\nUses: LeetCode Bridge and Catalog, Workspace Shell and Routing, Advent of Code Workbench, Diagnostics, Feedback, and Reports",
+      "type": "text",
+      "width": 1140,
+      "x": 1290,
+      "y": 2910
+    },
+    {
+      "color": "#3b82f6",
+      "height": 352,
+      "id": "66ddd241335eebb5",
+      "text": "**[[components/editor-and-languages/comment-spellchecker|Comment Spellchecker]]**\nProvides non-intrusive, background Web Worker spellchecking exclusively for prose inside Java and C++ code comments, surfacing Info-level Monaco markers and Quick Fix replacement/ignore actions without flagging code identifiers or literals.",
+      "type": "text",
+      "width": 360,
+      "x": 1290,
+      "y": 3532
+    },
+    {
+      "color": "#3b82f6",
+      "height": 352,
+      "id": "fced1edef57f3349",
+      "text": "**[[components/editor-and-languages/cpp-clangd-lsp|C++ Clangd LSP]]**\nBridges the browser Monaco editor to a persistent server-side clangd child process (-std=c++23) over HTTP JSON-RPC, supporting both single-file LeetCode problems (with synthetic preamble + commented support types) and multi-file C++ workspaces (Advent of Code projects).",
+      "type": "text",
+      "width": 360,
+      "x": 1680,
+      "y": 3532
+    },
+    {
+      "color": "#3b82f6",
+      "height": 352,
+      "id": "61f7ca3f81c8cd9f",
+      "text": "**[[components/editor-and-languages/java-browser-lsp|Java Browser LSP]]**\nRuns an open-source, zero-companion Java 25 language server (@cue2code/java-lsp-wasm) compiling OpenJDK 25 javac via TeaVM 0.14.1 WasmGC inside a standard module Web Worker (/runtimes/java/lsp-worker.js) against a stripped 7,367-class jdk25-api-stubs.bin archive, with optional local JDK javacs fallback (/api/java/lsp), synthetic LeetCode support-type wrapping/unshifting, auto-import completion synthesis, and unresolved-symbol quick fixes.",
+      "type": "text",
+      "width": 360,
+      "x": 2070,
+      "y": 3532
+    },
+    {
+      "color": "#3b82f6",
+      "height": 256,
+      "id": "9ffa788cbd047ecc",
+      "text": "**[[components/editor-and-languages/language-reference-research|Language Reference and Research]]**\nProvides allowlisted, cached official documentation readers for Promptbook (read_java_reference, read_cpp_reference) and verified multi-tier research harnesses (JavaResearch, CppResearch) with source-receipt verification for coaching and assessment agents.",
+      "type": "text",
+      "width": 360,
+      "x": 1290,
+      "y": 3914
+    },
+    {
+      "color": "#3b82f6",
+      "height": 256,
+      "id": "63a634692c72878d",
+      "text": "**[[components/editor-and-languages/language-registry-and-runnables|Language Registry and Snippets]]**\nCentralizes supported programming language metadata, normalization helpers, starter-code resolution, and live-template completion snippets for Java 25 and C++23 across the IDE, recording, and Promptbook subsystems.",
+      "type": "text",
+      "width": 360,
+      "x": 1680,
+      "y": 3914
+    },
+    {
+      "color": "#3b82f6",
+      "height": 256,
+      "id": "c30b438027a7e9ef",
+      "text": "**[[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]]**\nProvides the client-side Monaco editor and inline diff viewer (CodeEditor), wiring language diagnostics, semantic LSP completions, quick fixes, hover, Promptbook cursor/selection context capture, runnable entry-point gutter glyphs, comment spellchecking, and edit-stream recording.",
+      "type": "text",
+      "width": 360,
+      "x": 2070,
+      "y": 3914
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 1344,
+      "id": "463c8c694a22b421",
+      "label": "LeetCode Bridge and Catalog",
+      "type": "group",
+      "width": 1200,
+      "x": 2520,
+      "y": 3190
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 496,
+      "id": "59e3f83869468552",
+      "text": "**[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]**\nBridges the Cue2Code web app (https://cue2code.com and local dev) to the user's authenticated browser sessions on LeetCode and Advent of Code 2026 via an MV3 Chrome extension (Cue2Code Bridge, v0.4.0) without ever exporting login cookies, powers the live problem catalog and sanitized problem descriptions, syncs catalog metadata into local SQLite, extracts LeetCode helper types (ListNode, TreeNode, Node, API classes) for local Java/C++ LSPs, and manages the saved practice session library, backups, and JSON exports.\n5 components\nUses: Editor and Languages, Ratings, Memory, and Prescription, Assessment and Recording, Storage and Profiles, Workspace Shell and Routing",
+      "type": "text",
+      "width": 1140,
+      "x": 2550,
+      "y": 3220
+    },
+    {
+      "color": "#3b82f6",
+      "height": 472,
+      "id": "d02469e8404e7e5f",
+      "text": "**[[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]]**\nProvides the typed client RPC wrapper (bridge() in lib/browser.ts), LeetCode extension probe and login-popup watcher (lib/leetcode-bridge.ts), sessionStorage connection caching, start-problem gating, and unified connection alert/pending-status derivation (lib/connection-alerts.ts).",
+      "type": "text",
+      "width": 360,
+      "x": 2550,
+      "y": 3746
+    },
+    {
+      "color": "#3b82f6",
+      "height": 472,
+      "id": "82c6e81ba5172935",
+      "text": "**[[components/leetcode-bridge-and-catalog/catalog-sync-and-support|Catalog Sync and Support]]**\nImplements server-side LeetCode catalog pagination sync (lib/catalog-sync.ts, app/api/catalog-sync/route.ts), practice library export/backup/import-preview endpoints (app/api/library/route.ts), provenance-labeled historical coaching seeds (lib/history-seed.ts), and static Java/C++ LeetCode support-type extraction and LSP buffer wrapping (lib/leetcode-support.ts).",
+      "type": "text",
+      "width": 360,
+      "x": 2940,
+      "y": 3746
+    },
+    {
+      "color": "#3b82f6",
+      "height": 472,
+      "id": "833b3fcd00dd8486",
+      "text": "**[[components/leetcode-bridge-and-catalog/chrome-extension-bridge|Chrome Extension Bridge]]**\nImplements the Manifest V3 Chromium and Firefox extension (Cue2Code Bridge, v0.4.1), PNG icons, and build/packaging scripts, exposing (a) an origin-restricted chrome.runtime.onMessageExternal RPC bridge so the Cue2Code web app (https://cue2code.com and local dev) can query LeetCode and Advent of Code 2026, run/submit solutions using the browser's existing authenticated session cookies without exporting session tokens, and maintain an idempotent local judge journal, and (b) an origin-restricted chrome.runtime.onConnectExternal Native Messaging ACP/MCP relay (cue2code-acp-v1) so local or hosted Cue2Code pages can drive the local companion host (com.cue2code.acp) without a local webserver.",
+      "type": "text",
+      "width": 360,
+      "x": 3330,
+      "y": 3746
+    },
+    {
+      "color": "#3b82f6",
+      "height": 256,
+      "id": "25be6b7826fd81c0",
+      "text": "**[[components/leetcode-bridge-and-catalog/practice-library-and-history|Practice Library and History]]**\nImplements the saved session history browser (PracticeLibrary), staged Pages import preview (ImportPreview), full saved-attempt replay/judge/coaching inspector (SavedSession), and post-assessment continuation logger (WorkSegmentLog).",
+      "type": "text",
+      "width": 360,
+      "x": 2550,
+      "y": 4248
+    },
+    {
+      "color": "#3b82f6",
+      "height": 256,
+      "id": "fb1ca06e84eb5a7c",
+      "text": "**[[components/leetcode-bridge-and-catalog/problem-catalog-ui|Problem Catalog UI]]**\nRenders the live searchable/paginated LeetCode problem browser (ProblemCatalog) backed by the Chrome extension bridge and the sanitized, example-card-grouped problem statement renderer (ProblemDescription).",
+      "type": "text",
+      "width": 360,
+      "x": 2940,
+      "y": 4248
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 364,
+      "id": "6eebc5e017003380",
+      "label": "Platform Runtime and Blob Seams",
+      "type": "group",
+      "width": 1200,
+      "x": 0,
+      "y": 3550
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 304,
+      "id": "4f4c2391f45a1d33",
+      "text": "**[[features/platform-runtime-and-blob-seams|Platform Runtime and Blob Seams]]**\nProvides vendor-neutral extension seams for request authorization, runtime capability gating, LLM gateway concurrency/failover/metering, background job dispatching, distributed abort/lock coordination, trace preprocessing, pluggable binary object storage (BlobStore), zero-verbatim third-party problem persistence with client-side IndexedDB caching, and external WASM runtime asset hosting.",
+      "type": "text",
+      "width": 1140,
+      "x": 30,
+      "y": 3580
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 1104,
+      "id": "3248a6051cdb5665",
+      "label": "Promptbook Reference Help",
+      "type": "group",
+      "width": 1200,
+      "x": 0,
+      "y": 3974
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 328,
+      "id": "6ec7ebcdca85e04e",
+      "text": "**[[features/promptbook-reference-help|Promptbook Reference Help]]**\nProvides Promptbook, Cue2Code's spoiler-guarded, multi-thread API and syntax reference assistant across all 6 languages (Java 25, C++23, Python 3.14, JavaScript, TypeScript 7, and Rust).\n5 components\nUses: Diagnostics, Feedback, and Reports, Editor and Languages, Agent Runtime and Harness, Advent of Code Workbench, Assessment and Recording, Storage and Profiles",
+      "type": "text",
+      "width": 1140,
+      "x": 30,
+      "y": 4004
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "56647c5d6994b130",
+      "text": "**[[components/promptbook-reference-help/editor-chat-binding|Editor Chat Binding]]**\nBinds live Monaco cursor position and explicit code selections (useEditorChat) to Promptbook and coaching chat composers (ChatCodeContext), and renders persisted snapshot/coached code attachments (SavedCodeContext) inside message logs while enforcing source-staleness invalidation and the 12,000-character attachment ceiling.",
+      "type": "text",
+      "width": 360,
+      "x": 30,
+      "y": 4362
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "8ba04c53eaff6f5a",
+      "text": "**[[components/promptbook-reference-help/java-and-cpp-doc-providers|Java and C++ Doc Providers]]**\nImplements the concrete ReferenceLanguageProvider plugins for Java 25 (javaReferenceProvider) and C++23 (cppReferenceProvider), supplying local curated doc indexes for candidate scoring/prefetch, strict official URL allowlists, solution entry-point regexes, and readDoc delegation to Cue2Code's verified language reference tools.",
+      "type": "text",
+      "width": 360,
+      "x": 420,
+      "y": 4362
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "c368a24031233a2f",
+      "text": "**[[components/promptbook-reference-help/promptbook-panel-and-composer|Promptbook Panel and Composer]]**\nImplements Cue2Code's Promptbook chat UI across both timed LeetCode assessments (JavaHelpChat, JavaHelpLog) and the untimed Advent of Code workbench (AocHelpChat), built atop the shared PromptbookPanel shell and ChatComposer form with thread switching, optimistic/crash-resilient submission, two-step recording delivery, inline AI feedback, and live agent activity telemetry.",
+      "type": "text",
+      "width": 360,
+      "x": 810,
+      "y": 4362
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "2f75cd53e72e9e47",
+      "text": "**[[components/promptbook-reference-help/promptbook-threads-and-service|Promptbook Threads and Service]]**\nManages Promptbook multi-thread derivation (lib/promptbook.ts), redacted evidence projections and recording moments (lib/java-help.ts), recording-anchored two-phase request/deliver/stop persistence (lib/java-help-service.ts), and the local-only /api/java-help HTTP route handler (app/api/java-help/route.ts) with per-attempt concurrency locking, tracing, and cooperative cancellation.",
+      "type": "text",
+      "width": 360,
+      "x": 30,
+      "y": 4720
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "fd45661945315334",
+      "text": "**[[components/promptbook-reference-help/reference-help-harness|Reference Help Harness]]**\nImplements the language-agnostic reference-help execution pipeline (answerReferenceHelp): provider registry, system policy generation, parallel local/official documentation prefetching with query-focused snippet extraction, deterministic anti-spoiler input/output guards, and verified URL receipt enforcement.",
+      "type": "text",
+      "width": 360,
+      "x": 420,
+      "y": 4720
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 1606,
+      "id": "0a58f58ed6324f59",
+      "label": "Ratings, Memory, and Prescription",
+      "type": "group",
+      "width": 1200,
+      "x": 1260,
+      "y": 4260
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 568,
+      "id": "785441f06eb36e7e",
+      "text": "**[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]**\nDrives Cue2Code's longitudinal learning loop: extracts and indexes dated skill evidence and revisioned coaching preferences in SQLite (LearnerMemory), attributes completed timed attempts to a 13-domain hierarchical Glicko/Bradley-Terry rating ledger and 24-concept FSRS retention tracker (skill-ratings, rating-attribution-harness, rating-worker), plans and steers personalized next-problem prescriptions without selection spoilers (prescription-planner, prescription-steerer), and visualizes rating trajectories, domain radars, heatmaps, and session insights (progress-and-skill-visuals).\n7 components\nUses: Storage and Profiles, Diagnostics, Feedback, and Reports, Agent Runtime and Harness, Editor and Languages, Assessment and Recording, LeetCode Bridge and Catalog, Coaching and Reflection",
+      "type": "text",
+      "width": 1140,
+      "x": 1290,
+      "y": 4290
+    },
+    {
+      "color": "#3b82f6",
+      "height": 280,
+      "id": "c8254d8230d17329",
+      "text": "**[[components/ratings-memory-and-prescription/learner-memory-store|Learner Memory Store]]**\nManages persistent coaching preferences, FTS5-indexed skill evidence extracted from sealed attempts, learner corrections/exclusions, and per-reply memory-use audit receipts, exposed via LearnerContext runtime tools, /api/memory, and CoachMemory.",
+      "type": "text",
+      "width": 360,
+      "x": 1290,
+      "y": 4888
+    },
+    {
+      "color": "#3b82f6",
+      "height": 280,
+      "id": "dcf5eda9a1a00ac3",
+      "text": "**[[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]]**\nOrchestrates personalized next-problem selection (startPrescription, generatePrescription), 24h context-keyed prescription caching (savedPrescription), browser-bridged LeetCode problem inspection and custom type stubbing, session gating (recommend), conversational steering dispatch (coachPrescription), and /api/prescription.",
+      "type": "text",
+      "width": 360,
+      "x": 1680,
+      "y": 4888
+    },
+    {
+      "color": "#3b82f6",
+      "height": 280,
+      "id": "d8212d794b5640c1",
+      "text": "**[[components/ratings-memory-and-prescription/prescription-steerer|Prescription Steerer]]**\nZero-tool LLM steering harness that translates conversational learner scheduling requests into structured Director overrides (domainOverride, domainPoolOverride, slotOverride, maxMinutes) and provisional preference proposals while enforcing anti-spoiler protection during selection-mode sessions.",
+      "type": "text",
+      "width": 360,
+      "x": 2070,
+      "y": 4888
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "ab52ad76feebd2fc",
+      "text": "**[[components/ratings-memory-and-prescription/prescription-ui-and-coach|Prescription UI and Coach]]**\nProvides the workspace-level prescription polling/bridge controller (useProblemPrescription), the home recommendation card (ProblemPrescription) with selection-mode spoiler gating and prior-session evidence rendering, and the conversational steering drawer (PrescriptionCoachDrawer) with quick override chips and cooperative stop support.",
+      "type": "text",
+      "width": 360,
+      "x": 1290,
+      "y": 5198
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "df0d08cbf9a96ba1",
+      "text": "**[[components/ratings-memory-and-prescription/progress-and-skill-visuals|Progress and Skill Visuals]]**\nRenders the multi-tab Progress workspace (ProgressView), Today rating calibration & failed-job retry card (TodayRatingCard), 13-domain SVG tridecagon radar (DomainTridecagonChart), global rating & ±1σ SVG trajectory + Track B recall queue (RatingTrajectoryCard, RecallAttentionSection), 53-week activity heatmap (PracticeHeatmap), and 3-card session analytics grid (SessionInsightsGrid).",
+      "type": "text",
+      "width": 360,
+      "x": 1680,
+      "y": 5198
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "8c606b4072cf2092",
+      "text": "**[[components/ratings-memory-and-prescription/rating-attribution-harness|Rating Attribution Harness]]**\nZero-tool LLM evaluation harness that grades a sealed timed coding attempt against the 7-row complexity/correctness rubric, clamps the rubric row against verified submission/timebox facts, and translates the result into Track A domain-facet updates and Track B canonical concept outcomes.",
+      "type": "text",
+      "width": 360,
+      "x": 2070,
+      "y": 5198
+    },
+    {
+      "color": "#3b82f6",
+      "height": 280,
+      "id": "fcfa9b4ff89e5f55",
+      "text": "**[[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]]**\nImplements Cue2Code's hierarchical Glicko/Bradley-Terry skill rating engine, FSRS-style concept stability tracker, 5-slot Director intent scheduler, SQLite event ledger, single-flight background rating drain worker, client-safe visualization geometry builders, and /api/ratings endpoint.",
+      "type": "text",
+      "width": 360,
+      "x": 1290,
+      "y": 5556
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 1198,
+      "id": "400d50a52b64385e",
+      "label": "Storage and Profiles",
+      "type": "group",
+      "width": 1200,
+      "x": 2520,
+      "y": 4594
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 328,
+      "id": "4371b6f6c296a767",
+      "text": "**[[features/storage-and-profiles|Storage and Profiles]]**\nProvides Cue2Code's local-first persistence layer, multi-profile filesystem/SQLite isolation, sandbox separation, crash-safe snapshot backup/restore/reset workflows, local-only HTTP security boundaries, and server startup/recovery lifecycle.\n7 components\nUses: Agent Runtime and Harness, Ratings, Memory, and Prescription, Assessment and Recording",
+      "type": "text",
+      "width": 1140,
+      "x": 2550,
+      "y": 4624
+    },
+    {
+      "color": "#3b82f6",
+      "height": 232,
+      "id": "fca7222092b4b396",
+      "text": "**[[components/storage-and-profiles/data-management-ui|Data Management UI]]**\nProvides the client UI (DataManagement and LibraryChoices) for saving, uploading, downloading, inspecting, selectively restoring, or selectively resetting local practice/sandbox libraries, browser preferences, and non-default profile accounts.",
+      "type": "text",
+      "width": 360,
+      "x": 2550,
+      "y": 4982
+    },
+    {
+      "color": "#3b82f6",
+      "height": 232,
+      "id": "13d7fed500f7e1d1",
+      "text": "**[[components/storage-and-profiles/http-and-validation|HTTP and Validation]]**\nEnforces local-only request origin, content-type, recovery-journal, and multi-tab generation guards (lib/http.ts), plus core Zod schemas for recording events, LeetCode problems, and judge jobs (lib/validation.ts).",
+      "type": "text",
+      "width": 360,
+      "x": 2940,
+      "y": 4982
+    },
+    {
+      "color": "#3b82f6",
+      "height": 232,
+      "id": "ffc356a4a9dfe877",
+      "text": "**[[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]]**\nOrchestrates local-first startup, crash recovery, legacy SQLite separation, periodic verified backups, CLI backup/restore, static browser runtime, editor and spellchecker asset staging, and the /api/state workspace bootstrap and attempt-launch endpoint.",
+      "type": "text",
+      "width": 360,
+      "x": 3330,
+      "y": 4982
+    },
+    {
+      "color": "#3b82f6",
+      "height": 280,
+      "id": "5fb9a45df5ebf6f4",
+      "text": "**[[components/storage-and-profiles/profile-registry|Profile Registry]]**\nManages multi-profile directory and SQLite path resolution, atomic profiles.json registry CRUD, per-profile snapshot/backup primitives, per-profile environment extras (settings, pages-import-preview.json, .generation), browser localStorage/IndexedDB cleanup, the /api/profiles endpoint, and the ProfileSwitcher UI.",
+      "type": "text",
+      "width": 360,
+      "x": 2550,
+      "y": 5244
+    },
+    {
+      "color": "#3b82f6",
+      "height": 280,
+      "id": "6a881e111840cf4e",
+      "text": "**[[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]]**\nProvides integrity-verified JSON snapshot creation, legacy practice-export ingestion, deterministic diff/preview projection (restore and reset), crash-safe dual-database mutation with a recovery journal, and the /api/data endpoint.",
+      "type": "text",
+      "width": 360,
+      "x": 2940,
+      "y": 5244
+    },
+    {
+      "color": "#3b82f6",
+      "height": 280,
+      "id": "15f5b581bcc91a67",
+      "text": "**[[components/storage-and-profiles/sql-database-adapter|SQL Database Adapter]]**\nProvides the runtime-agnostic async SqlDatabase / SqlExecutor contract, the local node:sqlite implementation (NodeSqliteAdapter), AsyncLocalStorage-scoped StorageProvider multi-tenant resolution, and the reusable driver conformance test suite (runSqlDatabaseConformanceSuite).",
+      "type": "text",
+      "width": 360,
+      "x": 3330,
+      "y": 5244
+    },
+    {
+      "color": "#3b82f6",
+      "height": 208,
+      "id": "0f2de992e97ae6c3",
+      "text": "**[[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]**\nOwns the core Attempt domain schema, local-first SQLite persistence (AttemptStore), append-only event/checkpoint recording invariants, phase transitions, sandbox isolation, and the standalone local demoProblem fixture.",
+      "type": "text",
+      "width": 360,
+      "x": 2550,
+      "y": 5554
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 1558,
+      "id": "1a9146d76ea119d9",
+      "label": "Workspace Shell and Routing",
+      "type": "group",
+      "width": 1200,
+      "x": 0,
+      "y": 5138
+    },
+    {
+      "color": "#8b5cf6",
+      "height": 520,
+      "id": "a533c9a7f3afa302",
+      "text": "**[[features/workspace-shell-and-routing|Workspace Shell and Routing]]**\nOwns the persistent Next.js App Router shell, canonical path routing without unmounting client state, Mantine dark theme and design tokens, the feature-flagged dockable IDE workbench (WorkbenchShell, FileExplorer, EditorSurface, TerminalPane, SplitPane), priority-ordered ToastDeck notifications, and the onboarding/settings/connections surfaces that coordinate every user-facing feature in Cue2Code.\n8 components\nUses: Assessment and Recording, LeetCode Bridge and Catalog, Ratings, Memory, and Prescription, Diagnostics, Feedback, and Reports, Editor and Languages, Agent Runtime and Harness, Storage and Profiles, Advent of Code Workbench, Agent Eval Suite, Coaching and Reflection, Promptbook Reference Help",
+      "type": "text",
+      "width": 1140,
+      "x": 30,
+      "y": 5168
+    },
+    {
+      "color": "#3b82f6",
+      "height": 280,
+      "id": "817b3af98c0ea834",
+      "text": "**[[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]]**\nProvides the Next.js App Router entry points, forced-dark Mantine v8 theme configuration, global design tokens/stylesheets, and bidirectional canonical URL path parsing/formatting (AppRoute) so every deep link resolves into the persistent client workspace shell.",
+      "type": "text",
+      "width": 360,
+      "x": 30,
+      "y": 5718
+    },
+    {
+      "color": "#3b82f6",
+      "height": 280,
+      "id": "98576003ea8664b8",
+      "text": "**[[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]**\nProvides the center editor chrome (EditorSurface with single/multi-file tabs and diagnostics/save status bar), the interactive TerminalPane for live compile/run output and run history, and the core Mantine-backed UI primitive wrappers (components/ui.tsx) shared across all workspace views.",
+      "type": "text",
+      "width": 360,
+      "x": 420,
+      "y": 5718
+    },
+    {
+      "color": "#3b82f6",
+      "height": 280,
+      "id": "3016eed00b7831b7",
+      "text": "**[[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]]**\nValidates and constructs deterministic hierarchical project trees (lib/file-tree.ts) and renders the interactive multi-file FileExplorer dock pane with inline CRUD, drag-and-drop reparenting, folder auto-expansion, and portal context menus.",
+      "type": "text",
+      "width": 360,
+      "x": 810,
+      "y": 5718
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "22b09cdd360c78f0",
+      "text": "**[[components/workspace-shell-and-routing/modular-dockable-workbench|Modular Dockable Workbench (Standalone IDE and Built-in Extensions)]]**\nAssembles the packaged workbench shell into a batteries-included browser IDE (<DefaultWorkbench /> in @cue2code/ide), mounts it full-viewport at /ide, and provides the built-in extension panes that plug into the shell through WorkbenchExtensionHost: Search, Outline, Settings, the AI assistant, the command palette and the status bar.",
+      "type": "text",
+      "width": 360,
+      "x": 30,
+      "y": 6028
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "5f76ab2d14cba57b",
+      "text": "**[[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]]**\nImplements the feature-flagged, dockable 3-zone IDE layout (left, right, bottom around a center editor stage) with drag-and-drop window docking, tab reordering, localStorage layout persistence, responsive SplitPane dividers, and a shared WorkbenchToolbar.",
+      "type": "text",
+      "width": 360,
+      "x": 420,
+      "y": 6028
+    },
+    {
+      "color": "#3b82f6",
+      "height": 328,
+      "id": "20f88923aae9e373",
+      "text": "**[[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]**\nImplements the 5-step first-run profile onboarding wizard (WelcomeOnboarding), the three-stage browser extension setup screen at /extension (ExtensionSetupWizard, derived by deriveExtensionSetup), the tabbed SettingsView hub for profile, AI, IDE and connection preferences, and the ConnectionsView service/toolchain diagnostics panel (ConnectionLine).",
+      "type": "text",
+      "width": 360,
+      "x": 810,
+      "y": 6028
+    },
+    {
+      "color": "#3b82f6",
+      "height": 280,
+      "id": "98e06d2d76f4aabe",
+      "text": "**[[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]**\nProvides a priority-ordered, deduplicated notification queue (lib/toast-queue.ts) and an interactive stacked ToastDeck (ToastProvider + useManagedToast) with RAF-animated auto-dismiss rings, wheel/button deck cycling, and content-keyed dismissal tracking.",
+      "type": "text",
+      "width": 360,
+      "x": 30,
+      "y": 6386
+    },
+    {
+      "color": "#3b82f6",
+      "height": 280,
+      "id": "0fcd3d681f50ef72",
+      "text": "**[[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]**\nActs as the persistent client coordinator (Workspace) that owns global navigation/URL synchronization, multi-profile teardown, bridge/runtime connection polling, attempt Web Lock ownership, live Assessment / post-attempt Review orchestration, managed toast registration, and delegates the home screen to the pure TodayView.",
+      "type": "text",
+      "width": 360,
+      "x": 420,
+      "y": 6386
+    },
+    {
+      "color": "#22c55e",
+      "height": 1654,
+      "id": "42cd8d25d63296f1",
+      "label": "Concepts",
+      "type": "group",
+      "width": 810,
+      "x": 3840,
+      "y": 384
+    },
+    {
+      "color": "#22c55e",
+      "height": 352,
+      "id": "ca666c8ed10ce596",
+      "text": "**[[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]**\nCue2Code pairs clean, deep-linkable Next.js App Router URLs (/, /today, /catalog, /aoc/day/{1..25}, /progress/{tab}, /agents/{tab}/{id}, /evals/..., /settings/{page}, /attempt/{attemptId}) with a persistent client shell (Workspace in components/workspace.tsx) that never unmounts on in-app navigation.\nFeatures: Advent of Code Workbench, Agent Eval Suite, Assessment and Recording, Diagnostics, Feedback, and Reports, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 3870,
+      "y": 414
+    },
+    {
+      "color": "#22c55e",
+      "height": 352,
+      "id": "559d6fb036343ff2",
+      "text": "**[[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]**\nCue2Code treats post-assessment coaching, forensic session analysis, and skill attribution as evidence-backed claims rather than ungrounded LLM prose.\nFeatures: Agent Runtime and Harness, Assessment and Recording, Coaching and Reflection, Ratings, Memory, and Prescription",
+      "type": "text",
+      "width": 360,
+      "x": 4260,
+      "y": 414
+    },
+    {
+      "color": "#22c55e",
+      "height": 424,
+      "id": "a7e686e52a8c38d4",
+      "text": "**[[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]**\nCue2Code turns real learner sessions and offline benchmark runs into self-contained, redaction-clean evaluation datasets through three complementary human-in-the-loop mechanisms.\nFeatures: Agent Eval Suite, Coaching and Reflection, Diagnostics, Feedback, and Reports, Promptbook Reference Help, Ratings, Memory, and Prescription",
+      "type": "text",
+      "width": 360,
+      "x": 3870,
+      "y": 796
+    },
+    {
+      "color": "#22c55e",
+      "height": 424,
+      "id": "495f3d652c585d75",
+      "text": "**[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]**\nCue2Code persists all user data locally through its async SqlDatabase adapter (lib/db/), backed locally by Node's built-in node:sqlite (NodeSqliteAdapter in WAL mode with PRAGMA foreign_keys=ON), enforcing strict filesystem, database, and request-scope separation across profiles, practice vs. sandbox modes, multi-tenant StorageProvider scopes, and operational concerns (practice attempts/memory/ratings vs. AI diagnostics/feedback vs. untimed Advent of Code workspaces).\nFeatures: Advent of Code Workbench, Diagnostics, Feedback, and Reports, Ratings, Memory, and Prescription, Storage and Profiles",
+      "type": "text",
+      "width": 360,
+      "x": 4260,
+      "y": 796
+    },
+    {
+      "color": "#22c55e",
+      "height": 328,
+      "id": "bc8b90d21383561a",
+      "text": "**[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]**\nCue2Code delivers an IntelliJ/VS Code-grade IDE for all 6 languages (Java 25, C++23, Python 3.14, JavaScript ES2024, TypeScript 7, and Rust) across both single-file timed LeetCode assessments and multi-file Advent of Code workspaces, built on four coordinated layers.\nFeatures: Advent of Code Workbench, Editor and Languages, Promptbook Reference Help, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 3870,
+      "y": 1250
+    },
+    {
+      "color": "#22c55e",
+      "height": 328,
+      "id": "1be571d897b96691",
+      "text": "**[[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]]**\nCue2Code executes every AI workflow through a single logical AgentRuntime (lib/agent-runtime.ts) that dispatches across three heterogeneous execution transports based on model-ID prefix and per-feature settings.\nFeatures: Agent Runtime and Harness, Diagnostics, Feedback, and Reports",
+      "type": "text",
+      "width": 360,
+      "x": 4260,
+      "y": 1250
+    },
+    {
+      "color": "#22c55e",
+      "height": 400,
+      "id": "a6a555e471fe0db4",
+      "text": "**[[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]**\nThe presentation rules every Cue2Code page follows.\nFeatures: Advent of Code Workbench, Agent Eval Suite, Agent Runtime and Harness, Coaching and Reflection, Diagnostics, Feedback, and Reports, Editor and Languages, Promptbook Reference Help, Ratings, Memory, and Prescription, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 3870,
+      "y": 1608
+    },
+    {
+      "color": "#22c55e",
+      "height": 400,
+      "id": "b1de2ab23674027b",
+      "text": "**[[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]**\nCue2Code's Unified Agent Harness Pipeline replaces a monolithic lib/agents.ts orchestration layer (which previously suffered from serial tool round-trips, moving-goalpost audits, unrendered debrief bloat inside live turns, and accidental tool/audit attachment to zero-tool workflows) with a clean three-layer architecture documented in Unified Agent Harness Architecture.\nFeatures: Agent Eval Suite, Agent Runtime and Harness, Coaching and Reflection, Promptbook Reference Help, Ratings, Memory, and Prescription",
+      "type": "text",
+      "width": 360,
+      "x": 4260,
+      "y": 1608
+    },
+    {
+      "color": "#f97316",
+      "height": 4540,
+      "id": "82830c4b5b7f515b",
+      "label": "Decisions",
+      "type": "group",
+      "width": 810,
+      "x": 4710,
+      "y": 384
+    },
+    {
+      "color": "#f97316",
+      "height": 304,
+      "id": "b14d3f1d8d8c22c1",
+      "text": "**[[decisions/chose-host-managed-practice-profiles|Chose a Host-Managed Practice Profile Seam]]**\nThe host owns the list, the selection and the storage.\nFeatures: Platform Runtime and Blob Seams, Storage and Profiles",
+      "type": "text",
+      "width": 360,
+      "x": 4740,
+      "y": 414
+    },
+    {
+      "color": "#f97316",
+      "height": 304,
+      "id": "d15ccb07ff978915",
+      "text": "**[[decisions/chose-state-derived-extension-setup|Chose a State-Derived Extension Setup with Its Own Screen and an Onboarding Step]]**\nThree stages, derived from the two probes. deriveExtensionSetup(leetcode, aoc?) in lib/extension-setup.ts returns the stages Install, Site access and Sign in, the status line for each, and which stage is next.\nFeatures: Advent of Code Workbench, LeetCode Bridge and Catalog, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 5130,
+      "y": 414
+    },
+    {
+      "color": "#f97316",
+      "height": 208,
+      "id": "105657b8a338eccc",
+      "text": "**[[decisions/chose-host-reported-ai-allowance-meter|Chose a Host-Reported AI Allowance Meter]]**\nThe host reports; the app displays.\nFeatures: Agent Runtime and Harness, Platform Runtime and Blob Seams, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 4740,
+      "y": 748
+    },
+    {
+      "color": "#f97316",
+      "height": 208,
+      "id": "9a922bdb02965fd5",
+      "text": "**[[decisions/chose-profile-menu-for-settings-docs-and-account|Chose the Profile Menu for Settings, Docs and Account Entries]]**\nThe sidebar lists only practice destinations.\nFeatures: Storage and Profiles, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 5130,
+      "y": 748
+    },
+    {
+      "color": "#f97316",
+      "height": 256,
+      "id": "e90e192166b1a061",
+      "text": "**[[decisions/chose-two-view-ai-settings-and-inline-bridge-notices|Chose Two Views for AI Settings and Inline Notices for Bridge States]]**\nSettings › AI is two views.\nFeatures: Advent of Code Workbench, Agent Runtime and Harness, LeetCode Bridge and Catalog, Storage and Profiles, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 4740,
+      "y": 986
+    },
+    {
+      "color": "#f97316",
+      "height": 256,
+      "id": "7f65d12cba0de40b",
+      "text": "**[[decisions/chose-app-tokens-and-two-views-for-docs-pages|Chose the App's Tokens and Two Views for the Public Docs Pages]]**\nOne set of tokens. components/docs/docs.module.css holds no colour literal and no size outside the app's scale.\nFeatures: Agent Eval Suite, Agent Runtime and Harness, LeetCode Bridge and Catalog, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 5130,
+      "y": 986
+    },
+    {
+      "color": "#6b7280",
+      "height": 328,
+      "id": "6a9a5867e69ac9cb",
+      "text": "**[[decisions/chose-c-squared-placeholder-logo|Chose the \"c squared\" Mark as a Placeholder Logo]]**\nThe mark is \"c squared\": a lowercase c with a raised 2 (candidate H1a on the canvas).\n*superseded*\nFeatures: Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 4740,
+      "y": 1272
+    },
+    {
+      "color": "#f97316",
+      "height": 328,
+      "id": "848628230f5cf027",
+      "text": "**[[decisions/chose-near-neutral-ramp-and-single-accent|Chose a Near-Neutral Ramp and a Single Accent]]**\nPolish, not redesign: keep the layout, the typefaces (DM Sans, Manrope) and the mint accent, and fix only what the audit found.\nFeatures: Advent of Code Workbench, Agent Eval Suite, Agent Runtime and Harness, Coaching and Reflection, Diagnostics, Feedback, and Reports, Editor and Languages, Promptbook Reference Help, Ratings, Memory, and Prescription, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 5130,
+      "y": 1272
+    },
+    {
+      "color": "#f97316",
+      "height": 376,
+      "id": "42eed95d405eccdf",
+      "text": "**[[decisions/chose-modular-ide-platform-architecture|Chose Modular, Language-Agnostic IDE Platform Architecture with Progressive Install Model]]**\nEight npm workspace packages with strict isolated folders and subpath exports (Option A).\nFeatures: Advent of Code Workbench, Agent Runtime and Harness, Editor and Languages, Promptbook Reference Help, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 4740,
+      "y": 1630
+    },
+    {
+      "color": "#f97316",
+      "height": 376,
+      "id": "5f1acd1dd2cde0e9",
+      "text": "**[[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]]**\nBring the new surfaces under the conventions by restructuring presentation only (no changes to lib/, API routes, route contracts or storage keys; every capability stays reachable).\nFeatures: Advent of Code Workbench, Agent Eval Suite, Agent Runtime and Harness, Coaching and Reflection, Diagnostics, Feedback, and Reports, Editor and Languages, Promptbook Reference Help, Ratings, Memory, and Prescription, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 5130,
+      "y": 1630
+    },
+    {
+      "color": "#f97316",
+      "height": 280,
+      "id": "db10f69e4dbcd39f",
+      "text": "**[[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes and Licensing Compliance Architecture]]**\nSix zero-companion browser runtimes + LSPs staged under public/runtimes/ (tools/prepare-app.mjs).\nFeatures: Advent of Code Workbench, Editor and Languages, LeetCode Bridge and Catalog, Promptbook Reference Help, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 4740,
+      "y": 2036
+    },
+    {
+      "color": "#f97316",
+      "height": 280,
+      "id": "ed30070d1c4d54ae",
+      "text": "**[[decisions/version-java-lsp-for-local-setup|Version the Java browser bundle for local setup]]**\nA fresh checkout previously compiled the Java language server with JDK 25, Gradle and TeaVM.\nFeatures: Editor and Languages, Storage and Profiles",
+      "type": "text",
+      "width": 360,
+      "x": 5130,
+      "y": 2036
+    },
+    {
+      "color": "#f97316",
+      "height": 400,
+      "id": "1cd428434dd569d9",
+      "text": "**[[decisions/chose-low-effort-model-shortlist-and-profiles|Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate]]**\nMaintain one cross-provider Best Balance (Default) (hybrid-eval, placed first and marked recommended: true when >= 2 providers exist) plus four provider-specific profiles, exposed via availableTeamProfiles(), recommendedDefaultProfile(), and recommendedDefaultSettings().\nFeatures: Agent Eval Suite, Agent Runtime and Harness, Coaching and Reflection, Promptbook Reference Help, Ratings, Memory, and Prescription",
+      "type": "text",
+      "width": 360,
+      "x": 4740,
+      "y": 2346
+    },
+    {
+      "color": "#f97316",
+      "height": 400,
+      "id": "4ce3c192033fb0e6",
+      "text": "**[[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]]**\nBring every new surface under the shared conventions by restructuring presentation only (no changes to lib/, API routes, route contracts or state semantics; every capability stays reachable).\nFeatures: Advent of Code Workbench, Agent Eval Suite, Agent Runtime and Harness, Coaching and Reflection, Diagnostics, Feedback, and Reports, Promptbook Reference Help, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 5130,
+      "y": 2346
+    },
+    {
+      "color": "#f97316",
+      "height": 352,
+      "id": "3b648c64647d3bfc",
+      "text": "**[[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]**\nKeep AgentRuntime (lib/agent-runtime.ts) as a single HMR-safe facade that dispatches by model-ID prefix across three complementary runtimes, configurable per feature slot in AgentSettings (lib/agent-settings.ts, lib/agent-settings-store.ts).\nFeatures: Agent Eval Suite, Agent Runtime and Harness, Coaching and Reflection, Diagnostics, Feedback, and Reports, Promptbook Reference Help",
+      "type": "text",
+      "width": 360,
+      "x": 4740,
+      "y": 2776
+    },
+    {
+      "color": "#f97316",
+      "height": 352,
+      "id": "4a4ef064f0a43d0a",
+      "text": "**[[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]]**\nImplement a Manifest V3 Chrome extension (Cue2Code Local Bridge, v0.1.10, spikes/leetcode/extension/) communicating with the local web app (http://127.0.0.1:4318 / http://localhost:4318) via chrome.runtime.onMessageExternal (protocol: 1), paired with typed client probes (lib/browser.ts, lib/leetcode-bridge.ts, lib/aoc-bridge.ts).\nFeatures: Advent of Code Workbench, Assessment and Recording, LeetCode Bridge and Catalog",
+      "type": "text",
+      "width": 360,
+      "x": 5130,
+      "y": 2776
+    },
+    {
+      "color": "#f97316",
+      "height": 352,
+      "id": "a58e0c333dbdc38b",
+      "text": "**[[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector Over Inline Flags]]**\nReplace scattered inline ReviewFlagButton controls with a two-part architecture.\nFeatures: Coaching and Reflection, Diagnostics, Feedback, and Reports, Editor and Languages, Promptbook Reference Help, Ratings, Memory, and Prescription, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 4740,
+      "y": 3158
+    },
+    {
+      "color": "#f97316",
+      "height": 352,
+      "id": "5c69ba88176c10d8",
+      "text": "**[[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]]**\nUse Node's built-in node:sqlite (DatabaseSync) with WAL mode (PRAGMA journal_mode=WAL) and foreign keys (PRAGMA foreign_keys=ON), partitioned into independent SQLite files per profile and domain inside practiceHome() (lib/practice-storage.mjs, lib/profiles.ts, lib/store.ts).\nFeatures: Advent of Code Workbench, Assessment and Recording, Diagnostics, Feedback, and Reports, Ratings, Memory, and Prescription, Storage and Profiles",
+      "type": "text",
+      "width": 360,
+      "x": 5130,
+      "y": 3158
+    },
+    {
+      "color": "#f97316",
+      "height": 376,
+      "id": "fa40823714b5a076",
+      "text": "**[[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]**\nBuild a unified, preset-driven modular workbench (components/workbench/, lib/workbench-layout.ts) shared across LeetCode and Advent of Code, paired with IntelliJ-style Monaco gutter runnable icons (lib/runnable-lines.ts).\nFeatures: Advent of Code Workbench, Assessment and Recording, Editor and Languages, Promptbook Reference Help, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 4740,
+      "y": 3540
+    },
+    {
+      "color": "#f97316",
+      "height": 376,
+      "id": "73cebd08b4694244",
+      "text": "**[[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]]**\nRoute all pages through Next.js App Router (app/page.tsx + catch-all app/[...slug]/page.tsx) backed by a canonical AppRoute contract (lib/routes.ts), while driving in-app navigation via the browser History API (pushState / replaceState / popstate) so <Workspace /> stays continuously mounted.\nFeatures: Advent of Code Workbench, Agent Eval Suite, Assessment and Recording, Diagnostics, Feedback, and Reports, Workspace Shell and Routing",
+      "type": "text",
+      "width": 360,
+      "x": 5130,
+      "y": 3540
+    },
+    {
+      "color": "#f97316",
+      "height": 376,
+      "id": "82c7824b2c71ba6d",
+      "text": "**[[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness Over SDK Rollout]]**\nReject global Python SDK rollout (NO-GO globally; retain --harness=sdk only as an explicit eval/opt-in path in lib/harnesses/reflection-turn/orchestrator.ts) and adopt a modular TypeScript Unified Agent Harness (lib/harness/ + lib/harnesses/) anchored by a two-stage deterministic + stateful Evidence Auditor.\nFeatures: Agent Eval Suite, Agent Runtime and Harness, Coaching and Reflection, Promptbook Reference Help, Ratings, Memory, and Prescription",
+      "type": "text",
+      "width": 360,
+      "x": 4740,
+      "y": 3946
+    },
+    {
+      "color": "#f97316",
+      "height": 376,
+      "id": "e7ce094d624b84b3",
+      "text": "**[[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]**\nIntroduce a thin, asynchronous SqlDatabase / SqlExecutor interface (lib/db/types.ts) with a local NodeSqliteAdapter (lib/db/node-sqlite.ts), an AsyncLocalStorage-backed StorageProvider injection seam (lib/db/context.ts), and a shared conformance suite (lib/db/conformance.ts), keeping the core repository free of third-party database SDK dependencies.\nFeatures: Storage and Profiles",
+      "type": "text",
+      "width": 360,
+      "x": 5130,
+      "y": 3946
+    },
+    {
+      "color": "#f97316",
+      "height": 352,
+      "id": "d62585186a244c7f",
+      "text": "**[[decisions/chose-pluggable-runtime-seams-and-client-problem-cache|Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings]]**\nVendor-Neutral PlatformContext (lib/platform/): Introduce an AsyncLocalStorage-backed PlatformContext covering RuntimeCapabilities, requestAuthorized, scoped settings/provider stores, JobDispatcher, RunCoordinator, LlmGatewayHooks, TracePreprocessor, and withLlmPriority.\nFeatures: Platform Runtime and Blob Seams, Storage and Profiles",
+      "type": "text",
+      "width": 360,
+      "x": 4740,
+      "y": 4352
+    },
+    {
+      "color": "#f97316",
+      "height": 352,
+      "id": "ed99cca6d36eeba5",
+      "text": "**[[decisions/mirror-diagnostic-artifacts-before-inline-cleanup|Mirror Diagnostic Artifacts Before Inline Cleanup]]**\nThe first artifact migration copies verified, policy-compliant diagnostic bodies into content-addressed JSON objects scoped by diagnostics database.\nFeatures: Diagnostics, Feedback, and Reports",
+      "type": "text",
+      "width": 360,
+      "x": 5130,
+      "y": 4352
+    },
+    {
+      "color": "#f97316",
+      "height": 160,
+      "id": "11db768ad7434008",
+      "text": "**[[decisions/project-storage-reads-before-archiving|Project Storage Reads Before Archiving]]**\nSQL projects practice summaries directly from their authoritative rows.\nFeatures: Storage and Profiles",
+      "type": "text",
+      "width": 360,
+      "x": 4740,
+      "y": 4734
+    },
+    {
+      "color": "#eab308",
+      "height": 1032,
+      "id": "94089bb1a3f5d12c",
+      "label": "Interfaces",
+      "type": "group",
+      "width": 810,
+      "x": 3840,
+      "y": 2098
+    },
+    {
+      "color": "#eab308",
+      "height": 280,
+      "id": "0f35fcc10b8e82ff",
+      "text": "**[[interfaces/agent-harness-and-audit-contract|Interface: Agent Harness and Audit Contract]]**\nDefines the provider-neutral model transport, tool-batch dispatching, round-budget enforcement, and two-stage Evidence Auditor + progress-gated repair loop shared across Codex app-server, ACP providers, OpenAI-compatible HTTP runtimes, and the Stage-C Python Coach SDK runner.",
+      "type": "text",
+      "width": 360,
+      "x": 3870,
+      "y": 2128
+    },
+    {
+      "color": "#eab308",
+      "height": 280,
+      "id": "5ecbe0ef832be7d3",
+      "text": "**[[interfaces/attempt-recording-and-timeline-schema|Interface: Attempt Recording and Timeline Schema]]**\nDefines the canonical Attempt persistence schema, atomic UTF-16 EvidenceEvent edit replay, DAW-style TimelineProjection data model, and strict validateSnapshot integrity verification used across SQLite storage, client IndexedDB recovery, replay inspection, coaching, and snapshot export/import.",
+      "type": "text",
+      "width": 360,
+      "x": 4260,
+      "y": 2128
+    },
+    {
+      "color": "#eab308",
+      "height": 352,
+      "id": "1a31e675212e6045",
+      "text": "**[[interfaces/feedback-and-report-bundle-schema|Interface: Feedback and Report Bundle Schema]]**\nDefines the two observability/diagnostics bundle schemas in Cue2Code: (1) the 4-point human AI feedback contract (AiFeedbackInput, AiFeedbackTarget, AiFeedbackRecord) for rating coaching, reflection, Promptbook, and prescription outputs, and (2) the global DOM/screenshot/trace review-flag contract (ReviewFlagInput, ReviewTarget, PageReportTarget, ReviewFlag, AttemptReviewFlag) driven by ReportProblemProvider and page-inspector.ts.",
+      "type": "text",
+      "width": 360,
+      "x": 3870,
+      "y": 2438
+    },
+    {
+      "color": "#eab308",
+      "height": 352,
+      "id": "ede8b4541faca596",
+      "text": "**[[interfaces/leetcode-and-aoc-bridge-protocol|Interface: LeetCode and AoC Bridge Protocol]]**\nDefines the external Chrome MV3 messaging contract (protocol: 1) between the local Cue2Code Next.js app (http://127.0.0.1:4318 / http://localhost:4318) and the Cue2Code Local Bridge extension (lodbloofininlhaelhppdkahkfiglmbm), plus the typed connection-probing and login-popup watcher state machines in lib/leetcode-bridge.ts and lib/aoc-bridge.ts.",
+      "type": "text",
+      "width": 360,
+      "x": 4260,
+      "y": 2438
+    },
+    {
+      "color": "#eab308",
+      "height": 280,
+      "id": "b8fbd795bd833b5a",
+      "text": "**[[interfaces/promptbook-editor-context-contract|Interface: Promptbook Editor Context Contract]]**\nDefines the Monaco cursor/selection capture hook (EditorChatBinding), the snapshot-verified EditorChatContext Zod contract (validateEditorContext), and the Promptbook multi-thread summary and UI panel contract shared between the code editor, Promptbook reference help, and coaching/reflection composers.",
+      "type": "text",
+      "width": 360,
+      "x": 3870,
+      "y": 2820
+    },
+    {
+      "color": "#eab308",
+      "height": 280,
+      "id": "937c507cb321ee12",
+      "text": "**[[interfaces/workspace-route-contract|Interface: Workspace Route Contract]]**\nDefines the bidirectional mapping between canonical URL pathnames (AppRoute), Next.js App Router server entrypoints (app/page.tsx, app/[...slug]/page.tsx), legacy query-parameter redirects, and client-side History API synchronization inside Workspace without unmounting the persistent IDE shell.",
+      "type": "text",
+      "width": 360,
+      "x": 4260,
+      "y": 2820
+    },
+    {
+      "color": "#14b8a6",
+      "height": 648,
+      "id": "57068d6bf77520b5",
+      "label": "Guides",
+      "type": "group",
+      "width": 810,
+      "x": 3840,
+      "y": 3190
+    },
+    {
+      "color": "#14b8a6",
+      "height": 208,
+      "id": "f1588dbc8acd8294",
+      "text": "**[[guides/development|Guide: Development]]**\nStep-by-step workflow for running the local Cue2Code server, managing practice/sandbox databases, and developing safely.",
+      "type": "text",
+      "width": 360,
+      "x": 3870,
+      "y": 3220
+    },
+    {
+      "color": "#14b8a6",
+      "height": 208,
+      "id": "23cba640c7300c84",
+      "text": "**[[guides/diagnostic-artifact-rollback|Diagnostic artifact compatibility and rollback]]**\nThe diagnostic stores can read legacy inline bundles, verified mirrors, and artifact references.\n*draft*\nFeatures: Diagnostics, Feedback, and Reports",
+      "type": "text",
+      "width": 360,
+      "x": 4260,
+      "y": 3220
+    },
+    {
+      "color": "#14b8a6",
+      "height": 160,
+      "id": "9ec9410521faeac8",
+      "text": "**[[guides/setup|Guide: Setup]]**\nFollow the local launch instructions.",
+      "type": "text",
+      "width": 360,
+      "x": 3870,
+      "y": 3458
+    },
+    {
+      "color": "#14b8a6",
+      "height": 160,
+      "id": "c0893c042a945fff",
+      "text": "**[[guides/storage-archive-trials|Archive layout trials]]**\nRun ./node_modules/.bin/tsx tools/storage-archive-trials.ts after contributor setup.\nFeatures: Storage and Profiles",
+      "type": "text",
+      "width": 360,
+      "x": 4260,
+      "y": 3458
+    },
+    {
+      "color": "#14b8a6",
+      "height": 160,
+      "id": "9a7b861e0ddc17b4",
+      "text": "**[[guides/storage-baseline|Storage inventory and baseline]]**\nFeatures: Storage and Profiles",
+      "type": "text",
+      "width": 360,
+      "x": 3870,
+      "y": 3648
+    },
+    {
+      "color": "#14b8a6",
+      "height": 160,
+      "id": "ac1dc16c211732b5",
+      "text": "**[[guides/testing|Guide: Testing]]**\nStep-by-step verification commands for Cue2Code across TypeScript, unit/integration suites, Chrome extension tests, production builds, and agent eval suites.",
+      "type": "text",
+      "width": 360,
+      "x": 4260,
+      "y": 3648
+    },
+    {
+      "color": "#ec4899",
+      "height": 172,
+      "id": "7b18308bbc6fafcc",
+      "label": "Specs",
+      "type": "group",
+      "width": 810,
+      "x": 3840,
+      "y": 3898
+    },
+    {
+      "color": "#ec4899",
+      "height": 112,
+      "id": "8213aaae01e15a63",
+      "text": "**[[specs/api-routes|Spec: HTTP API Routes]]**\nMachine specification of all 27 Next.js App Router Route Handlers (app/api//route.ts).",
+      "type": "text",
+      "width": 360,
+      "x": 3870,
+      "y": 3928
+    }
+  ]
+}

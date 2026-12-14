@@ -3,15 +3,18 @@ type: decision
 status: accepted
 date: 2026-12-10
 related_features:
-  - agent-eval-suite
-  - workspace-shell-and-routing
-  - leetcode-bridge-and-catalog
-  - agent-runtime-and-harness
+  - "[[features/agent-eval-suite]]"
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/leetcode-bridge-and-catalog]]"
+  - "[[features/agent-runtime-and-harness]]"
 last_updated: 2026-12-10
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose the App's Tokens and Two Views for the Public Docs Pages"
+summary: "One set of tokens. components/docs/docs.module.css holds no colour literal and no size outside the app's scale."
 ---
 
 # Decision: Chose the App's Tokens and Two Views for the Public Docs Pages

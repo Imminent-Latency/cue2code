@@ -1,5 +1,5 @@
 ---
-feature: agent-eval-suite
+feature: "[[features/agent-eval-suite]]"
 type: component
 files:
   - lib/eval-suite-store.ts
@@ -11,6 +11,19 @@ tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/agent-eval-suite/eval-api-routes|Eval API Routes]]"
+  - "[[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]]"
+depends_on:
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+related:
+  - "[[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]"
+  - "[[references/imported/AGENT_EVALS_DESIGN|Agent Evals Design]]"
+  - "[[references/imported/STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION|Stage-C SDK Pilot Results and Recommendation]]"
+aliases:
+  - "Eval Suite Store and Hints"
+summary: "Provides the server-side filesystem/SQLite reader, statistical comparison engine, leaderboard aggregator, trace digest builder, human-label persistence, and model-picker performance hint cache for Cue2Code's evaluation suite."
 ---
 
 # Eval Suite Store and Hints
@@ -67,7 +80,4 @@ flowchart TD
 - **`collectEvalModelHints()`**: Caches results in memory keyed by `${getEvalsRootDir()}::${id:mtimeMs...}` and invokes `getEvalRunDetail(id, undefined, { skipTraces: true })` to avoid opening SQLite trace DBs during settings requests.
 
 ## Relationships
-- **Part of**: [[features/agent-eval-suite|Agent Eval Suite]]
 - **Depends on**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`agent-trace-presentation`, `agent-trace-types`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`EvalModelHint` in `agent-settings`)
-- **Used by**: [[components/agent-eval-suite/eval-api-routes|Eval API Routes]], [[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]]
-- **Concepts & References**: [[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]], [[references/imported/AGENT_EVALS_DESIGN|Agent Evals Design]], [[references/imported/STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION|Stage-C SDK Pilot Results and Recommendation]]
