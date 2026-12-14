@@ -5,7 +5,7 @@ files:
   - app/api/attempts/[id]/route.ts
   - components/assessment-menu.tsx
   - lib/revisit-clock.ts
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -27,6 +27,9 @@ summary: "Exposes the authenticated local-only GET/POST HTTP endpoint for mutati
 ---
 
 # Attempt API and Lifecycle
+
+> [!abstract] At a glance
+> `/api/attempts/[id]` mediates all client-server attempt mutations behind localhost checks, replay integrity validation, and phase-scoped redaction. Paired with `AssessmentMenu`, it coordinates live recording flushes, background review triggers, annotations, follow-ups, and timed revisits.
 
 ## Responsibility
 Exposes the authenticated local-only `GET`/`POST` HTTP endpoint for mutating and reading `Attempt` state (`app/api/attempts/[id]/route.ts`)—enforcing replay integrity, judge snapshot verification, and phase-gated redaction—and renders the secondary assessment action menu (`components/assessment-menu.tsx`).
@@ -68,7 +71,10 @@ flowchart TD
   - **`"annotate"`**: Requires `phase` in `["review", "learn", "complete"]` and `note.seq <= a.lastSeq`. Captures `interpretation` from `a.evaluations.at(-1)?.moments` or `candidateMoments(a.events, a)`, stamps `evaluationRevision`, `id: randomUUID()`, and `createdAt`, and saves.
   - **`"answer"`**: Requires `phase === "learn"` with a non-empty `exercise.prompt` evaluation (`findLastIndex`) and no existing `a.followup`; persists immutable first `Followup` answer (`1..20000` chars).
   - **`"coached-code"`**: Requires `a.followup?.feedback` and updates `a.followup.coachedCode` (`max(200000)` chars).
-  - **`"start-revisit"`**: Requires sealed `phase` in `["review", "learn", "complete"]`, validates `nextAssessmentGate` ignoring the source attempt (and no other live sandbox attempt), cancels active agent/debrief runs on `id`, completes the parent if not yet `"complete"` (preserving `sealed: true`), computes `computeRevisitPlan(parent)` (`lib/revisit-clock.ts`: remaining active clock when >= 5m remain, else a 10m bonus clock capped to budget with 5m floor), and creates an unrated revisit `Attempt` (`revisitOf`, `rated: false`, `prescribed: false`, `exposure: "revisit"`, seeded from `parent.source` or starter via `startFrom`).
+  - **`"start-revisit"`**: Requires sealed `phase` in `["review", "learn", "complete"]`, validates `nextAssessmentGate`, cancels active runs on `id`, completes the parent (`"complete"` with `sealed: true`), and opens an unrated `Attempt`.
+
+> [!info]- Details: Revisit clock calculation and seed fields
+> - `computeRevisitPlan(parent)` (`lib/revisit-clock.ts`) keeps remaining active time when `>= 5m` remains, otherwise grants a `10m` bonus clock capped to budget with a `5m` floor, seeding the revisit with `revisitOf`, `rated: false`, `prescribed: false`, `exposure: "revisit"`, and code from `parent.source` or starter via `startFrom`.
 
 ### Secondary Assessment Menu (`components/assessment-menu.tsx`)
 - **`AssessmentMenu`** (`"use client"`): Mantine `Menu` (`width={320}`, `position="bottom-end"`, `offset={8}`) triggered by an `ActionIcon` (`className="submit-options"`, `ChevronDown`).

@@ -5,7 +5,7 @@ files:
   - lib/solving-chunks.ts
   - lib/harnesses/solving-chunks/index.ts
   - lib/harnesses/solving-chunks/runner.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -28,6 +28,9 @@ summary: "Detects meaningful active-solving stretches (lib/solving-chunks.ts) an
 ---
 
 # Solving Chunks Segmentation
+
+> [!abstract] At a glance
+> Background milestone detection watches edits, judge runs, deletions, and pauses to slice active coding into up to four observational `SolvingChunkNote` checkpoints. A throttled runner invokes the reflection harness silently so post-session review has concrete progress snapshots without interrupting the user.
 
 ## Responsibility
 Detects meaningful active-solving stretches (`lib/solving-chunks.ts`) and runs a throttled, non-intrusive background agent harness (`lib/harnesses/solving-chunks/index.ts`, `lib/harnesses/solving-chunks/runner.ts`) to capture private observational `SolvingChunkNote`s for post-assessment reflection and timeline replay.
@@ -55,7 +58,10 @@ flowchart TD
 - **Signal Priority Order (`CaptureSignal`)**:
   1. **`judge-submit`**: Latest completed `"submit"` job in `(startSeq, lastSeq]` with non-`"Accepted"` verdict.
   2. **`example-run`**: Latest completed `"run"` job when no `"run"` job is currently `"sending" | "judging"`, settled for `>= 15_000 ms` active time, and coalesced from rapid typo loops (`lastChunk?.signal !== "example-run"` or `>= 90_000 ms` active gap or `>= 80` changed code chars).
-  3. **`replaced-block`**: Scans active non-`undo` edits removing `>= 60` chars that occurred `>= 25_000 ms` active time ago, with `>= 5_000 ms` active quiet since the last edit, `>= 40` code chars written prior to deletion, and `>= 30` normalized non-starter code lines removed—rejecting edits where `>= 50%` of removed chars reappear in current source or anywhere inside the `25s` active debounce window (filtering slip+Undo and cut-and-paste moves).
+  3. **`replaced-block`**: Captures non-`undo` deletions removing `>= 60` chars after `>= 25_000 ms` active age and `>= 5_000 ms` quiet, requiring `>= 40` prior written chars and `>= 30` deleted code lines.
+
+> [!info]- Details: Replaced-block slip and cut-paste filter
+> - Rejects candidate blocks where `>= 50%` of removed chars reappear in current code or anywhere inside the `25s` active debounce window, filtering slip-undo and cut-and-paste moves.
   4. **`pause-boundary`**: When `phase === "paused"` and either `>= 180_000 ms` active time elapsed or `>= 120` code chars changed since `lastChunk`.
   5. **`quiet-interval`**: When `phase === "active"`, `>= 300_000 ms` active time elapsed since `lastChunk`, and `>= 12_000 ms` typing lull since `lastEdit`.
 - **Observational Policy & Output Validation**:

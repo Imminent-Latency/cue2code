@@ -5,7 +5,7 @@ files:
   - lib/work-segments.ts
   - lib/assessment-completion.ts
   - lib/implementation-evidence.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -27,6 +27,9 @@ summary: "Derives authoritative assessment work segments and continuation histor
 ---
 
 # Work Segments and Completion
+
+> [!abstract] At a glance
+> Assessment continuity, verdict status, and retrieval hints share deterministic timer-derived rules rather than UI heuristics. Work segments track pure active intervals plus continuations, completion checks verify the final submitted snapshot, and implementation evidence packages bounded code diffs for coaching agents.
 
 ## Responsibility
 Derives authoritative assessment work segments and continuation history (`lib/work-segments.ts`), classifies submission completion and exit reasons (`lib/assessment-completion.ts`), and builds bounded, non-inferential code-change retrieval hints and compacted judge payloads (`lib/implementation-evidence.ts`).

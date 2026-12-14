@@ -4,7 +4,7 @@ type: component
 files:
   - lib/recording.ts
   - lib/assessment-time.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -25,6 +25,9 @@ summary: "Provides deterministic UTF-16 document edit application and checkpoint
 ---
 
 # Event Recorder and Clock
+
+> [!abstract] At a glance
+> `lib/recording.ts` and `lib/assessment-time.ts` guarantee that client buffers and server storage reconstruct identical UTF-16 source states and active solving elapsed times across pauses and reconnects. Both sides use matching optimistic pause rules, edit deduplication, and heuristic moment detection.
 
 ## Responsibility
 Provides deterministic UTF-16 document edit application and checkpointed replay (`lib/recording.ts`), along with active solving-time accounting, optimistic pause/resume clock state transitions, and heuristic moment detection (`lib/assessment-time.ts`) shared between client recording/recovery and server persistence.

@@ -4,7 +4,7 @@ type: component
 files:
   - lib/test-cases.ts
   - components/test-workbench.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -23,6 +23,9 @@ summary: "Parses LeetCode problem parameter signatures, validates and edits mult
 ---
 
 # Test Cases and Judge Workbench
+
+> [!abstract] At a glance
+> `TestCases` adapts to LeetCode parameter schemas with structured per-case tabs while falling back cleanly to raw text when signatures cannot be parsed. `JudgeResults` computes bounded character or token LCS output diffs and lets users promote failing submission cases straight into their test set.
 
 ## Responsibility
 Parses LeetCode problem parameter signatures, validates and edits multi-case test inputs, diffs expected vs. actual judge outputs with bounded LCS, and renders run/submission verdict histories with failing-case promotion (`lib/test-cases.ts`, `components/test-workbench.tsx`).

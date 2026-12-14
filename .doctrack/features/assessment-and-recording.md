@@ -17,7 +17,7 @@ files:
   - lib/work-segments.ts
   - lib/assessment-completion.ts
   - lib/implementation-evidence.ts
-last_updated: 2026-12-12
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/feature
@@ -29,6 +29,9 @@ summary: "Manages the timed coding assessment lifecycle, immutable UTF-16 edit/e
 ---
 
 # Assessment and Recording
+
+> [!abstract] At a glance
+> Every coding session streams timestamped UTF-16 edits, focus changes, and judge requests into SQLite while adjusting clocks for pauses and locking editing to one browser tab. When work finishes or pauses, background segmentation and DAW-style timeline projections align those events for replay, grading verification, and reflection coaching.
 
 ## Purpose
 Manages the timed coding assessment lifecycle, immutable UTF-16 edit/event recording and checkpointed replay, active solving-time and pause accounting, LeetCode test-case editing and judge result inspection, background solving-chunk segmentation, completion classification, and interactive DAW-style timeline replay projection.
