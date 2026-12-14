@@ -35,7 +35,7 @@ files:
   - components/rating-trajectory.tsx
   - components/practice-heatmap.tsx
   - components/session-insights.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/feature
@@ -43,10 +43,13 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Ratings, Memory, and Prescription"
-summary: "Drives Cue2Code's longitudinal learning loop: extracts and indexes dated skill evidence and revisioned coaching preferences in SQLite (LearnerMemory), attributes completed timed attempts to a 13-domain hierarchical Glicko/Bradley-Terry rating ledger and 24-concept FSRS retention tracker (skill-ratings, rating-attribution-harness, rating-worker), plans and steers personalized next-problem prescriptions without selection spoilers (prescription-planner, prescription-steerer), and visualizes rating trajectories, domain radars, heatmaps, and session insights (progress-and-skill-visuals)."
+summary: "Drives Cue2Code's longitudinal learning loop across FTS5 skill evidence, hierarchical 13-domain Glicko ratings, 24-concept FSRS retention tracking, spoiler-safe problem prescription and steering, and Progress visualizations."
 ---
 
 # Ratings, Memory, and Prescription
+
+> [!abstract] At a glance
+> Timed attempts feed into an event-sourced Glicko rating ledger, FSRS concept stability tracking, and FTS5-indexed skill evidence while keeping coach preferences behind consent state. That longitudinal profile drives spoiler-free problem prescriptions, conversational steering, and Progress charts.
 
 ## Purpose
 Drives Cue2Code's longitudinal learning loop: extracts and indexes dated skill evidence and revisioned coaching preferences in SQLite (`LearnerMemory`), attributes completed timed attempts to a 13-domain hierarchical Glicko/Bradley-Terry rating ledger and 24-concept FSRS retention tracker (`skill-ratings`, `rating-attribution-harness`, `rating-worker`), plans and steers personalized next-problem prescriptions without selection spoilers (`prescription-planner`, `prescription-steerer`), and visualizes rating trajectories, domain radars, heatmaps, and session insights (`progress-and-skill-visuals`).

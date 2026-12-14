@@ -7,7 +7,7 @@ files:
   - lib/learner-context.ts
   - app/api/memory/route.ts
   - components/coach-memory.tsx
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -29,6 +29,9 @@ summary: "Manages persistent coaching preferences, FTS5-indexed skill evidence e
 ---
 
 # Learner Memory Store
+
+> [!abstract] At a glance
+> `LearnerMemory` extracts FTS5-searchable skill evidence from sealed attempts and persists revisioned coaching preferences with learner corrections and memory-use receipts. `LearnerContext` bounds runtime tool access while `/api/memory` and `CoachMemory` manage approval and inspection.
 
 ## Responsibility
 Manages persistent coaching preferences, FTS5-indexed skill evidence extracted from sealed attempts, learner corrections/exclusions, and per-reply memory-use audit receipts, exposed via `LearnerContext` runtime tools, `/api/memory`, and `CoachMemory`.
@@ -89,7 +92,10 @@ flowchart TD
 
 ### HTTP API & UI (`app/api/memory/route.ts`, `components/coach-memory.tsx`)
 - **`app/api/memory/route.ts`**: Local-only (`localRequest`) `GET` (single memory + revisions when `?id=`, otherwise `{ preferences, evidence, uses, sandbox, availableAttemptIds }` with `?q=` and `?older=`) and `POST` (`add`, `edit`, `forget`, `correct-evidence` via Zod discriminated union).
-- **`CoachMemory` (`components/coach-memory.tsx`)**: Renders either standalone `PageTabs` (`Preferences`, `Skill evidence`, `What the coach used`) or an embedded `section` panel (`CoachMemorySection`) for the Agents hub, with `FIRST_BATCH = 8` "Show all N (M more)" bounding for preferences (`USES_FIRST_BATCH = 5` for the multi-line "Skill evidence" rows and for "What the coach used" receipts, whose recommendation reason is clamped to two lines via `.coach-memory-receipt-text` with the full text in the row `title`), revision-history modal (`Approve preference` for `proposed`), evidence correction/exclusion modal, and session deep-links (`onOpen`).
+- **`CoachMemory` (`components/coach-memory.tsx`)**: Renders standalone `PageTabs` (`Preferences`, `Skill evidence`, `What the coach used`) or an embedded `CoachMemorySection` panel, with bounded lists, revision-history approval (`Approve preference`), evidence corrections, and `onOpen` session links.
+
+> [!info]- Details: CoachMemory list bounds and clamping
+> - Embedded mode displays inside the Agents hub (`section` panel). Lists paginate with `FIRST_BATCH = 8` (`"Show all N (M more)"`) for preferences and `USES_FIRST_BATCH = 5` for `"Skill evidence"` and `"What the coach used"` receipts, clamping recommendation text to two lines via `.coach-memory-receipt-text` with full text in `title` and tracking `proposed` preferences via modal inspection.
 
 ## Relationships
 - **Depends on**: [[features/storage-and-profiles|Storage and Profiles]] (`database()` SQLite, `sandboxMode()`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`AgentRole`), [[features/assessment-and-recording|Assessment and Recording]] (`Attempt` schema)

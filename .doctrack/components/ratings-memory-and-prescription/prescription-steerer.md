@@ -6,7 +6,7 @@ files:
   - lib/harnesses/prescription-steerer/policy.ts
   - lib/harnesses/prescription-steerer/runner.ts
   - lib/harnesses/prescription-steerer/schema.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -27,6 +27,9 @@ summary: "Zero-tool LLM steering harness that translates conversational learner 
 ---
 
 # Prescription Steerer
+
+> [!abstract] At a glance
+> `steerPrescription` runs the `planner` role with `maxToolRounds: 0` to parse scheduling requests into nullable `override` DTOs and provisional `proposedPreference` entries. When a draft leaks a hidden selection-domain target without an explicit `domainOverride`, it runs a single automatic anti-spoiler rewrite pass.
 
 ## Responsibility
 Zero-tool LLM steering harness that translates conversational learner scheduling requests into structured Director overrides (`domainOverride`, `domainPoolOverride`, `slotOverride`, `maxMinutes`) and provisional preference proposals while enforcing anti-spoiler protection during selection-mode sessions.

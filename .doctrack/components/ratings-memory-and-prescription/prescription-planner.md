@@ -6,7 +6,7 @@ files:
   - lib/prescription-types.ts
   - lib/recommendation.ts
   - app/api/prescription/route.ts
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -30,6 +30,9 @@ summary: "Orchestrates personalized next-problem selection (startPrescription, g
 ---
 
 # Prescription Planner
+
+> [!abstract] At a glance
+> `startPrescription` and `generatePrescription` drain pending ratings, compute the Director domain slot, inspect LeetCode starters via the browser bridge, and verify zero spoiler leaks before saving recommendations in `memory_uses`. `/api/prescription` and `savedPrescription` enforce 24-hour context caching and session blocking gates.
 
 ## Responsibility
 Orchestrates personalized next-problem selection (`startPrescription`, `generatePrescription`), 24h context-keyed prescription caching (`savedPrescription`), browser-bridged LeetCode problem inspection and custom type stubbing, session gating (`recommend`), conversational steering dispatch (`coachPrescription`), and `/api/prescription`.
@@ -65,7 +68,7 @@ flowchart TD
 - **`savedPrescription()` & `listSavedPrescriptionsById()`**:
   - Reads recent `memory_uses` rows containing `$.prescription` (latest 12 for active cache; latest 40 for launch lookup).
   - Inspects only the newest prescription matching `language` so consumed or stale recommendations never fall back to earlier skipped entries.
-  - Invalidates if age `>= 86_400_000ms` (24h), `prescription.id` appears in the non-demonstration IDs returned by `practicePrescriptionUsage()`, `latestAttemptCreatedAt > p.createdAt`, `p.intent.slotIndex !== currentSlotIndex`, or `p.contextKey !== prescriptionContextKeyForIntent(...)` (computed via `computePrescriptionContextKey()` `v: 11` over language, premium status, intent fields, director preferences, planning preference revisions, and `skippedSlugs`).
+  - Invalidates on age `>= 86_400_000ms` (24h), `practicePrescriptionUsage()`, newer `latestAttemptCreatedAt > p.createdAt`, changed `p.intent.slotIndex !== currentSlotIndex`, or mismatched `computePrescriptionContextKey()` (`v: 11`).
 - **`revealPrescriptionSpoiler()`**: Patches `selectionSpoilerRevealed = true` in `memory_uses` when the user asks to reveal a selection-domain target early.
 - **Async Job Registry (`duoPrescriptions` WeakMap on `globalThis`)**:
   - `startPrescription()` blocks if `recommend(db.history())` returns a gate blocker; returns any existing running job for `language` or valid `savedPrescription` (unless `another` or `override` is set).
@@ -75,9 +78,15 @@ flowchart TD
   1. Drains pending rating jobs (`drainPendingRatingJobs(db)`) unless `skipDrain`.
   2. Replays rating state (`db.ratings.replayState()`), reads `catalog_problems` (falling back to `seedCatalogRows(solvedSlugs)` when empty), and builds `coachedRevisitSlugs(todayDay, 5)`.
   3. Computes `activeIntent` and `shortlist` (limit 15) via `adjustPrescriptionIntent()` (on `override`), `selectSkipOutcome()` (on `another`, rotating domain at `skipCountForSlot >= 3`), or `selectNextIntent()`, escalating through `selectShortlistWithInspectionEscapeHatch()` if empty.
-  4. Seeds up to 18 `SkillEvidence` records via `selectInitialEvidence()` (`currentOnly` `"revisit"` items first, then recent records deduplicated by `skillId` while keeping up to 4 distinct `(attemptId, approachId)` `"Implementation decisions"` entries), and passes `directorContext` from `buildDirectorContext()` (`targetDomainLabel`, `targetDomainAttempts`, `targetDomainLastDay`, `prescribedCount`, `globalRating`, `slotRationale`). Under `prescriptionPolicyFor()`, `reason` is concise (1–2 short plain, natural sentences focusing on session focus, pacing, or breadth) and strictly spoiler-free across both `implementation` and `selection` (forbidding algorithms, Big-O, target domains/tags, specific statement input shapes/edge-case values, stiff filler phrases like `"no new machinery"`, and internal jargon like Pacing Director / shortlist / starter), leaving `evidenceIds: []` when exploring an untried `breadth` domain or when no supplied evidence genuinely applies without spoiling.
-  5. Exposes 3 bounded tools to `planner`: `find_skill_evidence` (max 6 calls, limit 12), `request_more_candidates` (marks `rejectedSlugs` and fetches replacement batches / escape-hatch rotations), and `inspect_problem` (max 6 calls; issues a 55s-timeout `requestCatalog(job, "problem", { slug })` fulfilled by the browser via `answerCatalogRequest()`, validates `validateInspectedStarter()`, and runs `analyzeLeetCodeSupport()` for `definedTypes`/`unresolvedTypes`).
-  6. Validates output with `validatePlannerResult()`, verifies `recommend()`, `dataGeneration()`, and `contextKey` have not drifted, runs `detectPrescriptionReasonLeaks()` (replacing spoiled reasons via `fallbackPrescriptionReason()`, dropping forced unrelated `evidenceIds` when `breadth` or non-`onboarding` with `targetDomainAttempts === 0`, and tracing `prescription.reason_sanitized`), checks `didCoachLeakSelectionTarget([finalReason], targetDomain)` for `selectionSpoilerRevealed`, merges deterministic + model `supportCode`, and persists via `db.memory.recordUse({ role: "planner", ..., prescription })`.
+  4. Seeds up to 18 `SkillEvidence` records via `selectInitialEvidence()`, passes `directorContext` (`buildDirectorContext()`), and enforces spoiler-free `prescriptionPolicyFor()` phrasing.
+  5. Exposes `planner` tools: `find_skill_evidence` (max 6 calls, limit 12), `request_more_candidates`, and `inspect_problem` (max 6 calls, 55s bridge timeout via `answerCatalogRequest()`).
+  6. Validates output with `validatePlannerResult()`, verifies unchanged context/gates, sanitizes leaked reasons (`detectPrescriptionReasonLeaks()`, `didCoachLeakSelectionTarget`), merges `supportCode`, and persists via `db.memory.recordUse({ role: "planner", ..., prescription })`.
+
+> [!info]- Details: cache key inputs, evidence filters, and spoiler verification
+> - Cache invalidation checks whether `prescription.id` appears in non-demonstration IDs from `practicePrescriptionUsage()`, or if `p.contextKey !== prescriptionContextKeyForIntent(...)` (`computePrescriptionContextKey()` `v: 11` hashing language, premium status, intent fields, director preferences, planning preference revisions, and `skippedSlugs`).
+> - `selectInitialEvidence()` prioritizes `currentOnly` `"revisit"` entries then recent `skillId`-deduplicated rows keeping up to 4 distinct `(attemptId, approachId)` `"Implementation decisions"`. `buildDirectorContext()` includes `targetDomainLabel`, `targetDomainAttempts`, `targetDomainLastDay`, `prescribedCount`, `globalRating`, and `slotRationale`. `prescriptionPolicyFor()` limits `reason` to 1–2 short spoiler-free sentences across `implementation` and `selection` (forbidding algorithms, Big-O, target domains/tags, input edge cases, `"no new machinery"`, Pacing Director/shortlist/starter terms), leaving `evidenceIds: []` for untried `breadth` domains.
+> - `request_more_candidates` marks `rejectedSlugs` and fetches escape-hatch batches; `inspect_problem` runs `requestCatalog(job, "problem", { slug })`, validates `validateInspectedStarter()`, and runs `analyzeLeetCodeSupport()` for `definedTypes`/`unresolvedTypes`.
+> - Validation re-checks `recommend()`, `dataGeneration()`, and `contextKey`; `detectPrescriptionReasonLeaks()` replaces leaks via `fallbackPrescriptionReason()`, clears forced `evidenceIds` on `breadth` or non-`onboarding` with `targetDomainAttempts === 0`, traces `prescription.reason_sanitized`, and verifies `didCoachLeakSelectionTarget([finalReason], targetDomain)` for `selectionSpoilerRevealed`.
 - **`coachPrescription()`**: Resolves current intent/prescription, invokes `steerPrescription()`, proposes any `freeTextPreference`, validates any `proposedPreference`, and triggers `startPrescription(..., { override })` when an override is produced.
 
 ### HTTP Route (`app/api/prescription/route.ts`)

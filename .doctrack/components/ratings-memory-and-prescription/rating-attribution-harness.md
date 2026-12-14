@@ -7,7 +7,7 @@ files:
   - lib/harnesses/rating-attribution/policy.ts
   - lib/harnesses/rating-attribution/runner.ts
   - lib/harnesses/rating-attribution/schema.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -29,6 +29,9 @@ summary: "Zero-tool LLM evaluation harness that grades a sealed timed coding att
 ---
 
 # Rating Attribution Harness
+
+> [!abstract] At a glance
+> `runRatingAttribution` invokes the `evaluator` role with `maxToolRounds: 0` over sealed attempt metrics and code, then deterministically clamps the returned rubric row (`1..7`) against verified judge submissions and timebox deadlines. `buildAttemptGradedPayload` splits Track A domain-facet credit and maps Track B concept applications or lapses.
 
 ## Responsibility
 Zero-tool LLM evaluation harness that grades a sealed timed coding attempt against the 7-row complexity/correctness rubric, clamps the rubric row against verified submission/timebox facts, and translates the result into Track A domain-facet updates and Track B canonical concept outcomes.

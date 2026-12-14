@@ -8,7 +8,7 @@ files:
   - lib/rating-worker.ts
   - lib/practice-metrics.ts
   - app/api/ratings/route.ts
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -36,6 +36,9 @@ summary: "Implements Cue2Code's hierarchical Glicko/Bradley-Terry skill rating e
 ---
 
 # Skill Ratings and Worker
+
+> [!abstract] At a glance
+> Pure browser-safe `lib/skill-ratings.ts` models 13 hierarchical Glicko domains, 24 FSRS concept stabilities, and the 5-slot Director scheduler, while `RatingStore` and `drainPendingRatingJobs()` replay SQLite ledger events and drain background attribution jobs. `lib/practice-metrics.ts` and `/api/ratings` expose radar, heatmap, trajectory, and insight payloads.
 
 ## Responsibility
 Implements Cue2Code's hierarchical Glicko/Bradley-Terry skill rating engine, FSRS-style concept stability tracker, 5-slot Director intent scheduler, SQLite event ledger, single-flight background rating drain worker, client-safe visualization geometry builders, and `/api/ratings` endpoint.
@@ -76,7 +79,11 @@ flowchart TD
   - `RubricRow` `1..7` maps submission/coaching outcomes to `(implScore, selScore)` pairs (e.g., Row 1 uncoached accepted `(0.35, 0.3)` vs unaccepted `(0.15, 0.15)`; Row 2 clean `(1.0, 1.0)`; Row 3 minor `(0.8, 0.9)`; Row 4 coached `(0.65, 0.5)`; Row 5 optimal missed `(0.4, 0.75)`; Row 6 partial `(0.15, 0.35)`; Row 7 `(0, 0)`).
   - `retrievability(dt, S) = 1 / (1 + dt / (9 * S))`. `updateConceptRecord()` transitions `unseen -> probed -> coached (S=4) -> applied (S=12/14, growing up to 730d)` and handles `lapsed` resets (`min(S, 10, max(2, 0.25*S))`).
 - **Director Scheduler, Disguise & Shortlisting**:
-  - `selectNextIntent()`: runs `selectOnboardingIntent` while `prescribedCount < 4` (using `ONBOARDING_SEED_PROBLEMS` 48 free seeds across 3 `STARTING_TIER_BANDS`: `foundations [820,920]`, `interview-prep [940,1040]`, `experienced [1100,1220]`), then 5-slot `selectDirectorIntent`: Growth (`LCB = offset - 0.6*sigma`, slot 0 honors `focusDomains`), Concept-Probe / Breadth (slot 1, `MAX_FRAGILE_CONCEPTS = 4`), Consolidation (slots 2/3 when due `R <= 0.88` or `rusty`), Easy Reinforcement (slot 4 or 2-miss circuit breaker), respecting cooldown (`d !== prevDomain`, `< 2` in last 6).
+  - `selectNextIntent()`: Runs `selectOnboardingIntent` (`ONBOARDING_SEED_PROBLEMS` 48 seeds across `STARTING_TIER_BANDS`) while `prescribedCount < 4`, then 5-slot `selectDirectorIntent`.
+  - `selectDirectorIntent` cycles Growth (slot 0), Concept-Probe / Breadth (slot 1, `MAX_FRAGILE_CONCEPTS = 4`), Consolidation (slots 2/3 when `R <= 0.88` or `rusty`), and Easy Reinforcement / circuit breaker (slot 4), honoring cooldowns.
+
+> [!info]- Details: onboarding tier bands and Director slot math
+> - `STARTING_TIER_BANDS`: `foundations [820,920]`, `interview-prep [940,1040]`, `experienced [1100,1220]`. Growth ranks `LCB = offset - 0.6*sigma` honoring `focusDomains`; Easy Reinforcement triggers at slot 4 or 2-miss streak; domain cooldown enforces `d !== prevDomain` and `< 2` in last 6.
   - `selectCandidatesFromCache()` and `selectShortlistWithInspectionEscapeHatch()` filter out `excluded`, non-premium paid, solved (unless `allowCoachedRevisit`), `signatureForced` (`SIGNATURE_FORCED_SLUGS`), and title-leaking problems (`REVEALING_TITLE_PATTERNS` / `isTitleDisguisedForTarget`) on `selection` facets, escalating through `primary -> batch-2 -> widened (±60) -> rotated`.
   - `adjustPrescriptionIntent()` applies one-off overrides (`domainOverride`, `domainPoolOverride`, `slotOverride`, `maxMinutes`, `excludeSlug`); `selectSkipOutcome()` rotates domain after 3 slot skips; `resolveLaunchPrescription()` enforces 24h fresh / 48h expiry contracts; `nextAssessmentGate()` / `isCheckInSettled()` enforce single active attempt and check-in settlement before starting new sessions.
 - **Deterministic Replay (`replayRatingLedger`, `mergeRatingSnapshots`)**: Replays sorted `launches` + `events` (`attempt-graded`, `compensating-recompute`, `reflection-rescue` capping `implScore` at `0.65`, `concept-event`), zeroing `selection` weight when `selectionSpoilerRevealed` or `steeredDomainExplicit` is set, and sorting concept transitions deterministically.
