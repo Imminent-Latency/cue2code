@@ -8,7 +8,7 @@ related_features:
   - "[[features/promptbook-reference-help]]"
   - "[[features/agent-eval-suite]]"
   - "[[features/diagnostics-feedback-and-reports]]"
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -19,6 +19,9 @@ summary: "Keep AgentRuntime (lib/agent-runtime.ts) as a single HMR-safe facade t
 ---
 
 # Decision: Chose ACP and OpenAI-Compat Runtimes
+
+> [!abstract] At a glance
+> Routing by model-ID prefix inside `AgentRuntime` lets Cue2Code run Codex `app-server`, ACP subprocess pools, and OpenAI-compatible HTTP endpoints behind one contract. A `0o600` Unix-socket MCP bridge and read-only capability downgrades preserve tool sandboxing across providers.
 
 ## Status
 **Accepted**

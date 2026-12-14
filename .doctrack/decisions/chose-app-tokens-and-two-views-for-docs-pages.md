@@ -7,7 +7,7 @@ related_features:
   - "[[features/workspace-shell-and-routing]]"
   - "[[features/leetcode-bridge-and-catalog]]"
   - "[[features/agent-runtime-and-harness]]"
-last_updated: 2026-12-10
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -18,6 +18,9 @@ summary: "One set of tokens. components/docs/docs.module.css holds no colour lit
 ---
 
 # Decision: Chose the App's Tokens and Two Views for the Public Docs Pages
+
+> [!abstract] At a glance
+> Moving `components/docs/docs.module.css` onto `:root` tokens eliminated sub-12px text and off-ramp colour washes across public documentation routes. Splitting `/docs/leaderboards` into `Recommended picks` and `Benchmark explorer` with measured-width SVG charts brought page height into guideline bounds.
 
 ## Status
 **Accepted** (fifth UI quality pass, 2026-12-10)
@@ -39,11 +42,14 @@ The same walkthrough found four leftovers in the workspace: an 11px rule that th
 2. **A provider family is a data series.** It shows as a dot and a label (`Family` in `components/docs/model-leaderboards-client.tsx`), with the same colour in the chart, its legend, the table and the role cards: `--mint` open weights, `--blue` OpenAI, `--amber` Anthropic, `--wf-tone-analysis` Google Gemini, `--muted` other.
 3. **Two views, one at a time.** `/docs/leaderboards` puts "Recommended picks" and "Benchmark explorer" behind a level-3 `SectionSwitch`. The "N cases" link on a role card opens the explorer on that role's benchmark.
 4. **The workspace's controls.** The explorer uses Mantine `Select`, `TextInput` and `Checkbox`: one `Select` for the eight benchmarks (each option carries its case count), one for the provider family, a search field and a sort `Select`. Sort options appear only where they apply ("Most gates passed" on gated benchmarks, "Highest judge score" on opening, checkpoint and rollout).
-5. **The chart draws at its real width.** `SpeedAccuracyChart` measures its card with `useMeasuredWidth` and draws one SVG unit per CSS pixel, so its labels are 12px at every width. The label of the highlighted point is drawn last, above the point, with a halo in the card colour. The chart is `role="img"` and its points respond to hover only; the table below lists the same figures.
+5. **The chart draws at its real width.** `SpeedAccuracyChart` measures its container via `useMeasuredWidth` at one SVG unit per pixel (`role="img"`, hover-only points with table parity below).
+
+> [!info]- Details: chart highlight rendering
+> - Highlighted point labels render last above the point with a card-colour halo so labels never fall below 12px at narrow viewports.
 6. **A bounded table of figures.** 12 rows, then "Show all N (M more)". Figure columns align right. Gates read as plain `5/5` text, mint when every gate passed and amber otherwise. The pass-rate bar is neutral. A row's metrics wrap between metrics and never inside one.
 7. **Labels are fixed where they are written.** Gate labels are sentence case with ≤ and ≥ in `tools/export-eval-snapshot.ts` and in the published `data/eval-benchmarks.json`; `PROVIDER_FAMILY_LABELS` reads "Open weights"; counts in the Eval suite and the provider connection test use real singular and plural forms.
 8. **The docs pages follow the app's copy rules.** Sentence-case headings and navigation, brand-first tab titles ("Cue2Code · Docs · Model leaderboards"), and the Settings labels quoted in `/docs/usage` match the labels the app shows.
-9. **Workspace leftovers.** `.test-area textarea` is 12px. A link that opens in a new tab ends with lucide `ArrowUpRight` at 14px (class `inline-link-icon`). `SESSION_PHASE_LABELS` moved to `components/practice-library.tsx`, which now shows "Completed", "Paused" or "Coding" in the Sessions list; the workspace tab title imports the same map.
+9. **Workspace leftovers.** `.test-area textarea` renders at 12px and external links end with 14px `ArrowUpRight` (`inline-link-icon`). `SESSION_PHASE_LABELS` moved to `components/practice-library.tsx` (`"Completed"`, `"Paused"`, `"Coding"`), shared with workspace tab titles.
 
 ## Alternatives considered
 - **Restyle the leaderboards page and keep it as one page.** Rejected: restyled, with the table bounded to 12 rows, it still measured 2,773px at 1440px, twice the page-length guideline. The two halves answer different questions (which model to pick, and how every model scored).

@@ -18,6 +18,9 @@ summary: "Implement a Manifest V3 Chrome extension (Cue2Code Local Bridge, v0.1.
 
 # Decision: Chose Browser Extension Bridge
 
+> [!abstract] At a glance
+> Using a Manifest V3 browser extension (`spikes/leetcode/extension/`) lets Cue2Code run judge submits and read authenticated LeetCode or AoC state through the user's regular browser cookies without ever exporting credentials to SQLite or Node. Scoped `declarativeNetRequest` headers and serialized `chrome.storage.local` journals keep judge requests idempotent.
+
 ## Status
 **Accepted**
 

@@ -8,7 +8,7 @@ related_features:
   - "[[features/ratings-memory-and-prescription]]"
   - "[[features/advent-of-code-workbench]]"
   - "[[features/diagnostics-feedback-and-reports]]"
-last_updated: 2026-12-06
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -19,6 +19,9 @@ summary: "Use Node's built-in node:sqlite (DatabaseSync) with WAL mode (PRAGMA j
 ---
 
 # Decision: Chose Local SQLite per Profile
+
+> [!abstract] At a glance
+> Isolating each learner profile into dedicated `node:sqlite` WAL files (`practice`, `sandbox`, `aoc`, and `diagnostics`) guarantees test runs and profile switches cannot touch personal history. Recovery journals (`.pending-operation.json`) and explicit handle closing (`closeProfileStores`) keep cross-file restores atomic.
 
 ## Status
 **Accepted**
