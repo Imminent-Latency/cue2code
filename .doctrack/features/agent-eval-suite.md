@@ -55,7 +55,7 @@ files:
   - tools/trace-smoke.ts
   - tools/prepare-pages-history.ts
   - tools/validate-pages-history.ts
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/feature
@@ -63,10 +63,13 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Agent Eval Suite"
-summary: "Provides Cue2Code's optional isolated offline/live benchmarking infrastructure (evalSuite capability, off by default; opt in locally via C2C_ENABLE_EVAL_SUITE=1 or npm run dev:evals), multi-turn simulated learner rollouts, agy CLI structured LLM-as-judge scoring, Phase 1-5 unified harness quality gates, /evals analytics dashboard, human spot-labeling with Cohen's kappa calibration, published data/eval-benchmarks.json snapshots (npm run eval:publish-snapshot), public /docs documentation & BYOK Model Leaderboards (/docs, /docs/leaderboards, /docs/evals, /docs/usage), and model-picker performance hints."
+summary: "Provides optional isolated live and offline benchmarking across 8 harness modes, multi-turn rollouts, agy judging, the /evals dashboard, human spot-labeling, and published /docs benchmark snapshots."
 ---
 
 # Agent Eval Suite
+
+> [!abstract] At a glance
+> Opt-in evaluation runners in `tools/coaching-model-eval.ts` and `tools/evals/` benchmark all eight unified harness modes using in-memory databases and isolated trace files so live practice libraries stay untouched. `/evals`, `human-labels.json`, and `data/eval-benchmarks.json` surface gate scorecards, Cohen's kappa agreement, and public `/docs` leaderboards.
 
 ## Purpose
 Provides Cue2Code's optional isolated offline/live benchmarking infrastructure (`evalSuite` capability, off by default; opt in locally via `C2C_ENABLE_EVAL_SUITE=1` or `npm run dev:evals`), multi-turn simulated learner rollouts, `agy` CLI structured LLM-as-judge scoring, Phase 1–5 unified harness quality gates, `/evals` analytics dashboard, human spot-labeling with Cohen's kappa calibration, published `data/eval-benchmarks.json` snapshots (`npm run eval:publish-snapshot`), public `/docs` documentation & BYOK Model Leaderboards (`/docs`, `/docs/leaderboards`, `/docs/evals`, `/docs/usage`), and model-picker performance hints.
@@ -118,4 +121,7 @@ flowchart TD
 - **Optional Eval Suite Gating (`evalSuite`)**: Disabled by default (`DEFAULT_CAPABILITIES.evalSuite = false`), enabled locally via `C2C_ENABLE_EVAL_SUITE=1` (`npm run dev:evals`), and hard-disabled when `capabilities.evalSuite = false`. When disabled, `/evals` returns `404`, `/api/evals/*` returns `501`, the sidebar omits the Eval suite tab (while keeping a public **Docs** link to `/docs`), and `collectEvalModelHints()` returns `data/eval-benchmarks.json` without reading `.local/evals/`.
 - `tools/coaching-eval.ts` and `tools/question-review-eval.ts` are standalone legacy/targeted live checks under `tools/`, distinct from `lib/coaching-eval.ts` and `tools/evals/question-review-eval.ts`.
 - `.doctrack/` design doc serving in `lib/eval-suite-store.ts` exposes an allowlisted 4-document set (`ALLOWED_DOCS`) from `docs/` (or `C2C_EVALS_DOCS_DIR`).
-- **Public docs pages**: `/docs`, `/docs/leaderboards`, `/docs/evals` and `/docs/usage` use the workspace's tokens and controls and follow [[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]; `/docs/leaderboards` is two views (Recommended picks, Benchmark explorer) behind a `SectionSwitch`. Gate labels and provider family names are printed as `tools/export-eval-snapshot.ts` writes them (sentence case, ≤ and ≥), so wording changes belong in the exporter and the published `data/eval-benchmarks.json`, not in the page.
+- **Public docs pages**: `/docs`, `/docs/leaderboards`, `/docs/evals`, and `/docs/usage` follow [[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]] using `SectionSwitch` and snapshot labels exported by `tools/export-eval-snapshot.ts`.
+
+> [!info]- Details: snapshot export label ownership
+> - `/docs/leaderboards` switches between Recommended picks and Benchmark explorer; sentence-case gate labels (`<=`, `>=`) and provider family names belong in `tools/export-eval-snapshot.ts` (`data/eval-benchmarks.json`), not UI transforms.

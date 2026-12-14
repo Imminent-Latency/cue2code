@@ -5,7 +5,7 @@ files:
   - lib/eval-suite-store.ts
   - lib/eval-suite-types.ts
   - lib/eval-model-hints.ts
-last_updated: 2026-12-06
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -27,6 +27,9 @@ summary: "Provides the server-side filesystem/SQLite reader, statistical compari
 ---
 
 # Eval Suite Store and Hints
+
+> [!abstract] At a glance
+> `eval-suite-store.ts` aggregates `.local/evals/` `report.json` benchmarks, read-only SQLite traces, exact McNemar comparisons, pass-gate leaderboards, and `human-labels.json` ratings. `eval-model-hints.ts` compiles alias-normalized performance hints so `AgentSettings` displays metrics without querying trace DBs.
 
 ## Responsibility
 Provides the server-side filesystem/SQLite reader, statistical comparison engine, leaderboard aggregator, trace digest builder, human-label persistence, and model-picker performance hint cache for Cue2Code's evaluation suite.
@@ -61,21 +64,27 @@ flowchart TD
 - **Path & Safety Guards**: Resolves `.local/evals` (overridable via `C2C_EVALS_DIR`) and `docs/` (`C2C_EVALS_DOCS_DIR`). `assertSafeRunId()` restricts `runId` to `/^[a-zA-Z0-9._-]+$/` without `..` and verifies `path.resolve(root, clean)` remains inside `getEvalsRootDir()`.
 - **Run Listing & Detail (`listEvalRuns`, `getEvalRunDetail`)**:
   - Scans subdirectories with `report.json`, detects `mode` (`detectRunMode()`) and `harness` (`detectHarness()` checking `meta.harness === "sdk"` or `"-sdk-"` in dir name), and separates cold cases via `hasPrecomputedReview === false` or `COLD_CASE_IDS` (`best-time-to-buy-and-sell-stock-d877f1-t1`, `isomorphic-strings-1-t1`).
-  - Opens `traces.sqlite` read-only via `node:sqlite` `DatabaseSync` (`openTracesDbReadOnly()`). `extractTaxonomyFromTraces()` classifies errors and trace events (`validation.failed`, `tool.stall_breaker`, `audit.result`, and error regexes for `provider5xx`, `timeout`, `sdkNoPython`, `sdkMaxCells`, `invalidJson`, `questionReview`) per mode. For `rollout` failures, matches `agent_runs` roots by `attemptId` + `model` to populate `failedTurnRootId`.
+  - Opens `traces.sqlite` read-only (`openTracesDbReadOnly()`) for `extractTaxonomyFromTraces()` failure bucketing and matching `agent_runs` roots (`failedTurnRootId`) on `rollout` failures.
 - **Paired Comparisons (`compareEvalRuns`, `compareStageBVsStageC`, `computeExactMcNemarPValue`)**:
   - Computes exact two-sided binomial McNemar p-values across paired strata (`warm`, `cold`, `all`, `rollout`) for shared models, or aggregates the 3-part Stage-B classic vs. Stage-C Python SDK suite (`stage-b-{opening,checkpoint,rollout}` vs. `stage-c-sdk-{opening,checkpoint,rollout}`).
 - **Multi-Run Leaderboards (`getEvalLeaderboard`)**:
-  - Merges split batch runs per `harness::modelSpec` (newest run per `itemId` wins) using mode presets (`auditor-60`, `qr-all8`, `qr-stock`, `ref-all`, `debrief-all`, `rating-all`, `p1-classic-beam`, `p1-sdk-beam`, `p2-cold-opening`, `stage-b-sol`, `stage-c-sol`, `latest`).
-  - Evaluates pass gates per mode: **Auditor** (5 gates: recall `>=95%`, FPR `<=5%`, moving goalpost `<=2%`, clean tool rounds `<=0.5`, p50 `<=6000ms`), **Question Review** (2 gates: cold completion `>=95%`, 0 late-receipt crashes), **Reference Help** (5 gates: 100% URL receipt, 100% language isolation, spoiler rejection `>=98%`, 0 audit calls, p95 `<5000ms`), **Debrief** (5 gates: 100% grounding, 100% exercise quality, policy clean `>=95%`, 0 audit calls, p95 `<15000ms`), **Rating** (5 gates: rubric exact `>=85%`, 100% slug validity, complexity accuracy `>=85%`, 0 audit calls, p95 `<10000ms`).
+  - Merges split batch runs per `harness::modelSpec` (newest run per `itemId` wins) across 12 mode presets (`auditor-60` through `latest`) and evaluates per-mode production pass gates.
 - **Human-in-the-Loop Labels (`readHumanLabels`, `saveHumanLabel`, `deleteHumanLabel`, `computeHumanLabelSummary`)**:
   - Stores `{ key, verdict: "pass" | "fail", note?, updatedAt }` in `human-labels.json` per run and computes agreement rate and Cohen's kappa (`cohensKappa`) against automated `coachOk` / `justifiedReady` verdicts.
 - **Trace Inspection (`listEvalTraces`, `getEvalTraceDetail`)**:
   - Lists root runs from `traces.sqlite` enriched with `report.json` case labels, canonical `extractTraceUsageTokens()` token sums (excluding `workflow` and `question-review` wrapper rows), and audit pass counts.
-  - `buildTraceDigest()` runs `presentTraceDetail()` and synthesizes `stageUsage` (using `extractTraceUsageTokens()` across Codex, Anthropic/Claude ACP cache breakdowns, and Agy `thoughtTokens`) and ordered `EvalTraceStep[]` (parsing SDK `run_notebook` cell feedback via `parseCellFeedback()`, recovering Phase-2 SDK drafts from `message.completed` on audit failure, expanding multi-stage `question-review` pipelines, and listing `audit.hydrator` + `audit` child runs).
+  - `buildTraceDigest()` runs `presentTraceDetail()` and computes `stageUsage` alongside ordered `EvalTraceStep[]` cards (`run_notebook`, Phase-2 recovery, `question-review` stages, and `audit.hydrator` / `audit`).
 - **Design Docs (`listRecommendations`, `getRecommendation`)**: Serves an allowlisted set of 4 markdown docs (`UNIFIED_AGENT_HARNESS_ARCHITECTURE.md`, `STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md`, `AGENT_EVALS_DESIGN.md`, `PYTHON_COACH_SDK_DESIGN.md`).
 
 ### Model Picker Hints (`lib/eval-model-hints.ts`)
-- **`aggregateEvalModelHints()`**: Scans up to 30 most recent `opening`/`checkpoint` runs (combining newest per `modelSpec::mode`) for warm approval rate, judge scores (`judgeScore` mean including newest `rollout` judge scores), p50 duration, and tokens per approved turn, then overlays metrics from up to 16 recent full `auditor` runs (`totalItems >= 20`) plus up to 12 specialized `reference-help` (`totalItems >= 10`), `debrief` (`totalItems >= 6`), and `rating` (`totalItems >= 6`) runs (persisting numeric `*PassRate` and `*P50Ms` fields alongside `referenceSummaryText`, `debriefSummaryText`, `ratingSummaryText`, and `evaluationSummaryText`).
+- **`aggregateEvalModelHints()`**: Scans recent `opening`/`checkpoint` (up to 30) plus `rollout`, `auditor`, `reference-help`, `debrief`, and `rating` runs, outputting `*PassRate`, `*P50Ms`, and `*SummaryText` fields per model.
+
+> [!info]- Details: mode gate thresholds, trace taxonomy, and hint scan limits
+> - `openTracesDbReadOnly()` uses `node:sqlite` `DatabaseSync`; `extractTaxonomyFromTraces()` classifies `validation.failed`, `tool.stall_breaker`, `audit.result`, and `provider5xx`/`timeout`/`sdkNoPython`/`sdkMaxCells`/`invalidJson`/`questionReview`, linking `agent_runs` by `attemptId` + `model`.
+> - Presets: `auditor-60`, `qr-all8`, `qr-stock`, `ref-all`, `debrief-all`, `rating-all`, `p1-classic-beam`, `p1-sdk-beam`, `p2-cold-opening`, `stage-b-sol`, `stage-c-sol`, `latest`.
+> - Gates: **Auditor** (5: recall `>=95%`, FPR `<=5%`, goalpost `<=2%`, clean tool rounds `<=0.5`, p50 `<=6000ms`); **Question Review** (2: cold completion `>=95%`, 0 late-receipt crashes); **Reference Help** (5: 100% URL receipt, 100% language isolation, spoiler rejection `>=98%`, 0 audit calls, p95 `<5000ms`); **Debrief** (5: 100% grounding, 100% exercise quality, policy clean `>=95%`, 0 audit calls, p95 `<15000ms`); **Rating** (5: rubric exact `>=85%`, 100% slug validity, complexity accuracy `>=85%`, 0 audit calls, p95 `<10000ms`).
+> - `buildTraceDigest()` counts tokens via `extractTraceUsageTokens()` (Codex, Anthropic/Claude ACP cache, Agy `thoughtTokens`), parses SDK cell feedback (`parseCellFeedback()`), and recovers failed-audit Phase-2 drafts from `message.completed`.
+> - `aggregateEvalModelHints()` combines newest per `modelSpec::mode` for warm approval rate, `judgeScore` mean, p50 duration, tokens/approved turn, overlays `auditor` (`16` runs, `totalItems >= 20`), `reference-help` (`totalItems >= 10`), `debrief` (`totalItems >= 6`), and `rating` (`totalItems >= 6`) (`<= 12` recent specialized), writing `referenceSummaryText`, `debriefSummaryText`, `ratingSummaryText`, and `evaluationSummaryText`.
 - **`addAliasKeys()`**: Strips optional `@effort` suffixes (`@low|medium|high|minimal|xhigh|max|ultra`) and registers normalized alias keys across `ollama/<id>`, `openai-compat/ollama/<id>`, `openai-compat/ollama-cloud/<id>`, `agy-acp/<id>`, `claude-acp/<id>`, and unprefixed IDs so `AgentSettings` catalog lookups match regardless of provider prefix or effort suffix.
 - **`collectEvalModelHints()`**: Caches results in memory keyed by `${getEvalsRootDir()}::${id:mtimeMs...}` and invokes `getEvalRunDetail(id, undefined, { skipTraces: true })` to avoid opening SQLite trace DBs during settings requests.
 

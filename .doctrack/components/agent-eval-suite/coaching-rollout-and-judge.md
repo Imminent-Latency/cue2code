@@ -5,7 +5,7 @@ files:
   - lib/coaching-eval.ts
   - lib/coaching-rollout.ts
   - lib/agy-judge.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -28,6 +28,9 @@ summary: "Discovers historical deliberate-practice attempts for prefix-safe sing
 ---
 
 # Coaching Rollout and Judge
+
+> [!abstract] At a glance
+> `lib/coaching-eval.ts` slices historical practice attempts at prior message boundaries to prevent future-turn leaks during single-turn evaluation. `lib/coaching-rollout.ts` and `lib/agy-judge.ts` drive simulated multi-turn learner conversations using distilled personas and schema-validated `agy` CLI judging.
 
 ## Responsibility
 Discovers historical deliberate-practice attempts for prefix-safe single-turn coaching evaluation, orchestrates multi-turn simulated learner rollouts with distilled personas, and invokes isolated `agy` CLI subprocesses for schema-validated LLM judging and persona simulation.
@@ -55,7 +58,10 @@ flowchart TD
   - Slices `reflection.messages` and `evaluations` prior to each target assistant turn (`sealed: true`, `phase: "review"`, `pendingDraft: undefined`).
   - `selectCleanPrefixQuestionReview()` accepts a historical `QuestionReview` **only** if its unpruned `throughMessageIds` are strictly a subset of `priorMessages` (preventing future-turn justification/answer leakage), then strips `coachNote`, resets `turnAskedIds`/`turnSurfacedIds`, and filters `askedMessageIds`/`surfacedMessageIds` and learner anchor quotes to prior message IDs.
 - **Suite Selection**: `selectCuratedEvalCases()` targets canonical checkpoints (`koko-eating-bananas` turns 2/5/7, `container-with-most-water` t2/t1, `ransom-note` t2/t1, `assign-cookies` t1) with automatic fallback; `selectOpeningEvalCases()` selects Turn 1 cases (`curated`, `koko`, or `all`) with cleared question-review history.
-- **Deterministic Checks (`scoreCoachingEvalTurn`)**: Scores `auditPass1` (`!auditRevised && auditPasses <= 1`), `conciseLength` (12–180 words), `noTemplateHeader` (forbids `**Question:**` headers), `statusMatchesExpected`, `checksAgreementRate`, `cleanClosure` (`status === "ready"` with 0 open checks and no direct question), `noPrematureSkip`, `zoomOutDiagnosis` (Koko turn 2 anti-spoonfeeding regex for `lower_bound = midpt + 1`), and `topicSignpost` (Koko turn 5 complexity transition), averaging enabled assertions into `deterministicScore` (0–100) and formatting terminal tables and Markdown reports (`summarizeEvalReport`, `formatEvalTerminalTable`, `formatEvalMarkdown`).
+- **Deterministic Checks (`scoreCoachingEvalTurn`)**: Computes `deterministicScore` (0–100) across formatting, audit, closure, and pedagogical rules, plus tabular and Markdown summaries (`summarizeEvalReport`, `formatEvalTerminalTable`, `formatEvalMarkdown`).
+
+> [!info]- Details: coaching turn assertion list
+> - Assertions: `auditPass1` (`!auditRevised && auditPasses <= 1`), `conciseLength` (12–180 words), `noTemplateHeader` (forbids `**Question:**`), `statusMatchesExpected`, `checksAgreementRate`, `cleanClosure` (`status === "ready"` with 0 open checks and no direct question), `noPrematureSkip`, `zoomOutDiagnosis` (Koko turn 2 anti-spoonfeeding regex `lower_bound = midpt + 1`), and `topicSignpost` (Koko turn 5 complexity transition).
 
 ### Multi-Turn Rollout Harness (`lib/coaching-rollout.ts`)
 - **Scenario & Persona Distillation (`buildRolloutScenario`, `selectRolloutScenarios`, `distillOrLoadLearnerPersona`, `buildFallbackLearnerPersona`)**:

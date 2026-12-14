@@ -31,7 +31,7 @@ files:
   - tools/trace-smoke.ts
   - tools/prepare-pages-history.ts
   - tools/validate-pages-history.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -56,6 +56,9 @@ summary: "Provides Cue2Code's isolated CLI evaluation orchestrator (tools/coachi
 ---
 
 # CLI Eval Runners
+
+> [!abstract] At a glance
+> `tools/coaching-model-eval.ts` binds in-memory databases and isolated trace/settings paths before importing runtimes to execute all eight eval modes without touching user practice data. Dedicated scripts under `tools/evals/` and `tools/` benchmark harness gates, smoke checks, and Pages history migrations.
 
 ## Responsibility
 Provides Cue2Code's isolated CLI evaluation orchestrator (`tools/coaching-model-eval.ts`), 5 modular Phase 1–5 benchmark runners under `tools/evals/`, runtime/ACP/trace smoke probes, targeted live regression harnesses, and offline Pages-history snapshot import/validation scripts.
@@ -82,7 +85,11 @@ flowchart TD
 
 ### Unified Benchmark CLI (`tools/coaching-model-eval.ts`)
 - **DB, Trace & Settings Isolation**: Sets `process.env.C2C_DATABASE = ":memory:"`, `process.env.C2C_TRACE_DATABASE = path.join(runDir, "traces.sqlite")`, and `process.env.C2C_SETTINGS_FILE = path.join(runDir ?? tmpdir(), ".eval-isolated-settings.json")` **before** dynamically importing `lib/agents` and `lib/agent-traces`, guaranteeing zero writes to live learner profiles and preventing `.local/agent-settings.json` from overriding `--auditor=self`. Sets `agent().includeAcpModels = true`.
-- **CLI & Env Configuration**: Parses `--mode=` (`opening | checkpoint | rollout | auditor | question-review | reference-help | debrief | rating`), `--models=` via `parseEvalCandidateSpec()` (supporting `@low|medium|high|minimal|xhigh|max|ultra` and rejecting bare `agy/` or `claude/` candidate prefixes in favor of `agy-acp/` & `claude-acp/`), `--harness=` (`classic | sdk`), `--suite=` (`curated | koko | all`), `--lang=`, `--review-mode=` (`reuse | full`), `--notebook=` (`on | off` override; otherwise defaults to production behavior: `on` for reflection turns and `off` for `--mode=question-review`), `--auditor=` (`self | off | <model>` with deterministic `self` forwarding `{ model, effort }` to `reflect()`), `--simulator=` (default `agy/gemini-4-neon-low`), `--judge=` (default `agy/gemini-4-neon-low`, or `--no-judge`), `--concurrency=` (1–6), `--repeats=` (1–10), `--manifest=` / `--export-manifest=`, `--cases=` / `--export-cases=`, `--list`, `--list-models`, and `--dry-run`. Mirrors defaults from `C2C_EVAL_*` env vars. Note that `lib/agy-judge.ts` (`runAgyStructuredPrompt`) also sandboxes `agy -p` inside each temporary cwd via `ensureAgySandboxAgent()` + `--agent cue2code-sandbox --sandbox`.
+- **CLI & Env Configuration**: Parses mode, candidate model specs (`parseEvalCandidateSpec()`), harness/suite/notebook/auditor overrides, concurrency (`1–6`), repeats (`1–10`), manifest/case filters, and `C2C_EVAL_*` defaults while sandboxing `lib/agy-judge.ts` (`runAgyStructuredPrompt`).
+
+> [!info]- Details: CLI flags and Agy sandbox options
+> - Flags: `--mode=` (`opening | checkpoint | rollout | auditor | question-review | reference-help | debrief | rating`), `--models=` (`@low|medium|high|minimal|xhigh|max|ultra`, rejecting bare `agy/` or `claude/` candidate prefixes in favor of `agy-acp/` & `claude-acp/`), `--harness=` (`classic | sdk`), `--suite=` (`curated | koko | all`), `--lang=`, `--review-mode=` (`reuse | full`), `--notebook=` (`on | off`, defaulting `on` for reflection turns and `off` for `--mode=question-review`), `--auditor=` (`self | off | <model>` with deterministic `self` forwarding `{ model, effort }` to `reflect()`), `--simulator=` / `--judge=` (default `agy/gemini-4-neon-low`, or `--no-judge`), `--concurrency=`, `--repeats=`, `--manifest=` / `--export-manifest=`, `--cases=` / `--export-cases=`, `--list`, `--list-models`, `--dry-run`.
+> - `lib/agy-judge.ts` isolates `agy -p` inside each temporary cwd via `ensureAgySandboxAgent()` + `--agent cue2code-sandbox --sandbox`.
 - **Execution Paths**:
   - Delegates `auditor`, `question-review`, `reference-help`, `debrief`, and `rating` to `tools/evals/*`.
   - Runs `opening` / `checkpoint` single-turn replays via `reflect()` (Classic) or `agent().runReflectionCoachSdkTurn()` (Stage-C Python SDK) with `scoreCoachingEvalTurn()` + optional `runAgyStructuredJudge()` or `agent().run("evaluator", ...)`.

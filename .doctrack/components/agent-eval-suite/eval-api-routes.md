@@ -5,7 +5,7 @@ files:
   - app/api/evals/route.ts
   - app/api/evals/labels/route.ts
   - app/api/evals/trace/route.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -24,6 +24,9 @@ summary: "Exposes local-only Node.js Next.js App Router endpoints for querying e
 ---
 
 # Eval API Routes
+
+> [!abstract] At a glance
+> `/api/evals`, `/api/evals/labels`, and `/api/evals/trace` expose local-only Node.js handlers backed by `eval-suite-store` with Zod parameter validation. They serve eval run details, cross-run leaderboards, Stage-B vs. Stage-C comparisons, trace digests, and spot-label mutations.
 
 ## Responsibility
 Exposes local-only Node.js Next.js App Router endpoints for querying eval runs, leaderboards, paired comparisons, architecture docs, human feedback labels, and SQLite trace digests.
