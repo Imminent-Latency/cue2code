@@ -155,20 +155,56 @@ function sendToExtension<T = any>(
           );
           return;
         }
-        if (!response?.ok) {
-          const err = new Error(
-            response?.error?.message ??
-              response?.error ??
-              "The browser bridge rejected the request.",
-          ) as Error & { code?: string };
-          const code = response?.errorCode ?? response?.error?.code;
-          if (typeof code === "string") err.code = code;
-          reject(err);
-        } else {
-          resolve(response.data);
+        try {
+          resolve(readBridgeResponse(response));
+        } catch (error) {
+          reject(error);
         }
       },
     );
+  });
+}
+
+function readBridgeResponse(response: any) {
+  if (response?.ok) return response.data;
+  const code = response?.errorCode ?? response?.error?.code;
+  throw Object.assign(
+    new Error(response?.error?.message ?? response?.error ?? "The browser bridge could not complete the request."),
+    { code },
+  );
+}
+
+export function isDesktopFirefox(userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent) {
+  return /Firefox\//i.test(userAgent) && !/Android|Mobile|Tablet/i.test(userAgent);
+}
+
+function sendToFirefox<T>(op: string, args: Record<string, unknown>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const { port1, port2 } = new MessageChannel();
+    const missing = setTimeout(() => finish(missingBridgeMessagingError()), 1_000);
+    const timeout = setTimeout(() => finish(new Error("The browser bridge did not respond. Check Settings → Connections before retrying.")), 45_000);
+    function finish(error: unknown, data?: T) {
+      clearTimeout(missing);
+      clearTimeout(timeout);
+      port1.close();
+      if (error) reject(error);
+      else resolve(data as T);
+    }
+    port1.onmessage = ({ data }) => {
+      clearTimeout(missing);
+      if (data?.received === true) return;
+      try {
+        finish(undefined, readBridgeResponse(data));
+      } catch (error) {
+        finish(error);
+      }
+    };
+    try {
+      window.postMessage({ type: "cue2code:bridge-request", request: { protocol: 1, op, args } }, window.location.origin, [port2]);
+    } catch (error) {
+      port2.close();
+      finish(error);
+    }
   });
 }
 
@@ -179,9 +215,10 @@ function missingBridgeMessagingError() {
   const ua = nav?.userAgent ?? "";
   const chromium = nav?.userAgentData?.brands?.some(({ brand }) => brand === "Chromium") ||
     /(?:Chrome|Chromium|Dia)\//i.test(ua);
-  const knownUnsupported = !chromium && /Firefox\/|Version\/.*Safari\/|(?:CriOS|FxiOS|EdgiOS)\//i.test(ua);
+  const mobile = /Android|iPhone|iPad|iPod|(?:CriOS|FxiOS|EdgiOS)\//i.test(ua);
+  const knownUnsupported = mobile || (!chromium && /Version\/.*Safari\//i.test(ua));
   if (knownUnsupported) {
-    return Object.assign(new Error("Open Cue2Code in a desktop Chromium browser to use the bridge."), {
+    return Object.assign(new Error("Open Cue2Code in Chrome, Edge, or Firefox on desktop to use the bridge."), {
       code: "UNSUPPORTED_BRIDGE_BROWSER",
     });
   }
@@ -194,6 +231,9 @@ export async function bridge<T = any>(
   op: string,
   args: Record<string, unknown> = {},
 ): Promise<T> {
+  if (typeof window !== "undefined" && typeof window.postMessage === "function" && isDesktopFirefox(window.navigator.userAgent)) {
+    return sendToFirefox<T>(op, args);
+  }
   const chrome =
     typeof window !== "undefined" ? (window as any).chrome : undefined;
   if (typeof chrome?.runtime?.sendMessage !== "function") {

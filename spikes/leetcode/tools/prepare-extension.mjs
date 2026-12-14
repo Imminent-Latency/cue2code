@@ -47,7 +47,10 @@ export function buildOriginConfig(extraOrigins = []) {
   const connectableMatches = [
     ...new Set([
       ...DEFAULT_CONNECTABLE_MATCHES,
-      ...extraOrigins.map((origin) => `${origin}/*`),
+      ...extraOrigins.map((origin) => {
+      const url = new URL(origin);
+      return `${url.protocol}//${url.hostname}/*`;
+    }),
     ]),
   ];
   return { allowedOrigins, connectableMatches };

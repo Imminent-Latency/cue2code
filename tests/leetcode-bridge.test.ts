@@ -101,7 +101,8 @@ test("both bridge probes distinguish an undetected extension from an unsupported
     { navigator: { userAgent: safari, userAgentData: { brands: [{brand: "Chromium"}] } }, expected: "extension-missing" },
     { navigator: { userAgent: "" }, expected: "extension-missing" },
     { navigator: { userAgent: safari }, expected: "unsupported-browser" },
-    { navigator: { userAgent: "Mozilla/5.0 Gecko/20100101 Firefox/145.0" }, expected: "unsupported-browser" },
+    { navigator: { userAgent: "Mozilla/5.0 Gecko/20100101 Firefox/145.0" }, expected: "extension-missing" },
+    { navigator: { userAgent: "Mozilla/5.0 (Android; Mobile) Gecko/145.0 Firefox/145.0" }, expected: "unsupported-browser" },
   ];
   try {
     for (const candidate of cases) {
