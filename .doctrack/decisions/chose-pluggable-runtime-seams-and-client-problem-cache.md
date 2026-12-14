@@ -2,7 +2,7 @@
 feature: "[[features/platform-runtime-and-blob-seams]]"
 type: decision
 status: accepted
-last_updated: 2026-12-10
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -17,6 +17,9 @@ summary: "Vendor-Neutral PlatformContext (lib/platform/): Introduce an AsyncLoca
 ---
 
 # Decision: Chose Pluggable Runtime Seams and Client Problem Cache Over Monolithic Local Bindings
+
+> [!abstract] At a glance
+> Explains why Cue2Code isolates hosted capabilities behind `PlatformContext` (`lib/platform/`) and `BlobStore` (`lib/blob/`), keeps third-party problem text in client IndexedDB (`lib/client-problem-cache.ts`), and forwards `?assetBase=` from same-origin workers. Read this before touching runtime seams, blob persistence, or problem redaction.
 
 ## Context
 
@@ -47,5 +50,5 @@ Cue2Code needed to run cleanly in both its local-first single-user mode and mult
   - Verbatim third-party problem text and AoC puzzle inputs stay strictly client-side in IndexedDB.
 - **Negative / Tradeoffs**:
   - Hosted AI turns rely on client-supplied transient `problemSnapshot` / `aocProblemSnapshot` payloads when full problem statement context is desired.
-  - `tools/prepare-app.mjs` post-processes bundled `clangd/browser.mjs` and `clangd.shared-worker.js` to propagate `?assetBase=`, adding a structural check against upstream bundle changes.
+  - `tools/prepare-app.mjs` post-processes the staged `@algoproclub/clangd-wasm` assets under `public/runtimes/cpp/clangd/` (`browser.mjs` and its shared worker) to propagate `?assetBase=`, adding a structural check against upstream bundle changes.
 
