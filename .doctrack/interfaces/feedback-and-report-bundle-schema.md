@@ -13,7 +13,7 @@ consumers:
   - features/ratings-memory-and-prescription
   - features/agent-eval-suite
   - features/workspace-shell-and-routing
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/interface
@@ -21,10 +21,13 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Interface: Feedback and Report Bundle Schema"
-summary: "Defines the two observability/diagnostics bundle schemas in Cue2Code: (1) the 4-point human AI feedback contract (AiFeedbackInput, AiFeedbackTarget, AiFeedbackRecord) for rating coaching, reflection, Promptbook, and prescription outputs, and (2) the global DOM/screenshot/trace review-flag contract (ReviewFlagInput, ReviewTarget, PageReportTarget, ReviewFlag, AttemptReviewFlag) driven by ReportProblemProvider and page-inspector.ts."
+summary: "Defines Cue2Code's 4-point human AI feedback contract (AiFeedbackInput, AiFeedbackRecord) for rating agent outputs and the global DOM, screenshot, and trace review-flag contract (ReviewFlagInput, PageReportTarget, AttemptReviewFlag)."
 ---
 
 # Interface: Feedback and Report Bundle Schema
+
+> [!abstract] At a glance
+> This contract pairs a 4-point human rating model for AI responses with a unified review-flag schema that captures DOM elements, code state, traces, and viewport screenshots from anywhere in the app. Attempt timelines consume only lightweight `AttemptReviewFlag` projections so heavy report payloads never pollute UI replay.
 
 Defines the two observability/diagnostics bundle schemas in Cue2Code: (1) the 4-point human AI feedback contract (`AiFeedbackInput`, `AiFeedbackTarget`, `AiFeedbackRecord`) for rating coaching, reflection, Promptbook, and prescription outputs, and (2) the global DOM/screenshot/trace review-flag contract (`ReviewFlagInput`, `ReviewTarget`, `PageReportTarget`, `ReviewFlag`, `AttemptReviewFlag`) driven by `ReportProblemProvider` and `page-inspector.ts`. See [[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]] and [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector Over Inline Flags]].
 

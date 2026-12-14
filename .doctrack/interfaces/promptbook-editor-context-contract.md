@@ -12,7 +12,7 @@ consumers:
   - features/coaching-and-reflection
   - features/assessment-and-recording
   - features/advent-of-code-workbench
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/interface
@@ -24,6 +24,9 @@ summary: "Defines the Monaco cursor/selection capture hook (EditorChatBinding), 
 ---
 
 # Interface: Promptbook Editor Context Contract
+
+> [!abstract] At a glance
+> `useEditorChat` binds Monaco cursor and selection snapshots directly to the active buffer version and verifies coordinates against persisted recording replays on the server. `PromptbookPanel` and `PromptbookThreadSummary` reuse this contract across both timed Promptbook chats and coaching threads.
 
 Defines the Monaco cursor/selection capture hook (`EditorChatBinding`), the snapshot-verified `EditorChatContext` Zod contract (`validateEditorContext`), and the Promptbook multi-thread summary and UI panel contract shared between the code editor, Promptbook reference help, and coaching/reflection composers. See [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]].
 
