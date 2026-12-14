@@ -5,7 +5,7 @@ files:
   - components/workspace.tsx
   - components/today-view.tsx
   - lib/sidebar-session.ts
-last_updated: 2026-12-13
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -38,6 +38,9 @@ summary: "Acts as the persistent client coordinator (Workspace) that owns global
 
 # Workspace Controller
 
+> [!abstract] At a glance
+> `Workspace` coordinates client path routing, bridge and agent status polling, Web Lock attempt ownership, `Recorder` event flushing, profile teardown, and live Assessment or Review transitions inside one persistent tree. `TodayView` renders the stateless home dashboard underneath it.
+
 ## Responsibility
 Acts as the persistent client coordinator (`Workspace`) that owns global navigation/URL synchronization, multi-profile teardown, bridge/runtime connection polling, attempt Web Lock ownership, live `Assessment` / post-attempt `Review` orchestration, managed toast registration, and delegates the home screen to the pure `TodayView`.
 
@@ -46,40 +49,57 @@ Acts as the persistent client coordinator (`Workspace`) that owns global navigat
 ### `components/workspace.tsx`
 - **Navigation & URL Sync**:
   - `View`: `"today" | "catalog" | "aoc" | "history" | "agents" | "evals" | "settings" | "extension" | "attempt"`
-  - `PRIMARY_NAV`: Sidebar items (`today`, `catalog`, `aoc`, `history`, `agents`, `evals`). Settings and Docs are entries of the profile menu in `.sidebar-footer`, passed to `ProfileSwitcher` as `menuExtras`; a host's `Workspace.accountMenu` entries follow them after a divider (see [[decisions/chose-profile-menu-for-settings-docs-and-account|Chose the Profile Menu for Settings, Docs and Account Entries]]). `.sidebar-footer` also holds `AiAllowanceMeter` above the menu when a host reports an AI allowance (`useAiAllowance` in `components/ai-allowance.tsx`, enabled only when `state.aiConfiguration` exists); the meter links to Settings › AI. Uses `handleSidebarLinkClick` so modifier/middle clicks open standard links while plain left clicks intercept and call `navigate(...)`.
-  - `navigate(next, sub?)`: Overloaded navigation helper. Pauses active attempts when leaving `"attempt"`, preserves last-used `settingsPage` / `progressTab` / `agentsTab` unless `sub` is passed, updates `window.history.pushState` via `syncBrowserUrl(targetRoute, "push")`, clears `openAttemptKey`, calls `reload()`, and throttles `checkBridge()` (>3s).
-  - Settings → Reports mounts the active profile’s `ReviewFlags` panel. Selecting a report pushes its Settings URL. Browser history restores the selected report.
-  - Initial mount & `popstate`: Hydrates cached bridge/agent status synchronously (`readCachedBridgeConnection`, `readCachedAgentStatus`), parses `parseLegacyQueryRoute(window.location.search)` (replacing with canonical URL) or `parseAppRoute(window.location.pathname)`, and when landing on `/` checks `localStorage.getItem(openAttemptKey(mode, profileId))` — gating auto-open through `isOngoingAttemptSummary` (`lib/sidebar-session.ts`) so completed, deferred, or out-of-mode attempts do not reopen and stale keys are cleared. A lazy re-hydration effect also fills `attempt.problem` from `c2c-problem-cache` or `bridge("problem")` if `connection.isSignedIn` becomes ready after `open()`, updating `Recorder` and `Assessment` (`key={attempt.id}`) while syncing empty example inputs cleanly.
-  - The browser tab title starts with Cue2Code, then uses the visible section and subpage from the breadcrumb labels. For a specific Advent of Code day, the day number precedes the section name. Inside an attempt, `SESSION_PHASE_LABELS` (imported from `components/practice-library.tsx`, which shows the same names in the Sessions list) supplies the activity before the problem name. Pausing and resuming update the title at the same URL. Onboarding has its own `Cue2Code · Welcome` title.
-  - `showOnboarding`: True when `!state.sandboxMode && state.ratings?.onboarding?.showWelcomePicker && view !== "attempt" && !deepLinked`, short-circuiting the shell to render `<WelcomeOnboarding>`.
-  - Extension setup: `view === "extension"` returns `<ExtensionSetupWizard>` in place of the shell, after the onboarding check. `navigate("extension")` records the view it came from in `extensionReturnRef`, and "Close" or "Done" returns there (Today on a direct load). `recheckExtension`, `watchExtension(site)` and `signInThroughExtension(site)` wrap the two sites' checks and sign-in actions for the setup screen and the onboarding step ([[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]).
+  - `PRIMARY_NAV`: Sidebar items (`today`, `catalog`, `aoc`, `history`, `agents`, `evals`) with Settings, Docs, host `Workspace.accountMenu`, and `AiAllowanceMeter` (`useAiAllowance`) in `.sidebar-footer`.
+  - `navigate(next, sub?)`: Pauses active attempts on exit, keeps last-used subtabs unless `sub` is supplied, pushes URLs via `syncBrowserUrl(targetRoute, "push")`, reloads state, and throttles `checkBridge()` (`>3s`).
+  - Settings → Reports mounts the active profile's `ReviewFlags` panel and synchronizes selected report IDs with browser history.
+  - Initial mount & `popstate`: Hydrates cached bridge/agent status (`readCachedBridgeConnection`, `readCachedAgentStatus`), normalizes `parseLegacyQueryRoute` or `parseAppRoute`, and gates `/` auto-resume via `isOngoingAttemptSummary`.
+  - Browser tab titles open with `Cue2Code` followed by section/subpage labels, day numbers for AoC, `SESSION_PHASE_LABELS` during attempts, or `Cue2Code · Welcome` for onboarding.
+  - `showOnboarding`: True when `!state.sandboxMode && state.ratings?.onboarding?.showWelcomePicker && view !== "attempt" && !deepLinked`, rendering `<WelcomeOnboarding>`.
+  - Extension setup: Renders `<ExtensionSetupWizard>` when `view === "extension"`, storing return view in `extensionReturnRef` and wrapping `recheckExtension`, `watchExtension(site)`, and `signInThroughExtension(site)`.
+
+> [!info]- Details: sidebar footer, hydration, and extension return
+> - Settings and Docs pass to `ProfileSwitcher` via `menuExtras`, with `Workspace.accountMenu` appended after a divider ([[decisions/chose-profile-menu-for-settings-docs-and-account|Chose the Profile Menu for Settings, Docs and Account Entries]]). `useAiAllowance` in `components/ai-allowance.tsx` runs only when `state.aiConfiguration` exists. `handleSidebarLinkClick` preserves modified/middle clicks.
+> - `navigate` calls `reload()` and clears `openAttemptKey`. On `/`, `localStorage.getItem(openAttemptKey(mode, profileId))` is gated by `isOngoingAttemptSummary` (`lib/sidebar-session.ts`) alongside `parseAppRoute(window.location.pathname)`, clearing stale keys; lazy re-hydration populates `attempt.problem` from `c2c-problem-cache` or `bridge("problem")` when `connection.isSignedIn` becomes ready for `Recorder` and `Assessment` (`key={attempt.id}`).
+> - `SESSION_PHASE_LABELS` comes from `components/practice-library.tsx`; pausing/resuming updates the document title at the same URL. `navigate("extension")` saves the return path in `extensionReturnRef`, falling back to Today on direct load ([[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]).
+
 - **Attempt Recording, Locking & Lifecycle**:
   - `acquire(id)`: Uses `navigator.locks.request("duo-attempt-" + id, { ifAvailable: true })` to enforce single-tab write ownership; sets `otherTab = true` and makes the editor read-only if another tab holds the lock.
   - `Recorder` & timers: `250ms` interval ticks `setNow(recorder.current?.now() ?? Date.now())`; `800ms` interval flushes buffered events while `phase` is `"active"` or `"paused"`.
-  - `changePause(action, reason)`: Pauses on `visibilitychange` (`tab-hidden`), `window.blur` (`window-blur`), `beforeunload`, or manual click. On `"resume"`, flushes recorder, warms the language engine (`cpp().prepare()` / `java().prepare()`), and aborts resume if `!document.hasFocus() || document.hidden`. While paused, logs throttled (`5000ms`) `pause-activity` events for `pointerdown`, `keydown`, `wheel`.
+  - `changePause(action, reason)`: Handles `visibilitychange` (`tab-hidden`), `window.blur` (`window-blur`), `beforeunload`, and manual pause; resumes flush `Recorder`, warm `cpp().prepare()` / `java().prepare()`, and log `pause-activity`.
   - `finish(expired, accepted?)`: Triggered manually, when `clockRemaining(attempt, now) <= 0`, or automatically when `acceptedSubmission(attempt.jobs)` detects an accepted LeetCode submission. Records `finish`, flushes, calls `POST /api/attempts/{id}` (`action: "finish"` then `"seal"`), and reloads state.
   - Judge polling & `judge(kind, input)`: Verifies `CPP_MIN_BRIDGE_VERSION` for C++23, sends `bridge("start", ...)` with `idempotencyKey`, and polls `"sending" | "judging" | "unknown"` jobs every `2500ms` via `bridge("job")` + `bridge("verify")` + `mergeJob`.
+
 - **Agent Execution & Profiles**:
   - `runAgent(action, message?)`: Manages `agentWork.current` (`AbortController`, `1500ms` attempt polling for non-`"evaluate"` actions), seals attempt if unsealed, invokes `/api/agent`, and retries `"reflect"` once after `1500ms` when `shouldAutoRetryReflectError(msg)` matches.
   - `stopAgent(opts)`: Aborts `agentWork.current` and posts `{ action: "stop", id, discardPending, messageId, scope }`.
   - `teardownSessionForProfileChange()`: Stops running agent work, flushes and pauses `Recorder`, releases the Web Lock, resets view/tab/AoC/eval state to `"today"`, and resets URL to `/`. Used by `handleSwitchProfile`, `handleCreateProfile`, and `handleDeleteProfile` (which also calls `clearProfileBrowserData`).
+
 - **Connection Polling, Catalog Sync & Toasts**:
-  - Polls LeetCode bridge (`runBridgeProbe`, `watchLeetCodeLogin`) on focus/visibility (1.5s/3s cooldown) and every `20_000ms` on Today/Catalog/Connections/extension setup; probes AoC bridge (`runAocProbe`, `watchAocLogin`) on the screens in `aocWatched`: the AoC page, Settings › Connections, extension setup and the welcome onboarding.
+  - Polls LeetCode (`runBridgeProbe`, `watchLeetCodeLogin`) on focus/visibility (`1.5s`/`3s` cooldown) and `20_000ms` intervals across core views, and polls AoC (`runAocProbe`, `watchAocLogin`) across `aocWatched` screens.
   - Background catalog sync (`useEffect`): When `state.ratings.catalogSync.needsRefresh` and outside backoff, fetches 100-item pages via `bridge("list")` and posts to `/api/catalog-sync`.
-  - Registers 10 managed toasts via `useManagedToast`: `workspace-error`, `workspace-connection`, `aoc-connection-alert`, `workspace-cpp-bridge`, `workspace-other-tab`, `workspace-sandbox`, `workspace-connection-pending`, `aoc-connection-pending`, `workspace-busy`, `workspace-notice`. On a live C++ assessment with an outdated bridge, `workspace-connection` is skipped when its only issue is `bridge:cpp-version`, because `workspace-cpp-bridge` already names the version and offers "Re-check bridge" and the Settings link. During post-attempt check-in and coaching (`inReviewOrCoaching`), `workspace-busy` is suppressed via `shouldSuppressInlineBusyToast` for inline-spinner states (`"Reviewing the evidence"`, `"Talking through your reasoning"`, `"Stopping"`).
+  - Registers 10 managed toasts via `useManagedToast` and suppresses redundant inline-spinner busy notices via `shouldSuppressInlineBusyToast`.
+
 - **Shell Chrome**:
   - `.brand` in the sidebar displays the terminal placeholder icon and the `cue2code` wordmark (`cue2` + `.brand-light` `code`) and hides under the narrow `@media (max-width: 900px)` icon-only rail.
-  - `.session-nav` quick-return card is driven by `resolveSidebarSession` (`lib/sidebar-session.ts`) rather than raw `attempt`, combining `state.attempts` with fresher in-memory `attempt` state so it only renders for genuinely ongoing sessions (`active`/`paused`, unsettled check-in, or non-deferred `review`/`learn`), never lingers for past/completed/deferred sessions, and survives reloads or past-session inspection. `open()` and `mutation()` keep `openAttemptKey` limited to `isOngoingAttempt(...)` sessions.
-  - Topbar `.breadcrumb` is computed once (`breadcrumbSection` / `breadcrumbLeaf`): sections with nested pages read `Workspace › Section › Page` — Settings (`SETTINGS_PAGE_LABELS`), Agents (`AGENTS_TAB_LABELS`), Eval Suite (local `EVALS_TAB_LABELS`, mirroring the `PageTabs` labels in `evals-view.tsx`) and Progress (`PROGRESS_TAB_LABELS`); other sections show their label, attempts show `Assessment` / `Your session`. `.top-status` holds the `TEST MODE` tag and `<ReportProblemButton compact />`.
+  - `.session-nav` quick-return card uses `resolveSidebarSession` (`lib/sidebar-session.ts`) and `openAttemptKey` (`isOngoingAttempt(...)`) so only genuinely ongoing sessions remain pinned.
+  - Topbar `.breadcrumb` computes `breadcrumbSection` / `breadcrumbLeaf` (`Workspace › Section › Page`) while `.top-status` renders `TEST MODE` and `<ReportProblemButton compact />`.
+
 - **Internal Subcomponents**:
-  - `Assessment`: Wraps `WorkbenchShell` (`inert={paused}`), `WorkbenchToolbar` (home button, problem title, difficulty/`TEST SESSION` badges, live timer + pause/resume button, Run tests, Submit + `AssessmentMenu`), `EditorSurface` + dynamic `CodeEditor`, optional `assistance-box`, three `WorkbenchWindowDef`s (`problem` → `ProblemDescription`, `tests` → Mantine `Tabs` for `TestCases` and `JudgeResults`, with the run count only on the dock badge (the inner `Results` tab carries no count), `help` → `JavaHelpChat`), and a blocking pause `Modal` (`zIndex={10000}`). The prepare modal and the pause card share the `.prepare-status` line: a spinner while the engine warms, and on failure an error-coloured line whose long runtime detail wraps beside a top-aligned compact "Retry".
-  - `Review`: Switches between `ReflectionWorkspace` and `FocusedLearning` (`showLearning` initialized from `phase === "learn"` or `phase === "complete" && !!followup`), rendering `Findings`, then `ResearchSources` and the `AiFeedbackPrompt` together in one `.learning-summary-meta` footer row, and an optional coached `CodeEditor` (`coached-workspace`).
+  - `Assessment`: Wraps `WorkbenchShell` (`inert={paused}`), `WorkbenchToolbar`, `EditorSurface` + `CodeEditor`, `assistance-box`, `WorkbenchWindowDef` panes (`problem`, `tests`, `help`), and pause `Modal` (`zIndex={10000}`).
+  - `Review`: Switches between `ReflectionWorkspace` and `FocusedLearning` (`showLearning` initialized from `phase === "learn"` or `phase === "complete" && !!followup`), rendering `Findings`, `ResearchSources` + `AiFeedbackPrompt`, and optional `coached-workspace` `CodeEditor`.
   - `Findings`: Renders `Demonstrated` (`strengths`) and `Focus next` (`gaps`) evidence lists.
 
+> [!info]- Details: pause guards, managed toasts, breadcrumbs, and Assessment panes
+> - On `"resume"`, resume aborts if `!document.hasFocus() || document.hidden`; while paused, `pause-activity` logs `pointerdown`, `keydown`, and `wheel` throttled at `5000ms`. `aocWatched` covers AoC, Settings › Connections, extension setup, and welcome onboarding.
+> - The 10 registered toast IDs are `workspace-error`, `workspace-connection`, `aoc-connection-alert`, `workspace-cpp-bridge`, `workspace-other-tab`, `workspace-sandbox`, `workspace-connection-pending`, `aoc-connection-pending`, `workspace-busy`, `workspace-notice`. `workspace-connection` skips `bridge:cpp-version` when `workspace-cpp-bridge` covers it (with `"Re-check bridge"` and Settings link); during `inReviewOrCoaching`, `workspace-busy` hides `"Reviewing the evidence"`, `"Talking through your reasoning"`, and `"Stopping"`.
+> - `.session-nav` covers `active`/`paused`, unsettled check-in, or non-deferred `review`/`learn`, ignoring past/completed/deferred attempts in `state.attempts`, `open()`, and `mutation()`.
+> - Breadcrumbs use `SETTINGS_PAGE_LABELS`, `AGENTS_TAB_LABELS`, local `EVALS_TAB_LABELS` (matching `evals-view.tsx` `PageTabs`), `PROGRESS_TAB_LABELS`, and `Assessment` / `Your session`.
+> - `Assessment` toolbar holds home, problem title, difficulty/`TEST SESSION` badges, live timer/pause, Run tests, and Submit + `AssessmentMenu`. Windows map `problem` -> `ProblemDescription`, `tests` -> Mantine `Tabs` for `TestCases` and `JudgeResults` (dock badge count only, none on inner `Results`), `help` -> `JavaHelpChat`. Prepare and pause cards share `.prepare-status` wrapping error details beside `"Retry"`. `Review` groups `ResearchSources` and `AiFeedbackPrompt` in `.learning-summary-meta`.
+
 ### `components/today-view.tsx`
-- **`TodayView`** (`TodayViewProps`): Stateless presentational view rendered for `{ view: "today" }`. Displays `PageHeader` with localized date chip (`now`), and a two-column `.today-grid`:
-  - `.today-main`: `<ProblemPrescription>` (gated on `connection?.isSignedIn && agentStatus?.signedIn && !state?.sandboxMode`) and `<TodayRatingCard>`. The standalone entry points pass `initialSandboxMode` so test sessions skip the rating placeholder. Practice sessions reserve the card while loading.
-  - `.today-side`: `Progress` summary `Panel` showing `completedCount` ("assessments finished") and answered reflection count (both reserve the count until the first state read finishes), with `"View progress"` button.
+- **`TodayView`** (`TodayViewProps`): Stateless Today landing screen displaying `PageHeader` with localized `now` date chip inside `.today-grid`.
+  - `.today-main`: `<ProblemPrescription>` (gated on `connection?.isSignedIn && agentStatus?.signedIn && !state?.sandboxMode`) and `<TodayRatingCard>` (skipping placeholder when `initialSandboxMode` is set).
+  - `.today-side`: `Progress` `Panel` displaying `completedCount` (`"assessments finished"`), answered reflection count, and `"View progress"`.
 
 Settings keeps the active tab and header while state loads. Progress waits for the selected profile before mounting its history and renders placeholders for unknown counts. The initial read failure offers a reload. The account page can render independently of practice state.
 

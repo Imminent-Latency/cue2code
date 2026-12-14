@@ -43,7 +43,7 @@ files:
   - packages/workbench/src/components/file-explorer.tsx
   - packages/workbench/src/workbench.css
   - packages/ide/src/default-workbench.tsx
-last_updated: 2026-12-12
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/feature
@@ -51,10 +51,13 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Workspace Shell and Routing"
-summary: "Owns the persistent Next.js App Router shell, canonical path routing without unmounting client state, Mantine dark theme and design tokens, the feature-flagged dockable IDE workbench (WorkbenchShell, FileExplorer, EditorSurface, TerminalPane, SplitPane), priority-ordered ToastDeck notifications, and the onboarding/settings/connections surfaces that coordinate every user-facing feature in Cue2Code."
+summary: "Owns Cue2Code's persistent App Router shell, canonical client path routing, Mantine dark theme tokens, dockable 3-zone workbench, priority toast deck, and onboarding or settings surfaces."
 ---
 
 # Workspace Shell and Routing
+
+> [!abstract] At a glance
+> Every app URL hydrates one persistent `Workspace` client shell styled with Mantine v8 dark tokens so in-app navigation preserves timers, Web Locks, and Monaco state. Around the central editor sit a dockable 3-zone workbench, a priority-ordered toast deck, and onboarding or settings panels.
 
 ## Purpose
 Owns the persistent Next.js App Router shell, canonical path routing without unmounting client state, Mantine dark theme and design tokens, the feature-flagged dockable IDE workbench (`WorkbenchShell`, `FileExplorer`, `EditorSurface`, `TerminalPane`, `SplitPane`), priority-ordered `ToastDeck` notifications, and the onboarding/settings/connections surfaces that coordinate every user-facing feature in Cue2Code.
@@ -82,18 +85,18 @@ flowchart TD
 ```
 
 ### Components
-- [[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]] — Next.js App Router entry (`/` + catch-all `[...slug]`), `AppRoute` parser/formatter (`lib/routes.ts`), forced-dark `MantineProvider` (`components/app-provider.tsx`), and global/Mantine stylesheets (`app/globals.css`, `app/mantine.css`).
-- [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]] — Persistent `Workspace` root orchestrating client `history.pushState`/`popstate` navigation, Web Lock attempt ownership, `Recorder` auto-pause/flush loops, bridge/runtime polling, profile switching teardown, live `Assessment` + post-attempt `Review`, and the pure `TodayView`.
-- [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]] — Preset-driven (`leetcode`, `aoc`, `sandbox`) 3-zone dockable IDE (`WorkbenchShell`, `useWorkbenchLayout`, `lib/workbench-layout.ts`), `WorkbenchToolbar`, and responsive `SplitPane` dividers.
-- [[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]] — Safe relative path normalization (`lib/file-tree.ts`) and interactive `FileExplorer` with inline CRUD, drag-and-drop reparenting, folder auto-expand, and portal context menus.
-- [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]] — Center `EditorSurface` (single/multi-file tabs, split editor groups, virtual tabs, + save/diagnostics footer), `TerminalPane` (streaming live runs + historical run selector), and Mantine-backed shared primitives (`components/ui.tsx`).
-- [[components/workspace-shell-and-routing/modular-dockable-workbench|Modular Dockable Workbench]] — **Built-in IDE Extensions, AI Assistant & Offline/PWA Sandbox (Phase 4)** (`packages/workbench/src/ext/*`, `packages/agents/src/ext/ai-assistant.tsx`, `packages/vfs/src/pwa.ts`, `packages/ide`): Toggleable built-in `search`, `outline`, `command-palette`, `settings`, and `status-bar` extensions, policy-gated right-dock AI assistant, selective offline WASM caching + optional PWA (`/ide` standalone sandbox via `app/ide/page.tsx`).
-- [[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]] — Priority-sorted `ToastProvider`/`useManagedToast`/`ToastDeck` (`lib/toast-queue.ts`, `components/overlay-toast.tsx`) with RAF countdown rings, wheel/button deck cycling, and content-keyed dismissal.
-- [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]] — 5-step `WelcomeOnboarding` setup wizard, the three-stage browser extension setup screen at `/extension` (`ExtensionSetupWizard`), `SettingsView` hub (Profiles, optional Account, AI, IDE, Connections, Data & snapshots, and Reports), and `ConnectionsView` / `ConnectionLine` diagnostics.
+- [[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]]: App Router entries (`/` + `[...slug]`), `AppRoute` (`lib/routes.ts`), forced-dark `MantineProvider` (`components/app-provider.tsx`), and stylesheets (`app/globals.css`, `app/mantine.css`).
+- [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]: Persistent `Workspace` coordinating `history.pushState`/`popstate`, Web Locks, `Recorder` auto-pause/flush, polling, teardown, live `Assessment` + `Review`, and `TodayView`.
+- [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]]: Preset-driven (`leetcode`, `aoc`, `sandbox`) 3-zone dockable IDE (`WorkbenchShell`, `useWorkbenchLayout`, `lib/workbench-layout.ts`), `WorkbenchToolbar`, and responsive `SplitPane`.
+- [[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]]: Path normalization (`lib/file-tree.ts`) and interactive `FileExplorer` with inline CRUD, drag-and-drop reparenting, folder auto-expand, and portal context menus.
+- [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]: Center `EditorSurface` (tabs, split groups, save/diagnostics status), `TerminalPane` (streaming live runs and run selector), and Mantine adapters (`components/ui.tsx`).
+- [[components/workspace-shell-and-routing/modular-dockable-workbench|Modular Dockable Workbench]]: Built-in `search`, `outline`, `command-palette`, `settings`, and `status-bar` extensions (`packages/workbench/src/ext/*`), AI assistant (`packages/agents/src/ext/ai-assistant.tsx`), and `/ide` PWA sandbox (`packages/vfs/src/pwa.ts`, `packages/ide`, `app/ide/page.tsx`).
+- [[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]: Priority-sorted `ToastProvider`/`useManagedToast`/`ToastDeck` (`lib/toast-queue.ts`, `components/overlay-toast.tsx`) with RAF rings, deck cycling, and content-keyed dismissal.
+- [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]: 5-step `WelcomeOnboarding` wizard, `/extension` `ExtensionSetupWizard`, `SettingsView` tabs (Profiles, Account, AI, IDE, Connections, Data & snapshots, Reports), and `ConnectionsView` / `ConnectionLine`.
 
 ## Key Files
-- `app/layout.tsx`, `app/page.tsx`, `app/[...slug]/page.tsx`, `app/not-found.tsx` — SSR root, catch-all route validation (`parseAppRoute` → `notFound()`), and the dark "Page not found" page that `notFound()` renders.
-- `app/error.tsx` and `app/global-error.tsx` display the same reload and back controls for unexpected runtime or root-layout failures.
+- `app/layout.tsx`, `app/page.tsx`, `app/[...slug]/page.tsx`, `app/not-found.tsx` — SSR root, catch-all route validation (`parseAppRoute` -> `notFound()`), and the dark `"Page not found"` page rendered by `notFound()`.
+- `app/error.tsx` and `app/global-error.tsx` display Reload and Go back controls for runtime or root-layout failures.
 - `lib/routes.ts` — Canonical `AppRoute` union, `parseAppRoute`, `formatAppRoute`, `parseLegacyQueryRoute`, and href builders.
 - `components/app-provider.tsx`, `app/globals.css`, `app/mantine.css` — Forced-dark Mantine theme (`mint` + `dark` palettes) and layout CSS tokens.
 - `components/workspace.tsx` — Persistent client shell (`Workspace`, `Assessment`, `Review`, `Findings`).
@@ -102,7 +105,7 @@ flowchart TD
 - `lib/file-tree.ts` — Project path validation and sorted tree builder.
 - `components/ui.tsx` — Shared Mantine adapters (`Button`, `PageHeader`, `PageTabs`, `SectionSwitch`, `EmptyState`, `StatTile`, `ConfirmButton`).
 - `lib/toast-queue.ts`, `components/overlay-toast.tsx` — Priority toast queue and stacked deck overlay.
-- `components/welcome-onboarding.tsx`, `components/settings-view.tsx`, `components/connections-view.tsx` — Onboarding wizard and Settings views, including Connections and platform Reports.
+- `components/welcome-onboarding.tsx`, `components/settings-view.tsx`, `components/connections-view.tsx` — Onboarding wizard, Settings tabs, Connections, and Reports.
 
 ## Dependencies
 - **Internal**: [[features/storage-and-profiles|Storage and Profiles]], [[features/editor-and-languages|Editor and Languages]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]], [[features/assessment-and-recording|Assessment and Recording]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]], [[features/agent-eval-suite|Agent Eval Suite]]
@@ -119,10 +122,10 @@ flowchart TD
 - **UI Primitives (`components/ui.tsx`)**: `Button`, `TextInput`, `Textarea`, `Panel`, `PageHeader`, `PageTabs`, `PageTabPanel`, `SectionSwitch`, `EmptyState`, `StatTile`, `ConfirmButton`.
 
 ## Notes
-- Browser tab titles start with Cue2Code and identify the visible page. During an assessment, the title shows the current phase and problem name, including when the session pauses in the background.
-- **Persistent Shell Invariant**: Both `/` and `[...slug]` render `<Workspace initialPath={...} />`, while in-app navigation uses `window.history.pushState` rather than Next `<Link>` router transitions so live timers, `Recorder` buffers, Web Locks, and Monaco/JVM state are preserved (active attempts are explicitly auto-paused when navigating away).
-- **Tab Mount Preservation**: Both `WorkbenchShell` dock panels (`display: none`) and `SplitPane` collapsed halves (`display: none`) keep children mounted, whereas `PageTabs` in `SettingsView` uses `keepMounted={false}` so heavy settings/data panels mount only when active.
-- **Toast Keying Gotcha**: `ToastProvider` tracks dismissal by `(id, contentKey)`. Repeated transient errors that share the exact same `contentKey` stay suppressed unless a counter (such as `connectionReshowSeq`) changes `contentKey`.
+- Browser tab titles start with Cue2Code and identify the visible page, showing the current phase and problem name during assessments even when paused.
+- **Persistent Shell Invariant**: Both `/` and `[...slug]` render `<Workspace initialPath={...} />`, using `window.history.pushState` instead of Next `<Link>` transitions so timers, `Recorder` buffers, Web Locks, and Monaco/JVM state stay live.
+- **Tab Mount Preservation**: `WorkbenchShell` dock panels and `SplitPane` collapsed halves use `display: none` to keep children mounted, whereas `SettingsView` `PageTabs` sets `keepMounted={false}` so heavy settings panels mount only when active.
+- **Toast Keying Gotcha**: `ToastProvider` tracks dismissal by `(id, contentKey)` so repeated transient errors remain hidden until a counter such as `connectionReshowSeq` changes `contentKey`.
 
 An optional account settings panel joins the Settings tabs at `/settings/account`. Account controls render independently of practice data and are accessible while bridge checks run. The standalone IDE accepts actions in its existing toolbar.
 
