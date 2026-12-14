@@ -7,7 +7,7 @@ files:
   - lib/db/context.ts
   - lib/db/conformance.ts
   - lib/db/index.ts
-last_updated: 2026-12-06
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -29,6 +29,9 @@ summary: "Provides the runtime-agnostic async SqlDatabase / SqlExecutor contract
 ---
 
 # SQL Database Adapter
+
+> [!abstract] At a glance
+> `lib/db/` defines the async `SqlDatabase` and `SqlExecutor` contract alongside the local `NodeSqliteAdapter` with serialized mutex transactions and nested savepoints. `withStorageProvider` isolates request-scoped databases in `AsyncLocalStorage`, while `runSqlDatabaseConformanceSuite` verifies alternate drivers.
 
 ## Responsibility
 Provides the runtime-agnostic async `SqlDatabase` / `SqlExecutor` contract, the local `node:sqlite` implementation (`NodeSqliteAdapter`), `AsyncLocalStorage`-scoped `StorageProvider` multi-tenant resolution, and the reusable driver conformance test suite (`runSqlDatabaseConformanceSuite`).

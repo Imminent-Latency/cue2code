@@ -6,7 +6,7 @@ files:
   - tools/recover-data.ts
   - tools/prepare-app.mjs
   - app/api/state/route.ts
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -28,6 +28,9 @@ summary: "Orchestrates local-first startup, crash recovery, legacy SQLite separa
 ---
 
 # Practice Server Lifecycle
+
+> [!abstract] At a glance
+> `tools/practice-server.mjs` and `tools/recover-data.ts` roll back interrupted snapshot journals, schedule verified SQLite backups, and launch Next.js strictly on `127.0.0.1` (`practice` or `test`). `tools/prepare-app.mjs` stages client Monaco, Hunspell, and WASM runtime bundles before `/api/state` hydrates or creates attempts.
 
 ## Responsibility
 Orchestrates local-first startup, crash recovery, legacy SQLite separation, periodic verified backups, CLI backup/restore, static browser runtime, editor and spellchecker asset staging, and the `/api/state` workspace bootstrap and attempt-launch endpoint.

@@ -5,7 +5,7 @@ files:
   - lib/store.ts
   - lib/types.ts
   - lib/demo.ts
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -30,6 +30,9 @@ summary: "Owns the core Attempt domain schema, local-first SQLite persistence (A
 ---
 
 # SQLite Attempt Store
+
+> [!abstract] At a glance
+> `AttemptStore` persists attempts, append-only recording events, and 50-seq source checkpoints over `SqlDatabase`, coordinating `LearnerMemory`, `RatingStore`, deadline expiration, and sandbox separation. SQL summary projections return attempt lists cleanly while `demoProblem` enables offline test sessions.
 
 ## Responsibility
 Owns the core `Attempt` domain schema, local-first SQLite persistence (`AttemptStore`), append-only event/checkpoint recording invariants, phase transitions, sandbox isolation, and the standalone local `demoProblem` fixture.

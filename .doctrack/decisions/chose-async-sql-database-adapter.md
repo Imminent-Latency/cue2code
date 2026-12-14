@@ -2,7 +2,7 @@
 feature: "[[features/storage-and-profiles]]"
 type: decision
 status: accepted
-last_updated: 2026-12-06
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -18,6 +18,9 @@ summary: "Introduce a thin, asynchronous SqlDatabase / SqlExecutor interface (li
 ---
 
 # Decision: Chose Async SqlDatabase Adapter over DocumentDB and ORMs
+
+> [!abstract] At a glance
+> Wrapping `node:sqlite` behind the async `SqlDatabase` interface and `AsyncLocalStorage`-backed `StorageProvider` enables per-request multi-tenant isolation while preserving existing SQL queries, FTS5 indexes, and zero third-party SDK dependencies. Pluggable external drivers verify parity via `runSqlDatabaseConformanceSuite`.
 
 ## Context
 

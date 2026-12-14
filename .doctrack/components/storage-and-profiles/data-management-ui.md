@@ -4,7 +4,7 @@ type: component
 files:
   - components/data-management.tsx
   - components/diagnostic-archives.tsx
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -21,6 +21,9 @@ summary: "Provides the client UI (DataManagement and LibraryChoices) for saving,
 ---
 
 # Data Management UI
+
+> [!abstract] At a glance
+> `DataManagement` and `LibraryChoices` manage the Settings › Data & snapshots shelf, letting users inspect, restore, selectively reset, upload, or download practice/sandbox snapshots and diagnostic archives. Preview diffs bind changes to a confirmation token and sync `localStorage` and IndexedDB before reloading.
 
 ## Responsibility
 Provides the client UI (`DataManagement` and `LibraryChoices`) for saving, uploading, downloading, inspecting, selectively restoring, or selectively resetting local practice/sandbox libraries, browser preferences, and non-default profile accounts.

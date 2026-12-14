@@ -4,7 +4,7 @@ type: component
 files:
   - lib/http.ts
   - lib/validation.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -25,6 +25,9 @@ summary: "Enforces local-only request origin, content-type, recovery-journal, an
 ---
 
 # HTTP and Validation
+
+> [!abstract] At a glance
+> `localRequest(req)` locks API handlers to loopback `127.0.0.1` / `localhost` traffic, blocks traffic while recovery journals exist, and rejects stale tabs via `X-C2C-Data-Generation`. `lib/validation.ts` supplies shared Zod schemas for recording events, problem payloads, and judge jobs.
 
 ## Responsibility
 Enforces local-only request origin, content-type, recovery-journal, and multi-tab generation guards (`lib/http.ts`), plus core Zod schemas for recording events, LeetCode problems, and judge jobs (`lib/validation.ts`).
