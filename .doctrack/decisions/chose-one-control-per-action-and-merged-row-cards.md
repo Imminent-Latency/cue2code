@@ -12,7 +12,7 @@ related_features:
   - "[[features/coaching-and-reflection]]"
   - "[[features/promptbook-reference-help]]"
   - "[[features/ratings-memory-and-prescription]]"
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -23,6 +23,9 @@ summary: "Bring the new surfaces under the conventions by restructuring presenta
 ---
 
 # Decision: Chose One Control per Action and Merged Row Cards
+
+> [!abstract] At a glance
+> This fourth UI pass eliminated duplicate Run buttons, status footers, and sibling cards across `/ide`, Advent of Code, Settings, Eval Suite, and Agents without altering `lib/`, routes, or storage keys. Similar controls were merged into row cards, props replaced CSS hiding, and charts moved behind level-3 switches.
 
 ## Status
 **Accepted** (fourth UI quality pass, 2026-12-08)
@@ -61,9 +64,9 @@ Bring the new surfaces under the conventions by restructuring presentation only 
 - The calendar's separate meta row was removed (its countdown repeated the next day's card); each day card's language pill shows the real language instead of "Java 25" for everything except C++.
 
 **Settings** ([[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]], [[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]])
-- The three runtime cards became one "Editor languages" card: a status line ("N of 6 languages ready"), "Warm up all", one row per language (state, one line of detail with the full text in a `title`, its own "Warm up"), and the long explanations plus the Third-Party Runtime Notices link behind "About these runtimes".
+- The three runtime cards merged into `"Editor languages"` (`"N of 6 languages ready"`, `"Warm up all"`, per-language status/warmup rows, and `"About these runtimes"` disclosure for Third-Party Runtime Notices).
 - Each platform preset's explanation is the second line of its option in the `Select`; the row help is one line.
-- The LeetCode "Extension setup" disclosure no longer opens by itself when the browser is unsupported.
+- The LeetCode `"Extension setup"` disclosure no longer opens by itself when the browser is unsupported.
 
 **Eval Suite** ([[components/agent-eval-suite/evals-dashboard-and-trace-viewer|Evals Dashboard and Trace Viewer]])
 - Leaderboards show 12 rows, then "Show all N (M more)"; headers wrap before their thresholds so the table fits its card, and scrolls inside it with an edge cue when it cannot.
@@ -118,10 +121,16 @@ flowchart TD
 | Put the radar or the domain table on Progress › Skills behind another switch | Shorter page at 1024 and 760 | A fourth level of switches | Kept; the page is 1,346px at 1440 |
 
 ## Consequences
-- **Measured result (1440 / 1024 / 760)**: `/settings/connections` 1,649 → 1,441 / 2,016 → 1,655 / 2,518 → 2,135; `/settings` 1,547 → 1,473 / 1,712 → 1,566 / 2,018 → 1,938; `/evals` 1,538 → 1,032 / 1,528 → 1,022 / 1,570 → 1,063; run Overviews 968–1,293 → 900–1,196 at 1440 and 1,466–1,918 → 912–1,446 at 1024 and 760; `/progress/skills` 1,380 → 1,346 at 1440; a selected workflow run at 760 2,207 → 1,347. On `/ide` at 1440 the editor column on a first visit went from 643px to 1,036px. No page overflows horizontally at any of the three widths, no route logs a console error, and no text renders below 12px (11px for uppercase labels).
-- **Still above target**: Settings › General (1,473px) and Connections (1,441px) at 1440; Progress › Skills at 1024 and 760 (about 2,000 to 2,100px); Results Matrices at 1024 and 760 (about 1,290px); Overviews of 12-model runs (about 1,506px); the Agents roster at 1024 and 760 (1,580 and 1,728px).
-- **Known trade-offs**: on a run Overview only one chart is visible at a time; with the Files dock collapsed on the Advent of Code day page, "Fetch input.txt" is one click further away (the input still syncs by itself when the extension is connected and `input.txt` is missing); two leaderboards (Reference Help, Rating) scroll a little inside their card at 1440; the five Eval Suite tabs still wrap onto two rows at 1024 and 760.
-- **Left for a behaviour change**: the `/ide` command palette lists shortcuts (Search, Go to Symbol, Settings) that `DefaultWorkbench` does not bind; the JavaScript engine returns no document symbols, so Outline is empty for the JavaScript starter; `lib/agent-settings.ts` still describes Promptbook as "Java 25 or C++23" (overridden in the Settings UI only); some leaderboard titles from `lib/eval-suite-store.ts` state wrong model counts; Advent of Code run history is not filtered by language; a live assessment reloaded mid-lookup shows "Looking up…", Stop and "Retry saved question" together.
+- **Measured result (1440 / 1024 / 760)**: Page heights dropped across Connections, Settings, Evals, Run Overviews, Progress Skills, and Workflows, while `/ide` widened the initial editor column from 643px to 1,036px with zero horizontal overflow, console errors, or sub-12px text.
+- **Still above target**: Settings › General, Settings › Connections, Progress › Skills (at 1024/760), Results Matrices, 12-model Run Overviews, and the Agents roster remain taller than target bounds.
+- **Known trade-offs**: Run Overviews show one chart at a time, collapsed AoC Files hide `"Fetch input.txt"` one click deeper, two leaderboards still scroll horizontally at 1440px, and Eval Suite tabs wrap at 1024/760.
+- **Left for a behaviour change**: Command palette shortcuts in `DefaultWorkbench`, JS document symbols in Outline, Promptbook model copy in `lib/agent-settings.ts`, `lib/eval-suite-store.ts` title counts, AoC history language filtering, and reloaded `"Looking up…"` buttons await logic changes.
+
+> [!info]- Details: measured page heights and deferred items
+> - **Measurements**: `/settings/connections` 1,649 -> 1,441 / 2,016 -> 1,655 / 2,518 -> 2,135; `/settings` 1,547 -> 1,473 / 1,712 -> 1,566 / 2,018 -> 1,938; `/evals` 1,538 -> 1,032 / 1,528 -> 1,022 / 1,570 -> 1,063; run Overviews 968–1,293 -> 900–1,196 (1440) and 1,466–1,918 -> 912–1,446 (1024/760); `/progress/skills` 1,380 -> 1,346 (1440); workflow run at 760 2,207 -> 1,347.
+> - **Above target**: Settings › General (1,473px), Connections (1,441px) at 1440; Progress › Skills (2,000–2,100px) and Results Matrices (1,290px) at 1024/760; 12-model Overviews (1,506px); Agents roster (1,580px / 1,728px).
+> - **Notes**: Input still auto-syncs when connected and `input.txt` is missing; Reference Help and Rating leaderboards scroll inside cards at 1440.
+> - **Behaviour backlog**: `/ide` lists Search / Go to Symbol / Settings shortcuts unbound by `DefaultWorkbench`; JavaScript emits no document symbols; `lib/agent-settings.ts` copy still says `"Java 25 or C++23"`; some leaderboard titles from `lib/eval-suite-store.ts` state wrong counts; AoC run history shows all languages; mid-lookup assessment reload combines `"Looking up…"`, Stop, and `"Retry saved question"`.
 
 ## Related Documentation
 - [[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]

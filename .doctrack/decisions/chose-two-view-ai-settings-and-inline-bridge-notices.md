@@ -8,7 +8,7 @@ related_features:
   - "[[features/storage-and-profiles]]"
   - "[[features/leetcode-bridge-and-catalog]]"
   - "[[features/advent-of-code-workbench]]"
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -19,6 +19,9 @@ summary: "Settings › AI is two views."
 ---
 
 # Decision: Chose Two Views for AI Settings and Inline Notices for Bridge States
+
+> [!abstract] At a glance
+> Splitting Settings › AI into mounted Models and Providers views brought page height under bounds while keeping unsaved model edits intact. Standardized bridge banners, `500` Mantine theme weights, and clean type scale tokens unified Preferences, Onboarding, and Connections.
 
 ## Status
 **Accepted** (sixth UI quality pass, 2026-12-11)
@@ -40,15 +43,19 @@ States that need a fixture (a faked bridge, a host AI policy, an open dialog) sh
 A probe of computed styles then found text heavier than the app's two weights: every Mantine `Title` (settings card titles) asked for 700 and every `SegmentedControl` label for 600, both Mantine defaults, and `strong` in the setup steps and star counter asked for 700. Three sizes outside the scale had survived earlier passes because they were written in the `font:` shorthand (32px, and 15px twice).
 
 ## Decision
-1. **Settings › AI is two views.** `AiSettingsSections` (`components/ai-connections.tsx`) puts "Models" (`AgentSettings`) and "Providers" (`AiConnections`) behind a level-3 `SectionSwitch`. Both stay mounted and the inactive one is `hidden`. The view is local state in `Workspace` (`aiSettingsSection`); "Manage connections" opens Providers and "Configure models" opens Models. With a managed AI policy there is no providers view and no switch.
-2. **Profile management is one card.** In Settings the card's first row holds the title, one line of help and "New profile", and each profile is a row below. The dialog shows the same rows.
-3. **Typed confirmation opens inside its row.** The row wraps: the prompt ("Type DELETE to remove {name} and its practice data") is a full-width `<label>` on its own line, then the field, "Delete profile" and "Cancel".
-4. **One pattern per bridge state**, the same on the problem list and Advent of Code. Checking: `EmptyState` with a spinner inside a `Panel`. Unreachable: `EmptyState` with "Open extension setup" and "Check again". Reachable and signed out: one `.inline-notice` row above content that still works. A failed request: `EmptyState` with the error and a retry.
-5. **A button's icon says what it does.** `ArrowRight` goes to another page in the app, `ArrowUpRight` opens a new tab, `RotateCcw` checks or loads again. A list row that opens its record ends with `ChevronRight`; the problem list rows and Today's "View progress" carried the new-tab arrow and now follow this.
-6. **The theme and the base styles carry the weights.** `components/app-provider.tsx` sets `fontWeights.medium` and `headings.fontWeight` to `"500"`, and `app/globals.css` sets `strong, b` to 500, so emphasis no longer falls back to the browser's bold. Rules that ask for 600 on purpose (the wordmark, dialog titles, avatar initials, onboarding step numbers) are unchanged. `strong` in the setup steps is also `--text`, as in coach prose.
-7. **The scale applies to `font:` shorthands and to fluid sizes.** `.mini-stats strong` is 28px; the session timer and the complexity accuracy line on Today are 14px; the onboarding step title is 28px, and 24px at 960px and below, in place of a `clamp()` that gave 26.6px at 1024px.
-8. **The onboarding header gives way to a host's account link.** With the link present the header carries the class `with-account` and the step chips collapse to "Step 1 of 4 · Language" at 1180px and below (960px otherwise). Before, "Account settings" wrapped to two lines and "Skip setup" was clipped at 1024px.
-9. **Small copy fixes.** The AI mode options are Mantine `Checkbox` controls in one stacked settings row. The Advent of Code status reads "6 stars". Settings › IDE says "Try demo exercise", the label the problem list uses. "Open standalone IDE" is a Mantine `Button` rendered as a link, so it matches the button beside it.
+1. **Settings › AI is two views.** `AiSettingsSections` (`components/ai-connections.tsx`) switches between `"Models"` (`AgentSettings`) and `"Providers"` (`AiConnections`) via `SectionSwitch`, keeping both mounted (`hidden`) under `Workspace.aiSettingsSection` (hidden under managed policy).
+2. **Profile management is one card.** Settings shows one header row with `"New profile"` above profile rows, matching the Manage profiles dialog.
+3. **Typed confirmation opens inside its row.** The confirmation wraps onto a full-width `<label>` above the input, `"Delete profile"`, and `"Cancel"` buttons.
+4. **One pattern per bridge state**, matching catalog and AoC: checking (`EmptyState` spinner in `Panel`), unreachable (`"Open extension setup"` + `"Check again"`), signed-out (`.inline-notice`), and failed request (`EmptyState` + retry).
+5. **A button's icon says what it does.** `ArrowRight` opens app pages, `ArrowUpRight` opens new tabs, `RotateCcw` refreshes/checks, and `ChevronRight` marks clickable list rows (replacing new-tab arrows on catalog rows and Today's `"View progress"`).
+6. **The theme and the base styles carry the weights.** `components/app-provider.tsx` (`fontWeights.medium`, `headings.fontWeight` = `"500"`) and `app/globals.css` (`strong, b` = `500`) align weights while keeping intentional `600` accents and `--text` inside setup steps.
+7. **The scale applies to `font:` shorthands and to fluid sizes.** `.mini-stats strong` (28px), timers/accuracy (14px), and onboarding titles (28px, 24px `<=960px` instead of `clamp()`) snap strictly to scale steps.
+8. **The onboarding header gives way to a host's account link.** With `with-account`, chips collapse to `"Step 1 of 4 · Language"` at 1180px (960px otherwise) so `"Account settings"` and `"Skip setup"` never wrap or clip.
+9. **Small copy fixes.** AI modes use Mantine `Checkbox` controls, AoC reads `"6 stars"`, Settings › IDE matches `"Try demo exercise"`, and `"Open standalone IDE"` uses Mantine `Button`.
+
+> [!info]- Details: Settings › AI subview routing and confirmation prompt
+> - In custom mode, `"Manage connections"` opens Providers and `"Configure models"` opens Models (`AiSettingsSections`); `hidden` preserves unsaved `AgentSettings` edits.
+> - Typed delete prompt reads `"Type DELETE to remove {name} and its practice data"`. `600` weights remain intentional on wordmark, dialog titles, avatar initials, and onboarding step numbers.
 
 ## Alternatives considered
 - **Providers as its own Settings tab.** Rejected: the reorganisation put provider connectors under AI on purpose, and a provider only matters to the model choices beside it. A level-3 switch keeps them one click apart under the same tab.

@@ -8,7 +8,7 @@ related_features:
   - "[[features/advent-of-code-workbench]]"
   - "[[features/promptbook-reference-help]]"
   - "[[features/leetcode-bridge-and-catalog]]"
-last_updated: 2026-12-13
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -19,6 +19,9 @@ summary: "Six zero-companion browser runtimes + LSPs staged under public/runtime
 ---
 
 # Decision: Chose Six-Language Browser WASM Runtimes and Licensing Compliance Architecture
+
+> [!abstract] At a glance
+> All six languages run client-side through open-source WASM LSP workers and execution sandboxes staged outside Turbopack into `public/runtimes/` by `tools/prepare-app.mjs`. Build-time tooling (`tools/generate-third-party-notices.mjs`) bundles verbatim SPDX texts and excludes proprietary CheerpJ and un-licensed third-party code.
 
 ## Status
 **Accepted**

@@ -8,7 +8,7 @@ related_features:
   - "[[features/advent-of-code-workbench]]"
   - "[[features/promptbook-reference-help]]"
   - "[[features/agent-runtime-and-harness]]"
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -19,6 +19,9 @@ summary: "Eight npm workspace packages with strict isolated folders and subpath 
 ---
 
 # Decision: Chose Modular, Language-Agnostic IDE Platform Architecture with Progressive Install Model
+
+> [!abstract] At a glance
+> Extracting Cue2Code's editor, workbench, IntelliSense, runtimes, virtual filesystem, agents, and language plugins into eight isolated workspace packages decouples IDE infrastructure from host assessment guardrails. Optional add-ons layers PWA caching, local CLI bridges, and browser integration onto a zero-install baseline.
 
 ## Status
 **Accepted**

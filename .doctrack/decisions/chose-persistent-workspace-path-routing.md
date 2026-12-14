@@ -8,7 +8,7 @@ related_features:
   - "[[features/diagnostics-feedback-and-reports]]"
   - "[[features/agent-eval-suite]]"
   - "[[features/advent-of-code-workbench]]"
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -19,6 +19,9 @@ summary: "Route all pages through Next.js App Router (app/page.tsx + catch-all a
 ---
 
 # Decision: Chose Persistent Workspace Path Routing
+
+> [!abstract] At a glance
+> App Router pages validate incoming paths via `parseAppRoute` and always mount the same `<Workspace />` client tree, while in-app links update URLs via `history.pushState` and `popstate`. Keeping that tree mounted prevents resetting active recording locks, timers, and warmed browser WASM runtimes.
 
 ## Status
 **Accepted**

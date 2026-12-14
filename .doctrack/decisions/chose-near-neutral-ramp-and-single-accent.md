@@ -12,7 +12,7 @@ related_features:
   - "[[features/coaching-and-reflection]]"
   - "[[features/promptbook-reference-help]]"
   - "[[features/ratings-memory-and-prescription]]"
-last_updated: 2026-12-10
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -23,6 +23,9 @@ summary: "Polish, not redesign: keep the layout, the typefaces (DM Sans, Manrope
 ---
 
 # Decision: Chose a Near-Neutral Ramp and a Single Accent
+
+> [!abstract] At a glance
+> Keeping existing layouts, typefaces, and `--mint` accents, this pass replaced ad-hoc teal literals, uppercase tracking, bold weights, and decorative gradients with a unified near-neutral token ramp. Colour is reserved for active selection, primary actions, status feedback, and chart series.
 
 ## Status
 **Accepted** (visual polish pass, 2026-12-10)
@@ -56,7 +59,8 @@ Polish, not redesign: keep the layout, the typefaces (DM Sans, Manrope) and the 
 - Sizes fold to 12, 13, 14, 17, 20, 24, 28, 34 and 44px. No rule sets a size under 12px, and the uppercase exception to the 12px floor is gone because no label is uppercase any more.
 - Sentence case everywhere. Feature names (Question Review, Reference Help, Debrief Synthesizer, Rating Attribution), preset names ("Best Balance (Default)", "Codex Team (Low)") and proper nouns keep their capitals.
 - `body` sets `font-variant-numeric: tabular-nums` so figures align in data; headings and paragraphs set `proportional-nums`, because fixed-width digits in a heading read as gaps ("1 3 domains").
-- A duration of a minute or more reads as timecode (`17:07`, `01:06`), through `formatTimecode` / `formatDuration` in `lib/timecode.ts`. `formatDurationMs` (`lib/agent-workflow-graph.ts`) and the helpers in the pacing card, Agents › Usage, the workflow list and the agent activity row delegate to it. Durations under a minute keep their unit (`24.7s`, `271ms`); whole-minute timebox settings read "20 min"; Eval suite latency columns stay in seconds. The revisit button reads "Revisit in editor (+10 min)".
+- `formatTimecode` / `formatDuration` (`lib/timecode.ts`) format durations of a minute or more as timecode (`17:07`, `01:06`), shared by `formatDurationMs` (`lib/agent-workflow-graph.ts`), pacing, Agents › Usage, workflows, and agent activity.
+- Sub-minute latencies keep units (`24.7s`, `271ms`), timebox settings keep `"20 min"`, Eval suite latency stays in seconds, and revisit reads `"Revisit in editor (+10 min)"`.
 - Columns of figures align right in the Eval suite: a leaderboard (`ModeScorecardTable`) carries `is-metrics` and marks its text columns `is-text`; the run list marks its numeric columns `is-num`.
 - Counts are not zero-padded. A rating reads once, as value ± uncertainty ("1017 ± 121").
 

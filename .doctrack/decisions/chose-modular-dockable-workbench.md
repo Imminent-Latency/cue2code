@@ -8,7 +8,7 @@ related_features:
   - "[[features/advent-of-code-workbench]]"
   - "[[features/promptbook-reference-help]]"
   - "[[features/assessment-and-recording]]"
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -19,6 +19,9 @@ summary: "Build a unified, preset-driven modular workbench (components/workbench
 ---
 
 # Decision: Chose Modular Dockable Workbench
+
+> [!abstract] At a glance
+> LeetCode assessments and Advent of Code workspaces share one preset-driven dockable workbench (`WorkbenchShell`) whose panes stay mounted across tab switches. Runnable entry points appear as Monaco gutter icons (`lib/runnable-lines.ts`) rather than crowding file tree rows.
 
 ## Status
 **Accepted**
