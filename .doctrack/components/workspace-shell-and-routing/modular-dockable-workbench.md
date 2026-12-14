@@ -10,6 +10,7 @@ files:
   - packages/workbench/src/ext/command-palette.tsx
   - packages/workbench/src/ext/settings.tsx
   - packages/workbench/src/ext/status-bar.tsx
+  - packages/ide/src/index.ts
   - packages/ide/src/default-workbench.tsx
   - packages/agents/src/ext/ai-assistant.tsx
 last_updated: 2026-12-14
@@ -48,7 +49,8 @@ Assembles the packaged workbench shell into a batteries-included browser IDE (`<
 ### `packages/workbench/src/index.ts`
 Barrel for the shell (`WorkbenchShell`, `WorkbenchToolbar`, `EditorSurface`, `FileExplorer`, `TerminalPane`, `SplitPane`, `useWorkbenchLayout`), the layout state machine, policies (`createPolicy`) and the extension API (`WorkbenchExtensionHost`, `WorkbenchExtension`, `ExtensionDockPaneDef`, `VirtualEditorTab`, `StatusBarItemDef`). Built-in extensions are separate subpath exports (`@cue2code/workbench/ext/*`) so hosts import only what they enable.
 
-### `packages/ide/src/default-workbench.tsx`
+### `packages/ide/src/default-workbench.tsx` & `packages/ide/src/index.ts`
+- **Package Barrel (`packages/ide/src/index.ts`)**: Re-exports `./default-workbench` alongside `@cue2code/vfs`, `@cue2code/runtimes`, `@cue2code/intellisense`, `@cue2code/languages`, `@cue2code/code-editor`, `@cue2code/workbench`, and `@cue2code/agents`.
 - **`createDefaultWorkbenchConfig`** registers every (or the allowed subset of) language pack's intelligence and runtime plugins and creates the VFS (`MemoryFileSystem` by default), policy (`createPolicy(mode)`) and extension host.
 - **`DefaultWorkbench`** owns files, open tabs, the split file, virtual tabs, terminal runs and editor preferences, binds the host (`getActiveDocument`, `getFileSystem`, `onOpenFile`, `onOpenPane`), activates the built-in extensions unless `enabledExtensions` turns one off (the AI assistant also needs `policy.can("aiAssist")`), and keeps the VFS in sync with React state.
 - **Windows**: `files` (left) and `terminal` (bottom) are host windows, while extension dock panes use their `defaultZone`, `allowedZones` and `defaultCollapsed` so Settings and AI assistant start collapsed in the right dock (`left: 24`, `right: 78`).
