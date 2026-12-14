@@ -184,7 +184,7 @@
       "text": "**Concepts** (4)\n- [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]\n- [[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]\n- [[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]]\n- [[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]",
       "type": "text",
       "width": 360,
-      "x": 310,
+      "x": 100,
       "y": 2610
     },
     {
@@ -194,7 +194,17 @@
       "text": "**Decisions** (8)\n- [[decisions/chose-app-tokens-and-two-views-for-docs-pages|Chose the App's Tokens and Two Views for the Public Docs Pages]]\n- [[decisions/chose-near-neutral-ramp-and-single-accent|Chose a Near-Neutral Ramp and a Single Accent]]\n- [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]]\n- [[decisions/chose-low-effort-model-shortlist-and-profiles|Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate]]\n- [[decisions/chose-condensed-nested-layouts-over-long-pages|Chose Condensed, Nested Layouts over Long Pages]]\n- [[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]\n- [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]]\n- [[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness Over SDK Rollout]]",
       "type": "text",
       "width": 360,
-      "x": 730,
+      "x": 520,
+      "y": 2610
+    },
+    {
+      "color": "#14b8a6",
+      "height": 466,
+      "id": "e7c5e3b612f8c5bd",
+      "text": "**Guides** (1)\n- [[guides/testing|Guide: Testing]]",
+      "type": "text",
+      "width": 360,
+      "x": 940,
       "y": 2610
     }
   ]

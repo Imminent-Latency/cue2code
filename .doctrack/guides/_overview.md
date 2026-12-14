@@ -1,24 +1,25 @@
 ---
 type: overview
-summary: "Map of the 6 guide notes in guides."
+summary: "Map of the 7 guide notes in guides."
 tags:
   - doctrack/type/overview
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:2fbe6e0a2fbb0424ecf686c37eb008a47dd652682de1b3acf89b50dc748a7934"
+generated_hash: "sha256:0c59c6fc1db894a8d818b3f5d674d0582daf60bb90d06c991852932f6f92c163"
 ---
 
 # Guides
 
 > [!abstract] At a glance
-> Map of the 6 guide notes in guides.
+> Map of the 7 guide notes in guides.
 > The [[_map.canvas|project map]] shows how the features connect.
 
 | Note | What it does | Status |
 | --- | --- | --- |
 | [Guide: Development](./development.md) | Step-by-step workflow for running the local Cue2Code server, managing practice/sandbox databases, and developing safely. | active |
 | [Diagnostic artifact compatibility and rollback](./diagnostic-artifact-rollback.md) | The diagnostic stores can read legacy inline bundles, verified mirrors, and artifact references. | draft |
+| [Hosted Fresh-Profile Practice Test Plan](./hosted-practice-test-plan.md) | Structured 15-session verification protocol for validating Cue2Code on a fresh hosted profile across onboarding, extensions, coaching, Problem Reports, and ratings. | active |
 | [Guide: Setup](./setup.md) | Follow the local launch instructions. | active |
 | [Archive layout trials](./storage-archive-trials.md) | Benchmarks SQLite inline reads versus packed and segmented archive layouts across agent traces, AoC snapshots, and practice recordings via tools/storage-archive-trials.ts. | active |
 | [Storage inventory and baseline](./storage-baseline.md) | Inventories Cue2Code persisted data families, SQLite payload sizes, operation timings, and portability gates measured via tools/storage-baseline.ts. | active |

@@ -1,15 +1,21 @@
 ---
 type: guide
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/guide
   - doctrack/status/active
   - doctrack/audience/human
+aliases:
+  - "Hosted Fresh-Profile Practice Test Plan"
+summary: "Structured 15-session verification protocol for validating Cue2Code on a fresh hosted profile across onboarding, extensions, coaching, Problem Reports, and ratings."
 ---
 
 # Guide: Hosted fresh-profile practice test plan
+
+> [!abstract] At a glance
+> Live QA playbook for validating Cue2Code end-to-end inside a fresh host-managed profile across three prescriber-selected Java practice batches. Covers artifact collection, grading rubrics, and Gate 1/Gate 2 fix rules after PR #9.
 
 This test plan replaces the earlier local SQLite `test` profile cadence after more than 50 PRs merged between PR #9 on 2026-12-09 and commit `be87c95` on 2026-12-13. Run all checks in a fresh host-managed profile on the hosted Cue2Code app.
 
