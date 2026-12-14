@@ -6,7 +6,7 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:151183aaf91f874464d6b0cb1818fe391c1f990f910b209db270d3c48adc9e2a"
+generated_hash: "sha256:d8ecc6f8305619474b1cb8285bcd463fe0a2cae32ec76607e56ce6fa90a62f67"
 ---
 
 # Agent Runtime and Harness components
@@ -17,7 +17,7 @@ generated_hash: "sha256:151183aaf91f874464d6b0cb1818fe391c1f990f910b209db270d3c4
 
 | Note | What it does | Status |
 | --- | --- | --- |
-| [ACP Provider Pool](./acp-provider-pool.md) | Manages persistent Agent Client Protocol (ACP) adapter subprocesses (claude-acp, agy-acp, codex-acp), exposes Cue2Code's scoped dynamic tools over a private Unix-socket MCP bridge (tools/acp-mcp-bridge.mjs), enforces read-only/allowlisted… | active |
+| [ACP Provider Pool](./acp-provider-pool.md) | Manages persistent ACP subprocesses (claude-acp, agy-acp, codex-acp), exposes dynamic tools over a 0o600 Unix-socket MCP bridge, enforces read-only allowlists, and repairs structured JSON responses. | active |
 | [Agent Runtime Core](./agent-runtime-core.md) | Provides the singleton AgentRuntime multi-provider orchestrator (Codex app-server, ACP, and OpenAI-compatible HTTP runtimes), the legacy-compatible lib/agents.ts facade over extracted harnesses, the AgentEvidence receipt/snapshot ledger, shared… | active |
 | [Agent Settings and Routing](./agent-settings-and-routing.md) | Defines per-feature model and reasoning-effort schemas, Low vs. | active |
 | [Agent Symbols and Abort](./agent-symbols-and-abort.md) | Provides cross-turn cooperative cancellation (AsyncLocalStorage abort scopes and active-run registry), reflection auto-retry classification, and bidirectional Java (browser CheerpJ LSP bridge) and C++ (clangd server LSP)… | active |

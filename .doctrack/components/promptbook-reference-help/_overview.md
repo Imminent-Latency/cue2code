@@ -6,7 +6,7 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:84a05df48998422df49c584d9a29a65ef8c057c1d63cdd5a6a3dc9630baa9eed"
+generated_hash: "sha256:313b2e6e8ca47dc90520fbc869710235cccfd446ffc94940dafb556e7f606902"
 ---
 
 # Promptbook Reference Help components
@@ -19,7 +19,7 @@ generated_hash: "sha256:84a05df48998422df49c584d9a29a65ef8c057c1d63cdd5a6a3dc963
 | --- | --- | --- |
 | [Editor Chat Binding](./editor-chat-binding.md) | Binds live Monaco cursor position and explicit code selections (useEditorChat) to Promptbook and coaching chat composers (ChatCodeContext), and renders persisted snapshot/coached code attachments (SavedCodeContext) inside… | active |
 | [Java and C++ Doc Providers](./java-and-cpp-doc-providers.md) | Implements the concrete ReferenceLanguageProvider plugins for Java 25 (javaReferenceProvider) and C++23 (cppReferenceProvider), supplying local curated doc indexes for candidate scoring/prefetch, strict official URL allowlists, solution… | active |
-| [Promptbook Panel and Composer](./promptbook-panel-and-composer.md) | Implements Cue2Code's Promptbook chat UI across both timed LeetCode assessments (JavaHelpChat, JavaHelpLog) and the untimed Advent of Code workbench (AocHelpChat), built atop the shared PromptbookPanel… | active |
+| [Promptbook Panel and Composer](./promptbook-panel-and-composer.md) | Implements Cue2Code's Promptbook chat panels for timed LeetCode assessments (JavaHelpChat, JavaHelpLog) and Advent of Code (AocHelpChat) on top of the shared PromptbookPanel shell and auto-sizing… | active |
 | [Promptbook Threads and Service](./promptbook-threads-and-service.md) | Manages Promptbook multi-thread derivation (lib/promptbook.ts), redacted evidence projections and recording moments (lib/java-help.ts), recording-anchored two-phase request/deliver/stop persistence (lib/java-help-service.ts), and the local-only /api/java-help HTTP route handler (app/api/java-help/route.ts)… | active |
 | [Reference Help Harness](./reference-help-harness.md) | Implements the language-agnostic reference-help execution pipeline (answerReferenceHelp): provider registry, system policy generation, parallel local/official documentation prefetching with query-focused snippet extraction, deterministic anti-spoiler input/output guards, and… | active |
 

@@ -6,7 +6,7 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:f828491fdd68a0ae1f9b79316c0ef543d0a2b398d2236220de28fe6633d8e4a4"
+generated_hash: "sha256:a5e52e7d1b1aea95168d7da98fee9bd7e5141317f1488899a04065a79de44480"
 ---
 
 # Features
@@ -18,17 +18,17 @@ generated_hash: "sha256:f828491fdd68a0ae1f9b79316c0ef543d0a2b398d2236220de28fe66
 | Feature | What it does | Components | Status |
 | --- | --- | --- | --- |
 | [Advent of Code Workbench](./advent-of-code-workbench.md) | Provides an untimed, local-first Advent of Code 2026 workbench (/aoc and /aoc/day/[day]) across all 6 languages with browser WASM or local toolchain execution, extension-bridge puzzle… | 5 | active |
-| [Agent Eval Suite](./agent-eval-suite.md) | Provides Cue2Code's optional isolated offline/live benchmarking infrastructure (evalSuite capability, off by default; opt in locally via C2C_ENABLE_EVAL_SUITE=1 or npm run dev:evals), multi-turn simulated learner rollouts… | 5 | active |
+| [Agent Eval Suite](./agent-eval-suite.md) | Provides optional isolated live and offline benchmarking across 8 harness modes, multi-turn rollouts, agy judging, the /evals dashboard, human spot-labeling, and published /docs benchmark snapshots. | 11 | active |
 | [Agent Runtime and Harness](./agent-runtime-and-harness.md) | Provides Cue2Code's multi-provider AI execution layer (Codex app-server, ACP subprocess adapters, and OpenAI-compatible HTTP endpoints), per-feature Low/Custom model routing, unified parallel/serial tool dispatch, two-stage evidence… | 8 | active |
 | [Assessment and Recording](./assessment-and-recording.md) | Manages the timed coding assessment lifecycle, immutable UTF-16 edit/event recording and checkpointed replay, active solving-time and pause accounting, LeetCode test-case editing and judge result inspection… | 6 | active |
-| [Coaching and Reflection](./coaching-and-reflection.md) | Drives Cue2Code's evidence-grounded post-assessment coaching lifecycle across the "review" and "learn" phases: pre-reflection intake, a 3-stage forensic Question Review pipeline over recorded coding sessions, replay-synchronized… | 7 | active |
+| [Coaching and Reflection](./coaching-and-reflection.md) | Drives Cue2Code's post-assessment review and learn coaching phases through forensic Question Review, replay-synced Socratic turns, async debrief synthesis, focused practice, and citation-verified UI. | 7 | active |
 | [Diagnostics, Feedback, and Reports](./diagnostics-feedback-and-reports.md) | Provides Cue2Code's local-first AI observability, token/usage accounting, live in-chat agent activity projection, structured human-AI feedback dataset capture, and global visual problem reporting with DOM element… | 6 | active |
-| [Editor and Languages](./editor-and-languages.md) | Delivers Cue2Code's Monaco IDE across Java, C++, Python, JavaScript, TypeScript, and Rust using browser WASM language servers with optional local fallbacks, runnable gutters, comment spellchecking… | 7 | active |
-| [LeetCode Bridge and Catalog](./leetcode-bridge-and-catalog.md) | Bridges the Cue2Code web app (https://cue2code.com and local dev) to the user's authenticated browser sessions on LeetCode and Advent of Code 2026 via an MV3… | 5 | active |
+| [Editor and Languages](./editor-and-languages.md) | Delivers Cue2Code's Monaco IDE across Java, C++, Python, JavaScript, TypeScript, and Rust using browser WASM language servers with optional local fallbacks, runnable gutters, comment spellchecking… | 12 | active |
+| [LeetCode Bridge and Catalog](./leetcode-bridge-and-catalog.md) | Connects Cue2Code to LeetCode and AoC 2026 via an MV3 extension without exporting session cookies, while powering problem browsing, catalog sync, Java/C++ support-type LSP injection… | 5 | active |
 | [Platform Runtime and Blob Seams](./platform-runtime-and-blob-seams.md) | Provides vendor-neutral extension seams for request authorization, runtime capability gating, LLM gateway concurrency/failover/metering, background job dispatching, distributed abort/lock coordination, trace preprocessing, pluggable binary object storage… | 0 | active |
 | [Promptbook Reference Help](./promptbook-reference-help.md) | Provides Promptbook, Cue2Code's spoiler-guarded, multi-thread API and syntax reference assistant across all 6 languages (Java 25, C++23, Python 3.14, JavaScript, TypeScript 7, and Rust). | 5 | active |
-| [Ratings, Memory, and Prescription](./ratings-memory-and-prescription.md) | Drives Cue2Code's longitudinal learning loop: extracts and indexes dated skill evidence and revisioned coaching preferences in SQLite (LearnerMemory), attributes completed timed attempts to a 13-domain… | 7 | active |
+| [Ratings, Memory, and Prescription](./ratings-memory-and-prescription.md) | Drives Cue2Code's longitudinal learning loop across FTS5 skill evidence, hierarchical 13-domain Glicko ratings, 24-concept FSRS retention tracking, spoiler-safe problem prescription and steering, and Progress visualizations. | 7 | active |
 | [Storage and Profiles](./storage-and-profiles.md) | Provides Cue2Code's local-first persistence layer, multi-profile filesystem/SQLite isolation, sandbox separation, crash-safe snapshot backup/restore/reset workflows, local-only HTTP security boundaries, and server startup/recovery lifecycle. | 7 | active |
-| [Workspace Shell and Routing](./workspace-shell-and-routing.md) | Owns the persistent Next.js App Router shell, canonical path routing without unmounting client state, Mantine dark theme and design tokens, the feature-flagged dockable IDE workbench… | 8 | active |
+| [Workspace Shell and Routing](./workspace-shell-and-routing.md) | Owns Cue2Code's persistent App Router shell, canonical client path routing, Mantine dark theme tokens, dockable 3-zone workbench, priority toast deck, and onboarding or settings surfaces. | 9 | active |
 
 <!-- Generated by `doctrack obsidian`. Edits here are overwritten: change the notes it lists, then run `doctrack obsidian`. -->

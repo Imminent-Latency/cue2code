@@ -6,7 +6,7 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:ed84d1f05a43706482926b055d14f47b0aa592e47009106653cb89c6469eb6be"
+generated_hash: "sha256:8545e8a3fd77007a0a9657d794c5b203b040c15c30a716eb5b557b748b615cfe"
 ---
 
 # Imported
@@ -19,7 +19,7 @@ generated_hash: "sha256:ed84d1f05a43706482926b055d14f47b0aa592e47009106653cb89c6
 | --- | --- | --- |
 | [AGENTS.md](./AGENTS.md) | This version has breaking changes, APIs, conventions, and file structure may all differ from your training data. | active |
 | [docs/AGENT_EVALS_DESIGN.md](./AGENT_EVALS_DESIGN.md) | Every item below must land before freezing the Stage-A Classic baseline. | active |
-| [docs/COACHING_FAILURE_DIAGNOSIS_2026-11-27.md](./COACHING_FAILURE_DIAGNOSIS_2026-11-27.md) | During a live end-to-end test session solving Ransom Note on a newly created test profile (2026-11-27, 12:54-13:30), the post-assessment coaching, question-review, and rating pipeline experienced… | active |
+| [docs/COACHING_FAILURE_DIAGNOSIS_2026-11-27.md](./COACHING_FAILURE_DIAGNOSIS_2026-11-27.md) | Post-mortem diagnosing stalls, multi-minute delays, and hard failures in the coaching, question-review, and rating pipeline during a 2026-11-27 Ransom Note test session on a new… | active |
 | [docs/COACHING_SESSION_FINDINGS_2026-11-29.md](./COACHING_SESSION_FINDINGS_2026-11-29.md) | Trace-backed post-mortem of live coaching session 79bd617b-a112-40ef-bb75-d3ccb634c709 (Container With Most Water, active test profile e57ba0e7-ec3a-418f-87be-ddb83d6474fc, phase: "review", sealed: true, 20 messages / 10 evaluations) run… | active |
 | [docs/COACHING_SESSION_FINDINGS_2026-11-30.md](./COACHING_SESSION_FINDINGS_2026-11-30.md) | Trace-backed post-mortem of live coaching session 92b25fa4-5c4d-4d8c-a433-c4e91b495c1c (Koko Eating Bananas, active test profile e57ba0e7-ec3a-418f-87be-ddb83d6474fc, phase: "complete", learningExit: { reason: "sufficient" }, 16 messages / 8… | active |
 | [docs/COACHING_UX_AND_FLOW_NOTES.md](./COACHING_UX_AND_FLOW_NOTES.md) | Follow-up design notes, combined review verification, and implemented fixes from the live Ransom Note reflection session (160326da, test profile e57ba0e7). | active |

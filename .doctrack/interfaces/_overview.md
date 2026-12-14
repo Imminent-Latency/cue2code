@@ -6,7 +6,7 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:acbe08ff1209b7113348305b75b8311e5a03922196dc0458beadda1d3a42f97d"
+generated_hash: "sha256:a957292195233efdb802e5742822b910c7631e0faca24c703e2b0f0d53ba9956"
 ---
 
 # Interfaces
@@ -19,7 +19,7 @@ generated_hash: "sha256:acbe08ff1209b7113348305b75b8311e5a03922196dc0458beadda1d
 | --- | --- | --- |
 | [Interface: Agent Harness and Audit Contract](./agent-harness-and-audit-contract.md) | Defines the provider-neutral model transport, tool-batch dispatching, round-budget enforcement, and two-stage Evidence Auditor + progress-gated repair loop shared across Codex app-server, ACP providers, OpenAI-compatible HTTP… | active |
 | [Interface: Attempt Recording and Timeline Schema](./attempt-recording-and-timeline-schema.md) | Defines the canonical Attempt persistence schema, atomic UTF-16 EvidenceEvent edit replay, DAW-style TimelineProjection data model, and strict validateSnapshot integrity verification used across SQLite storage, client… | active |
-| [Interface: Feedback and Report Bundle Schema](./feedback-and-report-bundle-schema.md) | Defines the two observability/diagnostics bundle schemas in Cue2Code: (1) the 4-point human AI feedback contract (AiFeedbackInput, AiFeedbackTarget, AiFeedbackRecord) for rating coaching, reflection, Promptbook, and prescription… | active |
+| [Interface: Feedback and Report Bundle Schema](./feedback-and-report-bundle-schema.md) | Defines Cue2Code's 4-point human AI feedback contract (AiFeedbackInput, AiFeedbackRecord) for rating agent outputs and the global DOM, screenshot, and trace review-flag contract (ReviewFlagInput, PageReportTarget, AttemptReviewFlag). | active |
 | [Interface: LeetCode and AoC Bridge Protocol](./leetcode-and-aoc-bridge-protocol.md) | Defines the external Chrome MV3 messaging contract (protocol: 1) between the local Cue2Code Next.js app (http://127.0.0.1:4318 / http://localhost:4318) and the Cue2Code Local Bridge extension (lodbloofininlhaelhppdkahkfiglmbm)… | active |
 | [Interface: Promptbook Editor Context Contract](./promptbook-editor-context-contract.md) | Defines the Monaco cursor/selection capture hook (EditorChatBinding), the snapshot-verified EditorChatContext Zod contract (validateEditorContext), and the Promptbook multi-thread summary and UI panel contract shared between the… | active |
 | [Interface: Workspace Route Contract](./workspace-route-contract.md) | Defines the bidirectional mapping between canonical URL pathnames (AppRoute), Next.js App Router server entrypoints (app/page.tsx, app/[...slug]/page.tsx), legacy query-parameter redirects, and client-side History API synchronization inside… | active |
