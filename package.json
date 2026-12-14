@@ -1,5 +1,6 @@
 {
   "name": "cue2code",
+  "description": "Practice LeetCode and Advent of Code in a 6-language browser IDE with edit replay, evidence-backed coaching, and skill ratings.",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
