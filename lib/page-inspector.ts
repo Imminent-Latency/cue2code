@@ -177,10 +177,83 @@ export function buildElementSelector(element: Element): string {
   return parts.join(" > ").slice(0, 300);
 }
 
-const protectedReportContent = '.problem-description, [data-report-file="input.txt"]';
+const protectedReportContent =
+  '.problem-description, [data-report-file="input.txt"], [data-report-redact="block"]';
+
+function hasProtectedReportFile(element: {
+  getAttribute?: (name: string) => string | null;
+}): boolean {
+  const file = element.getAttribute?.("data-report-file") ?? "";
+  return /(?:^|\/)(?:input\.txt|\.aoc-input)$/i.test(file);
+}
 
 export function isProtectedReportContent(element: Element): boolean {
-  return Boolean(element.closest(protectedReportContent));
+  return Boolean(element.closest(protectedReportContent)) || hasProtectedReportFile(element);
+}
+
+/**
+ * Replaces protected UI regions inside a cloned DOM tree with opaque
+ * `[REDACTED REGION]` placeholders before screenshot rasterization.
+ */
+export function redactCaptureClone(root: unknown): void {
+  if (!root || typeof root !== "object") return;
+  const seen = new Set<any>();
+  const targets: any[] = [];
+  const collect = (node: any) => {
+    if (!node || typeof node !== "object" || seen.has(node)) return;
+    const isProtected =
+      (typeof node.closest === "function" &&
+        Boolean(node.closest(protectedReportContent))) ||
+      hasProtectedReportFile(node) ||
+      (typeof node.tagName === "string" &&
+        node.tagName.toUpperCase() === "INPUT" &&
+        String(node.getAttribute?.("type") ?? "").toLowerCase() === "password");
+    if (isProtected) {
+      seen.add(node);
+      targets.push(node);
+      return;
+    }
+    if (typeof node.querySelectorAll === "function") {
+      for (const match of node.querySelectorAll(protectedReportContent)) {
+        if (!seen.has(match)) {
+          seen.add(match);
+          targets.push(match);
+        }
+      }
+      for (const match of node.querySelectorAll("[data-report-file]")) {
+        if (!seen.has(match) && hasProtectedReportFile(match)) {
+          seen.add(match);
+          targets.push(match);
+        }
+      }
+    }
+    const children = Array.isArray(node.children)
+      ? node.children
+      : node.children
+        ? Array.from(node.children)
+        : [];
+    for (const child of children) {
+      collect(child);
+    }
+  };
+
+  collect(root);
+
+  for (const el of targets) {
+    if (typeof el.tagName === "string" && el.tagName.toUpperCase() === "INPUT") {
+      if ("value" in el) el.value = "";
+      el.setAttribute?.("value", "");
+    }
+    el.textContent = "[REDACTED REGION]";
+    el.setAttribute?.("data-report-redacted", "true");
+    if (el.style && typeof el.style === "object") {
+      el.style.background = "#141618";
+      el.style.backgroundColor = "#141618";
+      el.style.color = "#9aa0a6";
+      el.style.borderRadius = "6px";
+      el.style.padding = "8px";
+    }
+  }
 }
 
 export function inspectElementAtPoint(
@@ -200,7 +273,17 @@ export function inspectElementAtPoint(
     }
     const r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) continue;
-    const protectedText = isProtectedReportContent(el) || Boolean(el.querySelector(protectedReportContent));
+    let protectedText =
+      isProtectedReportContent(el) ||
+      Boolean(el.querySelector(protectedReportContent));
+    if (!protectedText) {
+      for (const f of Array.from(el.querySelectorAll("[data-report-file]"))) {
+        if (hasProtectedReportFile(f)) {
+          protectedText = true;
+          break;
+        }
+      }
+    }
     const rawText = protectedText
       ? ""
       : el instanceof HTMLElement ? el.innerText : (el.textContent ?? "");

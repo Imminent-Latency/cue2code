@@ -5,6 +5,7 @@ import { languageConfig } from "./languages";
 import { normalizePromptbookThreadId } from "./promptbook";
 import type { ReferenceAnswer } from "./java-help";
 import { isAgentInterruptedError, throwIfAborted } from "./agent-abort";
+import { normalizeSafeError } from "./secret-redaction";
 function active(a: Attempt, now: number) {
   if (a.phase !== "active" || a.sealed || now >= a.deadline)
     throw new Error(
@@ -124,9 +125,10 @@ export async function askJavaHelp(
         state: "failed",
         error: isAgentInterruptedError(e)
           ? "Stopped by user."
-          : e instanceof Error
-            ? e.message
-            : "Reference lookup failed",
+          : normalizeSafeError(e, {
+              fallback: "Reference lookup failed",
+              maxLength: 500,
+            }).message,
       },
     );
     await db.save(a);

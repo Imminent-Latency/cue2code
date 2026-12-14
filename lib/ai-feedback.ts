@@ -1,6 +1,6 @@
 import { diagnosticArtifacts, readDiagnosticBundle, type DiagnosticBundleRow } from "./diagnostic-bundle-artifacts";
 import { readAgentSettings } from "./agent-settings-store";
-import { traces, redact, type TraceStore } from "./agent-traces";
+import { traces, redact, scrubIncidentalPii, type TraceStore } from "./agent-traces";
 import { aocDatabase } from "./aoc-store";
 import { AOC_YEAR, type AocHelpEntry } from "./aoc-types";
 import { prescriptionSchema } from "./prescription-types";
@@ -552,15 +552,17 @@ export class AiFeedbackStore {
       settingsAtCapture = { unavailable: true };
     }
 
-    const captured = redact({
-      format: "cue2code-ai-feedback",
-      version: 1,
-      target: stripVerbatimProblemContentDeep(target) as AiFeedbackRecord["bundle"]["target"],
-      context: stripVerbatimProblemContentDeep(context),
-      settingsAtCapture,
-      traces: stripVerbatimProblemContentDeep(capturedTraces),
-      traceNote,
-    });
+    const captured = scrubIncidentalPii(
+      redact({
+        format: "cue2code-ai-feedback",
+        version: 1,
+        target: stripVerbatimProblemContentDeep(target) as AiFeedbackRecord["bundle"]["target"],
+        context: stripVerbatimProblemContentDeep(context),
+        settingsAtCapture,
+        traces: stripVerbatimProblemContentDeep(capturedTraces),
+        traceNote,
+      }),
+    );
 
     // Resolve identity and inherited notes at commit time, after capture.
     return this.log.db.transaction(async (tx) => {
@@ -605,7 +607,7 @@ export class AiFeedbackStore {
         traceCount,
       };
 
-      const encodedSummary = JSON.stringify(redact(summary));
+      const encodedSummary = JSON.stringify(scrubIncidentalPii(redact(summary)));
       const encodedBundle = JSON.stringify({ ...captured, capturedAt: createdAt, updatedAt: now });
       if (Buffer.byteLength(encodedBundle) > 64 * 1024 * 1024) {
         throw new Error("Feedback bundle exceeds 64 MB limit.");

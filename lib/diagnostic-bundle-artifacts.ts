@@ -95,7 +95,7 @@ export async function mirrorDiagnosticBundles(
   if (!options.apply || !batch.length) return report;
 
   // Load one body at a time even when rows are close to the 64 MiB limit.
-  const { redact } = await import("./agent-traces");
+  const { redact, scrubIncidentalPii } = await import("./agent-traces");
   const { stripVerbatimProblemContentDeep } = await import("./problem-content");
   for (const { id } of batch) {
     try {
@@ -110,7 +110,9 @@ export async function mirrorDiagnosticBundles(
       const decoded: unknown = JSON.parse(row.bundle);
       if (
         /data:image\/[a-z0-9.+-]+;base64,/i.test(row.bundle) ||
-        JSON.stringify(redact(stripVerbatimProblemContentDeep(decoded))) !== JSON.stringify(decoded)
+        JSON.stringify(
+          scrubIncidentalPii(redact(stripVerbatimProblemContentDeep(decoded))),
+        ) !== JSON.stringify(decoded)
       ) {
         report.failures.push({ id, reason: "content-policy" });
         continue;

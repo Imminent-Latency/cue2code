@@ -692,9 +692,13 @@ export class AocStore {
     return this.transaction(async () => {
       const now = Date.now();
       const current = await this.getDay(day, "java", year);
+      const customExamples: AocExampleCase[] = examples.map((ex) => ({
+        ...ex,
+        source: "custom",
+      }));
       const updated = await this.writeDay({
         ...current,
-        examples,
+        examples: customExamples,
       });
       await this.insertActivityEventInTx({
         year,

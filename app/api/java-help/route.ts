@@ -94,7 +94,15 @@ export async function POST(req: Request) {
                 : "practice",
           },
           async (trace) => {
-            trace.event("workflow.input", body);
+            trace.event("workflow.input", {
+              action: body.action,
+              attemptId: body.attemptId,
+              id: body.id,
+              seq: body.seq,
+              ...(body.threadId ? { threadId: body.threadId } : {}),
+              questionLength: body.question?.length ?? 0,
+              hasProblemSnapshot: Boolean(body.problemSnapshot),
+            });
             const attempt = await db.get(body.attemptId);
             const lang = attemptLanguage(attempt);
             await askJavaHelp(

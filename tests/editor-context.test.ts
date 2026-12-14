@@ -12,7 +12,11 @@ import type { EditorChatContext } from "../lib/types";
 const source = 'class Solution {\r\n    String label = "😀";\r\n\r\n}\r\n';
 async function fixture() {
   const db = await AttemptStore.open(":memory:");
-  const a = await db.create({ ...demoProblem, javaStarter: source }, 60000, true);
+  const a = await db.create(
+    { ...demoProblem, titleSlug: "editor-context-fixture", javaStarter: source },
+    60000,
+    true,
+  );
   const editor: EditorChatContext = {
     file: "Solution.java",
     source: "recording",

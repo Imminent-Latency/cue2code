@@ -4,6 +4,7 @@ type: feature
 doctrack_version: "4.0.0"
 files:
   - lib/agent-traces.ts
+  - lib/secret-redaction.ts
   - lib/agent-trace-types.ts
   - lib/agent-trace-presentation.ts
   - lib/agent-workflow-graph.ts
@@ -21,6 +22,7 @@ files:
   - lib/page-inspector.ts
   - components/report-problem.tsx
   - lib/review-flags.ts
+  - lib/boundary-pii.ts
   - lib/review-flag-types.ts
   - app/api/review-flags/route.ts
   - components/review-flags.tsx
@@ -28,7 +30,7 @@ files:
   - components/agent-diagnostics.tsx
   - components/usage-diagnostics.tsx
   - components/workflow-trace-visuals.tsx
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/feature
@@ -89,7 +91,7 @@ flowchart TD
 
 ## API Surface & Guarantees
 - **Profile & Storage Isolation**: All diagnostics (`agent_runs`, `agent_events`, `diagnostic_settings`, `agent_usage_ledger`, `ai_feedback`, `review_flags`) reside in a separate `*.diagnostics.sqlite` file (`0o600` file, `0o700` dir, WAL mode), never inside practice history or snapshots. Clearing raw logs deletes completed root families while keeping `agent_usage_ledger` rollups and independent trace copies embedded inside `ai_feedback` and `review_flags` intact.
-- **Security & Redaction**: All routes enforce `localRequest(req)`. `redact()` strips bearer tokens, `sk-...` keys, PEM private keys, and session/auth secrets before SQLite persistence; private model reasoning and raw responses are excluded from traces.
+- **Security & Redaction**: All routes enforce `localRequest(req)`. `redact()`, `redactStringPatterns()`, and request-scoped `withSecretRedactionScope()` (`lib/secret-redaction.ts`, covering URL-encoded and 3-alignment base64 literals plus normalized durable errors via `normalizeSafeError()`) strip secrets and third-party problem fields before SQLite persistence; `TraceStore` (`harnessVersion: "agent-trace-v2"`) isolates hook degradation per store via `TraceStore.health()` and compacts large payloads via `trace_static_blobs` and committed same-run `turn.input` refs with transactional reachability GC. `ReviewFlags` (`review_flag_screenshot_attachments`) validates image magic bytes, stores screenshots under scoped immutable keys with SQL-`pending` retry recovery, enforces an earlier of 30d-post-resolution or 90d-post-capture TTL via `sweepExpiredScreenshots()`, and relies on `redactCaptureClone()` `[data-report-redact="block"]` DOM masking; `scrubIncidentalPii()` and `scrubPortableArchivePii()` (`lib/boundary-pii.ts`, `sanitizationVersion >= 2`) scrub incidental PII while preserving user code and judge inputs.
 - **Anti-Spoiler Boundaries**: `/api/agent/activity` hides step payloads (`detailsHidden: true`) for `java-help` until `deliveredAt` and blocks `reflection`/`coaching` inspection prior to assessment sealing (`review`/`learn`/`complete`). `ReviewFlags.create()` strips undelivered `javaHelp` answers before storing attempt context.
 
 ## Notes

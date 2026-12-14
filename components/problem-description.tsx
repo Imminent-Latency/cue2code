@@ -68,6 +68,7 @@ export default function ProblemDescription({ content }: { content: string }) {
   return (
     <div
       className="problem-description"
+      data-report-redact="block"
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );

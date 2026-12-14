@@ -186,6 +186,7 @@ test("CppResearch enforces primary-first lock, source receipts, and resolves C++
   const a = await db.create(
     {
       ...demoProblem,
+      titleSlug: "cpp-research-fixture",
       cppStarter: `class Solution {\npublic:\n    int f(vector<int>& nums) {\n        return static_cast<int>(nums.size());\n    }\n};\n`,
     },
     60000,

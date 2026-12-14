@@ -457,9 +457,7 @@ function stripJavaHelperLineComments(code: string): string {
     const ch = code[i];
     const next = code[i + 1] ?? "";
     if (inBlockComment) {
-      out += ch;
       if (ch === "*" && next === "/") {
-        out += "/";
         inBlockComment = false;
         i++;
       }
@@ -492,7 +490,6 @@ function stripJavaHelperLineComments(code: string): string {
     }
     if (ch === "/" && next === "*") {
       inBlockComment = true;
-      out += "/*";
       i++;
       continue;
     }
@@ -550,10 +547,32 @@ function stubConcreteBodylessMethods(code: string, isInterfaceOrAbstract: boolea
   return result.join("\n");
 }
 
+const STRING_FIELD_INIT_RE =
+  /^([ \t]*(?:(?:public|protected|private|static|final|const|constexpr)\s+)*[A-Za-z_:<>*$\[\]\s]+\s+[A-Za-z_$][\w$]*)\s*=\s*(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')\s*;/gm;
+
+function stripMemberStringInitializers(code: string): string {
+  return code.replace(STRING_FIELD_INIT_RE, "$1;");
+}
+
+function boundSupportCode(code: string, maxBytes = 16_000): string {
+  if (!code || Buffer.byteLength(code, "utf8") <= maxBytes) return code;
+  const lines = code.split("\n");
+  const out: string[] = [];
+  let used = 0;
+  for (const line of lines) {
+    const nextBytes = Buffer.byteLength(line + "\n", "utf8");
+    if (used + nextBytes > maxBytes) break;
+    out.push(line);
+    used += nextBytes;
+  }
+  return out.length > 0 ? out.join("\n") + "\n" : "";
+}
+
 export function normalizeJavaHelperDeclaration(raw: string): string {
   let cleaned = stripJavaHelperLineComments(raw).trim();
   // Strip top-level `public ` modifier so helper classes/interfaces can live alongside `class Solution` in Solution.java
   cleaned = cleaned.replace(/^public\s+/, "");
+  cleaned = stripMemberStringInitializers(cleaned);
   const headerMatch = /^([^{]+)\{/.exec(cleaned);
   const header = headerMatch?.[1] ?? "";
   const isInterfaceOrAbstract = /\b(?:interface|abstract)\b/.test(header);
@@ -823,7 +842,7 @@ export function extractJavaSupportTypes(
 
   const definedTypes = extracted.map((e) => e.name);
   const code = extracted.length
-    ? extracted.map((e) => e.code).join("\n") + "\n"
+    ? boundSupportCode(extracted.map((e) => e.code).join("\n") + "\n")
     : "";
   return { code, definedTypes };
 }
@@ -944,8 +963,9 @@ function extractCppDeclsFromText(
     headerRe.lastIndex = end;
     if (name === "Solution" || skipTypes.has(name)) continue;
     skipTypes.add(name);
-    names.push(name);
-    decls.push(text.slice(match.index, end).trim());
+  const rawDecl = stripCommentsFromCpp(text.slice(match.index, end)).trim();
+  names.push(name);
+  decls.push(stripMemberStringInitializers(rawDecl));
   }
 
   // Also extract standalone commented LeetCode C++ API forward declarations (e.g., `bool isBadVersion(int version);`)
@@ -1035,7 +1055,9 @@ export function extractCppSupportTypes(
   }
 
   return {
-    code: extractedDecls.length ? extractedDecls.join("\n") + "\n" : "",
+    code: extractedDecls.length
+      ? boundSupportCode(extractedDecls.join("\n") + "\n")
+      : "",
     definedTypes: extractedNames,
   };
 }
