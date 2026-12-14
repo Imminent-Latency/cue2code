@@ -9,7 +9,7 @@ files:
   - lib/harnesses/reference-help/doc-index.ts
   - lib/harnesses/reference-help/spoiler-guard.ts
   - lib/harnesses/reference-help/types.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -29,6 +29,9 @@ summary: "Implements the language-agnostic reference-help execution pipeline (an
 ---
 
 # Reference Help Harness
+
+> [!abstract] At a glance
+> `answerReferenceHelp` orchestrates spoiler classification, official doc prefetching, LLM execution, output scanning, and URL receipt verification behind a pluggable language provider registry. High-risk solution requests trigger a zero-cost redirect, and unverified or cross-language citations trigger single-retry regeneration.
 
 ## Responsibility
 Implements the language-agnostic reference-help execution pipeline (`answerReferenceHelp`): provider registry, system policy generation, parallel local/official documentation prefetching with query-focused snippet extraction, deterministic anti-spoiler input/output guards, and verified URL receipt enforcement.

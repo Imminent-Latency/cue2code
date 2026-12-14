@@ -29,7 +29,7 @@ files:
   - components/aoc-help.tsx
   - components/use-editor-chat.ts
   - components/chat-code-context.tsx
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/feature
@@ -41,6 +41,9 @@ summary: "Provides Promptbook, Cue2Code's spoiler-guarded, multi-thread API and 
 ---
 
 # Promptbook Reference Help
+
+> [!abstract] At a glance
+> Promptbook embeds an interactive syntax and stdlib assistant directly inside both timed assessments and untimed Advent of Code practice across all six languages. Cursor context bindings, multi-thread isolation, anti-spoiler classifiers, and official documentation receipts ensure answers help with API usage without leaking problem solutions.
 
 ## Purpose
 Provides **Promptbook**, Cue2Code's spoiler-guarded, multi-thread API and syntax reference assistant across **all 6 languages** (**Java 25**, **C++23**, **Python 3.14**, **JavaScript**, **TypeScript 7**, and **Rust**). Operates identically as a recording-anchored assistant during timed LeetCode assessments (`/api/java-help`) and as an untimed reference panel in the Advent of Code workbench (`/api/aoc/help`), binding live Monaco cursor/selection context while enforcing official documentation receipt verification and strict anti-spoiler boundaries.

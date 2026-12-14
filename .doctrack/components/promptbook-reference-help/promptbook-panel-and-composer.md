@@ -8,7 +8,7 @@ files:
   - components/chat/composer-sizing.ts
   - components/java-help.tsx
   - components/aoc-help.tsx
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -25,10 +25,13 @@ implements:
   - "[[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]"
 aliases:
   - "Promptbook Panel and Composer"
-summary: "Implements Cue2Code's Promptbook chat UI across both timed LeetCode assessments (JavaHelpChat, JavaHelpLog) and the untimed Advent of Code workbench (AocHelpChat), built atop the shared PromptbookPanel shell and ChatComposer form with thread switching, optimistic/crash-resilient submission, two-step recording delivery, inline AI feedback, and live agent activity telemetry."
+summary: "Implements Cue2Code's Promptbook chat panels for timed LeetCode assessments (JavaHelpChat, JavaHelpLog) and Advent of Code (AocHelpChat) on top of the shared PromptbookPanel shell and auto-sizing ChatComposer."
 ---
 
 # Promptbook Panel and Composer
+
+> [!abstract] At a glance
+> `PromptbookPanel` and `ChatComposer` provide thread switching, auto-expanding input sizing, and live trace telemetry across both timed assessments and untimed Advent of Code practice. `JavaHelpChat` adds crash recovery and two-phase delivery anchoring, while `AocHelpChat` reconciles pending lookups across reloads.
 
 ## Responsibility
 Implements Cue2Code's Promptbook chat UI across both timed LeetCode assessments (`JavaHelpChat`, `JavaHelpLog`) and the untimed Advent of Code workbench (`AocHelpChat`), built atop the shared `PromptbookPanel` shell and `ChatComposer` form with thread switching, optimistic/crash-resilient submission, two-step recording delivery, inline AI feedback, and live agent activity telemetry.
@@ -55,13 +58,17 @@ flowchart TD
 ### Shared Shell & Composer (`components/chat/index.ts`, `promptbook-panel.tsx`, `chat-composer.tsx`, `composer-sizing.ts`)
 - **`components/chat/index.ts`**: Barrel re-exporting `ChatComposer` and `PromptbookPanel`.
 - **`PromptbookPanel`**:
-  - Renders optional standalone header (`BookMarked` icon, `PROMPTBOOK_NAME`, close button when `!embedded`) and `.promptbook-bar` showing a full-width Mantine `Select` (`promptbookThreadLabel`; the active label is repeated in `title`, dropdown matches `"target"` width at `bottom-start`, `maxDropdownHeight` 320) that always displays the active chat's auto-generated title (`label (count)`) or `"New chat"` and embeds a `+ New chat` action item at the top of the list when no draft thread exists yet (so it stays visible when many threads scroll; each truncated option carries its label as `title`), plus optional caller-supplied `barActions`.
-  - Inside `.java-help-chat`, each `.java-help-exchange` is a wrapping flex row so `"Inspect agent run"` and the activity toggle share one meta line (an expanded activity takes the full width); the first exchange has no top padding and the last exchange omits the bottom divider (`:first-of-type` / `:last-of-type`, because the scroll anchor `<div>` always follows the `<article>` exchanges). Learner questions render inside a right-aligned tinted chat bubble (`.promptbook-user-row` / `.promptbook-user-bubble`, `--radius-md` corners with a small bottom-right tail) whose attached `SavedCodeContext` is a divided footer line rather than a bordered card, while Promptbook replies render unboxed across the pane without `"You · ..."` or `"Promptbook"` speaker headers; reply code blocks use `--space-3` padding in the pane. The `Chat N` meta tag and the redirect pill are 12px.
+  - Renders optional standalone header (`BookMarked`, `PROMPTBOOK_NAME`, close when `!embedded`), `.promptbook-bar` with a full-width Mantine `Select` (`promptbookThreadLabel`, `title` tooltip, `"target"` width at `bottom-start`, `maxDropdownHeight` 320, `+ New chat`), and optional `barActions`.
+  - Formats `.java-help-chat` exchanges using `.java-help-exchange` flex rows, right-aligned learner bubbles (`.promptbook-user-row` / `.promptbook-user-bubble`), unboxed replies, and `12px` `Chat N` / redirect tags.
   - Auto-scrolls the message container via `scrollIntoView({ block: "nearest" })` whenever `scrollKey` updates, shows language-aware empty-state examples (`cfg.examplePrompt`), renders `error` (`role="alert"`), and delegates input to `ChatComposer` (`maxLength: 5000`, `submitLabel: "Ask"`).
 - **`ChatComposer` & `computeComposerHeight()` (`composer-sizing.ts`)**:
   - Shared form component used by Promptbook and coaching/reflection panels.
   - Embeds `<ChatCodeContext>` when `editor` is provided, handles `Enter` (without `Shift` or IME `isComposing`) to submit, and swaps the primary submit button for a `"Stop"` / `"Stopping…"` `Button` when `working || stopping` (unless a custom `actionSlot` is passed).
-  - Auto-expands the `<textarea>` smoothly on input/context/resize via `useLayoutEffect` and a width/container-guarded `ResizeObserver`, delegating bounds math to `computeComposerHeight()`: grows cleanly from `minRows` (`rows ?? 2`), caps height at half (`0.5`) of the enclosing chat window (`.reflection-conversation` or `.java-help-chat`, falling back to `window.innerHeight` / `320px`) while subtracting composer chrome and reserving at least `max(120px, 35%)` for the message list under high browser zoom (never shrinking below `minHeight`), switches `overflowY` between `"hidden"` and `"auto"`, and keeps bottom-pinned message scrollers anchored while expanding.
+  - Auto-expands `<textarea>` via `useLayoutEffect`, `ResizeObserver`, and `computeComposerHeight()` from `minRows` (`rows ?? 2`) up to `0.5` of `.reflection-conversation` / `.java-help-chat`, keeping message scrollers anchored.
+
+> [!info]- Details: Thread dropdown layout, exchange CSS, and composer sizing bounds
+> - `Select` displays `label (count)` or `"New chat"`, places `+ New chat` at the top when no draft exists, and duplicates labels in `title`. Inside `.java-help-chat`, `"Inspect agent run"` shares one meta line while expanded activity fills width; first/last styling relies on `:first-of-type` / `:last-of-type` before the trailing `<div>` anchor following `<article>` exchanges. Bubbles use `--radius-md` corners with `SavedCodeContext` as a footer line, replies omit `"You · ..."` and `"Promptbook"` headers, and reply code blocks use `--space-3` padding.
+> - `computeComposerHeight()` falls back to `window.innerHeight` / `320px`, reserves `max(120px, 35%)` for the message list above `minHeight`, and toggles `overflowY` between `"hidden"` and `"auto"`.
 
 ### Timed Assessment Client (`components/java-help.tsx`)
 - **`JavaHelpLog`**:
@@ -78,7 +85,10 @@ flowchart TD
 - **`AocHelpChat`**:
   - Untimed AoC Promptbook panel targeting `/api/aoc/help` (`GET`, `POST` actions `"ask"`, `"stop"`), resetting active thread to latest on `day` change and relying on thread switching / `+ New chat` inside the dropdown rather than a `Clear` header button.
   - Optimistically appends a `pending` `AocHelpEntry` with `{ ...editor.context(), source: "coached" }` and optional AoC metadata (`part`, `activeFile`, `entryPath`, `sessionId`) before `POST /api/aoc/help`.
-  - Passes `working={working || hasPending}` to `<PromptbookPanel>` so reloads while a lookup is pending still expose the **Stop** button (`POST /api/aoc/help` `{ action: "stop", day }`), and polls `GET /api/aoc/help?day=${day}` every `2000ms` whenever `pending && !working` until the entry settles. Both `GET /api/aoc/help` and `GET /api/aoc/day/[day]` reconcile orphaned `state: "pending"` entries (`!hasActiveRun(aocHelpRunKey(day))`) to `state: "failed"` (`"Lookup interrupted before it finished."`) via `markPendingHelpStopped`.
+  - Passes `working={working || hasPending}` to `<PromptbookPanel>` for **Stop** (`POST /api/aoc/help` `{ action: "stop", day }`) and polls `GET /api/aoc/help?day=${day}` every `2000ms` while `pending && !working`.
+
+> [!info]- Details: Orphaned AoC lookup reconciliation
+> - Both `GET /api/aoc/help` and `GET /api/aoc/day/[day]` reconcile orphaned `state: "pending"` entries (`!hasActiveRun(aocHelpRunKey(day))`) to `state: "failed"` (`"Lookup interrupted before it finished."`) via `markPendingHelpStopped`.
   - Panel note reads `"Untimed · no coaching record or ratings."` (one line in a 300px dock; the language is named in the composer placeholder).
   - Renders each exchange without speaker headers using the shared `.promptbook-user-row` / `.promptbook-user-bubble` user bubble, showing a `.promptbook-redirect-note` badge (`"Reference boundary"`) only on `kind === "redirect"` answers, and renders `AiFeedbackPrompt` with `kind: "aoc-reference-help"`, `day`, `messageId`, and `language`.
 

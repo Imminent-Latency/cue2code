@@ -6,7 +6,7 @@ files:
   - lib/java-help.ts
   - lib/java-help-service.ts
   - app/api/java-help/route.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -31,6 +31,9 @@ summary: "Manages Promptbook multi-thread derivation (lib/promptbook.ts), redact
 ---
 
 # Promptbook Threads and Service
+
+> [!abstract] At a glance
+> `/api/java-help` and `java-help-service.ts` separate Promptbook generation (`askJavaHelp`) from UI acknowledgment (`deliverJavaHelp`) so replies stay redacted until rendered during an active attempt. Multi-thread helpers group messages by `threadId` with fallback titles derived from the learner's first question.
 
 ## Responsibility
 Manages Promptbook multi-thread derivation (`lib/promptbook.ts`), redacted evidence projections and recording moments (`lib/java-help.ts`), recording-anchored two-phase request/deliver/stop persistence (`lib/java-help-service.ts`), and the local-only `/api/java-help` HTTP route handler (`app/api/java-help/route.ts`) with per-attempt concurrency locking, tracing, and cooperative cancellation.
