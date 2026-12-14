@@ -10,7 +10,7 @@ files:
   - lib/harnesses/question-review/recording-indexer.ts
   - lib/harnesses/question-review/runtime-runner.ts
   - lib/harnesses/question-review/tools.ts
-last_updated: 2026-12-06
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -30,10 +30,13 @@ related:
   - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
 aliases:
   - "Question Review Pipeline"
-summary: "Executes the private 3-stage forensic Question Review pipeline (question-generation -> parallel question-analysis -> question-judgment, bounded to at most 2 rounds) with deterministic recording pre-indexing, receipt-backed normalization, and notebook/parallel tool execution so the reflection coach receives only verified (accept/qualify) or cleanly scoped (needs-evidence) investigative findings."
+summary: "Runs a bounded 3-stage forensic Question Review pipeline over recorded coding sessions with pre-indexed milestones, receipt validation, and notebook or parallel read-only tools before coaching turns."
 ---
 
 # Question Review Pipeline
+
+> [!abstract] At a glance
+> `buildRecordingIndex` maps edit bursts, constructs, and learner quotes deterministically before three isolated stages (`question-generation`, parallel `question-analysis`, and `question-judgment`) investigate the attempt in at most two rounds. `receipt-validator.ts` strips fabricated quotes and unverified claims so coaches see only verified findings.
 
 ## Responsibility
 Executes the private 3-stage forensic Question Review pipeline (`question-generation` -> parallel `question-analysis` -> `question-judgment`, bounded to at most 2 rounds) with deterministic recording pre-indexing, receipt-backed normalization, and notebook/parallel tool execution so the reflection coach receives only verified (`accept`/`qualify`) or cleanly scoped (`needs-evidence`) investigative findings.

@@ -3,7 +3,7 @@ feature: "[[features/coaching-and-reflection]]"
 type: component
 files:
   - lib/reflection-notebook.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -23,6 +23,9 @@ summary: "Provides a persistent, checkpointed @pydantic/monty Python sandbox (Re
 ---
 
 # Reflection Notebook Sandbox
+
+> [!abstract] At a glance
+> `ReflectionNotebook` provides a checkpointed `@pydantic/monty` Python sandbox with LRU session dumps (`max 32`), parallel `fork()`/`mergeBranch()` isolation for Question Review, and rollback on worker faults or limits. Bound helpers log `AgentEvidence` receipts across recording replays, diffs, edits, and help lookups.
 
 ## Responsibility
 Provides a persistent, checkpointed `@pydantic/monty` Python sandbox (`ReflectionNotebook`) for Question Review and Reflection Coach stages, exposing lazy recording/edit/diff/assistance helpers that record authoritative `AgentEvidence` receipts and support branching (`fork`/`mergeBranch`) and `.ipynb` trace export.

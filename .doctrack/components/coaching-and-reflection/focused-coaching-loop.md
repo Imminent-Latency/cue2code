@@ -7,7 +7,7 @@ files:
   - lib/harnesses/focused-coach/index.ts
   - lib/harnesses/focused-coach/policy.ts
   - lib/harnesses/focused-coach/runner.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -33,6 +33,9 @@ summary: "Manages the post-debrief \"learn\" phase focused practice exercise loo
 ---
 
 # Focused Coaching Loop
+
+> [!abstract] At a glance
+> After debrief generation, `continueCoaching` and `runFocusedCoach` run a bounded follow-up dialogue over the learner's locked `FIRST_RESPONSE` and optional `coachedWorkspace` code. `validateUnderstanding` requires verbatim learner citations for every `"demonstrated"` criterion before `closeLearning` exits to `"complete"`.
 
 ## Responsibility
 Manages the post-debrief `"learn"` phase focused practice exercise loop: persisting learner follow-up turns (`lib/coaching-service.ts`), executing the focused coach harness with evidence-validated conceptual understanding checks (`lib/harnesses/focused-coach/`), and computing learning exit transitions (`lib/coaching.ts`).

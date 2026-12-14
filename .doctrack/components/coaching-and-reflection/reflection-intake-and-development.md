@@ -4,7 +4,7 @@ type: component
 files:
   - lib/reflection-intake.ts
   - lib/reflection-development.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -24,6 +24,9 @@ summary: "Defines the pre-reflection learner check-in intake schemas (lib/reflec
 ---
 
 # Reflection Intake and Development
+
+> [!abstract] At a glance
+> `reflection-intake.ts` validates learner familiarity, complexity estimates, and intended implementation (required on incomplete attempts) before coaching begins. `reflection-development.ts` tracks named approaches, baseline separation, optimization states, and open revisit targets across turns.
 
 ## Responsibility
 Defines the pre-reflection learner check-in intake schemas (`lib/reflection-intake.ts`) and the longitudinal approach-evolution, optimization, and revisit tracking model (`lib/reflection-development.ts`) carried across reflection turns and into debrief/focused learning.

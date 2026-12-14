@@ -8,7 +8,7 @@ files:
   - lib/harnesses/debrief-synthesizer/schema.ts
   - lib/harnesses/debrief-synthesizer/types.ts
   - lib/harnesses/debrief-synthesizer/validator.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -32,6 +32,9 @@ summary: "Synthesizes the post-reflection Evaluation debrief (summary, strengths
 ---
 
 # Debrief Synthesizer
+
+> [!abstract] At a glance
+> `synthesizeDebrief` generates post-reflection summaries, grounded strengths/gaps, key moments, and a rubric-isolated practice exercise either during background warmup or on demand. Deterministic normalization and `validateDebriefOutput` verify every sequence and verbatim learner quote while stripping prompt rubric leaks.
 
 ## Responsibility
 Synthesizes the post-reflection `Evaluation` debrief (`summary`, `strengths`, `gaps`, `moments`, and focused practice `exercise` + `rubric`) offline or on background warmup after live reflection turns, enforcing strict evidence grounding and prompt/rubric separation.
