@@ -6,7 +6,7 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:08173b083bcf76258f9ff8fd82964db5240ddcc8947ca3d3d8e98aa645e7ed51"
+generated_hash: "sha256:84989dd95ea2aedffa12046fdf0d741488c9f5bd72ae2eee14bcf64c7c1936d4"
 ---
 
 # Workspace Shell and Routing components
@@ -20,7 +20,7 @@ generated_hash: "sha256:08173b083bcf76258f9ff8fd82964db5240ddcc8947ca3d3d8e98aa6
 | [App Router and Paths](./app-router-and-paths.md) | Provides the Next.js App Router entry points, forced-dark Mantine v8 theme configuration, global design tokens/stylesheets, and bidirectional canonical URL path parsing/formatting (AppRoute) so every deep… | active |
 | [Editor Surface and Terminal](./editor-surface-and-terminal.md) | Provides the center editor chrome (EditorSurface with single/multi-file tabs and diagnostics/save status bar), the interactive TerminalPane for live compile/run output and run history, and the… | active |
 | [File Explorer and Tree](./file-explorer-and-tree.md) | Validates and constructs deterministic hierarchical project trees (lib/file-tree.ts) and renders the interactive multi-file FileExplorer dock pane with inline CRUD, drag-and-drop reparenting, folder auto-expansion, and portal… | active |
-| [Modular Dockable Workbench (Standalone IDE and Built-in Extensions)](./modular-dockable-workbench.md) | Assembles the packaged workbench shell into a batteries-included browser IDE (<DefaultWorkbench /> in @cue2code/ide), mounts it full-viewport at /ide, and provides the built-in extension panes… | active |
+| [Modular Dockable Workbench (Standalone IDE and Built-in Extensions)](./modular-dockable-workbench.md) | Assembles the standalone browser IDE (<DefaultWorkbench /> in @cue2code/ide) at /ide and wires built-in WorkbenchExtensionHost panes for Search, Outline, Settings, AI assistant, command palette, and… | active |
 | [Modular Workbench Shell](./modular-workbench-shell.md) | Implements the feature-flagged, dockable 3-zone IDE layout (left, right, bottom around a center editor stage) with drag-and-drop window docking, tab reordering, localStorage layout persistence, responsive… | active |
 | [Onboarding and Settings](./onboarding-and-settings.md) | Implements the 5-step first-run profile onboarding wizard (WelcomeOnboarding), the three-stage browser extension setup screen at /extension (ExtensionSetupWizard, derived by deriveExtensionSetup), the tabbed SettingsView hub for… | active |
 | [Overlay Toast System](./overlay-toast-system.md) | Provides a priority-ordered, deduplicated notification queue (lib/toast-queue.ts) and an interactive stacked ToastDeck (ToastProvider + useManagedToast) with RAF-animated auto-dismiss rings, wheel/button deck cycling, and content-keyed dismissal… | active |

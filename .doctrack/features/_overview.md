@@ -6,7 +6,7 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:99592e2c5748e5a05b9a908e822899a571d83e9737fab65f83066c36d3a717a8"
+generated_hash: "sha256:6a60d4c8ae2173efee38bc14512d92ecdde61c308b7ffda0ebbfcd968155ca90"
 ---
 
 # Features
@@ -17,13 +17,13 @@ generated_hash: "sha256:99592e2c5748e5a05b9a908e822899a571d83e9737fab65f83066c36
 
 | Feature | What it does | Components | Status |
 | --- | --- | --- | --- |
-| [Advent of Code Workbench](./advent-of-code-workbench.md) | Provides an untimed, local-first Advent of Code 2026 workbench (/aoc and /aoc/day/[day]) where learners solve multi-file projects across all 6 languages (Java 25, C++23, Python… | 5 | active |
+| [Advent of Code Workbench](./advent-of-code-workbench.md) | Provides an untimed, local-first Advent of Code 2026 workbench (/aoc and /aoc/day/[day]) across all 6 languages with browser WASM or local toolchain execution, extension-bridge puzzle… | 5 | active |
 | [Agent Eval Suite](./agent-eval-suite.md) | Provides Cue2Code's optional isolated offline/live benchmarking infrastructure (evalSuite capability, off by default; opt in locally via C2C_ENABLE_EVAL_SUITE=1 or npm run dev:evals), multi-turn simulated learner rollouts… | 5 | active |
-| [Agent Runtime and Harness](./agent-runtime-and-harness.md) | Provides Cue2Code's multi-provider AI execution layer (Codex app-server, ACP subprocess adapters, and OpenAI-compatible HTTP endpoints), per-feature Low/Custom model routing, unified parallel/serial tool dispatch, two-stage evidence… | 7 | active |
+| [Agent Runtime and Harness](./agent-runtime-and-harness.md) | Provides Cue2Code's multi-provider AI execution layer (Codex app-server, ACP subprocess adapters, and OpenAI-compatible HTTP endpoints), per-feature Low/Custom model routing, unified parallel/serial tool dispatch, two-stage evidence… | 8 | active |
 | [Assessment and Recording](./assessment-and-recording.md) | Manages the timed coding assessment lifecycle, immutable UTF-16 edit/event recording and checkpointed replay, active solving-time and pause accounting, LeetCode test-case editing and judge result inspection… | 6 | active |
 | [Coaching and Reflection](./coaching-and-reflection.md) | Drives Cue2Code's evidence-grounded post-assessment coaching lifecycle across the "review" and "learn" phases: pre-reflection intake, a 3-stage forensic Question Review pipeline over recorded coding sessions, replay-synchronized… | 7 | active |
 | [Diagnostics, Feedback, and Reports](./diagnostics-feedback-and-reports.md) | Provides Cue2Code's local-first AI observability, token/usage accounting, live in-chat agent activity projection, structured human-AI feedback dataset capture, and global visual problem reporting with DOM element… | 6 | active |
-| [Editor and Languages](./editor-and-languages.md) | Delivers Cue2Code's multi-language IDE experience for all 6 languages (Java 25, C++23, Python 3.14, JavaScript ES2024, TypeScript 7, and Rust) inside Monaco, pairing zero-companion open-source… | 6 | active |
+| [Editor and Languages](./editor-and-languages.md) | Delivers Cue2Code's Monaco IDE across Java, C++, Python, JavaScript, TypeScript, and Rust using browser WASM language servers with optional local fallbacks, runnable gutters, comment spellchecking… | 6 | active |
 | [LeetCode Bridge and Catalog](./leetcode-bridge-and-catalog.md) | Bridges the Cue2Code web app (https://cue2code.com and local dev) to the user's authenticated browser sessions on LeetCode and Advent of Code 2026 via an MV3… | 5 | active |
 | [Platform Runtime and Blob Seams](./platform-runtime-and-blob-seams.md) | Provides vendor-neutral extension seams for request authorization, runtime capability gating, LLM gateway concurrency/failover/metering, background job dispatching, distributed abort/lock coordination, trace preprocessing, pluggable binary object storage… | 0 | active |
 | [Promptbook Reference Help](./promptbook-reference-help.md) | Provides Promptbook, Cue2Code's spoiler-guarded, multi-thread API and syntax reference assistant across all 6 languages (Java 25, C++23, Python 3.14, JavaScript, TypeScript 7, and Rust). | 5 | active |
