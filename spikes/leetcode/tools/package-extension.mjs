@@ -30,6 +30,7 @@ const REQUIRED_EXTENSION_FILES = [
   "client.mjs",
   "aoc-client.mjs",
   "setup.html",
+  "setup.css",
   "setup.mjs",
   "icons/icon-16.png",
   "icons/icon-32.png",
@@ -124,6 +125,11 @@ export async function packageExtension({
   const version = baseManifest.version;
   if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
     throw new Error(`Invalid extension manifest version: ${String(version)}`);
+  }
+
+  const description = baseManifest.description;
+  if (typeof description !== "string" || description.length > 132) {
+    throw new Error("Extension manifest description must be a string of at most 132 characters.");
   }
 
   const fileMap = await collectFiles(resolvedExtDir);

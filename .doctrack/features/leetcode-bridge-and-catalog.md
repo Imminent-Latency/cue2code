@@ -8,6 +8,7 @@ files:
   - spikes/leetcode/extension/manifest.json
   - spikes/leetcode/extension/permission-scopes.mjs
   - spikes/leetcode/extension/setup.html
+  - spikes/leetcode/extension/setup.css
   - spikes/leetcode/extension/setup.mjs
   - spikes/leetcode/extension/background.mjs
   - packages/companion/src/server.mjs
@@ -34,7 +35,7 @@ files:
   - components/problem-catalog.tsx
   - components/problem-description.tsx
   - components/practice-library.tsx
-last_updated: 2026-12-11
+last_updated: 2026-12-12
 status: active
 tags:
   - doctrack/type/feature
@@ -101,6 +102,7 @@ flowchart TD
 - **Security & Cookie Boundary**: The extension never reads `LEETCODE_SESSION` or AoC `session` cookie values (`cookies.onChanged` inspects only cookie name, domain, and removal state); Chromium attaches cookies automatically via `credentials: 'include'`, and `BrowserSession` inspects only `csrftoken` for `x-csrftoken` POST headers.
 - **No Auto-Retry on Judge Writes**: `Bridge.start()` writes `state: 'sending'` to `chrome.storage.local` before `POST`ing to LeetCode and transitions interrupted writes to `state: 'unknown'` rather than replaying submissions automatically.
 - **Multi-ID Extension Resolution**: `lib/browser.ts` checks configured Chrome Web Store IDs (`NEXT_PUBLIC_C2C_EXTENSION_ID`, comma/whitespace separated) and falls back to `DEV_EXTENSION_ID = "lodbloofininlhaelhppdkahkfiglmbm"` (derived from the RSA public key in `spikes/leetcode/extension/manifest.json`), caching the active extension ID for both `bridge()` and `ExtensionAcpClient`.
+- **Extension options**: Chrome’s options page shows the current grant for each practice site. It can remove either host permission independently and links to Cue2Code’s sign-in setup.
 - **Origin Guard**: `Bridge.checkSender` accepts top-level, non-incognito tabs at `http://127.0.0.1:4318`, `http://localhost:4318`, and `https://cue2code.com` (plus any `--origin https://...` configured via `prepare-extension.mjs` or `package-extension.mjs`).
 
 The library waits for the bridge probe before requesting problems. When the extension is undetected, its setup action opens Settings → Connections.
