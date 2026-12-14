@@ -7,11 +7,12 @@ import path from 'node:path';
 import {unzipSync} from 'fflate';
 import {Bridge,checkSender,hash} from '../extension/bridge.mjs';
 import {packageExtension} from '../tools/package-extension.mjs';
-import {BrowserSession,AocBrowserSession,rejectionDetail} from '../extension/browser-session.mjs';
-import {JudgeHeaders,judgeHeaderRule,aocHeaderRule} from '../extension/judge-headers.mjs';
+import {BrowserSession,AocBrowserSession,SystemsCheckBrowserSession,LocalOllamaSession,validateLocalLlmRequest,rejectionDetail} from '../extension/browser-session.mjs';
+import {JudgeHeaders,judgeHeaderRule,aocHeaderRule,systemsCheckHeaderRule,localLlmHeaderRules} from '../extension/judge-headers.mjs';
 import {ACP_HOST_NAME,ACP_PORT_NAME,MAX_PAGE_ENVELOPE_BYTES,createAcpRelay} from '../extension/acp-relay.mjs';
 import {LeetCodeClient,isRemoteJudgeId} from '../client.mjs';
 import {AocClient,parseAocCalendar,parseAocDay,parseAocSubmitResponse} from '../aoc-client.mjs';
+import {SystemsCheckClient,parseSystemsCheckStatus,parseSystemsCheckMissionsPage,parseSystemsCheckMission,extractSystemsCheckCsrfToken,parseSystemsCheckSubmitResponse} from '../systemscheck-client.mjs';
 const sender={url:'http://127.0.0.1:4318/',frameId:0,tab:{id:1,incognito:false}};
 const args={kind:'submit',slug:'two-sum',code:'class Solution {}',idempotencyKey:'test-0000000000000001'};
 function setup(overrides={}){
@@ -98,14 +99,14 @@ test('judge diagnostics send no executable payload and never repeat a rejected P
   for(const {url,options} of requests){assert.match(url,/two-sum\/(interpret_solution|submit)\/$/);assert.deepEqual(JSON.parse(options.body),{});}
   assert.ok(result.every(r=>r.error.includes('CSRF')));assert.doesNotMatch(JSON.stringify(result),/private/);
 });
-test('package has minimal core permissions, lazy optional permissions, and only LeetCode + AoC optional access',async()=>{
+test('package has minimal core permissions, lazy optional permissions, and only LeetCode, AoC, Systems Check, and Local Ollama optional access',async()=>{
   const manifest=JSON.parse(await readFile(new URL('../extension/manifest.json',import.meta.url),'utf8'));
-  assert.deepEqual(manifest.permissions,['storage']);assert.deepEqual(manifest.optional_permissions,['cookies','declarativeNetRequestWithHostAccess','nativeMessaging']);assert.equal(manifest.host_permissions,undefined);assert.deepEqual(manifest.optional_host_permissions,['https://leetcode.com/*','https://adventofcode.com/*']);assert.equal(manifest.content_scripts,undefined);
+  assert.deepEqual(manifest.permissions,['storage']);assert.deepEqual(manifest.optional_permissions,['cookies','declarativeNetRequestWithHostAccess','nativeMessaging']);assert.equal(manifest.host_permissions,undefined);assert.deepEqual(manifest.optional_host_permissions,['https://leetcode.com/*','https://adventofcode.com/*','https://systemscheck.dev/*','http://127.0.0.1/*','http://localhost/*']);assert.equal(manifest.content_scripts,undefined);
 });
 test('preparing the unpacked bridge preserves its identity, guided setup and optional permissions', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'cue2code-extension-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  for (const file of ['extension', 'tools', 'client.mjs', 'aoc-client.mjs']) {
+  for (const file of ['extension', 'tools', 'client.mjs', 'aoc-client.mjs', 'systemscheck-client.mjs']) {
     await cp(new URL('../' + file, import.meta.url), path.join(root, file), { recursive: true });
   }
   await mkdir(path.join(root, 'public'));
@@ -477,13 +478,17 @@ test('background worker handles permissionsStatus, requestPermissions scopes, an
       async contains(q){
         if(q.origins?.includes('https://leetcode.com/*'))return grantedPerms.has('leetcode');
         if(q.origins?.includes('https://adventofcode.com/*'))return grantedPerms.has('aoc');
+        if(q.origins?.includes('https://systemscheck.dev/*'))return grantedPerms.has('systemscheck');
+        if(q.origins?.includes('http://127.0.0.1/*')||q.origins?.includes('http://localhost/*'))return grantedPerms.has('ollama');
         if(q.permissions?.includes('nativeMessaging'))return grantedPerms.has('nativeMessaging');
-        if(q.permissions?.includes('declarativeNetRequestWithHostAccess'))return grantedPerms.has('leetcode')||grantedPerms.has('aoc');
+        if(q.permissions?.includes('declarativeNetRequestWithHostAccess'))return grantedPerms.has('leetcode')||grantedPerms.has('aoc')||grantedPerms.has('systemscheck')||grantedPerms.has('ollama');
         return grantedPerms.has(keyFor(q));
       },
       async request(q){
         if(q.origins?.includes('https://leetcode.com/*')){grantedPerms.add('leetcode');exposeCookiesApi=true;return true;}
         if(q.origins?.includes('https://adventofcode.com/*')){grantedPerms.add('aoc');exposeCookiesApi=true;return true;}
+        if(q.origins?.includes('https://systemscheck.dev/*')){grantedPerms.add('systemscheck');exposeCookiesApi=true;return true;}
+        if(q.origins?.includes('http://127.0.0.1/*')||q.origins?.includes('http://localhost/*')){grantedPerms.add('ollama');return true;}
         if(q.permissions?.includes('nativeMessaging')){grantedPerms.add('nativeMessaging');return true;}
         return false;
       }
@@ -513,8 +518,14 @@ test('background worker handles permissionsStatus, requestPermissions scopes, an
     const initialStatus=await callBg({protocol:1,op:'permissionsStatus'});
     assert.equal(initialStatus.ok,true);
     assert.equal(initialStatus.data.leetcodePermission,false);
+    assert.equal(initialStatus.data.systemsCheckPermission,false);
+    assert.equal(initialStatus.data.localOllamaPermission,false);
     assert.equal(initialStatus.data.nativeMessagingPermission,false);
     assert.equal(cookieChangedListeners.length,0);
+
+    const blockedLocalLlm=await callBg({protocol:1,op:'localLlmRequest',args:{url:'http://127.0.0.1:11434/api/tags',method:'GET'}});
+    assert.equal(blockedLocalLlm.ok,false);
+    assert.equal(blockedLocalLlm.errorCode,'LOCAL_LLM_PERMISSION_MISSING');
 
     const invalidScope=await callBg({protocol:1,op:'requestPermissions',args:{scope:'unknown'}});
     assert.equal(invalidScope.ok,false);
@@ -526,6 +537,19 @@ test('background worker handles permissionsStatus, requestPermissions scopes, an
     assert.equal(grantLc.data.capabilities.leetcodePermission,true);
     assert.equal(grantLc.data.capabilities.judgeHeaderPermission,true);
     assert.equal(cookieChangedListeners.length,1);
+
+    const grantSc=await callBg({protocol:1,op:'requestPermissions',args:{scope:'systemscheck'}});
+    assert.equal(grantSc.ok,true);
+    assert.equal(grantSc.data.capabilities.systemsCheckPermission,true);
+
+    const grantOllama=await callBg({protocol:1,op:'requestPermissions',args:{scope:'ollama'}});
+    assert.equal(grantOllama.ok,true);
+    assert.equal(grantOllama.data.capabilities.localOllamaPermission,true);
+
+    const ping=await callBg({protocol:1,op:'ping'});
+    assert.equal(ping.ok,true);
+    assert.equal(ping.data.systemsCheckPermission,true);
+    assert.equal(ping.data.localOllamaPermission,true);
 
     const grantNm=await callBg({protocol:1,op:'requestPermissions',args:{scope:'nativeMessaging'}});
     assert.equal(grantNm.ok,true);
@@ -621,4 +645,237 @@ test('packageExtension rejects a manifest description over 132 characters',async
     packageExtension({extensionDir,outDir:extensionDir,syncClients:false}),
     /description must be a string of at most 132 characters/,
   );
+});
+
+test('systemsCheckHeaderRule, localLlmHeaderRules, and JudgeHeaders manage rule lifecycles safely',async()=>{
+  const scRule=systemsCheckHeaderRule('/missions/1/parts/2/answer',fixtureExtensionId);
+  assert.deepEqual(scRule.condition,{
+    urlFilter:'|https://systemscheck.dev/missions/1/parts/2/answer|',
+    initiatorDomains:[fixtureExtensionId],
+    requestMethods:['post'],
+    resourceTypes:['xmlhttprequest'],
+  });
+  assert.deepEqual(scRule.action.requestHeaders,[
+    {header:'Origin',operation:'set',value:'https://systemscheck.dev'},
+    {header:'Referer',operation:'set',value:'https://systemscheck.dev/missions/1'},
+  ]);
+  for(const bad of ['/missions/0/parts/1/answer','/missions/1/input','https://evil.test/']){
+    assert.throws(()=>systemsCheckHeaderRule(bad,fixtureExtensionId));
+  }
+
+  const llmRules=localLlmHeaderRules(fixtureExtensionId);
+  assert.deepEqual(llmRules.map(r=>r.condition.urlFilter),['|http://127.0.0.1^','|http://localhost^','|http://[::1]^']);
+  for(const rule of llmRules){
+    assert.deepEqual(rule.action.requestHeaders,[{header:'Origin',operation:'remove'}]);
+  }
+
+  const events=[];
+  const headers=new JudgeHeaders({
+    extensionId:fixtureExtensionId,
+    netRequest:{
+      updateSessionRules:async u=>{
+        events.push({remove:u.removeRuleIds,add:u.addRules?.map(r=>r.id)});
+      },
+    },
+  });
+  await headers.runSystemsCheck('/missions/1/parts/1/answer','POST',async()=>{events.push('sc-post');});
+  await headers.runSystemsCheck('/missions/1','GET',async()=>{events.push('sc-get');});
+
+  // Two concurrent runLocalLlm calls install rules once and remove only when refcount hits 0,
+  // while never blocking a queued judge/SC rule or vice versa.
+  let releaseLlm1;
+  const llm1=headers.runLocalLlm(()=>new Promise(r=>{releaseLlm1=r;}));
+  const llm2=headers.runLocalLlm(async()=>'ok2');
+  await new Promise(r=>setTimeout(r,10));
+  await headers.runSystemsCheck('/missions/2/parts/1/answer','POST',async()=>{events.push('sc-post-2');});
+  releaseLlm1('ok1');
+  assert.deepEqual(await Promise.all([llm1,llm2]),['ok1','ok2']);
+
+  assert.equal(events.some(e=>e==='sc-get'),true);
+  assert.equal(events.some(e=>e==='sc-post-2'),true);
+  const llmInstalls=events.filter(e=>Array.isArray(e.add)&&e.add.includes(4));
+  const llmRemovals=events.filter(e=>!e.add&&Array.isArray(e.remove)&&e.remove.includes(4));
+  assert.equal(llmInstalls.length,1);
+  assert.equal(llmRemovals.length,1);
+});
+
+test('SystemsCheckBrowserSession enforces endpoints, same-origin redirects, /login sign-out, and error codes',async()=>{
+  const requests=[];
+  const session=new SystemsCheckBrowserSession({
+    cookies:{get:async details=>details.url==='https://systemscheck.dev/'&&details.name==='session'?{value:'sc-secret'}:null},
+    fetcher:async(url,options)=>{
+      requests.push({url,options});
+      if(url.endsWith('/input')){
+        return {ok:true,status:200,url:'https://systemscheck.dev/missions/1/input',text:async()=>'t=0 #0 disabled\n'};
+      }
+      return {ok:true,status:200,url,text:async()=>'<html>ok</html>'};
+    },
+  });
+  assert.equal(await session.requestText('/missions/1/input',{authenticated:true}),'t=0 #0 disabled\n');
+  assert.equal(requests[0].options.headers.Cookie,undefined);
+  await assert.rejects(session.requestText('/missions/1/input',{method:'POST'}));
+  await assert.rejects(session.requestText('/account'));
+
+  const loginRedirect=new SystemsCheckBrowserSession({
+    cookies:{get:async()=>({value:'stale'})},
+    fetcher:async()=>({ok:true,status:200,url:'https://systemscheck.dev/login?next=/missions/1',text:async()=>''}),
+  });
+  await assert.rejects(loginRedirect.requestText('/missions/1',{authenticated:true}),err=>err.code==='SIGNED_OUT');
+
+  const wrongOrigin=new SystemsCheckBrowserSession({
+    cookies:{get:async()=>({value:'ok'})},
+    fetcher:async()=>({ok:true,status:200,url:'https://evil.example/login',text:async()=>''}),
+  });
+  await assert.rejects(wrongOrigin.requestText('/missions/1',{authenticated:true}),err=>err.code==='NETWORK_ERROR');
+
+  for(const [status,code] of [[401,'SIGNED_OUT'],[403,'SIGNED_OUT'],[404,'NOT_FOUND'],[429,'RATE_LIMITED'],[500,'HTTP_ERROR']]){
+    const errSession=new SystemsCheckBrowserSession({
+      cookies:{get:async()=>({value:'ok'})},
+      fetcher:async()=>({ok:false,status,url:'https://systemscheck.dev/missions',text:async()=>''}),
+    });
+    await assert.rejects(errSession.requestText('/missions'),err=>err.code===code);
+  }
+});
+
+test('LocalOllamaSession validates loopback endpoints, strips unsafe headers, enforces redirect error, and rethrows MISSING_PERMISSION',async()=>{
+  const validGet=validateLocalLlmRequest({url:'http://127.0.0.1:11434/api/tags',method:'GET',headers:{Authorization:'Bearer x','X-Evil':'drop',Cookie:'no'}});
+  assert.equal(validGet.method,'GET');
+  assert.deepEqual(validGet.headers,{Authorization:'Bearer x'});
+
+  const validPost=validateLocalLlmRequest({url:'http://localhost:11434/v1/chat/completions',method:'POST',body:'{"model":"qwen"}'});
+  assert.equal(validPost.method,'POST');
+  assert.equal(validPost.body,'{"model":"qwen"}');
+
+  for(const bad of [
+    {url:'https://api.openai.com/v1/models',method:'GET'},
+    {url:'http://user:pass@127.0.0.1:11434/api/tags',method:'GET'},
+    {url:'http://127.0.0.1:11434/api/pull',method:'POST'},
+    {url:'http://127.0.0.1:11434/v1/models',method:'POST'},
+    {url:'http://127.0.0.1:11434/v1/chat/completions',method:'GET'},
+    {url:'http://127.0.0.1:11434/v1/chat/completions',method:'DELETE'},
+  ]){
+    assert.throws(()=>validateLocalLlmRequest(bad),err=>err.code==='INVALID_LOCAL_LLM_URL');
+  }
+
+  const seen=[];
+  const session=new LocalOllamaSession({
+    fetcher:async(url,init)=>{
+      seen.push({url,init});
+      return new Response(JSON.stringify({models:[{name:'qwen3:8b'}]}),{status:200,headers:{'Retry-After':'3'}});
+    },
+  });
+  const res=await session.request({url:'http://127.0.0.1:11434/api/tags',method:'GET'});
+  assert.equal(res.ok,true);
+  assert.equal(res.status,200);
+  assert.equal(res.retryAfter,'3');
+  assert.equal(seen[0].init.redirect,'error');
+  assert.equal(seen[0].init.credentials,'omit');
+
+  const permErrSession=new LocalOllamaSession({
+    judgeHeaders:{runLocalLlm:async()=>{throw Object.assign(new Error('Missing DNR'),{code:'MISSING_PERMISSION'});}},
+  });
+  await assert.rejects(permErrSession.request({url:'http://127.0.0.1:11434/v1/models',method:'GET'}),err=>err.code==='MISSING_PERMISSION');
+});
+
+test('SystemsCheckClient parses status, paginated missions, dynamic parts, CSRF extraction, and submit verdicts',async()=>{
+  const pages={
+    '/':'<button type="button" data-account-toggle>cadet: orion@ship.dev</button>',
+    '/missions':'<ul class="mission-list"><li class="mission-complete"><a href="/missions/1"><span>1 :: critical capacity</span><span class="mission-status">2 / 2</span></a></li><li><a href="/missions/2"><span>2 :: relay drift</span><span class="mission-status">0 / 3</span></a></li></ul><nav class="pagination">page 1 / 2 <a href="/missions?page=2">next</a></nav>',
+    '/missions?page=2':'<ul class="mission-list"><li><a><span>3 :: locked core</span><span class="mission-status" data-countdown="2026-12-20T00:00:00Z">locked</span></a></li></ul><nav class="pagination">page 2 / 2</nav>',
+    '/missions/1':'<button data-account-toggle>cadet: orion@ship.dev</button><p class="mission-published">published 2026-07-19</p><section id="part-1"><p class="mission-stat">part 1</p><article class="mission-doc"><h1>critical capacity</h1><pre><code>t=0 #0 disabled\nt=1 #0 enabled\n</code></pre></article><form id="submit-1" action="/missions/1/parts/1/answer" method="post"><input type="hidden" name="csrf_token" value="csrf-part-1" /></form></section><section id="part-2"><p class="mission-locked">part 2 locked // solve the previous part to unlock.</p></section><section id="part-3"><p class="mission-locked">part 3 locked</p></section><a href="/missions/1/input">input</a>',
+  };
+  const posts=[];
+  const client=new SystemsCheckClient({
+    requestText:async(endpoint,opts={})=>{
+      if(opts.method==='POST'){
+        posts.push({endpoint,formBody:opts.formBody});
+        return '<button data-account-toggle>cadet: orion@ship.dev</button><div class="toast toast-success">Transmitted successfully! Part 1 accepted.</div><section id="part-1" class="mission-solved"><article class="mission-doc"><h1>critical capacity</h1></article></section><section id="part-2"><article class="mission-doc"><p>Part 2 details</p></article><form id="submit-2" action="/missions/1/parts/2/answer" method="post"><input type="hidden" name="csrf_token" value="csrf-part-2" /></form></section><section id="part-3"><p class="mission-locked">part 3 locked</p></section>';
+      }
+      return pages[endpoint]??'';
+    },
+  });
+
+  const status=await client.status();
+  assert.equal(status.isSignedIn,true);
+  assert.equal(status.username,'orion@ship.dev');
+
+  const catalog=await client.missions();
+  assert.equal(catalog.missions.length,3);
+  assert.deepEqual(catalog.missions.map(m=>({id:m.id,unlocked:m.unlocked,complete:m.complete})),[
+    {id:1,unlocked:true,complete:true},
+    {id:2,unlocked:true,complete:false},
+    {id:3,unlocked:false,complete:false},
+  ]);
+
+  const mission=await client.mission(1);
+  assert.equal(mission.title,'critical capacity');
+  assert.equal(mission.parts.length,3);
+  assert.equal(mission.examples[0].input,'t=0 #0 disabled\nt=1 #0 enabled');
+  assert.equal(JSON.stringify(mission).includes('csrf-part-1'),false);
+  assert.equal(extractSystemsCheckCsrfToken(pages['/missions/1'],1,1),'csrf-part-1');
+
+  const submit=await client.submit(1,1,' 7 ');
+  assert.equal(submit.verdict,'correct');
+  assert.equal(posts.length,1);
+  assert.match(posts[0].formBody,/csrf_token=csrf-part-1&answer=7/);
+
+  const signedOutFallback=parseSystemsCheckMission('<article class="mission-doc"><h1>public teaser</h1></article>',4);
+  assert.equal(signedOutFallback.isSignedIn,false);
+  assert.equal(signedOutFallback.parts.length,1);
+
+  assert.equal(parseSystemsCheckSubmitResponse('<button data-account-toggle>cadet: x</button><div class="toast">Please slow down, wait 12s</div>',1,1).waitSeconds,12);
+});
+
+test('Bridge Systems Check ops, sc-login auto-close, and non-blocking localLlmRequest work concurrently',async()=>{
+  let records={},signedIn=false,nextWinId=20,releaseJudge;
+  const judgeEntered=new Promise(resolve=>{
+    // capture resolver in closure
+    void resolve;
+  });
+  let notifyJudgeEntered;
+  const waitJudgeEntered=new Promise(r=>{notifyJudgeEntered=r;});
+  const created=[],removed=[];
+  const storage={get:async key=>structuredClone(key?{[key]:records[key]}:records),set:async v=>{Object.assign(records,structuredClone(v));}};
+  const scClient={
+    status:async()=>signedIn?{isSignedIn:true,username:'cadet1',state:'ready'}:{isSignedIn:false,state:'signed-out'},
+    missions:async()=>({isSignedIn:signedIn,missions:[]}),
+    mission:async m=>({mission:m,title:'Mission '+m,parts:[]}),
+    input:async()=>'sc-input\n',
+    submit:async(m,p,a)=>({missionId:m,part:p,answer:a,verdict:'correct'}),
+  };
+  const bridge=new Bridge({
+    client:{
+      status:async()=>({isSignedIn:true,username:'lc'}),
+      problem:async()=>({questionId:'1',title:'Two Sum',javaStarter:'class Solution {}',exampleInputs:{raw:'1'},locked:false}),
+      execute:()=>{notifyJudgeEntered();return new Promise(r=>{releaseJudge=r;});},
+      result:async()=>({state:'SUCCESS'}),
+      submission:async()=>({}),
+    },
+    scClient,
+    localLlmSession:new LocalOllamaSession({
+      fetcher:async()=>new Response(JSON.stringify({data:[{id:'qwen3:8b'}]}),{status:200}),
+    }),
+    storage,
+    windows:{create:async opts=>{const id=++nextWinId;created.push({id,...opts});return {id};},update:async()=>{},remove:async id=>{removed.push(id);}},
+    tabs:{update:async()=>{}},
+  });
+
+  await assert.rejects(bridge.dispatch({protocol:1,op:'scInput',args:{mission:1}},sender),err=>err.code==='SIGNED_OUT');
+  await bridge.dispatch({protocol:1,op:'openAuthWindow',args:{mode:'sc-login'}},sender);
+  assert.equal(created[0].url,'https://systemscheck.dev/login');
+  assert.deepEqual(await bridge.onSystemsCheckSessionCookieDetected(),{closed:false});
+  signedIn=true;
+  assert.deepEqual(await bridge.onSystemsCheckSessionCookieDetected(),{closed:true});
+  assert.deepEqual(removed,[21]);
+
+  // Start a slow queued LeetCode operation, then verify localLlmRequest resolves while it is still blocked.
+  const pendingJudge=bridge.dispatch({protocol:1,op:'start',args},sender);
+  await waitJudgeEntered;
+  assert.equal(typeof releaseJudge,'function');
+  const llmRes=await bridge.dispatch({protocol:1,op:'localLlmRequest',args:{url:'http://127.0.0.1:11434/v1/models',method:'GET'}},sender);
+  assert.equal(llmRes.ok,true);
+  assert.match(llmRes.text,/qwen3:8b/);
+  releaseJudge({submission_id:99});
+  assert.equal((await pendingJudge).remoteId,'99');
+  void judgeEntered;
 });

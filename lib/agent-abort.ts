@@ -77,6 +77,10 @@ export function aocHelpRunKey(day: number) {
   return `aoc-help:${day}`;
 }
 
+export function systemsCheckHelpRunKey(mission: number) {
+  return `sc-help:${mission}`;
+}
+
 export function hasActiveRun(key: string): boolean {
   return activeRuns.has(key);
 }

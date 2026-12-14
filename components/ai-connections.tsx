@@ -4,6 +4,7 @@ import { ArrowUpRight, Bot, RotateCcw } from "lucide-react";
 import { Button, Panel, SectionSwitch } from "./ui";
 import { ConnectionLine } from "./connections-view";
 import OpenAiProvidersCard from "./openai-providers-card";
+import type { LocalOllamaConnection } from "@/lib/local-ollama-bridge";
 
 export type AiSettingsSection = "models" | "providers";
 
@@ -46,12 +47,18 @@ export function AiSettingsSections({
 
 export function AiConnections({
   agentStatus,
+  localOllamaConnection,
   busy,
   onRefreshRuntimes,
+  onOpenExtensionSetup,
+  onRecheckExtension,
 }: {
   agentStatus: any;
+  localOllamaConnection?: LocalOllamaConnection;
   busy: boolean;
   onRefreshRuntimes: () => void;
+  onOpenExtensionSetup?: () => void;
+  onRecheckExtension?: () => void;
 }) {
   return (
     <div className="connections-page">
@@ -71,8 +78,14 @@ export function AiConnections({
                 <ConnectionLine
                   key={`${p.id}:${p.name}`}
                   ok={!!p.signedIn}
-                  label={`${p.name} · ${p.signedIn ? "Connected" : p.id === "openai-compat" ? "API key needed" : "Sign-in needed"}`}
-                  detail={p.detail}
+                  label={`${p.name} · ${p.signedIn ? "Connected" : p.id === "openai-compat" ? (p.transport === "Local via Cue2Code Bridge" ? "Extension setup or enable needed" : "API key needed") : "Sign-in needed"}`}
+                  detail={
+                    p.transport === "Local via Cue2Code Bridge" ||
+                    /extension/i.test(String(p.transport ?? "")) ||
+                    p.id === "acp-companion"
+                      ? `${p.detail}${/Cue2Code Bridge/i.test(String(p.detail)) ? "" : " (Requires Cue2Code Bridge extension)"}`
+                      : p.detail
+                  }
                   expected={p.expectedSummary}
                 />
               ))
@@ -110,7 +123,12 @@ export function AiConnections({
             </Button>
           </div>
         </Panel>
-        <OpenAiProvidersCard onProvidersChanged={onRefreshRuntimes} />
+        <OpenAiProvidersCard
+          localOllamaConnection={localOllamaConnection}
+          onProvidersChanged={onRefreshRuntimes}
+          onOpenExtensionSetup={onOpenExtensionSetup}
+          onRecheckExtension={onRecheckExtension}
+        />
       </div>
     </div>
   );

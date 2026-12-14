@@ -80,6 +80,10 @@ export async function syncExtensionClientFiles(rootUrl) {
     new URL("aoc-client.mjs", rootUrl),
     new URL("extension/aoc-client.mjs", rootUrl),
   );
+  await copyFile(
+    new URL("systemscheck-client.mjs", rootUrl),
+    new URL("extension/systemscheck-client.mjs", rootUrl),
+  );
 }
 
 if (

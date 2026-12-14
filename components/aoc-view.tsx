@@ -46,6 +46,7 @@ function formatCountdown(seconds: number): string {
 type AocViewProps = {
   connection: AocConnection;
   activeDayNumber?: number;
+  embedded?: boolean;
   onBridgeAction: () => void;
   onRecheckBridge: () => void;
   onOpenExtensionSetup: () => void;
@@ -54,40 +55,44 @@ type AocViewProps = {
 };
 
 export default function AocView(props: AocViewProps) {
-  const { connection, onOpenExtensionSetup, onRecheckBridge } = props;
+  const { connection, embedded = false, onOpenExtensionSetup, onRecheckBridge } = props;
   if (canOpenAoc(connection)) return <AocCalendarView {...props} />;
   const checking = connection.kind === "checking";
   const missing = connection.kind === "extension-missing";
+  const gatePanel = (
+    <Panel className="panel">
+      <EmptyState
+        icon={checking ? <LoaderCircle className="spin" size={20} /> : <Snowflake size={20} />}
+        action={checking ? undefined : (
+          <div className="connection-actions">
+            <Button className="button primary" onClick={onOpenExtensionSetup}>
+              Open extension setup <ArrowRight size={14} />
+            </Button>
+            <Button className="button secondary" onClick={onRecheckBridge}>
+              Check again <RotateCcw size={14} />
+            </Button>
+          </div>
+        )}
+      >
+        <span>
+          {checking ? "Checking for Cue2Code Bridge…" : missing
+            ? "Install the extension and allow access to adventofcode.com. You can browse puzzles without signing in."
+            : connection.detail}
+        </span>
+      </EmptyState>
+    </Panel>
+  );
+  if (embedded) return gatePanel;
   return (
     <div className="page-content aoc-page">
       <PageHeader title="Advent of Code" description="Cue2Code Bridge is required to open Advent of Code puzzles in this workspace." />
-      <Panel className="panel">
-        <EmptyState
-          icon={checking ? <LoaderCircle className="spin" size={20} /> : <Snowflake size={20} />}
-          action={checking ? undefined : (
-            <div className="connection-actions">
-              <Button className="button primary" onClick={onOpenExtensionSetup}>
-                Open extension setup <ArrowRight size={14} />
-              </Button>
-              <Button className="button secondary" onClick={onRecheckBridge}>
-                Check again <RotateCcw size={14} />
-              </Button>
-            </div>
-          )}
-        >
-          <span>
-            {checking ? "Checking for Cue2Code Bridge…" : missing
-              ? "Install the extension and allow access to adventofcode.com. You can browse puzzles without signing in."
-              : connection.detail}
-          </span>
-        </EmptyState>
-      </Panel>
+      {gatePanel}
     </div>
   );
 }
 
 function AocCalendarView({
-  connection, activeDayNumber, onBridgeAction, onActiveDayChange, onLanguageChange,
+  connection, activeDayNumber, embedded = false, onBridgeAction, onActiveDayChange, onLanguageChange,
 }: AocViewProps) {
   const [calendar, setCalendar] = useState<AocCalendar>(() =>
     defaultAocCalendar(),
@@ -307,6 +312,167 @@ function AocCalendarView({
       ? Math.max(0, calendar.nextUnlockEtaSeconds - etaElapsed)
       : undefined;
 
+  const toolbarBar = (
+    <div className="sc-manifest-bar">
+      <div className="sc-manifest-meta">
+        <span>
+          {connection.isSignedIn
+            ? "Untimed winter puzzles in six languages."
+            : "Sign in to Advent of Code for your personal input, stars and answer submissions."}
+        </span>{" "}
+        <a
+          className="aoc-site-link"
+          href={`https://adventofcode.com/${AOC_YEAR}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          adventofcode.com/{AOC_YEAR} <ArrowUpRight size={14} />
+        </a>
+      </div>
+      <div className="aoc-header-actions">
+        <div className="aoc-star-counter" title="Total stars earned in 2026">
+          <Star size={16} fill="currentColor" className="aoc-star-earned" />
+          <strong>
+            {displayedStars} / {maxStars}
+          </strong>
+        </div>
+        <Button
+          className="button secondary"
+          disabled={syncing}
+          onClick={() => void syncCalendar()}
+        >
+          <RefreshCw size={14} className={syncing ? "spin" : undefined} /> Sync
+          calendar
+        </Button>
+        {connection.kind !== "ready" && (
+          <Button className="button primary" onClick={onBridgeAction}>
+            {connection.actionLabel}
+            {connection.externalUrl ? (
+              <ArrowUpRight size={16} />
+            ) : (
+              <RotateCcw size={16} />
+            )}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+
+  const calendarGrid = loading ? (
+    <EmptyState icon={<LoaderCircle className="spin" size={20} />}>
+      Loading Advent of Code 2026…
+    </EmptyState>
+  ) : (
+    <div className="aoc-calendar-grid">
+      {calendar.days.map((d) => {
+        const summary = summaries.find((s) => s.day === d.day);
+        const stars = Math.max(d.stars, summary?.stars ?? 0) as 0 | 1 | 2;
+        const title = summary?.title ?? `Day ${d.day}`;
+        const isLocked = !d.unlocked && !summary;
+        const cardClass = [
+          "aoc-day-card",
+          isLocked ? "locked" : "unlocked",
+          isLocked && calendar.nextUnlockDay === d.day ? "next" : "",
+          stars === 2 ? "complete" : stars === 1 ? "partial" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+
+        return (
+          <button
+            key={d.day}
+            type="button"
+            className={cardClass}
+            disabled={isLocked || openingDay !== null}
+            onClick={() => void openDay(d.day)}
+          >
+            <div className="aoc-day-card-top">
+              <span className="aoc-day-number">
+                <Calendar size={14} /> Day {d.day}
+              </span>
+              <span className="aoc-stars" aria-label={`${stars} of 2 stars`}>
+                {isLocked ? (
+                  <Lock size={14} className="aoc-star-empty" />
+                ) : (
+                  <>
+                    <Star
+                      size={14}
+                      fill={stars >= 1 ? "currentColor" : "none"}
+                      className={
+                        stars >= 1 ? "aoc-star-earned" : "aoc-star-empty"
+                      }
+                    />
+                    <Star
+                      size={14}
+                      fill={stars >= 2 ? "currentColor" : "none"}
+                      className={
+                        stars >= 2 ? "aoc-star-earned" : "aoc-star-empty"
+                      }
+                    />
+                  </>
+                )}
+              </span>
+            </div>
+
+            <strong className="aoc-day-title" suppressHydrationWarning>
+              {openingDay === d.day ? (
+                <>
+                  <LoaderCircle size={14} className="spin" /> Opening…
+                </>
+              ) : isLocked ? (
+                calendar.nextUnlockDay === d.day && remainingEta !== undefined ? (
+                  <span className="aoc-unlock-countdown">
+                    <span className="aoc-unlock-label">Unlocks in</span>
+                    <span className="aoc-unlock-time">
+                      {formatCountdown(remainingEta)}
+                    </span>
+                  </span>
+                ) : (
+                  "Locked"
+                )
+              ) : title !== `Day ${d.day}` ? (
+                title
+              ) : (
+                "Open puzzle"
+              )}
+            </strong>
+
+            <div className="aoc-day-card-foot">
+              {summary?.hasInput && (
+                <span className="aoc-mini-pill">
+                  <CheckCircle2 size={14} /> Input
+                </span>
+              )}
+              {summary?.hasCode && summary.lastLanguage && (
+                <span className="aoc-mini-pill">
+                  <Code2 size={14} /> {languageConfig(summary.lastLanguage).label}
+                </span>
+              )}
+              {!isLocked && !summary?.hasCode && (
+                <span className="aoc-mini-pill muted">
+                  {stars === 2
+                    ? "Solved"
+                    : stars === 1
+                      ? "Part 2 ready"
+                      : "Ready to solve"}
+                </span>
+              )}
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  if (embedded) {
+    return (
+      <div className="sc-embedded">
+        {toolbarBar}
+        {calendarGrid}
+      </div>
+    );
+  }
+
   return (
     <div className="page-content aoc-page">
       <PageHeader
@@ -358,117 +524,7 @@ function AocCalendarView({
           </div>
         }
       />
-
-      {loading ? (
-        <EmptyState icon={<LoaderCircle className="spin" size={20} />}>
-          Loading Advent of Code 2026…
-        </EmptyState>
-      ) : (
-        <div className="aoc-calendar-grid">
-          {calendar.days.map((d) => {
-            const summary = summaries.find((s) => s.day === d.day);
-            const stars = Math.max(d.stars, summary?.stars ?? 0) as 0 | 1 | 2;
-            const title = summary?.title ?? `Day ${d.day}`;
-            const isLocked = !d.unlocked && !summary;
-            const cardClass = [
-              "aoc-day-card",
-              isLocked ? "locked" : "unlocked",
-              isLocked && calendar.nextUnlockDay === d.day ? "next" : "",
-              stars === 2 ? "complete" : stars === 1 ? "partial" : "",
-            ]
-              .filter(Boolean)
-              .join(" ");
-
-            return (
-              <button
-                key={d.day}
-                type="button"
-                className={cardClass}
-                disabled={isLocked || openingDay !== null}
-                onClick={() => void openDay(d.day)}
-              >
-                <div className="aoc-day-card-top">
-                  <span className="aoc-day-number">
-                    <Calendar size={14} /> Day {d.day}
-                  </span>
-                  <span
-                    className="aoc-stars"
-                    aria-label={`${stars} of 2 stars`}
-                  >
-                    {isLocked ? (
-                      <Lock size={14} className="aoc-star-empty" />
-                    ) : (
-                      <>
-                        <Star
-                          size={14}
-                          fill={stars >= 1 ? "currentColor" : "none"}
-                          className={
-                            stars >= 1 ? "aoc-star-earned" : "aoc-star-empty"
-                          }
-                        />
-                        <Star
-                          size={14}
-                          fill={stars >= 2 ? "currentColor" : "none"}
-                          className={
-                            stars >= 2 ? "aoc-star-earned" : "aoc-star-empty"
-                          }
-                        />
-                      </>
-                    )}
-                  </span>
-                </div>
-
-                <strong className="aoc-day-title" suppressHydrationWarning>
-                  {openingDay === d.day ? (
-                    <>
-                      <LoaderCircle size={14} className="spin" /> Opening…
-                    </>
-                  ) : isLocked ? (
-                    calendar.nextUnlockDay === d.day &&
-                    remainingEta !== undefined ? (
-                      <span className="aoc-unlock-countdown">
-                        <span className="aoc-unlock-label">Unlocks in</span>
-                        <span className="aoc-unlock-time">
-                          {formatCountdown(remainingEta)}
-                        </span>
-                      </span>
-                    ) : (
-                      "Locked"
-                    )
-                  ) : title !== `Day ${d.day}` ? (
-                    title
-                  ) : (
-                    "Open puzzle"
-                  )}
-                </strong>
-
-                <div className="aoc-day-card-foot">
-                  {summary?.hasInput && (
-                    <span className="aoc-mini-pill">
-                      <CheckCircle2 size={14} /> Input
-                    </span>
-                  )}
-                  {summary?.hasCode && summary.lastLanguage && (
-                    <span className="aoc-mini-pill">
-                      <Code2 size={14} />{" "}
-                      {languageConfig(summary.lastLanguage).label}
-                    </span>
-                  )}
-                  {!isLocked && !summary?.hasCode && (
-                    <span className="aoc-mini-pill muted">
-                      {stars === 2
-                        ? "Solved"
-                        : stars === 1
-                          ? "Part 2 ready"
-                          : "Ready to solve"}
-                    </span>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {calendarGrid}
     </div>
   );
 }

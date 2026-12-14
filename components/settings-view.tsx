@@ -12,8 +12,9 @@ export const SETTINGS_PAGE_LABELS: Record<SettingsPage, string> = {
   connections: "Connections",
   data: "Data & snapshots",
   reports: "Reports",
+  library: "Problem library",
 };
-const ORDER: SettingsPage[] = ["profiles", "account", "ai", "ide", "connections", "data", "reports"];
+const ORDER: SettingsPage[] = ["profiles", "account", "ai", "ide", "connections", "data", "reports", "library"];
 
 // Settings hub: one page title plus the second-level tab strip. Workspace
 // builds each nested page element (they need its state) and passes them in;
@@ -22,7 +23,10 @@ export type SettingsViewProps = {
   page: SettingsPage;
   pending?: ReactNode;
   onPageChange: (page: SettingsPage) => void;
-  pages: Record<Exclude<SettingsPage, "account">, ReactNode> & { account?: ReactNode };
+  pages: Record<Exclude<SettingsPage, "account" | "library">, ReactNode> & {
+    account?: ReactNode;
+    library?: ReactNode;
+  };
 };
 
 export default function SettingsView({

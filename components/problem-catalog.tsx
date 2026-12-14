@@ -1,5 +1,5 @@
 "use client";
-import { Button, EmptyState, PageHeader, Panel, TextInput } from "./ui";
+import { Button, EmptyState, Panel, TextInput } from "./ui";
 import { useEffect, useState } from "react";
 import { Select } from "@mantine/core";
 import {
@@ -129,8 +129,10 @@ export default function ProblemCatalog({
     );
   };
   return (
-    <div className="page-content">
-      <PageHeader title="Problem library" />
+    <div className="settings-subpage library-page">
+      <p className="subpage-description">
+        Inspect available problems and launch a specific problem for diagnostics.
+      </p>
       <div className="library-tools">
         <TextInput
           aria-label="Search problems"

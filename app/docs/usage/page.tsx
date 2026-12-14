@@ -23,10 +23,12 @@ export default function DocsUsagePage() {
         <h2 className={styles.sectionTitle}>1. The practice loop</h2>
         <ul className={styles.proseList}>
           <li>
-            <strong>Timed assessment:</strong> Pick a problem from{" "}
-            <strong>Today</strong> or <strong>Problem library</strong> (or import one by
-            slug) and solve it in the browser IDE while keystrokes, edits, runs and
-            pauses are recorded on a timeline.
+            <strong>Timed assessment:</strong> Start a prescribed challenge from{" "}
+            <strong>Today</strong> and solve it in the browser IDE while keystrokes,
+            edits, runs and pauses are recorded on a timeline. You can also inspect
+            available problems in <strong>Settings → Problem library</strong> for
+            diagnostics, or work untimed through <strong>Collected puzzles</strong>{" "}
+            (Advent of Code and Systems Check).
           </li>
           <li>
             <strong>Three-question intake and Question Review:</strong> After
@@ -44,8 +46,9 @@ export default function DocsUsagePage() {
       <section id="extension" className={styles.card}>
         <h2 className={styles.sectionTitle}>2. Browser extension (Cue2Code Bridge)</h2>
         <p className={styles.cardBody}>
-          Cue2Code Bridge keeps your LeetCode and Advent of Code credentials inside
-          your browser. It never uploads session cookies and never stores third-party
+          Cue2Code Bridge keeps your LeetCode, Advent of Code, and Systems Check
+          credentials inside your browser and connects local AI endpoints such as
+          Local Ollama. It never uploads session cookies and never stores third-party
           problem statements on Cue2Code servers:
         </p>
         <ul className={styles.proseList}>
@@ -53,17 +56,19 @@ export default function DocsUsagePage() {
             <Link href="/extension" className={styles.inlineLink}>
               Extension setup
             </Link>{" "}
-            walks through installing it, allowing a site and signing in, and shows
-            whether the connection is working.
+            walks through installing it, allowing a site or Local Ollama access, and
+            signing in, and shows whether the connection is working.
           </li>
           <li>
             Problem descriptions and starter code are fetched directly by your browser
             session and cached locally in browser storage (<code className={styles.codeInline}>IndexedDB</code>).
           </li>
           <li>
-            Site permissions for <code className={styles.codeInline}>leetcode.com</code>{" "}
-            and <code className={styles.codeInline}>adventofcode.com</code> are optional
-            and granted explicitly via{" "}
+            Permissions for <code className={styles.codeInline}>leetcode.com</code>,{" "}
+            <code className={styles.codeInline}>adventofcode.com</code>,{" "}
+            <code className={styles.codeInline}>systemscheck.dev</code>, and{" "}
+            <code className={styles.codeInline}>127.0.0.1 / localhost</code> (Local Ollama)
+            are optional and granted explicitly via{" "}
             <strong>Chrome Extensions → Details → Extension options</strong>.
           </li>
           <li>
@@ -82,9 +87,12 @@ export default function DocsUsagePage() {
         <ul className={styles.proseList}>
           <li>
             <strong>Add a provider:</strong> Open{" "}
-            <strong>Settings → AI</strong> and add an OpenAI-compatible
-            endpoint (such as OpenAI, OpenRouter, Ollama Cloud, or any local OpenAI-compatible
-            gateway) with your own API key.
+            <strong>Settings → AI → Providers</strong> and enable or add an
+            OpenAI-compatible endpoint. Remote endpoints (such as OpenAI, OpenRouter,
+            and Ollama Cloud) connect directly without the browser extension; Local
+            Ollama (<code className={styles.codeInline}>127.0.0.1:11434</code>) and
+            other localhost endpoints require <strong>Cue2Code Bridge</strong> in both
+            local and hosted sessions.
           </li>
           <li>
             <strong>Customize per feature:</strong> Open{" "}

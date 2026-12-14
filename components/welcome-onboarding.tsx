@@ -32,6 +32,8 @@ import {
 } from "@/lib/languages";
 import { engineReadyForLanguage } from "@/lib/browser-lsp";
 import type { AocConnection } from "@/lib/aoc-bridge";
+import type { LocalOllamaConnection } from "@/lib/local-ollama-bridge";
+import type { SystemsCheckConnection } from "@/lib/systemscheck-bridge";
 import {
   deriveExtensionSetup,
   EXTENSION_SETUP_STAGES,
@@ -78,6 +80,8 @@ export type WelcomeOnboardingProps = {
   engineStatuses?: Partial<Record<LanguageId, { state: string; detail: string }>>;
   connection: BridgeConnection;
   aocConnection?: AocConnection;
+  systemsCheckConnection?: SystemsCheckConnection;
+  localOllamaConnection?: LocalOllamaConnection;
   agentStatus: any;
   profiles?: ProfilesPayloadDto;
   disabled?: boolean;
@@ -111,6 +115,8 @@ export default function WelcomeOnboarding({
   engineStatuses,
   connection,
   aocConnection,
+  systemsCheckConnection,
+  localOllamaConnection,
   agentStatus,
   profiles,
   disabled = false,
@@ -142,7 +148,12 @@ export default function WelcomeOnboarding({
   const [saving, setSaving] = useState<"finish" | "skip" | null>(null);
   // The extension step shows whichever setup stage is next and moves on as the
   // extension reports progress.
-  const extension = deriveExtensionSetup(connection, aocConnection);
+  const extension = deriveExtensionSetup(
+    connection,
+    aocConnection,
+    systemsCheckConnection,
+    localOllamaConnection,
+  );
   const extensionStage =
     EXTENSION_SETUP_STAGES.find((s) => s.id === extension.stage) ??
     EXTENSION_SETUP_STAGES[0];

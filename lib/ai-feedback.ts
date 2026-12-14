@@ -2,6 +2,7 @@ import { diagnosticArtifacts, readDiagnosticBundle, type DiagnosticBundleRow } f
 import { readAgentSettings } from "./agent-settings-store";
 import { traces, redact, scrubIncidentalPii, type TraceStore } from "./agent-traces";
 import { aocDatabase } from "./aoc-store";
+import { systemsCheckDatabase } from "./systemscheck-store";
 import { AOC_YEAR, type AocHelpEntry } from "./aoc-types";
 import { prescriptionSchema } from "./prescription-types";
 import { stripVerbatimProblemContentDeep } from "./problem-content";
@@ -333,6 +334,19 @@ export class AiFeedbackStore {
       context = {
         day: target.day,
         year,
+        language: item?.language ?? target.language ?? "java",
+        entry: item ?? { id: target.messageId },
+      };
+    } else if (target.kind === "systemscheck-reference-help") {
+      const entries = await (await systemsCheckDatabase()).getHelp(target.mission);
+      const item = entries.find((h) => h.id === target.messageId);
+      title = `Systems Check Mission ${target.mission} Promptbook`;
+      mode = "practice";
+      traceId = item?.research?.traceId;
+      model = item?.model;
+      effort = item?.effort;
+      context = {
+        mission: target.mission,
         language: item?.language ?? target.language ?? "java",
         entry: item ?? { id: target.messageId },
       };

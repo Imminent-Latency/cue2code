@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Cue2Code Bridge",
-  "version": "0.4.1",
-  "description": "Connect Cue2Code to your signed-in LeetCode and Advent of Code accounts and run local agents.",
+  "version": "0.5.0",
+  "description": "Connect Cue2Code to LeetCode, Advent of Code, Systems Check, local Ollama, and local agents.",
   "homepage_url": "https://cue2code.com",
   "icons": {
     "16": "icons/icon-16.png",
@@ -23,7 +23,10 @@
   ],
   "optional_host_permissions": [
     "https://leetcode.com/*",
-    "https://adventofcode.com/*"
+    "https://adventofcode.com/*",
+    "https://systemscheck.dev/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
   ],
   "background": {
     "service_worker": "chromium-background.mjs",
@@ -37,7 +40,7 @@
     ]
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; connect-src https://leetcode.com https://adventofcode.com"
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src https://leetcode.com https://adventofcode.com https://systemscheck.dev http://127.0.0.1:* http://localhost:*"
   },
   "options_page": "setup.html"
 }

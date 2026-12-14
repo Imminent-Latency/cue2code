@@ -141,9 +141,15 @@ function withHttpServer(
         reject(new Error("Missing server address"));
         return;
       }
+      const prevDirect = process.env.C2C_LOCAL_LLM_DIRECT;
+      process.env.C2C_LOCAL_LLM_DIRECT = "1";
       run(`http://127.0.0.1:${addr.port}/v1`)
         .then(resolve, reject)
-        .finally(() => server.close());
+        .finally(() => {
+          if (prevDirect === undefined) delete process.env.C2C_LOCAL_LLM_DIRECT;
+          else process.env.C2C_LOCAL_LLM_DIRECT = prevDirect;
+          server.close();
+        });
     });
   });
 }

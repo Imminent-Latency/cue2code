@@ -5072,6 +5072,11 @@ section.library-record > .section-switch {
   flex-direction: column;
   min-width: 0;
 }
+@media (max-width: 900px) {
+  .settings-page .page-tabs-tab {
+    padding-inline: 10px;
+  }
+}
 .settings-subpage > .subpage-description {
   margin: 0 0 var(--space-4);
   max-width: 760px;
@@ -5176,7 +5181,8 @@ section.library-record > .section-switch {
   min-width: 0;
 }
 /* Problem library: a status panel above the list keeps the page's card gap. */
-.page-content > .problem-list + .problem-list {
+.page-content > .problem-list + .problem-list,
+.library-page > .problem-list + .problem-list {
   margin-top: var(--space-4);
 }
 /* The "opens in a new tab" arrow of an inline link sits on the text line, after the label. */
@@ -5438,6 +5444,7 @@ section.library-record > .section-switch {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  min-height: 24px;
 }
 .connection-setup {
   grid-area: setup;
@@ -10504,6 +10511,94 @@ button.eval-step-head:focus-visible {
   color: var(--red);
 }
 
+.provider-extension-notice {
+  margin-bottom: var(--space-1);
+}
+.puzzles-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.sc-embedded {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.sc-manifest-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+}
+.sc-manifest-meta {
+  flex: 1 1 320px;
+  color: var(--text-2);
+  font-size: var(--type-body);
+  line-height: 1.5;
+  min-width: 0;
+}
+.sc-mission-score,
+.sc-parts-pill,
+.sc-part-solved {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--type-caption);
+  color: var(--muted);
+}
+.aoc-day-card.sc-mission-card.partial {
+  border-color: var(--line-strong);
+}
+.aoc-day-card.sc-mission-card.complete {
+  border-color: color-mix(in srgb, var(--mint) 38%, var(--line));
+  background: var(--panel);
+}
+.sc-mission-card.partial .sc-mission-score,
+.sc-mission-card.complete .sc-mission-score,
+.sc-part-solved {
+  color: var(--mint);
+}
+.sc-published {
+  color: var(--muted);
+  margin: 0 0 var(--space-3);
+}
+.sc-part-section + .sc-part-section {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.sc-part-stat {
+  color: var(--muted);
+  margin: 0 0 var(--space-2);
+}
+.sc-mission-description table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: var(--space-3) 0;
+  font-size: var(--type-body);
+}
+.sc-mission-description th,
+.sc-mission-description td {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  text-align: left;
+}
+.sc-mission-description th {
+  background: var(--well);
+  font-weight: 500;
+}
+
+@media (max-width: 760px) {
+  .sc-manifest-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .sc-manifest-meta {
+    flex: 0 0 auto;
+  }
+}
+
 /* Advent of Code 2026 */
 .aoc-page {
   display: flex;
@@ -10557,6 +10652,7 @@ button.eval-step-head:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  min-height: 24px;
   white-space: nowrap;
 }
 /* /aoc/day/N opened directly: shown in the session layout until the day loads. */
@@ -10697,6 +10793,9 @@ button.eval-step-head:focus-visible {
 .aoc-external-link {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   color: var(--muted);
   padding: 4px;
 }

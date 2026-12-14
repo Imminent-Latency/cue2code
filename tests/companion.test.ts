@@ -426,5 +426,8 @@ test("Chrome extension manifest declares zero eager host_permissions and minimal
   assert.deepEqual(manifest.optional_host_permissions, [
     "https://leetcode.com/*",
     "https://adventofcode.com/*",
+    "https://systemscheck.dev/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*",
   ]);
 });

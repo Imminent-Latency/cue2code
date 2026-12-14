@@ -127,6 +127,7 @@ function sendToExtension<T = any>(
   targetId: string,
   op: string,
   args: Record<string, unknown>,
+  timeoutMs = 45000,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(
@@ -136,7 +137,7 @@ function sendToExtension<T = any>(
             "The browser bridge did not respond. Check Settings → Connections before retrying.",
           ),
         ),
-      45000,
+      timeoutMs,
     );
     chrome.runtime.sendMessage(
       targetId,
@@ -178,11 +179,11 @@ export function isDesktopFirefox(userAgent = typeof navigator === "undefined" ? 
   return /Firefox\//i.test(userAgent) && !/Android|Mobile|Tablet/i.test(userAgent);
 }
 
-function sendToFirefox<T>(op: string, args: Record<string, unknown>): Promise<T> {
+function sendToFirefox<T>(op: string, args: Record<string, unknown>, timeoutMs = 45_000): Promise<T> {
   return new Promise((resolve, reject) => {
     const { port1, port2 } = new MessageChannel();
     const missing = setTimeout(() => finish(missingBridgeMessagingError()), 1_000);
-    const timeout = setTimeout(() => finish(new Error("The browser bridge did not respond. Check Settings → Connections before retrying.")), 45_000);
+    const timeout = setTimeout(() => finish(new Error("The browser bridge did not respond. Check Settings → Connections before retrying.")), timeoutMs);
     function finish(error: unknown, data?: T) {
       clearTimeout(missing);
       clearTimeout(timeout);
@@ -230,9 +231,11 @@ function missingBridgeMessagingError() {
 export async function bridge<T = any>(
   op: string,
   args: Record<string, unknown> = {},
+  options?: { timeoutMs?: number },
 ): Promise<T> {
+  const timeoutMs = options?.timeoutMs;
   if (typeof window !== "undefined" && typeof window.postMessage === "function" && isDesktopFirefox(window.navigator.userAgent)) {
-    return sendToFirefox<T>(op, args);
+    return sendToFirefox<T>(op, args, timeoutMs);
   }
   const chrome =
     typeof window !== "undefined" ? (window as any).chrome : undefined;
@@ -247,7 +250,7 @@ export async function bridge<T = any>(
       throw missingBridgeMessagingError();
     }
     try {
-      const data = await sendToExtension<T>(chrome, candidateId, op, args);
+      const data = await sendToExtension<T>(chrome, candidateId, op, args, timeoutMs);
       activeExtensionId = candidateId;
       return data;
     } catch (err) {

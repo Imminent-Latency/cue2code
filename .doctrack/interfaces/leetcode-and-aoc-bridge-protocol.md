@@ -11,6 +11,9 @@ implementors:
   - lib/extension-acp-client.ts
   - lib/leetcode-bridge.ts
   - lib/aoc-bridge.ts
+  - lib/systemscheck-bridge.ts
+  - lib/local-ollama-bridge.ts
+  - spikes/leetcode/systemscheck-client.mjs
 consumers:
   - features/leetcode-bridge-and-catalog
   - features/advent-of-code-workbench
@@ -73,7 +76,7 @@ flowchart LR
   ```json
   {
     "protocol": 1,
-    "op": "ping | diagnostics | judgeDiagnostics | openAuthWindow | closeAuthWindow | status | list | problem | start | job | verify | recent | aocStatus | aocCalendar | aocDay | aocInput | aocSubmit",
+    "op": "ping | diagnostics | judgeDiagnostics | openAuthWindow | closeAuthWindow | status | list | problem | start | job | verify | recent | aocStatus | aocCalendar | aocDay | aocInput | aocSubmit | scStatus | scMissions | scMission | scInput | scSubmit | localLlmRequest",
     "args": {}
   }
   ```
@@ -92,8 +95,10 @@ flowchart LR
 - **Minimum version constants**:
   - `CPP_MIN_BRIDGE_VERSION = "0.1.7"` (`lib/leetcode-bridge.ts`)
   - `AOC_MIN_BRIDGE_VERSION = "0.1.10"` (`lib/aoc-bridge.ts`)
+  - `SC_MIN_BRIDGE_VERSION = "0.5.0"` (`lib/systemscheck-bridge.ts`)
+  - `LOCAL_OLLAMA_MIN_BRIDGE_VERSION = "0.5.0"` (`lib/local-ollama-bridge.ts`)
   - `ACP_COMPANION_MIN_BRIDGE_VERSION = "0.2.0"` (`lib/extension-acp-client.ts`, with `ping.acpRelay === true` and `ping.nativeMessagingPermission !== false`)
-  - `LEETCODE_LOGIN_URL = "https://leetcode.com/accounts/login/"`, `LEETCODE_HOME_URL = "https://leetcode.com/"`, `AOC_LOGIN_URL = "https://adventofcode.com/2026/auth/login"`
+  - `LEETCODE_LOGIN_URL = "https://leetcode.com/accounts/login/"`, `LEETCODE_HOME_URL = "https://leetcode.com/"`, `AOC_LOGIN_URL = "https://adventofcode.com/2026/auth/login"`, `SC_LOGIN_URL = "https://systemscheck.dev/login"`
 
 ### Extension ACP Native Messaging Relay (`cue2code-acp-v1`)
 - **Port & Native Host**: External port `name: "cue2code-acp-v1"` connects Chrome Native Messaging host `"com.cue2code.acp"` (`tools/cue2code-acp-host.mjs` installed via `tools/setup-acp-companion.mjs`) with zero local webservers or open TCP ports.
@@ -120,6 +125,12 @@ flowchart LR
 | `aocDay` | `{ year?: 2026, day: number }` | `AocClient.day(2026, day)` |
 | `aocInput` | `{ year?: 2026, day: number }` | `{ year: 2026, day, input: string }` (requires `aocAuth()`) |
 | `aocSubmit` | `{ year?: 2026, day: number, level: 1 \| 2, answer: string }` | `AocClient.submit(2026, day, level, answer)` (requires `aocAuth()`) |
+| `scStatus` | `{}` | `SystemsCheckClient.status()` (`{ isSignedIn, username?, loginUrl? }`) |
+| `scMissions` | `{}` | `SystemsCheckClient.missions()` paginated catalog |
+| `scMission` | `{ mission: number }` | `SystemsCheckClient.mission(mission)` dynamic `1..N` part record (never leaks CSRF tokens) |
+| `scInput` | `{ mission: number }` | `{ mission, input: string }` (requires `scAuth()`) |
+| `scSubmit` | `{ mission: number, part: number, answer: string }` | `SystemsCheckClient.submit(mission, part, answer)` (requires `scAuth()`) |
+| `localLlmRequest` | `{ url, method, headers?, body?, timeoutMs? }` | Runs outside serialized `Bridge.queue`, strips `Origin` on loopback hosts, requires `'ollama'` host permission, returns `{ status, ok, text, retryAfter? }` up to 4 MB |
 
 ### Client State & Helper Contracts (`lib/leetcode-bridge.ts`, `lib/aoc-bridge.ts`)
 

@@ -4,6 +4,7 @@ doctrack_version: "4.1.0"
 files:
   - app/api/agent/activity/route.ts
   - app/api/agent/allowance/route.ts
+  - app/api/agent/local-llm/route.ts
   - app/api/agent/providers/route.ts
   - app/api/agent/route.ts
   - app/api/agent/settings/route.ts
@@ -13,6 +14,11 @@ files:
   - app/api/aoc/help/route.ts
   - app/api/aoc/route.ts
   - app/api/aoc/run/route.ts
+  - app/api/systemscheck/activity/route.ts
+  - app/api/systemscheck/help/route.ts
+  - app/api/systemscheck/mission/[mission]/route.ts
+  - app/api/systemscheck/route.ts
+  - app/api/systemscheck/run/route.ts
   - app/api/attempts/[id]/route.ts
   - app/api/catalog-sync/route.ts
   - app/api/cpp/lsp/route.ts
@@ -30,7 +36,7 @@ files:
   - app/api/ratings/route.ts
   - app/api/review-flags/route.ts
   - app/api/state/route.ts
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/spec
@@ -38,14 +44,12 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Spec: HTTP API Routes"
-summary: "Machine specification of all 27 Next.js App Router Route Handlers (app/api//route.ts)."
-generated: true
-generated_hash: "sha256:3f9bdd6496ab387e7c53697e04ecf2b46cdfcc739b32302fe07acf6b5cbc7804"
+summary: "Machine specification of all 33 Next.js App Router Route Handlers (app/api/**/route.ts)."
 ---
 
 # Spec: HTTP API Routes
 
-Machine specification of all 27 Next.js App Router Route Handlers (app/api/**/route.ts). Every mutating route enforces loopback host/origin validation via `lib/http.ts`.
+Machine specification of all 33 Next.js App Router Route Handlers (`app/api/**/route.ts`). Every mutating route enforces loopback host/origin validation via `lib/http.ts`.
 
 ## Overview Graph
 
@@ -76,6 +80,7 @@ flowchart LR
 | `/api/agent`           | `GET`, `POST`    | [[features/coaching-and-reflection\|coaching-and-reflection]]          | Agent auth status; reflection turns, intake, focused coaching, question review, stop |
 | `/api/agent/activity`  | `GET`            | [[features/diagnostics-feedback-and-reports\|diagnostics-feedback-and-reports]] | Poll live in-flight reasoning/tool progress (`AgentActivityData`)                    |
 | `/api/agent/allowance` | `GET`            | [[features/platform-runtime-and-blob-seams\|platform-runtime-and-blob-seams]]  | The host's reading of the account's AI allowance, or `null` (always `null` locally)  |
+| `/api/agent/local-llm` | `GET`, `POST`    | [[features/agent-runtime-and-harness\|agent-runtime-and-harness]]        | Relay loopback OpenAI-compatible HTTP jobs through Cue2Code Bridge                     |
 | `/api/agent/providers` | `GET`, `POST`    | [[features/agent-runtime-and-harness\|agent-runtime-and-harness]]        | Configure & probe OpenAI-compatible provider endpoints                               |
 | `/api/agent/settings`  | `GET`, `POST`    | [[features/agent-runtime-and-harness\|agent-runtime-and-harness]]        | Read/update Low vs Custom feature model/effort settings + model hints                |
 | `/api/agent/symbols`   | `GET`, `POST`    | [[features/agent-runtime-and-harness\|agent-runtime-and-harness]]        | Inspect LSP-resolved Java/C++ symbols collected during agent runs                    |
@@ -88,6 +93,11 @@ flowchart LR
 | `/api/aoc/run`         | `POST`           | [[features/advent-of-code-workbench\|advent-of-code-workbench]]         | Stream NDJSON compile/run stdout/stderr, stop active process, or probe toolchain     |
 | `/api/aoc/help`        | `GET`, `POST`    | [[features/promptbook-reference-help\|promptbook-reference-help]]        | Promptbook language help scoped to an AoC day and disk workspace                     |
 | `/api/aoc/activity`    | `GET`, `POST`    | [[features/advent-of-code-workbench\|advent-of-code-workbench]]         | Record/query lightweight AoC coding activity snapshots                               |
+| `/api/systemscheck`    | `GET`, `POST`    | [[features/advent-of-code-workbench\|advent-of-code-workbench]]         | Systems Check manifest, mission sync, input, file CRUD, and submissions              |
+| `/api/systemscheck/mission/[mission]` | `GET` | [[features/advent-of-code-workbench\|advent-of-code-workbench]]       | Load Systems Check mission record, project snapshot, and language starters           |
+| `/api/systemscheck/run`| `POST`           | [[features/advent-of-code-workbench\|advent-of-code-workbench]]         | Stream NDJSON compile/run stdout/stderr, stop active process, or probe toolchain     |
+| `/api/systemscheck/help` | `GET`, `POST`  | [[features/promptbook-reference-help\|promptbook-reference-help]]        | Promptbook language help scoped to a Systems Check mission                           |
+| `/api/systemscheck/activity` | `GET`, `POST` | [[features/advent-of-code-workbench\|advent-of-code-workbench]]      | Record/query Systems Check coding activity snapshots                                 |
 | `/api/diagnostics`     | `GET`, `POST`    | [[features/diagnostics-feedback-and-reports\|diagnostics-feedback-and-reports]] | Query/export/clear SQLite workflow traces and root-to-child execution trees          |
 | `/api/feedback`        | `GET`, `POST`    | [[features/diagnostics-feedback-and-reports\|diagnostics-feedback-and-reports]] | Store human AI ratings/notes and export JSONL datasets                               |
 | `/api/review-flags`    | `GET`, `POST`    | [[features/diagnostics-feedback-and-reports\|diagnostics-feedback-and-reports]] | Save, query, resolve, and export global problem report bundles                       |

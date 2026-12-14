@@ -232,6 +232,7 @@ test("PlatformContext overrides settings and OpenAI-compatible provider stores",
       builtIn: false,
       apiKeyRequired: false,
       supportsOllamaTagsFallback: false,
+      requiresExtension: false,
       resolvedApiKey: "test-key",
       apiKeySource: "saved" as const,
       defaultHeaders: {},
@@ -604,6 +605,7 @@ test("LlmGatewayHooks enforces concurrency slots, release on error, priority tag
       builtIn: false,
       apiKeyRequired: false,
       supportsOllamaTagsFallback: false,
+      requiresExtension: false,
       resolvedApiKey: "k-a",
       apiKeySource: "saved" as const,
       defaultHeaders: {},
@@ -618,6 +620,7 @@ test("LlmGatewayHooks enforces concurrency slots, release on error, priority tag
       builtIn: false,
       apiKeyRequired: false,
       supportsOllamaTagsFallback: false,
+      requiresExtension: false,
       resolvedApiKey: "k-b",
       apiKeySource: "saved" as const,
       defaultHeaders: {},
@@ -651,6 +654,8 @@ test("LlmGatewayHooks enforces concurrency slots, release on error, priority tag
   }
   const sem = new Semaphore(3);
 
+  const prevDirect = process.env.C2C_LOCAL_LLM_DIRECT;
+  process.env.C2C_LOCAL_LLM_DIRECT = "1";
   try {
     await withPlatformContext(
       {
@@ -750,6 +755,8 @@ test("LlmGatewayHooks enforces concurrency slots, release on error, priority tag
       },
     );
   } finally {
+    if (prevDirect === undefined) delete process.env.C2C_LOCAL_LLM_DIRECT;
+    else process.env.C2C_LOCAL_LLM_DIRECT = prevDirect;
     sA.server.close();
     sB.server.close();
   }

@@ -13,8 +13,12 @@ files:
   - tools/acp-mcp-bridge.mjs
   - lib/openai-compat-runtime.ts
   - lib/openai-compat-store.ts
+  - lib/local-llm-bridge.ts
+  - lib/local-ollama-bridge.ts
+  - app/api/agent/local-llm/route.ts
   - app/api/agent/providers/route.ts
   - components/openai-providers-card.tsx
+  - components/use-local-llm-bridge.ts
   - lib/agent-settings.ts
   - lib/agent-settings-store.ts
   - app/api/agent/settings/route.ts
@@ -76,6 +80,7 @@ flowchart TD
 - [[components/agent-runtime-and-harness/agent-runtime-core|Agent Runtime Core]] — Singleton `AgentRuntime`, Codex `app-server` JSON-RPC lifecycle (`openai_http` transport, stall/429 Sol fallback), `lib/agents.ts` harness facade, `AgentEvidence` receipt ledger, `agentFormattingPolicy`, `ResearchBundle` types, and `ResearchSources`.
 - [[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]] — `AcpRuntimePool` for `claude-acp` and `codex-acp` subprocesses, private `0o600` Unix-socket `AcpToolBroker` + stdio `tools/acp-mcp-bridge.mjs`, `choosePermissionOption()` sandboxing, and `extractStructuredJson()` with JSON repair.
 - [[components/agent-runtime-and-harness/openai-compat-runtime|OpenAI-Compat Runtime]] — `OpenAiCompatRuntime` and ".local/openai-providers.json" (runtime config store) for Ollama Cloud, OpenRouter, local Ollama, and custom HTTP endpoints, with HTTP 400/422 capability downgrades, loop breaking, plain-text SDK REPL mode, `/api/agent/providers`, and `OpenAiProvidersCard`.
+- [[components/agent-runtime-and-harness/local-llm-bridge-relay|Local LLM Bridge Relay]] — Loopback extension proxy (`lib/local-llm-bridge.ts`, `lib/local-ollama-bridge.ts`, `/api/agent/local-llm`, `useLocalLlmBridge`) routing localhost AI endpoints through Cue2Code Bridge v0.5.0+.
 - [[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]] — `agentFeatures` & Low/Custom presets (`resolveAgentChoice`, `resolveAuditorChoice`), role-paired team profiles, `.local/agent-settings.json` persistence/migration, `/api/agent/settings`, and `AgentSettings` UI.
 - [[components/agent-runtime-and-harness/unified-harness-dispatcher|Unified Harness Dispatcher]] — `dispatchToolBatch()` (concurrent `read-only-parallel` spans vs. `stateful-serial` barriers and 40KB two-pass payload budgeting), `RoundBudgetGuard`, `ReceiptLedger`, and `ModelTransport` contracts.
 - [[components/agent-runtime-and-harness/evidence-auditor-harness|Evidence Auditor Harness]] — Stage A deterministic `hydrateAndVerifyCandidate()` pre-verifier, Stage B `compactAuditPayload()` + bounded-tool `postProcessStatefulAudit()` (anti-goalpost & stdlib filters), and progress-gated `runEvidenceAuditRepairLoop()`.
