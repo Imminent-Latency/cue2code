@@ -39,7 +39,7 @@ for (const site of document.querySelectorAll("[data-scope]")) {
     } catch {
       if (currentCheck !== check) return;
       delete site.dataset.access;
-      badge.textContent = "Couldn’t check access";
+      badge.textContent = "Couldn't check access";
       grant.hidden = false;
     }
     setControlsDisabled(pending);
@@ -60,11 +60,11 @@ for (const site of document.querySelectorAll("[data-scope]")) {
         : await permissions.remove(hostPermission);
       if (!changed) {
         status.textContent = isGrant
-          ? `${name} access wasn’t granted.`
-          : `Couldn’t remove access for ${name}. Try again.`;
+          ? `${name} access wasn't granted.`
+          : `Couldn't remove access for ${name}. Try again.`;
       }
     } catch {
-      status.textContent = `Couldn’t update access for ${name}. Try again.`;
+      status.textContent = `Couldn't update access for ${name}. Try again.`;
     } finally {
       pending = false;
       await refreshAccess();

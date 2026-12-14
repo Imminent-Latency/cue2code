@@ -42,7 +42,7 @@ npm test
 npm run leetcode:test
 ```
 
-The app test runner creates temporary data and settings. The second suite covers the browser bridge. For a focused run, use e.g. `npm test -- tests/routes.test.ts`. To verify the production bundle, run `npm run build`.
+The app test runner creates temporary data and settings. The second suite covers the browser bridge. For a focused run, pass one test file, such as `npm test -- tests/routes.test.ts`. To verify the production bundle, run `npm run build`.
 
 ## Run the sandbox
 

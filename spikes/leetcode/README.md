@@ -1,6 +1,6 @@
 # LeetCode browser extension spike
 
-A local dark app plus a Manifest V3 extension. Authenticated requests run in the extension's background service worker. No LeetCode tabs, hidden tabs, offscreen documents, or content scripts are required by this design.
+This spike pairs a local dark app with a Manifest V3 extension. Authenticated requests run in the extension's background service worker. This design needs no LeetCode tabs, hidden tabs, offscreen documents, or content scripts.
 
 ## Start and install
 
@@ -14,23 +14,23 @@ Load the unpacked extension folder `spikes/leetcode/extension` in your regular C
 
 Open http://127.0.0.1:4318 in that same browser and select **Connect browser extension**. The in-app browser cannot use an extension installed in your regular browser. If LeetCode is signed out, sign in normally once, close the LeetCode tab, and reconnect.
 
-The extension ID is stable because its manifest retains a public key. No signing private key or authentication secret is saved by the preparation command. After editing extension files, reload the extension in the browser manager; reload the app for frontend changes.
+The extension ID is stable because its manifest retains a public key. The preparation command saves no signing private key or authentication secret. After editing extension files, reload the extension in the browser manager; reload the app for frontend changes.
 
 ## Credentials and transport
 
 - `BrowserSession` uses `fetch` with `credentials: 'include'` to `https://leetcode.com` only. Chromium attaches its existing login cookie automatically. The code never reads `LEETCODE_SESSION` or enumerates cookies.
 - The extension reads only `csrftoken` through the browser cookies API and uses it locally as the request's CSRF header. That token is not saved in extension storage or returned in messages.
 - The extension requests `cookies`, `storage`, and `declarativeNetRequestWithHostAccess` permissions and host access only to `https://leetcode.com/*`. Chrome's cookies permission applies to all cookies for that authorized host; our code narrows its use to `csrftoken`.
-- Starting in v0.1.3, a temporary browser request rule sets `Origin` and the problem-specific `Referer` on judge POSTs. Its conditions require the exact endpoint, POST method, and this extension's initiator ID. It cannot match ordinary tabs or other extensions. Calls are serialized; the rule is removed afterward. Cleanup failures preserve the remote result and are reported in diagnostics. A worker termination can leave that one scoped session rule until the next judge request replaces it or the browser session ends.
-- Only top-level pages at `http://127.0.0.1:4318` or `http://localhost:4318` may call the bridge. No generic URL fetch, raw GraphQL, credential export, or arbitrary header operation is exposed.
-- Commands are limited to status, catalog, problem, start Run/Submit, poll owned job, verify stored source, recent job metadata, and fixed connection diagnostics. Account changes are checked before accessing saved jobs.
+- Starting in v0.1.3, a temporary browser request rule sets `Origin` and the problem-specific `Referer` on judge POSTs. Its conditions require the exact endpoint, POST method, and this extension's initiator ID. It cannot match ordinary tabs or other extensions. Calls run sequentially, and the extension removes the rule afterward. Cleanup failures preserve the remote result and appear in diagnostics. A worker termination can leave that one scoped session rule until the next judge request replaces it or the browser session ends.
+- Only top-level pages at `http://127.0.0.1:4318` or `http://localhost:4318` may call the bridge. The bridge exposes no generic URL fetch, raw GraphQL, credential export, or arbitrary header operation.
+- Commands cover only status, catalog, problem, start Run/Submit, poll owned job, verify stored source, recent job metadata, and fixed connection diagnostics. The extension checks account changes before accessing saved jobs.
 - The local server serves app files, the synthetic Java fixture, and public problem reads. It accepts no POST requests and has no credential import, authenticated proxy, browser profile, or login endpoint. The obsolete automated-browser profile and server-side session adapter were removed.
 
-The extension's local journal stores job IDs, account name, source/input hashes, timestamps, verdicts and diagnostics. It does not store authentication material or source snapshots. Judge diagnostics may themselves include source excerpts and example inputs. The local page keeps the editor in memory and the last request ID in localStorage. Server-side evidence ingestion is a later task; current results return directly to the page.
+The extension's local journal stores job IDs, account name, source/input hashes, timestamps, verdicts, and diagnostics. It does not store authentication material or source snapshots. Judge diagnostics may themselves include source excerpts and example inputs. The local page keeps the editor in memory and the last request ID in localStorage. Server-side evidence ingestion is a later task; current results return directly to the page.
 
 ## Submission behavior
 
-The source is captured when Run or Submit is clicked. The journal is written before the remote POST. Reusing a request ID with the same source returns the saved attempt; a different payload is rejected. Interrupted or ambiguous POST outcomes are never automatically retried. A worker restart retains the remote ID; **Resume last request** polls that same attempt. Only one judging job per account is allowed at a time.
+The extension captures the source when you click Run or Submit and writes the journal before sending the remote POST. Reusing a request ID with the same source returns the saved attempt, and a different payload is rejected. The extension never automatically retries interrupted or ambiguous POST outcomes. A worker restart retains the remote ID, and **Resume last request** polls that same attempt. Only one judging job per account runs at a time.
 
 After Submit finishes, the extension reads the stored submission and compares its source hash and question ID against the submitted snapshot. The UI labels successful verification separately from the verdict. No automatic repeat occurs if readback fails.
 
@@ -43,9 +43,9 @@ npm run leetcode:probe
 
 As of November 5, 2026 (local time):
 
-- **20 automated checks passed**: trusted callers, operation allowlist, concurrent deduplication, restart recovery, ambiguous outcomes, input/account access, wrong-answer normalization, stored-source comparison, local-only CSRF handling, response filtering, native browser fetch binding, safe rejection classification, non-executable judge diagnostics, minimal manifest capabilities, exact judge header scope, concurrent rule lifecycle, preserving results after rule-cleanup failure, fractional Run IDs through the actual client/URL allowlist, and HTTP-success error responses.
-- **8 live public/server checks passed**: list pagination, filter, search, description/starter, all default examples, no backend writes/login endpoint, signed-out premium content remains locked.
-- **All seven authenticated problem-access checks passed through v0.1.1** in the regular Personal browser profile with no LeetCode tabs open: account/Premium status, catalog and pagination (3,683 problems), difficulty filtering, search, free description/Java starter, all three Two Sum example inputs, and Premium Meeting Rooms description/Java starter/two example cases. Reconnecting after reloading the local app also worked. Evidence: `results/extension-live-evidence-0.1.1.json`, exported from the browser without credentials.
+- **20 automated checks passed.** Trusted callers, operation allowlist, concurrent deduplication, restart recovery, ambiguous outcomes, input/account access, wrong-answer normalization, stored-source comparison, local-only CSRF handling, response filtering, native browser fetch binding, safe rejection classification, non-executable judge diagnostics, minimal manifest capabilities, exact judge header scope, concurrent rule lifecycle, preserving results after rule-cleanup failure, fractional Run IDs through the actual client/URL allowlist, and HTTP-success error responses.
+- **8 live public/server checks passed.** List pagination, filter, search, description/starter, all default examples, no backend writes/login endpoint, signed-out premium content remains locked.
+- **All seven authenticated problem-access checks passed through v0.1.1.** Tested in the regular Personal browser profile with no LeetCode tabs open: account/Premium status, catalog and pagination (3,683 problems), difficulty filtering, search, free description/Java starter, all three Two Sum example inputs, and Premium Meeting Rooms description/Java starter/two example cases. Reconnecting after reloading the local app also worked. Evidence: `results/extension-live-evidence-0.1.1.json`, exported from the browser without credentials.
 - **Early v0.1.1 Run and Submit requests returned HTTP 499.** They remain in the journal as unknown outcomes and were never automatically retried.
 - **Version 0.1.2 confirmed CSRF validation failures** on both judge endpoints. It inspects a bounded error body inside the worker and returns only fixed classifications, never raw response bodies. **Check judge connection** sends empty payloads to the two fixed judge endpoints, with no code, language, question ID, or executable inputs. It sends no solution.
 - **Version 0.1.3 resolved the submission CSRF issue.** One fixture submission passed **66/66** tests: [2190411063](https://leetcode.com/problems/two-sum/submissions/2190411063/), 2 ms, 46.6 MB. Readback confirmed the same question and exact SHA-256 of the 511-byte Java source. Refreshing the local app and selecting **Resume last request** restored this same ID and verified source, without another submission. All seven authenticated access checks passed again. Evidence: `results/extension-live-evidence-0.1.3.json` and `extension-accepted-submission.png`.
@@ -59,7 +59,7 @@ Use **Check problem access** in the app to validate authentication, catalog pagi
 
 **Export test evidence** downloads the access checks, connection diagnostics and the account's recent request records directly from the page. The local server does not receive them. Source hashes link requests to the fixture without saving the full editor contents.
 
-To repeat the validation, load the synthetic Two Sum fixture, Run, and Submit once. The intentionally incorrect and non-compiling fixtures are for **Run only**, avoiding extra failed submissions on the account. Verify source readback and resume after reloading the app. Keep LeetCode tabs closed throughout. If LeetCode rejects background requests, record the precise failure; do not replace the design with a hidden tab or verification bypass.
+To repeat the validation, load the synthetic Two Sum fixture, Run, and Submit once. Use the intentionally incorrect and non-compiling fixtures with **Run only** so you do not record extra failed submissions on the account. Verify source readback and resume after reloading the app. Keep LeetCode tabs closed throughout. If LeetCode rejects background requests, record the precise failure; do not replace the design with a hidden tab or verification bypass.
 
 ## Earlier evidence, separate from the extension
 
@@ -71,6 +71,6 @@ Earlier reports remain under ignored `results/browser-checks.json`, `browser-run
 
 [Chrome network requests](https://developer.chrome.com/docs/extensions/develop/concepts/network-requests), [extension cookie behavior](https://developer.chrome.com/docs/extensions/develop/concepts/storage-and-cookies), [cookies permission](https://developer.chrome.com/docs/extensions/reference/api/cookies), [external messaging](https://developer.chrome.com/docs/extensions/reference/manifest/externally-connectable), and [worker lifecycle](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle).
 
-These are LeetCode website endpoints, not a documented stable public integration contract. Cookie settings, CSRF policy, session expiry and Cloudflare may affect background access. LeetCode's visible examples are used for Run; hidden system tests stay on LeetCode. Review [LeetCode's terms](https://leetcode.com/terms/) before shipping ongoing ingestion or redistributing problem content.
+These are LeetCode website endpoints, not a documented stable public integration contract. Cookie settings, CSRF policy, session expiry and Cloudflare may affect background access. Run uses LeetCode's visible examples, while hidden system tests stay on LeetCode. Review [LeetCode's terms](https://leetcode.com/terms/) before shipping ongoing ingestion or redistributing problem content.
 
-The planned product remains Next.js/Monaco with assessment recording. This directory is a standalone feasibility harness. Browser extensions are required on each device used for authenticated judging; mobile learning does not need to use this connection.
+The planned product remains Next.js/Monaco with assessment recording. This directory is a standalone feasibility prototype. Each device that runs authenticated judging needs the browser extension. Mobile learning does not need it.
