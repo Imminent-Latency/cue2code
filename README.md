@@ -90,3 +90,7 @@ Local API writes require the loopback `Host` and matching `Origin`. There is no 
 Legacy `DUO_*`, `CUE_DATA_DIR`, and `CUE2CODE_*` environment variable names remain supported as silent fallbacks.
 
 </details>
+
+## License
+
+Cue2Code is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for project attribution and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for bundled WebAssembly runtimes, dependencies, and third-party license notices.
