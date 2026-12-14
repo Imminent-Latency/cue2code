@@ -6,6 +6,10 @@ Use the [design rules](skills/ui-polish/references/design-rules.md), [measuremen
 
 For a focused audit, inspect the relevant pages and states without edits, then report evidence and gaps. Skip the edit, after-walk and documentation steps. For a full quality or polish pass, use the complete walk below. A requested redesign can change direction within its brief. Retain functional and verification requirements.
 
+## Maintaining the skill
+
+The reusable skill is a snapshot from the skills monorepo (`skills/ui-polish`). Develop shared guidance, catalogs, browser evidence and the `loading.mjs` and `regions.mjs` helpers upstream. Refresh the snapshot using the monorepo README. Keep this procedure, `references/design-rules.md`, `references/measurements.md`, page lists, fixtures and project runners here.
+
 ## Guardrails
 
 These hold for the whole run.
@@ -73,6 +77,8 @@ node "$S/loading.example.mjs" --base "$QA_BASE"
 ```
 
 The example exercises Today at normal speed, with a delayed state request, with reduced motion and with a failed read. It also delays an invented AI allowance independently. Inspect the frames under `.local/ui-qa/loading/` and the printed bounding boxes at 760 and 1440px. Preserve the before folder before repeating. The script verifies fixture delivery and captures evidence. Review the frames for abrupt changes even when the script succeeds.
+
+The standalone example checks the unmetered sidebar from first paint. Its simulated managed policy arrives with workspace state, so the Settings case covers only the allowance read. To verify earlier frames use a fixture that renders an account menu on first paint. Call `watchRegions(page, parent, selectors)` from `scripts/regions.mjs` before navigation, await the returned function after readiness and call `assertStable(samples, name)` for each persistent region.
 
 For other components adapt the example using `observeLoading` from `scripts/loading.mjs`. Use a guarded page, an exact read path, a trigger that returns before the read finishes, a nearby anchor and a readiness assertion specific to the result. Repeat on in-app navigation and check focus, retry and refresh where applicable. Include the observed transition and untested cases in the report.
 
