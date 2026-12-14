@@ -3,6 +3,7 @@ feature: "[[features/editor-and-languages]]"
 type: component
 files:
   - components/code-editor.tsx
+  - packages/code-editor/src/index.ts
   - lib/editor-context.ts
   - lib/runnable-lines.ts
 last_updated: 2026-12-14
@@ -40,7 +41,7 @@ Provides the client-side Monaco editor and inline diff viewer (`CodeEditor`), wi
 ## Architecture & Key Symbols
 
 ### `components/code-editor.tsx`
-- **Loader**: Configures `@monaco-editor/loader` to serve Monaco from `/monaco/vs` (`public/monaco/vs`).
+- **Loader**: Configures `@monaco-editor/loader` to serve Monaco from `/monaco/vs` (`public/monaco/vs`), wrapping `@cue2code/code-editor` (`packages/code-editor/src/index.ts`, which exports `CoreCodeEditor`, `resolveEditorTheme`, `serializeHostContextKey`, and re-exports `types`, `diff-utils`, `spelling-client`, and `editor-spelling`).
 - **Component**: `CodeEditor(props)` renders either:
   - `monaco.editor.createDiffEditor` (`renderSideBySide: false`, `readOnly: true`) when `diffFrom !== undefined`, mounting `mountChat` on the modified editor.
   - `monaco.editor.create` with `mount`, `mountChat`, and `mountRunGlyphs` when editing or viewing a single buffer.
