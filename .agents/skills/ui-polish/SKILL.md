@@ -29,13 +29,13 @@ Use the active project's setup, fixtures, measurements and reporting procedure f
 
 For a full pass, capture the required baseline before edits. For a focused review, choose a representative task, a risky state and relevant widths. Record the route, role, state, viewport and expected outcome. Check that the browser reached the intended screen before interpreting measurements. If only screenshots or source are available, explain which interactions remain unverified.
 
-For measured passes see the [measurement guide](references/measurements.md). Inspect both measurements and renders. Start with layout failures, then visual hierarchy and wording. In audit mode stop at findings. In polish or implementation mode, address the evidenced issues and repeat the same checks. Preserve any stricter project gates.
+For measured passes see the [measurement guide](references/browser-evidence.md). Inspect both measurements and renders. Start with layout failures, then visual hierarchy and wording. In audit mode stop at findings. In polish or implementation mode, address the evidenced issues and repeat the same checks. Preserve any stricter project gates.
 
 ### Watch content arrive
 
-For every asynchronous surface in scope, inspect the transition before judging the settled screen. Follow [loading and layout stability](references/interaction.md#loading-and-layout-stability). Start before navigation or interaction, hold one relevant response and compare pending, arrival and ready states. Check late components separately even when the page looks complete. Repeat with normal timing to catch flashes.
+For every asynchronous surface in scope, inspect the transition before judging the settled screen. Follow [loading and layout stability](references/interaction.md#loading-and-layout-stability). Trace each result back to the reads that enable it. Include persistent consumers such as the sidebar and header alongside the page content. Start before navigation or interaction and delay each dependency separately, including the first read that decides whether to mount the component. Check late components separately even when the page looks complete. Repeat with normal timing to catch flashes.
 
-Report what appeared, disappeared or moved and whether the user could keep reading or acting. Include evidence for at least one delayed transition per distinct loading pattern. A settled screenshot alone leaves loading unverified. In edit mode, repeat under the same delay after the change.
+Report what appeared, disappeared or moved and whether the user could keep reading or acting. For each expected region, verify its presence and bounds from the first visible parent frame through readiness. A missing region that later gains a placeholder counts as a pop-in. Record which regions and dependencies each check covered. A settled screenshot alone leaves loading unverified. In edit mode, repeat under the same delay after the change.
 
 ## Review the task
 
@@ -65,7 +65,7 @@ A **signal** calls for a judgment about fit. A **check** calls for verification.
 
 ## Review interface copy
 
-When text is in scope, read the standalone writing [unslop](../unslop/SKILL.md) rules and the [copy catalog](references/copy.md). Prefer the project's writing skill when available. Verify it concerns writing before applying it. If unavailable, use the guidance below and disclose the missing reference. For an audit, suggest wording without editing files.
+When text is in scope, read the [copy catalog](references/copy.md). Apply the project's writing skill if available. Otherwise use an installed `unslop` skill only if it covers writing. If neither is available, use the guidance below. For an audit, suggest wording without editing files.
 
 Read the title, controls, supporting text and resulting state together. Match the project's vocabulary and locale. Cut filler, repeated claims and empty praise. Preserve necessary uncertainty, product names, legal terms, shortcuts, interpolation tokens, units and accessible names. Short labels can be fragments. Keep punctuation that carries technical meaning.
 

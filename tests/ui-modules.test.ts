@@ -17,6 +17,7 @@ import type { EditorChatBinding } from "../components/use-editor-chat";
 import { initialBridgeState } from "../lib/leetcode-bridge";
 import ProblemPrescription from "../components/problem-prescription";
 import SettingsView from "../components/settings-view";
+import { AiAllowanceMeter, AllowanceMeterSkeleton } from "../components/ai-allowance";
 import AgentSettings from "../components/agent-settings";
 import ProblemCatalog from "../components/problem-catalog";
 import CoachText from "../components/coach-text";
@@ -37,6 +38,19 @@ import type { JavaHelp } from "../lib/types";
 function render(node: ReturnType<typeof createElement>): string {
   return renderToStaticMarkup(createElement(MantineProvider, null, node));
 }
+
+test("sidebar usage reserves space without claiming figures while loading or unavailable", () => {
+  const pending = render(createElement(AllowanceMeterSkeleton));
+  assert.match(pending, /class="ai-usage" aria-hidden="true"/);
+  assert.match(pending, /loading-shape/);
+  assert.doesNotMatch(pending, /AI usage|ai-usage-value|href=/);
+  const failed = render(createElement(AiAllowanceMeter, {
+    allowance: null, now: 0, href: "/settings/ai", onOpen() {},
+  }));
+  assert.match(failed, /href="\/settings\/ai"/);
+  assert.match(failed, /AI usage unavailable/);
+  assert.doesNotMatch(failed, /loading-shape|ai-usage-value/);
+});
 
 test("Settings offers the snapshot tab and mounts its panel only when available", () => {
   const pages = { profiles: "Profile settings", ai: "AI", ide: "IDE", connections: "Connections", reports: "Reports" };

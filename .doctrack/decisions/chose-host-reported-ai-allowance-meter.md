@@ -41,7 +41,7 @@ The local app has no such limit. Its own usage figures (calls and tokens per fea
 - **Derive the meter from the app's own trace usage.** Rejected: those figures count every provider and reset on other boundaries, so they would disagree with the limit that actually stops a request.
 
 ## Consequences
-- A host that meters AI implements one function. Hosts that do not, and the local app, see no change.
+- A host that meters AI implements one function. The sidebar reserves space from first paint when account settings are present. It clears the placeholder when policy excludes usage or the host returns no meter. If the first allowance read fails, the slot links to retry in AI settings. The standalone menu stays unmetered.
 - Use from another tab or device shows when this tab regains focus or its state next reloads, not before.
 - A meter with no positive limit is not shown, so a host cannot use a zero limit to mean "blocked".
 - Covered by `tests/ai-allowance.test.ts`.
