@@ -3,19 +3,25 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - storage-and-profiles
-  - assessment-and-recording
-  - ratings-memory-and-prescription
-  - advent-of-code-workbench
-  - diagnostics-feedback-and-reports
-last_updated: 2026-12-06
+  - "[[features/storage-and-profiles]]"
+  - "[[features/assessment-and-recording]]"
+  - "[[features/ratings-memory-and-prescription]]"
+  - "[[features/advent-of-code-workbench]]"
+  - "[[features/diagnostics-feedback-and-reports]]"
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Local SQLite per Profile"
+summary: "Use Node's built-in node:sqlite (DatabaseSync) with WAL mode (PRAGMA journal_mode=WAL) and foreign keys (PRAGMA foreign_keys=ON), partitioned into independent SQLite files per profile and domain inside practiceHome() (lib/practice-storage.mjs, lib/profiles.ts, lib/store.ts)."
 ---
 
 # Decision: Chose Local SQLite per Profile
+
+> [!abstract] At a glance
+> Isolating each learner profile into dedicated `node:sqlite` WAL files (`practice`, `sandbox`, `aoc`, and `diagnostics`) guarantees test runs and profile switches cannot touch personal history. Recovery journals (`.pending-operation.json`) and explicit handle closing (`closeProfileStores`) keep cross-file restores atomic.
 
 ## Status
 **Accepted**
@@ -67,7 +73,6 @@ flowchart TD
 - **Process-local store cache**: When running without an explicit `StorageProvider`, `globalThis.duoPracticeStores` caches open `AttemptStore` instances per profile path; profile deletion, restore, and Next.js HMR must explicitly await `closeProfileStores()` (plus `closeProfileTraceStores()` and `closeProfileAocStores()`) before replacing or deleting underlying SQLite files. (Note: `[[decisions/chose-async-sql-database-adapter]]` layers an async `SqlDatabase` + `StorageProvider` adapter over `node:sqlite` for clean per-scope and custom driver pluggability.)
 
 ## Related Documentation
-- [[features/storage-and-profiles|Storage and Profiles]]
 - [[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]
 - [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]
 - [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]

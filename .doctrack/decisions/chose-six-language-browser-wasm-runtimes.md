@@ -3,19 +3,25 @@ type: decision
 status: accepted
 date: 2026-12-09
 related_features:
-  - editor-and-languages
-  - workspace-shell-and-routing
-  - advent-of-code-workbench
-  - promptbook-reference-help
-  - leetcode-bridge-and-catalog
-last_updated: 2026-12-13
+  - "[[features/editor-and-languages]]"
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/advent-of-code-workbench]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/leetcode-bridge-and-catalog]]"
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Six-Language Browser WASM Runtimes and Licensing Compliance Architecture"
+summary: "Six zero-companion browser runtimes + LSPs staged under public/runtimes/ (tools/prepare-app.mjs)."
 ---
 
 # Decision: Chose Six-Language Browser WASM Runtimes and Licensing Compliance Architecture
+
+> [!abstract] At a glance
+> All six languages run client-side through open-source WASM LSP workers and execution sandboxes staged outside Turbopack into `public/runtimes/` by `tools/prepare-app.mjs`. Build-time tooling (`tools/generate-third-party-notices.mjs`) bundles verbatim SPDX texts and excludes proprietary CheerpJ and un-licensed third-party code.
 
 ## Status
 **Accepted**
@@ -49,7 +55,4 @@ Cue2Code originally supported only Java 25 (via CheerpJ `javacs` Web Worker) and
 - Untracked research clones under `spikes/browser-runtimes/vendor/` (including `ra-monaco-astro` and broken-symlinked `b-jvm`) are permanently removed and excluded.
 
 ## Related Documentation
-- [[features/editor-and-languages|Editor and Languages]]
-- [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- [[features/promptbook-reference-help|Promptbook Reference Help]]
 - [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]

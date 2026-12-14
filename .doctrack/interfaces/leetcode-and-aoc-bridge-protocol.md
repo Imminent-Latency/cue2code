@@ -23,9 +23,15 @@ tags:
   - doctrack/type/interface
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Interface: LeetCode and AoC Bridge Protocol"
+summary: "Defines the external Chrome MV3 messaging contract (protocol: 1) between the local Cue2Code Next.js app (http://127.0.0.1:4318 / http://localhost:4318) and the Cue2Code Local Bridge extension (lodbloofininlhaelhppdkahkfiglmbm), plus the typed connection-probing and login-popup watcher state machines in lib/leetcode-bridge.ts and lib/aoc-bridge.ts."
 ---
 
 # Interface: LeetCode and AoC Bridge Protocol
+
+> [!abstract] At a glance
+> Cue2Code communicates with LeetCode and Advent of Code through a `protocol: 1` external messaging envelope (or Firefox `postMessage` content script relay) plus the `cue2code-acp-v1` native companion port. Strict origin, frame, and non-incognito checks protect credentials inside browser-managed requests.
 
 Defines the external Chrome MV3 messaging contract (`protocol: 1`) between the local Cue2Code Next.js app (`http://127.0.0.1:4318` / `http://localhost:4318`) and the `Cue2Code Local Bridge` extension (`lodbloofininlhaelhppdkahkfiglmbm`), plus the typed connection-probing and login-popup watcher state machines in `lib/leetcode-bridge.ts` and `lib/aoc-bridge.ts`. See [[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]] for the security rationale behind keeping cookies strictly inside the browser.
 

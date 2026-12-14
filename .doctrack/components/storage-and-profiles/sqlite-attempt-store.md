@@ -1,19 +1,38 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: component
 files:
   - lib/store.ts
   - lib/types.ts
   - lib/demo.ts
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]]"
+  - "[[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]]"
+depends_on:
+  - "[[components/storage-and-profiles/sql-database-adapter|SQL Database Adapter]]"
+  - "[[components/storage-and-profiles/profile-registry|Profile Registry]]"
+related:
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+  - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
+  - "[[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]]"
+  - "[[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]"
+aliases:
+  - "SQLite Attempt Store"
+summary: "Owns the core Attempt domain schema, local-first SQLite persistence (AttemptStore), append-only event/checkpoint recording invariants, phase transitions, sandbox isolation, and the standalone local demoProblem fixture."
 ---
 
 # SQLite Attempt Store
+
+> [!abstract] At a glance
+> `AttemptStore` persists attempts, append-only recording events, and 50-seq source checkpoints over `SqlDatabase`, coordinating `LearnerMemory`, `RatingStore`, deadline expiration, and sandbox separation. SQL summary projections return attempt lists cleanly while `demoProblem` enables offline test sessions.
 
 ## Responsibility
 Owns the core `Attempt` domain schema, local-first SQLite persistence (`AttemptStore`), append-only event/checkpoint recording invariants, phase transitions, sandbox isolation, and the standalone local `demoProblem` fixture.
@@ -90,10 +109,6 @@ stateDiagram-v2
 - `lib/demo.ts`: Exports `demoProblem` (`questionId: "demo"`, `questionFrontendId: "LAB"`, `title: "First repeated reading"`, `titleSlug: "local-repeated-reading"`, `"Easy"`) with Java/C++ starters for offline/unauthenticated sandbox verification without touching LeetCode or learner progress.
 
 ## Relationships
-- **Part of**: [[features/storage-and-profiles|Storage and Profiles]]
 - **Depends on**: [[components/storage-and-profiles/sql-database-adapter|SQL Database Adapter]] (`SqlDatabase`, `withStorageProvider`), [[components/storage-and-profiles/profile-registry|Profile Registry]] for `practiceFile`, `sandboxFile`, `activeProfileId`, and `sandboxMode`
-- **Used by**: [[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]], [[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]]
-- **Cross-feature integrations**: [[features/assessment-and-recording|Assessment and Recording]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]
-- **Concepts & Decisions**: [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]], [[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]], [[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]
 
 A provider can disable bundled learner data. Store initialization records the one-time cleanup in the same transaction as the memory schema. Concurrent requests for a provider database await its initialization.

@@ -1,18 +1,33 @@
 ---
-feature: assessment-and-recording
+feature: "[[features/assessment-and-recording]]"
 type: component
 files:
   - lib/timeline-markers.ts
   - components/timeline-markers.tsx
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]"
+depends_on:
+  - "[[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]]"
+  - "[[components/assessment-and-recording/solving-chunks-segmentation|Solving Chunks Segmentation]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+implements:
+  - "[[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]"
+aliases:
+  - "Timeline Markers and Replay"
+summary: "Projects Attempt solving chunks, evaluated approaches, coach/heuristic moments, Promptbook lookups, developer review flags, and learner annotations onto active solving-time tracks (lib/timeline-markers.ts) and renders the interactive DAW-style timeline scrub/loop track and marker inspector (components/timeline-markers.tsx)."
 ---
 
 # Timeline Markers and Replay
+
+> [!abstract] At a glance
+> Sequence-anchored chunks, coach moments, Promptbook lookups, review flags, and user notes are mapped onto active solving time rather than wall-clock time so pauses never distort replay position. `TimelineOverlayTrack` and `TimelineInspectorCard` provide scrubbable playhead control, loop braces, and side-by-side event diffs.
 
 ## Responsibility
 Projects `Attempt` solving chunks, evaluated approaches, coach/heuristic moments, Promptbook lookups, developer review flags, and learner annotations onto active solving-time tracks (`lib/timeline-markers.ts`) and renders the interactive DAW-style timeline scrub/loop track and marker inspector (`components/timeline-markers.tsx`).
@@ -55,7 +70,10 @@ flowchart TD
   - Supports interactive DAW mode whenever `onSeek` is supplied: `MM:SS` ruler ticks, draggable/keyboard-accessible loop brace (`loop-start`, `loop-end`, `loop-move`, `Shift+drag` `select-range`, double-click reset), dimmed `timeline-range-mask` outside `[rangeStartPct, rangeEndPct]`, live hover/drag timestamp badge, and accessible `role="slider"` playhead (`ArrowLeft`/`ArrowRight` 1% or Shift+5%, `Home`/`End`).
   - Uses a `5px` pointer-move threshold (`pending-item` → `scrub` + `suppressClickRef` in `onClickCapture`) so short clicks on window bars/flag pins still trigger `onSelect`, while horizontal drags scrub cleanly. Double-clicking a window bar invokes `onLoopWindow(w)`.
   - Uses `ResizeObserver` on `deckRef` to re-stagger flag pins by rendered pixels (`FLAG_PIN_GAP = 22`, `FLAG_ROW_HEIGHT = 20`, `FLAG_MAX_ROWS = 3`) so clustered pins never overlap at narrow pane widths. Pin `left` is clamped to `FLAG_PIN_INSET` (11px) from either end, because `.timeline-lanes-body` clips its overflow and a marker at 0% or 100% would otherwise be cut in half.
-  - Marker chip strip (`.timeline-chip-row` > `.reflection-flags`): one horizontally scrolling row; a second `ResizeObserver` counts chips past the visible edge and shows a `.timeline-chip-more` control (`Show all N (M more)` / `Show less`, `aria-expanded`) that wraps the chips into at most three scrolling rows (`.reflection-flags.expanded`). While collapsed with overflow the strip is `.reflection-flags.clipped`: chips past the edge carry `data-overflow` and are hidden, so the row ends on the last whole chip instead of a sliced one under a fade.
+  - Marker chip strip (`.timeline-chip-row` > `.reflection-flags`): One horizontally scrolling row with a `ResizeObserver` counting clipped chips and exposing a `.timeline-chip-more` toggle (`Show all N (M more)` / `Show less`, `aria-expanded`) to expand up to three rows.
+
+> [!info]- Details: Collapsed vs. expanded chip overflow behavior
+> - Expanded strips wrap into at most three scrolling rows (`.reflection-flags.expanded`). Collapsed overflow strips use `.reflection-flags.clipped`, marking off-edge chips with `data-overflow` so rows end on a complete chip instead of clipping mid-badge.
 - **`TimelineInspectorCard`**:
   - Displays selected window or flag details with prev/next marker navigation, `Start (#seq)` / `End (#seq)` jump controls, `Compare start → end` diff toggle, `Loop range` (`ReplayFocus` with `mode: "loop"`), deep links to traces (`traceRouteHref`) and review flags (`reportRouteHref`), `CoachText` prose with verified Java doc links, clickable `#seq` observation/question buttons, and collapsible `LinkedQuestionVerdict` lists.
 
@@ -63,8 +81,3 @@ flowchart TD
 - `lib/timeline-markers.ts`: `LinkedQuestionVerdict`, `LinkedApproachStage`, `TimelineWindowItem`, `TimelineFlagItem`, `TimelineSelection`, `TimelineProjection`, `formatSignalLabel`, `buildTimelineProjection`, `clampTimelineMs`, `timelineMsFromRatio`, `computeLoopDragRange`, `computeTimelineTicks`
 - `components/timeline-markers.tsx`: `useAttemptReviewFlags`, `TimelineOverlayTrack`, `TimelineInspectorCard`
 
-## Relationships
-- **Part of**: [[features/assessment-and-recording|Assessment and Recording]]
-- **Depends on**: [[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]], [[components/assessment-and-recording/solving-chunks-segmentation|Solving Chunks Segmentation]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
-- **Used by**: [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]
-- **Implements**: [[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]

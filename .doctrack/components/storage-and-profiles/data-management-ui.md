@@ -1,18 +1,29 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: component
 files:
   - components/data-management.tsx
   - components/diagnostic-archives.tsx
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+depends_on:
+  - "[[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]]"
+  - "[[components/storage-and-profiles/profile-registry|Profile Registry]]"
+related:
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+aliases:
+  - "Data Management UI"
+summary: "Provides the client UI (DataManagement and LibraryChoices) for saving, uploading, downloading, inspecting, selectively restoring, or selectively resetting local practice/sandbox libraries, browser preferences, and non-default profile accounts."
 ---
 
 # Data Management UI
+
+> [!abstract] At a glance
+> `DataManagement` and `LibraryChoices` manage the Settings › Data & snapshots shelf, letting users inspect, restore, selectively reset, upload, or download practice/sandbox snapshots and diagnostic archives. Preview diffs bind changes to a confirmation token and sync `localStorage` and IndexedDB before reloading.
 
 ## Responsibility
 Provides the client UI (`DataManagement` and `LibraryChoices`) for saving, uploading, downloading, inspecting, selectively restoring, or selectively resetting local practice/sandbox libraries, browser preferences, and non-default profile accounts.
@@ -58,7 +69,6 @@ flowchart TD
 - Profile deletion lives in Settings → Profiles. Selecting Delete profile requires the typed confirmation `DELETE`.
 
 ## Relationships
-- **Part of**: [[features/storage-and-profiles|Storage and Profiles]]
 - **Calls**: [[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]] (`/api/data`), [[components/storage-and-profiles/profile-registry|Profile Registry]] (`captureBrowserData`, `finishDataChange`, `onDeleteProfile`)
 - **Cross-feature**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`SavedSession`, `SectionSwitch`, `useManagedToast`)
 

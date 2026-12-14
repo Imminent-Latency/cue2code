@@ -1,5 +1,5 @@
 ---
-feature: leetcode-bridge-and-catalog
+feature: "[[features/leetcode-bridge-and-catalog]]"
 type: component
 files:
   - lib/leetcode-support.ts
@@ -7,15 +7,30 @@ files:
   - lib/history-seed.ts
   - app/api/catalog-sync/route.ts
   - app/api/library/route.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/leetcode-bridge-and-catalog/problem-catalog-ui|Problem Catalog UI]]"
+  - "[[components/leetcode-bridge-and-catalog/practice-library-and-history|Practice Library and History]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+depends_on:
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+aliases:
+  - "Catalog Sync and Support"
+summary: "Implements server-side LeetCode catalog pagination sync (lib/catalog-sync.ts, app/api/catalog-sync/route.ts), practice library export/backup/import-preview endpoints (app/api/library/route.ts), provenance-labeled historical coaching seeds (lib/history-seed.ts), and static Java/C++ LeetCode support-type extraction and LSP buffer wrapping (lib/leetcode-support.ts)."
 ---
 
 # Catalog Sync and Support
+
+> [!abstract] At a glance
+> Server routes ingest LeetCode catalog pages into SQLite inside transactional updates while exposing practice backups, JSON exports, and imported coaching seeds. The companion support extractor parses commented or standard LeetCode helper types into virtual LSP buffers for Java and C++23 without modifying submitted solution code.
 
 ## Responsibility
 Implements server-side LeetCode catalog pagination sync (`lib/catalog-sync.ts`, `app/api/catalog-sync/route.ts`), practice library export/backup/import-preview endpoints (`app/api/library/route.ts`), provenance-labeled historical coaching seeds (`lib/history-seed.ts`), and static Java/C++ LeetCode support-type extraction and LSP buffer wrapping (`lib/leetcode-support.ts`).
@@ -44,9 +59,11 @@ Implements server-side LeetCode catalog pagination sync (`lib/catalog-sync.ts`, 
 
 ### `lib/leetcode-support.ts`
 Extracts hidden/commented LeetCode support types (`ListNode`, `TreeNode`, `Node`, interactive/API parent classes and interfaces) so local Java (`jdtls`) and C++23 (`clangd`) language servers type-check `Solution` buffers cleanly without modifying user-submitted source:
-- **Java Extraction & Normalization**:
-  - `extractJavaSupportTypes(source, opts?)`: Scans (1) comment payloads (`/* ... */` and consecutive `//`) in active `source` and `opts.initialSource` via `JAVA_TYPE_HEADER_RE` + `balanceBracesEnd`, (2) `opts.supportCode`, (3) `class Solution extends <Parent>` (mapping `VersionControl`, `GuessGame`, `Reader4`, `Relation`, `SolBase` from `CANONICAL_JAVA_HELPERS` or synthesizing stub methods via `extractJavaCommentedApiMethods`), and (4) active identifiers referencing any of 20 `CANONICAL_JAVA_HELPERS` or `Node` (`inferCanonicalNodeJava` inspects `neighbors`, `random`, `prev`+`child`, `topLeft`/`isLeaf`, `left`/`right`, or falls back to `children`).
-  - `normalizeJavaHelperDeclaration(raw)`: Strips line comments, removes top-level `public` modifier, stubs bodyless concrete methods (`throw new UnsupportedOperationException();`), and qualifies bare `JAVA_UTIL_TYPES` (`List`, `Map`, `HashMap`, `Set`, `Queue`, `PriorityQueue`, etc.) as `java.util.<Name>` outside literals/comments.
+- **Java Extraction & Normalization**: `extractJavaSupportTypes(source, opts?)` collects helper definitions across comment payloads, `opts.supportCode`, parent classes, and canonical `Node` inference (`inferCanonicalNodeJava`), while `normalizeJavaHelperDeclaration(raw)` strips `public` and stubs methods cleanly.
+
+> [!info]- Details: Four Java extraction passes and normalization rules
+> - Scans (1) `/* ... */` and consecutive `//` comments in `source` and `opts.initialSource` via `JAVA_TYPE_HEADER_RE` + `balanceBracesEnd`, (2) `opts.supportCode`, (3) `class Solution extends <Parent>` (`VersionControl`, `GuessGame`, `Reader4`, `Relation`, `SolBase` in `CANONICAL_JAVA_HELPERS` or `extractJavaCommentedApiMethods`), and (4) 20 `CANONICAL_JAVA_HELPERS` plus `Node` (`neighbors`, `random`, `prev`+`child`, `topLeft`/`isLeaf`, `left`/`right`, or `children`).
+> - `normalizeJavaHelperDeclaration` strips line comments, removes top-level `public`, fills bodyless concrete methods (`throw new UnsupportedOperationException();`), and qualifies `JAVA_UTIL_TYPES` (`List`, `Map`, `HashMap`, `Set`, `Queue`, `PriorityQueue`) as `java.util.<Name>`.
   - **LSP Buffer Wrapping & Position Mapping**: `wrapJavaForLsp(source, opts?)` inserts extracted declarations right after `package`/`import` statements (`findJavaHelperInsertLine`) and returns `{ text, insertLine, addedLines, definedTypes }`. Companion helpers `isSyntheticJavaLine`, `shiftJavaPosition`, `unshiftJavaPosition`, `shiftJavaRange`, and `unshiftJavaRange` translate diagnostics/completions between user buffer coordinates and wrapped LSP coordinates.
 - **C++ Extraction & Wrapping**:
   - `extractCppSupportTypes(source, opts?)`: Strips C++ raw/quoted strings and comments (`stripCommentsFromCpp`), extracts `struct`/`class` definitions and standalone API declarations from comment payloads and `opts.supportCode`, and injects `CANONICAL_CPP_HELPERS` (15 types), `inferCanonicalNodeCpp`, and `CANONICAL_CPP_APIS` (`isBadVersion`, `guess`, `read4`, `knows`, `rand7`).
@@ -71,6 +88,5 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]
 - **Depends on**: [[features/storage-and-profiles|Storage and Profiles]] (`lib/store.ts`, `lib/rating-store.ts`, `lib/practice-storage.mjs`), [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]] (`CatalogSyncManager` in `lib/skill-ratings.ts`), [[features/editor-and-languages|Editor and Languages]] (`maskJavaNonCode` in `lib/java-imports.ts`, Java/C++ LSP bridges)
 - **Called by**: [[components/leetcode-bridge-and-catalog/problem-catalog-ui|Problem Catalog UI]] (`/api/catalog-sync`), [[components/leetcode-bridge-and-catalog/practice-library-and-history|Practice Library and History]] (`/api/library`, `historySeed`), [[features/editor-and-languages|Editor and Languages]] (`wrapJavaForLsp`, `wrapCppForLsp`), [[features/assessment-and-recording|Assessment and Recording]] (`analyzeLeetCodeSupport`)

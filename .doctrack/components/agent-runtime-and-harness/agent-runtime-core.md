@@ -1,5 +1,5 @@
 ---
-feature: agent-runtime-and-harness
+feature: "[[features/agent-runtime-and-harness]]"
 type: component
 files:
   - lib/agent-runtime.ts
@@ -8,15 +8,37 @@ files:
   - lib/agent-evidence.ts
   - lib/research-types.ts
   - components/research-sources.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+depends_on:
+  - "[[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]]"
+  - "[[components/agent-runtime-and-harness/openai-compat-runtime|OpenAI-Compat Runtime]]"
+  - "[[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]]"
+  - "[[components/agent-runtime-and-harness/evidence-auditor-harness|Evidence Auditor Harness]]"
+  - "[[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+related:
+  - "[[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]]"
+  - "[[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]"
+  - "[[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]"
+aliases:
+  - "Agent Runtime Core"
+summary: "Provides the singleton AgentRuntime multi-provider orchestrator (Codex app-server, ACP, and OpenAI-compatible HTTP runtimes), the legacy-compatible lib/agents.ts facade over extracted harnesses, the AgentEvidence receipt/snapshot ledger, shared Markdown formatting policy, and ResearchBundle citation types and UI renderer."
 ---
 
 # Agent Runtime Core
+
+> [!abstract] At a glance
+> `AgentRuntime` maintains an HMR-safe singleton orchestrating Codex `app-server`, ACP subprocess sessions, and OpenAI-compatible HTTP endpoints behind unified timeout, rate-limit fallback, and Stage A/B auditing contracts. `lib/agents.ts`, `AgentEvidence`, and `ResearchSources` supply legacy re-exports, hashed tool receipts, and allowlisted citation rendering.
 
 ## Responsibility
 Provides the singleton `AgentRuntime` multi-provider orchestrator (Codex `app-server`, ACP, and OpenAI-compatible HTTP runtimes), the legacy-compatible `lib/agents.ts` facade over extracted harnesses, the `AgentEvidence` receipt/snapshot ledger, shared Markdown formatting policy, and `ResearchBundle` citation types and UI renderer.
@@ -46,7 +68,11 @@ flowchart TD
   - Routes `configuredChoice.model` via `isAcpModelId()` → `AcpRuntimePool.openSession()`, `isOpenAiCompatModelId()` → `OpenAiCompatRuntime.openSession()`, or Codex `thread/start` (`approvalPolicy: "never"`, `sandbox: "read-only"`, `ephemeral: true`) + `turn/start`.
   - **Scoped Tool Handling**: Dispatches `item/tool/call` (Codex) or `handleAcpTool` (ACP/OpenAI-compat) across `options.tools` (`effectiveTools`, including `createAuditorTools` when `options.audit`), `options.extraTools`, `LearnerContext` (`learnerTools` via `learnerOptions()`), `JavaResearch` / `CppResearch` (`researchTools` / `cppResearchTools`; `search_java_reference`/`search_cpp_reference` omitted for OpenAI-compat models), `read_java_reference`/`read_cpp_reference` (capped at 4 calls per turn), and `read_evidence` (`AgentEvidence.read(seq)`). Restores AsyncLocalStorage `traceScope` on incoming `item/tool/call` notifications.
   - **Output Schema & Instructions**: When `researchActive` is true, appends `technicalClaims` (`technicalClaimsSchema`) as a required property on `outputSchema` and injects `activeResearchPolicy`, optional `learnerContextPolicy`, and `agentFormattingPolicy`.
-  - **Deadline, Idle-Stall & Rate-Limit Fallback (Codex path)**: Defaults `turnTimeoutMs = 180000`, `idleStallMs = 45000`, `midStreamIdleStallMs = 40000`, `activeStreamGraceMs = 30000`, `finalAuditAllowanceMs = 30000`, `rateLimitCooldownMs = 180000`. Builds an `attemptPlan` of `[choice, choice, solFallback]` (skipping straight to `resolveSolFallbackChoice` if the model is in `rateLimitCooldownMs` or remaining headroom `<= fallbackMinHeadroom`). On `IdleStallError` or `RateLimitFallbackError` (`429` or capacity errors via `isCodexRateLimitNotification`), disposes the stalled thread, preserves `verifiedSources` and `totalResearchCallsUsed`, and retries or falls back to `baselineAgentModel()` / `gpt-6.2-sol` / `gpt-6.1-sol`. Active streaming (`lastDeltaAt <= 5000ms`) grants one `activeStreamGraceMs` deadline extension.
+  - **Deadline, Idle-Stall & Rate-Limit Fallback (Codex path)**: Configures turn, stall, grace, and cooldown timeouts; retries `attemptPlan` (`[choice, choice, solFallback]`) across `IdleStallError` or `429` (`isCodexRateLimitNotification`) while preserving `verifiedSources` and `totalResearchCallsUsed`.
+
+> [!info]- Details: Codex timeouts and fallback parameters
+> - Default timings: `turnTimeoutMs = 180000`, `idleStallMs = 45000`, `midStreamIdleStallMs = 40000`, `activeStreamGraceMs = 30000`, `finalAuditAllowanceMs = 30000`, `rateLimitCooldownMs = 180000`.
+> - Skips directly to `resolveSolFallbackChoice` if a model sits in `rateLimitCooldownMs` or `<= fallbackMinHeadroom`, falling back to `baselineAgentModel()` / `gpt-6.2-sol` / `gpt-6.1-sol` after `RateLimitFallbackError`. Active streaming (`lastDeltaAt <= 5000ms`) grants one `activeStreamGraceMs` extension.
   - **Audit & Repair Integration**: Strips `askedQuestionIds`, `surfacedQuestionIds`, and `coachingSelectionNote` via `stripInternalAuditFields()`, then runs `runEvidenceAuditRepairLoop()`. Supports `resumeFrom` checkpoints and `onAuditFailed` persistence callbacks.
   - **Stage-C SDK Pilot Runner (`runReflectionCoachSdkTurn`)**: Eval-only entry point invoking `runReflectionCoachSdk()` over `OpenAiCompatRuntime` with `resolveAuditorChoice()` and `searchTechnical()` bound.
 - **Technical Web Search (`searchTechnical`)**: Runs a domain-restricted `searchDomains(tier)` / `cppSearchDomains(tier)` Codex web-search turn with `researchSearchSchema`, requires `result.searched === true`, filters URLs via `allowedSearchResult` / `allowedCppSearchResult`, and caches up to 200 queries for 30 minutes.
@@ -67,7 +93,4 @@ Re-exports `agent`, `AgentRuntime`, `codexAppServerArgs`, `codexModelProvider`, 
 - **`ResearchSources` (`components/research-sources.tsx`)**: Client component rendering claims, excerpts, and "Other references consulted", filtering links through `citationUrl()` (HTTPS-only, allowlisted Java/C++/StackOverflow/GitHub openjdk/llvm/gcc hosts) plus an `"Inspect agent run"` link via `traceRouteHref(research.traceId)`.
 
 ## Relationships
-- **Part of**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
-- **Depends on**: [[components/agent-runtime-and-harness/acp-provider-pool|ACP Provider Pool]], [[components/agent-runtime-and-harness/openai-compat-runtime|OpenAI-Compat Runtime]], [[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]], [[components/agent-runtime-and-harness/evidence-auditor-harness|Evidence Auditor Harness]], [[components/agent-runtime-and-harness/agent-symbols-and-abort|Agent Symbols and Abort]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`agent-traces`), [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] (`learner-context`, `learner-memory`)
-- **Used by**: [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/agent-eval-suite|Agent Eval Suite]]
-- **Concepts & Decisions**: [[concepts/multi-provider-agent-execution|Multi-Provider Agent Execution]], [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]], [[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]
+- **Depends on**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`agent-traces`), [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] (`learner-context`, `learner-memory`)

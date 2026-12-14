@@ -12,15 +12,21 @@ consumers:
   - features/agent-eval-suite
   - features/ratings-memory-and-prescription
   - features/assessment-and-recording
-last_updated: 2026-12-12
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/interface
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Interface: Workspace Route Contract"
+summary: "Defines the bidirectional mapping between canonical URL pathnames (AppRoute), Next.js App Router server entrypoints (app/page.tsx, app/[...slug]/page.tsx), legacy query-parameter redirects, and client-side History API synchronization inside Workspace without unmounting the persistent IDE shell."
 ---
 
 # Interface: Workspace Route Contract
+
+> [!abstract] At a glance
+> `parseAppRoute` and `formatAppRoute` translate between typed `AppRoute` states and canonical URL pathnames while redirecting legacy query parameters via `replaceState`. `Workspace` synchronizes navigation over browser history without unmounting active IDE panes or sessions.
 
 Defines the bidirectional mapping between canonical URL pathnames (`AppRoute`), Next.js App Router server entrypoints (`app/page.tsx`, `app/[...slug]/page.tsx`), legacy query-parameter redirects, and client-side History API synchronization inside `Workspace` without unmounting the persistent IDE shell. See [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]] and [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]].
 

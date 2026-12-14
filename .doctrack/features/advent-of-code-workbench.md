@@ -1,7 +1,7 @@
 ---
 feature: advent-of-code-workbench
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/aoc-types.ts
   - lib/aoc-project.ts
@@ -19,15 +19,21 @@ files:
   - components/aoc-file-tree.tsx
   - components/aoc-workbench.tsx
   - lib/browser-runtimes/runner.ts
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Advent of Code Workbench"
+summary: "Provides an untimed, local-first Advent of Code 2026 workbench (/aoc and /aoc/day/[day]) across all 6 languages with browser WASM or local toolchain execution, extension-bridge puzzle sync, submission guardrails, and telemetry isolated from LeetCode ratings."
 ---
 
 # Advent of Code Workbench
+
+> [!abstract] At a glance
+> Delivers an untimed Advent of Code 2026 IDE (`/aoc` and `/aoc/day/[day]`) across all six languages using real disk directories (`dayNN/<language>`), browser WASM or local execution, and extension-bridge puzzle sync. Read this feature note for overall architecture, API routes, and component links.
 
 ## Purpose
 Provides an untimed, local-first Advent of Code 2026 workbench (`/aoc` and `/aoc/day/[day]`) where learners solve multi-file projects across **all 6 languages** (**Java 25**, **C++23**, **Python 3.14**, **JavaScript**, **TypeScript 7**, and **Rust**) on real disk directories (`dayNN/<language>`), execute code either zero-companion in-browser via WebAssembly (`runInBrowser`) or locally via NDJSON streaming (`python3`, `node`, `tsx`, `rustc`, `javac/java`, `clang++/g++`), fetch public or authenticated puzzle HTML and personal `input.txt` via the Chrome extension bridge, submit answers with client-side guardrails, and record content-addressed snapshots and session activity telemetry—completely isolated from Cue2Code's timed LeetCode skill ratings, coaching, and prescriptions.

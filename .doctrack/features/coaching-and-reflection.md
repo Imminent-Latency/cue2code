@@ -1,7 +1,7 @@
 ---
 feature: coaching-and-reflection
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/reflection.ts
   - lib/reflection-service.ts
@@ -41,15 +41,21 @@ files:
   - components/focused-learning.tsx
   - components/question-review-details.tsx
   - components/coach-text.tsx
-last_updated: 2026-12-12
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Coaching and Reflection"
+summary: "Drives Cue2Code's post-assessment review and learn coaching phases through forensic Question Review, replay-synced Socratic turns, async debrief synthesis, focused practice, and citation-verified UI."
 ---
 
 # Coaching and Reflection
+
+> [!abstract] At a glance
+> Post-assessment coaching separates forensic Question Review and slim Socratic reflection turns from background debrief synthesis so feedback stays grounded in recorded edits and verbatim learner quotes. Interactive UI panels pair code replay scrubbing with focused conceptual practice in the `learn` phase.
 
 ## Purpose
 Drives Cue2Code's evidence-grounded post-assessment coaching lifecycle across the `"review"` and `"learn"` phases: pre-reflection intake, a 3-stage forensic Question Review pipeline over recorded coding sessions, replay-synchronized Socratic reflection turns (via classic tool harness or two-phase Monty Python SDK), asynchronous debrief & exercise synthesis, focused conceptual practice, and source-verified UI rendering.

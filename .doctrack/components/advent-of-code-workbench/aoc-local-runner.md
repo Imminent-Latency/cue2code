@@ -1,17 +1,28 @@
 ---
-feature: advent-of-code-workbench
+feature: "[[features/advent-of-code-workbench]]"
 type: component
 files:
   - lib/aoc-runner.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]]"
+depends_on:
+  - "[[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+aliases:
+  - "AoC Local Runner"
+summary: "Discovers local Java (JDK 25+) and C++23 toolchains and executes Advent of Code projects via streamed workspace terminal runs (runAocTerminal) or isolated batch target runs (runAocBatch) with process-group cancellation (stopAocRun)."
 ---
 
 # AoC Local Runner
+
+> [!abstract] At a glance
+> Discovers local JDK 25+ and C++23 (`clang++`/`g++`) toolchains to run Advent of Code projects in streamed terminal mode (`runAocTerminal`) or isolated temp-directory batch mode (`runAocBatch`), with process-group cancellation via `stopAocRun`. Read this note when changing toolchain search paths, compiler flags, or execution timeouts.
 
 ## Responsibility
 Discovers local Java (JDK 25+ preferred) and C++23 (`clang++`/`g++`) toolchains and compiles/executes Advent of Code projects in two modes: streamed terminal execution directly against the on-disk day workspace (`runAocTerminal`) and isolated temp-directory batch test/puzzle runs (`runAocBatch`), with process-group cancellation via `stopAocRun`.
@@ -60,6 +71,5 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/advent-of-code-workbench|Advent of Code Workbench]]
 - **Used by**: [[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]] (`app/api/aoc/run/route.ts` and `app/api/aoc/route.ts` for `probeAocToolchains`)
 - **Depends on**: [[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]] (`lib/aoc-project.ts`, `lib/aoc-types.ts`), [[features/editor-and-languages|Editor and Languages]] (`CPP_PREAMBLE` from `lib/cpp-lsp.ts`, `LanguageId`)

@@ -1,20 +1,31 @@
 ---
-feature: editor-and-languages
+feature: "[[features/editor-and-languages]]"
 type: component
 files:
   - lib/java-reference.ts
   - lib/java-research.ts
   - lib/cpp-reference.ts
   - lib/cpp-research.ts
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+related:
+  - "[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]"
+aliases:
+  - "Language Reference and Research"
+summary: "Provides allowlisted, cached official documentation readers for Promptbook (read_java_reference, read_cpp_reference) and verified multi-tier research harnesses (JavaResearch, CppResearch) with source-receipt verification for coaching and assessment agents."
 ---
 
 # Language Reference and Research
+
+> [!abstract] At a glance
+> Exposes allowlisted, cached documentation readers (`read_java_reference`, `read_cpp_reference`) for Promptbook alongside `JavaResearch` and `CppResearch` verification harnesses for coaching and assessment agents. Open this note when adjusting URL allowlists, secondary search gates, or source-receipt verification rules.
 
 ## Responsibility
 Provides allowlisted, cached official documentation readers for Promptbook (`read_java_reference`, `read_cpp_reference`) and verified multi-tier research harnesses (`JavaResearch`, `CppResearch`) with source-receipt verification for coaching and assessment agents.
@@ -28,7 +39,8 @@ Provides allowlisted, cached official documentation readers for Promptbook (`rea
 - **Java Reference Reader (`lib/java-reference.ts`)**:
   - `javaVersionSchema`: `8 | 11 | 17 | 21 | 25` (defaults to `25`).
   - `javaReferenceUrl` / `readJavaReference` / `clearJavaReferenceCache` / `javaReferenceTool` (`read_java_reference`):
-  - `normalizeJavaReferenceInput` normalizes model-supplied module names (`document: "java.base"` -> `document: "api"` + `<module>/...`) and auto-prepends `java.base/` to bare `java/`/`javax/` paths on SE 11–25 before strict `.html` / JLS path validation on `docs.oracle.com`. Fetches with `redirect: "error"`, `10s` timeout, `2.5MB` HTML limit, section-anchor slicing (falling back cleanly to the class overview with an explicit missing-section note for `document: "api"` queries on nonexistent methods like `Arrays.reverse(int[])`), HTML stripping, `18000`-char cap, and a `200`-entry in-memory cache.
+  - `normalizeJavaReferenceInput` maps module names (`document: "java.base"` to `document: "api"` + `<module>/...`) and prepends `java.base/` to bare `java/` or `javax/` paths on SE 11 to 25 before `.html` / JLS path checks on `docs.oracle.com`.
+  - Fetches use `redirect: "error"`, a `10s` timeout, `2.5MB` HTML limit, section-anchor slicing (falling back to the class overview with a missing-section note for nonexistent methods such as `Arrays.reverse(int[])`), HTML stripping, `18000`-char cap, and a `200`-entry cache.
 - **C++ Reference Reader (`lib/cpp-reference.ts`)**:
   - `cppStandardSchema`: `"c++11" | "c++14" | "c++17" | "c++20" | "c++23" | "c++26"` (defaults to `"c++23"`).
   - `cppReferenceUrl` / `readCppReference` / `clearCppReferenceCache` / `cppReferenceTool` (`read_cpp_reference`):
@@ -67,7 +79,4 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/editor-and-languages|Editor and Languages]]
-- **Used by**: [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/assessment-and-recording|Assessment and Recording]]
 - **Depends on**: `lib/agent-symbols.ts` (LSP symbol inspection), `lib/research-types.ts`
-- **Related Concepts**: [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]

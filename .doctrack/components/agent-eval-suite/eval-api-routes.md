@@ -1,19 +1,32 @@
 ---
-feature: agent-eval-suite
+feature: "[[features/agent-eval-suite]]"
 type: component
 files:
   - app/api/evals/route.ts
   - app/api/evals/labels/route.ts
   - app/api/evals/trace/route.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/agent-eval-suite/evals-dashboard-and-trace-viewer|Evals Dashboard and Trace Viewer]]"
+depends_on:
+  - "[[components/agent-eval-suite/eval-suite-store-and-hints|Eval Suite Store and Hints]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+related:
+  - "[[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]"
+aliases:
+  - "Eval API Routes"
+summary: "Exposes local-only Node.js Next.js App Router endpoints for querying eval runs, leaderboards, paired comparisons, architecture docs, human feedback labels, and SQLite trace digests."
 ---
 
 # Eval API Routes
+
+> [!abstract] At a glance
+> `/api/evals`, `/api/evals/labels`, and `/api/evals/trace` expose local-only Node.js handlers backed by `eval-suite-store` with Zod parameter validation. They serve eval run details, cross-run leaderboards, Stage-B vs. Stage-C comparisons, trace digests, and spot-label mutations.
 
 ## Responsibility
 Exposes local-only Node.js Next.js App Router endpoints for querying eval runs, leaderboards, paired comparisons, architecture docs, human feedback labels, and SQLite trace digests.
@@ -56,7 +69,4 @@ flowchart TD
   - When `id` is provided, calls `getEvalTraceDetail(q.run, q.id, q.raw === "1")` returning `{ runId, detail, digest }`.
 
 ## Relationships
-- **Part of**: [[features/agent-eval-suite|Agent Eval Suite]]
-- **Depends on**: [[components/agent-eval-suite/eval-suite-store-and-hints|Eval Suite Store and Hints]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`lib/http` `localRequest`, `json`, `failure`)
-- **Used by**: [[components/agent-eval-suite/evals-dashboard-and-trace-viewer|Evals Dashboard and Trace Viewer]]
-- **Concepts**: [[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]
+- **Depends on**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`lib/http` `localRequest`, `json`, `failure`)

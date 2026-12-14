@@ -1,5 +1,5 @@
 ---
-feature: coaching-and-reflection
+feature: "[[features/coaching-and-reflection]]"
 type: component
 files:
   - lib/harnesses/debrief-synthesizer/index.ts
@@ -8,15 +8,33 @@ files:
   - lib/harnesses/debrief-synthesizer/schema.ts
   - lib/harnesses/debrief-synthesizer/types.ts
   - lib/harnesses/debrief-synthesizer/validator.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]]"
+  - "[[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+depends_on:
+  - "[[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]]"
+  - "[[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+implements:
+  - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
+aliases:
+  - "Debrief Synthesizer"
+summary: "Synthesizes the post-reflection Evaluation debrief (summary, strengths, gaps, moments, and focused practice exercise + rubric) offline or on background warmup after live reflection turns, enforcing strict evidence grounding and prompt/rubric separation."
 ---
 
 # Debrief Synthesizer
+
+> [!abstract] At a glance
+> `synthesizeDebrief` generates post-reflection summaries, grounded strengths/gaps, key moments, and a rubric-isolated practice exercise either during background warmup or on demand. Deterministic normalization and `validateDebriefOutput` verify every sequence and verbatim learner quote while stripping prompt rubric leaks.
 
 ## Responsibility
 Synthesizes the post-reflection `Evaluation` debrief (`summary`, `strengths`, `gaps`, `moments`, and focused practice `exercise` + `rubric`) offline or on background warmup after live reflection turns, enforcing strict evidence grounding and prompt/rubric separation.
@@ -62,7 +80,5 @@ flowchart TD
   - Rejects `exercise.prompt` matching `RUBRIC_LEAK_RE` (`hasExerciseRubricLeak`: `rubric:`, `expected answer:`, `model answer:`, `grading criteria:`, `answer key:`).
 
 ## Relationships
-- **Part of**: [[features/coaching-and-reflection|Coaching and Reflection]]
-- **Used by**: [[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]] (`reflection-service.ts`, `app/api/agent/route.ts`), [[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`evaluate()`), [[features/agent-eval-suite|Agent Eval Suite]]
-- **Depends on**: [[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]] (`recording-indexer`, `receipt-validator`, `question-review`), [[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]], [[features/assessment-and-recording|Assessment and Recording]], [[features/editor-and-languages|Editor and Languages]]
-- **Interfaces**: [[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]
+- **Used by**: [[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]] (`reflection-service.ts`, `app/api/agent/route.ts`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`evaluate()`)
+- **Depends on**: [[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]] (`recording-indexer`, `receipt-validator`, `question-review`)

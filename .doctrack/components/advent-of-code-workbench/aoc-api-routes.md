@@ -1,5 +1,5 @@
 ---
-feature: advent-of-code-workbench
+feature: "[[features/advent-of-code-workbench]]"
 type: component
 files:
   - app/api/aoc/route.ts
@@ -7,15 +7,29 @@ files:
   - app/api/aoc/run/route.ts
   - app/api/aoc/help/route.ts
   - app/api/aoc/activity/route.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/advent-of-code-workbench/aoc-workbench-ui|AoC Workbench UI]]"
+depends_on:
+  - "[[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]]"
+  - "[[components/advent-of-code-workbench/aoc-local-runner|AoC Local Runner]]"
+  - "[[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+  - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
+aliases:
+  - "AoC API Routes"
+summary: "Exposes the Node.js Next.js App Router HTTP endpoints (/api/aoc, /api/aoc/day/[day], /api/aoc/run, /api/aoc/help, /api/aoc/activity) for Advent of Code calendar/day state, disk workspace file CRUD, NDJSON streaming terminal & batch code execution, Promptbook reference help, and visit/snapshot telemetry."
 ---
 
 # AoC API Routes
+
+> [!abstract] At a glance
+> Defines the five localhost-only Node.js Next.js App Router endpoints under `/api/aoc` for puzzle state, disk workspace files, NDJSON streaming execution, Promptbook help, and session telemetry. Open this note when adding an `/api/aoc` action or debugging request validation (`localRequest`, Zod unions).
 
 ## Responsibility
 Exposes the Node.js Next.js App Router HTTP endpoints (`/api/aoc`, `/api/aoc/day/[day]`, `/api/aoc/run`, `/api/aoc/help`, `/api/aoc/activity`) for Advent of Code calendar/day state, disk workspace file CRUD, NDJSON streaming terminal & batch code execution, Promptbook reference help, and visit/snapshot telemetry. All routes enforce `localRequest(req)` and validate payloads with Zod.
@@ -78,6 +92,4 @@ sequenceDiagram
 ```
 
 ## Relationships
-- **Part of**: [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- **Called by**: [[components/advent-of-code-workbench/aoc-workbench-ui|AoC Workbench UI]]
-- **Depends on**: [[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]], [[components/advent-of-code-workbench/aoc-local-runner|AoC Local Runner]], [[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]], [[features/storage-and-profiles|Storage and Profiles]] (`lib/http.ts`, `lib/store.ts`, `lib/profiles.ts`, `lib/practice-storage.mjs`), [[features/promptbook-reference-help|Promptbook Reference Help]] (`lib/agents.ts`, `lib/promptbook.ts`, `lib/editor-context.ts`)
+- **Depends on**: [[features/storage-and-profiles|Storage and Profiles]] (`lib/http.ts`, `lib/store.ts`, `lib/profiles.ts`, `lib/practice-storage.mjs`), [[features/promptbook-reference-help|Promptbook Reference Help]] (`lib/agents.ts`, `lib/promptbook.ts`, `lib/editor-context.ts`)

@@ -1,19 +1,29 @@
 ---
-feature: workspace-shell-and-routing
+feature: "[[features/workspace-shell-and-routing]]"
 type: component
 files:
   - lib/file-tree.ts
   - components/workbench/file-explorer.tsx
   - packages/workbench/src/components/file-explorer.tsx
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+aliases:
+  - "File Explorer and Tree"
+summary: "Validates and constructs deterministic hierarchical project trees (lib/file-tree.ts) and renders the interactive multi-file FileExplorer dock pane with inline CRUD, drag-and-drop reparenting, folder auto-expansion, and portal context menus."
 ---
 
 # File Explorer and Tree
+
+> [!abstract] At a glance
+> `lib/file-tree.ts` normalizes project paths, validates folder moves, and sorts nested directories before files. `FileExplorer` turns that tree into an interactive dock pane with inline file/folder creation, rename/delete confirmation, drag-and-drop reparenting, and a viewport-fitted portal context menu.
 
 ## Responsibility
 Validates and constructs deterministic hierarchical project trees (`lib/file-tree.ts`) and renders the interactive multi-file `FileExplorer` dock pane with inline CRUD, drag-and-drop reparenting, folder auto-expansion, and portal context menus.
@@ -43,11 +53,14 @@ Validates and constructs deterministic hierarchical project trees (`lib/file-tre
   - Validates moves via `computeMovedPath` before allowing drops on folders, sibling file rows (targeting `parentFolderPath`), header, or root scroll container (showing `"Drop here to move to project root"` hint).
   - Auto-expands collapsed folders after `550ms` hover (`scheduleFolderHoverExpand`).
 - **Portal Context Menu & Root Path Copy**:
-  - `openContextMenu(e, target)` opens the menu at the pointer and renders via `createPortal(..., document.body)` with role `"menu"`, closing on outside `mousedown`, `Escape`, `scroll`, or `blur`. A `useLayoutEffect` then fits it to the viewport from its measured size (shifting left/up only as far as needed to stay 8px inside), and `.aoc-tree-context-menu` scrolls within `100vh - 16px` (UI pass 2026-12-08; it used to clamp against a fixed 220×280 estimate, which lifted short menus far above the pointer).
+  - `openContextMenu(e, target)` opens a role `"menu"` portal via `createPortal(..., document.body)`, measured in `useLayoutEffect` so `.aoc-tree-context-menu` stays 8px inside the viewport and closes on outside `mousedown`, `Escape`, `scroll`, or `blur`.
   - An empty project shows `.aoc-tree-empty` ("No files yet. Add one with New file above.", or "No files yet." when read-only) instead of a blank pane.
   - Exposes `"Open"`, `"Set as Run entry"` (for `runnableSet` files), `"New file…"`, `"New folder…"`, `"Expand/Collapse folder"`, `"Rename"`, `"Move to project root"`, `"Copy relative path"`, `"Reload from disk"`, and `"Delete"`.
   - Sizing (UI pass 2026-12-07): header label is an 11px uppercase caption, header icon buttons are 26×26 and row icon buttons 22×22 (row actions show on hover or keyboard focus), and the drop hint and footer path use the 12px caption size.
   - Footer button (`copyRootPath`) copies `rootDir ?? rootLabel` to clipboard with `1500ms` confirmation feedback.
+
+> [!info]- Details: portal menu sizing
+> - `useLayoutEffect` shifts `.aoc-tree-context-menu` left or up based on its rendered size (bounded to `100vh - 16px`, UI pass 2026-12-08) rather than clamping against a fixed 220×280 estimate.
 
 ## Internal Logic
 
@@ -62,7 +75,3 @@ flowchart TD
     EXP -->|Inline Form| CRUD[onCreateFile / onCreateFolder / onDeletePath]
 ```
 
-## Relationships
-- **Part of**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
-- **Used by**: [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/agent-eval-suite|Agent Eval Suite]]
-- **Connects to**: [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]

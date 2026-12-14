@@ -1,5 +1,5 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: component
 files:
   - lib/db/types.ts
@@ -7,15 +7,31 @@ files:
   - lib/db/context.ts
   - lib/db/conformance.ts
   - lib/db/index.ts
-last_updated: 2026-12-06
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]"
+  - "[[components/ratings-memory-and-prescription/learner-memory-store|Learner Memory Store]]"
+  - "[[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]]"
+  - "[[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]]"
+  - "[[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]]"
+  - "[[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]]"
+  - "[[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]]"
+related:
+  - "[[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]"
+aliases:
+  - "SQL Database Adapter"
+summary: "Provides the runtime-agnostic async SqlDatabase / SqlExecutor contract, the local node:sqlite implementation (NodeSqliteAdapter), AsyncLocalStorage-scoped StorageProvider multi-tenant resolution, and the reusable driver conformance test suite (runSqlDatabaseConformanceSuite)."
 ---
 
 # SQL Database Adapter
+
+> [!abstract] At a glance
+> `lib/db/` defines the async `SqlDatabase` and `SqlExecutor` contract alongside the local `NodeSqliteAdapter` with serialized mutex transactions and nested savepoints. `withStorageProvider` isolates request-scoped databases in `AsyncLocalStorage`, while `runSqlDatabaseConformanceSuite` verifies alternate drivers.
 
 ## Responsibility
 Provides the runtime-agnostic async `SqlDatabase` / `SqlExecutor` contract, the local `node:sqlite` implementation (`NodeSqliteAdapter`), `AsyncLocalStorage`-scoped `StorageProvider` multi-tenant resolution, and the reusable driver conformance test suite (`runSqlDatabaseConformanceSuite`).
@@ -57,8 +73,5 @@ flowchart TD
 - **`runSqlDatabaseConformanceSuite(name, openFn)`**: Shared `node:test` harness verifying CRUD, parameter binding, row cloning, top-level and in-transaction `batch()` atomicity, transaction commit/rollback/stale-handle guards, nested savepoints, concurrent async transaction serialization, foreign keys + `ON DELETE CASCADE`, `json_extract()`, partial unique indexes, FTS5 search, and idempotent `close()`.
 
 ## Relationships
-- **Part of**: [[features/storage-and-profiles|Storage and Profiles]]
-- **Decided in**: [[decisions/chose-async-sql-database-adapter|Chose Async SqlDatabase Adapter over DocumentDB and ORMs]]
-- **Used by**: [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]], [[components/ratings-memory-and-prescription/learner-memory-store|Learner Memory Store]], [[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]], [[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]], [[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]], [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]], [[components/advent-of-code-workbench/aoc-disk-workspace-and-store|AoC Disk Workspace and Store]]
 
 `StorageProvider.includeBundledLearnerData` controls inclusion of the default profile’s example history and project preferences. Setting it to false opts into cleanup of existing unmodified bundled data.

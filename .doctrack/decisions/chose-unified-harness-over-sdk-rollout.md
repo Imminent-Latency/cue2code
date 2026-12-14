@@ -3,19 +3,25 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - agent-runtime-and-harness
-  - coaching-and-reflection
-  - agent-eval-suite
-  - promptbook-reference-help
-  - ratings-memory-and-prescription
-last_updated: 2026-12-05
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/agent-eval-suite]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/ratings-memory-and-prescription]]"
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Unified Harness Over SDK Rollout"
+summary: "Reject global Python SDK rollout (NO-GO globally; retain --harness=sdk only as an explicit eval/opt-in path in lib/harnesses/reflection-turn/orchestrator.ts) and adopt a modular TypeScript Unified Agent Harness (lib/harness/ + lib/harnesses/) anchored by a two-stage deterministic + stateful Evidence Auditor."
 ---
 
 # Decision: Chose Unified Harness Over SDK Rollout
+
+> [!abstract] At a glance
+> Trace forensics showed that ~85% of reflection failures stemmed from blind LLM auditing and serial tool coupling rather than the TypeScript coach loop itself. Cue2Code kept `--harness=sdk` as an eval-only opt-in and extracted `lib/harness/` and `lib/harnesses/` around a two-stage deterministic and stateful Evidence Auditor.
 
 ## Status
 **Accepted**
@@ -24,8 +30,8 @@ tags:
 Cue2Code's 10 LLM workflows originally ran through a coupled TypeScript monolith (`lib/agents.ts`, 3,528 lines; `lib/openai-compat-runtime.ts`, 1,317 lines) alongside an experimental Stage-C Python REPL coach (`lib/reflection-coach-sdk.ts`, 2,262 lines, executed via the `pydantic-monty` sandbox). Two questions had to be decided based on empirical trace forensics (`UNIFIED_AGENT_HARNESS_ARCHITECTURE.md`) and paired Stage-B vs. Stage-C evaluation benchmarks (`STAGE_C_SDK_PILOT_RESULTS_AND_RECOMMENDATION.md`):
 
 1. **Should the Python REPL SDK (`--harness=sdk`) replace the Classic reflection coach globally?**
-   - In paired benchmarks across 8 Ollama Cloud HTTP models (`88` single-turn cells and `32` multi-turn rollouts using fixed `gpt-6.2-sol` single-shot audit), SDK eliminated `response-validation` (`56 → 0`) and `invalid-json` (`6 → 0`) errors and improved delivery on the active 6 non-tool-hijacked, non-503 subgroup (`13.3% → 38.3%`, exact McNemar `p = 0.0026`).
-   - However, across all 8 models, overall warm single-turn lift (`17.5% → 28.8%`, `p = 0.1360`) and rollout `justifiedReady` (`2/32 → 3/32`) did not clear the pre-registered `p < 0.05` gate; `ollama/beam` regressed `5/10 → 0/10` by emitting native `tool_calls` with empty content in plain-text REPL mode; `prematureReady` regressed `0/32 → 1/32` (`gpt-oss:120b`); median/tail latency regressed (`p50 = 35.3s → 64.7s`, `p95 = 82.4s → 110.7s`); and rollout token cost per `justifiedReady` session rose `+42%` (`2.38M → 3.38M`).
+   - **SDK single-turn gains**: Eliminated `response-validation` (`56 → 0`) and `invalid-json` (`6 → 0`) errors across 8 Ollama Cloud models (`88` cells, `32` rollouts) with lift on 6 compatible models (`13.3% → 38.3%`, McNemar `p = 0.0026`).
+   - **SDK gate failures**: Overall warm single-turn lift (`17.5% → 28.8%`, `p = 0.1360`) and `justifiedReady` (`2/32 → 3/32`) missed `p < 0.05`, while `ollama/beam` (`5/10 → 0/10`), `prematureReady` (`0/32 → 1/32` on `gpt-oss:120b`), latency, and token cost regressed.
 2. **Where was the actual platform bottleneck?**
    - SQL forensics across 5 trace databases revealed that **~85% of post-schema failures in both Classic and SDK came from coupled harness and auditor defects**, not from the absence of a Python REPL:
      - `156 / 179` Classic audits and `236 / 276` SDK audits were rejected by the stateless blind LLM Evidence Auditor.
@@ -40,7 +46,11 @@ Cue2Code's 10 LLM workflows originally ran through a coupled TypeScript monolith
 - **Layer 1 (`lib/harness/`)**: Shared `ModelTransport`, `ToolSpec` (`"read-only-parallel"` vs. `"stateful-serial"` barriers), `dispatchToolBatch()` (bounded `Promise.allSettled` up to `maxConcurrentTools = 8` + two-pass `enforceBatchPayloadBudget` at `40_000` bytes), `RoundBudgetGuard` (capping LLM round-trips instead of individual read calls), and SHA-256 `ReceiptLedger`.
 - **Layer 2 (`lib/harnesses/evidence-auditor/`)**:
   - **Stage A (`hydrateAndVerifyCandidate`)**: `<5ms`, zero-LLM deterministic pre-verifier that auto-hydrates referenced `seq` snapshots (`extractReferencedSequences`), checks range/job invariants, verifies verbatim learner quotes (`messageId` + substring), and short-circuits deterministic errors (`maxDeterministicRepairs = 2`) before spending an LLM audit call.
-  - **Stage B (`lib/harnesses/evidence-auditor/auditor.ts`, `lib/harnesses/evidence-auditor/tools.ts`, `AUDITOR_MAX_ROUNDS = 3`)**: Compact stateful LLM auditor with bounded read-only tools (`replay_seq`, `diff_seqs`, `read_jobs`, `verify_trace_math` via isolated Monty arithmetic) and two-tier severity (`blocking` vs. `advisory`). `postProcessStatefulAudit()` deterministically exempts elementary stdlib/Big-O facts (`isElementaryTechnicalFact`), downgrades unrendered debrief fields, and blocks Pass-2+ moving goalposts on unchanged fields (`changedFields`).
+  - **Stage B (`lib/harnesses/evidence-auditor/auditor.ts`, `lib/harnesses/evidence-auditor/tools.ts`, `AUDITOR_MAX_ROUNDS = 3`)**: Stateful auditor (`replay_seq`, `diff_seqs`, `read_jobs`, `verify_trace_math`, `blocking`/`advisory`) paired with `postProcessStatefulAudit()` to exempt `isElementaryTechnicalFact`, downgrade debrief fields, and block moving goalposts (`changedFields`).
+
+> [!info]- Details: SDK benchmark metrics and runtime bounds
+> - SDK paired benchmarks used fixed `gpt-6.2-sol` single-shot audit; `ollama/beam` emitted native `tool_calls` with empty plain-text REPL content; latency rose `p50 = 35.3s → 64.7s` / `p95 = 82.4s → 110.7s` and rollout tokens per `justifiedReady` rose `+42%` (`2.38M → 3.38M`).
+> - `verify_trace_math` runs in an isolated Monty arithmetic sandbox inside Stage B.
   - **Progress-Gated Outer Repair Loop (`runEvidenceAuditRepairLoop`)**: Enforces `maxLocalValidationRepairs = 1`, `maxDeterministicRepairs = 2`, `maxAuditRepairs = 4`, up to `2` free `supplyMissing()` passes, fail-closed stall detection (`sameFingerprintSet` or `nonDecreasingStalls >= 2`), and `PendingReflectionDraft` checkpointing (`15 * 60_000` ms TTL).
 - **Decoupled Domain Harnesses (`lib/harnesses/`)**:
   - Split live `reflection-turn` (`message`, `status`, `focus`, `checks`, lightweight `development`) from async/lazy `debrief-synthesizer` (`summary`, `strengths`, `gaps`, `moments`, `exercise`).
@@ -77,9 +87,6 @@ flowchart TD
 - **Strangler migration surface**: `lib/agents.ts` delegates runtime orchestration to `lib/harness/` and `lib/harnesses/` slices while maintaining backward compatibility for callers and existing persisted `Evaluation` records (`isDebriefReady()` handles both inline legacy debriefs and async `debriefStatus: "ready"`).
 
 ## Related Documentation
-- [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
-- [[features/coaching-and-reflection|Coaching and Reflection]]
-- [[features/agent-eval-suite|Agent Eval Suite]]
 - [[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]
 - [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]
 - [[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]

@@ -7,10 +7,11 @@ Use a **depth-first, write-as-you-go, resumable** workflow so progress survives 
 1. **Check existing state:**
    - If `.claude_docs/` exists without `.doctrack/` → offer v1 migration ([migrations.md](migrations.md)).
    - If `.doctrack/_project.md` exists and `Current phase` is `complete` → ask before re-initializing; if `Current phase` is not `complete` → resume from that phase.
-2. **Check `doctrack` CLI:** Run `doctrack --version`. If missing and `cargo` is available, offer `cargo install --git https://github.com/liamstar97/doctrack doctrack` (optional — vault authoring works without it).
-3. **Create `.doctrack/` scaffold:**
+2. **Check `doctrack` CLI:** Run `doctrack --version`. If missing and `cargo` is available, offer `cargo install --git https://github.com/Imminent-Latency/doctrack doctrack` (optional — vault authoring works without it).
+3. **Choose where the vault lives:** Ask the person once: a shared vault is `.doctrack/`, committed for everyone (the default); a personal vault lives outside the repo and only they see it. With the CLI, run `doctrack init --mode shared` or `doctrack init --mode personal`, then use the folder `doctrack vault path` prints as the vault root for every step below. A personal vault gets no `.gitignore`, hooks or commits. Without the CLI, only a shared vault is possible.
+4. **Create the vault scaffold:**
    - Create `.doctrack/.obsidian/`, `features/`, `components/`, `concepts/`, `decisions/`, `interfaces/`, `guides/`, `references/`.
-   - Write `.doctrack/.gitignore`:
+   - Write `.doctrack/.gitignore` (`doctrack init` writes this one for you):
      ```gitignore
      .obsidian/workspace.json
      .obsidian/workspace-mobile.json
@@ -20,7 +21,8 @@ Use a **depth-first, write-as-you-go, resumable** workflow so progress survives 
      .obsidian/graph.json
      .cache/
      ```
-4. **Detect monorepo indicators:**
+   - After the first notes exist, run `doctrack migrate --vault-only` once. It writes `.doctrack/_views.base`, the default Bases views (Bases is an Obsidian core plugin), and fills any missing `aliases` and `summary` properties. It also runs `doctrack obsidian`, which writes the map canvas, folder overviews, a folder color snippet and a bookmarks group. Commit `.obsidian/bookmarks.json` and `.obsidian/snippets/`; graph colors and the snippet switch stay in the personal files above, so each person runs `doctrack obsidian` once after cloning.
+5. **Detect monorepo indicators:**
    - JS/TS (`workspaces` in `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `nx.json`), Rust (`[workspace]` in `Cargo.toml`), Java/Kotlin (`<modules>` in `pom.xml`, `settings.gradle*`), Go (multiple `go.mod`), `.gitmodules`, or `packages/`/`apps/`/`services/` sub-projects.
 
 ## Phase 1: Lightweight Discovery
@@ -28,7 +30,7 @@ Use a **depth-first, write-as-you-go, resumable** workflow so progress survives 
 Read build configs and directory structure only (do not read all source files yet):
 
 1. Identify modules/packages and sort by dependency order (foundations first).
-2. Import pre-existing docs (`README.md`, `docs/`, `adr/`, specs) verbatim or summarized with `original_path:` and `files:` frontmatter into `references/`. (Skip root agent instruction files `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`.)
+2. Link pre-existing docs (`README.md`, `docs/`, `adr/`, specs) from `references/`: one short note per doc with `original_path:` and `files:` frontmatter, a one-line `summary`, and the doc's path. Don't copy the doc's text into the vault, since copies drift from the original. (Skip root agent instruction files `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`.)
 3. Write initial `.doctrack/_project.md` with an `Init Progress` checkpoint table (`Current phase: **phase-1**`, modules table with `pending` status, Phase 3 checklist).
 
 ## Phase 2: Deep-Dive Modules (Depth-First, Write-As-You-Go)
@@ -62,7 +64,8 @@ Update `Current phase` to `phase-4` in `_project.md`, then run:
 1. `doctrack validate --all --strict` — fix any broken file refs, broken wikilinks, missing/stray tags, or Mermaid issues.
 2. `doctrack coverage` and `doctrack refresh` — confirm 0 undocumented code files and `"All documentation is up to date."`
 3. Check graph density (0 orphan notes, strong cross-type links between features, concepts, decisions, and interfaces).
-4. Set `Current phase: **complete**` in `_project.md`.
+4. `doctrack obsidian` — refresh the map canvas and folder overviews so they include every note.
+5. Set `Current phase: **complete**` in `_project.md`.
 
 ## Monorepo Layout
 

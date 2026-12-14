@@ -1,19 +1,35 @@
 ---
-feature: assessment-and-recording
+feature: "[[features/assessment-and-recording]]"
 type: component
 files:
   - lib/work-segments.ts
   - lib/assessment-completion.ts
   - lib/implementation-evidence.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/assessment-and-recording/solving-chunks-segmentation|Solving Chunks Segmentation]]"
+  - "[[features/coaching-and-reflection|Coaching and Reflection]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+depends_on:
+  - "[[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]]"
+  - "[[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]"
+related:
+  - "[[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]]"
+  - "[[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]"
+aliases:
+  - "Work Segments and Completion"
+summary: "Derives authoritative assessment work segments and continuation history (lib/work-segments.ts), classifies submission completion and exit reasons (lib/assessment-completion.ts), and builds bounded, non-inferential code-change retrieval hints and compacted judge payloads (lib/implementation-evidence.ts)."
 ---
 
 # Work Segments and Completion
+
+> [!abstract] At a glance
+> Assessment continuity, verdict status, and retrieval hints share deterministic timer-derived rules rather than UI heuristics. Work segments track pure active intervals plus continuations, completion checks verify the final submitted snapshot, and implementation evidence packages bounded code diffs for coaching agents.
 
 ## Responsibility
 Derives authoritative assessment work segments and continuation history (`lib/work-segments.ts`), classifies submission completion and exit reasons (`lib/assessment-completion.ts`), and builds bounded, non-inferential code-change retrieval hints and compacted judge payloads (`lib/implementation-evidence.ts`).
@@ -61,8 +77,3 @@ flowchart TD
 - `lib/assessment-completion.ts`: `AttemptCompletionReason`, `AttemptCompletionSummary`, `acceptedSubmission`, `isIncompleteAttempt`, `attemptCompletionSummary`
 - `lib/implementation-evidence.ts`: `compactJobsForPrompt`, `implementationEvidence`
 
-## Relationships
-- **Part of**: [[features/assessment-and-recording|Assessment and Recording]]
-- **Depends on**: [[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]], [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]
-- **Used by**: [[components/assessment-and-recording/solving-chunks-segmentation|Solving Chunks Segmentation]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
-- **Concepts & Interfaces**: [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]], [[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]

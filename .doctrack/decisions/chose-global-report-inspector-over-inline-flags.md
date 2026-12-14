@@ -3,27 +3,33 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - diagnostics-feedback-and-reports
-  - workspace-shell-and-routing
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - ratings-memory-and-prescription
-  - editor-and-languages
-last_updated: 2026-12-11
+  - "[[features/diagnostics-feedback-and-reports]]"
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/ratings-memory-and-prescription]]"
+  - "[[features/editor-and-languages]]"
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Global Report Inspector Over Inline Flags"
+summary: "Replace scattered inline ReviewFlagButton controls with a two-part architecture."
 ---
 
 # Decision: Chose Global Report Inspector Over Inline Flags
+
+> [!abstract] At a glance
+> Consolidating per-card bug buttons into a single `<ReportProblemButton>` visual picker lets users capture screenshots, DOM selectors, console errors, and trace links across the whole app without cluttering cards. Separately, `AiFeedbackPrompt` collects lightweight 4-point sentiment ratings for JSONL evaluation export.
 
 ## Status
 **Accepted**
 
 ## Context
 Cue2Code needed two complementary human feedback loops across a complex, multi-surface workspace:
-1. **Rich bug and UI/AI problem reporting**: Issues frequently cross component boundaries—a Monaco editor LSP glitch, an AoC terminal layout bug, a misleading AI response, or a browser exception—requiring visual context (what the user saw and clicked), exact editor cursor/selection state, recent console/promise errors, and linked agent traces. Scattering inline `ReviewFlagButton` controls on individual AI cards added visual noise, failed to cover non-AI surfaces (editor, layout, judge runner, AoC), and captured only narrow record IDs without screenshots or DOM selectors.
+1. **Rich bug and UI/AI problem reporting**: Cross-surface bugs (Monaco LSPs, AoC terminal, coach output, browser errors) needed visual screenshots, DOM selectors, cursor state, and traces without noisy inline `ReviewFlagButton` controls on every card.
 2. **Structured human AI quality evaluation**: For AI coaching, reflection, debriefs, Promptbook help, and problem prescriptions, Cue2Code also needed lightweight 4-point sentiment labels (`great`, `good`, `mixed`, `poor`) that build an exportable JSONL evaluation dataset (`cue2code-ai-feedback.jsonl`) with self-contained trace copies.
 
 ## Decision
@@ -32,11 +38,16 @@ Replace scattered inline `ReviewFlagButton` controls with a **two-part architect
 1. **Global Visual Problem Inspector (`components/report-problem.tsx`, `lib/page-inspector.ts`)**:
    - Mount `<ReportProblemProvider>` once at the root (`app/page.tsx`, `app/[...slug]/page.tsx`) and place `<ReportProblemButton>` globally in the shell header and `WorkbenchToolbar` (`compact`).
    - **Live Context Aggregation (`useRegisterReportContext`)**: Mounted views and editors (`CodeEditor`, `AocWorkbench`, etc.) register lightweight getters (`ReportPageContext`), prioritizing active editor cursor/selection snapshots (`cursorLine`), alongside a global `window` `"error"` / `"unhandledrejection"` ring buffer (`recentErrors`, up to 8 sanitized strings).
-   - **Frozen JPEG Screenshot + DOM Element Picker**: Clicking `<ReportProblemButton>` captures `document.body` via `modern-screenshot`'s `domToJpeg` (`scale: 1`, `quality: 0.78`, `3500ms` timeout, `5.5M`-char cap, filtering `[data-report-overlay]`) and opens a capturing-phase picking overlay (`inspectElementAtPoint`). Clicking any region (or choosing `"Whole page"`) extracts `buildElementSelector()`, bounding boxes (`computeHighlightPercentBox`), and nearest `data-report-*` semantic attributes (`data-report-region`, `data-report-attempt-id`, `data-report-message-id`, `data-report-trace-id`, `data-report-prescription-id`, `data-report-aoc-day`, `data-report-file`), auto-selecting the matching category (`"AI / Coach response"`, `"Poor recommendation"`, `"Editor issue"`, `"UI / Layout"`).
-   - **Durable Self-Contained Storage (`lib/review-flags.ts`)**: `/api/review-flags` (`ReviewFlags` in `diagnostics.sqlite`) extracts binary screenshots to `review-screenshots/{id}.{ext}` (`0o600`, max `5 MiB`), scrubs undelivered `javaHelp` answers to preserve anti-spoiler invariants, snapshots linked `AgentSettings` and independent `TraceStore.export(traceId)` trace copies, and renders them with responsive highlight overlays in `ReviewFlags` (`/settings/reports/{flagId}`). Settings houses reports from the entire platform. Former Agents report links still open the matching report.
+   - **Frozen JPEG Screenshot + DOM Element Picker**: `<ReportProblemButton>` captures `document.body` via `modern-screenshot` (`domToJpeg`), runs `inspectElementAtPoint`, collects `buildElementSelector()`, `computeHighlightPercentBox`, and nearest `data-report-*` attributes, and auto-selects categories.
+   - **Durable Self-Contained Storage (`lib/review-flags.ts`)**: `/api/review-flags` stores screenshots in `review-screenshots/{id}.{ext}`, scrubs undelivered `javaHelp`, snapshots `AgentSettings` and `TraceStore.export(traceId)`, and displays reports under `ReviewFlags` (`/settings/reports/{flagId}`).
 2. **Unified `AiFeedbackPrompt` Across All AI Surfaces (`components/feedback/ai-feedback-prompt.tsx`, `lib/ai-feedback.ts`)**:
    - Standardize lightweight inline/modal sentiment capture (`great | good | mixed | poor` + optional explanation) across all 9 `AiFeedbackTarget` kinds (`coaching-session`, `coaching-message`, `reflection-session`, `reflection-message`, `debrief-evaluation`, `reference-help`, `aoc-reference-help`, `prescription`, `prescription-coach`).
    - Store idempotent `ai_feedback` bundles (with independent trace snapshots and `AgentSettings`) in `diagnostics.sqlite` and expose paginated inspection + NDJSON/JSONL dataset export (`/api/feedback?format=jsonl`).
+
+> [!info]- Details: screenshot capture settings and semantic attributes
+> - `domToJpeg` uses `scale: 1`, `quality: 0.78`, `3500ms` timeout, `5.5M`-char cap, filtering `[data-report-overlay]`.
+> - Clicking a region or `"Whole page"` extracts `data-report-region`, `data-report-attempt-id`, `data-report-message-id`, `data-report-trace-id`, `data-report-prescription-id`, `data-report-aoc-day`, and `data-report-file`, mapping `"AI / Coach response"`, `"Poor recommendation"`, `"Editor issue"`, and `"UI / Layout"`.
+> - `ReviewFlags` (`diagnostics.sqlite`) saves `0o600` images up to `5 MiB`, keeps legacy Agents report links resolving to Settings, and renders responsive highlight overlays.
 
 ```mermaid
 flowchart TD
@@ -66,11 +77,9 @@ flowchart TD
 - **Best-effort screenshot tolerance**: Because DOM-to-JPEG rendering (`modern-screenshot`) can fail or exceed the `3500ms` / `5.5M`-char budget on heavy pages, `captureScreenshot()` degrades gracefully with `screenshotNote` so bug submission never blocks on screenshot generation.
 
 ## Related Documentation
-- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
 - [[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]
 - [[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]
 - [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]]
 - [[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]]
 - [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]]
 - [[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]]
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]]

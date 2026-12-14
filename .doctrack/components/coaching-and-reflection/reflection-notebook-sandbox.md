@@ -1,17 +1,31 @@
 ---
-feature: coaching-and-reflection
+feature: "[[features/coaching-and-reflection]]"
 type: component
 files:
   - lib/reflection-notebook.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]]"
+  - "[[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+depends_on:
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+aliases:
+  - "Reflection Notebook Sandbox"
+summary: "Provides a persistent, checkpointed @pydantic/monty Python sandbox (ReflectionNotebook) for Question Review and Reflection Coach stages, exposing lazy recording/edit/diff/assistance helpers that record authoritative AgentEvidence receipts and support branching (fork/mergeBranch) and .ipynb trace export."
 ---
 
 # Reflection Notebook Sandbox
+
+> [!abstract] At a glance
+> `ReflectionNotebook` provides a checkpointed `@pydantic/monty` Python sandbox with LRU session dumps (`max 32`), parallel `fork()`/`mergeBranch()` isolation for Question Review, and rollback on worker faults or limits. Bound helpers log `AgentEvidence` receipts across recording replays, diffs, edits, and help lookups.
 
 ## Responsibility
 Provides a persistent, checkpointed `@pydantic/monty` Python sandbox (`ReflectionNotebook`) for Question Review and Reflection Coach stages, exposing lazy recording/edit/diff/assistance helpers that record authoritative `AgentEvidence` receipts and support branching (`fork`/`mergeBranch`) and `.ipynb` trace export.
@@ -58,7 +72,6 @@ flowchart TD
 - **`toIpynb()`**: Serializes `this.cells` into Jupyter `nbformat` 4.5 JSON (markdown metadata headers + code/stdout/execute_result/error cells) for trace inspection and eval diagnostics.
 
 ## Relationships
-- **Part of**: [[features/coaching-and-reflection|Coaching and Reflection]]
-- **Used by**: [[components/coaching-and-reflection/question-review-pipeline|Question Review Pipeline]], [[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]] (both classic `run_notebook` tool and `runReflectionCoachSdk` native pool), [[features/agent-eval-suite|Agent Eval Suite]]
+- **Used by**: [[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]] (both classic `run_notebook` tool and `runReflectionCoachSdk` native pool)
 - **Depends on**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-evidence`, `agent-abort`), [[features/assessment-and-recording|Assessment and Recording]] (`recording`, `assessment-time`), [[features/editor-and-languages|Editor and Languages]] (`java-help`)
 - **External**: `@pydantic/monty`, `@pydantic/monty/wasm`

@@ -1,5 +1,5 @@
 ---
-feature: ratings-memory-and-prescription
+feature: "[[features/ratings-memory-and-prescription]]"
 type: component
 files:
   - lib/harnesses/rating-attribution/facts.ts
@@ -7,15 +7,31 @@ files:
   - lib/harnesses/rating-attribution/policy.ts
   - lib/harnesses/rating-attribution/runner.ts
   - lib/harnesses/rating-attribution/schema.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]]"
+depends_on:
+  - "[[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]]"
+  - "[[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+related:
+  - "[[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]"
+aliases:
+  - "Rating Attribution Harness"
+summary: "Zero-tool LLM evaluation harness that grades a sealed timed coding attempt against the 7-row complexity/correctness rubric, clamps the rubric row against verified submission/timebox facts, and translates the result into Track A domain-facet updates and Track B canonical concept outcomes."
 ---
 
 # Rating Attribution Harness
+
+> [!abstract] At a glance
+> `runRatingAttribution` invokes the `evaluator` role with `maxToolRounds: 0` over sealed attempt metrics and code, then deterministically clamps the returned rubric row (`1..7`) against verified judge submissions and timebox deadlines. `buildAttemptGradedPayload` splits Track A domain-facet credit and maps Track B concept applications or lapses.
 
 ## Responsibility
 Zero-tool LLM evaluation harness that grades a sealed timed coding attempt against the 7-row complexity/correctness rubric, clamps the rubric row against verified submission/timebox facts, and translates the result into Track A domain-facet updates and Track B canonical concept outcomes.
@@ -66,7 +82,5 @@ flowchart TD
 - **`runRatingAttribution()`**: Resolves the `evaluator` model choice (`resolveAgentChoice(readAgentSettings(), "evaluator", baselineAgentModel())`), builds facts/payload, and invokes `runtime.run("evaluator", ...)` with `disableResearch: true`, `skipEvidenceAudit: true`, `maxToolRounds: 0`, `traceKind: "rating-attribution"`, and Zod `validateOutput`. Clamps the rubric row and returns `{ attribution, clampedRubricRow, gradedPayload, facts, model, effort, traceId }`.
 
 ## Relationships
-- **Part of**: [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]
 - **Used by**: [[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]] (`rating-worker`)
-- **Depends on**: [[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]] (`skill-ratings`), [[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]] (`prescription-types`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/assessment-and-recording|Assessment and Recording]] (`assessment-completion`, `assessment-time`), [[features/editor-and-languages|Editor and Languages]] (`languages`)
-- **Concepts**: [[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]
+- **Depends on**: [[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]] (`skill-ratings`), [[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]] (`prescription-types`), [[features/assessment-and-recording|Assessment and Recording]] (`assessment-completion`, `assessment-time`), [[features/editor-and-languages|Editor and Languages]] (`languages`)

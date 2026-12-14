@@ -1,15 +1,26 @@
 ---
 type: guide
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/guide
   - doctrack/status/active
   - doctrack/audience/human
+related:
+  - "[[guides/hosted-practice-test-plan|Hosted Fresh-Profile Practice Test Plan]]"
+  - "[[guides/setup|Setup Guide]]"
+  - "[[guides/development|Development Guide]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
+aliases:
+  - "Guide: Testing"
+summary: "Step-by-step verification commands for Cue2Code across TypeScript, unit/integration suites, Chrome extension tests, production builds, and agent eval suites."
 ---
 
 # Guide: Testing
+
+> [!abstract] At a glance
+> Lists the verification commands for Cue2Code across `npm run typecheck`, `npm test`, `npm run build`, extension tests, Playwright E2E scripts, and standalone coaching/harness eval suites. Read this guide before running checks or benchmarking prompts.
 
 Step-by-step verification commands for Cue2Code across TypeScript, unit/integration suites, Chrome extension tests, production builds, and agent eval suites. See [[features/agent-eval-suite|Agent Eval Suite]] for benchmark architecture.
 
@@ -66,9 +77,3 @@ npx tsx tools/evals/reference-help-eval.ts
 npx tsx tools/evals/debrief-eval.ts
 npx tsx tools/evals/rating-eval.ts
 ```
-
-## Related
-- [[guides/hosted-practice-test-plan|Hosted Fresh-Profile Practice Test Plan]]
-- [[guides/setup|Setup Guide]]
-- [[guides/development|Development Guide]]
-- [[features/agent-eval-suite|Agent Eval Suite]]

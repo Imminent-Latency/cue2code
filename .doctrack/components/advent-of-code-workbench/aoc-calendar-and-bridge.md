@@ -1,18 +1,32 @@
 ---
-feature: advent-of-code-workbench
+feature: "[[features/advent-of-code-workbench]]"
 type: component
 files:
   - lib/aoc-public.ts
   - lib/aoc-bridge.ts
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]]"
+  - "[[components/advent-of-code-workbench/aoc-workbench-ui|AoC Workbench UI]]"
+depends_on:
+  - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
+related:
+  - "[[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]]"
+  - "[[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]"
+aliases:
+  - "AoC Calendar and Bridge"
+summary: "Combines throttled server-side fetching of public Advent of Code 2026 pages (lib/aoc-public.ts) with Chrome extension bridge probing and login polling (lib/aoc-bridge.ts) so personal inputs and submissions stay in the browser session."
 ---
 
 # AoC Calendar and Bridge
+
+> [!abstract] At a glance
+> Combines throttled public Advent of Code page scraping (`lib/aoc-public.ts`) with Chrome extension bridge probing and login polling (`lib/aoc-bridge.ts`). Read this note when changing request pacing (`MIN_REQUEST_INTERVAL_MS`), minimum extension versions (`AOC_MIN_BRIDGE_VERSION`), or sign-in state handling.
 
 ## Responsibility
 Handles unauthenticated, throttled fetching of public Advent of Code 2026 calendar and puzzle pages on the server (`lib/aoc-public.ts`) and browser-side Chrome extension bridge probing, state classification, and OAuth login popup polling (`lib/aoc-bridge.ts`) so personal puzzle inputs, Part 2 statements, stars, and answer submissions run via the user's browser session without storing AoC cookies on the Next.js server.
@@ -60,9 +74,7 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/advent-of-code-workbench|Advent of Code Workbench]]
 - **Used by**: [[components/advent-of-code-workbench/aoc-api-routes|AoC API Routes]] (`app/api/aoc/route.ts`, `app/api/aoc/day/[day]/route.ts`), [[components/advent-of-code-workbench/aoc-workbench-ui|AoC Workbench UI]] (`components/aoc-view.tsx`, `components/aoc-workbench.tsx`)
 - **Depends on**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`lib/browser.ts`, `lib/leetcode-bridge.ts`, `spikes/leetcode/aoc-client.mjs`)
-- **Related Decisions & Interfaces**: [[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]], [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
 
 `canOpenAoc` admits signed-in and signed-out probes. Other probe outcomes show setup or retry on the requested route. The calendar and day workbench fetch public content through the bridge.

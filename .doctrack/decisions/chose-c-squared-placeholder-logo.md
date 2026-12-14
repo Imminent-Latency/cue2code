@@ -3,15 +3,21 @@ type: decision
 status: superseded
 date: 2026-12-10
 related_features:
-  - workspace-shell-and-routing
-last_updated: 2026-12-13
+  - "[[features/workspace-shell-and-routing]]"
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/superseded
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose the \"c squared\" Mark as a Placeholder Logo"
+summary: "The mark is \"c squared\": a lowercase c with a raised 2 (candidate H1a on the canvas)."
 ---
 
 # Decision: Chose the "c squared" Mark as a Placeholder Logo
+
+> [!abstract] At a glance
+> This note records the superseded `"c squared"` SVG outline mark originally chosen to replace `Code2` in the brand tile and favicon without conflicting with developer-tool logos. On 2026-12-10, the wordmark and shared browser-extension terminal mark replaced it.
 
 ## Status
 On 2026-12-10, the wordmark replaced the “c squared” placeholder. Cue2Code now shares the extension’s terminal icon across the app and browser surfaces. See [[concepts/ui-density-and-navigation-conventions|UI Density and Navigation Conventions]].

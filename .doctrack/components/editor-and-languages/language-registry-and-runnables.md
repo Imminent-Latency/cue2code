@@ -1,19 +1,36 @@
 ---
-feature: editor-and-languages
+feature: "[[features/editor-and-languages]]"
 type: component
 files:
   - lib/languages.ts
   - lib/java-snippets.ts
   - lib/cpp-snippets.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]]"
+  - "[[components/editor-and-languages/java-browser-lsp|Java Browser LSP]]"
+  - "[[components/editor-and-languages/cpp-clangd-lsp|C++ Clangd LSP]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/promptbook-reference-help|Promptbook Reference Help]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+related:
+  - "[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]"
+  - "[[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]"
+aliases:
+  - "Language Registry and Snippets"
+summary: "Centralizes supported programming language metadata, normalization helpers, starter-code resolution, and live-template completion snippets for Java 25 and C++23 across the IDE, recording, and Promptbook subsystems."
 ---
 
 # Language Registry and Snippets
+
+> [!abstract] At a glance
+> Defines `LANGUAGE_CONFIGS`, language normalization helpers, starter-code resolution, and Monaco snippet templates (`javaSnippets`, `cppSnippets`) shared across the editor, recording, and Promptbook. Open this note when adding language metadata or template completion items.
 
 ## Responsibility
 Centralizes supported programming language metadata, normalization helpers, starter-code resolution, and live-template completion snippets for Java 25 and C++23 across the IDE, recording, and Promptbook subsystems.
@@ -54,8 +71,3 @@ flowchart LR
     class LANG,MON,JLS,CLS,PB internal-link;
 ```
 
-## Relationships
-- **Part of**: [[features/editor-and-languages|Editor and Languages]]
-- **Used by**: [[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]], [[components/editor-and-languages/java-browser-lsp|Java Browser LSP]], [[components/editor-and-languages/cpp-clangd-lsp|C++ Clangd LSP]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/assessment-and-recording|Assessment and Recording]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- **Related Concepts**: [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]
-- **Related Interfaces**: [[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]

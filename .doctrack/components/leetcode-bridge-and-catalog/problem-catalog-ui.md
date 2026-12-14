@@ -1,18 +1,30 @@
 ---
-feature: leetcode-bridge-and-catalog
+feature: "[[features/leetcode-bridge-and-catalog]]"
 type: component
 files:
   - components/problem-catalog.tsx
   - components/problem-description.tsx
-last_updated: 2026-12-12
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+depends_on:
+  - "[[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+aliases:
+  - "Problem Catalog UI"
+summary: "Renders the live searchable/paginated LeetCode problem browser (ProblemCatalog) backed by the Chrome extension bridge and the sanitized, example-card-grouped problem statement renderer (ProblemDescription)."
 ---
 
 # Problem Catalog UI
+
+> [!abstract] At a glance
+> `ProblemCatalog` queries LeetCode through the Chrome extension with debounced filters and renders a local exercise fallback when offline. Once selected, `ProblemDescription` runs DOMPurify over raw HTML and restructures example sections into clean cards.
 
 ## Responsibility
 Renders the live searchable/paginated LeetCode problem browser (`ProblemCatalog`) backed by the Chrome extension bridge and the sanitized, example-card-grouped problem statement renderer (`ProblemDescription`).
@@ -26,7 +38,10 @@ Renders the live searchable/paginated LeetCode problem browser (`ProblemCatalog`
   - Resets `skip` to `0` on search text change or Mantine `Select` difficulty change (`all | EASY | MEDIUM | HARD`).
   - Surfaces transient fetch errors via `useManagedToast("problem-catalog-error", ...)` (`variant: "error"`, `durationMs: null`, `dismissible: true`).
   - **Offline Fallback**: When `!data && !loading && !connection.bridgeReachable`, displays `EmptyState` with connection remediation (`onBridgeAction`, `onRecheck`) and a `"Try local exercise"` button calling `onChoose(demoProblem.titleSlug)` from `lib/demo.ts`.
-  - **Connection states, one pattern each** (see [[decisions/chose-two-view-ai-settings-and-inline-bridge-notices|Chose Two Views for AI Settings and Inline Notices for Bridge States]]): while the bridge is being checked the list area is a `Panel` with a spinner `EmptyState` ("Checking for Cue2Code Bridge…"); an unreachable bridge is the `EmptyState` above; a reachable bridge that is signed out is one `.inline-notice` row above the working list (message left, `connectionActions(true)` right); a failed list request is an `EmptyState` with the error in a `role="status"` span and "Retry problem list". The main action's icon follows the action: `ArrowRight` for extension setup, `ArrowUpRight` when it opens a site, `RotateCcw` when it checks again.
+  - **Connection states, one pattern each** (see [[decisions/chose-two-view-ai-settings-and-inline-bridge-notices|Chose Two Views for AI Settings and Inline Notices for Bridge States]]): Handles checking, unreachable, signed-out, and failed-list states with distinct `Panel`, `EmptyState`, or `.inline-notice` patterns and action icons.
+
+> [!info]- Details: Per-state layout and icon mapping
+> - While checking, shows a `Panel` spinner `EmptyState` ("Checking for Cue2Code Bridge…"); unreachable uses `EmptyState`; signed-out shows one `.inline-notice` row above the list (`connectionActions(true)`); failed requests show `EmptyState` with a `role="status"` span and "Retry problem list". Icons match action: `ArrowRight` (setup), `ArrowUpRight` (open site), `RotateCcw` (recheck).
   - **Problem Table & Pagination**: Renders `.problem-row` buttons displaying padded `questionFrontendId`, `title`, difficulty badge, and `Premium`/`Available` status, plus 20-item `Previous page` / `Next page` controls.
 
 ### `components/problem-description.tsx`
@@ -49,7 +64,6 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]
 - **Uses**: [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]] (`bridge`, `BridgeConnection`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`useManagedToast`, `components/ui.tsx`)
 - **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`Workspace` `/catalog` view), [[features/assessment-and-recording|Assessment and Recording]] (`ProblemDescription` inside active attempt/review)
 

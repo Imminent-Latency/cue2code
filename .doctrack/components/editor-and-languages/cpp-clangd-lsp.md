@@ -1,19 +1,33 @@
 ---
-feature: editor-and-languages
+feature: "[[features/editor-and-languages]]"
 type: component
 files:
   - lib/cpp.ts
   - lib/cpp-lsp.ts
   - app/api/cpp/lsp/route.ts
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]]"
+depends_on:
+  - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+related:
+  - "[[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]"
+aliases:
+  - "C++ Clangd LSP"
+summary: "Bridges the browser Monaco editor to a persistent server-side clangd child process (-std=c++23) over HTTP JSON-RPC, supporting both single-file LeetCode problems (with synthetic preamble + commented support types) and multi-file C++ workspaces (Advent of Code projects)."
 ---
 
 # C++ Clangd LSP
+
+> [!abstract] At a glance
+> Connects Monaco to browser `@algoproclub/clangd-wasm` (`SharedWorker`) with automatic fallback to a persistent `clangd` (`-std=c++23`) child process via `/api/cpp/lsp`. Read this note when changing C++23 preamble headers (`CPP_PREAMBLE`), LeetCode line-offset shifting (`wrapCppForLsp`), or multi-file AoC workspace syncing.
 
 ## Responsibility
 Bridges the browser Monaco editor to a persistent server-side `clangd` child process (`-std=c++23`) over HTTP JSON-RPC, supporting both single-file LeetCode problems (with synthetic preamble + commented support types) and multi-file C++ workspaces (Advent of Code projects).
@@ -69,7 +83,4 @@ sequenceDiagram
 ```
 
 ## Relationships
-- **Part of**: [[features/editor-and-languages|Editor and Languages]]
-- **Used by**: [[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]]
 - **Depends on**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`lib/leetcode-support.ts`), [[features/advent-of-code-workbench|Advent of Code Workbench]] (`lib/aoc-project.ts` `normalizeProjectPath`), [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`lib/browser.ts`, `lib/http.ts`)
-- **Related Concepts**: [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]

@@ -1,19 +1,36 @@
 ---
-feature: assessment-and-recording
+feature: "[[features/assessment-and-recording]]"
 type: component
 files:
   - lib/solving-chunks.ts
   - lib/harnesses/solving-chunks/index.ts
   - lib/harnesses/solving-chunks/runner.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/assessment-and-recording/attempt-api-and-lifecycle|Attempt API and Lifecycle]]"
+  - "[[components/assessment-and-recording/timeline-markers-and-replay|Timeline Markers and Replay]]"
+depends_on:
+  - "[[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]]"
+  - "[[components/assessment-and-recording/work-segments-and-completion|Work Segments and Completion]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+related:
+  - "[[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]"
+  - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
+aliases:
+  - "Solving Chunks Segmentation"
+summary: "Detects meaningful active-solving stretches (lib/solving-chunks.ts) and runs a throttled, non-intrusive background agent harness (lib/harnesses/solving-chunks/index.ts, lib/harnesses/solving-chunks/runner.ts) to capture private observational SolvingChunkNotes for post-assessment reflection and timeline replay."
 ---
 
 # Solving Chunks Segmentation
+
+> [!abstract] At a glance
+> Background milestone detection watches edits, judge runs, deletions, and pauses to slice active coding into up to four observational `SolvingChunkNote` checkpoints. A throttled runner invokes the reflection harness silently so post-session review has concrete progress snapshots without interrupting the user.
 
 ## Responsibility
 Detects meaningful active-solving stretches (`lib/solving-chunks.ts`) and runs a throttled, non-intrusive background agent harness (`lib/harnesses/solving-chunks/index.ts`, `lib/harnesses/solving-chunks/runner.ts`) to capture private observational `SolvingChunkNote`s for post-assessment reflection and timeline replay.
@@ -41,7 +58,10 @@ flowchart TD
 - **Signal Priority Order (`CaptureSignal`)**:
   1. **`judge-submit`**: Latest completed `"submit"` job in `(startSeq, lastSeq]` with non-`"Accepted"` verdict.
   2. **`example-run`**: Latest completed `"run"` job when no `"run"` job is currently `"sending" | "judging"`, settled for `>= 15_000 ms` active time, and coalesced from rapid typo loops (`lastChunk?.signal !== "example-run"` or `>= 90_000 ms` active gap or `>= 80` changed code chars).
-  3. **`replaced-block`**: Scans active non-`undo` edits removing `>= 60` chars that occurred `>= 25_000 ms` active time ago, with `>= 5_000 ms` active quiet since the last edit, `>= 40` code chars written prior to deletion, and `>= 30` normalized non-starter code lines removed—rejecting edits where `>= 50%` of removed chars reappear in current source or anywhere inside the `25s` active debounce window (filtering slip+Undo and cut-and-paste moves).
+  3. **`replaced-block`**: Captures non-`undo` deletions removing `>= 60` chars after `>= 25_000 ms` active age and `>= 5_000 ms` quiet, requiring `>= 40` prior written chars and `>= 30` deleted code lines.
+
+> [!info]- Details: Replaced-block slip and cut-paste filter
+> - Rejects candidate blocks where `>= 50%` of removed chars reappear in current code or anywhere inside the `25s` active debounce window, filtering slip-undo and cut-and-paste moves.
   4. **`pause-boundary`**: When `phase === "paused"` and either `>= 180_000 ms` active time elapsed or `>= 120` code chars changed since `lastChunk`.
   5. **`quiet-interval`**: When `phase === "active"`, `>= 300_000 ms` active time elapsed since `lastChunk`, and `>= 12_000 ms` typing lull since `lastEdit`.
 - **Observational Policy & Output Validation**:
@@ -62,8 +82,3 @@ flowchart TD
 - `lib/solving-chunks.ts`: `chunkCaptureSignals`, `CaptureSignal`, `solvingChunkObservationSchema`, `solvingChunkQuestionSchema`, `solvingChunkOutputSchema`, `solvingChunkNoteSchema`, `SolvingChunkNote`, `SolvingChunkOutput`, `SolvingMilestone`, `stripCommentsAndSpace`, `describeCaptureSignal`, `MAX_SOLVING_CHUNKS`, `detectSolvingMilestone`, `solvingChunkPolicyFor`, `solvingChunkPolicy`, `validateSolvingChunkOutput`, `buildSolvingChunkNote`
 - `lib/harnesses/solving-chunks/index.ts` & `lib/harnesses/solving-chunks/runner.ts`: `SOLVING_CHUNKS_MAX_ROUNDS`, `buildSolvingChunkContext`, `analyzeAttemptSolvingChunk`, `runBackgroundSolvingCheck`, `scheduleBackgroundSolvingCheck`
 
-## Relationships
-- **Part of**: [[features/assessment-and-recording|Assessment and Recording]]
-- **Depends on**: [[components/assessment-and-recording/event-recorder-and-clock|Event Recorder and Clock]], [[components/assessment-and-recording/work-segments-and-completion|Work Segments and Completion]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/editor-and-languages|Editor and Languages]]
-- **Used by**: [[components/assessment-and-recording/attempt-api-and-lifecycle|Attempt API and Lifecycle]], [[components/assessment-and-recording/timeline-markers-and-replay|Timeline Markers and Replay]]
-- **Concepts & Interfaces**: [[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]], [[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]

@@ -1,7 +1,7 @@
 ---
 feature: leetcode-bridge-and-catalog
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - spikes/leetcode/client.mjs
   - spikes/leetcode/aoc-client.mjs
@@ -35,15 +35,21 @@ files:
   - components/problem-catalog.tsx
   - components/problem-description.tsx
   - components/practice-library.tsx
-last_updated: 2026-12-12
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "LeetCode Bridge and Catalog"
+summary: "Connects Cue2Code to LeetCode and AoC 2026 via an MV3 extension without exporting session cookies, while powering problem browsing, catalog sync, Java/C++ support-type LSP injection, and saved practice libraries."
 ---
 
 # LeetCode Bridge and Catalog
+
+> [!abstract] At a glance
+> An MV3 extension keeps session cookies inside the browser while proxying GraphQL, REST, and Native Messaging ACP requests for Cue2Code. On the app side, this feature handles problem discovery, HTML sanitization, Java/C++ helper-type synthesis for local LSPs, and saved library exports.
 
 ## Purpose
 Bridges the Cue2Code web app (`https://cue2code.com` and local dev) to the user's authenticated browser sessions on LeetCode and Advent of Code 2026 via an MV3 Chrome extension (`Cue2Code Bridge`, v`0.4.0`) without ever exporting login cookies, powers the live problem catalog and sanitized problem descriptions, syncs catalog metadata into local SQLite, extracts LeetCode helper types (`ListNode`, `TreeNode`, `Node`, API classes) for local Java/C++ LSPs, and manages the saved practice session library, backups, and JSON exports.

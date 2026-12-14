@@ -1,18 +1,33 @@
 ---
-feature: diagnostics-feedback-and-reports
+feature: "[[features/diagnostics-feedback-and-reports]]"
 type: component
 files:
   - lib/page-inspector.ts
   - components/report-problem.tsx
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+depends_on:
+  - "[[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+related:
+  - "[[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector Over Inline Flags]]"
+  - "[[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]"
+aliases:
+  - "Report Problem Page Inspector"
+summary: "Implements the global Report a problem flow (ReportProblemProvider, ReportProblemButton, useRegisterReportContext) combining modern-screenshot JPEG capture, live editor context, DOM element picking (inspectElementAtPoint), and /api/review-flags submission."
 ---
 
 # Report Problem Page Inspector
+
+> [!abstract] At a glance
+> `ReportProblemProvider` freezes a JPEG viewport snapshot and merges live page/editor context from mounted views before letting users select a target DOM element via `inspectElementAtPoint`. Submitting packages DOM selectors, recent console errors, and coordinates into a `page-report` bundle posted to `/api/review-flags`.
 
 ## Responsibility
 Implements the global "Report a problem" capture flow (`ReportProblemProvider`, `ReportProblemButton`, `useRegisterReportContext`) that freezes a viewport JPEG screenshot via `modern-screenshot`, aggregates live page/editor context from mounted views, lets the user visually pick a DOM element (`inspectElementAtPoint`), and submits a `page-report` bundle to `/api/review-flags`.
@@ -49,7 +64,5 @@ stateDiagram-v2
 - Screenshot capture excludes problem descriptions and the personal input editor. Protected selections retain their bounds and omit visible text. Portable diagnostic archives carry validated JSON and leave legacy screenshot bytes in the local store.
 
 ## Relationships
-- **Part of**: [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
-- **Depends on**: [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`, `reportRouteHref` opens Settings → Reports)
+- **Depends on**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`overlay-toast-system`, `reportRouteHref` opens Settings → Reports)
 - **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (global shell header/provider), [[features/editor-and-languages|Editor and Languages]] (`useRegisterReportContext`)
-- **Decisions & Interfaces**: [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector Over Inline Flags]], [[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]]

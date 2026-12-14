@@ -3,21 +3,27 @@ type: decision
 status: accepted
 date: 2026-12-07
 related_features:
-  - workspace-shell-and-routing
-  - agent-eval-suite
-  - advent-of-code-workbench
-  - diagnostics-feedback-and-reports
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - agent-runtime-and-harness
-last_updated: 2026-12-09
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/agent-eval-suite]]"
+  - "[[features/advent-of-code-workbench]]"
+  - "[[features/diagnostics-feedback-and-reports]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/agent-runtime-and-harness]]"
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Condensed, Nested Layouts over Long Pages"
+summary: "Bring every new surface under the shared conventions by restructuring presentation only (no changes to lib/, API routes, route contracts or state semantics; every capability stays reachable)."
 ---
 
 # Decision: Chose Condensed, Nested Layouts over Long Pages
+
+> [!abstract] At a glance
+> The third UI quality pass condensed sprawling multi-thousand-pixel views across Eval Suite, Settings, Advent of Code, Agents hub, and Reflection into bounded master-detail panes, collapsible trace stories, and level-3 switches without altering API or route behavior. Every action stayed reachable within the 1,350px height guideline and 12px badge floor.
 
 ## Status
 **Accepted** (third UI quality pass, 2026-12-07)
@@ -105,7 +111,3 @@ flowchart TD
 - [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]
 - [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]
 - [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector over Inline Flags]]
-- [[features/agent-eval-suite|Agent Eval Suite]]
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
-- [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]

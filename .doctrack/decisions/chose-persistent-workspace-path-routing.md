@@ -3,19 +3,25 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - workspace-shell-and-routing
-  - assessment-and-recording
-  - diagnostics-feedback-and-reports
-  - agent-eval-suite
-  - advent-of-code-workbench
-last_updated: 2026-12-05
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/assessment-and-recording]]"
+  - "[[features/diagnostics-feedback-and-reports]]"
+  - "[[features/agent-eval-suite]]"
+  - "[[features/advent-of-code-workbench]]"
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Persistent Workspace Path Routing"
+summary: "Route all pages through Next.js App Router (app/page.tsx + catch-all app/[...slug]/page.tsx) backed by a canonical AppRoute contract (lib/routes.ts), while driving in-app navigation via the browser History API (pushState / replaceState / popstate) so <Workspace /> stays continuously mounted."
 ---
 
 # Decision: Chose Persistent Workspace Path Routing
+
+> [!abstract] At a glance
+> App Router pages validate incoming paths via `parseAppRoute` and always mount the same `<Workspace />` client tree, while in-app links update URLs via `history.pushState` and `popstate`. Keeping that tree mounted prevents resetting active recording locks, timers, and warmed browser WASM runtimes.
 
 ## Status
 **Accepted**
@@ -60,11 +66,7 @@ flowchart LR
 - **Explicit profile-switch reset**: Because `Workspace` stays mounted across routes, `teardownSessionForProfileChange()` must explicitly stop in-flight agent calls, flush/pause `Recorder`, release Web Locks, reset sub-view state to `"today"`, and reset the browser path to `/`.
 
 ## Related Documentation
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
 - [[concepts/canonical-path-routing-without-unmount|Canonical Path Routing Without Unmount]]
 - [[interfaces/workspace-route-contract|Workspace Route Contract]]
 - [[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]]
 - [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]
-- [[features/assessment-and-recording|Assessment and Recording]]
-- [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]
-- [[features/agent-eval-suite|Agent Eval Suite]]

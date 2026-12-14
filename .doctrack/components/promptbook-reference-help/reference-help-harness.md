@@ -1,5 +1,5 @@
 ---
-feature: promptbook-reference-help
+feature: "[[features/promptbook-reference-help]]"
 type: component
 files:
   - lib/harnesses/reference-help/index.ts
@@ -9,15 +9,29 @@ files:
   - lib/harnesses/reference-help/doc-index.ts
   - lib/harnesses/reference-help/spoiler-guard.ts
   - lib/harnesses/reference-help/types.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/promptbook-reference-help/promptbook-threads-and-service|Promptbook Threads and Service]]"
+depends_on:
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+related:
+  - "[[components/promptbook-reference-help/java-and-cpp-doc-providers|Java and C++ Doc Providers]]"
+  - "[[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]]"
+  - "[[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]"
+aliases:
+  - "Reference Help Harness"
+summary: "Implements the language-agnostic reference-help execution pipeline (answerReferenceHelp): provider registry, system policy generation, parallel local/official documentation prefetching with query-focused snippet extraction, deterministic anti-spoiler input/output guards, and verified URL receipt enforcement."
 ---
 
 # Reference Help Harness
+
+> [!abstract] At a glance
+> `answerReferenceHelp` orchestrates spoiler classification, official doc prefetching, LLM execution, output scanning, and URL receipt verification behind a pluggable language provider registry. High-risk solution requests trigger a zero-cost redirect, and unverified or cross-language citations trigger single-retry regeneration.
 
 ## Responsibility
 Implements the language-agnostic reference-help execution pipeline (`answerReferenceHelp`): provider registry, system policy generation, parallel local/official documentation prefetching with query-focused snippet extraction, deterministic anti-spoiler input/output guards, and verified URL receipt enforcement.
@@ -74,8 +88,4 @@ flowchart TD
 - `parseReferenceTurnValue()` backfills `citedUrls: []` and `chatTitle: null` if omitted before `referenceResponseSchema.parse()`. `answerReferenceHelp()` sanitizes `chatTitle` via `normalizePromptbookChatTitle()` and returns `ReferenceHelpResult` (including optional `chatTitle`) with `ResearchBundle` (`sources` truncated to 600-char excerpts / 240-char digests) and `ReferenceHelpMeta`.
 
 ## Relationships
-- **Part of**: [[features/promptbook-reference-help|Promptbook Reference Help]]
-- **Uses Providers**: [[components/promptbook-reference-help/java-and-cpp-doc-providers|Java and C++ Doc Providers]]
-- **Used by**: [[components/promptbook-reference-help/promptbook-threads-and-service|Promptbook Threads and Service]]
 - **Depends on**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-abort`, `harness/types`, `research-types`, `agent-settings`)
-- **Concepts & Interfaces**: [[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]], [[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]]

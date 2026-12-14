@@ -1,18 +1,31 @@
 ---
-feature: assessment-and-recording
+feature: "[[features/assessment-and-recording]]"
 type: component
 files:
   - lib/test-cases.ts
   - components/test-workbench.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]"
+  - "[[components/assessment-and-recording/attempt-api-and-lifecycle|Attempt API and Lifecycle]]"
+depends_on:
+  - "[[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]"
+related:
+  - "[[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]"
+aliases:
+  - "Test Cases and Judge Workbench"
+summary: "Parses LeetCode problem parameter signatures, validates and edits multi-case test inputs, diffs expected vs. actual judge outputs with bounded LCS, and renders run/submission verdict histories with failing-case promotion (lib/test-cases.ts, components/test-workbench.tsx)."
 ---
 
 # Test Cases and Judge Workbench
+
+> [!abstract] At a glance
+> `TestCases` adapts to LeetCode parameter schemas with structured per-case tabs while falling back cleanly to raw text when signatures cannot be parsed. `JudgeResults` computes bounded character or token LCS output diffs and lets users promote failing submission cases straight into their test set.
 
 ## Responsibility
 Parses LeetCode problem parameter signatures, validates and edits multi-case test inputs, diffs expected vs. actual judge outputs with bounded LCS, and renders run/submission verdict histories with failing-case promotion (`lib/test-cases.ts`, `components/test-workbench.tsx`).
@@ -55,7 +68,4 @@ flowchart TD
 - `components/test-workbench.tsx`: `TestCases`, `JudgeResults`
 
 ## Relationships
-- **Part of**: [[features/assessment-and-recording|Assessment and Recording]]
 - **Depends on**: [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]] (`JudgeJob`, `Problem`)
-- **Used by**: [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]], [[components/assessment-and-recording/attempt-api-and-lifecycle|Attempt API and Lifecycle]]
-- **Integrates with**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]

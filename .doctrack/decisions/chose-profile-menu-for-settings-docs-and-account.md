@@ -3,16 +3,22 @@ type: decision
 status: accepted
 date: 2026-12-11
 related_features:
-  - workspace-shell-and-routing
-  - storage-and-profiles
-last_updated: 2026-12-11
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/storage-and-profiles]]"
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose the Profile Menu for Settings, Docs and Account Entries"
+summary: "The sidebar lists only practice destinations."
 ---
 
 # Decision: Chose the Profile Menu for Settings, Docs and Account Entries
+
+> [!abstract] At a glance
+> Moving Settings, Docs, and host `Workspace.accountMenu` actions into the footer profile menu keeps primary navigation strictly focused on practice destinations. Fixed single-profile hosts omit redundant profile rows while keeping the menu accessible when background tasks run.
 
 ## Status
 **Accepted** (2026-12-11)

@@ -15,15 +15,21 @@ consumers:
   - features/assessment-and-recording
   - features/ratings-memory-and-prescription
   - features/agent-eval-suite
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/interface
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Interface: Agent Harness and Audit Contract"
+summary: "Defines the provider-neutral model transport, tool-batch dispatching, round-budget enforcement, and two-stage Evidence Auditor + progress-gated repair loop shared across Codex app-server, ACP providers, OpenAI-compatible HTTP runtimes, and the Stage-C Python Coach SDK runner."
 ---
 
 # Interface: Agent Harness and Audit Contract
+
+> [!abstract] At a glance
+> Every agent provider implements `ModelTransport` so `dispatchToolBatch`, round-budget guards, and SHA-256 `ReceiptLedger` tracking behave identically across Codex, ACP, HTTP, and Python SDK backends. Downstream outputs pass through Stage-A hydration and Stage-B semantic auditing before reaching users.
 
 Defines the provider-neutral model transport, tool-batch dispatching, round-budget enforcement, and two-stage Evidence Auditor + progress-gated repair loop shared across Codex `app-server`, ACP providers, OpenAI-compatible HTTP runtimes, and the Stage-C Python Coach SDK runner. See [[concepts/unified-agent-harness-pipeline|Unified Agent Harness Pipeline]], [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]], and [[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness Over SDK Rollout]].
 

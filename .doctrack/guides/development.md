@@ -1,15 +1,21 @@
 ---
 type: guide
-doctrack_version: "4.0.0"
-last_updated: 2026-12-09
+doctrack_version: "4.1.0"
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/guide
   - doctrack/status/active
   - doctrack/audience/human
+aliases:
+  - "Guide: Development"
+summary: "Step-by-step workflow for running the local Cue2Code server, managing practice/sandbox databases, and developing safely."
 ---
 
 # Guide: Development
+
+> [!abstract] At a glance
+> Explains how to bootstrap a task worktree (`npm run setup:dev`), launch an isolated sandbox server (`C2C_DATA_DIR`), back up and restore SQLite snapshots, and validate `.doctrack/` changes. Read this before developing or testing against Cue2Code locally.
 
 Step-by-step workflow for running the local Cue2Code server, managing practice/sandbox databases, and developing safely. See [[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]] and [[decisions/chose-persistent-workspace-path-routing|Chose Persistent Workspace Path Routing]] for background.
 

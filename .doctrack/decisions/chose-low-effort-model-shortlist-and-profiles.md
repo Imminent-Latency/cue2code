@@ -3,19 +3,25 @@ type: decision
 status: accepted
 date: 2026-12-08
 related_features:
-  - agent-runtime-and-harness
-  - coaching-and-reflection
-  - promptbook-reference-help
-  - ratings-memory-and-prescription
-  - agent-eval-suite
-last_updated: 2026-12-08
+  - "[[features/agent-runtime-and-harness]]"
+  - "[[features/coaching-and-reflection]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/ratings-memory-and-prescription]]"
+  - "[[features/agent-eval-suite]]"
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate"
+summary: "Maintain one cross-provider Best Balance (Default) (hybrid-eval, placed first and marked recommended: true when >= 2 providers exist) plus four provider-specific profiles, exposed via availableTeamProfiles(), recommendedDefaultProfile(), and recommendedDefaultSettings()."
 ---
 
 # Decision: Chose Low-Effort Model Shortlist, Best-Balance Default, and Rejected Clef Gate
+
+> [!abstract] At a glance
+> Empirical 27-model × 8-mode `@low` benchmarks selected `hybrid-eval` as Best Balance (Default) alongside tuned single-provider presets in `availableTeamProfiles()`, excluding rate-limited or unreliable flagships. `ollama/clef:27b` (`/v1/systemone`) was deferred because its fast triage gate reduces auditor recall or loses net speed after extra token checks.
 
 ## Status
 **Accepted**
@@ -23,7 +29,10 @@ tags:
 ## Context
 After running a 27-model × 8-mode `@low`-effort evaluation sweep across faithful strict-MCP `claude-acp`, Antigravity `agy-acp`, Codex baselines, and newly requested Ollama Cloud flagships, plus a specialized `/v1/systemone` placement benchmark for `ollama/clef:27b`:
 1. Heavy Ollama Cloud flagships repeatedly exhausted Ollama Cloud's 5-hour session quota (`HTTP 429`), showed poor interactive JSON/timeout reliability on several models (`glm-5.4` `0/5` opening / `0/4` rollout, `muse-spark-open` `1/5` / `0/4`, `deepseek-v4-pro:0813` `0/5` / `0/4`), or failed to outperform lighter alternatives (`mistral-large-4` `140.3s` QR vs `gemini-4-hydrogen` `42.5s` / `gemma4:31b` `33.1s`).
-2. Previously hardcoded provider profiles in `availableTeamProfiles()` (`lib/agent-settings.ts`) lagged behind the new benchmark numbers — notably defaulting `gemini-low` to `gemini-4-neon` (2 premature rollout readies, `122.7s` QR, `12.0s` auditor) over `gemini-4-hydrogen`, defaulting `claude-low` reflection/coaching to `claude-acp/opus` instead of cost/speed/quality winner `claude-acp/sonnet`, and under-utilizing `ollama/gpt-oss:120b` (`0.9s` Promptbook) and `ollama/inkling-2-small` (`5/5` debrief/rating).
+2. Previously hardcoded `availableTeamProfiles()` defaults (`lib/agent-settings.ts`) missed faster winners: `gemini-4-hydrogen` over `gemini-4-neon`, `claude-acp/sonnet` over `claude-acp/opus`, plus `ollama/gpt-oss:120b` (`0.9s` Promptbook) and `ollama/inkling-2-small` (`5/5` debrief/rating).
+
+> [!info]- Details: baseline profile benchmark diffs
+> - `gemini-4-neon` logged 2 premature rollout readies, `122.7s` QR, and `12.0s` auditor vs `gemini-4-hydrogen`. `claude-acp/sonnet` replaced `claude-acp/opus` across reflection and coaching.
 3. We needed a clear go/no-go decision on whether `ollama/clef:27b` (`/v1/systemone`) speeds up production workflows enough to adopt right now.
 
 ## Decision
@@ -62,6 +71,5 @@ Although `clef:27b` returns decision-head probabilities in `0.41s–1.00s` media
 - `recommendedDefaultProfile()` and `recommendedDefaultSettings()` provide programmatic access to the cross-provider or single-provider default without altering `Low` baseline `baselineAgentModel()` semantics or test isolation.
 
 ## Related Documentation
-- [[features/agent-runtime-and-harness|Agent Runtime and Harness]]
 - [[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]]
 - [[decisions/chose-acp-and-openai-compat-runtimes|Chose ACP and OpenAI-Compat Runtimes]]

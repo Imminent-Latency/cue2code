@@ -1,5 +1,5 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: component
 files:
   - lib/env.mjs
@@ -11,15 +11,36 @@ files:
   - app/api/profiles/route.ts
   - components/profile-switcher.tsx
   - tests/hosted-profiles.test.ts
-last_updated: 2026-12-12
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]"
+  - "[[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]]"
+  - "[[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]]"
+  - "[[components/storage-and-profiles/data-management-ui|Data Management UI]]"
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+  - "[[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]"
+  - "[[features/advent-of-code-workbench|Advent of Code Workbench]]"
+depends_on:
+  - "[[components/storage-and-profiles/http-and-validation|HTTP and Validation]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+related:
+  - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
+  - "[[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]]"
+aliases:
+  - "Profile Registry"
+summary: "Manages multi-profile directory and SQLite path resolution, atomic profiles.json registry CRUD, per-profile snapshot/backup primitives, per-profile environment extras (settings, pages-import-preview.json, .generation), browser localStorage/IndexedDB cleanup, the /api/profiles endpoint, and the ProfileSwitcher UI."
 ---
 
 # Profile Registry
+
+> [!abstract] At a glance
+> `lib/practice-storage.mjs` and `lib/profiles.ts` map each profile ID to isolated SQLite/AoC directories under `practiceHome()` and perform atomic `profiles.json` CRUD, `VACUUM INTO` backups, and hosted-profile delegation. `lib/browser-data.ts` and `ProfileSwitcher` isolate client storage keys and profile deletion confirmation.
 
 ## Responsibility
 Manages multi-profile directory and SQLite path resolution, atomic `profiles.json` registry CRUD, per-profile snapshot/backup primitives, per-profile environment extras (`settings`, `pages-import-preview.json`, `.generation`), browser `localStorage`/IndexedDB cleanup, the `/api/profiles` endpoint, and the `ProfileSwitcher` UI.
@@ -65,15 +86,17 @@ Every profile isolates its own databases, backups, snapshots, and AoC workspaces
 
 ### Profile Environment, Browser State, API & UI
 - **`lib/data-environment.ts`**: Tracks `snapshotHome()`, `.pending-operation.json` (`operationJournal()`), `.generation` token (`dataGeneration()`, prefixed with `${profileId}:` for non-default profiles, rotated via `advanceGeneration()`), and `readExtras()`/`writeExtras()` for `agent-settings-store` + `pages-import-preview.json` (preserving host `defaultLanguage` when reading/writing non-default profiles).
-- **`lib/browser-data.ts`**: Maps canonical and legacy open-attempt `localStorage` keys (`c2c-open-attempt`/`c2c-test-open-attempt` and legacy `duo-*` for default; `c2c-practice-open-attempt-${profileId}`/`c2c-test-open-attempt-${profileId}` and legacy `duo-*` for others), runs idempotent `migrateLegacyDuoStorage()` on client mount to migrate `duo-*` preferences, split keys, help recovery drafts, and intake drafts to `c2c-*`, captures/restores `browserPreferenceKeys` + `c2c-reflection-intake-*` entries (`captureBrowserData`, `finishDataChange`, accepting legacy `duo-*` keys via `normalizeBrowserDataKey()`), and purges affected `attemptId` records from IndexedDB `duoleetcode-recovery` (`events` store). `clearProfileBrowserData()` clears profile-scoped keys and recovery events.
+- **`lib/browser-data.ts`**: Resolves profile-scoped `c2c-*` keys (`migrateLegacyDuoStorage()` from `duo-*`), snapshots/restores `browserPreferenceKeys` + `c2c-reflection-intake-*`, and clears IndexedDB `duoleetcode-recovery` (`events` store) via `clearProfileBrowserData()`.
 - **`app/api/profiles/route.ts`**: Local-only (`localRequest(req)`) `GET` and `POST` (`action`: `create | switch | rename | delete | set-language`). Returns `reloadRequired: true` for `create`, `switch`, and `delete`. `assertProfileManagement()` answers 501 unless `profileManagementAvailable()` holds: the runtime has local profiles, or it supplies a profile host.
-- **`components/profile-switcher.tsx`**: Renders `ProfileSwitcher` (`sidebar`, `pill` and `settings` variants) with Mantine `Menu` and `Modal` workflows for creating, switching, renaming and deleting profiles while honoring `sandboxMode` and `lockedToEnvDatabase`. `menuExtras` appends entries after the profile actions (the sidebar passes Settings, Docs and a host's account entries). With extras the trigger stays enabled while the app is busy and the profile items carry the disabled state; the profile section is left out when there is one profile and `managementAvailable` is `false`; and before profiles have loaded the sidebar shows a "Menu" trigger holding only the extras. The `settings` variant is one bordered card whose first row holds the title, help and "New profile"; the "Manage profiles" dialog shows the same rows under a one-line intro. Deleting needs the word `DELETE` typed: the row gains the class `confirming` and wraps, with a full-width `<label class="profile-delete-prompt">` naming the profile above the field, "Delete profile" and "Cancel", so it fits the 520px dialog.
+- **`components/profile-switcher.tsx`**: Renders `ProfileSwitcher` (`sidebar`, `pill`, `settings` variants, `menuExtras`) for switching, creating, renaming, and `DELETE`-confirmed profile deletion while honoring `sandboxMode` and `lockedToEnvDatabase`.
+
+> [!info]- Details: legacy storage migration and ProfileSwitcher confirmation UI
+> - Open-attempt `localStorage` keys map `c2c-open-attempt`/`c2c-test-open-attempt` (default, plus legacy `duo-*`) and `c2c-practice-open-attempt-${profileId}`/`c2c-test-open-attempt-${profileId}` (named profiles); `captureBrowserData` and `finishDataChange` migrate `duo-*` split keys, help drafts, and intake drafts using `normalizeBrowserDataKey()`.
+> - `menuExtras` appends Settings, Docs, and host account entries after profile items: with extras, the trigger stays enabled while busy (disabling profile actions only) or displays `"Menu"` before profiles load, and hides profile actions when a single profile has `managementAvailable` = `false`.
+> - `settings` renders one bordered card (`"New profile"` in row 1) matching `"Manage profiles"`; typed deletion sets class `confirming` with `<label class="profile-delete-prompt">` above the input, `"Delete profile"`, and `"Cancel"` inside the 520px dialog.
 
 ## Relationships
-- **Part of**: [[features/storage-and-profiles|Storage and Profiles]]
-- **Used by**: [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]], [[components/storage-and-profiles/snapshot-export-import|Snapshot Export and Import]], [[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]], [[components/storage-and-profiles/data-management-ui|Data Management UI]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]], [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- **Depends on**: [[components/storage-and-profiles/http-and-validation|HTTP and Validation]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-settings-store`, `agent-traces`), [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] (`skill-ratings`)
-- **Concepts & Decisions**: [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]], [[decisions/chose-local-sqlite-per-profile|Chose Local SQLite per Profile]]
+- **Depends on**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-settings-store`, `agent-traces`), [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] (`skill-ratings`)
 
 When local profile management is disabled, the workspace summarizes the bound practice store. Its language, onboarding state and non-demo attempt count come from that store. The runtime can supply a stable browser-safe `practiceProfileId` for resume and feedback state. Local profiles continue to use the filesystem registry. The browser carries an older default resume pointer forward only when the active store contains that attempt, and only for the default profile.
 

@@ -1,18 +1,32 @@
 ---
-feature: coaching-and-reflection
+feature: "[[features/coaching-and-reflection]]"
 type: component
 files:
   - lib/reflection-intake.ts
   - lib/reflection-development.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]]"
+  - "[[components/coaching-and-reflection/debrief-synthesizer|Debrief Synthesizer]]"
+  - "[[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]]"
+  - "[[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]]"
+depends_on:
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/storage-and-profiles|Storage and Profiles]]"
+aliases:
+  - "Reflection Intake and Development"
+summary: "Defines the pre-reflection learner check-in intake schemas (lib/reflection-intake.ts) and the longitudinal approach-evolution, optimization, and revisit tracking model (lib/reflection-development.ts) carried across reflection turns and into debrief/focused learning."
 ---
 
 # Reflection Intake and Development
+
+> [!abstract] At a glance
+> `reflection-intake.ts` validates learner familiarity, complexity estimates, and intended implementation (required on incomplete attempts) before coaching begins. `reflection-development.ts` tracks named approaches, baseline separation, optimization states, and open revisit targets across turns.
 
 ## Responsibility
 Defines the pre-reflection learner check-in intake schemas (`lib/reflection-intake.ts`) and the longitudinal approach-evolution, optimization, and revisit tracking model (`lib/reflection-development.ts`) carried across reflection turns and into debrief/focused learning.
@@ -55,6 +69,4 @@ stateDiagram-v2
 - **`developmentPolicy`**: Appended to `reflectionPolicyFor()`. Enforces separation of technical `observation` from `intent`, forbids treating coach-introduced ideas as independent learner mastery, keeps `"offered"` optimizations non-blocking with a saved open revisit target, preserves deferred state via `optimizationDeferredAt`, prevents micro-pruning TLE loops, and requires explicit evidence to resolve or dismiss open revisits across turns.
 
 ## Relationships
-- **Part of**: [[features/coaching-and-reflection|Coaching and Reflection]]
-- **Used by**: [[components/coaching-and-reflection/reflection-turn-orchestrator|Reflection Turn Orchestrator]], [[components/coaching-and-reflection/debrief-synthesizer|Debrief Synthesizer]], [[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]], [[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]]
 - **Depends on**: [[features/assessment-and-recording|Assessment and Recording]] (`assessment-completion`), [[features/storage-and-profiles|Storage and Profiles]] (`types`)

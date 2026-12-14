@@ -11,15 +11,21 @@ consumers:
   - features/storage-and-profiles
   - features/ratings-memory-and-prescription
   - features/diagnostics-feedback-and-reports
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/interface
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Interface: Attempt Recording and Timeline Schema"
+summary: "Defines the canonical Attempt persistence schema, atomic UTF-16 EvidenceEvent edit replay, DAW-style TimelineProjection data model, and strict validateSnapshot integrity verification used across SQLite storage, client IndexedDB recovery, replay inspection, coaching, and snapshot export/import."
 ---
 
 # Interface: Attempt Recording and Timeline Schema
+
+> [!abstract] At a glance
+> `Attempt`, `EvidenceEvent`, and `TimelineProjection` anchor every edit, judge run, solving chunk, and coaching interaction to sequential UTF-16 events and active solving time. `SnapshotData` validation enforces matching schema invariants across SQLite storage and JSON backups.
 
 Defines the canonical `Attempt` persistence schema, atomic UTF-16 `EvidenceEvent` edit replay, DAW-style `TimelineProjection` data model, and strict `validateSnapshot` integrity verification used across SQLite storage, client IndexedDB recovery, replay inspection, coaching, and snapshot export/import. See [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]] and [[concepts/evidence-backed-coaching-and-auditing|Evidence-Backed Coaching and Auditing]].
 

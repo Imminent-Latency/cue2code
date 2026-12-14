@@ -1,20 +1,26 @@
 ---
 type: concept
 related_features:
-  - workspace-shell-and-routing
-  - advent-of-code-workbench
-  - diagnostics-feedback-and-reports
-  - agent-eval-suite
-  - assessment-and-recording
-last_updated: 2026-12-11
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/advent-of-code-workbench]]"
+  - "[[features/diagnostics-feedback-and-reports]]"
+  - "[[features/agent-eval-suite]]"
+  - "[[features/assessment-and-recording]]"
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/concept
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Canonical Path Routing Without Unmount"
+summary: "Cue2Code pairs clean, deep-linkable Next.js App Router URLs (/, /today, /catalog, /aoc/day/{1..25}, /progress/{tab}, /agents/{tab}/{id}, /evals/..., /settings/{page}, /attempt/{attemptId}) with a persistent client shell (Workspace in components/workspace.tsx) that never unmounts on in-app navigation."
 ---
 
 # Canonical Path Routing Without Unmount
+
+> [!abstract] At a glance
+> App Router routes resolve onto one mounted `Workspace` shell so switching practice views, sessions, or tabs updates the browser URL via `window.history` without resetting editors, timers, or WebSocket state. Only top-level destinations live in URL paths; local level-3 switches remain component state.
 
 ## What it is
 Cue2Code pairs clean, deep-linkable Next.js App Router URLs (`/`, `/today`, `/catalog`, `/aoc/day/{1..25}`, `/progress/{tab}`, `/agents/{tab}/{id}`, `/evals/...`, `/settings/{page}`, `/attempt/{attemptId}`) with a **persistent client shell** (`Workspace` in `components/workspace.tsx`) that never unmounts on in-app navigation. Both `app/page.tsx` and the catch-all `app/[...slug]/page.tsx` validate incoming paths via `parseAppRoute(pathname)` (`lib/routes.ts`)—returning `404` (`notFound()`) on invalid routes—and mount the exact same `<ToastProvider>` -> `<ReportProblemProvider>` -> `<AiFeedbackProvider>` -> `<Workspace initialPath={...} />` tree.

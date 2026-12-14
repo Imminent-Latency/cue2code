@@ -1,15 +1,21 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: decision
 status: accepted
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Project Storage Reads Before Archiving"
+summary: "SQL projects practice summaries directly from their authoritative rows."
 ---
 
 # Project Storage Reads Before Archiving
+
+> [!abstract] At a glance
+> Projecting practice list rows directly in SQL and storing report overlay keys in an additive side table avoids loading full code, coaching, and screenshot bundles on summary queries. This keeps list reads fast while remaining compatible with existing writers before artifact offloading.
 
 ## Context
 

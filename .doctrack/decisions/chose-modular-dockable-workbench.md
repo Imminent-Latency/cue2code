@@ -3,19 +3,25 @@ type: decision
 status: accepted
 date: 2026-12-05
 related_features:
-  - workspace-shell-and-routing
-  - editor-and-languages
-  - advent-of-code-workbench
-  - promptbook-reference-help
-  - assessment-and-recording
-last_updated: 2026-12-08
+  - "[[features/workspace-shell-and-routing]]"
+  - "[[features/editor-and-languages]]"
+  - "[[features/advent-of-code-workbench]]"
+  - "[[features/promptbook-reference-help]]"
+  - "[[features/assessment-and-recording]]"
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose Modular Dockable Workbench"
+summary: "Build a unified, preset-driven modular workbench (components/workbench/, lib/workbench-layout.ts) shared across LeetCode and Advent of Code, paired with IntelliJ-style Monaco gutter runnable icons (lib/runnable-lines.ts)."
 ---
 
 # Decision: Chose Modular Dockable Workbench
+
+> [!abstract] At a glance
+> LeetCode assessments and Advent of Code workspaces share one preset-driven dockable workbench (`WorkbenchShell`) whose panes stay mounted across tab switches. Runnable entry points appear as Monaco gutter icons (`lib/runnable-lines.ts`) rather than crowding file tree rows.
 
 ## Status
 **Accepted**
@@ -71,10 +77,6 @@ flowchart TD
 - **Lightweight lexical runnable detection**: `findRunnableGutterLines()` parses syntax lexically without waiting on full browser JVM (`javacs`) or `clangd` initialization, though exotic C++ macro-generated `main` definitions remain intentionally outside its heuristic.
 
 ## Related Documentation
-- [[features/workspace-shell-and-routing|Workspace Shell and Routing]]
-- [[features/editor-and-languages|Editor and Languages]]
-- [[features/advent-of-code-workbench|Advent of Code Workbench]]
-- [[features/promptbook-reference-help|Promptbook Reference Help]]
 - [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]]
 - [[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]]
 - [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]

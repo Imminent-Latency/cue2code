@@ -1,17 +1,31 @@
 ---
-feature: leetcode-bridge-and-catalog
+feature: "[[features/leetcode-bridge-and-catalog]]"
 type: component
 files:
   - components/practice-library.tsx
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[features/workspace-shell-and-routing|Workspace Shell and Routing]]"
+depends_on:
+  - "[[components/leetcode-bridge-and-catalog/catalog-sync-and-support|Catalog Sync and Support]]"
+  - "[[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]]"
+  - "[[features/assessment-and-recording|Assessment and Recording]]"
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]]"
+  - "[[features/editor-and-languages|Editor and Languages]]"
+aliases:
+  - "Practice Library and History"
+summary: "Implements the saved session history browser (PracticeLibrary), staged Pages import preview (ImportPreview), full saved-attempt replay/judge/coaching inspector (SavedSession), and post-assessment continuation logger (WorkSegmentLog)."
 ---
 
 # Practice Library and History
+
+> [!abstract] At a glance
+> Learners browse live, sandbox, and imported practice histories here, resuming active sessions or inspecting finished ones across recording replay, judge snapshots, and coaching threads. Finished attempts also accept manual work-segment continuations and manual library backups.
 
 ## Responsibility
 Implements the saved session history browser (`PracticeLibrary`), staged Pages import preview (`ImportPreview`), full saved-attempt replay/judge/coaching inspector (`SavedSession`), and post-assessment continuation logger (`WorkSegmentLog`).
@@ -53,6 +67,5 @@ flowchart TD
 ```
 
 ## Relationships
-- **Part of**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]
 - **Uses**: [[components/leetcode-bridge-and-catalog/catalog-sync-and-support|Catalog Sync and Support]] (`/api/library`), [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]] (`api`), [[features/assessment-and-recording|Assessment and Recording]] (`replay`, `JudgeResults`, `/api/attempts/{id}`), [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]] (`buildTimelineProjection`, `TimelineOverlayTrack`, `TimelineInspectorCard`, `useAttemptReviewFlags`, `timeAtSequence`), [[features/editor-and-languages|Editor and Languages]] (`languageConfig`)
 - **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`/progress` history/sessions views)

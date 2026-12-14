@@ -1,7 +1,7 @@
 ---
 feature: platform-runtime-and-blob-seams
 type: feature
-doctrack_version: "4.0.0"
+doctrack_version: "4.1.0"
 files:
   - lib/platform/types.ts
   - lib/platform/context.ts
@@ -25,9 +25,15 @@ tags:
   - doctrack/type/feature
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Platform Runtime and Blob Seams"
+summary: "Provides vendor-neutral extension seams for request authorization, runtime capability gating, LLM gateway concurrency/failover/metering, background job dispatching, distributed abort/lock coordination, trace preprocessing, pluggable binary object storage (BlobStore), zero-verbatim third-party problem persistence with client-side IndexedDB caching, and external WASM runtime asset hosting."
 ---
 
 # Platform Runtime and Blob Seams
+
+> [!abstract] At a glance
+> AsyncLocalStorage seams decouple Cue2Code's local SQLite, filesystem, and runtime defaults from pluggable host capabilities, metered LLM gateways, multi-profile hosting, and object storage. Client problem caching and zero-verbatim storage policies ensure copyrighted LeetCode and AoC text remains local to the browser while third-party WASM binaries load cleanly via CORS.
 
 ## Purpose
 Provides vendor-neutral extension seams for request authorization, runtime capability gating, LLM gateway concurrency/failover/metering, background job dispatching, distributed abort/lock coordination, trace preprocessing, pluggable binary object storage (`BlobStore`), zero-verbatim third-party problem persistence with client-side IndexedDB caching, and external WASM runtime asset hosting.

@@ -1,15 +1,21 @@
 ---
-feature: diagnostics-feedback-and-reports
+feature: "[[features/diagnostics-feedback-and-reports]]"
 type: decision
 status: accepted
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Mirror Diagnostic Artifacts Before Inline Cleanup"
+summary: "The first artifact migration copies verified, policy-compliant diagnostic bodies into content-addressed JSON objects scoped by diagnostics database."
 ---
 
 # Mirror Diagnostic Artifacts Before Inline Cleanup
+
+> [!abstract] At a glance
+> Diagnostic artifacts mirror verified JSON bodies into content-addressed storage per diagnostics library while keeping inline rows readable during migration. Practice and Test archives remain separate and restorable inside a single SQLite transaction without touching legacy screenshots.
 
 The first artifact migration copies verified, policy-compliant diagnostic bodies into content-addressed JSON objects scoped by diagnostics database. SQLite publishes a reference only while the source bytes still match. Reports and feedback retain inline bytes so older readers and portable recovery continue to work. This window also prevents a stale artifact from shadowing a newer inline feedback update.
 

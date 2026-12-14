@@ -1,5 +1,5 @@
 ---
-feature: storage-and-profiles
+feature: "[[features/storage-and-profiles]]"
 type: component
 files:
   - lib/snapshots.ts
@@ -7,15 +7,32 @@ files:
   - lib/snapshot-schema.ts
   - lib/snapshot-types.ts
   - app/api/data/route.ts
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
   - doctrack/status/active
   - doctrack/audience/agent
+used_by:
+  - "[[components/storage-and-profiles/data-management-ui|Data Management UI]]"
+  - "[[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]]"
+depends_on:
+  - "[[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]]"
+  - "[[components/storage-and-profiles/profile-registry|Profile Registry]]"
+  - "[[components/storage-and-profiles/http-and-validation|HTTP and Validation]]"
+related:
+  - "[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]"
+  - "[[features/agent-runtime-and-harness|Agent Runtime and Harness]]"
+  - "[[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]"
+aliases:
+  - "Snapshot Export and Import"
+summary: "Provides integrity-verified JSON snapshot creation, legacy practice-export ingestion, deterministic diff/preview projection (restore and reset), crash-safe dual-database mutation with a recovery journal, and the /api/data endpoint."
 ---
 
 # Snapshot Export and Import
+
+> [!abstract] At a glance
+> `lib/snapshots.ts` and `lib/snapshot-schema.ts` seal JSON snapshot archives with SHA-256 checksums, replay-validate every recording and memory link, and compute dry-run diff tokens before mutating storage. Dual-database restores write a `.pending-operation.json` rollback journal and rotate `.generation` via `/api/data`.
 
 ## Responsibility
 Provides integrity-verified JSON snapshot creation, legacy practice-export ingestion, deterministic diff/preview projection (`restore` and `reset`), crash-safe dual-database mutation with a recovery journal, and the `/api/data` endpoint.
@@ -69,13 +86,13 @@ sequenceDiagram
   - Maintains `evidence_suppression` when restoring attempts without their skill evidence so `LearnerMemory.indexAttempt()` does not silently regenerate suppressed evidence, respects `forgotten` preference tombstones, and merges `RatingLedgerSnapshot` via `mergeRatingSnapshots()`.
 - **`assertIdle(practice, sandbox)`**: Refuses mutation if `globalThis.duoAgentLocks` or `duoReferenceLocks` is non-empty, any attempt is `active` or `paused`, or any judge job is `sending` or `judging`.
 - **`applyProjected()`**: Atomically writes the pre-operation `before` snapshot to `.pending-operation.json` (`operationJournal()`), runs `practice.transaction(() => replaceLibrary(...))`, `sandbox.transaction(() => replaceLibrary(...))`, and `writeExtras(projected)`, then deletes the journal. On failure, restores `before` to both databases and extras; if rollback itself throws, the journal stays on disk for startup recovery.
-- **`app/api/data/route.ts`**: Local-only (`localRequest(req)`), disabled in `sandboxMode()`, enforces a 64 MB POST payload cap, supports `GET` (list / inspect / attachment download `cue2code-[<slug>-]<id>.json`) and `POST` (`upload`, `current`, `snapshot`, `preview`, `apply`). On `apply`, performs a synchronous second `assertIdle()` + token verification immediately after writing the `"Before <action>"` recovery snapshot (with no `await` between check and `applyProjected()`), calls `advanceGeneration()`, and returns `reloadRequired: true` with `affectedAttempts`.
+- **`app/api/data/route.ts`**: Local-only (`localRequest(req)`, disabled in `sandboxMode()`, 64 MB POST cap) handling `GET` downloads (`cue2code-[<slug>-]<id>.json`) and `POST` `upload`/`current`/`snapshot`/`preview`/`apply` with `reloadRequired: true` and `affectedAttempts`.
+
+> [!info]- Details: atomic apply race-guard
+> - On `apply`, the route writes a `"Before <action>"` recovery snapshot and synchronously re-runs `assertIdle()` + token verification before calling `applyProjected()` (zero `await` between check and write) and `advanceGeneration()`.
 
 Diagnostic archive export and restore are available in Settings through `/api/data/diagnostics` and through the standalone command. Settings restore adds missing reports by ID and missing feedback by ID or subject in a single transaction in one diagnostics database. The dry run token verifies the scope, archive checksum, and exact entries to add. SQLite rolls back any partial insertion. The existing library recovery journal still handles operations that change several stores. See [[guides/diagnostic-artifact-rollback|Diagnostic Artifact Compatibility and Rollback]].
 
 ## Relationships
-- **Part of**: [[features/storage-and-profiles|Storage and Profiles]]
-- **Depends on**: [[components/storage-and-profiles/sqlite-attempt-store|SQLite Attempt Store]], [[components/storage-and-profiles/profile-registry|Profile Registry]], [[components/storage-and-profiles/http-and-validation|HTTP and Validation]]
-- **Used by**: [[components/storage-and-profiles/data-management-ui|Data Management UI]], [[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]] (`recover-data.ts`)
+- **Used by**: [[components/storage-and-profiles/practice-server-lifecycle|Practice Server Lifecycle]] (`recover-data.ts`)
 - **Cross-feature**: [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] (`mergeRatingSnapshots`, `evidenceFromAttempt`), [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agentSettingsSchema`, `lowSettings`)
-- **Concepts**: [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]]

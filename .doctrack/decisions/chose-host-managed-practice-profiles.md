@@ -3,16 +3,22 @@ type: decision
 status: accepted
 date: 2026-12-12
 related_features:
-  - platform-runtime-and-blob-seams
-  - storage-and-profiles
-last_updated: 2026-12-12
+  - "[[features/platform-runtime-and-blob-seams]]"
+  - "[[features/storage-and-profiles]]"
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
   - doctrack/audience/agent
+aliases:
+  - "Decision: Chose a Host-Managed Practice Profile Seam"
+summary: "The host owns the list, the selection and the storage."
 ---
 
 # Decision: Chose a Host-Managed Practice Profile Seam
+
+> [!abstract] At a glance
+> Hosted runtimes manage profile lists, ownership checks, and bound storage through `PlatformContext.practiceProfiles` (`PracticeProfileHost`) while `lib/profiles.ts` retains catalog seeding and UI payload formatting. Generation headers isolate open tabs across profile switches so active attempts never write into the wrong store.
 
 ## Status
 **Accepted** (2026-12-12)
@@ -27,7 +33,10 @@ Such a runtime may still want several profiles for one person. It cannot use the
 2. **The app keeps the practice behaviour.** `lib/profiles.ts` summarizes each profile (language, onboarding, attempt count), seeds a new profile with the current profile's problem catalog and none of its history, and returns the same `ProfilesPayload` the local registry does. The profile menu and Settings › Profiles need no hosted variant.
 3. **`withProfile` is the only way into another profile.** The app reads another profile's store only to summarize it or to seed it, always through `host.withProfile(id, fn)`, so the host checks ownership in one place.
 4. **Creating is undone when seeding fails.** `createProfile` calls `host.create`, seeds inside `withProfile`, then `host.select`. Any failure calls `host.remove` and rethrows, so a half-made profile is never selected.
-5. **An open page keeps the profile it loaded, and a profile change moves only the page that made it.** `select` changes what a new page opens. The response to `create`, `switch` and `delete` sets `reloadRequired` and names the profile the page continues in as its `X-C2C-Data-Generation` (`profileChange()` in the route). The browser client adopts that value and sends it with every later request, so its in-place reload reads the new profile. The local registry reaches the same result by rotating its generation token. Other open pages keep sending the profile they loaded; the header already makes a page whose profile is gone fail closed instead of writing into another one.
+5. **An open page keeps the profile it loaded, and a profile change moves only the page that made it.** `select` updates new pages while `create`/`switch`/`delete` return `reloadRequired` and `X-C2C-Data-Generation` (`profileChange()`), pinning other open tabs cleanly.
+
+> [!info]- Details: generation header isolation across tabs
+> - The initiating browser tab adopts the new `X-C2C-Data-Generation` token for in-place reloads, matching the local registry's token rotation. Other open tabs keep sending their loaded generation header so removed profiles fail closed instead of mutating another profile's store.
 6. **A removed profile is never read again.** After `host.remove` the app lists the remaining profiles and presents the default one as active. It does not open the removed profile's store, even when the request was bound to it.
 7. **One unreadable profile does not hide the rest.** A profile whose store cannot be summarized is listed with empty figures.
 8. **The route follows the host.** `/api/profiles` is available when the runtime has local profiles or a profile host, and answers 501 otherwise.
