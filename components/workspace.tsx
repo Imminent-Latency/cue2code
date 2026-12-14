@@ -453,6 +453,10 @@ export default function Workspace({
   } = useAiAllowance(Boolean(policy), allowanceSignal);
   const expectsAllowance = policy?.available !== false &&
     (policy?.mode === "managed" || policy?.allowManagedFallback);
+  // The account menu paints before the policy that enables the allowance read.
+  const pendingSidebarUsage = state
+    ? expectsAllowance && loadingAllowance
+    : hasAccountSettings && !initialReadFailed;
   const catalogSyncBusy = useRef(false);
   const applyConnection = useCallback((next: BridgeConnection) => {
     if (connectionRef.current.isSignedIn && !next.isSignedIn && viewRef.current === "attempt"
@@ -2692,8 +2696,8 @@ export default function Workspace({
           </Button>
         )}
         <div className="sidebar-footer">
-          {expectsAllowance && loadingAllowance && <AllowanceMeterSkeleton />}
-          {allowance && (
+          {pendingSidebarUsage && <AllowanceMeterSkeleton />}
+          {(allowance || (expectsAllowance && allowanceUnavailable)) && (
             <AiAllowanceMeter
               allowance={allowance}
               now={allowanceNow}

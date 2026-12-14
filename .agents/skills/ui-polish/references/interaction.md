@@ -84,12 +84,16 @@ Related reading · VE, TS
 
 ## Loading and layout stability
 
+List every place that displays the result and what must load before each place can render. For example, a sidebar summary and a details page can depend on the same data. Holding the final read tests only the time after that request starts. Repeat with the earlier permission or configuration read held.
+
 1. Start recording before first paint or the triggering action. Compare a fresh visit with an in-app revisit. Watch for a blank shell, fallback content that flashes, and controls that move beneath the pointer.
 2. In an isolated fixture, hold a specific read or asset for about a second. Keep other reads running. Capture the pending view, release it and capture the arrival and confirmed result. Verify that the intended request was held and that the intended content arrived. Missing evidence means the check is incomplete.
 3. Compare the component bounds and a nearby control or reading position at wide and narrow widths. Look for a panel appearing in previously empty space even when nothing else moves. Check keyboard focus and scroll position. Review a recording for brief flashes that still frames miss.
 4. Exercise fast completion, failure and retry where available. Check reduced motion. During refresh, retain valid content when safe and indicate that it is updating. Clear stale content when identity, permissions or context changes.
 5. Prefer a stable shell and reserved space matching the expected rows, text or media. Use an unobtrusive placeholder or a specific pending status when waiting is perceptible. Never imply a real zero, empty result or success before it is known. Keep available actions usable. Mark the updating region busy when appropriate, hide decorative placeholders from assistive technology and avoid repeated announcements.
 6. Let fast results render immediately. Avoid a minimum wait, a spinner on every panel or an entrance animation that hides a layout jump. A subtle transition is optional once space is stable. Provide a static equivalent for reduced motion and replace placeholders with useful error or empty states.
+
+Choose a parent visible independently of the result. Sample each expected slot and its neighbors every animation frame starting when that parent appears. A selector should match both placeholder and content. Flag missing frames, temporary disappearance and changes in position or size, even when the parent stays still. Verify final content separately. If the parent never appeared, report missing coverage. For conditional content also run an ineligible case and check for leftover placeholders or misleading values.
 
 Record the trigger, dependency, timing, viewport, observed effect and recovery. Explain intentional growth such as expanding details on request. Use geometry changes to guide visual review.
 

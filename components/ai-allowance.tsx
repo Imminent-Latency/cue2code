@@ -107,8 +107,7 @@ export function AllowanceMeterSkeleton() {
   return (
     <div className="ai-usage" aria-hidden="true">
       <div className="ai-usage-head">
-        <span className="ai-usage-label">AI usage</span>
-        <span className="ai-usage-short">AI</span>
+        <span className="loading-shape" />
         <span className="loading-shape" />
       </div>
       <span className="ai-usage-bar loading-shape" />
@@ -140,11 +139,24 @@ export function AiAllowanceMeter({
   href,
   onOpen,
 }: {
-  allowance: AiAllowance;
+  allowance: AiAllowance | null;
   now: number;
   href: string;
   onOpen: (e: MouseEvent<HTMLAnchorElement>) => void;
 }) {
+  if (!allowance) {
+    return (
+      <a className="ai-usage" href={href} onClick={onOpen}
+        aria-label="AI usage unavailable. Open AI settings to retry.">
+        <span className="ai-usage-head">
+          <span className="ai-usage-label">AI usage unavailable</span>
+          <span className="ai-usage-short">AI</span>
+          <span aria-hidden="true">—</span>
+        </span>
+        <span className="ai-usage-bar" style={{ visibility: "hidden" }} aria-hidden="true" />
+      </a>
+    );
+  }
   const summary = summarizeAiAllowance(allowance);
   const reset = resetLabel(summary.resetsAt, now);
   const detail = summary.meters.map((meter) => meterText(meter, allowance.preview)).join(" · ");

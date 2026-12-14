@@ -1,5 +1,6 @@
 // Today in the contributor sandbox. Adapt the endpoint and assertions to the affected component.
 import { loadChromium, newGuardedContext, parseArgs, resolveBase, rewriteJson, stubJson } from "./lib.mjs";
+import { watchRegions, assertStable } from "./regions.mjs";
 import { observeLoading } from "./loading.mjs";
 
 const { flags } = parseArgs();
@@ -12,6 +13,9 @@ try {
       const page = await context.newPage();
       if (mode === "reduced") await page.emulateMedia({ reducedMotion: "reduce" });
       const fail = mode === "failure";
+      const finish = await watchRegions(page, ".sidebar-footer", {
+        usage: ".sidebar-footer .ai-usage", profile: ".profile-switcher-sidebar",
+      });
       const frames = await observeLoading(page, {
         base, endpoint: "/api/state", fail, delay: mode === "fast" ? 0 : 1000,
         trigger: () => page.goto(base + "/", { waitUntil: "commit" }),
@@ -25,6 +29,9 @@ try {
           if (page.url() !== base + "/") throw new Error("Unexpected navigation");
         },
       });
+      const samples = await finish();
+      assertStable(samples, "profile");
+      if (samples.some(s => s.boxes.usage)) throw new Error("Unexpected local meter");
       console.log(width, mode, JSON.stringify(frames));
       await context.close();
     }
@@ -40,6 +47,9 @@ try {
       ] },
     });
     const page = await context.newPage();
+    // This fixture injects policy after first paint. It covers only the second read.
+    const card = ".general-settings .settings-card";
+    const finish = await watchRegions(page, card, { settings: card, usage: ".sidebar-footer .ai-usage" });
     const frames = await observeLoading(page, {
       base, endpoint: "/api/agent/allowance",
       trigger: () => page.goto(base + "/settings/ai", { waitUntil: "commit" }),
@@ -47,6 +57,10 @@ try {
       output: `.local/ui-qa/loading/usage-${width}`,
       ready: () => page.locator(".ai-usage-row-value:not(.loading-shape)").first().waitFor({ timeout: 5000 }),
     });
+    const samples = await finish();
+    assertStable(samples, "usage");
+    assertStable(samples, "settings");
+    await page.locator('a.ai-usage[aria-label^="AI usage preview"]').waitFor({ timeout: 5000 });
     console.log(width, "usage", JSON.stringify(frames));
     await context.close();
   }
