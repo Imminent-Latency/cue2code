@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { redact, type TraceStore } from "./agent-traces";
+import {
+  redact,
+  scrubPortableArchivePii,
+  type TraceStore,
+} from "./agent-traces";
 import { AiFeedbackStore } from "./ai-feedback";
 import { diagnosticArtifacts, readDiagnosticBundle } from "./diagnostic-bundle-artifacts";
 import { stripVerbatimProblemContentDeep } from "./problem-content";
@@ -31,6 +35,7 @@ const feedbackSchema = z.object({
 });
 const archiveDataSchema = z.object({
   version: z.literal(1),
+  sanitizationVersion: z.number().int().min(2),
   format: z.literal("cue2code-diagnostic-bundles"),
   scope: z.enum(["practice", "test"]),
   reports: z.array(reportSchema),
@@ -59,14 +64,16 @@ function portableSummary(encoded: string, expectedId: string, screenshot: boolea
     .passthrough().parse(JSON.parse(encoded));
   if (summary.id !== expectedId) throw new Error("Diagnostic summary identity mismatch.");
   if (screenshot) delete summary.hasScreenshot;
-  return JSON.stringify(redact(summary));
+  return JSON.stringify(scrubPortableArchivePii(redact(summary)));
 }
 
 function portableBundle(value: unknown, formats: readonly string[]): string {
   const bundle = z.object({ format: z.string(), version: z.literal(1) })
     .passthrough().parse(value);
   if (!formats.includes(bundle.format)) throw new Error("Unrecognized diagnostic bundle.");
-  const encoded = JSON.stringify(redact(stripVerbatimProblemContentDeep(bundle)));
+  const encoded = JSON.stringify(
+    scrubPortableArchivePii(redact(stripVerbatimProblemContentDeep(bundle))),
+  );
   // Legacy screenshot bytes have no evidence of what was visible at capture.
   if (/data:image\/[a-z0-9.+-]+;base64,/i.test(encoded))
     throw new Error("Diagnostic archive contains an unverified screenshot.");
@@ -130,7 +137,12 @@ export async function exportDiagnosticBundles(log: TraceStore, scope: CaptureSco
     });
   }
   const data = archiveDataSchema.parse({
-    version: 1, format: "cue2code-diagnostic-bundles", scope, reports, feedback,
+    version: 1,
+    sanitizationVersion: 2,
+    format: "cue2code-diagnostic-bundles",
+    scope,
+    reports,
+    feedback,
   });
   return { ...data, sha256: checksum(data) };
 }

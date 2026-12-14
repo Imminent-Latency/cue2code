@@ -1,10 +1,18 @@
+import { createHash, randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { getBlobStore, NodeFsBlobStore, type BlobStore } from "./blob";
 import { diagnosticArtifacts, readDiagnosticBundle, type DiagnosticBundleRow } from "./diagnostic-bundle-artifacts";
 import { readAgentSettings } from "./agent-settings-store";
-import { traces, redact, traceHash, type TraceStore } from "./agent-traces";
+import {
+  traces,
+  redact,
+  scrubIncidentalPii,
+  traceHash,
+  type TraceStore,
+} from "./agent-traces";
 import { aocDatabase } from "./aoc-store";
+import { getStorageProvider } from "./db";
 import { store, database } from "./store";
 import { prescriptionSchema } from "./prescription-types";
 import { stripVerbatimProblemContentDeep } from "./problem-content";
@@ -22,6 +30,52 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SCREENSHOT_DATA_URL_RE =
   /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/i;
+const DAY_MS = 86_400_000;
+const SCREENSHOT_PENDING_STALE_MS = 3_600_000;
+
+type VerifiedScreenshot = {
+  bytes: Buffer;
+  ext: "jpg" | "png" | "webp";
+  mime: string;
+  sha256: string;
+};
+
+function parseVerifiedScreenshot(dataUrl: string): VerifiedScreenshot | null {
+  const imgMatch = SCREENSHOT_DATA_URL_RE.exec(dataUrl.trim());
+  if (!imgMatch) return null;
+  const rawSubtype = imgMatch[1].toLowerCase();
+  const declaredExt: "jpg" | "png" | "webp" =
+    rawSubtype === "jpeg" ? "jpg" : (rawSubtype as "jpg" | "png" | "webp");
+  const bytes = Buffer.from(imgMatch[2].replace(/\s+/g, ""), "base64");
+  if (bytes.length === 0 || bytes.length > 5 * 1024 * 1024) return null;
+  const isPng =
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a;
+  const isJpeg =
+    bytes.length >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff;
+  const isWebp =
+    bytes.length >= 12 &&
+    bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
+    bytes.subarray(8, 12).toString("ascii") === "WEBP";
+  let ext: "jpg" | "png" | "webp" | undefined;
+  if (declaredExt === "png" && isPng) ext = "png";
+  else if (declaredExt === "jpg" && isJpeg) ext = "jpg";
+  else if (declaredExt === "webp" && isWebp) ext = "webp";
+  if (!ext) return null;
+  const mime = ext === "jpg" ? "image/jpeg" : `image/${ext}`;
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  return { bytes, ext, mime, sha256 };
+}
 
 // Keep the legacy bundle paths available for reports written by older apps.
 const attemptOverlayJson = `json_object(
@@ -63,6 +117,18 @@ export class ReviewFlags {
         "review-screenshots",
       );
     }
+  }
+
+  private scopeSegment(): string {
+    const rawScope =
+      getStorageProvider()?.scopeId ||
+      (this.log.file === ":memory:" || this.log.file === ":custom:"
+        ? "memory"
+        : path.basename(this.log.file));
+    return createHash("sha256")
+      .update(`${rawScope}:${this.log.scope}`)
+      .digest("hex")
+      .slice(0, 16);
   }
 
   private resolveBlobStore(): BlobStore {
@@ -111,38 +177,93 @@ export class ReviewFlags {
         CREATE TABLE IF NOT EXISTS review_flag_bundle_artifacts (
           flagId TEXT PRIMARY KEY REFERENCES review_flags(id) ON DELETE CASCADE,
           artifactRef TEXT NOT NULL
-        );`);
+        );
+        CREATE TABLE IF NOT EXISTS review_flag_screenshot_attachments (
+          flagId TEXT PRIMARY KEY REFERENCES review_flags(id) ON DELETE CASCADE,
+          blobKey TEXT NOT NULL UNIQUE,
+          mime TEXT NOT NULL,
+          bytes INTEGER NOT NULL,
+          sha256 TEXT NOT NULL,
+          state TEXT NOT NULL CHECK(state IN ('pending', 'ready', 'expired', 'deleted')),
+          generation TEXT NOT NULL,
+          expiresAt INTEGER NOT NULL,
+          updatedAt INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS review_flag_screenshots_expires
+          ON review_flag_screenshot_attachments(state, expiresAt);`);
     } finally {
       this.initializing = false;
     }
   }
 
-  async getScreenshot(id: string): Promise<{ bytes: Buffer; mime: string } | null> {
+  async getScreenshot(
+    id: string,
+    now = Date.now(),
+  ): Promise<{ bytes: Buffer; mime: string } | null> {
     if (!UUID_RE.test(id)) return null;
     await this.ready();
-    const row = await this.log.db.get<{ hasScreenshot: number | null }>(
-      "SELECT json_extract(summary, '$.hasScreenshot') AS hasScreenshot FROM review_flags WHERE id = ?",
+    const att = await this.log.db.get<{
+      blobKey: string;
+      mime: string;
+      state: string;
+      expiresAt: number;
+    }>(
+      `SELECT a.blobKey, a.mime, a.state, a.expiresAt
+       FROM review_flag_screenshot_attachments a
+       INNER JOIN review_flags f ON f.id = a.flagId
+       WHERE a.flagId = ? AND json_extract(f.summary, '$.hasScreenshot') = 1`,
       [id],
     );
-    if (!row?.hasScreenshot) return null;
-
-    const stores = [this.resolveBlobStore()];
-    if (this.legacyScreenshotDir && !this.customBlobStore && !getBlobStore()) {
-      stores.push(new NodeFsBlobStore(this.legacyScreenshotDir));
+    if (!att || att.state !== "ready" || now >= Number(att.expiresAt)) {
+      return null;
     }
-    for (const blobStore of stores) {
-      for (const [ext, fallbackMime] of [
-        ["jpg", "image/jpeg"],
-        ["png", "image/png"],
-        ["webp", "image/webp"],
-      ] as const) {
-        const obj = await blobStore.get(`${id}.${ext}`);
-        if (obj) {
-          return { bytes: obj.body, mime: obj.contentType || fallbackMime };
-        }
+    const obj = await this.resolveBlobStore().get(att.blobKey);
+    if (!obj) return null;
+    return { bytes: obj.body, mime: obj.contentType || att.mime };
+  }
+
+  async sweepExpiredScreenshots(
+    now = Date.now(),
+  ): Promise<{ swept: number; failed: number }> {
+    await this.ready();
+    const rows = await this.log.db.all<{
+      flagId: string;
+      blobKey: string;
+      state: string;
+    }>(
+      `SELECT flagId, blobKey, state
+       FROM review_flag_screenshot_attachments
+       WHERE (state = 'ready' AND expiresAt <= ?)
+          OR (state = 'pending' AND updatedAt <= ?)
+          OR state = 'expired'`,
+      [now, now - SCREENSHOT_PENDING_STALE_MS],
+    );
+    const blobs = this.resolveBlobStore();
+    let swept = 0;
+    let failed = 0;
+    for (const row of rows) {
+      if (row.state !== "expired") {
+        await this.log.db.run(
+          `UPDATE review_flag_screenshot_attachments
+           SET state = 'expired', updatedAt = ?
+           WHERE flagId = ? AND state = ?`,
+          [now, row.flagId, row.state],
+        );
+      }
+      try {
+        await blobs.delete(row.blobKey);
+        await this.log.db.run(
+          `UPDATE review_flag_screenshot_attachments
+           SET state = 'deleted', updatedAt = ?
+           WHERE flagId = ?`,
+          [now, row.flagId],
+        );
+        swept++;
+      } catch {
+        failed++;
       }
     }
-    return null;
+    return { swept, failed };
   }
   async get(id: string): Promise<ReviewFlag> {
     await this.ready();
@@ -214,10 +335,21 @@ export class ReviewFlags {
   async setStatus(id: string, status: "open" | "resolved") {
     await this.ready();
     await this.get(id);
-    await this.log.db.run("UPDATE review_flags SET status=? WHERE id=?", [
-      status,
-      id,
-    ]);
+    const now = Date.now();
+    await this.log.db.transaction(async (tx) => {
+      await tx.run("UPDATE review_flags SET status=? WHERE id=?", [
+        status,
+        id,
+      ]);
+      if (status === "resolved") {
+        await tx.run(
+          `UPDATE review_flag_screenshot_attachments
+           SET expiresAt = MIN(expiresAt, ?), updatedAt = ?
+           WHERE flagId = ? AND state IN ('pending', 'ready')`,
+          [now + 30 * DAY_MS, now, id],
+        );
+      }
+    });
     return this.get(id);
   }
   async create(
@@ -232,6 +364,34 @@ export class ReviewFlags {
     await this.ready();
     const input = reviewFlagInputSchema.parse(raw);
     const hash = traceHash(input);
+    const target = input.target;
+    const parsedShot =
+      target.kind === "page-report" && target.screenshotDataUrl
+        ? parseVerifiedScreenshot(target.screenshotDataUrl)
+        : null;
+
+    const completePendingUpload = async (pending: {
+      blobKey: string;
+      generation: string;
+    }) => {
+      if (!parsedShot) return;
+      const blobs = this.resolveBlobStore();
+      await blobs.put(pending.blobKey, parsedShot.bytes, parsedShot.mime);
+      const fin = await this.log.db.run(
+        `UPDATE review_flag_screenshot_attachments
+         SET state = 'ready', updatedAt = ?
+         WHERE flagId = ? AND generation = ? AND state = 'pending'`,
+        [Date.now(), input.id, pending.generation],
+      );
+      if (!fin.changes) {
+        try {
+          await blobs.delete(pending.blobKey);
+        } catch {
+          /* Best-effort orphan cleanup when row was removed/expired mid-upload. */
+        }
+      }
+    };
+
     const previous = await this.log.db.get<{ requestHash: string }>(
       "SELECT requestHash FROM review_flags WHERE id=?",
       [input.id],
@@ -241,9 +401,30 @@ export class ReviewFlags {
         throw new Error(
           "This flag was already saved with different content. Start a new flag.",
         );
+      if (parsedShot) {
+        const existingAtt = await this.log.db.get<{
+          blobKey: string;
+          generation: string;
+          state: string;
+          sha256: string;
+        }>(
+          "SELECT blobKey, generation, state, sha256 FROM review_flag_screenshot_attachments WHERE flagId=?",
+          [input.id],
+        );
+        if (
+          existingAtt &&
+          existingAtt.state === "pending" &&
+          existingAtt.sha256 === parsedShot.sha256
+        ) {
+          await completePendingUpload({
+            blobKey: existingAtt.blobKey,
+            generation: existingAtt.generation,
+          });
+        }
+      }
       return this.get(input.id);
     }
-    const target = input.target;
+
     let storedTarget = target;
     const at = Date.now();
     let context: unknown,
@@ -265,19 +446,7 @@ export class ReviewFlags {
       traceId = sem?.traceId ?? pageCtx?.traceId;
 
       if (target.screenshotDataUrl) {
-        const imgMatch = SCREENSHOT_DATA_URL_RE.exec(
-          target.screenshotDataUrl.trim(),
-        );
-        if (imgMatch) {
-          const rawSubtype = imgMatch[1].toLowerCase();
-          const ext = rawSubtype === "jpeg" ? "jpg" : rawSubtype;
-          const mime = ext === "jpg" ? "image/jpeg" : `image/${ext}`;
-          const bytes = Buffer.from(imgMatch[2], "base64");
-          if (bytes.length > 0 && bytes.length <= 5 * 1024 * 1024) {
-            await this.resolveBlobStore().put(`${input.id}.${ext}`, bytes, mime);
-            hasScreenshot = true;
-          }
-        }
+        hasScreenshot = Boolean(parsedShot);
         // Keep screenshots in BlobStore rather than bloating the JSON bundle.
         storedTarget = { ...target, screenshotDataUrl: undefined };
       }
@@ -513,28 +682,32 @@ export class ReviewFlags {
       ...(hasScreenshot ? { hasScreenshot: true } : {}),
       ...(selectedLabel ? { selectedLabel } : {}),
     };
-    const bundle: ReviewFlag["bundle"] = {
-      format: "cue2code-review-flag",
-      version: 1,
-      capturedAt: at,
-      target: stripVerbatimProblemContentDeep(storedTarget) as ReviewFlag["bundle"]["target"],
-      context: stripVerbatimProblemContentDeep(context),
-      settingsAtCapture,
-      traces: stripVerbatimProblemContentDeep(captured),
-      traceNote,
-    };
-    const encoded = JSON.stringify(redact(bundle));
+    const bundle: ReviewFlag["bundle"] = scrubIncidentalPii(
+      redact({
+        format: "cue2code-review-flag",
+        version: 1,
+        capturedAt: at,
+        target: stripVerbatimProblemContentDeep(storedTarget) as ReviewFlag["bundle"]["target"],
+        context: stripVerbatimProblemContentDeep(context),
+        settingsAtCapture,
+        traces: stripVerbatimProblemContentDeep(captured),
+        traceNote,
+      }),
+    );
+    const encoded = JSON.stringify(bundle);
     if (Buffer.byteLength(encoded) > 64 * 1024 * 1024)
       throw new Error(
         "This review bundle exceeds 64 MB. Flag a smaller context or export the attempt separately.",
       );
-    // Publish the report and its projection together. A racing retry with
-    // the same capture must preserve the original report and its status.
+    const encodedSummary = JSON.stringify(scrubIncidentalPii(redact(summary)));
+    let pendingUpload: { blobKey: string; generation: string } | null = null;
+    // Publish the report, attachment placeholder, and overlay atomically.
+    // A racing retry with the same capture preserves the original report and status.
     await this.log.db.transaction(async (tx) => {
       const inserted = await tx.run(
         `INSERT INTO review_flags(id,createdAt,status,requestHash,summary,bundle)
          VALUES(?,?,'open',?,?,?) ON CONFLICT(id) DO NOTHING`,
-        [input.id, at, hash, JSON.stringify(redact(summary)), encoded],
+        [input.id, at, hash, encodedSummary, encoded],
       );
       if (!inserted.changes) {
         const saved = await tx.get<{ requestHash: string }>(
@@ -545,6 +718,27 @@ export class ReviewFlags {
           throw new Error(
             "This flag was already saved with different content. Start a new flag.",
           );
+        if (parsedShot) {
+          const existingAtt = await tx.get<{
+            blobKey: string;
+            generation: string;
+            state: string;
+            sha256: string;
+          }>(
+            "SELECT blobKey, generation, state, sha256 FROM review_flag_screenshot_attachments WHERE flagId=?",
+            [input.id],
+          );
+          if (
+            existingAtt &&
+            existingAtt.state === "pending" &&
+            existingAtt.sha256 === parsedShot.sha256
+          ) {
+            pendingUpload = {
+              blobKey: existingAtt.blobKey,
+              generation: existingAtt.generation,
+            };
+          }
+        }
         return;
       }
       if (attemptId) {
@@ -554,7 +748,30 @@ export class ReviewFlags {
           [input.id],
         );
       }
+      if (parsedShot) {
+        const generation = randomUUID();
+        const blobKey = `screenshots/${this.scopeSegment()}/${input.id}/${generation}.${parsedShot.ext}`;
+        await tx.run(
+          `INSERT INTO review_flag_screenshot_attachments
+           (flagId, blobKey, mime, bytes, sha256, state, generation, expiresAt, updatedAt)
+           VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+          [
+            input.id,
+            blobKey,
+            parsedShot.mime,
+            parsedShot.bytes.length,
+            parsedShot.sha256,
+            generation,
+            at + 90 * DAY_MS,
+            at,
+          ],
+        );
+        pendingUpload = { blobKey, generation };
+      }
     });
+    if (pendingUpload) {
+      await completePendingUpload(pendingUpload);
+    }
     return this.get(input.id);
   }
 }

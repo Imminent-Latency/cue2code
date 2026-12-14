@@ -1,4 +1,5 @@
 import { throwIfAborted } from "../agent-abort";
+import { projectToolTraceArgs } from "../problem-content";
 import {
   classifyToolExecutionMode,
   DEFAULT_ROUND_BUDGET,
@@ -210,7 +211,7 @@ export async function dispatchToolBatch(params: {
       callId: call.id,
       tool: call.name,
       mode,
-      input: argError ? call.rawArguments : parsedArgs,
+      input: argError ? call.rawArguments : projectToolTraceArgs(call.name, parsedArgs),
     });
 
     let result: ToolResult;

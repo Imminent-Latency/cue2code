@@ -346,6 +346,7 @@ export default function OpenAiProvidersCard({
                 }
               />
               <PasswordInput
+                data-report-redact="block"
                 label="API key (optional)"
                 placeholder="sk-..."
                 value={customDraft.apiKey}
@@ -422,6 +423,7 @@ export default function OpenAiProvidersCard({
                     </button>
                     <span
                       className="provider-key"
+                      data-report-redact="block"
                       data-ok={key.ok || undefined}
                       title={key.label}
                     >
@@ -455,6 +457,7 @@ export default function OpenAiProvidersCard({
                           }
                         />
                         <PasswordInput
+                          data-report-redact="block"
                           label="API key (leave blank to keep existing)"
                           placeholder={
                             draft.clearApiKey

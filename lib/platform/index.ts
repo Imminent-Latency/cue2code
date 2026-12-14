@@ -34,5 +34,7 @@ export type {
   PracticeSessionUsage,
   RunCoordinator,
   RuntimeCapabilities,
+  SanitizationMetricEvent,
   TracePreprocessor,
+  TraceStoragePolicy,
 } from "./types";

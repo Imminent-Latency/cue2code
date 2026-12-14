@@ -26,7 +26,11 @@ import { historySeed } from "./history-seed";
 import { LearnerMemory } from "./learner-memory";
 import { applyEdits, sameEvent } from "./recording";
 import { closeLearning } from "./coaching";
-import { stripLeetCodeProblemForStorage } from "./problem-content";
+import {
+  canonicalDemoProblem,
+  isFirstPartyProblem,
+  stripLeetCodeProblemForStorage,
+} from "./problem-content";
 import { RatingStore } from "./rating-store";
 import {
   canTransitionToComplete,
@@ -351,7 +355,7 @@ export class AttemptStore {
   }
 
   async create(
-    problem: Problem,
+    rawProblem: Problem,
     budgetMs: number,
     demonstration = false,
     now = Date.now(),
@@ -371,6 +375,9 @@ export class AttemptStore {
   ): Promise<Attempt> {
     await this.ready();
     demonstration ||= this.isSandbox;
+    const problem = isFirstPartyProblem(rawProblem)
+      ? canonicalDemoProblem()
+      : rawProblem;
     const starter =
       starterForLanguage(problem, language) ||
       (launchMeta?.revisitOf && launchMeta.initialSourceOverride

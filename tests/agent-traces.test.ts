@@ -17,6 +17,8 @@ import {
   traceFile,
 } from "../lib/agent-traces";
 import { presentTraceDetail } from "../lib/agent-trace-presentation";
+import { withPlatformContext } from "../lib/platform";
+import { ReviewFlags } from "../lib/review-flags";
 import { lowSettings } from "../lib/agent-settings";
 import { GET, POST } from "../app/api/diagnostics/route";
 
@@ -1813,6 +1815,151 @@ test("429 error notification triggers immediate Sol fallback, cooldown on subseq
       (capCooldownFallback?.data as any)?.reason,
       "rate-limit-cooldown",
     );
+  } finally {
+    await db.close();
+  }
+});
+
+test("M3 trace compaction: capped request never dangles turn.input, parallel runs stay isolated, GC preserves shared static blobs, and frozen reports survive clear", async () => {
+  const db = await TraceStore.open(":memory:");
+  try {
+    // 1. Capped request omits input cleanly -> turn.input is not replaced by dangling ref
+    await withPlatformContext(
+      {
+        traceStoragePolicy: {
+          maxEventBytes: 600,
+          dedupTurnInputRefs: true,
+          internStaticBlobs: true,
+        },
+      },
+      async () => {
+        const cappedRun = await db.start({ role: "coach", mode: "test" });
+        const hugeInput = "x".repeat(1200);
+        await db.event(cappedRun.id, "request", {
+          harness: "test",
+          input: hugeInput,
+        });
+        await db.event(cappedRun.id, "turn.input", {
+          payload: "y".repeat(300),
+        });
+        await db.finish(cappedRun.id, "succeeded");
+        const detail = await db.detail(cappedRun.id);
+        const turnInput = detail.events.find((e) => e.kind === "turn.input");
+        assert.ok(turnInput);
+        assert.equal((turnInput!.data as any)?.payload?.unavailable, undefined);
+        assert.equal((turnInput!.data as any)?.payload?.ref, undefined);
+      },
+    );
+
+    // 2. Parallel runs isolate committedRequestInputs & share/GC static blobs safely
+    const sharedInstructions = "System instructions " + "A".repeat(400);
+    const sharedSchema = { type: "object", properties: { a: { type: "string" }, pad: { type: "string", description: "B".repeat(300) } } };
+    const altInstructions = "Alternate instructions " + "C".repeat(400);
+    const run1Payload = "Run 1 prompt " + "1".repeat(320);
+    const run2Payload = "Run 2 prompt " + "2".repeat(320);
+
+    const run1 = await db.start({ role: "coach", mode: "test" });
+    const run2 = await db.start({ role: "auditor", mode: "test" });
+
+    await Promise.all([
+      (async () => {
+        await db.event(run1.id, "request", {
+          input: run1Payload,
+          instructions: sharedInstructions,
+          schema: sharedSchema,
+        });
+        await db.event(run1.id, "turn.input", {
+          payload: run1Payload,
+          outputSchema: sharedSchema,
+        });
+        await db.finish(run1.id, "succeeded");
+      })(),
+      (async () => {
+        await db.event(run2.id, "request", {
+          input: run2Payload,
+          instructions: sharedInstructions,
+          schema: sharedSchema,
+        });
+        await db.event(run2.id, "thread.configuration", {
+          baseInstructions: altInstructions,
+          outputSchema: sharedSchema,
+        });
+        await db.event(run2.id, "turn.input", {
+          payload: run2Payload,
+        });
+        await db.finish(run2.id, "succeeded");
+      })(),
+    ]);
+
+    // Check raw DB rows are compacted while detail() and export() resolve cleanly.
+    const rawRun1TurnInput = await db.db.get<{ data: string }>(
+      "SELECT data FROM agent_events WHERE runId=? AND kind='turn.input'",
+      [run1.id],
+    );
+    const parsedRawTurn1 = JSON.parse(rawRun1TurnInput!.data);
+    assert.equal(parsedRawTurn1.payload.ref, "event");
+    assert.equal(parsedRawTurn1.outputSchema.ref, "static");
+
+    const d1 = await db.detail(run1.id);
+    const d2 = await db.detail(run2.id);
+    assert.equal((d1.events.find((e) => e.kind === "turn.input")?.data as any)?.payload, run1Payload);
+    assert.equal(
+      (d1.events.find((e) => e.kind === "request")?.data as any)?.instructions,
+      sharedInstructions,
+    );
+    assert.deepEqual(
+      (d1.events.find((e) => e.kind === "turn.input")?.data as any)?.outputSchema,
+      sharedSchema,
+    );
+    assert.equal((d2.events.find((e) => e.kind === "turn.input")?.data as any)?.payload, run2Payload);
+    assert.equal(
+      (d2.events.find((e) => e.kind === "thread.configuration")?.data as any)?.baseInstructions,
+      altInstructions,
+    );
+
+    const exported = await db.export(run1.id);
+    assert.equal(
+      (exported.runs[0].events.find((e) => e.kind === "request")?.data as any)?.instructions,
+      sharedInstructions,
+    );
+
+    // Freeze a report snapshot referencing run1, then clear run1:
+    // shared blob must survive because run2 still references it, and frozen report keeps full prompt even after all runs clear.
+    const flags = await ReviewFlags.open(db);
+    const flag = await flags.create({
+      id: "11111111-1111-4111-8111-111111111111",
+      target: { kind: "agent-run", traceId: run1.id },
+      category: "Other",
+      note: "compaction freeze check",
+    });
+    await db.clear(run1.id);
+
+    const blobsAfterPartialClear = await db.db.all<{ hash: string }>(
+      "SELECT hash FROM trace_static_blobs",
+    );
+    assert.ok(
+      blobsAfterPartialClear.length >= 2,
+      "shared static blobs survive while run2 still references them",
+    );
+    const d2AfterPartial = await db.detail(run2.id);
+    assert.equal(
+      (d2AfterPartial.events.find((e) => e.kind === "request")?.data as any)?.instructions,
+      sharedInstructions,
+    );
+
+    // Clear remaining runs; unreachable static blobs must be deleted.
+    await db.clear();
+    const blobsAfterFullClear = await db.db.all<{ hash: string }>(
+      "SELECT hash FROM trace_static_blobs",
+    );
+    assert.equal(blobsAfterFullClear.length, 0);
+
+    // Frozen report still retains full materialized prompt & instructions.
+    const savedFlag = await flags.get(flag.id);
+    const bundle = savedFlag.bundle as any;
+    const savedReq = bundle?.traces?.runs?.[0]?.events?.find((e: any) => e.kind === "request");
+    assert.equal(savedReq?.data?.instructions, sharedInstructions);
+    assert.equal(savedReq?.data?.input, run1Payload);
   } finally {
     await db.close();
   }

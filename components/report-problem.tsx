@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   Button,
+  Checkbox,
   Group,
   Modal,
   Select,
@@ -30,7 +31,7 @@ import { reportRouteHref } from "@/lib/routes";
 import {
   computeHighlightPercentBox,
   inspectElementAtPoint,
-  isProtectedReportContent,
+  redactCaptureClone,
   type InspectedElementPayload,
 } from "@/lib/page-inspector";
 import {
@@ -154,6 +155,8 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [savedId, setSavedId] = useState<string | undefined>(undefined);
+  const [draftFlagId, setDraftFlagId] = useState<string | undefined>(undefined);
+  const [attachScreenshot, setAttachScreenshot] = useState(true);
 
   useEffect(() => {
     const pushError = (msg: string) => {
@@ -283,9 +286,11 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
                 transformOrigin: "top left",
               }
             : undefined,
+        onCloneNode: (cloned) => {
+          redactCaptureClone(cloned);
+        },
         filter: (node) =>
-          !(node instanceof Element &&
-            (node.closest("[data-report-overlay]") || isProtectedReportContent(node))),
+          !(node instanceof Element && Boolean(node.closest("[data-report-overlay]"))),
       });
 
       const dataUrl = await Promise.race<string>([
@@ -311,6 +316,8 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
     setNote("");
     setSelectedElement(undefined);
     setHovered(null);
+    setDraftFlagId(crypto.randomUUID());
+    setAttachScreenshot(true);
     const baseSnapshot = collectSnapshotContext();
     setPhase("capturing");
 
@@ -331,6 +338,7 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
     setSelectedElement(undefined);
     setSnapshot(null);
     setSubmitError("");
+    setDraftFlagId(undefined);
   }, [busy]);
 
   // Global inspect-element pointer & keyboard interceptor while picking.
@@ -390,7 +398,11 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
     if (!snapshot || busy) return;
     setBusy(true);
     setSubmitError("");
+    const idForSubmission = draftFlagId ?? crypto.randomUUID();
+    if (!draftFlagId) setDraftFlagId(idForSubmission);
     try {
+      const includeScreenshot =
+        attachScreenshot && Boolean(snapshot.screenshotDataUrl);
       const pageReportTarget: PageReportTarget = {
         kind: "page-report",
         url: snapshot.url,
@@ -400,15 +412,21 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
         ...(selectedElement ? { selectedElement } : {}),
         ...(snapshot.codeSnapshot ? { codeSnapshot: snapshot.codeSnapshot } : {}),
         pageContext: snapshot.pageContext,
-        ...(snapshot.screenshotDataUrl
+        ...(includeScreenshot && snapshot.screenshotDataUrl
           ? { screenshotDataUrl: snapshot.screenshotDataUrl }
           : {}),
-        ...(snapshot.screenshotNote
-          ? { screenshotNote: snapshot.screenshotNote }
-          : {}),
+        ...(includeScreenshot
+          ? snapshot.screenshotNote
+            ? { screenshotNote: snapshot.screenshotNote }
+            : {}
+          : snapshot.screenshotDataUrl
+            ? { screenshotNote: "Screenshot omitted by user." }
+            : snapshot.screenshotNote
+              ? { screenshotNote: snapshot.screenshotNote }
+              : {}),
       };
       const flag: ReviewFlagInput = {
-        id: crypto.randomUUID(),
+        id: idForSubmission,
         category,
         note: note.trim(),
         target: pageReportTarget,
@@ -422,6 +440,7 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
       setSnapshot(null);
       setSelectedElement(undefined);
       setNote("");
+      setDraftFlagId(undefined);
       window.dispatchEvent(new Event("c2c-review-flags-changed"));
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : String(e));
@@ -541,24 +560,37 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
       >
         <Stack gap="sm">
           {snapshot?.screenshotDataUrl ? (
-            <div className="report-screenshot-frame">
-              <img
-                src={snapshot.screenshotDataUrl}
-                alt="Captured page snapshot"
-                className="report-screenshot-img"
-              />
-              {highlightBox && (
-                <div
-                  className="report-screenshot-box"
-                  style={{
-                    left: `${highlightBox.leftPct}%`,
-                    top: `${highlightBox.topPct}%`,
-                    width: `${highlightBox.widthPct}%`,
-                    height: `${highlightBox.heightPct}%`,
-                  }}
+            <>
+              <div className="report-screenshot-frame">
+                <img
+                  src={snapshot.screenshotDataUrl}
+                  alt="Captured page snapshot (protected regions masked)"
+                  className="report-screenshot-img"
                 />
-              )}
-            </div>
+                {highlightBox && (
+                  <div
+                    className="report-screenshot-box"
+                    style={{
+                      left: `${highlightBox.leftPct}%`,
+                      top: `${highlightBox.topPct}%`,
+                      width: `${highlightBox.widthPct}%`,
+                      height: `${highlightBox.heightPct}%`,
+                    }}
+                  />
+                )}
+              </div>
+              <Checkbox
+                size="xs"
+                label="Attach this redacted screenshot preview to help diagnose the issue (expires after resolution or 90 days)"
+                checked={attachScreenshot}
+                disabled={busy}
+                onChange={(e) => {
+                  const checked = e.currentTarget.checked;
+                  setAttachScreenshot(checked);
+                  if (submitError) setDraftFlagId(crypto.randomUUID());
+                }}
+              />
+            </>
           ) : (
             <div className="report-snapshot-fallback">
               <Camera size={16} />
@@ -619,7 +651,10 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
             value={category}
             allowDeselect={false}
             onChange={(v) => {
-              if (v) setCategory(v as (typeof reviewCategories)[number]);
+              if (v) {
+                setCategory(v as (typeof reviewCategories)[number]);
+                if (submitError) setDraftFlagId(crypto.randomUUID());
+              }
             }}
           />
 
@@ -627,7 +662,10 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
             label="What went wrong or felt confusing?"
             placeholder="Describe the issue with the AI output, layout, editor, or runner…"
             value={note}
-            onChange={(e) => setNote(e.target.value)}
+            onChange={(e) => {
+              setNote(e.target.value);
+              if (submitError) setDraftFlagId(crypto.randomUUID());
+            }}
             autosize
             minRows={3}
             maxRows={7}

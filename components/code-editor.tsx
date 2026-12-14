@@ -149,6 +149,9 @@ export default function CodeEditor({
         "data-report-label": `Code editor (${resolvedLabel})`,
         "data-report-file": resolvedFile,
         "data-report-attempt-id": reviewTarget?.attemptId,
+        ...((/(?:^|\/)(?:input\.txt|\.aoc-input)$/i.test(resolvedFile))
+          ? { "data-report-redact": "block" }
+          : {}),
       }}
     />
   );

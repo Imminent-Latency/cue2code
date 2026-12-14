@@ -13,6 +13,10 @@ import {
   isAgentInterruptedError,
   throwIfAborted,
 } from "./agent-abort";
+import {
+  projectToolTraceArgs,
+  projectToolTraceOutput,
+} from "./problem-content";
 
 export const MAX_ACP_MESSAGE = 16 * 1024 * 1024;
 const MAX_ACP_STDERR_BYTES = 4096;
@@ -627,7 +631,7 @@ export class AcpToolBroker {
             session.trace?.event("tool.started", {
               callId,
               tool: msg.name,
-              arguments: msg.arguments,
+              arguments: projectToolTraceArgs(msg.name, msg.arguments),
             });
             try {
               const run = () => session.handle(msg.name, msg.arguments ?? {});
@@ -638,7 +642,7 @@ export class AcpToolBroker {
                 callId,
                 tool: msg.name,
                 durationMs: Date.now() - startedAt,
-                result: outcome.data,
+                result: projectToolTraceOutput(msg.name, outcome.data),
                 ...(outcome.ok ? {} : { error: outcome.data }),
               });
               socket.end(

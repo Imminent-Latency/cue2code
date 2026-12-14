@@ -32,6 +32,7 @@ export type AocExampleCase = {
   input: string;
   expectedPart1?: string;
   expectedPart2?: string;
+  source?: "scraped" | "custom";
 };
 
 export type AocRunStatus =

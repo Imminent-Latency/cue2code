@@ -2,7 +2,10 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { c2cEnv } from "./env.mjs";
-import { extractTraceUsageTokens } from "./agent-traces";
+import {
+  dereferenceTraceEvents,
+  extractTraceUsageTokens,
+} from "./agent-traces";
 import { presentTraceDetail } from "./agent-trace-presentation";
 import type { TraceDetail, TraceEvent, TraceRun } from "./agent-trace-types";
 import type {
@@ -2076,6 +2079,28 @@ function appendPresentedEventsToSteps(
         for (let j = i + 1; j < presentedEvents.length; j++) {
           const next = presentedEvents[j]!;
           if (next.kind === "tool.call") break;
+          if (
+            next.kind === "sdk.cell.receipt" &&
+            (next.data as any)?.format === "sdk-cell-receipt.v1"
+          ) {
+            const rc = next.data as any;
+            const fmtField = (v: unknown): string | undefined => {
+              if (v === undefined) return undefined;
+              if (typeof v === "string") return v;
+              if (v && typeof v === "object" && (v as any).omitted) {
+                return `[omitted ${(v as any).bytes ?? 0}B]`;
+              }
+              return JSON.stringify(v);
+            };
+            feedback = {
+              ...(fmtField(rc.stdout) ? { stdout: fmtField(rc.stdout) } : {}),
+              ...(rc.result !== undefined ? { result: rc.result } : {}),
+              ...(fmtField(rc.traceback)
+                ? { traceback: fmtField(rc.traceback) }
+                : {}),
+            };
+            break;
+          }
           if (next.kind === "turn.input" && typeof (next.data as any)?.payload === "string") {
             const p = String((next.data as any).payload);
             if (p.includes("[Cell ")) {
@@ -2865,8 +2890,19 @@ export function getEvalTraceDetail(
         .prepare("SELECT * FROM agent_runs WHERE rootId=? ORDER BY startedAt ASC, rowid ASC")
         .all(run.rootId) as any[]
     ).map(decodeRun);
-    const loadEvents = (id: string): TraceEvent[] =>
-      (
+    const blobMap = new Map<string, string>();
+    try {
+      const blobRows = db
+        .prepare("SELECT hash, text FROM trace_static_blobs")
+        .all() as any[];
+      for (const b of blobRows) {
+        blobMap.set(String(b.hash), String(b.text));
+      }
+    } catch {
+      /* Legacy trace DBs may lack trace_static_blobs. */
+    }
+    const loadEvents = (id: string): TraceEvent[] => {
+      const rows = (
         db
           .prepare("SELECT seq, at, kind, data FROM agent_events WHERE runId=? ORDER BY seq ASC")
           .all(id) as any[]
@@ -2876,6 +2912,8 @@ export function getEvalTraceDetail(
         kind: String(e.kind),
         data: e.data ? JSON.parse(String(e.data)) : null,
       }));
+      return dereferenceTraceEvents(rows, blobMap);
+    };
 
     const events = loadEvents(run.id);
     const rawDetail: TraceDetail = { run, family, events };

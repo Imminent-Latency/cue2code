@@ -236,6 +236,14 @@ function summarizeEvent(kind: string, data: unknown): string | undefined {
       const isErr = Boolean(data.error) || data.ok === false;
       return [name, dur, isErr ? "error" : ""].filter(Boolean).join(" · ");
     }
+    case "sdk.cell.receipt": {
+      const idx = typeof data.cellIndex === "number" ? data.cellIndex : undefined;
+      const total = typeof data.cellCount === "number" ? data.cellCount : undefined;
+      const label = idx !== undefined && total !== undefined ? `Cell ${idx}/${total}` : "Cell receipt";
+      return [label, data.ok === false ? "error" : "ok", formatDurationMs(data.durationMs)]
+        .filter(Boolean)
+        .join(" · ");
+    }
     case "tool.batch.started": {
       const round = typeof data.round === "number" ? `round ${data.round}` : "";
       const count = typeof data.count === "number" ? `${data.count} calls` : "";

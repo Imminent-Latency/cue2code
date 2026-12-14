@@ -14,6 +14,10 @@ import { z } from "zod";
 import { c2cEnv } from "./env.mjs";
 import { assertCapability, hasCapability } from "./platform/capabilities";
 import { getPlatformContext, withLlmInteraction } from "./platform/context";
+import {
+  projectToolTraceArgs,
+  projectToolTraceOutput,
+} from "./problem-content";
 import { browserSymbolsDisabled, requestJavaSymbol } from "./agent-symbols";
 import { AgentEvidence } from "./agent-evidence";
 import {
@@ -413,7 +417,7 @@ export class AgentRuntime {
         callId: m.id,
         tool: tool.tool,
         durationMs: Date.now() - tool.startedAt,
-        result: m.result,
+        result: projectToolTraceOutput(tool.tool, m.result),
         error: m.error,
       });
       this.traceTools.delete(m.id);
@@ -458,7 +462,7 @@ export class AgentRuntime {
       trace.event("tool.started", {
         callId: m.id,
         tool: m.params.tool,
-        arguments: m.params.arguments,
+        arguments: projectToolTraceArgs(m.params.tool, m.params.arguments),
       });
       // Protocol callbacks arrive outside the request's async context. Restore it
       // so research/audit model calls belong to this run, even during overlap.

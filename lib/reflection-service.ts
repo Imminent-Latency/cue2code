@@ -2,6 +2,7 @@ import { reflectionPolicyVersion } from "./reflection-policy";
 import { randomUUID } from "node:crypto";
 import { currentAbortSignal, isAgentInterruptedError, throwIfAborted, withAbortSignal } from "./agent-abort";
 import { traceScope } from "./agent-traces";
+import { normalizeSafeError } from "./secret-redaction";
 import { hasCapability } from "./platform/capabilities";
 import { getPlatformContext, withLlmPriority } from "./platform";
 import {
@@ -660,7 +661,10 @@ export async function synthesizeAttemptDebrief(
           latest.evaluations[lastIdx] = {
             ...latest.evaluations[lastIdx]!,
             debriefStatus: "failed",
-            debriefError: err instanceof Error ? err.message : String(err),
+            debriefError: normalizeSafeError(err, {
+              fallback: "Feedback generation failed",
+              maxLength: 500,
+            }).message,
           };
           await db.save(latest);
         }

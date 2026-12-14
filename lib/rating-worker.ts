@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AgentRuntime } from "./agent-runtime";
 import { traced, traces } from "./agent-traces";
+import { normalizeSafeError } from "./secret-redaction";
 import type { AttemptStore } from "./store";
 import type { Attempt } from "./types";
 import { getPlatformContext, withLlmPriority } from "./platform";
@@ -143,7 +144,10 @@ export async function drainPendingRatingJobs(
           completedJobIds.push(row.attemptId);
           done = true;
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
+          const msg = normalizeSafeError(err, {
+            fallback: "Rating attribution failed",
+            maxLength: 500,
+          }).message;
           if (await db.ratings.hasGradedEvent(row.attemptId)) {
             await db.ratings.markRatingJobComplete(row.attemptId, nowBase + attempts);
             completedJobIds.push(row.attemptId);
