@@ -6,14 +6,14 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:97c33de9585efe06c97dae392eb1e59e4c95f687e29854e4367add8b7c042328"
+generated_hash: "sha256:f81a5edf1d4af3941c4904c3176792dc92e1edb22191b858f6880f9a1097ee41"
 ---
 
 # Diagnostics, Feedback, and Reports components
 
 > [!abstract] At a glance
 > 6 component notes for [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]]. Provides Cue2Code's local-first AI observability, token/usage accounting, live in-chat agent activity projection, structured human-AI feedback dataset capture, and global visual problem reporting with DOM element picking and JPEG screenshots, isolated from practice history in a dedicated per-profile SQLite diagnostics database.
-> The [[_map.canvas|project map]] shows how the features connect.
+> Open the [[components/diagnostics-feedback-and-reports/_map.canvas|component map]] for this feature, or the [[_map.canvas|project map]] for the whole repo.
 
 | Note | What it does | Status |
 | --- | --- | --- |

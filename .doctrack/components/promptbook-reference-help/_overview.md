@@ -6,14 +6,14 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:313b2e6e8ca47dc90520fbc869710235cccfd446ffc94940dafb556e7f606902"
+generated_hash: "sha256:0d212b2854c566956cace1ccde8b76f34f01ef8b3ed2976d748c8ffbe86bec2e"
 ---
 
 # Promptbook Reference Help components
 
 > [!abstract] At a glance
 > 5 component notes for [[features/promptbook-reference-help|Promptbook Reference Help]]. Provides Promptbook, Cue2Code's spoiler-guarded, multi-thread API and syntax reference assistant across all 6 languages (Java 25, C++23, Python 3.14, JavaScript, TypeScript 7, and Rust).
-> The [[_map.canvas|project map]] shows how the features connect.
+> Open the [[components/promptbook-reference-help/_map.canvas|component map]] for this feature, or the [[_map.canvas|project map]] for the whole repo.
 
 | Note | What it does | Status |
 | --- | --- | --- |

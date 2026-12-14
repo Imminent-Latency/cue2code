@@ -6,14 +6,14 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:6bc1cfce6080425287abadfca85128912a52efb462f6c4a439a4b4c14bfdeb50"
+generated_hash: "sha256:8cd162c348ab2e8131620931151befcc678bf6e9626a4857d0195186fbca2810"
 ---
 
 # Ratings, Memory, and Prescription components
 
 > [!abstract] At a glance
 > 7 component notes for [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]. Drives Cue2Code's longitudinal learning loop across FTS5 skill evidence, hierarchical 13-domain Glicko ratings, 24-concept FSRS retention tracking, spoiler-safe problem prescription and steering, and Progress visualizations.
-> The [[_map.canvas|project map]] shows how the features connect.
+> Open the [[components/ratings-memory-and-prescription/_map.canvas|component map]] for this feature, or the [[_map.canvas|project map]] for the whole repo.
 
 | Note | What it does | Status |
 | --- | --- | --- |

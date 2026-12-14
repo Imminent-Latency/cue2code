@@ -6,14 +6,14 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:23c8c4a7794297c511f46ecbfbdeb1382941562632da6058d2431e75561f2764"
+generated_hash: "sha256:186db8ab2ece9f6f650c98e52504fba43f365b7028c8c82c43b2bf97b1e77233"
 ---
 
 # Advent of Code Workbench components
 
 > [!abstract] At a glance
 > 5 component notes for [[features/advent-of-code-workbench|Advent of Code Workbench]]. Provides an untimed, local-first Advent of Code 2026 workbench (/aoc and /aoc/day/[day]) across all 6 languages with browser WASM or local toolchain execution, extension-bridge puzzle sync, submission guardrails, and telemetry isolated from LeetCode ratings.
-> The [[_map.canvas|project map]] shows how the features connect.
+> Open the [[components/advent-of-code-workbench/_map.canvas|component map]] for this feature, or the [[_map.canvas|project map]] for the whole repo.
 
 | Note | What it does | Status |
 | --- | --- | --- |

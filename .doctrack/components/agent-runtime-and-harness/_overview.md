@@ -6,14 +6,14 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:d8ecc6f8305619474b1cb8285bcd463fe0a2cae32ec76607e56ce6fa90a62f67"
+generated_hash: "sha256:9b883001e38136cbd8ea809bc25a765b9caeb3e11aabad64374f12834c6396e2"
 ---
 
 # Agent Runtime and Harness components
 
 > [!abstract] At a glance
 > 8 component notes for [[features/agent-runtime-and-harness|Agent Runtime and Harness]]. Provides Cue2Code's multi-provider AI execution layer (Codex app-server, ACP subprocess adapters, and OpenAI-compatible HTTP endpoints), per-feature Low/Custom model routing, unified parallel/serial tool dispatch, two-stage evidence auditing and repair, cooperative abort/stall recovery, and live Java/C++ LSP symbol resolution.
-> The [[_map.canvas|project map]] shows how the features connect.
+> Open the [[components/agent-runtime-and-harness/_map.canvas|component map]] for this feature, or the [[_map.canvas|project map]] for the whole repo.
 
 | Note | What it does | Status |
 | --- | --- | --- |

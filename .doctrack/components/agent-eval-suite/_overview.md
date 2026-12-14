@@ -6,14 +6,14 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:a8bb8571109e6bec11a9a22021c9459f0c4345a3954a3079542dc97ccf25c512"
+generated_hash: "sha256:5f0371b6edc5c11a009b3de662617bb90433c2d417a96b59b98a283d466996a0"
 ---
 
 # Agent Eval Suite components
 
 > [!abstract] At a glance
 > 11 component notes for [[features/agent-eval-suite|Agent Eval Suite]]. Provides optional isolated live and offline benchmarking across 8 harness modes, multi-turn rollouts, agy judging, the /evals dashboard, human spot-labeling, and published /docs benchmark snapshots.
-> The [[_map.canvas|project map]] shows how the features connect.
+> Open the [[components/agent-eval-suite/_map.canvas|component map]] for this feature, or the [[_map.canvas|project map]] for the whole repo.
 
 | Note | What it does | Status |
 | --- | --- | --- |

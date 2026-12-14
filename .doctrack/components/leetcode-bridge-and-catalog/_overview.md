@@ -6,14 +6,14 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:e84163df7c82c9921ec6a0074879ba4a0e192c90cbbdd0e4d25542205d0de85a"
+generated_hash: "sha256:e280cf20674b89b4d0055162b3174bdb0c706f6ff00835119be7a208da801e4b"
 ---
 
 # LeetCode Bridge and Catalog components
 
 > [!abstract] At a glance
 > 5 component notes for [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]]. Connects Cue2Code to LeetCode and AoC 2026 via an MV3 extension without exporting session cookies, while powering problem browsing, catalog sync, Java/C++ support-type LSP injection, and saved practice libraries.
-> The [[_map.canvas|project map]] shows how the features connect.
+> Open the [[components/leetcode-bridge-and-catalog/_map.canvas|component map]] for this feature, or the [[_map.canvas|project map]] for the whole repo.
 
 | Note | What it does | Status |
 | --- | --- | --- |

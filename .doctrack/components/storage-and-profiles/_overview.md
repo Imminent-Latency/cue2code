@@ -6,14 +6,14 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:32e397ba49f5a0a63a1a9ecf4275d4d18f929339bf962b51d2f560f2f6df42e7"
+generated_hash: "sha256:8a3f7e2aae74ce956cc721e91e525be7e9fa3f874e089be657d24ca22416c8ac"
 ---
 
 # Storage and Profiles components
 
 > [!abstract] At a glance
 > 7 component notes for [[features/storage-and-profiles|Storage and Profiles]]. Provides Cue2Code's local-first persistence layer, multi-profile filesystem/SQLite isolation, sandbox separation, crash-safe snapshot backup/restore/reset workflows, local-only HTTP security boundaries, and server startup/recovery lifecycle.
-> The [[_map.canvas|project map]] shows how the features connect.
+> Open the [[components/storage-and-profiles/_map.canvas|component map]] for this feature, or the [[_map.canvas|project map]] for the whole repo.
 
 | Note | What it does | Status |
 | --- | --- | --- |

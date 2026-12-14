@@ -6,14 +6,14 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:5831faff13b7613077c70f8c8235ed5ffd0879525d8b507f798ca5737875c4e5"
+generated_hash: "sha256:7fdf13d3e60e768a5e0fa2356d86c57f080768c5c44d58b25b7cf20b8ca2890a"
 ---
 
 # Workspace Shell and Routing components
 
 > [!abstract] At a glance
 > 9 component notes for [[features/workspace-shell-and-routing|Workspace Shell and Routing]]. Owns Cue2Code's persistent App Router shell, canonical client path routing, Mantine dark theme tokens, dockable 3-zone workbench, priority toast deck, and onboarding or settings surfaces.
-> The [[_map.canvas|project map]] shows how the features connect.
+> Open the [[components/workspace-shell-and-routing/_map.canvas|component map]] for this feature, or the [[_map.canvas|project map]] for the whole repo.
 
 | Note | What it does | Status |
 | --- | --- | --- |

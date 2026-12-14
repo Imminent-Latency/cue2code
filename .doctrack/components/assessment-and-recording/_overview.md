@@ -6,14 +6,14 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:88b2de2ba68873ef31c1832e3779fc7d430a6b483cc5382c7689c982ab2f3e07"
+generated_hash: "sha256:2b1f9d7813dfda22654c4faec21be1c5bb8e51c9be95b2ee499a69b1b0ef88b4"
 ---
 
 # Assessment and Recording components
 
 > [!abstract] At a glance
 > 6 component notes for [[features/assessment-and-recording|Assessment and Recording]]. Manages the timed coding assessment lifecycle, immutable UTF-16 edit/event recording and checkpointed replay, active solving-time and pause accounting, LeetCode test-case editing and judge result inspection, background solving-chunk segmentation, completion classification, and interactive DAW-style timeline replay projection.
-> The [[_map.canvas|project map]] shows how the features connect.
+> Open the [[components/assessment-and-recording/_map.canvas|component map]] for this feature, or the [[_map.canvas|project map]] for the whole repo.
 
 | Note | What it does | Status |
 | --- | --- | --- |

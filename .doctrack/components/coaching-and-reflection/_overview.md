@@ -6,14 +6,14 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:6ac69a5808e62c44ce2f503583ede306f0949be9c01fd6ebdf3f99824c711f7f"
+generated_hash: "sha256:5adcd96d1892bf5c279b63ca47b7ed5376de6a69824cd94941685010cf7fb554"
 ---
 
 # Coaching and Reflection components
 
 > [!abstract] At a glance
 > 7 component notes for [[features/coaching-and-reflection|Coaching and Reflection]]. Drives Cue2Code's post-assessment review and learn coaching phases through forensic Question Review, replay-synced Socratic turns, async debrief synthesis, focused practice, and citation-verified UI.
-> The [[_map.canvas|project map]] shows how the features connect.
+> Open the [[components/coaching-and-reflection/_map.canvas|component map]] for this feature, or the [[_map.canvas|project map]] for the whole repo.
 
 | Note | What it does | Status |
 | --- | --- | --- |

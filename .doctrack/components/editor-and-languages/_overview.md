@@ -6,14 +6,14 @@ tags:
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:907313772d843a29a1713e0fecc8d68e64f9dd5849faae679e428eecd42f631a"
+generated_hash: "sha256:65bec0650405f139ee30b1fb6f0072b47d5042bf5bc03027eb4292e03c5be93a"
 ---
 
 # Editor and Languages components
 
 > [!abstract] At a glance
 > 12 component notes for [[features/editor-and-languages|Editor and Languages]]. Delivers Cue2Code's Monaco IDE across Java, C++, Python, JavaScript, TypeScript, and Rust using browser WASM language servers with optional local fallbacks, runnable gutters, comment spellchecking, and verified research tools.
-> The [[_map.canvas|project map]] shows how the features connect.
+> Open the [[components/editor-and-languages/_map.canvas|component map]] for this feature, or the [[_map.canvas|project map]] for the whole repo.
 
 | Note | What it does | Status |
 | --- | --- | --- |
