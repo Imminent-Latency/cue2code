@@ -249,6 +249,7 @@ flowchart TD
 | spikes/leetcode/aoc-client.mjs                             | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/manifest.json                    | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/permission-scopes.mjs          | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
+| spikes/leetcode/extension/setup.css                     | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/setup.html                     | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/setup.mjs                      | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/chromium-background.mjs          | leetcode-bridge-and-catalog      | chrome-extension-bridge          |

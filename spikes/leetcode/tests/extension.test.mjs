@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cp, mkdir, mkdtemp, readFile, rm} from 'node:fs/promises';
+import {cp, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -607,4 +607,18 @@ test('packageExtension produces browser-specific archives with the same stable v
   assert.ok(ffManifest.content_scripts[0].matches.includes('https://localhost/*'));
   assert.equal(ffManifest.content_scripts[0].all_frames,undefined);
   assert.match(Buffer.from(ffEntries['origins.mjs']).toString('utf8'),/https:\/\/localhost:8443/);
+});
+
+test('packageExtension rejects a manifest description over 132 characters',async t=>{
+  const extensionDir=await mkdtemp(path.join(tmpdir(),'cue2code-pack-manifest-'));
+  t.after(()=>rm(extensionDir,{recursive:true,force:true}));
+  await writeFile(path.join(extensionDir,'manifest.json'),JSON.stringify({
+    version:'0.4.1',
+    description:'x'.repeat(133),
+  }));
+
+  await assert.rejects(
+    packageExtension({extensionDir,outDir:extensionDir,syncClients:false}),
+    /description must be a string of at most 132 characters/,
+  );
 });
