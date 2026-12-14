@@ -8,7 +8,7 @@ related_features:
   - advent-of-code-workbench
   - promptbook-reference-help
   - leetcode-bridge-and-catalog
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -37,9 +37,11 @@ Cue2Code originally supported only Java 25 (via CheerpJ `javacs` Web Worker) and
 2. **Static runtime pipeline outside Turbopack**:
    - Large `.wasm`/runtime dependencies sit in root `devDependencies` and `toolchains/`; `tools/prepare-app.mjs` bundles all browser Web Workers under `lib/browser-runtimes/workers/`, JS libs, TeaVM Java 25 LSP, `rustc.wasm` + `sysroot-wasip1.bundle`, and `@algoproclub/clangd-wasm` / `pyodide` / `@tsrs/wasm` / `@yowasp/clang` / `@live-codes/java-wasm` into gitignored `public/runtimes/`.
    - `next.config.ts` serves `/runtimes/:path*` with `Cache-Control: public, max-age=31536000, immutable` and `Cross-Origin-Resource-Policy: same-origin` while excluding `./public/runtimes/**`, `./toolchains/*/build/**`, and `./toolchains/*/.gradle/**` from server output file tracing.
-3. **Automated third-party notice generation (`tools/generate-third-party-notices.mjs`)**:
-   - Generates root `THIRD-PARTY-NOTICES.md`, `public/runtimes/THIRD-PARTY-NOTICES.md`, `public/runtimes/cpp/LICENSES.md` (LLVM, Emscripten, GNU `libstdc++`, `glibc`), `public/runtimes/java/THIRD-PARTY-NOTICES.md` (OpenJDK `GPLv2+CE` & TeaVM `Apache-2.0`), and `public/runtimes/rust/LICENSES.md` (`AngelOnFira/wasm-rustc`, `MIT OR Apache-2.0`), surfaced in Settings -> Connections.
-   - The root file ends with a "Development Tooling (Not Shipped in the App)" table (`DEV_TOOLING` in the generator) for third-party material kept in the repository for contributors, currently the unslop writing skill in `.agents/skills/unslop/` (`MIT`). The copy under `public/runtimes/` lists only what the app serves, so it does not carry that table.
+3. **Repository Licensing & Automated Third-Party Notice Generation (`LICENSE`, `NOTICE`, `LICENSES/`, `tools/generate-third-party-notices.mjs`)**:
+   - Cue2Code itself is licensed under `Apache-2.0` via root `LICENSE`, `NOTICE`, `"license": "Apache-2.0"` across root `package.json` and all 9 `packages/*/package.json` workspaces, and a complete `Apache-2.0` text in `toolchains/java-lsp-wasm/LICENSE`. Canonical SPDX verbatim license texts for bundled third-party components live under `LICENSES/`.
+   - Generates root `THIRD-PARTY-NOTICES.md`, `public/runtimes/THIRD-PARTY-NOTICES.md`, `public/runtimes/cpp/LICENSES.md` (with full verbatim Apache-2.0, LLVM-exception, MIT, NCSA, GPL-3.0-or-later, GCC-exception-3.1, and LGPL-2.1-or-later texts), `public/runtimes/java/THIRD-PARTY-NOTICES.md` (OpenJDK `GPLv2+CE` & TeaVM `Apache-2.0`), and `public/runtimes/rust/LICENSES.md` (with full verbatim MIT, Apache-2.0, LLVM-exception, and BSD-2-Clause texts), surfaced in Settings -> Connections.
+   - Root `THIRD-PARTY-NOTICES.md` also catalogs shipped app & spellcheck dependencies (`APP_PACKAGES`) and transitive distribution notes (`@anthropic-ai/claude-agent-sdk` proprietary notice, `@img/sharp-libvips-*` `LGPL-3.0-or-later`, `caniuse-lite` `CC-BY-4.0`, and external Google Fonts `OFL-1.1`).
+   - Root `THIRD-PARTY-NOTICES.md` ends with "Development Tooling (Not Shipped in the App)" (`DEV_TOOLING`: `doctrack` and `unslop`); `public/runtimes/` serves only shipped assets cleanly alongside `/spell/license`.
 
 ## Consequences
 - All 6 languages work 100% open-source and zero-companion (Level 0) for both browser LSP checks and in-browser compilation/execution without proprietary CheerpJ dependencies, while optional `/api/{cpp,java,rust}/*` routes remain available for local native companions.
