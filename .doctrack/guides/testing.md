@@ -7,6 +7,11 @@ tags:
   - doctrack/type/guide
   - doctrack/status/active
   - doctrack/audience/human
+related:
+  - "[[guides/hosted-practice-test-plan|Hosted Fresh-Profile Practice Test Plan]]"
+  - "[[guides/setup|Setup Guide]]"
+  - "[[guides/development|Development Guide]]"
+  - "[[features/agent-eval-suite|Agent Eval Suite]]"
 aliases:
   - "Guide: Testing"
 summary: "Step-by-step verification commands for Cue2Code across TypeScript, unit/integration suites, Chrome extension tests, production builds, and agent eval suites."
@@ -72,8 +77,3 @@ npx tsx tools/evals/reference-help-eval.ts
 npx tsx tools/evals/debrief-eval.ts
 npx tsx tools/evals/rating-eval.ts
 ```
-
-## Related
-- [[guides/setup|Setup Guide]]
-- [[guides/development|Development Guide]]
-- [[features/agent-eval-suite|Agent Eval Suite]]
