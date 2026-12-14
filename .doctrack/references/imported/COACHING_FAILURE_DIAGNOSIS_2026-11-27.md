@@ -2,13 +2,13 @@
 type: reference
 original_path: "docs/COACHING_FAILURE_DIAGNOSIS_2026-11-27.md"
 doctrack_version: "4.1.0"
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/reference
   - doctrack/status/active
   - doctrack/audience/agent
-summary: "During a live end-to-end test session solving Ransom Note on a newly created test profile (2026-11-27, 12:54-13:30), the post-assessment coaching, question-review, and rating pipeline experienced widespread stalls, multi-minute delays, and hard failures despite having had near-zero visible failures on older sessions (2026-11-18-2026-11-26)."
+summary: "Post-mortem diagnosing stalls, multi-minute delays, and hard failures in the coaching, question-review, and rating pipeline during a 2026-11-27 Ransom Note test session on a new profile."
 ---
 # docs/COACHING_FAILURE_DIAGNOSIS_2026-11-27.md
 
