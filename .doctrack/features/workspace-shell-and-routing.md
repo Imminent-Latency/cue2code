@@ -7,6 +7,10 @@ files:
   - app/page.tsx
   - app/[...slug]/page.tsx
   - app/not-found.tsx
+  - app/error.tsx
+  - app/global-error.tsx
+  - app/page-load-error.tsx
+  - app/page-load-error.module.css
   - lib/routes.ts
   - app/ide/page.tsx
   - components/standalone-ide.tsx
@@ -86,6 +90,7 @@ flowchart TD
 
 ## Key Files
 - `app/layout.tsx`, `app/page.tsx`, `app/[...slug]/page.tsx`, `app/not-found.tsx` — SSR root, catch-all route validation (`parseAppRoute` → `notFound()`), and the dark "Page not found" page that `notFound()` renders.
+- `app/error.tsx` and `app/global-error.tsx` display the same reload and back controls for unexpected runtime or root-layout failures.
 - `lib/routes.ts` — Canonical `AppRoute` union, `parseAppRoute`, `formatAppRoute`, `parseLegacyQueryRoute`, and href builders.
 - `components/app-provider.tsx`, `app/globals.css`, `app/mantine.css` — Forced-dark Mantine theme (`mint` + `dark` palettes) and layout CSS tokens.
 - `components/workspace.tsx` — Persistent client shell (`Workspace`, `Assessment`, `Review`, `Findings`).
