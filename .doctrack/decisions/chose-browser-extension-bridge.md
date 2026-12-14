@@ -6,7 +6,7 @@ related_features:
   - leetcode-bridge-and-catalog
   - advent-of-code-workbench
   - assessment-and-recording
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -74,3 +74,10 @@ sequenceDiagram
 - [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
 - [[references/imported/spikes-leetcode-README|spikes/leetcode README]]
 - [[references/imported/IMPLEMENTATION|Implementation Log]]
+
+
+## Firefox transport and release channels
+
+Firefox uses a top-frame content script because its WebExtensions API does not accept direct runtime messages from web pages. Packaging separates the browser entry points and preserves the existing RPC envelope and origin checks. A single shared manifest would impose Firefox’s content-script permissions on Chromium, so the packager builds separate manifests. The native ACP relay stays on Chromium.
+
+Manual update checks compare against packages attached to stable GitHub releases. Store checks use the browser’s updater or the public AMO listing. Comparing every install against the manifest in a checkout can advertise a version that is still in store review or has no downloadable manual package.

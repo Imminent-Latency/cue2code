@@ -9,8 +9,10 @@ files:
   - components/ide-settings.tsx
   - components/ai-connections.tsx
   - components/extension-setup.tsx
+  - components/extension-update.tsx
+  - lib/extension-updates.ts
   - lib/extension-setup.ts
-last_updated: 2026-12-12
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -50,9 +52,14 @@ Implements the 5-step first-run profile onboarding wizard (`WelcomeOnboarding`),
 
 ### `components/extension-setup.tsx`
 - **`ExtensionSetupWizard`** (`ExtensionSetupWizardProps`: `setup`, `busy`, `onCheck`, `onBackgroundCheck`, `onSignIn`, `onClose`): the `/extension` screen, rendered by `Workspace` in place of the shell. `.onboarding-shell.extension-setup-shell` with the wordmark, three step chips (collapsing to "Step N of 3 · Label" at 960px and below), `<ReportProblemButton compact />` and "Close". It shows `chosen ?? furthestOpenStage(setup)`: `chosen` is `null` while the screen follows progress and holds an index after the user steps back. Footer: Back, a waiting hint, "Check again", then "Continue" (disabled until the stage is done) or "Done" (filled only when the setup is complete).
-- **`ExtensionSetupStage`**: the body of one stage. Install: the install status line, numbered steps and, while the extension is missing, one filled link: "Open Chrome Web Store" when `extensionStoreUrl()` has a listing, otherwise "Open the download page" (`EXTENSION_RELEASES_URL`, the repository's releases page) with steps for unzipping the published package and loading it unpacked. Site access: one access line per site and how to allow a site in the extension's setup tab. Sign in: one session line per site in `.extension-signin-list`, with a filled sign-in button for a signed-out site.
+- **`ExtensionSetupStage`** shows the browser selector when installation is needed or the current browser is unsupported. An installed user can open it with “Install in another browser”. It defaults to a recognized desktop browser after hydration. An explicit selection changes the instructions while live probes still target the current browser.
+- **`ExtensionInstallInstructions`** shows the browser’s store button and manual steps. Firefox looks up its public listing and offers temporary loading through `about:debugging`.
 - **`ExtensionStageTrail`**: the compact three-item trail used inside the onboarding step.
 - **`useExtensionSetupWatch(setup, onBackgroundCheck, enabled?)`**: every `3000ms`, while the tab is visible, calls `onBackgroundCheck(site)` for each site in `sitesAwaitingAccess(setup)`. The probe stops at the permission check, so the watch reaches the extension only, and it ends for a site once access is granted.
+
+### Extension updates
+
+`ExtensionUpdateStatus` appears in Settings → Connections and the Install stage after an extension reports its version. `checkExtensionUpdate` uses the installed channel: Chromium’s updater on request, Mozilla’s public listing for Firefox store installs, and published GitHub release assets for manual installs. Drafts, prereleases, and releases without the matching file are excluded. A missing release or unavailable store check results in update guidance. Older Chromium builds use the deterministic unpacked ID when install metadata is unavailable. Firefox installation offers the public AMO listing when discoverable and otherwise shows temporary testing steps.
 
 ### `components/connections-view.tsx`
 - **`ConnectionsView`** (`ConnectionsViewProps`, optional `onOpenExtensionSetup`): the first card is "Browser extension" with the install status, "Open extension setup" (filled until the extension is detected) and, while the extension is not reachable, "Check again" for both sites. While it is not reachable the LeetCode and Advent of Code cards show "Cue2Code Bridge required" and no buttons, so the message appears once. A site's button is filled only when it opens a sign-in.

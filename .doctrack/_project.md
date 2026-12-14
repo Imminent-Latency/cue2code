@@ -44,7 +44,7 @@ flowchart TD
 | storage-and-profiles | [[features/storage-and-profiles|Storage and Profiles]] | Local-first SQLite persistence, multi-profile/sandbox isolation, verified snapshots, crash recovery, and local-only HTTP boundaries | active |
 | workspace-shell-and-routing | [[features/workspace-shell-and-routing|Workspace Shell and Routing]] | Persistent Next.js App Router shell, canonical path routing without unmount, forced-dark Mantine theme, modular dockable IDE workbench, file explorer, overlay toast deck, and onboarding/settings hub | active |
 | editor-and-languages | [[features/editor-and-languages|Editor and Languages]] | Multi-language Monaco IDE across 6 languages (Java 25, C++23, Python 3.14, JS ES2024, TS 7, Rust), browser WASM LSPs & runners, runnable detection, comment spellchecker, Promptbook context, and research harnesses | active |
-| leetcode-bridge-and-catalog | [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] | MV3 Chrome extension bridge for LeetCode/AoC sessions, problem catalog, catalog sync, 6-language starter & helper support extraction, and practice library/history | active |
+| leetcode-bridge-and-catalog | [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] | MV3 Chromium and Firefox extension bridge for LeetCode/AoC sessions, problem catalog, catalog sync, 6-language starter & helper support extraction, and practice library/history | active |
 | assessment-and-recording | [[features/assessment-and-recording|Assessment and Recording]] | Timed assessment lifecycle, UTF-16 event recording & checkpointed replay, active solving-time/pause accounting, test-case & judge workbench, DAW timeline projection, and background solving-chunk segmentation | active |
 | agent-runtime-and-harness | [[features/agent-runtime-and-harness|Agent Runtime and Harness]] | Multi-provider agent execution (Codex app-server, ACP, OpenAI-compat HTTP), Low/Custom routing, unified tool batch dispatching, two-stage Evidence Auditor repair loop, cooperative abort, and Java/C++ LSP symbol resolution | active |
 | coaching-and-reflection | [[features/coaching-and-reflection|Coaching and Reflection]] | Pre-reflection intake, 3-stage forensic Question Review, 4-rung Socratic reflection turns (classic & Monty Python SDK), background debrief synthesis, focused conceptual coaching, and replay-synchronized UI | active |
@@ -190,6 +190,8 @@ flowchart TD
 | components/profile-settings.tsx | workspace-shell-and-routing | onboarding-and-settings |
 | components/connections-view.tsx                            | workspace-shell-and-routing      | onboarding-and-settings           |
 | components/extension-setup.tsx                             | workspace-shell-and-routing      | onboarding-and-settings           |
+| components/extension-update.tsx                            | workspace-shell-and-routing      | onboarding-and-settings          |
+| lib/extension-updates.ts                                   | workspace-shell-and-routing      | onboarding-and-settings          |
 | lib/extension-setup.ts                                     | workspace-shell-and-routing      | onboarding-and-settings           |
 | components/code-editor.tsx                                 | editor-and-languages             | monaco-code-editor                |
 | lib/editor-context.ts                                      | editor-and-languages             | monaco-code-editor                |
@@ -245,6 +247,9 @@ flowchart TD
 | spikes/leetcode/extension/permission-scopes.mjs          | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/setup.html                     | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/setup.mjs                      | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
+| spikes/leetcode/extension/chromium-background.mjs          | leetcode-bridge-and-catalog      | chrome-extension-bridge          |
+| spikes/leetcode/extension/firefox-background.html          | leetcode-bridge-and-catalog      | chrome-extension-bridge          |
+| spikes/leetcode/extension/firefox-content.js               | leetcode-bridge-and-catalog      | chrome-extension-bridge          |
 | spikes/leetcode/extension/background.mjs                   | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/bridge.mjs                       | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | spikes/leetcode/extension/browser-session.mjs              | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
@@ -258,6 +263,7 @@ flowchart TD
 | spikes/leetcode/tools/package-extension.mjs                | leetcode-bridge-and-catalog      | chrome-extension-bridge           |
 | lib/leetcode-bridge.ts                                     | leetcode-bridge-and-catalog      | bridge-client-and-alerts          |
 | lib/connection-alerts.ts                                   | leetcode-bridge-and-catalog      | bridge-client-and-alerts          |
+| tests/extension-updates.test.ts                            | leetcode-bridge-and-catalog      | bridge-client-and-alerts         |
 | lib/browser.ts                                             | leetcode-bridge-and-catalog      | bridge-client-and-alerts          |
 | lib/extension-acp-client.ts                                | agent-runtime-and-harness        | acp-provider-pool                 |
 | lib/leetcode-support.ts                                    | leetcode-bridge-and-catalog      | catalog-sync-and-support          |

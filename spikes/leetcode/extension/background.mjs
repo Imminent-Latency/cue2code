@@ -1,4 +1,4 @@
-import {PERMISSION_SCOPES} from './permission-scopes.mjs';
+import {permissionScope} from './permission-scopes.mjs';
 import {BrowserSession,AocBrowserSession} from './browser-session.mjs';
 import {LeetCodeClient} from './client.mjs';
 import {AocClient} from './aoc-client.mjs';
@@ -6,6 +6,7 @@ import {Bridge,checkSender} from './bridge.mjs';
 import {JudgeHeaders} from './judge-headers.mjs';
 import {createAcpRelay} from './acp-relay.mjs';
 
+const firefox=chrome.runtime.getURL('/').startsWith('moz-extension:');
 const lazyNetRequest={
   updateSessionRules:async details=>{
     if(!chrome.declarativeNetRequest?.updateSessionRules)throw Object.assign(new Error('Missing declarativeNetRequestWithHostAccess optional permission'),{code:'MISSING_PERMISSION',missingPermission:'declarativeNetRequestWithHostAccess'});
@@ -19,7 +20,7 @@ const lazyCookies={
   }
 };
 
-const judgeHeaders=new JudgeHeaders({netRequest:lazyNetRequest,extensionId:chrome.runtime.id});
+const judgeHeaders=new JudgeHeaders({netRequest:lazyNetRequest,extensionId:new URL(chrome.runtime.getURL('/')).hostname});
 const session=new BrowserSession({cookies:lazyCookies,judgeHeaders});
 const aocSession=new AocBrowserSession({cookies:lazyCookies,judgeHeaders});
 const bridge=new Bridge({client:new LeetCodeClient(session),aocClient:new AocClient(aocSession),storage:chrome.storage.local,windows:chrome.windows,tabs:chrome.tabs});
@@ -45,7 +46,7 @@ async function capabilityFlags(){
     leetcodePermission:await contains({origins:['https://leetcode.com/*'],permissions:['cookies']}),
     aocPermission:await contains({origins:['https://adventofcode.com/*'],permissions:['cookies']}),
     judgeHeaderPermission:await contains({permissions:['declarativeNetRequestWithHostAccess']}),
-    acpRelay:true,
+    acpRelay:!firefox,
     nativeMessagingPermission:await contains({permissions:['nativeMessaging']})
   };
 }
@@ -66,8 +67,26 @@ function attachCookieListener(){
 }
 attachCookieListener();
 chrome.permissions?.onAdded?.addListener(()=>attachCookieListener());
-chrome.runtime.onConnectExternal.addListener(acpRelay.onConnectExternal);
-chrome.runtime.onMessageExternal.addListener((message,sender,sendResponse)=>{
+if(!firefox)chrome.runtime.onConnectExternal.addListener(acpRelay.onConnectExternal);
+
+function reply(message,sender,sendResponse){
+  if(message?.op==='checkStoreUpdate')return false;
+  if(message?.protocol===1&&['extensionInfo','openOptions'].includes(message.op)){
+    try{checkSender(sender);}catch{sendResponse({ok:false,error:'Untrusted caller',errorCode:'UNTRUSTED_CALLER'});return false;}
+    const run=async()=>{
+      if(message.op==='openOptions'){
+        await chrome.runtime.openOptionsPage();
+        return {};
+      }
+      const info=await chrome.management.getSelf();
+      return {
+        version:chrome.runtime.getManifest().version,
+        installType:info.installType,
+      };
+    };
+    run().then(data=>sendResponse({ok:true,data})).catch(()=>sendResponse({ok:false,error:'Could not manage the extension',errorCode:'EXTENSION_ACTION_FAILED'}));
+    return true;
+  }
   if(message?.protocol===1&&message.op==='permissionsStatus'){
     try{checkSender(sender);}catch{sendResponse({ok:false,error:'Untrusted caller',errorCode:'UNTRUSTED_CALLER'});return false;}
     capabilityFlags().then(data=>sendResponse({ok:true,data})).catch(()=>sendResponse({ok:false,error:'Could not inspect permissions',errorCode:'PERMISSIONS_ERROR'}));
@@ -75,7 +94,8 @@ chrome.runtime.onMessageExternal.addListener((message,sender,sendResponse)=>{
   }
   if(message?.protocol===1&&message.op==='requestPermissions'){
     try{checkSender(sender);}catch{sendResponse({ok:false,error:'Untrusted caller',errorCode:'UNTRUSTED_CALLER'});return false;}
-    const scope=PERMISSION_SCOPES[message.args?.scope];
+    if(firefox){sendResponse({ok:false,error:'Grant access in extension options',errorCode:'PERMISSION_DENIED'});return false;}
+    const scope=permissionScope(message.args?.scope, chrome.runtime.getManifest());
     if(!scope){sendResponse({ok:false,error:'Unsupported permission scope',errorCode:'INVALID_SCOPE'});return false;}
     chrome.permissions.request(scope).then(async granted=>{
       if(granted)attachCookieListener();
@@ -89,10 +109,18 @@ chrome.runtime.onMessageExternal.addListener((message,sender,sendResponse)=>{
   }
   bridge.dispatch(message,sender).then(async data=>{
     if(message?.op==='ping'){
-      data={...data,...(await capabilityFlags())};
+      data={...data,...(await capabilityFlags()),...(firefox?{transport:'firefox-extension'}:{})};
     }
     sendResponse({ok:true,data});
   }).catch(error=>sendResponse({ok:false,error:error.message,errorCode:error.code||(/Untrusted/i.test(error.message)?'UNTRUSTED_CALLER':'BRIDGE_ERROR')}));
   return true;
-});
-// No content scripts, offscreen documents, tabs, cookie exports, or backend calls.
+}
+
+if(firefox){
+  chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
+    if(sender.id!==chrome.runtime.id||message?.type!=='cue2code:bridge-request')return false;
+    return reply(message.request,sender,sendResponse);
+  });
+}else{
+  chrome.runtime.onMessageExternal.addListener(reply);
+}

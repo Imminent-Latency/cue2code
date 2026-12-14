@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Button as MantineButton } from "@mantine/core";
+import { Button as MantineButton, NativeSelect } from "@mantine/core";
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,14 +11,19 @@ import {
 import { Button, Panel } from "./ui";
 import { ConnectionLine } from "./connections-view";
 import { ReportProblemButton } from "./report-problem";
-import { getStoreExtensionId } from "@/lib/browser";
+import { bridge, getStoreExtensionId } from "@/lib/browser";
+import ExtensionUpdateStatus from "./extension-update";
+import { getFirefoxStoreListing } from "@/lib/extension-updates";
 import {
   chromeWebStoreUrl,
+  detectExtensionInstallBrowser,
+  EXTENSION_INSTALL_BROWSERS,
   EXTENSION_NAME,
   EXTENSION_RELEASES_URL,
   EXTENSION_SETUP_STAGES,
   furthestOpenStage,
   sitesAwaitingAccess,
+  type ExtensionInstallBrowser,
   type ExtensionSetup,
   type ExtensionSetupLine,
   type ExtensionSetupStageId,
@@ -73,6 +78,95 @@ function StatusLine({ line }: { line: ExtensionSetupLine }) {
   );
 }
 
+function ExtensionInstallLink({ href, children }: { href: string; children: string }) {
+  return (
+    <MantineButton
+      component="a"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      variant="filled"
+      size="sm"
+      className="button primary"
+    >
+      {children} <ArrowUpRight size={16} />
+    </MantineButton>
+  );
+}
+
+const chromiumInstallSteps = {
+  chrome: { extensionsPage: "chrome://extensions", storeButton: "Add to Chrome" },
+  edge: { extensionsPage: "edge://extensions", storeButton: "Get extension" },
+  brave: { extensionsPage: "brave://extensions", storeButton: "Add to Brave" },
+  chromium: { extensionsPage: null, storeButton: null },
+} satisfies Record<Exclude<ExtensionInstallBrowser, "firefox">, {
+  extensionsPage: string | null;
+  storeButton: string | null;
+}>;
+
+export function ExtensionInstallInstructions({
+  browser,
+  storeUrl,
+  checkingStore = false,
+}: {
+  browser: ExtensionInstallBrowser;
+  storeUrl?: string;
+  checkingStore?: boolean;
+}) {
+  const firefox = browser === "firefox";
+  const chromium = firefox ? null : chromiumInstallSteps[browser];
+  const storeName = firefox ? "Firefox Add-ons" : "Chrome Web Store";
+  const storeButton = firefox ? "Add to Firefox" : chromium?.storeButton;
+  const manualSteps = (
+    <>
+      {firefox ? (
+        <ol className="extension-steps">
+          <li>Download the <strong>Firefox ZIP</strong> from Extension releases. From a local checkout, run <code>npm run leetcode:extension:pack</code> to build it.</li>
+          <li>In desktop Firefox 142 or later, open <code>about:debugging#/runtime/this-firefox</code>, choose <strong>Load Temporary Add-on</strong>, and select the ZIP.</li>
+          <li>Refresh Cue2Code in Firefox. Temporary add-ons are removed when Firefox closes.</li>
+        </ol>
+      ) : (
+        <ol className="extension-steps">
+          <li>Download and unzip the <strong>sideload ZIP</strong> from Extension releases. From a local checkout, use <code>spikes/leetcode/extension</code>.</li>
+          <li>
+            {chromium?.extensionsPage ? <>Open <code>{chromium.extensionsPage}</code></> : <>Open your browser’s extensions page</>}, turn on{" "}
+            <strong>Developer mode</strong>, choose <strong>Load unpacked</strong>, and select the folder containing <code>manifest.json</code>.
+          </li>
+          <li>Return to Cue2Code in that browser to grant site access.</li>
+        </ol>
+      )}
+      <div className="connection-actions">
+        <ExtensionInstallLink href={EXTENSION_RELEASES_URL}>Extension releases</ExtensionInstallLink>
+      </div>
+    </>
+  );
+
+  if (!storeUrl && !checkingStore) return manualSteps;
+  return (
+    <>
+      {checkingStore && <p className="small" role="status">Checking Firefox Add-ons…</p>}
+      {storeUrl && (
+        <>
+          <ol className="extension-steps">
+            <li>
+              Open {storeName} and {storeButton ? <>choose <strong>{storeButton}</strong></> : "use your browser’s install button"}.
+              {browser === "edge" && <> If prompted, choose <strong>Allow extensions from other stores</strong>.</>}
+            </li>
+            <li>Return to Cue2Code in that browser to grant site access.</li>
+          </ol>
+          <div className="connection-actions">
+            <ExtensionInstallLink href={storeUrl}>{`Open ${storeName}`}</ExtensionInstallLink>
+          </div>
+        </>
+      )}
+      <details className="extension-manual-install">
+        <summary>Install manually</summary>
+        {manualSteps}
+      </details>
+    </>
+  );
+}
+
 export type ExtensionSetupStageProps = {
   stage: ExtensionSetupStageId;
   setup: ExtensionSetup;
@@ -89,6 +183,23 @@ export function ExtensionSetupStage({
   storeUrl,
   onSignIn,
 }: ExtensionSetupStageProps) {
+  const [detectedBrowser, setDetectedBrowser] = useState<ExtensionInstallBrowser>();
+  const [selectedBrowser, setSelectedBrowser] = useState<ExtensionInstallBrowser>();
+  const [showOtherBrowser, setShowOtherBrowser] = useState(false);
+  const [optionsFailed, setOptionsFailed] = useState(false);
+  const [firefoxStoreUrl, setFirefoxStoreUrl] = useState<string | null>();
+  const browser = selectedBrowser ?? (setup.presence === "detected" ? undefined : detectedBrowser);
+  const showInstallGuide = setup.presence === "missing" ||
+    setup.presence === "unsupported" ||
+    (setup.presence === "detected" && showOtherBrowser);
+  useEffect(() => setDetectedBrowser(detectExtensionInstallBrowser(navigator)), []);
+  useEffect(() => {
+    if (browser !== "firefox" || stage !== "install" || !showInstallGuide || firefoxStoreUrl !== undefined) return;
+    let active = true;
+    void getFirefoxStoreListing().then((url) => { if (active) setFirefoxStoreUrl(url ?? null); });
+    return () => { active = false; };
+  }, [browser, stage, showInstallGuide, firefoxStoreUrl]);
+
   if (stage === "install") {
     return (
       <div className="extension-stage">
@@ -97,52 +208,37 @@ export function ExtensionSetupStage({
             <StatusLine line={setup.installLine} />
           </div>
         </div>
-        {setup.presence === "missing" && (
+        {setup.version && <ExtensionUpdateStatus key={setup.version} version={setup.version} />}
+        {setup.presence === "detected" && (
+          <div className="connection-actions">
+            <Button
+              className="button secondary compact"
+              aria-expanded={showOtherBrowser}
+              onClick={() => setShowOtherBrowser(!showOtherBrowser)}
+            >
+              Install in another browser
+            </Button>
+          </div>
+        )}
+        {showInstallGuide && (
           <>
-            {storeUrl ? (
-              <ol className="extension-steps">
-                <li>
-                  Open <strong>{EXTENSION_NAME}</strong> in the Chrome Web Store
-                  and choose <strong>Add to Chrome</strong>. Edge, Brave and
-                  other Chromium browsers install from the same page.
-                </li>
-                <li>
-                  A setup tab opens when the install finishes. Keep it for the
-                  next step.
-                </li>
-                <li>Come back to this tab. It moves on by itself.</li>
-              </ol>
-            ) : (
-              <ol className="extension-steps">
-                <li>
-                  Download the <strong>{EXTENSION_NAME}</strong> package from
-                  the download page and unzip it. In a local checkout, use the{" "}
-                  <code>spikes/leetcode/extension</code> folder instead.
-                </li>
-                <li>
-                  Open <code>chrome://extensions</code> (in Edge,{" "}
-                  <code>edge://extensions</code>), turn on{" "}
-                  <strong>Developer mode</strong>, choose{" "}
-                  <strong>Load unpacked</strong> and select that folder. A
-                  setup tab opens; keep it for the next step.
-                </li>
-                <li>Come back to this tab. It moves on by itself.</li>
-              </ol>
+            <NativeSelect
+              className="extension-install-browser"
+              label="Browser for installation"
+              value={browser ?? ""}
+              data={[
+                { value: "", label: "Choose a desktop browser", disabled: true },
+                ...Object.entries(EXTENSION_INSTALL_BROWSERS).map(([value, label]) => ({ value, label })),
+              ]}
+              onChange={(event) => setSelectedBrowser(event.currentTarget.value as ExtensionInstallBrowser)}
+            />
+            {browser && (
+              <ExtensionInstallInstructions
+                browser={browser}
+                storeUrl={browser === "firefox" ? firefoxStoreUrl ?? undefined : storeUrl}
+                checkingStore={browser === "firefox" && firefoxStoreUrl === undefined}
+              />
             )}
-            <div className="connection-actions">
-              <MantineButton
-                component="a"
-                href={storeUrl ?? EXTENSION_RELEASES_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                variant="filled"
-                size="sm"
-                className="button primary"
-              >
-                {storeUrl ? "Open Chrome Web Store" : "Open the download page"}{" "}
-                <ArrowUpRight size={16} />
-              </MantineButton>
-            </div>
           </>
         )}
       </div>
@@ -150,6 +246,7 @@ export function ExtensionSetupStage({
   }
 
   if (stage === "access") {
+    const firefox = detectedBrowser === "firefox";
     const allGranted = setup.sites.every((s) => s.access === "granted");
     return (
       <div className="extension-stage">
@@ -163,10 +260,11 @@ export function ExtensionSetupStage({
         {!allGranted && (
           <ol className="extension-steps">
             <li>
-              Go to the <strong>{EXTENSION_NAME} setup</strong> tab that opened
-              after the install. If you closed it, open your browser&apos;s
-              extensions page, choose <strong>Details</strong> on{" "}
-              {EXTENSION_NAME}, then <strong>Extension options</strong>.
+              {firefox ? (
+                <>Open the extension’s preferences from <code>about:addons</code>.</>
+              ) : (
+                <>Go to the <strong>{EXTENSION_NAME} setup</strong> tab that opened after the install. If you closed it, open your browser&apos;s extensions page, choose <strong>Details</strong> on {EXTENSION_NAME}, then <strong>Extension options</strong>.</>
+              )}
             </li>
             <li>
               Choose <strong>Connect LeetCode</strong>,{" "}
@@ -175,6 +273,17 @@ export function ExtensionSetupStage({
             </li>
             <li>Come back to this tab. It moves on by itself.</li>
           </ol>
+        )}
+        {firefox && !allGranted && (
+          <div className="connection-actions">
+            <Button className="button secondary" onClick={() => {
+              setOptionsFailed(false);
+              void bridge("openOptions").catch(() => setOptionsFailed(true));
+            }}>
+              Open extension options <ArrowUpRight size={16} />
+            </Button>
+            {optionsFailed && <small role="status">Open Cue2Code Bridge preferences from about:addons.</small>}
+          </div>
         )}
       </div>
     );

@@ -9,6 +9,9 @@ files:
   - spikes/leetcode/extension/setup.html
   - spikes/leetcode/extension/setup.mjs
   - spikes/leetcode/extension/background.mjs
+  - spikes/leetcode/extension/chromium-background.mjs
+  - spikes/leetcode/extension/firefox-background.html
+  - spikes/leetcode/extension/firefox-content.js
   - spikes/leetcode/extension/bridge.mjs
   - spikes/leetcode/extension/browser-session.mjs
   - spikes/leetcode/extension/client.mjs
@@ -19,7 +22,7 @@ files:
   - spikes/leetcode/tools/prepare-extension.mjs
   - spikes/leetcode/tools/generate-icons.mjs
   - spikes/leetcode/tools/package-extension.mjs
-last_updated: 2026-12-13
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -30,12 +33,12 @@ tags:
 # Chrome Extension Bridge
 
 ## Responsibility
-Implements the Manifest V3 Chrome extension service worker (`Cue2Code Bridge`, v`0.4.0`), PNG icons, and build/packaging scripts, exposing (a) an origin-restricted `chrome.runtime.onMessageExternal` RPC bridge so the Cue2Code web app (`https://cue2code.com` and local dev) can query LeetCode and Advent of Code 2026, run/submit solutions using the browser's existing authenticated session cookies without exporting session tokens, and maintain an idempotent local judge journal, and (b) an origin-restricted `chrome.runtime.onConnectExternal` Native Messaging ACP/MCP relay (`cue2code-acp-v1`) so local or hosted Cue2Code pages can drive the local companion host (`com.cue2code.acp`) without a local webserver.
+Implements the Manifest V3 Chromium and Firefox extension (`Cue2Code Bridge`, v`0.4.1`), PNG icons, and build/packaging scripts, exposing (a) an origin-restricted `chrome.runtime.onMessageExternal` RPC bridge so the Cue2Code web app (`https://cue2code.com` and local dev) can query LeetCode and Advent of Code 2026, run/submit solutions using the browser's existing authenticated session cookies without exporting session tokens, and maintain an idempotent local judge journal, and (b) an origin-restricted `chrome.runtime.onConnectExternal` Native Messaging ACP/MCP relay (`cue2code-acp-v1`) so local or hosted Cue2Code pages can drive the local companion host (`com.cue2code.acp`) without a local webserver.
 
 ## Architecture & Key Symbols
 
 ### `spikes/leetcode/extension/manifest.json`, `origins.mjs`, `prepare-extension.mjs`, `generate-icons.mjs` & `package-extension.mjs`
-- **`manifest.json`**: MV3 service worker (`background.mjs`, `"type": "module"`), `"homepage_url": "https://cue2code.com"`, `"icons"` (`16`/`32`/`48`/`128` PNGs under `extension/icons/`), `"minimum_chrome_version": "120"`, `"incognito": "not_allowed"`, pinned dev RSA public `key` (`lodbloofininlhaelhppdkahkfiglmbm`).
+- **`manifest.json`**: MV3 Chromium service worker (`chromium-background.mjs`, `"type": "module"`), `"homepage_url": "https://cue2code.com"`, `"icons"` (`16`/`32`/`48`/`128` PNGs under `extension/icons/`), `"minimum_chrome_version": "120"`, `"incognito": "not_allowed"`, pinned dev RSA public `key` (`lodbloofininlhaelhppdkahkfiglmbm`).
   - **Permissions**: Install with `storage`. Cookie access, request rules and native messaging are optional.
   - **Optional Host Permissions**: `https://leetcode.com/*`, `https://adventofcode.com/*`.
   - **Externally Connectable**: `http://127.0.0.1/*`, `http://localhost/*`, `https://cue2code.com/*`, plus any `--origin https://...` entries configured via `prepare-extension.mjs`.
@@ -43,14 +46,18 @@ Implements the Manifest V3 Chrome extension service worker (`Cue2Code Bridge`, v
 - **`origins.mjs`**: Generated module exporting `ALLOWED_ORIGINS` (`http://127.0.0.1:4318`, `http://localhost:4318`, `https://cue2code.com`, plus validated `--origin https://...` targets) consumed by `bridge.mjs`'s `checkSender()`.
 - **`prepare-extension.mjs`**: Syncs client sources, derives the dev extension ID, updates `externally_connectable.matches` and `extension/origins.mjs`, copies `client.mjs` / `aoc-client.mjs` into `extension/`, and writes `spikes/leetcode/public/extension-config.js`.
 - **`generate-icons.mjs`**: Deterministic pure-Node SDF PNG + SVG generator producing `16`, `32`, `48`, and `128` px dark terminal (`>_`) icons under `extension/icons/` plus `tools/extension-icon.svg`. The same command renders the web app’s 32, 48, 180, 192, and 512px PNGs under `public/brand/` using the same artwork.
-- **`package-extension.mjs` (`npm run leetcode:extension:pack`)**: Validates icons and required extension files, then writes root-level `cue2code-bridge-v<version>-chrome-web-store.zip` (strips `"key"` for CWS upload), `cue2code-bridge-v<version>-sideload.zip` (keeps `"key"` for deterministic Load Unpacked / GitHub Release beta installs), and `SHA256SUMS.txt` into `spikes/leetcode/results/extension-dist/` (or `--out <dir>`).
+- **`package-extension.mjs` (`npm run leetcode:extension:pack`)**: Validates icons and required extension files, then writes root-level `cue2code-bridge-v<version>-chrome-web-store.zip` (strips `"key"` for CWS upload), `cue2code-bridge-v<version>-sideload.zip` (keeps `"key"` for deterministic Load Unpacked / GitHub Release beta installs), a Firefox ZIP for AMO upload or temporary testing, and `SHA256SUMS.txt` into `spikes/leetcode/results/extension-dist/` (or `--out <dir>`).
+
+### Firefox package
+
+The packager replaces the Chromium service worker declaration with a Firefox event page and its content-script transport. The stable signing ID is `bridge@cue2code.com` and the minimum desktop version is 142. Firefox requires the request-rule API at install time. LeetCode and Advent of Code host and cookie access are requested separately from the setup page. The extension URL host is a per-install Firefox UUID and scopes header rules to requests from this extension. The native ACP relay remains Chromium-only.
 
 ### Bridge setup page
 
 `setup.html` and `setup.mjs` offer one permission button per site. The install event opens the page once. Users can reopen it from Extension options. Each click requests the shared site scope in `permission-scopes.mjs` directly from a user gesture and displays the result. The worker uses the same scopes for its existing permission RPC. See [[guides/setup|Setup]].
 
 ### `spikes/leetcode/extension/background.mjs` & `acp-relay.mjs`
-- Instantiates `JudgeHeaders` (`chrome.declarativeNetRequest`, `chrome.runtime.id`), `BrowserSession`, `AocBrowserSession`, `LeetCodeClient`, `AocClient`, `Bridge` (`chrome.storage.local`, `chrome.windows`, `chrome.tabs`), and `createAcpRelay` (`chrome.runtime.connectNative`).
+- Instantiates `JudgeHeaders` (`chrome.declarativeNetRequest`, extension URL hostname), `BrowserSession`, `AocBrowserSession`, `LeetCodeClient`, `AocClient`, `Bridge` (`chrome.storage.local`, `chrome.windows`, `chrome.tabs`), and `createAcpRelay` (`chrome.runtime.connectNative`).
 - **`chrome.cookies.onChanged`**: Inspects only cookie `name` (`LEETCODE_SESSION` on `leetcode.com`, `session` on `adventofcode.com`), `domain`, and `!changeInfo.removed` (never reads or persists cookie values) to trigger `bridge.onSessionCookieDetected()` or `bridge.onAocSessionCookieDetected()`.
 - **`chrome.runtime.onConnectExternal` (`acp-relay.mjs`)**: Validates `port.name === 'cue2code-acp-v1'` and `checkSender(port.sender)`, enforces a single active tab lock, spawns Chrome Native Messaging host `'com.cue2code.acp'`, validates incoming page envelopes (`select_provider`, `acp`, `browser_tool_result`, max `512 * 1024` bytes), and tears down both ends cleanly on disconnect.
 - **`chrome.runtime.onMessageExternal`**:

@@ -83,7 +83,7 @@ export function classifyBridgeTransportFailure(
       bridgeReachable: false,
       isSignedIn: false,
       label: "Unsupported browser for extension bridge",
-      detail: "Open Cue2Code in a desktop Chromium browser such as Dia or Chrome to use the bridge.",
+      detail: "Open Cue2Code in Chrome, Edge, or Firefox on desktop to use the bridge.",
       actionLabel: "Retry check",
       checkedAt: now,
     };

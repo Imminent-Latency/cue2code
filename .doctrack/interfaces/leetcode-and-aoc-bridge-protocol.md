@@ -5,6 +5,8 @@ implementors:
   - spikes/leetcode/extension/acp-relay.mjs
   - spikes/leetcode/extension/origins.mjs
   - spikes/leetcode/extension/background.mjs
+  - spikes/leetcode/extension/chromium-background.mjs
+  - spikes/leetcode/extension/firefox-content.js
   - lib/browser.ts
   - lib/extension-acp-client.ts
   - lib/leetcode-bridge.ts
@@ -15,7 +17,7 @@ consumers:
   - features/assessment-and-recording
   - features/workspace-shell-and-routing
   - features/agent-runtime-and-harness
-last_updated: 2026-12-06
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/interface
@@ -28,6 +30,10 @@ tags:
 Defines the external Chrome MV3 messaging contract (`protocol: 1`) between the local Cue2Code Next.js app (`http://127.0.0.1:4318` / `http://localhost:4318`) and the `Cue2Code Local Bridge` extension (`lodbloofininlhaelhppdkahkfiglmbm`), plus the typed connection-probing and login-popup watcher state machines in `lib/leetcode-bridge.ts` and `lib/aoc-bridge.ts`. See [[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]] for the security rationale behind keeping cookies strictly inside the browser.
 
 ## Contract
+
+Chromium sends protocol-1 RPCs directly to the extension’s public ID. Firefox sends the same envelope over a same-window `postMessage` with a one-use message port. Its top-frame content script forwards through the runtime. The background validates the browser-supplied extension ID, exact page origin (including port), top-level frame, and non-private tab before dispatch. Only the originating page receives the response on its port. Firefox permissions must be approved in the add-on’s options page.
+
+`extensionInfo` returns the installed version and browser-reported install type. A user-triggered `checkStoreUpdate` asks Chromium’s own updater. `openOptions` opens the extension settings. These operations reuse the same sender validation as the practice RPCs.
 
 ```mermaid
 sequenceDiagram

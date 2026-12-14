@@ -5413,6 +5413,32 @@ section.library-record > .section-switch {
     align-items: stretch;
   }
 }
+.extension-update {
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--type-caption);
+  color: var(--text-2);
+}
+.extension-update strong {
+  color: var(--text);
+}
+.extension-update .extension-update-available {
+  color: var(--amber);
+}
+.extension-update p {
+  margin: var(--space-1) 0 0;
+}
+.extension-update-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.extension-update-actions > a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
 .connection-setup {
   grid-area: setup;
   margin-top: var(--space-2);
@@ -8238,6 +8264,17 @@ a.ai-usage:hover {
   flex-direction: column;
   gap: var(--space-4);
 }
+.extension-install-browser {
+  width: min(100%, 300px);
+}
+.extension-manual-install summary {
+  color: var(--text);
+  cursor: pointer;
+  width: fit-content;
+}
+.extension-manual-install[open] > :not(summary) {
+  margin-top: var(--space-3);
+}
 .extension-steps {
   margin: 0;
   padding-left: var(--space-5);
@@ -8255,6 +8292,11 @@ a.ai-usage:hover {
 }
 .extension-footer-hint {
   color: var(--muted);
+}
+.extension-setup-shell .onboarding-footer-right {
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 /* Sign-in rows share one action column, so the buttons line up at one width. */
 @media (min-width: 701px) {

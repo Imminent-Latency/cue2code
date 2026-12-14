@@ -1,8 +1,10 @@
-import { PERMISSION_SCOPES } from "./permission-scopes.mjs";
+import { permissionScope } from "./permission-scopes.mjs";
+
+document.querySelector("#version").textContent = `Installed version ${chrome.runtime.getManifest().version}.`;
 
 const status = document.querySelector("#status");
 for (const button of document.querySelectorAll("button[data-scope]")) {
-  const scope = PERMISSION_SCOPES[button.dataset.scope];
+  const scope = permissionScope(button.dataset.scope, chrome.runtime.getManifest());
   const label = button.textContent.replace("Connect ", "");
   function showAccess(granted) {
     button.disabled = granted;

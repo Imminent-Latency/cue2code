@@ -463,7 +463,8 @@ test('background worker handles permissionsStatus, requestPermissions scopes, an
       openOptionsPage:async()=>{openedSetup++;},
       id:'test-ext-id',
       lastError:null,
-      getManifest:()=>({version:'0.5.0'}),
+      getURL:(pathname)=>'chrome-extension://lodbloofininlhaelhppdkahkfiglmbm'+pathname,
+      getManifest:()=>({version:'0.5.0',permissions:['storage']}),
       onConnectExternal:{addListener:()=>{}},
       onMessageExternal:{addListener:fn=>extMsgListeners.push(fn)},
       connectNative:()=>createFakePort()
@@ -555,13 +556,14 @@ test('allows https://cue2code.com/ and rejects insecure or lookalike origins',as
   }
 });
 
-test('packageExtension produces root-level Chrome Web Store and sideload zip archives',async t=>{
+test('packageExtension produces browser-specific archives with the same stable version',async t=>{
   const outDir=await mkdtemp(path.join(tmpdir(),'cue2code-pack-'));
   t.after(()=>rm(outDir,{recursive:true,force:true}));
-  const res=await packageExtension({outDir,syncClients:false});
+  const res=await packageExtension({outDir,syncClients:false,extraOrigins:['https://localhost:8443']});
   const sums=await readFile(res.checksumPath,'utf8');
   assert.match(sums,new RegExp(path.basename(res.cwsPath)));
   assert.match(sums,new RegExp(path.basename(res.sideloadPath)));
+  assert.match(sums,new RegExp(path.basename(res.firefoxPath)));
 
   const cwsEntries=unzipSync(new Uint8Array(await readFile(res.cwsPath)));
   const cwsKeys=Object.keys(cwsEntries);
@@ -570,6 +572,9 @@ test('packageExtension produces root-level Chrome Web Store and sideload zip arc
   const cwsManifest=JSON.parse(Buffer.from(cwsEntries['manifest.json']).toString('utf8'));
   assert.equal(cwsManifest.key,undefined);
   assert.equal(cwsManifest.name,'Cue2Code Bridge');
+  assert.ok(cwsManifest.description.length<=132);
+  assert.equal(cwsEntries['firefox-content.js'],undefined);
+  assert.ok(cwsEntries[cwsManifest.background.service_worker]);
   assert.ok(cwsManifest.externally_connectable.matches.includes('https://cue2code.com/*'));
   for(const size of ['16','32','48','128']){
     const iconRel=cwsManifest.icons?.[size];
@@ -585,4 +590,21 @@ test('packageExtension produces root-level Chrome Web Store and sideload zip arc
   assert.equal(typeof sideloadManifest.key,'string');
   assert.equal(res.sideloadExtensionId,'lodbloofininlhaelhppdkahkfiglmbm');
   assert.ok(sideloadManifest.externally_connectable.matches.includes('https://cue2code.com/*'));
+
+  const ffEntries=unzipSync(new Uint8Array(await readFile(res.firefoxPath)));
+  const ffManifest=JSON.parse(Buffer.from(ffEntries['manifest.json']).toString('utf8'));
+  assert.equal(ffManifest.version,cwsManifest.version);
+  assert.equal(ffManifest.key,undefined);
+  assert.equal(ffManifest.externally_connectable,undefined);
+  assert.equal(ffManifest.minimum_chrome_version,undefined);
+  assert.equal(ffEntries['chromium-background.mjs'],undefined);
+  assert.ok(ffEntries[ffManifest.background.page]);
+  assert.equal(ffManifest.browser_specific_settings.gecko.id,'bridge@cue2code.com');
+  assert.deepEqual(ffManifest.optional_host_permissions,sideloadManifest.optional_host_permissions);
+  assert.deepEqual(ffManifest.optional_permissions,['cookies']);
+  assert.ok(ffManifest.permissions.includes('declarativeNetRequestWithHostAccess'));
+  assert.deepEqual(ffManifest.content_scripts[0].js,['firefox-content.js']);
+  assert.ok(ffManifest.content_scripts[0].matches.includes('https://localhost/*'));
+  assert.equal(ffManifest.content_scripts[0].all_frames,undefined);
+  assert.match(Buffer.from(ffEntries['origins.mjs']).toString('utf8'),/https:\/\/localhost:8443/);
 });

@@ -1,4 +1,5 @@
 import { AOC_MIN_BRIDGE_VERSION, type AocConnection } from "./aoc-bridge";
+import { isDesktopFirefox } from "./browser";
 import type { BridgeConnection } from "./leetcode-bridge";
 
 // Extension setup reads as three stages, in the order a person does them:
@@ -81,6 +82,35 @@ export type ExtensionSetup = {
   summary: string;
 };
 
+export const EXTENSION_INSTALL_BROWSERS = {
+  chrome: "Google Chrome",
+  edge: "Microsoft Edge",
+  brave: "Brave",
+  firefox: "Firefox",
+  chromium: "Other Chromium browser",
+} as const;
+
+export type ExtensionInstallBrowser = keyof typeof EXTENSION_INSTALL_BROWSERS;
+
+type BrowserSignals = {
+  userAgent: string;
+  brave?: unknown;
+  userAgentData?: { brands?: readonly { brand: string }[]; mobile?: boolean };
+};
+
+export function detectExtensionInstallBrowser({
+  userAgent, brave, userAgentData,
+}: BrowserSignals): ExtensionInstallBrowser | undefined {
+  if (userAgentData?.mobile || /Android|Mobile|iPhone|iPad|iPod|(?:CriOS|FxiOS|EdgiOS)\//i.test(userAgent)) return;
+  if (isDesktopFirefox(userAgent)) return "firefox";
+  const brands = userAgentData?.brands?.map(({ brand }) => brand) ?? [];
+  if (brands.includes("Microsoft Edge") || /Edg\//i.test(userAgent)) return "edge";
+  if (brave || brands.includes("Brave") || /Brave\//i.test(userAgent)) return "brave";
+  if (/(?:Chromium|Dia|OPR|Vivaldi|SamsungBrowser|YaBrowser)\//i.test(userAgent)) return "chromium";
+  if (brands.includes("Google Chrome") || /Chrome\//i.test(userAgent)) return "chrome";
+  if (brands.includes("Chromium")) return "chromium";
+}
+
 export const EXTENSION_NAME = "Cue2Code Bridge";
 
 /** Store listing for a published extension ID. */
@@ -146,7 +176,7 @@ function installLineOf(
         tone: "warn",
         label: "This browser cannot use the extension",
         detail:
-          "Open Cue2Code in a desktop Chromium browser such as Chrome, Edge, Brave or Dia.",
+          "Open Cue2Code in a supported desktop browser such as Chrome, Edge, Brave, or Firefox.",
       };
     case "blocked":
       return {
