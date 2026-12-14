@@ -233,22 +233,22 @@
     {
       "color": "#8b5cf6",
       "fromNode": "6ec7ebcdca85e04e",
-      "fromSide": "right",
+      "fromSide": "top",
       "id": "80798557e1d02731",
       "label": "5 links",
       "toEnd": "arrow",
       "toNode": "bb885d1250576bbf",
-      "toSide": "left"
+      "toSide": "bottom"
     },
     {
       "color": "#8b5cf6",
       "fromNode": "6ec7ebcdca85e04e",
-      "fromSide": "top",
+      "fromSide": "left",
       "id": "236710a0452f31d8",
       "label": "5 links",
       "toEnd": "arrow",
       "toNode": "45718bc6ac4a5096",
-      "toSide": "bottom"
+      "toSide": "right"
     },
     {
       "color": "#8b5cf6",
@@ -263,12 +263,12 @@
     {
       "color": "#8b5cf6",
       "fromNode": "785441f06eb36e7e",
-      "fromSide": "top",
+      "fromSide": "right",
       "id": "fd751725e060af25",
       "label": "5 links",
       "toEnd": "arrow",
       "toNode": "bb885d1250576bbf",
-      "toSide": "bottom"
+      "toSide": "left"
     },
     {
       "color": "#8b5cf6",
@@ -313,22 +313,22 @@
     {
       "color": "#8b5cf6",
       "fromNode": "a533c9a7f3afa302",
-      "fromSide": "right",
+      "fromSide": "top",
       "id": "505f1ea712e8e7f4",
       "label": "5 links",
       "toEnd": "arrow",
       "toNode": "59e3f83869468552",
-      "toSide": "left"
+      "toSide": "bottom"
     },
     {
       "color": "#8b5cf6",
       "fromNode": "a533c9a7f3afa302",
-      "fromSide": "right",
+      "fromSide": "left",
       "id": "b5db5738da7d0f28",
       "label": "5 links",
       "toEnd": "arrow",
       "toNode": "785441f06eb36e7e",
-      "toSide": "left"
+      "toSide": "right"
     }
   ],
   "nodes": [
@@ -833,7 +833,7 @@
     },
     {
       "color": "#8b5cf6",
-      "height": 960,
+      "height": 1246,
       "id": "b9cea8137225f45f",
       "label": "Editor and Languages",
       "type": "group",
@@ -845,7 +845,7 @@
       "color": "#8b5cf6",
       "height": 328,
       "id": "45718bc6ac4a5096",
-      "text": "**[[features/editor-and-languages|Editor and Languages]]**\nDelivers Cue2Code's Monaco IDE across Java, C++, Python, JavaScript, TypeScript, and Rust using browser WASM language servers with optional local fallbacks, runnable gutters, comment spellchecking, and verified research tools.\n6 components\nUses: LeetCode Bridge and Catalog, Workspace Shell and Routing, Advent of Code Workbench, Diagnostics, Feedback, and Reports",
+      "text": "**[[features/editor-and-languages|Editor and Languages]]**\nDelivers Cue2Code's Monaco IDE across Java, C++, Python, JavaScript, TypeScript, and Rust using browser WASM language servers with optional local fallbacks, runnable gutters, comment spellchecking, and verified research tools.\n7 components\nUses: LeetCode Bridge and Catalog, Workspace Shell and Routing, Advent of Code Workbench, Diagnostics, Feedback, and Reports",
       "type": "text",
       "width": 1140,
       "x": 30,
@@ -884,11 +884,21 @@
     {
       "color": "#3b82f6",
       "height": 256,
+      "id": "3e6e64077bc1a2cf",
+      "text": "**[[components/editor-and-languages/java-lsp-wasm-toolchain|Java LSP WasmGC Helpers]]**\nProvides the reflection-free JSON parser, brace-indentation formatter, and in-memory JavaFileObject adapter compiled into the @cue2code/java-lsp-wasm TeaVM WasmGC binary.",
+      "type": "text",
+      "width": 360,
+      "x": 30,
+      "y": 3386
+    },
+    {
+      "color": "#3b82f6",
+      "height": 256,
       "id": "9ffa788cbd047ecc",
       "text": "**[[components/editor-and-languages/language-reference-research|Language Reference and Research]]**\nProvides allowlisted, cached official documentation readers for Promptbook (read_java_reference, read_cpp_reference) and verified multi-tier research harnesses (JavaResearch, CppResearch) with source-receipt verification for coaching and assessment agents.",
       "type": "text",
       "width": 360,
-      "x": 30,
+      "x": 420,
       "y": 3386
     },
     {
@@ -898,7 +908,7 @@
       "text": "**[[components/editor-and-languages/language-registry-and-runnables|Language Registry and Snippets]]**\nCentralizes supported programming language metadata, normalization helpers, starter-code resolution, and live-template completion snippets for Java 25 and C++23 across the IDE, recording, and Promptbook subsystems.",
       "type": "text",
       "width": 360,
-      "x": 420,
+      "x": 810,
       "y": 3386
     },
     {
@@ -908,8 +918,8 @@
       "text": "**[[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]]**\nProvides the client-side Monaco editor and inline diff viewer (CodeEditor), wiring language diagnostics, semantic LSP completions, quick fixes, hover, Promptbook cursor/selection context capture, runnable entry-point gutter glyphs, comment spellchecking, and edit-stream recording.",
       "type": "text",
       "width": 360,
-      "x": 810,
-      "y": 3386
+      "x": 30,
+      "y": 3672
     },
     {
       "color": "#8b5cf6",
@@ -1008,8 +1018,8 @@
       "label": "Promptbook Reference Help",
       "type": "group",
       "width": 1200,
-      "x": 0,
-      "y": 3732
+      "x": 1260,
+      "y": 3806
     },
     {
       "color": "#8b5cf6",
@@ -1018,8 +1028,8 @@
       "text": "**[[features/promptbook-reference-help|Promptbook Reference Help]]**\nProvides Promptbook, Cue2Code's spoiler-guarded, multi-thread API and syntax reference assistant across all 6 languages (Java 25, C++23, Python 3.14, JavaScript, TypeScript 7, and Rust).\n5 components\nUses: Diagnostics, Feedback, and Reports, Editor and Languages, Agent Runtime and Harness, Advent of Code Workbench, Assessment and Recording, Storage and Profiles",
       "type": "text",
       "width": 1140,
-      "x": 30,
-      "y": 3762
+      "x": 1290,
+      "y": 3836
     },
     {
       "color": "#3b82f6",
@@ -1028,8 +1038,8 @@
       "text": "**[[components/promptbook-reference-help/editor-chat-binding|Editor Chat Binding]]**\nBinds live Monaco cursor position and explicit code selections (useEditorChat) to Promptbook and coaching chat composers (ChatCodeContext), and renders persisted snapshot/coached code attachments (SavedCodeContext) inside message logs while enforcing source-staleness invalidation and the 12,000-character attachment ceiling.",
       "type": "text",
       "width": 360,
-      "x": 30,
-      "y": 4120
+      "x": 1290,
+      "y": 4194
     },
     {
       "color": "#3b82f6",
@@ -1038,8 +1048,8 @@
       "text": "**[[components/promptbook-reference-help/java-and-cpp-doc-providers|Java and C++ Doc Providers]]**\nImplements the concrete ReferenceLanguageProvider plugins for Java 25 (javaReferenceProvider) and C++23 (cppReferenceProvider), supplying local curated doc indexes for candidate scoring/prefetch, strict official URL allowlists, solution entry-point regexes, and readDoc delegation to Cue2Code's verified language reference tools.",
       "type": "text",
       "width": 360,
-      "x": 420,
-      "y": 4120
+      "x": 1680,
+      "y": 4194
     },
     {
       "color": "#3b82f6",
@@ -1048,8 +1058,8 @@
       "text": "**[[components/promptbook-reference-help/promptbook-panel-and-composer|Promptbook Panel and Composer]]**\nImplements Cue2Code's Promptbook chat UI across both timed LeetCode assessments (JavaHelpChat, JavaHelpLog) and the untimed Advent of Code workbench (AocHelpChat), built atop the shared PromptbookPanel shell and ChatComposer form with thread switching, optimistic/crash-resilient submission, two-step recording delivery, inline AI feedback, and live agent activity telemetry.",
       "type": "text",
       "width": 360,
-      "x": 810,
-      "y": 4120
+      "x": 2070,
+      "y": 4194
     },
     {
       "color": "#3b82f6",
@@ -1058,8 +1068,8 @@
       "text": "**[[components/promptbook-reference-help/promptbook-threads-and-service|Promptbook Threads and Service]]**\nManages Promptbook multi-thread derivation (lib/promptbook.ts), redacted evidence projections and recording moments (lib/java-help.ts), recording-anchored two-phase request/deliver/stop persistence (lib/java-help-service.ts), and the local-only /api/java-help HTTP route handler (app/api/java-help/route.ts) with per-attempt concurrency locking, tracing, and cooperative cancellation.",
       "type": "text",
       "width": 360,
-      "x": 30,
-      "y": 4478
+      "x": 1290,
+      "y": 4552
     },
     {
       "color": "#3b82f6",
@@ -1068,8 +1078,8 @@
       "text": "**[[components/promptbook-reference-help/reference-help-harness|Reference Help Harness]]**\nImplements the language-agnostic reference-help execution pipeline (answerReferenceHelp): provider registry, system policy generation, parallel local/official documentation prefetching with query-focused snippet extraction, deterministic anti-spoiler input/output guards, and verified URL receipt enforcement.",
       "type": "text",
       "width": 360,
-      "x": 420,
-      "y": 4478
+      "x": 1680,
+      "y": 4552
     },
     {
       "color": "#8b5cf6",
@@ -1078,8 +1088,8 @@
       "label": "Ratings, Memory, and Prescription",
       "type": "group",
       "width": 1200,
-      "x": 1260,
-      "y": 3806
+      "x": 0,
+      "y": 4018
     },
     {
       "color": "#8b5cf6",
@@ -1088,8 +1098,8 @@
       "text": "**[[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]]**\nDrives Cue2Code's longitudinal learning loop: extracts and indexes dated skill evidence and revisioned coaching preferences in SQLite (LearnerMemory), attributes completed timed attempts to a 13-domain hierarchical Glicko/Bradley-Terry rating ledger and 24-concept FSRS retention tracker (skill-ratings, rating-attribution-harness, rating-worker), plans and steers personalized next-problem prescriptions without selection spoilers (prescription-planner, prescription-steerer), and visualizes rating trajectories, domain radars, heatmaps, and session insights (progress-and-skill-visuals).\n7 components\nUses: Storage and Profiles, Diagnostics, Feedback, and Reports, Agent Runtime and Harness, Editor and Languages, Assessment and Recording, LeetCode Bridge and Catalog, Coaching and Reflection",
       "type": "text",
       "width": 1140,
-      "x": 1290,
-      "y": 3836
+      "x": 30,
+      "y": 4048
     },
     {
       "color": "#3b82f6",
@@ -1098,8 +1108,8 @@
       "text": "**[[components/ratings-memory-and-prescription/learner-memory-store|Learner Memory Store]]**\nManages persistent coaching preferences, FTS5-indexed skill evidence extracted from sealed attempts, learner corrections/exclusions, and per-reply memory-use audit receipts, exposed via LearnerContext runtime tools, /api/memory, and CoachMemory.",
       "type": "text",
       "width": 360,
-      "x": 1290,
-      "y": 4434
+      "x": 30,
+      "y": 4646
     },
     {
       "color": "#3b82f6",
@@ -1108,8 +1118,8 @@
       "text": "**[[components/ratings-memory-and-prescription/prescription-planner|Prescription Planner]]**\nOrchestrates personalized next-problem selection (startPrescription, generatePrescription), 24h context-keyed prescription caching (savedPrescription), browser-bridged LeetCode problem inspection and custom type stubbing, session gating (recommend), conversational steering dispatch (coachPrescription), and /api/prescription.",
       "type": "text",
       "width": 360,
-      "x": 1680,
-      "y": 4434
+      "x": 420,
+      "y": 4646
     },
     {
       "color": "#3b82f6",
@@ -1118,8 +1128,8 @@
       "text": "**[[components/ratings-memory-and-prescription/prescription-steerer|Prescription Steerer]]**\nZero-tool LLM steering harness that translates conversational learner scheduling requests into structured Director overrides (domainOverride, domainPoolOverride, slotOverride, maxMinutes) and provisional preference proposals while enforcing anti-spoiler protection during selection-mode sessions.",
       "type": "text",
       "width": 360,
-      "x": 2070,
-      "y": 4434
+      "x": 810,
+      "y": 4646
     },
     {
       "color": "#3b82f6",
@@ -1128,8 +1138,8 @@
       "text": "**[[components/ratings-memory-and-prescription/prescription-ui-and-coach|Prescription UI and Coach]]**\nProvides the workspace-level prescription polling/bridge controller (useProblemPrescription), the home recommendation card (ProblemPrescription) with selection-mode spoiler gating and prior-session evidence rendering, and the conversational steering drawer (PrescriptionCoachDrawer) with quick override chips and cooperative stop support.",
       "type": "text",
       "width": 360,
-      "x": 1290,
-      "y": 4744
+      "x": 30,
+      "y": 4956
     },
     {
       "color": "#3b82f6",
@@ -1138,8 +1148,8 @@
       "text": "**[[components/ratings-memory-and-prescription/progress-and-skill-visuals|Progress and Skill Visuals]]**\nRenders the multi-tab Progress workspace (ProgressView), Today rating calibration & failed-job retry card (TodayRatingCard), 13-domain SVG tridecagon radar (DomainTridecagonChart), global rating & ±1σ SVG trajectory + Track B recall queue (RatingTrajectoryCard, RecallAttentionSection), 53-week activity heatmap (PracticeHeatmap), and 3-card session analytics grid (SessionInsightsGrid).",
       "type": "text",
       "width": 360,
-      "x": 1680,
-      "y": 4744
+      "x": 420,
+      "y": 4956
     },
     {
       "color": "#3b82f6",
@@ -1148,8 +1158,8 @@
       "text": "**[[components/ratings-memory-and-prescription/rating-attribution-harness|Rating Attribution Harness]]**\nZero-tool LLM evaluation harness that grades a sealed timed coding attempt against the 7-row complexity/correctness rubric, clamps the rubric row against verified submission/timebox facts, and translates the result into Track A domain-facet updates and Track B canonical concept outcomes.",
       "type": "text",
       "width": 360,
-      "x": 2070,
-      "y": 4744
+      "x": 810,
+      "y": 4956
     },
     {
       "color": "#3b82f6",
@@ -1158,8 +1168,8 @@
       "text": "**[[components/ratings-memory-and-prescription/skill-ratings-and-worker|Skill Ratings and Worker]]**\nImplements Cue2Code's hierarchical Glicko/Bradley-Terry skill rating engine, FSRS-style concept stability tracker, 5-slot Director intent scheduler, SQLite event ledger, single-flight background rating drain worker, client-safe visualization geometry builders, and /api/ratings endpoint.",
       "type": "text",
       "width": 360,
-      "x": 1290,
-      "y": 5102
+      "x": 30,
+      "y": 5314
     },
     {
       "color": "#8b5cf6",
@@ -1258,8 +1268,8 @@
       "label": "Workspace Shell and Routing",
       "type": "group",
       "width": 1200,
-      "x": 0,
-      "y": 4896
+      "x": 1260,
+      "y": 4970
     },
     {
       "color": "#8b5cf6",
@@ -1268,8 +1278,8 @@
       "text": "**[[features/workspace-shell-and-routing|Workspace Shell and Routing]]**\nOwns the persistent Next.js App Router shell, canonical path routing without unmounting client state, Mantine dark theme and design tokens, the feature-flagged dockable IDE workbench (WorkbenchShell, FileExplorer, EditorSurface, TerminalPane, SplitPane), priority-ordered ToastDeck notifications, and the onboarding/settings/connections surfaces that coordinate every user-facing feature in Cue2Code.\n8 components\nUses: Assessment and Recording, LeetCode Bridge and Catalog, Ratings, Memory, and Prescription, Agent Runtime and Harness, Diagnostics, Feedback, and Reports, Editor and Languages, Storage and Profiles, Advent of Code Workbench, Agent Eval Suite, Coaching and Reflection, Promptbook Reference Help",
       "type": "text",
       "width": 1140,
-      "x": 30,
-      "y": 4926
+      "x": 1290,
+      "y": 5000
     },
     {
       "color": "#3b82f6",
@@ -1278,8 +1288,8 @@
       "text": "**[[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]]**\nProvides the Next.js App Router entry points, forced-dark Mantine v8 theme configuration, global design tokens/stylesheets, and bidirectional canonical URL path parsing/formatting (AppRoute) so every deep link resolves into the persistent client workspace shell.",
       "type": "text",
       "width": 360,
-      "x": 30,
-      "y": 5476
+      "x": 1290,
+      "y": 5550
     },
     {
       "color": "#3b82f6",
@@ -1288,8 +1298,8 @@
       "text": "**[[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]**\nProvides the center editor chrome (EditorSurface with single/multi-file tabs and diagnostics/save status bar), the interactive TerminalPane for live compile/run output and run history, and the core Mantine-backed UI primitive wrappers (components/ui.tsx) shared across all workspace views.",
       "type": "text",
       "width": 360,
-      "x": 420,
-      "y": 5476
+      "x": 1680,
+      "y": 5550
     },
     {
       "color": "#3b82f6",
@@ -1298,8 +1308,8 @@
       "text": "**[[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]]**\nValidates and constructs deterministic hierarchical project trees (lib/file-tree.ts) and renders the interactive multi-file FileExplorer dock pane with inline CRUD, drag-and-drop reparenting, folder auto-expansion, and portal context menus.",
       "type": "text",
       "width": 360,
-      "x": 810,
-      "y": 5476
+      "x": 2070,
+      "y": 5550
     },
     {
       "color": "#3b82f6",
@@ -1308,8 +1318,8 @@
       "text": "**[[components/workspace-shell-and-routing/modular-dockable-workbench|Modular Dockable Workbench (Standalone IDE and Built-in Extensions)]]**\nAssembles the standalone browser IDE (<DefaultWorkbench /> in @cue2code/ide) at /ide and wires built-in WorkbenchExtensionHost panes for Search, Outline, Settings, AI assistant, command palette, and status bar.",
       "type": "text",
       "width": 360,
-      "x": 30,
-      "y": 5786
+      "x": 1290,
+      "y": 5860
     },
     {
       "color": "#3b82f6",
@@ -1318,8 +1328,8 @@
       "text": "**[[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]]**\nImplements the feature-flagged, dockable 3-zone IDE layout (left, right, bottom around a center editor stage) with drag-and-drop window docking, tab reordering, localStorage layout persistence, responsive SplitPane dividers, and a shared WorkbenchToolbar.",
       "type": "text",
       "width": 360,
-      "x": 420,
-      "y": 5786
+      "x": 1680,
+      "y": 5860
     },
     {
       "color": "#3b82f6",
@@ -1328,8 +1338,8 @@
       "text": "**[[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]**\nImplements the 5-step first-run profile onboarding wizard (WelcomeOnboarding), the three-stage browser extension setup screen at /extension (ExtensionSetupWizard, derived by deriveExtensionSetup), the tabbed SettingsView hub for profile, AI, IDE and connection preferences, and the ConnectionsView service/toolchain diagnostics panel (ConnectionLine).",
       "type": "text",
       "width": 360,
-      "x": 810,
-      "y": 5786
+      "x": 2070,
+      "y": 5860
     },
     {
       "color": "#3b82f6",
@@ -1338,8 +1348,8 @@
       "text": "**[[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]**\nProvides a priority-ordered, deduplicated notification queue (lib/toast-queue.ts) and an interactive stacked ToastDeck (ToastProvider + useManagedToast) with RAF-animated auto-dismiss rings, wheel/button deck cycling, and content-keyed dismissal tracking.",
       "type": "text",
       "width": 360,
-      "x": 30,
-      "y": 6096
+      "x": 1290,
+      "y": 6170
     },
     {
       "color": "#3b82f6",
@@ -1348,8 +1358,8 @@
       "text": "**[[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]**\nActs as the persistent client coordinator (Workspace) that owns global navigation/URL synchronization, multi-profile teardown, bridge/runtime connection polling, attempt Web Lock ownership, live Assessment / post-attempt Review orchestration, managed toast registration, and delegates the home screen to the pure TodayView.",
       "type": "text",
       "width": 360,
-      "x": 420,
-      "y": 6096
+      "x": 1680,
+      "y": 6170
     },
     {
       "color": "#22c55e",
@@ -1773,7 +1783,7 @@
     },
     {
       "color": "#14b8a6",
-      "height": 648,
+      "height": 744,
       "id": "57068d6bf77520b5",
       "label": "Guides",
       "type": "group",
@@ -1803,7 +1813,7 @@
     },
     {
       "color": "#14b8a6",
-      "height": 160,
+      "height": 208,
       "id": "9ec9410521faeac8",
       "text": "**[[guides/setup|Guide: Setup]]**\nFollow the local launch instructions.",
       "type": "text",
@@ -1813,9 +1823,9 @@
     },
     {
       "color": "#14b8a6",
-      "height": 160,
+      "height": 208,
       "id": "c0893c042a945fff",
-      "text": "**[[guides/storage-archive-trials|Archive layout trials]]**\nRun ./node_modules/.bin/tsx tools/storage-archive-trials.ts after contributor setup.\nFeatures: Storage and Profiles",
+      "text": "**[[guides/storage-archive-trials|Archive layout trials]]**\nBenchmarks SQLite inline reads versus packed and segmented archive layouts across agent traces, AoC snapshots, and practice recordings via tools/storage-archive-trials.ts.\nFeatures: Storage and Profiles",
       "type": "text",
       "width": 360,
       "x": 4260,
@@ -1823,23 +1833,23 @@
     },
     {
       "color": "#14b8a6",
-      "height": 160,
+      "height": 208,
       "id": "9a7b861e0ddc17b4",
-      "text": "**[[guides/storage-baseline|Storage inventory and baseline]]**\nFeatures: Storage and Profiles",
+      "text": "**[[guides/storage-baseline|Storage inventory and baseline]]**\nInventories Cue2Code persisted data families, SQLite payload sizes, operation timings, and portability gates measured via tools/storage-baseline.ts.\nFeatures: Storage and Profiles",
       "type": "text",
       "width": 360,
       "x": 3870,
-      "y": 3648
+      "y": 3696
     },
     {
       "color": "#14b8a6",
-      "height": 160,
+      "height": 208,
       "id": "ac1dc16c211732b5",
       "text": "**[[guides/testing|Guide: Testing]]**\nStep-by-step verification commands for Cue2Code across TypeScript, unit/integration suites, Chrome extension tests, production builds, and agent eval suites.",
       "type": "text",
       "width": 360,
       "x": 4260,
-      "y": 3648
+      "y": 3696
     },
     {
       "color": "#ec4899",
@@ -1849,7 +1859,7 @@
       "type": "group",
       "width": 810,
       "x": 3840,
-      "y": 3898
+      "y": 3994
     },
     {
       "color": "#ec4899",
@@ -1859,7 +1869,7 @@
       "type": "text",
       "width": 360,
       "x": 3870,
-      "y": 3928
+      "y": 4024
     }
   ]
 }

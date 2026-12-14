@@ -1,18 +1,18 @@
 ---
 type: overview
-summary: "Map of the 6 component notes for the Editor and Languages feature."
+summary: "Map of the 7 component notes for the Editor and Languages feature."
 tags:
   - doctrack/type/overview
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:a44343e7d57bccaee6b931c0bfe5305eb793cf3dd1ee98bbc6660b0819d58c52"
+generated_hash: "sha256:b644c49e9b9b9ae0d535294b7fa1e25d22587ea4ee5981266e5ea70ee862a4d4"
 ---
 
 # Editor and Languages components
 
 > [!abstract] At a glance
-> 6 component notes for [[features/editor-and-languages|Editor and Languages]]. Delivers Cue2Code's Monaco IDE across Java, C++, Python, JavaScript, TypeScript, and Rust using browser WASM language servers with optional local fallbacks, runnable gutters, comment spellchecking, and verified research tools.
+> 7 component notes for [[features/editor-and-languages|Editor and Languages]]. Delivers Cue2Code's Monaco IDE across Java, C++, Python, JavaScript, TypeScript, and Rust using browser WASM language servers with optional local fallbacks, runnable gutters, comment spellchecking, and verified research tools.
 > The [[_map.canvas|project map]] shows how the features connect.
 
 | Note | What it does | Status |
@@ -20,6 +20,7 @@ generated_hash: "sha256:a44343e7d57bccaee6b931c0bfe5305eb793cf3dd1ee98bbc6660b08
 | [Comment Spellchecker](./comment-spellchecker.md) | Provides non-intrusive, background Web Worker spellchecking exclusively for prose inside Java and C++ code comments, surfacing Info-level Monaco markers and Quick Fix replacement/ignore actions without… | active |
 | [C++ Clangd LSP](./cpp-clangd-lsp.md) | Bridges the browser Monaco editor to a persistent server-side clangd child process (-std=c++23) over HTTP JSON-RPC, supporting both single-file LeetCode problems (with synthetic preamble +… | active |
 | [Java Browser LSP](./java-browser-lsp.md) | Runs an open-source Java 25 language server (@cue2code/java-lsp-wasm) using TeaVM WasmGC OpenJDK 25 javac in a Web Worker, with optional /api/java/lsp fallback, LeetCode support-type wrapping… | active |
+| [Java LSP WasmGC Helpers](./java-lsp-wasm-toolchain.md) | Provides the reflection-free JSON parser, brace-indentation formatter, and in-memory JavaFileObject adapter compiled into the @cue2code/java-lsp-wasm TeaVM WasmGC binary. | active |
 | [Language Reference and Research](./language-reference-research.md) | Provides allowlisted, cached official documentation readers for Promptbook (read_java_reference, read_cpp_reference) and verified multi-tier research harnesses (JavaResearch, CppResearch) with source-receipt verification for coaching and assessment agents. | active |
 | [Language Registry and Snippets](./language-registry-and-runnables.md) | Centralizes supported programming language metadata, normalization helpers, starter-code resolution, and live-template completion snippets for Java 25 and C++23 across the IDE, recording, and Promptbook subsystems. | active |
 | [Monaco Code Editor](./monaco-code-editor.md) | Provides the client-side Monaco editor and inline diff viewer (CodeEditor), wiring language diagnostics, semantic LSP completions, quick fixes, hover, Promptbook cursor/selection context capture, runnable entry-point… | active |

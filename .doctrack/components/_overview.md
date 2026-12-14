@@ -1,18 +1,18 @@
 ---
 type: overview
-summary: "Map of the 75 component notes in components, across 12 folders."
+summary: "Map of the 76 component notes in components, across 12 folders."
 tags:
   - doctrack/type/overview
   - doctrack/status/active
   - doctrack/audience/human
 generated: true
-generated_hash: "sha256:aef824812e4852a209600f7d15cffd5a6a2aaca50406158bc1daffb34fcf471d"
+generated_hash: "sha256:bd61a25347314dabe033adf1d3498a3158e992a205af79c9e6e09183bc047db6"
 ---
 
 # Components
 
 > [!abstract] At a glance
-> Map of the 75 component notes in components, across 12 folders.
+> Map of the 76 component notes in components, across 12 folders.
 > The [[_map.canvas|project map]] shows how the features connect.
 
 ## Folders
@@ -25,7 +25,7 @@ generated_hash: "sha256:aef824812e4852a209600f7d15cffd5a6a2aaca50406158bc1daffb3
 | [Assessment and Recording](./assessment-and-recording/_overview.md) | 6 | Manages the timed coding assessment lifecycle, immutable UTF-16 edit/event recording and checkpointed replay, active solving-time and pause accounting, LeetCode test-case editing and judge result inspection, background solving-chunk segmentation, completion classification, and interactive DAW-style timeline replay projection. |
 | [Coaching and Reflection](./coaching-and-reflection/_overview.md) | 7 | Drives Cue2Code's evidence-grounded post-assessment coaching lifecycle across the "review" and "learn" phases: pre-reflection intake, a 3-stage forensic Question Review pipeline over recorded coding sessions, replay-synchronized Socratic reflection turns (via classic tool harness or two-phase Monty Python SDK), asynchronous debrief & exercise synthesis, focused conceptual practice, and source-verified UI rendering. |
 | [Diagnostics, Feedback, and Reports](./diagnostics-feedback-and-reports/_overview.md) | 6 | Provides Cue2Code's local-first AI observability, token/usage accounting, live in-chat agent activity projection, structured human-AI feedback dataset capture, and global visual problem reporting with DOM element picking and JPEG screenshots, isolated from practice history in a dedicated per-profile SQLite diagnostics database. |
-| [Editor and Languages](./editor-and-languages/_overview.md) | 6 | Delivers Cue2Code's Monaco IDE across Java, C++, Python, JavaScript, TypeScript, and Rust using browser WASM language servers with optional local fallbacks, runnable gutters, comment spellchecking, and verified research tools. |
+| [Editor and Languages](./editor-and-languages/_overview.md) | 7 | Delivers Cue2Code's Monaco IDE across Java, C++, Python, JavaScript, TypeScript, and Rust using browser WASM language servers with optional local fallbacks, runnable gutters, comment spellchecking, and verified research tools. |
 | [LeetCode Bridge and Catalog](./leetcode-bridge-and-catalog/_overview.md) | 5 | Bridges the Cue2Code web app (https://cue2code.com and local dev) to the user's authenticated browser sessions on LeetCode and Advent of Code 2026 via an MV3 Chrome extension (Cue2Code Bridge, v0.4.0) without ever exporting login cookies, powers the live problem catalog and sanitized problem descriptions, syncs catalog metadata into local SQLite, extracts LeetCode helper types (ListNode, TreeNode, Node, API classes) for local Java/C++ LSPs, and manages the saved practice session library, backups, and JSON exports. |
 | [Promptbook Reference Help](./promptbook-reference-help/_overview.md) | 5 | Provides Promptbook, Cue2Code's spoiler-guarded, multi-thread API and syntax reference assistant across all 6 languages (Java 25, C++23, Python 3.14, JavaScript, TypeScript 7, and Rust). |
 | [Ratings, Memory, and Prescription](./ratings-memory-and-prescription/_overview.md) | 7 | Drives Cue2Code's longitudinal learning loop: extracts and indexes dated skill evidence and revisioned coaching preferences in SQLite (LearnerMemory), attributes completed timed attempts to a 13-domain hierarchical Glicko/Bradley-Terry rating ledger and 24-concept FSRS retention tracker (skill-ratings, rating-attribution-harness, rating-worker), plans and steers personalized next-problem prescriptions without selection spoilers (prescription-planner, prescription-steerer), and visualizes rating trajectories, domain radars, heatmaps, and session insights (progress-and-skill-visuals). |
