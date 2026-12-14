@@ -7,6 +7,7 @@ files:
   - spikes/leetcode/extension/manifest.json
   - spikes/leetcode/extension/permission-scopes.mjs
   - spikes/leetcode/extension/setup.html
+  - spikes/leetcode/extension/setup.css
   - spikes/leetcode/extension/setup.mjs
   - spikes/leetcode/extension/background.mjs
   - spikes/leetcode/extension/chromium-background.mjs
@@ -54,7 +55,9 @@ The packager replaces the Chromium service worker declaration with a Firefox eve
 
 ### Bridge setup page
 
-`setup.html` and `setup.mjs` offer one permission button per site. The install event opens the page once. Users can reopen it from Extension options. Each click requests the shared site scope in `permission-scopes.mjs` directly from a user gesture and displays the result. The worker uses the same scopes for its existing permission RPC. See [[guides/setup|Setup]].
+`setup.html`, `setup.css`, and `setup.mjs` show one row per practice site in the browser’s Extension options. The install event opens this page once. A row’s status reflects permission to access the site. Signs of an active site session are handled by Cue2Code’s setup screen. The page links to that screen and refreshes its permission state on Chrome permission changes.
+
+Allow access requests the existing scope in `permission-scopes.mjs` directly from the click. Remove access revokes only that site’s host origin because the cookie and request-rule permissions are shared by both sites. The worker uses the same scopes for its permission RPC. See [[guides/setup|Setup]].
 
 ### `spikes/leetcode/extension/background.mjs` & `acp-relay.mjs`
 - Instantiates `JudgeHeaders` (`chrome.declarativeNetRequest`, extension URL hostname), `BrowserSession`, `AocBrowserSession`, `LeetCodeClient`, `AocClient`, `Bridge` (`chrome.storage.local`, `chrome.windows`, `chrome.tabs`), and `createAcpRelay` (`chrome.runtime.connectNative`).
