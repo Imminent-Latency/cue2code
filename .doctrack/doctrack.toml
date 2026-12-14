@@ -1,0 +1,7 @@
+# Written by doctrack. Records which note rules this vault was last
+# checked against. `doctrack reconcile` reads it.
+
+[reconcile]
+rules_version = "4.3.0"
+last_pass_date = "2026-12-14"
+last_pass_commit = "e94abe6332286f3eb7952424069d15b54423155c"
