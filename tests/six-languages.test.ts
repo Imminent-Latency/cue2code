@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { aiFeedbackTargetSchema } from "../lib/ai-feedback-types";
@@ -209,23 +209,58 @@ test("AoC project paths, reference providers, schemas, and alerts work for all s
 
 test("licensing compliance artifacts and clean-room Rust policy are intact", () => {
   const root = process.cwd();
+  const rootLicensePath = path.join(root, "LICENSE");
+  const rootNoticeFilePath = path.join(root, "NOTICE");
   const rootNoticePath = path.join(root, "THIRD-PARTY-NOTICES.md");
   const runtimeNoticePath = path.join(root, "public", "runtimes", "THIRD-PARTY-NOTICES.md");
   const cppLicensePath = path.join(root, "public", "runtimes", "cpp", "LICENSES.md");
+  const rustLicensePath = path.join(root, "public", "runtimes", "rust", "LICENSES.md");
   const javaNoticePath = path.join(root, "public", "runtimes", "java", "THIRD-PARTY-NOTICES.md");
 
+  assert.equal(existsSync(rootLicensePath), true);
+  assert.equal(existsSync(rootNoticeFilePath), true);
   assert.equal(existsSync(rootNoticePath), true);
   assert.equal(existsSync(runtimeNoticePath), true);
   assert.equal(existsSync(cppLicensePath), true);
+  assert.equal(existsSync(rustLicensePath), true);
   assert.equal(existsSync(javaNoticePath), true);
+
+  const rootLicense = readFileSync(rootLicensePath, "utf8");
+  assert.match(rootLicense, /Apache License/);
+  assert.match(rootLicense, /Version 2\.0, January 2004/);
+  const rootAttribution = readFileSync(rootNoticeFilePath, "utf8");
+  assert.match(rootAttribution, /Cue2Code/);
+
+  const rootPkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+  assert.equal(rootPkg.license, "Apache-2.0");
+  const workspaceDirs = readdirSync(path.join(root, "packages"));
+  assert.ok(workspaceDirs.length >= 9);
+  for (const dir of workspaceDirs) {
+    const pkgFile = path.join(root, "packages", dir, "package.json");
+    if (!existsSync(pkgFile)) continue;
+    const pkg = JSON.parse(readFileSync(pkgFile, "utf8"));
+    assert.equal(pkg.license, "Apache-2.0", `expected Apache-2.0 in packages/${dir}/package.json`);
+  }
 
   const rootNotice = readFileSync(rootNoticePath, "utf8");
   const cppLicense = readFileSync(cppLicensePath, "utf8");
+  const rustLicense = readFileSync(rustLicensePath, "utf8");
   const javaNotice = readFileSync(javaNoticePath, "utf8");
 
   assert.match(cppLicense, /GPL-3\.0-or-later WITH GCC-exception-3\.1/);
   assert.match(cppLicense, /LGPL-2\.1-or-later/);
   assert.match(cppLicense, /Apache-2\.0 WITH LLVM-exception/);
+  assert.match(cppLicense, /GNU GENERAL PUBLIC LICENSE/);
+  assert.match(cppLicense, /GCC RUNTIME LIBRARY EXCEPTION/);
+  assert.match(cppLicense, /GNU LESSER GENERAL PUBLIC LICENSE/);
+  assert.match(cppLicense, /LLVM Exceptions to the Apache 2\.0 License/);
+  assert.match(cppLicense, /Apache License/);
+
+  assert.match(rustLicense, /MIT License/);
+  assert.match(rustLicense, /Apache License/);
+  assert.match(rustLicense, /LLVM Exceptions to the Apache 2\.0 License/);
+  assert.match(rustLicense, /Redistribution and use in source and binary forms/);
+
   assert.match(
     javaNotice,
     /GNU General Public License, version 2, with the Classpath Exception/i,
@@ -234,6 +269,12 @@ test("licensing compliance artifacts and clean-room Rust policy are intact", () 
   assert.match(rootNotice, /MPL-2\.0/);
   assert.match(rootNotice, /Apache-2\.0/);
   assert.match(rootNotice, /clean-room/i);
+  assert.match(rootNotice, /dictionary-en/);
+  assert.match(rootNotice, /nspell/);
+  assert.match(rootNotice, /@anthropic-ai\/claude-agent-sdk/);
+  assert.match(rootNotice, /@img\/sharp-libvips/);
+  assert.match(rootNotice, /caniuse-lite/);
+  assert.match(rootNotice, /Google Fonts/);
   assert.equal(
     existsSync(path.join(root, "spikes", "browser-runtimes", "vendor", "ra-monaco-astro")),
     false,
