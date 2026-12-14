@@ -6,7 +6,7 @@ files:
   - lib/agent-settings-store.ts
   - app/api/agent/settings/route.ts
   - components/agent-settings.tsx
-last_updated: 2026-12-12
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -31,6 +31,9 @@ summary: "Defines per-feature model and reasoning-effort schemas, Low vs. Custom
 ---
 
 # Agent Settings and Routing
+
+> [!abstract] At a glance
+> `lib/agent-settings.ts` and `lib/agent-settings-store.ts` resolve Low vs. Custom model routing across six AI feature slots, assemble vetted team profiles like `hybrid-eval`, and persist `.local/agent-settings.json` atomically. `/api/agent/settings` and `AgentSettings` expose preset switching, benchmark expectation badges, and host AI mode controls.
 
 ## Responsibility
 Defines per-feature model and reasoning-effort schemas, Low vs. Custom routing resolution (`resolveAgentChoice`, `resolveAuditorChoice`), role-paired team profiles, atomic `.local/agent-settings.json` persistence with legacy migration, the `/api/agent/settings` endpoint, and the `AgentSettings` UI.
@@ -58,7 +61,13 @@ flowchart TD
   - When `preset === "low"` or `role === "connection check"`, `resolveAgentChoice()` returns `{ model: baselineModel, effort: "low" }` (where `baselineAgentModel()` reads `C2C_AGENT_MODEL ?? "gpt-6.2-sol"`). When `preset === "custom"`, it returns `settings.features[feature.id]`.
   - `resolveAuditorChoice()` honors any `explicitOverride` first; in `"custom"` mode it uses `settings.features.auditor` (or `auditorFallback`: `"match-reflection"` vs. `"baseline"`); in `"low"` mode it mirrors `coachChoice` so runtime/eval overrides stay scoped.
   - `validateAgentChoice()` verifies the model exists in the live `AgentModel[]` catalog and advertises the requested `effort`.
-- **Role-Paired Team Profiles, Expectations & Best-Balance Default (`availableTeamProfiles`, `recommendedDefaultProfile`, `recommendedDefaultSettings`, `expectationForModel`, `summarizeFeatureSetExpectation`, `summarizeProviderExpectation`)**: Synthesizes up to five eval-tuned profiles strictly from the vetted low-cost shortlist (excluding heavy quota-expensive Ollama Cloud flagships), placing cross-provider **`"hybrid-eval"` (`"Best Balance (Default)"`)** first when `>= 2` providers exist (`agy-acp/gemini-4-hydrogen` / `gpt-6.1-terra` / `claude-acp/sonnet` reflection & coaching + `inkling-2-small` 2.5s 60/60 auditing & 5/5 evaluation + `gpt-oss:120b` 0.9s Promptbook + `glm-5.3-flash` 1.3s planning), followed by single-provider teams: `"openai-low"` (`gpt-6.1-terra` + `gpt-6-luna`), `"claude-low"` (`claude-acp/sonnet` + `claude-acp/haiku`), `"gemini-low"` (`agy-acp/gemini-4-hydrogen` across all 6 roles), and `"ollama-eval"` (`glm-5.3-flash`, `gemma4:31b`, `inkling-2-small`, `gpt-oss:120b`). Marks the top available profile in preference order (`hybrid-eval` > `gemini-low` > `openai-low` > `claude-low` > `ollama-eval`) with `recommended: true`. `expectationForModel()` maps per-role `EvalModelHint` fields (approval/judge, auditor recall/FPR, reference pass rate, debrief+rating pass rates, p50 latency, suppressing speed pills when `p50Ms <= 0`) into normalized `High/Good/Fair/Low` quality and `Fast/Moderate/Slow` speed tiers; `summarizeFeatureSetExpectation()` aggregates across presets/teams; `summarizeProviderExpectation()` summarizes provider performance from saved eval hints for `/api/agent`.
+- **Role-Paired Team Profiles & Expectations (`availableTeamProfiles`, `recommendedDefaultProfile`, `recommendedDefaultSettings`, `expectationForModel`, `summarizeFeatureSetExpectation`, `summarizeProviderExpectation`)**: Synthesizes up to five low-cost team profiles placing **`"hybrid-eval"` (`"Best Balance (Default)"`)** first when `>= 2` providers exist, alongside quality/speed expectation tiers for `/api/agent` and the UI.
+
+> [!info]- Details: team profile assignments and benchmark tiers
+> - Profile preference order (`recommended: true` on top available): `hybrid-eval` > `gemini-low` > `openai-low` > `claude-low` > `ollama-eval`.
+> - `hybrid-eval`: `agy-acp/gemini-4-hydrogen` / `gpt-6.1-terra` / `claude-acp/sonnet` (reflection & coaching), `inkling-2-small` 2.5s 60/60 auditing & 5/5 evaluation, `gpt-oss:120b` 0.9s Promptbook, `glm-5.3-flash` 1.3s planning.
+> - Single-provider profiles: `"openai-low"` (`gpt-6.1-terra` + `gpt-6-luna`), `"claude-low"` (`claude-acp/sonnet` + `claude-acp/haiku`), `"gemini-low"` (`agy-acp/gemini-4-hydrogen`), and `"ollama-eval"` (`glm-5.3-flash`, `gemma4:31b`, `inkling-2-small`, `gpt-oss:120b`).
+> - `expectationForModel()` maps `EvalModelHint` metrics (approval/judge, auditor recall/FPR, reference pass rate, debrief+rating pass rates, `p50Ms <= 0` suppression) to `High/Good/Fair/Low` quality and `Fast/Moderate/Slow` speed; `summarizeFeatureSetExpectation()` aggregates presets/teams and `summarizeProviderExpectation()` summarizes provider performance.
 - **Preferences Normalization**: Default values for `background` (`solvingAnalysis: true`, `preIntakeReview: true`), `defaultLanguage` (`DEFAULT_LANGUAGE`), and `auditorFallback` (`"match-reflection"`) are omitted from persisted JSON via `normalize*` helpers.
 
 ### Atomic Store & Migration (`lib/agent-settings-store.ts`)
@@ -69,7 +78,11 @@ flowchart TD
 - **`/api/agent/settings`**: Enforces `localRequest(req)`. `GET` returns `{ settings, baseline, recommended: recommendedDefaultSettings(...), models: await agent().models(), modelHints: collectEvalModelHints() }`. `POST` parses `agentSettingsSchema`, validates every feature choice against live `agent().models()`, and writes via `saveAgentSettings()`.
 - **`AgentSettings` usage row**: with a host AI policy and an allowance (`allowance`, `allowanceNow` props from `Workspace`), a "Usage" row follows "AI mode". Its help names the policy's label and says what to do at the limit (managed) or that only fallback requests count (custom).
 - **`/api/agent`**: Enriches `agentStatus.providers[]` with `expectedSummary` via `summarizeProviderExpectation(..., collectEvalModelHints())` for display in Settings › Connections.
-- **`AgentSettings`**: Renders the practice language `Select` (all six languages), platform preset selector (exposing `"Best Balance (Default)"` or top recommended profile alongside `Low` / `Custom`; each option shows `.eval-pill` quality & speed badges plus aggregate detail/fallback hint, and the row renders `Expected: …` for the active preset), a "Feature configuration" heading with its state badge ("Best Balance" / "Custom controls" / "Set by Low") beside the title, background analysis toggles (`solvingAnalysis`, `preIntakeReview`) with 5h/30d practice usage summary from `/api/diagnostics?usage=1&mode=practice`, a condensed `"Team profile"` `Select` leading the feature table (options show provider, `.eval-pill` quality & speed badges, aggregate expectation, and pairing philosophy; selecting applies the profile and switches to Custom; active profile shows `Expected: …`), grouped model/effort dropdowns whose options render `.eval-pill` quality & speed badges alongside per-role metrics (`expectationForModel`), closed pickers with concise `quality · speed` captions (or `"Not benchmarked yet"` when discovered without eval runs, full raw `Eval benchmark: …` in `title`), a saved model that is no longer discovered shown as its id without the `openai-compat/` prefix plus "(unavailable)", the Promptbook row captioned "Look up language APIs and syntax during practice." in the UI (the shared `agentFeatures` description still names Java and C++ only), `auditorFallback` policy in Custom mode, and a dirty-state sticky save bar.
+- **`AgentSettings`**: Renders the language selector, platform presets (`"Best Balance (Default)"`, `Low`, `Custom`), background analysis toggles (`solvingAnalysis`, `preIntakeReview`), `"Team profile"` selector, per-role model pickers with `.eval-pill` metrics, `auditorFallback`, and sticky save bar.
+
+> [!info]- Details: AgentSettings controls, captions, and tooltips
+> - Preset and team pickers display `.eval-pill` quality/speed badges, `Expected: …` captions, `"Best Balance"` / `"Custom controls"` / `"Set by Low"` header badges, and 5h/30d `/api/diagnostics?usage=1&mode=practice` totals.
+> - Model dropdowns show `expectationForModel` metrics (`quality · speed` or `"Not benchmarked yet"` with raw `Eval benchmark: …` `title`, stripping `openai-compat/` on missing models as `"(unavailable)"`), while the Promptbook row reads `"Look up language APIs and syntax during practice."` (though shared `agentFeatures` text still names Java and C++).
 
 ## Relationships
 - **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`settings-view`), [[features/storage-and-profiles|Storage and Profiles]] (`data-environment`), [[features/agent-eval-suite|Agent Eval Suite]] (`eval-model-hints`)

@@ -7,7 +7,7 @@ files:
   - lib/agent-symbols.ts
   - app/api/agent/symbols/route.ts
   - components/use-agent-symbols.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -31,6 +31,9 @@ summary: "Provides cross-turn cooperative cancellation (AsyncLocalStorage abort 
 ---
 
 # Agent Symbols and Abort
+
+> [!abstract] At a glance
+> `lib/agent-abort.ts` coordinates `AsyncLocalStorage` `AbortSignal` scopes and active-run locks so user stops and newer turns cancel in-flight execution across all runtimes. `lib/agent-symbols.ts` and `useAgentSymbols` bridge live Java LSP inspection from the browser and direct C++ `clangd` queries for coaching turns.
 
 ## Responsibility
 Provides cross-turn cooperative cancellation (`AsyncLocalStorage` abort scopes and active-run registry), reflection auto-retry classification, and bidirectional Java (browser CheerpJ LSP bridge) and C++ (`clangd` server LSP) symbol resolution for evidence-backed coaching.

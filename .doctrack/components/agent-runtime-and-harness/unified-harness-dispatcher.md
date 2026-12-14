@@ -6,7 +6,7 @@ files:
   - lib/harness/receipts.ts
   - lib/harness/round-guard.ts
   - lib/harness/types.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -30,6 +30,9 @@ summary: "Provides the shared harness execution primitives (dispatchToolBatch, R
 ---
 
 # Unified Harness Dispatcher
+
+> [!abstract] At a glance
+> `dispatchToolBatch` partitions LLM tool requests into bounded concurrent `read-only-parallel` spans separated by `stateful-serial` barriers, while `enforceBatchPayloadBudget` trims oversized serialized responses in two passes. `RoundBudgetGuard` and `ReceiptLedger` track turn deadlines and SHA-256 tool call receipts.
 
 ## Responsibility
 Provides the shared harness execution primitives (`dispatchToolBatch`, `RoundBudgetGuard`, `ReceiptLedger`, and `ModelTransport` / `ToolSpec` contracts) that govern parallel read-only vs. serial stateful tool execution, round/wall-clock caps, UTF-8 batch payload budgeting, and tamper-evident tool receipts.

@@ -8,7 +8,7 @@ files:
   - lib/harnesses/evidence-auditor/repair-loop.ts
   - lib/harnesses/evidence-auditor/tools.ts
   - lib/harnesses/evidence-auditor/types.ts
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -32,6 +32,9 @@ summary: "Implements Cue2Code's two-stage, progress-gated verification and repai
 ---
 
 # Evidence Auditor Harness
+
+> [!abstract] At a glance
+> Stage A (`hydrateAndVerifyCandidate`) auto-hydrates referenced `seq` numbers and checks quote, bounds, and unsolved-ready invariants in under 5ms without an LLM call. Clean drafts enter Stage B (`auditor.ts`), where bounded tools and deterministic anti-goalpost and stdlib filters gate repairs inside `runEvidenceAuditRepairLoop()`.
 
 ## Responsibility
 Implements Cue2Code's two-stage, progress-gated verification and repair pipeline: Stage A deterministic pre-verification and sequence hydration (`hydrator.ts`), Stage B bounded-tool stateful LLM auditing with payload compaction and anti-goalpost safeguards (`auditor.ts`, `lib/harnesses/evidence-auditor/tools.ts`, `lib/harnesses/evidence-auditor/types.ts`), and the cross-runtime repair loop (`repair-loop.ts`).

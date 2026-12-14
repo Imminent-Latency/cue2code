@@ -6,7 +6,7 @@ files:
   - lib/openai-compat-store.ts
   - app/api/agent/providers/route.ts
   - components/openai-providers-card.tsx
-last_updated: 2026-12-07
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -30,6 +30,9 @@ summary: "Manages OpenAI Chat Completions-compatible HTTP providers (Ollama Clou
 ---
 
 # OpenAI-Compat Runtime
+
+> [!abstract] At a glance
+> `lib/openai-compat-store.ts` persists `0o600` provider configurations and normalizes `ollama/*` or `openrouter/*` aliases into `openai-compat/` model IDs. `OpenAiCompatRuntime` drives `/chat/completions` tool loops with capability downgrades, loop breakers, and JSON repair, exposed via `/api/agent/providers` and `OpenAiProvidersCard`.
 
 ## Responsibility
 Manages OpenAI Chat Completions-compatible HTTP providers (Ollama Cloud, OpenRouter, local Ollama, and custom endpoints), persists encrypted-permissioned local provider configs (`0o600`), executes multi-round tool loops with automatic capability downgrade and stall detection, and exposes the `/api/agent/providers` endpoint and `OpenAiProvidersCard` UI.
@@ -64,14 +67,20 @@ flowchart TD
   - Rejects `searchDomains` (web search is unsupported on generic Chat Completions endpoints).
   - Strips `$schema` recursively (`sanitizeJsonSchemaForOpenAi`) and runs `POST /chat/completions` inside a `RoundBudgetGuard` (`MAX_TOOL_ROUNDS = 24`, or caller override) + `dispatchToolBatch()`.
   - **Adaptive Compatibility Downgrade**: On HTTP `400`/`422`, automatically disables `tools`, drops `reasoning_effort`, or steps `response_format` down from `json_schema` → `json_object` → `prompt` and retries.
-  - **Transient Retries & Hard-Quota Fast-Fail**: Retries transient `429`/`502`/`503`/`504` up to 2 times honoring `Retry-After` (`retryAfterMs()`, bounded `[200ms, 10000ms]`) with ref'd backoff timers (`waitWithSignal()`) so Node CLI/eval runners wait cleanly instead of draining the event loop to exit 0; short-circuits immediately without retrying when `429` matches `isHardQuotaError()` (session/weekly/credit quota exhaustion), while redacting Bearer/`sk-` secrets from error bodies (`sanitizeHttpErrorBody`).
+  - **Transient Retries & Hard-Quota Fast-Fail**: Retries transient `429`/`502`/`503`/`504` up to 2 times (`retryAfterMs()`, `waitWithSignal()`), fast-fails on `isHardQuotaError()`, and strips secrets (`sanitizeHttpErrorBody`).
+
+> [!info]- Details: backoff bounds
+> - `retryAfterMs()` honors `Retry-After` bounded to `[200ms, 10000ms]` using ref'd timers (`waitWithSignal()`) so Node CLI/eval runners await cleanly instead of draining the event loop to exit 0; Bearer/`sk-` tokens are redacted before error surfacing.
   - **Tool Loop Breaker (`updateLoopBreaker`)**: Halts tools (`tool.stall_breaker`) after 2 consecutive identical or trivial `run_notebook` rounds (`pass`/`...`/`print("ok")`) or 3 consecutive identical tool-error rounds. Also handles models that emit JSON `{ name, args|arguments }` as text instead of native `tool_calls`.
   - **JSON Extraction & Repair**: Strips `<think>...</think>` blocks (`stripThinkTags`), parses via `extractStructuredJson()`, and performs up to `maxJsonRepairs = 2` syntax-repair turns with error-position context.
 - **Stage-C Plain-Text REPL (`openTextReplSession`)**: Multi-turn helper for the Python Coach SDK pilot that omits `tools` and `response_format` so HTTP models emit fenced Python blocks and Markdown, with defensive extraction if a model still emits a `run_notebook` `tool_call`.
 
 ### API & Connections UI (`app/api/agent/providers/route.ts`, `components/openai-providers-card.tsx`)
 - **`/api/agent/providers`**: Protected by `localRequest(req)`. `GET` returns public masked provider summaries; `POST` handles `save`, `delete`, and `test` actions, clearing `agent().openaiCompat.clearCache()` on mutations.
-- **`OpenAiProvidersCard`**: A `connection-card` in Settings → Connections whose status reads "N of M providers ready" (enabled and keyed, or keyless) and whose action is "Add endpoint" (custom endpoint form). Providers render as a compact `.provider-list` of `.provider-row`s (name + host, `.provider-key` status chip for env/saved/needed/no key, pinned-model count or "Unsaved changes", enable `Switch`); the row toggle (`.provider-row-toggle`, one open at a time) expands `.provider-form` with base URL, masked API key (`clearApiKey`), pinned models, the `Test & list models` result (`.provider-test`, with "Add to pinned" chips), Clear saved key / Remove, and Save. Toggling the switch opens the row so Save is in reach. A footnote states where keys are stored.
+- **`OpenAiProvidersCard`**: Renders a compact `.provider-list` (`"N of M providers ready"`, `"Add endpoint"`) where expanding `.provider-row-toggle` one at a time opens `.provider-form` for keys, URLs, pinned models, and testing.
+
+> [!info]- Details: provider row and form fields
+> - Each `.provider-row` inside `connection-card` shows name, host, `.provider-key` chip (env/saved/needed/no key), pinned count or `"Unsaved changes"`, and an enable `Switch` (auto-expanding the row on toggle); `.provider-form` exposes base URL, masked API key (`clearApiKey`), `Test & list models` (`.provider-test` with `"Add to pinned"` chips), Clear saved key / Remove, Save, and storage-path footnote.
 
 ## Relationships
 - **Used by**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]] (`connections-view`)

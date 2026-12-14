@@ -34,7 +34,7 @@ files:
   - lib/agent-symbols.ts
   - app/api/agent/symbols/route.ts
   - components/use-agent-symbols.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/feature
@@ -46,6 +46,9 @@ summary: "Provides Cue2Code's multi-provider AI execution layer (Codex app-serve
 ---
 
 # Agent Runtime and Harness
+
+> [!abstract] At a glance
+> `AgentRuntime` unifies Codex `app-server`, ACP subprocess pools, and OpenAI-compatible HTTP endpoints behind read-only sandboxing, per-feature Low/Custom routing, and cooperative `AbortSignal` cancellation. Extracted Layer 1 dispatchers and the two-stage Evidence Auditor enforce parallel tool budgets and claim verification across all domain harnesses.
 
 ## Purpose
 Provides Cue2Code's multi-provider AI execution layer (Codex `app-server`, ACP subprocess adapters, and OpenAI-compatible HTTP endpoints), per-feature Low/Custom model routing, unified parallel/serial tool dispatch, two-stage evidence auditing and repair, cooperative abort/stall recovery, and live Java/C++ LSP symbol resolution.

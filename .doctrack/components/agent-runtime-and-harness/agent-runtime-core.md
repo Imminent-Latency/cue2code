@@ -8,7 +8,7 @@ files:
   - lib/agent-evidence.ts
   - lib/research-types.ts
   - components/research-sources.tsx
-last_updated: 2026-12-05
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -36,6 +36,9 @@ summary: "Provides the singleton AgentRuntime multi-provider orchestrator (Codex
 ---
 
 # Agent Runtime Core
+
+> [!abstract] At a glance
+> `AgentRuntime` maintains an HMR-safe singleton orchestrating Codex `app-server`, ACP subprocess sessions, and OpenAI-compatible HTTP endpoints behind unified timeout, rate-limit fallback, and Stage A/B auditing contracts. `lib/agents.ts`, `AgentEvidence`, and `ResearchSources` supply legacy re-exports, hashed tool receipts, and allowlisted citation rendering.
 
 ## Responsibility
 Provides the singleton `AgentRuntime` multi-provider orchestrator (Codex `app-server`, ACP, and OpenAI-compatible HTTP runtimes), the legacy-compatible `lib/agents.ts` facade over extracted harnesses, the `AgentEvidence` receipt/snapshot ledger, shared Markdown formatting policy, and `ResearchBundle` citation types and UI renderer.
@@ -65,7 +68,11 @@ flowchart TD
   - Routes `configuredChoice.model` via `isAcpModelId()` → `AcpRuntimePool.openSession()`, `isOpenAiCompatModelId()` → `OpenAiCompatRuntime.openSession()`, or Codex `thread/start` (`approvalPolicy: "never"`, `sandbox: "read-only"`, `ephemeral: true`) + `turn/start`.
   - **Scoped Tool Handling**: Dispatches `item/tool/call` (Codex) or `handleAcpTool` (ACP/OpenAI-compat) across `options.tools` (`effectiveTools`, including `createAuditorTools` when `options.audit`), `options.extraTools`, `LearnerContext` (`learnerTools` via `learnerOptions()`), `JavaResearch` / `CppResearch` (`researchTools` / `cppResearchTools`; `search_java_reference`/`search_cpp_reference` omitted for OpenAI-compat models), `read_java_reference`/`read_cpp_reference` (capped at 4 calls per turn), and `read_evidence` (`AgentEvidence.read(seq)`). Restores AsyncLocalStorage `traceScope` on incoming `item/tool/call` notifications.
   - **Output Schema & Instructions**: When `researchActive` is true, appends `technicalClaims` (`technicalClaimsSchema`) as a required property on `outputSchema` and injects `activeResearchPolicy`, optional `learnerContextPolicy`, and `agentFormattingPolicy`.
-  - **Deadline, Idle-Stall & Rate-Limit Fallback (Codex path)**: Defaults `turnTimeoutMs = 180000`, `idleStallMs = 45000`, `midStreamIdleStallMs = 40000`, `activeStreamGraceMs = 30000`, `finalAuditAllowanceMs = 30000`, `rateLimitCooldownMs = 180000`. Builds an `attemptPlan` of `[choice, choice, solFallback]` (skipping straight to `resolveSolFallbackChoice` if the model is in `rateLimitCooldownMs` or remaining headroom `<= fallbackMinHeadroom`). On `IdleStallError` or `RateLimitFallbackError` (`429` or capacity errors via `isCodexRateLimitNotification`), disposes the stalled thread, preserves `verifiedSources` and `totalResearchCallsUsed`, and retries or falls back to `baselineAgentModel()` / `gpt-6.2-sol` / `gpt-6.1-sol`. Active streaming (`lastDeltaAt <= 5000ms`) grants one `activeStreamGraceMs` deadline extension.
+  - **Deadline, Idle-Stall & Rate-Limit Fallback (Codex path)**: Configures turn, stall, grace, and cooldown timeouts; retries `attemptPlan` (`[choice, choice, solFallback]`) across `IdleStallError` or `429` (`isCodexRateLimitNotification`) while preserving `verifiedSources` and `totalResearchCallsUsed`.
+
+> [!info]- Details: Codex timeouts and fallback parameters
+> - Default timings: `turnTimeoutMs = 180000`, `idleStallMs = 45000`, `midStreamIdleStallMs = 40000`, `activeStreamGraceMs = 30000`, `finalAuditAllowanceMs = 30000`, `rateLimitCooldownMs = 180000`.
+> - Skips directly to `resolveSolFallbackChoice` if a model sits in `rateLimitCooldownMs` or `<= fallbackMinHeadroom`, falling back to `baselineAgentModel()` / `gpt-6.2-sol` / `gpt-6.1-sol` after `RateLimitFallbackError`. Active streaming (`lastDeltaAt <= 5000ms`) grants one `activeStreamGraceMs` extension.
   - **Audit & Repair Integration**: Strips `askedQuestionIds`, `surfacedQuestionIds`, and `coachingSelectionNote` via `stripInternalAuditFields()`, then runs `runEvidenceAuditRepairLoop()`. Supports `resumeFrom` checkpoints and `onAuditFailed` persistence callbacks.
   - **Stage-C SDK Pilot Runner (`runReflectionCoachSdkTurn`)**: Eval-only entry point invoking `runReflectionCoachSdk()` over `OpenAiCompatRuntime` with `resolveAuditorChoice()` and `searchTechnical()` bound.
 - **Technical Web Search (`searchTechnical`)**: Runs a domain-restricted `searchDomains(tier)` / `cppSearchDomains(tier)` Codex web-search turn with `researchSearchSchema`, requires `result.searched === true`, filters URLs via `allowedSearchResult` / `allowedCppSearchResult`, and caches up to 200 queries for 30 minutes.
