@@ -5,7 +5,7 @@ files:
   - lib/leetcode-bridge.ts
   - lib/connection-alerts.ts
   - lib/browser.ts
-last_updated: 2026-12-12
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -30,6 +30,9 @@ summary: "Provides the typed client RPC wrapper (bridge() in lib/browser.ts), Le
 
 # Bridge Client and Alerts
 
+> [!abstract] At a glance
+> Client pages talk to the Chrome extension through `bridge()` without tracking hardcoded extension IDs, because candidate IDs are probed in order and cached across requests. Probe helpers normalize browser/extension states and gate problem launches cleanly on auth and toolchain readiness.
+
 ## Responsibility
 Provides the typed client RPC wrapper (`bridge()` in `lib/browser.ts`), LeetCode extension probe and login-popup watcher (`lib/leetcode-bridge.ts`), sessionStorage connection caching, start-problem gating, and unified connection alert/pending-status derivation (`lib/connection-alerts.ts`).
 
@@ -39,9 +42,13 @@ Provides the typed client RPC wrapper (`bridge()` in `lib/browser.ts`), LeetCode
 - **`DEV_EXTENSION_ID` & `extensionId`**: Pinned dev/sideload Chrome extension ID `"lodbloofininlhaelhppdkahkfiglmbm"` matching the RSA public key in `spikes/leetcode/extension/manifest.json`.
 - **Multi-ID Resolution (`parseExtensionIds`, `getCandidateExtensionIds`, `getActiveExtensionId`, `resetActiveExtensionId`)**: Reads optional Chrome Web Store extension ID(s) from `process.env.NEXT_PUBLIC_C2C_EXTENSION_ID`, deduplicates valid 32-char `[a-p]` IDs ahead of `DEV_EXTENSION_ID`, and caches whichever ID responds (`activeExtensionId`) for subsequent `bridge()` calls and `ExtensionAcpClient.connect()`.
 - **`getStoreExtensionId(configuredRaw?)`**: The first configured extension ID that is not `DEV_EXTENSION_ID`, or `null`. Extension setup uses it to decide whether to link the Chrome Web Store listing.
-- **`bridge<T>(op, args = {})`**: Tries candidate IDs in order using `{ protocol: 1, op, args }` with a `45000`ms timeout. Falls back to the next ID only on missing-extension errors (`isMissingExtensionError`), never masking explicit bridge rejections such as `UNTRUSTED_CALLER`. Propagates `response.errorCode ?? response.error?.code` onto the thrown `Error` object as `err.code`. A browser drops `chrome.runtime` when the extension is removed or turned off with the page open; a callback that finds it gone, and a later candidate that finds no `sendMessage`, both report a missing extension instead of throwing a `TypeError`.
+- **`bridge<T>(op, args = {})`**: Tries candidate IDs using `{ protocol: 1, op, args }` (`45000`ms timeout), falling back only on `isMissingExtensionError` and attaching `response.errorCode ?? response.error?.code` to `err.code`.
 - **`mergeJob(local: JudgeJob, remote: any): JudgeJob`**: Merges extension journal fields (`state`, `remoteId`, `result`, `summary`, `url`, `sourceSha256`, `sourceVerification`, `error`) into a local `JudgeJob`.
-- **Co-located Transport & Recovery Helpers**: Also exports `api(url, body?, options?)` and `apiKeepalive(url, body)` (tracking `X-C2C-Data-Generation` header mismatches to enforce reload on profile/library change) and `Recorder` (IndexedDB `"duoleetcode-recovery"` event buffer and `/api/attempts/{id}` batch flusher used by [[features/assessment-and-recording|Assessment and Recording]]). `Recorder.acceptAttempt()` merges server responses via `preserveHydratedProblem` (`lib/client-problem-cache.ts`) so stripped zero-verbatim server payloads on `flush()` / `recover()` (pause, resume, edits) never erase client-hydrated problem descriptions or starters.
+- **Co-located Transport & Recovery Helpers**: Exports `api(url, body?, options?)`, `apiKeepalive(url, body)`, and `Recorder` (IndexedDB `"duoleetcode-recovery"` buffer flushing to `/api/attempts/{id}`).
+
+> [!info]- Details: Extension unload handling, header reload, and hydrated problem preservation
+> - `bridge()` never masks explicit rejections such as `UNTRUSTED_CALLER`. If a browser drops `chrome.runtime` while open, both callback inspection and missing `sendMessage` report a missing extension rather than throwing `TypeError` on `Error`.
+> - `api()` / `apiKeepalive()` enforce reloads on `X-C2C-Data-Generation` header mismatches. `Recorder.acceptAttempt()` merges responses via `preserveHydratedProblem` (`lib/client-problem-cache.ts`) so stripped server payloads on `flush()` / `recover()` never erase client problem text.
 
 ### `lib/leetcode-bridge.ts`
 - **Constants & Version Comparison**:

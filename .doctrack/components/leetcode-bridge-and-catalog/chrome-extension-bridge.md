@@ -40,10 +40,13 @@ related:
   - "[[references/imported/spikes-leetcode-README|spikes/leetcode README]]"
 aliases:
   - "Chrome Extension Bridge"
-summary: "Implements the Manifest V3 Chromium and Firefox extension (Cue2Code Bridge, v0.4.1), PNG icons, and build/packaging scripts, exposing (a) an origin-restricted chrome.runtime.onMessageExternal RPC bridge so the Cue2Code web app (https://cue2code.com and local dev) can query LeetCode and Advent of Code 2026, run/submit solutions using the browser's existing authenticated session cookies without exporting session tokens, and maintain an idempotent local judge journal, and (b) an origin-restricted chrome.runtime.onConnectExternal Native Messaging ACP/MCP relay (cue2code-acp-v1) so local or hosted Cue2Code pages can drive the local companion host (com.cue2code.acp) without a local webserver."
+summary: "Implements the MV3 Chrome/Firefox extension (Cue2Code Bridge v0.4.1), icon/packaging scripts, origin-guarded RPC bridge for authenticated LeetCode and AoC 2026 access, and Chromium Native Messaging ACP relay."
 ---
 
 # Chrome Extension Bridge
+
+> [!abstract] At a glance
+> This MV3 extension injects browser session cookies via credentialed worker fetches so Cue2Code never handles raw auth tokens across origins. It serializes requests on a local queue, tracks judge jobs in `chrome.storage.local`, and relays ACP traffic on Chromium.
 
 ## Responsibility
 Implements the Manifest V3 Chromium and Firefox extension (`Cue2Code Bridge`, v`0.4.1`), PNG icons, and build/packaging scripts, exposing (a) an origin-restricted `chrome.runtime.onMessageExternal` RPC bridge so the Cue2Code web app (`https://cue2code.com` and local dev) can query LeetCode and Advent of Code 2026, run/submit solutions using the browser's existing authenticated session cookies without exporting session tokens, and maintain an idempotent local judge journal, and (b) an origin-restricted `chrome.runtime.onConnectExternal` Native Messaging ACP/MCP relay (`cue2code-acp-v1`) so local or hosted Cue2Code pages can drive the local companion host (`com.cue2code.acp`) without a local webserver.

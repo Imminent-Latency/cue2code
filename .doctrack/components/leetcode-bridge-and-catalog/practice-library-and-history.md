@@ -3,7 +3,7 @@ feature: "[[features/leetcode-bridge-and-catalog]]"
 type: component
 files:
   - components/practice-library.tsx
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -23,6 +23,9 @@ summary: "Implements the saved session history browser (PracticeLibrary), staged
 ---
 
 # Practice Library and History
+
+> [!abstract] At a glance
+> Learners browse live, sandbox, and imported practice histories here, resuming active sessions or inspecting finished ones across recording replay, judge snapshots, and coaching threads. Finished attempts also accept manual work-segment continuations and manual library backups.
 
 ## Responsibility
 Implements the saved session history browser (`PracticeLibrary`), staged Pages import preview (`ImportPreview`), full saved-attempt replay/judge/coaching inspector (`SavedSession`), and post-assessment continuation logger (`WorkSegmentLog`).
