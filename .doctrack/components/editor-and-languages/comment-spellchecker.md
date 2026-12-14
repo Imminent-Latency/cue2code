@@ -6,7 +6,7 @@ files:
   - lib/spelling.ts
   - lib/spelling-client.ts
   - lib/spelling-worker.ts
-last_updated: 2026-12-09
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -22,6 +22,9 @@ summary: "Provides non-intrusive, background Web Worker spellchecking exclusivel
 ---
 
 # Comment Spellchecker
+
+> [!abstract] At a glance
+> Checks spelling only inside code comments (`//`, `/* */`, Python `#`) using an `nspell` Web Worker so identifiers and string literals stay unflagged. Open this note when tuning comment tokenization (`commentWords`), `codingVocabulary`, or Monaco spelling quick fixes (`installSpelling`).
 
 ## Responsibility
 Provides non-intrusive, background Web Worker spellchecking exclusively for prose inside Java and C++ code comments, surfacing Info-level Monaco markers and Quick Fix replacement/ignore actions without flagging code identifiers or literals.

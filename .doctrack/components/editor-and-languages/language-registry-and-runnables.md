@@ -5,7 +5,7 @@ files:
   - lib/languages.ts
   - lib/java-snippets.ts
   - lib/cpp-snippets.ts
-last_updated: 2026-12-08
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -28,6 +28,9 @@ summary: "Centralizes supported programming language metadata, normalization hel
 ---
 
 # Language Registry and Snippets
+
+> [!abstract] At a glance
+> Defines `LANGUAGE_CONFIGS`, language normalization helpers, starter-code resolution, and Monaco snippet templates (`javaSnippets`, `cppSnippets`) shared across the editor, recording, and Promptbook. Open this note when adding language metadata or template completion items.
 
 ## Responsibility
 Centralizes supported programming language metadata, normalization helpers, starter-code resolution, and live-template completion snippets for Java 25 and C++23 across the IDE, recording, and Promptbook subsystems.

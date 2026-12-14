@@ -5,7 +5,7 @@ files:
   - components/code-editor.tsx
   - lib/editor-context.ts
   - lib/runnable-lines.ts
-last_updated: 2026-12-10
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/component
@@ -31,6 +31,9 @@ summary: "Provides the client-side Monaco editor and inline diff viewer (CodeEdi
 
 # Monaco Code Editor
 
+> [!abstract] At a glance
+> Wraps the client Monaco editor and inline diff viewer (`CodeEditor`), wiring LSP diagnostics, completions, code actions, hover, runnable gutter glyphs, comment spellchecking, and edit recording. Read this note when changing Monaco lifecycle options, theme resolution, replay diffing, or editor-context validation.
+
 ## Responsibility
 Provides the client-side Monaco editor and inline diff viewer (`CodeEditor`), wiring language diagnostics, semantic LSP completions, quick fixes, hover, Promptbook cursor/selection context capture, runnable entry-point gutter glyphs, comment spellchecking, and edit-stream recording.
 
@@ -41,9 +44,14 @@ Provides the client-side Monaco editor and inline diff viewer (`CodeEditor`), wi
 - **Component**: `CodeEditor(props)` renders either:
   - `monaco.editor.createDiffEditor` (`renderSideBySide: false`, `readOnly: true`) when `diffFrom !== undefined`, mounting `mountChat` on the modified editor.
   - `monaco.editor.create` with `mount`, `mountChat`, and `mountRunGlyphs` when editing or viewing a single buffer.
-- **Theme name fallback**: `resolveEditorTheme(themeName, customThemes)` (exported from `@cue2code/code-editor`) returns the name to give Monaco: the name itself when it is `"c2c-dark"`, a host theme in `customThemes`, or a Monaco built-in (`vs`, `vs-dark`, `hc-black`, `hc-light`), and `"c2c-dark"` for anything else. Monaco shows its light `vs` theme, without an error, for a name it does not know, and saved preferences can hold one: `/ide` persists the whole `EditorPreferences` object, `theme` included, and the default theme was `"duo-dark"` before it was renamed. `ensureEditorTheme` sets and returns the resolved name, and both `editor.create` calls and `createDiffEditor` use it. The saved value is left as it is; storage is not rewritten, because the loader in `packages/workbench` does not know which host themes exist. Covered by `tests/editor-theme.test.ts`. Renaming a theme id again needs no migration, but a theme picker would have to read the resolved name, not the saved one.
-- **Editor Options & Theme**: Uses idempotent `ensureEditorTheme` before creating either `createDiffEditor` or `editor.create` (`"c2c-dark"`, `vs-dark` base with dark slate/teal palette, `useShadowDOM: false` so overflow menus preserve theme CSS variables, `wordBasedSuggestions: "off"`, `snippetSuggestions: "top"`, `editContext: false`, compact gutter defaults `glyphMargin: false`, `lineNumbersMinChars: 3`, `lineDecorationsWidth: 6`, `folding: false`). Disables Monaco's built-in TypeScript validation when `@tsrs/wasm` (`markerOwner: "ts7"`) is active, maintains per-instance `/cue2code-<id>/...` multi-file JS/TS models for relative imports, and unbinds `CtrlCmd+Period` from `editor.action.quickFix`.
-- **Edit Recording & Non-Jumping Replay Sync**: Captures `onDidChangeModelContent` (suppressed while `applying.current` is syncing external `value` props) and a DOM `paste` capture listener to emit `(value, Edit[], origin)` where `origin` is `"undo" | "redo" | "paste" | "editor"`. For read-only replay and diff updates (`readOnly` or `createDiffEditor`), applies minimal UTF-16 diffs via `minimalTextChange` + `model.applyEdits` rather than `model.setValue` and restores `{ scrollTop, scrollLeft }` via `target.setScrollPosition` unless `revealLine` is explicitly passed; editable file switches continue using `editor.setValue`. Similarly, `selectionResetKey` only updates position when a non-empty selection is active.
+- **Theme resolution (`resolveEditorTheme` / `ensureEditorTheme`)**: Resolves unknown or renamed saved theme IDs (such as legacy `"duo-dark"`) to `"c2c-dark"` instead of falling back to light `vs`. Both `editor.create` and `createDiffEditor` call `ensureEditorTheme`.
+- **Editor Options & Theme**: Configures `"c2c-dark"` (`vs-dark` base with dark slate/teal palette, `useShadowDOM: false`, `wordBasedSuggestions: "off"`, `snippetSuggestions: "top"`, `editContext: false`, compact gutter defaults), disables built-in TS diagnostics when `@tsrs/wasm` (`markerOwner: "ts7"`) is active, and unbinds `CtrlCmd+Period` from `editor.action.quickFix`.
+- **Edit Recording & Replay Sync**: Captures `onDidChangeModelContent` (suppressed while `applying.current` syncs external `value` props) and DOM `paste` events to emit `(value, Edit[], origin)` (`"undo" | "redo" | "paste" | "editor"`), applying minimal UTF-16 diffs via `minimalTextChange` + `model.applyEdits` on read-only updates.
+
+> [!info]- Details: theme fallback, gutter options, and replay scroll handling
+> - **Theme fallback details**: `resolveEditorTheme(themeName, customThemes)` (exported from `@cue2code/code-editor`) keeps `"c2c-dark"`, host themes in `customThemes`, or Monaco built-ins (`vs`, `vs-dark`, `hc-black`, `hc-light`), and maps anything else to `"c2c-dark"` because `/ide` persists `EditorPreferences` across theme renames without rewriting storage (verified by `tests/editor-theme.test.ts`; the loader in `packages/workbench` does not know host themes, and a future theme picker must read the resolved name).
+> - **Gutter & multi-file JS/TS models**: Compact defaults set `glyphMargin: false`, `lineNumbersMinChars: 3`, `lineDecorationsWidth: 6`, `folding: false`, while maintaining per-instance `/cue2code-<id>/...` multi-file JS/TS models for relative imports.
+> - **Replay scroll preservation**: Read-only replay and diff updates (`readOnly` or `createDiffEditor`) avoid `model.setValue` and restore `{ scrollTop, scrollLeft }` via `target.setScrollPosition` unless `revealLine` is passed; editable file switches call `editor.setValue`, and `selectionResetKey` moves the cursor only when a non-empty selection exists.
 - **LSP Diagnostics (`scheduleDiagnostics`)**:
   - Debounced `450ms`; bypassed when `readOnly` without `onDiagnostics`, or cleared to `"Plain text"` when `disableLsp` is true. Keeps existing markers intact until new results arrive to prevent keystroke flicker, and subscribes to `monaco.editor.onDidChangeMarkers` for asynchronous JS worker status updates.
   - Keys diagnostics re-scheduling in `CoreCodeEditor` (`packages/code-editor/src/code-editor.tsx`) on a value-serialized `hostContextKey` (alongside `useMemo`-stabilized `supportContext` in `components/workspace.tsx`) so high-frequency timer re-renders (`250ms` clock ticks) cannot reset and starve the `450ms` diagnostics debounce timer.
