@@ -104,10 +104,11 @@ export function compactAuditPayload(params: {
       const p = ctx.problem as Record<string, any>;
       outCtx.problem = {
         ...(p.title ? { title: p.title } : {}),
+        ...(p.titleSlug ? { titleSlug: p.titleSlug } : {}),
         ...(p.difficulty ? { difficulty: p.difficulty } : {}),
-        ...(typeof p.description === "string"
-          ? { description: p.description.slice(0, 1200) }
-          : {}),
+        problemContextPresent: Boolean(
+          typeof p.content === "string" && p.content.length > 0,
+        ),
       };
     }
     if (Array.isArray(ctx.javaAssistance)) {

@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { c2cEnv } from "./env.mjs";
 import { dataGeneration, operationJournal } from "./data-environment";
 import { getPlatformContext } from "./platform/context";
+import { normalizeSafeError } from "./secret-redaction";
 export function localRequest(req: Request): Promise<void> | void {
   const ctx = getPlatformContext();
   if (ctx?.requestAuthorized) {
@@ -56,8 +57,9 @@ export function failure(error: unknown) {
     typeof rawStatus === "number" && rawStatus >= 400 && rawStatus < 600
       ? rawStatus
       : 400;
-  return json(
-    { error: error instanceof Error ? error.message : "Request failed" },
-    status,
-  );
+  const safeMessage =
+    error instanceof Error
+      ? normalizeSafeError(error, { httpStatus: status, fallback: "Request failed", maxLength: 500 }).message
+      : "Request failed";
+  return json({ error: safeMessage }, status);
 }

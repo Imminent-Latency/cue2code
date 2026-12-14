@@ -7,6 +7,7 @@ import { latestCoaching } from "@/lib/coaching";
 import { latestReflection } from "@/lib/reflection";
 import { sandboxMode } from "@/lib/practice-storage.mjs";
 import { demoProblem } from "@/lib/demo";
+import { canonicalDemoProblem } from "@/lib/problem-content";
 import { languageIdSchema } from "@/lib/languages";
 import { listProfiles, resolveProfileLanguage } from "@/lib/profiles";
 import { buildRatingProfile } from "@/lib/rating-profile";
@@ -135,9 +136,16 @@ export async function POST(req: Request) {
     if (body.problem.locked)
       throw new Error("This problem is unavailable to your connected account.");
 
-    let problemToCreate = body.problem;
+    const isDemoLaunch = body.problem.titleSlug === demoProblem.titleSlug;
+    let problemToCreate = isDemoLaunch
+      ? canonicalDemoProblem()
+      : (() => {
+          // Strip unverified client supportCode unless supplied by a saved prescription.
+          const { supportCode: _ignoredSupport, ...rest } = body.problem;
+          return rest;
+        })();
     let launchMeta: Parameters<typeof target.create>[5] | undefined;
-    if (body.prescriptionId && !demonstration) {
+    if (body.prescriptionId && !demonstration && !isDemoLaunch) {
       const savedById = await listSavedPrescriptionsById(target);
       const existingRec = savedById.get(body.prescriptionId);
       const currentKey = existingRec
@@ -168,11 +176,8 @@ export async function POST(req: Request) {
           .supportCode;
         if (prescribedSupport) {
           problemToCreate = {
-            ...body.problem,
-            supportCode: {
-              ...prescribedSupport,
-              ...body.problem.supportCode,
-            },
+            ...problemToCreate,
+            supportCode: prescribedSupport,
           };
         }
         const chosenMinutes = Math.round(body.budgetMs / 60_000);

@@ -27,6 +27,15 @@ import {
   type OpenAiCompatStructuredMode,
   type ResolvedOpenAiCompatProvider,
 } from "./openai-compat-store";
+import {
+  normalizeSafeError,
+  redactStringPatterns,
+  withSecretRedactionScope,
+} from "./secret-redaction";
+import {
+  projectToolTraceArgs,
+  stripVerbatimProblemContentDeep,
+} from "./problem-content";
 
 const MAX_TOOL_ROUNDS = 24;
 const MODEL_CATALOG_TTL_MS = 60_000;
@@ -171,14 +180,55 @@ function prioritizeCatalogIds(
     .slice(0, limit);
 }
 
+function collectProviderSecrets(
+  provider: ResolvedOpenAiCompatProvider,
+  extraHeaders?: Record<string, string>,
+): string[] {
+  const out: string[] = [];
+  const pushVal = (v: unknown) => {
+    if (typeof v !== "string" || !v.trim()) return;
+    out.push(v);
+    const scheme = /^(?:Bearer|Basic|Digest|Token)\s+(.+)$/i.exec(v.trim());
+    if (scheme?.[1]) out.push(scheme[1]);
+  };
+  pushVal(provider.resolvedApiKey);
+  for (const map of [provider.defaultHeaders, provider.headers, extraHeaders]) {
+    if (!map) continue;
+    for (const [k, v] of Object.entries(map)) {
+      if (/^(?:authorization|proxy-authorization|x-api-key|x-auth-token|x-session-token|cookie|x-csrf)/i.test(k)) {
+        pushVal(v);
+      }
+    }
+  }
+  return out;
+}
+
 function sanitizeHttpErrorBody(status: number, bodyText: string): string {
-  const compact = bodyText
-    .replace(/\bBearer\s+[^\s"']+/gi, "Bearer [REDACTED]")
-    .replace(/\bsk-[a-zA-Z0-9_-]{12,}/g, "[REDACTED]")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!compact) return `HTTP ${status}`;
-  return `HTTP ${status}: ${compact.slice(0, 320)}`;
+  let errCode = "";
+  let messageSource = bodyText;
+  try {
+    const parsed = JSON.parse(bodyText);
+    const errObj = parsed?.error;
+    if (errObj && typeof errObj === "object") {
+      errCode = [errObj.type, errObj.code]
+        .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        .map((x) => redactStringPatterns(x.trim()).slice(0, 40))
+        .join("/");
+      if (typeof errObj.message === "string" && errObj.message.trim()) {
+        messageSource = errObj.message;
+      }
+    }
+  } catch {
+    /* Fall back to normalized raw body text. */
+  }
+  const safe = normalizeSafeError(messageSource, {
+    httpStatus: status,
+    retryable: status === 429 || status >= 500,
+    fallback: "",
+    maxLength: 260,
+  });
+  const label = errCode ? `HTTP ${status} ${errCode}` : `HTTP ${status}`;
+  return safe.message ? `${label}: ${safe.message}` : label;
 }
 
 async function fetchJsonWithTimeout(
@@ -731,25 +781,42 @@ export class OpenAiCompatRuntime {
           reqCtx.rawModel = activeRawModel;
           reqCtx.modelId = `openai-compat/${activeProvider.id}/${activeRawModel}`;
 
-          const body: Record<string, any> = {
-            model: activeRawModel,
-            messages,
-          };
-          if (includeReasoningEffort) {
-            body.reasoning_effort = options.effort;
-          }
-          const toolsAttached = Boolean(
-            allowTools && toolsEnabled && sanitizedTools.length > 0,
+          const attemptSecrets = collectProviderSecrets(
+            activeProvider,
+            before?.extraHeaders,
           );
-          if (toolsAttached) {
-            body.tools = sanitizedTools;
-            body.tool_choice = "auto";
-          }
-          if (!toolsAttached) {
-            if (
-              structuredCapability === "json_schema" ||
-              structuredCapability === "auto"
-            ) {
+          const outcome = await withSecretRedactionScope(attemptSecrets, async () => {
+            const body: Record<string, any> = {
+              model: activeRawModel,
+              messages,
+            };
+            if (includeReasoningEffort) {
+              body.reasoning_effort = options.effort;
+            }
+            const toolsAttached = Boolean(
+              allowTools && toolsEnabled && sanitizedTools.length > 0,
+            );
+            if (toolsAttached) {
+              body.tools = sanitizedTools;
+              body.tool_choice = "auto";
+            }
+            if (!toolsAttached) {
+              if (
+                structuredCapability === "json_schema" ||
+                structuredCapability === "auto"
+              ) {
+                body.response_format = {
+                  type: "json_schema",
+                  json_schema: {
+                    name: "structured_output",
+                    strict: false,
+                    schema: cleanOutputSchema,
+                  },
+                };
+              } else if (structuredCapability === "json_object") {
+                body.response_format = { type: "json_object" };
+              }
+            } else if (structuredCapability === "json_schema") {
               body.response_format = {
                 type: "json_schema",
                 json_schema: {
@@ -758,48 +825,147 @@ export class OpenAiCompatRuntime {
                   schema: cleanOutputSchema,
                 },
               };
-            } else if (structuredCapability === "json_object") {
-              body.response_format = { type: "json_object" };
             }
-          } else if (structuredCapability === "json_schema") {
-            body.response_format = {
-              type: "json_schema",
-              json_schema: {
-                name: "structured_output",
-                strict: false,
-                schema: cleanOutputSchema,
-              },
-            };
-          }
 
-          let res: { status: number; ok: boolean; headers: Headers; text: string };
-          try {
-            res = await fetchJsonWithTimeout(
-              `${activeProvider.baseUrl}/chat/completions`,
-              {
-                method: "POST",
-                headers: buildHeaders(activeProvider, {
-                  "Content-Type": "application/json",
-                  Accept: "application/json",
-                  ...(before?.extraHeaders ?? {}),
-                }),
-                body: JSON.stringify(body),
-              },
-              remaining,
-              signal,
-            );
-          } catch (fetchErr) {
-            if (
-              fetchErr instanceof AgentInterruptedError ||
-              signal?.aborted
-            ) {
-              throw fetchErr;
+            let res: { status: number; ok: boolean; headers: Headers; text: string };
+            try {
+              res = await fetchJsonWithTimeout(
+                `${activeProvider.baseUrl}/chat/completions`,
+                {
+                  method: "POST",
+                  headers: buildHeaders(activeProvider, {
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                    ...(before?.extraHeaders ?? {}),
+                  }),
+                  body: JSON.stringify(body),
+                },
+                remaining,
+                signal,
+              );
+            } catch (fetchErr) {
+              if (
+                fetchErr instanceof AgentInterruptedError ||
+                signal?.aborted
+              ) {
+                throw fetchErr;
+              }
+              const msg = normalizeSafeError(fetchErr, {
+                retryable: true,
+                fallback: "Network request failed.",
+              }).message;
+              const decision = await gateway?.onUpstreamError?.(reqCtx, {
+                message: msg,
+                retryable: true,
+              });
+              if (decision?.action === "retry" && gatewayFailovers < 2) {
+                gatewayFailovers++;
+                activeProvider = assertProviderConfiguredForUse(
+                  getOpenAiCompatProvider(decision.providerId),
+                  decision.providerId,
+                );
+                activeRawModel = decision.rawModel;
+                transientRetries = 0;
+                failoverRetry = true;
+                return { kind: "continue" as const };
+              } else if (decision?.action === "abort") {
+                throw new Error(
+                  normalizeSafeError(decision.reason || msg).message,
+                );
+              } else {
+                throw new Error(msg);
+              }
             }
-            const msg =
-              fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+
+            if (res.ok) {
+              let parsedJson: any;
+              try {
+                parsedJson = JSON.parse(res.text);
+              } catch {
+                const safeParseErr = normalizeSafeError(res.text, {
+                  httpStatus: res.status,
+                  fallback: "Malformed JSON response",
+                });
+                throw new Error(
+                  `${activeProvider.name} returned malformed JSON (HTTP ${res.status}: ${safeParseErr.message})`,
+                );
+              }
+              const usageObj = parsedJson?.usage;
+              const numOrUndef = (v: unknown) =>
+                typeof v === "number" && Number.isFinite(v)
+                  ? Math.max(0, Math.round(v))
+                  : undefined;
+              const inputTokens = numOrUndef(
+                usageObj?.prompt_tokens ??
+                  usageObj?.input_tokens ??
+                  usageObj?.inputTokens,
+              );
+              const cachedInputTokens = numOrUndef(
+                usageObj?.prompt_tokens_details?.cached_tokens ??
+                  usageObj?.input_tokens_details?.cached_tokens ??
+                  usageObj?.cached_input_tokens ??
+                  usageObj?.cachedInputTokens,
+              );
+              const outputTokens = numOrUndef(
+                usageObj?.completion_tokens ??
+                  usageObj?.output_tokens ??
+                  usageObj?.outputTokens,
+              );
+              await gateway?.afterResponse?.(reqCtx, {
+                ...(inputTokens !== undefined ? { inputTokens } : {}),
+                ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}),
+                ...(outputTokens !== undefined ? { outputTokens } : {}),
+                durationMs: Date.now() - t0,
+              });
+              return { kind: "return" as const, value: parsedJson };
+            }
+
+            // Downgrade optional OpenAI params on 400/422 compatibility rejections.
+            if (res.status === 400 || res.status === 422) {
+              const lower = res.text.toLowerCase();
+              if (
+                toolsAttached &&
+                (lower.includes("does not support tools") ||
+                  (lower.includes("tool") && lower.includes("not support")))
+              ) {
+                toolsEnabled = false;
+                downgradeContinue = true;
+                return { kind: "continue" as const };
+              }
+              if (
+                includeReasoningEffort &&
+                (lower.includes("reasoning_effort") ||
+                  lower.includes("unknown parameter") ||
+                  lower.includes("unrecognized"))
+              ) {
+                includeReasoningEffort = false;
+                downgradeContinue = true;
+                return { kind: "continue" as const };
+              }
+              if (
+                body.response_format &&
+                (lower.includes("response_format") ||
+                  lower.includes("json_schema") ||
+                  lower.includes("json_object") ||
+                  lower.includes("schema") ||
+                  lower.includes("strict"))
+              ) {
+                if (body.response_format.type === "json_schema") {
+                  structuredCapability = "json_object";
+                } else {
+                  structuredCapability = "prompt";
+                }
+                downgradeContinue = true;
+                return { kind: "continue" as const };
+              }
+            }
+
+            const retryable = isRetryableHttpFailure(res.status, res.text);
+            const sanitizedMsg = `${activeProvider.name} request failed (${sanitizeHttpErrorBody(res.status, res.text)})`;
             const decision = await gateway?.onUpstreamError?.(reqCtx, {
-              message: msg,
-              retryable: true,
+              status: res.status,
+              message: sanitizedMsg,
+              retryable,
             });
             if (decision?.action === "retry" && gatewayFailovers < 2) {
               gatewayFailovers++;
@@ -810,118 +976,27 @@ export class OpenAiCompatRuntime {
               activeRawModel = decision.rawModel;
               transientRetries = 0;
               failoverRetry = true;
-            } else if (decision?.action === "abort") {
-              throw new Error(decision.reason || msg);
-            } else {
-              throw fetchErr;
+              return { kind: "continue" as const };
             }
-            continue;
-          }
+            if (decision?.action === "abort") {
+              throw new Error(
+                normalizeSafeError(decision.reason || sanitizedMsg).message,
+              );
+            }
 
-          if (res.ok) {
-            const parsedJson = JSON.parse(res.text);
-            const usageObj = parsedJson?.usage;
-            const numOrUndef = (v: unknown) =>
-              typeof v === "number" && Number.isFinite(v)
-                ? Math.max(0, Math.round(v))
-                : undefined;
-            const inputTokens = numOrUndef(
-              usageObj?.prompt_tokens ??
-                usageObj?.input_tokens ??
-                usageObj?.inputTokens,
-            );
-            const cachedInputTokens = numOrUndef(
-              usageObj?.prompt_tokens_details?.cached_tokens ??
-                usageObj?.input_tokens_details?.cached_tokens ??
-                usageObj?.cached_input_tokens ??
-                usageObj?.cachedInputTokens,
-            );
-            const outputTokens = numOrUndef(
-              usageObj?.completion_tokens ??
-                usageObj?.output_tokens ??
-                usageObj?.outputTokens,
-            );
-            await gateway?.afterResponse?.(reqCtx, {
-              ...(inputTokens !== undefined ? { inputTokens } : {}),
-              ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}),
-              ...(outputTokens !== undefined ? { outputTokens } : {}),
-              durationMs: Date.now() - t0,
-            });
-            return parsedJson;
-          }
-
-          // Downgrade optional OpenAI params on 400/422 compatibility rejections.
-          if (res.status === 400 || res.status === 422) {
-            const lower = res.text.toLowerCase();
-            if (
-              toolsAttached &&
-              (lower.includes("does not support tools") ||
-                (lower.includes("tool") && lower.includes("not support")))
-            ) {
-              toolsEnabled = false;
-              downgradeContinue = true;
-              continue;
-            }
-            if (
-              includeReasoningEffort &&
-              (lower.includes("reasoning_effort") ||
-                lower.includes("unknown parameter") ||
-                lower.includes("unrecognized"))
-            ) {
-              includeReasoningEffort = false;
-              downgradeContinue = true;
-              continue;
-            }
-            if (
-              body.response_format &&
-              (lower.includes("response_format") ||
-                lower.includes("json_schema") ||
-                lower.includes("json_object") ||
-                lower.includes("schema") ||
-                lower.includes("strict"))
-            ) {
-              if (body.response_format.type === "json_schema") {
-                structuredCapability = "json_object";
-              } else {
-                structuredCapability = "prompt";
+            if (retryable && transientRetries < 2) {
+              transientRetries++;
+              const waitMs = retryAfterMs(res.headers, 1500 * transientRetries);
+              if (Date.now() + waitMs < deadline) {
+                waitRetryMs = waitMs;
+                return { kind: "continue" as const };
               }
-              downgradeContinue = true;
-              continue;
             }
-          }
 
-          const retryable = isRetryableHttpFailure(res.status, res.text);
-          const sanitizedMsg = `${activeProvider.name} request failed (${sanitizeHttpErrorBody(res.status, res.text)})`;
-          const decision = await gateway?.onUpstreamError?.(reqCtx, {
-            status: res.status,
-            message: sanitizedMsg,
-            retryable,
+            throw new Error(sanitizedMsg);
           });
-          if (decision?.action === "retry" && gatewayFailovers < 2) {
-            gatewayFailovers++;
-            activeProvider = assertProviderConfiguredForUse(
-              getOpenAiCompatProvider(decision.providerId),
-              decision.providerId,
-            );
-            activeRawModel = decision.rawModel;
-            transientRetries = 0;
-            failoverRetry = true;
-            continue;
-          }
-          if (decision?.action === "abort") {
-            throw new Error(decision.reason || sanitizedMsg);
-          }
-
-          if (retryable && transientRetries < 2) {
-            transientRetries++;
-            const waitMs = retryAfterMs(res.headers, 1500 * transientRetries);
-            if (Date.now() + waitMs < deadline) {
-              waitRetryMs = waitMs;
-              continue;
-            }
-          }
-
-          throw new Error(sanitizedMsg);
+          if (outcome.kind === "return") return outcome.value;
+          continue;
         } finally {
           await before?.release?.();
           if (waitRetryMs > 0) {
@@ -1213,7 +1288,9 @@ export class OpenAiCompatRuntime {
               options.trace?.event("tool.started", {
                 callId,
                 tool: toolName,
-                input: argError ? rawArgs : parsedArgs,
+                input: argError
+                  ? rawArgs
+                  : projectToolTraceArgs(toolName, parsedArgs),
               });
               const result = argError
                 ? { ok: false, data: { error: argError } }
@@ -1342,9 +1419,15 @@ export class OpenAiCompatRuntime {
       throwIfAborted(turnOpts.signal);
       const ordinal = ++stepOrdinal;
       const deadline = Date.now() + turnOpts.timeoutMs;
+      const strippedUserText = stripVerbatimProblemContentDeep(userText);
+      const safeUserPayload =
+        typeof strippedUserText === "string"
+          ? strippedUserText.slice(0, 12_000)
+          : strippedUserText;
       options.trace?.event("turn.input", {
         ordinal,
-        payload: userText.slice(0, 12_000),
+        payload: safeUserPayload,
+        charLength: userText.length,
         effort: options.effort,
       });
       options.trace?.event("turn.started", { ordinal, turnId: sessionId });
@@ -1367,21 +1450,35 @@ export class OpenAiCompatRuntime {
         if (includeReasoningEffort) {
           body.reasoning_effort = options.effort;
         }
-        const res = await fetchJsonWithTimeout(
-          `${provider.baseUrl}/chat/completions`,
-          {
-            method: "POST",
-            headers: buildHeaders(provider, {
-              "Content-Type": "application/json",
-              Accept: "application/json",
-            }),
-            body: JSON.stringify(body),
-          },
-          remaining,
-          turnOpts.signal,
+        const res = await withSecretRedactionScope(
+          collectProviderSecrets(provider),
+          () =>
+            fetchJsonWithTimeout(
+              `${provider.baseUrl}/chat/completions`,
+              {
+                method: "POST",
+                headers: buildHeaders(provider, {
+                  "Content-Type": "application/json",
+                  Accept: "application/json",
+                }),
+                body: JSON.stringify(body),
+              },
+              remaining,
+              turnOpts.signal,
+            ),
         );
         if (res.ok) {
-          completion = JSON.parse(res.text);
+          try {
+            completion = JSON.parse(res.text);
+          } catch {
+            const safeParseErr = normalizeSafeError(res.text, {
+              httpStatus: res.status,
+              fallback: "Malformed JSON response",
+            });
+            throw new Error(
+              `${provider.name} returned malformed JSON (HTTP ${res.status}: ${safeParseErr.message})`,
+            );
+          }
           break;
         }
         if (

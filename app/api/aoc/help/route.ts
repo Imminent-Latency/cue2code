@@ -16,6 +16,7 @@ import { languageIdSchema } from "@/lib/languages";
 import { normalizePromptbookThreadId } from "@/lib/promptbook";
 import { aocDatabase } from "@/lib/aoc-store";
 import { AOC_YEAR, type AocHelpEntry } from "@/lib/aoc-types";
+import { normalizeSafeError } from "@/lib/secret-redaction";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -78,6 +79,13 @@ const postSchema = z.discriminatedUnion("action", [
   }),
 ]);
 
+function isProtectedAocPath(filePath?: string): boolean {
+  if (!filePath) return false;
+  const norm = filePath.trim().replace(/\\/g, "/").toLowerCase();
+  const base = norm.split("/").pop() ?? norm;
+  return base === "input.txt" || base === ".aoc-input";
+}
+
 export async function GET(req: Request) {
   try {
     await localRequest(req);
@@ -136,6 +144,18 @@ export async function POST(req: Request) {
           "Lookup interrupted before it finished.",
         )
       : existingBeforeAsk;
+    const protectedSelection =
+      isProtectedAocPath(body.activeFile) ||
+      isProtectedAocPath(body.editor?.file) ||
+      isProtectedAocPath(body.entryPath);
+    const safeEditor = protectedSelection ? undefined : body.editor;
+    const safeActiveFile = isProtectedAocPath(body.activeFile)
+      ? undefined
+      : body.activeFile;
+    const safeEntryPath = isProtectedAocPath(body.entryPath)
+      ? undefined
+      : body.entryPath;
+
     const pendingEntry: AocHelpEntry = {
       id: body.id,
       ...(body.threadId ? { threadId: body.threadId } : {}),
@@ -143,10 +163,10 @@ export async function POST(req: Request) {
       question: body.question,
       askedAt: Date.now(),
       state: "pending",
-      editor: body.editor,
+      ...(safeEditor ? { editor: safeEditor } : {}),
       ...(body.part ? { part: body.part } : {}),
-      ...(body.activeFile ? { activeFile: body.activeFile } : {}),
-      ...(body.entryPath ? { entryPath: body.entryPath } : {}),
+      ...(safeActiveFile ? { activeFile: safeActiveFile } : {}),
+      ...(safeEntryPath ? { entryPath: safeEntryPath } : {}),
       ...(body.sessionId ? { sessionId: body.sessionId } : {}),
     };
     await store.upsertHelp(body.day, pendingEntry, AOC_YEAR);
@@ -164,8 +184,9 @@ export async function POST(req: Request) {
             trace.event("workflow.input", {
               aocDay: body.day,
               language: body.language,
-              question: body.question,
+              questionLength: body.question.length,
               ...(body.threadId ? { threadId: body.threadId } : {}),
+              protectedContextOmitted: protectedSelection,
             });
             throwIfAborted();
             const activeThread = normalizePromptbookThreadId(body.threadId);
@@ -180,12 +201,17 @@ export async function POST(req: Request) {
               .map((h) => ({
                 question: h.question,
                 answer: h.answer,
-                editor: h.editor,
+                editor:
+                  isProtectedAocPath(h.activeFile) ||
+                  isProtectedAocPath(h.entryPath) ||
+                  isProtectedAocPath(h.editor?.file)
+                    ? undefined
+                    : h.editor,
               }));
             const result = await answerJavaReference(
               body.question,
               priorHistory,
-              body.editor,
+              safeEditor,
               undefined,
               body.language,
             );
@@ -219,9 +245,10 @@ export async function POST(req: Request) {
           state: "failed",
           error: isAgentInterruptedError(err)
             ? "Stopped by user."
-            : err instanceof Error
-              ? err.message
-              : "Reference lookup failed.",
+            : normalizeSafeError(err, {
+                fallback: "Reference lookup failed.",
+                maxLength: 500,
+              }).message,
         },
         AOC_YEAR,
       );

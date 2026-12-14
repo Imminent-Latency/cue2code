@@ -19,7 +19,7 @@ files:
   - lib/problem-content.ts
   - lib/client-problem-cache.ts
   - packages/runtimes/src/asset-urls.ts
-last_updated: 2026-12-13
+last_updated: 2026-12-14
 status: active
 tags:
   - doctrack/type/feature
@@ -33,9 +33,9 @@ tags:
 Provides vendor-neutral extension seams for request authorization, runtime capability gating, LLM gateway concurrency/failover/metering, background job dispatching, distributed abort/lock coordination, trace preprocessing, pluggable binary object storage (`BlobStore`), zero-verbatim third-party problem persistence with client-side IndexedDB caching, and external WASM runtime asset hosting.
 
 ## Key Modules
-- **`lib/platform/`**: `AsyncLocalStorage` context (`withPlatformContext`, `getPlatformContext`, `setDefaultPlatformContext`, `withLlmPriority`, `getLlmPriority`), runtime capabilities (`getCapabilities`, `hasCapability`, `assertCapability`, `isEvalSuiteEnabled`, `isEvalSuiteEnvEnabled` — with `evalSuite` defaulting to `false` unless opted in via `C2C_ENABLE_EVAL_SUITE=1` and never overridden past explicit `capabilities.evalSuite`), and hook contracts (`JobDispatcher`, `RunCoordinator`, `LlmGatewayHooks`, `PracticeSessionUsage`, `TracePreprocessor`).
+- **`lib/platform/`**: `AsyncLocalStorage` context (`withPlatformContext`, `getPlatformContext`, `setDefaultPlatformContext`, `withLlmPriority`, `getLlmPriority`), runtime capabilities (`getCapabilities`, `hasCapability`, `assertCapability`, `isEvalSuiteEnabled`, `isEvalSuiteEnvEnabled` — with `evalSuite` defaulting to `false` unless opted in via `C2C_ENABLE_EVAL_SUITE=1` and never overridden past explicit `capabilities.evalSuite`), and hook contracts (`JobDispatcher`, `RunCoordinator`, `LlmGatewayHooks`, `PracticeSessionUsage`, `TracePreprocessor`, `TraceStoragePolicy`, `observeSanitizationMetric`).
 - **`lib/blob/`**: Async binary storage contract (`BlobStore`), local `NodeFsBlobStore`, `withBlobStore` tenant isolation, and `runBlobStoreConformanceSuite()`. Consumed by `ReviewFlags` (`lib/review-flags.ts`) and `/api/review-flags`.
-- **`lib/problem-content.ts`**: Central policy helpers (`sha256Hex`, `isFirstPartyProblem`, `stripLeetCodeProblemForStorage`, `hydrateTransientProblem`, `stripAocDayForStorage`, `stripVerbatimProblemContentDeep`) enforced across `AttemptStore`, `AocStore`, `TraceStore`, `AiFeedbackStore`, and `ReviewFlags`.
+- **`lib/problem-content.ts`**: Central policy helpers (`sha256Hex`, `DEMO_CONTENT_SHA256`, `canonicalDemoProblem`, `isFirstPartyProblem`, `stripLeetCodeProblemForStorage`, `hydrateTransientProblem`, `stripAocDayForStorage`, `stripVerbatimProblemContentDeep`) enforced across `AttemptStore`, `AocStore`, `TraceStore`, `AiFeedbackStore`, and `ReviewFlags` with server-verified first-party digest validation and fail-closed bounded traversal.
 - **`lib/client-problem-cache.ts`**: Browser IndexedDB (`c2c-problem-cache`) storage and in-memory preservation helpers (`preserveHydratedProblem`, `preserveHydratedAocDay`) for LeetCode statements/starters and AoC puzzle HTML/examples/inputs, integrated into `lib/browser.ts` (`Recorder.acceptAttempt`), `components/workspace.tsx`, `components/practice-library.tsx`, `components/java-help.tsx`, `components/aoc-view.tsx`, `components/aoc-workbench.tsx`, and `components/aoc-help.tsx`.
 - **`packages/runtimes/src/asset-urls.ts`**: `resolveRuntimeAssetBaseUrl`, `runtimeAssetUrl`, `runtimeWorkerUrl`, `workerRuntimeAssetUrl`, and `runtimeFetchInit` keeping worker scripts same-origin while allowing `NEXT_PUBLIC_C2C_RUNTIMES_BASE_URL` to serve binary WASM assets via anonymous CORS.
 

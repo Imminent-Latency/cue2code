@@ -37,7 +37,7 @@ import { store } from "@/lib/store";
 import { localRequest, json, failure } from "@/lib/http";
 import { z } from "zod";
 import { editorContextSchema } from "@/lib/editor-context";
-import { hydrateTransientProblem } from "@/lib/problem-content";
+import { hasProblemTextOverlap, hydrateTransientProblem } from "@/lib/problem-content";
 import { problemSchema } from "@/lib/validation";
 import type { Attempt } from "@/lib/types";
 export const runtime = "nodejs";
@@ -152,7 +152,14 @@ export async function POST(req: Request) {
               : "practice",
         },
         async (trace) => {
-          trace.event("workflow.input", body);
+          trace.event("workflow.input", {
+            action: body.action,
+            id: body.id,
+            hasProblemSnapshot: Boolean(body.problemSnapshot),
+            hasMessage: Boolean(body.message),
+            ...(body.message?.focus ? { focus: body.message.focus } : {}),
+            ...(body.scope ? { scope: body.scope } : {}),
+          });
           if (body.action === "reflect" || body.action === "prepare") {
             if (a.jobs.some((j) => ["judging", "sending"].includes(j.state)))
               throw new Error(
@@ -264,6 +271,24 @@ export async function POST(req: Request) {
             );
           }
           trace.event("workflow.saved", { attemptId: a.id, action: body.action });
+          const metricHook = getPlatformContext()?.observeSanitizationMetric;
+          if (metricHook && body.problemSnapshot?.content) {
+            const finalAttempt = await db.get(a.id).catch(() => undefined);
+            const texts: string[] = [];
+            for (const msg of finalAttempt?.reflection?.messages ?? []) {
+              if (msg.role === "assistant" && msg.text) texts.push(msg.text);
+            }
+            const latestEval = finalAttempt?.evaluations?.at(-1);
+            if (latestEval?.summary) texts.push(latestEval.summary);
+            const hit = texts.some((t) =>
+              hasProblemTextOverlap(
+                t,
+                body.problemSnapshot!.content,
+                body.problemSnapshot!.exampleInputs?.raw,
+              ),
+            );
+            metricHook({ kind: "model.echo.overlap", hit });
+          }
         },
       ),
     );

@@ -19,6 +19,7 @@ import { JavaResearch, technicalClaimsSchema } from "./java-research";
 import { languageConfig, type LanguageId } from "./languages";
 import { getReferenceProvider } from "./harnesses/reference-help/registry";
 import type { OpenAiCompatRuntime } from "./openai-compat-runtime";
+import { omitOverlappingProblemOutput } from "./problem-content";
 import { applyEdits, replay } from "./recording";
 import {
   buildAttemptLearnerAliases,
@@ -2076,11 +2077,32 @@ export async function runReflectionCoachSdk(params: {
       for (let i = 0; i < fences.length; i++) {
         const block = fences[i]!;
         const mutBefore = builder.getMutationCount();
+        const cellStartedAt = Date.now();
         const res = await executeCell(block);
+        const cellDurationMs = Date.now() - cellStartedAt;
         if (builder.getMutationCount() > mutBefore || (res.helperCalls > 0 && !isTrivialCellCode(block) && block !== lastCellSig)) {
           roundMadeProgress = true;
         }
         lastCellSig = block;
+        const pContent = params.attempt.problem.content;
+        const pExRaw = params.attempt.problem.exampleInputs?.raw;
+        params.trace?.event("sdk.cell.receipt", {
+          format: "sdk-cell-receipt.v1",
+          round: rounds,
+          cellIndex: i + 1,
+          cellCount: fences.length,
+          ok: res.ok,
+          durationMs: cellDurationMs,
+          ...(res.stdout
+            ? { stdout: omitOverlappingProblemOutput(res.stdout, pContent, pExRaw) }
+            : {}),
+          ...(res.result !== undefined
+            ? { result: omitOverlappingProblemOutput(res.result, pContent, pExRaw) }
+            : {}),
+          ...(res.errorText
+            ? { traceback: omitOverlappingProblemOutput(res.errorText, pContent, pExRaw) }
+            : {}),
+        });
         const header = `[Cell ${i + 1}/${fences.length} ${res.ok ? "OK" : "ERROR"}]`;
         const parts: string[] = [header];
         if (res.stdout) parts.push(`stdout:\n${res.stdout}`);

@@ -4,7 +4,7 @@ type: index
 doctrack_version: "4.0.0"
 monorepo: false
 initialized: 2026-12-05
-last_updated: 2026-12-13
+last_updated: 2026-12-14
 tags:
   - doctrack/type/index
   - doctrack/status/active
@@ -429,6 +429,7 @@ flowchart TD
 | components/aoc-file-tree.tsx                               | advent-of-code-workbench         | aoc-workbench-ui                  |
 | components/aoc-workbench.tsx                               | advent-of-code-workbench         | aoc-workbench-ui                  |
 | lib/agent-traces.ts                                        | diagnostics-feedback-and-reports | agent-traces-and-workflow-graph   |
+| lib/secret-redaction.ts                                    | diagnostics-feedback-and-reports | agent-traces-and-workflow-graph   |
 | lib/agent-trace-types.ts                                   | diagnostics-feedback-and-reports | agent-traces-and-workflow-graph   |
 | lib/agent-trace-presentation.ts                            | diagnostics-feedback-and-reports | agent-traces-and-workflow-graph   |
 | lib/agent-workflow-graph.ts                                | diagnostics-feedback-and-reports | agent-traces-and-workflow-graph   |
@@ -544,6 +545,9 @@ flowchart TD
 | lib/blob/json-artifact.ts                                  | platform-runtime-and-blob-seams   | diagnostic-artifact-rollback     |
 | lib/diagnostic-bundle-artifacts.ts                          | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |
 | lib/diagnostic-bundle-archive.ts                            | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |
+| lib/boundary-pii.ts                                         | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |
+| tests/sanitization-canary.test.ts                           | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |
+| tests/report-redaction-canary.test.ts                       | diagnostics-feedback-and-reports  | report-problem-page-inspector    |
 | tools/mirror-diagnostic-bundles.ts                          | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |
 | tools/diagnostic-bundle-archive.ts                           | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |
 | tests/diagnostic-bundle-artifacts.test.ts                    | diagnostics-feedback-and-reports  | diagnostic-artifact-rollback     |

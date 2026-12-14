@@ -117,6 +117,31 @@ export interface TracePreprocessor {
   }): unknown;
 }
 
+export interface TraceStoragePolicy {
+  /** Maximum serialized UTF-8 bytes allowed per stored trace event. */
+  maxEventBytes?: number;
+  /** Maximum traversal nodes when stripping/redacting nested trace payloads. */
+  maxTraversalNodes?: number;
+  /** Replace identical same-run `turn.input.payload` with a reference to committed `request.input`. */
+  dedupTurnInputRefs?: boolean;
+  /** Intern stage-distinct static prompts and schemas in `trace_static_blobs`. */
+  internStaticBlobs?: boolean;
+}
+
+export interface SanitizationMetricEvent {
+  kind:
+    | "trace.event.compacted"
+    | "trace.event.field_omitted"
+    | "model.echo.overlap";
+  eventKind?: string;
+  role?: string;
+  bytesBefore?: number;
+  bytesAfter?: number;
+  staticRefHit?: boolean;
+  turnInputRefHit?: boolean;
+  hit?: boolean;
+}
+
 export interface AiPreferences {
   mode: "managed" | "custom";
   allowManagedFallback: boolean;
@@ -224,4 +249,6 @@ export interface PlatformContext {
   llmGateway?: LlmGatewayHooks;
   practiceSessionUsage?: PracticeSessionUsage;
   tracePreprocessor?: TracePreprocessor;
+  traceStoragePolicy?: TraceStoragePolicy;
+  observeSanitizationMetric?: (metric: SanitizationMetricEvent) => void;
 }

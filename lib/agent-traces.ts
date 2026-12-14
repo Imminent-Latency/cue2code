@@ -11,6 +11,23 @@ import { c2cEnv } from "./env.mjs";
 import { getPlatformContext } from "./platform/context";
 import { stripVerbatimProblemContentDeep } from "./problem-content";
 import {
+  normalizeSafeError,
+  redact,
+  redactStringPatterns,
+  registerProcessSecrets,
+  withSecretRedactionScope,
+} from "./secret-redaction";
+import { scrubIncidentalPii, scrubPortableArchivePii } from "./boundary-pii";
+export {
+  normalizeSafeError,
+  redact,
+  redactStringPatterns,
+  registerProcessSecrets,
+  scrubIncidentalPii,
+  scrubPortableArchivePii,
+  withSecretRedactionScope,
+};
+import {
   activeProfileId,
   diagnosticsFileFor,
   sandboxMode,
@@ -223,88 +240,331 @@ const shared = globalThis as typeof globalThis & {
   duoTraceScope?: AsyncLocalStorage<AgentTrace>;
   duoTraceStores?: Map<string, TraceStore>;
   duoTraceInstance?: string;
-  duoTraceWarning?: string;
 };
 export const traceScope = (shared.duoTraceScope ??=
   new AsyncLocalStorage<AgentTrace>());
 const instance = (shared.duoTraceInstance ??= randomUUID());
-export const traceHealth = () => shared.duoTraceWarning ?? null;
+export const traceHealth = (): string | null => null;
 async function safeAsync<T>(
   fn: () => Promise<T> | undefined,
+  store?: TraceStore,
 ): Promise<T | undefined> {
   try {
     return await fn();
-  } catch (e) {
-    shared.duoTraceWarning = `Some diagnostics could not be saved: ${redact(String(e))}`;
+  } catch {
+    store?.recordDegraded();
     return undefined;
   }
 }
-// Deliberately exclude credentials, account protocol, stderr and private reasoning.
-// Token usage counters are numbers and are not credentials.
-export function redact(value: unknown): any {
-  if (typeof value === "string") {
-    // Tool replies commonly contain a JSON string inside an inputText item.
-    if (/^\s*[\[{]/.test(value)) {
-      try {
-        const parsed = JSON.parse(value);
-        const clean = JSON.stringify(redact(parsed));
-        if (clean !== JSON.stringify(parsed)) return clean;
-      } catch {}
-    }
-    return value
-      .replace(/\bBearer\s+[^\s"']+/gi, "Bearer [REDACTED]")
-      .replace(/\bsk-[a-zA-Z0-9_-]{12,}/g, "[REDACTED]")
-      .replace(
-        /-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g,
-        "[REDACTED]",
-      )
-      .replace(
-        /((?:LEETCODE_SESSION|csrftoken|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password)\s*[=:]\s*)[^\s;,"'}]+/gi,
-        "$1[REDACTED]",
-      );
-  }
-  if (Array.isArray(value)) return value.map(redact);
-  if (value && typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value).map(([k, v]) => [
-        k,
-        /^(?:authorization|proxy-authorization|x-api-key|cookie|set-cookie|password|secret|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|credentials|LEETCODE_SESSION|csrftoken)$/i.test(
-          k,
-        )
-          ? "[REDACTED]"
-          : redact(v),
-      ]),
-    );
-  return value;
-}
+
 export const traceHash = (value: unknown) =>
   createHash("sha256")
     .update(JSON.stringify(value) ?? "null")
     .digest("hex");
+
+function sanitizeRunScalar(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  return redactStringPatterns(value)
+    .replace(/[\r\n\x00-\x1f]/g, " ")
+    .trim()
+    .slice(0, 200);
+}
+
+const CAPPABLE_LEAF_KEYS = [
+  "input",
+  "payload",
+  "result",
+  "output",
+  "stdout",
+  "stderr",
+  "traceback",
+  "content",
+  "text",
+  "rawText",
+  "instructions",
+  "schema",
+  "outputSchema",
+];
+
+function omitLargestStringField(
+  root: unknown,
+  minBytes = 256,
+): boolean {
+  let bestParent: Record<string, unknown> | unknown[] | null = null;
+  let bestKey: string | number = "";
+  let bestBytes = 0;
+
+  const visit = (node: unknown, parent: any, key: any, depth: number) => {
+    if (depth > 32 || !node) return;
+    if (typeof node === "string") {
+      const bytes = Buffer.byteLength(node, "utf8");
+      const priorityBoost =
+        typeof key === "string" && CAPPABLE_LEAF_KEYS.includes(key) ? 128 : 0;
+      if (bytes >= minBytes && bytes + priorityBoost > bestBytes && parent) {
+        bestBytes = bytes + priorityBoost;
+        bestParent = parent;
+        bestKey = key;
+      }
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (let i = 0; i < node.length; i++) visit(node[i], node, i, depth + 1);
+      return;
+    }
+    if (typeof node === "object") {
+      const rec = node as Record<string, unknown>;
+      if (rec.omitted === true && typeof rec.reason === "string") return;
+      for (const [k, v] of Object.entries(rec)) {
+        visit(v, rec, k, depth + 1);
+      }
+    }
+  };
+
+  visit(root, null, "", 0);
+  if (!bestParent) return false;
+  const raw = String((bestParent as any)[bestKey]);
+  const bytes = Buffer.byteLength(raw, "utf8");
+  const sha256 = createHash("sha256").update(raw, "utf8").digest("hex");
+  (bestParent as any)[bestKey] = {
+    omitted: true,
+    reason: "size-limit",
+    bytes,
+    sha256,
+  };
+  return true;
+}
+
+function capSerializedPayloadWithMeta(
+  value: unknown,
+  maxBytes: number,
+): { text: string; finalObj: unknown; fieldOmitted: boolean } {
+  let working: unknown = value;
+  let text = JSON.stringify(working) ?? "null";
+  let bytes = Buffer.byteLength(text, "utf8");
+  if (bytes <= maxBytes) {
+    return { text, finalObj: working, fieldOmitted: false };
+  }
+
+  try {
+    working = structuredClone(value);
+    for (let i = 0; i < 24; i++) {
+      if (!omitLargestStringField(working, i < 16 ? 256 : 64)) break;
+      text = JSON.stringify(working) ?? "null";
+      bytes = Buffer.byteLength(text, "utf8");
+      if (bytes <= maxBytes) {
+        return { text, finalObj: working, fieldOmitted: true };
+      }
+    }
+  } catch {
+    /* Fall through to whole-event omission marker. */
+  }
+
+  const fallback = {
+    truncated: true,
+    bytes,
+    sha256: createHash("sha256").update(text, "utf8").digest("hex"),
+  };
+  return {
+    text: JSON.stringify(fallback),
+    finalObj: fallback,
+    fieldOmitted: true,
+  };
+}
+
+function sanitizeAndRunHook(
+  value: unknown,
+  meta?: { type: string; role: string; kind: string },
+  opts: { allowHook?: boolean; store?: TraceStore } = {},
+): unknown {
+  const preClean = redact(stripVerbatimProblemContentDeep(value));
+  const preprocessor = opts.allowHook
+    ? getPlatformContext()?.tracePreprocessor
+    : undefined;
+  if (!preprocessor) return preClean;
+  try {
+    const cloned = structuredClone(preClean);
+    const processed = preprocessor.preprocess({
+      type: meta?.type ?? "event",
+      role: meta?.role ?? "",
+      kind: meta?.kind ?? "",
+      payload: cloned,
+    });
+    return redact(stripVerbatimProblemContentDeep(processed));
+  } catch {
+    opts.store?.recordDegraded();
+    return preClean;
+  }
+}
+
 function encode(
   value: unknown,
   meta?: { type: string; role: string; kind: string },
-) {
-  const preprocessor = getPlatformContext()?.tracePreprocessor;
-  const preprocessed = preprocessor
-    ? preprocessor.preprocess({
-        type: meta?.type ?? "event",
-        role: meta?.role ?? "",
-        kind: meta?.kind ?? "",
-        payload: value,
-      })
-    : value;
-  const stripped = stripVerbatimProblemContentDeep(preprocessed);
-  const text = JSON.stringify(redact(stripped)) ?? "null";
-  const bytes = Buffer.byteLength(text);
-  return bytes <= 16 * 1024 * 1024
-    ? text
-    : JSON.stringify({
-        truncated: true,
-        bytes,
-        sha256: traceHash(stripped),
-        preview: text.slice(0, 64000),
-      });
+  opts: { allowHook?: boolean; store?: TraceStore } = {},
+): string {
+  const clean = sanitizeAndRunHook(value, meta, opts);
+  const maxBytes =
+    getPlatformContext()?.traceStoragePolicy?.maxEventBytes ?? 16 * 1024 * 1024;
+  return capSerializedPayloadWithMeta(clean, maxBytes).text;
+}
+
+type StaticInternEntry = {
+  hash: string;
+  kind: string;
+  text: string;
+  bytes: number;
+};
+
+type CommittedRequestInputMeta = {
+  seq: number;
+  sha256: string;
+  bytes: number;
+};
+
+function compactEventPayload(
+  kind: string,
+  cleanObj: unknown,
+  committedReq: CommittedRequestInputMeta | undefined,
+  opts: { internStatic: boolean; dedupTurnInput: boolean },
+): {
+  working: unknown;
+  staticInterns: StaticInternEntry[];
+  turnInputRefHit: boolean;
+} {
+  if (!cleanObj || typeof cleanObj !== "object" || Array.isArray(cleanObj)) {
+    return { working: cleanObj, staticInterns: [], turnInputRefHit: false };
+  }
+  const working: Record<string, any> = { ...(cleanObj as Record<string, any>) };
+  const staticInterns: StaticInternEntry[] = [];
+  let turnInputRefHit = false;
+
+  const tryInternField = (field: string, blobKind: string) => {
+    const val = working[field];
+    if (val === undefined || val === null) return;
+    if (typeof val === "object" && (val as any).ref === "static") return;
+    const isJson = typeof val !== "string";
+    const text = isJson ? JSON.stringify(val) : val;
+    if (typeof text !== "string") return;
+    const bytes = Buffer.byteLength(text, "utf8");
+    if (bytes < 256) return;
+    const hash = createHash("sha256").update(text, "utf8").digest("hex");
+    staticInterns.push({ hash, kind: blobKind, text, bytes });
+    working[field] = {
+      ref: "static",
+      hash,
+      bytes,
+      kind: blobKind,
+      ...(isJson ? { isJson: true } : {}),
+    };
+  };
+
+  if (opts.internStatic) {
+    if (kind === "request") {
+      tryInternField("instructions", "instructions");
+      tryInternField("schema", "schema");
+    } else if (kind === "thread.configuration") {
+      tryInternField("baseInstructions", "base-instructions");
+      tryInternField("outputSchema", "output-schema");
+    } else if (kind === "turn.input") {
+      tryInternField("outputSchema", "output-schema");
+    }
+  }
+
+  if (opts.dedupTurnInput && kind === "turn.input" && committedReq) {
+    if (working.payload !== undefined) {
+      const pText = JSON.stringify(working.payload) ?? "null";
+      const pBytes = Buffer.byteLength(pText, "utf8");
+      const pSha = createHash("sha256").update(pText).digest("hex");
+      if (pBytes >= 256 && pSha === committedReq.sha256) {
+        working.payload = {
+          ref: "event",
+          seq: committedReq.seq,
+          field: "input",
+          sha256: committedReq.sha256,
+          bytes: committedReq.bytes,
+        };
+        turnInputRefHit = true;
+      }
+    }
+  }
+
+  return { working, staticInterns, turnInputRefHit };
+}
+
+function collectReferencedStaticHashes(value: unknown, out = new Set<string>()): Set<string> {
+  if (!value || typeof value !== "object") return out;
+  if (Array.isArray(value)) {
+    for (const item of value) collectReferencedStaticHashes(item, out);
+    return out;
+  }
+  const rec = value as Record<string, unknown>;
+  if (rec.ref === "static" && typeof rec.hash === "string") {
+    out.add(rec.hash);
+    return out;
+  }
+  for (const v of Object.values(rec)) collectReferencedStaticHashes(v, out);
+  return out;
+}
+
+/**
+ * Resolve `{ ref: "static" }` and same-run `{ ref: "event" }` placeholders inside
+ * a single run's event array without ever substituting another run's data.
+ */
+export function dereferenceTraceEvents<T extends { seq: number; data: any }>(
+  events: T[],
+  staticBlobs: Map<string, string>,
+): T[] {
+  const bySeq = new Map<number, any>(events.map((e) => [Number(e.seq), e.data]));
+  const resolveValue = (val: unknown, depth = 0): unknown => {
+    if (depth > 32 || !val || typeof val !== "object") return val;
+    if (Array.isArray(val)) return val.map((item) => resolveValue(item, depth + 1));
+    const rec = val as Record<string, any>;
+    if (rec.ref === "static" && typeof rec.hash === "string") {
+      const raw = staticBlobs.get(rec.hash);
+      if (raw === undefined) return { unavailable: true, ref: rec };
+      if (rec.isJson) {
+        try {
+          return JSON.parse(raw);
+        } catch {
+          return { unavailable: true, ref: rec };
+        }
+      }
+      return raw;
+    }
+    if (
+      rec.ref === "event" &&
+      typeof rec.seq === "number" &&
+      typeof rec.field === "string"
+    ) {
+      const target = bySeq.get(rec.seq);
+      if (
+        !target ||
+        typeof target !== "object" ||
+        !(rec.field in target) ||
+        target.truncated === true
+      ) {
+        return { unavailable: true, ref: rec };
+      }
+      const fieldVal = target[rec.field];
+      if (
+        fieldVal === undefined ||
+        (typeof fieldVal === "object" &&
+          fieldVal !== null &&
+          (fieldVal as any).omitted === true)
+      ) {
+        return { unavailable: true, ref: rec };
+      }
+      if (typeof rec.sha256 === "string" && traceHash(fieldVal) !== rec.sha256) {
+        return { unavailable: true, ref: rec };
+      }
+      return fieldVal;
+    }
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(rec)) {
+      out[k] = resolveValue(v, depth + 1);
+    }
+    return out;
+  };
+  return events.map((ev) => ({ ...ev, data: resolveValue(ev.data) }));
 }
 export function traceFile(sandbox = sandboxMode()) {
   const envDb = c2cEnv("DATABASE");
@@ -324,6 +584,18 @@ export class TraceStore {
   private initializing = false;
   private writeQueue: Promise<void> = Promise.resolve();
   private runMeta = new Map<string, { role: string; kind: string }>();
+  private committedRequestInputs = new Map<string, CommittedRequestInputMeta>();
+  private degradedCount = 0;
+
+  recordDegraded(): void {
+    this.degradedCount += 1;
+  }
+
+  health(): string | null {
+    return this.degradedCount > 0
+      ? "Some trace details were omitted or degraded."
+      : null;
+  }
 
   constructor(
     dbOrFile: string | SqlDatabase = traceFile(),
@@ -339,8 +611,9 @@ export class TraceStore {
 
   static async open(
     dbOrFile: string | SqlDatabase = traceFile(),
+    scope?: "practice" | "test",
   ): Promise<TraceStore> {
-    return new TraceStore(dbOrFile).ready();
+    return new TraceStore(dbOrFile, scope).ready();
   }
 
   async ready(): Promise<this> {
@@ -379,7 +652,22 @@ export class TraceStore {
         outputTokens INTEGER NOT NULL DEFAULT 0, reasoningTokens INTEGER NOT NULL DEFAULT 0,
         totalTokens INTEGER NOT NULL DEFAULT 0
       );
-      CREATE INDEX IF NOT EXISTS agent_usage_started ON agent_usage_ledger(startedAt DESC);`);
+      CREATE INDEX IF NOT EXISTS agent_usage_started ON agent_usage_ledger(startedAt DESC);
+      CREATE TABLE IF NOT EXISTS trace_static_blobs (
+        hash TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        text TEXT NOT NULL,
+        bytes INTEGER NOT NULL,
+        createdAt INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS trace_event_static_refs (
+        runId TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        blobHash TEXT NOT NULL REFERENCES trace_static_blobs(hash),
+        PRIMARY KEY(runId, seq, blobHash),
+        FOREIGN KEY(runId, seq) REFERENCES agent_events(runId, seq) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS trace_event_static_refs_blob ON trace_event_static_refs(blobHash);`);
       await this._recover();
       await this._backfillUsage();
       await this._prune();
@@ -497,12 +785,18 @@ export class TraceStore {
     const attemptId = meta.attemptId ?? parent?.attemptId;
     const subjectId = meta.subjectId ?? parent?.subjectId;
     const now = Date.now();
-    const runRole = meta.role;
-    const runKind = meta.kind ?? "model";
+    const runRole = sanitizeRunScalar(meta.role) || "unknown";
+    const runKind = sanitizeRunScalar(meta.kind ?? "model") || "model";
+    const cleanModel = sanitizeRunScalar(meta.model) ?? null;
+    const cleanEffort = sanitizeRunScalar(meta.effort) ?? null;
     this.runMeta.set(id, { role: runRole, kind: runKind });
     await this.db.batch([
       {
-        sql: `INSERT INTO agent_runs VALUES(?,?,?,?,?,?,?,?,?,?,?,NULL,'running',NULL,NULL,NULL,?,?)`,
+        sql: `INSERT INTO agent_runs (
+          id, parentId, rootId, role, kind, attemptId, subjectId, mode,
+          model, effort, startedAt, endedAt, status, error, threadId, usage,
+          ownerPid, ownerInstance
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL,'running',NULL,NULL,NULL,?,?)`,
         args: [
           id,
           parent?.id ?? null,
@@ -512,8 +806,8 @@ export class TraceStore {
           attemptId ?? null,
           subjectId ?? null,
           mode,
-          meta.model ?? null,
-          meta.effort ?? null,
+          cleanModel,
+          cleanEffort,
           now,
           process.pid,
           instance,
@@ -526,8 +820,9 @@ export class TraceStore {
           now,
           "run.started",
           encode(
-            { harnessVersion: "agent-trace-v1", ...meta },
+            { harnessVersion: "agent-trace-v2", ...meta },
             { type: "run.started", role: runRole, kind: runKind },
+            { allowHook: false, store: this },
           ),
           id,
         ],
@@ -545,13 +840,115 @@ export class TraceStore {
     kind: string,
     data: unknown,
     exec: SqlExecutor = this.db,
+    allowHook = kind !== "run.finished" && kind !== "run.started",
   ) {
     const rm = this.runMeta.get(id) ?? { role: "", kind: "" };
-    // A single SQL statement allocates sequence numbers across concurrent writers.
-    await exec.run(
-      `INSERT INTO agent_events SELECT ?,COALESCE(MAX(seq),0)+1,?,?,? FROM agent_events WHERE runId=?`,
-      [id, Date.now(), kind, encode(data, { type: kind, role: rm.role, kind: rm.kind }), id],
+    const ctx = getPlatformContext();
+    const policy = ctx?.traceStoragePolicy;
+    const clean = sanitizeAndRunHook(
+      data,
+      { type: kind, role: rm.role, kind: rm.kind },
+      { allowHook, store: this },
     );
+    const bytesBefore = ctx?.observeSanitizationMetric
+      ? Buffer.byteLength(JSON.stringify(clean) ?? "null", "utf8")
+      : 0;
+    const committedReq =
+      kind === "turn.input" ? this.committedRequestInputs.get(id) : undefined;
+    const { working, staticInterns, turnInputRefHit } = compactEventPayload(
+      kind,
+      clean,
+      committedReq,
+      {
+        internStatic: policy?.internStaticBlobs ?? true,
+        dedupTurnInput: policy?.dedupTurnInputRefs ?? true,
+      },
+    );
+    const maxBytes = policy?.maxEventBytes ?? 16 * 1024 * 1024;
+    const capped = capSerializedPayloadWithMeta(working, maxBytes);
+    const referencedHashes = collectReferencedStaticHashes(capped.finalObj);
+    const internMap = new Map(staticInterns.map((s) => [s.hash, s]));
+    const refsToInsert = Array.from(referencedHashes);
+    const now = Date.now();
+
+    const writeToDb = async (tx: SqlExecutor): Promise<number> => {
+      for (const hash of refsToInsert) {
+        const entry = internMap.get(hash);
+        if (!entry) continue;
+        await tx.run(
+          "INSERT OR IGNORE INTO trace_static_blobs (hash, kind, text, bytes, createdAt) VALUES (?, ?, ?, ?, ?)",
+          [entry.hash, entry.kind, entry.text, entry.bytes, now],
+        );
+      }
+      const seqRow = await tx.get<{ nextSeq: number }>(
+        "SELECT COALESCE(MAX(seq),0)+1 AS nextSeq FROM agent_events WHERE runId=?",
+        [id],
+      );
+      const nextSeq = Number(seqRow?.nextSeq ?? 1);
+      await tx.run(
+        "INSERT INTO agent_events (runId, seq, at, kind, data) VALUES (?, ?, ?, ?, ?)",
+        [id, nextSeq, now, kind, capped.text],
+      );
+      for (const hash of refsToInsert) {
+        await tx.run(
+          "INSERT OR IGNORE INTO trace_event_static_refs (runId, seq, blobHash) VALUES (?, ?, ?)",
+          [id, nextSeq, hash],
+        );
+      }
+      return nextSeq;
+    };
+
+    const committedSeq =
+      exec === this.db
+        ? await this.db.transaction(writeToDb)
+        : await writeToDb(exec);
+
+    if (
+      kind === "request" &&
+      !capped.fieldOmitted &&
+      capped.finalObj &&
+      typeof capped.finalObj === "object" &&
+      !Array.isArray(capped.finalObj) &&
+      (capped.finalObj as any).truncated !== true
+    ) {
+      const inp = (capped.finalObj as any).input;
+      if (
+        inp !== undefined &&
+        !(inp && typeof inp === "object" && (inp as any).omitted === true)
+      ) {
+        const pText = JSON.stringify(inp) ?? "null";
+        this.committedRequestInputs.set(id, {
+          seq: committedSeq,
+          sha256: createHash("sha256").update(pText).digest("hex"),
+          bytes: Buffer.byteLength(pText, "utf8"),
+        });
+      }
+    }
+
+    if (ctx?.observeSanitizationMetric) {
+      try {
+        if (capped.fieldOmitted) {
+          ctx.observeSanitizationMetric({
+            kind: "trace.event.field_omitted",
+            eventKind: kind,
+            role: rm.role,
+          });
+        }
+        if (refsToInsert.length > 0 || turnInputRefHit) {
+          ctx.observeSanitizationMetric({
+            kind: "trace.event.compacted",
+            eventKind: kind,
+            role: rm.role,
+            bytesBefore,
+            bytesAfter: Buffer.byteLength(capped.text, "utf8"),
+            staticRefHit: refsToInsert.length > 0,
+            turnInputRefHit,
+          });
+        }
+      } catch {
+        /* Telemetry must never disrupt tracing. */
+      }
+    }
   }
 
   event(id: string, kind: string, data: unknown): Promise<void> {
@@ -572,7 +969,11 @@ export class TraceStore {
     for (const key of ["model", "effort", "threadId", "usage"] as const) {
       if (data[key] !== undefined) {
         sets.push(`${key}=?`);
-        args.push(key === "usage" ? encode(data[key]) : (data[key] as string));
+        args.push(
+          key === "usage"
+            ? encode(data[key], undefined, { allowHook: false, store: this })
+            : (sanitizeRunScalar(data[key] as string) ?? ""),
+        );
       }
     }
     if (sets.length > 0) {
@@ -607,17 +1008,46 @@ export class TraceStore {
     status: Exclude<TraceStatus, "running">,
     error?: string,
   ) {
+    const safeErr =
+      error !== undefined
+        ? normalizeSafeError(error, { maxLength: 500 })
+        : undefined;
+    const errString = safeErr ? safeErr.message : null;
     await this.db.transaction(async (tx) => {
       const result = await tx.run(
         "UPDATE agent_runs SET status=?,endedAt=?,error=? WHERE id=? AND status='running'",
-        [status, Date.now(), error ? redact(error) : null, id],
+        [status, Date.now(), errString, id],
       );
       if (result.changes) {
-        await this._event(id, "run.finished", { status, error }, tx);
+        try {
+          await this._event(
+            id,
+            "run.finished",
+            {
+              status,
+              ...(safeErr ? { error: safeErr.message, errorMeta: safeErr } : {}),
+            },
+            tx,
+            false,
+          );
+        } catch {
+          this.recordDegraded();
+          await tx.run(
+            `INSERT INTO agent_events SELECT ?,COALESCE(MAX(seq),0)+1,?,?,? FROM agent_events WHERE runId=?`,
+            [
+              id,
+              Date.now(),
+              "run.finished",
+              JSON.stringify({ status, degraded: true }),
+              id,
+            ],
+          );
+        }
         await this._syncUsage(id, tx);
       }
     });
     this.runMeta.delete(id);
+    this.committedRequestInputs.delete(id);
   }
 
   finish(
@@ -684,14 +1114,24 @@ export class TraceStore {
   }
 
   private async _prune(now = Date.now()) {
-    const days = (await this._settings()).retentionDays;
-    if (days === null) return 0;
-    const res = await this.db.run(
-      `DELETE FROM agent_runs WHERE rootId IN
-      (SELECT rootId FROM agent_runs GROUP BY rootId HAVING SUM(status='running')=0 AND MAX(endedAt)<?)`,
-      [now - days * 86400000],
-    );
-    return Number(res.changes);
+    return this.db.transaction(async (tx) => {
+      const days = (await this._settings(tx)).retentionDays;
+      if (days === null) return 0;
+      const res = await tx.run(
+        `DELETE FROM agent_runs WHERE rootId IN
+        (SELECT rootId FROM agent_runs GROUP BY rootId HAVING SUM(status='running')=0 AND MAX(endedAt)<?)`,
+        [now - days * 86400000],
+      );
+      if (Number(res.changes) > 0) {
+        await tx.run(
+          "DELETE FROM trace_event_static_refs WHERE runId NOT IN (SELECT id FROM agent_runs)",
+        );
+        await tx.run(
+          "DELETE FROM trace_static_blobs WHERE hash NOT IN (SELECT DISTINCT blobHash FROM trace_event_static_refs)",
+        );
+      }
+      return Number(res.changes);
+    });
   }
 
   async prune(now = Date.now()) {
@@ -983,8 +1423,42 @@ export class TraceStore {
       rootRoles: rootRoleRows.map((r) => String(r.role)),
       familySummaries,
       ...settingsRow,
-      warning: traceHealth(),
+      warning: this.health(),
     };
+  }
+
+  private async resolveEventsMap(
+    eventsByRun: Map<string, TraceDetail["events"]>,
+    exec: SqlExecutor = this.db,
+  ): Promise<void> {
+    const needed = new Set<string>();
+    for (const events of eventsByRun.values()) {
+      for (const ev of events) {
+        collectReferencedStaticHashes(ev.data, needed);
+      }
+    }
+    const blobMap = new Map<string, string>();
+    if (needed.size > 0) {
+      const hashes = Array.from(needed);
+      try {
+        for (let i = 0; i < hashes.length; i += 400) {
+          const chunk = hashes.slice(i, i + 400);
+          const placeholders = chunk.map(() => "?").join(",");
+          const rows = await exec.all<{ hash: string; text: string }>(
+            `SELECT hash, text FROM trace_static_blobs WHERE hash IN (${placeholders})`,
+            chunk,
+          );
+          for (const row of rows) {
+            blobMap.set(String(row.hash), String(row.text));
+          }
+        }
+      } catch {
+        /* Read-only or pre-compaction trace DBs may lack trace_static_blobs. */
+      }
+    }
+    for (const [runId, events] of eventsByRun.entries()) {
+      eventsByRun.set(runId, dereferenceTraceEvents(events, blobMap));
+    }
   }
 
   private async _detail(
@@ -1004,10 +1478,16 @@ export class TraceStore {
       "SELECT seq,at,kind,data FROM agent_events WHERE runId=? ORDER BY seq",
       [id],
     );
+    const parsedEvents: TraceDetail["events"] = eventRows.map((e: any) => ({
+      ...e,
+      data: JSON.parse(e.data),
+    }));
+    const eventsByRun = new Map<string, TraceDetail["events"]>([[id, parsedEvents]]);
+    await this.resolveEventsMap(eventsByRun, exec);
     return {
       run: this.decode(row),
       family: familyRows.map((r) => this.decode(r)),
-      events: eventRows.map((e: any) => ({ ...e, data: JSON.parse(e.data) })),
+      events: eventsByRun.get(id) ?? [],
     };
   }
 
@@ -1058,6 +1538,7 @@ export class TraceStore {
         }
       }
       const settingsRow = await this._settings(tx);
+      await this.resolveEventsMap(eventsByRun, tx);
       return {
         format: "cue2code-agent-diagnostics",
         version: 1,
@@ -1146,6 +1627,7 @@ export class TraceStore {
         }
       }
       const settingsRow = await this._settings(tx);
+      await this.resolveEventsMap(eventsByRun, tx);
       return {
         format: "cue2code-agent-diagnostics",
         version: 1,
@@ -1167,21 +1649,47 @@ export class TraceStore {
     await this.ready();
     await this._recover();
     const root = id ? (await this._detail(id)).run.rootId : undefined;
-    if (
-      root &&
-      (await this.db.get(
-        "SELECT 1 FROM agent_runs WHERE rootId=? AND status='running'",
-        [root],
-      ))
-    )
-      throw new Error(
-        "Wait for this run and its child calls to finish before clearing it.",
+    const deletedRunIds: string[] = [];
+    const changes = await this.db.transaction(async (tx) => {
+      if (
+        root &&
+        (await tx.get(
+          "SELECT 1 FROM agent_runs WHERE rootId=? AND status='running'",
+          [root],
+        ))
+      )
+        throw new Error(
+          "Wait for this run and its child calls to finish before clearing it.",
+        );
+      if (root) {
+        const rows = await tx.all<{ id: string }>(
+          "SELECT id FROM agent_runs WHERE rootId=?",
+          [root],
+        );
+        for (const r of rows) deletedRunIds.push(String(r.id));
+      }
+      const res = await tx.run(
+        `DELETE FROM agent_runs WHERE rootId IN (SELECT rootId FROM agent_runs ${root ? "WHERE rootId=?" : ""} GROUP BY rootId HAVING SUM(status='running')=0)`,
+        root ? [root] : [],
       );
-    const res = await this.db.run(
-      `DELETE FROM agent_runs WHERE rootId IN (SELECT rootId FROM agent_runs ${root ? "WHERE rootId=?" : ""} GROUP BY rootId HAVING SUM(status='running')=0)`,
-      root ? [root] : [],
-    );
-    return Number(res.changes);
+      if (Number(res.changes) > 0) {
+        await tx.run(
+          "DELETE FROM trace_event_static_refs WHERE runId NOT IN (SELECT id FROM agent_runs)",
+        );
+        await tx.run(
+          "DELETE FROM trace_static_blobs WHERE hash NOT IN (SELECT DISTINCT blobHash FROM trace_event_static_refs)",
+        );
+      }
+      return Number(res.changes);
+    });
+    if (!root) {
+      this.committedRequestInputs.clear();
+    } else {
+      for (const runId of deletedRunIds) {
+        this.committedRequestInputs.delete(runId);
+      }
+    }
+    return changes;
   }
 
   async usageSummary(
@@ -1388,13 +1896,13 @@ export class AgentTrace {
     public subjectId?: string,
   ) {}
   event(kind: string, data: unknown) {
-    void safeAsync(() => this.store?.event(this.id, kind, data));
+    void safeAsync(() => this.store?.event(this.id, kind, data), this.store);
   }
   update(data: Parameters<TraceStore["update"]>[1]) {
-    void safeAsync(() => this.store?.update(this.id, data));
+    void safeAsync(() => this.store?.update(this.id, data), this.store);
   }
   finish(status: Exclude<TraceStatus, "running">, error?: string) {
-    return safeAsync(() => this.store?.finish(this.id, status, error)).then(
+    return safeAsync(() => this.store?.finish(this.id, status, error), this.store).then(
       () => undefined,
     );
   }
@@ -1404,10 +1912,11 @@ export function currentTrace() {
 }
 export async function startTrace(meta: TraceMeta, store?: TraceStore) {
   const parent = currentTrace();
+  const target = store ?? parent?.store;
   const resolved = await safeAsync(async () => {
-    const target = store ?? parent?.store ?? (await traces());
-    return target.start(meta, parent);
-  });
+    const resolvedStore = target ?? (await traces());
+    return resolvedStore.start(meta, parent);
+  }, target);
   return (
     resolved ??
     new AgentTrace(

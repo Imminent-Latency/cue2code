@@ -1783,7 +1783,7 @@ export default function AocWorkbench({
         </Button>
       ),
       render: () => (
-        <div className="problem-description aoc-description">
+        <div className="problem-description aoc-description" data-report-redact="block">
           {connection.kind === "signed-out" && (
             <div className="inline-notice">
               <span>
@@ -1869,35 +1869,37 @@ export default function AocWorkbench({
       badge: day.runs.length > 0 ? day.runs.length : undefined,
       disabled: !features.terminal,
       render: () => (
-        <TerminalPane
-          busy={runBusy}
-          liveRun={terminalLive}
-          runs={day.runs.map((r) => ({
-            ...r,
-            // Time first so the 220px selector never clips it; the entry file's
-            // extension already names the language.
-            label: `${new Date(r.ranAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })} · ${r.entryPath ? r.entryPath.split("/").pop() : `${r.targetLabel} (${languageConfig(r.language).shortLabel})`}`,
-          }))}
-          selectedRunId={selectedRunId}
-          cleared={terminalCleared}
-          compileLabel={`Compiling ${langCfg.shortLabel}…`}
-          readyTitle={`$ Ready in ${activeProject.rootDir}`}
-          readyHint={
-            <>
-              Click Run to execute {activeEntryPath}. Reads{" "}
-              {argsInput.trim()
-                ? (parseShellArgs(argsInput)[0] ?? "input.txt")
-                : "input.txt"}{" "}
-              by default.
-            </>
-          }
-          // Run lives once, in the toolbar beside its run configuration; Stop still shows here.
-          showRun={false}
-          onRun={() => void handleRunTerminal()}
-          onStop={() => void handleStopRun()}
-          onClear={() => setTerminalCleared(true)}
-          onSelectRun={setSelectedRunId}
-        />
+        <div data-report-redact="block">
+          <TerminalPane
+            busy={runBusy}
+            liveRun={terminalLive}
+            runs={day.runs.map((r) => ({
+              ...r,
+              // Time first so the 220px selector never clips it; the entry file's
+              // extension already names the language.
+              label: `${new Date(r.ranAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })} · ${r.entryPath ? r.entryPath.split("/").pop() : `${r.targetLabel} (${languageConfig(r.language).shortLabel})`}`,
+            }))}
+            selectedRunId={selectedRunId}
+            cleared={terminalCleared}
+            compileLabel={`Compiling ${langCfg.shortLabel}…`}
+            readyTitle={`$ Ready in ${activeProject.rootDir}`}
+            readyHint={
+              <>
+                Click Run to execute {activeEntryPath}. Reads{" "}
+                {argsInput.trim()
+                  ? (parseShellArgs(argsInput)[0] ?? "input.txt")
+                  : "input.txt"}{" "}
+                by default.
+              </>
+            }
+            // Run lives once, in the toolbar beside its run configuration; Stop still shows here.
+            showRun={false}
+            onRun={() => void handleRunTerminal()}
+            onStop={() => void handleStopRun()}
+            onClear={() => setTerminalCleared(true)}
+            onSelectRun={setSelectedRunId}
+          />
+        </div>
       ),
     },
     {
