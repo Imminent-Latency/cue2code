@@ -8,7 +8,7 @@ files:
   - tools/diagnostic-bundle-archive.ts
   - tools/mirror-diagnostic-bundles.ts
 status: draft
-last_updated: 2026-12-11
+last_updated: 2026-12-14
 tags:
   - doctrack/type/guide
   - doctrack/status/draft
@@ -19,6 +19,9 @@ summary: "The diagnostic stores can read legacy inline bundles, verified mirrors
 ---
 
 # Diagnostic artifact compatibility and rollback
+
+> [!abstract] At a glance
+> Explains how diagnostic SQLite stores read inline bundles, verified mirrors, and artifact references while keeping inline writes reversible (`tools/mirror-diagnostic-bundles.ts`, `tools/diagnostic-bundle-archive.ts`). Read this guide before mirroring report/feedback records or testing portable diagnostic archives.
 
 The diagnostic stores can read legacy inline bundles, verified mirrors, and artifact references. The application still writes inline bundles by default. The migration tool mirrors specific records after an explicit database selection. It does not remove inline copies. The standalone archive tools can restore report and feedback JSON into a fresh diagnostics database with no access to the original artifact repository.
 
