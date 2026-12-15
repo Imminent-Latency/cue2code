@@ -27,13 +27,20 @@ jobs:
       - name: Setup Node.js 26
         uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "26"
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci --include=dev --no-fund --no-audit
 
       - name: Run C# Roslyn engine host unit tests
         run: dotnet run --project toolchains/dotnet-wasm/wasm.Tests/Cue2Code.DotNetWasm.Tests.csproj
 
       - name: Build and pack @cue2code/dotnet-wasm
         run: npm run dotnet:wasm:pack
+
+      - name: Verify staged @cue2code/dotnet-wasm artifacts
+        run: ./node_modules/.bin/tsx --test toolchains/dotnet-wasm/tests/dotnet-wasm.test.ts
 
       - name: Upload packed .NET 10 WASM artifacts
         uses: actions/upload-artifact@v4
