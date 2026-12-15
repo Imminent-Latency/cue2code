@@ -129,7 +129,7 @@ export async function POST(req: Request) {
     }
 
     if (locks.has(body.day)) {
-      throw new Error("A Promptbook reply is already running for this day.");
+      throw new Error("A Cue reply is already running for this day.");
     }
 
     locks.add(body.day);

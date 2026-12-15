@@ -11,7 +11,7 @@ export const agentFeatures = [
   {
     id: "reference",
     role: "java reference",
-    label: "Promptbook",
+    label: "Cue",
     description: "Look up Java 25 or C++23 APIs and syntax during practice.",
   },
   {
@@ -838,7 +838,7 @@ export function availableTeamProfiles(models: AgentModel[]): AgentTeamProfile[] 
         audName === evalName
           ? `${audName} for 2.5s 60/60 auditing, debrief & ratings`
           : `${audName} for auditing · ${evalName} for debrief & ratings`,
-        `${refName} for fast Promptbook`,
+        `${refName} for fast Cue`,
         planName !== coachName && planName !== audName && planName !== evalName
           ? `${planName} for 1.3s planning`
           : null,
@@ -921,8 +921,8 @@ export function availableTeamProfiles(models: AgentModel[]): AgentTeamProfile[] 
         ? `${deepName} across all 6 roles (60/60 auditor @ 3.3s, 4/4 rollout @ 20.2s & 12/12 debrief)`
         : codexReflection.model === codexAuditor.model &&
             codexReflection.model !== codexRef.model
-          ? `${deepName} for reflection, coaching, 60/60 auditing, debrief, ratings & planning · ${refName} for fast Promptbook (4.1s p50)`
-          : `${deepName} for reflection, evaluation & coaching · ${audName !== refName ? `${audName} for auditing · ` : ""}${refName} for Promptbook & planning`;
+          ? `${deepName} for reflection, coaching, 60/60 auditing, debrief, ratings & planning · ${refName} for fast Cue (4.1s p50)`
+          : `${deepName} for reflection, evaluation & coaching · ${audName !== refName ? `${audName} for auditing · ` : ""}${refName} for Cue & planning`;
     profiles.push({
       id: "openai-low",
       label: "Codex Team (Low)",
@@ -999,8 +999,8 @@ export function availableTeamProfiles(models: AgentModel[]): AgentTeamProfile[] 
         ? `${reflName} across all 6 roles (5/5 opening, 6/6 checkpoint, 9/9 QR & 5/5 debrief/ratings)`
         : claudeReflection.model === claudeEval.model &&
             claudeAuditor.model !== claudeReflection.model
-          ? `${reflName} for reflection, coaching, 5/5 debrief/ratings & planning · ${audName} for 60/60 auditing & 5.4s Promptbook`
-          : `${reflName} for reflection & coaching · ${audName} for auditing & Promptbook · ${evalName} for debrief & ratings`;
+          ? `${reflName} for reflection, coaching, 5/5 debrief/ratings & planning · ${audName} for 60/60 auditing & 5.4s Cue`
+          : `${reflName} for reflection & coaching · ${audName} for auditing & Cue · ${evalName} for debrief & ratings`;
     profiles.push({
       id: "claude-low",
       label: "Claude Team (Low)",
@@ -1107,8 +1107,8 @@ export function availableTeamProfiles(models: AgentModel[]): AgentTeamProfile[] 
           ? `${audName} for 2.5s 60/60 auditing, debrief & ratings`
           : `${audName} for auditing · ${evalName} for debrief & ratings`,
         refName === coachName
-          ? `${coachName} for Promptbook & coaching`
-          : `${coachName} for coaching · ${refName} for fast Promptbook`,
+          ? `${coachName} for Cue & coaching`
+          : `${coachName} for coaching · ${refName} for fast Cue`,
       ];
       profiles.push({
         id: "ollama-eval",

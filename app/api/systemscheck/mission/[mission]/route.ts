@@ -5,7 +5,6 @@ import { hasCapability } from "@/lib/platform/capabilities";
 import { resolveProfileLanguage } from "@/lib/profiles";
 import { database } from "@/lib/store";
 import { systemsCheckDatabase } from "@/lib/systemscheck-store";
-import { defaultEntryPath } from "@/lib/aoc-project";
 import {
   SYSTEMSCHECK_MAX_MISSION,
   systemsCheckStarterSource,
@@ -56,35 +55,17 @@ export async function GET(
     ) as Record<LanguageId, string>;
 
     const filesystemProjects = hasCapability("aocWorkspaces");
-    const projects = filesystemProjects
-      ? (Object.fromEntries(
-          await Promise.all(
-            ALL_LANGUAGE_IDS.map(async (lang) => [
-              lang,
-              await store.ensureProjectForMission(missionNum, lang),
-            ]),
-          ),
-        ) as Record<
-          LanguageId,
-          Awaited<ReturnType<typeof store.ensureProjectForMission>>
-        >)
-      : Object.fromEntries(
-          ALL_LANGUAGE_IDS.map((language) => {
-            const entry = defaultEntryPath(language, missionNum);
-            return [
-              language,
-              {
-                mission: missionNum,
-                language,
-                rootDir: "",
-                folders: [],
-                files: {
-                  [entry]: mission.sources[language] ?? starters[language],
-                },
-              },
-            ];
-          }),
-        );
+    const projects = Object.fromEntries(
+      await Promise.all(
+        ALL_LANGUAGE_IDS.map(async (lang) => [
+          lang,
+          await store.ensureProjectForMission(missionNum, lang),
+        ]),
+      ),
+    ) as Record<
+      LanguageId,
+      Awaited<ReturnType<typeof store.ensureProjectForMission>>
+    >;
 
     return json({
       mission,

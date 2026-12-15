@@ -4,6 +4,7 @@ type: component
 files:
   - lib/systemscheck-types.ts
   - lib/systemscheck-workspace.ts
+  - lib/db-project-fs.ts
   - lib/systemscheck-store.ts
   - lib/systemscheck-bridge.ts
   - app/api/systemscheck/route.ts
@@ -29,7 +30,7 @@ depends_on:
   - "[[features/platform-runtime-and-blob-seams|Platform Runtime and Blob Seams]]"
 aliases:
   - "Systems Check Workbench"
-summary: "Implements the untimed Systems Check (systemscheck.dev) workbench, shared SQLite sc_* persistence with zero-verbatim stripping, disk/DB workspaces, 6-language execution, Promptbook help, and dynamic 1..N part submissions."
+summary: "Implements the untimed Systems Check (systemscheck.dev) workbench, shared SQLite sc_* persistence with zero-verbatim stripping, disk/DB multi-file workspaces, 6-language execution, Cue help, and dynamic 1..N part submissions."
 ---
 
 # Systems Check Workbench
@@ -57,13 +58,13 @@ flowchart TD
 ### Persistence, Workspaces & Stripping (`lib/systemscheck-store.ts`, `lib/systemscheck-workspace.ts`)
 - **`SystemsCheckStore`** shares `(await aocDatabase()).db` inside `sc_meta`, `sc_missions`, `sc_project_files`, `sc_project_folders`, `sc_file_blobs`, `sc_snapshots`, `sc_sessions`, `sc_solutions`, and `sc_activity_events`, without adding a separate `DatabaseKind`.
 - Every mission write passes through `stripSystemsCheckMissionForStorage()` (`lib/problem-content.ts`) so third-party part HTML (`parts[].html`), scraped examples, and personal `puzzleInput` never land in SQLite or `sc_file_blobs`, while keeping SHA-256 digests and custom user examples.
-- When the `aocWorkspaces` capability is active, `lib/systemscheck-workspace.ts` stores files under `<aocWorkspacesRoot>/systemscheck/missionNN/<lang>/` and syncs `input.txt` on fetch. When disabled, `SystemsCheckStore` falls back to `sc_project_files` and `sc_project_folders`.
+- When the `aocWorkspaces` capability is active, `lib/systemscheck-workspace.ts` stores files under `<aocWorkspacesRoot>/systemscheck/missionNN/<lang>/` and syncs `input.txt` on fetch. When disabled, `SystemsCheckStore` uses `lib/db-project-fs.ts` (`sc_project_files`, `sc_project_folders`) while keeping `input.txt` strictly client-side (zero-verbatim policy: hash/flag metadata only on the server).
 
 ### API Routes & Execution (`app/api/systemscheck`)
 - `GET` / `POST` `/api/systemscheck` (`app/api/systemscheck/route.ts`): reads the saved manifest and mission summaries, saves synced catalogs, stores `input.txt` metadata, records dynamic `1..N` part submissions, and exposes file/folder/reset/entry CRUD.
 - `GET /api/systemscheck/mission/[mission]` (`app/api/systemscheck/mission/[mission]/route.ts`): awaits Next.js 16 `Promise` params, loads `SystemsCheckMissionRecord`, initializes per-language projects, and returns `SystemsCheckProjectSnapshot` objects.
 - `POST /api/systemscheck/run` (`app/api/systemscheck/run/route.ts`): reuses `lib/aoc-runner.ts` (`part` widened to `number` across `1..N`) for toolchain probes, cancellation, batch runs, and NDJSON streamed terminal output.
-- `GET` / `POST /api/systemscheck/help` (`app/api/systemscheck/help/route.ts`) & `components/systemscheck-help.tsx`: runs Promptbook language reference queries scoped via `systemsCheckHelpRunKey(mission)` (`lib/agent-abort.ts`), recording `"systemscheck-reference-help"` feedback (`lib/ai-feedback-types.ts`).
+- `GET` / `POST /api/systemscheck/help` (`app/api/systemscheck/help/route.ts`) & `components/systemscheck-help.tsx`: runs Cue language reference queries scoped via `systemsCheckHelpRunKey(mission)` (`lib/agent-abort.ts`), recording `"systemscheck-reference-help"` feedback (`lib/ai-feedback-types.ts`).
 - `GET` / `POST` `/api/systemscheck/activity` (`app/api/systemscheck/activity/route.ts`): queries/records visit sessions, snapshots, solutions, and activity events.
 
 ### Bridge Client & Workbench UI (`lib/systemscheck-bridge.ts`, `components/systemscheck-*.tsx`)

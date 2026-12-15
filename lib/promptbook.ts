@@ -1,4 +1,4 @@
-export const PROMPTBOOK_NAME = "Promptbook";
+export const PROMPTBOOK_NAME = "Cue";
 export const DEFAULT_PROMPTBOOK_THREAD_ID = "default";
 
 export function normalizePromptbookThreadId(threadId?: string | null): string {

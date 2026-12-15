@@ -299,10 +299,10 @@ test("ChatComposer and PromptbookPanel render shared chat and multi-thread surfa
       editor: mockEditorBinding,
     }),
   );
-  assert.match(pbHtml, /aria-label="Promptbook"/);
-  assert.match(pbHtml, /aria-label="Promptbook chat"/);
+  assert.match(pbHtml, /aria-label="Cue"/);
+  assert.match(pbHtml, /aria-label="Cue chat"/);
   assert.match(pbHtml, /Java record syntax \(2\)/);
-  assert.doesNotMatch(pbHtml, /aria-label="New Promptbook chat"/);
+  assert.doesNotMatch(pbHtml, /aria-label="New Cue chat"/);
 });
 
 test("FileExplorer path helpers and draggable/context attributes support moving files and folders", () => {
@@ -668,7 +668,7 @@ test("Promptbook exchanges highlight user messages as chat bubbles without speak
   assert.doesNotMatch(multiThreadHtml, /class="reflection-speaker"/);
   assert.doesNotMatch(multiThreadHtml, /You ·/);
   assert.doesNotMatch(multiThreadHtml, /Java 25 reference/);
-  assert.doesNotMatch(multiThreadHtml, />Promptbook(?: ·|<)/);
+  assert.doesNotMatch(multiThreadHtml, />Cue(?: ·|<)/);
   assert.match(
     multiThreadHtml,
     /<span class="promptbook-redirect-note">Coaching deferred<\/span>/,
@@ -743,7 +743,7 @@ test("Promptbook exchanges highlight user messages as chat bubbles without speak
   assert.doesNotMatch(aocHtml, /class="reflection-speaker"/);
   assert.doesNotMatch(aocHtml, /You ·/);
   assert.doesNotMatch(aocHtml, /Java 25 reference/);
-  assert.doesNotMatch(aocHtml, />Promptbook(?: ·|<)/);
+  assert.doesNotMatch(aocHtml, />Cue(?: ·|<)/);
 
   // When an entry is pending, AocHelpChat exposes a working Stop control instead of a disabled Ask button.
   const pendingAocHtml = render(

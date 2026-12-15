@@ -237,7 +237,7 @@ export default function AiFeedbackView() {
               <p className="diag-empty-line">
                 {kindFilter || sentimentFilter
                   ? "No ratings match these filters."
-                  : "Rate any coach reply, Promptbook lookup, or end-of-session check to build your human feedback dataset."}
+                  : "Rate any coach reply, Cue lookup, or end-of-session check to build your human feedback dataset."}
               </p>
             )}
             {items.map((item) => {
@@ -362,7 +362,7 @@ export default function AiFeedbackView() {
           </summary>
           <p>
             Human sentiment ratings and written explanations across coaching,
-            reflection, Promptbook lookups, and problem recommendations. Each
+            reflection, Cue lookups, and problem recommendations. Each
             rating keeps its own copy of the AI output, settings, and trace.
             Export JSONL downloads the ratings that match the current filters.
           </p>

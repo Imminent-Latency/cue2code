@@ -249,7 +249,7 @@ export default function SystemsCheckHelpChat({
             className="java-help-exchange"
             key={h.id}
             data-report-region="systemscheck-reference-help"
-            data-report-label={`Systems Check Mission ${mission} Promptbook`}
+            data-report-label={`Systems Check Mission ${mission} Cue`}
             data-report-message-id={h.id}
             data-report-trace-id={h.research?.traceId}
           >

@@ -3370,7 +3370,7 @@ export default function Workspace({
                   r.now() >= r.attempt.deadline
                 )
                   throw new Error(
-                    "Resume the assessment timer to use Promptbook.",
+                    "Resume the assessment timer to use Cue.",
                   );
                 const event =
                   r.events.find(

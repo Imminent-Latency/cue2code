@@ -131,9 +131,21 @@ ctx.onmessage = async (event: MessageEvent) => {
           clean,
           `src/${clean}`,
           `${clean}.ts`,
+          `${clean}.mts`,
           `${clean}.js`,
+          `${clean}.mjs`,
           `src/${clean}.ts`,
+          `src/${clean}.mts`,
           `src/${clean}.js`,
+          `src/${clean}.mjs`,
+          `${clean}/index.ts`,
+          `${clean}/index.js`,
+          `${clean}/index.mts`,
+          `${clean}/index.mjs`,
+          `src/${clean}/index.ts`,
+          `src/${clean}/index.js`,
+          `src/${clean}/index.mts`,
+          `src/${clean}/index.mjs`,
         ];
         for (const cand of candidates) {
           const hit = moduleMap.get(cand);

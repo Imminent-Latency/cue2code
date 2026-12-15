@@ -72,10 +72,10 @@ export async function POST(req: Request) {
     if (body.action === "deliver")
       await deliverJavaHelp(db, body.attemptId, body.id, body.seq);
     else {
-      if (!body.question) throw new Error("Enter a question for Promptbook.");
+      if (!body.question) throw new Error("Enter a question for Cue.");
       if (locks.has(body.attemptId))
         throw new Error(
-          "A Promptbook reply is already running. Your question is saved.",
+          "A Cue reply is already running. Your question is saved.",
         );
       locks.add(body.attemptId);
       locked = body.attemptId;

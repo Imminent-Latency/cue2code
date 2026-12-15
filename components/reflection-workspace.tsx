@@ -1381,7 +1381,7 @@ export default function ReflectionWorkspace({
                           startSeq: h.requestSeq,
                           endSeq: h.responseSeq ?? h.requestSeq,
                           mode: h.responseSeq ? "range" : "snapshot",
-                          label: "Promptbook lookup",
+                          label: "Cue lookup",
                         },
                         false,
                       )

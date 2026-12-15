@@ -69,7 +69,7 @@ export function ApproachContext({ attempt, development, onFocus }: Props) {
                   h.responseSeq && h.responseSeq > h.requestSeq
                     ? "range"
                     : "snapshot",
-                label: "Promptbook lookup",
+                label: "Cue lookup",
                 pauseSeq: h.requestSeq,
               })
             }

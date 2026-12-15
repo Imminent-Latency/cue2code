@@ -207,7 +207,7 @@ export async function POST(req: Request) {
         results.length > 0 ? day.runs.slice(-results.length) : results,
       day,
       ...(body.files
-        ? { project: store.getProject(body.day, body.language, AOC_YEAR) }
+        ? { project: await store.getProjectAsync(body.day, body.language, AOC_YEAR) }
         : {}),
     });
   } catch (e) {

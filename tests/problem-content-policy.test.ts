@@ -599,6 +599,26 @@ test("SystemsCheckStore and stripVerbatimProblemContentDeep strip Systems Check 
     const blobRows = await store.db.all<{ content: string }>("SELECT content FROM sc_file_blobs");
     assert.equal(blobRows.some((r) => r.content.includes("SECRET_SC_LOG_INPUT")), false);
 
+    // Zero-verbatim policy in hosted DB mode (aocWorkspaces: false): putProjectFile/createProjectFile must never store input.txt.
+    await withPlatformContext({ capabilities: { aocWorkspaces: false, localRunners: false } }, async () => {
+      await store.putProjectFile(1, "java", "input.txt", "HOSTED_SECRET_SC_INPUT\n");
+      const fileRows = await store.db.all<{ path: string; content: string }>(
+        "SELECT path, content FROM sc_project_files WHERE content LIKE '%HOSTED_SECRET_SC_INPUT%'",
+      );
+      assert.equal(fileRows.length, 0);
+
+      const aocMem = await AocStore.open(":memory:");
+      try {
+        await aocMem.createProjectFile(1, "java", "input.txt", "HOSTED_SECRET_AOC_INPUT\n");
+        const aocFileRows = await aocMem.db.all<{ path: string; content: string }>(
+          "SELECT path, content FROM aoc_project_files WHERE content LIKE '%HOSTED_SECRET_AOC_INPUT%'",
+        );
+        assert.equal(aocFileRows.length, 0);
+      } finally {
+        await aocMem.close();
+      }
+    });
+
     const deepStripped = stripVerbatimProblemContentDeep({
       scProblemSnapshot: {
         mission: 1,

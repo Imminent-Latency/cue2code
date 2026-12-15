@@ -73,6 +73,7 @@ export function FileExplorer({
   onRenamePath,
   onDeletePath,
   onRefreshFiles,
+  refreshLabel,
   footerActions,
 }: {
   files: Record<string, string>;
@@ -92,6 +93,7 @@ export function FileExplorer({
   onRenamePath?: (oldPath: string, newPath: string) => Promise<boolean>;
   onDeletePath?: (targetPath: string) => Promise<boolean>;
   onRefreshFiles?: () => void;
+  refreshLabel?: string;
   footerActions?: ReactNode;
 }) {
   const tree = useMemo(
@@ -1184,7 +1186,7 @@ export function FileExplorer({
             onClick={() => closeAnd(() => onRefreshFiles())}
           >
             <RefreshCw size={14} />
-            <span>Reload from disk</span>
+            <span>{effectiveRefreshLabel}</span>
           </button>,
         );
       }
@@ -1208,6 +1210,8 @@ export function FileExplorer({
   };
 
   const displayLabel = rootLabel ?? rootDir;
+  const effectiveRefreshLabel =
+    refreshLabel ?? (rootDir ? "Reload from disk" : "Reload project files");
 
   return (
     <aside className="aoc-file-explorer" aria-label={ariaLabel}>
@@ -1245,7 +1249,7 @@ export function FileExplorer({
             <button
               type="button"
               className="aoc-tree-icon-btn"
-              title="Reload project files from disk"
+              title={effectiveRefreshLabel}
               aria-label="Reload project files"
               onClick={onRefreshFiles}
             >

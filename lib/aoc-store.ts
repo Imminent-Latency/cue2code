@@ -33,6 +33,15 @@ import {
   writeWorkspaceFile,
 } from "./aoc-workspace";
 import {
+  createDbProjectFile,
+  createDbProjectFolder,
+  deleteDbProjectPath,
+  readDbProject,
+  renameDbProjectPath,
+  writeDbProjectFile,
+  type DbProjectScope,
+} from "./db-project-fs";
+import {
   AOC_YEAR,
   aocStarterSource,
   defaultAocCalendar,
@@ -505,8 +514,10 @@ export class AocStore {
       if (!m) continue;
       const dayNum = Number(m[1]);
       if (!Number.isInteger(dayNum)) continue;
+      const relPath = pf.path.slice(m[0].length);
+      if (!relPath || relPath === "input.txt") continue;
       const starter = dayStarterFile(pf.language, dayNum);
-      if (pf.path !== starter.path || !isStarterEquivalent(pf.language, dayNum, pf.content)) {
+      if (relPath !== starter.path || !isStarterEquivalent(pf.language, dayNum, pf.content)) {
         vfsByDay.set(dayNum, true);
       }
     }
@@ -522,9 +533,9 @@ export class AocStore {
 
     return rows.map((row) => {
       const d = JSON.parse(row.data) as AocDayRecord;
-      const hasLegacyCustom =
-        !isStarterEquivalent("java", d.day, d.sources?.java) ||
-        !isStarterEquivalent("cpp", d.day, d.sources?.cpp);
+      const hasLegacyCustom = ALL_LANGUAGE_IDS.some(
+        (lang) => !isStarterEquivalent(lang, d.day, d.sources?.[lang]),
+      );
       const hasCode = Boolean(
         (hasCapability("aocWorkspaces") && workspaceHasCustomCode(d.day, year, this.workspaceRoot)) ||
           vfsByDay.get(d.day) ||
@@ -628,7 +639,7 @@ export class AocStore {
   ): Promise<AocDayRecord> {
     return this.transaction(async () => {
       const current = await this.getDay(day, language, year);
-      return this.writeDay({
+      const updated = await this.writeDay({
         ...current,
         activeLanguage: language,
         activePart: activePart ?? current.activePart,
@@ -636,6 +647,35 @@ export class AocStore {
           ...current.sources,
           [language]: source,
         },
+      });
+      if (!hasCapability("aocWorkspaces")) {
+        const initRow = await this.db.get(
+          "SELECT 1 FROM aoc_meta WHERE key = ?",
+          [`db-init:${year}:${day}:${language}`],
+        );
+        if (initRow) {
+          const entryPath =
+            current.entryFiles?.[language] ?? defaultEntryPath(language, day);
+          const scope = await this.buildDbProjectScope(day, language, year, updated);
+          await writeDbProjectFile(scope, entryPath, source);
+        }
+      }
+      return updated;
+    });
+  }
+
+  async touchActiveSelection(
+    day: number,
+    language: LanguageId,
+    activePart?: 1 | 2,
+    year = AOC_YEAR,
+  ): Promise<AocDayRecord> {
+    return this.transaction(async () => {
+      const current = await this.getDay(day, language, year);
+      return this.writeDay({
+        ...current,
+        activeLanguage: language,
+        activePart: activePart ?? current.activePart,
       });
     });
   }
@@ -655,14 +695,26 @@ export class AocStore {
         year,
         now,
       );
+      const starterSource = aocStarterSource(language, day);
       const updated = await this.writeDay({
         ...current,
         activeLanguage: language,
         sources: {
           ...current.sources,
-          [language]: aocStarterSource(language, day),
+          [language]: starterSource,
         },
       });
+      if (!hasCapability("aocWorkspaces")) {
+        const initRow = await this.db.get(
+          "SELECT 1 FROM aoc_meta WHERE key = ?",
+          [`db-init:${year}:${day}:${language}`],
+        );
+        if (initRow) {
+          const starter = dayStarterFile(language, day);
+          const scope = await this.buildDbProjectScope(day, language, year, updated);
+          await writeDbProjectFile(scope, starter.path, starter.content, now);
+        }
+      }
       await this.insertActivityEventInTx({
         year,
         day,
@@ -1190,6 +1242,44 @@ export class AocStore {
     });
   }
 
+  private async buildDbProjectScope(
+    day: number,
+    language: LanguageId,
+    year = AOC_YEAR,
+    storedDay?: AocDayRecord | null,
+  ): Promise<DbProjectScope> {
+    const stored = storedDay ?? (await this.readStoredDay(day, year));
+    return {
+      db: this.db,
+      filesTable: "aoc_project_files",
+      foldersTable: "aoc_project_folders",
+      metaTable: "aoc_meta",
+      scopeColumn: "year",
+      scopeValue: year,
+      language,
+      pathPrefix: `${dayFolderName(day)}/`,
+      initMetaKey: `db-init:${year}:${day}:${language}`,
+      starter: dayStarterFile(language, day),
+      fallbackStarterContent: stored?.sources?.[language],
+    };
+  }
+
+  private async getDbProject(
+    day: number,
+    language: LanguageId,
+    year = AOC_YEAR,
+  ): Promise<AocProjectSnapshot> {
+    const scope = await this.buildDbProjectScope(day, language, year);
+    const snap = await readDbProject(scope);
+    return {
+      year,
+      day,
+      language,
+      rootDir: `db://aoc/${year}/${dayFolderName(day)}/${language}`,
+      ...snap,
+    };
+  }
+
   projectDirFor(
     day: number,
     language: LanguageId,
@@ -1205,6 +1295,30 @@ export class AocStore {
     year = AOC_YEAR,
   ): AocProjectSnapshot {
     validateDayNum(day);
+    if (!hasCapability("aocWorkspaces")) {
+      const entry = defaultEntryPath(language, day);
+      return {
+        year,
+        day,
+        language,
+        rootDir: `db://aoc/${year}/${dayFolderName(day)}/${language}`,
+        files: { [entry]: aocStarterSource(language, day) },
+        folders: ["src"],
+      };
+    }
+    return readWorkspaceSnapshot(day, language, year, this.workspaceRoot);
+  }
+
+  async getProjectAsync(
+    day: number,
+    language: LanguageId,
+    year = AOC_YEAR,
+  ): Promise<AocProjectSnapshot> {
+    await this.ready();
+    validateDayNum(day);
+    if (!hasCapability("aocWorkspaces")) {
+      return this.getDbProject(day, language, year);
+    }
     return readWorkspaceSnapshot(day, language, year, this.workspaceRoot);
   }
 
@@ -1214,6 +1328,10 @@ export class AocStore {
     year = AOC_YEAR,
   ): Promise<AocProjectSnapshot> {
     validateDayNum(day);
+    if (!hasCapability("aocWorkspaces")) {
+      await this.ready();
+      return this.getDbProject(day, language, year);
+    }
     return this.transaction(async () => {
       const initKey = `ws-init:${year}:${day}:${language}`;
       const initDone = await this.db.get<{ value: string }>(
@@ -1309,6 +1427,36 @@ export class AocStore {
   ): Promise<AocProjectSnapshot> {
     validateDayNum(day);
     const norm = normalizeProjectPath(rawPath);
+    if (!hasCapability("aocWorkspaces")) {
+      return this.transaction(async () => {
+        if (norm === "input.txt") {
+          const current = await this.getDay(day, language, year);
+          const nextHash = content ? sha256Hex(content) : undefined;
+          if (
+            current.puzzleInputSha256 !== nextHash ||
+            current.hasPuzzleInput !== (content.length > 0)
+          ) {
+            await this.writeDay({
+              ...current,
+              hasPuzzleInput: content.length > 0,
+              puzzleInputSha256: nextHash,
+              puzzleInputSource: "manual",
+              puzzleInputFetchedAt: Date.now(),
+            });
+          }
+          return this.getDbProject(day, language, year);
+        }
+        const scope = await this.buildDbProjectScope(day, language, year);
+        const snap = await writeDbProjectFile(scope, norm, content);
+        return {
+          year,
+          day,
+          language,
+          rootDir: `db://aoc/${year}/${dayFolderName(day)}/${language}`,
+          ...snap,
+        };
+      });
+    }
     const snapshot = writeWorkspaceFile(
       day,
       language,
@@ -1335,14 +1483,31 @@ export class AocStore {
     return snapshot;
   }
 
-  createProjectFile(
+  async createProjectFile(
     day: number,
     language: LanguageId,
     rawPath: string,
     content?: string,
     year = AOC_YEAR,
-  ): AocProjectSnapshot {
+  ): Promise<AocProjectSnapshot> {
     validateDayNum(day);
+    if (!hasCapability("aocWorkspaces")) {
+      const norm = normalizeProjectPath(rawPath);
+      if (norm === "input.txt") {
+        return this.putProjectFile(day, language, norm, content ?? "", year);
+      }
+      return this.transaction(async () => {
+        const scope = await this.buildDbProjectScope(day, language, year);
+        const snap = await createDbProjectFile(scope, norm, content);
+        return {
+          year,
+          day,
+          language,
+          rootDir: `db://aoc/${year}/${dayFolderName(day)}/${language}`,
+          ...snap,
+        };
+      });
+    }
     return createWorkspaceFile(
       day,
       language,
@@ -1353,13 +1518,26 @@ export class AocStore {
     );
   }
 
-  createProjectFolder(
+  async createProjectFolder(
     day: number,
     language: LanguageId,
     rawPath: string,
     year = AOC_YEAR,
-  ): AocProjectSnapshot {
+  ): Promise<AocProjectSnapshot> {
     validateDayNum(day);
+    if (!hasCapability("aocWorkspaces")) {
+      return this.transaction(async () => {
+        const scope = await this.buildDbProjectScope(day, language, year);
+        const snap = await createDbProjectFolder(scope, rawPath);
+        return {
+          year,
+          day,
+          language,
+          rootDir: `db://aoc/${year}/${dayFolderName(day)}/${language}`,
+          ...snap,
+        };
+      });
+    }
     return createWorkspaceFolder(
       day,
       language,
@@ -1379,6 +1557,32 @@ export class AocStore {
     validateDayNum(day);
     const oldPath = normalizeProjectPath(rawOldPath);
     const newPath = normalizeProjectPath(rawNewPath);
+    if (!hasCapability("aocWorkspaces")) {
+      return this.transaction(async () => {
+        const scope = await this.buildDbProjectScope(day, language, year);
+        const { isFolder, files, folders } = await renameDbProjectPath(
+          scope,
+          oldPath,
+          newPath,
+        );
+        await this.updateDayEntryPathOnRename(
+          day,
+          language,
+          oldPath,
+          newPath,
+          isFolder,
+          year,
+        );
+        return {
+          year,
+          day,
+          language,
+          rootDir: `db://aoc/${year}/${dayFolderName(day)}/${language}`,
+          files,
+          folders,
+        };
+      });
+    }
     const dir = this.projectDirFor(day, language, year);
     const isFolder =
       existsSync(path.join(dir, oldPath)) &&
@@ -1433,13 +1637,38 @@ export class AocStore {
     }
   }
 
-  deleteProjectPath(
+  async deleteProjectPath(
     day: number,
     language: LanguageId,
     rawTargetPath: string,
     year = AOC_YEAR,
-  ): AocProjectSnapshot {
+  ): Promise<AocProjectSnapshot> {
     validateDayNum(day);
+    if (!hasCapability("aocWorkspaces")) {
+      return this.transaction(async () => {
+        const norm = normalizeProjectPath(rawTargetPath);
+        if (norm === "input.txt") {
+          const current = await this.getDay(day, language, year);
+          await this.writeDay({
+            ...current,
+            hasPuzzleInput: false,
+            puzzleInputSha256: undefined,
+            puzzleInputSource: undefined,
+            puzzleInputFetchedAt: undefined,
+          });
+          return this.getDbProject(day, language, year);
+        }
+        const scope = await this.buildDbProjectScope(day, language, year);
+        const snap = await deleteDbProjectPath(scope, norm);
+        return {
+          year,
+          day,
+          language,
+          rootDir: `db://aoc/${year}/${dayFolderName(day)}/${language}`,
+          ...snap,
+        };
+      });
+    }
     return deleteWorkspacePath(
       day,
       language,
@@ -1465,13 +1694,31 @@ export class AocStore {
         year,
         now,
       );
-      const snapshot = resetWorkspaceStarter(
-        day,
-        language,
-        year,
-        this.workspaceRoot,
-      );
       const starter = dayStarterFile(language, day);
+      let snapshot: AocProjectSnapshot;
+      if (hasCapability("aocWorkspaces")) {
+        snapshot = resetWorkspaceStarter(
+          day,
+          language,
+          year,
+          this.workspaceRoot,
+        );
+      } else {
+        const scope = await this.buildDbProjectScope(day, language, year, current);
+        const dbSnap = await writeDbProjectFile(
+          scope,
+          starter.path,
+          starter.content,
+          now,
+        );
+        snapshot = {
+          year,
+          day,
+          language,
+          rootDir: `db://aoc/${year}/${dayFolderName(day)}/${language}`,
+          ...dbSnap,
+        };
+      }
       await this.writeDay({
         ...current,
         activeLanguage: language,
@@ -1525,11 +1772,11 @@ export class AocStore {
     now = Date.now(),
   ): Promise<AocSnapshotMeta> {
     validateDayNum(day);
-    const diskSnap = hasCapability("aocWorkspaces")
+    const snapSource = hasCapability("aocWorkspaces")
       ? readWorkspaceSnapshot(day, language, year, this.workspaceRoot)
-      : { files: {}, folders: [] };
-    let files = { ...diskSnap.files };
-    let folders = [...diskSnap.folders];
+      : await this.getDbProject(day, language, year);
+    let files = { ...snapSource.files };
+    let folders = [...snapSource.folders];
 
     if (Object.keys(files).length === 0) {
       const fallbackSrc = (await this.readStoredDay(day, year))?.sources?.[

@@ -3,11 +3,17 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { openNodeSqlite } from "../lib/db";
+import {
+  createLocalSqliteStorageProvider,
+  openNodeSqlite,
+  withStorageProvider,
+} from "../lib/db";
 import { AocStore } from "../lib/aoc-store";
 import { defaultEntryPath } from "../lib/aoc-project";
 import { withPlatformContext } from "../lib/platform";
 import { SystemsCheckStore } from "../lib/systemscheck-store";
+import { POST as postSystemsCheck } from "../app/api/systemscheck/route";
+import { GET as getSystemsCheckMission } from "../app/api/systemscheck/mission/[mission]/route";
 
 const NO_DISK_WS = {
   capabilities: {
@@ -125,6 +131,32 @@ test("SystemsCheckStore supports DB-backed file CRUD, dynamic 1..N part submissi
         );
         assert.equal("helpers/parser.py" in renamed.files, false);
         assert.match(renamed.files["helpers/log_parser.py"], /def parse/);
+        // Seeding guarantees entry starter stays present when adding helper files first.
+        assert.ok(entryPath in renamed.files);
+
+        // Renaming an entire folder recursively moves nested files/folders and updates entryFiles.
+        await store.createProjectFile(2, "java", "src/models/Packet.java");
+        const javaProj = await store.getProjectAsync(2, "java");
+        assert.match(javaProj.files["src/models/Packet.java"], /package models;/);
+        assert.ok(javaProj.files["src/Main.java"]);
+        await store.setMissionEntryFile(2, "java", "src/models/Packet.java");
+        const movedFolder = await store.renameProjectPath(
+          2,
+          "java",
+          "src/models",
+          "src/domain",
+        );
+        assert.equal(movedFolder.files["src/models/Packet.java"], undefined);
+        assert.match(movedFolder.files["src/domain/Packet.java"], /public class Packet/);
+        assert.equal((await store.getMission(2, "java")).entryFiles?.java, "src/domain/Packet.java");
+
+        // Zero-verbatim policy: putProjectFile/createProjectFile on input.txt updates hash only, never sc_project_files.
+        const withInput = await store.putProjectFile(2, "python", "input.txt", "SECRET_SC_INPUT\n");
+        assert.equal(withInput.files["input.txt"], undefined);
+        const scInputRows = await store.db.all<{ path: string }>(
+          "SELECT path FROM sc_project_files WHERE path = 'input.txt'",
+        );
+        assert.equal(scInputRows.length, 0);
 
         await store.putProjectFile(2, "python", entryPath, "print(42)\n");
         const customProj = await store.getProjectAsync(2, "python");
@@ -224,6 +256,77 @@ test("SystemsCheckStore supports DB-backed file CRUD, dynamic 1..N part submissi
       }
     });
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("/api/systemscheck route supports multi-file fs-* CRUD under aocWorkspaces: false", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "c2c-sc-api-"));
+  const provider = createLocalSqliteStorageProvider(
+    (kind) => path.join(dir, `${kind}.sqlite`),
+    { scopeId: "sc-api-test" },
+  );
+  try {
+    await withStorageProvider(provider, async () => {
+      await withPlatformContext(NO_DISK_WS, async () => {
+        const req = (url: string, body?: unknown) =>
+          new Request(url, {
+            method: body ? "POST" : "GET",
+            headers: {
+              host: "127.0.0.1:4318",
+              origin: "http://127.0.0.1:4318",
+              "content-type": "application/json",
+            },
+            body: body ? JSON.stringify(body) : undefined,
+          });
+
+        const folderRes = await postSystemsCheck(
+          req("http://127.0.0.1:4318/api/systemscheck", {
+            action: "fs-create-folder",
+            mission: 3,
+            language: "typescript",
+            path: "src/types",
+          }),
+        );
+        assert.equal(folderRes.status, 200);
+        const folderJson = await folderRes.json();
+        assert.ok(folderJson.project.folders.includes("src/types"));
+
+        const fileRes = await postSystemsCheck(
+          req("http://127.0.0.1:4318/api/systemscheck", {
+            action: "fs-create-file",
+            mission: 3,
+            language: "typescript",
+            path: "src/types/packet.ts",
+          }),
+        );
+        assert.equal(fileRes.status, 200);
+        const fileJson = await fileRes.json();
+        assert.ok(fileJson.project.files["src/types/packet.ts"] !== undefined);
+        assert.ok(fileJson.project.files["src/main.ts"]);
+
+        const writeRes = await postSystemsCheck(
+          req("http://127.0.0.1:4318/api/systemscheck", {
+            action: "fs-write",
+            mission: 3,
+            language: "typescript",
+            path: "src/types/packet.ts",
+            content: "export interface Packet { id: number; }\n",
+          }),
+        );
+        assert.equal(writeRes.status, 200);
+
+        const missionRes = await getSystemsCheckMission(
+          req("http://127.0.0.1:4318/api/systemscheck/mission/3"),
+          { params: Promise.resolve({ mission: "3" }) },
+        );
+        assert.equal(missionRes.status, 200);
+        const missionJson = await missionRes.json();
+        assert.match(missionJson.projects.typescript.files["src/types/packet.ts"], /interface Packet/);
+      });
+    });
+  } finally {
+    await provider.closeScope?.("sc-api-test");
     rmSync(dir, { recursive: true, force: true });
   }
 });

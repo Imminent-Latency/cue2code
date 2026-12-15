@@ -23,6 +23,7 @@ export default function AocFileTree({
   fetchingInput,
   canFetchInput,
   onRefreshFiles,
+  diskBacked = true,
 }: {
   project: {
     language: LanguageId;
@@ -47,6 +48,7 @@ export default function AocFileTree({
   fetchingInput?: boolean;
   canFetchInput?: boolean;
   onRefreshFiles?: () => void;
+  diskBacked?: boolean;
 }) {
   const shortDirLabel =
     rootLabel ??
@@ -59,7 +61,7 @@ export default function AocFileTree({
       activeFile={activeFile}
       activeEntryPath={activeEntryPath}
       runnableSet={runnableSet}
-      rootDir={project.rootDir}
+      rootDir={diskBacked ? project.rootDir : undefined}
       rootLabel={shortDirLabel}
       ariaLabel={ariaLabel ?? "AoC project files"}
       onSelectFile={onSelectFile}
@@ -69,6 +71,7 @@ export default function AocFileTree({
       onRenamePath={onRenamePath}
       onDeletePath={onDeletePath}
       onRefreshFiles={onRefreshFiles}
+      refreshLabel={diskBacked ? "Reload from disk" : "Reload project files"}
       footerActions={
         onFetchInput && canFetchInput ? (
           <button

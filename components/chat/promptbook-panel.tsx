@@ -116,7 +116,7 @@ export function PromptbookPanel({
       )}
       <div className="promptbook-bar">
         <Select
-          aria-label="Promptbook chat"
+          aria-label="Cue chat"
           className="promptbook-thread-select"
           size="xs"
           allowDeselect={false}

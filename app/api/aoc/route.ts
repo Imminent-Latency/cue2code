@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { failure, httpError, json, localRequest } from "@/lib/http";
 import { ALL_LANGUAGE_IDS, languageIdSchema } from "@/lib/languages";
-import { assertCapability, hasCapability } from "@/lib/platform/capabilities";
+import { hasCapability } from "@/lib/platform/capabilities";
+import { defaultEntryPath, normalizeProjectPath } from "@/lib/aoc-project";
 import { resolveProfileLanguage } from "@/lib/profiles";
 import { database } from "@/lib/store";
 import { aocDatabase } from "@/lib/aoc-store";
@@ -284,14 +285,18 @@ export async function POST(req: Request) {
 
     if (body.action === "save-input") {
       const day = await store.saveInput(body.day, body.input, body.source, AOC_YEAR);
-      const projects = hasCapability("aocWorkspaces")
-        ? Object.fromEntries(
-            ALL_LANGUAGE_IDS.map((lang) => [lang, store.getProject(body.day, lang, AOC_YEAR)]),
-          )
-        : {};
       return json({
         day,
-        projects,
+        ...(hasCapability("aocWorkspaces")
+          ? {
+              projects: Object.fromEntries(
+                ALL_LANGUAGE_IDS.map((lang) => [
+                  lang,
+                  store.getProject(body.day, lang, AOC_YEAR),
+                ]),
+              ),
+            }
+          : {}),
       });
     }
 
@@ -346,39 +351,36 @@ export async function POST(req: Request) {
       return json({ day, days: await store.listDaySummaries(AOC_YEAR) });
     }
 
-    if (
-      body.action === "fs-write" ||
-      body.action === "fs-create-file" ||
-      body.action === "fs-create-folder" ||
-      body.action === "fs-rename" ||
-      body.action === "fs-delete" ||
-      body.action === "fs-reset-day" ||
-      body.action === "set-entry-file"
-    ) {
-      assertCapability(
-        "aocWorkspaces",
-        "Server-side AoC workspaces are disabled in this runtime.",
-      );
-    }
-
     if (body.action === "fs-write") {
+      const normPath = normalizeProjectPath(body.path);
       const project = await store.putProjectFile(
         body.day,
         body.language,
-        body.path,
+        normPath,
         body.content,
         AOC_YEAR,
       );
+      const currentDay = await store.getDay(body.day, body.language, AOC_YEAR);
+      const entryPath =
+        currentDay.entryFiles?.[body.language] ??
+        defaultEntryPath(body.language, body.day);
       const day =
-        body.path.trim() === "input.txt"
-          ? await store.getDay(body.day, body.language, AOC_YEAR)
-          : await store.saveCode(
-              body.day,
-              body.language,
-              body.content,
-              body.activePart,
-              AOC_YEAR,
-            );
+        normPath === "input.txt"
+          ? currentDay
+          : normPath === entryPath
+            ? await store.saveCode(
+                body.day,
+                body.language,
+                body.content,
+                body.activePart,
+                AOC_YEAR,
+              )
+            : await store.touchActiveSelection(
+                body.day,
+                body.language,
+                body.activePart,
+                AOC_YEAR,
+              );
       return json({
         project,
         day,
@@ -387,7 +389,7 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "fs-create-file") {
-      const project = store.createProjectFile(
+      const project = await store.createProjectFile(
         body.day,
         body.language,
         body.path,
@@ -398,7 +400,7 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "fs-create-folder") {
-      const project = store.createProjectFolder(
+      const project = await store.createProjectFolder(
         body.day,
         body.language,
         body.path,
@@ -424,7 +426,7 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "fs-delete") {
-      const project = store.deleteProjectPath(
+      const project = await store.deleteProjectPath(
         body.day,
         body.language,
         body.path,

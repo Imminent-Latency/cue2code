@@ -57,7 +57,7 @@ export function JavaHelpLog({
           className="java-help-exchange"
           key={h.id}
           data-report-region="reference-help"
-          data-report-label="Promptbook lookup"
+          data-report-label="Cue lookup"
           data-report-attempt-id={attemptId}
           data-report-message-id={h.id}
           data-report-trace-id={h.research?.traceId}

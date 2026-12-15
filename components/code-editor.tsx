@@ -104,7 +104,7 @@ export default function CodeEditor({
     return [
       {
         id: "duo.ask-help",
-        label: "Ask Promptbook about this code",
+        label: "Ask Cue about this code",
         keybindings: (monaco) => [
           monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyH,
         ],

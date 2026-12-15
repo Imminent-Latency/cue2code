@@ -48,6 +48,15 @@ import {
   syncScInputToWorkspace,
   writeScWorkspaceFile,
 } from "./systemscheck-workspace";
+import {
+  createDbProjectFile,
+  createDbProjectFolder,
+  deleteDbProjectPath,
+  readDbProject,
+  renameDbProjectPath,
+  writeDbProjectFile,
+  type DbProjectScope,
+} from "./db-project-fs";
 
 const MAX_STORED_RUNS = 20;
 const MAX_EVENT_TEXT_CHARS = 32_768;
@@ -509,7 +518,7 @@ export class SystemsCheckStore {
   ): Promise<SystemsCheckMissionRecord> {
     return this.transaction(async () => {
       const current = await this.getMission(mission, language);
-      return this.writeMission({
+      const updated = await this.writeMission({
         ...current,
         activeLanguage: language,
         activePart: activePart ?? current.activePart,
@@ -517,6 +526,34 @@ export class SystemsCheckStore {
           ...current.sources,
           [language]: source,
         },
+      });
+      if (!hasCapability("aocWorkspaces")) {
+        const initRow = await this.db.get(
+          "SELECT 1 FROM sc_meta WHERE key = ?",
+          [`db-init:sc:${mission}:${language}`],
+        );
+        if (initRow) {
+          const entryPath =
+            current.entryFiles?.[language] ?? defaultEntryPath(language, mission);
+          const scope = await this.buildDbProjectScope(mission, language, updated);
+          await writeDbProjectFile(scope, entryPath, source);
+        }
+      }
+      return updated;
+    });
+  }
+
+  async touchActiveSelection(
+    mission: number,
+    language: LanguageId,
+    activePart?: number,
+  ): Promise<SystemsCheckMissionRecord> {
+    return this.transaction(async () => {
+      const current = await this.getMission(mission, language);
+      return this.writeMission({
+        ...current,
+        activeLanguage: language,
+        activePart: activePart ?? current.activePart,
       });
     });
   }
@@ -530,14 +567,26 @@ export class SystemsCheckStore {
       const now = Date.now();
       const current = await this.getMission(mission, language);
       const preSnap = await this.captureWorkspaceSnapshotInTx(mission, language, now);
+      const starterSource = systemsCheckStarterSource(language, mission);
       const updated = await this.writeMission({
         ...current,
         activeLanguage: language,
         sources: {
           ...current.sources,
-          [language]: systemsCheckStarterSource(language, mission),
+          [language]: starterSource,
         },
       });
+      if (!hasCapability("aocWorkspaces")) {
+        const initRow = await this.db.get(
+          "SELECT 1 FROM sc_meta WHERE key = ?",
+          [`db-init:sc:${mission}:${language}`],
+        );
+        if (initRow) {
+          const starter = scMissionStarterFile(language, mission);
+          const scope = await this.buildDbProjectScope(mission, language, updated);
+          await writeDbProjectFile(scope, starter.path, starter.content, now);
+        }
+      }
       await this.insertActivityEventInTx({
         mission,
         part: current.activePart,
@@ -1076,37 +1125,38 @@ export class SystemsCheckStore {
     });
   }
 
+  private async buildDbProjectScope(
+    mission: number,
+    language: LanguageId,
+    storedMission?: SystemsCheckMissionRecord | null,
+  ): Promise<DbProjectScope> {
+    const stored = storedMission ?? (await this.readStoredMission(mission));
+    return {
+      db: this.db,
+      filesTable: "sc_project_files",
+      foldersTable: "sc_project_folders",
+      metaTable: "sc_meta",
+      scopeColumn: "mission",
+      scopeValue: mission,
+      language,
+      pathPrefix: "",
+      initMetaKey: `db-init:sc:${mission}:${language}`,
+      starter: scMissionStarterFile(language, mission),
+      fallbackStarterContent: stored?.sources?.[language],
+    };
+  }
+
   private async getDbProject(
     mission: number,
     language: LanguageId,
   ): Promise<SystemsCheckProjectSnapshot> {
-    const rows = await this.db.all<{ path: string; content: string }>(
-      "SELECT path, content FROM sc_project_files WHERE mission = ? AND language = ? ORDER BY path",
-      [mission, language],
-    );
-    const folderRows = await this.db.all<{ path: string }>(
-      "SELECT path FROM sc_project_folders WHERE mission = ? AND language = ? ORDER BY path",
-      [mission, language],
-    );
-    const files: Record<string, string> = {};
-    for (const r of rows) {
-      files[r.path] = r.content;
-    }
-    const starter = scMissionStarterFile(language, mission);
-    if (Object.keys(files).length === 0) {
-      const stored = await this.readStoredMission(mission);
-      files[starter.path] = stored?.sources?.[language] ?? starter.content;
-    }
-    const folders = folderRows.map((f) => f.path);
-    if (folders.length === 0 && Object.keys(files).some((k) => k.startsWith("src/"))) {
-      folders.push("src");
-    }
+    const scope = await this.buildDbProjectScope(mission, language);
+    const snap = await readDbProject(scope);
     return {
       mission,
       language,
       rootDir: `db://systemscheck/${missionFolderName(mission)}/${language}`,
-      files,
-      folders,
+      ...snap,
     };
   }
 
@@ -1120,7 +1170,7 @@ export class SystemsCheckStore {
       return {
         mission,
         language,
-        rootDir: "",
+        rootDir: `db://systemscheck/${missionFolderName(mission)}/${language}`,
         files: { [entry]: systemsCheckStarterSource(language, mission) },
         folders: ["src"],
       };
@@ -1158,13 +1208,36 @@ export class SystemsCheckStore {
         content,
         this.workspaceRoot,
       );
+    } else if (norm === "input.txt") {
+      // Zero-verbatim policy: do not persist input.txt in DB; only update hash metadata.
+      await this.transaction(async () => {
+        const current = await this.getMission(mission, language);
+        const nextHash = content ? sha256Hex(content) : undefined;
+        if (
+          current.puzzleInputSha256 !== nextHash ||
+          current.hasPuzzleInput !== (content.length > 0)
+        ) {
+          await this.writeMission({
+            ...current,
+            hasPuzzleInput: content.length > 0,
+            puzzleInputSha256: nextHash,
+            puzzleInputSource: "manual",
+            puzzleInputFetchedAt: Date.now(),
+          });
+        }
+      });
+      return this.getDbProject(mission, language);
     } else {
-      const now = Date.now();
-      await this.db.run(
-        "INSERT INTO sc_project_files(mission, language, path, content, updated_at) VALUES(?, ?, ?, ?, ?) ON CONFLICT(mission, language, path) DO UPDATE SET content = excluded.content, updated_at = excluded.updated_at",
-        [mission, language, norm, content, now],
-      );
-      snapshot = await this.getDbProject(mission, language);
+      snapshot = await this.transaction(async () => {
+        const scope = await this.buildDbProjectScope(mission, language);
+        const snap = await writeDbProjectFile(scope, norm, content);
+        return {
+          mission,
+          language,
+          rootDir: `db://systemscheck/${missionFolderName(mission)}/${language}`,
+          ...snap,
+        };
+      });
     }
 
     if (norm === "input.txt") {
@@ -1194,8 +1267,19 @@ export class SystemsCheckStore {
     validateMissionNum(mission);
     if (!hasCapability("aocWorkspaces")) {
       const norm = normalizeProjectPath(rawPath);
-      const starter = content ?? "";
-      return this.putProjectFile(mission, language, norm, starter);
+      if (norm === "input.txt") {
+        return this.putProjectFile(mission, language, norm, content ?? "");
+      }
+      return this.transaction(async () => {
+        const scope = await this.buildDbProjectScope(mission, language);
+        const snap = await createDbProjectFile(scope, norm, content);
+        return {
+          mission,
+          language,
+          rootDir: `db://systemscheck/${missionFolderName(mission)}/${language}`,
+          ...snap,
+        };
+      });
     }
     return createScWorkspaceFile(
       mission,
@@ -1213,12 +1297,16 @@ export class SystemsCheckStore {
   ): Promise<SystemsCheckProjectSnapshot> {
     validateMissionNum(mission);
     if (!hasCapability("aocWorkspaces")) {
-      const norm = normalizeProjectPath(rawPath);
-      await this.db.run(
-        "INSERT OR IGNORE INTO sc_project_folders(mission, language, path) VALUES(?, ?, ?)",
-        [mission, language, norm],
-      );
-      return this.getDbProject(mission, language);
+      return this.transaction(async () => {
+        const scope = await this.buildDbProjectScope(mission, language);
+        const snap = await createDbProjectFolder(scope, rawPath);
+        return {
+          mission,
+          language,
+          rootDir: `db://systemscheck/${missionFolderName(mission)}/${language}`,
+          ...snap,
+        };
+      });
     }
     return createScWorkspaceFolder(
       mission,
@@ -1254,42 +1342,52 @@ export class SystemsCheckStore {
         newPath,
         this.workspaceRoot,
       );
-    } else {
-      const existingFolder = await this.db.get(
-        "SELECT 1 FROM sc_project_folders WHERE mission = ? AND language = ? AND path = ?",
-        [mission, language, oldPath],
-      );
-      isFolder = Boolean(existingFolder);
-      await this.db.run(
-        "UPDATE sc_project_files SET path = ? WHERE mission = ? AND language = ? AND path = ?",
-        [newPath, mission, language, oldPath],
-      );
-      if (isFolder) {
-        await this.db.run(
-          "UPDATE sc_project_folders SET path = ? WHERE mission = ? AND language = ? AND path = ?",
-          [newPath, mission, language, oldPath],
-        );
-      }
-      snapshot = await this.getDbProject(mission, language);
+      await this.transaction(async () => {
+        const rec = await this.readStoredMission(mission);
+        const curr = rec?.entryFiles?.[language];
+        if (!rec || !curr) return;
+        let updated: string | undefined;
+        if (curr === oldPath) updated = newPath;
+        else if (isFolder && curr.startsWith(`${oldPath}/`)) {
+          updated = newPath + curr.slice(oldPath.length);
+        }
+        if (updated) {
+          await this.writeMission({
+            ...rec,
+            entryFiles: { ...rec.entryFiles, [language]: updated },
+          });
+        }
+      });
+      return snapshot;
     }
 
-    await this.transaction(async () => {
+    return this.transaction(async () => {
+      const scope = await this.buildDbProjectScope(mission, language);
+      const renamed = await renameDbProjectPath(scope, oldPath, newPath);
+      isFolder = renamed.isFolder;
       const rec = await this.readStoredMission(mission);
       const curr = rec?.entryFiles?.[language];
-      if (!rec || !curr) return;
-      let updated: string | undefined;
-      if (curr === oldPath) updated = newPath;
-      else if (isFolder && curr.startsWith(`${oldPath}/`)) {
-        updated = newPath + curr.slice(oldPath.length);
+      if (rec && curr) {
+        let updated: string | undefined;
+        if (curr === oldPath) updated = newPath;
+        else if (isFolder && curr.startsWith(`${oldPath}/`)) {
+          updated = newPath + curr.slice(oldPath.length);
+        }
+        if (updated) {
+          await this.writeMission({
+            ...rec,
+            entryFiles: { ...rec.entryFiles, [language]: updated },
+          });
+        }
       }
-      if (updated) {
-        await this.writeMission({
-          ...rec,
-          entryFiles: { ...rec.entryFiles, [language]: updated },
-        });
-      }
+      return {
+        mission,
+        language,
+        rootDir: `db://systemscheck/${missionFolderName(mission)}/${language}`,
+        files: renamed.files,
+        folders: renamed.folders,
+      };
     });
-    return snapshot;
   }
 
   async deleteProjectPath(
@@ -1299,16 +1397,28 @@ export class SystemsCheckStore {
   ): Promise<SystemsCheckProjectSnapshot> {
     validateMissionNum(mission);
     if (!hasCapability("aocWorkspaces")) {
-      const norm = normalizeProjectPath(rawTargetPath);
-      await this.db.run(
-        "DELETE FROM sc_project_files WHERE mission = ? AND language = ? AND (path = ? OR path LIKE ?)",
-        [mission, language, norm, `${norm}/%`],
-      );
-      await this.db.run(
-        "DELETE FROM sc_project_folders WHERE mission = ? AND language = ? AND (path = ? OR path LIKE ?)",
-        [mission, language, norm, `${norm}/%`],
-      );
-      return this.getDbProject(mission, language);
+      return this.transaction(async () => {
+        const norm = normalizeProjectPath(rawTargetPath);
+        if (norm === "input.txt") {
+          const current = await this.getMission(mission, language);
+          await this.writeMission({
+            ...current,
+            hasPuzzleInput: false,
+            puzzleInputSha256: undefined,
+            puzzleInputSource: undefined,
+            puzzleInputFetchedAt: undefined,
+          });
+          return this.getDbProject(mission, language);
+        }
+        const scope = await this.buildDbProjectScope(mission, language);
+        const snap = await deleteDbProjectPath(scope, norm);
+        return {
+          mission,
+          language,
+          rootDir: `db://systemscheck/${missionFolderName(mission)}/${language}`,
+          ...snap,
+        };
+      });
     }
     return deleteScWorkspacePath(
       mission,
@@ -1333,15 +1443,24 @@ export class SystemsCheckStore {
         now,
       );
       const starter = scMissionStarterFile(language, mission);
-      const snapshot = hasCapability("aocWorkspaces")
-        ? resetScWorkspaceStarter(mission, language, this.workspaceRoot)
-        : await (async () => {
-            await this.db.run(
-              "INSERT INTO sc_project_files(mission, language, path, content, updated_at) VALUES(?, ?, ?, ?, ?) ON CONFLICT(mission, language, path) DO UPDATE SET content = excluded.content, updated_at = excluded.updated_at",
-              [mission, language, starter.path, starter.content, now],
-            );
-            return this.getDbProject(mission, language);
-          })();
+      let snapshot: SystemsCheckProjectSnapshot;
+      if (hasCapability("aocWorkspaces")) {
+        snapshot = resetScWorkspaceStarter(mission, language, this.workspaceRoot);
+      } else {
+        const scope = await this.buildDbProjectScope(mission, language, current);
+        const snap = await writeDbProjectFile(
+          scope,
+          starter.path,
+          starter.content,
+          now,
+        );
+        snapshot = {
+          mission,
+          language,
+          rootDir: `db://systemscheck/${missionFolderName(mission)}/${language}`,
+          ...snap,
+        };
+      }
       await this.writeMission({
         ...current,
         activeLanguage: language,
