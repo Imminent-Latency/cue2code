@@ -956,7 +956,7 @@ test("Library reserves rows during the first search only when Bridge can list pr
   assert.match(missing, /Try demo exercise/);
 });
 
-test("PuzzlesView renders Collected puzzles tabs for Advent of Code and Systems Check", () => {
+test("PuzzlesView renders Puzzles tabs for Advent of Code and Systems Check", () => {
   const html = render(createElement(PuzzlesView, {
     collection: "systemscheck",
     aocConnection: initialAocConnection(),
@@ -970,7 +970,8 @@ test("PuzzlesView renders Collected puzzles tabs for Advent of Code and Systems 
     onActiveAocDayChange: () => {},
     onActiveSystemsCheckMissionChange: () => {},
   }));
-  assert.match(html, /Collected puzzles/);
+  assert.match(html, /Puzzles/);
+  assert.doesNotMatch(html, /Collected puzzles/);
   assert.match(html, /Advent of Code/);
   assert.match(html, /Systems Check/);
 });

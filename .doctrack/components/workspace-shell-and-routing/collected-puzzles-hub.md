@@ -17,7 +17,7 @@ depends_on:
   - "[[interfaces/workspace-route-contract|Workspace Route Contract]]"
 aliases:
   - "Collected Puzzles Hub"
-summary: "Hosts untimed external puzzle collections (Advent of Code and Systems Check) under a shared Collected puzzles navigation tab at /puzzles/{collection}."
+summary: "Hosts untimed external puzzle collections (Advent of Code and Systems Check) under a shared Puzzles navigation tab at /puzzles/{collection}."
 ---
 
 # Collected Puzzles Hub
@@ -35,7 +35,7 @@ Provides an extensible tab shell (`PUZZLE_COLLECTION_LABELS`) for non-assessment
 - **`PuzzlesView`**:
   - When `activeAocDay !== undefined` on `"aoc"`, renders `<AocView embedded ... />` full screen.
   - When `activeSystemsCheckMission !== undefined` on `"systemscheck"`, renders `<SystemsCheckView embedded ... />` full screen.
-  - Otherwise renders `<PageHeader title="Collected puzzles" />` and `<PageTabs>` across `"aoc"` and `"systemscheck"`.
+  - Otherwise renders `<PageHeader title="Puzzles" />` and `<PageTabs>` across `"aoc"` and `"systemscheck"`.
 
 ## Relationships
 - **Used by**: [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]] (`components/workspace.tsx`)

@@ -220,7 +220,7 @@ type View = "today" | "puzzles" | "history" | "agents" | "evals" | "settings" | 
 type Section = Exclude<View, "attempt">;
 const SECTION_LABELS: Record<Section, string> = {
   today: "Today",
-  puzzles: "Collected puzzles",
+  puzzles: "Puzzles",
   history: "Progress",
   agents: "Agents",
   evals: "Eval suite",
@@ -237,7 +237,7 @@ const EVALS_TAB_LABELS: Record<EvalsTab, string> = {
 };
 const PRIMARY_NAV = [
   { id: "today", label: "Today", icon: Compass },
-  { id: "puzzles", label: "Collected puzzles", icon: Puzzle },
+  { id: "puzzles", label: "Puzzles", icon: Puzzle },
   { id: "history", label: "Progress", icon: TrendingUp },
   { id: "agents", label: "Agents", icon: Bot },
   { id: "evals", label: "Eval suite", icon: BarChart3 },

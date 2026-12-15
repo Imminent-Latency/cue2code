@@ -47,6 +47,7 @@ The presentation rules below govern every Cue2Code page across six UI quality pa
 - `components/app-provider.tsx` sets Mantine `fontWeights.medium` and `headings.fontWeight` to `"500"`, and `app/globals.css` sets `strong, b` to 500.
 - Running-text emphasis uses `--text`; fluid `clamp()` or `vw` text sizing is avoided so labels stay on fixed scale steps.
 - Sentence case applies to all labels, tabs, buttons, and headings without exclamation marks; proper names (Question Review, Reference Help, Debrief Synthesizer, Rating Attribution, `"Best Balance (Default)"`, products, languages) keep capitals.
+- Top-level navigation items and page titles use minimal, plain nouns matching their route (`Today`, `Puzzles`, `Progress`, `Agents`), avoiding redundant qualifiers such as "Collected" or "My".
 
 ### Icons, figures and durations
 - `formatTimecode` and `formatDuration` in `lib/timecode.ts` format durations >=1 minute as timecode (`01:06`, `17:07`, `1:02:45`) and sub-minute readings with units (`271ms`, `24.7s`).
