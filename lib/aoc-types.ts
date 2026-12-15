@@ -186,6 +186,7 @@ export type AocToolchainStatus = {
   javascript?: AocSimpleToolchainInfo;
   typescript?: AocSimpleToolchainInfo;
   rust?: AocSimpleToolchainInfo;
+  csharp?: AocSimpleToolchainInfo;
 };
 
 export type AocActivityEventKind =

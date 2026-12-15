@@ -6,3 +6,4 @@ export * from "./spoiler-guard";
 export * from "./runner";
 export { javaReferenceProvider } from "./providers/java";
 export { cppReferenceProvider } from "./providers/cpp";
+export { csharpReferenceProvider } from "./providers/csharp";

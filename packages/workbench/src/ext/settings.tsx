@@ -690,7 +690,7 @@ export function EditorSettingsPanel({
       ...(normalizedActiveLang ? [normalizedActiveLang] : []),
     ]),
   );
-  const coreScopeIds = ["python", "javascript", "typescript", "java", "cpp", "rust"];
+  const coreScopeIds = ["python", "javascript", "typescript", "java", "cpp", "rust", "csharp"];
   const extraScopeIds = knownScopeIds.filter((id) => !coreScopeIds.includes(id));
 
   const formatScopeOption = (id: string) => {

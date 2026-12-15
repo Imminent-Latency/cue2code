@@ -1180,6 +1180,229 @@ export function wrapRustForLsp(
   };
 }
 
+const CANONICAL_CSHARP_HELPERS: Record<string, string> = {
+  ListNode: `public class ListNode {
+    public int val;
+    public ListNode? next;
+    public ListNode(int val = 0, ListNode? next = null) {
+        this.val = val;
+        this.next = next;
+    }
+}`,
+  TreeNode: `public class TreeNode {
+    public int val;
+    public TreeNode? left;
+    public TreeNode? right;
+    public TreeNode(int val = 0, TreeNode? left = null, TreeNode? right = null) {
+        this.val = val;
+        this.left = left;
+        this.right = right;
+    }
+}`,
+  VersionControl: `public class VersionControl {
+    public bool IsBadVersion(int version) => false;
+}`,
+  GuessGame: `public class GuessGame {
+    public int guess(int num) => 0;
+}`,
+  Reader4: `public class Reader4 {
+    public int Read4(char[] buf4) => 0;
+}`,
+  Relation: `public class Relation {
+    public bool Knows(int a, int b) => false;
+}`,
+  SolBase: `public class SolBase {
+    public int Rand7() => 1;
+}`,
+  NestedInteger: `public interface NestedInteger {
+    bool IsInteger();
+    int GetInteger();
+    void SetInteger(int value);
+    void Add(NestedInteger ni);
+    IList<NestedInteger> GetList();
+}`,
+  MountainArray: `public class MountainArray {
+    public int Get(int index) => 0;
+    public int Length() => 0;
+}`,
+  ImmutableListNode: `public class ImmutableListNode {
+    public void PrintValue() {}
+    public ImmutableListNode? GetNext() => null;
+}`,
+  BinaryMatrix: `public class BinaryMatrix {
+    public int Get(int row, int col) => 0;
+    public IList<int> Dimensions() => new List<int>();
+}`,
+  ArrayReader: `public class ArrayReader {
+    public int Get(int index) => 0;
+}`,
+  HtmlParser: `public class HtmlParser {
+    public IList<string> GetUrls(string url) => new List<string>();
+}`,
+  Robot: `public interface Robot {
+    bool Move();
+    void TurnLeft();
+    void TurnRight();
+    void Clean();
+}`,
+  Master: `public interface Master {
+    int Guess(string word);
+}`,
+  Sea: `public class Sea {
+    public bool HasShips(int[] topRight, int[] bottomLeft) => false;
+}`,
+  CustomFunction: `public class CustomFunction {
+    public int f(int x, int y) => 0;
+}`,
+  Employee: `public class Employee {
+    public int id;
+    public int importance;
+    public IList<int> subordinates = new List<int>();
+}`,
+  Interval: `public class Interval {
+    public int start;
+    public int end;
+    public Interval() {}
+    public Interval(int s, int e) { start = s; end = e; }
+}`,
+  Point: `public class Point {
+    public int x;
+    public int y;
+    public Point() {}
+    public Point(int a, int b) { x = a; y = b; }
+}`,
+};
+
+function inferCanonicalNodeCSharp(source: string, content?: string): string {
+  const combined = `${source}\n${content ?? ""}`;
+  if (/\bneighbors\b/.test(combined)) {
+    return `public class Node {
+    public int val;
+    public IList<Node> neighbors;
+    public Node() { val = 0; neighbors = new List<Node>(); }
+    public Node(int _val) { val = _val; neighbors = new List<Node>(); }
+    public Node(int _val, List<Node> _neighbors) { val = _val; neighbors = _neighbors; }
+}`;
+  }
+  if (/\brandom\b/.test(combined)) {
+    return `public class Node {
+    public int val;
+    public Node? next;
+    public Node? random;
+    public Node(int _val) { val = _val; next = null; random = null; }
+}`;
+  }
+  if (/\bprev\b/.test(combined) && /\bchild\b/.test(combined)) {
+    return `public class Node {
+    public int val;
+    public Node? prev;
+    public Node? next;
+    public Node? child;
+}`;
+  }
+  if (/\btopLeft\b|\bisLeaf\b/.test(combined)) {
+    return `public class Node {
+    public bool val;
+    public bool isLeaf;
+    public Node? topLeft;
+    public Node? topRight;
+    public Node? bottomLeft;
+    public Node? bottomRight;
+    public Node() {}
+    public Node(bool _val, bool _isLeaf, Node? _topLeft = null, Node? _topRight = null, Node? _bottomLeft = null, Node? _bottomRight = null) {
+        val = _val; isLeaf = _isLeaf;
+        topLeft = _topLeft; topRight = _topRight;
+        bottomLeft = _bottomLeft; bottomRight = _bottomRight;
+    }
+}`;
+  }
+  if (/\bleft\b|\bright\b/.test(combined)) {
+    return `public class Node {
+    public int val;
+    public Node? left;
+    public Node? right;
+    public Node? next;
+    public Node() {}
+    public Node(int _val) { val = _val; }
+    public Node(int _val, Node? _left, Node? _right, Node? _next) {
+        val = _val; left = _left; right = _right; next = _next;
+    }
+}`;
+  }
+  return `public class Node {
+    public int val;
+    public IList<Node> children = new List<Node>();
+    public Node() {}
+    public Node(int _val) { val = _val; }
+    public Node(int _val, IList<Node> _children) { val = _val; children = _children; }
+}`;
+}
+
+export function wrapCSharpForLsp(
+  source: string,
+  opts?: SupportContext,
+): LineOffsetWrapResult {
+  const masked = maskJavaNonCode(source);
+  const existingTypes = new Set<string>();
+  for (const m of masked.matchAll(
+    /\b(?:class|struct|record|interface|enum)\s+([A-Za-z_]\w*)\b/g,
+  )) {
+    if (m[1] !== "Solution") existingTypes.add(m[1]);
+  }
+
+  const definedTypes: string[] = [];
+  const headerChunks: string[] = [];
+
+  if (!/\busing\s+System\s*;/.test(masked)) {
+    headerChunks.push(
+      "using System;",
+      "using System.Collections.Generic;",
+      "using System.Linq;",
+      "using System.Numerics;",
+      "using System.Text;",
+      "using System.Text.RegularExpressions;",
+    );
+  }
+
+  const activeIdents = new Set<string>();
+  for (const m of masked.matchAll(/\b([A-Za-z_]\w*)\b/g)) {
+    activeIdents.add(m[1]);
+  }
+  if (opts?.initialSource && opts.initialSource !== source) {
+    for (const m of maskJavaNonCode(opts.initialSource).matchAll(/\b([A-Za-z_]\w*)\b/g)) {
+      activeIdents.add(m[1]);
+    }
+  }
+  if (opts?.supportCode) {
+    for (const m of maskJavaNonCode(opts.supportCode).matchAll(/\b([A-Za-z_]\w*)\b/g)) {
+      activeIdents.add(m[1]);
+    }
+  }
+
+  for (const [name, stub] of Object.entries(CANONICAL_CSHARP_HELPERS)) {
+    if (!existingTypes.has(name) && activeIdents.has(name)) {
+      existingTypes.add(name);
+      definedTypes.push(name);
+      headerChunks.push(...stub.split("\n"));
+    }
+  }
+  if (!existingTypes.has("Node") && activeIdents.has("Node")) {
+    existingTypes.add("Node");
+    definedTypes.push("Node");
+    headerChunks.push(...inferCanonicalNodeCSharp(source, opts?.content).split("\n"));
+  }
+
+  if (headerChunks.length === 0) {
+    return { text: source, lineOffset: 0, definedTypes: [] };
+  }
+  const prefix = headerChunks.join("\n") + "\n";
+  return {
+    text: prefix + source,
+    lineOffset: headerChunks.length,
+    definedTypes,
+  };
+}
+
 export const LEETCODE_JS_TS_DTS = `declare class ListNode {
   val: number;
   next: ListNode | null;
@@ -1338,6 +1561,14 @@ export function analyzeLeetCodeSupport(
   }
   if (language === "rust") {
     const res = wrapRustForLsp(starter, { content });
+    return {
+      extractedCode: res.text !== starter ? res.text.slice(0, res.text.length - starter.length) : "",
+      definedTypes: res.definedTypes,
+      unresolvedTypes: [],
+    };
+  }
+  if (language === "csharp") {
+    const res = wrapCSharpForLsp(starter, { content });
     return {
       extractedCode: res.text !== starter ? res.text.slice(0, res.text.length - starter.length) : "",
       definedTypes: res.definedTypes,

@@ -220,6 +220,8 @@ function filterLspWorkspaceFiles(
       out[p] = content;
     } else if (language === "rust" && lower.endsWith(".rs")) {
       out[p] = content;
+    } else if (language === "csharp" && lower.endsWith(".cs")) {
+      out[p] = content;
     }
   }
   return out;
@@ -867,7 +869,7 @@ export default function SystemsCheckWorkbench({
     const localCmd =
       language === "cpp" || language === "rust"
         ? `./${targetEntryPath.split("/").pop()?.replace(/\.[^.]+$/, "") || "main"}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`
-        : `${language === "python" ? "python3" : language === "javascript" ? "node" : language === "typescript" ? "tsx" : "java"} ${targetEntryPath}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`;
+        : `${language === "python" ? "python3" : language === "javascript" ? "node" : language === "typescript" ? "tsx" : language === "csharp" ? "dotnet run" : "java"} ${targetEntryPath}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`;
     const fallbackCmd = useBrowser
       ? `wasm(${langCfg.shortLabel}) ${targetEntryPath}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`
       : localCmd;

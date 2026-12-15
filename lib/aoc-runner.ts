@@ -349,6 +349,20 @@ export function findRustToolchain(): AocSimpleToolchainInfo {
   );
 }
 
+export function findDotNetToolchain(): AocSimpleToolchainInfo {
+  return findSimpleToolchain(
+    [
+      c2cEnv("DOTNET_BIN")?.trim() ?? "",
+      path.join(os.homedir(), ".dotnet", "dotnet"),
+      "/usr/local/share/dotnet/dotnet",
+      "/opt/homebrew/bin/dotnet",
+      "dotnet",
+    ],
+    ["--version"],
+    "No local dotnet SDK found (browser .NET 10 WASM still works).",
+  );
+}
+
 export function probeAocToolchains(): AocToolchainStatus {
   if (!hasCapability("localRunners")) {
     const disabledDetail = "Local toolchains disabled in this runtime.";
@@ -370,6 +384,7 @@ export function probeAocToolchains(): AocToolchainStatus {
       javascript: { available: false, bin: "", detail: disabledDetail },
       typescript: { available: false, bin: "", detail: disabledDetail },
       rust: { available: false, bin: "", detail: disabledDetail },
+      csharp: { available: false, bin: "", detail: disabledDetail },
     };
   }
   return {
@@ -379,6 +394,7 @@ export function probeAocToolchains(): AocToolchainStatus {
     javascript: findNodeToolchain(),
     typescript: findTsxToolchain(),
     rust: findRustToolchain(),
+    csharp: findDotNetToolchain(),
   };
 }
 
@@ -2445,6 +2461,293 @@ async function runRustBatch(
   }
 }
 
+function collectCSharpCompileFiles(cwd: string, absEntry: string): string[] {
+  const results = new Set<string>([absEntry]);
+  const walk = (dir: string) => {
+    let entries;
+    try {
+      entries = readdirSync(/* turbopackIgnore: true */ dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.name === "bin" || entry.name === "obj" || entry.name.startsWith(".")) {
+        continue;
+      }
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".cs")) {
+        if (path.resolve(full) === absEntry) continue;
+        try {
+          const text = readFileSync(/* turbopackIgnore: true */ full, "utf8");
+          const clean = stripCommentsAndStringsForCSharpScan(text);
+          // Skip extra runnable files that declare Main or top-level executable statements.
+          if (/\bstatic\b[\s\S]*\bMain\s*\(/.test(clean) || /^Part\d*\.cs$/i.test(entry.name) || entry.name.toLowerCase() === "program.cs") {
+            continue;
+          }
+          results.add(path.resolve(full));
+        } catch {
+          /* skip unreadable file */
+        }
+      }
+    }
+  };
+  walk(cwd);
+  return [...results];
+}
+
+function stripCommentsAndStringsForCSharpScan(src: string): string {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/\/\/[^\n]*/g, " ")
+    .replace(/"(?:\\.|[^"\\])*"/g, '""');
+}
+
+async function compileCSharpAssembly(
+  cwd: string,
+  entryPath: string,
+  opt: "O0" | "O2" | undefined,
+  runEntry: ActiveRunController,
+  signal?: AbortSignal,
+): Promise<
+  | { ok: true; dllPath: string; buildDir: string; dotnetBin: string; compileMs: number }
+  | { ok: false; error: string; code: number | null; compileMs: number; buildDir: string }
+> {
+  const dotnetTool = findDotNetToolchain();
+  const buildDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-aoc-csharp-"));
+  if (!dotnetTool.available) {
+    return { ok: false, error: dotnetTool.detail, code: null, compileMs: 0, buildDir };
+  }
+  const absEntry = path.resolve(cwd, entryPath);
+  const csFiles = collectCSharpCompileFiles(cwd, absEntry);
+  const compileItems = csFiles
+    .map((f) => `    <Compile Include="${f.replace(/"/g, "&quot;")}" />`)
+    .join("\n");
+  const csprojPath = path.join(buildDir, "Cue2CodeRun.csproj");
+  const csproj = `<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>annotations</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+${compileItems}
+  </ItemGroup>
+</Project>`;
+  writeFileSync(csprojPath, csproj, "utf8");
+  const cfg = opt === "O0" ? "Debug" : "Release";
+  const outDir = path.join(buildDir, "out");
+  const compileOut = await runProcess(
+    dotnetTool.bin,
+    ["build", csprojPath, "-c", cfg, "-o", outDir, "--nologo"],
+    { cwd: buildDir, timeoutMs: COMPILE_TIMEOUT_MS, runEntry, signal },
+  );
+  if (compileOut.aborted) {
+    return {
+      ok: false,
+      error: "Compilation stopped by user.",
+      code: compileOut.code,
+      compileMs: compileOut.elapsedMs,
+      buildDir,
+    };
+  }
+  if (compileOut.timedOut || compileOut.code !== 0) {
+    return {
+      ok: false,
+      error: compileOut.timedOut
+        ? ".NET compiler timed out."
+        : stripTempDir((compileOut.stderr || compileOut.stdout || "Compilation failed.").trim(), cwd),
+      code: compileOut.code,
+      compileMs: compileOut.elapsedMs,
+      buildDir,
+    };
+  }
+  return {
+    ok: true,
+    dllPath: path.join(outDir, "Cue2CodeRun.dll"),
+    buildDir,
+    dotnetBin: dotnetTool.bin,
+    compileMs: compileOut.elapsedMs,
+  };
+}
+
+async function runCSharpTerminal(
+  req: AocTerminalRunRequest,
+  runEntry: ActiveRunController,
+): Promise<AocRunResult> {
+  const entryPath = normalizeProjectPath(req.entryPath);
+  const args = req.args ?? [];
+  const command = `dotnet run ${entryPath}`;
+  const projectDir = path.resolve(/* turbopackIgnore: true */ req.projectDir);
+  if (!existsSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ projectDir, entryPath))) {
+    return {
+      id: crypto.randomUUID(),
+      targetKind: "terminal",
+      targetLabel: entryPath,
+      part: req.part,
+      language: "csharp",
+      status: "compile-error",
+      command,
+      args,
+      entryPath,
+      stdout: "",
+      stderr: "",
+      compileError: `Entry file "${entryPath}" was not found in the workspace.`,
+      compileMs: 0,
+      ranAt: Date.now(),
+    };
+  }
+  req.onEvent?.({ type: "status", phase: "compiling", command });
+  const compiled = await compileCSharpAssembly(projectDir, entryPath, req.optimization, runEntry, req.signal);
+  try {
+    if (!compiled.ok) {
+      return {
+        id: crypto.randomUUID(),
+        targetKind: "terminal",
+        targetLabel: entryPath,
+        part: req.part,
+        language: "csharp",
+        status: "compile-error",
+        command,
+        args,
+        entryPath,
+        exitCode: compiled.code,
+        stdout: "",
+        stderr: "",
+        compileError: compiled.error,
+        compileMs: compiled.compileMs,
+        ranAt: Date.now(),
+      };
+    }
+    req.onEvent?.({
+      type: "status",
+      phase: "running",
+      command,
+      compileMs: compiled.compileMs,
+    });
+    const timeoutMs = clampTimeout(req.timeoutMs);
+    const stdinFile = resolveTerminalStdinFile(projectDir, args);
+    const execOut = await runProcess(compiled.dotnetBin, [compiled.dllPath, ...args], {
+      cwd: projectDir,
+      env: { AOC_PART: String(req.part), AOC_DAY: String(req.day) },
+      stdinFilePath: stdinFile,
+      timeoutMs,
+      runEntry,
+      signal: req.signal,
+      onStdout: (chunk) => req.onEvent?.({ type: "stdout", chunk }),
+      onStderr: (chunk) => req.onEvent?.({ type: "stderr", chunk }),
+    });
+    const status = execOut.timedOut
+      ? "timeout"
+      : execOut.aborted || execOut.code !== 0
+        ? "runtime-error"
+        : "ok";
+    return {
+      id: crypto.randomUUID(),
+      targetKind: "terminal",
+      targetLabel: entryPath,
+      part: req.part,
+      language: "csharp",
+      status,
+      command,
+      args,
+      entryPath,
+      exitCode: execOut.code,
+      ...(status === "ok" ? { answer: lastNonEmptyLine(execOut.stdout) ?? "" } : {}),
+      stdout: execOut.stdout,
+      stderr: execOut.aborted
+        ? "Execution stopped by user."
+        : execOut.timedOut
+          ? execOut.stderr.trim() || `Execution timed out after ${timeoutMs / 1000}s.`
+          : execOut.stderr.trim(),
+      compileMs: compiled.compileMs,
+      runMs: execOut.elapsedMs,
+      stdoutTruncated: execOut.stdoutTruncated,
+      stderrTruncated: execOut.stderrTruncated,
+      ranAt: Date.now(),
+    };
+  } finally {
+    try {
+      rmSync(compiled.buildDir, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
+async function runCSharpBatch(
+  req: AocRunBatchRequest,
+  runEntry: ActiveRunController,
+): Promise<AocRunResult[]> {
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-aoc-csharp-src-"));
+  const entryPath = materializeRequestWorkspace(req, tempDir);
+  const compiled = await compileCSharpAssembly(tempDir, entryPath, req.optimization, runEntry, req.signal);
+  const timeoutMs = clampTimeout(req.timeoutMs);
+  try {
+    if (!compiled.ok) {
+      return req.targets.map((t) =>
+        makeCompileErrorResult(t, req.part, "csharp", compiled.error, compiled.compileMs),
+      );
+    }
+    const results: AocRunResult[] = [];
+    for (const target of req.targets) {
+      if (runEntry.aborted || req.signal?.aborted) break;
+      const execOut = await runProcess(compiled.dotnetBin, [compiled.dllPath], {
+        cwd: tempDir,
+        env: {
+          AOC_PART: String(req.part),
+          ...(req.day ? { AOC_DAY: String(req.day) } : {}),
+        },
+        stdinText: target.input,
+        timeoutMs,
+        runEntry,
+        signal: req.signal,
+      });
+      const status = execOut.timedOut
+        ? "timeout"
+        : execOut.aborted || execOut.code !== 0
+          ? "runtime-error"
+          : "ok";
+      const answer = status === "ok" ? (lastNonEmptyLine(execOut.stdout) ?? "") : undefined;
+      const expected = target.expected?.trim();
+      const matched =
+        status === "ok" && expected && expected.length > 0 ? answer === expected : undefined;
+      results.push({
+        id: crypto.randomUUID(),
+        targetKind: target.kind,
+        targetId: target.id,
+        targetLabel: target.label,
+        part: req.part,
+        language: "csharp",
+        status,
+        ...(answer !== undefined ? { answer } : {}),
+        ...(expected ? { expected, matched } : {}),
+        stdout: execOut.stdout,
+        stderr: execOut.aborted
+          ? "Run stopped by user."
+          : execOut.timedOut
+            ? execOut.stderr.trim() || `Execution timed out after ${timeoutMs / 1000}s.`
+            : execOut.stderr.trim(),
+        compileMs: compiled.compileMs,
+        runMs: execOut.elapsedMs,
+        stdoutTruncated: execOut.stdoutTruncated,
+        stderrTruncated: execOut.stderrTruncated,
+        ranAt: Date.now(),
+      });
+    }
+    return results;
+  } finally {
+    try {
+      rmSync(compiled.buildDir, { recursive: true, force: true });
+    } catch {}
+    try {
+      rmSync(tempDir, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
 export async function runAocTerminal(
   req: AocTerminalRunRequest,
 ): Promise<AocRunResult> {
@@ -2457,6 +2760,7 @@ export async function runAocTerminal(
     if (req.language === "cpp") return await runCppTerminal(req, entry);
     if (req.language === "java") return await runJavaTerminal(req, entry);
     if (req.language === "rust") return await runRustTerminal(req, entry);
+    if (req.language === "csharp") return await runCSharpTerminal(req, entry);
     return await runScriptTerminal(req, entry);
   } finally {
     if (activeRuns.get(req.runId) === entry) {
@@ -2480,6 +2784,7 @@ export async function runAocBatch(
     if (req.language === "cpp") return await runCppBatch(req, entry);
     if (req.language === "java") return await runJavaBatch(req, entry);
     if (req.language === "rust") return await runRustBatch(req, entry);
+    if (req.language === "csharp") return await runCSharpBatch(req, entry);
     return await runScriptBatch(req, entry);
   } finally {
     if (activeRuns.get(req.runId) === entry) {

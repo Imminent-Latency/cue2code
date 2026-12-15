@@ -1,7 +1,7 @@
 {
   "name": "Cue2Code Web IDE",
   "short_name": "Web IDE",
-  "description": "Zero-companion 6-language browser WASM IDE (Java 25, C++23, Python 3.14, JS, TS 7, Rust).",
+  "description": "Zero-companion 7-language browser WASM IDE (Java 25, C++23, Python 3.14, JS, TS 7, Rust, C# 14).",
   "start_url": "/ide",
   "scope": "/ide",
   "display": "standalone",
@@ -20,7 +20,8 @@
         "text/x-python": [".py"],
         "text/javascript": [".js", ".mjs"],
         "application/typescript": [".ts"],
-        "text/rust": [".rs"]
+        "text/rust": [".rs"],
+        "text/x-csharp": [".cs"]
       }
     }
   ]

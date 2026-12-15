@@ -123,6 +123,26 @@ export const DEFAULT_RUNTIME_ASSETS: Record<string, RuntimeAssetSpec> = {
     description:
       "Rust 2024 browser WASM compiler/runner (@cue2code/rustc-wasm) + clean-room LSP",
   },
+  csharp: {
+    languageId: "csharp",
+    runtimeDir: "/runtimes/csharp",
+    licenseNoticePath: "/runtimes/csharp/LICENSES.md",
+    approxSizeMb: 13,
+    offlinePrecacheUrls: [
+      "/runtimes/csharp/lsp-worker.js",
+      "/runtimes/csharp/exec-worker.js",
+      "/runtimes/csharp/dotnet/dotnet.js",
+      "/runtimes/csharp/dotnet/dotnet.runtime.js",
+      "/runtimes/csharp/dotnet/dotnet.native.js",
+      "/runtimes/csharp/dotnet/dotnet.native.wasm",
+      "/runtimes/csharp/dotnet/assemblies.zip",
+      "/runtimes/csharp/dotnet/bcl-refs.zip",
+      "/runtimes/csharp/dotnet/boot-manifest.json",
+      "/runtimes/csharp/dotnet/artifacts-meta.json",
+    ],
+    description:
+      "C# 14 (.NET 10) single-threaded browser WASM compiler/runner & Roslyn LSP (@cue2code/dotnet-wasm)",
+  },
 };
 
 export function selectRuntimeAssets(languageIds?: string[]): RuntimeAssetSpec[] {

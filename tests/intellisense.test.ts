@@ -703,7 +703,7 @@ test("CppEngine falls back to transport, strips #include edits in single-file mo
   assert.match(collision.prelude, /omitted ListNode/);
 });
 
-test("HybridRustEngine prefers native fallback when ready and declares all 6 plugins cleanly", async () => {
+test("HybridRustEngine prefers native fallback when ready and declares all 7 plugins cleanly", async () => {
   const nativeCalls: string[] = [];
   const rustPlugin = createRustIntelligencePlugin({
     fallbackTransport: async (method) => {

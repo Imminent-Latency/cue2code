@@ -68,6 +68,7 @@ const BROWSER_EXTRA_LANGUAGES: LanguageId[] = [
   "javascript",
   "typescript",
   "rust",
+  "csharp",
 ];
 
 const THEME_GROUP_LABELS: ReadonlyArray<{
@@ -485,6 +486,7 @@ export default function IdeSettings({
     "java",
     "cpp",
     "rust",
+    "csharp",
   ];
   const extraScopeIds = Array.from(
     new Set([
@@ -1057,6 +1059,12 @@ export default function IdeSettings({
                   QuickJS-NG, @tsrs/wasm TS 7, clean-room MIT Rust LSP). JS
                   editor intelligence is built into Monaco; installing caches
                   execution and LSP bundles offline.
+                </li>
+                <li>
+                  <strong>C# 14 (.NET 10)</strong>: zero-companion .NET 10
+                  browser WASM runtime paired with Roslyn C# 14 compilation,
+                  diagnostics, completions, hover, and definitions (MIT, offline-capable
+                  once installed).
                 </li>
               </ul>
               <p>

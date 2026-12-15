@@ -60,10 +60,24 @@ try {
       { timeout: 15_000 },
     );
 
+    // Switch to C# 14 starter via bottom status bar language picker and run via browser .NET 10 WASM
+    await page.click("button[aria-label='Select language']");
+    await page.waitForSelector("div[aria-label='Select language mode']");
+    await page.click(".wb-lang-picker-item:has-text('Program.cs')");
+    await page.waitForSelector("text=Program.cs");
+    await page.click("button.wb-run-main-btn:has-text('Run')");
+    await page.waitForFunction(
+      () => document.body.innerText.includes("Hello from Cue2Code IDE (C# 14)"),
+      null,
+      { timeout: 60_000 },
+    );
+
     // Switch to Rust starter and run via browser WASM rustc.wasm (zero companion)
-    await page.selectOption("select[aria-label='Language starter']", "rust");
+    await page.click("button[aria-label='Select language']");
+    await page.waitForSelector("div[aria-label='Select language mode']");
+    await page.click(".wb-lang-picker-item:has-text('main.rs')");
     await page.waitForSelector("text=main.rs");
-    await page.click("button:has-text('Run')");
+    await page.click("button.wb-run-main-btn:has-text('Run')");
     await page.waitForFunction(
       () => document.body.innerText.includes("Hello from Cue2Code IDE (Rust)"),
       null,
@@ -71,7 +85,9 @@ try {
     );
 
     // Switch to Python starter
-    await page.selectOption("select[aria-label='Language starter']", "python");
+    await page.click("button[aria-label='Select language']");
+    await page.waitForSelector("div[aria-label='Select language mode']");
+    await page.click(".wb-lang-picker-item:has-text('main.py')");
     await page.waitForSelector("text=main.py");
 
     // Toggle Search dock extension

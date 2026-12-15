@@ -249,7 +249,7 @@ export class Bridge {
   async start({kind,slug:problemSlug,code,input,idempotencyKey,lang='java'}){
     if(!['run','submit'].includes(kind))throw new Error('Invalid judge operation');
     const canonicalKey=lang==='python3'?'python':lang;
-    const slugMap={java:'java',cpp:'cpp',python:'python3',javascript:'javascript',typescript:'typescript',rust:'rust'};
+    const slugMap={java:'java',cpp:'cpp',python:'python3',javascript:'javascript',typescript:'typescript',rust:'rust',csharp:'csharp'};
     const leetcodeLang=slugMap[canonicalKey];
     if(!leetcodeLang)throw new Error('Unsupported language');
     slug(problemSlug);string(code,100000,'source');key(idempotencyKey);

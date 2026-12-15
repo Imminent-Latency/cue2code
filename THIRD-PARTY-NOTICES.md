@@ -1,6 +1,6 @@
-# Third-Party Software Notices (Cue2Code 6-Language Browser Runtimes)
+# Third-Party Software Notices (Cue2Code 7-Language Browser Runtimes)
 
-Cue2Code bundles client-side WebAssembly toolchains and libraries across **Java 25**, **C++23**, **Python 3.14**, **JavaScript**, **TypeScript**, and **Rust**. All components listed below are redistributed under permissive or weak-copyleft / classpath-exception OSS licenses.
+Cue2Code bundles client-side WebAssembly toolchains and libraries across **Java 25**, **C++23**, **Python 3.14**, **JavaScript**, **TypeScript**, **Rust**, and **C# 14 (.NET 10)**. All components listed below are redistributed under permissive or weak-copyleft / classpath-exception OSS licenses.
 
 ## Licensing Audit Summary
 
@@ -40,6 +40,7 @@ Cue2Code bundles client-side WebAssembly toolchains and libraries across **Java 
 | `@bjorn3/browser_wasi_shim` | C++23 & Rust WASI Shim | `0.4.2` | `MIT OR Apache-2.0` | <https://github.com/bjorn3/browser_wasi_shim> | Pure JS WASI preview1 filesystem and stdio host for browser WASM execution. |
 | `@live-codes/java-wasm` | Java 25 Browser Exec | `0.1.0` | `Apache-2.0 (TeaVM) + GPLv2 WITH Classpath-exception-2.0 (OpenJDK 25 javac/classlib)` | <https://github.com/live-codes/java-wasm> | Full TeaVM & OpenJDK 25 notice copied to public/runtimes/java/THIRD-PARTY-NOTICES.md. |
 | `@cue2code/java-lsp-wasm` | Java 25 Browser LSP | `0.1.0` | `Apache-2.0 (TeaVM 0.14.1 + shims) + GPL-2.0-only WITH Classpath-exception-2.0 (OpenJDK 25 javac & java.base stubs)` | <https://github.com/Vsprocessing/teavm-javac> | Compiles OpenJDK 25 jdk.compiler to WasmGC with stripped java.base API stubs (see public/runtimes/java/THIRD-PARTY-NOTICES.md). |
+| `@cue2code/dotnet-wasm` | C# 14 (.NET 10) Browser LSP & Exec | `0.1.0` | `Apache-2.0 (Cue2Code wrappers) + MIT (.NET 10 runtime, BCL refs & Roslyn Microsoft.CodeAnalysis.CSharp)` | <https://github.com/dotnet/roslyn> | Compiles Roslyn Microsoft.CodeAnalysis.CSharp on single-threaded .NET 10 browser-wasm (see public/runtimes/csharp/LICENSES.md). |
 
 ## Rust Zero-Companion Toolchain (`MIT` / `MIT OR Apache-2.0`)
 

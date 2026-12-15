@@ -87,6 +87,7 @@ const DEFAULT_LANGUAGE_ORDER: BuiltinLanguageId[] = [
   "java",
   "cpp",
   "rust",
+  "csharp",
 ];
 
 export type EnabledBuiltinExtensions = {
@@ -122,6 +123,7 @@ const RUNNABLE_LSP_LANGUAGES = new Set([
   "java",
   "cpp",
   "rust",
+  "csharp",
 ]);
 
 export function createDefaultWorkbenchConfig(
@@ -184,6 +186,10 @@ export const STARTER_BY_LANGUAGE: Record<
     path: "main.rs",
     code: 'fn main() {\n    println!("Hello from Cue2Code IDE (Rust)");\n}\n',
   },
+  csharp: {
+    path: "Program.cs",
+    code: 'using System;\n\nConsole.WriteLine("Hello from Cue2Code IDE (C# 14)");\n',
+  },
 };
 
 export function inferLangFromPath(
@@ -198,6 +204,7 @@ export function inferLangFromPath(
   }
   if (lower.endsWith(".java")) return "java";
   if (lower.endsWith(".rs")) return "rust";
+  if (lower.endsWith(".cs")) return "csharp";
   if (/\.(cpp|cc|cxx|hpp|h|c)$/.test(lower)) return "cpp";
   return fallback;
 }

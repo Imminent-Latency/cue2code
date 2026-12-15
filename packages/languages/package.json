@@ -13,7 +13,8 @@
     "./cpp": "./src/cpp/index.ts",
     "./python": "./src/python/index.ts",
     "./jsts": "./src/jsts/index.ts",
-    "./rust": "./src/rust/index.ts"
+    "./rust": "./src/rust/index.ts",
+    "./csharp": "./src/csharp/index.ts"
   },
   "dependencies": {
     "@cue2code/intellisense": "0.1.0",

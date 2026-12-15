@@ -72,7 +72,7 @@ test("packages/* and toolchains/* contain zero imports from @/ or host app direc
 });
 
 test("packages/languages subpackages have zero cross-language imports", () => {
-  const langDirs = ["java", "cpp", "python", "jsts", "rust"] as const;
+  const langDirs = ["java", "cpp", "python", "jsts", "rust", "csharp"] as const;
   const violations: string[] = [];
   for (const dir of langDirs) {
     const files = walkCodeFiles(path.join(ROOT, "packages/languages/src", dir));
@@ -120,18 +120,20 @@ test("MemoryFileSystem and OfflineSyncFileSystem support tree, CRUD, and queued 
   }
 });
 
-test("IntelliSenseRegistry, RuntimeRegistry, and RequestQueue wire all 6 languages cleanly", async () => {
+test("IntelliSenseRegistry, RuntimeRegistry, and RequestQueue wire all 7 languages cleanly", async () => {
   const isReg = new IntelliSenseRegistry();
   const rtReg = new RuntimeRegistry();
   registerAllLanguages(isReg, rtReg);
 
-  assert.equal(isReg.list().length, 6);
-  assert.equal(rtReg.list().length, 6);
+  assert.equal(isReg.list().length, 7);
+  assert.equal(rtReg.list().length, 7);
   assert.equal(isReg.isReady("python", "Python 3.14 ready"), true);
   assert.equal(isReg.isReady("python", "Python sleeping"), false);
+  assert.equal(isReg.isReady("csharp", "C# ready"), true);
+  assert.equal(isReg.isReady("csharp", "C# sleeping"), false);
 
   const packs = createAllLanguagePacks();
-  assert.equal(packs.length, 6);
+  assert.equal(packs.length, 7);
 
   rtReg.register({
     id: "python",

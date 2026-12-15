@@ -2300,6 +2300,7 @@ export class AgentRuntime {
       javascript: "JavaScript",
       typescript: "TypeScript",
       rust: "Rust",
+      csharp: "C# 14 (.NET 10)",
     };
     const domains =
       language === "cpp"
@@ -2312,7 +2313,9 @@ export class AgentRuntime {
               ? ["www.typescriptlang.org", "developer.mozilla.org"]
               : language === "rust"
                 ? ["doc.rust-lang.org"]
-                : searchDomains(tier);
+                : language === "csharp"
+                  ? ["learn.microsoft.com"]
+                  : searchDomains(tier);
     const topicLabel = topicLabels[language] ?? "Java";
     const result = await this.run(
       "java reference",
@@ -2332,11 +2335,21 @@ export class AgentRuntime {
         "Search did not execute. Do not treat generated URLs as discovered evidence.",
       );
     const parsed = researchSearchSchema.parse(result.value);
-    const filtered = parsed.results.filter((r) =>
-      language === "cpp"
-        ? allowedCppSearchResult(r.url, tier)
-        : allowedSearchResult(r.url, tier),
-    );
+    const filtered = parsed.results.filter((r) => {
+      if (language === "cpp") return allowedCppSearchResult(r.url, tier);
+      if (language === "csharp") {
+        try {
+          const u = new URL(r.url);
+          if (u.protocol !== "https:" || u.username || u.password || u.port) return false;
+          return tier === "secondary"
+            ? u.hostname === "stackoverflow.com" && /^\/(questions|a|q)\/\d+(?:\/|$)/.test(u.pathname)
+            : u.hostname === "learn.microsoft.com" && /^\/[a-z]{2}-[a-z]{2}\/dotnet\//i.test(u.pathname);
+        } catch {
+          return false;
+        }
+      }
+      return allowedSearchResult(r.url, tier);
+    });
     if (filtered.length) {
       if (this.technicalSearchCache.size >= 200)
         this.technicalSearchCache.delete(
