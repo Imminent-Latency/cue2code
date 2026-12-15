@@ -146,6 +146,7 @@ export default function WelcomeOnboarding({
   const [mutedDomains, setMutedDomains] = useState<DomainId[]>([]);
   const [maxMinutes, setMaxMinutes] = useState<number | undefined>(undefined);
   const [saving, setSaving] = useState<"finish" | "skip" | null>(null);
+  const [managingExtensionAccess, setManagingExtensionAccess] = useState(false);
   // The extension step shows whichever setup stage is next and moves on as the
   // extension reports progress.
   const extension = deriveExtensionSetup(
@@ -154,8 +155,14 @@ export default function WelcomeOnboarding({
     systemsCheckConnection,
     localOllamaConnection,
   );
+  const effectiveExtensionStageId =
+    managingExtensionAccess &&
+    extension.done.install &&
+    extension.sites.some((s) => s.access !== "granted")
+      ? "access"
+      : extension.stage;
   const extensionStage =
-    EXTENSION_SETUP_STAGES.find((s) => s.id === extension.stage) ??
+    EXTENSION_SETUP_STAGES.find((s) => s.id === effectiveExtensionStageId) ??
     EXTENSION_SETUP_STAGES[0];
   useExtensionSetupWatch(extension, onExtensionWatch, step === EXTENSION_STEP);
 
@@ -668,7 +675,20 @@ export default function WelcomeOnboarding({
                   busy={busy}
                   storeUrl={extensionStoreUrl()}
                   onSignIn={onExtensionSignIn}
+                  onAddMore={() => setManagingExtensionAccess(true)}
                 />
+                {managingExtensionAccess &&
+                  extension.done.access &&
+                  effectiveExtensionStageId === "access" && (
+                    <div className="connection-actions">
+                      <Button
+                        className="button secondary compact"
+                        onClick={() => setManagingExtensionAccess(false)}
+                      >
+                        <ArrowLeft size={14} /> Back to sign-in
+                      </Button>
+                    </div>
+                  )}
               </section>
             </div>
           )}

@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MantineProvider } from "@mantine/core";
-import { ExtensionInstallInstructions, ExtensionSetupStage } from "../components/extension-setup";
+import ExtensionSetupWizard, {
+  ExtensionInstallInstructions,
+  ExtensionSetupStage,
+} from "../components/extension-setup";
 import {
   DEV_EXTENSION_ID,
   getStoreExtensionId,
@@ -467,4 +470,125 @@ test("4-arg deriveExtensionSetup tracks Systems Check and Local Ollama (no sign-
   assert.equal(outdated.sites[2].access, "outdated");
   assert.equal(outdated.sites[3].access, "outdated");
   assert.deepEqual(sitesAwaitingAccess(outdated), ["systemscheck", "ollama"]);
+});
+
+test("Sign in stage shows only validated allowed sites and offers Add more when others are unallowed", async () => {
+  const send = extension({
+    ping: {
+      version: "0.5.0",
+      leetcodePermission: true,
+      aocPermission: false,
+      systemsCheckPermission: false,
+      localOllamaPermission: false,
+    },
+    status: { isSignedIn: false },
+  });
+  const [lc, aoc, sc, ollama] = [
+    await probeLeetCodeBridge(send, NOW),
+    await probeAocBridge(send, NOW),
+    await probeSystemsCheckBridge(send, NOW),
+    await probeLocalOllamaBridge(send, NOW),
+  ];
+  const partial = deriveExtensionSetup(lc, aoc, sc, ollama);
+  const partialHtml = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(ExtensionSetupStage, {
+        stage: "signin",
+        setup: partial,
+        onSignIn: () => {},
+        onAddMore: () => {},
+      }),
+    ),
+  );
+  assert.match(partialHtml, /Not signed in to LeetCode/);
+  assert.doesNotMatch(partialHtml, /Allow Advent of Code access first/);
+  assert.doesNotMatch(partialHtml, /Allow Systems Check access first/);
+  assert.match(partialHtml, /Add more/);
+
+  // When every site is granted, Add more is omitted.
+  const allSend = extension({
+    ping: {
+      version: "0.5.0",
+      leetcodePermission: true,
+      aocPermission: true,
+      systemsCheckPermission: true,
+      localOllamaPermission: true,
+    },
+    status: { isSignedIn: false },
+    aocStatus: { isSignedIn: false },
+    scStatus: { isSignedIn: false },
+  });
+  const allGranted = deriveExtensionSetup(
+    await probeLeetCodeBridge(allSend, NOW),
+    await probeAocBridge(allSend, NOW),
+    await probeSystemsCheckBridge(allSend, NOW),
+    await probeLocalOllamaBridge(allSend, NOW),
+  );
+  const fullHtml = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(ExtensionSetupStage, {
+        stage: "signin",
+        setup: allGranted,
+        onSignIn: () => {},
+        onAddMore: () => {},
+      }),
+    ),
+  );
+  assert.match(fullHtml, /Not signed in to LeetCode/);
+  assert.match(fullHtml, /Not signed in to Advent of Code/);
+  assert.match(fullHtml, /Not signed in to Systems Check/);
+  assert.doesNotMatch(fullHtml, /Add more/);
+
+  // When only Local Ollama (no sign-in required) is granted, show its ready row.
+  const ollamaOnlySend = extension({
+    ping: {
+      version: "0.5.0",
+      leetcodePermission: false,
+      aocPermission: false,
+      systemsCheckPermission: false,
+      localOllamaPermission: true,
+    },
+  });
+  const ollamaOnly = deriveExtensionSetup(
+    await probeLeetCodeBridge(ollamaOnlySend, NOW),
+    await probeAocBridge(ollamaOnlySend, NOW),
+    await probeSystemsCheckBridge(ollamaOnlySend, NOW),
+    await probeLocalOllamaBridge(ollamaOnlySend, NOW),
+  );
+  const ollamaHtml = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(ExtensionSetupStage, {
+        stage: "signin",
+        setup: ollamaOnly,
+        onSignIn: () => {},
+        onAddMore: () => {},
+      }),
+    ),
+  );
+  assert.match(ollamaHtml, /Local Ollama ready via Cue2Code Bridge/);
+  assert.match(ollamaHtml, /Add more/);
+
+  // Wizard with initialStage="access" lands directly on Site access even when signin is open.
+  const wizardHtml = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(ExtensionSetupWizard, {
+        setup: partial,
+        initialStage: "access",
+        onCheck: () => {},
+        onBackgroundCheck: () => {},
+        onSignIn: () => {},
+        onClose: () => {},
+      }),
+    ),
+  );
+  assert.match(wizardHtml, /Allow the sites and local AI you use/);
+  assert.match(wizardHtml, /Allow access/);
 });
