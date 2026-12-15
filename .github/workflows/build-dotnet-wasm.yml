@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - "toolchains/dotnet-wasm/global.json"
       - "toolchains/dotnet-wasm/wasm/**"
       - "toolchains/dotnet-wasm/scripts/**"
       - ".github/workflows/build-dotnet-wasm.yml"
@@ -22,7 +23,10 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Install wasm-tools workload
-        run: dotnet workload install wasm-tools
+        working-directory: toolchains/dotnet-wasm
+        run: |
+          dotnet --version
+          dotnet workload install wasm-tools
 
       - name: Setup Node.js 26
         uses: actions/setup-node@v4
@@ -34,7 +38,8 @@ jobs:
         run: npm ci --include=dev --no-fund --no-audit
 
       - name: Run C# Roslyn engine host unit tests
-        run: dotnet run --project toolchains/dotnet-wasm/wasm.Tests/Cue2Code.DotNetWasm.Tests.csproj
+        working-directory: toolchains/dotnet-wasm
+        run: dotnet run --project wasm.Tests/Cue2Code.DotNetWasm.Tests.csproj
 
       - name: Build and pack @cue2code/dotnet-wasm
         run: npm run dotnet:wasm:pack

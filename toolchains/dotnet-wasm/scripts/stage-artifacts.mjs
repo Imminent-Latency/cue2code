@@ -46,7 +46,7 @@ async function buildFingerprint(pkgDir) {
   return hash.digest("hex");
 }
 
-function findDotNet10Sdk() {
+function findDotNet10Sdk(pkgDir) {
   const candidates = [
     process.env.C2C_DOTNET_BIN?.trim(),
     process.env.CUE2CODE_DOTNET_BIN?.trim(),
@@ -54,6 +54,7 @@ function findDotNet10Sdk() {
       ? path.join(process.env.DOTNET_ROOT.trim(), "dotnet")
       : undefined,
     path.join(homedir(), ".dotnet", "dotnet"),
+    "/usr/share/dotnet/dotnet",
     "/usr/local/share/dotnet/dotnet",
     "/opt/homebrew/bin/dotnet",
     "dotnet",
@@ -61,7 +62,7 @@ function findDotNet10Sdk() {
 
   for (const bin of candidates) {
     if (path.isAbsolute(bin) && !existsSync(bin)) continue;
-    const res = spawnSync(bin, ["--version"], { encoding: "utf8" });
+    const res = spawnSync(bin, ["--version"], { cwd: pkgDir, encoding: "utf8" });
     if (res.status !== 0) continue;
     const version = (res.stdout || "").trim();
     if (/^10\./.test(version)) {
@@ -83,6 +84,7 @@ async function findNet10RefDir(dotnetRoot, publishDir) {
   const refRoots = [
     path.join(dotnetRoot, "packs", "Microsoft.NETCore.App.Ref"),
     path.join(homedir(), ".dotnet", "packs", "Microsoft.NETCore.App.Ref"),
+    "/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref",
     "/usr/local/share/dotnet/packs/Microsoft.NETCore.App.Ref",
   ];
   for (const root of refRoots) {
@@ -106,7 +108,7 @@ async function readDist(dir) {
 }
 
 async function buildDotNetWasm(pkgDir) {
-  const { bin, version, dotnetRoot } = findDotNet10Sdk();
+  const { bin, version, dotnetRoot } = findDotNet10Sdk(pkgDir);
   const wasmProj = path.join(pkgDir, "wasm", "Cue2Code.DotNetWasm.csproj");
   const testProj = path.join(pkgDir, "wasm.Tests", "Cue2Code.DotNetWasm.Tests.csproj");
   const publishDir = path.join(pkgDir, "wasm", "bin", "publish");
