@@ -976,8 +976,8 @@ test("PuzzlesView renders Puzzles tabs for Advent of Code and Systems Check", ()
   assert.match(html, /Systems Check/);
 });
 
-test("ConnectionsView and AiConnections clearly explain the Cue2Code Bridge requirement for Local Ollama", () => {
-  const connHtml = render(createElement(ConnectionsView, {
+test("ConnectionsView shows only validated allowed connections, Add more button, and AiConnections explains Bridge requirement", () => {
+  const checkingHtml = render(createElement(ConnectionsView, {
     connection: initialBridgeState(),
     aocConnection: initialAocConnection(),
     systemsCheckConnection: initialSystemsCheckConnection(),
@@ -986,8 +986,36 @@ test("ConnectionsView and AiConnections clearly explain the Cue2Code Bridge requ
     onBridgeAction: () => {},
     onRecheckBridge: () => {},
   }));
-  assert.match(connHtml, /Local Ollama &amp; localhost AI/);
-  assert.match(connHtml, /Requires Cue2Code Bridge to reach Local Ollama/);
+  assert.match(checkingHtml, /Browser extension/);
+  assert.match(checkingHtml, /Allowed connections \(LeetCode, Advent of Code, Systems Check, and Local Ollama\) appear here/);
+  assert.doesNotMatch(checkingHtml, /<h2>LeetCode<\/h2>/);
+  assert.doesNotMatch(checkingHtml, /<h2>Local Ollama/);
+
+  const grantedOllamaHtml = render(createElement(ConnectionsView, {
+    connection: { ...initialBridgeState(), kind: "permissions-missing", bridgeReachable: true, label: "Off", detail: "Off", actionLabel: "Open extension" },
+    aocConnection: { ...initialAocConnection(), kind: "permissions-missing", bridgeReachable: true, label: "Off", detail: "Off", actionLabel: "Open extension" },
+    systemsCheckConnection: { ...initialSystemsCheckConnection(), kind: "permissions-missing", bridgeReachable: true, label: "Off", detail: "Off", actionLabel: "Open extension" },
+    localOllamaConnection: {
+      kind: "ready",
+      bridgeReachable: true,
+      hasPermission: true,
+      version: "0.5.0",
+      label: "Local Ollama ready via Cue2Code Bridge",
+      detail: "Connected.",
+      checkedAt: 1,
+    },
+    busy: false,
+    onBridgeAction: () => {},
+    onRecheckBridge: () => {},
+    onOpenExtensionSetup: () => {},
+  }));
+  assert.match(grantedOllamaHtml, /Local Ollama &amp; localhost AI/);
+  assert.match(grantedOllamaHtml, /Requires Cue2Code Bridge to reach Local Ollama/);
+  assert.doesNotMatch(grantedOllamaHtml, /<h2>LeetCode<\/h2>/);
+  assert.doesNotMatch(grantedOllamaHtml, /<h2>Advent of Code 2026<\/h2>/);
+  assert.doesNotMatch(grantedOllamaHtml, /<h2>Systems Check<\/h2>/);
+  assert.match(grantedOllamaHtml, /Not yet allowed in extension: LeetCode, Advent of Code and Systems Check\./);
+  assert.match(grantedOllamaHtml, /Add more/);
 
   const aiConnHtml = render(createElement(AiConnections, {
     agentStatus: {

@@ -59,6 +59,7 @@ import ProgressView, {
 import { SESSION_PHASE_LABELS } from "./practice-library";
 import ConnectionsView from "./connections-view";
 import ExtensionSetupWizard from "./extension-setup";
+import type { ExtensionSetupStageId } from "@/lib/extension-setup";
 import SettingsView, {
   SETTINGS_PAGE_LABELS,
   type SettingsPage,
@@ -290,6 +291,11 @@ export default function Workspace({
   viewRef.current = view;
   // Where "Close" on the extension setup screen goes back to.
   const extensionReturnRef = useRef<View>("today");
+  const extensionStageRef = useRef<ExtensionSetupStageId | undefined>(undefined);
+  const openExtensionSetup = (stage?: ExtensionSetupStageId) => {
+    extensionStageRef.current = stage;
+    navigate("extension");
+  };
   const [progressTab, setProgressTab] = useState<ProgressTab>(
     initialRoute.view === "history" ? initialRoute.tab : "overview",
   );
@@ -2768,11 +2774,15 @@ export default function Workspace({
             systemsCheckConnection,
             localOllamaConnection,
           )}
+          initialStage={extensionStageRef.current}
           busy={!!busy}
           onCheck={recheckExtension}
           onBackgroundCheck={watchExtension}
           onSignIn={signInThroughExtension}
-          onClose={() => navigate(extensionReturnRef.current)}
+          onClose={() => {
+            extensionStageRef.current = undefined;
+            navigate(extensionReturnRef.current);
+          }}
         />
       </>
     );
@@ -3230,7 +3240,7 @@ export default function Workspace({
                         localOllamaConnection={localOllamaConnection}
                         busy={!!busy}
                         onRefreshRuntimes={refreshRuntimes}
-                        onOpenExtensionSetup={() => navigate("extension")}
+                        onOpenExtensionSetup={() => openExtensionSetup("access")}
                         onRecheckExtension={() => void checkLocalOllamaBridge({ manual: true })}
                       />
                     ) : undefined
@@ -3255,7 +3265,7 @@ export default function Workspace({
                   onRecheckLocalOllama={() =>
                     void checkLocalOllamaBridge({ manual: true })
                   }
-                  onOpenExtensionSetup={() => navigate("extension")}
+                  onOpenExtensionSetup={openExtensionSetup}
                 />
               ),
               ide: (

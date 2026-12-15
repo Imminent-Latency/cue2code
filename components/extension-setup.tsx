@@ -174,6 +174,7 @@ export type ExtensionSetupStageProps = {
   /** Store listing to install from. Without one the steps point at the published package. */
   storeUrl?: string;
   onSignIn: (site: ExtensionSiteId) => void;
+  onAddMore?: () => void;
 };
 
 export function ExtensionSetupStage({
@@ -182,6 +183,7 @@ export function ExtensionSetupStage({
   busy = false,
   storeUrl,
   onSignIn,
+  onAddMore,
 }: ExtensionSetupStageProps) {
   const [detectedBrowser, setDetectedBrowser] = useState<ExtensionInstallBrowser>();
   const [selectedBrowser, setSelectedBrowser] = useState<ExtensionInstallBrowser>();
@@ -289,31 +291,65 @@ export function ExtensionSetupStage({
     );
   }
 
+  const allowedSignInSites = setup.sites.filter(
+    (site) => site.access === "granted" && site.requiresSignIn !== false,
+  );
+  const allowedNoSignInSites = setup.sites.filter(
+    (site) => site.access === "granted" && site.requiresSignIn === false,
+  );
+  const visibleSignInSites =
+    allowedSignInSites.length > 0 ? allowedSignInSites : allowedNoSignInSites;
+  const hasUnallowedSites = setup.sites.some(
+    (site) => site.access !== "granted",
+  );
+
   return (
     <div className="extension-stage">
       <div
         className="onboarding-connection-list extension-signin-list"
         aria-live="polite"
       >
-        {setup.sites
-          .filter((site) => site.requiresSignIn !== false)
-          .map((site) => (
-          <div key={site.id} className="onboarding-connection-row">
-            <StatusLine line={site.sessionLine} />
-            {site.signInLabel && (
-              <div className="connection-actions">
-                <Button
-                  className="button primary compact"
-                  disabled={busy}
-                  onClick={() => onSignIn(site.id)}
-                >
-                  {site.signInLabel} <ArrowUpRight size={14} />
-                </Button>
-              </div>
-            )}
+        {visibleSignInSites.length > 0 ? (
+          visibleSignInSites.map((site) => (
+            <div key={site.id} className="onboarding-connection-row">
+              <StatusLine line={site.sessionLine} />
+              {site.signInLabel && (
+                <div className="connection-actions">
+                  <Button
+                    className="button primary compact"
+                    disabled={busy}
+                    onClick={() => onSignIn(site.id)}
+                  >
+                    {site.signInLabel} <ArrowUpRight size={14} />
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))
+        ) : (
+          <div className="onboarding-connection-row">
+            <StatusLine
+              line={{
+                tone: "pending",
+                label: "No sites allowed yet",
+                detail:
+                  "Allow access to a site in the extension before signing in.",
+              }}
+            />
           </div>
-        ))}
+        )}
       </div>
+      {hasUnallowedSites && onAddMore && (
+        <div className="connection-actions">
+          <Button
+            className="button secondary compact"
+            disabled={busy}
+            onClick={onAddMore}
+          >
+            Add more <ArrowRight size={14} />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -356,6 +392,7 @@ export function ExtensionStageTrail({
 
 export type ExtensionSetupWizardProps = {
   setup: ExtensionSetup;
+  initialStage?: ExtensionSetupStageId;
   busy?: boolean;
   onCheck: () => void;
   onBackgroundCheck: (site: ExtensionSiteId) => void;
@@ -365,6 +402,7 @@ export type ExtensionSetupWizardProps = {
 
 export default function ExtensionSetupWizard({
   setup,
+  initialStage,
   busy = false,
   onCheck,
   onBackgroundCheck,
@@ -373,7 +411,11 @@ export default function ExtensionSetupWizard({
 }: ExtensionSetupWizardProps) {
   // null follows the setup: the screen shows whichever stage is next and moves
   // on when the extension reports progress. Choosing a stage by hand pins it.
-  const [chosen, setChosen] = useState<number | null>(null);
+  const [chosen, setChosen] = useState<number | null>(() => {
+    if (!initialStage) return null;
+    const idx = EXTENSION_SETUP_STAGES.findIndex((s) => s.id === initialStage);
+    return idx >= 0 ? idx : null;
+  });
   useExtensionSetupWatch(setup, onBackgroundCheck);
 
   const furthest = furthestOpenStage(setup);
@@ -462,6 +504,7 @@ export default function ExtensionSetupWizard({
               busy={busy}
               storeUrl={storeUrl}
               onSignIn={onSignIn}
+              onAddMore={() => go(1)}
             />
           </div>
 

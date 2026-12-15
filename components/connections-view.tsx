@@ -18,7 +18,15 @@ import type { BridgeConnection } from "@/lib/leetcode-bridge";
 import type { AocConnection } from "@/lib/aoc-bridge";
 import type { SystemsCheckConnection } from "@/lib/systemscheck-bridge";
 import type { LocalOllamaConnection } from "@/lib/local-ollama-bridge";
-import { deriveExtensionSetup } from "@/lib/extension-setup";
+import {
+  deriveExtensionSetup,
+  type ExtensionSetupStageId,
+} from "@/lib/extension-setup";
+
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
 // Settings › Connections. Pure view: all state and side effects stay in Workspace.
 export type ConnectionsViewProps = {
   connection: BridgeConnection;
@@ -33,8 +41,8 @@ export type ConnectionsViewProps = {
   onSystemsCheckBridgeAction?: () => void;
   onRecheckSystemsCheckBridge?: () => void;
   onRecheckLocalOllama?: () => void;
-  /** Opens the step-by-step extension setup. */
-  onOpenExtensionSetup?: () => void;
+  /** Opens the extension setup or connections flow. */
+  onOpenExtensionSetup?: (stage?: ExtensionSetupStageId) => void;
 };
 
 export default function ConnectionsView({
@@ -71,6 +79,25 @@ export default function ConnectionsView({
     onRecheckSystemsCheckBridge?.();
     onRecheckLocalOllama?.();
   };
+  const siteById = new Map(extension.sites.map((s) => [s.id, s]));
+  const leetcodeAllowed = siteById.get("leetcode")?.access === "granted";
+  const aocAllowed = Boolean(
+    aocConnection && siteById.get("aoc")?.access === "granted",
+  );
+  const systemsCheckAllowed = Boolean(
+    systemsCheckConnection &&
+      siteById.get("systemscheck")?.access === "granted",
+  );
+  const localOllamaAllowed = Boolean(
+    localOllamaConnection && siteById.get("ollama")?.access === "granted",
+  );
+  const allowedCount = [
+    leetcodeAllowed,
+    aocAllowed,
+    systemsCheckAllowed,
+    localOllamaAllowed,
+  ].filter(Boolean).length;
+  const unallowedSites = extension.sites.filter((s) => s.access !== "granted");
   return (
     <div className="settings-subpage connections-page">
       <p className="subpage-description">
@@ -103,7 +130,7 @@ export default function ConnectionsView({
                 className={
                   extension.done.install ? "button secondary" : "button primary"
                 }
-                onClick={onOpenExtensionSetup}
+                onClick={() => onOpenExtensionSetup()}
               >
                 Open extension setup <ArrowRight size={16} />
               </Button>
@@ -124,10 +151,11 @@ export default function ConnectionsView({
             </div>
           )}
         </Panel>
-        <Panel className="panel connection-card">
-          <span className="connection-icon" aria-hidden="true">
-            <Link2 size={16} />
-          </span>
+        {leetcodeAllowed && (
+          <Panel className="panel connection-card">
+            <span className="connection-icon" aria-hidden="true">
+              <Link2 size={16} />
+            </span>
           <div className="connection-main">
             <h2>LeetCode</h2>
             <p>
@@ -187,8 +215,9 @@ export default function ConnectionsView({
               </Button>
             )}
           </div>
-        </Panel>
-        {aocConnection && (
+          </Panel>
+        )}
+        {aocAllowed && aocConnection && (
           <Panel className="panel connection-card">
             <span className="connection-icon" aria-hidden="true">
               <Snowflake size={16} />
@@ -254,7 +283,7 @@ export default function ConnectionsView({
             </div>
           </Panel>
         )}
-        {systemsCheckConnection && (
+        {systemsCheckAllowed && systemsCheckConnection && (
           <Panel className="panel connection-card">
             <span className="connection-icon" aria-hidden="true">
               <Terminal size={16} />
@@ -322,7 +351,7 @@ export default function ConnectionsView({
             </div>
           </Panel>
         )}
-        {localOllamaConnection && (
+        {localOllamaAllowed && localOllamaConnection && (
           <Panel className="panel connection-card">
             <span className="connection-icon" aria-hidden="true">
               <Cpu size={16} />
@@ -364,7 +393,7 @@ export default function ConnectionsView({
                 onOpenExtensionSetup && (
                   <Button
                     className="button primary"
-                    onClick={onOpenExtensionSetup}
+                    onClick={() => onOpenExtensionSetup("access")}
                     disabled={busy}
                   >
                     Allow access <ArrowRight size={16} />
@@ -383,6 +412,32 @@ export default function ConnectionsView({
           </Panel>
         )}
       </div>
+      {extensionDown || extension.presence === "checking" ? (
+        <p className="connections-more-note">
+          Allowed connections (LeetCode, Advent of Code, Systems Check, and
+          Local Ollama) appear here once Cue2Code Bridge is connected and
+          granted access.
+        </p>
+      ) : unallowedSites.length > 0 ? (
+        <div className="connections-more">
+          <p className="connections-more-note">
+            {allowedCount === 0
+              ? "No sites or local AI endpoints are allowed in Cue2Code Bridge yet."
+              : `Not yet allowed in extension: ${joinNames(unallowedSites.map((s) => s.name))}.`}
+          </p>
+          {onOpenExtensionSetup && (
+            <Button
+              className={
+                allowedCount === 0 ? "button primary" : "button secondary"
+              }
+              onClick={() => onOpenExtensionSetup("access")}
+              disabled={busy}
+            >
+              Add more <ArrowRight size={16} />
+            </Button>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

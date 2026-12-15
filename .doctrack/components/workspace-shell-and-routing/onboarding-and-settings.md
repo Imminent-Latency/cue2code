@@ -72,8 +72,8 @@ Implements the 5-step first-run profile onboarding wizard (`WelcomeOnboarding`),
 - **`chromeWebStoreUrl(id)`**, `EXTENSION_RELEASES_URL`, and `EXTENSION_NAME` (`"Cue2Code Bridge"`): Publish store/release URLs and display name.
 
 ### `components/extension-setup.tsx`
-- **`ExtensionSetupWizard`** (`ExtensionSetupWizardProps`): Renders `/extension` inside `.onboarding-shell.extension-setup-shell` with step chips, `ExtensionSetupStage`, `"Check again"`, `"Continue"`, and `"Done"`.
-- **`ExtensionSetupStage`**: Shows browser selector when installation is needed or unsupported (`“Install in another browser”` for installed users, hydrating desktop default).
+- **`ExtensionSetupWizard`** (`ExtensionSetupWizardProps`): Renders `/extension` inside `.onboarding-shell.extension-setup-shell` with step chips, optional `initialStage`, `ExtensionSetupStage`, `"Check again"`, `"Continue"`, and `"Done"`.
+- **`ExtensionSetupStage`**: Shows browser selector when installation is needed or unsupported (`“Install in another browser”` for installed users, hydrating desktop default). On the `signin` stage, filters to sites whose extension access is validated (`access === "granted"`) and shows `"Add more"` (jumping to the Site access stage) when other connectors remain unallowed.
 - **`ExtensionInstallInstructions`**: Shows browser store buttons and manual steps, including Firefox AMO lookup and `about:debugging`.
 - **`ExtensionStageTrail`**: Compact three-item trail rendered inside welcome onboarding Step 4.
 - **`useExtensionSetupWatch(setup, onBackgroundCheck, enabled?)`**: Polls `onBackgroundCheck(site)` every `3000ms` while visible for `sitesAwaitingAccess(setup)`, stopping per site once access is granted.
@@ -86,7 +86,7 @@ Implements the 5-step first-run profile onboarding wizard (`WelcomeOnboarding`),
 `ExtensionUpdateStatus` appears in Settings → Connections and the Install stage after an extension reports its version. `checkExtensionUpdate` checks Chromium's updater, Mozilla's public listing for Firefox store installs, or published GitHub release assets (`lib/extension-updates.ts`, `components/extension-update.tsx`), excluding drafts, prereleases, and missing assets.
 
 ### `components/connections-view.tsx`
-- **`ConnectionsView`** (`ConnectionsViewProps`, optional `onOpenExtensionSetup`): Renders `"Browser extension"`, `"Open extension setup"`, and site status cards for LeetCode and Advent of Code.
+- **`ConnectionsView`** (`ConnectionsViewProps`, optional `onOpenExtensionSetup`): Renders `"Browser extension"` (`"Open extension setup"`), only the site/local-model cards whose extension access is validated (`access === "granted"`), and an `"Add more"` footer prompting the extension Site access stage when remaining connectors are not yet allowed.
 
 > [!info]- Details: unreachable bridge consolidation
 > - While the extension is unreachable, the header card offers `"Open extension setup"` (filled until detected) and `"Check again"`, while site cards show `"Cue2Code Bridge required"` with no buttons; site buttons fill only when opening sign-in.
