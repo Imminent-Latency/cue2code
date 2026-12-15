@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
+import { FileTypeIcon } from "../index";
 import type { WorkbenchExtension, WorkbenchExtensionContext } from "../extensions";
 
 export type WorkspaceSearchMatch = {
@@ -143,8 +144,11 @@ function SearchPane({ ctx }: { ctx: WorkbenchExtensionContext }) {
               }}
             >
               <span className="wb-search-result-path">
-                {m.path}
-                <span>:{m.line}</span>
+                <FileTypeIcon filePath={m.path} size={13} />
+                <span>
+                  {m.path}
+                  <span>:{m.line}</span>
+                </span>
               </span>
               <span className="wb-search-result-preview">{m.preview}</span>
             </button>

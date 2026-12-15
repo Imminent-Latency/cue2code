@@ -239,6 +239,7 @@ export function createPythonIntelligencePlugin(
     extensions: [".py", ".pyi"],
     defaultFilename: "solution.py",
     defaultTabSize: 4,
+    defaultRulerColumn: 88,
     triggerCharacters: ["."],
     markerOwner: "ty_wasm",
     diagnosticsSource: "Python",

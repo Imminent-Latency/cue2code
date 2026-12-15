@@ -147,8 +147,10 @@ export default function DocsUsagePage() {
           Write and type-check solutions directly in your browser across{" "}
           <strong>Java 25</strong>, <strong>C++23</strong>, <strong>Python 3.14</strong>,{" "}
           <strong>JavaScript (ES2024)</strong>, <strong>TypeScript 7</strong>, and{" "}
-          <strong>Rust</strong>. The open-source WASM toolchains are cached locally
-          after you warm them up in <strong>Settings → IDE</strong>.
+          <strong>Rust</strong>. In <strong>Settings → IDE</strong>, you can{" "}
+          <strong>install</strong> any toolchain into offline browser storage so it
+          persists across reloads, or <strong>warm up</strong> its editor worker in
+          memory before starting a session.
         </p>
       </section>
     </>

@@ -6,7 +6,7 @@ files:
   - packages/code-editor/src/index.ts
   - lib/editor-context.ts
   - lib/runnable-lines.ts
-last_updated: 2026-12-14
+last_updated: 2026-12-15
 status: active
 tags:
   - doctrack/type/component
@@ -40,17 +40,19 @@ Provides the client-side Monaco editor and inline diff viewer (`CodeEditor`), wi
 
 ## Architecture & Key Symbols
 
-### `components/code-editor.tsx`
-- **Loader**: Configures `@monaco-editor/loader` to serve Monaco from `/monaco/vs` (`public/monaco/vs`), wrapping `@cue2code/code-editor` (`packages/code-editor/src/index.ts`, which exports `CoreCodeEditor`, `resolveEditorTheme`, `serializeHostContextKey`, and re-exports `types`, `diff-utils`, `spelling-client`, and `editor-spelling`).
-- **Component**: `CodeEditor(props)` renders either:
-  - `monaco.editor.createDiffEditor` (`renderSideBySide: false`, `readOnly: true`) when `diffFrom !== undefined`, mounting `mountChat` on the modified editor.
-  - `monaco.editor.create` with `mount`, `mountChat`, and `mountRunGlyphs` when editing or viewing a single buffer.
-- **Theme resolution (`resolveEditorTheme` / `ensureEditorTheme`)**: Resolves unknown or renamed saved theme IDs (such as legacy `"duo-dark"`) to `"c2c-dark"` instead of falling back to light `vs`. Both `editor.create` and `createDiffEditor` call `ensureEditorTheme`.
-- **Editor Options & Theme**: Configures `"c2c-dark"` (`vs-dark` base with dark slate/teal palette, `useShadowDOM: false`, `wordBasedSuggestions: "off"`, `snippetSuggestions: "top"`, `editContext: false`, compact gutter defaults), disables built-in TS diagnostics when `@tsrs/wasm` (`markerOwner: "ts7"`) is active, and unbinds `CtrlCmd+Period` from `editor.action.quickFix`.
+### `components/code-editor.tsx` & `@cue2code/code-editor`
+- **Loader**: Configures `@monaco-editor/loader` to serve Monaco from `/monaco/vs` (`public/monaco/vs`), wrapping `@cue2code/code-editor` (`packages/code-editor/src/index.ts`, which exports `CoreCodeEditor`, `resolveEditorTheme`, `resolveComposedEditorTheme`, `serializeHostContextKey`, `fonts`, `themes`, `file-languages`, `indent-rainbow`, `types`, `diff-utils`, `spelling-client`, and `editor-spelling`).
+- **Component**: `CodeEditor(props)` reads persisted preferences via `useEditorPreferences()` (merged with any explicit `preferences` prop) and renders `CoreCodeEditor` (`monaco.editor.createDiffEditor` when `diffFrom !== undefined`, or `monaco.editor.create`).
+- **Auto Language Detection & Config Grammars (`packages/code-editor/src/file-languages.ts`)**: `detectFileLanguage` detects dotfiles (`.env`, `.gitignore`), config files (`TOML`, `YAML`, `JSON`, `Dockerfile`, `Shell`, `INI`, `SQL`, `HTML`/`CSS`), `Markdown`/`MDX`, and `#!` shebangs; `registerExtraMonacoLanguages` adds custom `dotenv` and `toml` Monarch tokenizers used across `CoreCodeEditor`, `DefaultWorkbench`, `WorkbenchStatusBar`, and `lib/aoc-project.ts`.
+- **Themes & Workbench Palette (`packages/code-editor/src/themes.ts`)**: Provides `C2C_DARK_THEME` plus all 10 Atelier schemes (Dark and Light), 10 Base2Tone Dark schemes (MIT), and Monaco built-ins, with `resolveWorkbenchThemeTokens` and `workbenchThemeStyle` deriving matching pane CSS variables. `resolveComposedEditorTheme` pairs base colors with independent syntax rules, preview palettes expose theme `cursor`, and `EditorPreviewSnippet` shows the cursor beside a non-overlapping page-edge guide.
+- **Fonts & Typography (`packages/code-editor/src/fonts.ts`, `packages/code-editor/src/types.ts`)**: Defaults to JetBrains Mono (`DEFAULT_EDITOR_FONT_FAMILY`); `EDITOR_FONT_PRESETS` adds Fira Code, Cascadia Code, IBM Plex Mono, Source Code Pro, Geist Mono, Roboto Mono, Inconsolata, Ubuntu Mono, System Mono, and custom CSS stacks, loaded on demand before `monaco.editor.remeasureFonts()`.
+- **Word Wrap, Line Height & Language Page-Edge Guide (`packages/code-editor/src/types.ts`)**: Defaults `wordWrap` to `"bounded"` at `wordWrapColumn`, clamps `fontSize` (`10..28`), `tabSize` (`1..16`, `perLanguageTabSize: {}`), and optional `rulerColumn` (`null` or `40..200`). `resolveRulerColumn` uses language defaults (`python: 88`, `rust: 100`, others: `120`), and `resolveLineHeight` scales vertically with `fontSize`.
+- **Editor Options, Cursor & Adaptive Minimap**: Configures `"c2c-dark"` (`#ebfff5` foreground / `#131516` background cursor, `#1f2326` line highlight, compact gutters, `wordBasedSuggestions: "off"`), disables built-in TS diagnostics when `@tsrs/wasm` (`markerOwner: "ts7"`) is active, toggles `bracketPairColorization` (`true` default), and dynamically scales minimap `maxColumn` (`computeAdaptiveMinimapOptions`, `28..120` cols) with file size.
+- **Rainbow Tabs (`packages/code-editor/src/indent-rainbow.ts`)**: Optional `indentRainbow` preference (`false` default) applies theme-matched `--c2c-indent-0..3` and `--c2c-indent-err` inline decorations (`c2c-indent-rainbow-*`) across leading tabs and `tabSize` indent bands while suppressing redundant static indent guides.
 - **Edit Recording & Replay Sync**: Captures `onDidChangeModelContent` (suppressed while `applying.current` syncs external `value` props) and DOM `paste` events to emit `(value, Edit[], origin)` (`"undo" | "redo" | "paste" | "editor"`), applying minimal UTF-16 diffs via `minimalTextChange` + `model.applyEdits` on read-only updates.
 
 > [!info]- Details: theme fallback, gutter options, and replay scroll handling
-> - **Theme fallback details**: `resolveEditorTheme(themeName, customThemes)` (exported from `@cue2code/code-editor`) keeps `"c2c-dark"`, host themes in `customThemes`, or Monaco built-ins (`vs`, `vs-dark`, `hc-black`, `hc-light`), and maps anything else to `"c2c-dark"` because `/ide` persists `EditorPreferences` across theme renames without rewriting storage (verified by `tests/editor-theme.test.ts`; the loader in `packages/workbench` does not know host themes, and a future theme picker must read the resolved name).
+> - **Theme fallback details**: `resolveEditorTheme(themeName, customThemes)` (exported from `@cue2code/code-editor`) keeps `"c2c-dark"`, Atelier Dark/Light, Base2Tone Dark, host themes in `customThemes`, or Monaco built-ins (`vs`, `vs-dark`, `hc-black`, `hc-light`), and maps anything else (such as `"duo-dark"`) to `"c2c-dark"` (`tests/editor-theme.test.ts`).
 > - **Gutter & multi-file JS/TS models**: Compact defaults set `glyphMargin: false`, `lineNumbersMinChars: 3`, `lineDecorationsWidth: 6`, `folding: false`, while maintaining per-instance `/cue2code-<id>/...` multi-file JS/TS models for relative imports.
 > - **Replay scroll preservation**: Read-only replay and diff updates (`readOnly` or `createDiffEditor`) avoid `model.setValue` and restore `{ scrollTop, scrollLeft }` via `target.setScrollPosition` unless `revealLine` is passed; editable file switches call `editor.setValue`, and `selectionResetKey` moves the cursor only when a non-empty selection exists.
 - **LSP Diagnostics (`scheduleDiagnostics`)**:

@@ -82,7 +82,18 @@ export type WorkbenchLayoutState = {
   zones: Record<DockZone, string[]>;
   activeTab: Record<DockZone, string | null>;
   collapsed: Record<DockZone, boolean>;
+  closedTabs?: string[];
 };
+
+export function getOpenZoneWindowIds(
+  layout: WorkbenchLayoutState,
+  zone: DockZone,
+): string[] {
+  const closed = layout.closedTabs;
+  if (!closed || closed.length === 0) return layout.zones[zone];
+  const closedSet = new Set(closed);
+  return layout.zones[zone].filter((id) => !closedSet.has(id));
+}
 
 export function isZoneAllowed(
   win: WorkbenchWindowMeta | undefined,
@@ -145,6 +156,7 @@ export function createDefaultLayout(
     zones,
     activeTab,
     collapsed,
+    closedTabs: [],
   };
 }
 
@@ -189,6 +201,15 @@ export function reconcileLayout(
     placed.add(w.id);
   }
 
+  const closedSet = new Set<string>();
+  if (Array.isArray(raw.closedTabs)) {
+    for (const rawId of raw.closedTabs) {
+      if (typeof rawId === "string" && placed.has(rawId)) {
+        closedSet.add(rawId);
+      }
+    }
+  }
+
   const activeTab: Record<DockZone, string | null> = {
     left: null,
     right: null,
@@ -201,14 +222,14 @@ export function reconcileLayout(
   };
 
   for (const zone of DOCK_ZONES) {
-    const ids = zones[zone];
+    const openIds = zones[zone].filter((id) => !closedSet.has(id));
     const savedActive = raw.activeTab?.[zone];
     activeTab[zone] =
-      typeof savedActive === "string" && ids.includes(savedActive)
+      typeof savedActive === "string" && openIds.includes(savedActive)
         ? savedActive
-        : (ids[0] ?? null);
+        : (openIds[0] ?? null);
 
-    if (ids.length === 0) {
+    if (openIds.length === 0) {
       collapsed[zone] = true;
     } else if (typeof raw.collapsed?.[zone] === "boolean") {
       collapsed[zone] = raw.collapsed[zone]!;
@@ -222,6 +243,7 @@ export function reconcileLayout(
     zones,
     activeTab,
     collapsed,
+    closedTabs: Array.from(closedSet),
   };
 }
 
@@ -237,6 +259,39 @@ export function findWindowZone(
   return null;
 }
 
+export function closeWindowTab(
+  layout: WorkbenchLayoutState,
+  windowId: string,
+): WorkbenchLayoutState {
+  const zone = findWindowZone(layout, windowId);
+  if (!zone) return layout;
+
+  const closedSet = new Set(layout.closedTabs ?? []);
+  const prevOpen = layout.zones[zone].filter((id) => !closedSet.has(id));
+  if (!prevOpen.includes(windowId)) return layout;
+
+  const openIdx = prevOpen.indexOf(windowId);
+  closedSet.add(windowId);
+  const nextOpen = prevOpen.filter((id) => id !== windowId);
+
+  const activeTab: Record<DockZone, string | null> = { ...layout.activeTab };
+  const collapsed: Record<DockZone, boolean> = { ...layout.collapsed };
+
+  if (nextOpen.length === 0) {
+    activeTab[zone] = null;
+    collapsed[zone] = true;
+  } else if (layout.activeTab[zone] === windowId) {
+    activeTab[zone] = nextOpen[Math.max(0, openIdx - 1)] ?? nextOpen[0]!;
+  }
+
+  return {
+    ...layout,
+    activeTab,
+    collapsed,
+    closedTabs: Array.from(closedSet),
+  };
+}
+
 export function toggleRailWindow(
   layout: WorkbenchLayoutState,
   windowId: string,
@@ -244,8 +299,11 @@ export function toggleRailWindow(
   const zone = findWindowZone(layout, windowId);
   if (!zone) return layout;
 
+  const closedSet = new Set(layout.closedTabs ?? []);
   const isCurrentlyActiveAndOpen =
-    !layout.collapsed[zone] && layout.activeTab[zone] === windowId;
+    !layout.collapsed[zone] &&
+    layout.activeTab[zone] === windowId &&
+    !closedSet.has(windowId);
 
   if (isCurrentlyActiveAndOpen) {
     return {
@@ -257,6 +315,8 @@ export function toggleRailWindow(
     };
   }
 
+  closedSet.delete(windowId);
+
   return {
     ...layout,
     activeTab: {
@@ -267,6 +327,7 @@ export function toggleRailWindow(
       ...layout.collapsed,
       [zone]: false,
     },
+    closedTabs: Array.from(closedSet),
   };
 }
 
@@ -276,6 +337,8 @@ export function openWindow(
 ): WorkbenchLayoutState {
   const zone = findWindowZone(layout, windowId);
   if (!zone) return layout;
+  const closedSet = new Set(layout.closedTabs ?? []);
+  closedSet.delete(windowId);
   return {
     ...layout,
     activeTab: {
@@ -286,6 +349,7 @@ export function openWindow(
       ...layout.collapsed,
       [zone]: false,
     },
+    closedTabs: Array.from(closedSet),
   };
 }
 
@@ -294,8 +358,34 @@ export function collapseZone(
   zone: DockZone,
   collapsed?: boolean,
 ): WorkbenchLayoutState {
-  const empty = layout.zones[zone].length === 0;
-  const nextCollapsed = empty ? true : (collapsed ?? !layout.collapsed[zone]);
+  if (layout.zones[zone].length === 0) {
+    return {
+      ...layout,
+      collapsed: {
+        ...layout.collapsed,
+        [zone]: true,
+      },
+    };
+  }
+  const nextCollapsed = collapsed ?? !layout.collapsed[zone];
+  const openIds = getOpenZoneWindowIds(layout, zone);
+  if (!nextCollapsed && openIds.length === 0) {
+    const reopenId = layout.zones[zone][0]!;
+    const closedSet = new Set(layout.closedTabs ?? []);
+    closedSet.delete(reopenId);
+    return {
+      ...layout,
+      activeTab: {
+        ...layout.activeTab,
+        [zone]: reopenId,
+      },
+      collapsed: {
+        ...layout.collapsed,
+        [zone]: false,
+      },
+      closedTabs: Array.from(closedSet),
+    };
+  }
   return {
     ...layout,
     collapsed: {
@@ -346,6 +436,9 @@ export function moveWindowToZone(
   }
   dest.splice(insertIdx, 0, windowId);
 
+  const closedSet = new Set(layout.closedTabs ?? []);
+  closedSet.delete(windowId);
+
   const activeTab: Record<DockZone, string | null> = {
     ...layout.activeTab,
     [targetZone]: windowId,
@@ -356,14 +449,16 @@ export function moveWindowToZone(
   };
 
   if (sourceZone !== targetZone) {
-    const remainingSource = zones[sourceZone];
-    if (remainingSource.length === 0) {
+    const remainingOpenSource = zones[sourceZone].filter(
+      (id) => !closedSet.has(id),
+    );
+    if (remainingOpenSource.length === 0) {
       activeTab[sourceZone] = null;
       collapsed[sourceZone] = true;
     } else if (activeTab[sourceZone] === windowId) {
       activeTab[sourceZone] =
-        remainingSource[Math.min(oldIdx, remainingSource.length - 1)] ??
-        remainingSource[0];
+        remainingOpenSource[Math.min(oldIdx, remainingOpenSource.length - 1)] ??
+        remainingOpenSource[0]!;
     }
   }
 
@@ -372,6 +467,7 @@ export function moveWindowToZone(
     zones,
     activeTab,
     collapsed,
+    closedTabs: Array.from(closedSet),
   };
 }
 
@@ -379,6 +475,12 @@ export function isLayoutCustomized(
   layout: WorkbenchLayoutState,
   defaultLayout: WorkbenchLayoutState,
 ): boolean {
+  const aClosed = new Set(layout.closedTabs ?? []);
+  const bClosed = new Set(defaultLayout.closedTabs ?? []);
+  if (aClosed.size !== bClosed.size) return true;
+  for (const id of aClosed) {
+    if (!bClosed.has(id)) return true;
+  }
   for (const zone of DOCK_ZONES) {
     const a = layout.zones[zone];
     const b = defaultLayout.zones[zone];

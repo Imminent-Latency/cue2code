@@ -7,7 +7,7 @@ files:
   - packages/workbench/src/components/editor-surface.tsx
   - packages/workbench/src/components/terminal-pane.tsx
   - components/ui.tsx
-last_updated: 2026-12-14
+last_updated: 2026-12-15
 status: active
 tags:
   - doctrack/type/component
@@ -39,7 +39,8 @@ Provides the center editor chrome (`EditorSurface` with single/multi-file tabs a
 
 ### `components/workbench/editor-surface.tsx`
 - **`EditorSurface`**: Renders `.coding-pane.wb-center-pane` (`<Panel>`):
-  - **Header (`.wb-editor-header`)**: Supports multi-file tabs (`multiFileTabs = true`, `role="tablist"`, close `X` when `openTabs.length > 1 && onCloseTab`) or a single-file badge (`singleFileLabel`, `<Code2>`) plus `headerControls`.
+  - **Header (`.wb-editor-header`)**: Supports multi-file tabs (`multiFileTabs = true`, `role="tablist"`, close `X` at `24×24` plus middle-click `onAuxClick` whenever `onCloseTab` is provided—including the last remaining tab and virtual tabs—plus split tab close buttons falling back to `splitRight.onCloseSplit`) or a single-file badge (`singleFileLabel`, `<Code2>`) plus `headerControls`. Hidden automatically when zero tabs/splits are open in multi-file mode unless `headerControls` is supplied.
+  - **Empty center canvas (`.wb-editor-empty`)**: When `multiFileTabs` is true and zero file/virtual tabs (and no split) are open, `breadcrumbs` are omitted and `.wb-editor-empty` renders centered clickable shortcut rows (`emptyShortcuts?: EditorEmptyShortcut[]` with SSR-safe `.wb-kbd` keycaps, without logos) or an optional `emptyState` override inside `.editor-section`.
   - **Tab strip overflow**: `.aoc-file-tabs` scrolls horizontally with faded edge overflow, clamping labels to 180px (`.aoc-open-tab-btn > span`) and revealing full paths via `title`.
   - **`showStatus`** (default `true`): `false` hides `.editor-status` for hosts displaying a global status bar.
   - **Split editor groups (`splitRight`)**: Splits `.wb-editor-header.is-split` into aligned `.wb-editor-header-group` strips above each `.wb-editor-group`, placing split toggle (`aria-pressed`) and header controls at the right edge.

@@ -3,9 +3,11 @@
 import type { StorageAdapter } from "@cue2code/vfs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  closeWindowTab,
   collapseZone,
   createDefaultLayout,
   findWindowZone,
+  getOpenZoneWindowIds,
   isLayoutCustomized,
   loadWorkbenchLayout,
   moveWindowToZone,
@@ -26,6 +28,7 @@ export type WorkbenchLayoutController = {
   isWindowOpen: (id: string) => boolean;
   findZone: (id: string) => DockZone | null;
   openWindow: (id: string) => void;
+  closeWindow: (id: string) => void;
   toggleWindow: (id: string) => void;
   setZoneCollapsed: (zone: DockZone, collapsed?: boolean) => void;
   moveWindow: (id: string, targetZone: DockZone, targetIndex?: number) => void;
@@ -96,6 +99,23 @@ export function useWorkbenchLayout({
     [updateAndSave],
   );
 
+  const closeWindowFn = useCallback(
+    (id: string) => {
+      updateAndSave((prev) => {
+        const zone = findWindowZone(prev, id);
+        if (!zone) return prev;
+        if (
+          !features.allowCollapseZones &&
+          getOpenZoneWindowIds(prev, zone).length <= 1
+        ) {
+          return prev;
+        }
+        return closeWindowTab(prev, id);
+      });
+    },
+    [features.allowCollapseZones, updateAndSave],
+  );
+
   const toggleWindowFn = useCallback(
     (id: string) => {
       if (!features.allowCollapseZones) {
@@ -140,6 +160,7 @@ export function useWorkbenchLayout({
     (id: string) => {
       const zone = findWindowZone(layout, id);
       if (!zone) return false;
+      if ((layout.closedTabs ?? []).includes(id)) return false;
       return !layout.collapsed[zone] && layout.activeTab[zone] === id;
     },
     [layout],
@@ -162,6 +183,7 @@ export function useWorkbenchLayout({
     isWindowOpen,
     findZone,
     openWindow: openWindowFn,
+    closeWindow: closeWindowFn,
     toggleWindow: toggleWindowFn,
     setZoneCollapsed: setZoneCollapsedFn,
     moveWindow: moveWindowFn,

@@ -3,73 +3,62 @@
 import loader from "@monaco-editor/loader";
 import { attachIntelliSensePlugin } from "@cue2code/intellisense/monaco";
 import type * as Monaco from "monaco-editor";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type CSSProperties } from "react";
 import { minimalTextChange } from "./diff-utils";
 import { installSpelling } from "./editor-spelling";
 import {
-  DEFAULT_EDITOR_PREFERENCES,
+  detectFileLanguage,
+  formatFileLanguageLabel,
+  registerExtraMonacoLanguages,
+} from "./file-languages";
+import { ensureEditorFontLoaded } from "./fonts";
+import { computeIndentRainbowDecorations } from "./indent-rainbow";
+import {
+  C2C_DARK_THEME,
+  getComposedPreviewPalette,
+  getIndentRainbowStyle,
+  resolveComposedEditorTheme,
+  resolveEditorTheme,
+} from "./themes";
+import {
+  computeAdaptiveMinimapOptions,
+  resolveEditorPreferencesForLanguage,
+  resolveLineHeight,
   type CodeEditorHandle,
   type CoreCodeEditorProps,
+  type EditorPreferences,
   type EditorSelectionContext,
   type EditorThemeSpec,
 } from "./types";
 
-const C2C_DARK_THEME: EditorThemeSpec = {
-  id: "c2c-dark",
-  base: "vs-dark",
-  inherit: true,
-  rules: [
-    { token: "comment", foreground: "858A8D" },
-    { token: "keyword", foreground: "CBACF5" },
-    { token: "string", foreground: "B8D7A7" },
-    { token: "number", foreground: "E5B785" },
-  ],
-  colors: {
-    "editor.background": "#131516",
-    "editor.foreground": "#dcdfe0",
-    "editorLineNumber.foreground": "#5f6366",
-    "editorLineNumber.activeForeground": "#bbbec0",
-    "editor.lineHighlightBackground": "#1a1d1f",
-    "editor.selectionBackground": "#3a3e40",
-    "editorCursor.foreground": "#b3edcf",
-    "editorWidget.background": "#222526",
-    "editorSuggestWidget.background": "#222526",
-    "editorSuggestWidget.selectedBackground": "#333637",
-    "editorHoverWidget.background": "#222526",
-    "editorHoverWidget.foreground": "#dcdfe0",
-    "editorHoverWidget.border": "#4a4e50",
-    "editorHoverWidget.statusBarBackground": "#1a1d1f",
-    "menu.background": "#222526",
-    "menu.foreground": "#dcdfe0",
-    "menu.selectionBackground": "#333637",
-    "menu.selectionForeground": "#e6e8e9",
-    "menu.border": "#4a4e50",
-    "menu.separatorBackground": "#4a4e50",
-  },
-};
+export { resolveEditorTheme };
 
-/** Theme names Monaco ships with. */
-const BUILTIN_THEMES = new Set(["vs", "vs-dark", "hc-black", "hc-light"]);
-
-/**
- * The theme name to give Monaco. Monaco shows its light theme, without an error, for a name it does not
- * know, and saved preferences can hold one: the default theme was "duo-dark" before it was renamed
- * "c2c-dark". A name that is not the default theme, a host theme or a Monaco built-in falls back to the
- * default.
- */
-export function resolveEditorTheme(
-  themeName: string | undefined,
-  customThemes: EditorThemeSpec[] = [],
-): string {
-  if (
-    themeName &&
-    (themeName === C2C_DARK_THEME.id ||
-      BUILTIN_THEMES.has(themeName) ||
-      customThemes.some((spec) => spec.id === themeName))
-  ) {
-    return themeName;
+function measureTextMetrics(text: string): {
+  lineCount: number;
+  maxLineLength: number;
+} {
+  if (!text) return { lineCount: 1, maxLineLength: 0 };
+  const lines = text.split(/\r?\n/);
+  let maxLen = 0;
+  const step = lines.length > 500 ? Math.ceil(lines.length / 500) : 1;
+  for (let i = 0; i < lines.length; i += step) {
+    if (lines[i]!.length > maxLen) maxLen = lines[i]!.length;
   }
-  return C2C_DARK_THEME.id;
+  return { lineCount: lines.length, maxLineLength: maxLen };
+}
+
+function measureModelMetrics(model: Monaco.editor.ITextModel): {
+  lineCount: number;
+  maxLineLength: number;
+} {
+  const lineCount = Math.max(1, model.getLineCount());
+  let maxLen = 0;
+  const step = lineCount > 500 ? Math.ceil(lineCount / 500) : 1;
+  for (let line = 1; line <= lineCount; line += step) {
+    const len = model.getLineLength(line);
+    if (len > maxLen) maxLen = len;
+  }
+  return { lineCount, maxLineLength: maxLen };
 }
 
 const registeredThemes = new Set<string>();
@@ -79,10 +68,11 @@ let nextEditorInstanceId = 1;
 function ensureEditorTheme(
   monaco: typeof Monaco,
   themeName: string,
+  syntaxTheme: string = "match",
   customThemes: EditorThemeSpec[] = [],
 ): string {
-  const all = [C2C_DARK_THEME, ...customThemes];
-  for (const spec of all) {
+  const toDefine = [C2C_DARK_THEME, ...customThemes];
+  for (const spec of toDefine) {
     if (!registeredThemes.has(spec.id)) {
       monaco.editor.defineTheme(spec.id, {
         base: spec.base,
@@ -93,9 +83,18 @@ function ensureEditorTheme(
       registeredThemes.add(spec.id);
     }
   }
-  const resolved = resolveEditorTheme(themeName, customThemes);
-  monaco.editor.setTheme(resolved);
-  return resolved;
+  const composed = resolveComposedEditorTheme(themeName, syntaxTheme, customThemes);
+  if (composed.spec && !registeredThemes.has(composed.spec.id)) {
+    monaco.editor.defineTheme(composed.spec.id, {
+      base: composed.spec.base,
+      inherit: composed.spec.inherit,
+      rules: composed.spec.rules,
+      colors: composed.spec.colors,
+    });
+    registeredThemes.add(composed.spec.id);
+  }
+  monaco.editor.setTheme(composed.monacoThemeId);
+  return composed.monacoThemeId;
 }
 
 /** Serialize `hostContext` by value so inline object literals with identical contents do not re-trigger diagnostics. */
@@ -144,19 +143,29 @@ export function CoreCodeEditor({
   }
 
   const plugin = registry.get(language);
+  const detectedFromPath = filePath
+    ? detectFileLanguage(filePath, value)
+    : undefined;
   const resolvedMonacoLanguage =
-    customMonacoLanguage ?? plugin?.monacoLanguage ?? language;
+    customMonacoLanguage ??
+    (detectedFromPath &&
+    (detectedFromPath.monacoLanguage !== "plaintext" ||
+      /\.(txt|log|csv|tsv|in|out|dat)$/i.test(filePath ?? "") ||
+      /(?:^|\/)(?:license|copying|authors|changelog)$/i.test(filePath ?? ""))
+      ? detectedFromPath.monacoLanguage
+      : (plugin?.monacoLanguage ?? language));
   const defaultFilename = plugin?.defaultFilename ?? `file.${language}`;
   const resolvedLabel = label ?? filePath ?? defaultFilename;
-  const resolvedPrefs = {
-    ...DEFAULT_EDITOR_PREFERENCES,
-    ...(preferences ?? {}),
-    tabSize:
-      preferences?.perLanguageTabSize?.[language] ??
-      preferences?.tabSize ??
-      plugin?.defaultTabSize ??
-      DEFAULT_EDITOR_PREFERENCES.tabSize,
-  };
+  const effectiveLanguage = resolvedMonacoLanguage || language;
+  const { effectiveRulerColumn, ...resolvedPrefs } =
+    resolveEditorPreferencesForLanguage(preferences, effectiveLanguage, {
+      defaultTabSize: plugin?.defaultTabSize,
+      defaultRulerColumn: plugin?.defaultRulerColumn,
+    });
+  const effectiveLineHeight = resolveLineHeight(
+    resolvedPrefs.fontSize,
+    resolvedPrefs.lineHeight,
+  );
 
   const contextRef = useRef({ onSelectionContext, actions });
   contextRef.current = { onSelectionContext, actions };
@@ -168,11 +177,33 @@ export function CoreCodeEditor({
   workspaceRef.current = { filePath, workspaceFiles, disableLsp };
   const prefsRef = useRef(resolvedPrefs);
   prefsRef.current = resolvedPrefs;
+  const lineHeightRef = useRef(effectiveLineHeight);
+  lineHeightRef.current = effectiveLineHeight;
 
   const refreshSelectionContext = useRef<(() => void) | undefined>(undefined);
   const refreshRunGlyphs = useRef<(() => void) | undefined>(undefined);
   const triggerDiagnostics = useRef<(() => void) | undefined>(undefined);
   const syncWorkspaceModels = useRef<(() => void) | undefined>(undefined);
+  const syncAdaptiveMinimapRef = useRef<((force?: boolean) => void) | undefined>(
+    undefined,
+  );
+  const syncIndentRainbowRef = useRef<(() => void) | undefined>(undefined);
+  const lastMinimapRef = useRef<{
+    enabled: boolean;
+    maxColumn?: number;
+    overviewRulerLanes: number;
+  } | null>(null);
+  const indentRainbowStyle = useMemo(
+    () =>
+      getIndentRainbowStyle(
+        getComposedPreviewPalette(
+          resolvedPrefs.theme,
+          resolvedPrefs.syntaxTheme,
+          customThemes,
+        ),
+      ),
+    [resolvedPrefs.theme, resolvedPrefs.syntaxTheme, customThemes],
+  );
   const editorInstanceId = useRef(nextEditorInstanceId++);
   const diagnosticCallback = useRef(onDiagnostics);
   diagnosticCallback.current = onDiagnostics;
@@ -180,6 +211,7 @@ export function CoreCodeEditor({
   const editCallback = useRef(onEdit);
   editCallback.current = onEdit;
   const container = useRef<HTMLDivElement>(null);
+  const monacoRef = useRef<typeof Monaco | undefined>(undefined);
   const current = useRef<
     | Monaco.editor.IStandaloneCodeEditor
     | Monaco.editor.IStandaloneDiffEditor
@@ -252,6 +284,7 @@ export function CoreCodeEditor({
     disposables.push(
       editor.onDidChangeCursorSelection(update),
       editor.onDidChangeModelContent(update),
+      editor.onDidLayoutChange(() => syncAdaptiveMinimapRef.current?.()),
     );
     for (const action of contextRef.current.actions) {
       disposables.push(
@@ -420,7 +453,12 @@ export function CoreCodeEditor({
     );
 
     const activePlugin = registry.get(language);
-    if (activePlugin) {
+    if (workspaceRef.current.disableLsp) {
+      diagnosticCallback.current?.(
+        0,
+        formatFileLanguageLabel(resolvedMonacoLanguage),
+      );
+    } else if (activePlugin) {
       const attached = attachIntelliSensePlugin({
         monaco,
         editor,
@@ -446,6 +484,11 @@ export function CoreCodeEditor({
         },
       });
       attached.scheduleDiagnostics();
+    } else {
+      diagnosticCallback.current?.(
+        0,
+        formatFileLanguageLabel(resolvedMonacoLanguage),
+      );
     }
 
     const onDiagnostic = editor.createContextKey<boolean>(
@@ -517,6 +560,7 @@ export function CoreCodeEditor({
 
     disposables.push(
       editor.onDidChangeModelContent((e) => {
+        syncAdaptiveMinimapRef.current?.();
         if (
           !applying.current &&
           !editor.getOption(monaco.editor.EditorOption.readOnly)
@@ -541,6 +585,15 @@ export function CoreCodeEditor({
     );
   };
 
+  const initialMetrics = measureTextMetrics(latest.current.value);
+  const initialScrollable = initialMetrics.lineCount > 28;
+  const initialMinimap = computeAdaptiveMinimapOptions({
+    enabled: resolvedPrefs.minimap,
+    lineCount: initialMetrics.lineCount,
+    maxLineLength: initialMetrics.maxLineLength,
+    viewportLines: 28,
+  });
+
   const options: Monaco.editor.IStandaloneEditorConstructionOptions = {
     readOnly,
     glyphMargin: false,
@@ -550,16 +603,22 @@ export function CoreCodeEditor({
     stickyScroll: { enabled: resolvedPrefs.stickyScroll },
     inlayHints: { enabled: resolvedPrefs.inlayHints ? "on" : "off" },
     wordWrap: resolvedPrefs.wordWrap,
+    wordWrapColumn: effectiveRulerColumn,
     editContext: false,
-    minimap: { enabled: resolvedPrefs.minimap },
+    minimap: initialMinimap,
+    hideCursorInOverviewRuler: true,
+    overviewRulerBorder: false,
+    overviewRulerLanes: initialScrollable ? 2 : 0,
     fontSize: resolvedPrefs.fontSize,
     fontFamily: resolvedPrefs.fontFamily,
-    lineHeight: resolvedPrefs.lineHeight,
+    fontLigatures: resolvedPrefs.fontLigatures,
+    lineHeight: effectiveLineHeight,
     padding: { top: 22, bottom: 20 },
     scrollBeyondLastLine: false,
     automaticLayout: true,
     tabSize: resolvedPrefs.tabSize,
     insertSpaces: true,
+    rulers: resolvedPrefs.showRuler ? [effectiveRulerColumn] : [],
     tabCompletion: "on",
     acceptSuggestionOnEnter: "on",
     quickSuggestions: { other: true, comments: false, strings: false },
@@ -572,7 +631,14 @@ export function CoreCodeEditor({
     useShadowDOM: false,
     ariaLabel: resolvedLabel,
     renderLineHighlight: "line",
-    bracketPairColorization: { enabled: true },
+    bracketPairColorization: {
+      enabled: resolvedPrefs.bracketPairColorization,
+    },
+    guides: {
+      bracketPairs: resolvedPrefs.bracketPairGuides ? "active" : false,
+      highlightActiveBracketPair: resolvedPrefs.bracketPairGuides,
+      indentation: !resolvedPrefs.indentRainbow,
+    },
   };
 
   const registerHandle = (
@@ -643,13 +709,149 @@ export function CoreCodeEditor({
     const disposables: { dispose: () => void }[] = [];
     void monacoLoader.init().then((monaco: typeof Monaco) => {
       if (cancelled || !container.current) return;
+      monacoRef.current = monaco;
+      registerExtraMonacoLanguages(monaco);
       const theme = ensureEditorTheme(
         monaco,
         prefsRef.current.theme,
+        prefsRef.current.syntaxTheme,
         customThemes,
       );
+      void ensureEditorFontLoaded(prefsRef.current.fontFamily).then((loaded) => {
+        if (loaded && !cancelled) {
+          monaco.editor.remeasureFonts();
+        }
+      });
       const activePlugin = registry.get(language);
-      const useUriModels = Boolean(activePlugin?.usesBuiltInMonacoCompletions);
+      const useUriModels =
+        !workspaceRef.current.disableLsp &&
+        Boolean(activePlugin?.usesBuiltInMonacoCompletions);
+
+      const mountIndentRainbow = (
+        targetEditor: Monaco.editor.IStandaloneCodeEditor,
+      ) => {
+        const collection = targetEditor.createDecorationsCollection();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+
+        const applyIndentRainbow = () => {
+          if (cancelled) return;
+          if (!prefsRef.current.indentRainbow) {
+            collection.clear();
+            return;
+          }
+          const model = targetEditor.getModel();
+          if (!model || model.isDisposed()) {
+            collection.clear();
+            return;
+          }
+          const items = computeIndentRainbowDecorations(
+            model.getLinesContent(),
+            prefsRef.current.tabSize,
+          );
+          collection.set(
+            items.map((d) => ({
+              range: new monaco.Range(
+                d.lineNumber,
+                d.startColumn,
+                d.lineNumber,
+                d.endColumn,
+              ),
+              options: {
+                inlineClassName: d.misaligned
+                  ? "c2c-indent-rainbow-err"
+                  : `c2c-indent-rainbow-${d.level}`,
+                stickiness:
+                  monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+              },
+            })),
+          );
+        };
+
+        const scheduleIndentRainbow = () => {
+          if (timer) clearTimeout(timer);
+          if (!prefsRef.current.indentRainbow) {
+            collection.clear();
+            return;
+          }
+          timer = setTimeout(applyIndentRainbow, 60);
+        };
+
+        syncIndentRainbowRef.current = applyIndentRainbow;
+        applyIndentRainbow();
+
+        disposables.push(
+          targetEditor.onDidChangeModelContent(scheduleIndentRainbow),
+          targetEditor.onDidChangeModel(applyIndentRainbow),
+          {
+            dispose: () => {
+              if (timer) clearTimeout(timer);
+              syncIndentRainbowRef.current = undefined;
+              collection.clear();
+            },
+          },
+        );
+      };
+
+      const syncAdaptiveMinimap = (force = false) => {
+        const ed = current.current;
+        if (!ed) return;
+        const targetEditor =
+          "getModifiedEditor" in ed ? ed.getModifiedEditor() : ed;
+        const model = targetEditor.getModel();
+        const p = prefsRef.current;
+        const lh = Math.max(12, lineHeightRef.current || 24);
+        const layoutHeight = targetEditor.getLayoutInfo().height;
+        const usableHeight = Math.max(lh, layoutHeight - 42);
+        const viewportLines =
+          layoutHeight > 0 ? Math.max(1, Math.floor(usableHeight / lh)) : 28;
+        const metrics =
+          model && !model.isDisposed()
+            ? measureModelMetrics(model)
+            : measureTextMetrics(latest.current.value);
+        const next = computeAdaptiveMinimapOptions({
+          enabled: p.minimap,
+          lineCount: metrics.lineCount,
+          maxLineLength: metrics.maxLineLength,
+          viewportLines,
+        });
+        const overviewRulerLanes = metrics.lineCount > viewportLines ? 2 : 0;
+        const prev = lastMinimapRef.current;
+        if (
+          !force &&
+          prev &&
+          prev.enabled === next.enabled &&
+          prev.maxColumn === next.maxColumn &&
+          prev.overviewRulerLanes === overviewRulerLanes
+        ) {
+          return;
+        }
+        lastMinimapRef.current = {
+          enabled: next.enabled,
+          maxColumn: next.maxColumn,
+          overviewRulerLanes,
+        };
+        if ("getOriginalEditor" in ed) {
+          ed.getOriginalEditor().updateOptions({
+            minimap: next,
+            overviewRulerLanes,
+          });
+          ed.getModifiedEditor().updateOptions({
+            minimap: next,
+            overviewRulerLanes,
+          });
+        } else {
+          ed.updateOptions({
+            minimap: next,
+            overviewRulerLanes,
+          });
+        }
+      };
+      syncAdaptiveMinimapRef.current = syncAdaptiveMinimap;
+      lastMinimapRef.current = {
+        enabled: initialMinimap.enabled,
+        maxColumn: initialMinimap.maxColumn,
+        overviewRulerLanes: initialScrollable ? 2 : 0,
+      };
 
       if (latest.current.diffFrom !== undefined) {
         const original = monaco.editor.createModel(
@@ -697,6 +899,14 @@ export function CoreCodeEditor({
           } else if (m.getValue() !== content) {
             m.setValue(content);
           }
+          m.updateOptions({
+            tabSize: prefsRef.current.tabSize,
+            indentSize: prefsRef.current.tabSize,
+            bracketColorizationOptions: {
+              enabled: prefsRef.current.bracketPairColorization,
+              independentColorPoolPerBracketType: false,
+            },
+          });
           uriModels.set(key, m);
           return m;
         };
@@ -746,6 +956,7 @@ export function CoreCodeEditor({
             triggerDiagnostics.current?.();
             refreshRunGlyphs.current?.();
             refreshSelectionContext.current?.();
+            syncAdaptiveMinimapRef.current?.();
           }
           for (const [key, m] of uriModels.entries()) {
             if (!keepKeys.has(key)) {
@@ -763,6 +974,7 @@ export function CoreCodeEditor({
         mountLanguageServices(editor, monaco, disposables);
         mountSelectionAndActions(editor, monaco, disposables);
         mountRunGlyphs(editor, monaco, disposables);
+        mountIndentRainbow(editor);
         disposables.push(editor, {
           dispose: () => {
             syncWorkspaceModels.current = undefined;
@@ -777,6 +989,14 @@ export function CoreCodeEditor({
           latest.current.value,
           latest.current.monacoLanguage,
         );
+        model.updateOptions({
+          tabSize: prefsRef.current.tabSize,
+          indentSize: prefsRef.current.tabSize,
+          bracketColorizationOptions: {
+            enabled: prefsRef.current.bracketPairColorization,
+            independentColorPoolPerBracketType: false,
+          },
+        });
         const editor = monaco.editor.create(container.current, {
           ...options,
           readOnly: latest.current.readOnly,
@@ -788,10 +1008,14 @@ export function CoreCodeEditor({
         mountLanguageServices(editor, monaco, disposables);
         mountSelectionAndActions(editor, monaco, disposables);
         mountRunGlyphs(editor, monaco, disposables);
+        mountIndentRainbow(editor);
         disposables.push(editor, model);
       }
 
       const editor = current.current;
+      if (editor) {
+        syncAdaptiveMinimapRef.current?.(true);
+      }
       if (editor && latest.current.revealLine) {
         const target =
           "getModifiedEditor" in editor ? editor.getModifiedEditor() : editor;
@@ -800,41 +1024,104 @@ export function CoreCodeEditor({
     });
     return () => {
       cancelled = true;
+      monacoRef.current = undefined;
       current.current = undefined;
+      syncAdaptiveMinimapRef.current = undefined;
+      lastMinimapRef.current = null;
       if (editorRef) editorRef.current = null;
       decorationIdsRef.current.clear();
       for (const disposable of disposables) disposable.dispose();
     };
-  }, [diffFrom !== undefined, language, resolvedMonacoLanguage]);
+  }, [diffFrom !== undefined, language, resolvedMonacoLanguage, disableLsp]);
 
   useEffect(() => {
     syncWorkspaceModels.current?.();
   }, [filePath, workspaceFiles, workspaceRevision, language, diffFrom !== undefined]);
 
   useEffect(() => {
+    const monaco = monacoRef.current;
+    if (monaco) {
+      ensureEditorTheme(
+        monaco,
+        resolvedPrefs.theme,
+        resolvedPrefs.syntaxTheme,
+        customThemes,
+      );
+      void ensureEditorFontLoaded(resolvedPrefs.fontFamily).then((loaded) => {
+        if (loaded && monacoRef.current === monaco) {
+          monaco.editor.remeasureFonts();
+        }
+      });
+    }
     const editor = current.current;
-    if (!editor || "getOriginalEditor" in editor) return;
-    editor.updateOptions({
+    if (!editor) return;
+    const editorOptions: Monaco.editor.IEditorOptions &
+      Monaco.editor.IGlobalEditorOptions = {
       fontSize: resolvedPrefs.fontSize,
       fontFamily: resolvedPrefs.fontFamily,
-      lineHeight: resolvedPrefs.lineHeight,
+      fontLigatures: resolvedPrefs.fontLigatures,
+      lineHeight: effectiveLineHeight,
       tabSize: resolvedPrefs.tabSize,
       wordWrap: resolvedPrefs.wordWrap,
-      minimap: { enabled: resolvedPrefs.minimap },
+      wordWrapColumn: effectiveRulerColumn,
       folding: resolvedPrefs.folding,
       stickyScroll: { enabled: resolvedPrefs.stickyScroll },
       inlayHints: { enabled: resolvedPrefs.inlayHints ? "on" : "off" },
-    });
+      rulers: resolvedPrefs.showRuler ? [effectiveRulerColumn] : [],
+      bracketPairColorization: {
+        enabled: resolvedPrefs.bracketPairColorization,
+      },
+      guides: {
+        bracketPairs: resolvedPrefs.bracketPairGuides ? "active" : false,
+        highlightActiveBracketPair: resolvedPrefs.bracketPairGuides,
+        indentation: !resolvedPrefs.indentRainbow,
+      },
+    };
+    if ("getOriginalEditor" in editor) {
+      editor.getOriginalEditor().updateOptions(editorOptions);
+      editor.getModifiedEditor().updateOptions(editorOptions);
+      const modelOpts = {
+        tabSize: resolvedPrefs.tabSize,
+        indentSize: resolvedPrefs.tabSize,
+        bracketColorizationOptions: {
+          enabled: resolvedPrefs.bracketPairColorization,
+          independentColorPoolPerBracketType: false,
+        },
+      };
+      editor.getOriginalEditor().getModel()?.updateOptions(modelOpts);
+      editor.getModifiedEditor().getModel()?.updateOptions(modelOpts);
+    } else {
+      editor.updateOptions(editorOptions);
+      editor.getModel()?.updateOptions({
+        tabSize: resolvedPrefs.tabSize,
+        indentSize: resolvedPrefs.tabSize,
+        bracketColorizationOptions: {
+          enabled: resolvedPrefs.bracketPairColorization,
+          independentColorPoolPerBracketType: false,
+        },
+      });
+    }
+    syncAdaptiveMinimapRef.current?.(true);
+    syncIndentRainbowRef.current?.();
   }, [
+    resolvedPrefs.theme,
+    resolvedPrefs.syntaxTheme,
+    customThemes,
     resolvedPrefs.fontSize,
     resolvedPrefs.fontFamily,
-    resolvedPrefs.lineHeight,
+    resolvedPrefs.fontLigatures,
+    effectiveLineHeight,
     resolvedPrefs.tabSize,
+    resolvedPrefs.showRuler,
+    effectiveRulerColumn,
     resolvedPrefs.wordWrap,
     resolvedPrefs.minimap,
     resolvedPrefs.folding,
     resolvedPrefs.stickyScroll,
     resolvedPrefs.inlayHints,
+    resolvedPrefs.bracketPairColorization,
+    resolvedPrefs.bracketPairGuides,
+    resolvedPrefs.indentRainbow,
   ]);
 
   useEffect(() => {
@@ -932,11 +1219,16 @@ export function CoreCodeEditor({
     if (synced) {
       refreshSelectionContext.current?.();
       refreshRunGlyphs.current?.();
+      syncAdaptiveMinimapRef.current?.();
     }
   }, [value, readOnly, diffFrom, revealLine]);
 
   return (
-    <div className="editor-review-wrap" {...dataAttributes}>
+    <div
+      className="editor-review-wrap"
+      style={indentRainbowStyle as CSSProperties}
+      {...dataAttributes}
+    >
       <div className="editor-inner" ref={container} />
     </div>
   );

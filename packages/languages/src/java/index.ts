@@ -64,6 +64,7 @@ export function createJavaIntelligencePlugin(
     extensions: [".java"],
     defaultFilename: "Solution.java",
     defaultTabSize: 4,
+    defaultRulerColumn: 120,
     triggerCharacters: ["."],
     markerOwner: "javacs",
     diagnosticsSource: "Java",

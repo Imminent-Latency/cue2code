@@ -11,6 +11,7 @@ import {
   NavLink,
   Paper,
   Select,
+  Switch,
   Textarea,
   TextInput,
 } from "@mantine/core";
@@ -66,6 +67,9 @@ const theme = createTheme({
     Textarea: Textarea.extend({ defaultProps: { size: "sm" } }),
     Select: Select.extend({
       defaultProps: { size: "sm", radius: "md", checkIconPosition: "right" },
+    }),
+    Switch: Switch.extend({
+      defaultProps: { size: "sm", withThumbIndicator: true },
     }),
     Paper: Paper.extend({ defaultProps: { radius: "lg", withBorder: true } }),
     NavLink: NavLink.extend({

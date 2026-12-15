@@ -1,3 +1,4 @@
+import { detectFileLanguage } from "@cue2code/code-editor";
 import { languageConfig, type LanguageId } from "./languages";
 import {
   buildFileTree,
@@ -363,11 +364,8 @@ export function editorLanguageForPath(
   if (lower.endsWith(".rs")) {
     return { monacoLanguage: "rust", supportsLsp: fallback === "rust" };
   }
-  if (lower.endsWith(".json")) {
-    return { monacoLanguage: "json", supportsLsp: false };
-  }
-  if (lower.endsWith(".md")) {
-    return { monacoLanguage: "markdown", supportsLsp: false };
-  }
-  return { monacoLanguage: "plaintext", supportsLsp: false };
+  return {
+    monacoLanguage: detectFileLanguage(filePath).monacoLanguage,
+    supportsLsp: false,
+  };
 }

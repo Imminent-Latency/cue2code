@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { runtimeFetchInit, workerRuntimeAssetUrl } from "../asset-cache";
+import { fetchCachedRuntimeAsset, workerRuntimeAssetUrl } from "../asset-cache";
 
 const ctx = self as DedicatedWorkerGlobalScope;
 
@@ -16,7 +16,7 @@ const readyPromise = (async () => {
   const sucraseUrl = workerRuntimeAssetUrl("/runtimes/js/sucrase.mjs");
   const [qjsMod, libsTxt, sucraseMod] = await Promise.all([
     dynamicImport(qjsUrl),
-    fetch(libsUrl, runtimeFetchInit(libsUrl)).then((r) => r.text()),
+    fetchCachedRuntimeAsset(libsUrl).then((r) => r.text()),
     dynamicImport(sucraseUrl),
   ]);
   QuickJS = await qjsMod.newQuickJSWASMModuleFromVariant(qjsMod.quickjsNgVariant);

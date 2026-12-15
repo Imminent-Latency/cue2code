@@ -3,7 +3,7 @@ import {
   inferJavaMainClass,
   normalizeProjectPath,
 } from "../../aoc-project";
-import { runtimeFetchInit, workerRuntimeAssetUrl } from "../asset-cache";
+import { fetchCachedRuntimeAsset, workerRuntimeAssetUrl } from "../asset-cache";
 
 const ctx =
   typeof self !== "undefined" ? (self as DedicatedWorkerGlobalScope) : null;
@@ -32,20 +32,27 @@ let compilerPromise: Promise<{
 function ensureJavaCompiler() {
   if (!compilerPromise) {
     compilerPromise = (async () => {
-      const mod = await dynamicImport(
-        `${TEAVM_BASE_URL}compiler.wasm-runtime.js`,
-      );
-      const load = mod.load as (source: any, opts?: any) => Promise<any>;
-      const compilerMod = await load(`${TEAVM_BASE_URL}compiler.wasm`);
-      const compiler = compilerMod.exports.createCompiler();
+      const compilerWasmUrl = `${TEAVM_BASE_URL}compiler.wasm`;
       const sdkUrl = `${TEAVM_BASE_URL}compile-classlib-teavm.bin`;
       const classlibUrl = `${TEAVM_BASE_URL}runtime-classlib-teavm.bin`;
-      const [sdkBuf, classlibBuf] = await Promise.all([
-        fetch(sdkUrl, runtimeFetchInit(sdkUrl)).then((r) => r.arrayBuffer()),
-        fetch(classlibUrl, runtimeFetchInit(classlibUrl)).then((r) =>
-          r.arrayBuffer(),
-        ),
+      const [mod, compilerBuf, sdkBuf, classlibBuf] = await Promise.all([
+        dynamicImport(`${TEAVM_BASE_URL}compiler.wasm-runtime.js`),
+        fetchCachedRuntimeAsset(compilerWasmUrl).then((r) => {
+          if (!r.ok) throw new Error(`Failed to fetch ${compilerWasmUrl} (${r.status})`);
+          return r.arrayBuffer();
+        }),
+        fetchCachedRuntimeAsset(sdkUrl).then((r) => {
+          if (!r.ok) throw new Error(`Failed to fetch ${sdkUrl} (${r.status})`);
+          return r.arrayBuffer();
+        }),
+        fetchCachedRuntimeAsset(classlibUrl).then((r) => {
+          if (!r.ok) throw new Error(`Failed to fetch ${classlibUrl} (${r.status})`);
+          return r.arrayBuffer();
+        }),
       ]);
+      const load = mod.load as (source: any, opts?: any) => Promise<any>;
+      const compilerMod = await load(compilerBuf);
+      const compiler = compilerMod.exports.createCompiler();
       compiler.setSdk(new Int8Array(sdkBuf));
       compiler.setTeaVMClasslib(new Int8Array(classlibBuf));
       const diagnostics: DiagnosticItem[] = [];
