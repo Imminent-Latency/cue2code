@@ -34,13 +34,14 @@ import {
 } from "../lib/languages";
 import {
   LEETCODE_JS_TS_DTS,
+  wrapCSharpForLsp,
   wrapPythonForLsp,
   wrapRustForLsp,
 } from "../lib/leetcode-support";
 import { findRunnableGutterLines } from "../lib/runnable-lines";
 import { commentWords } from "../lib/spelling";
 
-test("ALL_LANGUAGE_IDS and normalization cover all six shipping languages", () => {
+test("ALL_LANGUAGE_IDS and normalization cover all seven shipping languages", () => {
   assert.deepEqual(ALL_LANGUAGE_IDS, [
     "java",
     "cpp",
@@ -48,12 +49,16 @@ test("ALL_LANGUAGE_IDS and normalization cover all six shipping languages", () =
     "javascript",
     "typescript",
     "rust",
+    "csharp",
   ]);
   assert.equal(normalizeLanguage("python3"), "python");
   assert.equal(normalizeLanguage("py"), "python");
   assert.equal(normalizeLanguage("js"), "javascript");
   assert.equal(normalizeLanguage("ts"), "typescript");
   assert.equal(normalizeLanguage("rs"), "rust");
+  assert.equal(normalizeLanguage("c#"), "csharp");
+  assert.equal(normalizeLanguage("cs"), "csharp");
+  assert.equal(normalizeLanguage("dotnet"), "csharp");
   assert.equal(normalizeLanguage("c++"), "cpp");
   assert.equal(normalizeLanguage(undefined), "java");
 
@@ -64,7 +69,7 @@ test("ALL_LANGUAGE_IDS and normalization cover all six shipping languages", () =
   }
 });
 
-test("demoProblem exposes starters for all six languages", () => {
+test("demoProblem exposes starters for all seven languages", () => {
   assert.deepEqual(availableLanguages(demoProblem), [...ALL_LANGUAGE_IDS]);
   for (const id of ALL_LANGUAGE_IDS) {
     const starter = starterForLanguage(demoProblem, id);
@@ -83,13 +88,19 @@ test("leetcode-support wraps Python/Rust and declares LeetCode JS/TS globals", (
   assert.ok(rs.text.includes("use std::collections"));
   assert.ok(rs.definedTypes.includes("ListNode"));
 
+  const cs = wrapCSharpForLsp("public class Solution { public ListNode? F(TreeNode? t) => null; }");
+  assert.ok(cs.lineOffset > 0);
+  assert.ok(cs.text.includes("using System.Collections.Generic;"));
+  assert.ok(cs.definedTypes.includes("ListNode"));
+  assert.ok(cs.definedTypes.includes("TreeNode"));
+
   assert.ok(LEETCODE_JS_TS_DTS.includes("MinPriorityQueue"));
   assert.ok(LEETCODE_JS_TS_DTS.includes("PriorityQueue"));
   assert.ok(LEETCODE_JS_TS_DTS.includes("ListNode"));
   assert.ok(LEETCODE_JS_TS_DTS.includes("TreeNode"));
 });
 
-test("snippets, comment spelling, and runnable gutter lines handle all six languages", () => {
+test("snippets, comment spelling, and runnable gutter lines handle all seven languages", () => {
   for (const id of ALL_LANGUAGE_IDS) {
     assert.ok(snippetsForLanguage(id).length >= 3, `Expected >= 3 snippets for ${id}`);
   }
@@ -101,6 +112,10 @@ test("snippets, comment spelling, and runnable gutter lines handle all six langu
   const tsWords = commentWords("// check comment words\nconst s = `ignoredliteral string`;", "typescript");
   assert.ok(tsWords.some((w) => w.word === "check"));
   assert.ok(!tsWords.some((w) => w.word === "ignoredliteral"));
+
+  const csWords = commentWords('// verify csharp comment\nvar s = @"ignoredverbatim";', "csharp");
+  assert.ok(csWords.some((w) => w.word === "verify"));
+  assert.ok(!csWords.some((w) => w.word === "ignoredverbatim"));
 
   assert.equal(
     findRunnableGutterLines("def main():\n    pass\n", "python", "src/main.py")[0]?.symbol,
@@ -118,9 +133,13 @@ test("snippets, comment spelling, and runnable gutter lines handle all six langu
     findRunnableGutterLines("fn main() {}\n", "rust", "src/main.rs")[0]?.symbol,
     "main",
   );
+  assert.equal(
+    findRunnableGutterLines("using System;\nConsole.WriteLine(1);\n", "csharp", "src/Program.cs")[0]?.symbol,
+    "<top-level>",
+  );
 });
 
-test("AoC project paths, reference providers, schemas, and alerts work for all six languages", () => {
+test("AoC project paths, reference providers, schemas, and alerts work for all seven languages", () => {
   for (const id of ALL_LANGUAGE_IDS) {
     const entry = defaultEntryPath(id, 1);
     const starter = starterFileContent(id, entry);
@@ -157,7 +176,7 @@ test("AoC project paths, reference providers, schemas, and alerts work for all s
     actionLabel: "Open",
     checkedAt: Date.now(),
   };
-  for (const id of ["python", "javascript", "typescript", "rust"] as const) {
+  for (const id of ["python", "javascript", "typescript", "rust", "csharp"] as const) {
     assert.equal(
       getStartProblemBlocker({
         sessionLanguage: id,
@@ -215,6 +234,7 @@ test("licensing compliance artifacts and clean-room Rust policy are intact", () 
   const runtimeNoticePath = path.join(root, "public", "runtimes", "THIRD-PARTY-NOTICES.md");
   const cppLicensePath = path.join(root, "public", "runtimes", "cpp", "LICENSES.md");
   const rustLicensePath = path.join(root, "public", "runtimes", "rust", "LICENSES.md");
+  const csharpLicensePath = path.join(root, "public", "runtimes", "csharp", "LICENSES.md");
   const javaNoticePath = path.join(root, "public", "runtimes", "java", "THIRD-PARTY-NOTICES.md");
 
   assert.equal(existsSync(rootLicensePath), true);
@@ -223,6 +243,7 @@ test("licensing compliance artifacts and clean-room Rust policy are intact", () 
   assert.equal(existsSync(runtimeNoticePath), true);
   assert.equal(existsSync(cppLicensePath), true);
   assert.equal(existsSync(rustLicensePath), true);
+  assert.equal(existsSync(csharpLicensePath), true);
   assert.equal(existsSync(javaNoticePath), true);
 
   const rootLicense = readFileSync(rootLicensePath, "utf8");

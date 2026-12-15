@@ -1,0 +1,44 @@
+name: Build .NET 10 Roslyn WASM Toolchain
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "toolchains/dotnet-wasm/wasm/**"
+      - "toolchains/dotnet-wasm/scripts/**"
+      - ".github/workflows/build-dotnet-wasm.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install wasm-tools workload
+        run: dotnet workload install wasm-tools
+
+      - name: Setup Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Run C# Roslyn engine host unit tests
+        run: dotnet run --project toolchains/dotnet-wasm/wasm.Tests/Cue2Code.DotNetWasm.Tests.csproj
+
+      - name: Build and pack @cue2code/dotnet-wasm
+        run: npm run dotnet:wasm:pack
+
+      - name: Upload packed .NET 10 WASM artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dotnet-wasm-prebuilt
+          path: |
+            toolchains/dotnet-wasm/prebuilt.zip
+            public/runtimes/csharp/dotnet/**

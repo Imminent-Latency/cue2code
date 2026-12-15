@@ -5,12 +5,13 @@ import { cue2codeIntelliSenseRegistry } from "../cue2code-intellisense";
 import { ALL_LANGUAGE_IDS, type LanguageId } from "../languages";
 import { cpp } from "../cpp";
 import { java } from "../java";
+import { csharp } from "./csharp-engine";
 import { javascriptEngine, typescriptEngine } from "./jsts-engine";
 import { python } from "./python-engine";
 import { rust } from "./rust-engine";
 
 export type { LanguageLspEngine };
-export { java, cpp, python, javascriptEngine, typescriptEngine, rust };
+export { java, cpp, python, javascriptEngine, typescriptEngine, rust, csharp };
 
 export function getLanguageEngine(language: LanguageId): LanguageLspEngine {
   return cue2codeIntelliSenseRegistry().getEngine(language);

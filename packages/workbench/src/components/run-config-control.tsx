@@ -52,6 +52,7 @@ const EXT_TO_RUNNABLE_LANGUAGE: ReadonlyArray<{
   { re: /\.java$/i, language: "java" },
   { re: /\.(?:cpp|cc|cxx)$/i, language: "cpp" },
   { re: /\.rs$/i, language: "rust" },
+  { re: /\.cs$/i, language: "csharp" },
 ];
 
 const INPUT_FILE_RE = /\.(?:txt|in|csv|json|dat)$/i;
@@ -76,7 +77,7 @@ function isPrimaryEntryCandidate(
   content: string,
 ): boolean {
   const base = (filePath.split("/").pop() ?? "").toLowerCase();
-  if (/^main\.[a-z0-9]+$/i.test(base)) return true;
+  if (/^(?:main|program)\.[a-z0-9]+$/i.test(base)) return true;
   switch (language) {
     case "java":
       return /\bpublic\s+static\s+void\s+main\s*\(/.test(content);
@@ -86,6 +87,8 @@ function isPrimaryEntryCandidate(
       return /\bif\s+__name__\s*==/.test(content);
     case "rust":
       return /\bfn\s+main\s*\(/.test(content);
+    case "csharp":
+      return /\bstatic\b[\s\S]*\bMain\s*\(/.test(content) || /\bConsole\.(?:Write|Read)/.test(content);
     case "javascript":
     case "typescript":
       return true;
@@ -114,8 +117,10 @@ export function listIdeRunnableEntries(
     }
     const aBase = (a.path.split("/").pop() ?? "").toLowerCase();
     const bBase = (b.path.split("/").pop() ?? "").toLowerCase();
-    const aMain = aBase.startsWith("main.") ? 0 : 1;
-    const bMain = bBase.startsWith("main.") ? 0 : 1;
+    const aMain =
+      aBase.startsWith("main.") || aBase === "program.cs" ? 0 : 1;
+    const bMain =
+      bBase.startsWith("main.") || bBase === "program.cs" ? 0 : 1;
     if (aMain !== bMain) return aMain - bMain;
     return a.path.localeCompare(b.path);
   });

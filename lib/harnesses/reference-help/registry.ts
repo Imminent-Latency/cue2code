@@ -1,4 +1,5 @@
 import { cppReferenceProvider } from "./providers/cpp";
+import { csharpReferenceProvider } from "./providers/csharp";
 import { javaReferenceProvider } from "./providers/java";
 import { javascriptReferenceProvider } from "./providers/javascript";
 import { pythonReferenceProvider } from "./providers/python";
@@ -54,3 +55,4 @@ registerReferenceProvider(pythonReferenceProvider);
 registerReferenceProvider(javascriptReferenceProvider);
 registerReferenceProvider(typescriptReferenceProvider);
 registerReferenceProvider(rustReferenceProvider);
+registerReferenceProvider(csharpReferenceProvider);

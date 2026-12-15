@@ -12,6 +12,8 @@ const TS_STARTER =
   "function firstRepeated(readings: number[]): number {\n    \n};\n";
 const RUST_STARTER =
   "impl Solution {\n    pub fn first_repeated(readings: Vec<i32>) -> i32 {\n        \n    }\n}\n";
+const CSHARP_STARTER =
+  "public class Solution {\n    public int FirstRepeated(int[] readings) {\n        \n    }\n}\n";
 
 // An original exercise for checking the app without a LeetCode account. It is
 // never sent to LeetCode and never counted as learner progress.
@@ -32,6 +34,7 @@ export const demoProblem: Problem = {
     javascript: JS_STARTER,
     typescript: TS_STARTER,
     rust: RUST_STARTER,
+    csharp: CSHARP_STARTER,
   },
   exampleInputs: { raw: "[8,3,5,3,8]" },
   topicTags: [{ name: "Hash table" }],

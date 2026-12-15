@@ -227,6 +227,9 @@ export function systemsCheckStarterSource(
   if (language === "rust") {
     return `fn main() {\n    println!("mission ready");\n}\n`;
   }
+  if (language === "csharp") {
+    return `using System;\n\nConsole.WriteLine("mission ready");\n`;
+  }
   return dayStarterFile(language, mission).content;
 }
 

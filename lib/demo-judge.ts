@@ -32,6 +32,13 @@ function program(language: LanguageId, source: string, cases: number[][]): Brows
     case "rust":
       code = `struct Solution;\n${source}\nfn main() {\n${calls(v => `println!("${marker}{}", Solution::first_repeated(vec![${v}]));`)}\n}`;
       break;
+    case "csharp":
+      return {
+        language,
+        entryPath: "Program.cs",
+        files: { "Solution.cs": source },
+        code: `using System;\nusing System.Collections.Generic;\nvar sol = new Solution();\n${calls(v => `Console.WriteLine("${marker}" + sol.FirstRepeated(new int[] { ${v} }));`)}`,
+      };
     case "python":
       code = `from typing import List\n${source}\n${calls(v => `print("${marker}" + str(Solution().firstRepeated([${v}])))`)}`;
       break;

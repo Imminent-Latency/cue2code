@@ -26,6 +26,7 @@ export const LANGUAGE_STANDARD_RULER_COLUMNS: Readonly<Record<string, number>> =
   cpp: 120,
   javascript: 120,
   typescript: 120,
+  csharp: 120,
 };
 
 export type LanguageEditorOverride = {
@@ -67,6 +68,7 @@ export const EDITOR_OVERRIDE_LANGUAGE_IDS: readonly string[] = [
   "java",
   "cpp",
   "rust",
+  "csharp",
   "markdown",
   "json",
   "yaml",

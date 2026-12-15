@@ -23,6 +23,7 @@ export const ENGINE_READY_STATES: Partial<Record<LanguageId, string>> = {
   javascript: "JS ready",
   typescript: "TS 7 ready",
   rust: "Rust ready",
+  csharp: "C# ready",
 };
 export const ENGINE_IDLE_STATES = new Set([
   "Not loaded",
@@ -32,6 +33,7 @@ export const ENGINE_IDLE_STATES = new Set([
   "JS sleeping",
   "TS 7 sleeping",
   "Rust sleeping",
+  "C# sleeping",
 ]);
 
 function formatJavaDetailSuffix(javaStatus: string, javaDetail?: string): string {

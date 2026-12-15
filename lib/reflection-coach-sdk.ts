@@ -1626,7 +1626,7 @@ export async function runReflectionCoachSdk(params: {
           };
         }
       }
-      if (lang === "python" || lang === "javascript" || lang === "typescript" || lang === "rust") {
+      if (lang === "python" || lang === "javascript" || lang === "typescript" || lang === "rust" || lang === "csharp") {
         try {
           const provider = getReferenceProvider(lang);
           const doc = await provider.readDoc({ path: target });

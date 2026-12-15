@@ -52,11 +52,12 @@ export class LeetCodeClient {
       javascript:q.codeSnippets?.find(s=>s.langSlug==='javascript')?.code||null,
       typescript:q.codeSnippets?.find(s=>s.langSlug==='typescript')?.code||null,
       rust:q.codeSnippets?.find(s=>s.langSlug==='rust')?.code||null,
+      csharp:q.codeSnippets?.find(s=>s.langSlug==='csharp')?.code||null,
     };
     return {...q,metadata,javaStarter:starters.java,cppStarter:starters.cpp,starters,exampleInputs:{raw,cases,format:'leetcode-raw'},locked:!q.content};
   }
   async execute(kind,problem,code,input,lang='java'){
-    if(!['java','cpp','python3','javascript','typescript','rust'].includes(lang))throw new Error('Unsupported language');
+    if(!['java','cpp','python3','javascript','typescript','rust','csharp'].includes(lang))throw new Error('Unsupported language');
     const body={lang,question_id:problem.questionId,typed_code:code,test_mode:false};
     if(kind==='run')body.data_input=input;
     else body.judge_type='large';

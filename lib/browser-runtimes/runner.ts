@@ -46,6 +46,8 @@ function workerUrlFor(language: LanguageId): string | null {
       return runtimeWorkerUrl("/runtimes/cpp/exec-worker.js");
     case "rust":
       return runtimeWorkerUrl("/runtimes/rust/exec-worker.js");
+    case "csharp":
+      return runtimeWorkerUrl("/runtimes/csharp/exec-worker.js");
     case "java":
       return runtimeWorkerUrl("/runtimes/java/exec-worker.js");
     default:
@@ -67,6 +69,8 @@ function engineLabelFor(language: LanguageId): string {
       return "@live-codes/java-wasm (TeaVM OpenJDK 25)";
     case "rust":
       return "@cue2code/rustc-wasm (Rust 2024, Cranelift + WASI)";
+    case "csharp":
+      return "@cue2code/dotnet-wasm (C# 14 / .NET 10 WASM)";
   }
 }
 
@@ -137,9 +141,11 @@ export async function runInBrowser(req: BrowserRunRequest): Promise<BrowserRunRe
     };
 
     // QuickJS-NG interrupts internally at timeoutMs; allow +1500ms slack before hard Worker.terminate.
-    // Cold rustc.wasm (~20 MB compressed + ~24 MB sysroot) also gets generous cold download slack until "loaded".
-    const isColdRust = req.language === "rust" && !warmedHosts.has(hostKey);
-    const hardTimeoutMs = isColdRust
+    // Cold rustc.wasm / .NET 10 WASM also get generous cold download slack until "loaded".
+    const isColdHeavyRuntime =
+      (req.language === "rust" || req.language === "csharp") &&
+      !warmedHosts.has(hostKey);
+    const hardTimeoutMs = isColdHeavyRuntime
       ? Math.max(timeoutMs + 1500, 90_000)
       : req.language === "javascript" || req.language === "typescript"
         ? timeoutMs + 1500

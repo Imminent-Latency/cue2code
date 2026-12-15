@@ -879,3 +879,34 @@ test('Bridge Systems Check ops, sc-login auto-close, and non-blocking localLlmRe
   assert.equal((await pendingJudge).remoteId,'99');
   void judgeEntered;
 });
+
+test('LeetCodeClient and Bridge support C# (csharp) starters, run, and submit',async()=>{
+  const requests=[];
+  const session={
+    request:async(url,opts)=>{
+      requests.push({url,opts});
+      if(url==='/graphql/'){
+        if(opts.body.operationName==='globalData')return {data:{userStatus:{isSignedIn:true,username:'csharp_user'}}};
+        return {data:{question:{questionId:'1',questionFrontendId:'1',title:'Two Sum',titleSlug:'two-sum',difficulty:'Easy',isPaidOnly:false,content:'<p>Sum</p>',sampleTestCase:'[2,7,11,15]\n9',exampleTestcases:'[2,7,11,15]\n9',codeSnippets:[{lang:'C#',langSlug:'csharp',code:'public class Solution { public int[] TwoSum(int[] nums, int target) => []; }'}],metaData:'{"params":[{"name":"nums","type":"integer[]"},{"name":"target","type":"integer"}]}',topicTags:[]}}};
+      }
+      if(url.includes('/interpret_solution/'))return {interpret_id:'runcode_csharp_1'};
+      return {submission_id:4242};
+    },
+  };
+  const client=new LeetCodeClient(session);
+  const prob=await client.problem('two-sum');
+  assert.match(prob.starters.csharp,/public class Solution/);
+  const bridge=new Bridge({
+    client,
+    storage:{get:async()=>({}),set:async()=>{}},
+  });
+  const runJob=await bridge.dispatch({
+    protocol:1,
+    op:'start',
+    args:{kind:'run',lang:'csharp',slug:'two-sum',code:'public class Solution {}',idempotencyKey:'csharp-run-00000001'},
+  },sender);
+  assert.equal(runJob.lang,'csharp');
+  assert.equal(runJob.remoteId,'runcode_csharp_1');
+  const submitCall=requests.find(r=>r.url.includes('/interpret_solution/'));
+  assert.equal(submitCall.opts.body.lang,'csharp');
+});

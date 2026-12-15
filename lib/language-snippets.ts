@@ -83,6 +83,24 @@ export const rustSnippets: LanguageSnippet[] = [
   },
 ];
 
+export const csharpSnippets: LanguageSnippet[] = [
+  {
+    label: "cw",
+    detail: "Console.WriteLine output",
+    insertText: "Console.WriteLine(${1});$0",
+  },
+  {
+    label: "fori",
+    detail: "Indexed for loop",
+    insertText: "for (int ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++) {\n    $0\n}",
+  },
+  {
+    label: "pq",
+    detail: ".NET PriorityQueue<TElement, TPriority>",
+    insertText: "var pq = new PriorityQueue<${1:int}, ${2:int}>();$0",
+  },
+];
+
 export function snippetsForLanguage(language: LanguageId): LanguageSnippet[] {
   switch (language) {
     case "cpp":
@@ -95,6 +113,8 @@ export function snippetsForLanguage(language: LanguageId): LanguageSnippet[] {
       return tsSnippets;
     case "rust":
       return rustSnippets;
+    case "csharp":
+      return csharpSnippets;
     case "java":
     default:
       return javaSnippets;

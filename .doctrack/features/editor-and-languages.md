@@ -34,6 +34,7 @@ files:
   - lib/browser-lsp/python-engine.ts
   - lib/browser-lsp/jsts-engine.ts
   - lib/browser-lsp/rust-engine.ts
+  - lib/browser-lsp/csharp-engine.ts
   - lib/browser-runtimes/asset-cache.ts
   - lib/browser-runtimes/runner.ts
   - lib/browser-runtimes/workers/python-lsp-worker.ts
@@ -44,12 +45,22 @@ files:
   - lib/browser-runtimes/workers/java-exec-worker.ts
   - lib/browser-runtimes/workers/rust-lsp-worker.ts
   - lib/browser-runtimes/workers/rust-exec-worker.ts
+  - lib/browser-runtimes/workers/csharp-runtime.ts
+  - lib/browser-runtimes/workers/csharp-lsp-worker.ts
+  - lib/browser-runtimes/workers/csharp-exec-worker.ts
+  - toolchains/dotnet-wasm/src/index.ts
+  - toolchains/dotnet-wasm/scripts/stage-artifacts.mjs
+  - toolchains/dotnet-wasm/wasm/CSharpEngineCore.cs
+  - toolchains/dotnet-wasm/wasm/DotNetWasmExports.cs
+  - packages/languages/src/csharp/engine.ts
+  - packages/languages/src/csharp/runnable.ts
   - tools/generate-third-party-notices.mjs
   - lib/harnesses/reference-help/providers/web-doc-provider.ts
   - lib/harnesses/reference-help/providers/python.ts
   - lib/harnesses/reference-help/providers/javascript.ts
   - lib/harnesses/reference-help/providers/typescript.ts
   - lib/harnesses/reference-help/providers/rust.ts
+  - lib/harnesses/reference-help/providers/csharp.ts
   - lib/java-reference.ts
   - lib/java-research.ts
   - lib/cpp-reference.ts
@@ -69,16 +80,16 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Editor and Languages"
-summary: "Delivers Cue2Code's Monaco IDE across Java, C++, Python, JavaScript, TypeScript, and Rust using browser WASM language servers with optional local fallbacks, runnable gutters, comment spellchecking, and verified research tools."
+summary: "Delivers Cue2Code's Monaco IDE across Java, C++, Python, JavaScript, TypeScript, Rust, and C# 14 (.NET 10) using browser WASM language servers with optional local fallbacks, runnable gutters, comment spellchecking, and verified research tools."
 ---
 
 # Editor and Languages
 
 > [!abstract] At a glance
-> Delivers Cue2Code's Monaco IDE across 6 languages (Java 25, C++23, Python 3.14, JavaScript ES2024, TypeScript 7, and Rust) using browser WASM language servers with optional local fallbacks. Read this note for the language server matrix, modular `@cue2code/*` packages, and links to component specs.
+> Delivers Cue2Code's Monaco IDE across 7 languages (Java 25, C++23, Python 3.14, JavaScript ES2024, TypeScript 7, Rust, and C# 14 / .NET 10) using browser WASM language servers with optional local fallbacks. Read this note for the language server matrix, modular `@cue2code/*` packages, and links to component specs.
 
 ## Purpose
-Delivers Cue2Code's multi-language IDE experience for **all 6 languages** (**Java 25**, **C++23**, **Python 3.14**, **JavaScript ES2024**, **TypeScript 7**, and **Rust**) inside Monaco, pairing zero-companion open-source browser WASM language servers (`@cue2code/java-lsp-wasm` TeaVM WasmGC OpenJDK 25 `javac` with optional `/api/java/lsp` fallback, `@algoproclub/clangd-wasm` with local `clangd` fallback, `ty_wasm` + `ruff-wasm-web`, Monaco ES2024 JS/TS + `@tsrs/wasm` `--strict false`, and clean-room `MIT OR Apache-2.0` Rust stdlib LSP + `@cue2code/rustc-wasm` `--emit metadata` borrow-checker/type diagnostics) with runnable entry-point detection, comment-only spellchecking, snapshot-validated Promptbook editor context, and verified official documentation/source research tools.
+Delivers Cue2Code's multi-language IDE experience for **all 7 languages** (**Java 25**, **C++23**, **Python 3.14**, **JavaScript ES2024**, **TypeScript 7**, **Rust**, and **C# 14 (.NET 10)**) inside Monaco, pairing zero-companion open-source browser WASM language servers (`@cue2code/java-lsp-wasm` TeaVM WasmGC OpenJDK 25 `javac` with optional `/api/java/lsp` fallback, `@algoproclub/clangd-wasm` with local `clangd` fallback, `ty_wasm` + `ruff-wasm-web`, Monaco ES2024 JS/TS + `@tsrs/wasm` `--strict false`, clean-room `MIT OR Apache-2.0` Rust stdlib LSP + `@cue2code/rustc-wasm` `--emit metadata` borrow-checker/type diagnostics, and `@cue2code/dotnet-wasm` `.NET 10` Roslyn 5.0 C# 14 WASM LSP + compiler) with runnable entry-point detection, comment-only spellchecking, snapshot-validated Promptbook editor context, and verified official documentation/source research tools.
 
 The root notice file (`THIRD-PARTY-NOTICES.md`, generated from `tools/generate-third-party-notices.mjs` alongside `LICENSE`, `NOTICE`, and verbatim texts in `LICENSES/`) lists the browser WASM runtime packages, shipped Next.js/spellcheck dependencies (`APP_PACKAGES`), transitive distribution notes (`@anthropic-ai/claude-agent-sdk`, `@img/sharp-libvips-*`, `caniuse-lite`, Google Fonts), and contributor development tooling (`DEV_TOOLING`: `doctrack` and `unslop`), while `public/runtimes/` embeds the full runtime license texts for served assets.
 
@@ -104,10 +115,10 @@ flowchart TD
 - [[components/editor-and-languages/monaco-code-editor|Monaco Code Editor]] — `CodeEditor` standalone/diff wrapper, custom `"c2c-dark"` theme, compact gutter options, edit-origin capture (`editor`/`paste`/`undo`/`redo`), debounced diagnostics, completion/code-action/hover wiring, Promptbook `CtrlCmd+Shift+H` / context menu (`validateEditorContext`), and IntelliJ-style runnable gutter detection (`findRunnableGutterLines`).
 - [[components/editor-and-languages/java-browser-lsp|Java Browser LSP]] — Open-source TeaVM WasmGC Java 25 LSP (`@cue2code/java-lsp-wasm`, `/runtimes/java/lsp-worker.js`) running OpenJDK 25 `javac` against a stripped 7,367-class `jdk25-api-stubs.bin` archive (zero CheerpJ), with optional `/api/java/lsp` local JDK `javacs` fallback, synthetic LeetCode helper-type wrapping/unshifting, auto-import completion synthesis (`javaCompletions`), and unresolved-type quick fixes (`importQuickFixes`).
 - [[components/editor-and-languages/cpp-clangd-lsp|C++ Clangd LSP]] — `CppEngine` supporting browser-first `@algoproclub/clangd-wasm` SharedWorker (`JSPI`) with automatic fallback to `POST/GET /api/cpp/lsp` (`CppLspServer` `-std=c++23`), single-file LeetCode wrapping, and multi-file AoC synchronization.
-- [[components/editor-and-languages/language-registry-and-runnables|Language Registry and Snippets]] — `ALL_LANGUAGE_IDS` / `LANGUAGE_CONFIGS` (`"java"`, `"cpp"`, `"python"`, `"javascript"`, `"typescript"`, `"rust"`), normalization (`python3`, `js`, `ts`, `rs`), `starterForLanguage`, and 6-language snippets (`snippetsForLanguage` in `lib/language-snippets.ts`).
-- **Six-Language Browser LSP & WASM Runners** (`lib/browser-lsp/`, `lib/browser-runtimes/`, `toolchains/*`) — Unified `getLanguageEngine(id)` / `LanguageLspEngine` registry + `WorkerLspEngine` RPC bridge (`lib/browser-runtimes/workers/python-lsp-worker.ts`, `ts-check-worker.ts`, `java-lsp-worker.ts`, `rust-lsp-worker.ts`) and unified `runInBrowser()` runner across Pyodide 3.14, QuickJS-NG, `@yowasp/clang`, `@live-codes/java-wasm`, and `@cue2code/rustc-wasm` (`/api/rust/run` local fallback).
-- **Modular Workspace Packages (Phase 2)** (`packages/{vfs,runtimes,intellisense,languages,code-editor,workbench,agents,ide}`, `toolchains/{rustc-wasm,java-lsp-wasm}`) — Decoupled zero-`@/` workspace packages and OSS toolchain packages consumed by Cue2Code via thin host adapters (`lib/cue2code-intellisense.ts`, `components/code-editor.tsx`, `components/workbench/*`, `lib/file-tree.ts`, `lib/workbench-layout.ts`, `lib/java.ts`, `lib/cpp.ts`, `lib/browser-lsp/*`), verified by `tests/package-boundaries.test.ts`.
-- **Full 6-Language IDE IntelliSense & Hybrid Rust (Phase 3)** — Extended `@cue2code/intellisense/monaco` with signature help, definitions, references, symbols, formatting, inlay hints, rename, and `CancellationToken` / `AbortController` cancellation across TeaVM Java WasmGC, Python (`ty_wasm`, `ruffWorkspace`), C++ (`CppEngine`, `lib/cpp-lsp.ts`), JS/TS stdlib declarations, and Hybrid Rust (`lib/rust-lsp.ts`, `/api/rust/lsp`).
+- [[components/editor-and-languages/language-registry-and-runnables|Language Registry and Snippets]] — `ALL_LANGUAGE_IDS` / `LANGUAGE_CONFIGS` (`"java"`, `"cpp"`, `"python"`, `"javascript"`, `"typescript"`, `"rust"`, `"csharp"`), normalization (`python3`, `js`, `ts`, `rs`, `cs`, `dotnet`), `starterForLanguage`, and 7-language snippets (`snippetsForLanguage` in `lib/language-snippets.ts`).
+- **Seven-Language Browser LSP & WASM Runners** (`lib/browser-lsp/`, `lib/browser-runtimes/`, `toolchains/*`) — Unified `getLanguageEngine(id)` / `LanguageLspEngine` registry + `WorkerLspEngine` RPC bridge (`lib/browser-runtimes/workers/python-lsp-worker.ts`, `ts-check-worker.ts`, `java-lsp-worker.ts`, `rust-lsp-worker.ts`, `csharp-lsp-worker.ts`) and unified `runInBrowser()` runner across Pyodide 3.14, QuickJS-NG, `@yowasp/clang`, `@live-codes/java-wasm`, `@cue2code/rustc-wasm` (`/api/rust/run` local fallback), and `@cue2code/dotnet-wasm` (C# 14 / .NET 10 Roslyn single-threaded WASM, MIT).
+- **Modular Workspace Packages (Phase 2)** (`packages/{vfs,runtimes,intellisense,languages,code-editor,workbench,agents,ide}`, `toolchains/{rustc-wasm,java-lsp-wasm,dotnet-wasm}`) — Decoupled zero-`@/` workspace packages and OSS toolchain packages consumed by Cue2Code via thin host adapters (`lib/cue2code-intellisense.ts`, `components/code-editor.tsx`, `components/workbench/*`, `lib/file-tree.ts`, `lib/workbench-layout.ts`, `lib/java.ts`, `lib/cpp.ts`, `lib/browser-lsp/*`), verified by `tests/package-boundaries.test.ts`.
+- **Full 7-Language IDE IntelliSense & Hybrid Rust (Phase 3)** — Extended `@cue2code/intellisense/monaco` with signature help, definitions, references, symbols, formatting, inlay hints, rename, and `CancellationToken` / `AbortController` cancellation across TeaVM Java WasmGC, Python (`ty_wasm`, `ruffWorkspace`), C++ (`CppEngine`, `lib/cpp-lsp.ts`), JS/TS stdlib declarations, Hybrid Rust (`lib/rust-lsp.ts`, `/api/rust/lsp`), and Roslyn C# 14 (`csharp-lsp-worker.ts`).
 - **Built-in Extensions, Split Groups, AI Assistant & Standalone `/ide` (Phase 4)** — Upgraded `@cue2code/workbench`, added built-in `search`, `outline`, `command-palette`, `settings`, and `status-bar` extensions, the Cue4Code assistant (`ai-assistant.tsx`), `RunConfigControl` (`5s`–`60s` presets and `1 to 300s` custom timeout), and `@cue2code/vfs/pwa` (`IdeOfflineSettingsSection` for PWA app install and offline languages in Settings).
 - **Editor Themes, Per-Language Overrides & File Icons** — Separates `bracketPairGuides` (default `false`) from `bracketPairColorization` (default `true`), supports scoped `languageOverrides` (`resolveEditorPreferencesForLanguage`) across `EditorSettingsPanel` and `IdeSettings` (with a global font/ligatures row above the scoped 3×3 switch grid), and renders pure-vector `FileTypeIcon` glyphs in `FileExplorer`, `EditorSurface`, search, command palette, and status bar pickers.
 
@@ -130,7 +141,7 @@ flowchart TD
 ## Dependencies
 - **Internal**: [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/assessment-and-recording|Assessment and Recording]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/advent-of-code-workbench|Advent of Code Workbench]]
 - **Concepts**: [[concepts/multi-language-ide-and-lsp-architecture|Multi-Language IDE and LSP Architecture]]
-- **Decisions**: [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]], [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]], [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]]
+- **Decisions**: [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]], [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]], [[decisions/chose-dotnet-10-roslyn-browser-wasm|Chose .NET 10 Roslyn Browser WASM]], [[decisions/chose-modular-ide-platform-architecture|Chose Modular IDE Platform Architecture]], [[decisions/chose-one-control-per-action-and-merged-row-cards|Chose One Control per Action and Merged Row Cards]]
 - **Interfaces**: [[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]
 - **References**: [[references/imported/spikes-java-browser-README|Java Browser LSP Spike README]]
 - **External**: `@monaco-editor/loader`, `monaco-editor`, `nspell`, `zod`, TeaVM `0.14.1` WasmGC + OpenJDK 25 `javac` (`@cue2code/java-lsp-wasm`), `rustc.wasm` (`@cue2code/rustc-wasm`), local `clangd`/`rustc` optional fallback binaries

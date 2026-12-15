@@ -168,6 +168,14 @@ const AUDIT_PACKAGES = [
     upstream: "https://github.com/Vsprocessing/teavm-javac",
     notes: "Compiles OpenJDK 25 jdk.compiler to WasmGC with stripped java.base API stubs (see public/runtimes/java/THIRD-PARTY-NOTICES.md).",
   },
+  {
+    pkg: "@cue2code/dotnet-wasm",
+    language: "C# 14 (.NET 10) Browser LSP & Exec",
+    versionOverride: "0.1.0",
+    licenseOverride: "Apache-2.0 (Cue2Code wrappers) + MIT (.NET 10 runtime, BCL refs & Roslyn Microsoft.CodeAnalysis.CSharp)",
+    upstream: "https://github.com/dotnet/roslyn",
+    notes: "Compiles Roslyn Microsoft.CodeAnalysis.CSharp on single-threaded .NET 10 browser-wasm (see public/runtimes/csharp/LICENSES.md).",
+  },
 ];
 
 // Core application and spellcheck dependencies shipped or imported by the Next.js workspace
@@ -392,14 +400,29 @@ Notice: Cue2Code stages pinned WebAssembly compiler and sysroot artifacts from \
 - **Upstream**: <https://github.com/WebAssembly/wasi-sdk>, <https://github.com/bjorn3/browser_wasi_shim>
 `;
 
+const CSHARP_LICENSES_MD = `# Third-Party Notices for Browser C# 14 / .NET 10 (\`@cue2code/dotnet-wasm\`)
+
+Notice: Cue2Code bundles single-threaded .NET 10 \`browser-wasm\` runtime artifacts and Roslyn (\`Microsoft.CodeAnalysis.CSharp\`) under \`public/runtimes/csharp/\`.
+
+## 1. .NET 10 Runtime & BCL Reference Assemblies (\`dotnet/runtime\`)
+- **License**: \`MIT\`
+- **Copyright**: \`Copyright (c) .NET Foundation and Contributors\`
+- **Upstream**: <https://github.com/dotnet/runtime>
+
+## 2. Roslyn C# Compiler & Semantic Engine (\`Microsoft.CodeAnalysis.CSharp\`)
+- **License**: \`MIT\`
+- **Copyright**: \`Copyright (c) .NET Foundation and Contributors\`
+- **Upstream**: <https://github.com/dotnet/roslyn>
+`;
+
 export async function generateThirdPartyNotices(rootDir = process.cwd()) {
   const rows = await resolvePackageRows(rootDir, AUDIT_PACKAGES);
   const appRows = await resolvePackageRows(rootDir, APP_PACKAGES);
 
   const lines = [
-    "# Third-Party Software Notices (Cue2Code 6-Language Browser Runtimes)",
+    "# Third-Party Software Notices (Cue2Code 7-Language Browser Runtimes)",
     "",
-    "Cue2Code bundles client-side WebAssembly toolchains and libraries across **Java 25**, **C++23**, **Python 3.14**, **JavaScript**, **TypeScript**, and **Rust**. All components listed below are redistributed under permissive or weak-copyleft / classpath-exception OSS licenses.",
+    "Cue2Code bundles client-side WebAssembly toolchains and libraries across **Java 25**, **C++23**, **Python 3.14**, **JavaScript**, **TypeScript**, **Rust**, and **C# 14 (.NET 10)**. All components listed below are redistributed under permissive or weak-copyleft / classpath-exception OSS licenses.",
     "",
     "## Licensing Audit Summary",
     "",
@@ -470,11 +493,16 @@ export async function generateThirdPartyNotices(rootDir = process.cwd()) {
     { heading: "LLVM Exception to the Apache 2.0 License", relPath: "LICENSES/LLVM-exception.txt" },
     { heading: "BSD 2-Clause License", relPath: "LICENSES/BSD-2-Clause.txt" },
   ]);
+  const csharpFullTexts = await loadVerbatimLicenseSections(rootDir, [
+    { heading: "MIT License", relPath: "LICENSES/MIT.txt" },
+    { heading: "Apache License 2.0", relPath: "LICENSE" },
+  ]);
 
   const runtimesDir = path.join(rootDir, "public", "runtimes");
   await mkdir(path.join(runtimesDir, "cpp"), { recursive: true });
   await mkdir(path.join(runtimesDir, "java"), { recursive: true });
   await mkdir(path.join(runtimesDir, "rust"), { recursive: true });
+  await mkdir(path.join(runtimesDir, "csharp"), { recursive: true });
   await writeFile(path.join(runtimesDir, "THIRD-PARTY-NOTICES.md"), markdown, "utf8");
   await writeFile(
     path.join(runtimesDir, "cpp", "LICENSES.md"),
@@ -484,6 +512,11 @@ export async function generateThirdPartyNotices(rootDir = process.cwd()) {
   await writeFile(
     path.join(runtimesDir, "rust", "LICENSES.md"),
     `${RUST_LICENSES_MD}\n## Full License Texts\n\n${rustFullTexts}`,
+    "utf8",
+  );
+  await writeFile(
+    path.join(runtimesDir, "csharp", "LICENSES.md"),
+    `${CSHARP_LICENSES_MD}\n## Full License Texts\n\n${csharpFullTexts}`,
     "utf8",
   );
 

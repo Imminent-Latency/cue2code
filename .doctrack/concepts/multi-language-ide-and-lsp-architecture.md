@@ -5,7 +5,7 @@ related_features:
   - "[[features/workspace-shell-and-routing]]"
   - "[[features/advent-of-code-workbench]]"
   - "[[features/promptbook-reference-help]]"
-last_updated: 2026-12-14
+last_updated: 2026-12-15
 status: active
 tags:
   - doctrack/type/concept
@@ -13,24 +13,24 @@ tags:
   - doctrack/audience/agent
 aliases:
   - "Multi-Language IDE and LSP Architecture"
-summary: "Cue2Code delivers an IntelliJ/VS Code-grade IDE for all 6 languages (Java 25, C++23, Python 3.14, JavaScript ES2024, TypeScript 7, and Rust) across both single-file timed LeetCode assessments and multi-file Advent of Code workspaces, built on four coordinated layers."
+summary: "Cue2Code delivers an IDE across 7 languages (Java 25, C++23, Python 3.14, JavaScript, TypeScript 7, Rust, and C# 14 / .NET 10) for LeetCode and Advent of Code."
 ---
 
 # Multi-Language IDE and LSP Architecture
 
 > [!abstract] At a glance
-> A shared preset-driven workbench wraps Monaco with browser WASM language servers and client-side runners across Java 25, C++23, Python 3.14, JavaScript, TypeScript, and Rust. Comment spellchecking and snapshot-verified chat bindings attach cleanly to the same editor instance across timed practice and Advent of Code modes.
+> A shared preset-driven workbench wraps Monaco with browser WASM language servers and client-side runners across Java 25, C++23, Python 3.14, JavaScript, TypeScript, Rust, and C# 14 (.NET 10). Comment spellchecking and snapshot-verified chat bindings attach cleanly to the same editor instance across timed practice and Advent of Code modes.
 
 ## What it is
-Cue2Code supports **all 6 languages** (**Java 25**, **C++23**, **Python 3.14**, **JavaScript ES2024**, **TypeScript 7**, and **Rust**) across single-file LeetCode assessments and multi-file Advent of Code workspaces via four layers:
+Cue2Code supports **all 7 languages** (**Java 25**, **C++23**, **Python 3.14**, **JavaScript ES2024**, **TypeScript 7**, **Rust**, and **C# 14 (.NET 10)**) across single-file LeetCode assessments and multi-file Advent of Code workspaces via four layers:
 1. **Language Registry & Dockable Workbench Shell**: `ALL_LANGUAGE_IDS` and `LANGUAGE_CONFIGS` (`lib/languages.ts`) parameterize starters (`starterForLanguage`) and filenames, while `WorkbenchShell` + `useWorkbenchLayout` (`lib/workbench-layout.ts`) compose `"leetcode"`, `"aoc"`, and `"sandbox"` 3-zone docks around `EditorSurface`.
-2. **Zero-Companion Browser WASM LSPs & Unified Runners**: `getLanguageEngine()` (`lib/browser-lsp/`) dispatches browser LSP workers for Java, C++, Python, JS/TS, and Rust, while `runInBrowser()` (`lib/browser-runtimes/runner.ts`) executes workspaces client-side from assets staged under `public/runtimes/`.
+2. **Zero-Companion Browser WASM LSPs & Unified Runners**: `getLanguageEngine()` (`lib/browser-lsp/`) dispatches browser LSP workers for Java, C++, Python, JS/TS, Rust, and C# 14, while `runInBrowser()` (`lib/browser-runtimes/runner.ts`) executes workspaces client-side from assets staged under `public/runtimes/`.
 3. **Comment-Only Spellchecking & Compact Single-Lane Gutters**: `CodeEditor` (`components/code-editor.tsx`) runs an `nspell` Web Worker (`installSpelling`) over `commentWords` with compact gutter defaults (`lineNumbersMinChars: 3`, `lineDecorationsWidth: 6`, `folding: false`) and a single entry glyph lane.
 4. **Snapshot-Verified Promptbook & Agent Symbol Binding**: `useEditorChat` (`components/use-editor-chat.ts`) captures bounded cursor selections verified by `validateEditorContext` against `replay()`/`coachedCode`, while `/api/agent/symbols` queries Java or C++ symbol metadata.
 
 > [!info]- Details: browser engines and symbol bridges
-> - **LSP workers (`lib/browser-lsp/`)**: CheerpJ 5.0 `javacs` (`JavaEngine`), `@algoproclub/clangd-wasm` SharedWorker with `/api/cpp/lsp` fallback (`CppEngine`), `ty_wasm` + `ruff-wasm-web` (`python-lsp-worker.ts`), Monaco ES2024 JS/TS + `@tsrs/wasm` `--strict false` (`ts-check-worker.ts`), and clean-room `MIT OR Apache-2.0` Rust stdlib LSP (`rust-lsp-worker.ts`).
-> - **Browser runtimes (`lib/browser-runtimes/runner.ts`)**: Pyodide 3.14 (+ `sortedcontainers`), QuickJS-NG (+ `@datastructures-js/*`, `lodash`, Sucrase), `@yowasp/clang`, and `@live-codes/java-wasm`, with static assets staged outside Turbopack via `tools/prepare-app.mjs` -> `public/runtimes/`.
+> - **LSP workers (`lib/browser-lsp/`)**: TeaVM OpenJDK 25 `javac` (`@cue2code/java-lsp-wasm`, `JavaEngine`), `@algoproclub/clangd-wasm` SharedWorker with `/api/cpp/lsp` fallback (`CppEngine`), `ty_wasm` + `ruff-wasm-web` (`python-lsp-worker.ts`), Monaco ES2024 JS/TS + `@tsrs/wasm` `--strict false` (`ts-check-worker.ts`), clean-room `MIT OR Apache-2.0` Rust stdlib LSP + `@cue2code/rustc-wasm` (`rust-lsp-worker.ts`), and single-threaded `.NET 10` Roslyn 5.0 C# 14 LSP (`@cue2code/dotnet-wasm`, `csharp-lsp-worker.ts`).
+> - **Browser runtimes (`lib/browser-runtimes/runner.ts`)**: Pyodide 3.14 (+ `sortedcontainers`), QuickJS-NG (+ `@datastructures-js/*`, `lodash`, Sucrase), `@yowasp/clang`, `@live-codes/java-wasm`, `@cue2code/rustc-wasm`, and `@cue2code/dotnet-wasm`, with static assets staged outside Turbopack via `tools/prepare-app.mjs` -> `public/runtimes/`.
 > - **Symbol & context binding**: `CtrlCmd+Shift+H` (<=12,000 chars) validated server-side (`validateEditorContext`); `/api/agent/symbols` bridges `requestJavaSymbol` (browser) vs. `requestCppSymbol` (server `clangd`).
 
 ## Where it appears
@@ -67,5 +67,6 @@ graph LR
 ## Key decisions & references
 - [[decisions/chose-modular-dockable-workbench|Chose Modular Dockable Workbench]]: why Cue2Code replaced hardcoded splits with the shared preset-driven `WorkbenchShell`.
 - [[decisions/chose-six-language-browser-wasm-runtimes|Chose Six-Language Browser WASM Runtimes]]: licensing and sysroot design for browser WASM runtimes and clean-room Rust LSP.
+- [[decisions/chose-dotnet-10-roslyn-browser-wasm|Chose .NET 10 Roslyn Browser WASM]]: single-threaded `.NET 10` + Roslyn 5.0 C# 14 browser toolchain design and latency benchmarks.
 - [[interfaces/promptbook-editor-context-contract|Promptbook Editor Context Contract]]: defines `EditorContextDraft`, `EditorChatContext`, staleness invalidation, and `validateEditorContext`.
 - [[references/imported/spikes-java-browser-README|Java Browser LSP Spike README]]: empirical validation of executable-JAR `javacs` inside CheerpJ 5.0 Web Workers.

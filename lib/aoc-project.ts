@@ -64,6 +64,11 @@ export function dayStarterFile(
         path: "src/main.rs",
         content: `fn main() {\n    println!("day ready");\n}\n`,
       };
+    case "csharp":
+      return {
+        path: "src/Program.cs",
+        content: `using System;\nusing System.IO;\n\nstring raw = File.Exists("input.txt") ? File.ReadAllText("input.txt") : Console.In.ReadToEnd();\nstring[] lines = raw.Split('\\n', StringSplitOptions.RemoveEmptyEntries);\nConsole.WriteLine(lines.Length);\n`,
+      };
     case "java":
     default:
       return {
@@ -136,6 +141,14 @@ export function starterFileContent(
       return `fn main() {\n    \n}\n`;
     }
     return `pub fn helper() -> i64 {\n    0\n}\n`;
+  }
+  if (lower.endsWith(".cs")) {
+    const className =
+      filename.slice(0, -3).replace(/[^A-Za-z0-9_]/g, "_") || "File";
+    if (lower === "program.cs" || /^part\d*\.cs$/i.test(lower)) {
+      return `using System;\n\nConsole.WriteLine("ready");\n`;
+    }
+    return `namespace SolutionLib;\n\npublic static class ${className}\n{\n    public static long Helper() => 0;\n}\n`;
   }
 
   return "";
@@ -215,6 +228,13 @@ export function listRunnableEntries(
           return lower.endsWith(".ts") || lower.endsWith(".mts");
         case "rust":
           return lower.endsWith(".rs") && (/\bfn\s+(main|part1|part2)\s*\(/.test(content) || filePath === defaultEntry);
+        case "csharp":
+          return (
+            lower.endsWith(".cs") &&
+            (/\bstatic\b[\s\S]*\bMain\s*\(/.test(content) ||
+              /\bConsole\.(?:Write|Read)/.test(content) ||
+              filePath === defaultEntry)
+          );
       }
     })
     .map(([filePath]) => filePath);
@@ -230,8 +250,10 @@ export function listRunnableEntries(
 
     const aBase = (a.split("/").pop() ?? "").toLowerCase();
     const bBase = (b.split("/").pop() ?? "").toLowerCase();
-    const aEntryRank = aBase.startsWith("main.") ? 0 : 1;
-    const bEntryRank = bBase.startsWith("main.") ? 0 : 1;
+    const aEntryRank =
+      aBase.startsWith("main.") || aBase === "program.cs" ? 0 : 1;
+    const bEntryRank =
+      bBase.startsWith("main.") || bBase === "program.cs" ? 0 : 1;
     if (aEntryRank !== bEntryRank) return aEntryRank - bEntryRank;
 
     return a.localeCompare(b);
@@ -363,6 +385,9 @@ export function editorLanguageForPath(
   }
   if (lower.endsWith(".rs")) {
     return { monacoLanguage: "rust", supportsLsp: fallback === "rust" };
+  }
+  if (lower.endsWith(".cs")) {
+    return { monacoLanguage: "csharp", supportsLsp: fallback === "csharp" };
   }
   return {
     monacoLanguage: detectFileLanguage(filePath).monacoLanguage,

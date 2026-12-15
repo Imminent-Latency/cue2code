@@ -7,6 +7,7 @@ import { build } from "esbuild";
 import { generateThirdPartyNotices } from "./generate-third-party-notices.mjs";
 import { stageRustWasmArtifacts } from "../toolchains/rustc-wasm/scripts/stage-artifacts.mjs";
 import { stageJavaLspArtifacts } from "../toolchains/java-lsp-wasm/scripts/stage-artifacts.mjs";
+import { stageDotNetWasmArtifacts } from "../toolchains/dotnet-wasm/scripts/stage-artifacts.mjs";
 
 const rootDir = process.cwd();
 
@@ -44,6 +45,7 @@ await ensureDir(path.join(rtDir, "cpp/assets"));
 await ensureDir(path.join(rtDir, "cpp/yowasp"));
 await ensureDir(path.join(rtDir, "java/dist"));
 await ensureDir(path.join(rtDir, "rust"));
+await ensureDir(path.join(rtDir, "csharp/dotnet"));
 
 // 2a. Python: Pyodide 314.0.8 core + sortedcontainers + ty_wasm + ruff-wasm-web
 for (const file of [
@@ -265,7 +267,10 @@ await stageJavaLspArtifacts(rootDir);
 // 2e2. Rust 2024 Browser WASM Compiler & Sysroot (@cue2code/rustc-wasm)
 await stageRustWasmArtifacts(rootDir);
 
-// 2f. Bundle all Web Workers for Python, JS, TS, C++, Rust
+// 2e3. C# 14 / .NET 10 Browser WASM Roslyn Toolchain (@cue2code/dotnet-wasm)
+await stageDotNetWasmArtifacts(rootDir);
+
+// 2f. Bundle all Web Workers for Python, JS, TS, C++, Rust, C#
 const workerBuilds = [
   ["lib/browser-runtimes/workers/java-lsp-worker.ts", "public/runtimes/java/lsp-worker.js"],
   ["lib/browser-runtimes/workers/java-exec-worker.ts", "public/runtimes/java/exec-worker.js"],
@@ -276,6 +281,8 @@ const workerBuilds = [
   ["lib/browser-runtimes/workers/cpp-exec-worker.ts", "public/runtimes/cpp/exec-worker.js"],
   ["lib/browser-runtimes/workers/rust-lsp-worker.ts", "public/runtimes/rust/lsp-worker.js"],
   ["lib/browser-runtimes/workers/rust-exec-worker.ts", "public/runtimes/rust/exec-worker.js"],
+  ["lib/browser-runtimes/workers/csharp-lsp-worker.ts", "public/runtimes/csharp/lsp-worker.js"],
+  ["lib/browser-runtimes/workers/csharp-exec-worker.ts", "public/runtimes/csharp/exec-worker.js"],
 ];
 for (const [entry, outfile] of workerBuilds) {
   await build({

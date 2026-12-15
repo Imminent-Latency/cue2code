@@ -191,7 +191,9 @@ function filterLspWorkspaceFiles(
             ? /\.(js|mjs|cjs)$/i
             : language === "typescript"
               ? /\.(ts|mts|cts|tsx)$/i
-              : /\.rs$/i;
+              : language === "csharp"
+                ? /\.cs$/i
+                : /\.rs$/i;
   const out: Record<string, string> = {};
   for (const [p, content] of Object.entries(files)) {
     if (re.test(p)) out[p] = content;
@@ -784,7 +786,7 @@ export default function AocWorkbench({
     const localCmd =
       language === "cpp" || language === "rust"
         ? `./${targetEntryPath.split("/").pop()?.replace(/\.[^.]+$/, "") || "main"}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`
-        : `${language === "python" ? "python3" : language === "javascript" ? "node" : language === "typescript" ? "tsx" : "java"} ${targetEntryPath}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`;
+        : `${language === "python" ? "python3" : language === "javascript" ? "node" : language === "typescript" ? "tsx" : language === "csharp" ? "dotnet run" : "java"} ${targetEntryPath}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`;
     const fallbackCmd = useBrowser
       ? `wasm(${langCfg.shortLabel}) ${targetEntryPath}${parsedArgs.length ? " " + parsedArgs.join(" ") : ""}`
       : localCmd;

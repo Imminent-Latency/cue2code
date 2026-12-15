@@ -1064,6 +1064,7 @@ test("IdeSettings renders Editor preferences and separates Installed offline vs 
       javascript: { language: "javascript", cachedAssets: 4, totalAssets: 4, ready: true },
       typescript: { language: "typescript", cachedAssets: 2, totalAssets: 9, ready: false },
       rust: { language: "rust", cachedAssets: 0, totalAssets: 5, ready: false },
+      csharp: { language: "csharp", cachedAssets: 0, totalAssets: 10, ready: false },
     },
     onWarmJava: () => {},
     onWarmCpp: () => {},
@@ -1090,7 +1091,7 @@ test("IdeSettings renders Editor preferences and separates Installed offline vs 
   assert.match(html, /Live editor theme and typography preview/);
 
   // Distinct Installed vs Warmed up summary and per-language states
-  assert.match(html, /2 of 6 installed · 2 of 6 warmed up/);
+  assert.match(html, /2 of 7 installed · 2 of 7 warmed up/);
   assert.match(html, /Offline/);
   assert.match(html, /Memory/);
   assert.match(html, />Installed</);

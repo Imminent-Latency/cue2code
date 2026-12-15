@@ -8,6 +8,7 @@ export const ALL_LANGUAGE_IDS = [
   "javascript",
   "typescript",
   "rust",
+  "csharp",
 ] as const;
 
 export type LanguageId = (typeof ALL_LANGUAGE_IDS)[number];
@@ -21,7 +22,8 @@ export type CanonicalFilename =
   | "solution.py"
   | "solution.js"
   | "solution.ts"
-  | "solution.rs";
+  | "solution.rs"
+  | "Solution.cs";
 
 export const CANONICAL_FILENAMES = [
   "Solution.java",
@@ -30,6 +32,7 @@ export const CANONICAL_FILENAMES = [
   "solution.js",
   "solution.ts",
   "solution.rs",
+  "Solution.cs",
 ] as const;
 
 export type LanguageConfig = {
@@ -38,11 +41,32 @@ export type LanguageConfig = {
   shortLabel: string;
   badge: string;
   profileLabel: string;
-  leetcodeSlug: "java" | "cpp" | "python3" | "javascript" | "typescript" | "rust";
-  monacoLanguage: "java" | "cpp" | "python" | "javascript" | "typescript" | "rust";
+  leetcodeSlug:
+    | "java"
+    | "cpp"
+    | "python3"
+    | "javascript"
+    | "typescript"
+    | "rust"
+    | "csharp";
+  monacoLanguage:
+    | "java"
+    | "cpp"
+    | "python"
+    | "javascript"
+    | "typescript"
+    | "rust"
+    | "csharp";
   filename: CanonicalFilename;
   aocEntryPath: string;
-  fence: "java" | "cpp" | "python" | "javascript" | "typescript" | "rust";
+  fence:
+    | "java"
+    | "cpp"
+    | "python"
+    | "javascript"
+    | "typescript"
+    | "rust"
+    | "csharp";
   runtimeSummary: string;
   helpLabel: string;
   examplePrompt: string;
@@ -146,6 +170,22 @@ export const LANGUAGE_CONFIGS: Record<LanguageId, LanguageConfig> = {
     examplePrompt: "How does BinaryHeap with Reverse work for a min-heap?",
     outsideHelpExample: "e.g. Looked up HashMap::entry().or_insert() signature",
   },
+  csharp: {
+    id: "csharp",
+    label: "C# 14",
+    shortLabel: "C#",
+    badge: "C# 14",
+    profileLabel: "C# 14 (.NET 10)",
+    leetcodeSlug: "csharp",
+    monacoLanguage: "csharp",
+    filename: "Solution.cs",
+    aocEntryPath: "src/Program.cs",
+    fence: "csharp",
+    runtimeSummary: ".NET 10 browser WASM + Roslyn C# 14 LSP & runner",
+    helpLabel: PROMPTBOOK_NAME,
+    examplePrompt: "How does PriorityQueue<TElement, TPriority> work in .NET 10?",
+    outsideHelpExample: "e.g. Looked up Dictionary.TryGetValue signature",
+  },
 };
 
 export function normalizeLanguage(lang?: string | null): LanguageId {
@@ -167,6 +207,12 @@ export function normalizeLanguage(lang?: string | null): LanguageId {
     case "rust":
     case "rs":
       return "rust";
+    case "csharp":
+    case "c#":
+    case "cs":
+    case "dotnet":
+    case ".net":
+      return "csharp";
     default:
       return "java";
   }

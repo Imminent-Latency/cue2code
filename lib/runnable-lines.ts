@@ -19,6 +19,10 @@ import {
   findRustRunnableLines,
   maskRustSource,
 } from "@cue2code/languages/rust";
+import {
+  findCSharpRunnableLines,
+  maskCSharpSource,
+} from "@cue2code/languages/csharp";
 import type { LanguageId } from "./languages";
 
 export type RunnableGutterTarget = RunnableTarget;
@@ -39,6 +43,8 @@ export function maskCommentsAndLiterals(
       return maskJsTsSource(source);
     case "rust":
       return maskRustSource(source);
+    case "csharp":
+      return maskCSharpSource(source);
     default:
       return maskJavaSource(source);
   }
@@ -82,6 +88,7 @@ export function findRunnableGutterLines(
       return [];
     }
     if (language === "rust" && !lower.endsWith(".rs")) return [];
+    if (language === "csharp" && !lower.endsWith(".cs")) return [];
   }
 
   switch (language) {
@@ -96,6 +103,8 @@ export function findRunnableGutterLines(
       return findJsTsRunnableLines(source);
     case "rust":
       return findRustRunnableLines(source);
+    case "csharp":
+      return findCSharpRunnableLines(source);
     default:
       return [];
   }

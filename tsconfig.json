@@ -40,6 +40,8 @@
       "@cue2code/rustc-wasm/*": ["./toolchains/rustc-wasm/src/*"],
       "@cue2code/java-lsp-wasm": ["./toolchains/java-lsp-wasm/src/index.ts"],
       "@cue2code/java-lsp-wasm/*": ["./toolchains/java-lsp-wasm/src/*"],
+      "@cue2code/dotnet-wasm": ["./toolchains/dotnet-wasm/src/index.ts"],
+      "@cue2code/dotnet-wasm/*": ["./toolchains/dotnet-wasm/src/*"],
       "@/*": ["./*"]
     }
   },
@@ -58,6 +60,8 @@
     "toolchains/*/.gradle",
     "toolchains/*/dist",
     "toolchains/*/javac/build",
-    "toolchains/*/lsp/build"
+    "toolchains/*/lsp/build",
+    "toolchains/*/wasm",
+    "toolchains/*/wasm.Tests"
   ]
 }

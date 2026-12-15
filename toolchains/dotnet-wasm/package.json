@@ -1,0 +1,12 @@
+{
+  "name": "@cue2code/dotnet-wasm",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Zero-companion C# 14 (.NET 10) Roslyn browser WASM language server and runner",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

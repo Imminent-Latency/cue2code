@@ -3,6 +3,7 @@ import {
   type LanguageHostHooks,
 } from "@cue2code/intellisense";
 import { RuntimeRegistry } from "@cue2code/runtimes";
+import { createCSharpPack } from "./csharp/index";
 import { createCppPack } from "./cpp/index";
 import { createJavaPack } from "./java/index";
 import { createJsTsPacks } from "./jsts/index";
@@ -15,7 +16,8 @@ export type BuiltinLanguageId =
   | "python"
   | "javascript"
   | "typescript"
-  | "rust";
+  | "rust"
+  | "csharp";
 
 export type HostHooksByLanguage = Partial<Record<BuiltinLanguageId, LanguageHostHooks>>;
 
@@ -34,6 +36,7 @@ export function createAllLanguagePacks(hooksByLang: HostHooksByLanguage = {}) {
           : tsPack.intelligence,
     },
     createRustPack(hooksByLang.rust),
+    createCSharpPack(hooksByLang.csharp),
   ];
 }
 

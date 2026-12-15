@@ -20,6 +20,7 @@ import {
   unshiftJavaPosition,
   unshiftJavaRange,
   wrapCppForLsp,
+  wrapCSharpForLsp,
   wrapJavaForLsp,
   wrapPythonForLsp,
   wrapRustForLsp,
@@ -197,6 +198,27 @@ export function cue2codeIntelliSenseRegistry(): IntelliSenseRegistry {
             };
           }
           const wrap = wrapRustForLsp(input.text, supportContext);
+          return {
+            text: wrap.text,
+            map: makeLineOffsetMap(wrap.lineOffset),
+            meta: { lineOffset: wrap.lineOffset },
+          };
+        },
+      },
+    },
+    csharp: {
+      isWorkspaceMultiFile: isMultiFile,
+      documentTransform: {
+        transform(input: DocumentTransformInput) {
+          const supportContext = input.hostContext as SupportContext | undefined;
+          if (isMultiFile(input.workspaceFiles, input.filePath)) {
+            return {
+              text: input.text,
+              map: identityCoordinateMap(),
+              meta: { lineOffset: 0 },
+            };
+          }
+          const wrap = wrapCSharpForLsp(input.text, supportContext);
           return {
             text: wrap.text,
             map: makeLineOffsetMap(wrap.lineOffset),

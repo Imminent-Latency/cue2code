@@ -11,6 +11,7 @@ export function reflectionPolicyFor(language: LanguageId = "java") {
     javascript: "a learner says they replaced sort's nlogn runtime with a linear Set scan at O(n) extra space and their code reflects it",
     typescript: "a learner says they replaced sort's nlogn runtime with a linear Set scan at O(n) extra space and their code reflects it",
     rust: "a learner says they replaced sort's nlogn runtime with a linear HashSet scan at O(n) extra space and their code reflects it",
+    csharp: "a learner says they replaced sorting's nlogn runtime with a linear HashSet scan at O(n) extra space and their code reflects it",
     java: "a learner says they replaced sorting's nlogn runtime with a linear HashSet scan at O(n) extra space and their code reflects it",
   };
   const exampleNote = exampleNotes[language] ?? exampleNotes.java;

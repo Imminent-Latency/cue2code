@@ -345,6 +345,7 @@ export class SystemsCheckStore {
         javascript: systemsCheckStarterSource("javascript", mission),
         typescript: systemsCheckStarterSource("typescript", mission),
         rust: systemsCheckStarterSource("rust", mission),
+        csharp: systemsCheckStarterSource("csharp", mission),
       },
       runs: [],
       submissions: [],
@@ -378,6 +379,8 @@ export class SystemsCheckStore {
             existing.sources?.typescript ??
             systemsCheckStarterSource("typescript", mission),
           rust: existing.sources?.rust ?? systemsCheckStarterSource("rust", mission),
+          csharp:
+            existing.sources?.csharp ?? systemsCheckStarterSource("csharp", mission),
         },
         runs: existing.runs ?? [],
         submissions: existing.submissions ?? [],
