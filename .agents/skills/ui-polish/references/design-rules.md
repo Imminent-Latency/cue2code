@@ -58,6 +58,7 @@ One ten-step near-neutral ramp (tokens). New UI takes every surface, border and 
 ## Copy
 
 - **Sentence case** for every label, tab, button and heading. Names keep their capitals: features (Question Review, Reference Help), presets ("Best Balance (Default)"), products and languages.
+- **Concise navigation and page titles:** top-level sidebar destinations and page titles use minimal, plain nouns matching their route (`Today`, `Puzzles`, `Progress`, `Agents`) without redundant qualifiers (such as "Collected" or "My").
 - No exclamation marks. Counts are not zero-padded and use real singular and plural forms ("1 run", "8 runs"), written as words ("6 stars").
 - A duration of a minute or more reads as timecode (`17:07`), from `formatTimecode` and `formatDuration` in `lib/timecode.ts`. Shorter measured durations keep their unit (`271ms`, `24.7s`). Timebox settings in whole minutes stay "20 min".
 - A rating reads once, as value ± uncertainty ("1017 ± 121").

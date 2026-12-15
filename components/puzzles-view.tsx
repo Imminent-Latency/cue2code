@@ -85,7 +85,7 @@ export default function PuzzlesView({
   return (
     <div className="page-content puzzles-page">
       <PageHeader
-        title="Collected puzzles"
+        title="Puzzles"
         description="Untimed engineering and coding puzzle collections solved in your workspace."
       />
       <PageTabs
