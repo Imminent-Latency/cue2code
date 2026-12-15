@@ -1750,7 +1750,7 @@ export class AocStore {
     id?: string;
     year: number;
     day: number;
-    part?: 1 | 2;
+    part?: number;
     language?: LanguageId;
     kind: AocActivityEventKind;
     sessionId?: string;
@@ -1784,7 +1784,7 @@ export class AocStore {
   private async insertHelpEventIfMissingInTx(input: {
     year: number;
     day: number;
-    part?: 1 | 2;
+    part?: number;
     language: LanguageId;
     kind: "help-asked" | "help-answered" | "help-failed";
     sessionId?: string;
@@ -2166,7 +2166,7 @@ export class AocStore {
   }
 
   async listSolutions(
-    opts: { year?: number; day?: number; part?: 1 | 2; limit?: number } = {},
+    opts: { year?: number; day?: number; part?: number; limit?: number } = {},
   ): Promise<AocSolutionRecord[]> {
     await this.ready();
     const year = opts.year ?? AOC_YEAR;
