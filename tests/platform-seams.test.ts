@@ -150,6 +150,20 @@ test("capabilities default to local mode and return HTTP 501 across disabled rou
     assert.equal((await postAocRun(req("https://hosted.example.com/api/aoc/run", { action: "toolchain" }))).status, 501);
     assert.equal(
       (
+        await postAocRun(
+          req("https://hosted.example.com/api/aoc/run", {
+            action: "run-terminal",
+            language: "java",
+            day: 1,
+            part: 1,
+            runId: "r-hosted",
+          }),
+        )
+      ).status,
+      501,
+    );
+    assert.equal(
+      (
         await postAoc(
           req("https://hosted.example.com/api/aoc", {
             action: "fs-write",
@@ -160,7 +174,7 @@ test("capabilities default to local mode and return HTTP 501 across disabled rou
           }),
         )
       ).status,
-      501,
+      200,
     );
     assert.equal((await getProfiles(req("https://hosted.example.com/api/profiles"))).status, 501);
     assert.equal(

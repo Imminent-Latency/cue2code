@@ -441,14 +441,14 @@ export function buildTimelineProjection(
     const endMs = Math.max(startMs, timeAtSequence(attempt, endSeq));
     const geom = spanGeometry(startMs, endMs, totalMs, 0);
     const label = h.topics?.length
-      ? `Promptbook · ${h.topics[0]}`
-      : "Promptbook";
+      ? `Cue · ${h.topics[0]}`
+      : "Cue";
     rawFlags.push({
       itemType: "flag",
       id: `java-help-${h.id}`,
       kind: "java-help",
       label,
-      badgeLabel: h.deliveredAt ? "Promptbook · delivered" : "Promptbook · asked",
+      badgeLabel: h.deliveredAt ? "Cue · delivered" : "Cue · asked",
       startSeq,
       endSeq,
       startMs,

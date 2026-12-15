@@ -27,7 +27,7 @@ const DIMENSIONS: Record<UsageDimension, { title: string; subtitle: string }> =
     feature: {
       title: "By user-facing feature",
       subtitle:
-        "See how much usage goes to background solving analysis, pre-intake review, live chat, and Promptbook.",
+        "See how much usage goes to background solving analysis, pre-intake review, live chat, and Cue.",
     },
     stage: {
       title: "By internal agent stage",

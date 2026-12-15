@@ -65,9 +65,9 @@ export const FEEDBACK_KIND_LABELS: Record<FeedbackInteractionKind, string> = {
   "question-review": "Question & evidence review",
   "question-review-item": "Question review item",
   "debrief-evaluation": "Takeaways & evaluation",
-  "reference-help": "Promptbook lookup",
-  "aoc-reference-help": "AoC Promptbook lookup",
-  "systemscheck-reference-help": "Systems Check Promptbook lookup",
+  "reference-help": "Cue lookup",
+  "aoc-reference-help": "AoC Cue lookup",
+  "systemscheck-reference-help": "Systems Check Cue lookup",
   prescription: "Problem recommendation",
   "prescription-coach": "Recommendation coach",
 };

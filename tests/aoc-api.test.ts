@@ -461,3 +461,135 @@ test("browser-only AoC days open a saved solution for every language", async () 
     }
   });
 });
+
+test("DB-backed multi-file AoC projects support folders, classes, entry selection, reset, and never persist input.txt when aocWorkspaces is disabled", async () => {
+  await withPlatformContext(
+    { capabilities: { aocWorkspaces: false, localRunners: false } },
+    async () => {
+      const day = 12;
+
+      const folderRes = await postAoc(
+        makeReq("http://localhost:4318/api/aoc", {
+          action: "fs-create-folder",
+          day,
+          language: "java",
+          path: "src/models",
+        }),
+      );
+      assert.equal(folderRes.status, 200);
+      const folderData = await folderRes.json();
+      assert.ok(folderData.project.files["src/Main.java"]);
+      assert.ok(folderData.project.folders.includes("src/models"));
+
+      // Creating a new Java file with omitted content generates starter class + package header and preserves src/Main.java.
+      const createRes = await postAoc(
+        makeReq("http://localhost:4318/api/aoc", {
+          action: "fs-create-file",
+          day,
+          language: "java",
+          path: "src/models/Node.java",
+        }),
+      );
+      assert.equal(createRes.status, 200);
+      const created = (await createRes.json()).project;
+      assert.match(created.files["src/models/Node.java"], /package models;/);
+      assert.match(created.files["src/models/Node.java"], /public class Node/);
+      assert.ok(created.files["src/Main.java"]);
+
+      // Editing a helper file must not overwrite day.sources.java.
+      const store = await aocDatabase();
+      const starterJava = (await store.getDay(day, "java")).sources.java;
+      const helperWrite = await postAoc(
+        makeReq("http://localhost:4318/api/aoc", {
+          action: "fs-write",
+          day,
+          language: "java",
+          path: "src/models/Node.java",
+          content: "package models;\npublic class Node { int v; }\n",
+        }),
+      );
+      assert.equal(helperWrite.status, 200);
+      assert.equal((await helperWrite.json()).day.sources.java, starterJava);
+
+      // Selecting an entry file and renaming its parent folder updates both files and entryFiles.
+      await postAoc(
+        makeReq("http://localhost:4318/api/aoc", {
+          action: "set-entry-file",
+          day,
+          language: "java",
+          entryPath: "src/models/Node.java",
+        }),
+      );
+      const renameRes = await postAoc(
+        makeReq("http://localhost:4318/api/aoc", {
+          action: "fs-rename",
+          day,
+          language: "java",
+          oldPath: "src/models",
+          newPath: "src/domain",
+        }),
+      );
+      assert.equal(renameRes.status, 200);
+      const renamedJson = await renameRes.json();
+      assert.equal(renamedJson.project.files["src/models/Node.java"], undefined);
+      assert.match(renamedJson.project.files["src/domain/Node.java"], /public class Node/);
+      assert.equal(renamedJson.day.entryFiles.java, "src/domain/Node.java");
+
+      // Editing Main.java then resetting starter preserves custom helper files.
+      await postAoc(
+        makeReq("http://localhost:4318/api/aoc", {
+          action: "fs-write",
+          day,
+          language: "java",
+          path: "src/Main.java",
+          content: "public class Main { public static void main(String[] a) { System.out.println(1); } }\n",
+        }),
+      );
+      const resetRes = await postAoc(
+        makeReq("http://localhost:4318/api/aoc", {
+          action: "fs-reset-day",
+          day,
+          language: "java",
+        }),
+      );
+      assert.equal(resetRes.status, 200);
+      const resetJson = await resetRes.json();
+      assert.match(resetJson.project.files["src/domain/Node.java"], /public class Node/);
+      assert.doesNotMatch(resetJson.project.files["src/Main.java"], /println\(1\)/);
+
+      // Zero-verbatim policy: fs-write on input.txt updates metadata/hash only and never stores content in aoc_project_files.
+      const inputRes = await postAoc(
+        makeReq("http://localhost:4318/api/aoc", {
+          action: "fs-write",
+          day,
+          language: "java",
+          path: "input.txt",
+          content: "SECRET_AOC_DB_INPUT\n",
+        }),
+      );
+      assert.equal(inputRes.status, 200);
+      const inputJson = await inputRes.json();
+      assert.equal(inputJson.project.files["input.txt"], undefined);
+      assert.equal(inputJson.day.hasPuzzleInput, true);
+      assert.equal(inputJson.day.puzzleInputSha256, sha256Hex("SECRET_AOC_DB_INPUT\n"));
+      const dbInputRows = await store.db.all<{ path: string; content: string }>(
+        "SELECT path, content FROM aoc_project_files WHERE path LIKE '%input.txt'",
+      );
+      assert.equal(dbInputRows.length, 0);
+
+      // Deleting a folder removes it and its children.
+      const delRes = await postAoc(
+        makeReq("http://localhost:4318/api/aoc", {
+          action: "fs-delete",
+          day,
+          language: "java",
+          path: "src/domain",
+        }),
+      );
+      assert.equal(delRes.status, 200);
+      const delJson = await delRes.json();
+      assert.equal(delJson.project.files["src/domain/Node.java"], undefined);
+      assert.equal(delJson.project.folders.includes("src/domain"), false);
+    },
+  );
+});

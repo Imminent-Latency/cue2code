@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { failure, httpError, json, localRequest } from "@/lib/http";
 import { ALL_LANGUAGE_IDS, languageIdSchema } from "@/lib/languages";
-import { assertCapability, hasCapability } from "@/lib/platform/capabilities";
+import { hasCapability } from "@/lib/platform/capabilities";
+import { defaultEntryPath, normalizeProjectPath } from "@/lib/aoc-project";
 import { resolveProfileLanguage } from "@/lib/profiles";
 import { database } from "@/lib/store";
 import { systemsCheckDatabase } from "@/lib/systemscheck-store";
@@ -227,15 +228,19 @@ export async function POST(req: Request) {
 
     if (body.action === "save-input") {
       const mission = await store.saveInput(body.mission, body.input, body.source);
-      const projects = hasCapability("aocWorkspaces")
-        ? Object.fromEntries(
-            ALL_LANGUAGE_IDS.map((lang) => [
-              lang,
-              store.getProject(body.mission, lang),
-            ]),
-          )
-        : {};
-      return json({ mission, projects });
+      return json({
+        mission,
+        ...(hasCapability("aocWorkspaces")
+          ? {
+              projects: Object.fromEntries(
+                ALL_LANGUAGE_IDS.map((lang) => [
+                  lang,
+                  store.getProject(body.mission, lang),
+                ]),
+              ),
+            }
+          : {}),
+      });
     }
 
     if (body.action === "save-code") {
@@ -295,37 +300,33 @@ export async function POST(req: Request) {
       });
     }
 
-    if (
-      body.action === "fs-write" ||
-      body.action === "fs-create-file" ||
-      body.action === "fs-create-folder" ||
-      body.action === "fs-rename" ||
-      body.action === "fs-delete" ||
-      body.action === "fs-reset-mission" ||
-      body.action === "set-entry-file"
-    ) {
-      assertCapability(
-        "aocWorkspaces",
-        "Server-side puzzle workspaces are disabled in this runtime.",
-      );
-    }
-
     if (body.action === "fs-write") {
+      const normPath = normalizeProjectPath(body.path);
       const project = await store.putProjectFile(
         body.mission,
         body.language,
-        body.path,
+        normPath,
         body.content,
       );
+      const currentMission = await store.getMission(body.mission, body.language);
+      const entryPath =
+        currentMission.entryFiles?.[body.language] ??
+        defaultEntryPath(body.language, body.mission);
       const mission =
-        body.path.trim() === "input.txt"
-          ? await store.getMission(body.mission, body.language)
-          : await store.saveCode(
-              body.mission,
-              body.language,
-              body.content,
-              body.activePart,
-            );
+        normPath === "input.txt"
+          ? currentMission
+          : normPath === entryPath
+            ? await store.saveCode(
+                body.mission,
+                body.language,
+                body.content,
+                body.activePart,
+              )
+            : await store.touchActiveSelection(
+                body.mission,
+                body.language,
+                body.activePart,
+              );
       return json({
         project,
         mission,

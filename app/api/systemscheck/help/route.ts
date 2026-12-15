@@ -140,7 +140,7 @@ export async function POST(req: Request) {
     }
 
     if (locks.has(body.mission)) {
-      throw new Error("A Promptbook reply is already running for this mission.");
+      throw new Error("A Cue reply is already running for this mission.");
     }
 
     locks.add(body.mission);

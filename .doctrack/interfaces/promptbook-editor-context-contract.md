@@ -129,7 +129,7 @@ export type EditorChatContext = EditorContextDraft & {
 ### 3. Promptbook Threads & Panel Contract (`lib/promptbook.ts`, `components/chat/promptbook-panel.tsx`)
 
 - **Constants & helpers**:
-  - `PROMPTBOOK_NAME = "Promptbook"`, `DEFAULT_PROMPTBOOK_THREAD_ID = "default"`
+  - `PROMPTBOOK_NAME = "Cue"`, `DEFAULT_PROMPTBOOK_THREAD_ID = "default"`
   - `normalizePromptbookThreadId(threadId?)` — Trims whitespace; falls back to `"default"`.
   - `derivePromptbookThreads(entries, draftThreadIds = []): PromptbookThreadSummary[]` — Groups `JavaHelp`-like records by normalized `threadId`, orders populated threads ascending by earliest `askedAt`, resolves title from the latest sanitized `chatTitle` (`normalizePromptbookChatTitle`) or `autoTitleFromQuestion(firstQuestion)`, appends unseen `draftThreadIds` as `"New chat"` (`isDraft: true`), and guarantees at least one default draft thread.
   - `promptbookThreadLabel(thread)` — Formats `"New chat"` for drafts or `"${label} (${count})"` for populated threads.

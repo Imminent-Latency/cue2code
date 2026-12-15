@@ -5,6 +5,7 @@ files:
   - lib/aoc-types.ts
   - lib/aoc-project.ts
   - lib/aoc-workspace.ts
+  - lib/db-project-fs.ts
   - lib/aoc-store.ts
 last_updated: 2026-12-14
 status: active
@@ -80,11 +81,11 @@ Manages the on-disk directory layout under `aocWorkspacesRoot()` (`<rootBase>/<y
 - **CRUD & Helpers**: `syncPuzzleInputToWorkspace`, `writeWorkspaceFile`, `createWorkspaceFile`, `createWorkspaceFolder`, `renameWorkspacePath` (blocks moving a folder inside itself), `deleteWorkspacePath`, `resetWorkspaceStarter`, `workspaceHasCustomCode`.
 
 ### `lib/aoc-store.ts` — Async SQLite Persistence, Snapshots & Activity Telemetry
-`AocStore` operates asynchronously over the `SqlDatabase` adapter (`lib/db/`), via `await AocStore.open(locationOrDb?)` (or lazy `ready()`), backed locally by `openNodeSqlite()` with WAL mode, foreign keys, and `0o700`/`0o600` file permissions. Uses reentrant `db.transaction()` instead of manual savepoint tracking, batches `aoc_file_blobs` writes (`captureWorkspaceSnapshotInTx()`), and fetches hydrated blobs without N+1 queries (`getSnapshot()`). When `getStorageProvider()` is active, `await aocDatabase()` caches instances in `WeakMap<SqlDatabase, AocStore>`; otherwise caches on `globalThis.duoAocStores` with `await closeProfileAocStores(profileId)` cleanup. (Pure disk workspace helpers `projectDirFor`, `getProject`, `createProjectFile`, `createProjectFolder`, and `deleteProjectPath` remain synchronous.)
+`AocStore` operates asynchronously over the `SqlDatabase` adapter (`lib/db/`), via `await AocStore.open(locationOrDb?)` (or lazy `ready()`), backed locally by `openNodeSqlite()` with WAL mode, foreign keys, and `0o700`/`0o600` file permissions. Uses reentrant `db.transaction()` instead of manual savepoint tracking, batches `aoc_file_blobs` writes (`captureWorkspaceSnapshotInTx()`), and fetches hydrated blobs without N+1 queries (`getSnapshot()`). When `getStorageProvider()` is active, `await aocDatabase()` caches instances in `WeakMap<SqlDatabase, AocStore>`; otherwise caches on `globalThis.duoAocStores` with `await closeProfileAocStores(profileId)` cleanup. When `aocWorkspaces` is disabled, `AocStore` delegates multi-file CRUD to `lib/db-project-fs.ts` (`aoc_project_files`, `aoc_project_folders` keyed with `dayNN/` prefixes) while keeping `input.txt` strictly client-side (zero-verbatim policy). (Pure disk workspace helpers `projectDirFor` and synchronous `getProject` fallback remain synchronous.)
 - **SQLite Schema**:
-  - `aoc_meta(key, value)` — stores `calendar:<year>` JSON and `ws-init:<year>:<day>:<language>` migration flags.
+  - `aoc_meta(key, value)` — stores `calendar:<year>` JSON, `ws-init:<year>:<day>:<language>` disk migration flags, and `db-init:<year>:<day>:<language>` DB project seeding flags.
   - `aoc_days(year, day, data)` — JSON-serialized `AocDayRecord`.
-  - `aoc_project_files`, `aoc_project_folders` — legacy VFS tables retained for migration inspection in `ensureProjectForDay` and `listDaySummaries`.
+  - `aoc_project_files`, `aoc_project_folders` — virtual project tree tables (`dayNN/...` prefixed paths) supporting full multi-file CRUD via `lib/db-project-fs.ts` when `aocWorkspaces` is disabled, as well as legacy migration inspection in `ensureProjectForDay`.
   - `aoc_file_blobs(sha256, content, bytes, created_at)` — deduplicated file content blobs.
   - `aoc_snapshots(id, year, day, language, manifest_sha256, manifest_json, file_count, code_files, code_lines, code_bytes, has_custom_code, created_at)` — content-addressed workspace snapshots (`UNIQUE(year, day, language, manifest_sha256)`).
   - `aoc_sessions(id, year, day, opened_at, left_at, last_seen_at, elapsed_ms, active_ms, open_language, leave_language, open_part, leave_part, open_stars, leave_stars, open_snapshot_id, leave_snapshot_id, leave_reason)` — per-visit timing and state transitions.

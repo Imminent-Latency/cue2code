@@ -224,6 +224,24 @@ function filterLspWorkspaceFiles(
   return out;
 }
 
+function mergeClientScInput(
+  project: SystemsCheckProjectSnapshot,
+  filesystemProjects: boolean,
+  puzzleInput?: string,
+): SystemsCheckProjectSnapshot {
+  if (
+    filesystemProjects ||
+    puzzleInput === undefined ||
+    project.files["input.txt"] !== undefined
+  ) {
+    return project;
+  }
+  return {
+    ...project,
+    files: { ...project.files, "input.txt": puzzleInput },
+  };
+}
+
 function computeScGuardrails(
   submissions: SystemsCheckSubmission[],
   part: number,
@@ -314,8 +332,21 @@ export default function SystemsCheckWorkbench({
   const [activePart, setActivePart] = useState<number>(
     initialMission.activePart ?? 1,
   );
-  const [projects, setProjects] =
-    useState<Record<LanguageId, SystemsCheckProjectSnapshot>>(initialProjects);
+  const [projects, setProjects] = useState<
+    Record<LanguageId, SystemsCheckProjectSnapshot>
+  >(
+    () =>
+      Object.fromEntries(
+        ALL_LANGUAGE_IDS.map((id) => [
+          id,
+          mergeClientScInput(
+            initialProjects[id],
+            filesystemProjects,
+            initialMission.puzzleInput,
+          ),
+        ]),
+      ) as Record<LanguageId, SystemsCheckProjectSnapshot>,
+  );
   const [entryFiles, setEntryFiles] = useState<Record<LanguageId, string>>(() =>
     buildEntryRecord(initialMission.mission, initialProjects, initialMission),
   );
@@ -484,13 +515,18 @@ export default function SystemsCheckWorkbench({
       if (!targetPath) return;
       setSaveState("Saving…");
       try {
+        if (!filesystemProjects && targetPath === "input.txt") {
+          await cacheSystemsCheckMission(targetMission, {
+            puzzleInput: targetSrc,
+          }).catch(() => {});
+        }
         const res = await api("/api/systemscheck", {
           mission: targetMission,
           language: targetLang,
           activePart: targetPart,
-          ...(filesystemProjects
-            ? { action: "fs-write", path: targetPath, content: targetSrc }
-            : { action: "save-code", source: targetSrc }),
+          action: "fs-write",
+          path: targetPath,
+          content: targetSrc,
         });
         if (res.mission) {
           applyServerMission(res.mission);
@@ -525,11 +561,14 @@ export default function SystemsCheckWorkbench({
     leaveSentRef.current = false;
 
     const getPendingUnsavedFile = () => {
-      if (!saveTimerRef.current || !filesystemProjects) return undefined;
+      if (!saveTimerRef.current) return undefined;
       const latest = latestFileRef.current;
-      return latest.filePath
-        ? { path: latest.filePath, content: latest.source }
-        : undefined;
+      if (!latest.filePath) return undefined;
+      if (!filesystemProjects && latest.filePath === "input.txt") {
+        return undefined;
+      }
+      if (latest.source.length > 48_000) return undefined;
+      return { path: latest.filePath, content: latest.source };
     };
 
     const sendLeave = (reason: "switch-mission" | "unmount" | "pagehide") => {
@@ -731,9 +770,13 @@ export default function SystemsCheckWorkbench({
       missionRef.current = hydrated;
       setMission(hydrated);
       onMissionUpdated(hydrated);
-      if (filesystemProjects && res.projects) {
+      if (
+        filesystemProjects &&
+        res.projects &&
+        Object.keys(res.projects).length > 0
+      ) {
         setProjects(res.projects);
-      } else if (filesystemProjects) {
+      } else {
         setProjects((prev) =>
           Object.fromEntries(
             ALL_LANGUAGE_IDS.map((id) => [
@@ -769,17 +812,34 @@ export default function SystemsCheckWorkbench({
   const handleRefreshFiles = async () => {
     try {
       const data = await api(`/api/systemscheck/mission/${mission.mission}`);
-      if (data.projects) {
-        setProjects(data.projects);
-        setWorkspaceRevision((r) => r + 1);
-      }
+      let nextInput = missionRef.current.puzzleInput;
       if (data.mission) {
         const hydrated = await hydrateSystemsCheckMissionFromCache(data.mission);
+        nextInput = hydrated.puzzleInput;
         missionRef.current = hydrated;
         setMission(hydrated);
         onMissionUpdated(hydrated);
       }
-      setNotice("Reloaded workspace files from disk.");
+      if (data.projects) {
+        setProjects(
+          Object.fromEntries(
+            ALL_LANGUAGE_IDS.map((id) => [
+              id,
+              mergeClientScInput(
+                data.projects[id],
+                filesystemProjects,
+                nextInput,
+              ),
+            ]),
+          ) as Record<LanguageId, SystemsCheckProjectSnapshot>,
+        );
+        setWorkspaceRevision((r) => r + 1);
+      }
+      setNotice(
+        filesystemProjects
+          ? "Reloaded workspace files from disk."
+          : "Reloaded project files.",
+      );
     } catch (e) {
       setError(errorText(e));
     }
@@ -841,7 +901,8 @@ export default function SystemsCheckWorkbench({
           code: targetCode,
           entryPath: targetEntryPath,
           files:
-            !filesystemProjects && mission.puzzleInput
+            mission.puzzleInput !== undefined &&
+            activeProject.files["input.txt"] === undefined
               ? { ...activeProject.files, "input.txt": mission.puzzleInput }
               : activeProject.files,
           stdin: stdinText,
@@ -1040,7 +1101,6 @@ export default function SystemsCheckWorkbench({
   };
 
   const handleSetEntryFile = async (filePath: string) => {
-    if (!filesystemProjects) return;
     setEntryFiles((prev) => ({ ...prev, [language]: filePath }));
     try {
       const res = await api("/api/systemscheck", {
@@ -1075,13 +1135,18 @@ export default function SystemsCheckWorkbench({
         language,
         path: filePath,
       });
-      setProjects((prev) => ({ ...prev, [language]: res.project }));
+      const nextProj = mergeClientScInput(
+        res.project as SystemsCheckProjectSnapshot,
+        filesystemProjects,
+        missionRef.current.puzzleInput,
+      );
+      setProjects((prev) => ({ ...prev, [language]: nextProj }));
       setWorkspaceRevision((r) => r + 1);
       const normKey =
-        Object.keys(res.project.files).find(
+        Object.keys(nextProj.files).find(
           (k) => k.toLowerCase() === filePath.trim().toLowerCase(),
         ) ?? filePath.trim();
-      if (res.project.files[normKey] !== undefined) {
+      if (nextProj.files[normKey] !== undefined) {
         openFile(normKey);
       }
       return true;
@@ -1100,7 +1165,14 @@ export default function SystemsCheckWorkbench({
         language,
         path: folderPath,
       });
-      setProjects((prev) => ({ ...prev, [language]: res.project }));
+      setProjects((prev) => ({
+        ...prev,
+        [language]: mergeClientScInput(
+          res.project as SystemsCheckProjectSnapshot,
+          filesystemProjects,
+          missionRef.current.puzzleInput,
+        ),
+      }));
       return true;
     } catch (e) {
       setError(errorText(e));
@@ -1122,7 +1194,11 @@ export default function SystemsCheckWorkbench({
         newPath,
         mission: mission.mission,
       });
-      const updatedProj = res.project as SystemsCheckProjectSnapshot;
+      const updatedProj = mergeClientScInput(
+        res.project as SystemsCheckProjectSnapshot,
+        filesystemProjects,
+        missionRef.current.puzzleInput,
+      );
       setProjects((prev) => ({ ...prev, [language]: updatedProj }));
       const mapRenamed = (p: string) =>
         p === oldPath
@@ -1162,8 +1238,39 @@ export default function SystemsCheckWorkbench({
         language,
         path: targetPath,
       });
-      const updatedProj = res.project as SystemsCheckProjectSnapshot;
-      setProjects((prev) => ({ ...prev, [language]: updatedProj }));
+      const deletingClientInput =
+        !filesystemProjects && targetPath === "input.txt";
+      if (deletingClientInput) {
+        await cacheSystemsCheckMission(mission.mission, {
+          puzzleInput: "",
+        }).catch(() => {});
+        const nextMission = {
+          ...missionRef.current,
+          puzzleInput: undefined,
+          hasPuzzleInput: false,
+          puzzleInputSha256: undefined,
+        };
+        missionRef.current = nextMission;
+        setMission(nextMission);
+        onMissionUpdated(nextMission);
+      }
+      const updatedProj = mergeClientScInput(
+        res.project as SystemsCheckProjectSnapshot,
+        filesystemProjects,
+        deletingClientInput ? undefined : missionRef.current.puzzleInput,
+      );
+      setProjects((prev) => {
+        if (!deletingClientInput) {
+          return { ...prev, [language]: updatedProj };
+        }
+        return Object.fromEntries(
+          ALL_LANGUAGE_IDS.map((id) => {
+            if (id === language) return [id, updatedProj];
+            const { ["input.txt"]: _removed, ...restFiles } = prev[id].files;
+            return [id, { ...prev[id], files: restFiles }];
+          }),
+        ) as Record<LanguageId, SystemsCheckProjectSnapshot>;
+      });
       const matchesTarget = (p: string) =>
         p === targetPath || p.startsWith(`${targetPath}/`);
       setOpenTabs((prev) => {
@@ -1581,7 +1688,7 @@ export default function SystemsCheckWorkbench({
                 </div>
               )}
 
-              {filesystemProjects && features.runEntrySelector && (
+              {features.runEntrySelector && (
                 <div className="aoc-run-config-field">
                   <label htmlFor="sc-run-config-entry">Entry file</label>
                   <Select
@@ -1738,7 +1845,7 @@ export default function SystemsCheckWorkbench({
             title={`Restore ${starterPath} to the Mission ${mission.mission} starter code. Other files are kept.`}
             onConfirm={async () => {
               const res = await api("/api/systemscheck", {
-                action: filesystemProjects ? "fs-reset-mission" : "reset-code",
+                action: "fs-reset-mission",
                 mission: mission.mission,
                 language,
                 ...(visitIdRef.current ? { sessionId: visitIdRef.current } : {}),
@@ -1747,10 +1854,14 @@ export default function SystemsCheckWorkbench({
               const resetPath = defaultEntryPath(language, mission.mission);
               setProjects((prev) => ({
                 ...prev,
-                [language]: res.project ?? {
-                  ...prev[language],
-                  files: { [resetPath]: res.mission.sources[language] },
-                },
+                [language]: mergeClientScInput(
+                  (res.project as SystemsCheckProjectSnapshot | undefined) ?? {
+                    ...prev[language],
+                    files: { [resetPath]: res.mission.sources[language] },
+                  },
+                  filesystemProjects,
+                  missionRef.current.puzzleInput,
+                ),
               }));
               setEntryFiles((prev) => ({ ...prev, [language]: resetPath }));
               openFile(resetPath);
@@ -1771,16 +1882,34 @@ export default function SystemsCheckWorkbench({
           disableLsp={!editorLang.supportsLsp}
           onEdit={(val) => {
             const editingPath = activeFile;
-            setProjects((prev) => ({
-              ...prev,
-              [language]: {
-                ...prev[language],
-                files: {
-                  ...prev[language].files,
-                  [editingPath]: val,
+            if (!filesystemProjects && editingPath === "input.txt") {
+              setProjects(
+                (prev) =>
+                  Object.fromEntries(
+                    ALL_LANGUAGE_IDS.map((id) => [
+                      id,
+                      {
+                        ...prev[id],
+                        files: { ...prev[id].files, "input.txt": val },
+                      },
+                    ]),
+                  ) as unknown as Record<LanguageId, SystemsCheckProjectSnapshot>,
+              );
+              const nextMission = { ...missionRef.current, puzzleInput: val };
+              missionRef.current = nextMission;
+              setMission(nextMission);
+            } else {
+              setProjects((prev) => ({
+                ...prev,
+                [language]: {
+                  ...prev[language],
+                  files: {
+                    ...prev[language].files,
+                    [editingPath]: val,
+                  },
                 },
-              },
-            }));
+              }));
+            }
             setWorkspaceRevision((r) => r + 1);
             scheduleCodeSave(language, editingPath, val, activePart);
           }}
@@ -1904,7 +2033,7 @@ export default function SystemsCheckWorkbench({
       title: "Files",
       icon: <FolderTree size={14} />,
       defaultZone: "left",
-      disabled: !filesystemProjects || !features.fileExplorer,
+      disabled: !features.fileExplorer,
       render: () => (
         <AocFileTree
           project={activeProject}
@@ -1914,6 +2043,7 @@ export default function SystemsCheckWorkbench({
           rootLabel={`${missionFolderName(mission.mission)}/${language}`}
           ariaLabel="Systems Check project files"
           fetchTitle="Download your personal Systems Check input into input.txt"
+          diskBacked={filesystemProjects}
           onSelectFile={openFile}
           onSetEntryFile={(p) => void handleSetEntryFile(p)}
           onCreateFile={handleCreateFile}

@@ -198,6 +198,24 @@ function filterLspWorkspaceFiles(
   return out;
 }
 
+function mergeClientAocInput(
+  project: AocProjectSnapshot,
+  filesystemProjects: boolean,
+  puzzleInput?: string,
+): AocProjectSnapshot {
+  if (
+    filesystemProjects ||
+    puzzleInput === undefined ||
+    project.files["input.txt"] !== undefined
+  ) {
+    return project;
+  }
+  return {
+    ...project,
+    files: { ...project.files, "input.txt": puzzleInput },
+  };
+}
+
 export default function AocWorkbench({
   initialDay,
   starters,
@@ -239,8 +257,21 @@ export default function AocWorkbench({
     initialDay.activeLanguage ?? "java",
   );
   const [activePart, setActivePart] = useState<1 | 2>(initialDay.activePart ?? 1);
-  const [projects, setProjects] =
-    useState<Record<LanguageId, AocProjectSnapshot>>(initialProjects);
+  const [projects, setProjects] = useState<
+    Record<LanguageId, AocProjectSnapshot>
+  >(
+    () =>
+      Object.fromEntries(
+        ALL_LANGUAGE_IDS.map((id) => [
+          id,
+          mergeClientAocInput(
+            initialProjects[id],
+            filesystemProjects,
+            initialDay.puzzleInput,
+          ),
+        ]),
+      ) as Record<LanguageId, AocProjectSnapshot>,
+  );
   const [entryFiles, setEntryFiles] = useState<Record<LanguageId, string>>(() =>
     buildEntryRecord(initialDay.day, initialProjects, initialDay),
   );
@@ -412,13 +443,18 @@ export default function AocWorkbench({
       if (!targetPath) return;
       setSaveState("Saving…");
       try {
+        if (!filesystemProjects && targetPath === "input.txt") {
+          await cacheAocDay(AOC_YEAR, targetDay, {
+            puzzleInput: targetSrc,
+          }).catch(() => {});
+        }
         const res = await api("/api/aoc", {
           day: targetDay,
           language: targetLang,
           activePart: targetPart,
-          ...(filesystemProjects
-            ? { action: "fs-write", path: targetPath, content: targetSrc }
-            : { action: "save-code", source: targetSrc }),
+          action: "fs-write",
+          path: targetPath,
+          content: targetSrc,
         });
         if (res.day) {
           applyServerDay(res.day);
@@ -463,6 +499,9 @@ export default function AocWorkbench({
       if (!saveTimerRef.current) return undefined;
       const latest = latestFileRef.current;
       if (latest.day !== targetDay || !latest.filePath) return undefined;
+      if (!filesystemProjects && latest.filePath === "input.txt") {
+        return undefined;
+      }
       if (latest.source.length > 48_000) return undefined;
       return { path: latest.filePath, content: latest.source };
     };
@@ -653,9 +692,13 @@ export default function AocWorkbench({
       dayRef.current = hydrated;
       setDay(hydrated);
       onDayUpdated(hydrated);
-      if (filesystemProjects && res.projects) {
+      if (
+        filesystemProjects &&
+        res.projects &&
+        Object.keys(res.projects).length > 0
+      ) {
         setProjects(res.projects);
-      } else if (filesystemProjects) {
+      } else {
         setProjects((prev) =>
           Object.fromEntries(
             ALL_LANGUAGE_IDS.map((id) => [
@@ -688,17 +731,34 @@ export default function AocWorkbench({
   const handleRefreshFiles = async () => {
     try {
       const data = await api(`/api/aoc/day/${day.day}`);
-      if (data.projects) {
-        setProjects(data.projects);
-        setWorkspaceRevision((r) => r + 1);
-      }
+      let nextInput = dayRef.current.puzzleInput;
       if (data.day) {
         const hydrated = await hydrateAocDayFromCache(data.day);
+        nextInput = hydrated.puzzleInput;
         dayRef.current = hydrated;
         setDay(hydrated);
         onDayUpdated(hydrated);
       }
-      setNotice("Reloaded workspace files from disk.");
+      if (data.projects) {
+        setProjects(
+          Object.fromEntries(
+            ALL_LANGUAGE_IDS.map((id) => [
+              id,
+              mergeClientAocInput(
+                data.projects[id],
+                filesystemProjects,
+                nextInput,
+              ),
+            ]),
+          ) as Record<LanguageId, AocProjectSnapshot>,
+        );
+        setWorkspaceRevision((r) => r + 1);
+      }
+      setNotice(
+        filesystemProjects
+          ? "Reloaded workspace files from disk."
+          : "Reloaded project files.",
+      );
     } catch (e) {
       setError(errorText(e));
     }
@@ -757,9 +817,11 @@ export default function AocWorkbench({
           language,
           code: targetCode,
           entryPath: targetEntryPath,
-          files: !filesystemProjects && day.puzzleInput
-            ? { ...activeProject.files, "input.txt": day.puzzleInput }
-            : activeProject.files,
+          files:
+            day.puzzleInput !== undefined &&
+            activeProject.files["input.txt"] === undefined
+              ? { ...activeProject.files, "input.txt": day.puzzleInput }
+              : activeProject.files,
           stdin: stdinText,
           args: parsedArgs,
           timeoutMs,
@@ -961,7 +1023,6 @@ export default function AocWorkbench({
   };
 
   const handleSetEntryFile = async (filePath: string) => {
-    if (!filesystemProjects) return;
     setEntryFiles((prev) => ({ ...prev, [language]: filePath }));
     try {
       const res = await api("/api/aoc", {
@@ -996,13 +1057,18 @@ export default function AocWorkbench({
         language,
         path: filePath,
       });
-      setProjects((prev) => ({ ...prev, [language]: res.project }));
+      const nextProj = mergeClientAocInput(
+        res.project as AocProjectSnapshot,
+        filesystemProjects,
+        dayRef.current.puzzleInput,
+      );
+      setProjects((prev) => ({ ...prev, [language]: nextProj }));
       setWorkspaceRevision((r) => r + 1);
       const normKey =
-        Object.keys(res.project.files).find(
+        Object.keys(nextProj.files).find(
           (k) => k.toLowerCase() === filePath.trim().toLowerCase(),
         ) ?? filePath.trim();
-      if (res.project.files[normKey] !== undefined) {
+      if (nextProj.files[normKey] !== undefined) {
         openFile(normKey);
       }
       return true;
@@ -1021,7 +1087,14 @@ export default function AocWorkbench({
         language,
         path: folderPath,
       });
-      setProjects((prev) => ({ ...prev, [language]: res.project }));
+      setProjects((prev) => ({
+        ...prev,
+        [language]: mergeClientAocInput(
+          res.project as AocProjectSnapshot,
+          filesystemProjects,
+          dayRef.current.puzzleInput,
+        ),
+      }));
       return true;
     } catch (e) {
       setError(errorText(e));
@@ -1043,7 +1116,11 @@ export default function AocWorkbench({
         newPath,
         day: day.day,
       });
-      const updatedProj = res.project as AocProjectSnapshot;
+      const updatedProj = mergeClientAocInput(
+        res.project as AocProjectSnapshot,
+        filesystemProjects,
+        dayRef.current.puzzleInput,
+      );
       setProjects((prev) => ({ ...prev, [language]: updatedProj }));
       const mapRenamed = (p: string) =>
         p === oldPath
@@ -1083,8 +1160,37 @@ export default function AocWorkbench({
         language,
         path: targetPath,
       });
-      const updatedProj = res.project as AocProjectSnapshot;
-      setProjects((prev) => ({ ...prev, [language]: updatedProj }));
+      const deletingClientInput =
+        !filesystemProjects && targetPath === "input.txt";
+      if (deletingClientInput) {
+        await cacheAocDay(AOC_YEAR, day.day, { puzzleInput: "" }).catch(() => {});
+        const nextDay = {
+          ...dayRef.current,
+          puzzleInput: undefined,
+          hasPuzzleInput: false,
+          puzzleInputSha256: undefined,
+        };
+        dayRef.current = nextDay;
+        setDay(nextDay);
+        onDayUpdated(nextDay);
+      }
+      const updatedProj = mergeClientAocInput(
+        res.project as AocProjectSnapshot,
+        filesystemProjects,
+        deletingClientInput ? undefined : dayRef.current.puzzleInput,
+      );
+      setProjects((prev) => {
+        if (!deletingClientInput) {
+          return { ...prev, [language]: updatedProj };
+        }
+        return Object.fromEntries(
+          ALL_LANGUAGE_IDS.map((id) => {
+            if (id === language) return [id, updatedProj];
+            const { ["input.txt"]: _removed, ...restFiles } = prev[id].files;
+            return [id, { ...prev[id], files: restFiles }];
+          }),
+        ) as Record<LanguageId, AocProjectSnapshot>;
+      });
       const matchesTarget = (p: string) =>
         p === targetPath || p.startsWith(`${targetPath}/`);
       setOpenTabs((prev) => {
@@ -1260,7 +1366,9 @@ export default function AocWorkbench({
   const starterPath = defaultEntryPath(language, day.day);
   const starterFileName = starterPath.split("/").pop() ?? starterPath;
   const usingBrowserExec =
-    execMode === "browser" || (!activeToolchain?.available && language !== "rust");
+    !filesystemProjects ||
+    execMode === "browser" ||
+    (!activeToolchain?.available && language !== "rust");
   const hasCustomRunConfig =
     Boolean(argsInput.trim()) ||
     timeoutMs !== 15_000 ||
@@ -1504,7 +1612,7 @@ export default function AocWorkbench({
                 )}
               </div>}
 
-              {filesystemProjects && features.runEntrySelector && (
+              {features.runEntrySelector && (
                 <div className="aoc-run-config-field">
                   <label htmlFor="aoc-run-config-entry">Entry file</label>
                   <Select
@@ -1682,7 +1790,7 @@ export default function AocWorkbench({
             title={`Restore ${starterPath} to the Day ${day.day} starter code. Other files are kept.`}
             onConfirm={async () => {
               const res = await api("/api/aoc", {
-                action: filesystemProjects ? "fs-reset-day" : "reset-code",
+                action: "fs-reset-day",
                 day: day.day,
                 language,
                 ...(visitIdRef.current
@@ -1691,12 +1799,16 @@ export default function AocWorkbench({
               });
               applyServerDay(res.day);
               const resetPath = defaultEntryPath(language, day.day);
-              setProjects(prev => ({
+              setProjects((prev) => ({
                 ...prev,
-                [language]: res.project ?? {
-                  ...prev[language],
-                  files: { [resetPath]: res.day.sources[language] },
-                },
+                [language]: mergeClientAocInput(
+                  (res.project as AocProjectSnapshot | undefined) ?? {
+                    ...prev[language],
+                    files: { [resetPath]: res.day.sources[language] },
+                  },
+                  filesystemProjects,
+                  dayRef.current.puzzleInput,
+                ),
               }));
               setEntryFiles((prev) => ({ ...prev, [language]: resetPath }));
               openFile(resetPath);
@@ -1717,16 +1829,34 @@ export default function AocWorkbench({
           disableLsp={!editorLang.supportsLsp}
           onEdit={(val) => {
             const editingPath = activeFile;
-            setProjects((prev) => ({
-              ...prev,
-              [language]: {
-                ...prev[language],
-                files: {
-                  ...prev[language].files,
-                  [editingPath]: val,
+            if (!filesystemProjects && editingPath === "input.txt") {
+              setProjects(
+                (prev) =>
+                  Object.fromEntries(
+                    ALL_LANGUAGE_IDS.map((id) => [
+                      id,
+                      {
+                        ...prev[id],
+                        files: { ...prev[id].files, "input.txt": val },
+                      },
+                    ]),
+                  ) as unknown as Record<LanguageId, AocProjectSnapshot>,
+              );
+              const nextDay = { ...dayRef.current, puzzleInput: val };
+              dayRef.current = nextDay;
+              setDay(nextDay);
+            } else {
+              setProjects((prev) => ({
+                ...prev,
+                [language]: {
+                  ...prev[language],
+                  files: {
+                    ...prev[language].files,
+                    [editingPath]: val,
+                  },
                 },
-              },
-            }));
+              }));
+            }
             setWorkspaceRevision((r) => r + 1);
             scheduleCodeSave(language, editingPath, val, activePart);
           }}
@@ -1840,7 +1970,7 @@ export default function AocWorkbench({
       title: "Files",
       icon: <FolderTree size={14} />,
       defaultZone: "left",
-      disabled: !filesystemProjects || !features.fileExplorer,
+      disabled: !features.fileExplorer,
       render: () => (
         <AocFileTree
           project={activeProject}
@@ -1848,6 +1978,7 @@ export default function AocWorkbench({
           activeEntryPath={activeEntryPath}
           runnableSet={runnableSet}
           currentDay={day.day}
+          diskBacked={filesystemProjects}
           onSelectFile={openFile}
           onSetEntryFile={(p) => void handleSetEntryFile(p)}
           onCreateFile={handleCreateFile}

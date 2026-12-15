@@ -453,7 +453,7 @@ test("AGENT_ROSTER, stageMeta, and TraceStore classify Phase 1-5 workflows clean
   }
   const evaluator = AGENT_ROSTER.find((a) => a.id === "evaluator")!;
   assert.ok(evaluator.workflowRoles.includes("debrief"));
-  assert.equal(stageMeta({ role: "java reference", kind: "reference-help" }).label, "Promptbook reply");
+  assert.equal(stageMeta({ role: "java reference", kind: "reference-help" }).label, "Cue reply");
   assert.equal(stageMeta({ role: "evaluator", kind: "evaluation-reply" }).label, "Debrief reply");
 
   const stageWindow: UsageWindowSummary = {

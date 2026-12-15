@@ -250,7 +250,7 @@ export default function AocHelpChat({
             className="java-help-exchange"
             key={h.id}
             data-report-region="aoc-reference-help"
-            data-report-label={`AoC Day ${day} Promptbook`}
+            data-report-label={`AoC Day ${day} Cue`}
             data-report-aoc-day={day}
             data-report-message-id={h.id}
             data-report-trace-id={h.research?.traceId}

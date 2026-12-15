@@ -326,7 +326,7 @@ export class AiFeedbackStore {
           : await (await aocDatabase()).getHelp(target.day, year)
       ) as AocHelpEntry[];
       const item = entries.find((h) => h.id === target.messageId);
-      title = `AoC Day ${target.day} Promptbook`;
+      title = `AoC Day ${target.day} Cue`;
       mode = "practice";
       traceId = item?.research?.traceId;
       model = item?.model;
@@ -340,7 +340,7 @@ export class AiFeedbackStore {
     } else if (target.kind === "systemscheck-reference-help") {
       const entries = await (await systemsCheckDatabase()).getHelp(target.mission);
       const item = entries.find((h) => h.id === target.messageId);
-      title = `Systems Check Mission ${target.mission} Promptbook`;
+      title = `Systems Check Mission ${target.mission} Cue`;
       mode = "practice";
       traceId = item?.research?.traceId;
       model = item?.model;

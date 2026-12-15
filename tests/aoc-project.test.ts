@@ -130,12 +130,12 @@ public class Solution {
     assert.equal((await store.getDay(3, "java")).entryFiles?.java, "src/Solution.java");
 
     // Nested subfolder creation, file creation, rename, input.txt two-way sync, and reset.
-    const withSubfolder = store.createProjectFolder(1, "java", "src/utils/math");
+    const withSubfolder = await store.createProjectFolder(1, "java", "src/utils/math");
     assert.ok(withSubfolder.folders.includes("src/utils"));
     assert.ok(withSubfolder.folders.includes("src/utils/math"));
     assert.ok(existsSync(path.join(withSubfolder.rootDir, "src", "utils", "math")));
 
-    store.createProjectFile(1, "java", "src/utils/math/Helper.java");
+    await store.createProjectFile(1, "java", "src/utils/math/Helper.java");
     await store.setDayEntryFile(1, "java", "src/utils/math/Helper.java");
     const renamed = await store.renameProjectPath(
       1,

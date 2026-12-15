@@ -700,7 +700,7 @@ export function SavedSession({
               )}
             </>
           )}
-          {!!help.length && <h3>Reference help during the assessment</h3>}
+          {!!help.length && <h3>Cue lookups during the assessment</h3>}
           {help.map((h) => (
             <div className="library-message" key={h.id}>
               <strong>{h.question}</strong>

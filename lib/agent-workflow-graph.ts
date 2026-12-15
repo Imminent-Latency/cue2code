@@ -249,7 +249,7 @@ export const AGENT_ROSTER: readonly AgentDefinition[] = [
   },
   {
     id: "reference",
-    name: "Promptbook",
+    name: "Cue",
     tagline: "Language-agnostic Java 25 & C++23 API lookups",
     description:
       "Answers targeted API and syntax questions in LeetCode and AoC using parallel doc prefetch and deterministic URL & anti-spoiler guards with zero LLM audit latency.",
@@ -447,8 +447,8 @@ export const WORKFLOW_DEFINITIONS: readonly WorkflowMeta[] = [
   },
   {
     role: "java help",
-    label: "Reference help",
-    shortLabel: "Reference help",
+    label: "Cue lookup",
+    shortLabel: "Cue",
     agentId: "reference",
     description:
       "In-editor Java 25 / C++23 reference lookups with verification.",
@@ -598,7 +598,7 @@ export function stageMeta(run: Pick<TraceRun, "role" | "kind">): {
   }
   if (kind === "reference-help") {
     return {
-      label: "Promptbook reply",
+      label: "Cue reply",
       tone: "model",
       isContainer: false,
     };

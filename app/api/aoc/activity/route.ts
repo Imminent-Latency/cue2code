@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { failure, httpError, json, localRequest } from "@/lib/http";
 import { languageIdSchema } from "@/lib/languages";
-import { hasCapability } from "@/lib/platform/capabilities";
-import { defaultEntryPath } from "@/lib/aoc-project";
 import { aocDatabase } from "@/lib/aoc-store";
 import {
   AOC_YEAR,
@@ -154,14 +152,15 @@ export async function POST(req: Request) {
     }
 
     if (body.unsavedFile) {
-      const { path, content } = body.unsavedFile;
-      if (hasCapability("aocWorkspaces")) {
-        await store.putProjectFile(body.day, body.language, path, content, AOC_YEAR);
-      } else if (path === defaultEntryPath(body.language, body.day)) {
-        await store.saveCode(body.day, body.language, content, body.part, AOC_YEAR);
-      } else {
-        throw httpError("Unknown solution file.", 400);
-      }
+      await store
+        .putProjectFile(
+          body.day,
+          body.language,
+          body.unsavedFile.path,
+          body.unsavedFile.content,
+          AOC_YEAR,
+        )
+        .catch(() => {});
     }
 
     if (body.action === "session-pause") {

@@ -99,7 +99,7 @@ export default function DocsUsagePage() {
             <strong>Settings → AI → Feature configuration</strong> and switch to{" "}
             <strong>Custom</strong> (or start from a team profile). You can give fast,
             inexpensive models to the frequent checks (<strong>Evidence verification</strong>{" "}
-            and <strong>Promptbook</strong>) and stronger models to{" "}
+            and <strong>Cue</strong>) and stronger models to{" "}
             <strong>Reflection</strong> and <strong>Focused coaching</strong>.
           </li>
           <li>

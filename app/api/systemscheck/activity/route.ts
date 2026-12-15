@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { failure, httpError, json, localRequest } from "@/lib/http";
 import { languageIdSchema } from "@/lib/languages";
-import { hasCapability } from "@/lib/platform/capabilities";
 import { defaultEntryPath } from "@/lib/aoc-project";
 import type { AocActivityEventKind } from "@/lib/aoc-types";
 import { systemsCheckDatabase } from "@/lib/systemscheck-store";
@@ -133,11 +132,7 @@ export async function POST(req: Request) {
     await localRequest(req);
     const store = await systemsCheckDatabase();
 
-    if (
-      "unsavedFile" in body &&
-      body.unsavedFile &&
-      hasCapability("aocWorkspaces")
-    ) {
+    if ("unsavedFile" in body && body.unsavedFile) {
       await store
         .putProjectFile(
           body.mission,
