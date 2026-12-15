@@ -13,6 +13,8 @@ async function tryLocalRustFallback(req: {
   entryPath: string;
   files: Record<string, string>;
   stdin: string;
+  args: string[];
+  timeoutMs: number;
 }) {
   try {
     const res = await fetch("/api/rust/run", {
@@ -23,6 +25,8 @@ async function tryLocalRustFallback(req: {
         entryPath: req.entryPath,
         files: req.files,
         stdin: req.stdin,
+        args: req.args,
+        timeoutMs: req.timeoutMs,
       }),
     });
     if (!res.ok) return null;
@@ -47,7 +51,7 @@ export default function StandaloneIde({ trailingActions }: { trailingActions?: R
       }}
     >
       <DefaultWorkbench
-        title="Cue2Code browser IDE"
+        title="Cue2Code Web IDE"
         trailingActions={trailingActions}
         initialLanguage="javascript"
         onRun={async (req) => {
@@ -58,33 +62,42 @@ export default function StandaloneIde({ trailingActions }: { trailingActions?: R
             code: req.files[req.entryPath] ?? "",
             files: req.files,
             stdin: req.stdin,
+            args: req.args,
+            timeoutMs: req.timeoutMs,
+            optimization: req.optimization,
+            signal: req.signal,
           });
 
           if (
             req.language === "rust" &&
             !result.ok &&
+            !req.signal?.aborted &&
             shouldFallbackToLocalRust(result.compileError)
           ) {
             const localRes = await tryLocalRustFallback(req);
             if (localRes) {
               return {
-                status: localRes.ok ? "ok" : "error",
+                status: localRes.ok ? "ok" : "runtime-error",
                 stdout: String(localRes.stdout ?? ""),
                 stderr: String(localRes.stderr ?? ""),
                 compileError: localRes.compileError
                   ? String(localRes.compileError)
                   : undefined,
-                runMs: Math.round(performance.now() - started),
+                compileMs: typeof localRes.compileMs === "number" ? localRes.compileMs : undefined,
+                runMs: typeof localRes.runMs === "number" ? localRes.runMs : Math.round(performance.now() - started),
+                exitCode: typeof localRes.exitCode === "number" ? localRes.exitCode : null,
               };
             }
           }
 
           return {
-            status: result.ok ? "ok" : "error",
+            status: result.ok ? "ok" : result.status,
             stdout: result.stdout ?? "",
             stderr: result.stderr ?? "",
             compileError: result.compileError,
-            runMs: Math.round(performance.now() - started),
+            compileMs: result.compileMs,
+            runMs: result.runMs ?? Math.round(performance.now() - started),
+            exitCode: result.exitCode,
           };
         }}
       />

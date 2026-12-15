@@ -7,12 +7,13 @@ files:
   - components/connections-view.tsx
   - components/profile-settings.tsx
   - components/ide-settings.tsx
+  - lib/runtime-status.ts
   - components/ai-connections.tsx
   - components/extension-setup.tsx
   - components/extension-update.tsx
   - lib/extension-updates.ts
   - lib/extension-setup.ts
-last_updated: 2026-12-14
+last_updated: 2026-12-15
 status: active
 tags:
   - doctrack/type/component
@@ -48,7 +49,7 @@ Implements the 5-step first-run profile onboarding wizard (`WelcomeOnboarding`),
 - **Topbar Chrome**: Displays the `cue2code` wordmark, step breadcrumbs (`STEPS`), `<ReportProblemButton compact />`, `<ProfileSwitcher variant="pill" />`, and `"Skip setup"`, adapting width when `with-account` or `accountMenu` is set.
 - **Toast Registration**: Registers `onboarding-error`, `onboarding-notice`, and `onboarding-busy` via `useManagedToast`.
 - **Step State & Domain Guardrails**:
-  - **Step 1 (Language)**: Two-column grid of six cards (`ALL_LANGUAGE_IDS`) showing `profileLabel`, engine status (`engineStatuses`, `javaStatus`, `cppStatus`), and entry filename.
+  - **Step 1 (Language)**: Two-column grid of six cards (`ALL_LANGUAGE_IDS`) showing `profileLabel`, normalized runtime warmth (`classifyRuntimeWarmth`: `"Built-in"`, `"Warmed up"`, or `"Warms on first use"`), and entry filename.
   - **Step 2 (Difficulty)**: Selects `StartingTier` (`"foundations" | "interview-prep" | "experienced"` via `STARTING_TIER_BANDS`, defaulting to `DEFAULT_STARTING_TIER`).
   - **Step 3 (Preferences, Optional)**:
     - `focusDomains`: Up to 3 `DomainId`s (deselects any conflict in `mutedDomains`).
@@ -96,7 +97,7 @@ Settings opens on Profiles (also handling legacy General URLs) using the workspa
 - **Profiles**: Active practice language and `ProfileSwitcher variant="settings"` card for profile creation, renaming, switching, and confirmed deletion.
 - **Account**: Rendered when host supplies `accountSettings`.
 - **AI**: `AiSettingsSections` (`components/ai-connections.tsx`) switches between **Models** (`AgentSettings`) and **Providers** (`AiConnections`) in custom mode via `SectionSwitch` and `aiSettingsSection`.
-- **IDE**: Standalone IDE link, demo exercise, and language runtime checks.
+- **IDE**: Editor preferences (`components/ide-settings.tsx`), demo exercise, and **Editor languages** separating persistent offline installation (`OfflineAssetManager` + `classifyRuntimeInstall`) from per-tab memory warmth (`classifyRuntimeWarmth` in `lib/runtime-status.ts`); Web IDE now launches directly from the main sidebar.
 - **Connections**: Browser extension status, extension setup link, and LeetCode, Advent of Code, Systems Check, and Local Ollama bridge status and sign-in actions.
 - **Problem library**: Hosts `ProblemCatalog` (`/settings/library`, aliasing `/catalog`) as an opt-in diagnostics catalog rather than primary navigation.
 - **Data & snapshots**: Shown when workspace state advertises snapshot support (redirecting to Profiles otherwise); **Reports** remains independently available.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { FileTypeIcon } from "../index";
 import type { WorkbenchCommandDef, WorkbenchExtension } from "../extensions";
 
 export type PaletteEntry = {
@@ -167,7 +168,10 @@ export function CommandPaletteModal({
               >
                 <span className="wb-palette-category">{item.category}</span>
                 <span className="wb-palette-label" title={item.label}>
-                  {item.label}
+                  {item.kind === "file" && (
+                    <FileTypeIcon filePath={item.label} size={14} />
+                  )}
+                  <span>{item.label}</span>
                 </span>
                 {item.keybinding && (
                   <kbd className="wb-palette-kbd">{formatKeybinding(item.keybinding)}</kbd>

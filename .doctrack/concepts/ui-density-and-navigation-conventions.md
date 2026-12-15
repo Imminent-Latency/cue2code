@@ -10,7 +10,7 @@ related_features:
   - "[[features/agent-runtime-and-harness]]"
   - "[[features/ratings-memory-and-prescription]]"
   - "[[features/editor-and-languages]]"
-last_updated: 2026-12-14
+last_updated: 2026-12-15
 status: active
 tags:
   - doctrack/type/concept
@@ -33,7 +33,8 @@ The presentation rules below govern every Cue2Code page across six UI quality pa
 - Padding and gaps on bordered surfaces use `--space-1..6` (4/8/12/16/20/24px), `--space-8` (32px), `--space-10` (40px), `--panel-padding` (24px), and `--panel-padding-compact` (16px). Radii use `--radius-sm`, `--radius-md`, and `--radius-panel`.
 - Type uses `--type-page-title` (34px), `--type-section-title` (17px), `--type-card-title` (14px), `--type-body` (14px), and `--type-caption` (12px).
 - **No text below 12px**: sentence-case labels replace 11px uppercase styling across all three stylesheets.
-- Rendered SVG text follows the 12px floor, so charts measure container pixel widths (`useMeasuredWidth` in `components/rating-trajectory.tsx` and Eval Suite charts) instead of scaling fixed `viewBox` sizes.
+- Rendered SVG text follows the 12px floor, so charts measure container pixel widths (`useMeasuredWidth` in `components/rating-trajectory.tsx` and Eval Suite charts) instead of scaling fixed `viewBox` sizes, and small `16×16` UI icons (`FileTypeIcon`) draw pure vector SVG `<path>`/`<ellipse>` glyphs rather than scaled `<text>`.
+- **Controls stay at least 24px in both directions**: interactive buttons, chips, switches, and disclosures meet WCAG 2.2 target size (`>= 24px`, audited by the walk's `tiny` probe); inline links inside sentences are exempt.
 - Mantine `Badge` renders quiet sentence-case tags: sizes `xs`, `sm`, and `md` use 12px text, `--radius-sm` corners, weight 500, and 20px height on `xs`/`sm`.
 - Badge sizes override `--badge-fz-xs`, `--badge-fz-sm`, `--badge-height-xs`, and `--badge-height-sm` on `.mantine-Badge-root` in `app/mantine.css`, because inline `--badge-fz` takes precedence over direct overrides.
 
@@ -46,8 +47,8 @@ The presentation rules below govern every Cue2Code page across six UI quality pa
 - Weights 400 and 500 carry hierarchy through scale steps (12, 13, 14, 17, 20, 24, 28, 34, 44px; 600 is rare, `font:` shorthands count).
 - `components/app-provider.tsx` sets Mantine `fontWeights.medium` and `headings.fontWeight` to `"500"`, and `app/globals.css` sets `strong, b` to 500.
 - Running-text emphasis uses `--text`; fluid `clamp()` or `vw` text sizing is avoided so labels stay on fixed scale steps.
-- Sentence case applies to all labels, tabs, buttons, and headings without exclamation marks; proper names (Question Review, Reference Help, Debrief Synthesizer, Rating Attribution, `"Best Balance (Default)"`, products, languages) keep capitals.
-- Top-level navigation items and page titles use minimal, plain nouns matching their route (`Today`, `Puzzles`, `Progress`, `Agents`), avoiding redundant qualifiers such as "Collected" or "My".
+- Sentence case applies to all labels, tabs, buttons, and headings without exclamation marks; proper names (Question Review, Reference Help, Debrief Synthesizer, Rating Attribution, `"Best Balance (Default)"`, products, languages) keep capitals. Helper sentences and empty-state descriptions end with a period, while labels, buttons, tabs, and headings do not.
+- Top-level navigation items and page titles use minimal, plain nouns matching their route (`Today`, `Puzzles`, `Progress`, `Web IDE`, `Agents`), avoiding redundant qualifiers such as "Collected" or "My".
 
 ### Icons, figures and durations
 - `formatTimecode` and `formatDuration` in `lib/timecode.ts` format durations >=1 minute as timecode (`01:06`, `17:07`, `1:02:45`) and sub-minute readings with units (`271ms`, `24.7s`).
@@ -63,7 +64,7 @@ The presentation rules below govern every Cue2Code page across six UI quality pa
 - Cue2Code reuses the browser extension terminal mark beside the wordmark, onboarding, and Docs, reserving `Code2` for code concepts.
 
 **Switch hierarchy (never more than three levels)**
-1. Sidebar (`PRIMARY_NAV` in `components/workspace.tsx`) lists practice destinations; Settings, Docs, and host account links live in the sidebar footer profile menu.
+1. Sidebar (`PRIMARY_NAV` + `Web IDE` link in `components/workspace.tsx`) lists practice destinations and the Web IDE; Settings, Docs, and host account links live in the sidebar footer profile menu.
 2. `PageTabs` / `PageTabPanel` (`components/ui.tsx`) mirror level-2 routes in `lib/routes.ts`.
 3. `SectionSwitch` (`components/ui.tsx`) switches intra-tab views (Progress › Skills, Coach sections, Eval Suite catalog, Settings › AI).
 4. Level-4 choices use a compact `Select` or disclosure rather than a fourth tab row.

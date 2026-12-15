@@ -16,7 +16,7 @@ const bodySchema = z.object({
   files: z.record(z.string(), z.string().max(500_000)).optional(),
   stdin: z.string().max(2_000_000).optional(),
   args: z.array(z.string().max(200)).max(32).optional(),
-  timeoutMs: z.number().int().min(1000).max(60_000).optional(),
+  timeoutMs: z.number().int().min(1000).max(300_000).optional(),
 });
 
 function runChildProcess(

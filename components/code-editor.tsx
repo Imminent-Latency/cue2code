@@ -5,7 +5,9 @@ import {
   CoreCodeEditor,
   type CodeEditorHandle,
   type EditorActionSpec,
+  type EditorPreferences,
 } from "@cue2code/code-editor";
+import { useEditorPreferences } from "@cue2code/workbench/ext/settings";
 import { cue2codeIntelliSenseRegistry } from "@/lib/cue2code-intellisense";
 import { languageConfig, type LanguageId } from "@/lib/languages";
 import type { SupportContext } from "@/lib/leetcode-support";
@@ -38,6 +40,7 @@ type Props = {
   }) => void;
   runBusy?: boolean;
   selectionResetKey?: number;
+  preferences?: Partial<EditorPreferences>;
   supportContext?: SupportContext;
   reviewTarget?: {
     attemptId: string;
@@ -67,9 +70,16 @@ export default function CodeEditor({
   onRunFile,
   runBusy = false,
   selectionResetKey,
+  preferences,
   supportContext,
   reviewTarget,
 }: Props) {
+  const [storedPreferences] = useEditorPreferences();
+  const resolvedPreferences = useMemo(
+    () =>
+      preferences ? { ...storedPreferences, ...preferences } : storedPreferences,
+    [storedPreferences, preferences],
+  );
   const lang = languageConfig(language);
   const resolvedLabel = label ?? filePath ?? lang.filename;
   const resolvedFile = filePath ?? lang.filename;
@@ -143,6 +153,7 @@ export default function CodeEditor({
       runBusy={runBusy}
       selectionResetKey={selectionResetKey}
       hostContext={supportContext}
+      preferences={resolvedPreferences}
       editorRef={editorRef}
       dataAttributes={{
         "data-report-region": "editor",

@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { workerRuntimeAssetUrl } from "../asset-cache";
+import { fetchCachedRuntimeAsset, workerRuntimeAssetUrl } from "../asset-cache";
 
 const ctx = self as DedicatedWorkerGlobalScope;
 
@@ -11,12 +11,21 @@ let modPromise: Promise<{ module: any; tsc: any }> | null = null;
 function ensureTsrs() {
   if (!modPromise) {
     modPromise = (async () => {
-      const api = await dynamicImport(
-        workerRuntimeAssetUrl("/runtimes/ts/tsrs/browser.js"),
-      );
-      const module = await api.loadModule(
-        workerRuntimeAssetUrl("/runtimes/ts/tsrs/tsrs.wasm"),
-      );
+      const wasmUrl = workerRuntimeAssetUrl("/runtimes/ts/tsrs/tsrs.wasm");
+      const [api, wasmRes] = await Promise.all([
+        dynamicImport(workerRuntimeAssetUrl("/runtimes/ts/tsrs/browser.js")),
+        fetchCachedRuntimeAsset(wasmUrl),
+      ]);
+      if (!wasmRes.ok) {
+        throw new Error(`tsrs-wasm: fetching ${wasmUrl} failed with ${wasmRes.status}`);
+      }
+      const module =
+        typeof WebAssembly.compileStreaming === "function" &&
+        (wasmRes.headers.get("content-type") ?? "").startsWith("application/wasm")
+          ? await WebAssembly.compileStreaming(wasmRes.clone()).catch(async () =>
+              WebAssembly.compile(await wasmRes.arrayBuffer()),
+            )
+          : await WebAssembly.compile(await wasmRes.arrayBuffer());
       return { module, tsc: api.tsc };
     })();
   }

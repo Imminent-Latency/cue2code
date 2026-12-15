@@ -69,7 +69,7 @@ function AssistantPane({
         : "";
       await provider.runTurn(
         {
-          systemPrompt: `You are an in-editor coding assistant. ${docPrefix}`,
+          systemPrompt: `You are Cue4Code, an in-editor coding assistant. ${docPrefix}`,
           messages: history,
           tools: tools.map((t) => t.spec),
           onTool: async (name, args) => {
@@ -141,7 +141,7 @@ function AssistantPane({
       : error;
 
   return (
-    <div className="wb-ext-pane wb-ai-pane" aria-label="AI assistant">
+    <div className="wb-ext-pane wb-ai-pane" aria-label="Cue4Code">
       {!initialProvider && (
         <details className="wb-ai-endpoint">
           <summary title={`${byokModel} at ${byokUrl}`}>
@@ -175,7 +175,11 @@ function AssistantPane({
       )}
       <p
         className="wb-ext-meta"
-        title={canEdit ? "The assistant can read and edit files" : "The assistant can only read files"}
+        title={
+          canEdit
+            ? "Cue4Code can read and edit files"
+            : "Cue4Code can only read files"
+        }
       >
         Context: {activeDoc?.filePath ?? "no file"} ·{" "}
         {canEdit ? "can read and edit" : "read-only"}
@@ -186,7 +190,7 @@ function AssistantPane({
             className="wb-ext-empty wb-ai-empty"
             title="File references in replies, such as main.js:2, open in the editor"
           >
-            Ask about the open file.
+            Ask Cue4Code about the open file.
           </p>
         ) : (
           visibleMessages.map((m) => (
@@ -212,8 +216,8 @@ function AssistantPane({
         <input
           type="text"
           className="wb-ext-input"
-          aria-label="Ask AI assistant"
-          placeholder="Ask about your code…"
+          aria-label="Ask Cue4Code"
+          placeholder="Ask Cue4Code about your code…"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           disabled={busy}
@@ -235,12 +239,12 @@ export function createAiAssistantExtension(
 ): WorkbenchExtension {
   return {
     id: "builtin.ai-assistant",
-    name: "AI assistant",
+    name: "Cue4Code",
     requires: ["aiAssist"],
     activate(ctx) {
       const paneSub = ctx.ui.registerDockPane({
         id: "ai-assistant",
-        title: "AI assistant",
+        title: "Cue4Code",
         icon: <Bot size={14} />,
         defaultZone: "right",
         defaultCollapsed: options.defaultCollapsed ?? true,
@@ -250,7 +254,7 @@ export function createAiAssistantExtension(
       });
       const cmdSub = ctx.ui.registerCommand({
         id: "agents.assistant.open",
-        title: "Open AI assistant",
+        title: "Open Cue4Code",
         category: "AI",
         run: () => ctx.ui.openPane("ai-assistant"),
       });

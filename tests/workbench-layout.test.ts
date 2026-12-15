@@ -2,9 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   WORKBENCH_PRESETS,
+  closeWindowTab,
   collapseZone,
   createDefaultLayout,
   findWindowZone,
+  getOpenZoneWindowIds,
   isLayoutCustomized,
   moveWindowToZone,
   openWindow,
@@ -134,6 +136,24 @@ test("moveWindowToZone supports cross-zone docking, auto-collapses emptied zones
   layout = moveWindowToZone(layout, "files", "right", AOC_WINDOWS, 0);
   assert.deepEqual(layout.zones.right, ["files", "help"]);
 
+  // Reorder across 3 items inside a zone (before index, middle index, end index).
+  const threeWindows: WorkbenchWindowMeta[] = [
+    { id: "files", defaultZone: "left" },
+    { id: "search", defaultZone: "left" },
+    { id: "outline", defaultZone: "left" },
+  ];
+  let trio = createDefaultLayout(threeWindows);
+  assert.deepEqual(trio.zones.left, ["files", "search", "outline"]);
+  // Drag outline (idx 2) before files (idx 0) -> ["outline", "files", "search"].
+  trio = moveWindowToZone(trio, "outline", "left", threeWindows, 0);
+  assert.deepEqual(trio.zones.left, ["outline", "files", "search"]);
+  // Drag outline (idx 0) after files (idx 1 -> drop target idx 2) -> ["files", "outline", "search"].
+  trio = moveWindowToZone(trio, "outline", "left", threeWindows, 2);
+  assert.deepEqual(trio.zones.left, ["files", "outline", "search"]);
+  // Drag files (idx 0) to end (idx 3) -> ["outline", "search", "files"].
+  trio = moveWindowToZone(trio, "files", "left", threeWindows, 3);
+  assert.deepEqual(trio.zones.left, ["outline", "search", "files"]);
+
   // Move Puzzle (last remaining left window) to bottom -> left auto-collapses.
   layout = moveWindowToZone(layout, "puzzle", "bottom", AOC_WINDOWS);
   assert.deepEqual(layout.zones.left, []);
@@ -185,4 +205,75 @@ test("reconcileLayout drops disabled/unknown windows, restores new windows, and 
 
   const corrupt = reconcileLayout("not-an-object", AOC_WINDOWS);
   assert.deepEqual(corrupt.zones.left, ["puzzle", "files"]);
+});
+
+test("closeWindowTab closes individual dock tabs, collapses emptied zones, and reopens via rail/expand/drag", () => {
+  const defaultLayout = createDefaultLayout(AOC_WINDOWS, {
+    left: false,
+    right: false,
+    bottom: false,
+  });
+  let layout = defaultLayout;
+  assert.equal(isLayoutCustomized(layout, defaultLayout), false);
+
+  // Closing inactive tab in left pane leaves active tab open and pane expanded.
+  layout = closeWindowTab(layout, "files");
+  assert.deepEqual(getOpenZoneWindowIds(layout, "left"), ["puzzle"]);
+  assert.equal(layout.activeTab.left, "puzzle");
+  assert.equal(layout.collapsed.left, false);
+  assert.equal(isLayoutCustomized(layout, defaultLayout), true);
+
+  // Closing last open tab in left pane auto-collapses left and clears activeTab.
+  layout = closeWindowTab(layout, "puzzle");
+  assert.deepEqual(getOpenZoneWindowIds(layout, "left"), []);
+  assert.equal(layout.activeTab.left, null);
+  assert.equal(layout.collapsed.left, true);
+
+  // Closing active tab with an open sibling switches activeTab to remaining sibling before collapsing on empty.
+  layout = closeWindowTab(layout, "terminal");
+  assert.deepEqual(getOpenZoneWindowIds(layout, "bottom"), ["submissions"]);
+  assert.equal(layout.activeTab.bottom, "submissions");
+  assert.equal(layout.collapsed.bottom, false);
+  layout = closeWindowTab(layout, "submissions");
+  assert.deepEqual(getOpenZoneWindowIds(layout, "bottom"), []);
+  assert.equal(layout.activeTab.bottom, null);
+  assert.equal(layout.collapsed.bottom, true);
+
+  // Closing right tab closes right pane.
+  layout = closeWindowTab(layout, "help");
+  assert.deepEqual(getOpenZoneWindowIds(layout, "right"), []);
+  assert.equal(layout.activeTab.right, null);
+  assert.equal(layout.collapsed.right, true);
+
+  // Reopening a single closed tab via toggleRailWindow or openWindow opens ONLY that tab.
+  layout = toggleRailWindow(layout, "files");
+  assert.deepEqual(getOpenZoneWindowIds(layout, "left"), ["files"]);
+  assert.equal(layout.activeTab.left, "files");
+  assert.equal(layout.collapsed.left, false);
+
+  // Expanding an all-closed zone reopens its first docked window cleanly.
+  layout = collapseZone(layout, "bottom", false);
+  assert.deepEqual(getOpenZoneWindowIds(layout, "bottom"), ["terminal"]);
+  assert.equal(layout.activeTab.bottom, "terminal");
+  assert.equal(layout.collapsed.bottom, false);
+
+  // Moving a closed rail item to another zone reopens it there.
+  layout = moveWindowToZone(layout, "puzzle", "right", AOC_WINDOWS);
+  assert.deepEqual(getOpenZoneWindowIds(layout, "right"), ["puzzle"]);
+  assert.equal(layout.activeTab.right, "puzzle");
+  assert.equal(layout.collapsed.right, false);
+
+  // reconcileLayout preserves valid closedTabs and drops unknown IDs.
+  const reconciled = reconcileLayout(
+    {
+      ...layout,
+      closedTabs: ["help", "files", "puzzle", "unknown-id"],
+      collapsed: { left: false, right: false, bottom: false },
+    },
+    AOC_WINDOWS,
+  );
+  assert.deepEqual(reconciled.closedTabs?.sort(), ["files", "help", "puzzle"]);
+  // Both left windows ("files", "puzzle") are closed so left stays collapsed.
+  assert.equal(reconciled.collapsed.left, true);
+  assert.equal(reconciled.activeTab.left, null);
 });

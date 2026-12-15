@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  resolveWorkbenchThemeTokens,
+  workbenchThemeStyle,
+  type EditorThemeSpec,
+} from "@cue2code/code-editor";
 import type { StorageAdapter } from "@cue2code/vfs";
 import { Menu } from "@mantine/core";
 import {
@@ -10,8 +15,10 @@ import {
   PanelLeftClose,
   PanelRightClose,
   RotateCcw,
+  X,
 } from "lucide-react";
-import { useEffect, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import { useEditorPreferences } from "../ext/settings";
 import type { WorkbenchExtensionHost } from "../extensions";
 import {
   DOCK_ZONES,
@@ -26,6 +33,11 @@ import type { WorkbenchLayoutController } from "./use-workbench-layout";
 export type WorkbenchWindowDef = WorkbenchWindowMeta & {
   title: string;
   icon: ReactNode;
+  /**
+   * Whether this pane inherits the active editor theme tokens (`true` by default).
+   * Coded per-pane so custom panes can opt out (`inheritTheme: false`).
+   */
+  inheritTheme?: boolean;
   badge?: string | number;
   headerActions?: ReactNode;
   disabled?: boolean;
@@ -41,6 +53,13 @@ const ZONE_LABELS: Record<DockZone, string> = {
 const DND_MIME = "application/x-wb-window";
 const LEGACY_DND_MIME = "application/x-cue2code-wb-window";
 
+type DropTarget = {
+  zone: DockZone;
+  surface: "rail" | "tabs";
+  itemId: string | null;
+  position: "before" | "after";
+};
+
 export function WorkbenchShell({
   className,
   inert,
@@ -55,6 +74,8 @@ export function WorkbenchShell({
   splitStorageKeys,
   splitStorage,
   splitInitials,
+  theme,
+  customThemes,
 }: {
   className?: string;
   inert?: boolean;
@@ -69,7 +90,16 @@ export function WorkbenchShell({
   splitStorageKeys: { left: string; right: string; bottom: string };
   splitStorage?: StorageAdapter;
   splitInitials?: { left?: number; right?: number; bottom?: number };
+  theme?: string | null;
+  customThemes?: EditorThemeSpec[];
 }) {
+  const [storedPrefs] = useEditorPreferences();
+  const effectiveTheme = theme === undefined ? storedPrefs.theme : theme;
+  const wbTokens = effectiveTheme
+    ? resolveWorkbenchThemeTokens(effectiveTheme, customThemes)
+    : null;
+  const wbStyle = workbenchThemeStyle(wbTokens);
+
   const [, setHostRev] = useState(0);
   useEffect(() => {
     if (!extensionHost) return;
@@ -77,8 +107,7 @@ export function WorkbenchShell({
   }, [extensionHost]);
 
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [dropZone, setDropZone] = useState<DockZone | null>(null);
-  const [dropTabId, setDropTabId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
 
   const mergedWindows: WorkbenchWindowDef[] = [...windows];
   if (extensionHost) {
@@ -91,6 +120,7 @@ export function WorkbenchShell({
         icon: pane.icon,
         defaultZone: pane.defaultZone,
         allowedZones: pane.allowedZones,
+        inheritTheme: pane.inheritTheme,
         badge: pane.badge,
         headerActions: pane.headerActions,
         render: pane.render,
@@ -107,13 +137,21 @@ export function WorkbenchShell({
       .map((id) => windowMap.get(id))
       .filter((w): w is WorkbenchWindowDef => Boolean(w));
 
+  const closedSet = new Set(layout.closedTabs ?? []);
+  const openZoneWindows = (zone: DockZone): WorkbenchWindowDef[] =>
+    zoneWindows(zone).filter((w) => !closedSet.has(w.id));
+
   const leftWindows = zoneWindows("left");
   const rightWindows = zoneWindows("right");
   const bottomWindows = zoneWindows("bottom");
 
-  const leftHidden = leftWindows.length === 0 || layout.collapsed.left;
-  const rightHidden = rightWindows.length === 0 || layout.collapsed.right;
-  const bottomHidden = bottomWindows.length === 0 || layout.collapsed.bottom;
+  const openLeftWindows = openZoneWindows("left");
+  const openRightWindows = openZoneWindows("right");
+  const openBottomWindows = openZoneWindows("bottom");
+
+  const leftHidden = openLeftWindows.length === 0 || layout.collapsed.left;
+  const rightHidden = openRightWindows.length === 0 || layout.collapsed.right;
+  const bottomHidden = openBottomWindows.length === 0 || layout.collapsed.bottom;
 
   const readDragWindowId = (e: DragEvent): string | null => {
     const payload =
@@ -149,8 +187,7 @@ export function WorkbenchShell({
 
   const handleDragEnd = () => {
     setDraggingId(null);
-    setDropZone(null);
-    setDropTabId(null);
+    setDropTarget(null);
   };
 
   const renderRail = (zone: DockZone, items: WorkbenchWindowDef[]) => {
@@ -159,6 +196,7 @@ export function WorkbenchShell({
       Boolean(draggingId) &&
       features.allowMoveWindows &&
       Boolean(draggedDef && isZoneAllowed(draggedDef, zone));
+    const canDropHere = Boolean(draggingId && canDropInZone(draggingId, zone));
 
     if (items.length === 0 && !isDropZoneAllowed) {
       return null;
@@ -166,16 +204,25 @@ export function WorkbenchShell({
 
     const activeId = layout.activeTab[zone];
     const isCollapsed = layout.collapsed[zone];
+    const hasOpenItems = openZoneWindows(zone).length > 0;
+    const isSideRail = zone === "left" || zone === "right";
+    const canDragRail = features.allowMoveWindows || features.allowReorderTabs;
 
-    if (zone === "bottom" && items.length > 0 && !isCollapsed) {
+    if (zone === "bottom" && hasOpenItems && !isCollapsed) {
       return null;
     }
+
+    const isRailEndDrop =
+      dropTarget?.zone === zone &&
+      dropTarget.surface === "rail" &&
+      dropTarget.itemId === null;
 
     return (
       <div
         className={
           `wb-rail wb-rail-${zone}` +
-          (dropZone === zone && !dropTabId ? " wb-drop-active" : "") +
+          (canDropHere ? " wb-drop-eligible" : "") +
+          (isRailEndDrop ? " wb-drop-active" : "") +
           (items.length === 0 ? " is-empty-target" : "")
         }
         aria-label={`${ZONE_LABELS[zone]} dock bar`}
@@ -184,12 +231,18 @@ export function WorkbenchShell({
           if (!canDropInZone(wid, zone)) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = "move";
-          setDropZone(zone);
-          setDropTabId(null);
+          setDropTarget({
+            zone,
+            surface: "rail",
+            itemId: null,
+            position: "after",
+          });
         }}
         onDragLeave={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-            if (dropZone === zone && !dropTabId) setDropZone(null);
+            setDropTarget((prev) =>
+              prev?.zone === zone && prev.surface === "rail" ? null : prev,
+            );
           }
         }}
         onDrop={(e) => {
@@ -201,16 +254,75 @@ export function WorkbenchShell({
         }}
       >
         <div className="wb-rail-items">
-          {items.map((w) => {
-            const active = !isCollapsed && activeId === w.id;
+          {items.map((w, idx) => {
+            const active =
+              !isCollapsed && !closedSet.has(w.id) && activeId === w.id;
+            const isItemDrop =
+              dropTarget?.zone === zone &&
+              dropTarget.surface === "rail" &&
+              dropTarget.itemId === w.id &&
+              draggingId !== w.id;
+            const rawIdx = layout.zones[zone].indexOf(w.id);
+            const baseIdx = rawIdx >= 0 ? rawIdx : idx;
             return (
               <button
                 key={w.id}
                 type="button"
-                className={"wb-rail-btn" + (active ? " active" : "")}
-                draggable={features.allowMoveWindows}
+                className={
+                  "wb-rail-btn" +
+                  (active ? " active" : "") +
+                  (draggingId === w.id ? " is-dragging" : "") +
+                  (isItemDrop
+                    ? dropTarget.position === "before"
+                      ? " wb-drop-before"
+                      : " wb-drop-after"
+                    : "")
+                }
+                draggable={canDragRail}
                 onDragStart={(e) => handleDragStart(e, w.id)}
                 onDragEnd={handleDragEnd}
+                onDragOver={(e) => {
+                  const wid = readDragWindowId(e);
+                  if (!canDropInZone(wid, zone)) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.dataTransfer.dropEffect = "move";
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const pos: "before" | "after" = isSideRail
+                    ? e.clientY < rect.top + rect.height / 2
+                      ? "before"
+                      : "after"
+                    : e.clientX < rect.left + rect.width / 2
+                      ? "before"
+                      : "after";
+                  setDropTarget({
+                    zone,
+                    surface: "rail",
+                    itemId: w.id,
+                    position: pos,
+                  });
+                }}
+                onDrop={(e) => {
+                  const wid = readDragWindowId(e);
+                  if (!canDropInZone(wid, zone) || !wid) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const pos: "before" | "after" = isSideRail
+                    ? e.clientY < rect.top + rect.height / 2
+                      ? "before"
+                      : "after"
+                    : e.clientX < rect.left + rect.width / 2
+                      ? "before"
+                      : "after";
+                  layoutController.moveWindow(
+                    wid,
+                    zone,
+                    baseIdx + (pos === "after" ? 1 : 0),
+                  );
+                  handleDragEnd();
+                }}
+                aria-label={w.title}
                 aria-pressed={active}
                 title={
                   active
@@ -220,16 +332,29 @@ export function WorkbenchShell({
                 onClick={() => layoutController.toggleWindow(w.id)}
               >
                 <span className="wb-rail-icon">{w.icon}</span>
-                <span className="wb-rail-label">{w.title}</span>
+                {!isSideRail && (
+                  <span className="wb-rail-label">{w.title}</span>
+                )}
                 {w.badge !== undefined && w.badge !== "" && (
                   <span className="wb-rail-badge">{w.badge}</span>
                 )}
               </button>
             );
           })}
+          {items.length > 0 && isRailEndDrop && (
+            <div className="wb-rail-drop-end" aria-hidden="true" />
+          )}
           {items.length === 0 && isDropZoneAllowed && (
-            <span className="wb-rail-drop-hint">
-              Drop in {ZONE_LABELS[zone]}
+            <span
+              className="wb-rail-drop-hint"
+              title={`Drop in ${ZONE_LABELS[zone]}`}
+              aria-label={`Drop in ${ZONE_LABELS[zone]}`}
+            >
+              {isSideRail ? (
+                <ArrowLeftRight size={14} aria-hidden="true" />
+              ) : (
+                `Drop in ${ZONE_LABELS[zone]}`
+              )}
             </span>
           )}
         </div>
@@ -293,21 +418,29 @@ export function WorkbenchShell({
         <div
           className={
             "wb-dock-header" +
-            (dropZone === zone && !dropTabId ? " wb-drop-active" : "")
+            (dropTarget?.zone === zone &&
+            dropTarget.surface === "tabs" &&
+            dropTarget.itemId === null
+              ? " wb-drop-active"
+              : "")
           }
           onDragOver={(e) => {
             const wid = readDragWindowId(e);
             if (!canDropInZone(wid, zone)) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = "move";
-            setDropZone(zone);
+            setDropTarget({
+              zone,
+              surface: "tabs",
+              itemId: null,
+              position: "after",
+            });
           }}
           onDragLeave={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-              if (dropZone === zone) {
-                setDropZone(null);
-                setDropTabId(null);
-              }
+              setDropTarget((prev) =>
+                prev?.zone === zone && prev.surface === "tabs" ? null : prev,
+              );
             }
           }}
           onDrop={(e) => {
@@ -325,12 +458,17 @@ export function WorkbenchShell({
           >
             {items.map((w, idx) => {
               const selected = w.id === activeId;
+              const canCloseTab = features.allowCollapseZones || items.length > 1;
+              const rawZoneIdx = layout.zones[zone].indexOf(w.id);
+              const dropIdx = rawZoneIdx >= 0 ? rawZoneIdx : idx;
+              const isTabDrop =
+                dropTarget?.zone === zone &&
+                dropTarget.surface === "tabs" &&
+                dropTarget.itemId === w.id &&
+                draggingId !== w.id;
               return (
-                <button
+                <div
                   key={w.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
                   draggable={features.allowMoveWindows || features.allowReorderTabs}
                   onDragStart={(e) => handleDragStart(e, w.id)}
                   onDragEnd={handleDragEnd}
@@ -339,37 +477,86 @@ export function WorkbenchShell({
                     if (!canDropInZone(wid, zone)) return;
                     e.preventDefault();
                     e.stopPropagation();
-                    setDropZone(zone);
-                    setDropTabId(w.id);
+                    e.dataTransfer.dropEffect = "move";
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const pos: "before" | "after" =
+                      e.clientX < rect.left + rect.width / 2
+                        ? "before"
+                        : "after";
+                    setDropTarget({
+                      zone,
+                      surface: "tabs",
+                      itemId: w.id,
+                      position: pos,
+                    });
                   }}
                   onDrop={(e) => {
                     const wid = readDragWindowId(e);
                     if (!canDropInZone(wid, zone) || !wid) return;
                     e.preventDefault();
                     e.stopPropagation();
-                    layoutController.moveWindow(wid, zone, idx);
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const pos: "before" | "after" =
+                      e.clientX < rect.left + rect.width / 2
+                        ? "before"
+                        : "after";
+                    layoutController.moveWindow(
+                      wid,
+                      zone,
+                      dropIdx + (pos === "after" ? 1 : 0),
+                    );
                     handleDragEnd();
+                  }}
+                  onAuxClick={(e) => {
+                    if (e.button === 1 && canCloseTab) {
+                      e.preventDefault();
+                      layoutController.closeWindow(w.id);
+                    }
                   }}
                   className={
                     "wb-dock-tab" +
                     (selected ? " active" : "") +
-                    (dropTabId === w.id && draggingId !== w.id
-                      ? " wb-drop-before"
+                    (draggingId === w.id ? " is-dragging" : "") +
+                    (isTabDrop
+                      ? dropTarget.position === "before"
+                        ? " wb-drop-before"
+                        : " wb-drop-after"
                       : "")
                   }
-                  title={
-                    features.allowMoveWindows
-                      ? `${w.title} (drag to reorder or dock in another pane)`
-                      : w.title
-                  }
-                  onClick={() => layoutController.openWindow(w.id)}
                 >
-                  {w.icon}
-                  <span>{w.title}</span>
-                  {w.badge !== undefined && w.badge !== "" && (
-                    <span className="wb-tab-badge">{w.badge}</span>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    className="wb-dock-tab-btn"
+                    title={
+                      features.allowMoveWindows
+                        ? `${w.title} (drag to reorder or dock in another pane)`
+                        : w.title
+                    }
+                    onClick={() => layoutController.openWindow(w.id)}
+                  >
+                    {w.icon}
+                    <span>{w.title}</span>
+                    {w.badge !== undefined && w.badge !== "" && (
+                      <span className="wb-tab-badge">{w.badge}</span>
+                    )}
+                  </button>
+                  {canCloseTab && (
+                    <button
+                      type="button"
+                      className="wb-dock-tab-close"
+                      aria-label={`Close ${w.title} tab`}
+                      title={`Close ${w.title}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        layoutController.closeWindow(w.id);
+                      }}
+                    >
+                      <X size={13} />
+                    </button>
                   )}
-                </button>
+                </div>
               );
             })}
           </div>
@@ -433,16 +620,21 @@ export function WorkbenchShell({
         <div className="wb-dock-body">
           {items.map((w) => {
             const visible = w.id === activeId;
+            const inheritsTheme = w.inheritTheme !== false;
             return (
               <div
                 key={w.id}
                 role="tabpanel"
-                className="wb-dock-window"
+                data-inherit-theme={inheritsTheme ? "true" : "false"}
+                className={
+                  "wb-dock-window" +
+                  (inheritsTheme ? " wb-theme-inherit" : " wb-theme-isolated")
+                }
                 style={{ display: visible ? "flex" : "none" }}
               >
                 {w.render({
                   zone,
-                  close: () => layoutController.setZoneCollapsed(zone, true),
+                  close: () => layoutController.closeWindow(w.id),
                 })}
               </div>
             );
@@ -458,6 +650,9 @@ export function WorkbenchShell({
         className={
           "assessment-workbench wb-workbench" + (className ? ` ${className}` : "")
         }
+        style={wbStyle as CSSProperties | undefined}
+        data-wb-theme={wbTokens?.themeId}
+        data-wb-scheme={wbTokens?.colorScheme}
         data-dragging={draggingId ? "true" : undefined}
         inert={inert || undefined}
         aria-hidden={ariaHidden || undefined}
@@ -480,7 +675,7 @@ export function WorkbenchShell({
                     storage={splitStorage}
                     initial={splitInitials?.left ?? 36}
                     firstHidden={leftHidden}
-                    first={renderDockPane("left", leftWindows)}
+                    first={renderDockPane("left", openLeftWindows)}
                     second={
                       <div className="wb-center-column">
                         <div className="wb-center-stack">
@@ -492,7 +687,7 @@ export function WorkbenchShell({
                             initial={splitInitials?.bottom ?? 64}
                             secondHidden={bottomHidden}
                             first={center}
-                            second={renderDockPane("bottom", bottomWindows)}
+                            second={renderDockPane("bottom", openBottomWindows)}
                           />
                         </div>
                         {renderRail("bottom", bottomWindows)}
@@ -500,7 +695,7 @@ export function WorkbenchShell({
                     }
                   />
                 }
-                second={renderDockPane("right", rightWindows)}
+                second={renderDockPane("right", openRightWindows)}
               />
             </div>
             {renderRail("right", rightWindows)}

@@ -43,4 +43,6 @@ export type RuntimeAssetSpec = {
   licenseNoticePath?: string;
   offlinePrecacheUrls: string[];
   description: string;
+  approxSizeMb?: number;
+  sharedRuntimeDeps?: string[];
 };

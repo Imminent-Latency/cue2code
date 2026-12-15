@@ -6,7 +6,11 @@ export {
   useWorkbenchLayout,
   type WorkbenchLayoutController,
 } from "./use-workbench-layout";
-export { EditorSurface } from "./editor-surface";
+export {
+  EditorSurface,
+  type EditorEmptyShortcut,
+  type SplitRightGroupProps,
+} from "./editor-surface";
 export { FileExplorer } from "./file-explorer";
 export {
   TerminalPane,
@@ -17,6 +21,8 @@ export { WorkbenchToolbar } from "./workbench-toolbar";
 export {
   DOCK_ZONES,
   WORKBENCH_PRESETS,
+  closeWindowTab,
+  getOpenZoneWindowIds,
   resolveWorkbenchFeatures,
   type DockZone,
   type WorkbenchFeatures,

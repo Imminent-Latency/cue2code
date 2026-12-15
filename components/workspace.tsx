@@ -94,6 +94,7 @@ import {
   FlaskConical,
   History,
   LoaderCircle,
+  PanelsTopLeft,
   Pause,
   Play,
   Puzzle,
@@ -243,6 +244,47 @@ const PRIMARY_NAV = [
   { id: "agents", label: "Agents", icon: Bot },
   { id: "evals", label: "Eval suite", icon: BarChart3 },
 ] as const;
+
+type PrimaryNavId = (typeof PRIMARY_NAV)[number]["id"];
+type SidebarNavItem =
+  | { kind: "view"; id: PrimaryNavId; label: string; icon: typeof Compass }
+  | { kind: "href"; id: string; label: string; title: string; href: string; icon: typeof Compass };
+
+const SIDEBAR_NAV_BY_ID = Object.fromEntries(
+  PRIMARY_NAV.map((item) => [item.id, item]),
+) as Record<PrimaryNavId, (typeof PRIMARY_NAV)[number]>;
+
+const TOP_LEVEL_NAV_IDS = ["today", "history"] as const;
+
+const SIDEBAR_SECTIONS: ReadonlyArray<{
+  id: string;
+  label: string;
+  items: readonly SidebarNavItem[];
+}> = [
+  {
+    id: "code",
+    label: "Code",
+    items: [
+      { kind: "view", ...SIDEBAR_NAV_BY_ID.puzzles },
+      {
+        kind: "href",
+        id: "web-ide",
+        label: "Web IDE",
+        title: "Cue2Code Web IDE",
+        href: "/ide",
+        icon: PanelsTopLeft,
+      },
+    ],
+  },
+  {
+    id: "ai",
+    label: "AI",
+    items: [
+      { kind: "view", ...SIDEBAR_NAV_BY_ID.agents },
+      { kind: "view", ...SIDEBAR_NAV_BY_ID.evals },
+    ],
+  },
+];
 const duration = (ms: number) =>
   `${Math.floor(Math.max(0, ms) / 60000)
     .toString()
@@ -2876,21 +2918,80 @@ export default function Workspace({
           </span>
         </a>
         <nav aria-label="Workspace">
-          {PRIMARY_NAV.filter((item) => (item.id !== "evals" || showEvalSuite) && (item.id !== "agents" || showAiSettings)).map(
-            ({ id, label, icon: Icon }) => (
-            <NavLink
-              component="a"
-              href={navHrefFor(id)}
-              key={id}
-              active={view === id}
-              label={label}
-              aria-label={label}
-              title={label}
-              leftSection={<Icon size={16} />}
-              onClick={(e) => handleSidebarLinkClick(e, () => navigate(id))}
-            />
-            ),
-          )}
+          {TOP_LEVEL_NAV_IDS.map((navId) => {
+            const item = SIDEBAR_NAV_BY_ID[navId];
+            const Icon = item.icon;
+            return (
+              <NavLink
+                component="a"
+                href={navHrefFor(item.id)}
+                key={item.id}
+                active={view === item.id}
+                label={item.label}
+                aria-label={item.label}
+                title={item.label}
+                leftSection={<Icon size={16} />}
+                onClick={(e) => handleSidebarLinkClick(e, () => navigate(item.id))}
+              />
+            );
+          })}
+          {SIDEBAR_SECTIONS.map((section) => {
+            const visibleItems = section.items.filter(
+              (item) =>
+                item.kind !== "view" ||
+                ((item.id !== "evals" || showEvalSuite) &&
+                  (item.id !== "agents" || showAiSettings)),
+            );
+            if (visibleItems.length === 0) return null;
+            return (
+              <div
+                key={section.id}
+                className="sidebar-nav-section"
+                role="group"
+                aria-labelledby={`sidebar-section-${section.id}`}
+              >
+                <div
+                  id={`sidebar-section-${section.id}`}
+                  className="sidebar-nav-heading"
+                >
+                  {section.label}
+                </div>
+                <div className="sidebar-nav-items">
+                  {visibleItems.map((item) => {
+                    const Icon = item.icon;
+                    if (item.kind === "href") {
+                      return (
+                        <NavLink
+                          component="a"
+                          href={item.href}
+                          key={item.id}
+                          label={item.label}
+                          aria-label={item.label}
+                          title={item.title}
+                          leftSection={<Icon size={16} />}
+                        />
+                      );
+                    }
+                    return (
+                      <NavLink
+                        component="a"
+                        href={navHrefFor(item.id)}
+                        key={item.id}
+                        active={view === item.id}
+                        label={item.label}
+                        aria-label={item.label}
+                        title={item.label}
+                        leftSection={<Icon size={16} />}
+                        onClick={(e) =>
+                          handleSidebarLinkClick(e, () => navigate(item.id))
+                        }
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </nav>
         {sidebarSession && (
           <Button

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
   resolveRuntimeAssetBaseUrl,
@@ -9,6 +9,10 @@ import {
   runtimeWorkerUrl,
   workerRuntimeAssetUrl,
 } from "../packages/runtimes/src/asset-urls";
+import {
+  DEFAULT_RUNTIME_ASSETS,
+  resolveOfflineAssetUrl,
+} from "../packages/runtimes/src/staging";
 
 test("resolveRuntimeAssetBaseUrl defaults to /runtimes and trims trailing slashes", () => {
   const prev = process.env.NEXT_PUBLIC_C2C_RUNTIMES_BASE_URL;
@@ -93,4 +97,32 @@ test("prepare-app patches clangd bundles to forward assetBase and resolve ../ass
   assert.match(browserMjs, /clangd\.shared-worker\.js"\+new URL\(import\.meta\.url\)\.search/);
   assert.match(sharedWorker, /function __c2cClangdAsset\(/);
   assert.match(sharedWorker, /__c2cClangdAsset\("\.\.\/assets\/clangd\.wasm"\)/);
+});
+
+test("resolveOfflineAssetUrl keeps worker entrypoints same-origin and all staged manifest files exist", () => {
+  const ext = "https://cdn.example.com/runtimes";
+  assert.equal(
+    resolveOfflineAssetUrl("/runtimes/python/lsp-worker.js", ext),
+    "/runtimes/python/lsp-worker.js",
+  );
+  assert.equal(
+    resolveOfflineAssetUrl("/runtimes/cpp/clangd/clangd.shared-worker.js", ext),
+    "/runtimes/cpp/clangd/clangd.shared-worker.js",
+  );
+  assert.equal(
+    resolveOfflineAssetUrl("/runtimes/rust/rustc.wasm", ext),
+    "https://cdn.example.com/runtimes/rust/rustc.wasm",
+  );
+
+  const root = process.cwd();
+  for (const spec of Object.values(DEFAULT_RUNTIME_ASSETS)) {
+    for (const url of spec.offlinePrecacheUrls) {
+      const diskPath = path.join(root, "public", url.replace(/^\/+/, ""));
+      assert.equal(
+        existsSync(diskPath),
+        true,
+        `Missing staged runtime asset on disk: ${diskPath}`,
+      );
+    }
+  }
 });

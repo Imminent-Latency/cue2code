@@ -3,10 +3,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Code2,
-  Download,
+  Command,
+  FilePlus2,
   FolderOpen,
   FolderTree,
-  Play,
+  Search,
+  Settings,
   Terminal,
 } from "lucide-react";
 import { IntelliSenseRegistry } from "@cue2code/intellisense";
@@ -16,6 +18,7 @@ import {
 } from "@cue2code/languages";
 import {
   CoreCodeEditor,
+  detectFileLanguage,
   type CodeEditorHandle,
   type EditorPreferences,
 } from "@cue2code/code-editor";
@@ -25,18 +28,27 @@ import {
   MemoryFileSystem,
   type FileSystemProvider,
 } from "@cue2code/vfs";
-import { OfflineAssetManager, usePwaStatus } from "@cue2code/vfs/pwa";
+import { usePwaStatus } from "@cue2code/vfs/pwa";
 import {
+  clampIdeTimeoutMs,
   createPolicy,
+  DEFAULT_IDE_RUN_CONFIG,
   EditorSurface,
   FileExplorer,
+  FileTypeIcon,
+  listWorkspaceInputFiles,
+  parseRunArgs,
+  resolveIdeRunTarget,
   resolveWorkbenchFeatures,
+  RunConfigControl,
   TerminalPane,
   useWorkbenchLayout,
   WorkbenchExtensionHost,
   WorkbenchShell,
   WorkbenchToolbar,
+  type EditorEmptyShortcut,
   type ExtensionPolicy,
+  type IdeRunConfig,
   type TerminalRunRecord,
   type VirtualEditorTab,
   type WorkbenchExtension,
@@ -51,18 +63,23 @@ import {
 } from "@cue2code/workbench/ext/command-palette";
 import {
   createSettingsExtension,
-  loadEditorPreferences,
-  saveEditorPreferences,
+  useEditorPreferences,
 } from "@cue2code/workbench/ext/settings";
 import {
   createStatusBarExtension,
   formatLanguageName,
+  LanguageModePopover,
   WorkbenchStatusBar,
 } from "@cue2code/workbench/ext/status-bar";
 import { type AgentProvider } from "@cue2code/agents";
 import { createAiAssistantExtension } from "@cue2code/agents/ext/ai-assistant";
+import {
+  IdeOfflineSettingsSection,
+  PwaStatusContext,
+} from "./offline-settings-section";
 
 const LAYOUT_STORAGE_KEY = "cue2code.default-ide.layout";
+const RUN_CONFIG_STORAGE_KEY = "cue2code.default-ide.run-config";
 const DEFAULT_LANGUAGE_ORDER: BuiltinLanguageId[] = [
   "python",
   "javascript",
@@ -97,6 +114,15 @@ export type DefaultWorkbenchRuntime = {
   policy: ExtensionPolicy;
   extensionHost: WorkbenchExtensionHost;
 };
+
+const RUNNABLE_LSP_LANGUAGES = new Set([
+  "python",
+  "javascript",
+  "typescript",
+  "java",
+  "cpp",
+  "rust",
+]);
 
 export function createDefaultWorkbenchConfig(
   options: DefaultWorkbenchConfigOptions = {},
@@ -192,12 +218,18 @@ export type DefaultWorkbenchProps = {
     entryPath: string;
     files: Record<string, string>;
     stdin: string;
+    args: string[];
+    timeoutMs: number;
+    optimization: "O2" | "O0";
+    signal?: AbortSignal;
   }) => Promise<{
     status: TerminalRunRecord["status"];
     stdout: string;
     stderr: string;
     compileError?: string;
+    compileMs?: number;
     runMs?: number;
+    exitCode?: number | null;
   }>;
   trailingActions?: React.ReactNode;
 };
@@ -231,31 +263,25 @@ export function DefaultWorkbench({
   const [splitFile, setSplitFile] = useState<string | null>(null);
   const [activeVirtualTabId, setActiveVirtualTabId] = useState<string>();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [langPickerOpen, setLangPickerOpen] = useState(false);
+  const [languageOverrides, setLanguageOverrides] = useState<
+    Record<string, string>
+  >({});
+  const [runConfig, setRunConfig] = useState<IdeRunConfig>(DEFAULT_IDE_RUN_CONFIG);
   const [argsValue, setArgsValue] = useState("");
   const [runs, setRuns] = useState<TerminalRunRecord[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [diagErrors, setDiagErrors] = useState(0);
   const [diagStatus, setDiagStatus] = useState("Ready");
-  const [offlineCaching, setOfflineCaching] = useState(false);
-  const [cachedLabel, setCachedLabel] = useState<string>("");
-  const [cachedLangs, setCachedLangs] = useState<BuiltinLanguageId[]>([]);
-  const [prefs, setPrefs] = useState<EditorPreferences>(() => ({
-    ...loadEditorPreferences(undefined),
-    ...(initialPrefsOverride ?? {}),
-  }));
+  const [prefs, setPrefs] = useEditorPreferences(initialPrefsOverride);
   const [canOpenLocalDir, setCanOpenLocalDir] = useState(false);
 
   useEffect(() => {
-    setPrefs({
-      ...loadEditorPreferences(),
-      ...(initialPrefsOverride ?? {}),
-    });
     setCanOpenLocalDir(
       typeof window !== "undefined" &&
         typeof (window as any).showDirectoryPicker === "function",
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const editorRef = useRef<CodeEditorHandle | null>(null);
@@ -267,9 +293,45 @@ export function DefaultWorkbench({
   prefsRef.current = prefs;
   const diskFsRef = useRef<LocalDiskFileSystem | null>(null);
   const layoutOpenWindowRef = useRef<(id: string) => void>(() => {});
+  const langPickerOpenRef = useRef(langPickerOpen);
+  langPickerOpenRef.current = langPickerOpen;
+  const runAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(RUN_CONFIG_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<IdeRunConfig>;
+      const timeoutMs =
+        typeof parsed?.timeoutMs === "number" && Number.isFinite(parsed.timeoutMs)
+          ? clampIdeTimeoutMs(parsed.timeoutMs)
+          : DEFAULT_IDE_RUN_CONFIG.timeoutMs;
+      const optimization =
+        parsed?.optimization === "O0" || parsed?.optimization === "O2"
+          ? parsed.optimization
+          : DEFAULT_IDE_RUN_CONFIG.optimization;
+      setRunConfig((prev) => ({ ...prev, timeoutMs, optimization }));
+    } catch {
+      /* ignore corrupted run config storage */
+    }
+  }, []);
+
+  const handleRunConfigChange = useCallback((next: IdeRunConfig) => {
+    setRunConfig(next);
+    try {
+      window.localStorage.setItem(
+        RUN_CONFIG_STORAGE_KEY,
+        JSON.stringify({
+          timeoutMs: next.timeoutMs,
+          optimization: next.optimization,
+        }),
+      );
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
 
   const pwaStatus = usePwaStatus({ enabled: pwa });
-  const assetManager = useMemo(() => new OfflineAssetManager(), []);
 
   const runtime = useMemo(
     () => createDefaultWorkbenchConfig({ languages, mode, initialFiles: files }),
@@ -277,8 +339,75 @@ export function DefaultWorkbench({
     [],
   );
 
+  const languageOverridesRef = useRef(languageOverrides);
+  languageOverridesRef.current = languageOverrides;
+
+  const allowedRunLanguages = useMemo(
+    () => languages ?? DEFAULT_LANGUAGE_ORDER,
+    [languages],
+  );
+  const allowedRunLanguagesRef = useRef(allowedRunLanguages);
+  allowedRunLanguagesRef.current = allowedRunLanguages;
   const activeLang = inferLangFromPath(activeFile, selectedLanguage);
+  const activeLangRef = useRef(activeLang);
+  activeLangRef.current = activeLang;
   const activeValue = files[activeFile] ?? "";
+  const autoDetectedSyntax = detectFileLanguage(activeFile, activeValue);
+  const manualLangOverride = activeFile ? languageOverrides[activeFile] : undefined;
+  const activeMonacoLanguage =
+    manualLangOverride ?? autoDetectedSyntax.monacoLanguage;
+  const activeFileSyntax = {
+    monacoLanguage: activeMonacoLanguage,
+    label: formatLanguageName(activeMonacoLanguage),
+  };
+  const activeFileIsRunnableLsp = RUNNABLE_LSP_LANGUAGES.has(
+    activeMonacoLanguage,
+  );
+  const activeFileSyntaxRef = useRef(activeFileSyntax);
+  activeFileSyntaxRef.current = activeFileSyntax;
+
+  const autoRunTarget = useMemo(
+    () =>
+      resolveIdeRunTarget({
+        files,
+        activeFile,
+        pinnedEntryPath: null,
+        fallbackLanguage: selectedLanguage,
+        allowedLanguages: allowedRunLanguages,
+      }),
+    [activeFile, allowedRunLanguages, files, selectedLanguage],
+  );
+  const runTarget = useMemo(
+    () =>
+      resolveIdeRunTarget({
+        files,
+        activeFile,
+        pinnedEntryPath: runConfig.pinnedEntryPath,
+        fallbackLanguage: selectedLanguage,
+        allowedLanguages: allowedRunLanguages,
+      }),
+    [
+      activeFile,
+      allowedRunLanguages,
+      files,
+      runConfig.pinnedEntryPath,
+      selectedLanguage,
+    ],
+  );
+  const workspaceInputFiles = useMemo(
+    () => listWorkspaceInputFiles(files),
+    [files],
+  );
+
+  // Ensure the status bar language label refreshes promptly when the active file or syntax override changes.
+  useEffect(() => {
+    runtime.extensionHost.emitContentChange({
+      value: filesRef.current[activeFile] ?? "",
+      edits: [],
+      origin: "language-mode",
+      filePath: activeFile,
+    });
+  }, [activeFile, activeMonacoLanguage, langPickerOpen, runtime]);
 
   // Keep in-memory VFS and mounted extensions (Search/Outline) synced with React file state.
   useEffect(() => {
@@ -311,10 +440,26 @@ export function DefaultWorkbench({
     setOpenTabs((prev) => (prev.includes(filePath) ? prev : [...prev, filePath]));
   }, []);
 
-  const handlePrefsChange = useCallback((next: EditorPreferences) => {
-    setPrefs(next);
-    saveEditorPreferences(next);
-  }, []);
+  const handleNewUntitledFile = useCallback(() => {
+    const starterPath = STARTER_BY_LANGUAGE[activeLang].path;
+    const dot = starterPath.lastIndexOf(".");
+    const ext = dot >= 0 ? starterPath.slice(dot) : ".txt";
+    let idx = 1;
+    let candidate = `untitled-${idx}${ext}`;
+    while (candidate in filesRef.current) {
+      idx++;
+      candidate = `untitled-${idx}${ext}`;
+    }
+    setFiles((prev) => ({ ...prev, [candidate]: "" }));
+    handleOpenFile(candidate);
+  }, [activeLang, handleOpenFile]);
+
+  const handlePrefsChange = useCallback(
+    (next: EditorPreferences) => {
+      setPrefs(next);
+    },
+    [setPrefs],
+  );
 
   const handleSwitchStarterLanguage = useCallback((lang: BuiltinLanguageId) => {
     setSelectedLanguage(lang);
@@ -352,11 +497,15 @@ export function DefaultWorkbench({
       getEditorHandle: () => editorRef.current,
       getActiveDocument: () => {
         const path = activeFileRef.current;
-        const lang = inferLangFromPath(path, selectedLanguage);
+        const content = filesRef.current[path] ?? "";
+        const detected = detectFileLanguage(path, content);
+        const monacoLanguage =
+          (path ? languageOverridesRef.current[path] : undefined) ??
+          detected.monacoLanguage;
         return {
           filePath: path,
-          language: lang,
-          content: filesRef.current[path] ?? "",
+          language: monacoLanguage,
+          content,
         };
       },
       getFileSystem: () => diskFsRef.current ?? runtime.vfs,
@@ -378,11 +527,24 @@ export function DefaultWorkbench({
         createSettingsExtension({
           getPreferences: () => prefsRef.current,
           onChangePreferences: handlePrefsChange,
+          getActiveLanguage: () => activeFileSyntaxRef.current.monacoLanguage,
+          renderExtraSection: pwa
+            ? () => (
+                <IdeOfflineSettingsSection
+                  languages={allowedRunLanguagesRef.current}
+                />
+              )
+            : undefined,
         }),
       );
     }
     if (opts.statusBar !== false) {
-      toActivate.push(createStatusBarExtension());
+      toActivate.push(
+        createStatusBarExtension({
+          onSelectLanguage: () => setLangPickerOpen((o) => !o),
+          isLanguagePickerOpen: () => langPickerOpenRef.current,
+        }),
+      );
     }
     if (opts.aiAssistant !== false && runtime.policy.can("aiAssist")) {
       toActivate.push(createAiAssistantExtension({ provider: agentProvider }));
@@ -414,49 +576,130 @@ export function DefaultWorkbench({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runtime]);
 
-  // Command palette shortcut (Cmd+K / Ctrl+K / Cmd+P / Ctrl+P)
+  // Keyboard shortcuts: Command Palette (Mod+K / Mod+P), Search (Mod+Shift+F), Settings (Mod+,)
   useEffect(() => {
-    if (enabledExtensions?.commandPalette === false) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === "k" || e.key.toLowerCase() === "p")) {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (!e.shiftKey && (key === "k" || key === "p")) {
+        if (enabledExtensions?.commandPalette === false) return;
         e.preventDefault();
         setPaletteOpen((open) => !open);
+        return;
+      }
+      if (e.shiftKey && key === "f" && enabledExtensions?.search !== false) {
+        e.preventDefault();
+        layoutOpenWindowRef.current("search");
+        return;
+      }
+      if (!e.shiftKey && key === "," && enabledExtensions?.settings !== false) {
+        e.preventDefault();
+        layoutOpenWindowRef.current("settings");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [enabledExtensions?.commandPalette]);
+  }, [
+    enabledExtensions?.commandPalette,
+    enabledExtensions?.search,
+    enabledExtensions?.settings,
+  ]);
+
+  const handleStopRun = useCallback(() => {
+    runAbortRef.current?.abort();
+    runAbortRef.current = null;
+    setBusy(false);
+  }, []);
 
   const handleRun = useCallback(async () => {
-    if (!onRun || busy) return;
+    if (!onRun || busy || !runTarget.entryPath) return;
+    const parsedArgs = parseRunArgs(runConfig.args);
+    const firstArg = parsedArgs[0];
+    const cleanFirstArg = firstArg?.replace(/^\/+/, "");
+    const firstArgContent =
+      firstArg && firstArg in files
+        ? files[firstArg]
+        : cleanFirstArg && cleanFirstArg in files
+          ? files[cleanFirstArg]
+          : undefined;
+    const effectiveStdin =
+      argsValue.trim().length > 0 ? argsValue : (firstArgContent ?? "");
+    const controller = new AbortController();
+    runAbortRef.current = controller;
     setBusy(true);
     try {
       const result = await onRun({
-        language: activeLang,
-        entryPath: activeFile,
+        language: runTarget.language as BuiltinLanguageId,
+        entryPath: runTarget.entryPath,
         files,
-        stdin: argsValue,
+        stdin: effectiveStdin,
+        args: parsedArgs,
+        timeoutMs: runConfig.timeoutMs,
+        optimization: runConfig.optimization,
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
+      const argsText = parsedArgs.length > 0 ? ` ${parsedArgs.join(" ")}` : "";
       const rec: TerminalRunRecord = {
         id: `run-${Date.now()}`,
         status: result.status,
-        command: `${activeLang} ${activeFile}`,
+        command: `${runTarget.language} ${runTarget.entryPath}${argsText}`,
         stdout: result.stdout,
         stderr: result.stderr,
         compileError: result.compileError,
+        compileMs: result.compileMs,
         runMs: result.runMs,
+        exitCode: result.exitCode,
       };
       setRuns((prev) => [...prev, rec]);
       setSelectedRunId(rec.id);
     } finally {
-      setBusy(false);
+      if (runAbortRef.current === controller) {
+        runAbortRef.current = null;
+        setBusy(false);
+      }
     }
-  }, [activeFile, activeLang, argsValue, busy, files, onRun]);
+  }, [
+    argsValue,
+    busy,
+    files,
+    onRun,
+    runConfig.args,
+    runConfig.optimization,
+    runConfig.timeoutMs,
+    runTarget.entryPath,
+    runTarget.language,
+  ]);
 
   const virtualTabs: VirtualEditorTab[] = useMemo(() => {
     void hostTick;
     return runtime.extensionHost.getVirtualTabs();
   }, [hostTick, runtime]);
+
+  const handleCloseTab = useCallback(
+    (tab: string) => {
+      const idx = openTabs.indexOf(tab);
+      const remaining = openTabs.filter((t) => t !== tab);
+      const nextActive =
+        tab === activeFile
+          ? (remaining[Math.max(0, idx - 1)] ?? remaining[0])
+          : activeFile;
+      setOpenTabs(remaining);
+      if (tab === activeFile) {
+        if (nextActive) {
+          setActiveFile(nextActive);
+        } else if (virtualTabs.length > 0) {
+          setActiveVirtualTabId(virtualTabs[0]!.id);
+        }
+      }
+      if (remaining.length === 0) {
+        setSplitFile(null);
+      } else if (splitFile === tab) {
+        setSplitFile(remaining.find((t) => t !== nextActive) ?? remaining[0] ?? null);
+      }
+    },
+    [activeFile, openTabs, splitFile, virtualTabs],
+  );
 
   const statusItems = useMemo(() => {
     void hostTick;
@@ -490,7 +733,7 @@ export function DefaultWorkbench({
           <FileExplorer
             files={files}
             folders={[]}
-            activeFile={activeFile}
+            activeFile={openTabs.length > 0 ? activeFile : undefined}
             onSelectFile={handleOpenFile}
             onCreateFile={async (p: string) => {
               setFiles((prev) => (p in prev ? prev : { ...prev, [p]: "" }));
@@ -504,7 +747,14 @@ export function DefaultWorkbench({
                 delete next[p];
                 return next;
               });
-              setOpenTabs((prev) => prev.filter((t) => t !== p));
+              const remaining = openTabs.filter((t) => t !== p);
+              setOpenTabs(remaining);
+              if (p === activeFile && remaining.length > 0) {
+                setActiveFile(remaining[0]!);
+              }
+              if (p === splitFile || remaining.length === 0) {
+                setSplitFile(null);
+              }
               return true;
             }}
           />
@@ -528,7 +778,7 @@ export function DefaultWorkbench({
             readyHint="Press Run in the toolbar, or Enter in the input field."
             onArgsChange={setArgsValue}
             onRun={handleRun}
-            onStop={() => setBusy(false)}
+            onStop={handleStopRun}
             onClear={() => {
               setRuns([]);
               setSelectedRunId(undefined);
@@ -556,7 +806,7 @@ export function DefaultWorkbench({
       });
     }
     return base;
-  }, [activeFile, argsValue, busy, files, handleOpenFile, handleRun, hostTick, runs, runtime, selectedRunId]);
+  }, [activeFile, argsValue, busy, files, handleOpenFile, handleRun, hostTick, openTabs, runs, runtime, selectedRunId, splitFile]);
 
   const features = useMemo(() => resolveWorkbenchFeatures("sandbox"), []);
   const layoutController = useWorkbenchLayout({
@@ -584,10 +834,16 @@ export function DefaultWorkbench({
     }
   }, []);
 
+  const pwaContextValue = useMemo(
+    () => ({ enabled: pwa, ...pwaStatus }),
+    [pwa, pwaStatus],
+  );
+
   return (
-    <>
+    <PwaStatusContext.Provider value={pwaContextValue}>
       <WorkbenchShell
         className="wb-standalone-ide"
+        theme={prefs.theme}
         layoutController={layoutController}
         extensionHost={runtime.extensionHost}
         features={features}
@@ -602,7 +858,47 @@ export function DefaultWorkbench({
         splitInitials={{ left: 24, right: 78 }}
         statusBar={
           enabledExtensions?.statusBar !== false ? (
-            <WorkbenchStatusBar items={statusItems} />
+            <WorkbenchStatusBar
+              items={statusItems}
+              overlay={
+                <LanguageModePopover
+                  open={langPickerOpen}
+                  onClose={() => setLangPickerOpen(false)}
+                  activeSyntaxLanguage={activeMonacoLanguage}
+                  hasManualOverride={Boolean(manualLangOverride)}
+                  autoDetectedLabel={autoDetectedSyntax.label}
+                  runnableLanguages={allowedRunLanguages.map((id) => ({
+                    id,
+                    label: formatLanguageName(id),
+                    starterPath: STARTER_BY_LANGUAGE[id].path,
+                  }))}
+                  activeRunnableLanguage={activeLang}
+                  onSelectRunnableLanguage={(id) => {
+                    const langId = id as BuiltinLanguageId;
+                    const starterPath = STARTER_BY_LANGUAGE[langId].path;
+                    setLanguageOverrides((prev) => {
+                      if (!(starterPath in prev)) return prev;
+                      const next = { ...prev };
+                      delete next[starterPath];
+                      return next;
+                    });
+                    handleSwitchStarterLanguage(langId);
+                  }}
+                  onSelectSyntaxLanguage={(monacoLanguage) => {
+                    if (!activeFile) return;
+                    setLanguageOverrides((prev) => {
+                      const next = { ...prev };
+                      if (!monacoLanguage) {
+                        delete next[activeFile];
+                      } else {
+                        next[activeFile] = monacoLanguage;
+                      }
+                      return next;
+                    });
+                  }}
+                />
+              }
+            />
           ) : undefined
         }
         toolbar={
@@ -614,38 +910,27 @@ export function DefaultWorkbench({
             }
             title={title}
             center={
-              <div className="wb-toolbar-group">
-                <select
-                  aria-label="Language starter"
-                  className="wb-toolbar-select"
-                  value={activeLang}
-                  onChange={(e) =>
-                    handleSwitchStarterLanguage(e.target.value as BuiltinLanguageId)
-                  }
-                >
-                  {(languages ?? DEFAULT_LANGUAGE_ORDER).map((id) => (
-                    <option key={id} value={id}>
-                      {formatLanguageName(id)}
-                    </option>
-                  ))}
-                </select>
-                {onRun && (
-                  <button
-                    type="button"
-                    className="wb-toolbar-btn primary"
-                    disabled={busy}
-                    title={`Run ${activeFile}`}
-                    onClick={handleRun}
-                  >
-                    <Play size={14} />
-                    {busy ? "Running…" : "Run"}
-                  </button>
-                )}
-              </div>
+              onRun ? (
+                <div className="wb-toolbar-group">
+                  <RunConfigControl
+                    busy={busy}
+                    entryPath={runTarget.entryPath}
+                    autoEntryPath={autoRunTarget.entryPath}
+                    language={runTarget.language}
+                    languageLabel={formatLanguageName(runTarget.language)}
+                    runnableEntries={runTarget.runnableEntries}
+                    workspaceInputFiles={workspaceInputFiles}
+                    config={runConfig}
+                    onChange={handleRunConfigChange}
+                    onRun={() => void handleRun()}
+                    onStop={handleStopRun}
+                  />
+                </div>
+              ) : undefined
             }
             actions={
-              <div className="wb-toolbar-group">
-                {canOpenLocalDir && (
+              canOpenLocalDir ? (
+                <div className="wb-toolbar-group">
                   <button
                     type="button"
                     className="wb-toolbar-btn"
@@ -655,49 +940,8 @@ export function DefaultWorkbench({
                     <FolderOpen size={14} />
                     Open folder
                   </button>
-                )}
-                {pwa && (
-                  <button
-                    type="button"
-                    className="wb-toolbar-btn"
-                    disabled={offlineCaching}
-                    title={
-                      cachedLabel ||
-                      `Download the ${formatLanguageName(activeLang)} runtime so it runs without a network`
-                    }
-                    onClick={async () => {
-                      setOfflineCaching(true);
-                      try {
-                        const res = await assetManager.cacheLanguageAssets(activeLang);
-                        setCachedLabel(
-                          `${formatLanguageName(activeLang)}: ${res.cached} files saved for offline`,
-                        );
-                        setCachedLangs((prev) =>
-                          prev.includes(activeLang) ? prev : [...prev, activeLang],
-                        );
-                      } finally {
-                        setOfflineCaching(false);
-                      }
-                    }}
-                  >
-                    <Download size={14} />
-                    {offlineCaching
-                      ? "Saving…"
-                      : cachedLangs.includes(activeLang)
-                        ? "Saved offline"
-                        : "Save offline"}
-                  </button>
-                )}
-                {pwa && pwaStatus.installable && !pwaStatus.installed && (
-                  <button
-                    type="button"
-                    className="wb-toolbar-btn"
-                    onClick={() => void pwaStatus.promptInstall()}
-                  >
-                    Install IDE
-                  </button>
-                )}
-              </div>
+                </div>
+              ) : undefined
             }
             trailingActions={trailingActions}
           />
@@ -708,74 +952,142 @@ export function DefaultWorkbench({
             // The global status bar carries diagnostics, cursor and language.
             showStatus={false}
             openTabs={openTabs}
-            activeFile={activeFile}
+            activeFile={openTabs.length > 0 ? activeFile : undefined}
             onSelectTab={handleOpenFile}
-            onCloseTab={(tab) => {
-              setOpenTabs((prev) => {
-                const remaining = prev.filter((t) => t !== tab);
-                if (tab === activeFile && remaining.length > 0) {
-                  setActiveFile(remaining[0]!);
-                }
-                return remaining;
-              });
-            }}
+            onCloseTab={handleCloseTab}
             virtualTabs={virtualTabs}
             activeVirtualTabId={activeVirtualTabId}
             onSelectVirtualTab={setActiveVirtualTabId}
             onCloseVirtualTab={(id) => {
+              const restV = virtualTabs.filter((t) => t.id !== id);
               runtime.extensionHost.closeVirtualTab(id);
-              if (activeVirtualTabId === id) setActiveVirtualTabId(undefined);
+              if (activeVirtualTabId === id) {
+                setActiveVirtualTabId(restV[0]?.id);
+              }
             }}
             renderVirtualTab={(tab) => {
               const renderer = runtime.extensionHost.tabRenderers.get(tab.type);
               return renderer ? (
                 renderer.render(tab, {
                   close: () => {
+                    const restV = virtualTabs.filter((t) => t.id !== tab.id);
                     runtime.extensionHost.closeVirtualTab(tab.id);
-                    setActiveVirtualTabId(undefined);
+                    setActiveVirtualTabId(restV[0]?.id);
                   },
                 })
               ) : (
                 <div className="wb-ext-pane">No renderer for tab type {tab.type}</div>
               );
             }}
-            onToggleSplit={() => {
-              setSplitFile((prev) =>
-                prev ? null : openTabs.find((t) => t !== activeFile) ?? activeFile,
-              );
-            }}
+            onToggleSplit={
+              openTabs.length > 0 || splitFile
+                ? () => {
+                    setSplitFile((prev) =>
+                      prev
+                        ? null
+                        : openTabs.find((t) => t !== activeFile) ??
+                          openTabs[0] ??
+                          null,
+                    );
+                  }
+                : undefined
+            }
             splitRight={
               splitFile
                 ? {
                     activeFile: splitFile,
                     openTabs,
                     onSelectTab: setSplitFile,
+                    onCloseTab: (tabPath) => {
+                      if (tabPath === splitFile) setSplitFile(null);
+                      else handleCloseTab(tabPath);
+                    },
                     onCloseSplit: () => setSplitFile(null),
-                    editor: (
-                      <CoreCodeEditor
-                        value={files[splitFile] ?? ""}
-                        language={inferLangFromPath(splitFile, selectedLanguage)}
-                        filePath={splitFile}
-                        workspaceFiles={files}
-                        registry={runtime.intellisense}
-                        preferences={prefs}
-                        onEdit={(nextVal) => {
-                          setFiles((prev) => ({ ...prev, [splitFile]: nextVal }));
-                        }}
-                      />
-                    ),
+                    editor: (() => {
+                      const splitContent = files[splitFile] ?? "";
+                      const splitMonaco =
+                        languageOverrides[splitFile] ??
+                        detectFileLanguage(splitFile, splitContent).monacoLanguage;
+                      const splitIsLsp = RUNNABLE_LSP_LANGUAGES.has(splitMonaco);
+                      return (
+                        <CoreCodeEditor
+                          value={splitContent}
+                          language={inferLangFromPath(splitFile, selectedLanguage)}
+                          monacoLanguage={splitMonaco}
+                          disableLsp={!splitIsLsp}
+                          filePath={splitFile}
+                          workspaceFiles={files}
+                          registry={runtime.intellisense}
+                          preferences={prefs}
+                          onEdit={(nextVal) => {
+                            setFiles((prev) => ({ ...prev, [splitFile]: nextVal }));
+                          }}
+                        />
+                      );
+                    })(),
                   }
                 : null
             }
+            emptyShortcuts={(() => {
+              const items: EditorEmptyShortcut[] = [
+                {
+                  id: "new-file",
+                  label: "New file",
+                  icon: <FilePlus2 size={14} />,
+                  onSelect: handleNewUntitledFile,
+                },
+              ];
+              const existingFile =
+                (activeFile && activeFile in files ? activeFile : undefined) ??
+                Object.keys(files)[0];
+              if (existingFile) {
+                items.push({
+                  id: "open-file",
+                  label: `Open ${existingFile.split("/").pop() ?? existingFile}`,
+                  icon: <FileTypeIcon filePath={existingFile} size={14} />,
+                  onSelect: () => handleOpenFile(existingFile),
+                });
+              }
+              if (enabledExtensions?.commandPalette !== false) {
+                items.push({
+                  id: "command-palette",
+                  label: "Command palette",
+                  icon: <Command size={14} />,
+                  keybinding: "Mod+P",
+                  onSelect: () => setPaletteOpen(true),
+                });
+              }
+              if (enabledExtensions?.search !== false) {
+                items.push({
+                  id: "search-files",
+                  label: "Find in files",
+                  icon: <Search size={14} />,
+                  keybinding: "Mod+Shift+F",
+                  onSelect: () => layoutOpenWindowRef.current("search"),
+                });
+              }
+              if (enabledExtensions?.settings !== false) {
+                items.push({
+                  id: "open-settings",
+                  label: "Editor settings",
+                  icon: <Settings size={14} />,
+                  keybinding: "Mod+,",
+                  onSelect: () => layoutOpenWindowRef.current("settings"),
+                });
+              }
+              return items;
+            })()}
             saveStatus="Saved"
             diagnosticErrors={diagErrors}
             diagnosticStatus={diagStatus}
-            statusMeta={activeFile}
+            statusMeta={openTabs.length > 0 ? activeFile : "No open files"}
             editor={
               <CoreCodeEditor
                 editorRef={editorRef}
                 value={activeValue}
                 language={activeLang}
+                monacoLanguage={activeFileSyntax.monacoLanguage}
+                disableLsp={!activeFileIsRunnableLsp}
                 filePath={activeFile}
                 workspaceFiles={files}
                 registry={runtime.intellisense}
@@ -815,6 +1127,6 @@ export function DefaultWorkbench({
         onSelectFile={handleOpenFile}
         onClose={() => setPaletteOpen(false)}
       />
-    </>
+    </PwaStatusContext.Provider>
   );
 }

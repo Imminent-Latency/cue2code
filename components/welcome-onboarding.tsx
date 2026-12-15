@@ -31,6 +31,7 @@ import {
   type LanguageId,
 } from "@/lib/languages";
 import { engineReadyForLanguage } from "@/lib/browser-lsp";
+import { classifyRuntimeWarmth } from "@/lib/runtime-status";
 import type { AocConnection } from "@/lib/aoc-bridge";
 import type { LocalOllamaConnection } from "@/lib/local-ollama-bridge";
 import type { SystemsCheckConnection } from "@/lib/systemscheck-bridge";
@@ -404,14 +405,23 @@ export default function WelcomeOnboarding({
                 {ALL_LANGUAGE_IDS.map((langId) => {
                   const cfg = languageConfig(langId);
                   const selected = language === langId;
-                  const readyStatus =
+                  const rawStatus =
                     engineStatuses?.[langId]?.state ??
                     (langId === "java"
                       ? javaStatus
                       : langId === "cpp"
                         ? cppStatus
-                        : "Browser WASM · on demand");
-                  const isReady = engineReadyForLanguage(langId, readyStatus);
+                        : "Not loaded");
+                  const warmth = classifyRuntimeWarmth(langId, rawStatus);
+                  const readyStatus =
+                    warmth.kind === "built-in"
+                      ? "Built-in"
+                      : warmth.kind === "warm"
+                        ? "Warmed up"
+                        : warmth.kind === "cold" || warmth.kind === "sleeping"
+                          ? "Warms on first use"
+                          : warmth.label;
+                  const isReady = engineReadyForLanguage(langId, rawStatus);
                   return (
                     <button
                       key={langId}

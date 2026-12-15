@@ -15,12 +15,10 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Code2,
   Copy,
   CornerLeftUp,
   Edit2,
   FilePlus,
-  FileText,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -35,8 +33,8 @@ import {
   parentFolderPath,
   type FileTreeNode,
 } from "@cue2code/vfs";
+import { FileTypeIcon } from "./file-type-icon";
 
-const CODE_FILE_EXT_RE = /\.(java|cpp|cc|cxx|hpp|hh|hxx|h|ts|tsx|js|jsx|mjs|mts|cjs|cts|py|rs)$/i;
 const DRAG_MIME = "application/x-cue2code-tree-node";
 
 type DragPayload = {
@@ -78,7 +76,7 @@ export function FileExplorer({
 }: {
   files: Record<string, string>;
   folders?: string[];
-  activeFile: string;
+  activeFile?: string;
   activeEntryPath?: string;
   runnableSet?: Set<string>;
   rootDir?: string;
@@ -421,6 +419,15 @@ export function FileExplorer({
         className="aoc-tree-inline-form"
         style={{ paddingLeft: `${depth * 14 + 10}px` }}
       >
+        {creating.kind === "file" ? (
+          <FileTypeIcon
+            filePath={createName || "untitled.txt"}
+            size={14}
+            className="aoc-tree-file-icon"
+          />
+        ) : (
+          <Folder size={14} className="aoc-tree-folder-icon" />
+        )}
         <input
           type="text"
           className="aoc-tree-input"
@@ -703,7 +710,6 @@ export function FileExplorer({
     const isRunnable = runnableSet?.has(node.path) ?? false;
     const isRenaming = renamingPath === node.path;
     const isConfirmingDel = confirmDelete === node.path;
-    const isCode = CODE_FILE_EXT_RE.test(node.name);
     const isDraggingNode = dragging?.path === node.path;
     const canDragRow = canRename && !isRenaming && !busy;
 
@@ -818,11 +824,7 @@ export function FileExplorer({
               onClick={() => onSelectFile(node.path)}
               title={isEntry ? `${node.path} (active Run entry)` : node.path}
             >
-              {isCode ? (
-                <Code2 size={14} className="aoc-tree-file-icon" />
-              ) : (
-                <FileText size={14} className="aoc-tree-file-icon" />
-              )}
+              <FileTypeIcon filePath={node.path} size={14} className="aoc-tree-file-icon" />
               <span className="aoc-tree-name">{node.name}</span>
             </button>
             <div className="aoc-tree-row-actions">
@@ -942,7 +944,7 @@ export function FileExplorer({
           className="aoc-tree-context-item"
           onClick={() => closeAnd(() => onSelectFile(target.path))}
         >
-          <FileText size={14} />
+          <FileTypeIcon filePath={target.path} size={14} />
           <span>Open</span>
         </button>,
       );

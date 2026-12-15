@@ -11,6 +11,7 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronDown,
+  Code2,
   ExternalLink,
   FolderTree,
   LoaderCircle,
@@ -1087,17 +1088,16 @@ export default function SystemsCheckWorkbench({
   };
 
   const closeTab = (filePath: string) => {
-    setOpenTabs((prev) => {
-      const curr = prev[language];
-      if (curr.length <= 1) return prev;
-      const idx = curr.indexOf(filePath);
-      const filtered = curr.filter((p) => p !== filePath);
-      if (activeFile === filePath && filtered.length > 0) {
-        const nextActive = filtered[Math.max(0, idx - 1)] ?? filtered[0];
+    const curr = openTabs[language] ?? [];
+    const idx = curr.indexOf(filePath);
+    const filtered = curr.filter((p) => p !== filePath);
+    setOpenTabs((prev) => ({ ...prev, [language]: filtered }));
+    if (activeFile === filePath && filtered.length > 0) {
+      const nextActive = filtered[Math.max(0, idx - 1)] ?? filtered[0];
+      if (nextActive) {
         setActiveFiles((a) => ({ ...a, [language]: nextActive }));
       }
-      return { ...prev, [language]: filtered };
-    });
+    }
   };
 
   const handleSetEntryFile = async (filePath: string) => {
@@ -1439,8 +1439,9 @@ export default function SystemsCheckWorkbench({
       : null,
   );
 
-  const activeTabs =
-    openTabs[language]?.length > 0 ? openTabs[language] : [activeFile];
+  const activeTabs = (openTabs[language] ?? []).filter(
+    (p) => activeProject.files[p] !== undefined || p === activeFile,
+  );
   const entryShortName = activeEntryPath.split("/").pop() ?? activeEntryPath;
   const starterPath = defaultEntryPath(language, mission.mission);
   const starterFileName = starterPath.split("/").pop() ?? starterPath;
@@ -1827,12 +1828,49 @@ export default function SystemsCheckWorkbench({
       multiFileTabs={features.multiFileTabs}
       singleFileLabel={activeFile}
       openTabs={activeTabs}
-      activeFile={activeFile}
+      activeFile={activeTabs.length > 0 ? activeFile : undefined}
       activeEntryPath={activeEntryPath}
       onSelectTab={openFile}
       onCloseTab={closeTab}
+      emptyShortcuts={[
+        {
+          id: "open-starter",
+          label: `Open ${
+            (activeProject.files[activeEntryPath] !== undefined
+              ? activeEntryPath
+              : activeProject.files[starterPath] !== undefined
+                ? starterPath
+                : Object.keys(activeProject.files)[0] ?? starterPath
+            )
+              .split("/")
+              .pop() ?? starterFileName
+          }`,
+          icon: <Code2 size={14} />,
+          onSelect: () =>
+            openFile(
+              activeProject.files[activeEntryPath] !== undefined
+                ? activeEntryPath
+                : activeProject.files[starterPath] !== undefined
+                  ? starterPath
+                  : Object.keys(activeProject.files)[0] ?? starterPath,
+            ),
+        },
+        {
+          id: "browse-files",
+          label: "Browse project files",
+          icon: <FolderTree size={14} />,
+          onSelect: () => layoutController.openWindow("files"),
+        },
+        {
+          id: "ask-cue",
+          label: "Ask Cue",
+          icon: <Send size={14} />,
+          onSelect: () => layoutController.openWindow("help"),
+        },
+      ]}
       headerControls={
-        <div className="aoc-editor-controls">
+        activeTabs.length > 0 ? (
+          <div className="aoc-editor-controls">
           <ConfirmButton
             key={`${mission.mission}-${language}-${activeFile}`}
             label={`Reset ${starterFileName}`}
@@ -1868,7 +1906,8 @@ export default function SystemsCheckWorkbench({
               setWorkspaceRevision((r) => r + 1);
             }}
           />
-        </div>
+          </div>
+        ) : undefined
       }
       editor={
         <CodeEditor
@@ -1944,7 +1983,11 @@ export default function SystemsCheckWorkbench({
           : undefined
       }
       onRetryDiagnostics={() => setDiagnosticsRetry((v) => v + 1)}
-      statusMeta={`${activeFile} · Part ${activePart} · ${langCfg.badge}`}
+      statusMeta={
+        activeTabs.length > 0
+          ? `${activeFile} · Part ${activePart} · ${langCfg.badge}`
+          : `No open files · Part ${activePart} · ${langCfg.badge}`
+      }
     />
   );
 
@@ -2037,7 +2080,7 @@ export default function SystemsCheckWorkbench({
       render: () => (
         <AocFileTree
           project={activeProject}
-          activeFile={activeFile}
+          activeFile={activeTabs.length > 0 ? activeFile : undefined}
           activeEntryPath={activeEntryPath}
           runnableSet={runnableSet}
           rootLabel={`${missionFolderName(mission.mission)}/${language}`}

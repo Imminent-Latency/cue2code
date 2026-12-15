@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { runtimeFetchInit, workerRuntimeAssetUrl } from "../asset-cache";
+import { fetchCachedRuntimeAsset, workerRuntimeAssetUrl } from "../asset-cache";
 
 const ctx = self as DedicatedWorkerGlobalScope;
 
@@ -29,13 +29,13 @@ const readyPromise = (async () => {
     "/runtimes/python/ruff/ruff_wasm_bg.wasm",
   );
   const ty = await dynamicImport(tyJsUrl);
-  await ty.default(tyWasmUrl);
+  await ty.default({ module_or_path: fetchCachedRuntimeAsset(tyWasmUrl) });
   PositionCtor = ty.Position;
   RangeCtor = ty.Range;
   workspace = new ty.Workspace("/", ty.PositionEncoding.Utf16, {});
 
   try {
-    const res = await fetch(sortedUrl, runtimeFetchInit(sortedUrl));
+    const res = await fetchCachedRuntimeAsset(sortedUrl);
     if (res.ok) {
       const scFiles = (await res.json()) as Record<string, string>;
       for (const [rel, body] of Object.entries(scFiles)) {
@@ -49,7 +49,7 @@ const readyPromise = (async () => {
 
   try {
     const ruff = await dynamicImport(ruffJsUrl);
-    await ruff.default(ruffWasmUrl);
+    await ruff.default({ module_or_path: fetchCachedRuntimeAsset(ruffWasmUrl) });
     ruffWorkspace = new ruff.Workspace(
       ruff.Workspace.defaultSettings(),
       ruff.PositionEncoding.Utf16,

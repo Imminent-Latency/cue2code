@@ -176,6 +176,7 @@ export type LanguageIntelligencePlugin = {
   extensions: string[];
   defaultFilename: string;
   defaultTabSize: number;
+  defaultRulerColumn?: number;
   triggerCharacters: string[];
   markerOwner: string;
   diagnosticsMethod?: string;

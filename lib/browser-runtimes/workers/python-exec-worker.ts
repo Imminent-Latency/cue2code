@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { runtimeFetchInit, workerRuntimeAssetUrl } from "../asset-cache";
+import { fetchCachedRuntimeAsset, workerRuntimeAssetUrl } from "../asset-cache";
 
 const ctx = self as DedicatedWorkerGlobalScope;
 
@@ -24,7 +24,7 @@ async function ensureSortedContainers() {
     const sortedUrl = workerRuntimeAssetUrl(
       "/runtimes/python/sortedcontainers-files.json",
     );
-    const res = await fetch(sortedUrl, runtimeFetchInit(sortedUrl));
+    const res = await fetchCachedRuntimeAsset(sortedUrl);
     if (!res.ok) return;
     const files: Record<string, string> = await res.json();
     for (const [relPath, body] of Object.entries(files)) {

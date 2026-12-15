@@ -31,7 +31,7 @@ export default function AocFileTree({
     files: Record<string, string>;
     folders: string[];
   };
-  activeFile: string;
+  activeFile?: string;
   activeEntryPath: string;
   runnableSet: Set<string>;
   currentDay?: number;

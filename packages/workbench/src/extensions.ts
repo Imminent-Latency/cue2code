@@ -28,6 +28,10 @@ export type StatusBarItemDef = {
   text: string;
   tooltip?: string;
   tone?: "default" | "error" | "warning" | "ok";
+  ariaLabel?: string;
+  ariaExpanded?: boolean;
+  ariaHasPopup?: "listbox" | "menu" | "dialog";
+  className?: string;
   onClick?: () => void;
 };
 
@@ -47,6 +51,11 @@ export type ExtensionDockPaneDef = {
   defaultZone: DockZone;
   allowedZones?: DockZone[];
   defaultCollapsed?: boolean;
+  /**
+   * Controls whether this pane inherits the active workbench theme tokens.
+   * Defaults to `true`; custom panes can set `false` to preserve host styling.
+   */
+  inheritTheme?: boolean;
   badge?: string | number;
   headerActions?: ReactNode;
   render: (ctx: { zone: DockZone; close: () => void }) => ReactNode;

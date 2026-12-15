@@ -1,3 +1,7 @@
 "use client";
 
-export { EditorSurface } from "@cue2code/workbench";
+export {
+  EditorSurface,
+  type EditorEmptyShortcut,
+  type SplitRightGroupProps,
+} from "@cue2code/workbench";

@@ -48,7 +48,7 @@ Bring the new surfaces under the conventions by restructuring presentation only 
 - Run lives once, in the toolbar, next to the language select; the terminal omits its own (`TerminalPane showRun={false}`) and keeps Stop, Clear and Enter-to-run.
 - One status line: the global status bar now receives live diagnostics and shows the engine's own text; the editor footer is omitted (`EditorSurface showStatus={false}`). The always-on "Online (Cache Ready)" item was removed; an "Offline" warning shows only while offline.
 - First visit: the right dock starts collapsed (each extension already asked for that; the preset was dropping `defaultCollapsed`), split initials are left 24 / right 78, and below 900px the left dock starts collapsed too.
-- Language names are readable everywhere ("JavaScript", "C++"). "Cache Offline" became "Save Offline".
+- Language names are readable everywhere ("JavaScript", "C++"). "Cache Offline" became "Install offline" (persisted as `"Installed offline"` via `OfflineAssetManager`).
 - Settings pane: two labelled sections with switches and a 380px cap so controls sit beside their labels. Search, Outline, the command palette and the AI Assistant moved from inline styles to `.wb-*` classes at 12px or larger; the assistant uses the same bubble pattern as Promptbook.
 
 **Workbench shell** ([[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]], [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]], [[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]])
@@ -64,7 +64,7 @@ Bring the new surfaces under the conventions by restructuring presentation only 
 - The calendar's separate meta row was removed (its countdown repeated the next day's card); each day card's language pill shows the real language instead of "Java 25" for everything except C++.
 
 **Settings** ([[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]], [[components/agent-runtime-and-harness/agent-settings-and-routing|Agent Settings and Routing]])
-- The three runtime cards merged into `"Editor languages"` (`"N of 6 languages ready"`, `"Warm up all"`, per-language status/warmup rows, and `"About these runtimes"` disclosure for Third-Party Runtime Notices).
+- The three runtime cards merged into `"Editor languages"` (`"N of 6 installed · M of 6 warmed up"`, `"Warm up all"`, separate `Offline` and `Memory` badges plus `Install`/`Remove` and `Warm up` row actions, and `"About these runtimes"` disclosure for Third-Party Runtime Notices).
 - Each platform preset's explanation is the second line of its option in the `Select`; the row help is one line.
 - The LeetCode `"Extension setup"` disclosure no longer opens by itself when the browser is unsupported.
 

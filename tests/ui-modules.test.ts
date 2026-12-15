@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
@@ -19,6 +20,11 @@ import { initialAocConnection } from "../lib/aoc-bridge";
 import { initialSystemsCheckConnection } from "../lib/systemscheck-bridge";
 import { initialLocalOllamaConnection } from "../lib/local-ollama-bridge";
 import ProblemPrescription from "../components/problem-prescription";
+import IdeSettings from "../components/ide-settings";
+import {
+  classifyRuntimeInstall,
+  classifyRuntimeWarmth,
+} from "../lib/runtime-status";
 import SettingsView from "../components/settings-view";
 import PuzzlesView from "../components/puzzles-view";
 import ConnectionsView from "../components/connections-view";
@@ -1036,4 +1042,142 @@ test("ConnectionsView shows only validated allowed connections, Add more button,
   }));
   assert.match(aiConnHtml, /Extension setup or enable needed/);
   assert.match(aiConnHtml, /Requires Cue2Code Bridge extension/);
+});
+
+test("IdeSettings renders Editor preferences and separates Installed offline vs Warmed up memory states", () => {
+  const html = render(createElement(IdeSettings, {
+    busy: false,
+    javaStatus: "Java ready",
+    cppStatus: "C++23 sleeping",
+    cppDetail: "Paused while window was inactive · warms automatically when active",
+    engineStatuses: {
+      javascript: { state: "JS ready", detail: "ES2024" },
+      python: { state: "Not loaded", detail: "Python 3.14" },
+      typescript: { state: "Warming TS 7…", detail: "Loading @tsrs/wasm" },
+      rust: { state: "Rust unavailable", detail: "Failed to boot" },
+    },
+    cacheSupportedOverride: true,
+    initialCacheStatuses: {
+      java: { language: "java", cachedAssets: 12, totalAssets: 12, ready: true },
+      cpp: { language: "cpp", cachedAssets: 0, totalAssets: 14, ready: false },
+      python: { language: "python", cachedAssets: 0, totalAssets: 12, ready: false },
+      javascript: { language: "javascript", cachedAssets: 4, totalAssets: 4, ready: true },
+      typescript: { language: "typescript", cachedAssets: 2, totalAssets: 9, ready: false },
+      rust: { language: "rust", cachedAssets: 0, totalAssets: 5, ready: false },
+    },
+    onWarmJava: () => {},
+    onWarmCpp: () => {},
+    onWarmEngine: () => {},
+    onOpenDemo: () => {},
+  }));
+  assert.match(html, /Editor preferences/);
+  assert.match(html, /Editor theme/);
+  assert.match(html, /Syntax highlighting/);
+  assert.match(html, /Font family/);
+  assert.match(html, /Font size/);
+  assert.match(html, /Tab size/);
+  assert.match(html, /Page-edge guide/);
+  assert.match(html, /Guide column/);
+  assert.match(html, /Auto \(by language\)/);
+  assert.match(html, /Python 88, Rust 100, others 120/);
+  assert.match(html, /Bounded \(at guide\)/);
+  assert.match(html, /Font ligatures/);
+  assert.match(html, /Settings scope/);
+  assert.match(html, /Rainbow braces/);
+  assert.match(html, /Bracket pair guides/);
+  assert.match(html, /Rainbow tabs/);
+  assert.match(html, /Bram de Haan/);
+  assert.match(html, /Live editor theme and typography preview/);
+
+  // Distinct Installed vs Warmed up summary and per-language states
+  assert.match(html, /2 of 6 installed · 2 of 6 warmed up/);
+  assert.match(html, /Offline/);
+  assert.match(html, /Memory/);
+  assert.match(html, />Installed</);
+  assert.doesNotMatch(html, /Partial \(/);
+  assert.match(html, /2 of 9 files cached from warm-up/);
+  assert.match(html, />Not installed</);
+  assert.match(html, />Warmed up</);
+  assert.match(html, />Built-in</);
+  assert.match(html, />Sleeping</);
+  assert.match(html, />Cold</);
+  assert.match(html, />Warming…</);
+  assert.match(html, />Rust unavailable</);
+  assert.match(html, /Failed to boot/);
+  assert.doesNotMatch(
+    html,
+    /OpenJDK 25 javac WasmGC LSP|Paused while window was inactive|Loading @tsrs\/wasm/,
+  );
+  assert.match(html, /aria-label="Remove Java 25 offline cache"/);
+  assert.match(html, /aria-label="Install Python 3\.14 offline"/);
+  assert.match(html, /aria-label="Warm up Python 3\.14"/);
+  assert.doesNotMatch(html, /needs an internet connection/);
+  assert.doesNotMatch(html, /Standalone IDE|Open standalone IDE/);
+
+  // Web IDE sits under Code while Today and Progress stay top-level in the sidebar
+  const workspaceSrc = readFileSync("components/workspace.tsx", "utf8");
+  const standaloneSrc = readFileSync("components/standalone-ide.tsx", "utf8");
+  const idePageSrc = readFileSync("app/ide/page.tsx", "utf8");
+  assert.match(workspaceSrc, /TOP_LEVEL_NAV_IDS\s*=\s*\["today",\s*"history"\]/);
+  assert.match(workspaceSrc, /id:\s*"code",\s*\n?\s*label:\s*"Code"/);
+  assert.match(workspaceSrc, /id:\s*"ai",\s*\n?\s*label:\s*"AI"/);
+  assert.doesNotMatch(
+    workspaceSrc.match(/id:\s*"code"[\s\S]*?id:\s*"ai"/)?.[0] ?? "",
+    /SIDEBAR_NAV_BY_ID\.history/,
+  );
+  assert.match(workspaceSrc, /sidebar-nav-section/);
+  assert.match(workspaceSrc, /sidebar-nav-heading/);
+  assert.match(workspaceSrc, /href:\s*"\/ide"/);
+  assert.match(workspaceSrc, /label:\s*"Web IDE"/);
+  assert.match(html, /Offline app/);
+  assert.match(standaloneSrc, /title="Cue2Code Web IDE"/);
+  assert.match(idePageSrc, /title: "Cue2Code Web IDE"/);
+  assert.doesNotMatch(standaloneSrc, /browser IDE/i);
+  assert.doesNotMatch(idePageSrc, /browser IDE/i);
+});
+
+test("runtime status classifiers distinguish warmth and offline cache states accurately", () => {
+  assert.equal(classifyRuntimeWarmth("javascript", "JS ready").kind, "built-in");
+  assert.equal(classifyRuntimeWarmth("java", "Java ready").kind, "warm");
+  assert.equal(classifyRuntimeWarmth("python", "Not loaded").kind, "cold");
+  assert.equal(classifyRuntimeWarmth("cpp", "C++23 sleeping").kind, "sleeping");
+  assert.equal(classifyRuntimeWarmth("java", "Warming Java index…").kind, "warming");
+  assert.equal(classifyRuntimeWarmth("rust", "Checking Rust…").kind, "checking");
+  assert.equal(classifyRuntimeWarmth("rust", "Rust unavailable").tone, "warn");
+
+  assert.equal(
+    classifyRuntimeInstall({ cacheSupported: false }).kind,
+    "unsupported",
+  );
+  assert.equal(
+    classifyRuntimeInstall({
+      cacheSupported: true,
+      installing: { completed: 3, total: 9 },
+    }).label,
+    "Installing… 3/9",
+  );
+  assert.equal(
+    classifyRuntimeInstall({
+      cacheSupported: true,
+      approxSizeMb: 15,
+      status: { language: "java", cachedAssets: 12, totalAssets: 12, ready: true },
+    }).kind,
+    "installed",
+  );
+  const partialWarmCache = classifyRuntimeInstall({
+    cacheSupported: true,
+    approxSizeMb: 11,
+    status: { language: "typescript", cachedAssets: 5, totalAssets: 9, ready: false },
+  });
+  assert.equal(partialWarmCache.kind, "not-installed");
+  assert.equal(partialWarmCache.label, "Not installed");
+  assert.match(partialWarmCache.description, /5 of 9 files cached from warm-up/);
+  assert.equal(
+    classifyRuntimeInstall({
+      cacheSupported: true,
+      approxSizeMb: 37,
+      status: { language: "python", cachedAssets: 0, totalAssets: 12, ready: false },
+    }).kind,
+    "not-installed",
+  );
 });

@@ -42,9 +42,11 @@ files:
   - packages/workbench/src/components/editor-surface.tsx
   - packages/workbench/src/components/terminal-pane.tsx
   - packages/workbench/src/components/file-explorer.tsx
+  - packages/workbench/src/components/file-type-icon.tsx
   - packages/workbench/src/workbench.css
   - packages/ide/src/default-workbench.tsx
-last_updated: 2026-12-14
+  - packages/ide/src/offline-settings-section.tsx
+last_updated: 2026-12-15
 status: active
 tags:
   - doctrack/type/feature
@@ -125,6 +127,7 @@ flowchart TD
 
 ## Notes
 - Browser tab titles start with Cue2Code and identify the visible page, showing the current phase and problem name during assessments even when paused.
+- **Sidebar Sections**: Primary workspace navigation keeps **Today** and **Progress** top-level, followed by the **Code** (`Puzzles`, `Web IDE` -> `/ide`) and conditional **AI** (`Agents`, `Eval suite`) sections (`components/workspace.tsx`), collapsing section headings into hairline-divided icon groups at narrow widths (`<= 900px`).
 - **Persistent Shell Invariant**: Both `/` and `[...slug]` render `<Workspace initialPath={...} />`, using `window.history.pushState` instead of Next `<Link>` transitions so timers, `Recorder` buffers, Web Locks, and Monaco/JVM state stay live.
 - **Tab Mount Preservation**: `WorkbenchShell` dock panels and `SplitPane` collapsed halves use `display: none` to keep children mounted, whereas `SettingsView` `PageTabs` sets `keepMounted={false}` so heavy settings panels mount only when active.
 - **Toast Keying Gotcha**: `ToastProvider` tracks dismissal by `(id, contentKey)` so repeated transient errors remain hidden until a counter such as `connectionReshowSeq` changes `contentKey`.

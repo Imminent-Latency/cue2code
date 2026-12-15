@@ -54,7 +54,14 @@ files:
   - lib/java-research.ts
   - lib/cpp-reference.ts
   - lib/cpp-research.ts
-last_updated: 2026-12-14
+  - packages/ide/src/default-workbench.tsx
+  - packages/ide/src/offline-settings-section.tsx
+  - packages/code-editor/src/code-editor.tsx
+  - packages/code-editor/src/types.ts
+  - packages/workbench/src/components/run-config-control.tsx
+  - packages/workbench/src/components/file-type-icon.tsx
+  - packages/vfs/src/pwa.ts
+last_updated: 2026-12-15
 status: active
 tags:
   - doctrack/type/feature
@@ -101,7 +108,8 @@ flowchart TD
 - **Six-Language Browser LSP & WASM Runners** (`lib/browser-lsp/`, `lib/browser-runtimes/`, `toolchains/*`) — Unified `getLanguageEngine(id)` / `LanguageLspEngine` registry + `WorkerLspEngine` RPC bridge (`lib/browser-runtimes/workers/python-lsp-worker.ts`, `ts-check-worker.ts`, `java-lsp-worker.ts`, `rust-lsp-worker.ts`) and unified `runInBrowser()` runner across Pyodide 3.14, QuickJS-NG, `@yowasp/clang`, `@live-codes/java-wasm`, and `@cue2code/rustc-wasm` (`/api/rust/run` local fallback).
 - **Modular Workspace Packages (Phase 2)** (`packages/{vfs,runtimes,intellisense,languages,code-editor,workbench,agents,ide}`, `toolchains/{rustc-wasm,java-lsp-wasm}`) — Decoupled zero-`@/` workspace packages and OSS toolchain packages consumed by Cue2Code via thin host adapters (`lib/cue2code-intellisense.ts`, `components/code-editor.tsx`, `components/workbench/*`, `lib/file-tree.ts`, `lib/workbench-layout.ts`, `lib/java.ts`, `lib/cpp.ts`, `lib/browser-lsp/*`), verified by `tests/package-boundaries.test.ts`.
 - **Full 6-Language IDE IntelliSense & Hybrid Rust (Phase 3)** — Extended `@cue2code/intellisense/monaco` with signature help, definitions, references, symbols, formatting, inlay hints, rename, and `CancellationToken` / `AbortController` cancellation across TeaVM Java WasmGC, Python (`ty_wasm`, `ruffWorkspace`), C++ (`CppEngine`, `lib/cpp-lsp.ts`), JS/TS stdlib declarations, and Hybrid Rust (`lib/rust-lsp.ts`, `/api/rust/lsp`).
-- **Built-in Extensions, Split Groups, AI Assistant & Standalone `/ide` (Phase 4)** — Upgraded `@cue2code/workbench` (`EditorSurface`, `WorkbenchExtensionHost`), added toggleable built-in extensions (`packages/workbench/src/ext/search.tsx`, `outline.tsx`, `command-palette.tsx`, `settings.tsx`, `status-bar.tsx`), `packages/agents/src/ext/ai-assistant.tsx`, `@cue2code/vfs/pwa` (`OfflineAssetManager`, `public/ide-sw.js`, `public/manifest.webmanifest`, `pwa: false` opt-out), and `/ide` (`app/ide/page.tsx`, `components/standalone-ide.tsx`).
+- **Built-in Extensions, Split Groups, AI Assistant & Standalone `/ide` (Phase 4)** — Upgraded `@cue2code/workbench`, added built-in `search`, `outline`, `command-palette`, `settings`, and `status-bar` extensions, the Cue4Code assistant (`ai-assistant.tsx`), `RunConfigControl` (`5s`–`60s` presets and `1 to 300s` custom timeout), and `@cue2code/vfs/pwa` (`IdeOfflineSettingsSection` for PWA app install and offline languages in Settings).
+- **Editor Themes, Per-Language Overrides & File Icons** — Separates `bracketPairGuides` (default `false`) from `bracketPairColorization` (default `true`), supports scoped `languageOverrides` (`resolveEditorPreferencesForLanguage`) across `EditorSettingsPanel` and `IdeSettings` (with a global font/ligatures row above the scoped 3×3 switch grid), and renders pure-vector `FileTypeIcon` glyphs in `FileExplorer`, `EditorSurface`, search, command palette, and status bar pickers.
 
 > [!info]- Details: browser WASM language runtimes and phase-3 LSP symbols
 > - **Browser LSP workers & runners**: `lib/browser-runtimes/workers/rust-lsp-worker.ts` runs instant clean-room syntax checks and lazy `rustc.wasm --emit metadata` diagnostics; `runInBrowser()` bundles Pyodide 3.14 (`+ sortedcontainers`), QuickJS-NG WASM (`+ @datastructures-js/*`, `lodash`, Sucrase), `@yowasp/clang`, `@live-codes/java-wasm` TeaVM OpenJDK 25, and `@cue2code/rustc-wasm` (`rustc.wasm`, `sysroot-wasip1.bundle`, Cranelift wasm32-wasip1 + WASI in `rust-exec-worker.ts`).
