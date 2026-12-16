@@ -40,6 +40,7 @@
     "eval:coaching:rollout": "tsx tools/coaching-model-eval.ts --mode=rollout",
     "eval:publish-snapshot": "tsx tools/export-eval-snapshot.ts",
     "dev:test": "npm run prepare-app && node tools/practice-server.mjs test",
+    "verify:ide-tooling": "node tools/verify-ide-tooling.mjs",
     "practice:backup": "node tools/practice-server.mjs backup",
     "practice:restore": "node tools/practice-server.mjs restore"
   },

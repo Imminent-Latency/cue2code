@@ -72,7 +72,11 @@ files:
   - packages/workbench/src/components/run-config-control.tsx
   - packages/workbench/src/components/file-type-icon.tsx
   - packages/vfs/src/pwa.ts
-last_updated: 2026-12-15
+  - tools/ide-tooling-fixtures.mjs
+  - tools/verify-ide-tooling.mjs
+  - tests/ide-tooling-fixtures.test.ts
+  - .agents/skills/ide-tooling-qa/SKILL.md
+last_updated: 2026-12-16
 status: active
 tags:
   - doctrack/type/feature
@@ -121,6 +125,7 @@ flowchart TD
 - **Full 7-Language IDE IntelliSense & Hybrid Rust (Phase 3)** — Extended `@cue2code/intellisense/monaco` with signature help, definitions, references, symbols, formatting, inlay hints, rename, and `CancellationToken` / `AbortController` cancellation across TeaVM Java WasmGC, Python (`ty_wasm`, `ruffWorkspace`), C++ (`CppEngine`, `lib/cpp-lsp.ts`), JS/TS stdlib declarations, Hybrid Rust (`lib/rust-lsp.ts`, `/api/rust/lsp`), and Roslyn C# 14 (`csharp-lsp-worker.ts`).
 - **Built-in Extensions, Split Groups, AI Assistant & Standalone `/ide` (Phase 4)** — Upgraded `@cue2code/workbench`, added built-in `search`, `outline`, `command-palette`, `settings`, and `status-bar` extensions, the Cue4Code assistant (`ai-assistant.tsx`), `RunConfigControl` (`5s`–`60s` presets and `1 to 300s` custom timeout), and `@cue2code/vfs/pwa` (`IdeOfflineSettingsSection` for PWA app install and offline languages in Settings).
 - **Editor Themes, Per-Language Overrides & File Icons** — Separates `bracketPairGuides` (default `false`) from `bracketPairColorization` (default `true`), supports scoped `languageOverrides` (`resolveEditorPreferencesForLanguage`) across `EditorSettingsPanel` and `IdeSettings` (with a global font/ligatures row above the scoped 3×3 switch grid), and renders pure-vector `FileTypeIcon` glyphs in `FileExplorer`, `EditorSurface`, search, command palette, and status bar pickers.
+- **Cross-Language IDE Tooling QA Harness** (`tools/ide-tooling-fixtures.mjs`, `tools/verify-ide-tooling.mjs`, `tests/ide-tooling-fixtures.test.ts`, `.agents/skills/ide-tooling-qa/SKILL.md`) — Playwright end-to-end verification suite (`npm run verify:ide-tooling`) covering all 7 languages plus `json`/`toml`/`yaml`/`dotenv`/`markdown` syntax highlighting, `@tsrs/wasm` JSON diagnostic normalization (`normalizeTsrsDiagnostics` reading `fileName`, `text`, and 0-indexed `startPosition`/`endPosition` in `ts-check-worker.ts`), Monaco squiggles, hover, autocomplete filtering & acceptance, WASM execution, and screenshot gallery generation.
 
 > [!info]- Details: browser WASM language runtimes and phase-3 LSP symbols
 > - **Browser LSP workers & runners**: `lib/browser-runtimes/workers/rust-lsp-worker.ts` runs instant clean-room syntax checks and lazy `rustc.wasm --emit metadata` diagnostics; `runInBrowser()` bundles Pyodide 3.14 (`+ sortedcontainers`), QuickJS-NG WASM (`+ @datastructures-js/*`, `lodash`, Sucrase), `@yowasp/clang`, `@live-codes/java-wasm` TeaVM OpenJDK 25, and `@cue2code/rustc-wasm` (`rustc.wasm`, `sysroot-wasip1.bundle`, Cranelift wasm32-wasip1 + WASI in `rust-exec-worker.ts`).
@@ -136,6 +141,7 @@ flowchart TD
 - `lib/java.ts` & `lib/java-completions.ts` & `lib/java-imports.ts` — Browser `JavaEngine` and auto-import completion/quick-fix adapters
 - `lib/cpp.ts` & `lib/cpp-lsp.ts` & `app/api/cpp/lsp/route.ts` — Client `CppEngine`, local HTTP JSON-RPC route, and `CppLspServer`
 - `components/editor-spelling.ts`, `lib/spelling.ts`, `lib/spelling-client.ts`, `lib/spelling-worker.ts` — Comment-only `nspell` Web Worker spellchecker
+- `tools/ide-tooling-fixtures.mjs`, `tools/verify-ide-tooling.mjs`, `tests/ide-tooling-fixtures.test.ts` — 7-language + config Playwright IDE tooling QA harness & HTML screenshot gallery generator
 - `lib/java-reference.ts`, `lib/java-research.ts`, `lib/cpp-reference.ts`, `lib/cpp-research.ts` — Official API/JLS/cppreference/eel.is readers and OpenJDK/libc++/libstdc++ research harnesses
 
 ## Dependencies
