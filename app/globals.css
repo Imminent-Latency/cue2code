@@ -8100,6 +8100,9 @@ a.ai-usage:hover {
 .onboarding-option-grid.two-col {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.onboarding-option-grid.two-col > .onboarding-option-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
 .onboarding-option-grid.three-col {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -8372,7 +8375,7 @@ a.ai-usage:hover {
     grid-template-columns: 1fr;
   }
 }
-/* Six short language cards keep two columns until phone width. */
+/* Language cards keep two columns until phone width; an odd trailing card spans both columns. */
 @media (max-width: 520px) {
   .onboarding-option-grid.two-col {
     grid-template-columns: 1fr;

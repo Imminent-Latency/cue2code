@@ -100,7 +100,7 @@ export async function probeAocBridge(
       version: meta.version,
       label: "Extension missing Advent of Code permission",
       detail:
-        "Bridge responded, but site access to https://adventofcode.com/* is disabled in chrome://extensions.",
+        "Bridge responded, but site access to https://adventofcode.com/* is not granted in Cue2Code Bridge options.",
       actionLabel: "Re-check permissions",
       checkedAt: now,
     };

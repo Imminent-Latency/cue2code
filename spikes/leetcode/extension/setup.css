@@ -37,6 +37,7 @@ h3 { font-size: 14px; }
 }
 .header .muted { margin-top: 4px; color: var(--muted); font-size: 13px; }
 
+section + section { margin-top: 28px; }
 .section-heading { margin: 24px 0 12px; }
 .section-heading p { margin-top: 4px; color: var(--text-2); }
 
@@ -51,7 +52,7 @@ h3 { font-size: 14px; }
 
 .site {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 124px auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 16px;
   padding: 16px 20px;
@@ -98,8 +99,10 @@ button {
 }
 
 button:hover:enabled { background: var(--panel-hover); }
-button[data-grant] { border-color: var(--mint); color: var(--mint); }
-button[data-grant]:hover:enabled { background: var(--mint); color: var(--well); }
+button[data-grant],
+button[data-signin] { border-color: var(--mint); color: var(--mint); }
+button[data-grant]:hover:enabled,
+button[data-signin]:hover:enabled { background: var(--mint); color: var(--well); }
 button:disabled { opacity: 0.6; cursor: default; }
 
 :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }

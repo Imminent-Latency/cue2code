@@ -86,7 +86,7 @@ export default function PuzzlesView({
     <div className="page-content puzzles-page">
       <PageHeader
         title="Puzzles"
-        description="Untimed engineering and coding puzzle collections solved in your workspace."
+        description="Coding and engineering puzzle collections solved in your workspace."
       />
       <PageTabs
         aria-label="Puzzle collections"

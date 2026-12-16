@@ -76,7 +76,7 @@ export default function AocView(props: AocViewProps) {
       >
         <span>
           {checking ? "Checking for Cue2Code Bridge…" : missing
-            ? "Install the extension and allow access to adventofcode.com. You can browse puzzles without signing in."
+            ? "Install Cue2Code Bridge to browse Advent of Code puzzles. Sign in is only needed for personal inputs and answer submissions."
             : connection.detail}
         </span>
       </EmptyState>
@@ -85,7 +85,7 @@ export default function AocView(props: AocViewProps) {
   if (embedded) return gatePanel;
   return (
     <div className="page-content aoc-page">
-      <PageHeader title="Advent of Code" description="Cue2Code Bridge is required to open Advent of Code puzzles in this workspace." />
+      <PageHeader title="Advent of Code" description="An annual advent calendar of small programming puzzles by Eric Wastl." />
       {gatePanel}
     </div>
   );
@@ -316,9 +316,9 @@ function AocCalendarView({
     <div className="sc-manifest-bar">
       <div className="sc-manifest-meta">
         <span>
-          {connection.isSignedIn
-            ? "Untimed winter puzzles in six languages."
-            : "Sign in to Advent of Code for your personal input, stars and answer submissions."}
+          An annual advent calendar of small programming puzzles by Eric Wastl.
+          {!connection.isSignedIn &&
+            " Sign in for your personal input, stars and answer submissions."}
         </span>{" "}
         <a
           className="aoc-site-link"
@@ -479,9 +479,9 @@ function AocCalendarView({
         title="Advent of Code 2026"
         description={
           <>
-            {connection.isSignedIn
-              ? "Untimed winter puzzles in six languages."
-              : "Sign in to Advent of Code for your personal input, stars and answer submissions."}{" "}
+            An annual advent calendar of small programming puzzles by Eric Wastl.
+            {!connection.isSignedIn &&
+              " Sign in for your personal input, stars and answer submissions."}{" "}
             <a
               className="aoc-site-link"
               href={`https://adventofcode.com/${AOC_YEAR}`}

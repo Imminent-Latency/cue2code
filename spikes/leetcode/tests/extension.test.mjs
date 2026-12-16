@@ -99,9 +99,9 @@ test('judge diagnostics send no executable payload and never repeat a rejected P
   for(const {url,options} of requests){assert.match(url,/two-sum\/(interpret_solution|submit)\/$/);assert.deepEqual(JSON.parse(options.body),{});}
   assert.ok(result.every(r=>r.error.includes('CSRF')));assert.doesNotMatch(JSON.stringify(result),/private/);
 });
-test('package has minimal core permissions, lazy optional permissions, and only LeetCode, AoC, Systems Check, and Local Ollama optional access',async()=>{
+test('package has minimal core permissions, pre-granted AoC/Systems Check host access, and optional LeetCode/Local Ollama access',async()=>{
   const manifest=JSON.parse(await readFile(new URL('../extension/manifest.json',import.meta.url),'utf8'));
-  assert.deepEqual(manifest.permissions,['storage']);assert.deepEqual(manifest.optional_permissions,['cookies','declarativeNetRequestWithHostAccess','nativeMessaging']);assert.equal(manifest.host_permissions,undefined);assert.deepEqual(manifest.optional_host_permissions,['https://leetcode.com/*','https://adventofcode.com/*','https://systemscheck.dev/*','http://127.0.0.1/*','http://localhost/*']);assert.equal(manifest.content_scripts,undefined);
+  assert.deepEqual(manifest.permissions,['storage','declarativeNetRequestWithHostAccess']);assert.deepEqual(manifest.optional_permissions,['cookies','nativeMessaging']);assert.deepEqual(manifest.host_permissions,['https://adventofcode.com/*','https://systemscheck.dev/*']);assert.deepEqual(manifest.optional_host_permissions,['https://leetcode.com/*','http://127.0.0.1/*','http://localhost/*']);assert.equal(manifest.content_scripts,undefined);
 });
 test('preparing the unpacked bridge preserves its identity, guided setup and optional permissions', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'cue2code-extension-'));
@@ -477,17 +477,17 @@ test('background worker handles permissionsStatus, requestPermissions scopes, an
       onAdded:{addListener:fn=>permAddedListeners.push(fn)},
       async contains(q){
         if(q.origins?.includes('https://leetcode.com/*'))return grantedPerms.has('leetcode');
-        if(q.origins?.includes('https://adventofcode.com/*'))return grantedPerms.has('aoc');
-        if(q.origins?.includes('https://systemscheck.dev/*'))return grantedPerms.has('systemscheck');
+        if(q.origins?.includes('https://adventofcode.com/*'))return grantedPerms.has('aoc')&&!q.permissions?.includes('cookies');
+        if(q.origins?.includes('https://systemscheck.dev/*'))return grantedPerms.has('systemscheck')&&!q.permissions?.includes('cookies');
         if(q.origins?.includes('http://127.0.0.1/*')||q.origins?.includes('http://localhost/*'))return grantedPerms.has('ollama');
         if(q.permissions?.includes('nativeMessaging'))return grantedPerms.has('nativeMessaging');
-        if(q.permissions?.includes('declarativeNetRequestWithHostAccess'))return grantedPerms.has('leetcode')||grantedPerms.has('aoc')||grantedPerms.has('systemscheck')||grantedPerms.has('ollama');
+        if(q.permissions?.includes('declarativeNetRequestWithHostAccess'))return true;
         return grantedPerms.has(keyFor(q));
       },
       async request(q){
         if(q.origins?.includes('https://leetcode.com/*')){grantedPerms.add('leetcode');exposeCookiesApi=true;return true;}
-        if(q.origins?.includes('https://adventofcode.com/*')){grantedPerms.add('aoc');exposeCookiesApi=true;return true;}
-        if(q.origins?.includes('https://systemscheck.dev/*')){grantedPerms.add('systemscheck');exposeCookiesApi=true;return true;}
+        if(q.origins?.includes('https://adventofcode.com/*')){grantedPerms.add('aoc');return true;}
+        if(q.origins?.includes('https://systemscheck.dev/*')){grantedPerms.add('systemscheck');return true;}
         if(q.origins?.includes('http://127.0.0.1/*')||q.origins?.includes('http://localhost/*')){grantedPerms.add('ollama');return true;}
         if(q.permissions?.includes('nativeMessaging')){grantedPerms.add('nativeMessaging');return true;}
         return false;
@@ -518,10 +518,17 @@ test('background worker handles permissionsStatus, requestPermissions scopes, an
     const initialStatus=await callBg({protocol:1,op:'permissionsStatus'});
     assert.equal(initialStatus.ok,true);
     assert.equal(initialStatus.data.leetcodePermission,false);
+    assert.equal(initialStatus.data.aocPermission,false);
     assert.equal(initialStatus.data.systemsCheckPermission,false);
     assert.equal(initialStatus.data.localOllamaPermission,false);
     assert.equal(initialStatus.data.nativeMessagingPermission,false);
     assert.equal(cookieChangedListeners.length,0);
+
+    // AoC and Systems Check host permission checks do not require optional cookies permission.
+    grantedPerms.add('aoc');
+    const pregrantedCheck=await callBg({protocol:1,op:'permissionsStatus'});
+    assert.equal(pregrantedCheck.data.aocPermission,true);
+    assert.equal(pregrantedCheck.data.hasAocSessionCookie,false);
 
     const blockedLocalLlm=await callBg({protocol:1,op:'localLlmRequest',args:{url:'http://127.0.0.1:11434/api/tags',method:'GET'}});
     assert.equal(blockedLocalLlm.ok,false);
@@ -624,9 +631,10 @@ test('packageExtension produces browser-specific archives with the same stable v
   assert.equal(ffEntries['chromium-background.mjs'],undefined);
   assert.ok(ffEntries[ffManifest.background.page]);
   assert.equal(ffManifest.browser_specific_settings.gecko.id,'bridge@cue2code.com');
+  assert.deepEqual(ffManifest.host_permissions,sideloadManifest.host_permissions);
   assert.deepEqual(ffManifest.optional_host_permissions,sideloadManifest.optional_host_permissions);
   assert.deepEqual(ffManifest.optional_permissions,['cookies']);
-  assert.ok(ffManifest.permissions.includes('declarativeNetRequestWithHostAccess'));
+  assert.equal(ffManifest.permissions.filter((p)=>p==='declarativeNetRequestWithHostAccess').length,1);
   assert.deepEqual(ffManifest.content_scripts[0].js,['firefox-content.js']);
   assert.ok(ffManifest.content_scripts[0].matches.includes('https://localhost/*'));
   assert.equal(ffManifest.content_scripts[0].all_frames,undefined);
@@ -909,4 +917,37 @@ test('LeetCodeClient and Bridge support C# (csharp) starters, run, and submit',a
   assert.equal(runJob.remoteId,'runcode_csharp_1');
   const submitCall=requests.find(r=>r.url.includes('/interpret_solution/'));
   assert.equal(submitCall.opts.body.lang,'csharp');
+});
+
+test('AocBrowserSession and SystemsCheckBrowserSession work for authenticated actions without optional cookies API and setup.html offers puzzle sign-in',async()=>{
+  const aocUrls=[];
+  const aocSession=new AocBrowserSession({
+    cookies:{isAvailable:()=>false,get:async()=>{throw new Error('should not inspect cookies');}},
+    fetcher:async url=>{
+      aocUrls.push(url);
+      return {ok:false,status:400,text:async()=>'Puzzle inputs differ by user. Please log in.'};
+    },
+  });
+  await assert.rejects(aocSession.requestText('/2026/day/1/input',{authenticated:true}),err=>err.code==='SIGNED_OUT');
+  assert.deepEqual(aocUrls,['https://adventofcode.com/2026/day/1/input']);
+
+  const scUrls=[];
+  const scSession=new SystemsCheckBrowserSession({
+    cookies:{isAvailable:()=>false,get:async()=>{throw new Error('should not inspect cookies');}},
+    fetcher:async url=>{
+      scUrls.push(url);
+      return {ok:true,status:200,url:'https://systemscheck.dev/login?next=/missions/1/input',text:async()=>''};
+    },
+  });
+  await assert.rejects(scSession.requestText('/missions/1/input',{authenticated:true}),err=>err.code==='SIGNED_OUT');
+  assert.deepEqual(scUrls,['https://systemscheck.dev/missions/1/input']);
+
+  const setupHtml=await readFile(new URL('../extension/setup.html',import.meta.url),'utf8');
+  assert.match(setupHtml,/data-scope="leetcode"/);
+  assert.match(setupHtml,/data-scope="ollama"/);
+  assert.doesNotMatch(setupHtml,/data-scope="aoc"/);
+  assert.doesNotMatch(setupHtml,/data-scope="systemscheck"/);
+  assert.match(setupHtml,/data-puzzle="aoc"[\s\S]*data-signin/);
+  assert.match(setupHtml,/data-puzzle="systemscheck"[\s\S]*data-signin/);
+  assert.doesNotMatch(setupHtml,/data-puzzle="aoc"[\s\S]*data-remove/);
 });
