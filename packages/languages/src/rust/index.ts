@@ -25,6 +25,10 @@ export const RUST_UNAVAILABLE_STATE = "Rust unavailable";
 const RUST_TOKEN_RE =
   /r(#*)"[\s\S]*?"\1|"(?:\\[\s\S]|[^"\\\r\n])*(?:"|(?=\r|\n|$))|'(?:\\(?:[nrt0\\'"]|x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]{1,6}\})|[^'\\\r\n])'|\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)/g;
 
+export function shouldOfferRustSnippets(linePrefix: string): boolean {
+  return !/(?:\.|::)\s*$/.test(linePrefix);
+}
+
 export const rustSnippets: SnippetDef[] = [
   { label: "pr", detail: "println! output", insertText: 'println!("${1:{}}", ${2});$0' },
   {
@@ -206,6 +210,7 @@ export function createRustIntelligencePlugin(
       documentSymbols: true,
     },
     snippets: rustSnippets,
+    shouldOfferSnippets: shouldOfferRustSnippets,
     commentWordScanner: (source) =>
       extractCommentWords(source, RUST_TOKEN_RE, isCStyleComment),
     runnableDetector: (source, filePath) => {

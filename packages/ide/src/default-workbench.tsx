@@ -620,6 +620,7 @@ export function DefaultWorkbench({
 
   const handleRun = useCallback(async () => {
     if (!onRun || busy || !runTarget.entryPath) return;
+    layoutOpenWindowRef.current("terminal");
     const parsedArgs = parseRunArgs(runConfig.args);
     const firstArg = parsedArgs[0];
     const cleanFirstArg = firstArg?.replace(/^\/+/, "");
