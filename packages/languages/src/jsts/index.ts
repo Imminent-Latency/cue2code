@@ -47,6 +47,10 @@ export const tsSnippets: SnippetDef[] = [
   },
 ];
 
+export function shouldOfferJsTsSnippets(linePrefix: string): boolean {
+  return !/(?:\.|\?\.)\s*$/.test(linePrefix);
+}
+
 let configuredMonacoSignature = "";
 
 export function configureMonacoJsTsDefaults(monaco: any, extraLibs: ExtraLib[] = []) {
@@ -62,6 +66,7 @@ export function configureMonacoJsTsDefaults(monaco: any, extraLibs: ExtraLib[] =
   if (isFirst) {
     const opts = {
       target: tsLang.ScriptTarget.ES2024,
+      lib: ["es2024"],
       module: tsLang.ModuleKind.ESNext,
       moduleResolution: tsLang.ModuleResolutionKind.NodeJs,
       allowNonTsExtensions: true,
@@ -185,6 +190,7 @@ export function createJavaScriptIntelligencePlugin(
     usesBuiltInMonacoDiagnostics: true,
     capabilities: { diagnostics: true, completion: true },
     snippets: jsSnippets,
+    shouldOfferSnippets: shouldOfferJsTsSnippets,
     configureMonaco: (monaco, libs) =>
       configureMonacoJsTsDefaults(monaco, libs.length ? libs : defaultHooks.extraLibs),
     commentWordScanner: (source) =>
@@ -216,6 +222,7 @@ export function createTypeScriptIntelligencePlugin(
     usesBuiltInMonacoCompletions: true,
     capabilities: { diagnostics: true, completion: true },
     snippets: tsSnippets,
+    shouldOfferSnippets: shouldOfferJsTsSnippets,
     configureMonaco: (monaco, libs) =>
       configureMonacoJsTsDefaults(monaco, libs.length ? libs : defaultHooks.extraLibs),
     commentWordScanner: (source) =>

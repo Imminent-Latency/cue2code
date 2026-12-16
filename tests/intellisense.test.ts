@@ -12,23 +12,38 @@ import { attachIntelliSensePlugin } from "@cue2code/intellisense/monaco";
 import {
   extractPythonDocumentSymbols,
   createPythonIntelligencePlugin,
+  pythonCompletionSortText,
+  shouldOfferPythonSnippets,
   unshiftPythonResponse,
 } from "@cue2code/languages/python";
 import {
   createJavaIntelligencePlugin,
   JavaEngine,
+  rankJavaCompletionItems,
+  shouldOfferJavaSnippets,
 } from "@cue2code/languages/java";
 import {
   createCppIntelligencePlugin,
   CppEngine,
+  rankCppCompletionItems,
   resolveStableBrowserCppPreludeWithExtractor,
   sanitizeBrowserCppCompletionResult,
+  shouldOfferCppSnippets,
 } from "@cue2code/languages/cpp";
 import {
   createJsTsPacks,
   DEFAULT_JSTS_STDLIB_DTS,
+  shouldOfferJsTsSnippets,
 } from "@cue2code/languages/jsts";
-import { createRustIntelligencePlugin } from "@cue2code/languages/rust";
+import {
+  createRustIntelligencePlugin,
+  shouldOfferRustSnippets,
+} from "@cue2code/languages/rust";
+import {
+  createCSharpIntelligencePlugin,
+  rankCSharpCompletionItems,
+  shouldOfferCSharpSnippets,
+} from "@cue2code/languages/csharp";
 import { serializeHostContextKey } from "@cue2code/code-editor";
 import {
   handleRustWorkerMessage,
@@ -751,4 +766,217 @@ test("serializeHostContextKey produces identical keys across distinct object ref
   assert.equal(serializeHostContextKey(undefined), "");
   assert.equal(serializeHostContextKey(first), serializeHostContextKey(second));
   assert.notEqual(serializeHostContextKey(first), serializeHostContextKey(changed));
+});
+
+test("unshiftPythonResponse ranks locals/publics by relevance ahead of keywords, auto-imports, privates, dunders, and noisy encodings imports", () => {
+  const map: CoordinateMap = {
+    toEnginePosition: (p) => p,
+    toUserPosition: (p) => p,
+    toEngineRange: (r) => r,
+    toUserRange: (r) => r,
+    isSyntheticLine: () => false,
+  };
+
+  const ranked = unshiftPythonResponse(
+    "completion",
+    {
+      items: [
+        { label: "continue", kind: 14 },
+        { label: "count", kind: 6 },
+        { label: "codec", kind: 6, detail: "from encodings.cp932" },
+        { label: "__add__", kind: 2 },
+        { label: "_internal", kind: 6 },
+        {
+          label: "deque",
+          kind: 7,
+          detail: "from collections",
+          additionalTextEdits: [
+            {
+              range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
+              newText: "from collections import deque\n",
+            },
+          ],
+        },
+        { label: "compile", kind: 3 },
+        { label: "__custom_first__", sortText: "0_custom" },
+      ],
+    },
+    map,
+    "",
+  ) as Array<{ label: string; sortText: string }>;
+
+  const sortedWithoutExplicit = ranked
+    .filter((item) => item.label !== "__custom_first__")
+    .sort((a, b) => a.sortText.localeCompare(b.sortText))
+    .map((item) => item.label);
+  assert.deepEqual(sortedWithoutExplicit, [
+    "count",
+    "compile",
+    "continue",
+    "deque",
+    "_internal",
+    "__add__",
+    "codec",
+  ]);
+
+  const preserved = ranked.find((item) => item.label === "__custom_first__");
+  assert.equal(preserved?.sortText, "0_custom");
+  assert.equal(
+    pythonCompletionSortText({ label: "append" }, 0) <
+      pythonCompletionSortText({ label: "__add__" }, 0),
+    true,
+  );
+
+  assert.equal(shouldOfferPythonSnippets("items."), false);
+  assert.equal(shouldOfferPythonSnippets("items. "), false);
+  assert.equal(shouldOfferPythonSnippets("    "), true);
+});
+
+test("Cross-language completion ranking and snippet guards keep relevant items first across JS/TS, Java, C++, Rust, and C#", () => {
+  // JS/TS snippet guards and QuickJS ambient declarations
+  assert.equal(shouldOfferJsTsSnippets("nums."), false);
+  assert.equal(shouldOfferJsTsSnippets("nums?."), false);
+  assert.equal(shouldOfferJsTsSnippets("  const x = "), true);
+  assert.match(DEFAULT_JSTS_STDLIB_DTS, /declare const console:/);
+  assert.match(DEFAULT_JSTS_STDLIB_DTS, /declare function readFileText/);
+  assert.match(DEFAULT_JSTS_STDLIB_DTS, /declare function readStdin/);
+
+  // Java ranking & snippet guard
+  assert.equal(shouldOfferJavaSnippets("list."), false);
+  assert.equal(shouldOfferJavaSnippets("List::"), false);
+  assert.equal(shouldOfferJavaSnippets("    "), true);
+  const javaNonMember = rankJavaCompletionItems(
+    [
+      { label: "toString", kind: 2, detail: "String toString()" },
+      { label: "TextOutputCallback", kind: 7, detail: "javax.security.auth.callback.TextOutputCallback" },
+      { label: "ArrayList", kind: 7, detail: "java.util.ArrayList" },
+      { label: "total", kind: 6, detail: "int" },
+    ],
+    false,
+  ).sort((a, b) => (a.sortText ?? "").localeCompare(b.sortText ?? ""));
+  assert.deepEqual(
+    javaNonMember.map((i) => i.label),
+    ["total", "ArrayList", "toString", "TextOutputCallback"],
+  );
+  const javaMember = rankJavaCompletionItems(
+    [
+      { label: "equals", kind: 2 },
+      { label: "hashCode", kind: 2 },
+      { label: "add", kind: 2 },
+    ],
+    true,
+  ).sort((a, b) => (a.sortText ?? "").localeCompare(b.sortText ?? ""));
+  assert.deepEqual(
+    javaMember.map((i) => i.label),
+    ["add", "equals", "hashCode"],
+  );
+
+  // C++ ranking, filterText fix, and snippet guard
+  assert.equal(shouldOfferCppSnippets("nums."), false);
+  assert.equal(shouldOfferCppSnippets("std::"), false);
+  assert.equal(shouldOfferCppSnippets("ptr->"), false);
+  const cppRanked = rankCppCompletionItems(
+    [
+      { label: "ranges::to<Cont>()", kind: 3, filterText: "to", sortText: "10_to" },
+      { label: "totalorder(x, y)", kind: 3, sortText: "20_totalorder" },
+      { label: "total", kind: 6, detail: "int", sortText: "30_total" },
+      {
+        label: "sort(ExecutionPolicy &&exec, It first, It last)",
+        kind: 3,
+        sortText: "15_sort",
+      },
+      { label: "sorted_equivalent_t", kind: 7, sortText: "15_sorted_eq" },
+      { label: "sort(It first, It last)", kind: 3, sortText: "18_sort" },
+    ],
+    false,
+  );
+  const rangesItem = cppRanked.find((i: any) => i.label.startsWith("ranges::to"));
+  assert.equal(rangesItem.filterText, "ranges::to");
+  const cppOrder = [...cppRanked]
+    .sort((a: any, b: any) => a.sortText.localeCompare(b.sortText))
+    .map((i: any) => i.label);
+  assert.equal(cppOrder[0], "total");
+  assert.ok(
+    cppOrder.indexOf("sort(It first, It last)") <
+      cppOrder.indexOf("sorted_equivalent_t"),
+  );
+  assert.ok(
+    cppOrder.indexOf("sorted_equivalent_t") <
+      cppOrder.indexOf("sort(ExecutionPolicy &&exec, It first, It last)"),
+  );
+
+  // Rust worker completions (dot vs ::, user structs, locals, Function kind) & snippet guard
+  assert.equal(shouldOfferRustSnippets("v."), false);
+  assert.equal(shouldOfferRustSnippets("Vec::"), false);
+  assert.equal(shouldOfferRustSnippets("    "), true);
+
+  const vecDot = handleRustWorkerMessage({
+    type: "completion",
+    content: "fn main() {\n    let mut v = vec![1, 2, 3];\n    v.\n}\n",
+    line: 2,
+    character: 6,
+  });
+  assert.equal(vecDot.items[0]?.label, "push");
+  assert.ok(!vecDot.items.some((i: any) => i.label === "new" || i.label === "with_capacity"));
+
+  const vecPath = handleRustWorkerMessage({
+    type: "completion",
+    content: "fn main() {\n    let v: Vec<i32> = Vec::\n}\n",
+    line: 1,
+    character: 27,
+  });
+  assert.deepEqual(
+    vecPath.items.map((i: any) => i.label),
+    ["new", "with_capacity"],
+  );
+
+  const fooDot = handleRustWorkerMessage({
+    type: "completion",
+    content: "struct Foo { x: i32 }\nimpl Foo { fn bump(&mut self) {} }\nfn main() {\n    let foo = Foo { x: 1 };\n    foo.\n}\n",
+    line: 4,
+    character: 8,
+  });
+  assert.deepEqual(
+    fooDot.items.map((i: any) => i.label),
+    ["x", "bump"],
+  );
+
+  const unknownDot = handleRustWorkerMessage({
+    type: "completion",
+    content: "fn main() {\n    mystery.\n}\n",
+    line: 1,
+    character: 12,
+  });
+  assert.equal(unknownDot.items.length, 0);
+
+  const topLevelRust = handleRustWorkerMessage({
+    type: "completion",
+    content: "fn helper(param_a: i32) -> i32 { param_a }\nfn main() {\n    let half = 2;\n    h\n}\n",
+    line: 3,
+    character: 5,
+  });
+  assert.equal(topLevelRust.items[0]?.label, "half");
+  assert.equal(topLevelRust.items[0]?.kind, 6);
+  const helperEntry = topLevelRust.items.find((i: any) => i.label === "helper");
+  assert.equal(helperEntry?.kind, 3);
+
+  // C# ranking & snippet guard
+  assert.equal(shouldOfferCSharpSnippets("nums."), false);
+  assert.equal(shouldOfferCSharpSnippets("nums?."), false);
+  assert.equal(shouldOfferCSharpSnippets("global::"), false);
+  assert.equal(createCSharpIntelligencePlugin().capabilities.completion, true);
+  const csharpMember = rankCSharpCompletionItems(
+    [
+      { label: "Aggregate", kind: 2, detail: "char Aggregate<char>(...)" },
+      { label: "AsSpan", kind: 2, detail: "ReadOnlySpan<char> AsSpan()" },
+      { label: "Equals", kind: 2, detail: "bool Equals(object obj)" },
+      { label: "Contains", kind: 2, detail: "bool string.Contains(string value)" },
+      { label: "Length", kind: 10, detail: "int string.Length" },
+    ],
+    true,
+  ).sort((a, b) => a.sortText.localeCompare(b.sortText));
+  assert.deepEqual(
+    csharpMember.map((i) => i.label),
+    ["Contains", "Length", "Aggregate", "AsSpan", "Equals"],
+  );
 });

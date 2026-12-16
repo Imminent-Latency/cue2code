@@ -29,10 +29,30 @@ export const LANGUAGE_TOOLING_FIXTURES = {
       snippet: ["items: list[int] = [1, 2, 3]", "items", ""].join("\n"),
       line: 2,
       column: 6,
-      typeText: ".app",
-      expectedItems: ["append"],
+      typeText: ".",
+      expectedItems: ["append", "pop"],
+      forbidFirstPrefix: "__",
       acceptCheck: true,
     },
+    rankingChecks: [
+      {
+        name: "local variable beats builtins",
+        snippet: ["def solve(count: int) -> int:", "    co", "    return count", ""].join(
+          "\n",
+        ),
+        line: 2,
+        column: 7,
+        expectedTopItem: "count",
+        forbiddenTopPrefixes: ["__"],
+      },
+      {
+        name: "no snippet after dot",
+        snippet: ["items: list[int] = [1, 2, 3]", "items.pr", ""].join("\n"),
+        line: 2,
+        column: 9,
+        expectNoSuggest: true,
+      },
+    ],
     hoverCase: {
       line: 5,
       column: 16,
@@ -67,6 +87,26 @@ export const LANGUAGE_TOOLING_FIXTURES = {
       expectedItems: ["push"],
       acceptCheck: true,
     },
+    rankingChecks: [
+      {
+        name: "member method beats snippet",
+        snippet: ["const nums = [1, 2, 3];", "nums.for", ""].join("\n"),
+        line: 2,
+        column: 9,
+        expectedTopItem: "forEach",
+        forbiddenItems: ["fori"],
+      },
+      {
+        name: "no DOM globals in QuickJS",
+        snippet: ["function f(count) {", "  const copy = count;", "  co", "}", ""].join(
+          "\n",
+        ),
+        line: 3,
+        column: 5,
+        expectedAnyItems: ["copy", "count"],
+        forbiddenItems: ["cookieStore", "CompositionEvent", "ConstantSourceNode"],
+      },
+    ],
     hoverCase: {
       line: 3,
       column: 28,
@@ -115,6 +155,24 @@ export const LANGUAGE_TOOLING_FIXTURES = {
       expectedItems: ["label"],
       acceptCheck: true,
     },
+    rankingChecks: [
+      {
+        name: "member method beats snippet",
+        snippet: ["const nums: number[] = [1, 2, 3];", "nums.for", ""].join("\n"),
+        line: 2,
+        column: 9,
+        expectedTopItem: "forEach",
+        forbiddenItems: ["fori"],
+      },
+      {
+        name: "no DOM globals in QuickJS",
+        snippet: ["function f(total: number) {", "  to", "}", ""].join("\n"),
+        line: 2,
+        column: 5,
+        expectedTopItem: "total",
+        forbiddenItems: ["TouchEvent", "ToggleEvent", "toolbar"],
+      },
+    ],
     hoverCase: {
       line: 7,
       column: 12,
@@ -170,6 +228,40 @@ export const LANGUAGE_TOOLING_FIXTURES = {
       expectedItems: ["size"],
       acceptCheck: true,
     },
+    rankingChecks: [
+      {
+        name: "member method beats snippet",
+        snippet: [
+          "import java.util.*;",
+          "public class Main {",
+          "  public static void main(String[] args) {",
+          "    List<Integer> list = new ArrayList<>();",
+          "    list.for",
+          "  }",
+          "}",
+          "",
+        ].join("\n"),
+        line: 5,
+        column: 13,
+        expectedTopItem: "forEach",
+        forbiddenItems: ["foreach", "fori"],
+      },
+      {
+        name: "local variable beats toString",
+        snippet: [
+          "public class Main {",
+          "  public static void main(String[] args) {",
+          "    int total = 10;",
+          "    to",
+          "  }",
+          "}",
+          "",
+        ].join("\n"),
+        line: 4,
+        column: 7,
+        expectedTopItem: "total",
+      },
+    ],
     hoverCase: {
       line: 9,
       column: 42,
@@ -227,6 +319,33 @@ export const LANGUAGE_TOOLING_FIXTURES = {
       expectedItems: ["push_back"],
       acceptCheck: true,
     },
+    rankingChecks: [
+      {
+        name: "std::sort beats ExecutionPolicy",
+        snippet: [
+          "#include <algorithm>",
+          "#include <vector>",
+          "int main() {",
+          "  std::so",
+          "  return 0;",
+          "}",
+          "",
+        ].join("\n"),
+        line: 4,
+        column: 10,
+        expectedTopPattern: /^sort\((?!ExecutionPolicy)/,
+        forbiddenTopPrefixes: ["sort(ExecutionPolicy", "sorted_equivalent"],
+      },
+      {
+        name: "local variable beats ranges::to",
+        snippet: ["int main() {", "  int total = 42;", "  to", "  return 0;", "}", ""].join(
+          "\n",
+        ),
+        line: 3,
+        column: 5,
+        expectedTopItem: "total",
+      },
+    ],
     hoverCase: {
       line: 8,
       column: 10,
@@ -271,6 +390,67 @@ export const LANGUAGE_TOOLING_FIXTURES = {
       expectedItems: ["push"],
       acceptCheck: true,
     },
+    rankingChecks: [
+      {
+        name: "Vec dot shows push without new",
+        snippet: ["fn main() {", "    let mut v = vec![1, 2, 3];", "    v", "}", ""].join(
+          "\n",
+        ),
+        line: 3,
+        column: 6,
+        typeText: ".",
+        expectedTopItem: "push",
+        forbiddenItems: ["new", "with_capacity"],
+      },
+      {
+        name: "Vec:: shows new without push",
+        snippet: ["fn main() {", "    let v: Vec<i32> = Vec", "}", ""].join("\n"),
+        line: 2,
+        column: 26,
+        typeText: "::",
+        expectedTopItem: "new",
+        forbiddenItems: ["push", "pop", "len"],
+      },
+      {
+        name: "user struct fields without Vec fallback",
+        snippet: [
+          "struct Foo { x: i32 }",
+          "fn main() {",
+          "    let foo = Foo { x: 1 };",
+          "    foo.",
+          "}",
+          "",
+        ].join("\n"),
+        line: 4,
+        column: 9,
+        expectedTopItem: "x",
+        forbiddenItems: ["binary_search", "push", "pop"],
+      },
+      {
+        name: "method beats snippet after dot",
+        snippet: ["fn main() {", "    let mut v = vec![1, 2, 3];", "    v.pr", "}", ""].join(
+          "\n",
+        ),
+        line: 3,
+        column: 9,
+        expectedTopItem: "partition_point",
+        forbiddenItems: ["pr"],
+      },
+      {
+        name: "local let binding ranks first",
+        snippet: [
+          "fn helper(x: i32) -> i32 { x + 1 }",
+          "fn main() {",
+          "    let half = 2;",
+          "    h",
+          "}",
+          "",
+        ].join("\n"),
+        line: 4,
+        column: 6,
+        expectedTopItem: "half",
+      },
+    ],
     hoverCase: {
       line: 5,
       column: 22,
@@ -317,6 +497,38 @@ export const LANGUAGE_TOOLING_FIXTURES = {
       expectedItems: ["Add"],
       acceptCheck: true,
     },
+    rankingChecks: [
+      {
+        name: "string intrinsic members beat LINQ",
+        snippet: ['string text = "hello";', "text.", ""].join("\n"),
+        line: 2,
+        column: 6,
+        expectedAnyItems: ["Contains", "EndsWith", "Clone", "CompareTo"],
+        forbiddenItems: [
+          "Aggregate",
+          "AggregateBy",
+          "All",
+          "Any",
+          "AsParallel",
+          "AsQueryable",
+          "AsSpan",
+        ],
+        forbiddenTopPrefixes: ["Aggregate", "All", "Any", "Append", "As"],
+      },
+      {
+        name: "List ForEach beats snippet",
+        snippet: [
+          "using System.Collections.Generic;",
+          "var nums = new List<int> { 1, 2, 3 };",
+          "nums.for",
+          "",
+        ].join("\n"),
+        line: 3,
+        column: 9,
+        expectedTopItem: "ForEach",
+        forbiddenItems: ["foreach", "fori"],
+      },
+    ],
     hoverCase: {
       line: 6,
       column: 7,
@@ -447,6 +659,7 @@ export function renderIdeToolingReportHtml(report) {
         <td>${pill(checks.clean?.ok)}</td>
         <td>${pill(checks.diagnostics?.ok)} <small>${checks.diagnostics?.markerCount ?? 0} markers</small></td>
         <td>${pill(checks.completion?.ok)} <small>${checks.completion?.items?.length ?? 0} items</small></td>
+        <td>${pill(checks.ranking ? checks.ranking.ok : null)} <small>${checks.ranking?.passed ?? 0}/${checks.ranking?.total ?? 0}</small></td>
         <td>${pill(checks.hover ? checks.hover.ok : null)}</td>
         <td>${pill(checks.run ? checks.run.ok : null)}</td>
         <td class="num">${entry.durationMs ?? 0} ms</td>
@@ -493,6 +706,10 @@ export function renderIdeToolingReportHtml(report) {
           <div>
             <span class="label">Completion items</span>
             <p>${escapeHtml((c.completion?.items ?? []).slice(0, 8).join(", ") || c.completion?.error || "—")}</p>
+          </div>
+          <div>
+            <span class="label">Completion ranking</span>
+            <p>${escapeHtml(c.ranking ? (c.ranking.ok ? `${c.ranking.passed}/${c.ranking.total} checks passed` : c.ranking.error || "Failed") : "Skipped")}</p>
           </div>
           <div>
             <span class="label">Hover</span>
@@ -606,6 +823,7 @@ export function renderIdeToolingReportHtml(report) {
         <th>Clean check</th>
         <th>Error diagnostics</th>
         <th>Code completion</th>
+        <th>Ranking</th>
         <th>Hover</th>
         <th>Execution</th>
         <th class="num">Duration</th>

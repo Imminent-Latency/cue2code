@@ -338,24 +338,6 @@ async function ensureTerminalCollapsed(page) {
   }
 }
 
-async function ensureTerminalExpanded(page) {
-  const expandBtn = page
-    .locator('button[aria-label="Expand bottom pane"]:visible')
-    .first();
-  if ((await expandBtn.count()) > 0) {
-    await expandBtn.click();
-    await page.waitForTimeout(150);
-    return;
-  }
-  const railBtn = page
-    .locator('button[aria-label="Terminal"][aria-pressed="false"]:visible')
-    .first();
-  if ((await railBtn.count()) > 0) {
-    await railBtn.click();
-    await page.waitForTimeout(150);
-  }
-}
-
 function matchesExpectedCompletion(label, expected) {
   return (
     label === expected ||
@@ -453,6 +435,17 @@ async function runCompletionCheck(page, completionCase, timeoutMs) {
       };
     }
 
+    if (
+      completionCase.forbidFirstPrefix &&
+      items[0]?.startsWith(completionCase.forbidFirstPrefix)
+    ) {
+      return {
+        ok: false,
+        items: items.slice(0, 12),
+        error: `Expected top completion item not to start with "${completionCase.forbidFirstPrefix}", got "${items[0]}"`,
+      };
+    }
+
     return {
       ok: true,
       items: items.slice(0, 12),
@@ -502,9 +495,142 @@ async function acceptMatchedCompletion(page, matchedLabel, matchedExpected) {
   }
 }
 
+async function runRankingChecks(page, rankingChecks, timeoutMs) {
+  if (!Array.isArray(rankingChecks) || rankingChecks.length === 0) {
+    return null;
+  }
+  const results = [];
+  for (const rc of rankingChecks) {
+    await page.keyboard.press("Escape");
+    await ensureTerminalCollapsed(page);
+    await setActiveEditorContent(page, rc.snippet, {
+      lineNumber: rc.line,
+      column: rc.column,
+    });
+    await page.evaluate(({ line, column }) => {
+      const m = window.monaco;
+      const ed =
+        m.editor.getEditors().find((e) => !e.getOption(m.editor.EditorOption.readOnly)) ??
+        m.editor.getEditors()[0];
+      ed.focus();
+      ed.setPosition({ lineNumber: line, column });
+    }, rc);
+    await page.waitForTimeout(150);
+
+    if (rc.typeText) {
+      const triggerChar = rc.typeText[0];
+      const filterText = rc.typeText.slice(1);
+      await page.keyboard.type(triggerChar, { delay: 30 });
+      await page.waitForTimeout(600);
+      if ((await page.locator(".monaco-editor .suggest-widget.visible").count()) === 0) {
+        await page.evaluate(() => {
+          const m = window.monaco;
+          const ed =
+            m.editor.getEditors().find((e) => !e.getOption(m.editor.EditorOption.readOnly)) ??
+            m.editor.getEditors()[0];
+          ed.focus();
+          ed.trigger("ide-qa", "editor.action.triggerSuggest", {});
+        });
+        await page.waitForTimeout(400);
+      }
+      if (filterText) {
+        await page.keyboard.type(filterText, { delay: 35 });
+      }
+    } else {
+      await page.evaluate(() => {
+        const m = window.monaco;
+        const ed =
+          m.editor.getEditors().find((e) => !e.getOption(m.editor.EditorOption.readOnly)) ??
+          m.editor.getEditors()[0];
+        ed.focus();
+        ed.trigger("ide-qa", "editor.action.triggerSuggest", {});
+      });
+    }
+
+    const readSuggestItems = () =>
+      page.evaluate(() => {
+        const widget = document.querySelector(".monaco-editor .suggest-widget.visible");
+        if (!widget) return [];
+        return [...widget.querySelectorAll(".monaco-list-row .label-name")]
+          .map((el) => (el.textContent ?? "").trim())
+          .filter((txt) => txt && txt !== "Loading..." && txt !== "No suggestions.");
+      });
+
+    let items = [];
+    if (rc.expectNoSuggest) {
+      await page.waitForTimeout(1400);
+      items = await readSuggestItems();
+    } else {
+      const deadline = Date.now() + Math.min(timeoutMs, 10_000);
+      while (Date.now() < deadline) {
+        items = await readSuggestItems();
+        if (items.length > 0) {
+          await page.waitForTimeout(300);
+          items = await readSuggestItems();
+          break;
+        }
+        await page.waitForTimeout(200);
+      }
+    }
+
+    let err = "";
+    if (rc.expectNoSuggest) {
+      if (items.length > 0) {
+        err = `Expected no completions, got [${items.slice(0, 6).join(", ")}]`;
+      }
+    } else if (items.length === 0) {
+      err = "Suggest widget did not open";
+    } else if (
+      rc.expectedTopItem &&
+      !matchesExpectedCompletion(items[0] ?? "", rc.expectedTopItem)
+    ) {
+      err = `Expected #1 "${rc.expectedTopItem}", got #1 "${items[0]}" (top: ${items.slice(0, 5).join(", ")})`;
+    } else if (rc.expectedTopPattern && !rc.expectedTopPattern.test(items[0] ?? "")) {
+      err = `Expected #1 matching ${rc.expectedTopPattern}, got #1 "${items[0]}"`;
+    } else if (
+      rc.expectedAnyItems &&
+      !rc.expectedAnyItems.some((exp) =>
+        items.some((label) => matchesExpectedCompletion(label, exp)),
+      )
+    ) {
+      err = `Missing any of [${rc.expectedAnyItems.join(", ")}] in [${items.slice(0, 10).join(", ")}]`;
+    } else if (
+      Array.isArray(rc.forbiddenTopPrefixes) &&
+      rc.forbiddenTopPrefixes.some((p) => (items[0] ?? "").startsWith(p))
+    ) {
+      err = `Forbidden #1 prefix hit: "${items[0]}"`;
+    } else if (Array.isArray(rc.forbiddenItems)) {
+      const bad = rc.forbiddenItems.find((f) =>
+        items.some((label) => matchesExpectedCompletion(label, f)),
+      );
+      if (bad) {
+        err = `Forbidden completion "${bad}" surfaced in [${items.slice(0, 10).join(", ")}]`;
+      }
+    }
+
+    await page.keyboard.press("Escape");
+    results.push({
+      name: rc.name,
+      ok: !err,
+      items: items.slice(0, 10),
+      ...(err ? { error: err } : {}),
+    });
+  }
+
+  const failed = results.filter((r) => !r.ok);
+  return {
+    ok: failed.length === 0,
+    passed: results.length - failed.length,
+    total: results.length,
+    checks: results,
+    ...(failed.length > 0
+      ? { error: failed.map((f) => `${f.name}: ${f.error}`).join("; ") }
+      : {}),
+  };
+}
+
 async function runExecutionCheck(page, fixture, timeoutMs, screenshotPath) {
   try {
-    await ensureTerminalExpanded(page);
     await page.click("button.wb-run-main-btn:has-text('Run')");
     await page.waitForFunction(
       (expected) => document.body.innerText.includes(expected),
@@ -745,6 +871,11 @@ async function main() {
         }
         await page.keyboard.press("Escape");
         checks.completion = comp;
+
+        // 4. Autocomplete ranking & relevance checks.
+        if (Array.isArray(fixture.rankingChecks) && fixture.rankingChecks.length > 0) {
+          checks.ranking = await runRankingChecks(page, fixture.rankingChecks, opts.timeoutMs);
+        }
       } catch (err) {
         langError = err instanceof Error ? err.message : String(err);
       }
@@ -755,13 +886,14 @@ async function main() {
         Boolean(checks.clean?.ok) &&
         Boolean(checks.diagnostics?.ok) &&
         Boolean(checks.completion?.ok) &&
+        (!checks.ranking || checks.ranking.ok) &&
         (!checks.hover || checks.hover.ok) &&
         (!checks.run || checks.run.ok);
 
       const durationMs = Date.now() - langStart;
       if (!opts.json) {
         console.log(
-          `  [${ok ? "PASS" : "FAIL"}] ${fixture.label}: syntax=${checks.syntax?.colorCount ?? 0} clean=${Boolean(checks.clean?.ok)} err=${Boolean(checks.diagnostics?.ok)} comp=${Boolean(checks.completion?.ok)} hover=${checks.hover ? checks.hover.ok : "skip"} run=${checks.run ? checks.run.ok : "skip"} (${durationMs}ms)`,
+          `  [${ok ? "PASS" : "FAIL"}] ${fixture.label}: syntax=${checks.syntax?.colorCount ?? 0} clean=${Boolean(checks.clean?.ok)} err=${Boolean(checks.diagnostics?.ok)} comp=${Boolean(checks.completion?.ok)} rank=${checks.ranking ? `${checks.ranking.passed}/${checks.ranking.total}` : "skip"} hover=${checks.hover ? checks.hover.ok : "skip"} run=${checks.run ? checks.run.ok : "skip"} (${durationMs}ms)`,
         );
       }
 
@@ -806,7 +938,7 @@ async function main() {
         const c = l.checks;
         const status = l.ok ? "PASS" : "FAIL";
         console.log(
-          `  [${status}] ${l.label.padEnd(13)} syntax=${c.syntax?.colorCount ?? 0} clean=${Boolean(c.clean?.ok)} err=${Boolean(c.diagnostics?.ok)} comp=${Boolean(c.completion?.ok)} hover=${c.hover ? c.hover.ok : "skip"} run=${c.run ? c.run.ok : "skip"} (${l.durationMs}ms)`,
+          `  [${status}] ${l.label.padEnd(13)} syntax=${c.syntax?.colorCount ?? 0} clean=${Boolean(c.clean?.ok)} err=${Boolean(c.diagnostics?.ok)} comp=${Boolean(c.completion?.ok)} rank=${c.ranking ? `${c.ranking.passed}/${c.ranking.total}` : "skip"} hover=${c.hover ? c.hover.ok : "skip"} run=${c.run ? c.run.ok : "skip"} (${l.durationMs}ms)`,
         );
         if (!l.ok) {
           for (const [k, v] of Object.entries(c)) {

@@ -318,11 +318,19 @@ export class CSharpEngine implements LanguageLspEngine {
       }
     }
 
+    const isCompletion = method === "completion";
+    const isMemberAccess = isCompletion && (() => {
+      const pos = payload.position as { line?: number; character?: number } | undefined;
+      const lines = String(payload.text ?? "").split(/\r?\n/);
+      const linePrefix = (lines[pos?.line ?? 0] ?? "").slice(0, pos?.character ?? 0);
+      return /\.\s*[A-Za-z_@0-9]*$/.test(linePrefix);
+    })();
+
     if (this.fallbackActive && this.fallbackTransport) {
       const res = (await this.fallbackTransport(method, payload)) as
         | { result?: any }
         | undefined;
-      return mapCSharpResponse(method, res?.result ?? null, map);
+      return mapCSharpResponse(method, res?.result ?? null, map, isMemberAccess);
     }
 
     const worker = this.worker;
@@ -353,8 +361,147 @@ export class CSharpEngine implements LanguageLspEngine {
       }
     });
     this.lastVerifiedAt = Date.now();
-    return mapCSharpResponse(method, result, activeMap);
+    return mapCSharpResponse(method, result, activeMap, isMemberAccess);
   }
+}
+
+export const CSHARP_OBJECT_METHODS = new Set([
+  "Equals",
+  "GetHashCode",
+  "GetType",
+  "ToString",
+  "ReferenceEquals",
+]);
+
+export const CSHARP_PURE_EXTENSION_NAMES = new Set([
+  "Aggregate",
+  "AggregateBy",
+  "All",
+  "Any",
+  "AsEnumerable",
+  "AsMemory",
+  "AsParallel",
+  "AsQueryable",
+  "AsSpan",
+  "Average",
+  "Cast",
+  "Chunk",
+  "CommonPrefixLength",
+  "ContainsAny",
+  "ContainsAnyExcept",
+  "ContainsAnyInRange",
+  "CountBy",
+  "DefaultIfEmpty",
+  "Distinct",
+  "DistinctBy",
+  "ElementAt",
+  "ElementAtOrDefault",
+  "EnumerateLines",
+  "EnumerateRunes",
+  "Except",
+  "ExceptBy",
+  "First",
+  "FirstOrDefault",
+  "GroupBy",
+  "GroupJoin",
+  "IndexOfAnyExcept",
+  "Intersect",
+  "IntersectBy",
+  "Last",
+  "LastIndexOfAnyExcept",
+  "LastOrDefault",
+  "LeftJoin",
+  "LongCount",
+  "Max",
+  "MaxBy",
+  "Min",
+  "MinBy",
+  "OfType",
+  "Order",
+  "OrderBy",
+  "OrderByDescending",
+  "OrderDescending",
+  "Overlaps",
+  "Prepend",
+  "RightJoin",
+  "Select",
+  "SelectMany",
+  "SequenceEqual",
+  "Shuffle",
+  "Single",
+  "SingleOrDefault",
+  "Skip",
+  "SkipLast",
+  "SkipWhile",
+  "SplitAny",
+  "Sum",
+  "Take",
+  "TakeLast",
+  "TakeWhile",
+  "ThenBy",
+  "ThenByDescending",
+  "ToDictionary",
+  "ToHashSet",
+  "ToList",
+  "ToLookup",
+  "TryGetNonEnumeratedCount",
+  "Union",
+  "UnionBy",
+  "Where",
+  "Zip",
+]);
+
+export const CSHARP_OVERLAPPING_EXTENSION_NAMES = new Set([
+  "Append",
+  "Concat",
+  "Contains",
+  "Count",
+  "Index",
+  "Join",
+  "Reverse",
+  "ToArray",
+]);
+
+function isCSharpExtensionCompletion(item: any): boolean {
+  const label = String(item?.label ?? "");
+  const detail = String(item?.detail ?? "");
+  if (CSHARP_PURE_EXTENSION_NAMES.has(label)) return true;
+  if (
+    item?.kind === 2 &&
+    CSHARP_OVERLAPPING_EXTENSION_NAMES.has(label) &&
+    detail.includes(`${label}<`)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Ranks C# member completions so intrinsic type members appear ahead of
+ * LINQ / MemoryExtensions reduced extensions and `System.Object` methods.
+ */
+export function rankCSharpCompletionItems(items: any[], isMemberAccess: boolean): any[] {
+  return items.map((item) => {
+    if (!item || typeof item !== "object") return item;
+    const label = String(item.label ?? "");
+    const existingSort = typeof item.sortText === "string" ? item.sortText : "";
+    const isObjectMethod = CSHARP_OBJECT_METHODS.has(label);
+
+    if (isMemberAccess) {
+      const tier = isObjectMethod
+        ? "3"
+        : isCSharpExtensionCompletion(item)
+          ? "2"
+          : "1";
+      return { ...item, sortText: `${tier}_${label.toLowerCase()}_${label}` };
+    }
+
+    if (existingSort.startsWith("0_") || item.kind === 14) {
+      return item;
+    }
+    const tier = item.kind === 2 && isObjectMethod ? "3" : "1";
+    return { ...item, sortText: `${tier}_${label.toLowerCase()}_${label}` };
+  });
 }
 
 function unshiftCompletionItem(item: any, map: CoordinateMap) {
@@ -379,7 +526,12 @@ function unshiftCompletionItem(item: any, map: CoordinateMap) {
   return out;
 }
 
-function mapCSharpResponse(method: string, result: any, map: CoordinateMap) {
+function mapCSharpResponse(
+  method: string,
+  result: any,
+  map: CoordinateMap,
+  isMemberAccess = false,
+) {
   if (result == null) return result;
   if (method === "diagnostics" && Array.isArray(result)) {
     return result
@@ -392,12 +544,18 @@ function mapCSharpResponse(method: string, result: any, map: CoordinateMap) {
   }
   if (method === "completion") {
     if (Array.isArray(result)) {
-      return result.map((item) => unshiftCompletionItem(item, map));
+      return rankCSharpCompletionItems(
+        result.map((item) => unshiftCompletionItem(item, map)),
+        isMemberAccess,
+      );
     }
     if (Array.isArray(result?.items)) {
       return {
         ...result,
-        items: result.items.map((item: any) => unshiftCompletionItem(item, map)),
+        items: rankCSharpCompletionItems(
+          result.items.map((item: any) => unshiftCompletionItem(item, map)),
+          isMemberAccess,
+        ),
       };
     }
   }

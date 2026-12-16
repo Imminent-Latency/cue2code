@@ -26,9 +26,14 @@ export {
   CSHARP_SLEEPING_STATE,
   CSharpEngine,
   DEFAULT_CSHARP_DETAIL,
+  rankCSharpCompletionItems,
   type CSharpEngineOptions,
-};
+} from "./engine";
 export { findCSharpRunnableLines, maskCSharpSource };
+
+export function shouldOfferCSharpSnippets(linePrefix: string): boolean {
+  return !/(?:\.|\?\.|::|->)\s*$/.test(linePrefix);
+}
 
 const CSHARP_TOKEN_RE =
   /"""[\s\S]*?(?:"""|$)|\$?@"(?:""|[^"])*(?:"|$)|"(?:\\[\s\S]|[^"\\\r\n])*(?:"|(?=\r|\n|$))|'(?:\\[\s\S]|[^'\\\r\n])*(?:'|(?=\r|\n|$))|\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)/g;
@@ -69,6 +74,7 @@ export function createCSharpIntelligencePlugin(
       format: true,
     },
     snippets: csharpSnippets,
+    shouldOfferSnippets: shouldOfferCSharpSnippets,
     commentWordScanner: (source) =>
       extractCommentWords(source, CSHARP_TOKEN_RE, isCStyleComment),
     runnableDetector: (source, filePath) => {

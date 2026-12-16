@@ -11,7 +11,11 @@ import {
   runtimeWorkerUrl,
   type LanguageRuntimePlugin,
 } from "@cue2code/runtimes";
-import { javaCompletions } from "./completions";
+import {
+  javaCompletions,
+  rankJavaCompletionItems,
+  rankJavaCompletionResult,
+} from "./completions";
 import { JavaEngine } from "./engine";
 import {
   importForCompletion,
@@ -37,8 +41,12 @@ export {
   resolveJavaAutoImport,
   resolveJavaDocumentUri,
 };
-export { javaCompletions };
+export { javaCompletions, rankJavaCompletionItems };
 export { findJavaRunnableLines, maskJavaSource };
+
+export function shouldOfferJavaSnippets(linePrefix: string): boolean {
+  return !/(?:\.|::)\s*$/.test(linePrefix);
+}
 
 export const javaSnippets: SnippetDef[] = [
   { label: "sout", detail: "Print a line", insertText: "System.out.println(${1});$0" },
@@ -81,14 +89,22 @@ export function createJavaIntelligencePlugin(
       format: true,
     },
     snippets: javaSnippets,
+    shouldOfferSnippets: shouldOfferJavaSnippets,
     commentWordScanner: (source) =>
       extractCommentWords(source, DEFAULT_C_STYLE_TOKEN_RE, isCStyleComment),
     runnableDetector: (source, filePath) => {
       if (filePath && !filePath.toLowerCase().endsWith(".java")) return [];
       return findJavaRunnableLines(source);
     },
-    provideCompletions: (request, text, position, cancelled) =>
-      javaCompletions(request, text, position, cancelled),
+    provideCompletions: async (request, text, position, cancelled) => {
+      const result = await javaCompletions(request, text, position, cancelled);
+      if (cancelled()) return result;
+      const linePrefix = (text.split(/\r?\n/)[position.line] ?? "").slice(
+        0,
+        position.character,
+      );
+      return rankJavaCompletionResult(result, /\.\s*[\w$]*$/.test(linePrefix));
+    },
     postProcessCompletion: (item, doc) => ({
       ...item,
       _autoImport: resolveJavaAutoImport("java", doc.source, item, doc.line),

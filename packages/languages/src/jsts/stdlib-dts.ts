@@ -1,4 +1,13 @@
 export const DEFAULT_JSTS_STDLIB_DTS = `
+declare const console: {
+  log(...data: any[]): void;
+  info(...data: any[]): void;
+  warn(...data: any[]): void;
+  error(...data: any[]): void;
+};
+declare function readFileText(path: string): string;
+declare function readStdin(): string;
+
 declare module "@datastructures-js/priority-queue" {
   export class PriorityQueue<T = number> {
     constructor(compare: (a: T, b: T) => number, values?: T[]);

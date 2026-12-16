@@ -134,6 +134,68 @@ export function sanitizeBrowserCppCompletionResult(
   return result;
 }
 
+/**
+ * Ranks C++23 completions so in-scope variables appear ahead of stdlib functions,
+ * preserves clangd's relevance order, demotes parallel `ExecutionPolicy` overloads
+ * and `*_t` tag structs, and stops `ranges::to` from hijacking `"to"` via `filterText`.
+ */
+export function rankCppCompletionItems(
+  result: any,
+  isMemberOrPathAccess = false,
+): any {
+  if (!result) return result;
+  const rankItem = (item: any) => {
+    if (!item || typeof item !== "object") return item;
+    const cleanLabel = String(item.label ?? "").replace(/^\s*(?:•\s*)?/, "");
+    const kind = Number(item.kind ?? 0);
+    const detail = String(item.detail ?? "");
+
+    let filterText = item.filterText;
+    if (
+      cleanLabel.includes("::") &&
+      typeof filterText === "string" &&
+      filterText.length > 0 &&
+      !filterText.includes("::")
+    ) {
+      filterText = cleanLabel.replace(/[<(\s].*$/, "");
+    }
+
+    const isReserved = cleanLabel.startsWith("_");
+    const isExecPolicy =
+      /\bExecutionPolicy\b/.test(cleanLabel) || /\bExecutionPolicy\b/.test(detail);
+    const isTagType =
+      (/_t(?:<|$|\s)/.test(cleanLabel) && (kind === 7 || kind === 22)) ||
+      (kind === 6 && /^const\s+[A-Za-z0-9_:]*_t\b/.test(detail));
+    const isLocalVar =
+      !isMemberOrPathAccess &&
+      (kind === 6 || kind === 5 || kind === 21) &&
+      !isReserved &&
+      !isTagType;
+
+    const tier = isReserved
+      ? "5"
+      : isExecPolicy
+        ? "4"
+        : isTagType
+          ? "3"
+          : isLocalVar
+            ? "0"
+            : "1";
+    const baseSort = String(item.sortText ?? cleanLabel);
+
+    return {
+      ...item,
+      ...(filterText !== undefined ? { filterText } : {}),
+      sortText: `${tier}_${baseSort}`,
+    };
+  };
+  if (Array.isArray(result)) return result.map(rankItem);
+  if (Array.isArray(result.items)) {
+    return { ...result, items: result.items.map(rankItem) };
+  }
+  return result;
+}
+
 export function extractBrowserCppCodeActionEdits(
   action: any,
   targetUri: string,
@@ -534,13 +596,22 @@ export class CppEngine implements LanguageLspEngine {
 
     const workspaceFiles = data.workspaceFiles as Record<string, string> | undefined;
     const isMultiFile = workspaceFiles && Object.keys(workspaceFiles).length > 1;
+    const isMemberOrPathAccess = (() => {
+      if (method !== "completion") return false;
+      const pos = data.position as { line?: number; character?: number } | undefined;
+      const lines = String(data.text ?? "").split(/\r?\n/);
+      const linePrefix = (lines[pos?.line ?? 0] ?? "").slice(0, pos?.character ?? 0);
+      return /(?:\.|->|::)\s*[A-Za-z_0-9]*$/.test(linePrefix);
+    })();
 
     if (isMultiFile && this.fallbackTransport) {
       try {
         const res = await this.fallbackTransport(method, data, signal);
         if (res !== undefined) {
           this.lastVerifiedAt = Date.now();
-          return res.result;
+          return method === "completion"
+            ? rankCppCompletionItems(res.result, isMemberOrPathAccess)
+            : res.result;
         }
       } catch {
         /* Fall back cleanly to active-file browser clangd */
@@ -601,7 +672,10 @@ export class CppEngine implements LanguageLspEngine {
             textDocument: { uri: s.uri },
             position: data.position,
           });
-          return sanitizeBrowserCppCompletionResult(res, isWorkspaceFile);
+          return rankCppCompletionItems(
+            sanitizeBrowserCppCompletionResult(res, isWorkspaceFile),
+            isMemberOrPathAccess,
+          );
         }
         if (method === "hover" || method === "inspect") {
           const hover = await this.rpcBrowser(s, "textDocument/hover", {
@@ -681,6 +755,8 @@ export class CppEngine implements LanguageLspEngine {
     if (res !== undefined) {
       this.lastVerifiedAt = Date.now();
     }
-    return res?.result;
+    return method === "completion"
+      ? rankCppCompletionItems(res?.result, isMemberOrPathAccess)
+      : res?.result;
   }
 }

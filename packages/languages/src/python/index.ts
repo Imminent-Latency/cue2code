@@ -62,6 +62,51 @@ function unshiftLocations(locs: any[], map: CoordinateMap) {
     .map((l: any) => (l?.range ? { ...l, range: map.toUserRange(l.range) } : l));
 }
 
+export function shouldOfferPythonSnippets(linePrefix: string): boolean {
+  return !/\.\s*$/.test(linePrefix);
+}
+
+const PY_NOISY_STDLIB_IMPORT_RE =
+  /^from\s+(?:encodings(?:\.|$)|test(?:\.|$)|idlelib(?:\.|$)|turtledemo(?:\.|$)|lib2to3(?:\.|$)|_)/;
+
+/**
+ * Ranks public Python completions ahead of keywords, normal auto-imports, privates,
+ * `__dunder__` magic attributes, and noisy internal stdlib auto-imports while
+ * preserving `ty_wasm`'s own scope/relevance ordering (`index`) inside each tier.
+ */
+export function pythonCompletionSortText(
+  item: {
+    label?: string;
+    kind?: number;
+    sortText?: string;
+    detail?: string;
+    additionalTextEdits?: unknown[];
+  },
+  index = 0,
+): string {
+  if (typeof item.sortText === "string" && item.sortText.length > 0) {
+    return item.sortText;
+  }
+  const label = String(item.label ?? "");
+  const detail = typeof item.detail === "string" ? item.detail : "";
+  const isAutoImport =
+    (Array.isArray(item.additionalTextEdits) && item.additionalTextEdits.length > 0) ||
+    detail.startsWith("from ");
+  const isNoisyImport = isAutoImport && PY_NOISY_STDLIB_IMPORT_RE.test(detail);
+  const tier = isNoisyImport
+    ? "6"
+    : label.startsWith("__")
+      ? "5"
+      : label.startsWith("_")
+        ? "4"
+        : isAutoImport
+          ? "3"
+          : item.kind === 14
+            ? "2"
+            : "1";
+  return `${tier}_${String(index).padStart(5, "0")}_${label.toLowerCase()}`;
+}
+
 export function unshiftPythonResponse(
   method: string,
   res: any,
@@ -72,14 +117,18 @@ export function unshiftPythonResponse(
     return unshiftLocations(res.diagnostics, map);
   }
   if (method === "completion" && res && Array.isArray(res.items)) {
-    return res.items.map((item: any) =>
-      Array.isArray(item?.additionalTextEdits)
+    return res.items.map((item: any, index: number) => {
+      const normalized = Array.isArray(item?.additionalTextEdits)
         ? {
             ...item,
             additionalTextEdits: unshiftEdits(item.additionalTextEdits, map),
           }
-        : item,
-    );
+        : item;
+      return {
+        ...normalized,
+        sortText: pythonCompletionSortText(normalized, index),
+      };
+    });
   }
   if ((method === "inspect" || method === "hover") && res?.hover?.range) {
     return {
@@ -257,6 +306,7 @@ export function createPythonIntelligencePlugin(
       rename: true,
     },
     snippets: pythonSnippets,
+    shouldOfferSnippets: shouldOfferPythonSnippets,
     commentWordScanner: (source) =>
       extractCommentWords(source, PY_TOKEN_RE, (text) => text.startsWith("#")),
     runnableDetector: (source, filePath) => {

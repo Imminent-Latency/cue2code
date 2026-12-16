@@ -55,6 +55,18 @@ test("LANGUAGE_TOOLING_FIXTURES covers every language in ALL_LANGUAGE_IDS with v
       `${id} hover column out of bounds`,
     );
     assert.ok(f.hoverCase.expectedPattern instanceof RegExp, `${id} hover expectedPattern`);
+
+    assert.ok(Array.isArray(f.rankingChecks) && f.rankingChecks.length >= 1, `${id} rankingChecks`);
+    for (const rc of f.rankingChecks) {
+      assert.ok(rc.name.length > 0, `${id} rankingCheck name`);
+      const rcLines = rc.snippet.split("\n");
+      assert.ok(rc.line >= 1 && rc.line <= rcLines.length, `${id}/${rc.name} line out of bounds`);
+      const rcLineText = rcLines[rc.line - 1] ?? "";
+      assert.ok(
+        rc.column >= 1 && rc.column <= rcLineText.length + 1,
+        `${id}/${rc.name} column out of bounds`,
+      );
+    }
   }
 });
 

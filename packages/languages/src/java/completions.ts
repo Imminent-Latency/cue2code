@@ -6,6 +6,7 @@ type Item = {
   label: string;
   kind?: number;
   detail?: string;
+  sortText?: string;
   insertText?: string;
   filterText?: string;
   data?: { className?: string; memberName?: string };
@@ -18,6 +19,73 @@ type Item = {
   additionalTextEdits?: { range: Range; newText: string }[];
   _autoImport?: { offset: number; text: string };
 };
+
+export const JAVA_OBJECT_BOILERPLATE_METHODS = new Set([
+  "equals",
+  "hashCode",
+  "getClass",
+  "notify",
+  "notifyAll",
+  "wait",
+  "toString",
+  "clone",
+  "finalize",
+]);
+
+/**
+ * Ranks Java completion items so in-scope variables/methods appear ahead of
+ * `java.lang.Object` boilerplate methods and `javax.*`/`java.util.function.*` types.
+ */
+export function rankJavaCompletionItems(items: Item[], isMemberAccess: boolean): Item[] {
+  return items.map((item) => {
+    if (typeof item.sortText === "string" && item.sortText.length > 0) {
+      return item;
+    }
+    const label = String(item.label ?? "");
+    const kind = item.kind ?? 0;
+    const qualified = String(item.data?.className ?? item.detail ?? "");
+    const isObjectMethod = JAVA_OBJECT_BOILERPLATE_METHODS.has(label);
+    const isTypeKind = kind === 7 || kind === 8 || kind === 13;
+
+    let tier: string;
+    if (isMemberAccess) {
+      tier = isObjectMethod ? "2" : isTypeKind ? "3" : "1";
+    } else if (kind === 5 || kind === 6 || kind === 21) {
+      tier = "1";
+    } else if ((kind === 2 || kind === 3) && !isObjectMethod) {
+      tier = "2";
+    } else if (
+      kind === 14 ||
+      (isTypeKind &&
+        (/^java\.lang\./.test(qualified) ||
+          (/^java\.util\./.test(qualified) && !/^java\.util\.function\./.test(qualified))))
+    ) {
+      tier = "3";
+    } else if (isTypeKind && /^java\./.test(qualified)) {
+      tier = "4";
+    } else if (isObjectMethod) {
+      tier = "5";
+    } else {
+      tier = "6";
+    }
+
+    return {
+      ...item,
+      sortText: `${tier}_${label.toLowerCase()}_${label}`,
+    };
+  });
+}
+
+export function rankJavaCompletionResult(result: Result, isMemberAccess: boolean): Result {
+  if (!result) return result;
+  if (Array.isArray(result)) {
+    return rankJavaCompletionItems(result, isMemberAccess);
+  }
+  return {
+    ...result,
+    items: rankJavaCompletionItems(result.items ?? [], isMemberAccess),
+  };
+}
 type Result = { items: Item[]; isIncomplete?: boolean } | Item[] | null;
 type Request = (
   method: string,

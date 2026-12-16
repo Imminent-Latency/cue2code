@@ -74,7 +74,13 @@ type StdEntry = {
   detail: string;
   documentation: string;
   params?: string[];
+  isAssociated?: boolean;
 };
+
+function isAssociatedEntry(entry: StdEntry): boolean {
+  if (typeof entry.isAssociated === "boolean") return entry.isAssociated;
+  return !/\(\s*(?:mut\s+|&(?:'[a-zA-Z_]\w*\s+)?(?:mut\s+)?)?self\b/.test(entry.detail);
+}
 
 const RUST_PRELUDE_TYPES: Record<string, StdEntry[]> = {
   Vec: [
@@ -143,7 +149,13 @@ const RUST_PRELUDE_TYPES: Record<string, StdEntry[]> = {
     { label: "last_key_value", kind: 2, detail: "fn last_key_value(&self) -> Option<(&K, &V)>", documentation: "Returns last key-value pair.", params: [] },
   ],
   String: [
+    { label: "new", kind: 3, detail: "fn new() -> String", documentation: "Creates a new empty String.", params: [], isAssociated: true },
+    { label: "from", kind: 3, detail: "fn from(s: &str) -> String", documentation: "Converts a &str into a String.", params: ["s: &str"], isAssociated: true },
+    { label: "with_capacity", kind: 3, detail: "fn with_capacity(capacity: usize) -> String", documentation: "Creates a new empty String with at least the specified capacity.", params: ["capacity: usize"], isAssociated: true },
+    { label: "push_str", kind: 2, detail: "fn push_str(&mut self, string: &str)", documentation: "Appends a given string slice onto the end of this String.", params: ["string: &str"] },
+    { label: "push", kind: 2, detail: "fn push(&mut self, ch: char)", documentation: "Appends the given char to the end of this String.", params: ["ch: char"] },
     { label: "len", kind: 2, detail: "fn len(&self) -> usize", documentation: "Byte length of this String.", params: [] },
+    { label: "is_empty", kind: 2, detail: "fn is_empty(&self) -> bool", documentation: "Returns true if this String has length zero.", params: [] },
     { label: "bytes", kind: 2, detail: "fn bytes(&self) -> Bytes<'_>", documentation: "Byte iterator.", params: [] },
     { label: "chars", kind: 2, detail: "fn chars(&self) -> Chars<'_>", documentation: "Char iterator.", params: [] },
     { label: "as_bytes", kind: 2, detail: "fn as_bytes(&self) -> &[u8]", documentation: "Byte slice view.", params: [] },
@@ -153,12 +165,23 @@ const RUST_PRELUDE_TYPES: Record<string, StdEntry[]> = {
     { label: "parse", kind: 2, detail: "fn parse<F: FromStr>(&self) -> Result<F, F::Err>", documentation: "Parses slice into F.", params: [] },
   ],
   Option: [
+    { label: "Some", kind: 20, detail: "Some(T)", documentation: "Some value of type T.", isAssociated: true },
+    { label: "None", kind: 20, detail: "None", documentation: "No value.", isAssociated: true },
     { label: "unwrap_or", kind: 2, detail: "fn unwrap_or(self, default: T) -> T", documentation: "Returns value or default.", params: ["default: T"] },
     { label: "unwrap_or_default", kind: 2, detail: "fn unwrap_or_default(self) -> T", documentation: "Returns value or T::default().", params: [] },
     { label: "map", kind: 2, detail: "fn map<U, F>(self, f: F) -> Option<U>", documentation: "Maps Option<T> -> Option<U>.", params: ["f: F"] },
     { label: "and_then", kind: 2, detail: "fn and_then<U, F>(self, f: F) -> Option<U>", documentation: "Flatmaps Option<T>.", params: ["f: F"] },
     { label: "is_some", kind: 2, detail: "fn is_some(&self) -> bool", documentation: "True if Some.", params: [] },
     { label: "is_none", kind: 2, detail: "fn is_none(&self) -> bool", documentation: "True if None.", params: [] },
+  ],
+  Result: [
+    { label: "Ok", kind: 20, detail: "Ok(T)", documentation: "Contains the success value.", isAssociated: true },
+    { label: "Err", kind: 20, detail: "Err(E)", documentation: "Contains the error value.", isAssociated: true },
+    { label: "unwrap_or", kind: 2, detail: "fn unwrap_or(self, default: T) -> T", documentation: "Returns the contained Ok value or a provided default.", params: ["default: T"] },
+    { label: "map", kind: 2, detail: "fn map<U, F>(self, op: F) -> Result<U, E>", documentation: "Maps a Result<T, E> to Result<U, E>.", params: ["op: F"] },
+    { label: "and_then", kind: 2, detail: "fn and_then<U, F>(self, op: F) -> Result<U, E>", documentation: "Calls op if the result is Ok.", params: ["op: F"] },
+    { label: "is_ok", kind: 2, detail: "fn is_ok(&self) -> bool", documentation: "Returns true if the result is Ok.", params: [] },
+    { label: "is_err", kind: 2, detail: "fn is_err(&self) -> bool", documentation: "Returns true if the result is Err.", params: [] },
   ],
 };
 
@@ -312,22 +335,256 @@ export function checkRustSyntax(source: string) {
   return diagnostics;
 }
 
-function inferVarTypes(source: string): Map<string, string> {
-  const vars = new Map<string, string>();
-  const re = /\blet\s+(?:mut\s+)?([A-Za-z_]\w*)(?:\s*:\s*([A-Za-z_][A-Za-z0-9_<>:,\s]*))?(?:\s*=\s*([^\n;]+))?/g;
-  for (const match of source.matchAll(re)) {
-    const [, name, explicitType, rhs = ""] = match;
-    const typeSrc = explicitType || rhs;
-    for (const key of Object.keys(RUST_PRELUDE_TYPES)) {
-      if (typeSrc.includes(key) || (key === "Vec" && /\bvec!/.test(rhs))) {
-        vars.set(name!, key);
-        break;
+type RustCompletionEntry = StdEntry & { sortText?: string };
+
+function symbolKindToCompletionKind(symKind: number): number {
+  switch (symKind) {
+    case 12:
+      return 3; // Function
+    case 23:
+      return 22; // Struct
+    case 10:
+      return 13; // Enum
+    case 11:
+      return 8; // Interface (Trait)
+    case 2:
+      return 9; // Module
+    case 14:
+      return 21; // Constant / Type alias
+    default:
+      return 6; // Variable
+  }
+}
+
+function findBalancedBraceEnd(source: string, openBraceIdx: number): number {
+  let depth = 0;
+  let inStr = false;
+  for (let i = openBraceIdx; i < source.length; i++) {
+    const ch = source[i];
+    if (ch === '"' && source[i - 1] !== "\\") {
+      inStr = !inStr;
+      continue;
+    }
+    if (inStr) continue;
+    if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return source.length;
+}
+
+function parseRustUserTypes(source: string): Map<string, StdEntry[]> {
+  const types = new Map<string, StdEntry[]>();
+  const ensureList = (name: string) => {
+    let list = types.get(name);
+    if (!list) {
+      list = [];
+      types.set(name, list);
+    }
+    return list;
+  };
+
+  for (const m of source.matchAll(
+    /\b(?:pub(?:\([^)]*\))?\s+)?struct\s+([A-Za-z_]\w*)(?:<[^>]*>)?\s*\{([^}]*)\}/g,
+  )) {
+    const structName = m[1]!;
+    const list = ensureList(structName);
+    for (const part of m[2]!.split(",")) {
+      const fm = /^\s*(?:pub(?:\([^)]*\))?\s+)?([A-Za-z_]\w*)\s*:\s*([^,\n]+)\s*$/.exec(part);
+      if (fm) {
+        const fieldName = fm[1]!;
+        const fieldType = fm[2]!.trim();
+        list.push({
+          label: fieldName,
+          kind: 5,
+          detail: `${fieldName}: ${fieldType}`,
+          documentation: `Field on struct ${structName}`,
+          isAssociated: false,
+        });
       }
     }
   }
-  const paramRe = /\b([A-Za-z_]\w*)\s*:\s*(?:&(?:mut\s+)?)?(Vec|HashMap|HashSet|BinaryHeap|VecDeque|BTreeMap|String|Option)\b/g;
-  for (const match of source.matchAll(paramRe)) {
-    vars.set(match[1]!, match[2]!);
+
+  for (const m of source.matchAll(
+    /\b(?:pub(?:\([^)]*\))?\s+)?enum\s+([A-Za-z_]\w*)(?:<[^>]*>)?\s*\{([^}]*)\}/g,
+  )) {
+    const enumName = m[1]!;
+    const list = ensureList(enumName);
+    for (const part of m[2]!.split(",")) {
+      const vm = /^\s*([A-Za-z_]\w*)/.exec(part);
+      if (vm) {
+        list.push({
+          label: vm[1]!,
+          kind: 20,
+          detail: `${enumName}::${vm[1]!}`,
+          documentation: `Variant of enum ${enumName}`,
+          isAssociated: true,
+        });
+      }
+    }
+  }
+
+  for (const m of source.matchAll(
+    /\bimpl(?:<[^>]*>)?\s+(?:[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*\s+for\s+)?([A-Za-z_]\w*)(?:<[^>]*>)?\s*\{/g,
+  )) {
+    const typeName = m[1]!;
+    const openIdx = (m.index ?? 0) + m[0].length - 1;
+    const endIdx = findBalancedBraceEnd(source, openIdx);
+    const body = source.slice(openIdx + 1, endIdx);
+    const list = ensureList(typeName);
+    for (const fm of body.matchAll(
+      /\b(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([A-Za-z_]\w*)(?:<[^>]*>)?\s*\(([^)]*)\)(?:\s*->\s*([^\{\n;]+))?/g,
+    )) {
+      const fnName = fm[1]!;
+      const rawParams = fm[2]!.trim();
+      const ret = fm[3]?.trim();
+      const isInstance = /^(?:mut\s+|&(?:'[A-Za-z_]\w*\s+)?(?:mut\s+)?)?self\b/.test(
+        rawParams,
+      );
+      list.push({
+        label: fnName,
+        kind: isInstance ? 2 : 3,
+        detail: `fn ${fnName}(${rawParams})${ret ? ` -> ${ret}` : ""}`,
+        documentation: `${isInstance ? "Method" : "Associated function"} on ${typeName}`,
+        params: rawParams
+          ? rawParams.split(",").map((p) => p.trim()).filter(Boolean)
+          : [],
+        isAssociated: !isInstance,
+      });
+    }
+  }
+
+  return types;
+}
+
+function parseRustLocals(source: string, cursorLine: number): StdEntry[] {
+  const scoped: Array<{ depth: number; entry: StdEntry }> = [];
+  const lines = source.split("\n");
+  const limit = Math.min(lines.length, Math.max(0, cursorLine));
+  let depth = 0;
+
+  for (let i = 0; i < limit; i++) {
+    const line = lines[i] ?? "";
+    const trimmed = line.trim();
+    if (trimmed && !trimmed.startsWith("//")) {
+      const fnM =
+        /^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+[A-Za-z_]\w*(?:<[^>]*>)?\s*\(([^)]*)\)/.exec(
+          trimmed,
+        );
+      if (fnM) {
+        const paramDepth = depth + 1;
+        for (const part of fnM[1]!.split(",")) {
+          const pm = /^\s*(?:mut\s+)?([A-Za-z_]\w*)\s*:\s*(.+)$/.exec(part);
+          if (pm && pm[1] !== "self") {
+            scoped.push({
+              depth: paramDepth,
+              entry: {
+                label: pm[1],
+                kind: 6,
+                detail: `${pm[1]}: ${pm[2].trim()}`,
+                documentation: `Parameter (line ${i + 1})`,
+              },
+            });
+          }
+        }
+      } else {
+        const letM = /^\blet\s+(?:mut\s+)?([A-Za-z_]\w*)(?:\s*:\s*([^=;\n]+))?/.exec(trimmed);
+        if (letM) {
+          scoped.push({
+            depth,
+            entry: {
+              label: letM[1]!,
+              kind: 6,
+              detail: letM[2] ? `let ${letM[1]!}: ${letM[2].trim()}` : `let ${letM[1]!}`,
+              documentation: `Local binding (line ${i + 1})`,
+            },
+          });
+        }
+      }
+    }
+
+    let inStr = false;
+    for (let c = 0; c < line.length; c++) {
+      const ch = line[c];
+      if (!inStr && ch === "/" && line[c + 1] === "/") break;
+      if (ch === '"' && line[c - 1] !== "\\") {
+        inStr = !inStr;
+        continue;
+      }
+      if (inStr) continue;
+      if (ch === "{") depth++;
+      else if (ch === "}" && depth > 0) {
+        while (scoped.length > 0 && scoped[scoped.length - 1]!.depth >= depth) {
+          scoped.pop();
+        }
+        depth--;
+      }
+    }
+  }
+
+  const locals: StdEntry[] = [];
+  const seen = new Set<string>();
+  for (let i = scoped.length - 1; i >= 0; i--) {
+    const entry = scoped[i]!.entry;
+    if (!seen.has(entry.label)) {
+      seen.add(entry.label);
+      locals.unshift(entry);
+    }
+  }
+  return locals;
+}
+
+function inferVarTypes(
+  source: string,
+  extraTypes: Iterable<string> = [],
+): Map<string, string> {
+  const vars = new Map<string, string>();
+  const knownTypes = [...Object.keys(RUST_PRELUDE_TYPES), ...extraTypes];
+  const re =
+    /\blet\s+(?:mut\s+)?([A-Za-z_]\w*)(?:\s*:\s*([A-Za-z_][A-Za-z0-9_<>:,\s]*))?(?:\s*=\s*([^\n;]+))?/g;
+  for (const match of source.matchAll(re)) {
+    const [, name, explicitType, rhs = ""] = match;
+    if (explicitType) {
+      const hit = knownTypes.find((key) => new RegExp(`\\b${key}\\b`).test(explicitType));
+      if (hit) {
+        vars.set(name!, hit);
+        continue;
+      }
+    }
+    if (/\bvec!/.test(rhs)) {
+      vars.set(name!, "Vec");
+      continue;
+    }
+    if (/\.to_string\s*\(|\.to_owned\s*\(/.test(rhs)) {
+      vars.set(name!, "String");
+      continue;
+    }
+    if (/\bSome\s*\(/.test(rhs)) {
+      vars.set(name!, "Option");
+      continue;
+    }
+    if (/\b(?:Ok|Err)\s*\(/.test(rhs)) {
+      vars.set(name!, "Result");
+      continue;
+    }
+    const hit = knownTypes.find((key) =>
+      new RegExp(`\\b${key}\\s*(?:::|\\{)`).test(rhs),
+    );
+    if (hit) {
+      vars.set(name!, hit);
+    }
+  }
+  const typeAlternation = knownTypes.join("|");
+  if (typeAlternation) {
+    const paramRe = new RegExp(
+      `\\b([A-Za-z_]\\w*)\\s*:\\s*(?:&(?:mut\\s+)?)?(${typeAlternation})\\b`,
+      "g",
+    );
+    for (const match of source.matchAll(paramRe)) {
+      vars.set(match[1]!, match[2]!);
+    }
   }
   return vars;
 }
@@ -378,33 +635,69 @@ export function handleRustWorkerMessage(msg: any): any {
     const lineIdx = Math.max(0, Number(msg.line ?? 0));
     const charIdx = Math.max(0, Number(msg.character ?? 0));
     const prefix = (lines[lineIdx] ?? "").slice(0, charIdx);
-    const varTypes = inferVarTypes(source);
+    const userTypes = parseRustUserTypes(source);
+    const varTypes = inferVarTypes(source, userTypes.keys());
+
+    const withCuratedOrder = (entries: StdEntry[], tier = "1"): RustCompletionEntry[] =>
+      entries.map((entry, idx) => ({
+        ...entry,
+        sortText: `${tier}_${String(idx).padStart(4, "0")}_${entry.label.toLowerCase()}`,
+      }));
 
     const dotMatch = /([A-Za-z_]\w*)\s*\.\s*([A-Za-z_]\w*)?$/.exec(prefix);
     const pathMatch = /([A-Za-z_]\w*)\s*::\s*([A-Za-z_]\w*)?$/.exec(prefix);
-    let items: StdEntry[];
+    let items: RustCompletionEntry[];
+
     if (pathMatch) {
-      items = RUST_PRELUDE_TYPES[pathMatch[1]!] ?? [];
+      const targetType = pathMatch[1]!;
+      const stdEntries = RUST_PRELUDE_TYPES[targetType];
+      const userEntries = userTypes.get(targetType);
+      const rawAssociated = [
+        ...(stdEntries ?? []).filter(isAssociatedEntry),
+        ...(userEntries ?? []).filter(isAssociatedEntry),
+      ];
+      items = withCuratedOrder(rawAssociated, "1");
     } else if (dotMatch) {
-      const inferred = varTypes.get(dotMatch[1]!);
-      items = inferred
-        ? RUST_PRELUDE_TYPES[inferred] ?? RUST_PRELUDE_TYPES.Vec!
-        : RUST_PRELUDE_TYPES.Vec!;
+      const receiver = dotMatch[1]!;
+      const inferred = varTypes.get(receiver);
+      if (!inferred) {
+        items = [];
+      } else if (RUST_PRELUDE_TYPES[inferred]) {
+        items = withCuratedOrder(
+          RUST_PRELUDE_TYPES[inferred]!.filter((entry) => !isAssociatedEntry(entry)),
+          "1",
+        );
+      } else if (userTypes.has(inferred)) {
+        const members = userTypes.get(inferred)!;
+        const fields = members.filter((m) => m.kind === 5);
+        const methods = members.filter((m) => m.kind !== 5 && !isAssociatedEntry(m));
+        items = [...withCuratedOrder(fields, "1"), ...withCuratedOrder(methods, "2")];
+      } else {
+        items = [];
+      }
     } else {
-      const localItems: StdEntry[] = allDecls.map((d) => ({
+      const localItems = parseRustLocals(source, lineIdx);
+      const declItems: StdEntry[] = allDecls.map((d) => ({
         label: d.name,
-        kind: d.kind,
+        kind: symbolKindToCompletionKind(d.kind),
         detail: d.detail,
         documentation: `Declared in ${d.uri}:${d.line + 1}`,
       }));
       const seen = new Set<string>();
-      items = [];
-      for (const entry of [...localItems, ...RUST_TOP_LEVEL]) {
-        if (!seen.has(entry.label)) {
+      const pushTier = (entries: StdEntry[], tier: string, out: RustCompletionEntry[]) => {
+        entries.forEach((entry, idx) => {
+          if (seen.has(entry.label)) return;
           seen.add(entry.label);
-          items.push(entry);
-        }
-      }
+          out.push({
+            ...entry,
+            sortText: `${tier}_${String(idx).padStart(4, "0")}_${entry.label.toLowerCase()}`,
+          });
+        });
+      };
+      items = [];
+      pushTier(localItems, "1", items);
+      pushTier(declItems, "2", items);
+      pushTier(RUST_TOP_LEVEL, "3", items);
     }
     return { items };
   }
