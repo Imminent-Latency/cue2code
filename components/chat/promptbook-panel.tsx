@@ -147,7 +147,7 @@ export function PromptbookPanel({
           title={activeThread && promptbookThreadLabel(activeThread)}
           maxDropdownHeight={320}
           comboboxProps={{
-            withinPortal: true,
+            withinPortal: false,
             width: "target",
             position: "bottom-start",
           }}

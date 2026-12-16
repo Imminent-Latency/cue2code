@@ -79,7 +79,7 @@ export function createCSharpIntelligencePlugin(
       extractCommentWords(source, CSHARP_TOKEN_RE, isCStyleComment),
     runnableDetector: (source, filePath) => {
       if (filePath && !filePath.toLowerCase().endsWith(".cs")) return [];
-      return findCSharpRunnableLines(source);
+      return findCSharpRunnableLines(source, filePath);
     },
     createEngine: (hooks) =>
       new CSharpEngine({

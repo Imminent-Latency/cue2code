@@ -358,6 +358,7 @@ export function parseShellArgs(raw: string): string[] {
 export function editorLanguageForPath(
   filePath: string,
   fallback: LanguageId,
+  content?: string,
 ): { monacoLanguage: string; supportsLsp: boolean } {
   const lower = filePath.toLowerCase();
   if (lower.endsWith(".java")) {
@@ -374,13 +375,23 @@ export function editorLanguageForPath(
   ) {
     return { monacoLanguage: "cpp", supportsLsp: fallback === "cpp" };
   }
-  if (lower.endsWith(".py") || lower.endsWith(".pyw")) {
+  if (lower.endsWith(".py") || lower.endsWith(".pyw") || lower.endsWith(".pyi")) {
     return { monacoLanguage: "python", supportsLsp: fallback === "python" };
   }
-  if (lower.endsWith(".js") || lower.endsWith(".mjs") || lower.endsWith(".cjs")) {
+  if (
+    lower.endsWith(".js") ||
+    lower.endsWith(".mjs") ||
+    lower.endsWith(".cjs") ||
+    lower.endsWith(".jsx")
+  ) {
     return { monacoLanguage: "javascript", supportsLsp: fallback === "javascript" };
   }
-  if (lower.endsWith(".ts") || lower.endsWith(".mts") || lower.endsWith(".cts")) {
+  if (
+    lower.endsWith(".ts") ||
+    lower.endsWith(".mts") ||
+    lower.endsWith(".cts") ||
+    lower.endsWith(".tsx")
+  ) {
     return { monacoLanguage: "typescript", supportsLsp: fallback === "typescript" };
   }
   if (lower.endsWith(".rs")) {
@@ -390,7 +401,7 @@ export function editorLanguageForPath(
     return { monacoLanguage: "csharp", supportsLsp: fallback === "csharp" };
   }
   return {
-    monacoLanguage: detectFileLanguage(filePath).monacoLanguage,
+    monacoLanguage: detectFileLanguage(filePath, content).monacoLanguage,
     supportsLsp: false,
   };
 }

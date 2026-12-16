@@ -20,6 +20,11 @@
   --wb-ease: var(--ease, cubic-bezier(0.22, 1, 0.36, 1));
   --wb-danger: #f38ba8;
   --wb-warn: #f9e2af;
+  --wb-tint-subtle: rgba(255, 255, 255, 0.03);
+  --wb-tint-tab-hover: rgba(255, 255, 255, 0.035);
+  --wb-tint-hover: rgba(255, 255, 255, 0.05);
+  --wb-tint-control-hover: rgba(255, 255, 255, 0.06);
+  --wb-tint-active: rgba(255, 255, 255, 0.08);
   --wb-radius-sm: var(--radius-sm, 6px);
   --wb-space-1: var(--space-1, 4px);
   --wb-space-2: var(--space-2, 8px);
@@ -37,6 +42,41 @@
   min-height: 0;
   min-width: 0;
   background: var(--wb-bg);
+  color: var(--wb-text);
+}
+
+.wb-workbench[data-wb-scheme="light"] {
+  --wb-tint-subtle: rgba(0, 0, 0, 0.035);
+  --wb-tint-tab-hover: rgba(0, 0, 0, 0.045);
+  --wb-tint-hover: rgba(0, 0, 0, 0.055);
+  --wb-tint-control-hover: rgba(0, 0, 0, 0.065);
+  --wb-tint-active: rgba(0, 0, 0, 0.1);
+}
+
+.wb-workbench[data-wb-scheme="light"] .mantine-Menu-dropdown,
+.wb-workbench[data-wb-scheme="light"] .mantine-Popover-dropdown,
+.wb-workbench[data-wb-scheme="light"] .mantine-Combobox-dropdown,
+.wb-workbench[data-wb-scheme="light"] .mantine-Select-dropdown {
+  background: var(--wb-bg);
+  border-color: var(--wb-border-strong);
+  color: var(--wb-text);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
+}
+
+.wb-workbench[data-wb-scheme="light"] .mantine-SegmentedControl-root {
+  background: var(--wb-well);
+  border-color: var(--wb-border);
+}
+
+.wb-workbench[data-wb-scheme="light"] .mantine-SegmentedControl-indicator {
+  background: var(--wb-active);
+}
+
+.wb-workbench[data-wb-scheme="light"] .mantine-SegmentedControl-label {
+  color: var(--wb-text-2);
+}
+
+.wb-workbench[data-wb-scheme="light"] .mantine-SegmentedControl-label[data-active] {
   color: var(--wb-text);
 }
 
@@ -130,7 +170,7 @@
   padding: 0 12px;
   border-radius: 6px;
   border: 1px solid var(--wb-border);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--wb-tint-subtle);
   color: var(--wb-text);
   font-size: 12px;
   font-weight: 500;
@@ -614,7 +654,7 @@
 
 .wb-rail-util-btn:hover {
   color: var(--wb-text);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--wb-tint-control-hover);
   border-color: var(--wb-border);
 }
 
@@ -749,7 +789,7 @@
 
 .wb-dock-tab:hover {
   color: var(--wb-text);
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--wb-tint-tab-hover);
 }
 
 .wb-dock-tab.active {
@@ -795,7 +835,7 @@
 .wb-dock-action-btn:hover,
 .wb-dock-action-btn[aria-expanded="true"] {
   color: var(--wb-text);
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--wb-tint-active);
 }
 
 .wb-dock-action-btn[aria-pressed="true"] {
@@ -1731,7 +1771,7 @@ button.wb-status-item:hover {
   padding: 0 var(--wb-space-3);
   border-radius: 6px;
   border: 1px solid var(--wb-border);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--wb-tint-subtle);
   color: var(--wb-text);
   font: inherit;
   font-size: 12px;
@@ -1782,7 +1822,7 @@ button.wb-status-item:hover {
 
 .wb-ext-toggle:hover {
   color: var(--wb-text);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--wb-tint-control-hover);
   border-color: var(--wb-border);
 }
 
@@ -1839,7 +1879,7 @@ button.wb-status-item:hover {
 
 .wb-search-result:hover,
 .wb-search-result:focus-visible {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--wb-tint-hover);
 }
 
 .wb-search-result-path {
@@ -1891,7 +1931,7 @@ button.wb-status-item:hover {
 
 .wb-outline-item:hover,
 .wb-outline-item:focus-visible {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--wb-tint-hover);
 }
 
 .wb-outline-detail {
@@ -2005,7 +2045,7 @@ button.wb-status-item:hover {
   padding: 1px 6px;
   border: 1px solid var(--wb-border);
   border-radius: var(--wb-radius-sm);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--wb-tint-subtle);
   color: var(--wb-muted);
   font-family: var(--wb-font-mono);
   font-size: 12px;

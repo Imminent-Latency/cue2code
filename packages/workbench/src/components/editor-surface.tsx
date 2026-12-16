@@ -418,21 +418,25 @@ export function EditorSurface({
         )}
         {showStatus && (
         <div className="editor-status">
-          <span>{saveStatus}</span>
-          <span className={diagnosticErrors ? "error-text" : ""} role="status">
-            <span title={diagnosticDetail || undefined}>{diagnosticStatus}</span>
-            {onRetryDiagnostics && retryLabel && (
-              <Button
-                variant="subtle"
-                size="xs"
-                className="button ghost compact"
-                onClick={onRetryDiagnostics}
-              >
-                {retryLabel}
-              </Button>
-            )}
-          </span>
-          <span>{statusMeta}</span>
+          <span>{isPrimaryEmpty ? "" : saveStatus}</span>
+          {!isPrimaryEmpty && !activeVirtualTab ? (
+            <span className={diagnosticErrors ? "error-text" : ""} role="status">
+              <span title={diagnosticDetail || undefined}>{diagnosticStatus}</span>
+              {onRetryDiagnostics && retryLabel && (
+                <Button
+                  variant="subtle"
+                  size="xs"
+                  className="button ghost compact"
+                  onClick={onRetryDiagnostics}
+                >
+                  {retryLabel}
+                </Button>
+              )}
+            </span>
+          ) : (
+            <span role="status" />
+          )}
+          <span>{isPrimaryEmpty || activeVirtualTab ? "" : statusMeta}</span>
         </div>
         )}
       </div>

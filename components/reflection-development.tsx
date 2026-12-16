@@ -2,6 +2,7 @@
 import type { Attempt, ReplayFocus } from "@/lib/types";
 import type { ReflectionDevelopment } from "@/lib/reflection-development";
 import { solvingTime } from "@/lib/assessment-time";
+import { languageConfig } from "@/lib/languages";
 import CoachText from "./coach-text";
 import { JavaHelpLog } from "./java-help";
 import { Button } from "./ui";
@@ -28,7 +29,7 @@ export function ApproachContext({ attempt, development, onFocus }: Props) {
       <summary>
         Context · <CoachText inline>{approach.label}</CoachText>
         {help.length
-          ? ` · ${help.length} Java ${help.length === 1 ? "question" : "questions"}`
+          ? ` · ${help.length} ${languageConfig(attempt.language).shortLabel} ${help.length === 1 ? "question" : "questions"}`
           : ""}
       </summary>
       <p className="small">

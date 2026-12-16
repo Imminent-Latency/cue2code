@@ -143,12 +143,13 @@ export default function DocsUsagePage() {
       </section>
 
       <section id="languages" className={styles.card}>
-        <h2 className={styles.sectionTitle}>5. Six browser WASM runtimes</h2>
+        <h2 className={styles.sectionTitle}>5. Seven browser WASM runtimes</h2>
         <p className={styles.cardBody}>
           Write and type-check solutions directly in your browser across{" "}
           <strong>Java 25</strong>, <strong>C++23</strong>, <strong>Python 3.14</strong>,{" "}
-          <strong>JavaScript (ES2024)</strong>, <strong>TypeScript 7</strong>, and{" "}
-          <strong>Rust</strong>. In <strong>Settings → IDE</strong>, you can{" "}
+          <strong>JavaScript (ES2024)</strong>, <strong>TypeScript 7</strong>,{" "}
+          <strong>Rust</strong>, and <strong>C# (.NET 8)</strong>. In{" "}
+          <strong>Settings → IDE</strong>, you can{" "}
           <strong>install</strong> any toolchain into offline browser storage so it
           persists across reloads, or <strong>warm up</strong> its editor worker in
           memory before starting a session.

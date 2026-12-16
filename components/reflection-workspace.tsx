@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import { Modal, Select, Tabs } from "@mantine/core";
 import {
@@ -21,6 +21,12 @@ import {
 import { Button } from "./ui";
 import { ChatComposer } from "./chat";
 import { SplitPane } from "./split-pane";
+import { FileTypeIcon } from "@cue2code/workbench";
+import { useEditorPreferences } from "@cue2code/workbench/ext/settings";
+import {
+  resolveWorkbenchThemeTokens,
+  workbenchThemeStyle,
+} from "@cue2code/code-editor";
 import CoachText from "./coach-text";
 import {
   AiFeedbackPrompt,
@@ -194,6 +200,15 @@ export default function ReflectionWorkspace({
   const timeline = useMemo(
     () => buildTimelineProjection(a, evaluation, reviewFlags),
     [a, evaluation, reviewFlags],
+  );
+  const [editorPreferences] = useEditorPreferences();
+  const wbTokens = useMemo(
+    () => resolveWorkbenchThemeTokens(editorPreferences.theme),
+    [editorPreferences.theme],
+  );
+  const wbStyle = useMemo(
+    () => workbenchThemeStyle(wbTokens),
+    [wbTokens],
   );
   const selectedTimelineItem = useMemo(
     () => timeline.chronologicalItems.find((x) => x.id === selectedTimelineId),
@@ -557,7 +572,13 @@ export default function ReflectionWorkspace({
     }
   };
   return (
-    <section className="reflection-workspace" aria-label="Attempt reflection">
+    <section
+      className="reflection-workspace"
+      aria-label="Attempt reflection"
+      style={wbStyle as CSSProperties | undefined}
+      data-wb-theme={wbTokens?.themeId}
+      data-wb-scheme={wbTokens?.colorScheme}
+    >
       <header className="reflection-toolbar">
         <Button
           className="icon-button"
@@ -604,7 +625,7 @@ export default function ReflectionWorkspace({
                   }
                   onClick={() => setLeftPane("code")}
                 >
-                  <Code2 size={16} /> {lang.filename}
+                  <FileTypeIcon filePath={lang.filename} size={15} /> {lang.filename}
                 </button>
                 <button
                   type="button"
@@ -625,7 +646,7 @@ export default function ReflectionWorkspace({
               </div>
               <span>
                 {leftPane === "code"
-                  ? "Recorded solution"
+                  ? `Recorded solution · ${lang.badge}`
                   : a.problem.difficulty
                     ? `${a.problem.difficulty} · ${a.problem.questionId === "demo" ? "Demo exercise" : "LeetCode"}`
                     : "Problem statement"}
@@ -744,6 +765,7 @@ export default function ReflectionWorkspace({
                 }}
                 reviewTarget={{ attemptId: a.id, source: "recording", seq }}
                 selectionResetKey={playbackEpoch}
+                disableLsp
                 readOnly
                 onContextChange={(context, nextSource) => {
                   chatEditor.onChange(context, nextSource);

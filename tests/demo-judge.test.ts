@@ -20,3 +20,39 @@ test("demo runs custom examples and grades submissions without a bridge", async 
   assert.equal((await judgeDemo("javascript", { ...job, source: "const firstRepeated = () => -1;" }, run)).summary?.verdict, "Wrong Answer");
   await assert.rejects(judgeDemo("javascript", { ...job, input: '["bad"]' }, run), /integer readings/);
 });
+
+test("judgeDemo forwards AbortSignal and timeoutMs to runner callback", async () => {
+  const job: JudgeJob = {
+    id: "demo-opts",
+    seq: 0,
+    createdAt: 0,
+    kind: "run",
+    state: "sending",
+    input: "[1,1]",
+    source: "const firstRepeated = a => 1;",
+  };
+  const ac = new AbortController();
+  let seenSignal: AbortSignal | undefined;
+  let seenTimeout: number | undefined;
+  await judgeDemo(
+    "javascript",
+    job,
+    async (request) => {
+      seenSignal = request.signal;
+      seenTimeout = request.timeoutMs;
+      return {
+        ok: true,
+        status: "ok",
+        exitCode: 0,
+        stdout: "C2C_DEMO_RESULT=1\n",
+        stderr: "",
+        compileMs: 0,
+        runMs: 1,
+        engine: "test",
+      };
+    },
+    { signal: ac.signal, timeoutMs: 12_345 },
+  );
+  assert.equal(seenSignal, ac.signal);
+  assert.equal(seenTimeout, 12_345);
+});

@@ -3,7 +3,7 @@
 import loader from "@monaco-editor/loader";
 import { attachIntelliSensePlugin } from "@cue2code/intellisense/monaco";
 import type * as Monaco from "monaco-editor";
-import { useEffect, useMemo, useRef, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { minimalTextChange } from "./diff-utils";
 import { installSpelling } from "./editor-spelling";
 import {
@@ -154,13 +154,18 @@ export function CoreCodeEditor({
       /(?:^|\/)(?:license|copying|authors|changelog)$/i.test(filePath ?? ""))
       ? detectedFromPath.monacoLanguage
       : (plugin?.monacoLanguage ?? language));
+  const samePluginLanguage = Boolean(
+    plugin && resolvedMonacoLanguage === plugin.monacoLanguage,
+  );
   const defaultFilename = plugin?.defaultFilename ?? `file.${language}`;
   const resolvedLabel = label ?? filePath ?? defaultFilename;
   const effectiveLanguage = resolvedMonacoLanguage || language;
   const { effectiveRulerColumn, ...resolvedPrefs } =
     resolveEditorPreferencesForLanguage(preferences, effectiveLanguage, {
-      defaultTabSize: plugin?.defaultTabSize,
-      defaultRulerColumn: plugin?.defaultRulerColumn,
+      defaultTabSize: samePluginLanguage ? plugin?.defaultTabSize : undefined,
+      defaultRulerColumn: samePluginLanguage
+        ? plugin?.defaultRulerColumn
+        : undefined,
     });
   const effectiveLineHeight = resolveLineHeight(
     resolvedPrefs.fontSize,
@@ -212,6 +217,10 @@ export function CoreCodeEditor({
   editCallback.current = onEdit;
   const container = useRef<HTMLDivElement>(null);
   const monacoRef = useRef<typeof Monaco | undefined>(undefined);
+  const standaloneEditorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(
+    null,
+  );
+  const [spellingMountTick, setSpellingMountTick] = useState(0);
   const current = useRef<
     | Monaco.editor.IStandaloneCodeEditor
     | Monaco.editor.IStandaloneDiffEditor
@@ -470,9 +479,11 @@ export function CoreCodeEditor({
           workspaceFiles: workspaceRef.current.workspaceFiles,
           hostContext: hostRef.current,
         }),
-        onDiagnostics: (count, status, detail) => {
-          diagnosticCallback.current?.(count, status, detail);
-        },
+        onDiagnostics: onDiagnostics
+          ? (count, status, detail) => {
+              diagnosticCallback.current?.(count, status, detail);
+            }
+          : undefined,
       });
       triggerDiagnostics.current = attached.scheduleDiagnostics;
       retryDiagnostics.current = attached.retryDiagnostics;
@@ -534,16 +545,15 @@ export function CoreCodeEditor({
     );
     updateDiagnosticContext();
 
-    if (prefsRef.current.spellcheck) {
-      disposables.push(
-        installSpelling(editor, monaco, {
-          languageId: language,
-          monacoLanguage: resolvedMonacoLanguage,
-          workerUrl: spellWorkerUrl,
-          commentWordScanner: activePlugin?.commentWordScanner,
-        }),
-      );
-    }
+    standaloneEditorRef.current = editor;
+    setSpellingMountTick((n) => n + 1);
+    disposables.push({
+      dispose: () => {
+        if (standaloneEditorRef.current === editor) {
+          standaloneEditorRef.current = null;
+        }
+      },
+    });
 
     let pasted = false;
     const dom = editor.getDomNode();
@@ -1032,7 +1042,46 @@ export function CoreCodeEditor({
       decorationIdsRef.current.clear();
       for (const disposable of disposables) disposable.dispose();
     };
-  }, [diffFrom !== undefined, language, resolvedMonacoLanguage, disableLsp]);
+  }, [
+    diffFrom !== undefined,
+    language,
+    resolvedMonacoLanguage,
+    disableLsp,
+    Boolean(onDiagnostics),
+  ]);
+
+  useEffect(() => {
+    const editor = standaloneEditorRef.current;
+    const monaco = monacoRef.current;
+    if (
+      !editor ||
+      !monaco ||
+      !resolvedPrefs.spellcheck ||
+      disableLsp ||
+      !samePluginLanguage
+    ) {
+      return;
+    }
+    const activePlugin = registry.get(language);
+    const disposable = installSpelling(editor, monaco, {
+      languageId: language,
+      monacoLanguage: resolvedMonacoLanguage,
+      workerUrl: spellWorkerUrl,
+      commentWordScanner: activePlugin?.commentWordScanner,
+    });
+    return () => {
+      disposable.dispose();
+    };
+  }, [
+    spellingMountTick,
+    resolvedPrefs.spellcheck,
+    disableLsp,
+    samePluginLanguage,
+    language,
+    resolvedMonacoLanguage,
+    spellWorkerUrl,
+    registry,
+  ]);
 
   useEffect(() => {
     syncWorkspaceModels.current?.();

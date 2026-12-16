@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
@@ -29,6 +30,13 @@ import {
   useWorkbenchLayout,
   type WorkbenchWindowDef,
 } from "./workbench";
+import { FileTypeIcon } from "@cue2code/workbench";
+import { useEditorPreferences } from "@cue2code/workbench/ext/settings";
+import {
+  resolveEditorPreferencesForLanguage,
+  resolveWorkbenchThemeTokens,
+  workbenchThemeStyle,
+} from "@cue2code/code-editor";
 import { TestCases, JudgeResults } from "./test-workbench";
 import AssessmentMenu from "./assessment-menu";
 import ReflectionWorkspace from "./reflection-workspace";
@@ -101,6 +109,7 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Square,
   Target,
   Timer,
   TrendingUp,
@@ -476,6 +485,7 @@ export default function Workspace({
   const [prepareOptionsOpen, setPrepareOptionsOpen] = useState(false);
   const [otherTab, setOtherTab] = useState(false);
   const [judgeBusy, setJudgeBusy] = useState(false);
+  const demoAbortRef = useRef<AbortController | null>(null);
   const recorder = useRef<Recorder | undefined>(undefined);
   const active = useRef<Attempt | undefined>(undefined);
   active.current = attempt;
@@ -2260,7 +2270,14 @@ export default function Workspace({
         createdAt: Date.now(),
       };
       if (isDemo) {
-        const completed = await judgeDemo(lang, local, runInBrowser);
+        const controller = new AbortController();
+        demoAbortRef.current = controller;
+        const completed = await judgeDemo(lang, local, runInBrowser, {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) {
+          return;
+        }
         await api("/api/attempts/" + attempt.id, { action: "job", job: completed });
         await refreshAttempt();
         return;
@@ -2281,19 +2298,28 @@ export default function Workspace({
       });
       await refreshAttempt();
     } catch (e) {
-      showError(e);
-      if (local && !isDemo) {
-        try {
-          await api("/api/attempts/" + attempt.id, {
-            action: "job",
-            job: { ...local, state: "unknown", error: errorText(e) },
-          });
-          await refreshAttempt();
-        } catch {
-          /* Recovery remains available through the original UUID. */
+      if (
+        isDemo &&
+        (demoAbortRef.current?.signal.aborted ||
+          (e instanceof Error && e.name === "AbortError"))
+      ) {
+        /* Demo execution aborted cleanly by user. */
+      } else {
+        showError(e);
+        if (local && !isDemo) {
+          try {
+            await api("/api/attempts/" + attempt.id, {
+              action: "job",
+              job: { ...local, state: "unknown", error: errorText(e) },
+            });
+            await refreshAttempt();
+          } catch {
+            /* Recovery remains available through the original UUID. */
+          }
         }
       }
     } finally {
+      if (isDemo) demoAbortRef.current = null;
       setJudgeBusy(false);
     }
   };
@@ -3446,6 +3472,7 @@ export default function Workspace({
               onFinish={() => finish(false)}
               onHome={() => navigate("today")}
               onJudge={judge}
+              onStopDemoJudge={() => demoAbortRef.current?.abort()}
               javaStatus={javaStatus}
               javaDetail={javaDetail}
               cppStatus={cppStatus}
@@ -3706,6 +3733,7 @@ function Assessment({
   onFinish,
   onHome,
   onJudge,
+  onStopDemoJudge,
   javaStatus,
   javaDetail,
   cppStatus,
@@ -3724,6 +3752,7 @@ function Assessment({
   onFinish: () => void;
   onHome: () => void;
   onJudge: (k: "run" | "submit", i: string) => void;
+  onStopDemoJudge?: () => void;
   javaStatus: string;
   javaDetail: string;
   cppStatus: string;
@@ -3757,6 +3786,11 @@ function Assessment({
     ],
     initialCollapsed: { left: false, right: true, bottom: false },
   });
+  const [editorPreferences] = useEditorPreferences();
+  const effectiveEditorPrefs = useMemo(
+    () => resolveEditorPreferencesForLanguage(editorPreferences, lang.id),
+    [editorPreferences, lang.id],
+  );
   const [diagnosticStatus, setDiagnosticStatus] = useState(
     `Checking ${lang.shortLabel}…`,
   );
@@ -3842,25 +3876,37 @@ function Assessment({
       }
       actions={
         <>
-          <Button
-            className="button secondary"
-            disabled={
-              paused ||
-              busy ||
-              judgeBusy ||
-              pending ||
-              !validInput ||
-              remaining <= 0
-            }
-            onClick={() => {
-              setTab("results");
-              layoutController.openWindow("tests");
-              onJudge("run", input);
-            }}
-          >
-            <Play size={14} />
-            <span>Run tests</span>
-          </Button>
+          {attempt.problem.questionId === "demo" &&
+          judgeBusy &&
+          onStopDemoJudge ? (
+            <Button
+              className="button secondary stop-agent"
+              onClick={onStopDemoJudge}
+            >
+              <Square size={14} fill="currentColor" />
+              <span>Stop</span>
+            </Button>
+          ) : (
+            <Button
+              className="button secondary"
+              disabled={
+                paused ||
+                busy ||
+                judgeBusy ||
+                pending ||
+                !validInput ||
+                remaining <= 0
+              }
+              onClick={() => {
+                setTab("results");
+                layoutController.openWindow("tests");
+                onJudge("run", input);
+              }}
+            >
+              <Play size={14} />
+              <span>Run tests</span>
+            </Button>
+          )}
           <div className="workspace-submit-group">
             <Button
               className="button primary"
@@ -3948,7 +3994,7 @@ function Assessment({
             : undefined
         }
         onRetryDiagnostics={() => setDiagnosticsRetry((value) => value + 1)}
-        statusMeta="Tab accepts suggestions · 4 spaces"
+        statusMeta={`Tab accepts suggestions · ${effectiveEditorPrefs.tabSize} spaces · ${lang.badge}`}
       />
       {showAssistance && (
         <div className="assistance-box">
@@ -4208,6 +4254,26 @@ function Review({
     a.phase === "learn" || (a.phase === "complete" && !!a.followup),
   );
   const reviewLang = attemptLanguage(a);
+  const reviewLangCfg = languageConfig(reviewLang);
+  const [editorPreferences] = useEditorPreferences();
+  const coachedThemeTokens = useMemo(
+    () => resolveWorkbenchThemeTokens(editorPreferences.theme),
+    [editorPreferences.theme],
+  );
+  const coachedThemeStyle = useMemo(
+    () => workbenchThemeStyle(coachedThemeTokens),
+    [coachedThemeTokens],
+  );
+  const coachedEditorPrefs = useMemo(
+    () => resolveEditorPreferencesForLanguage(editorPreferences, reviewLang),
+    [editorPreferences, reviewLang],
+  );
+  const [coachedDiagStatus, setCoachedDiagStatus] = useState(
+    `Checking ${reviewLangCfg.shortLabel}…`,
+  );
+  const [coachedDiagErrors, setCoachedDiagErrors] = useState(0);
+  const [coachedDiagDetail, setCoachedDiagDetail] = useState("");
+  const [coachedDiagRetry, setCoachedDiagRetry] = useState(0);
   const [coached, setCoached] = useState(a.followup?.coachedCode ?? a.source);
   const [coachedDirty, setCoachedDirty] = useState(false);
   const coachedChat = useEditorChat(coached, reviewLang);
@@ -4299,10 +4365,18 @@ function Review({
           </div>
         </Panel>
         {a.followup?.feedback && (
-          <Panel className="panel coached-workspace">
+          <Panel
+            className="panel coached-workspace"
+            style={coachedThemeStyle as CSSProperties | undefined}
+            data-wb-theme={coachedThemeTokens?.themeId}
+            data-wb-scheme={coachedThemeTokens?.colorScheme}
+          >
             <div className="pane-title">
-              <Code2 size={16} /> Optional coached workspace{" "}
-              <span>Separate from your assessment</span>
+              <FileTypeIcon filePath={reviewLangCfg.filename} size={15} />{" "}
+              Optional coached workspace{" "}
+              <span>
+                {reviewLangCfg.badge} · Separate from your assessment
+              </span>
             </div>
             <div className="coached-editor">
               <CodeEditor
@@ -4310,6 +4384,12 @@ function Review({
                 language={reviewLang}
                 supportContext={coachedSupportContext}
                 reviewTarget={{ attemptId: a.id, source: "coached" }}
+                diagnosticsRetry={coachedDiagRetry}
+                onDiagnostics={(count, status, detail) => {
+                  setCoachedDiagErrors(count);
+                  setCoachedDiagStatus(status);
+                  setCoachedDiagDetail(detail ?? "");
+                }}
                 onContextChange={coachedChat.onChange}
                 onAskHelp={coachedChat.requestHelp}
                 helpDisabled={busy || a.phase === "complete"}
@@ -4318,6 +4398,24 @@ function Review({
                   setCoachedDirty(true);
                 }}
               />
+            </div>
+            <div className="editor-status">
+              <span className={coachedDiagErrors ? "error-text" : ""} role="status">
+                <span title={coachedDiagDetail || undefined}>
+                  {coachedDiagStatus}
+                </span>
+                {/unavailable/i.test(coachedDiagStatus) && (
+                  <Button
+                    className="button ghost compact"
+                    onClick={() => setCoachedDiagRetry((v) => v + 1)}
+                  >
+                    Retry {reviewLangCfg.shortLabel} checks
+                  </Button>
+                )}
+              </span>
+              <span>
+                {coachedEditorPrefs.tabSize} spaces · {reviewLangCfg.badge}
+              </span>
             </div>
             <div className="coding-actions">
               <span className="small">

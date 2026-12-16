@@ -6997,7 +6997,7 @@ section.library-record > .section-switch {
   align-items: stretch;
   gap: var(--space-2);
   border-bottom: 0;
-  background: linear-gradient(to top, var(--line) 1px, transparent 1px), #131516;
+  background: linear-gradient(to top, var(--line) 1px, transparent 1px), var(--bg, #131516);
 }
 .reflection-tabs-bar {
   display: flex;
@@ -7005,7 +7005,7 @@ section.library-record > .section-switch {
   height: 44px;
   min-height: 44px;
   border-bottom: 0;
-  background: linear-gradient(to top, var(--line) 1px, transparent 1px), #131516;
+  background: linear-gradient(to top, var(--line) 1px, transparent 1px), var(--bg, #131516);
   flex-shrink: 0;
 }
 .reflection-tabs-bar > .mantine-Tabs-list {
@@ -8376,6 +8376,47 @@ a.ai-usage:hover {
   }
 }
 /* Language cards keep two columns until phone width; an odd trailing card spans both columns. */
+[data-wb-scheme="light"] .aoc-run-config-popover {
+  background: var(--wb-bg);
+  border-color: var(--wb-border-strong);
+  color: var(--wb-text);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
+}
+[data-wb-scheme="light"] .aoc-run-config-chip {
+  color: var(--wb-text-2);
+  border-color: var(--wb-border);
+}
+[data-wb-scheme="light"] .aoc-run-config-chip:hover {
+  color: var(--wb-text);
+  background: rgba(0, 0, 0, 0.05);
+  border-color: var(--wb-border-strong);
+}
+[data-wb-scheme="light"] .aoc-run-config-chip.active {
+  background: var(--wb-accent-soft);
+  border-color: var(--wb-accent);
+  color: var(--wb-text);
+}
+[data-wb-scheme="light"] .aoc-run-config-toolchain {
+  background: var(--wb-accent-soft);
+  color: var(--wb-text-2);
+}
+[data-wb-scheme="light"] .aoc-run-config-toolchain.is-warning {
+  background: rgba(180, 100, 0, 0.12);
+  color: var(--wb-warn);
+}
+.reflection-workspace[data-wb-scheme="light"],
+.coached-workspace[data-wb-scheme="light"] {
+  background: var(--wb-bg);
+  color: var(--wb-text);
+  border-color: var(--wb-border);
+}
+.coached-workspace[data-wb-scheme="light"] .pane-title,
+.reflection-workspace[data-wb-scheme="light"] .reflection-toolbar {
+  background: var(--wb-header-bg);
+  border-color: var(--wb-border);
+  color: var(--wb-text);
+}
+
 @media (max-width: 520px) {
   .onboarding-option-grid.two-col {
     grid-template-columns: 1fr;
@@ -13939,6 +13980,47 @@ body.report-picking-active .toast-stack {
   .ide-editor-font-row {
     grid-template-columns: 1fr;
   }
+}
+
+[data-wb-scheme="light"] .aoc-run-config-popover {
+  background: var(--wb-bg);
+  border-color: var(--wb-border-strong);
+  color: var(--wb-text);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
+}
+[data-wb-scheme="light"] .aoc-run-config-chip {
+  color: var(--wb-text-2);
+  border-color: var(--wb-border);
+}
+[data-wb-scheme="light"] .aoc-run-config-chip:hover {
+  color: var(--wb-text);
+  background: rgba(0, 0, 0, 0.05);
+  border-color: var(--wb-border-strong);
+}
+[data-wb-scheme="light"] .aoc-run-config-chip.active {
+  background: var(--wb-accent-soft);
+  border-color: var(--wb-accent);
+  color: var(--wb-text);
+}
+[data-wb-scheme="light"] .aoc-run-config-toolchain {
+  background: var(--wb-accent-soft);
+  color: var(--wb-text-2);
+}
+[data-wb-scheme="light"] .aoc-run-config-toolchain.is-warning {
+  background: rgba(180, 100, 0, 0.12);
+  color: var(--wb-warn);
+}
+.reflection-workspace[data-wb-scheme="light"],
+.coached-workspace[data-wb-scheme="light"] {
+  background: var(--wb-bg);
+  color: var(--wb-text);
+  border-color: var(--wb-border);
+}
+.coached-workspace[data-wb-scheme="light"] .pane-title,
+.reflection-workspace[data-wb-scheme="light"] .reflection-toolbar {
+  background: var(--wb-header-bg);
+  border-color: var(--wb-border);
+  color: var(--wb-text);
 }
 
 @media (max-width: 520px) {

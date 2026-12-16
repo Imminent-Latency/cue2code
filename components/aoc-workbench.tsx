@@ -11,7 +11,6 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronDown,
-  Code2,
   ExternalLink,
   FolderTree,
   LoaderCircle,
@@ -25,6 +24,19 @@ import {
   Star,
   Terminal,
 } from "lucide-react";
+import {
+  FileTypeIcon,
+  IDE_TIMEOUT_MAX_MS,
+  IDE_TIMEOUT_MIN_MS,
+  IDE_TIMEOUT_OPTIONS,
+  clampIdeTimeoutMs,
+  isPresetIdeTimeout,
+} from "@cue2code/workbench";
+import { useEditorPreferences } from "@cue2code/workbench/ext/settings";
+import {
+  formatFileLanguageLabel,
+  resolveEditorPreferencesForLanguage,
+} from "@cue2code/code-editor";
 import { Button, ConfirmButton, EmptyState, TextInput } from "./ui";
 import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { useRegisterReportContext } from "./report-problem";
@@ -186,9 +198,9 @@ function filterLspWorkspaceFiles(
       : language === "cpp"
         ? /\.(cpp|cc|cxx|hpp|hh|hxx|h)$/i
         : language === "python"
-          ? /\.py$/i
+          ? /\.(py|pyi)$/i
           : language === "javascript"
-            ? /\.(js|mjs|cjs)$/i
+            ? /\.(js|mjs|cjs|jsx)$/i
             : language === "typescript"
               ? /\.(ts|mts|cts|tsx)$/i
               : language === "csharp"
@@ -304,6 +316,10 @@ export default function AocWorkbench({
     initialCollapsed: { left: false, right: true, bottom: false },
   });
   const [timeoutMs, setTimeoutMs] = useState<number>(15_000);
+  const [customTimeoutOpen, setCustomTimeoutOpen] = useState(false);
+  const [timeoutDraft, setTimeoutDraft] = useState("15");
+  const customTimeoutInputRef = useRef<HTMLInputElement>(null);
+  const [editorPreferences] = useEditorPreferences();
   const [cppOpt, setCppOpt] = useState<"O2" | "O0">("O2");
   const [argsInput, setArgsInput] = useState("");
   const [runConfigOpen, setRunConfigOpen] = useState(false);
@@ -370,7 +386,15 @@ export default function AocWorkbench({
     () => filterLspWorkspaceFiles(language, activeProject.files),
     [activeProject.files, language],
   );
-  const editorLang = editorLanguageForPath(activeFile, language);
+  const editorLang = editorLanguageForPath(activeFile, language, currentSource);
+  const effectiveEditorPrefs = useMemo(
+    () =>
+      resolveEditorPreferencesForLanguage(
+        editorPreferences,
+        editorLang.monacoLanguage || language,
+      ),
+    [editorPreferences, editorLang.monacoLanguage, language],
+  );
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -397,12 +421,55 @@ export default function AocWorkbench({
   };
 
   useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("c2c-aoc-timeout-ms");
+      if (!raw) return;
+      const clamped = clampIdeTimeoutMs(Number(raw));
+      setTimeoutMs(clamped);
+      setTimeoutDraft(String(Math.round(clamped / 1000)));
+    } catch {
+      /* Ignore storage access errors. */
+    }
+  }, []);
+
+  const persistTimeoutMs = useCallback((nextMs: number) => {
+    const clamped = clampIdeTimeoutMs(nextMs);
+    setTimeoutMs(clamped);
+    setTimeoutDraft(String(Math.round(clamped / 1000)));
+    try {
+      window.localStorage.setItem("c2c-aoc-timeout-ms", String(clamped));
+    } catch {
+      /* Ignore storage access errors. */
+    }
+  }, []);
+
+  const commitCustomTimeoutDraft = useCallback(() => {
+    const parsed = Number(timeoutDraft);
+    const clamped =
+      timeoutDraft.trim() !== "" && Number.isFinite(parsed)
+        ? clampIdeTimeoutMs(Math.round(parsed) * 1000)
+        : timeoutMs;
+    persistTimeoutMs(clamped);
+  }, [persistTimeoutMs, timeoutDraft, timeoutMs]);
+
+  useEffect(() => {
     dayRef.current = initialDay;
     setDay(initialDay);
     const nextLang = initialDay.activeLanguage ?? "java";
     setLanguage(nextLang);
     setActivePart(initialDay.activePart ?? 1);
-    setProjects(initialProjects);
+    setProjects(
+      Object.fromEntries(
+        ALL_LANGUAGE_IDS.map((id) => [
+          id,
+          mergeClientAocInput(
+            initialProjects[id],
+            filesystemProjects,
+            initialDay.puzzleInput,
+          ),
+        ]),
+      ) as Record<LanguageId, AocProjectSnapshot>,
+    );
     const nextEntries = buildEntryRecord(
       initialDay.day,
       initialProjects,
@@ -848,6 +915,34 @@ export default function AocWorkbench({
             stdout: "",
             stderr: "",
           });
+        } else if (controller.signal.aborted) {
+          const stoppedRun: AocRunResult = {
+            id: runId,
+            targetKind: "terminal",
+            targetLabel: targetEntryPath,
+            part: activePart,
+            language,
+            status: "runtime-error",
+            command: fallbackCmd,
+            args: parsedArgs,
+            entryPath: targetEntryPath,
+            exitCode: wasmRes.exitCode ?? null,
+            stdout: wasmRes.stdout,
+            stderr: wasmRes.stderr || "Stopped by user.",
+            compileError: wasmRes.compileError,
+            compileMs: wasmRes.compileMs,
+            runMs: wasmRes.runMs,
+            ranAt: Date.now(),
+            sessionId: visitIdRef.current || undefined,
+          };
+          setDay((prev) => {
+            const next = { ...prev, runs: [...prev.runs, stoppedRun] };
+            onDayUpdated(next);
+            return next;
+          });
+          setSelectedRunId(stoppedRun.id);
+          setTerminalLive(null);
+          setNotice("Run stopped.");
         } else {
           const nonEmptyLines = wasmRes.stdout
             .split(/\r?\n/)
@@ -884,7 +979,14 @@ export default function AocWorkbench({
           setTerminalLive(null);
         }
       } catch (e) {
-        setError(errorText(e));
+        if (
+          controller.signal.aborted ||
+          (e instanceof Error && e.name === "AbortError")
+        ) {
+          setNotice("Run stopped.");
+        } else {
+          setError(errorText(e));
+        }
         setTerminalLive(null);
       } finally {
         browserAbortRef.current = null;
@@ -1195,12 +1297,21 @@ export default function AocWorkbench({
       });
       const matchesTarget = (p: string) =>
         p === targetPath || p.startsWith(`${targetPath}/`);
+      const hasAnyFile = Object.keys(updatedProj.files).length > 0;
       setOpenTabs((prev) => {
-        const remaining = prev[language].filter((p) => !matchesTarget(p));
+        const remaining = prev[language].filter(
+          (p) => !matchesTarget(p) && updatedProj.files[p] !== undefined,
+        );
+        if (remaining.length > 0) {
+          return { ...prev, [language]: remaining };
+        }
         const fallback = resolveEntryForDay(day.day, language, updatedProj, day);
         return {
           ...prev,
-          [language]: remaining.length > 0 ? remaining : [fallback],
+          [language]:
+            hasAnyFile && updatedProj.files[fallback] !== undefined
+              ? [fallback]
+              : [],
         };
       });
       if (matchesTarget(activeFiles[language])) {
@@ -1370,7 +1481,8 @@ export default function AocWorkbench({
   const usingBrowserExec =
     !filesystemProjects ||
     execMode === "browser" ||
-    (!activeToolchain?.available && language !== "rust");
+    !activeToolchain?.available;
+  const isCustomTimeout = customTimeoutOpen || !isPresetIdeTimeout(timeoutMs);
   const hasCustomRunConfig =
     Boolean(argsInput.trim()) ||
     timeoutMs !== 15_000 ||
@@ -1490,6 +1602,7 @@ export default function AocWorkbench({
             size="xs"
             w={132}
             allowDeselect={false}
+            comboboxProps={{ withinPortal: false }}
             value={language}
             onChange={(val) => {
               const nextLang = (val ?? "java") as LanguageId;
@@ -1535,7 +1648,7 @@ export default function AocWorkbench({
             width={340}
             offset={6}
             shadow="md"
-            withinPortal
+            withinPortal={false}
           >
             <Popover.Target>
               <button
@@ -1551,7 +1664,10 @@ export default function AocWorkbench({
                 aria-expanded={runConfigOpen}
                 aria-haspopup="dialog"
                 title={`Run configuration: ${runConfigSummary}`}
-                onClick={() => setRunConfigOpen((o) => !o)}
+                onClick={() => {
+                  if (!runConfigOpen && !toolchain) void onRefreshToolchain();
+                  setRunConfigOpen((o) => !o);
+                }}
               >
                 <span className="aoc-run-config-name">{entryShortName}</span>
                 {hasCustomRunConfig && (
@@ -1630,7 +1746,7 @@ export default function AocWorkbench({
                     leftSectionPointerEvents="none"
                     value={activeEntryPath}
                     onChange={(v) => v && void handleSetEntryFile(v)}
-                    comboboxProps={{ withinPortal: true }}
+                    comboboxProps={{ withinPortal: false }}
                     renderOption={({ option }) => (
                       <span className="aoc-run-select-option">
                         <Play size={14} className="aoc-run-select-icon" />
@@ -1702,15 +1818,71 @@ export default function AocWorkbench({
                   aria-label="Execution timeout"
                   size="xs"
                   fullWidth
-                  value={String(timeoutMs)}
-                  onChange={(v) => setTimeoutMs(Number(v || 15_000))}
+                  value={isCustomTimeout ? "custom" : String(timeoutMs)}
+                  onChange={(v) => {
+                    if (v === "custom") {
+                      setCustomTimeoutOpen(true);
+                      setTimeoutDraft(String(Math.round(timeoutMs / 1000)));
+                      requestAnimationFrame(() => {
+                        customTimeoutInputRef.current?.focus();
+                        customTimeoutInputRef.current?.select();
+                      });
+                      return;
+                    }
+                    setCustomTimeoutOpen(false);
+                    persistTimeoutMs(Number(v || 15_000));
+                  }}
                   data={[
-                    { value: "5000", label: "5s" },
-                    { value: "15000", label: "15s" },
-                    { value: "30000", label: "30s" },
-                    { value: "60000", label: "60s" },
+                    ...IDE_TIMEOUT_OPTIONS.map((ms) => ({
+                      value: String(ms),
+                      label: `${ms / 1000}s`,
+                    })),
+                    { value: "custom", label: "Custom" },
                   ]}
                 />
+                {isCustomTimeout && (
+                  <div className="wb-run-config-custom-timeout">
+                    <input
+                      ref={customTimeoutInputRef}
+                      id="aoc-run-config-custom-timeout"
+                      type="number"
+                      min={IDE_TIMEOUT_MIN_MS / 1000}
+                      max={IDE_TIMEOUT_MAX_MS / 1000}
+                      step={1}
+                      inputMode="numeric"
+                      aria-label="Custom execution timeout in seconds"
+                      className="wb-ext-input wb-run-config-timeout-input"
+                      value={timeoutDraft}
+                      onChange={(e) => {
+                        const nextVal = e.target.value;
+                        setTimeoutDraft(nextVal);
+                        if (nextVal.trim() === "") return;
+                        const parsed = Number(nextVal);
+                        if (
+                          Number.isInteger(parsed) &&
+                          parsed >= IDE_TIMEOUT_MIN_MS / 1000 &&
+                          parsed <= IDE_TIMEOUT_MAX_MS / 1000
+                        ) {
+                          persistTimeoutMs(parsed * 1000);
+                        }
+                      }}
+                      onBlur={commitCustomTimeoutDraft}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          commitCustomTimeoutDraft();
+                          if (!runBusy) {
+                            setRunConfigOpen(false);
+                            void handleRunTerminal();
+                          }
+                        }
+                      }}
+                    />
+                    <span className="wb-run-config-hint">
+                      seconds (1 to 300)
+                    </span>
+                  </div>
+                )}
               </div>
 
               {language === "cpp" && (
@@ -1736,7 +1908,8 @@ export default function AocWorkbench({
                   disabled={!hasCustomRunConfig}
                   onClick={() => {
                     setArgsInput("");
-                    setTimeoutMs(15_000);
+                    setCustomTimeoutOpen(false);
+                    persistTimeoutMs(15_000);
                     setExecMode("browser");
                     setCppOpt("O2");
                   }}
@@ -1791,7 +1964,7 @@ export default function AocWorkbench({
               .split("/")
               .pop() ?? starterFileName
           }`,
-          icon: <Code2 size={14} />,
+          icon: <FileTypeIcon filePath={starterPath} size={14} />,
           onSelect: () =>
             openFile(
               activeProject.files[activeEntryPath] !== undefined
@@ -1859,7 +2032,7 @@ export default function AocWorkbench({
       }
       editor={
         <CodeEditor
-          key={`${day.day}-${language}-${editorLang.monacoLanguage}`}
+          key={`${day.day}-${language}`}
           value={currentSource}
           language={language}
           filePath={activeFile}
@@ -1933,7 +2106,7 @@ export default function AocWorkbench({
       onRetryDiagnostics={() => setDiagnosticsRetry((v) => v + 1)}
       statusMeta={
         activeTabs.length > 0
-          ? `${activeFile} · Part ${activePart} · ${langCfg.badge}`
+          ? `${activeFile} · Part ${activePart} · ${formatFileLanguageLabel(editorLang.monacoLanguage)} · ${effectiveEditorPrefs.tabSize} spaces`
           : `No open files · Part ${activePart} · ${langCfg.badge}`
       }
     />

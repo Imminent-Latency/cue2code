@@ -20,7 +20,10 @@ export function maskCSharpSource(source: string): string {
 const TOP_LEVEL_DECL_RE =
   /^(?:using\b|namespace\b|#|\[|(?:public|internal|private|protected|static|abstract|sealed|partial|readonly|file)\s+(?:class|struct|record|interface|enum|namespace)\b|(?:class|struct|record|interface|enum)\b)/;
 
-export function findCSharpRunnableLines(source: string): RunnableTarget[] {
+export function findCSharpRunnableLines(
+  source: string,
+  filePath?: string,
+): RunnableTarget[] {
   const masked = maskCSharpSource(source);
   const lines = masked.split("\n");
   const targets: RunnableTarget[] = [];
@@ -61,11 +64,12 @@ export function findCSharpRunnableLines(source: string): RunnableTarget[] {
   }
 
   if (!foundMain && firstTopLevelLine > 0) {
+    const baseName = filePath?.split("/").pop() || "Program.cs";
     targets.push({
       line: firstTopLevelLine,
       kind: "method",
       symbol: "<top-level>",
-      label: "Run Program.cs",
+      label: `Run ${baseName}`,
     });
   }
 

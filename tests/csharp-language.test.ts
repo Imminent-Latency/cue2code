@@ -148,3 +148,11 @@ test("csharpReferenceProvider and DEFAULT_RUNTIME_ASSETS.csharp are wired", () =
   const digest = createHash("sha256").update(csharpSpec.description).digest("hex");
   assert.ok(digest.length === 64);
 });
+
+test("findCSharpRunnableLines labels top-level entry with the active filename", () => {
+  const topLevel = 'Console.WriteLine("hello");\n';
+  const solverTargets = findCSharpRunnableLines(topLevel, "src/Solver.cs");
+  assert.equal(solverTargets[0]?.label, "Run Solver.cs");
+  const defaultTargets = findCSharpRunnableLines(topLevel);
+  assert.equal(defaultTargets[0]?.label, "Run Program.cs");
+});

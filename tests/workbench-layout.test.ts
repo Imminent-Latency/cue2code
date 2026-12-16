@@ -1,5 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MantineProvider } from "@mantine/core";
+import { EditorSurface } from "../packages/workbench/src/components/editor-surface";
 import {
   WORKBENCH_PRESETS,
   closeWindowTab,
@@ -276,4 +280,28 @@ test("closeWindowTab closes individual dock tabs, collapses emptied zones, and r
   // Both left windows ("files", "puzzle") are closed so left stays collapsed.
   assert.equal(reconciled.collapsed.left, true);
   assert.equal(reconciled.activeTab.left, null);
+});
+
+test("EditorSurface clears stale diagnostics and meta when all tabs are closed", () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(EditorSurface, {
+        multiFileTabs: true,
+        openTabs: [],
+        editor: createElement("div"),
+        saveStatus: "Saved",
+        diagnosticErrors: 2,
+        diagnosticStatus: "Python unavailable",
+        retryLabel: "Retry Python checks",
+        onRetryDiagnostics: () => {},
+        statusMeta: "main.py · Part 1 · Python 3.14",
+      }),
+    ),
+  );
+  assert.doesNotMatch(html, /Python unavailable/);
+  assert.doesNotMatch(html, /Retry Python checks/);
+  assert.doesNotMatch(html, /main\.py/);
+  assert.doesNotMatch(html, /error-text/);
 });

@@ -142,7 +142,7 @@ export default function QuestionReviewDetails({
                   </blockquote>
                 ))}
                 <p>
-                  Java assistance:{" "}
+                  Language assistance:{" "}
                   {v[side].assistanceIds.join(", ") || "None cited"}
                 </p>
                 {v[side].sourceUrls
