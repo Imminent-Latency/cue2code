@@ -7,6 +7,9 @@ import ExtensionSetupWizard, {
   ExtensionInstallInstructions,
   ExtensionSetupStage,
 } from "../components/extension-setup";
+import AocView from "../components/aoc-view";
+import PuzzlesView from "../components/puzzles-view";
+import SystemsCheckView from "../components/systemscheck-view";
 import {
   DEV_EXTENSION_ID,
   getStoreExtensionId,
@@ -171,7 +174,7 @@ test("one allowed site opens the sign-in stage; the other keeps saying how to al
   assert.equal(leetcode.signInLabel, "Sign in to LeetCode");
   assert.equal(aoc.access, "needed");
   assert.equal(aoc.sessionLine.label, "Allow Advent of Code access first");
-  assert.match(aoc.sessionLine.detail, /Connect Advent of Code in the extension's setup tab/);
+  assert.match(aoc.sessionLine.detail, /Cue2Code Bridge options/);
   assert.equal(aoc.signInLabel, undefined);
   assert.equal(setup.summary, "Installed · not signed in");
   // Only the site without access is polled; polling LeetCode would query leetcode.com.
@@ -196,19 +199,34 @@ test("signed out of both: both sign-ins are offered", async () => {
   assert.equal(furthestOpenStage(setup), 2);
 });
 
-test("signed in to one of two allowed sites is not complete, and the summary names it", async () => {
-  const setup = deriveExtensionSetup(
+test("signing in to pre-granted AoC while opt-in LeetCode is signed out is not complete, while signing in to LeetCode completes setup", async () => {
+  const lcSignedOut = deriveExtensionSetup(
+    ...(await probe({
+      ping: PING,
+      status: { isSignedIn: false },
+      aocStatus: { isSignedIn: true, username: "ada-l", stars: 1 },
+    })),
+  );
+  assert.equal(lcSignedOut.complete, false);
+  assert.equal(lcSignedOut.sites[0].signInLabel, "Sign in to LeetCode");
+  assert.equal(
+    lcSignedOut.sites[1].sessionLine.label,
+    "Signed in to Advent of Code as ada-l · 1 star",
+  );
+  assert.equal(lcSignedOut.summary, "Signed in to Advent of Code");
+
+  const lcSignedIn = deriveExtensionSetup(
     ...(await probe({
       ping: PING,
       status: { isSignedIn: true, username: "ada", isPremium: true },
       aocStatus: { isSignedIn: false },
     })),
   );
-  assert.equal(setup.complete, false);
-  assert.equal(setup.sites[0].sessionLine.label, "Signed in to LeetCode as ada · Premium");
-  assert.equal(setup.sites[0].signInLabel, undefined);
-  assert.equal(setup.sites[1].signInLabel, "Sign in to Advent of Code");
-  assert.equal(setup.summary, "Signed in to LeetCode");
+  assert.equal(lcSignedIn.complete, true);
+  assert.equal(lcSignedIn.sites[0].sessionLine.label, "Signed in to LeetCode as ada · Premium");
+  assert.equal(lcSignedIn.sites[0].signInLabel, undefined);
+  assert.equal(lcSignedIn.sites[1].signInLabel, "Sign in to Advent of Code");
+  assert.equal(lcSignedIn.summary, "Signed in to LeetCode");
 });
 
 test("signed in to every allowed site completes the setup", async () => {
@@ -591,4 +609,211 @@ test("Sign in stage shows only validated allowed sites and offers Add more when 
   );
   assert.match(wizardHtml, /Allow the sites and local AI you use/);
   assert.match(wizardHtml, /Allow access/);
+});
+
+test("pre-granted AoC and Systems Check are hidden from Stage 2 access on Chrome, shown when missing on Firefox, and surfaced on Sign in", async () => {
+  const send = extension({
+    ping: {
+      version: "0.5.1",
+      leetcodePermission: false,
+      aocPermission: true,
+      systemsCheckPermission: true,
+      localOllamaPermission: false,
+    },
+    aocStatus: { isSignedIn: false },
+    scStatus: { isSignedIn: false },
+  });
+  const [lc, aoc, sc, ollama] = [
+    await probeLeetCodeBridge(send, NOW),
+    await probeAocBridge(send, NOW),
+    await probeSystemsCheckBridge(send, NOW),
+    await probeLocalOllamaBridge(send, NOW),
+  ];
+  const setup = deriveExtensionSetup(lc, aoc, sc, ollama);
+  assert.equal(setup.stage, "signin");
+  assert.equal(setup.complete, false);
+
+  const accessHtml = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(ExtensionSetupStage, {
+        stage: "access",
+        setup,
+        onSignIn: () => {},
+      }),
+    ),
+  );
+  assert.match(accessHtml, /LeetCode access is off/);
+  assert.match(accessHtml, /Local Ollama access is off/);
+  assert.doesNotMatch(accessHtml, /Advent of Code access is on/);
+  assert.doesNotMatch(accessHtml, /Systems Check access is on/);
+
+  const signInHtml = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(ExtensionSetupStage, {
+        stage: "signin",
+        setup,
+        onSignIn: () => {},
+        onAddMore: () => {},
+      }),
+    ),
+  );
+  assert.match(signInHtml, /Sign in to Advent of Code/);
+  assert.match(signInHtml, /Sign in to Systems Check/);
+  assert.match(signInHtml, /Add more/);
+
+  // Signing in to LeetCode completes setup even while pre-granted AoC & Systems Check are signed out.
+  const lcOnlySend = extension({
+    ping: {
+      version: "0.5.1",
+      leetcodePermission: true,
+      aocPermission: true,
+      systemsCheckPermission: true,
+      localOllamaPermission: false,
+    },
+    status: { isSignedIn: true, username: "ada" },
+    aocStatus: { isSignedIn: false },
+    scStatus: { isSignedIn: false },
+  });
+  const lcOnlySetup = deriveExtensionSetup(
+    await probeLeetCodeBridge(lcOnlySend, NOW),
+    await probeAocBridge(lcOnlySend, NOW),
+    await probeSystemsCheckBridge(lcOnlySend, NOW),
+    await probeLocalOllamaBridge(lcOnlySend, NOW),
+  );
+  assert.equal(lcOnlySetup.complete, true);
+
+  // Firefox MV3 fallback: ungranted AoC & Systems Check appear in Stage 2 access.
+  const ffSend = extension({
+    ping: {
+      version: "0.5.1",
+      leetcodePermission: false,
+      aocPermission: false,
+      systemsCheckPermission: false,
+      localOllamaPermission: false,
+    },
+  });
+  const ffSetup = deriveExtensionSetup(
+    await probeLeetCodeBridge(ffSend, NOW),
+    await probeAocBridge(ffSend, NOW),
+    await probeSystemsCheckBridge(ffSend, NOW),
+    await probeLocalOllamaBridge(ffSend, NOW),
+  );
+  const ffAccessHtml = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(ExtensionSetupStage, {
+        stage: "access",
+        setup: ffSetup,
+        onSignIn: () => {},
+      }),
+    ),
+  );
+  assert.match(ffAccessHtml, /Advent of Code access is off/);
+  assert.match(ffAccessHtml, /Systems Check access is off/);
+});
+
+test("Puzzle headers show author credits and omit untimed or language-count copy", async () => {
+  const sendSignedIn = extension({
+    ping: {
+      version: "0.5.1",
+      leetcodePermission: true,
+      aocPermission: true,
+      systemsCheckPermission: true,
+    },
+    aocStatus: { isSignedIn: true, username: "elf", stars: 4 },
+    scStatus: { isSignedIn: true, username: "cadet" },
+  });
+  const sendSignedOut = extension({
+    ping: {
+      version: "0.5.1",
+      leetcodePermission: true,
+      aocPermission: true,
+      systemsCheckPermission: true,
+    },
+    aocStatus: { isSignedIn: false },
+    scStatus: { isSignedIn: false },
+  });
+  const [aocIn, scIn, aocOut, scOut] = [
+    await probeAocBridge(sendSignedIn, NOW),
+    await probeSystemsCheckBridge(sendSignedIn, NOW),
+    await probeAocBridge(sendSignedOut, NOW),
+    await probeSystemsCheckBridge(sendSignedOut, NOW),
+  ];
+
+  const puzzlesHtml = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(PuzzlesView, {
+        collection: "aoc",
+        aocConnection: aocIn,
+        systemsCheckConnection: scIn,
+        onCollectionChange: () => {},
+        onAocBridgeAction: () => {},
+        onRecheckAocBridge: () => {},
+        onSystemsCheckBridgeAction: () => {},
+        onRecheckSystemsCheckBridge: () => {},
+        onOpenExtensionSetup: () => {},
+        onActiveAocDayChange: () => {},
+        onActiveSystemsCheckMissionChange: () => {},
+      }),
+    ),
+  );
+  assert.doesNotMatch(puzzlesHtml, /Untimed/i);
+  assert.doesNotMatch(puzzlesHtml, /six languages/i);
+  assert.match(puzzlesHtml, /Eric Wastl/);
+  assert.match(puzzlesHtml, /adventofcode\.com\/2026/);
+
+  const aocOutHtml = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(AocView, {
+        connection: aocOut,
+        onBridgeAction: () => {},
+        onRecheckBridge: () => {},
+        onOpenExtensionSetup: () => {},
+        onActiveDayChange: () => {},
+      }),
+    ),
+  );
+  assert.match(aocOutHtml, /Eric Wastl/);
+  assert.match(aocOutHtml, /Sign in for your personal input/);
+
+  const scInHtml = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(SystemsCheckView, {
+        connection: scIn,
+        onBridgeAction: () => {},
+        onRecheckBridge: () => {},
+        onOpenExtensionSetup: () => {},
+        onActiveMissionChange: () => {},
+      }),
+    ),
+  );
+  assert.match(scInHtml, /Ian Carey/);
+  assert.match(scInHtml, /systemscheck\.dev/);
+
+  const scOutHtml = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(SystemsCheckView, {
+        connection: scOut,
+        onBridgeAction: () => {},
+        onRecheckBridge: () => {},
+        onOpenExtensionSetup: () => {},
+        onActiveMissionChange: () => {},
+      }),
+    ),
+  );
+  assert.match(scOutHtml, /Ian Carey/);
+  assert.match(scOutHtml, /Sign in for personal inputs/);
 });

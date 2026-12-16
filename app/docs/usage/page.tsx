@@ -27,7 +27,7 @@ export default function DocsUsagePage() {
             <strong>Today</strong> and solve it in the browser IDE while keystrokes,
             edits, runs and pauses are recorded on a timeline. You can also inspect
             available problems in <strong>Settings → Problem library</strong> for
-            diagnostics, or work untimed through <strong>Collected puzzles</strong>{" "}
+            diagnostics, or work through <strong>Puzzles</strong>{" "}
             (Advent of Code and Systems Check).
           </li>
           <li>
@@ -64,9 +64,10 @@ export default function DocsUsagePage() {
             session and cached locally in browser storage (<code className={styles.codeInline}>IndexedDB</code>).
           </li>
           <li>
-            Permissions for <code className={styles.codeInline}>leetcode.com</code>,{" "}
-            <code className={styles.codeInline}>adventofcode.com</code>,{" "}
-            <code className={styles.codeInline}>systemscheck.dev</code>, and{" "}
+            Access to <code className={styles.codeInline}>adventofcode.com</code> and{" "}
+            <code className={styles.codeInline}>systemscheck.dev</code> is pre-granted
+            on Chromium for browsing public puzzles (and opt-in on Firefox), while{" "}
+            <code className={styles.codeInline}>leetcode.com</code> and{" "}
             <code className={styles.codeInline}>127.0.0.1 / localhost</code> (Local Ollama)
             are optional and granted explicitly via{" "}
             <strong>Chrome Extensions → Details → Extension options</strong>.

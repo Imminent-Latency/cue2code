@@ -15,6 +15,7 @@ const lazyNetRequest={
   }
 };
 const lazyCookies={
+  isAvailable:()=>Boolean(chrome.cookies?.get),
   get:async details=>{
     if(!chrome.cookies?.get)return null;
     return chrome.cookies.get(details);
@@ -50,15 +51,16 @@ chrome.runtime.onInstalled.addListener(({reason}) => {
 
 async function capabilityFlags(){
   const contains=async query=>{try{return await chrome.permissions.contains(query);}catch{return false;}};
+  const manifest=chrome.runtime.getManifest();
   return {
-    version:chrome.runtime.getManifest().version,
+    version:manifest.version,
     hasCsrfCookie:await session.hasCsrfCookie(),
     hasAocSessionCookie:await aocSession.hasSessionCookie(),
     hasSystemsCheckSessionCookie:await scSession.hasSessionCookie(),
-    leetcodePermission:await contains({origins:['https://leetcode.com/*'],permissions:['cookies']}),
-    aocPermission:await contains({origins:['https://adventofcode.com/*'],permissions:['cookies']}),
-    systemsCheckPermission:await contains({origins:['https://systemscheck.dev/*'],permissions:['cookies']}),
-    localOllamaPermission:await contains(permissionScope('ollama',chrome.runtime.getManifest())),
+    leetcodePermission:await contains(permissionScope('leetcode',manifest)),
+    aocPermission:await contains(permissionScope('aoc',manifest)),
+    systemsCheckPermission:await contains(permissionScope('systemscheck',manifest)),
+    localOllamaPermission:await contains(permissionScope('ollama',manifest)),
     judgeHeaderPermission:await contains({permissions:['declarativeNetRequestWithHostAccess']}),
     acpRelay:!firefox,
     nativeMessagingPermission:await contains({permissions:['nativeMessaging']})

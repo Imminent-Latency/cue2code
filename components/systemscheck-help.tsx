@@ -228,7 +228,7 @@ export default function SystemsCheckHelpChat({
         working || stopping || !!pending || visibleEntries.length === 0
       }
       threadSwitchDisabled={working || stopping || !!pending}
-      note={<span>Untimed · no coaching record or ratings.</span>}
+      note={<span>No coaching record or ratings.</span>}
       hasVisibleMessages={visibleEntries.length > 0}
       scrollKey={`${resolvedThreadId}:${visibleEntries.length}:${visibleEntries.at(-1)?.state ?? ""}`}
       error={error}

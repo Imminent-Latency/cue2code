@@ -7,17 +7,24 @@ const HOSTNAMES = {
 export function sitePermissionScope(site, manifest) {
   const hostname = HOSTNAMES[site];
   if (!hostname) return undefined;
-  const permissions = ['cookies'];
-  if (!manifest.permissions.includes('declarativeNetRequestWithHostAccess')) {
+  const grantedPerms = manifest?.permissions ?? [];
+  const permissions = [];
+  if (site === 'leetcode') {
+    permissions.push('cookies');
+  }
+  if (!grantedPerms.includes('declarativeNetRequestWithHostAccess')) {
     permissions.push('declarativeNetRequestWithHostAccess');
   }
-  return { permissions, origins: [`https://${hostname}/*`] };
+  return {
+    ...(permissions.length ? { permissions } : {}),
+    origins: [`https://${hostname}/*`],
+  };
 }
 
 export function permissionScope(scope, manifest) {
   if (scope === 'nativeMessaging') return { permissions: ['nativeMessaging'] };
   if (scope === 'ollama') {
-    const permissions = manifest.permissions.includes('declarativeNetRequestWithHostAccess')
+    const permissions = (manifest?.permissions ?? []).includes('declarativeNetRequestWithHostAccess')
       ? undefined
       : ['declarativeNetRequestWithHostAccess'];
     return {

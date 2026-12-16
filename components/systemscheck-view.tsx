@@ -80,7 +80,7 @@ export default function SystemsCheckView(props: SystemsCheckViewProps) {
           {checking
             ? "Checking for Cue2Code Bridge…"
             : missing
-              ? "Install the extension and allow access to systemscheck.dev. You can read mission briefs without signing in."
+              ? "Install Cue2Code Bridge to browse Systems Check missions. Sign in is only needed for personal inputs and answer submissions."
               : connection.detail}
         </span>
       </EmptyState>
@@ -92,7 +92,7 @@ export default function SystemsCheckView(props: SystemsCheckViewProps) {
     <div className="page-content aoc-page">
       <PageHeader
         title="Systems Check"
-        description="Cue2Code Bridge is required to open Systems Check missions in this workspace."
+        description="An engineering puzzle game set aboard the fictional starship Orion, by Ian Carey."
       />
       {gatePanel}
     </div>
@@ -324,11 +324,12 @@ function SystemsCheckMissionsView({
     <div className="sc-manifest-bar">
       <div className="sc-manifest-meta">
         <span>
+          An engineering puzzle game set aboard the fictional starship Orion, by Ian Carey.{" "}
           {connection.isSignedIn
             ? unlockedCount > 0
               ? `Cadet ${connection.username ?? "signed in"} · ${completedCount} of ${unlockedCount} missions complete.`
               : `Cadet ${connection.username ?? "signed in"} · Sync to load missions.`
-            : "Sign in to Systems Check for personal inputs and answer submissions."}
+            : "Sign in for personal inputs and answer submissions."}
         </span>{" "}
         <a
           className="aoc-site-link"
@@ -484,7 +485,10 @@ function SystemsCheckMissionsView({
 
   return (
     <div className="page-content aoc-page">
-      <PageHeader title="Systems Check" description="Starship Orion telemetry missions." />
+      <PageHeader
+        title="Systems Check"
+        description="An engineering puzzle game set aboard the fictional starship Orion, by Ian Carey."
+      />
       {toolbarRow}
       {grid}
     </div>

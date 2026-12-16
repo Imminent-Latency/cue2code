@@ -100,6 +100,9 @@ export class AocBrowserSession {
     this.fetcher=fetcher;
     this.judgeHeaders=judgeHeaders;
   }
+  canInspectCookies(){
+    return typeof this.cookies?.isAvailable==='function'?Boolean(this.cookies.isAvailable()):Boolean(this.cookies?.get);
+  }
   async hasSessionCookie(){
     try{return Boolean((await this.cookies.get({url:'https://adventofcode.com/',name:'session'}))?.value);}
     catch{return false;}
@@ -109,7 +112,7 @@ export class AocBrowserSession {
     if(!allowed)throw new Error('Unsupported Advent of Code operation');
     if(method!=='GET'&&method!=='POST')throw new Error('Unsupported HTTP method');
     if(method==='POST'&&!/^\/2026\/day\/([1-9]|1\d|2[0-5])\/answer$/.test(endpoint))throw new Error('Unsupported Advent of Code POST operation');
-    if(authenticated){
+    if(authenticated&&this.canInspectCookies()){
       const hasCookie=await this.hasSessionCookie();
       if(!hasCookie)throw bridgeError('SIGNED_OUT','Sign in to Advent of Code in this browser first.');
     }
@@ -148,6 +151,9 @@ export class SystemsCheckBrowserSession {
     this.fetcher=fetcher;
     this.judgeHeaders=judgeHeaders;
   }
+  canInspectCookies(){
+    return typeof this.cookies?.isAvailable==='function'?Boolean(this.cookies.isAvailable()):Boolean(this.cookies?.get);
+  }
   async hasSessionCookie(){
     try{return Boolean((await this.cookies.get({url:'https://systemscheck.dev/',name:'session'}))?.value);}
     catch{return false;}
@@ -157,7 +163,7 @@ export class SystemsCheckBrowserSession {
     if(!allowed)throw new Error('Unsupported Systems Check operation');
     if(method!=='GET'&&method!=='POST')throw new Error('Unsupported HTTP method');
     if(method==='POST'&&!/^\/missions\/[1-9]\d{0,3}\/parts\/[1-9]\d?\/answer$/.test(endpoint))throw new Error('Unsupported Systems Check POST operation');
-    if(authenticated){
+    if(authenticated&&this.canInspectCookies()){
       const hasCookie=await this.hasSessionCookie();
       if(!hasCookie)throw bridgeError('SIGNED_OUT','Sign in to Systems Check in this browser first.');
     }

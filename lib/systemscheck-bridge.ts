@@ -103,7 +103,7 @@ export async function probeSystemsCheckBridge(
       version: meta.version,
       label: "Extension missing Systems Check permission",
       detail:
-        "Bridge responded, but site access to https://systemscheck.dev/* is disabled in Extension setup.",
+        "Bridge responded, but site access to https://systemscheck.dev/* is not granted in Cue2Code Bridge options.",
       actionLabel: "Re-check permissions",
       checkedAt: now,
     };

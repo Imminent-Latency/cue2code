@@ -170,7 +170,9 @@ export async function packageExtension({
   delete firefoxManifest.minimum_chrome_version;
   delete firefoxManifest.externally_connectable;
   firefoxManifest.optional_permissions = ["cookies"];
-  firefoxManifest.permissions.push("declarativeNetRequestWithHostAccess");
+  if (!firefoxManifest.permissions.includes("declarativeNetRequestWithHostAccess")) {
+    firefoxManifest.permissions.push("declarativeNetRequestWithHostAccess");
+  }
   firefoxManifest.background = { page: "firefox-background.html" };
   firefoxManifest.content_scripts = [{
     matches: connectableMatches,
