@@ -84,6 +84,7 @@ export const EDITOR_OVERRIDE_LANGUAGE_IDS: readonly string[] = [
 
 export type EditorPreferences = {
   theme: string;
+  uiTheme: string;
   syntaxTheme: string;
   fontSize: number;
   fontFamily: string;
@@ -108,6 +109,7 @@ export type EditorPreferences = {
 
 export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   theme: "c2c-dark",
+  uiTheme: "match",
   syntaxTheme: "match",
   fontSize: 14,
   fontFamily: DEFAULT_EDITOR_FONT_FAMILY,
@@ -335,6 +337,10 @@ export function normalizeEditorPreferences(
       typeof input.theme === "string" && input.theme.trim()
         ? input.theme.trim()
         : DEFAULT_EDITOR_PREFERENCES.theme,
+    uiTheme:
+      typeof input.uiTheme === "string" && input.uiTheme.trim()
+        ? input.uiTheme.trim()
+        : DEFAULT_EDITOR_PREFERENCES.uiTheme,
     syntaxTheme:
       typeof input.syntaxTheme === "string" && input.syntaxTheme.trim()
         ? input.syntaxTheme.trim()

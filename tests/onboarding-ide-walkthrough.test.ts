@@ -60,6 +60,16 @@ test("hasCustomEditorPreferences and summarizeEditorPreferences reflect globals 
   assert.match(summarizeEditorPreferences(withTheme, "python"), /Atelier Dune Light/);
   assert.match(summarizeEditorPreferences(withTheme, "python"), /4 spaces/);
 
+  const withSeparateUiTheme = {
+    ...DEFAULT_EDITOR_PREFERENCES,
+    uiTheme: "atelier-lakeside-light",
+  };
+  assert.equal(hasCustomEditorPreferences(withSeparateUiTheme), true);
+  assert.match(
+    summarizeEditorPreferences(withSeparateUiTheme, "python"),
+    /Cue2Code Dark · UI Atelier Lakeside Light/,
+  );
+
   const withPythonOverride = {
     ...DEFAULT_EDITOR_PREFERENCES,
     languageOverrides: { python: { tabSize: 2 } },
@@ -164,6 +174,7 @@ test("EditorPreferencesControls, ProfileSettings, and PlatformWalkthrough render
     ),
   );
   assert.match(controlsHtml, /Editor theme/);
+  assert.match(controlsHtml, /Dashboard theme/);
   assert.match(controlsHtml, /Syntax highlighting/);
   assert.match(controlsHtml, /Font family/);
   assert.match(controlsHtml, /Rainbow braces/);
@@ -192,6 +203,7 @@ test("EditorPreferencesControls, ProfileSettings, and PlatformWalkthrough render
 
   const themeHtml = renderSection("theme");
   assert.match(themeHtml, /Editor theme/);
+  assert.match(themeHtml, /Dashboard theme/);
   assert.doesNotMatch(themeHtml, /Tab size/);
   assert.doesNotMatch(themeHtml, /Rainbow tabs/);
 

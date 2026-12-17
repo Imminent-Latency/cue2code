@@ -53,50 +53,119 @@
   --wb-tint-active: rgba(0, 0, 0, 0.1);
 }
 
+.wb-workbench[data-wb-scheme="dark"] {
+  --wb-tint-subtle: rgba(255, 255, 255, 0.03);
+  --wb-tint-tab-hover: rgba(255, 255, 255, 0.035);
+  --wb-tint-hover: rgba(255, 255, 255, 0.05);
+  --wb-tint-control-hover: rgba(255, 255, 255, 0.06);
+  --wb-tint-active: rgba(255, 255, 255, 0.08);
+}
+
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-Menu-dropdown,
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-Popover-dropdown,
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-Combobox-dropdown,
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-Select-dropdown,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Menu-dropdown,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Popover-dropdown,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Combobox-dropdown,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Select-dropdown {
+  background: var(--wb-bg);
+  border-color: var(--wb-border-strong);
+  color: var(--wb-text);
+}
+
 .wb-workbench[data-wb-scheme="light"] .mantine-Menu-dropdown,
 .wb-workbench[data-wb-scheme="light"] .mantine-Popover-dropdown,
 .wb-workbench[data-wb-scheme="light"] .mantine-Combobox-dropdown,
 .wb-workbench[data-wb-scheme="light"] .mantine-Select-dropdown {
-  background: var(--wb-bg);
-  border-color: var(--wb-border-strong);
-  color: var(--wb-text);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
 }
 
-.wb-workbench[data-wb-scheme="light"] .mantine-SegmentedControl-root {
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Menu-dropdown,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Popover-dropdown,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Combobox-dropdown,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Select-dropdown {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-Paper-root.panel,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Paper-root.panel {
+  background: var(--wb-bg);
+  border-color: var(--wb-border);
+}
+
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-Input-input,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Input-input {
+  background: var(--wb-page);
+  border-color: var(--wb-border-strong);
+  color: var(--wb-text);
+}
+
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-InputWrapper-label,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-InputWrapper-label {
+  color: var(--wb-text);
+}
+
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-Switch-track,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Switch-track {
+  background-color: var(--wb-switch-off);
+  border-color: var(--wb-border-strong);
+}
+
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-Switch-input:checked + .mantine-Switch-track,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Switch-input:checked + .mantine-Switch-track {
+  background-color: var(--wb-switch-on);
+  border-color: var(--wb-switch-on);
+}
+
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-Switch-thumb,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Switch-thumb {
+  background-color: #ffffff;
+  border-color: var(--wb-border-strong);
+}
+
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-SegmentedControl-root,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-SegmentedControl-root {
   background: var(--wb-well);
   border-color: var(--wb-border);
 }
 
-.wb-workbench[data-wb-scheme="light"] .mantine-SegmentedControl-indicator {
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-SegmentedControl-indicator,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-SegmentedControl-indicator {
   background: var(--wb-active);
 }
 
-.wb-workbench[data-wb-scheme="light"] .mantine-SegmentedControl-label {
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-SegmentedControl-label,
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-SegmentedControl-label {
   color: var(--wb-text-2);
 }
 
-.wb-workbench[data-wb-scheme="light"] .mantine-SegmentedControl-label[data-active] {
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-SegmentedControl-label[data-active],
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-SegmentedControl-label[data-active] {
   color: var(--wb-text);
 }
 
-.wb-workbench[data-wb-scheme="light"] .mantine-Button-root[data-variant="subtle"] {
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-Button-root[data-variant="subtle"],
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Button-root[data-variant="subtle"] {
   color: var(--wb-text-2);
   background: transparent;
 }
 
-.wb-workbench[data-wb-scheme="light"] .mantine-Button-root[data-variant="subtle"]:hover:not(:disabled) {
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-Button-root[data-variant="subtle"]:hover:not(:disabled),
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Button-root[data-variant="subtle"]:hover:not(:disabled) {
   color: var(--wb-text);
   background: var(--wb-tint-hover);
 }
 
-.wb-workbench[data-wb-scheme="light"] .mantine-Button-root[data-variant="default"] {
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-Button-root[data-variant="default"],
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Button-root[data-variant="default"] {
   color: var(--wb-text);
   background: var(--wb-raised);
   border-color: var(--wb-border-strong);
 }
 
-.wb-workbench[data-wb-scheme="light"] .mantine-Button-root[data-variant="default"]:hover:not(:disabled) {
+.wb-workbench[data-wb-theme][data-wb-scheme="light"] .mantine-Button-root[data-variant="default"]:hover:not(:disabled),
+.wb-workbench[data-wb-theme][data-wb-scheme="dark"] .mantine-Button-root[data-variant="default"]:hover:not(:disabled) {
   background: var(--wb-active);
 }
 
@@ -526,19 +595,19 @@
 
 .wb-rail-left .wb-rail-btn.active {
   color: var(--wb-accent);
-  background: rgba(230, 232, 233, 0.06);
+  background: var(--wb-tint-hover, rgba(230, 232, 233, 0.06));
   border-left-color: var(--wb-accent);
 }
 
 .wb-rail-right .wb-rail-btn.active {
   color: var(--wb-accent);
-  background: rgba(230, 232, 233, 0.06);
+  background: var(--wb-tint-hover, rgba(230, 232, 233, 0.06));
   border-right-color: var(--wb-accent);
 }
 
 .wb-rail-bottom .wb-rail-btn.active {
   color: var(--wb-accent);
-  background: rgba(230, 232, 233, 0.06);
+  background: var(--wb-tint-hover, rgba(230, 232, 233, 0.06));
   border-bottom-color: var(--wb-accent);
 }
 
@@ -681,7 +750,7 @@
 .wb-rail-util-btn[aria-pressed="true"] {
   color: var(--wb-accent);
   background: var(--wb-accent-soft);
-  border-color: rgba(156, 224, 190, 0.35);
+  border-color: color-mix(in srgb, var(--wb-accent) 42%, transparent);
 }
 
 .wb-rail.wb-drop-eligible {
@@ -689,7 +758,7 @@
 }
 
 .wb-rail.is-empty-target {
-  background: rgba(156, 224, 190, 0.04);
+  background: color-mix(in srgb, var(--wb-accent) 5%, transparent);
 }
 
 .wb-rail-drop-hint {
@@ -1660,7 +1729,7 @@
 .wb-settings-select:focus-visible,
 .wb-toolbar-select:focus-visible,
 .wb-ext-input:focus-visible {
-  outline: 2px solid rgba(156, 224, 190, 0.55);
+  outline: 2px solid color-mix(in srgb, var(--wb-accent) 65%, transparent);
   outline-offset: 1px;
 }
 
@@ -1858,7 +1927,7 @@ button.wb-status-item:hover {
 .wb-ext-toggle[aria-pressed="true"] {
   color: var(--wb-accent);
   background: var(--wb-accent-soft);
-  border-color: rgba(156, 224, 190, 0.35);
+  border-color: color-mix(in srgb, var(--wb-accent) 42%, transparent);
 }
 
 .wb-ext-row {
@@ -2156,9 +2225,9 @@ button.wb-status-item:hover {
 
 .wb-ai-error {
   padding: 6px var(--wb-space-2);
-  border: 1px solid rgba(243, 139, 168, 0.3);
+  border: 1px solid color-mix(in srgb, var(--wb-danger) 40%, transparent);
   border-radius: var(--wb-radius-sm);
-  background: rgba(243, 139, 168, 0.08);
+  background: color-mix(in srgb, var(--wb-danger) 10%, transparent);
   color: var(--wb-danger);
   font-size: 12px;
   line-height: 1.5;
@@ -2202,8 +2271,8 @@ button.wb-status-item:hover {
 }
 
 .wb-toolbar-btn.wb-run-main-btn.is-stop {
-  border-color: rgba(243, 139, 168, 0.45);
-  background: rgba(243, 139, 168, 0.14);
+  border-color: color-mix(in srgb, var(--wb-danger) 48%, transparent);
+  background: color-mix(in srgb, var(--wb-danger) 14%, transparent);
   color: var(--wb-danger);
 }
 

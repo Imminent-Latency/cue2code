@@ -55,6 +55,8 @@ export const SYNTAX_THEME_OPTIONS = [
   ...GROUPED_THEME_OPTIONS,
 ];
 
+export const UI_THEME_OPTIONS = SYNTAX_THEME_OPTIONS;
+
 export const FONT_SELECT_OPTIONS = [
   ...EDITOR_FONT_PRESETS.map((preset) => ({
     value: preset.id,
@@ -345,7 +347,7 @@ export function EditorPreferencesControls({
         .join(" ")}
     >
       {showThemeSection && (
-        <div className="ide-editor-grid-2">
+        <div className="ide-editor-themes-grid">
           <Select
             label="Editor theme"
             size={controlSize}
@@ -356,6 +358,21 @@ export function EditorPreferencesControls({
             value={prefs.theme}
             onChange={(val) => {
               if (val) updatePref("theme", val);
+            }}
+            renderOption={({ option }) =>
+              renderThemeSwatchOption(option.value, option.label)
+            }
+          />
+          <Select
+            label="Dashboard theme"
+            size={controlSize}
+            searchable
+            allowDeselect={false}
+            comboboxProps={selectComboboxProps}
+            data={UI_THEME_OPTIONS}
+            value={prefs.uiTheme}
+            onChange={(val) => {
+              if (val) updatePref("uiTheme", val);
             }}
             renderOption={({ option }) =>
               renderThemeSwatchOption(option.value, option.label)

@@ -4,6 +4,8 @@ import {
   getBuiltinThemeMeta,
   matchEditorFontPreset,
   resolveEditorPreferencesForLanguage,
+  resolveEditorTheme,
+  resolveEffectiveUiTheme,
   type EditorPreferences,
 } from "@cue2code/code-editor";
 import type { LanguageId } from "./languages";
@@ -26,7 +28,7 @@ export const ONBOARDING_EDITOR_SUBSTEPS: ReadonlyArray<{
     label: "Theme",
     title: "Choose your theme",
     description:
-      "Applies across the editor and the entire Cue2Code workspace.",
+      "Your editor theme applies site-wide by default, or pick a separate dashboard theme.",
   },
   {
     id: "typography",
@@ -271,6 +273,7 @@ function sameRecord<T>(
 export function hasCustomEditorPreferences(prefs: EditorPreferences): boolean {
   if (
     prefs.theme !== DEFAULT_EDITOR_PREFERENCES.theme ||
+    prefs.uiTheme !== DEFAULT_EDITOR_PREFERENCES.uiTheme ||
     prefs.syntaxTheme !== DEFAULT_EDITOR_PREFERENCES.syntaxTheme ||
     prefs.fontSize !== DEFAULT_EDITOR_PREFERENCES.fontSize ||
     prefs.fontFamily !== DEFAULT_EDITOR_PREFERENCES.fontFamily ||
@@ -318,10 +321,17 @@ export function summarizeEditorPreferences(
   prefs: EditorPreferences,
   language: LanguageId,
 ): string {
-  const themeLabel = getBuiltinThemeMeta(prefs.theme)?.label ?? prefs.theme;
+  const editorThemeId = resolveEditorTheme(prefs.theme);
+  const uiThemeId = resolveEffectiveUiTheme(prefs);
+  const themeLabel = getBuiltinThemeMeta(editorThemeId)?.label ?? prefs.theme;
+  const uiLabel = getBuiltinThemeMeta(uiThemeId)?.label ?? uiThemeId;
   const fontLabel = matchEditorFontPreset(prefs.fontFamily)?.label ?? "Custom";
   const resolved = resolveEditorPreferencesForLanguage(prefs, language);
   const tabLabel =
     resolved.tabSize === 1 ? "1 space" : `${resolved.tabSize} spaces`;
-  return `${themeLabel} · ${fontLabel} · ${tabLabel}`;
+  const themePart =
+    prefs.uiTheme !== "match" && uiThemeId !== editorThemeId
+      ? `${themeLabel} · UI ${uiLabel}`
+      : themeLabel;
+  return `${themePart} · ${fontLabel} · ${tabLabel}`;
 }

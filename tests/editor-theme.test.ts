@@ -10,6 +10,7 @@ import {
   clampFontSize,
   clampRulerColumn,
   clampTabSize,
+  contrastRatio,
   getComposedPreviewPalette,
   getThemePreviewPalette,
   matchEditorFontPreset,
@@ -17,6 +18,7 @@ import {
   resolveComposedEditorTheme,
   resolveDefaultRulerColumn,
   resolveEditorTheme,
+  resolveEffectiveUiTheme,
   resolveLineHeight,
   resolveRulerColumn,
   resolveWorkbenchThemeTokens,
@@ -159,6 +161,27 @@ test("editor font presets and preference normalization clamp bounds and clear le
   assert.equal(normalized.syntaxTheme, "base2tone-lake-dark");
 
   assert.equal(normalizeEditorPreferences({}).rulerColumn, null);
+  assert.equal(DEFAULT_EDITOR_PREFERENCES.uiTheme, "match");
+  assert.equal(normalizeEditorPreferences({}).uiTheme, "match");
+  assert.equal(
+    normalizeEditorPreferences({ uiTheme: "  atelier-dune-light  " }).uiTheme,
+    "atelier-dune-light",
+  );
+  assert.equal(
+    resolveEffectiveUiTheme({ theme: "c2c-dark", uiTheme: "match" }),
+    "c2c-dark",
+  );
+  assert.equal(
+    resolveEffectiveUiTheme({ theme: "atelier-forest-dark", uiTheme: "match" }),
+    "atelier-forest-dark",
+  );
+  assert.equal(
+    resolveEffectiveUiTheme({
+      theme: "c2c-dark",
+      uiTheme: "atelier-lakeside-light",
+    }),
+    "atelier-lakeside-light",
+  );
   assert.equal(DEFAULT_EDITOR_PREFERENCES.folding, true);
   assert.equal(DEFAULT_EDITOR_PREFERENCES.wordWrap, "bounded");
   assert.equal(
@@ -171,6 +194,14 @@ test("resolveWorkbenchThemeTokens and workbenchThemeStyle derive light and dark 
   assert.equal(resolveWorkbenchThemeTokens("c2c-dark"), null);
   assert.equal(workbenchThemeStyle(null), undefined);
 
+  const explicitDefault = resolveWorkbenchThemeTokens("c2c-dark", [], {
+    includeDefault: true,
+  });
+  assert.ok(explicitDefault);
+  assert.equal(explicitDefault.themeId, "c2c-dark");
+  assert.equal(explicitDefault.colorScheme, "dark");
+  assert.equal(explicitDefault.page, "#131516");
+
   const light = resolveWorkbenchThemeTokens("atelier-cave-light");
   assert.ok(light);
   assert.equal(light.themeId, "atelier-cave-light");
@@ -182,6 +213,9 @@ test("resolveWorkbenchThemeTokens and workbenchThemeStyle derive light and dark 
   assert.equal(lightStyle["--bg"], "#efecf4");
   assert.equal(lightStyle["--sidebar"], light.well);
   assert.equal(lightStyle["--mint-dark"], light.accentSoft);
+  assert.equal(lightStyle["--wb-info"], light.info);
+  assert.equal(lightStyle["--blue"], light.info);
+  assert.equal(lightStyle["--wb-switch-on"], light.switchOn);
   assert.equal(lightStyle["--mantine-color-body"], "#efecf4");
   assert.equal(lightStyle["--mantine-color-default"], light.raised);
   assert.equal(lightStyle["--mantine-primary-color-filled"], light.accent);
@@ -193,4 +227,73 @@ test("resolveWorkbenchThemeTokens and workbenchThemeStyle derive light and dark 
   assert.ok(dark);
   assert.equal(dark.colorScheme, "dark");
   assert.equal(dark.page, "#202746");
+});
+
+test("every built-in theme satisfies WCAG AA contrast across text, UI accents, semantic statuses, switches, and borders", () => {
+  for (const meta of BUILTIN_EDITOR_THEMES) {
+    const tokens = resolveWorkbenchThemeTokens(meta.id, [], {
+      includeDefault: true,
+    });
+    assert.ok(tokens, `${meta.id} should resolve explicit tokens`);
+
+    for (const [surfName, surfHex] of [
+      ["page", tokens.page],
+      ["bg", tokens.bg],
+      ["well", tokens.well],
+      ["raised", tokens.raised],
+      ["active", tokens.active],
+    ] as const) {
+      assert.ok(
+        contrastRatio(tokens.text, surfHex) >= 5.5,
+        `${meta.id} text on ${surfName} (${contrastRatio(tokens.text, surfHex).toFixed(2)})`,
+      );
+      assert.ok(
+        contrastRatio(tokens.text2, surfHex) >= 4.8,
+        `${meta.id} text2 on ${surfName} (${contrastRatio(tokens.text2, surfHex).toFixed(2)})`,
+      );
+    }
+
+    for (const [surfName, surfHex] of [
+      ["page", tokens.page],
+      ["bg", tokens.bg],
+      ["well", tokens.well],
+      ["raised", tokens.raised],
+    ] as const) {
+      assert.ok(
+        contrastRatio(tokens.muted, surfHex) >= 4.5,
+        `${meta.id} muted on ${surfName} (${contrastRatio(tokens.muted, surfHex).toFixed(2)})`,
+      );
+    }
+
+    for (const [surfName, surfHex] of [
+      ["page", tokens.page],
+      ["bg", tokens.bg],
+      ["well", tokens.well],
+    ] as const) {
+      for (const [fgName, fgHex] of [
+        ["accent", tokens.accent],
+        ["danger", tokens.danger],
+        ["warn", tokens.warn],
+        ["info", tokens.info],
+      ] as const) {
+        assert.ok(
+          contrastRatio(fgHex, surfHex) >= 4.5,
+          `${meta.id} ${fgName} on ${surfName} (${contrastRatio(fgHex, surfHex).toFixed(2)})`,
+        );
+      }
+    }
+
+    assert.ok(
+      contrastRatio(tokens.accentFg, tokens.accent) >= 4.5,
+      `${meta.id} accentFg on accent (${contrastRatio(tokens.accentFg, tokens.accent).toFixed(2)})`,
+    );
+    assert.ok(
+      contrastRatio(tokens.switchOn, "#ffffff") >= 3.0,
+      `${meta.id} switchOn vs white thumb (${contrastRatio(tokens.switchOn, "#ffffff").toFixed(2)})`,
+    );
+    assert.ok(
+      contrastRatio(tokens.borderStrong, tokens.bg) >= 2.0,
+      `${meta.id} borderStrong on bg (${contrastRatio(tokens.borderStrong, tokens.bg).toFixed(2)})`,
+    );
+  }
 });

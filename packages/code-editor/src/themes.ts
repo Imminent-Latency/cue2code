@@ -1167,12 +1167,68 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-function relativeLuminance(hex: string): number {
+export function relativeLuminance(hex: string): number {
   const [r, g, b] = parseHex(hex).map((v) => {
     const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
   });
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+/** WCAG 2.1 contrast ratio between two hex colors in `[1, 21]`. */
+export function contrastRatio(hexA: string, hexB: string): number {
+  const l1 = relativeLuminance(hexA);
+  const l2 = relativeLuminance(hexB);
+  const hi = Math.max(l1, l2);
+  const lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+function minContrastAgainst(fgHex: string, bgHexes: readonly string[]): number {
+  let min = Infinity;
+  for (const bg of bgHexes) {
+    const ratio = contrastRatio(fgHex, bg);
+    if (ratio < min) min = ratio;
+  }
+  return min;
+}
+
+function pickBestForeground(
+  bgHex: string,
+  darkFg = "#111415",
+  lightFg = "#ffffff",
+): string {
+  return contrastRatio(darkFg, bgHex) >= contrastRatio(lightFg, bgHex)
+    ? darkFg
+    : lightFg;
+}
+
+function ensureContrast(
+  fgHex: string,
+  bgHexes: readonly string[],
+  minRatio: number,
+  targetPole: string,
+): string {
+  if (minContrastAgainst(fgHex, bgHexes) >= minRatio) {
+    return fgHex;
+  }
+  let lo = 0;
+  let hi = 1;
+  let best = mixHex(fgHex, targetPole, 1);
+  if (minContrastAgainst(best, bgHexes) < minRatio) {
+    return best;
+  }
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) / 2;
+    const candidate = mixHex(fgHex, targetPole, mid);
+    if (minContrastAgainst(candidate, bgHexes) >= minRatio) {
+      best = candidate;
+      hi = mid;
+    } else {
+      lo = mid;
+    }
+  }
+  return best;
 }
 
 export type WorkbenchThemeTokens = {
@@ -1193,72 +1249,208 @@ export type WorkbenchThemeTokens = {
   accent: string;
   accentFg: string;
   accentSoft: string;
+  switchOn: string;
   danger: string;
   warn: string;
+  info: string;
+};
+
+const C2C_DARK_WORKBENCH_TOKENS: WorkbenchThemeTokens = {
+  themeId: "c2c-dark",
+  colorScheme: "dark",
+  well: "#0f1112",
+  page: "#131516",
+  bg: "#1a1d1f",
+  raised: "#222526",
+  active: "#2b2e2f",
+  headerBg: "#131516",
+  railBg: "#0f1112",
+  border: "#333637",
+  borderStrong: "#4a4e50",
+  text: "#e6e8e9",
+  text2: "#bbbec0",
+  muted: "#909497",
+  accent: "#9ce0be",
+  accentFg: "#111415",
+  accentSoft: "rgba(156, 224, 190, 0.14)",
+  switchOn: "#2f9e6d",
+  danger: "#f38ba8",
+  warn: "#e8c48b",
+  info: "#8cc2ff",
 };
 
 /**
+ * Resolves the effective site-wide UI theme from editor preferences. When
+ * `uiTheme` is `"match"` (the default), follows the editor theme.
+ */
+export function resolveEffectiveUiTheme(
+  preferences: { theme?: string; uiTheme?: string } | null | undefined,
+  customThemes: EditorThemeSpec[] = [],
+): string {
+  const uiTheme = preferences?.uiTheme?.trim();
+  if (uiTheme && uiTheme !== "match") {
+    return resolveEditorTheme(uiTheme, customThemes);
+  }
+  return resolveEditorTheme(preferences?.theme, customThemes);
+}
+
+/**
  * Derives coherent UI surface, border, text, and accent tokens for workbench
- * chrome and panels from the active editor theme. Returns `null` for the default
- * `"c2c-dark"` theme so the app's native CSS ramp applies unchanged.
+ * chrome and panels from the active editor theme. Returns `null` for `"c2c-dark"`
+ * by default so the app's native CSS ramp applies unchanged, or explicit tokens
+ * when `options.includeDefault` is `true` (e.g. isolating a dark workbench inside
+ * a light dashboard).
  */
 export function resolveWorkbenchThemeTokens(
   themeName: string | undefined,
   customThemes: EditorThemeSpec[] = [],
+  options?: { includeDefault?: boolean },
 ): WorkbenchThemeTokens | null {
   const resolvedId = resolveEditorTheme(themeName, customThemes);
-  if (resolvedId === "c2c-dark") return null;
+  if (resolvedId === "c2c-dark") {
+    return options?.includeDefault ? { ...C2C_DARK_WORKBENCH_TOKENS } : null;
+  }
 
   const preview = getThemePreviewPalette(resolvedId, customThemes);
-  const accent = preview.accent;
-  const accentFg = relativeLuminance(accent) > 0.42 ? "#111415" : "#ffffff";
 
   if (!preview.isDark) {
-    const well = mixHex(preview.bg, preview.fg, 0.08);
+    const page = preview.bg;
+    const well = mixHex(preview.bg, preview.fg, 0.075);
+    const bg = mixHex(preview.bg, preview.fg, 0.04);
+    const raised = mixHex(preview.bg, preview.fg, 0.095);
+    const active = mixHex(preview.bg, preview.fg, 0.145);
+    const text = ensureContrast(
+      mixHex(preview.fg, "#000000", 0.35),
+      [page, bg, well, raised, active],
+      7.0,
+      "#0b0d0e",
+    );
+    const text2 = ensureContrast(
+      preview.fg,
+      [page, bg, well, raised, active],
+      5.2,
+      "#0b0d0e",
+    );
+    // Blend from text toward page so muted stays neutral-to-theme rather than vivid comment hues.
+    const muted = ensureContrast(
+      mixHex(text, page, 0.34),
+      [page, bg, well, raised],
+      4.6,
+      "#0b0d0e",
+    );
+    const border = ensureContrast(
+      mixHex(preview.bg, preview.fg, 0.22),
+      [bg],
+      1.5,
+      "#000000",
+    );
+    const borderStrong = ensureContrast(
+      mixHex(preview.bg, preview.fg, 0.36),
+      [bg, raised],
+      2.4,
+      "#000000",
+    );
+    const accent = ensureContrast(preview.accent, [page, bg, well], 4.6, "#0b0d0e");
+    const accentFg = pickBestForeground(accent);
+    const switchOn = ensureContrast(accent, ["#ffffff"], 3.1, "#0b0d0e");
+    const danger = ensureContrast("#c93b4b", [page, bg, well], 4.6, "#5c0f19");
+    const warn = ensureContrast("#9a6700", [page, bg, well], 4.6, "#4d3000");
+    const info = ensureContrast("#1d64b8", [page, bg, well], 4.6, "#0b2e59");
+
     return {
       themeId: resolvedId,
       colorScheme: "light",
       well,
-      page: preview.bg,
-      bg: mixHex(preview.bg, preview.fg, 0.045),
-      raised: mixHex(preview.bg, preview.fg, 0.11),
-      active: mixHex(preview.bg, preview.fg, 0.16),
+      page,
+      bg,
+      raised,
+      active,
       headerBg: well,
       railBg: well,
-      border: mixHex(preview.bg, preview.fg, 0.2),
-      borderStrong: mixHex(preview.bg, preview.fg, 0.34),
-      text: mixHex(preview.fg, "#000000", 0.35),
-      text2: preview.fg,
-      muted: preview.comment,
+      border,
+      borderStrong,
+      text,
+      text2,
+      muted,
       accent,
       accentFg,
       accentSoft: hexToRgba(accent, 0.14),
-      danger: "#c93b4b",
-      warn: "#9a6700",
+      switchOn,
+      danger,
+      warn,
+      info,
     };
   }
 
+  const page = preview.bg;
   const well = mixHex(preview.bg, "#000000", 0.24);
+  const rawBg = mixHex(preview.bg, preview.surface, 0.7);
+  // Ensure pure-black high-contrast themes still distinguish panel surfaces from the page.
+  const bg =
+    relativeLuminance(page) < 0.004 && contrastRatio(rawBg, page) < 1.05
+      ? "#121416"
+      : rawBg;
+  const raised = mixHex(bg, preview.fg, 0.08);
+  const active = mixHex(bg, preview.fg, 0.14);
+  const text = ensureContrast(
+    preview.fg,
+    [page, bg, well, raised, active],
+    7.0,
+    "#f5f7f8",
+  );
+  const text2 = ensureContrast(
+    mixHex(text, preview.comment, 0.26),
+    [page, bg, well, raised, active],
+    5.2,
+    "#f5f7f8",
+  );
+  const muted = ensureContrast(
+    mixHex(text, page, 0.34),
+    [page, bg, well, raised],
+    4.6,
+    "#f5f7f8",
+  );
+  const border = ensureContrast(
+    mixHex(preview.bg, preview.fg, 0.2),
+    [bg],
+    1.5,
+    "#ffffff",
+  );
+  const borderStrong = ensureContrast(
+    mixHex(preview.bg, preview.fg, 0.32),
+    [bg, raised],
+    2.3,
+    "#ffffff",
+  );
+  const accent = ensureContrast(preview.accent, [page, bg, well], 4.6, "#f5f7f8");
+  const accentFg = pickBestForeground(accent);
+  const switchOn = ensureContrast(accent, ["#ffffff"], 3.1, "#0b0d0e");
+  const danger = ensureContrast("#f38ba8", [page, bg, well], 4.6, "#ffe4ec");
+  const warn = ensureContrast("#e8c48b", [page, bg, well], 4.6, "#fff2cc");
+  const info = ensureContrast("#8cc2ff", [page, bg, well], 4.6, "#e6f2ff");
+
   return {
     themeId: resolvedId,
     colorScheme: "dark",
     well,
-    page: preview.bg,
-    bg: mixHex(preview.bg, preview.surface, 0.7),
-    raised: mixHex(preview.surface, preview.fg, 0.08),
-    active: mixHex(preview.surface, preview.fg, 0.15),
-    headerBg: preview.bg,
+    page,
+    bg,
+    raised,
+    active,
+    headerBg: page,
     railBg: well,
-    border: mixHex(preview.bg, preview.fg, 0.18),
-    borderStrong: mixHex(preview.bg, preview.fg, 0.3),
-    text: preview.fg,
-    text2: mixHex(preview.fg, preview.comment, 0.32),
-    muted: mixHex(preview.comment, preview.fg, 0.24),
+    border,
+    borderStrong,
+    text,
+    text2,
+    muted,
     accent,
     accentFg,
     accentSoft: hexToRgba(accent, 0.16),
-    danger: "#f38ba8",
-    warn: preview.number,
+    switchOn,
+    danger,
+    warn,
+    info,
   };
 }
 
@@ -1271,11 +1463,10 @@ export function workbenchThemeStyle(
   tokens: WorkbenchThemeTokens | null,
 ): Record<string, string> | undefined {
   if (!tokens) return undefined;
-  const accentHover = mixHex(
-    tokens.accent,
-    tokens.colorScheme === "light" ? "#000000" : "#ffffff",
-    0.12,
-  );
+  const accentHover =
+    tokens.accentFg === "#111415"
+      ? mixHex(tokens.accent, "#ffffff", 0.1)
+      : mixHex(tokens.accent, "#000000", 0.12);
   return {
     colorScheme: tokens.colorScheme,
     "--wb-well": tokens.well,
@@ -1294,12 +1485,10 @@ export function workbenchThemeStyle(
     "--wb-accent-fg": tokens.accentFg,
     "--wb-accent-soft": tokens.accentSoft,
     "--wb-switch-off": tokens.borderStrong,
-    "--wb-switch-on":
-      relativeLuminance(tokens.accent) > 0.42
-        ? mixHex(tokens.accent, "#000000", 0.25)
-        : tokens.accent,
+    "--wb-switch-on": tokens.switchOn,
     "--wb-danger": tokens.danger,
     "--wb-warn": tokens.warn,
+    "--wb-info": tokens.info,
     "--well": tokens.well,
     "--sidebar": tokens.well,
     "--bg": tokens.page,
@@ -1313,6 +1502,7 @@ export function workbenchThemeStyle(
     "--muted": tokens.muted,
     "--mint": tokens.accent,
     "--mint-dark": tokens.accentSoft,
+    "--blue": tokens.info,
     "--red": tokens.danger,
     "--amber": tokens.warn,
     "--mantine-color-text": tokens.text,

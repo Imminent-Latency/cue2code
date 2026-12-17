@@ -22,6 +22,7 @@ import {
   normalizeEditorPreferences,
   normalizeOverrideLanguageId,
   resolveEditorPreferencesForLanguage,
+  resolveWorkbenchThemeTokens,
   setLanguageOverrideField,
   type EditorPreferences,
   type EditorThemeGroup,
@@ -241,6 +242,9 @@ export function EditorPreviewSnippet({
     resolved.theme,
     resolved.syntaxTheme,
   );
+  const previewTokens = resolveWorkbenchThemeTokens(resolved.theme, [], {
+    includeDefault: true,
+  });
   const indent = " ".repeat(clampTabSize(resolved.tabSize));
   const matchedFont = matchEditorFontPreset(resolved.fontFamily);
   const previewFontSize =
@@ -284,7 +288,7 @@ export function EditorPreviewSnippet({
         style={{
           backgroundColor: palette.surface,
           borderBottomColor: palette.border,
-          color: palette.comment,
+          color: previewTokens?.text ?? palette.fg,
         }}
       >
         <span

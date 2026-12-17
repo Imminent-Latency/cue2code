@@ -1614,3 +1614,303 @@
 .library-message { padding:10px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
 .library-message small { color:var(--muted); }
 .library-preview .panel, .library-record .panel, .library-storage { padding:16px; }
+
+/* ── Theme-aware overrides for Reflection DAW timeline, chat context, & editor glyphs ── */
+[data-wb-theme] .reflection-loop-tools,
+[data-wb-theme] .timeline-overlay-lanes,
+[data-wb-theme] .timeline-daw-ruler,
+[data-wb-theme] .timeline-cursor-badge.hover,
+[data-wb-theme] .timeline-guardrail-note,
+[data-wb-theme] .promptbook-user-bubble .chat-code-context.saved pre {
+  background: var(--wb-well);
+  border-color: var(--wb-border);
+}
+
+[data-wb-theme] .timeline-daw-ruler {
+  border-bottom-color: var(--wb-border);
+}
+
+[data-wb-theme] .reflection-flags {
+  scrollbar-color: var(--wb-border-strong) transparent;
+}
+
+[data-wb-theme] .timeline-grid-line {
+  background: color-mix(in srgb, var(--wb-muted) 22%, transparent);
+}
+
+[data-wb-theme] .timeline-range-mask {
+  background: color-mix(in srgb, var(--wb-well) 65%, transparent);
+}
+
+[data-wb-theme] .timeline-range-mask.before {
+  border-right-color: color-mix(in srgb, var(--wb-accent) 55%, transparent);
+}
+
+[data-wb-theme] .timeline-range-mask.after {
+  border-left-color: color-mix(in srgb, var(--wb-accent) 55%, transparent);
+}
+
+[data-wb-theme] .timeline-hover-cursor {
+  background: color-mix(in srgb, var(--wb-text) 24%, transparent);
+}
+
+[data-wb-theme] .timeline-cursor-badge {
+  border-color: color-mix(in srgb, var(--wb-accent) 55%, transparent);
+}
+
+[data-wb-theme] .timeline-loop-brace {
+  background: color-mix(in srgb, var(--wb-muted) 16%, transparent);
+  border-top-color: color-mix(in srgb, var(--wb-muted) 42%, transparent);
+}
+
+[data-wb-theme] .timeline-loop-brace.active {
+  background: color-mix(in srgb, var(--wb-accent) 26%, transparent);
+  border-top-color: var(--wb-accent);
+}
+
+[data-wb-theme] .timeline-loop-handle.start::after {
+  border-color: color-mix(in srgb, var(--wb-accent) 75%, transparent) transparent transparent transparent;
+}
+
+[data-wb-theme] .timeline-loop-handle.end::after {
+  border-color: transparent color-mix(in srgb, var(--wb-accent) 75%, transparent) transparent transparent;
+}
+
+[data-wb-theme] .timeline-loop-brace.active .timeline-loop-handle.start::after {
+  border-color: var(--wb-accent) transparent transparent transparent;
+}
+
+[data-wb-theme] .timeline-loop-brace.active .timeline-loop-handle.end::after {
+  border-color: transparent var(--wb-accent) transparent transparent;
+}
+
+[data-wb-theme] .timeline-loop-handle:hover::after,
+[data-wb-theme] .timeline-loop-handle:focus-visible::after {
+  border-color: var(--wb-text) transparent transparent transparent;
+}
+
+[data-wb-theme] .timeline-loop-handle.end:hover::after,
+[data-wb-theme] .timeline-loop-handle.end:focus-visible::after {
+  border-color: transparent var(--wb-text) transparent transparent;
+}
+
+[data-wb-theme] .timeline-playhead-needle,
+[data-wb-theme] .timeline-overlay-lanes.daw .timeline-playhead-needle {
+  background: var(--wb-accent);
+}
+
+[data-wb-theme] .timeline-playhead-head::after {
+  border-top-color: var(--wb-accent);
+}
+
+[data-wb-theme] .timeline-playhead-head:hover::after,
+[data-wb-theme] .timeline-playhead-head:focus-visible::after {
+  border-top-color: var(--wb-text);
+}
+
+[data-wb-theme] .timeline-window-bar {
+  border-color: color-mix(in srgb, var(--wb-accent) 45%, var(--wb-border));
+  background: color-mix(in srgb, var(--wb-accent) 22%, var(--wb-bg));
+  color: var(--wb-text);
+}
+
+[data-wb-theme] .timeline-window-bar:hover,
+[data-wb-theme] .timeline-window-bar:focus-visible {
+  background: color-mix(in srgb, var(--wb-accent) 34%, var(--wb-bg));
+  border-color: var(--wb-accent);
+}
+
+[data-wb-theme] .timeline-window-bar.active {
+  background: var(--wb-accent);
+  border-color: var(--wb-accent);
+  color: var(--wb-accent-fg);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--wb-accent) 45%, transparent);
+}
+
+[data-wb-theme] .timeline-window-bar.approach {
+  border-color: color-mix(in srgb, var(--wb-info, var(--blue)) 45%, var(--wb-border));
+  background: color-mix(in srgb, var(--wb-info, var(--blue)) 20%, var(--wb-bg));
+  color: var(--wb-text);
+}
+
+[data-wb-theme] .timeline-window-bar.approach:hover,
+[data-wb-theme] .timeline-window-bar.approach:focus-visible {
+  background: color-mix(in srgb, var(--wb-info, var(--blue)) 32%, var(--wb-bg));
+  border-color: var(--wb-info, var(--blue));
+}
+
+[data-wb-theme] .timeline-window-bar.approach.active {
+  background: var(--wb-info, var(--blue));
+  border-color: var(--wb-info, var(--blue));
+  color: var(--wb-page);
+}
+
+[data-wb-scheme="light"] .timeline-window-bar.approach.active {
+  color: #ffffff;
+}
+
+[data-wb-theme] .timeline-flag-span {
+  background: color-mix(in srgb, var(--wb-accent) 42%, transparent);
+}
+
+[data-wb-theme] .timeline-flag-span.java-help {
+  background: color-mix(in srgb, var(--wb-info, var(--blue)) 42%, transparent);
+}
+
+[data-wb-theme] .timeline-flag-span.review-flag {
+  background: color-mix(in srgb, var(--wb-warn) 48%, transparent);
+}
+
+[data-wb-theme] .timeline-flag-pin {
+  border-color: var(--wb-accent);
+  background: var(--wb-bg);
+  color: var(--wb-accent);
+  box-shadow: 0 0 0 2px var(--wb-page);
+}
+
+[data-wb-theme] .timeline-flag-pin.heuristic-moment {
+  border-color: var(--wb-border-strong);
+  background: var(--wb-raised);
+  color: var(--wb-text-2);
+}
+
+[data-wb-theme] .timeline-flag-pin.java-help {
+  border-color: var(--wb-info, var(--blue));
+  background: color-mix(in srgb, var(--wb-info, var(--blue)) 16%, var(--wb-bg));
+  color: var(--wb-info, var(--blue));
+}
+
+[data-wb-theme] .timeline-flag-pin.review-flag {
+  border-color: var(--wb-warn);
+  background: color-mix(in srgb, var(--wb-warn) 16%, var(--wb-bg));
+  color: var(--wb-warn);
+}
+
+[data-wb-theme] .timeline-flag-pin.annotation {
+  border-color: var(--wf-tone-analysis, var(--wb-info));
+  background: color-mix(in srgb, var(--wf-tone-analysis, var(--wb-info)) 16%, var(--wb-bg));
+  color: var(--wf-tone-analysis, var(--wb-info));
+}
+
+[data-wb-theme] .timeline-flag-pin.active {
+  box-shadow: 0 0 0 2px var(--wb-page), 0 0 0 4px color-mix(in srgb, var(--wb-accent) 45%, transparent);
+}
+
+[data-wb-theme] .timeline-mantine-tooltip {
+  background: var(--wb-bg) !important;
+  color: var(--wb-text) !important;
+  border-color: var(--wb-border-strong) !important;
+}
+
+[data-wb-scheme="light"] .timeline-mantine-tooltip {
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16) !important;
+}
+
+[data-wb-theme] .timeline-kind-pill.approach-window,
+[data-wb-theme] .timeline-kind-pill.java-help {
+  background: var(--wb-well);
+  border: 1px solid color-mix(in srgb, var(--wb-info, var(--blue)) 45%, var(--wb-border));
+  color: var(--wb-info, var(--blue));
+}
+
+[data-wb-theme] .timeline-kind-pill.review-flag,
+[data-wb-theme] .timeline-decision-badge.qualify {
+  background: var(--wb-well);
+  border: 1px solid color-mix(in srgb, var(--wb-warn) 45%, var(--wb-border));
+  color: var(--wb-warn);
+}
+
+[data-wb-theme] .timeline-kind-pill.annotation {
+  background: var(--wb-well);
+  border: 1px solid color-mix(in srgb, var(--wf-tone-analysis, var(--wb-info)) 45%, var(--wb-border));
+  color: var(--wf-tone-analysis, var(--wb-info));
+}
+
+[data-wb-theme] .timeline-decision-badge.reject {
+  background: var(--wb-well);
+  border: 1px solid color-mix(in srgb, var(--wb-danger) 45%, var(--wb-border));
+  color: var(--wb-danger);
+}
+
+[data-wb-theme] .timeline-inspector {
+  border-top-color: var(--wb-border);
+}
+
+[data-wb-theme] .timeline-action-chip.active,
+[data-wb-theme] .timeline-seq-btn:hover {
+  border-color: var(--wb-accent);
+}
+
+[data-wb-theme] .timeline-action-chip.link:hover,
+[data-wb-theme] .timeline-action-chip:hover {
+  border-color: var(--wb-border-strong);
+}
+
+[data-wb-theme] .timeline-guardrail-note {
+  border-left-color: var(--wb-info, var(--blue));
+}
+
+[data-wb-theme] .timeline-seq-btn {
+  border-color: var(--wb-border-strong);
+}
+
+[data-wb-theme] .timeline-linked-verdicts,
+[data-wb-theme] .java-help-exchange .promptbook-user-bubble .chat-code-context.saved {
+  border-top-color: var(--wb-border);
+}
+
+[data-wb-theme] .reflection-ready {
+  background: var(--wb-well);
+  border: 1px solid color-mix(in srgb, var(--wb-accent) 45%, var(--wb-border));
+  color: var(--wb-accent);
+}
+
+[data-wb-theme] .promptbook-redirect-note {
+  border-color: color-mix(in srgb, var(--wb-warn) 48%, var(--wb-border));
+  background: var(--wb-well);
+  color: var(--wb-warn);
+}
+
+[data-wb-theme] .chat-code-context {
+  color: var(--wb-muted);
+}
+
+[data-wb-theme] .chat-code-context details,
+[data-wb-theme] .chat-code-context.saved {
+  border-color: var(--wb-border);
+}
+
+[data-wb-theme] .research-sources a,
+[data-wb-theme] .coach-prose a {
+  color: var(--wb-accent);
+}
+
+[data-wb-theme] .library-range input {
+  accent-color: var(--wb-accent);
+}
+
+[data-wb-theme] .editor-run-glyph button {
+  color: var(--wb-switch-on, var(--wb-accent));
+}
+
+[data-wb-theme] .editor-run-glyph button:hover,
+[data-wb-theme] .editor-run-glyph button:focus-visible {
+  background: var(--wb-accent-soft);
+  border-color: var(--wb-switch-on, var(--wb-accent));
+  color: var(--wb-switch-on, var(--wb-accent));
+}
+
+[data-wb-theme] .mantine-Input-input {
+  color: var(--wb-text);
+  border-color: var(--wb-border-strong);
+  background: var(--wb-page);
+}
+
+[data-wb-theme] .mantine-InputWrapper-label {
+  color: var(--wb-text);
+}
+
+[data-wb-theme] .mantine-Paper-root.panel {
+  border-color: var(--wb-border);
+  background: var(--wb-bg);
+}

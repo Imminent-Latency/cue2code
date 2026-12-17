@@ -12,7 +12,7 @@ files:
   - packages/workbench/src/components/workbench-toolbar.tsx
   - packages/workbench/src/components/split-pane.tsx
   - packages/workbench/src/workbench.css
-last_updated: 2026-12-15
+last_updated: 2026-12-17
 status: active
 tags:
   - doctrack/type/component
@@ -79,7 +79,7 @@ Pure layout state machine and preset feature-flag resolver:
     - Individual dock tabs render a `24×24` `.wb-dock-tab-close` (`×`) button and support middle-click (`onAuxClick`) to call `layoutController.closeWindow(id)`; when all tabs in a zone close, that pane collapses while edge rails preserve reopen buttons.
   - **Dock Header Controls**: Renders `activeWin.headerActions`, a Mantine `<Menu>` (`"Dock in"` / `"Move to {Zone}"` + `"Reset layout"`) when `features.allowMoveWindows`, and a collapse button when `features.allowCollapseZones`.
   - **Two stylesheets**: `app/globals.css` styles the host shell while `packages/workbench/src/workbench.css` carries the package copy loaded after it on `/ide`.
-  - **Mount Preservation & Per-Pane Theme Inheritance**: Inactive dock panels stay mounted with `display: none`. `.wb-workbench` applies CSS variables from `workbenchThemeStyle(resolveWorkbenchThemeTokens(...))` based on `WorkbenchShell`'s `theme` prop (defaulting to `useEditorPreferences()`), while panes coded with `inheritTheme: false` render `.wb-theme-isolated` to preserve the host neutral dark tokens.
+  - **Mount Preservation & Per-Pane Theme Inheritance**: Inactive dock panels stay mounted with `display: none`. `.wb-workbench` applies CSS variables from `workbenchThemeStyle(resolveWorkbenchThemeTokens(..., { includeDefault: resolvedEditorTheme !== effectiveUiTheme }))` based on `WorkbenchShell`'s `theme` prop (defaulting to `useEditorPreferences()`), keeping mixed dashboard/editor pairs (e.g. light dashboard `uiTheme` + dark `c2c-dark` editor) isolated while panes coded with `inheritTheme: false` render `.wb-theme-isolated` to preserve the host neutral dark tokens.
   - Supports `inert` and `ariaHidden` on `.wb-workbench` (used when an active assessment is paused).
 
 > [!info]- Details: rails, dock controls, and dual stylesheets
@@ -99,7 +99,7 @@ Pure layout state machine and preset feature-flag resolver:
 
 ### `packages/workbench/src/ext/settings.tsx` & `components/ide-settings.tsx`
 - **`useEditorPreferences` / `loadEditorPreferences` / `saveEditorPreferences`**: Persist normalized `EditorPreferences` under `cue2code.editor.preferences` (`DEFAULT_PREFS_STORAGE_KEY`) and synchronize open editors across Cue2Code (`components/code-editor.tsx`), Settings → IDE (`components/ide-settings.tsx`), and Standalone `/ide` (`DefaultWorkbench`) via `EDITOR_PREFS_EVENT` and `storage` events.
-- **`EditorPreviewSnippet` & `EditorSettingsPanel`**: Render a shared live preview card (including theme cursor and non-overlapping page-edge guide) plus grouped theme/syntax selects, monospace font presets with custom stack input, clamped `fontSize` (`10..28`) and `tabSize` (`1..16`), and a language-aware `Guide column` selector (`Auto (by language)`, `80`/`88`/`100`/`120`, or custom `40..200`).
+- **`EditorPreviewSnippet` & `EditorSettingsPanel`**: Render a shared live preview card (including theme cursor and non-overlapping page-edge guide) plus grouped editor, dashboard (`uiTheme`, defaulting to `"match"` for automatic site-wide syncing), and syntax theme selects, monospace font presets with custom stack input, clamped `fontSize` (`10..28`) and `tabSize` (`1..16`), and a language-aware `Guide column` selector (`Auto (by language)`, `80`/`88`/`100`/`120`, or custom `40..200`).
 - **Cue2Code Settings UI (`components/ide-settings.tsx`)**: Surfaces those preferences in Cue2Code's Settings → IDE panel via Mantine controls with theme color swatches and `Reset defaults`.
 - **Adaptive Minimap (`computeAdaptiveMinimapOptions` & `CoreCodeEditor`)**: Auto-hides the minimap and overview ruler when a file fits in the viewport, scales `maxColumn` by scrollable length/width, and disables `hideCursorInOverviewRuler` / `overviewRulerBorder`.
 

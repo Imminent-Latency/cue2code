@@ -16,6 +16,8 @@ import {
   getBuiltinThemeMeta,
   matchEditorFontPreset,
   resolveEditorPreferencesForLanguage,
+  resolveEditorTheme,
+  resolveEffectiveUiTheme,
 } from "@cue2code/code-editor";
 import { DEFAULT_RUNTIME_ASSETS } from "@cue2code/runtimes";
 import {
@@ -289,8 +291,12 @@ export default function IdeSettings({
     : prefs.rulerColumn;
 
   const matchedFont = matchEditorFontPreset(prefs.fontFamily);
+  const editorThemeId = resolveEditorTheme(prefs.theme);
+  const uiThemeId = resolveEffectiveUiTheme(prefs);
   const activeThemeLabel =
-    getBuiltinThemeMeta(prefs.theme)?.label ?? prefs.theme;
+    getBuiltinThemeMeta(editorThemeId)?.label ?? prefs.theme;
+  const activeUiThemeLabel =
+    getBuiltinThemeMeta(uiThemeId)?.label ?? uiThemeId;
   const activeFontLabel = matchedFont?.label ?? "Custom";
   const tabLabel =
     displayTabSize === 1 ? "1 space" : `${displayTabSize} spaces`;
@@ -343,14 +349,16 @@ export default function IdeSettings({
           <div className="connection-main">
             <h2>Editor preferences</h2>
             <p>
-              Theme, syntax palette, monospace font, indentation, and page-edge
-              guide across every editor.
+              Editor, dashboard, and syntax themes, monospace font,
+              indentation, and page-edge guide.
             </p>
           </div>
           <div className="connection-status">
             <p className="connection-note">
-              {activeThemeLabel} · {activeFontLabel} · {tabLabel} ·{" "}
-              {rulerLabel}
+              {prefs.uiTheme !== "match" && uiThemeId !== editorThemeId
+                ? `${activeThemeLabel} · UI ${activeUiThemeLabel}`
+                : activeThemeLabel}{" "}
+              · {activeFontLabel} · {tabLabel} · {rulerLabel}
             </p>
           </div>
           <div className="connection-actions">

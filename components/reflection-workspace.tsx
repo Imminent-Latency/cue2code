@@ -24,6 +24,8 @@ import { SplitPane } from "./split-pane";
 import { FileTypeIcon } from "@cue2code/workbench";
 import { useEditorPreferences } from "@cue2code/workbench/ext/settings";
 import {
+  resolveEditorTheme,
+  resolveEffectiveUiTheme,
   resolveWorkbenchThemeTokens,
   workbenchThemeStyle,
 } from "@cue2code/code-editor";
@@ -202,10 +204,13 @@ export default function ReflectionWorkspace({
     [a, evaluation, reviewFlags],
   );
   const [editorPreferences] = useEditorPreferences();
-  const wbTokens = useMemo(
-    () => resolveWorkbenchThemeTokens(editorPreferences.theme),
-    [editorPreferences.theme],
-  );
+  const wbTokens = useMemo(() => {
+    const resolvedEditor = resolveEditorTheme(editorPreferences.theme);
+    const effectiveUi = resolveEffectiveUiTheme(editorPreferences);
+    return resolveWorkbenchThemeTokens(editorPreferences.theme, [], {
+      includeDefault: resolvedEditor !== effectiveUi,
+    });
+  }, [editorPreferences]);
   const wbStyle = useMemo(
     () => workbenchThemeStyle(wbTokens),
     [wbTokens],
