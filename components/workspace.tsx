@@ -102,6 +102,7 @@ import {
   FlaskConical,
   History,
   LoaderCircle,
+  Map as MapIcon,
   PanelsTopLeft,
   Pause,
   Play,
@@ -187,6 +188,11 @@ import {
 import ProfileSwitcher, { type ProfilesPayloadDto } from "./profile-switcher";
 import { AiAllowanceMeter, AllowanceMeterSkeleton, useAiAllowance } from "./ai-allowance";
 import WelcomeOnboarding from "./welcome-onboarding";
+import { PlatformWalkthrough } from "./platform-walkthrough";
+import {
+  getWalkthroughSteps,
+  writeWalkthroughState,
+} from "@/lib/platform-walkthrough";
 import { useAgentSymbols } from "./use-agent-symbols";
 import { splitTestCases, testParameters } from "@/lib/test-cases";
 import { clockRemaining } from "@/lib/recording";
@@ -312,6 +318,7 @@ export default function Workspace({
   initialPath = "/",
   evalSuiteEnabled = false,
   initialSandboxMode = false,
+  initialLocalSnapshots,
   accountSettings,
   accountMenu,
 }: {
@@ -319,6 +326,8 @@ export default function Workspace({
   evalSuiteEnabled?: boolean;
   /** Avoid reserving a rating card in test sessions before state arrives. */
   initialSandboxMode?: boolean;
+  /** Avoid Settings tab-strip pop-in while state is still loading. */
+  initialLocalSnapshots?: boolean;
   accountSettings?: ReactNode;
   /** Menu entries a host adds to the end of the profile menu, such as its account page and sign-out. */
   accountMenu?: ReactNode;
@@ -374,7 +383,7 @@ export default function Workspace({
   const [state, setState] = useState<any>();
   const [initialReadFailed, setInitialReadFailed] = useState(false);
   const showAiSettings = Boolean(state) && state.aiConfiguration?.mode !== "managed";
-  const snapshotsAvailable = state ? state.capabilities?.localSnapshots === true : undefined;
+  const snapshotsAvailable = state ? state.capabilities?.localSnapshots === true : initialLocalSnapshots;
   const showEvalSuite = Boolean(state?.capabilities?.evalSuite ?? evalSuiteEnabled);
   const showEvalSuiteRef = useRef(showEvalSuite);
   showEvalSuiteRef.current = showEvalSuite;
@@ -485,6 +494,8 @@ export default function Workspace({
   const [prepareOptionsOpen, setPrepareOptionsOpen] = useState(false);
   const [otherTab, setOtherTab] = useState(false);
   const [judgeBusy, setJudgeBusy] = useState(false);
+  const [walkthroughOpen, setWalkthroughOpen] = useState(false);
+  const [walkthroughStepIndex, setWalkthroughStepIndex] = useState(0);
   const demoAbortRef = useRef<AbortController | null>(null);
   const recorder = useRef<Recorder | undefined>(undefined);
   const active = useRef<Attempt | undefined>(undefined);
@@ -513,6 +524,9 @@ export default function Workspace({
     profiles?.profiles?.[0];
   const activeProfileId = activeProfile?.id ?? "default";
   activeProfileIdRef.current = activeProfileId;
+  useEffect(() => {
+    setWalkthroughOpen(false);
+  }, [activeProfileId]);
   const { reset: resetFeedbackCache } = useAiFeedbackLookup();
   const feedbackScope = `${activeProfileId}:${Boolean(state?.sandboxMode)}`;
   const prevFeedbackScopeRef = useRef(feedbackScope);
@@ -2822,9 +2836,15 @@ export default function Workspace({
           onCreateProfile={handleCreateProfile}
           onRenameProfile={handleRenameProfile}
           onDeleteProfile={handleDeleteProfile}
-          onComplete={async (lang) => {
+          onComplete={async (lang, opts) => {
             setPreferredLanguage(lang);
             await reload();
+            if (opts?.startTour) {
+              setWalkthroughStepIndex(0);
+              setWalkthroughOpen(true);
+            } else {
+              writeWalkthroughState(activeProfileIdRef.current, "dismissed");
+            }
           }}
           onError={showError}
         />
@@ -2952,6 +2972,7 @@ export default function Workspace({
                 component="a"
                 href={navHrefFor(item.id)}
                 key={item.id}
+                data-tour={`nav-${navId === "history" ? "progress" : navId}`}
                 active={view === item.id}
                 label={item.label}
                 aria-label={item.label}
@@ -2991,6 +3012,7 @@ export default function Workspace({
                           component="a"
                           href={item.href}
                           key={item.id}
+                          data-tour={`nav-${item.id}`}
                           label={item.label}
                           aria-label={item.label}
                           title={item.title}
@@ -3003,6 +3025,7 @@ export default function Workspace({
                         component="a"
                         href={navHrefFor(item.id)}
                         key={item.id}
+                        data-tour={`nav-${item.id}`}
                         active={view === item.id}
                         label={item.label}
                         aria-label={item.label}
@@ -3073,7 +3096,7 @@ export default function Workspace({
             <ArrowUpRight size={16} />
           </Button>
         )}
-        <div className="sidebar-footer">
+        <div className="sidebar-footer" data-tour="sidebar-profile">
           {pendingSidebarUsage && <AllowanceMeterSkeleton />}
           {(allowance || (expectsAllowance && allowanceUnavailable)) && (
             <AiAllowanceMeter
@@ -3110,6 +3133,15 @@ export default function Workspace({
                   leftSection={<BookText size={14} />}
                 >
                   Docs
+                </Menu.Item>
+                <Menu.Item
+                  leftSection={<MapIcon size={14} />}
+                  onClick={() => {
+                    setWalkthroughStepIndex(0);
+                    setWalkthroughOpen(true);
+                  }}
+                >
+                  Platform tour
                 </Menu.Item>
                 {accountMenu != null && (
                   <>
@@ -3332,7 +3364,15 @@ export default function Workspace({
             pages={{
               account: accountSettings,
               profiles: (
-                <ProfileSettings language={preferredLanguage} profileName={activeProfile?.name} onLanguageChange={saveProfileLanguage}>
+                <ProfileSettings
+                  language={preferredLanguage}
+                  profileName={activeProfile?.name}
+                  onLanguageChange={saveProfileLanguage}
+                  onStartTour={() => {
+                    setWalkthroughStepIndex(0);
+                    setWalkthroughOpen(true);
+                  }}
+                >
                   {profiles?.managementAvailable && (
                     <ProfileSwitcher variant="settings" profiles={profiles} disabled={!!busy}
                       sandboxMode={Boolean(state?.sandboxMode)} onSwitch={handleSwitchProfile}
@@ -3718,6 +3758,60 @@ export default function Workspace({
             </Modal>
           );
         })()}
+      {!showOnboarding &&
+        view !== "attempt" &&
+        !puzzleWorkbenchOpen && (
+          <PlatformWalkthrough
+            open={walkthroughOpen}
+            steps={getWalkthroughSteps({
+              showAiSettings,
+              showEvalSuite,
+              isSignedIn: Boolean(connection.isSignedIn),
+            })}
+            stepIndex={walkthroughStepIndex}
+            isSignedIn={Boolean(connection.isSignedIn)}
+            onStepIndexChange={setWalkthroughStepIndex}
+            onNavigateStep={(step) => {
+              if (!step.route) return;
+              const { view: targetView, sub } = step.route;
+              if (
+                view === targetView &&
+                (!sub ||
+                  (targetView === "settings" && settingsPage === sub) ||
+                  (targetView === "history" && progressTab === sub) ||
+                  (targetView === "agents" && agentsTab === sub))
+              ) {
+                return;
+              }
+              switch (targetView) {
+                case "settings":
+                  navigate("settings", sub as SettingsPage | undefined);
+                  break;
+                case "history":
+                  navigate("history", sub as ProgressTab | undefined);
+                  break;
+                case "agents":
+                  navigate("agents", sub as AgentsTab | undefined);
+                  break;
+                case "today":
+                  navigate("today");
+                  break;
+                case "puzzles":
+                  navigate("puzzles");
+                  break;
+              }
+            }}
+            onFinish={() => {
+              setWalkthroughOpen(false);
+              writeWalkthroughState(activeProfileIdRef.current, "completed");
+            }}
+            onDismiss={() => {
+              setWalkthroughOpen(false);
+              writeWalkthroughState(activeProfileIdRef.current, "dismissed");
+            }}
+            onOpenDemo={openDemo}
+          />
+        )}
     </div>
   );
 }

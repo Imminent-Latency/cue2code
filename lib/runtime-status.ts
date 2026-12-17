@@ -27,6 +27,7 @@ export type RuntimeWarmthInfo = {
 export type RuntimeInstallKind =
   | "installed"
   | "not-installed"
+  | "checking"
   | "installing"
   | "unsupported";
 
@@ -132,11 +133,13 @@ export function classifyRuntimeInstall({
   status,
   installing,
   cacheSupported,
+  checking = false,
   approxSizeMb,
 }: {
   status?: OfflineLanguageStatus;
   installing?: { completed: number; total: number };
   cacheSupported: boolean;
+  checking?: boolean;
   approxSizeMb?: number;
 }): RuntimeInstallInfo {
   if (!cacheSupported) {
@@ -148,6 +151,17 @@ export function classifyRuntimeInstall({
       canRemove: false,
       description:
         "Offline cache storage is unavailable in this browser; assets stay in memory for this session",
+    };
+  }
+
+  if (checking && !status && !installing) {
+    return {
+      kind: "checking",
+      label: "Checking…",
+      tone: "pending",
+      canInstall: false,
+      canRemove: false,
+      description: "Checking offline browser storage",
     };
   }
 

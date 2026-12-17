@@ -39,7 +39,8 @@ test("maskCSharpSource and findCSharpRunnableLines detect Main and top-level Pro
   const mainTargets = findCSharpRunnableLines(
     "public class Program {\n  public static void Main(string[] args) {\n    Console.WriteLine(1);\n  }\n}\n",
   );
-  assert.equal(mainTargets.some((t) => t.symbol === "Main" && t.line === 2), true);
+  assert.equal(mainTargets.some((t) => t.kind === "class" && t.symbol === "Program" && t.line === 1), true);
+  assert.equal(mainTargets.some((t) => t.kind === "method" && t.symbol === "Program.Main" && t.line === 2), true);
 });
 
 test("wrapCSharpForLsp and analyzeLeetCodeSupport inject canonical helpers without losing offsets", () => {
@@ -149,10 +150,16 @@ test("csharpReferenceProvider and DEFAULT_RUNTIME_ASSETS.csharp are wired", () =
   assert.ok(digest.length === 64);
 });
 
-test("findCSharpRunnableLines labels top-level entry with the active filename", () => {
+test("findCSharpRunnableLines labels top-level entry with the active filename and detects class+Main", () => {
   const topLevel = 'Console.WriteLine("hello");\n';
   const solverTargets = findCSharpRunnableLines(topLevel, "src/Solver.cs");
   assert.equal(solverTargets[0]?.label, "Run Solver.cs");
   const defaultTargets = findCSharpRunnableLines(topLevel);
   assert.equal(defaultTargets[0]?.label, "Run Program.cs");
+
+  const classBased = "public class App {\n  public static void Main(string[] args) {}\n}\n";
+  assert.deepEqual(findCSharpRunnableLines(classBased, "App.cs"), [
+    { line: 1, kind: "class", symbol: "App", label: "Run 'App.Main()'" },
+    { line: 2, kind: "method", symbol: "App.Main", label: "Run 'App.Main()'" },
+  ]);
 });

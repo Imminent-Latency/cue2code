@@ -1150,6 +1150,15 @@ test("runtime status classifiers distinguish warmth and offline cache states acc
     classifyRuntimeInstall({ cacheSupported: false }).kind,
     "unsupported",
   );
+  const checkingInstall = classifyRuntimeInstall({
+    cacheSupported: true,
+    checking: true,
+    approxSizeMb: 15,
+  });
+  assert.equal(checkingInstall.kind, "checking");
+  assert.equal(checkingInstall.label, "Checking…");
+  assert.equal(checkingInstall.canInstall, false);
+  assert.equal(checkingInstall.canRemove, false);
   assert.equal(
     classifyRuntimeInstall({
       cacheSupported: true,

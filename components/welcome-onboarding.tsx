@@ -12,11 +12,19 @@ import {
   Target,
   X,
 } from "lucide-react";
+import { Switch } from "@mantine/core";
+import { useEditorPreferences } from "@cue2code/workbench/ext/settings";
 import { Button, Panel } from "./ui";
 import { BrandIcon } from "./brand-icon";
 import { ReportProblemButton } from "./report-problem";
 import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { ConnectionLine } from "./connections-view";
+import { OnboardingIdeStep } from "./onboarding-ide-step";
+import {
+  ONBOARDING_STEPS,
+  hasCustomEditorPreferences,
+  summarizeEditorPreferences,
+} from "@/lib/onboarding-ide";
 import {
   ExtensionSetupStage,
   ExtensionStageTrail,
@@ -51,17 +59,14 @@ import {
   type StartingTier,
 } from "@/lib/skill-ratings";
 
-const STEPS = [
-  { id: 1, label: "Language", optional: false },
-  { id: 2, label: "Difficulty", optional: false },
-  { id: 3, label: "Preferences", optional: true },
-  { id: 4, label: "Extension", optional: true },
-  { id: 5, label: "Ready", optional: false },
-] as const;
+const STEPS = ONBOARDING_STEPS;
 
 const TOTAL_STEPS = STEPS.length;
-const EXTENSION_STEP = 4;
-const READY_STEP = 5;
+const EDITOR_STEP = 2;
+const DIFFICULTY_STEP = 3;
+const PREFERENCES_STEP = 4;
+const EXTENSION_STEP = 5;
+const READY_STEP = 6;
 
 const TIME_CAPS: Array<{ label: string; value?: number }> = [
   { label: "No limit (default)", value: undefined },
@@ -102,7 +107,10 @@ export type WelcomeOnboardingProps = {
   onCreateProfile: (name: string) => Promise<void>;
   onRenameProfile: (profileId: string, name: string) => Promise<void>;
   onDeleteProfile: (profileId: string) => Promise<void>;
-  onComplete: (language: LanguageId) => Promise<void>;
+  onComplete: (
+    language: LanguageId,
+    options?: { startTour?: boolean },
+  ) => Promise<void>;
   onError: (err: unknown) => void;
 };
 
@@ -148,6 +156,8 @@ export default function WelcomeOnboarding({
   const [maxMinutes, setMaxMinutes] = useState<number | undefined>(undefined);
   const [saving, setSaving] = useState<"finish" | "skip" | null>(null);
   const [managingExtensionAccess, setManagingExtensionAccess] = useState(false);
+  const [editorPrefs, setEditorPrefs, resetEditorPrefs] = useEditorPreferences();
+  const [startTour, setStartTour] = useState(true);
   // The extension step shows whichever setup stage is next and moves on as the
   // extension reports progress.
   const extension = deriveExtensionSetup(
@@ -291,7 +301,9 @@ export default function WelcomeOnboarding({
           : {}),
         welcomeDismissed: true,
       });
-      await onComplete(language);
+      await onComplete(language, {
+        startTour: mode === "finish" && startTour,
+      });
     } catch (e) {
       onError(e);
     } finally {
@@ -306,6 +318,7 @@ export default function WelcomeOnboarding({
     focusDomains.length > 0 ||
     mutedDomains.length > 0 ||
     maxMinutes !== undefined;
+  const hasCustomEditor = hasCustomEditorPreferences(editorPrefs);
   const needsConnectionSetup = !agentStatus?.signedIn;
 
   const accountLink = Boolean(showAccountSettings) && accountMenu == null;
@@ -391,7 +404,13 @@ export default function WelcomeOnboarding({
       </header>
 
       <main className="onboarding-stage">
-        <Panel className="panel onboarding-card">
+        <Panel
+          className={
+            step === EDITOR_STEP
+              ? "panel onboarding-card onboarding-card-wide"
+              : "panel onboarding-card"
+          }
+        >
           {step === 1 && (
             <div className="onboarding-step">
               <div className="onboarding-step-header">
@@ -460,7 +479,29 @@ export default function WelcomeOnboarding({
             </div>
           )}
 
-          {step === 2 && (
+          {step === EDITOR_STEP && (
+            <div className="onboarding-step">
+              <div className="onboarding-step-header">
+                <div className="onboarding-title-row">
+                  <h1>Workspace editor</h1>
+                  <span className="onboarding-badge optional">
+                    Optional · Skip anytime
+                  </span>
+                </div>
+                <p>
+                  Customize how code looks across assessments, puzzles, and the
+                  Web IDE.
+                </p>
+              </div>
+              <OnboardingIdeStep
+                language={language}
+                prefs={editorPrefs}
+                setPrefs={setEditorPrefs}
+              />
+            </div>
+          )}
+
+          {step === DIFFICULTY_STEP && (
             <div className="onboarding-step">
               <div className="onboarding-step-header">
                 <h1>Starting difficulty</h1>
@@ -518,7 +559,7 @@ export default function WelcomeOnboarding({
             </div>
           )}
 
-          {step === 3 && (
+          {step === PREFERENCES_STEP && (
             <div className="onboarding-step">
               <div className="onboarding-step-header">
                 <div className="onboarding-title-row">
@@ -717,25 +758,34 @@ export default function WelcomeOnboarding({
                   [
                     { label: "Profile", value: profileName },
                     { label: "Language", value: langCfg.label, step: 1 },
-                    { label: "Difficulty", value: tierCfg.label, step: 2 },
+                    {
+                      label: "Editor",
+                      value: summarizeEditorPreferences(editorPrefs, language),
+                      step: EDITOR_STEP,
+                    },
+                    {
+                      label: "Difficulty",
+                      value: tierCfg.label,
+                      step: DIFFICULTY_STEP,
+                    },
                     {
                       label: "Time cap",
                       value: maxMinutes ? `${maxMinutes} min max` : "No limit",
-                      step: 3,
+                      step: PREFERENCES_STEP,
                     },
                     {
                       label: "Focus",
                       value: focusDomains.length
                         ? focusDomains.map((d) => DOMAIN_LABELS[d]).join(", ")
                         : "Balanced (all 13)",
-                      step: 3,
+                      step: PREFERENCES_STEP,
                     },
                     ...(mutedDomains.length > 0
                       ? [
                           {
                             label: "Muted",
                             value: `${mutedDomains.length} muted`,
-                            step: 3,
+                            step: PREFERENCES_STEP,
                           },
                         ]
                       : []),
@@ -799,6 +849,17 @@ export default function WelcomeOnboarding({
                   </div>
                 </div>
               </div>
+
+              <div className="onboarding-tour-toggle">
+                <Switch
+                  size="sm"
+                  label="Start a quick guided tour after setup"
+                  description="Walks through Today, Progress, Puzzles, the Web IDE, and Settings."
+                  checked={startTour}
+                  disabled={busy}
+                  onChange={(e) => setStartTour(e.currentTarget.checked)}
+                />
+              </div>
             </div>
           )}
 
@@ -815,7 +876,16 @@ export default function WelcomeOnboarding({
               )}
             </div>
             <div className="onboarding-footer-right">
-              {step === 3 && hasCustomPrefs && (
+              {step === EDITOR_STEP && hasCustomEditor && (
+                <Button
+                  className="text-button"
+                  disabled={busy}
+                  onClick={resetEditorPrefs}
+                >
+                  Reset
+                </Button>
+              )}
+              {step === PREFERENCES_STEP && hasCustomPrefs && (
                 <Button
                   className="text-button"
                   disabled={busy}
@@ -845,11 +915,13 @@ export default function WelcomeOnboarding({
                   disabled={busy}
                   onClick={() => setStep((s) => Math.min(TOTAL_STEPS, s + 1))}
                 >
-                  {step === 3 && !hasCustomPrefs
+                  {step === EDITOR_STEP && !hasCustomEditor
                     ? "Skip — keep defaults"
-                    : step === EXTENSION_STEP && !extension.done.install
-                      ? "Skip — set up later"
-                      : "Continue"}{" "}
+                    : step === PREFERENCES_STEP && !hasCustomPrefs
+                      ? "Skip — keep defaults"
+                      : step === EXTENSION_STEP && !extension.done.install
+                        ? "Skip — set up later"
+                        : "Continue"}{" "}
                   <ArrowRight size={16} />
                 </Button>
               ) : (

@@ -33,6 +33,11 @@ files:
   - lib/toast-queue.ts
   - components/overlay-toast.tsx
   - components/welcome-onboarding.tsx
+  - components/onboarding-ide-step.tsx
+  - components/editor-preferences-controls.tsx
+  - components/platform-walkthrough.tsx
+  - lib/onboarding-ide.ts
+  - lib/platform-walkthrough.ts
   - components/settings-view.tsx
   - components/connections-view.tsx
   - components/puzzles-view.tsx
@@ -46,7 +51,7 @@ files:
   - packages/workbench/src/workbench.css
   - packages/ide/src/default-workbench.tsx
   - packages/ide/src/offline-settings-section.tsx
-last_updated: 2026-12-15
+last_updated: 2026-12-16
 status: active
 tags:
   - doctrack/type/feature
@@ -95,7 +100,7 @@ flowchart TD
 - [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]: Center `EditorSurface` (tabs, split groups, save/diagnostics status), `TerminalPane` (streaming live runs and run selector), and Mantine adapters (`components/ui.tsx`).
 - [[components/workspace-shell-and-routing/modular-dockable-workbench|Modular Dockable Workbench]]: Built-in `search`, `outline`, `command-palette`, `settings`, and `status-bar` extensions (`packages/workbench/src/ext/*`), AI assistant (`packages/agents/src/ext/ai-assistant.tsx`), and `/ide` PWA sandbox (`packages/vfs/src/pwa.ts`, `packages/ide`, `app/ide/page.tsx`).
 - [[components/workspace-shell-and-routing/overlay-toast-system|Overlay Toast System]]: Priority-sorted `ToastProvider`/`useManagedToast`/`ToastDeck` (`lib/toast-queue.ts`, `components/overlay-toast.tsx`) with RAF rings, deck cycling, and content-keyed dismissal.
-- [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]: 5-step `WelcomeOnboarding` wizard, `/extension` `ExtensionSetupWizard`, `SettingsView` tabs (Profiles, Account, AI, IDE, Connections, Data & snapshots, Problem library, Reports), and `ConnectionsView` / `ConnectionLine`.
+- [[components/workspace-shell-and-routing/onboarding-and-settings|Onboarding and Settings]]: 6-step `WelcomeOnboarding` wizard (including live `OnboardingIdeStep` editor customization and post-setup tour option), `PlatformWalkthrough` guided tour (replayable from the sidebar menu or Settings → Profiles), `/extension` `ExtensionSetupWizard`, `SettingsView` tabs (Profiles, Account, AI, IDE, Connections, Data & snapshots, Problem library, Reports), and `ConnectionsView` / `ConnectionLine`.
 - [[components/workspace-shell-and-routing/collected-puzzles-hub|Collected Puzzles Hub]]: Unified untimed `PuzzlesView` tab container at `/puzzles/aoc` and `/puzzles/systemscheck`.
 
 ## Key Files
@@ -109,7 +114,7 @@ flowchart TD
 - `lib/file-tree.ts` — Project path validation and sorted tree builder.
 - `components/ui.tsx` — Shared Mantine adapters (`Button`, `PageHeader`, `PageTabs`, `SectionSwitch`, `EmptyState`, `StatTile`, `ConfirmButton`).
 - `lib/toast-queue.ts`, `components/overlay-toast.tsx` — Priority toast queue and stacked deck overlay.
-- `components/welcome-onboarding.tsx`, `components/settings-view.tsx`, `components/connections-view.tsx` — Onboarding wizard, Settings tabs, Connections, and Reports.
+- `components/welcome-onboarding.tsx`, `components/onboarding-ide-step.tsx`, `components/platform-walkthrough.tsx`, `components/settings-view.tsx`, `components/connections-view.tsx` — Onboarding wizard with live IDE customization, guided platform walkthrough, Settings tabs, Connections, and Reports.
 
 ## Dependencies
 - **Internal**: [[features/storage-and-profiles|Storage and Profiles]], [[features/editor-and-languages|Editor and Languages]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]], [[features/assessment-and-recording|Assessment and Recording]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]], [[features/agent-eval-suite|Agent Eval Suite]]

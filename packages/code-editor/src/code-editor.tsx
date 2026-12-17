@@ -97,6 +97,60 @@ function ensureEditorTheme(
   return composed.monacoThemeId;
 }
 
+const PLACEHOLDER_LINE_SPECS: ReadonlyArray<{ indent: number; widthPct: number }> = [
+  { indent: 0, widthPct: 34 },
+  { indent: 0, widthPct: 48 },
+  { indent: 0, widthPct: 0 },
+  { indent: 0, widthPct: 58 },
+  { indent: 1, widthPct: 42 },
+  { indent: 2, widthPct: 62 },
+  { indent: 2, widthPct: 36 },
+  { indent: 2, widthPct: 54 },
+  { indent: 3, widthPct: 46 },
+  { indent: 2, widthPct: 24 },
+  { indent: 1, widthPct: 28 },
+  { indent: 0, widthPct: 20 },
+];
+
+/** Shape-matched loading skeleton rendered while Monaco initializes or code chunks load. */
+export function EditorLoadingPlaceholder({
+  label = "Loading editor",
+}: {
+  label?: string;
+} = {}) {
+  return (
+    <div
+      className="editor-loading-placeholder"
+      role="status"
+      aria-label={label}
+      aria-busy="true"
+    >
+      <div className="editor-loading-gutter" aria-hidden="true">
+        {PLACEHOLDER_LINE_SPECS.map((_, idx) => (
+          <span key={idx} className="editor-loading-gutter-num">
+            {idx + 1}
+          </span>
+        ))}
+      </div>
+      <div className="editor-loading-lines" aria-hidden="true">
+        {PLACEHOLDER_LINE_SPECS.map((spec, idx) => (
+          <div key={idx} className="editor-loading-row">
+            {spec.widthPct > 0 && (
+              <span
+                className="editor-loading-line"
+                style={{
+                  marginLeft: `${spec.indent * 18}px`,
+                  width: `${spec.widthPct}%`,
+                }}
+              />
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Serialize `hostContext` by value so inline object literals with identical contents do not re-trigger diagnostics. */
 export function serializeHostContextKey(hostContext: unknown): string {
   if (hostContext === undefined) return "";
@@ -221,6 +275,7 @@ export function CoreCodeEditor({
     null,
   );
   const [spellingMountTick, setSpellingMountTick] = useState(0);
+  const [editorReady, setEditorReady] = useState(false);
   const current = useRef<
     | Monaco.editor.IStandaloneCodeEditor
     | Monaco.editor.IStandaloneDiffEditor
@@ -716,6 +771,7 @@ export function CoreCodeEditor({
 
   useEffect(() => {
     let cancelled = false;
+    setEditorReady(false);
     const disposables: { dispose: () => void }[] = [];
     void monacoLoader.init().then((monaco: typeof Monaco) => {
       if (cancelled || !container.current) return;
@@ -1031,6 +1087,9 @@ export function CoreCodeEditor({
           "getModifiedEditor" in editor ? editor.getModifiedEditor() : editor;
         target.revealLineInCenterIfOutsideViewport(latest.current.revealLine);
       }
+      if (!cancelled) {
+        setEditorReady(true);
+      }
     });
     return () => {
       cancelled = true;
@@ -1275,10 +1334,12 @@ export function CoreCodeEditor({
   return (
     <div
       className="editor-review-wrap"
+      aria-busy={!editorReady || undefined}
       style={indentRainbowStyle as CSSProperties}
       {...dataAttributes}
     >
       <div className="editor-inner" ref={container} />
+      {!editorReady && <EditorLoadingPlaceholder />}
     </div>
   );
 }

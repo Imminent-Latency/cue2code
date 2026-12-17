@@ -4,7 +4,7 @@ type: index
 doctrack_version: "4.1.0"
 monorepo: false
 initialized: 2026-12-05
-last_updated: 2026-12-15
+last_updated: 2026-12-16
 tags:
   - doctrack/type/index
   - doctrack/status/active
@@ -195,6 +195,11 @@ flowchart TD
 | lib/toast-queue.ts                                         | workspace-shell-and-routing      | overlay-toast-system              |
 | components/overlay-toast.tsx                               | workspace-shell-and-routing      | overlay-toast-system              |
 | components/welcome-onboarding.tsx                          | workspace-shell-and-routing      | onboarding-and-settings           |
+| components/onboarding-ide-step.tsx                         | workspace-shell-and-routing      | onboarding-and-settings           |
+| components/editor-preferences-controls.tsx                 | workspace-shell-and-routing      | onboarding-and-settings           |
+| components/platform-walkthrough.tsx                        | workspace-shell-and-routing      | onboarding-and-settings           |
+| lib/onboarding-ide.ts                                      | workspace-shell-and-routing      | onboarding-and-settings           |
+| lib/platform-walkthrough.ts                                | workspace-shell-and-routing      | onboarding-and-settings           |
 | components/settings-view.tsx                               | workspace-shell-and-routing      | onboarding-and-settings           |
 | components/ai-connections.tsx | workspace-shell-and-routing | onboarding-and-settings |
 | components/ide-settings.tsx | workspace-shell-and-routing | onboarding-and-settings |

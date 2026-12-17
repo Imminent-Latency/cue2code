@@ -79,26 +79,28 @@ export default function TodayView({
           the hero grows (evidence, coach drawer). Below 1100px they stack. */}
       <div className="today-grid">
         <div className="today-main">
-          <ProblemPrescription
-            controller={prescription}
-            language={language}
-            isPremium={Boolean(connection?.isPremium)}
-            continuation={state?.recommendation}
-            gate={state?.ratings?.gate}
-            ready={
-              !!connection?.isSignedIn &&
-              !!agentStatus?.signedIn &&
-              !state?.sandboxMode
-            }
-            bridgeConnection={connection}
-            agentSignedIn={!!agentStatus?.signedIn}
-            disabled={busy}
-            onOpen={onOpen}
-            onChoose={onChoosePrescribed}
-            onOpenDemo={onOpenDemo}
-            onConnect={onManageConnections}
-            onBridgeAction={onBridgeAction}
-          />
+          <div data-tour="today-challenge">
+            <ProblemPrescription
+              controller={prescription}
+              language={language}
+              isPremium={Boolean(connection?.isPremium)}
+              continuation={state?.recommendation}
+              gate={state?.ratings?.gate}
+              ready={
+                !!connection?.isSignedIn &&
+                !!agentStatus?.signedIn &&
+                !state?.sandboxMode
+              }
+              bridgeConnection={connection}
+              agentSignedIn={!!agentStatus?.signedIn}
+              disabled={busy}
+              onOpen={onOpen}
+              onChoose={onChoosePrescribed}
+              onOpenDemo={onOpenDemo}
+              onConnect={onManageConnections}
+              onBridgeAction={onBridgeAction}
+            />
+          </div>
           {loading && !initialSandboxMode && (
             <Panel className="panel rating-summary-card" aria-label="Loading skill ratings" aria-busy="true">
               <div className="section-heading"><h3>Skill rating</h3></div>
