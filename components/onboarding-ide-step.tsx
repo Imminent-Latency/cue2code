@@ -1,29 +1,28 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { RotateCcw } from "lucide-react";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState } from "react";
 import {
   EditorLoadingPlaceholder,
-  getBuiltinThemeMeta,
-  resolveDefaultRulerColumn,
   resolveEditorPreferencesForLanguage,
-  resolveWorkbenchThemeTokens,
-  workbenchThemeStyle,
   type EditorPreferences,
 } from "@cue2code/code-editor";
-import { FileTypeIcon } from "@cue2code/workbench";
-import { languageConfig, type LanguageId } from "@/lib/languages";
+import type { LanguageId } from "@/lib/languages";
 import {
+  ONBOARDING_EDITOR_SUBSTEPS,
   ONBOARDING_EDITOR_SNIPPETS,
   renderOnboardingSnippet,
+  type OnboardingEditorSubstepId,
 } from "@/lib/onboarding-ide";
 import { EditorPreferencesControls } from "./editor-preferences-controls";
 
-const CodeEditor = dynamic(() => import("./code-editor"), {
-  ssr: false,
-  loading: () => <EditorLoadingPlaceholder />,
-});
+const OnboardingIdeWorkbench = dynamic(
+  () => import("./onboarding-ide-workbench"),
+  {
+    ssr: false,
+    loading: () => <EditorLoadingPlaceholder />,
+  },
+);
 
 export type OnboardingIdeStepProps = {
   language: LanguageId;
@@ -31,104 +30,77 @@ export type OnboardingIdeStepProps = {
   setPrefs: (
     next: EditorPreferences | ((prev: EditorPreferences) => EditorPreferences),
   ) => void;
+  substep: OnboardingEditorSubstepId;
+  onSubstepChange: (next: OnboardingEditorSubstepId) => void;
 };
 
 export function OnboardingIdeStep({
   language,
   prefs,
   setPrefs,
+  substep,
+  onSubstepChange,
 }: OnboardingIdeStepProps) {
   const [scopeLang, setScopeLang] = useState<string>("__all__");
-  const [editedSnippets, setEditedSnippets] = useState<
-    Partial<Record<LanguageId, string>>
-  >({});
-
-  const langCfg = languageConfig(language);
   const snippet = ONBOARDING_EDITOR_SNIPPETS[language];
   const effectivePrefs = useMemo(
     () => resolveEditorPreferencesForLanguage(prefs, language),
     [prefs, language],
   );
-  const wbTokens = useMemo(
-    () => resolveWorkbenchThemeTokens(prefs.theme),
-    [prefs.theme],
+  const code = useMemo(
+    () => renderOnboardingSnippet(language, effectivePrefs.tabSize),
+    [language, effectivePrefs.tabSize],
   );
-  const wbStyle = useMemo(() => workbenchThemeStyle(wbTokens), [wbTokens]);
-
-  const customCode = editedSnippets[language];
-  const isEdited = customCode !== undefined;
-  const code =
-    customCode ?? renderOnboardingSnippet(language, effectivePrefs.tabSize);
-
-  const themeLabel = getBuiltinThemeMeta(prefs.theme)?.label ?? prefs.theme;
-  const rulerCols =
-    effectivePrefs.rulerColumn ?? resolveDefaultRulerColumn(language);
-  const rulerLabel = effectivePrefs.showRuler
-    ? `Col ${rulerCols}`
-    : "Guide off";
-  const tabLabel =
-    effectivePrefs.tabSize === 1
-      ? "1 space"
-      : `${effectivePrefs.tabSize} spaces`;
+  const substepIndex = Math.max(
+    0,
+    ONBOARDING_EDITOR_SUBSTEPS.findIndex((s) => s.id === substep),
+  );
 
   return (
     <div className="onboarding-ide-layout">
       <div className="onboarding-ide-preview-wrap">
-        <div
-          className="onboarding-ide-frame"
-          style={wbStyle as CSSProperties | undefined}
-          data-wb-theme={wbTokens?.themeId}
-          data-wb-scheme={wbTokens?.colorScheme}
-        >
-          <div className="onboarding-ide-tabbar">
-            <span className="onboarding-ide-tab">
-              <FileTypeIcon filePath={snippet.filename} size={14} />
-              <span>{snippet.filename}</span>
-            </span>
-            <span className="onboarding-ide-tab-meta">Live editor</span>
-            {isEdited && (
-              <button
-                type="button"
-                className="onboarding-ide-reset-btn"
-                onClick={() =>
-                  setEditedSnippets((prev) => {
-                    const next = { ...prev };
-                    delete next[language];
-                    return next;
-                  })
-                }
-              >
-                <RotateCcw size={12} aria-hidden="true" />
-                <span>Reset snippet</span>
-              </button>
-            )}
-          </div>
-          <div className="onboarding-ide-canvas">
-            <CodeEditor
-              key={language}
-              value={code}
-              language={language}
-              filePath={snippet.filename}
-              disableLsp
-              onEdit={(nextValue) =>
-                setEditedSnippets((prev) => ({
-                  ...prev,
-                  [language]: nextValue,
-                }))
-              }
-            />
-          </div>
-          <div className="onboarding-ide-statusbar">
-            <span>{themeLabel}</span>
-            <span>
-              {tabLabel} · {rulerLabel} · {langCfg.badge}
-            </span>
-          </div>
+        <div className="onboarding-ide-workbench">
+          <OnboardingIdeWorkbench
+            key={language}
+            language={language}
+            filename={snippet.filename}
+            code={code}
+          />
         </div>
         <p className="onboarding-ide-caption">
-          Saved automatically for all workspaces. Language checks and inlay hints
-          run during practice sessions.
+          Saved automatically across your workspace. Per-language overrides live
+          in Settings.
         </p>
+      </div>
+
+      <div
+        className="onboarding-substeps"
+        role="tablist"
+        aria-label="Editor customization steps"
+      >
+        {ONBOARDING_EDITOR_SUBSTEPS.map((item, idx) => {
+          const isActive = item.id === substep;
+          const isDone = idx < substepIndex;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              className={
+                isActive
+                  ? "onboarding-substep-tab active"
+                  : isDone
+                    ? "onboarding-substep-tab done"
+                    : "onboarding-substep-tab"
+              }
+              onClick={() => onSubstepChange(item.id)}
+            >
+              <span className="onboarding-substep-num">{idx + 1}</span>
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="onboarding-ide-controls">
@@ -137,6 +109,9 @@ export function OnboardingIdeStep({
           setPrefs={setPrefs}
           scopeLang={scopeLang}
           onScopeLangChange={setScopeLang}
+          section={substep}
+          showScopeBar={false}
+          withinPortal={false}
           compact
         />
       </div>

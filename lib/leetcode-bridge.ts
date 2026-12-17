@@ -70,13 +70,31 @@ export function currentAppOrigin(): string {
     : "http://127.0.0.1:4318";
 }
 
+const DEFAULT_LOCAL_BRIDGE_ORIGINS = new Set([
+  "http://127.0.0.1:4318",
+  "http://localhost:4318",
+]);
+
+function isUntrustedLocalPort(origin: string): boolean {
+  try {
+    const parsed = new URL(origin);
+    const isLoopback =
+      parsed.hostname === "127.0.0.1" ||
+      parsed.hostname === "localhost" ||
+      parsed.hostname === "[::1]";
+    return isLoopback && !DEFAULT_LOCAL_BRIDGE_ORIGINS.has(parsed.origin);
+  } catch {
+    return false;
+  }
+}
+
 export function classifyBridgeTransportFailure(
   error: unknown,
   now: number,
+  appOrigin = currentAppOrigin(),
 ): (BridgeConnection & { kind: "unsupported-browser" | "untrusted-origin" | "extension-missing" }) | null {
   const message = error instanceof Error ? error.message : String(error);
   const code = (error as { code?: string })?.code;
-  const appOrigin = currentAppOrigin();
   if (code === "UNSUPPORTED_BRIDGE_BROWSER") {
     return {
       kind: "unsupported-browser",
@@ -92,12 +110,17 @@ export function classifyBridgeTransportFailure(
     code === "UNTRUSTED_CALLER" ||
     /Untrusted caller/i.test(message)
   ) {
+    const localPortMismatch = isUntrustedLocalPort(appOrigin);
     return {
       kind: "untrusted-origin",
       bridgeReachable: false,
       isSignedIn: false,
-      label: "Bridge blocked in this tab or origin",
-      detail: `Open ${appOrigin}/ directly in a normal, non-incognito top-level tab.`,
+      label: localPortMismatch
+        ? "Cue2Code Bridge is blocked on this local port"
+        : "Cue2Code Bridge is blocked in this tab",
+      detail: localPortMismatch
+        ? `This page is on ${appOrigin}, which Cue2Code Bridge does not allow by default. Open http://127.0.0.1:4318/ or add ${appOrigin} to the extension's allowed origins.`
+        : `Open ${appOrigin}/ directly in a normal, non-incognito top-level tab.`,
       actionLabel: "Retry check",
       checkedAt: now,
     };

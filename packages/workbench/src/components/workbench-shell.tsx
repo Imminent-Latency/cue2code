@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  resolveEditorTheme,
+  resolveEffectiveUiTheme,
   resolveWorkbenchThemeTokens,
   workbenchThemeStyle,
   type EditorThemeSpec,
@@ -95,8 +97,14 @@ export function WorkbenchShell({
 }) {
   const [storedPrefs] = useEditorPreferences();
   const effectiveTheme = theme === undefined ? storedPrefs.theme : theme;
+  const effectiveUiTheme = resolveEffectiveUiTheme(storedPrefs, customThemes);
+  const resolvedEditorTheme = effectiveTheme
+    ? resolveEditorTheme(effectiveTheme, customThemes)
+    : null;
   const wbTokens = effectiveTheme
-    ? resolveWorkbenchThemeTokens(effectiveTheme, customThemes)
+    ? resolveWorkbenchThemeTokens(effectiveTheme, customThemes, {
+        includeDefault: resolvedEditorTheme !== effectiveUiTheme,
+      })
     : null;
   const wbStyle = workbenchThemeStyle(wbTokens);
 

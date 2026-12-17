@@ -27,6 +27,7 @@ import {
   LocalDiskFileSystem,
   MemoryFileSystem,
   type FileSystemProvider,
+  type StorageAdapter,
 } from "@cue2code/vfs";
 import { usePwaStatus } from "@cue2code/vfs/pwa";
 import {
@@ -47,6 +48,7 @@ import {
   WorkbenchExtensionHost,
   WorkbenchShell,
   WorkbenchToolbar,
+  type DockZone,
   type EditorEmptyShortcut,
   type ExtensionPolicy,
   type IdeRunConfig,
@@ -214,6 +216,7 @@ export type DefaultWorkbenchProps = {
   title?: string;
   initialLanguage?: BuiltinLanguageId;
   initialFiles?: Record<string, string>;
+  initialOpenTabs?: string[];
   languages?: BuiltinLanguageId[];
   mode?: WorkbenchMode;
   preferences?: Partial<EditorPreferences>;
@@ -221,6 +224,11 @@ export type DefaultWorkbenchProps = {
   enabledExtensions?: EnabledBuiltinExtensions;
   agentProvider?: AgentProvider;
   pwa?: boolean;
+  layoutStorage?: StorageAdapter;
+  initialCollapsedZones?: Partial<Record<DockZone, boolean>>;
+  showOpenFolder?: boolean;
+  disableLsp?: boolean;
+  syncUneditedFile?: { path: string; content: string };
   onRun?: (req: {
     language: BuiltinLanguageId;
     entryPath: string;
@@ -246,6 +254,7 @@ export function DefaultWorkbench({
   title = "Cue2Code IDE",
   initialLanguage = "python",
   initialFiles,
+  initialOpenTabs,
   languages,
   mode = "ide",
   preferences: initialPrefsOverride,
@@ -253,6 +262,11 @@ export function DefaultWorkbench({
   enabledExtensions,
   agentProvider,
   pwa = true,
+  layoutStorage,
+  initialCollapsedZones,
+  showOpenFolder = true,
+  disableLsp = false,
+  syncUneditedFile,
   onRun,
   trailingActions,
 }: DefaultWorkbenchProps) {
@@ -264,10 +278,16 @@ export function DefaultWorkbench({
   );
   const [activeFile, setActiveFile] = useState<string>(
     () =>
+      (initialOpenTabs && initialOpenTabs[0]) ??
       Object.keys(initialFiles ?? { [starter.path]: starter.code })[0] ??
       starter.path,
   );
-  const [openTabs, setOpenTabs] = useState<string[]>(() => [activeFile]);
+  const [openTabs, setOpenTabs] = useState<string[]>(() =>
+    initialOpenTabs && initialOpenTabs.length > 0
+      ? initialOpenTabs
+      : [activeFile],
+  );
+  const manuallyEditedPathsRef = useRef<Set<string>>(new Set());
   const [splitFile, setSplitFile] = useState<string | null>(null);
   const [activeVirtualTabId, setActiveVirtualTabId] = useState<string>();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -306,6 +326,17 @@ export function DefaultWorkbench({
   const runAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    if (!syncUneditedFile) return;
+    if (manuallyEditedPathsRef.current.has(syncUneditedFile.path)) return;
+    setFiles((prev) =>
+      prev[syncUneditedFile.path] === syncUneditedFile.content
+        ? prev
+        : { ...prev, [syncUneditedFile.path]: syncUneditedFile.content },
+    );
+  }, [syncUneditedFile]);
+
+  useEffect(() => {
+    if (layoutStorage) return;
     try {
       const raw = window.localStorage.getItem(RUN_CONFIG_STORAGE_KEY);
       if (!raw) return;
@@ -322,10 +353,11 @@ export function DefaultWorkbench({
     } catch {
       /* ignore corrupted run config storage */
     }
-  }, []);
+  }, [layoutStorage]);
 
   const handleRunConfigChange = useCallback((next: IdeRunConfig) => {
     setRunConfig(next);
+    if (layoutStorage) return;
     try {
       window.localStorage.setItem(
         RUN_CONFIG_STORAGE_KEY,
@@ -337,7 +369,7 @@ export function DefaultWorkbench({
     } catch {
       /* storage unavailable */
     }
-  }, []);
+  }, [layoutStorage]);
 
   const pwaStatus = usePwaStatus({ enabled: pwa });
 
@@ -829,8 +861,10 @@ export function DefaultWorkbench({
   const features = useMemo(() => resolveWorkbenchFeatures("sandbox"), []);
   const layoutController = useWorkbenchLayout({
     storageKey: LAYOUT_STORAGE_KEY,
+    storage: layoutStorage,
     windows,
     features,
+    initialCollapsed: initialCollapsedZones,
   });
   layoutOpenWindowRef.current = layoutController.openWindow;
 
@@ -840,6 +874,7 @@ export function DefaultWorkbench({
   const setZoneCollapsedRef = useRef(layoutController.setZoneCollapsed);
   setZoneCollapsedRef.current = layoutController.setZoneCollapsed;
   useEffect(() => {
+    if (initialCollapsedZones) return;
     try {
       if (
         window.innerWidth < 900 &&
@@ -850,7 +885,7 @@ export function DefaultWorkbench({
     } catch {
       /* storage unavailable: keep the default layout */
     }
-  }, []);
+  }, [initialCollapsedZones]);
 
   const pwaContextValue = useMemo(
     () => ({ enabled: pwa, ...pwaStatus }),
@@ -866,6 +901,7 @@ export function DefaultWorkbench({
         extensionHost={runtime.extensionHost}
         features={features}
         windows={windows}
+        splitStorage={layoutStorage}
         splitStorageKeys={{
           left: "cue2code.default-ide.split.left",
           right: "cue2code.default-ide.split.right",
@@ -947,7 +983,7 @@ export function DefaultWorkbench({
               ) : undefined
             }
             actions={
-              canOpenLocalDir ? (
+              showOpenFolder && canOpenLocalDir ? (
                 <div className="wb-toolbar-group">
                   <button
                     type="button"
@@ -1032,7 +1068,7 @@ export function DefaultWorkbench({
                           value={splitContent}
                           language={inferLangFromPath(splitFile, selectedLanguage)}
                           monacoLanguage={splitMonaco}
-                          disableLsp={!splitIsLsp}
+                          disableLsp={disableLsp || !splitIsLsp}
                           filePath={splitFile}
                           workspaceFiles={files}
                           registry={runtime.intellisense}
@@ -1046,6 +1082,7 @@ export function DefaultWorkbench({
                               : undefined
                           }
                           onEdit={(nextVal) => {
+                            manuallyEditedPathsRef.current.add(splitFile);
                             setFiles((prev) => ({ ...prev, [splitFile]: nextVal }));
                           }}
                         />
@@ -1113,7 +1150,7 @@ export function DefaultWorkbench({
                 value={activeValue}
                 language={activeLang}
                 monacoLanguage={activeFileSyntax.monacoLanguage}
-                disableLsp={!activeFileIsRunnableLsp}
+                disableLsp={disableLsp || !activeFileIsRunnableLsp}
                 filePath={activeFile}
                 workspaceFiles={files}
                 registry={runtime.intellisense}
@@ -1138,6 +1175,7 @@ export function DefaultWorkbench({
                   });
                 }}
                 onEdit={(nextValue) => {
+                  manuallyEditedPathsRef.current.add(activeFile);
                   setFiles((prev) => ({ ...prev, [activeFile]: nextValue }));
                   runtime.extensionHost.emitContentChange({
                     value: nextValue,

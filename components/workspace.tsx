@@ -34,6 +34,8 @@ import { FileTypeIcon } from "@cue2code/workbench";
 import { useEditorPreferences } from "@cue2code/workbench/ext/settings";
 import {
   resolveEditorPreferencesForLanguage,
+  resolveEditorTheme,
+  resolveEffectiveUiTheme,
   resolveWorkbenchThemeTokens,
   workbenchThemeStyle,
 } from "@cue2code/code-editor";
@@ -4350,10 +4352,13 @@ function Review({
   const reviewLang = attemptLanguage(a);
   const reviewLangCfg = languageConfig(reviewLang);
   const [editorPreferences] = useEditorPreferences();
-  const coachedThemeTokens = useMemo(
-    () => resolveWorkbenchThemeTokens(editorPreferences.theme),
-    [editorPreferences.theme],
-  );
+  const coachedThemeTokens = useMemo(() => {
+    const resolvedEditor = resolveEditorTheme(editorPreferences.theme);
+    const effectiveUi = resolveEffectiveUiTheme(editorPreferences);
+    return resolveWorkbenchThemeTokens(editorPreferences.theme, [], {
+      includeDefault: resolvedEditor !== effectiveUi,
+    });
+  }, [editorPreferences]);
   const coachedThemeStyle = useMemo(
     () => workbenchThemeStyle(coachedThemeTokens),
     [coachedThemeTokens],

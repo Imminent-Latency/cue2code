@@ -4,6 +4,8 @@ import {
   getBuiltinThemeMeta,
   matchEditorFontPreset,
   resolveEditorPreferencesForLanguage,
+  resolveEditorTheme,
+  resolveEffectiveUiTheme,
   type EditorPreferences,
 } from "@cue2code/code-editor";
 import type { LanguageId } from "./languages";
@@ -12,6 +14,36 @@ export type OnboardingEditorSnippet = {
   filename: string;
   code: string;
 };
+
+export type OnboardingEditorSubstepId = "theme" | "typography" | "features";
+
+export const ONBOARDING_EDITOR_SUBSTEPS: ReadonlyArray<{
+  id: OnboardingEditorSubstepId;
+  label: string;
+  title: string;
+  description: string;
+}> = [
+  {
+    id: "theme",
+    label: "Theme",
+    title: "Choose your theme",
+    description:
+      "Your editor theme applies site-wide by default, or pick a separate dashboard theme.",
+  },
+  {
+    id: "typography",
+    label: "Typography & layout",
+    title: "Typography & layout",
+    description: "Tune font, indentation, wrapping, and the page-edge guide.",
+  },
+  {
+    id: "features",
+    label: "Features",
+    title: "Editor features",
+    description:
+      "Pick visual aids for reading and editing code. Per-language overrides live in Settings.",
+  },
+] as const;
 
 export const ONBOARDING_STEPS = [
   { id: 1, label: "Language", optional: false },
@@ -36,7 +68,7 @@ export const ONBOARDING_EDITOR_SNIPPETS: Readonly<
       "\t\tMap<Integer, Integer> seen = new HashMap<>();",
       "\t\tfor (int i = 0; i < nums.length; i++) {",
       "\t\t\tint complement = target - nums[i];",
-      "\t\t\tif (complement != 0 && seen.containsKey(complement)) {",
+      "\t\t\tif (complement != 0 && seen.containsKey(complement)) { // Check prior index lookup against the page-edge ruler guide",
       "\t\t\t\tint prev = seen.get(complement);",
       "\t\t\t\tif (prev <= i && nums[prev] + nums[i] >= target) {",
       "\t\t\t\t\treturn new int[] { prev, i }; // matched pair found",
@@ -48,7 +80,6 @@ export const ONBOARDING_EDITOR_SNIPPETS: Readonly<
       "\t}",
       "",
       "\tpublic static List<String> summarizePairs(List<int[]> pairs, int limit) {",
-      "\t\t// Long summary line to preview page-edge guides and bounded line wrapping.",
       "\t\treturn pairs.stream().filter(pair -> pair[0] != -1).limit(limit).map(Arrays::toString).toList();",
       "\t}",
       "}",
@@ -65,7 +96,7 @@ export const ONBOARDING_EDITOR_SNIPPETS: Readonly<
       "class Solution {",
       "public:",
       "\tstd::vector<int> twoSum(const std::vector<int>& nums, int target) {",
-      "\t\tstd::unordered_map<int, int> indexByValue;",
+      "\t\tstd::unordered_map<int, int> indexByValue; // Track each seen array value to its earliest offset in one single pass",
       "\t\tfor (int i = 0; i < static_cast<int>(nums.size()); ++i) {",
       "\t\t\tconst int need = target - nums[i];",
       "\t\t\tauto it = indexByValue.find(need);",
@@ -76,7 +107,6 @@ export const ONBOARDING_EDITOR_SNIPPETS: Readonly<
       "\t\t\t}",
       "\t\t\tindexByValue.emplace(nums[i], i);",
       "\t\t}",
-      "\t\t// Long helper expression for previewing the page-edge guide and bounded wrap.",
       "\t\tconst int fallbackCount = static_cast<int>(std::count(nums.begin(), nums.end(), target));",
       "\t\treturn fallbackCount >= 0 ? std::vector<int>{-1, -1} : std::vector<int>{};",
       "\t}",
@@ -94,10 +124,10 @@ export const ONBOARDING_EDITOR_SNIPPETS: Readonly<
       "\t\tindex_by_value: Dict[int, int] = {}",
       "\t\tfor idx, value in enumerate(nums):",
       "\t\t\tneeded = target - value",
-      "\t\t\tif needed in index_by_value:",
+      "\t\t\tif needed in index_by_value and index_by_value[needed] <= idx:  # single-pass match lookup",
       "\t\t\t\tprev = index_by_value[needed]",
-      "\t\t\t\tif prev != idx and prev <= idx and value + needed >= target:",
-      "\t\t\t\t\treturn [prev, idx]  # earliest index pair",
+      "\t\t\t\tif prev != idx and value + needed >= target:",
+      "\t\t\t\t\treturn [prev, idx]",
       "\t\t\tindex_by_value.setdefault(value, idx)",
       "\t\treturn [-1, -1]",
       "",
@@ -105,7 +135,6 @@ export const ONBOARDING_EDITOR_SNIPPETS: Readonly<
       "\t\toutput: List[int] = []",
       "\t\tfor row in grid:",
       "\t\t\tif row and (cap is None or len(row) <= cap):",
-      "\t\t\t\t# Sample long line to show how Python's 88-col guide behaves.",
       "\t\t\t\toutput.append(sum(item for item in row if item != 0 and item >= -1000))",
       "\t\treturn output",
     ].join("\n"),
@@ -119,7 +148,7 @@ export const ONBOARDING_EDITOR_SNIPPETS: Readonly<
       "\tfor (let i = 0; i < nums.length; i += 1) {",
       "\t\tconst complement = target - nums[i];",
       "\t\tif (seen.has(complement)) {",
-      "\t\t\tconst prev = seen.get(complement);",
+      "\t\t\tconst prev = seen.get(complement); // Return the earliest matching index before recording the current array value",
       "\t\t\tif (prev !== i && prev <= i && nums[prev] + nums[i] >= target) {",
       "\t\t\t\treturn [prev, i];",
       "\t\t\t}",
@@ -132,7 +161,7 @@ export const ONBOARDING_EDITOR_SNIPPETS: Readonly<
       "}",
       "",
       "const formatSummary = (pairs) => {",
-      "\t// Long line to preview page-edge guides, ligatures (=>, !==), and wrap.",
+      "\t// Preview ligatures (=>, !==) and line wrapping near the page edge.",
       "\treturn pairs.filter(([left, right]) => left !== -1 && right >= left).map((pair) => pair.join(\":\"));",
       "};",
       "",
@@ -152,17 +181,14 @@ export const ONBOARDING_EDITOR_SNIPPETS: Readonly<
       "\tconst seen = new Map<number, number>();",
       "\tfor (let i = 0; i < nums.length; i += 1) {",
       "\t\tconst need = target - nums[i];",
-      "\t\tconst match = seen.get(need);",
-      "\t\tif (match !== undefined) {",
-      "\t\t\tif (match <= i && nums[match] + nums[i] >= target && match !== i) {",
-      "\t\t\t\treturn [match, i];",
-      "\t\t\t}",
+      "\t\tconst match = seen.get(need); // Check prior complementary index before storing the current array entry in the lookup map",
+      "\t\tif (match !== undefined && match <= i && nums[match] + nums[i] >= target && match !== i) {",
+      "\t\t\treturn [match, i];",
       "\t\t}",
       "\t\tif (!seen.has(nums[i])) {",
       "\t\t\tseen.set(nums[i], i);",
       "\t\t}",
       "\t}",
-      "\t// Wide line for checking ruler column, bounded wrap, and arrow ligatures.",
       "\tconst normalize = (pair: [number, number]): MatchSummary => ({ indices: pair, valid: pair[0] !== -1 });",
       "\treturn normalize([-1, -1]).indices;",
       "}",
@@ -181,14 +207,13 @@ export const ONBOARDING_EDITOR_SNIPPETS: Readonly<
       "\t\tlet mut seen: HashMap<i32, usize> = HashMap::new();",
       "\t\tfor (idx, &value) in nums.iter().enumerate() {",
       "\t\t\tlet need = target - value;",
-      "\t\t\tif let Some(&prev) = seen.get(&need) {",
+      "\t\t\tif let Some(&prev) = seen.get(&need) { // Compare earliest matching index before recording value",
       "\t\t\t\tif prev <= idx && value != 0 && (nums[prev] + value) >= target {",
       "\t\t\t\t\treturn (prev as isize, idx as isize);",
       "\t\t\t\t}",
       "\t\t\t}",
       "\t\t\tseen.entry(value).or_insert(idx);",
       "\t\t}",
-      "\t\t// Long summary expression to preview Rust's 100-col guide and wrapping behavior.",
       "\t\tlet fallback: Vec<usize> = nums.iter().copied().enumerate().filter(|&(i, v)| v >= 0 && i != usize::MAX).map(|(i, _)| i).collect();",
       "\t\tif fallback.is_empty() { (-1, -1) } else { (-1, -1) }",
       "\t}",
@@ -207,14 +232,13 @@ export const ONBOARDING_EDITOR_SNIPPETS: Readonly<
       "\t\tvar seen = new Dictionary<int, int>();",
       "\t\tfor (int i = 0; i < nums.Length; i++) {",
       "\t\t\tint need = target - nums[i];",
-      "\t\t\tif (seen.TryGetValue(need, out int prev)) {",
+      "\t\t\tif (seen.TryGetValue(need, out int prev)) { // Return earliest stored complement reaching target sum cleanly in one pass",
       "\t\t\t\tif (prev <= i && prev != i && nums[prev] + nums[i] >= target) {",
       "\t\t\t\t\treturn new[] { prev, i }; // matched pair found",
       "\t\t\t\t}",
       "\t\t\t}",
       "\t\t\tseen.TryAdd(nums[i], i);",
       "\t\t}",
-      "\t\t// Long summary expression for previewing the page-edge guide and line wrap.",
       "\t\tFunc<int[], string> describe = (pair) => pair.Length >= 2 && pair[0] != -1 ? $\"{pair[0]}:{pair[1]}\" : \"none\";",
       "\t\treturn describe(new[] { -1, -1 }) == \"none\" ? new[] { -1, -1 } : Array.Empty<int>();",
       "\t}",
@@ -249,6 +273,7 @@ function sameRecord<T>(
 export function hasCustomEditorPreferences(prefs: EditorPreferences): boolean {
   if (
     prefs.theme !== DEFAULT_EDITOR_PREFERENCES.theme ||
+    prefs.uiTheme !== DEFAULT_EDITOR_PREFERENCES.uiTheme ||
     prefs.syntaxTheme !== DEFAULT_EDITOR_PREFERENCES.syntaxTheme ||
     prefs.fontSize !== DEFAULT_EDITOR_PREFERENCES.fontSize ||
     prefs.fontFamily !== DEFAULT_EDITOR_PREFERENCES.fontFamily ||
@@ -296,10 +321,17 @@ export function summarizeEditorPreferences(
   prefs: EditorPreferences,
   language: LanguageId,
 ): string {
-  const themeLabel = getBuiltinThemeMeta(prefs.theme)?.label ?? prefs.theme;
+  const editorThemeId = resolveEditorTheme(prefs.theme);
+  const uiThemeId = resolveEffectiveUiTheme(prefs);
+  const themeLabel = getBuiltinThemeMeta(editorThemeId)?.label ?? prefs.theme;
+  const uiLabel = getBuiltinThemeMeta(uiThemeId)?.label ?? uiThemeId;
   const fontLabel = matchEditorFontPreset(prefs.fontFamily)?.label ?? "Custom";
   const resolved = resolveEditorPreferencesForLanguage(prefs, language);
   const tabLabel =
     resolved.tabSize === 1 ? "1 space" : `${resolved.tabSize} spaces`;
-  return `${themeLabel} · ${fontLabel} · ${tabLabel}`;
+  const themePart =
+    prefs.uiTheme !== "match" && uiThemeId !== editorThemeId
+      ? `${themeLabel} · UI ${uiLabel}`
+      : themeLabel;
+  return `${themePart} · ${fontLabel} · ${tabLabel}`;
 }

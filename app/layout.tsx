@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "@mantine/core/styles.css";
 import { mantineHtmlProps } from "@mantine/core";
 import AppProvider from "@/components/app-provider";
+import { SITE_THEME_BOOTSTRAP_SCRIPT } from "@/lib/site-theme";
 import "./globals.css";
 import "./mantine.css";
 export const metadata: Metadata = {
@@ -22,6 +23,11 @@ export default function RootLayout({
   // for the not-found page.
   return (
     <html lang="en" {...mantineHtmlProps} data-mantine-color-scheme="dark" style={{ colorScheme: "dark" }}>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{ __html: SITE_THEME_BOOTSTRAP_SCRIPT }}
+        />
+      </head>
       <body>
         <AppProvider>{children}</AppProvider>
       </body>

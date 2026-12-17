@@ -1,7 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  resolveEffectiveUiTheme,
+  resolveWorkbenchThemeTokens,
+} from "@cue2code/code-editor";
+import { useEditorPreferences } from "@cue2code/workbench/ext/settings";
 import { migrateLegacyDuoStorage } from "@/lib/browser-data";
+import { applySiteTheme } from "@/lib/site-theme";
 import {
   Button,
   createTheme,
@@ -103,8 +109,23 @@ export default function AppProvider({
     migrateLegacyDuoStorage();
     return true;
   });
+  const [editorPrefs] = useEditorPreferences();
+  const effectiveUiTheme = useMemo(
+    () => resolveEffectiveUiTheme(editorPrefs),
+    [editorPrefs],
+  );
+  const themeTokens = useMemo(
+    () => resolveWorkbenchThemeTokens(effectiveUiTheme),
+    [effectiveUiTheme],
+  );
+  const colorScheme = themeTokens?.colorScheme ?? "dark";
+
+  useEffect(() => {
+    applySiteTheme(effectiveUiTheme);
+  }, [effectiveUiTheme]);
+
   return (
-    <MantineProvider theme={theme} forceColorScheme="dark">
+    <MantineProvider theme={theme} forceColorScheme={colorScheme}>
       {children}
     </MantineProvider>
   );

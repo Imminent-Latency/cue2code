@@ -147,6 +147,7 @@ type AnyBridgeProbe =
       kind: string;
       bridgeReachable: boolean;
       version?: string;
+      label?: string;
       detail: string;
       checkedAt: number;
     };
@@ -202,7 +203,7 @@ function installLineOf(
     case "blocked":
       return {
         tone: "warn",
-        label: `${EXTENSION_NAME} is blocked in this tab`,
+        label: latest?.label || `${EXTENSION_NAME} is blocked in this tab`,
         detail:
           latest?.detail ??
           "Open Cue2Code directly in a normal, non-incognito tab.",

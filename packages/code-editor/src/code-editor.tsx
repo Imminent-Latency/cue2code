@@ -663,7 +663,7 @@ export function CoreCodeEditor({
     readOnly,
     glyphMargin: false,
     lineNumbersMinChars: 3,
-    lineDecorationsWidth: 6,
+    lineDecorationsWidth: resolvedPrefs.folding ? 16 : 6,
     folding: resolvedPrefs.folding,
     stickyScroll: { enabled: resolvedPrefs.stickyScroll },
     inlayHints: { enabled: resolvedPrefs.inlayHints ? "on" : "off" },
@@ -823,7 +823,7 @@ export function CoreCodeEditor({
                 d.endColumn,
               ),
               options: {
-                inlineClassName: d.misaligned
+                className: d.misaligned
                   ? "c2c-indent-rainbow-err"
                   : `c2c-indent-rainbow-${d.level}`,
                 stickiness:
@@ -1172,6 +1172,7 @@ export function CoreCodeEditor({
       tabSize: resolvedPrefs.tabSize,
       wordWrap: resolvedPrefs.wordWrap,
       wordWrapColumn: effectiveRulerColumn,
+      lineDecorationsWidth: resolvedPrefs.folding ? 16 : 6,
       folding: resolvedPrefs.folding,
       stickyScroll: { enabled: resolvedPrefs.stickyScroll },
       inlayHints: { enabled: resolvedPrefs.inlayHints ? "on" : "off" },
