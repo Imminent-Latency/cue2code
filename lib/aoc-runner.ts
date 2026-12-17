@@ -612,7 +612,7 @@ function lastNonEmptyLine(text: string): string | undefined {
 
 function clampTimeout(ms?: number): number {
   if (typeof ms !== "number" || !Number.isFinite(ms)) return DEFAULT_TIMEOUT_MS;
-  return Math.min(60_000, Math.max(1000, Math.round(ms)));
+  return Math.min(300_000, Math.max(1000, Math.round(ms)));
 }
 
 function stripJavaCommentsAndStrings(src: string): string {

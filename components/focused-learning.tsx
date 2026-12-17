@@ -12,6 +12,7 @@ import {
   Target,
 } from "lucide-react";
 import type { Attempt, ReplayFocus } from "@/lib/types";
+import { languageConfig } from "@/lib/languages";
 import { latestCoaching, pendingCoaching, readyToMoveOn } from "@/lib/coaching";
 import { isDebriefReady } from "@/lib/reflection";
 import CoachText from "./coach-text";
@@ -247,7 +248,7 @@ export default function FocusedLearning({
               <Textarea
                 id="first-answer"
                 className="answer-input"
-                placeholder="Explain your reasoning or write a small Java snippet…"
+                placeholder={`Explain your reasoning or write a small ${languageConfig(a.language).profileLabel} snippet…`}
                 value={answer}
                 maxLength={20000}
                 onChange={(e) => setAnswer(e.target.value)}

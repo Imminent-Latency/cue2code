@@ -43,5 +43,6 @@ export * from "./spelling-client";
 export * from "./editor-spelling";
 export {
   CoreCodeEditor,
+  EditorLoadingPlaceholder,
   serializeHostContextKey,
 } from "./code-editor";

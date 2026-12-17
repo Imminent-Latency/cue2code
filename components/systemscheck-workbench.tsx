@@ -11,7 +11,6 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronDown,
-  Code2,
   ExternalLink,
   FolderTree,
   LoaderCircle,
@@ -24,6 +23,19 @@ import {
   Square,
   Terminal,
 } from "lucide-react";
+import {
+  FileTypeIcon,
+  IDE_TIMEOUT_MAX_MS,
+  IDE_TIMEOUT_MIN_MS,
+  IDE_TIMEOUT_OPTIONS,
+  clampIdeTimeoutMs,
+  isPresetIdeTimeout,
+} from "@cue2code/workbench";
+import { useEditorPreferences } from "@cue2code/workbench/ext/settings";
+import {
+  formatFileLanguageLabel,
+  resolveEditorPreferencesForLanguage,
+} from "@cue2code/code-editor";
 import { Button, ConfirmButton, EmptyState, TextInput } from "./ui";
 import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { useRegisterReportContext } from "./report-problem";
@@ -206,7 +218,7 @@ function filterLspWorkspaceFiles(
       /\.(cpp|cc|cxx|hpp|hh|hxx|h)$/i.test(lower)
     ) {
       out[p] = content;
-    } else if (language === "python" && lower.endsWith(".py")) {
+    } else if (language === "python" && /\.(py|pyi)$/i.test(lower)) {
       out[p] = content;
     } else if (
       language === "javascript" &&
@@ -379,6 +391,10 @@ export default function SystemsCheckWorkbench({
     initialCollapsed: { left: false, right: true, bottom: false },
   });
   const [timeoutMs, setTimeoutMs] = useState<number>(15_000);
+  const [customTimeoutOpen, setCustomTimeoutOpen] = useState(false);
+  const [timeoutDraft, setTimeoutDraft] = useState("15");
+  const customTimeoutInputRef = useRef<HTMLInputElement>(null);
+  const [editorPreferences] = useEditorPreferences();
   const [cppOpt, setCppOpt] = useState<"O2" | "O0">("O2");
   const [argsInput, setArgsInput] = useState("");
   const [runConfigOpen, setRunConfigOpen] = useState(false);
@@ -442,7 +458,15 @@ export default function SystemsCheckWorkbench({
     () => filterLspWorkspaceFiles(language, activeProject.files),
     [activeProject.files, language],
   );
-  const editorLang = editorLanguageForPath(activeFile, language);
+  const editorLang = editorLanguageForPath(activeFile, language, currentSource);
+  const effectiveEditorPrefs = useMemo(
+    () =>
+      resolveEditorPreferencesForLanguage(
+        editorPreferences,
+        editorLang.monacoLanguage || language,
+      ),
+    [editorPreferences, editorLang.monacoLanguage, language],
+  );
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -469,12 +493,55 @@ export default function SystemsCheckWorkbench({
   };
 
   useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("c2c-sc-timeout-ms");
+      if (!raw) return;
+      const clamped = clampIdeTimeoutMs(Number(raw));
+      setTimeoutMs(clamped);
+      setTimeoutDraft(String(Math.round(clamped / 1000)));
+    } catch {
+      /* Ignore storage access errors. */
+    }
+  }, []);
+
+  const persistTimeoutMs = useCallback((nextMs: number) => {
+    const clamped = clampIdeTimeoutMs(nextMs);
+    setTimeoutMs(clamped);
+    setTimeoutDraft(String(Math.round(clamped / 1000)));
+    try {
+      window.localStorage.setItem("c2c-sc-timeout-ms", String(clamped));
+    } catch {
+      /* Ignore storage access errors. */
+    }
+  }, []);
+
+  const commitCustomTimeoutDraft = useCallback(() => {
+    const parsed = Number(timeoutDraft);
+    const clamped =
+      timeoutDraft.trim() !== "" && Number.isFinite(parsed)
+        ? clampIdeTimeoutMs(Math.round(parsed) * 1000)
+        : timeoutMs;
+    persistTimeoutMs(clamped);
+  }, [persistTimeoutMs, timeoutDraft, timeoutMs]);
+
+  useEffect(() => {
     missionRef.current = initialMission;
     setMission(initialMission);
     const nextLang = initialMission.activeLanguage ?? "java";
     setLanguage(nextLang);
     setActivePart(initialMission.activePart ?? 1);
-    setProjects(initialProjects);
+    setProjects(
+      Object.fromEntries(
+        ALL_LANGUAGE_IDS.map((id) => [
+          id,
+          mergeClientScInput(
+            initialProjects[id],
+            filesystemProjects,
+            initialMission.puzzleInput,
+          ),
+        ]),
+      ) as Record<LanguageId, SystemsCheckProjectSnapshot>,
+    );
     const nextEntries = buildEntryRecord(
       initialMission.mission,
       initialProjects,
@@ -932,6 +999,34 @@ export default function SystemsCheckWorkbench({
             stdout: "",
             stderr: "",
           });
+        } else if (controller.signal.aborted) {
+          const stoppedRun: AocRunResult = {
+            id: runId,
+            targetKind: "terminal",
+            targetLabel: targetEntryPath,
+            part: activePart,
+            language,
+            status: "runtime-error",
+            command: fallbackCmd,
+            args: parsedArgs,
+            entryPath: targetEntryPath,
+            exitCode: wasmRes.exitCode ?? null,
+            stdout: wasmRes.stdout,
+            stderr: wasmRes.stderr || "Stopped by user.",
+            compileError: wasmRes.compileError,
+            compileMs: wasmRes.compileMs,
+            runMs: wasmRes.runMs,
+            ranAt: Date.now(),
+            sessionId: visitIdRef.current || undefined,
+          };
+          setMission((prev) => {
+            const next = { ...prev, runs: [...prev.runs, stoppedRun] };
+            onMissionUpdated(next);
+            return next;
+          });
+          setSelectedRunId(stoppedRun.id);
+          setTerminalLive(null);
+          setNotice("Run stopped.");
         } else {
           const nonEmptyLines = wasmRes.stdout
             .split(/\r?\n/)
@@ -968,7 +1063,14 @@ export default function SystemsCheckWorkbench({
           setTerminalLive(null);
         }
       } catch (e) {
-        setError(errorText(e));
+        if (
+          controller.signal.aborted ||
+          (e instanceof Error && e.name === "AbortError")
+        ) {
+          setNotice("Run stopped.");
+        } else {
+          setError(errorText(e));
+        }
         setTerminalLive(null);
       } finally {
         browserAbortRef.current = null;
@@ -1275,8 +1377,14 @@ export default function SystemsCheckWorkbench({
       });
       const matchesTarget = (p: string) =>
         p === targetPath || p.startsWith(`${targetPath}/`);
+      const hasAnyFile = Object.keys(updatedProj.files).length > 0;
       setOpenTabs((prev) => {
-        const remaining = prev[language].filter((p) => !matchesTarget(p));
+        const remaining = prev[language].filter(
+          (p) => !matchesTarget(p) && updatedProj.files[p] !== undefined,
+        );
+        if (remaining.length > 0) {
+          return { ...prev, [language]: remaining };
+        }
         const fallback = resolveEntryForMission(
           mission.mission,
           language,
@@ -1285,7 +1393,10 @@ export default function SystemsCheckWorkbench({
         );
         return {
           ...prev,
-          [language]: remaining.length > 0 ? remaining : [fallback],
+          [language]:
+            hasAnyFile && updatedProj.files[fallback] !== undefined
+              ? [fallback]
+              : [],
         };
       });
       if (matchesTarget(activeFiles[language])) {
@@ -1456,6 +1567,7 @@ export default function SystemsCheckWorkbench({
     timeoutMs !== 15_000 ||
     execMode !== "browser" ||
     (language === "cpp" && cppOpt !== "O2");
+  const isCustomTimeout = customTimeoutOpen || !isPresetIdeTimeout(timeoutMs);
   const runConfigSummary = `${usingBrowserExec ? "Browser WASM" : langCfg.profileLabel} · ${timeoutMs / 1000}s`;
   const workspaceTextFiles = useMemo(
     () =>
@@ -1568,6 +1680,7 @@ export default function SystemsCheckWorkbench({
             size="xs"
             w={132}
             allowDeselect={false}
+            comboboxProps={{ withinPortal: false }}
             value={language}
             onChange={(val) => {
               const nextLang = (val ?? "java") as LanguageId;
@@ -1618,7 +1731,7 @@ export default function SystemsCheckWorkbench({
             width={340}
             offset={6}
             shadow="md"
-            withinPortal
+            withinPortal={false}
           >
             <Popover.Target>
               <button
@@ -1688,6 +1801,14 @@ export default function SystemsCheckWorkbench({
                       },
                     ]}
                   />
+                  {execMode === "local" && !activeToolchain?.available && (
+                    <span className="aoc-run-config-hint is-warning">
+                      {langCfg.profileLabel} isn&apos;t installed on this machine,{" "}
+                      {usingBrowserExec
+                        ? "so runs use Browser WASM."
+                        : "so local runs will fail. Switch to Browser WASM."}
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -1700,9 +1821,20 @@ export default function SystemsCheckWorkbench({
                     title={activeEntryPath}
                     size="xs"
                     allowDeselect={false}
+                    leftSection={
+                      <Play size={14} className="aoc-run-select-icon" />
+                    }
+                    leftSectionWidth={24}
+                    leftSectionPointerEvents="none"
                     value={activeEntryPath}
                     onChange={(v) => v && void handleSetEntryFile(v)}
-                    comboboxProps={{ withinPortal: true }}
+                    comboboxProps={{ withinPortal: false }}
+                    renderOption={({ option }) => (
+                      <span className="aoc-run-select-option">
+                        <Play size={14} className="aoc-run-select-icon" />
+                        <span>{option.label}</span>
+                      </span>
+                    )}
                     data={
                       runnableEntries.length > 0
                         ? runnableEntries.map((p) => ({ value: p, label: p }))
@@ -1720,7 +1852,17 @@ export default function SystemsCheckWorkbench({
                   placeholder="input.txt (default)"
                   value={argsInput}
                   onChange={(e) => setArgsInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !runBusy) {
+                      e.preventDefault();
+                      setRunConfigOpen(false);
+                      void handleRunTerminal();
+                    }
+                  }}
                 />
+                <span className="aoc-run-config-hint">
+                  A workspace file as the first argument is also piped to stdin.
+                </span>
                 {workspaceTextFiles.length > 0 && (
                   <div className="aoc-run-config-chips">
                     {workspaceTextFiles.map((file) => {
@@ -1754,15 +1896,71 @@ export default function SystemsCheckWorkbench({
                   aria-label="Execution timeout"
                   size="xs"
                   fullWidth
-                  value={String(timeoutMs)}
-                  onChange={(v) => setTimeoutMs(Number(v || 15_000))}
+                  value={isCustomTimeout ? "custom" : String(timeoutMs)}
+                  onChange={(v) => {
+                    if (v === "custom") {
+                      setCustomTimeoutOpen(true);
+                      setTimeoutDraft(String(Math.round(timeoutMs / 1000)));
+                      requestAnimationFrame(() => {
+                        customTimeoutInputRef.current?.focus();
+                        customTimeoutInputRef.current?.select();
+                      });
+                      return;
+                    }
+                    setCustomTimeoutOpen(false);
+                    persistTimeoutMs(Number(v || 15_000));
+                  }}
                   data={[
-                    { value: "5000", label: "5s" },
-                    { value: "15000", label: "15s" },
-                    { value: "30000", label: "30s" },
-                    { value: "60000", label: "60s" },
+                    ...IDE_TIMEOUT_OPTIONS.map((ms) => ({
+                      value: String(ms),
+                      label: `${ms / 1000}s`,
+                    })),
+                    { value: "custom", label: "Custom" },
                   ]}
                 />
+                {isCustomTimeout && (
+                  <div className="wb-run-config-custom-timeout">
+                    <input
+                      ref={customTimeoutInputRef}
+                      id="sc-run-config-custom-timeout"
+                      type="number"
+                      min={IDE_TIMEOUT_MIN_MS / 1000}
+                      max={IDE_TIMEOUT_MAX_MS / 1000}
+                      step={1}
+                      inputMode="numeric"
+                      aria-label="Custom execution timeout in seconds"
+                      className="wb-ext-input wb-run-config-timeout-input"
+                      value={timeoutDraft}
+                      onChange={(e) => {
+                        const nextVal = e.target.value;
+                        setTimeoutDraft(nextVal);
+                        if (nextVal.trim() === "") return;
+                        const parsed = Number(nextVal);
+                        if (
+                          Number.isInteger(parsed) &&
+                          parsed >= IDE_TIMEOUT_MIN_MS / 1000 &&
+                          parsed <= IDE_TIMEOUT_MAX_MS / 1000
+                        ) {
+                          persistTimeoutMs(parsed * 1000);
+                        }
+                      }}
+                      onBlur={commitCustomTimeoutDraft}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          commitCustomTimeoutDraft();
+                          if (!runBusy) {
+                            setRunConfigOpen(false);
+                            void handleRunTerminal();
+                          }
+                        }
+                      }}
+                    />
+                    <span className="wb-run-config-hint">
+                      seconds (1 to 300)
+                    </span>
+                  </div>
+                )}
               </div>
 
               {language === "cpp" && (
@@ -1788,7 +1986,8 @@ export default function SystemsCheckWorkbench({
                   disabled={!hasCustomRunConfig}
                   onClick={() => {
                     setArgsInput("");
-                    setTimeoutMs(15_000);
+                    setCustomTimeoutOpen(false);
+                    persistTimeoutMs(15_000);
                     setExecMode("browser");
                     setCppOpt("O2");
                   }}
@@ -1847,7 +2046,7 @@ export default function SystemsCheckWorkbench({
               .split("/")
               .pop() ?? starterFileName
           }`,
-          icon: <Code2 size={14} />,
+          icon: <FileTypeIcon filePath={starterPath} size={14} />,
           onSelect: () =>
             openFile(
               activeProject.files[activeEntryPath] !== undefined
@@ -1913,7 +2112,7 @@ export default function SystemsCheckWorkbench({
       }
       editor={
         <CodeEditor
-          key={`${mission.mission}-${language}-${editorLang.monacoLanguage}`}
+          key={`${mission.mission}-${language}`}
           value={currentSource}
           language={language}
           filePath={activeFile}
@@ -1987,7 +2186,7 @@ export default function SystemsCheckWorkbench({
       onRetryDiagnostics={() => setDiagnosticsRetry((v) => v + 1)}
       statusMeta={
         activeTabs.length > 0
-          ? `${activeFile} · Part ${activePart} · ${langCfg.badge}`
+          ? `${activeFile} · Part ${activePart} · ${formatFileLanguageLabel(editorLang.monacoLanguage)} · ${effectiveEditorPrefs.tabSize} spaces`
           : `No open files · Part ${activePart} · ${langCfg.badge}`
       }
     />

@@ -1,5 +1,6 @@
 "use client";
 import { useState, type ReactNode } from "react";
+import { Button } from "./ui";
 import { Paper, Select, Stack, Text, Title } from "@mantine/core";
 import {
   ALL_LANGUAGE_IDS,
@@ -11,11 +12,13 @@ export default function ProfileSettings({
   language,
   profileName,
   onLanguageChange,
+  onStartTour,
   children,
 }: {
   language: LanguageId;
   profileName?: string;
   onLanguageChange: (language: LanguageId) => Promise<void>;
+  onStartTour?: () => void;
   children?: ReactNode;
 }) {
   const [saving, setSaving] = useState(false);
@@ -70,6 +73,24 @@ export default function ProfileSettings({
           />
         </div>
       </Paper>
+      {onStartTour && (
+        <Paper withBorder className="settings-card settings-rows">
+          <div className="settings-row">
+            <div className="settings-row-text">
+              <Title order={2} className="settings-row-title">
+                Platform walkthrough
+              </Title>
+              <Text className="settings-help">
+                Revisit the guided tour of Today, Progress, Puzzles, Web IDE,
+                and Settings.
+              </Text>
+            </div>
+            <Button className="button secondary" onClick={onStartTour}>
+              Start tour
+            </Button>
+          </div>
+        </Paper>
+      )}
       {children}
     </Stack>
   );

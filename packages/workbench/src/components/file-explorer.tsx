@@ -435,7 +435,7 @@ export function FileExplorer({
           disabled={busy}
           placeholder={
             creating.kind === "file"
-              ? "Grid.java or example.txt"
+              ? "src/utils.ts or example.txt"
               : "subfolder or a/b"
           }
           aria-label={

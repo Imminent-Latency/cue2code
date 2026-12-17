@@ -1276,7 +1276,7 @@ export function TimelineInspectorCard({
             {item.sources.length > 0 && (
               <div className="timeline-detail-group">
                 <strong>
-                  Pre-verified Java receipts ({item.sources.length})
+                  Pre-verified documentation receipts ({item.sources.length})
                 </strong>
                 <div className="timeline-source-links">
                   {item.sources.map((src) => (

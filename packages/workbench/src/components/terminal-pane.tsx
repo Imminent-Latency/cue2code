@@ -141,7 +141,7 @@ export function TerminalPane({
               value: r.id,
               label: r.label ?? r.command ?? r.id,
             }))}
-            comboboxProps={{ withinPortal: true }}
+            comboboxProps={{ withinPortal: false }}
           />
         )}
       </div>

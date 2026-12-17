@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AttemptStore } from "../lib/store";
+import { prescriptionSchema } from "../lib/prescription-types";
+import { problemSchema } from "../lib/validation";
 import {
   startPrescription,
   prescriptionStatus,
@@ -823,4 +825,41 @@ test("generatePrescription passes directorContext to planner run input", async (
   assert.equal(typeof capturedDirectorContext.globalRating, "number");
   assert.match(capturedDirectorContext.slotRationale, /untried domain/i);
   await db.close();
+});
+
+test("problemSchema and prescriptionSchema accept supportCode for all seven languages", () => {
+  const allLangSupportCode = {
+    java: "class Helper {}",
+    cpp: "struct Helper {};",
+    python: "class Helper: pass",
+    javascript: "class Helper {}",
+    typescript: "export class Helper {}",
+    rust: "pub struct Helper;",
+    csharp: "public class Helper {}",
+  };
+  const parsedProblem = problemSchema.parse({
+    ...problem,
+    supportCode: allLangSupportCode,
+  });
+  assert.equal(parsedProblem.supportCode?.csharp, "public class Helper {}");
+
+  const parsedPrescription = prescriptionSchema.parse({
+    id: "00000000-0000-4000-8000-000000000001",
+    language: "csharp",
+    title: "Custom drill",
+    slug: "custom-drill",
+    difficulty: "Easy",
+    reason: "Practice custom drill.",
+    minutes: 15,
+    kind: "new-challenge",
+    evidence: [],
+    model: "fixture-planner",
+    effort: "low",
+    createdAt: Date.now(),
+    contextKey: "ctx-1",
+    skippedSlugs: [],
+    supportCode: allLangSupportCode,
+  });
+  assert.equal(parsedPrescription.supportCode?.csharp, "public class Helper {}");
+  assert.equal(parsedPrescription.supportCode?.rust, "pub struct Helper;");
 });

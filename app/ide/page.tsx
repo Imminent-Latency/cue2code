@@ -4,7 +4,7 @@ import StandaloneIde from "@/components/standalone-ide";
 export const metadata: Metadata = {
   title: "Cue2Code Web IDE",
   description:
-    "Zero-companion multi-language browser WASM IDE (Java 25, C++23, Python 3.14, JS ES2024, TS 7, Rust).",
+    "Zero-companion multi-language browser WASM IDE (Java 25, C++23, Python 3.14, JS ES2024, TS 7, Rust, C#).",
   manifest: "/manifest.webmanifest",
 };
 

@@ -339,3 +339,25 @@ test("Java/C++ WASM workers handle multi-file filtering, masked exceptions, nest
   assert.ok(fsPayload?.startsWith("TEAVMFS1\n"));
   assert.ok(fsPayload?.includes("data/in.txtabc"));
 });
+
+test("editorLanguageForPath handles .pyi, .jsx, .tsx, and shebang content fallback", () => {
+  assert.deepEqual(editorLanguageForPath("stubs/helper.pyi", "python"), {
+    monacoLanguage: "python",
+    supportsLsp: true,
+  });
+  assert.deepEqual(editorLanguageForPath("components/view.jsx", "javascript"), {
+    monacoLanguage: "javascript",
+    supportsLsp: true,
+  });
+  assert.deepEqual(editorLanguageForPath("components/view.tsx", "typescript"), {
+    monacoLanguage: "typescript",
+    supportsLsp: true,
+  });
+  assert.deepEqual(
+    editorLanguageForPath("scripts/run", "java", "#!/usr/bin/env python3\nprint('hi')\n"),
+    {
+      monacoLanguage: "python",
+      supportsLsp: false,
+    },
+  );
+});

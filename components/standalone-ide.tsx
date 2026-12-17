@@ -15,11 +15,13 @@ async function tryLocalRustFallback(req: {
   stdin: string;
   args: string[];
   timeoutMs: number;
+  signal?: AbortSignal;
 }) {
   try {
     const res = await fetch("/api/rust/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: req.signal,
       body: JSON.stringify({
         code: req.files[req.entryPath] ?? "",
         entryPath: req.entryPath,

@@ -6,7 +6,7 @@ files:
   - packages/code-editor/src/index.ts
   - lib/editor-context.ts
   - lib/runnable-lines.ts
-last_updated: 2026-12-15
+last_updated: 2026-12-16
 status: active
 tags:
   - doctrack/type/component
@@ -41,8 +41,8 @@ Provides the client-side Monaco editor and inline diff viewer (`CodeEditor`), wi
 ## Architecture & Key Symbols
 
 ### `components/code-editor.tsx` & `@cue2code/code-editor`
-- **Loader**: Configures `@monaco-editor/loader` to serve Monaco from `/monaco/vs` (`public/monaco/vs`), wrapping `@cue2code/code-editor` (`packages/code-editor/src/index.ts`, which exports `CoreCodeEditor`, `resolveEditorTheme`, `resolveComposedEditorTheme`, `serializeHostContextKey`, `fonts`, `themes`, `file-languages`, `indent-rainbow`, `types`, `diff-utils`, `spelling-client`, and `editor-spelling`).
-- **Component**: `CodeEditor(props)` reads persisted preferences via `useEditorPreferences()` (merged with any explicit `preferences` prop) and renders `CoreCodeEditor` (`monaco.editor.createDiffEditor` when `diffFrom !== undefined`, or `monaco.editor.create`).
+- **Loader**: Configures `@monaco-editor/loader` to serve Monaco from `/monaco/vs` (`public/monaco/vs`), wrapping `@cue2code/code-editor` (`packages/code-editor/src/index.ts`, which exports `CoreCodeEditor`, `EditorLoadingPlaceholder`, `resolveEditorTheme`, `resolveComposedEditorTheme`, `serializeHostContextKey`, `fonts`, `themes`, `file-languages`, `indent-rainbow`, `types`, `diff-utils`, `spelling-client`, and `editor-spelling`).
+- **Component**: `CodeEditor(props)` reads persisted preferences via `useEditorPreferences()` (merged with any explicit `preferences` prop) and renders `CoreCodeEditor` (`monaco.editor.createDiffEditor` when `diffFrom !== undefined`, or `monaco.editor.create`), overlaying the shape-matched `EditorLoadingPlaceholder` (`aria-busy={!editorReady || undefined}`) until Monaco mounts.
 - **Auto Language Detection & Config Grammars (`packages/code-editor/src/file-languages.ts`)**: `detectFileLanguage` detects dotfiles (`.env`, `.gitignore`), config files (`TOML`, `YAML`, `JSON`, `Dockerfile`, `Shell`, `INI`, `SQL`, `HTML`/`CSS`), `Markdown`/`MDX`, and `#!` shebangs; `registerExtraMonacoLanguages` adds custom `dotenv` and `toml` Monarch tokenizers used across `CoreCodeEditor`, `DefaultWorkbench`, `WorkbenchStatusBar`, and `lib/aoc-project.ts`.
 - **Themes & Workbench Palette (`packages/code-editor/src/themes.ts`)**: Provides `C2C_DARK_THEME` plus all 10 Atelier schemes (Dark and Light), 10 Base2Tone Dark schemes (MIT), and Monaco built-ins, with `resolveWorkbenchThemeTokens` and `workbenchThemeStyle` deriving matching pane CSS variables. `resolveComposedEditorTheme` pairs base colors with independent syntax rules, preview palettes expose theme `cursor`, and `EditorPreviewSnippet` shows the cursor beside a non-overlapping page-edge guide.
 - **Fonts & Typography (`packages/code-editor/src/fonts.ts`, `packages/code-editor/src/types.ts`)**: Defaults to JetBrains Mono (`DEFAULT_EDITOR_FONT_FAMILY`); `EDITOR_FONT_PRESETS` adds Fira Code, Cascadia Code, IBM Plex Mono, Source Code Pro, Geist Mono, Roboto Mono, Inconsolata, Ubuntu Mono, System Mono, and custom CSS stacks, loaded on demand before `monaco.editor.remeasureFonts()`.

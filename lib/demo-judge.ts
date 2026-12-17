@@ -51,7 +51,10 @@ function program(language: LanguageId, source: string, cases: number[][]): Brows
 }
 
 export async function judgeDemo(
-  language: LanguageId, job: JudgeJob, run: (request: BrowserRunRequest) => Promise<BrowserRunResponse>,
+  language: LanguageId,
+  job: JudgeJob,
+  run: (request: BrowserRunRequest) => Promise<BrowserRunResponse>,
+  options?: { signal?: AbortSignal; timeoutMs?: number },
 ): Promise<JudgeJob> {
   const cases = job.kind === "submit" ? suite : readCases(job.input ?? "");
   const expected = cases.map(row => {
@@ -62,7 +65,11 @@ export async function judgeDemo(
     }
     return "-1";
   });
-  const result = await run(program(language, job.source, cases));
+  const result = await run({
+    ...program(language, job.source, cases),
+    ...(options?.signal ? { signal: options.signal } : {}),
+    ...(options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+  });
   const actual = result.stdout.split(/\r?\n/).filter(l => l.startsWith(marker)).map(l => l.slice(marker.length).trim());
   const passed = expected.filter((n, i) => n === actual[i]).length;
   const verdict = result.ok ? (passed === cases.length && actual.length === cases.length ? "Accepted" : "Wrong Answer")

@@ -36,7 +36,7 @@ import type { DataPreview } from "@/lib/snapshots";
 import type { Attempt } from "@/lib/types";
 import DiagnosticArchives from "./diagnostic-archives";
 import { SavedSession } from "./practice-library";
-import { SectionSwitch } from "./ui";
+import { LoadingRows, SectionSwitch } from "./ui";
 const when = (s: string | number) => new Date(s).toLocaleString();
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 // Snapshot shelf shows this many rows before "Show all".
@@ -66,10 +66,17 @@ export default function DataManagement({
   const [confirmation, setConfirmation] = useState("");
   const [showAllSnapshots, setShowAllSnapshots] = useState(false);
   const [busy, setBusy] = useState(false),
+    [loadingSnapshots, setLoadingSnapshots] = useState(true),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [inspect, setInspect] = useState<Attempt>();
-  const load = async () => setSnapshots((await api("/api/data")).snapshots);
+  const load = async () => {
+    try {
+      setSnapshots((await api("/api/data")).snapshots);
+    } finally {
+      setLoadingSnapshots(false);
+    }
+  };
   useEffect(() => {
     void load().catch((e) => setError(errorText(e)));
   }, []);
@@ -296,15 +303,17 @@ export default function DataManagement({
           ]}
         />
         {mode === "restore" && (
-          <Paper withBorder className="settings-card">
+          <Paper withBorder className="settings-card" aria-busy={loadingSnapshots || undefined}>
             <Title order={3} className="settings-section-title">
               Your snapshot shelf
             </Title>
-            {!snapshots.length && (
+            {loadingSnapshots && !snapshots.length ? (
+              <LoadingRows label="Loading snapshots" rows={2} />
+            ) : !snapshots.length ? (
               <Text className="settings-help">
                 Save your first snapshot before trying a different setup.
               </Text>
-            )}
+            ) : null}
             {snapshots.length > 0 && (
               <div className="snapshot-shelf">
                 {(showAllSnapshots

@@ -13,7 +13,7 @@ import {
 import { AOC_YEAR } from "@/lib/aoc-types";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const targetSchema = z.object({
   kind: z.enum(["example", "puzzle"]),
@@ -34,7 +34,7 @@ const bodySchema = z.discriminatedUnion("action", [
     files: z.record(z.string(), z.string().max(500_000)).optional(),
     entryPath: z.string().max(180).optional(),
     targets: z.array(targetSchema).min(1).max(20),
-    timeoutMs: z.number().int().min(1000).max(60_000).optional(),
+    timeoutMs: z.number().int().min(1000).max(300_000).optional(),
     optimization: z.enum(["O2", "O0"]).optional(),
     sessionId: z.string().min(1).max(120).optional(),
     activeFile: z.string().min(1).max(180).optional(),
@@ -47,7 +47,7 @@ const bodySchema = z.discriminatedUnion("action", [
     language: languageIdSchema,
     entryPath: z.string().min(1).max(180).optional(),
     args: z.array(z.string().max(500)).max(32).optional(),
-    timeoutMs: z.number().int().min(1000).max(60_000).optional(),
+    timeoutMs: z.number().int().min(1000).max(300_000).optional(),
     optimization: z.enum(["O2", "O0"]).optional(),
     sessionId: z.string().min(1).max(120).optional(),
     activeFile: z.string().min(1).max(180).optional(),

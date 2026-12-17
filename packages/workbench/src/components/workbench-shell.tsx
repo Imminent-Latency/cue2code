@@ -564,7 +564,7 @@ export function WorkbenchShell({
           <div className="wb-dock-actions">
             {activeWin.headerActions}
             {features.allowMoveWindows && (
-              <Menu withinPortal position="bottom-end">
+              <Menu withinPortal={false} position="bottom-end">
                 <Menu.Target>
                   <button
                     type="button"

@@ -131,7 +131,7 @@ export default function CodeEditor({
       registry={registry}
       value={value}
       language={lang.id}
-      filePath={filePath}
+      filePath={resolvedFile}
       workspaceFiles={workspaceFiles}
       workspaceRevision={workspaceRevision}
       monacoLanguage={monacoLanguage}

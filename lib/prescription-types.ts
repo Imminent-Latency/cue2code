@@ -80,6 +80,11 @@ export const prescriptionSchema = z.object({
     .object({
       java: z.string().max(20000).optional(),
       cpp: z.string().max(20000).optional(),
+      python: z.string().max(20000).optional(),
+      javascript: z.string().max(20000).optional(),
+      typescript: z.string().max(20000).optional(),
+      rust: z.string().max(20000).optional(),
+      csharp: z.string().max(20000).optional(),
     })
     .optional(),
 });

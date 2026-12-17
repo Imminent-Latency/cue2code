@@ -70,6 +70,7 @@ export const problemSchema = z.object({
       javascript: z.string().max(20000).optional(),
       typescript: z.string().max(20000).optional(),
       rust: z.string().max(20000).optional(),
+      csharp: z.string().max(20000).optional(),
     })
     .optional(),
   contentSha256: z.string().max(128).optional(),

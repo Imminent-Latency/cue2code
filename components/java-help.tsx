@@ -265,7 +265,7 @@ export default function JavaHelpChat({
       const e = await onRecord(
         h.id,
         "response",
-        "Java reference reply requested for display",
+        `${cfg.profileLabel} reference reply requested for display`,
       );
       if (!enabled.current) return;
       const r = await api("/api/java-help", {

@@ -11,34 +11,11 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Button as MantineButton } from "@mantine/core";
 import {
-  Button as MantineButton,
-  NumberInput,
-  Select,
-  Switch,
-  TextInput,
-} from "@mantine/core";
-import {
-  BUILTIN_EDITOR_THEMES,
-  DEFAULT_RULER_COLUMN,
-  EDITOR_FONT_PRESETS,
-  EDITOR_OVERRIDE_LANGUAGE_IDS,
-  clampFontSize,
-  clampRulerColumn,
-  clampTabSize,
-  clearLanguageOverrideField,
-  clearLanguageOverrides,
-  countLanguageOverrides,
-  formatFileLanguageLabel,
   getBuiltinThemeMeta,
-  listCustomizedLanguages,
   matchEditorFontPreset,
   resolveEditorPreferencesForLanguage,
-  setLanguageOverrideField,
-  type EditorPreferences,
-  type EditorThemeGroup,
-  type LanguageEditorOverride,
-  type LanguageOverrideKey,
 } from "@cue2code/code-editor";
 import { DEFAULT_RUNTIME_ASSETS } from "@cue2code/runtimes";
 import {
@@ -49,10 +26,10 @@ import {
 } from "@cue2code/vfs/pwa";
 import {
   EditorPreviewSnippet,
-  RULER_PRESETS,
   useEditorPreferences,
 } from "@cue2code/workbench/ext/settings";
 import { Button, Panel } from "./ui";
+import { EditorPreferencesControls } from "./editor-preferences-controls";
 import { ConnectionLine } from "./connections-view";
 import { ALL_LANGUAGE_IDS, languageConfig, type LanguageId } from "@/lib/languages";
 import {
@@ -70,128 +47,6 @@ const BROWSER_EXTRA_LANGUAGES: LanguageId[] = [
   "rust",
   "csharp",
 ];
-
-const THEME_GROUP_LABELS: ReadonlyArray<{
-  group: EditorThemeGroup;
-  label: string;
-}> = [
-  { group: "cue2code", label: "Cue2Code" },
-  { group: "atelier-dark", label: "Atelier Dark" },
-  { group: "atelier-light", label: "Atelier Light" },
-  { group: "base2tone-dark", label: "Base2Tone Dark" },
-  { group: "monaco", label: "Monaco built-in" },
-];
-
-const GROUPED_THEME_OPTIONS = THEME_GROUP_LABELS.map(({ group, label }) => ({
-  group: label,
-  items: BUILTIN_EDITOR_THEMES.filter((t) => t.group === group).map((t) => ({
-    value: t.id,
-    label: t.label,
-  })),
-})).filter((g) => g.items.length > 0);
-
-const SYNTAX_THEME_OPTIONS = [
-  {
-    group: "Linked",
-    items: [{ value: "match", label: "Match editor theme" }],
-  },
-  ...GROUPED_THEME_OPTIONS,
-];
-
-const FONT_SELECT_OPTIONS = [
-  ...EDITOR_FONT_PRESETS.map((preset) => ({
-    value: preset.id,
-    label: preset.label,
-  })),
-  { value: "custom", label: "Custom…" },
-];
-
-function renderThemeSwatchOption(value: string, label: string) {
-  const meta = value === "match" ? null : getBuiltinThemeMeta(value);
-  return (
-    <span className="ide-theme-option">
-      <span className="ide-theme-option-label">{label}</span>
-      {meta && (
-        <span className="ide-theme-option-swatches" aria-hidden="true">
-          <span style={{ backgroundColor: meta.preview.bg }} />
-          <span style={{ backgroundColor: meta.preview.keyword }} />
-          <span style={{ backgroundColor: meta.preview.func }} />
-          <span style={{ backgroundColor: meta.preview.string }} />
-        </span>
-      )}
-    </span>
-  );
-}
-
-function ClampedMantineNumber({
-  label,
-  ariaLabel,
-  value,
-  min,
-  max,
-  suffix,
-  width,
-  disabled,
-  clamp,
-  onCommit,
-}: {
-  label: string;
-  ariaLabel?: string;
-  value: number;
-  min: number;
-  max: number;
-  suffix: string;
-  width?: number;
-  disabled?: boolean;
-  clamp: (n: number) => number;
-  onCommit: (next: number) => void;
-}) {
-  const [draft, setDraft] = useState<string | number>(value);
-
-  useEffect(() => {
-    setDraft(value);
-  }, [value]);
-
-  const handleBlur = () => {
-    const parsed =
-      typeof draft === "number" ? draft : Number(String(draft).trim());
-    if (draft === "" || !Number.isFinite(parsed)) {
-      setDraft(value);
-      return;
-    }
-    const clamped = clamp(parsed);
-    setDraft(clamped);
-    if (clamped !== value) {
-      onCommit(clamped);
-    }
-  };
-
-  return (
-    <NumberInput
-      label={label}
-      aria-label={ariaLabel}
-      size="sm"
-      min={min}
-      max={max}
-      step={1}
-      suffix={suffix}
-      w={width}
-      disabled={disabled}
-      hideControls
-      allowDecimal={false}
-      value={draft}
-      onChange={(val) => {
-        setDraft(val);
-        if (val === "") return;
-        const parsed = typeof val === "number" ? val : Number(val);
-        if (Number.isInteger(parsed) && parsed >= min && parsed <= max) {
-          onCommit(parsed);
-        }
-      }}
-      onBlur={handleBlur}
-    />
-  );
-}
 
 export default function IdeSettings({
   busy,
@@ -229,6 +84,9 @@ export default function IdeSettings({
   const [cacheStatuses, setCacheStatuses] = useState<
     Partial<Record<LanguageId, OfflineLanguageStatus>>
   >(() => initialCacheStatuses ?? {});
+  const [cacheChecked, setCacheChecked] = useState<boolean>(
+    () => cacheSupportedOverride === false || Boolean(initialCacheStatuses),
+  );
   const [installingByLang, setInstallingByLang] = useState<
     Partial<Record<LanguageId, { completed: number; total: number }>>
   >({});
@@ -237,13 +95,20 @@ export default function IdeSettings({
   >({});
 
   const refreshCacheStatuses = useCallback(async () => {
-    if (!assetManager.isSupported()) return;
-    const rows = await assetManager.getCacheStatus([...ALL_LANGUAGE_IDS]);
-    const next: Partial<Record<LanguageId, OfflineLanguageStatus>> = {};
-    for (const row of rows) {
-      next[row.language as LanguageId] = row;
+    if (!assetManager.isSupported()) {
+      setCacheChecked(true);
+      return;
     }
-    setCacheStatuses(next);
+    try {
+      const rows = await assetManager.getCacheStatus([...ALL_LANGUAGE_IDS]);
+      const next: Partial<Record<LanguageId, OfflineLanguageStatus>> = {};
+      for (const row of rows) {
+        next[row.language as LanguageId] = row;
+      }
+      setCacheStatuses(next);
+    } finally {
+      setCacheChecked(true);
+    }
   }, [assetManager]);
 
   const engineReadySignature = [
@@ -253,11 +118,12 @@ export default function IdeSettings({
   ].join("|");
 
   useEffect(() => {
-    if (cacheSupportedOverride !== undefined) {
-      setCacheSupported(cacheSupportedOverride);
-      return;
-    }
-    setCacheSupported(assetManager.isSupported());
+    const supported =
+      cacheSupportedOverride !== undefined
+        ? cacheSupportedOverride
+        : assetManager.isSupported();
+    setCacheSupported(supported);
+    if (!supported) setCacheChecked(true);
   }, [assetManager, cacheSupportedOverride]);
 
   useEffect(() => {
@@ -383,6 +249,7 @@ export default function IdeSettings({
       status: cacheStatuses[row.id],
       installing: installingByLang[row.id],
       cacheSupported,
+      checking: cacheSupported && !cacheChecked,
       approxSizeMb: assetSpec?.approxSizeMb,
     });
     return {
@@ -403,6 +270,7 @@ export default function IdeSettings({
   const warmCount = runtimeRows.filter(
     (r) => r.warmth.kind === "warm" || r.warmth.kind === "built-in",
   ).length;
+  const cachePending = cacheSupported && !cacheChecked;
   const pwaStatus = usePwaStatus({ enabled: true });
   const [prefs, setPrefs, resetPrefs] = useEditorPreferences();
   const [scopeLang, setScopeLang] = useState<string>("__all__");
@@ -419,112 +287,8 @@ export default function IdeSettings({
   const displayRulerColumn = isLangScope
     ? scopedPrefs.rulerColumn
     : prefs.rulerColumn;
-  const displayWordWrap = isLangScope ? scopedPrefs.wordWrap : prefs.wordWrap;
 
   const matchedFont = matchEditorFontPreset(prefs.fontFamily);
-  const [customFontMode, setCustomFontMode] = useState<boolean>(
-    () => matchedFont === null,
-  );
-  const [customFontDraft, setCustomFontDraft] = useState<string>(prefs.fontFamily);
-  const [customRulerMode, setCustomRulerMode] = useState<boolean>(
-    () =>
-      displayRulerColumn !== null &&
-      !RULER_PRESETS.includes(
-        displayRulerColumn as (typeof RULER_PRESETS)[number],
-      ),
-  );
-
-  useEffect(() => {
-    setCustomFontDraft(prefs.fontFamily);
-    if (matchEditorFontPreset(prefs.fontFamily) === null) {
-      setCustomFontMode(true);
-    }
-  }, [prefs.fontFamily]);
-
-  useEffect(() => {
-    setCustomRulerMode(
-      displayRulerColumn !== null &&
-        !RULER_PRESETS.includes(
-          displayRulerColumn as (typeof RULER_PRESETS)[number],
-        ),
-    );
-  }, [displayRulerColumn, scopeLang]);
-
-  const updatePref = <K extends keyof EditorPreferences>(
-    key: K,
-    value: EditorPreferences[K],
-  ) => {
-    setPrefs((prev) => ({ ...prev, [key]: value }));
-  };
-
-  const updateScopedPref = <K extends LanguageOverrideKey>(
-    key: K,
-    value: LanguageEditorOverride[K],
-  ) => {
-    if (!isLangScope) {
-      setPrefs((prev) => ({ ...prev, [key]: value }) as EditorPreferences);
-      return;
-    }
-    setPrefs((prev) => setLanguageOverrideField(prev, scopeLang, key, value));
-  };
-
-  const isFieldOverridden = (key: LanguageOverrideKey): boolean => {
-    if (!isLangScope) return false;
-    const entry = prefs.languageOverrides[scopeLang];
-    if (entry && key in entry) return true;
-    return key === "tabSize" && prefs.perLanguageTabSize[scopeLang] !== undefined;
-  };
-
-  const customizedLanguages = listCustomizedLanguages(prefs);
-  const scopeOverrideCount = isLangScope
-    ? countLanguageOverrides(prefs, scopeLang)
-    : 0;
-  const coreScopeIds = [
-    "python",
-    "javascript",
-    "typescript",
-    "java",
-    "cpp",
-    "rust",
-    "csharp",
-  ];
-  const extraScopeIds = Array.from(
-    new Set([
-      ...EDITOR_OVERRIDE_LANGUAGE_IDS.filter(
-        (id) => !coreScopeIds.includes(id),
-      ),
-      ...customizedLanguages
-        .map((c) => c.id)
-        .filter((id) => !coreScopeIds.includes(id)),
-    ]),
-  );
-  const scopeSelectData = [
-    { value: "__all__", label: "All languages (default)" },
-    {
-      group: "Core languages",
-      items: coreScopeIds.map((id) => {
-        const count = countLanguageOverrides(prefs, id);
-        const label = formatFileLanguageLabel(id);
-        return { value: id, label: count > 0 ? `${label} (${count})` : label };
-      }),
-    },
-    {
-      group: "Config & markup",
-      items: extraScopeIds.map((id) => {
-        const count = countLanguageOverrides(prefs, id);
-        const label = formatFileLanguageLabel(id);
-        return { value: id, label: count > 0 ? `${label} (${count})` : label };
-      }),
-    },
-  ];
-
-  const fontSelectValue =
-    customFontMode || !matchedFont ? "custom" : matchedFont.id;
-  const rulerSelectValue = customRulerMode
-    ? "custom"
-    : displayRulerColumn === null
-      ? "auto"
-      : String(displayRulerColumn);
   const activeThemeLabel =
     getBuiltinThemeMeta(prefs.theme)?.label ?? prefs.theme;
   const activeFontLabel = matchedFont?.label ?? "Custom";
@@ -538,9 +302,11 @@ export default function IdeSettings({
 
   const runtimeFailing = runtimeRows.filter((r) => r.warmth.tone === "warn");
   const installErrorList = runtimeRows.filter((r) => Boolean(r.installError));
-  const summaryLabel = cacheSupported
-    ? `${installedCount} of ${runtimeRows.length} installed · ${warmCount} of ${runtimeRows.length} warmed up`
-    : `${warmCount} of ${runtimeRows.length} warmed up`;
+  const summaryLabel = cachePending
+    ? `Checking offline storage… · ${warmCount} of ${runtimeRows.length} warmed up`
+    : cacheSupported
+      ? `${installedCount} of ${runtimeRows.length} installed · ${warmCount} of ${runtimeRows.length} warmed up`
+      : `${warmCount} of ${runtimeRows.length} warmed up`;
   const summaryTone =
     runtimeFailing.length > 0 || installErrorList.length > 0
       ? "warn"
@@ -591,297 +357,18 @@ export default function IdeSettings({
             <Button
               type="button"
               className="button secondary"
-              onClick={() => {
-                setCustomFontMode(false);
-                setCustomRulerMode(false);
-                resetPrefs();
-              }}
+              onClick={resetPrefs}
             >
               Reset defaults <RotateCcw size={16} />
             </Button>
           </div>
           <div className="connection-setup ide-editor-setup">
-            <div className="ide-editor-controls">
-              <div className="ide-editor-grid-2">
-                <Select
-                  label="Editor theme"
-                  size="sm"
-                  searchable
-                  allowDeselect={false}
-                  data={GROUPED_THEME_OPTIONS}
-                  value={prefs.theme}
-                  onChange={(val) => {
-                    if (val) updatePref("theme", val);
-                  }}
-                  renderOption={({ option }) =>
-                    renderThemeSwatchOption(option.value, option.label)
-                  }
-                />
-                <Select
-                  label="Syntax highlighting"
-                  size="sm"
-                  searchable
-                  allowDeselect={false}
-                  data={SYNTAX_THEME_OPTIONS}
-                  value={prefs.syntaxTheme}
-                  onChange={(val) => {
-                    if (val) updatePref("syntaxTheme", val);
-                  }}
-                  renderOption={({ option }) =>
-                    renderThemeSwatchOption(option.value, option.label)
-                  }
-                />
-              </div>
-              <div className="ide-editor-font-row">
-                <Select
-                  label="Font family"
-                  size="sm"
-                  searchable
-                  allowDeselect={false}
-                  data={FONT_SELECT_OPTIONS}
-                  value={fontSelectValue}
-                  onChange={(val) => {
-                    if (!val) return;
-                    if (val === "custom") {
-                      setCustomFontMode(true);
-                      return;
-                    }
-                    const preset = EDITOR_FONT_PRESETS.find((p) => p.id === val);
-                    if (preset) {
-                      setCustomFontMode(false);
-                      updatePref("fontFamily", preset.fontFamily);
-                    }
-                  }}
-                />
-                <ClampedMantineNumber
-                  label="Font size"
-                  min={10}
-                  max={28}
-                  suffix=" px"
-                  value={prefs.fontSize}
-                  clamp={clampFontSize}
-                  onCommit={(next) => updatePref("fontSize", next)}
-                />
-                <div className="ide-editor-font-switch">
-                  <Switch
-                    size="sm"
-                    label="Font ligatures"
-                    checked={prefs.fontLigatures}
-                    onChange={(e) =>
-                      updatePref("fontLigatures", e.currentTarget.checked)
-                    }
-                  />
-                </div>
-                {(customFontMode || fontSelectValue === "custom") && (
-                  <div className="ide-editor-grid-span">
-                    <TextInput
-                      label="Custom CSS font-family stack"
-                      size="sm"
-                      placeholder='"JetBrains Mono", ui-monospace, monospace'
-                      value={customFontDraft}
-                      onChange={(e) => {
-                        const next = e.currentTarget.value;
-                        setCustomFontDraft(next);
-                        if (next.trim()) {
-                          updatePref("fontFamily", next);
-                        }
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
-              <div className="ide-editor-scope-bar">
-                <div className="ide-editor-scope-row">
-                  <Select
-                    label="Settings scope"
-                    aria-label="Settings language scope"
-                    size="sm"
-                    searchable
-                    allowDeselect={false}
-                    data={scopeSelectData}
-                    value={scopeLang}
-                    onChange={(val) => {
-                      if (typeof val === "string" && val) setScopeLang(val);
-                    }}
-                  />
-                  {isLangScope && scopeOverrideCount > 0 && (
-                    <Button
-                      type="button"
-                      className="button secondary ide-editor-scope-clear"
-                      aria-label={`Clear ${formatFileLanguageLabel(scopeLang)} overrides`}
-                      onClick={() =>
-                        setPrefs((prev) =>
-                          clearLanguageOverrides(prev, scopeLang),
-                        )
-                      }
-                    >
-                      Clear {formatFileLanguageLabel(scopeLang)} ({scopeOverrideCount})
-                    </Button>
-                  )}
-                </div>
-                {isLangScope ? (
-                  <p className="ide-editor-scope-note">
-                    Changes below apply only to{" "}
-                    {formatFileLanguageLabel(scopeLang)}. Unchanged settings
-                    inherit All languages.
-                  </p>
-                ) : customizedLanguages.length > 0 ? (
-                  <div className="ide-editor-scope-chips">
-                    {customizedLanguages.map(({ id, count }) => (
-                      <button
-                        key={id}
-                        type="button"
-                        className="ide-editor-scope-chip"
-                        onClick={() => setScopeLang(id)}
-                      >
-                        {formatFileLanguageLabel(id)} ({count})
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-              <div className="ide-editor-grid-3">
-                <ClampedMantineNumber
-                  label="Tab size"
-                  min={1}
-                  max={16}
-                  suffix=" spaces"
-                  value={displayTabSize}
-                  clamp={clampTabSize}
-                  onCommit={(next) => updateScopedPref("tabSize", next)}
-                />
-                <Select
-                  label="Word wrap"
-                  size="sm"
-                  allowDeselect={false}
-                  data={[
-                    { value: "bounded", label: "Bounded (at guide)" },
-                    { value: "wordWrapColumn", label: "Hard wrap at guide" },
-                    { value: "on", label: "Viewport" },
-                    { value: "off", label: "Off" },
-                  ]}
-                  value={displayWordWrap}
-                  onChange={(val) => {
-                    if (val) {
-                      updateScopedPref(
-                        "wordWrap",
-                        val as EditorPreferences["wordWrap"],
-                      );
-                    }
-                  }}
-                />
-                <Select
-                  label="Guide column"
-                  size="sm"
-                  allowDeselect={false}
-                  disabled={!displayShowRuler}
-                  data={[
-                    { value: "auto", label: "Auto (by language)" },
-                    ...RULER_PRESETS.map((cols) => ({
-                      value: String(cols),
-                      label: `${cols} cols`,
-                    })),
-                    { value: "custom", label: "Custom…" },
-                  ]}
-                  value={rulerSelectValue}
-                  onChange={(val) => {
-                    if (!val) return;
-                    if (val === "custom") {
-                      setCustomRulerMode(true);
-                      return;
-                    }
-                    setCustomRulerMode(false);
-                    if (val === "auto") {
-                      updateScopedPref("rulerColumn", null);
-                      return;
-                    }
-                    const parsed = Number(val);
-                    if (Number.isFinite(parsed)) {
-                      updateScopedPref("rulerColumn", clampRulerColumn(parsed));
-                    }
-                  }}
-                />
-                {(customRulerMode || rulerSelectValue === "custom") && (
-                  <div className="ide-editor-grid-span">
-                    <ClampedMantineNumber
-                      ariaLabel="Custom guide column"
-                      label="Custom guide column"
-                      min={40}
-                      max={200}
-                      suffix=" cols"
-                      disabled={!displayShowRuler}
-                      value={displayRulerColumn ?? DEFAULT_RULER_COLUMN}
-                      clamp={clampRulerColumn}
-                      onCommit={(next) => updateScopedPref("rulerColumn", next)}
-                    />
-                  </div>
-                )}
-              </div>
-              <div className="ide-editor-switches">
-                {(
-                  [
-                    ["showRuler", "Page-edge guide", undefined],
-                    [
-                      "minimap",
-                      "Minimap",
-                      "Show scaled minimap when a file scrolls past the viewport",
-                    ],
-                    ["folding", "Code folding", undefined],
-                    ["stickyScroll", "Sticky scroll", undefined],
-                    ["inlayHints", "Inlay type hints", undefined],
-                    ["spellcheck", "Spellcheck comments", undefined],
-                    [
-                      "bracketPairColorization",
-                      "Rainbow braces",
-                      "Color matching brackets, parentheses, and braces",
-                    ],
-                    [
-                      "bracketPairGuides",
-                      "Bracket pair guides",
-                      "Draw vertical and horizontal lines connecting active brace pairs",
-                    ],
-                    ["indentRainbow", "Rainbow tabs", undefined],
-                  ] as const
-                ).map(([key, label, tooltip]) => {
-                  const overridden = isFieldOverridden(key);
-                  const checked = Boolean(
-                    isLangScope ? scopedPrefs[key] : prefs[key],
-                  );
-                  return (
-                    <div
-                      key={key}
-                      className="ide-editor-switch-cell"
-                      data-overridden={overridden ? "true" : undefined}
-                    >
-                      <Switch
-                        size="sm"
-                        label={label}
-                        title={tooltip}
-                        checked={checked}
-                        onChange={(e) =>
-                          updateScopedPref(key, e.currentTarget.checked)
-                        }
-                      />
-                      {overridden && (
-                        <button
-                          type="button"
-                          className="ide-editor-field-reset"
-                          title={`Reset ${label} for ${formatFileLanguageLabel(scopeLang)}`}
-                          aria-label={`Reset ${label} for ${formatFileLanguageLabel(scopeLang)}`}
-                          onClick={() =>
-                            setPrefs((prev) =>
-                              clearLanguageOverrideField(prev, scopeLang, key),
-                            )
-                          }
-                        >
-                          <RotateCcw size={14} aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <EditorPreferencesControls
+              prefs={prefs}
+              setPrefs={setPrefs}
+              scopeLang={scopeLang}
+              onScopeLangChange={setScopeLang}
+            />
             <div className="ide-editor-preview-col">
               <EditorPreviewSnippet
                 preferences={prefs}
