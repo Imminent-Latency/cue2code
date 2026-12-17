@@ -120,7 +120,7 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   rulerColumn: null,
   wordWrap: "bounded",
   minimap: false,
-  folding: false,
+  folding: true,
   stickyScroll: false,
   inlayHints: true,
   spellcheck: true,

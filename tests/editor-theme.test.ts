@@ -38,7 +38,7 @@ test("resolveEditorTheme keeps the default theme, Monaco built-ins, Atelier/Base
   assert.equal(C2C_DARK_THEME.colors["editor.background"], "#131516");
   assert.equal(C2C_DARK_THEME.colors["editorCursor.foreground"], "#ebfff5");
   assert.equal(C2C_DARK_THEME.colors["editorCursor.background"], "#131516");
-  assert.equal(C2C_DARK_THEME.colors["editorRuler.foreground"], "#2c3033");
+  assert.equal(C2C_DARK_THEME.colors["editorRuler.foreground"], "#3a3f44");
   assert.ok(
     C2C_DARK_THEME.rules.some(
       (r) => r.token === "keyword" && r.foreground === "CBACF5",
@@ -159,6 +159,7 @@ test("editor font presets and preference normalization clamp bounds and clear le
   assert.equal(normalized.syntaxTheme, "base2tone-lake-dark");
 
   assert.equal(normalizeEditorPreferences({}).rulerColumn, null);
+  assert.equal(DEFAULT_EDITOR_PREFERENCES.folding, true);
   assert.equal(DEFAULT_EDITOR_PREFERENCES.wordWrap, "bounded");
   assert.equal(
     matchEditorFontPreset(DEFAULT_EDITOR_PREFERENCES.fontFamily)?.id,
@@ -179,7 +180,14 @@ test("resolveWorkbenchThemeTokens and workbenchThemeStyle derive light and dark 
   assert.equal(lightStyle.colorScheme, "light");
   assert.equal(lightStyle["--wb-page"], "#efecf4");
   assert.equal(lightStyle["--bg"], "#efecf4");
+  assert.equal(lightStyle["--sidebar"], light.well);
+  assert.equal(lightStyle["--mint-dark"], light.accentSoft);
   assert.equal(lightStyle["--mantine-color-body"], "#efecf4");
+  assert.equal(lightStyle["--mantine-color-default"], light.raised);
+  assert.equal(lightStyle["--mantine-primary-color-filled"], light.accent);
+  assert.equal(lightStyle["--mantine-primary-color-contrast"], light.accentFg);
+  assert.equal(lightStyle["--red"], light.danger);
+  assert.equal(lightStyle["--amber"], light.warn);
 
   const dark = resolveWorkbenchThemeTokens("atelier-sulphurpool-dark");
   assert.ok(dark);

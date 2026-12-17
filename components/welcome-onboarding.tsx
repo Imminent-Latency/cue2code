@@ -21,6 +21,7 @@ import { DEFAULT_TOAST_DURATION_MS, useManagedToast } from "./overlay-toast";
 import { ConnectionLine } from "./connections-view";
 import { OnboardingIdeStep } from "./onboarding-ide-step";
 import {
+  ONBOARDING_EDITOR_SUBSTEPS,
   ONBOARDING_STEPS,
   hasCustomEditorPreferences,
   summarizeEditorPreferences,
@@ -157,6 +158,7 @@ export default function WelcomeOnboarding({
   const [saving, setSaving] = useState<"finish" | "skip" | null>(null);
   const [managingExtensionAccess, setManagingExtensionAccess] = useState(false);
   const [editorPrefs, setEditorPrefs, resetEditorPrefs] = useEditorPreferences();
+  const [editorSubstepIndex, setEditorSubstepIndex] = useState(0);
   const [startTour, setStartTour] = useState(true);
   // The extension step shows whichever setup stage is next and moves on as the
   // extension reports progress.
@@ -319,9 +321,43 @@ export default function WelcomeOnboarding({
     mutedDomains.length > 0 ||
     maxMinutes !== undefined;
   const hasCustomEditor = hasCustomEditorPreferences(editorPrefs);
-  const needsConnectionSetup = !agentStatus?.signedIn;
 
   const accountLink = Boolean(showAccountSettings) && accountMenu == null;
+
+  const currentEditorSubstep =
+    ONBOARDING_EDITOR_SUBSTEPS[editorSubstepIndex] ??
+    ONBOARDING_EDITOR_SUBSTEPS[0];
+
+  const handleBack = () => {
+    if (step === EDITOR_STEP && editorSubstepIndex > 0) {
+      setEditorSubstepIndex((idx) => Math.max(0, idx - 1));
+      return;
+    }
+    if (step === DIFFICULTY_STEP) {
+      setEditorSubstepIndex(ONBOARDING_EDITOR_SUBSTEPS.length - 1);
+      setStep(EDITOR_STEP);
+      return;
+    }
+    setStep((s) => Math.max(1, s - 1));
+  };
+
+  const handleContinue = () => {
+    if (step === 1) {
+      setEditorSubstepIndex(0);
+      setStep(EDITOR_STEP);
+      return;
+    }
+    if (
+      step === EDITOR_STEP &&
+      editorSubstepIndex < ONBOARDING_EDITOR_SUBSTEPS.length - 1
+    ) {
+      setEditorSubstepIndex((idx) =>
+        Math.min(ONBOARDING_EDITOR_SUBSTEPS.length - 1, idx + 1),
+      );
+      return;
+    }
+    setStep((s) => Math.min(TOTAL_STEPS, s + 1));
+  };
 
   return (
     <div className="onboarding-shell">
@@ -348,7 +384,11 @@ export default function WelcomeOnboarding({
                   key={s.id}
                   type="button"
                   disabled={busy || !done}
-                  onClick={() => done && setStep(s.id)}
+                  onClick={() => {
+                    if (!done) return;
+                    if (s.id === EDITOR_STEP) setEditorSubstepIndex(0);
+                    setStep(s.id);
+                  }}
                   className={
                     active
                       ? "onboarding-step-item active"
@@ -362,16 +402,12 @@ export default function WelcomeOnboarding({
                     {done ? <Check size={14} /> : s.id}
                   </span>
                   <span className="onboarding-step-label">{s.label}</span>
-                  {s.optional && (
-                    <span className="onboarding-step-opt">Optional</span>
-                  )}
                 </button>
               );
             })}
           </div>
           <span className="onboarding-step-compact small">
             Step {step} of {TOTAL_STEPS} · {STEPS[step - 1].label}
-            {STEPS[step - 1].optional ? " (Optional)" : ""}
           </span>
         </nav>
 
@@ -403,7 +439,13 @@ export default function WelcomeOnboarding({
         </div>
       </header>
 
-      <main className="onboarding-stage">
+      <main
+        className={
+          step === EDITOR_STEP
+            ? "onboarding-stage onboarding-stage-wide"
+            : "onboarding-stage"
+        }
+      >
         <Panel
           className={
             step === EDITOR_STEP
@@ -482,21 +524,20 @@ export default function WelcomeOnboarding({
           {step === EDITOR_STEP && (
             <div className="onboarding-step">
               <div className="onboarding-step-header">
-                <div className="onboarding-title-row">
-                  <h1>Workspace editor</h1>
-                  <span className="onboarding-badge optional">
-                    Optional · Skip anytime
-                  </span>
-                </div>
-                <p>
-                  Customize how code looks across assessments, puzzles, and the
-                  Web IDE.
-                </p>
+                <h1>{currentEditorSubstep.title}</h1>
+                <p>{currentEditorSubstep.description}</p>
               </div>
               <OnboardingIdeStep
                 language={language}
                 prefs={editorPrefs}
                 setPrefs={setEditorPrefs}
+                substep={currentEditorSubstep.id}
+                onSubstepChange={(nextId) => {
+                  const idx = ONBOARDING_EDITOR_SUBSTEPS.findIndex(
+                    (s) => s.id === nextId,
+                  );
+                  if (idx >= 0) setEditorSubstepIndex(idx);
+                }}
               />
             </div>
           )}
@@ -562,12 +603,7 @@ export default function WelcomeOnboarding({
           {step === PREFERENCES_STEP && (
             <div className="onboarding-step">
               <div className="onboarding-step-header">
-                <div className="onboarding-title-row">
-                  <h1>Focus &amp; pacing</h1>
-                  <span className="onboarding-badge optional">
-                    Optional · Skip anytime
-                  </span>
-                </div>
+                <h1>Focus &amp; pacing</h1>
                 <p>Skip to stay balanced across all 13 topics.</p>
               </div>
 
@@ -693,12 +729,7 @@ export default function WelcomeOnboarding({
           {step === EXTENSION_STEP && (
             <div className="onboarding-step">
               <div className="onboarding-step-header">
-                <div className="onboarding-title-row">
-                  <h1>Browser extension</h1>
-                  <span className="onboarding-badge optional">
-                    Optional · Skip anytime
-                  </span>
-                </div>
+                <h1>Browser extension</h1>
                 <p>
                   Cue2Code Bridge lets this page reach LeetCode and Advent of
                   Code through your browser. Your logins stay in the browser.
@@ -804,7 +835,10 @@ export default function WelcomeOnboarding({
                         className="text-button"
                         disabled={busy}
                         aria-label={`Edit ${row.label.toLowerCase()}`}
-                        onClick={() => setStep(row.step!)}
+                        onClick={() => {
+                        if (row.step === EDITOR_STEP) setEditorSubstepIndex(0);
+                        setStep(row.step!);
+                      }}
                       >
                         Edit
                       </Button>
@@ -818,11 +852,6 @@ export default function WelcomeOnboarding({
               <div className="onboarding-connections">
                 <div className="onboarding-connections-head">
                   <strong>Connections</strong>
-                  {needsConnectionSetup && (
-                    <span className="onboarding-badge optional">
-                      Optional
-                    </span>
-                  )}
                 </div>
                 <div className="onboarding-connection-list">
                   <div className="onboarding-connection-row">
@@ -832,7 +861,7 @@ export default function WelcomeOnboarding({
                       detail={
                         agentStatus?.signedIn
                           ? `Connected (${agentStatus.provider || "Local AI"})`
-                          : "Optional — local practice works without AI."
+                          : "Local practice works without AI."
                       }
                     />
                     {!agentStatus?.signedIn && (
@@ -869,7 +898,7 @@ export default function WelcomeOnboarding({
                 <Button
                   className="button secondary"
                   disabled={busy}
-                  onClick={() => setStep((s) => Math.max(1, s - 1))}
+                  onClick={handleBack}
                 >
                   <ArrowLeft size={16} /> Back
                 </Button>
@@ -885,6 +914,16 @@ export default function WelcomeOnboarding({
                   Reset
                 </Button>
               )}
+              {step === EDITOR_STEP &&
+                editorSubstepIndex < ONBOARDING_EDITOR_SUBSTEPS.length - 1 && (
+                  <Button
+                    className="text-button"
+                    disabled={busy}
+                    onClick={() => setStep(DIFFICULTY_STEP)}
+                  >
+                    Skip editor
+                  </Button>
+                )}
               {step === PREFERENCES_STEP && hasCustomPrefs && (
                 <Button
                   className="text-button"
@@ -913,9 +952,12 @@ export default function WelcomeOnboarding({
                       : "button primary"
                   }
                   disabled={busy}
-                  onClick={() => setStep((s) => Math.min(TOTAL_STEPS, s + 1))}
+                  onClick={handleContinue}
                 >
-                  {step === EDITOR_STEP && !hasCustomEditor
+                  {step === EDITOR_STEP &&
+                  editorSubstepIndex ===
+                    ONBOARDING_EDITOR_SUBSTEPS.length - 1 &&
+                  !hasCustomEditor
                     ? "Skip — keep defaults"
                     : step === PREFERENCES_STEP && !hasCustomPrefs
                       ? "Skip — keep defaults"

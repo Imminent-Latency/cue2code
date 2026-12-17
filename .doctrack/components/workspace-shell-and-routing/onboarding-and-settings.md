@@ -4,6 +4,7 @@ type: component
 files:
   - components/welcome-onboarding.tsx
   - components/onboarding-ide-step.tsx
+  - components/onboarding-ide-workbench.tsx
   - components/editor-preferences-controls.tsx
   - components/platform-walkthrough.tsx
   - lib/onboarding-ide.ts
@@ -18,7 +19,7 @@ files:
   - components/extension-update.tsx
   - lib/extension-updates.ts
   - lib/extension-setup.ts
-last_updated: 2026-12-16
+last_updated: 2026-12-17
 status: active
 tags:
   - doctrack/type/component

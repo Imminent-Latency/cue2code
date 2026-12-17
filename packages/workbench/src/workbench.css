@@ -1239,6 +1239,15 @@
   box-shadow: inset 1px 0 0 var(--c2c-indent-border-err, rgba(243, 139, 168, 0.42));
 }
 
+.wb-settings-preview-code .c2c-indent-rainbow-0,
+.wb-settings-preview-code .c2c-indent-rainbow-1,
+.wb-settings-preview-code .c2c-indent-rainbow-2,
+.wb-settings-preview-code .c2c-indent-rainbow-3,
+.wb-settings-preview-code .c2c-indent-rainbow-err {
+  display: inline-block;
+  vertical-align: top;
+}
+
 .wb-settings-section-label {
   margin: 0 0 var(--wb-space-1);
   font-size: 12px;

@@ -20,9 +20,10 @@ files:
   - lib/routes.ts
   - lib/timecode.ts
   - components/app-provider.tsx
+  - lib/site-theme.ts
   - app/mantine.css
   - app/globals.css
-last_updated: 2026-12-14
+last_updated: 2026-12-17
 status: active
 tags:
   - doctrack/type/component

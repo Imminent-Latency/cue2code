@@ -1607,7 +1607,7 @@
 .library-record [role="tabpanel"] { margin-top:12px; }
 .library-range { display:grid; gap:6px; color:var(--muted); }
 .library-range input { width:100%; accent-color:#74c9a4; }
-.library-code { overflow:auto; max-height:430px; padding:12px; border-radius:6px; background:#131516; white-space:pre; }
+.library-code { overflow:auto; max-height:430px; padding:12px; border-radius:6px; background:var(--bg); white-space:pre; }
 .library-evidence { border-top:1px solid var(--line); padding:9px 0; }
 .library-evidence summary { cursor:pointer; }
 .library-transcript h3 { margin:12px 0 7px; }

@@ -10,6 +10,7 @@ import {
 } from "../lib/browser";
 import { probeAocBridge } from "../lib/aoc-bridge";
 import {
+  classifyBridgeTransportFailure,
   CPP_MIN_BRIDGE_VERSION,
   initialBridgeState,
   isBridgeVersionAtLeast,
@@ -133,6 +134,28 @@ test("probeLeetCodeBridge distinguishes origin rejection from a missing extensio
   assert.equal(missing.kind, "extension-missing");
   assert.equal(missing.bridgeReachable, false);
   assert.equal(missing.label, "Cue2Code Bridge not detected");
+
+  const nonDefaultPort = classifyBridgeTransportFailure(
+    errWithCode("Untrusted caller", "UNTRUSTED_CALLER"),
+    1000,
+    "http://127.0.0.1:4319",
+  );
+  assert.equal(nonDefaultPort?.kind, "untrusted-origin");
+  assert.equal(
+    nonDefaultPort?.label,
+    "Cue2Code Bridge is blocked on this local port",
+  );
+  assert.match(nonDefaultPort?.detail ?? "", /http:\/\/127\.0\.0\.1:4319/);
+  assert.match(nonDefaultPort?.detail ?? "", /http:\/\/127\.0\.0\.1:4318\//);
+
+  const defaultPort = classifyBridgeTransportFailure(
+    errWithCode("Untrusted caller", "UNTRUSTED_CALLER"),
+    1000,
+    "http://127.0.0.1:4318",
+  );
+  assert.equal(defaultPort?.kind, "untrusted-origin");
+  assert.equal(defaultPort?.label, "Cue2Code Bridge is blocked in this tab");
+  assert.match(defaultPort?.detail ?? "", /non-incognito top-level tab/);
 });
 
 test("probeLeetCodeBridge detects missing extension host permissions on both 0.1.5 ping and 0.1.4 diagnostics fallback", async () => {

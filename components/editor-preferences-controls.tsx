@@ -162,6 +162,8 @@ export function ClampedMantineNumber({
   );
 }
 
+export type EditorPreferencesSection = "all" | "theme" | "typography" | "features";
+
 export type EditorPreferencesControlsProps = {
   prefs: EditorPreferences;
   setPrefs: (
@@ -171,6 +173,8 @@ export type EditorPreferencesControlsProps = {
   onScopeLangChange: (lang: string) => void;
   showScopeBar?: boolean;
   compact?: boolean;
+  withinPortal?: boolean;
+  section?: EditorPreferencesSection;
 };
 
 export function EditorPreferencesControls({
@@ -180,8 +184,15 @@ export function EditorPreferencesControls({
   onScopeLangChange,
   showScopeBar = true,
   compact = false,
+  withinPortal = true,
+  section = "all",
 }: EditorPreferencesControlsProps) {
   const controlSize = compact ? "xs" : "sm";
+  const selectComboboxProps = withinPortal ? undefined : { withinPortal: false };
+  const isAllSections = section === "all";
+  const showThemeSection = isAllSections || section === "theme";
+  const showTypographySection = isAllSections || section === "typography";
+  const showFeaturesSection = isAllSections || section === "features";
   const isLangScope = scopeLang !== "__all__";
   const scopedPrefs = isLangScope
     ? resolveEditorPreferencesForLanguage(prefs, scopeLang)
@@ -297,102 +308,139 @@ export function EditorPreferencesControls({
       ? "auto"
       : String(displayRulerColumn);
 
+  const featureSwitchEntries = (
+    [
+      ...(isAllSections ? [["showRuler", "Page-edge guide", undefined] as const] : []),
+      ["folding", "Code folding", undefined],
+      [
+        "bracketPairColorization",
+        "Rainbow braces",
+        "Color matching brackets, parentheses, and braces",
+      ],
+      [
+        "bracketPairGuides",
+        "Bracket pair guides",
+        "Draw vertical and horizontal lines connecting active brace pairs",
+      ],
+      ["indentRainbow", "Rainbow tabs", undefined],
+      [
+        "minimap",
+        "Minimap",
+        "Show scaled minimap when a file scrolls past the viewport",
+      ],
+      ["stickyScroll", "Sticky scroll", undefined],
+      ["inlayHints", "Inlay type hints", undefined],
+      ["spellcheck", "Spellcheck comments", undefined],
+    ] as ReadonlyArray<readonly [LanguageOverrideKey, string, string | undefined]>
+  );
+
   return (
     <div
-      className={
-        compact ? "ide-editor-controls is-compact" : "ide-editor-controls"
-      }
+      className={[
+        "ide-editor-controls",
+        compact ? "is-compact" : "",
+        !isAllSections ? "is-onboarding-section" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
     >
-      <div className="ide-editor-grid-2">
-        <Select
-          label="Editor theme"
-          size={controlSize}
-          searchable
-          allowDeselect={false}
-          data={GROUPED_THEME_OPTIONS}
-          value={prefs.theme}
-          onChange={(val) => {
-            if (val) updatePref("theme", val);
-          }}
-          renderOption={({ option }) =>
-            renderThemeSwatchOption(option.value, option.label)
-          }
-        />
-        <Select
-          label="Syntax highlighting"
-          size={controlSize}
-          searchable
-          allowDeselect={false}
-          data={SYNTAX_THEME_OPTIONS}
-          value={prefs.syntaxTheme}
-          onChange={(val) => {
-            if (val) updatePref("syntaxTheme", val);
-          }}
-          renderOption={({ option }) =>
-            renderThemeSwatchOption(option.value, option.label)
-          }
-        />
-      </div>
-      <div className="ide-editor-font-row">
-        <Select
-          label="Font family"
-          size={controlSize}
-          searchable
-          allowDeselect={false}
-          data={FONT_SELECT_OPTIONS}
-          value={fontSelectValue}
-          onChange={(val) => {
-            if (!val) return;
-            if (val === "custom") {
-              setCustomFontMode(true);
-              return;
-            }
-            const preset = EDITOR_FONT_PRESETS.find((p) => p.id === val);
-            if (preset) {
-              setCustomFontMode(false);
-              updatePref("fontFamily", preset.fontFamily);
-            }
-          }}
-        />
-        <ClampedMantineNumber
-          label="Font size"
-          size={controlSize}
-          min={10}
-          max={28}
-          suffix=" px"
-          value={prefs.fontSize}
-          clamp={clampFontSize}
-          onCommit={(next) => updatePref("fontSize", next)}
-        />
-        <div className="ide-editor-font-switch">
-          <Switch
+      {showThemeSection && (
+        <div className="ide-editor-grid-2">
+          <Select
+            label="Editor theme"
             size={controlSize}
-            label="Font ligatures"
-            checked={prefs.fontLigatures}
-            onChange={(e) =>
-              updatePref("fontLigatures", e.currentTarget.checked)
+            searchable
+            allowDeselect={false}
+            comboboxProps={selectComboboxProps}
+            data={GROUPED_THEME_OPTIONS}
+            value={prefs.theme}
+            onChange={(val) => {
+              if (val) updatePref("theme", val);
+            }}
+            renderOption={({ option }) =>
+              renderThemeSwatchOption(option.value, option.label)
+            }
+          />
+          <Select
+            label="Syntax highlighting"
+            size={controlSize}
+            searchable
+            allowDeselect={false}
+            comboboxProps={selectComboboxProps}
+            data={SYNTAX_THEME_OPTIONS}
+            value={prefs.syntaxTheme}
+            onChange={(val) => {
+              if (val) updatePref("syntaxTheme", val);
+            }}
+            renderOption={({ option }) =>
+              renderThemeSwatchOption(option.value, option.label)
             }
           />
         </div>
-        {(customFontMode || fontSelectValue === "custom") && (
-          <div className="ide-editor-grid-span">
-            <TextInput
-              label="Custom CSS font-family stack"
+      )}
+      {showTypographySection && (
+        <div className="ide-editor-font-row">
+          <Select
+            label="Font family"
+            size={controlSize}
+            searchable
+            allowDeselect={false}
+            comboboxProps={selectComboboxProps}
+            data={FONT_SELECT_OPTIONS}
+            value={fontSelectValue}
+            onChange={(val) => {
+              if (!val) return;
+              if (val === "custom") {
+                setCustomFontMode(true);
+                return;
+              }
+              const preset = EDITOR_FONT_PRESETS.find((p) => p.id === val);
+              if (preset) {
+                setCustomFontMode(false);
+                updatePref("fontFamily", preset.fontFamily);
+              }
+            }}
+          />
+          <ClampedMantineNumber
+            label="Font size"
+            size={controlSize}
+            min={10}
+            max={28}
+            suffix=" px"
+            value={prefs.fontSize}
+            clamp={clampFontSize}
+            onCommit={(next) => updatePref("fontSize", next)}
+          />
+          <div className="ide-editor-font-switch">
+            <Switch
               size={controlSize}
-              placeholder='"JetBrains Mono", ui-monospace, monospace'
-              value={customFontDraft}
-              onChange={(e) => {
-                const next = e.currentTarget.value;
-                setCustomFontDraft(next);
-                if (next.trim()) {
-                  updatePref("fontFamily", next);
-                }
-              }}
+              label="Font ligatures"
+              checked={prefs.fontLigatures}
+              onChange={(e) =>
+                updatePref("fontLigatures", e.currentTarget.checked)
+              }
             />
           </div>
-        )}
-      </div>
-      {showScopeBar && (
+          {(customFontMode || fontSelectValue === "custom") && (
+            <div className="ide-editor-grid-span">
+              <TextInput
+                label="Custom CSS font-family stack"
+                size={controlSize}
+                placeholder='"JetBrains Mono", ui-monospace, monospace'
+                value={customFontDraft}
+                onChange={(e) => {
+                  const next = e.currentTarget.value;
+                  setCustomFontDraft(next);
+                  if (next.trim()) {
+                    updatePref("fontFamily", next);
+                  }
+                }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+      {showScopeBar && isAllSections && (
         <div className="ide-editor-scope-bar">
           <div className="ide-editor-scope-row">
             <Select
@@ -401,6 +449,7 @@ export function EditorPreferencesControls({
               size={controlSize}
               searchable
               allowDeselect={false}
+              comboboxProps={selectComboboxProps}
               data={scopeSelectData}
               value={scopeLang}
               onChange={(val) => {
@@ -441,147 +490,143 @@ export function EditorPreferencesControls({
           ) : null}
         </div>
       )}
-      <div className="ide-editor-grid-3">
-        <ClampedMantineNumber
-          label="Tab size"
-          size={controlSize}
-          min={1}
-          max={16}
-          suffix=" spaces"
-          value={displayTabSize}
-          clamp={clampTabSize}
-          onCommit={(next) => updateScopedPref("tabSize", next)}
-        />
-        <Select
-          label="Word wrap"
-          size={controlSize}
-          allowDeselect={false}
-          data={[
-            { value: "bounded", label: "Bounded (at guide)" },
-            { value: "wordWrapColumn", label: "Hard wrap at guide" },
-            { value: "on", label: "Viewport" },
-            { value: "off", label: "Off" },
-          ]}
-          value={displayWordWrap}
-          onChange={(val) => {
-            if (val) {
-              updateScopedPref(
-                "wordWrap",
-                val as EditorPreferences["wordWrap"],
-              );
-            }
-          }}
-        />
-        <Select
-          label="Guide column"
-          size={controlSize}
-          allowDeselect={false}
-          disabled={!displayShowRuler}
-          data={[
-            { value: "auto", label: "Auto (by language)" },
-            ...RULER_PRESETS.map((cols) => ({
-              value: String(cols),
-              label: `${cols} cols`,
-            })),
-            { value: "custom", label: "Custom…" },
-          ]}
-          value={rulerSelectValue}
-          onChange={(val) => {
-            if (!val) return;
-            if (val === "custom") {
-              setCustomRulerMode(true);
-              return;
-            }
-            setCustomRulerMode(false);
-            if (val === "auto") {
-              updateScopedPref("rulerColumn", null);
-              return;
-            }
-            const parsed = Number(val);
-            if (Number.isFinite(parsed)) {
-              updateScopedPref("rulerColumn", clampRulerColumn(parsed));
-            }
-          }}
-        />
-        {(customRulerMode || rulerSelectValue === "custom") && (
-          <div className="ide-editor-grid-span">
+      {showTypographySection && (
+        <>
+          <div className="ide-editor-grid-3">
             <ClampedMantineNumber
-              ariaLabel="Custom guide column"
-              label="Custom guide column"
+              label="Tab size"
               size={controlSize}
-              min={40}
-              max={200}
-              suffix=" cols"
-              disabled={!displayShowRuler}
-              value={displayRulerColumn ?? DEFAULT_RULER_COLUMN}
-              clamp={clampRulerColumn}
-              onCommit={(next) => updateScopedPref("rulerColumn", next)}
+              min={1}
+              max={16}
+              suffix=" spaces"
+              value={displayTabSize}
+              clamp={clampTabSize}
+              onCommit={(next) => updateScopedPref("tabSize", next)}
             />
+            <Select
+              label="Word wrap"
+              size={controlSize}
+              allowDeselect={false}
+              comboboxProps={selectComboboxProps}
+              data={[
+                { value: "bounded", label: "Bounded (at guide)" },
+                { value: "wordWrapColumn", label: "Hard wrap at guide" },
+                { value: "on", label: "Viewport" },
+                { value: "off", label: "Off" },
+              ]}
+              value={displayWordWrap}
+              onChange={(val) => {
+                if (val) {
+                  updateScopedPref(
+                    "wordWrap",
+                    val as EditorPreferences["wordWrap"],
+                  );
+                }
+              }}
+            />
+            <Select
+              label="Guide column"
+              size={controlSize}
+              allowDeselect={false}
+              comboboxProps={selectComboboxProps}
+              disabled={!displayShowRuler}
+              data={[
+                { value: "auto", label: "Auto (by language)" },
+                ...RULER_PRESETS.map((cols) => ({
+                  value: String(cols),
+                  label: `${cols} cols`,
+                })),
+                { value: "custom", label: "Custom…" },
+              ]}
+              value={rulerSelectValue}
+              onChange={(val) => {
+                if (!val) return;
+                if (val === "custom") {
+                  setCustomRulerMode(true);
+                  return;
+                }
+                setCustomRulerMode(false);
+                if (val === "auto") {
+                  updateScopedPref("rulerColumn", null);
+                  return;
+                }
+                const parsed = Number(val);
+                if (Number.isFinite(parsed)) {
+                  updateScopedPref("rulerColumn", clampRulerColumn(parsed));
+                }
+              }}
+            />
+            {(customRulerMode || rulerSelectValue === "custom") && (
+              <div className="ide-editor-grid-span">
+                <ClampedMantineNumber
+                  ariaLabel="Custom guide column"
+                  label="Custom guide column"
+                  size={controlSize}
+                  min={40}
+                  max={200}
+                  suffix=" cols"
+                  disabled={!displayShowRuler}
+                  value={displayRulerColumn ?? DEFAULT_RULER_COLUMN}
+                  clamp={clampRulerColumn}
+                  onCommit={(next) => updateScopedPref("rulerColumn", next)}
+                />
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      <div className="ide-editor-switches">
-        {(
-          [
-            ["showRuler", "Page-edge guide", undefined],
-            [
-              "minimap",
-              "Minimap",
-              "Show scaled minimap when a file scrolls past the viewport",
-            ],
-            ["folding", "Code folding", undefined],
-            ["stickyScroll", "Sticky scroll", undefined],
-            ["inlayHints", "Inlay type hints", undefined],
-            ["spellcheck", "Spellcheck comments", undefined],
-            [
-              "bracketPairColorization",
-              "Rainbow braces",
-              "Color matching brackets, parentheses, and braces",
-            ],
-            [
-              "bracketPairGuides",
-              "Bracket pair guides",
-              "Draw vertical and horizontal lines connecting active brace pairs",
-            ],
-            ["indentRainbow", "Rainbow tabs", undefined],
-          ] as const
-        ).map(([key, label, tooltip]) => {
-          const overridden = isFieldOverridden(key);
-          const checked = Boolean(isLangScope ? scopedPrefs[key] : prefs[key]);
-          return (
-            <div
-              key={key}
-              className="ide-editor-switch-cell"
-              data-overridden={overridden ? "true" : undefined}
-            >
+          {!isAllSections && (
+            <div className="ide-editor-typography-ruler">
               <Switch
                 size={controlSize}
-                label={label}
-                title={tooltip}
-                checked={checked}
+                label="Page-edge guide"
+                checked={Boolean(displayShowRuler)}
                 onChange={(e) =>
-                  updateScopedPref(key, e.currentTarget.checked)
+                  updateScopedPref("showRuler", e.currentTarget.checked)
                 }
               />
-              {overridden && (
-                <button
-                  type="button"
-                  className="ide-editor-field-reset"
-                  title={`Reset ${label} for ${formatFileLanguageLabel(scopeLang)}`}
-                  aria-label={`Reset ${label} for ${formatFileLanguageLabel(scopeLang)}`}
-                  onClick={() =>
-                    setPrefs((prev) =>
-                      clearLanguageOverrideField(prev, scopeLang, key),
-                    )
-                  }
-                >
-                  <RotateCcw size={14} aria-hidden="true" />
-                </button>
-              )}
             </div>
-          );
-        })}
-      </div>
+          )}
+        </>
+      )}
+      {showFeaturesSection && (
+        <div className="ide-editor-switches">
+          {featureSwitchEntries.map(([key, label, tooltip]) => {
+            const overridden = isFieldOverridden(key);
+            const checked = Boolean(isLangScope ? scopedPrefs[key] : prefs[key]);
+            return (
+              <div
+                key={key}
+                className="ide-editor-switch-cell"
+                data-overridden={overridden ? "true" : undefined}
+              >
+                <Switch
+                  size={controlSize}
+                  label={label}
+                  title={tooltip}
+                  checked={checked}
+                  onChange={(e) =>
+                    updateScopedPref(key, e.currentTarget.checked)
+                  }
+                />
+                {overridden && (
+                  <button
+                    type="button"
+                    className="ide-editor-field-reset"
+                    title={`Reset ${label} for ${formatFileLanguageLabel(scopeLang)}`}
+                    aria-label={`Reset ${label} for ${formatFileLanguageLabel(scopeLang)}`}
+                    onClick={() =>
+                      setPrefs((prev) =>
+                        clearLanguageOverrideField(prev, scopeLang, key),
+                      )
+                    }
+                  >
+                    <RotateCcw size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

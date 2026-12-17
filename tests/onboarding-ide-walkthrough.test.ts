@@ -6,9 +6,11 @@ import { MantineProvider } from "@mantine/core";
 import {
   DEFAULT_EDITOR_PREFERENCES,
   EditorLoadingPlaceholder,
+  resolveDefaultRulerColumn,
 } from "@cue2code/code-editor";
 import { ALL_LANGUAGE_IDS } from "../lib/languages";
 import {
+  ONBOARDING_EDITOR_SUBSTEPS,
   ONBOARDING_EDITOR_SNIPPETS,
   ONBOARDING_STEPS,
   hasCustomEditorPreferences,
@@ -30,6 +32,12 @@ test("ONBOARDING_EDITOR_SNIPPETS covers all 7 languages and renderOnboardingSnip
     assert.ok(snippet.filename.length > 0);
     assert.ok(snippet.code.split("\n").length >= 20, `Expected >=20 lines for ${lang}`);
     assert.match(snippet.code, /\t/, `Expected tab indent placeholders for ${lang}`);
+    const topLines = renderOnboardingSnippet(lang, 4).split("\n").slice(0, 12);
+    const reqCols = resolveDefaultRulerColumn(lang);
+    assert.ok(
+      topLines.some((line) => line.length >= reqCols),
+      `Expected a line in lines 1..12 of ${lang} >= ${reqCols} chars`,
+    );
   }
 
   const py2 = renderOnboardingSnippet("python", 2);
@@ -159,6 +167,46 @@ test("EditorPreferencesControls, ProfileSettings, and PlatformWalkthrough render
   assert.match(controlsHtml, /Syntax highlighting/);
   assert.match(controlsHtml, /Font family/);
   assert.match(controlsHtml, /Rainbow braces/);
+
+  assert.deepEqual(
+    ONBOARDING_EDITOR_SUBSTEPS.map((s) => s.id),
+    ["theme", "typography", "features"],
+  );
+
+  const renderSection = (section: "theme" | "typography" | "features") =>
+    renderToStaticMarkup(
+      createElement(
+        MantineProvider,
+        null,
+        createElement(EditorPreferencesControls, {
+          prefs: DEFAULT_EDITOR_PREFERENCES,
+          setPrefs: () => {},
+          scopeLang: "__all__",
+          onScopeLangChange: () => {},
+          section,
+          showScopeBar: false,
+          compact: true,
+        }),
+      ),
+    );
+
+  const themeHtml = renderSection("theme");
+  assert.match(themeHtml, /Editor theme/);
+  assert.doesNotMatch(themeHtml, /Tab size/);
+  assert.doesNotMatch(themeHtml, /Rainbow tabs/);
+
+  const typographyHtml = renderSection("typography");
+  assert.match(typographyHtml, /Font family/);
+  assert.match(typographyHtml, /Guide column/);
+  assert.match(typographyHtml, /Page-edge guide/);
+  assert.doesNotMatch(typographyHtml, /Editor theme/);
+  assert.doesNotMatch(typographyHtml, /Rainbow tabs/);
+
+  const featuresHtml = renderSection("features");
+  assert.match(featuresHtml, /Code folding/);
+  assert.match(featuresHtml, /Rainbow tabs/);
+  assert.doesNotMatch(featuresHtml, /Editor theme/);
+  assert.doesNotMatch(featuresHtml, /Tab size/);
 
   const profileHtml = renderToStaticMarkup(
     createElement(

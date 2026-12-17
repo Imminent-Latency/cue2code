@@ -169,6 +169,7 @@ flowchart TD
 | components/puzzles-view.tsx                                | workspace-shell-and-routing      | collected-puzzles-hub             |
 | lib/timecode.ts                                            | workspace-shell-and-routing      | app-router-and-paths              |
 | components/app-provider.tsx                                | workspace-shell-and-routing      | app-router-and-paths              |
+| lib/site-theme.ts                                          | workspace-shell-and-routing      | app-router-and-paths              |
 | app/mantine.css                                            | workspace-shell-and-routing      | app-router-and-paths              |
 | app/globals.css                                            | workspace-shell-and-routing      | app-router-and-paths              |
 | components/workspace.tsx                                   | workspace-shell-and-routing      | workspace-controller              |
@@ -196,6 +197,7 @@ flowchart TD
 | components/overlay-toast.tsx                               | workspace-shell-and-routing      | overlay-toast-system              |
 | components/welcome-onboarding.tsx                          | workspace-shell-and-routing      | onboarding-and-settings           |
 | components/onboarding-ide-step.tsx                         | workspace-shell-and-routing      | onboarding-and-settings           |
+| components/onboarding-ide-workbench.tsx                    | workspace-shell-and-routing      | onboarding-and-settings           |
 | components/editor-preferences-controls.tsx                 | workspace-shell-and-routing      | onboarding-and-settings           |
 | components/platform-walkthrough.tsx                        | workspace-shell-and-routing      | onboarding-and-settings           |
 | lib/onboarding-ide.ts                                      | workspace-shell-and-routing      | onboarding-and-settings           |
