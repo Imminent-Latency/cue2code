@@ -36,6 +36,7 @@ import {
   EditorSurface,
   FileExplorer,
   FileTypeIcon,
+  inferRunnableLanguageFromPath,
   listWorkspaceInputFiles,
   parseRunArgs,
   resolveIdeRunTarget,
@@ -172,7 +173,7 @@ export const STARTER_BY_LANGUAGE: Record<
   },
   typescript: {
     path: "main.ts",
-    code: "function greet(name: string): string {\n  return `Hello from Cue2Code IDE (${name})`;\n}\n\nconsole.log(greet('TS'));\n",
+    code: "function greet(name: string): string {\n  return `Hello from Cue2Code IDE (${name})`;\n}\n\nfunction main(): void {\n  console.log(greet('TS'));\n}\n\nmain();\n",
   },
   java: {
     path: "Main.java",
@@ -618,8 +619,16 @@ export function DefaultWorkbench({
     setBusy(false);
   }, []);
 
-  const handleRun = useCallback(async () => {
-    if (!onRun || busy || !runTarget.entryPath) return;
+  const handleRun = useCallback(async (entryPathOverride?: string) => {
+    const effectiveEntryPath =
+      typeof entryPathOverride === "string"
+        ? entryPathOverride
+        : runTarget.entryPath;
+    if (!onRun || busy || !effectiveEntryPath) return;
+    const effectiveLanguage = (inferRunnableLanguageFromPath(
+      effectiveEntryPath,
+      allowedRunLanguages,
+    ) ?? inferLangFromPath(effectiveEntryPath, selectedLanguage)) as BuiltinLanguageId;
     layoutOpenWindowRef.current("terminal");
     const parsedArgs = parseRunArgs(runConfig.args);
     const firstArg = parsedArgs[0];
@@ -637,8 +646,8 @@ export function DefaultWorkbench({
     setBusy(true);
     try {
       const result = await onRun({
-        language: runTarget.language as BuiltinLanguageId,
-        entryPath: runTarget.entryPath,
+        language: effectiveLanguage,
+        entryPath: effectiveEntryPath,
         files,
         stdin: effectiveStdin,
         args: parsedArgs,
@@ -651,7 +660,7 @@ export function DefaultWorkbench({
       const rec: TerminalRunRecord = {
         id: `run-${Date.now()}`,
         status: result.status,
-        command: `${runTarget.language} ${runTarget.entryPath}${argsText}`,
+        command: `${effectiveLanguage} ${effectiveEntryPath}${argsText}`,
         stdout: result.stdout,
         stderr: result.stderr,
         compileError: result.compileError,
@@ -668,6 +677,7 @@ export function DefaultWorkbench({
       }
     }
   }, [
+    allowedRunLanguages,
     argsValue,
     busy,
     files,
@@ -676,7 +686,7 @@ export function DefaultWorkbench({
     runConfig.optimization,
     runConfig.timeoutMs,
     runTarget.entryPath,
-    runTarget.language,
+    selectedLanguage,
   ]);
 
   const virtualTabs: VirtualEditorTab[] = useMemo(() => {
@@ -785,7 +795,7 @@ export function DefaultWorkbench({
             showRun={false}
             readyHint="Press Run in the toolbar, or Enter in the input field."
             onArgsChange={setArgsValue}
-            onRun={handleRun}
+            onRun={() => void handleRun()}
             onStop={handleStopRun}
             onClear={() => {
               setRuns([]);
@@ -1027,6 +1037,14 @@ export function DefaultWorkbench({
                           workspaceFiles={files}
                           registry={runtime.intellisense}
                           preferences={prefs}
+                          runBusy={busy}
+                          onRunTarget={
+                            onRun && splitIsLsp
+                              ? (target) => {
+                                  void handleRun(target.filePath);
+                                }
+                              : undefined
+                          }
                           onEdit={(nextVal) => {
                             setFiles((prev) => ({ ...prev, [splitFile]: nextVal }));
                           }}
@@ -1100,6 +1118,14 @@ export function DefaultWorkbench({
                 workspaceFiles={files}
                 registry={runtime.intellisense}
                 preferences={prefs}
+                runBusy={busy}
+                onRunTarget={
+                  onRun && activeFileIsRunnableLsp
+                    ? (target) => {
+                        void handleRun(target.filePath);
+                      }
+                    : undefined
+                }
                 onDiagnostics={(count, status, detail) => {
                   setDiagErrors(count);
                   setDiagStatus(status);

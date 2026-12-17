@@ -3,6 +3,11 @@ feature: "[[features/workspace-shell-and-routing]]"
 type: component
 files:
   - components/welcome-onboarding.tsx
+  - components/onboarding-ide-step.tsx
+  - components/editor-preferences-controls.tsx
+  - components/platform-walkthrough.tsx
+  - lib/onboarding-ide.ts
+  - lib/platform-walkthrough.ts
   - components/settings-view.tsx
   - components/connections-view.tsx
   - components/profile-settings.tsx
@@ -13,7 +18,7 @@ files:
   - components/extension-update.tsx
   - lib/extension-updates.ts
   - lib/extension-setup.ts
-last_updated: 2026-12-15
+last_updated: 2026-12-16
 status: active
 tags:
   - doctrack/type/component
@@ -31,33 +36,38 @@ depends_on:
   - "[[features/editor-and-languages|Editor and Languages]]"
 aliases:
   - "Onboarding and Settings"
-summary: "Implements the 5-step first-run profile onboarding wizard (WelcomeOnboarding), the three-stage browser extension setup screen at /extension (ExtensionSetupWizard, derived by deriveExtensionSetup), the tabbed SettingsView hub for profile, AI, IDE and connection preferences, and the ConnectionsView service/toolchain diagnostics panel (ConnectionLine)."
+summary: "Implements the 6-step first-run profile onboarding wizard (WelcomeOnboarding with live OnboardingIdeStep), the interactive PlatformWalkthrough tour, the three-stage browser extension setup screen at /extension (ExtensionSetupWizard, derived by deriveExtensionSetup), the tabbed SettingsView hub, and the ConnectionsView diagnostics panel."
 ---
 
 # Onboarding and Settings
 
 > [!abstract] At a glance
-> `WelcomeOnboarding` walks new profiles through language, difficulty, focus preferences, optional browser extension setup, and readiness checks, while `/extension` runs `ExtensionSetupWizard` over live bridge state. `SettingsView` and `ConnectionsView` organize profile management, custom AI routing, IDE runtimes, and extension updates into tabbed panels.
+> `WelcomeOnboarding` walks new profiles through language, live editor customization, difficulty, focus preferences, optional browser extension setup, and readiness checks, while `PlatformWalkthrough` offers an interactive platform tour after setup or from the menu/Settings. `SettingsView` and `ConnectionsView` organize profile management, custom AI routing, IDE runtimes, snapshots, reports, and extension updates into tabbed panels.
 
 ## Responsibility
-Implements the 5-step first-run profile onboarding wizard (`WelcomeOnboarding`), the three-stage browser extension setup screen at `/extension` (`ExtensionSetupWizard`, derived by `deriveExtensionSetup`), the tabbed `SettingsView` hub for profile, AI, IDE and connection preferences, and the `ConnectionsView` service/toolchain diagnostics panel (`ConnectionLine`).
+Implements the 6-step first-run profile onboarding wizard (`WelcomeOnboarding` + `OnboardingIdeStep` sharing `EditorPreferencesControls` with `IdeSettings`), the interactive `PlatformWalkthrough` guided tour, the three-stage browser extension setup screen at `/extension` (`ExtensionSetupWizard`, derived by `deriveExtensionSetup`), the tabbed `SettingsView` hub (`initialLocalSnapshots` prevents tab-strip pop-in while state loads), and the `ConnectionsView` service/toolchain diagnostics panel (`ConnectionLine`).
 
 ## Architecture & Key Symbols
 
-### `components/welcome-onboarding.tsx`
+### `components/welcome-onboarding.tsx`, `components/onboarding-ide-step.tsx` & `lib/onboarding-ide.ts`
 - **`WelcomeOnboarding`** (`WelcomeOnboardingProps`): Full-screen `.onboarding-shell` wizard rendered when `!state.sandboxMode && state.ratings?.onboarding?.showWelcomePicker && view !== "attempt" && !deepLinked`.
-- **Topbar Chrome**: Displays the `cue2code` wordmark, step breadcrumbs (`STEPS`), `<ReportProblemButton compact />`, `<ProfileSwitcher variant="pill" />`, and `"Skip setup"`, adapting width when `with-account` or `accountMenu` is set.
+- **Topbar Chrome**: Displays the `cue2code` wordmark, step breadcrumbs (`ONBOARDING_STEPS`: `Language`, `Editor [Optional]`, `Difficulty`, `Preferences [Optional]`, `Extension [Optional]`, `Ready`), `<ReportProblemButton compact />`, `<ProfileSwitcher variant="pill" />`, and `"Skip setup"`, adapting width when `with-account` or `accountMenu` is set.
 - **Toast Registration**: Registers `onboarding-error`, `onboarding-notice`, and `onboarding-busy` via `useManagedToast`.
 - **Step State & Domain Guardrails**:
-  - **Step 1 (Language)**: Two-column grid of six cards (`ALL_LANGUAGE_IDS`) showing `profileLabel`, normalized runtime warmth (`classifyRuntimeWarmth`: `"Built-in"`, `"Warmed up"`, or `"Warms on first use"`), and entry filename.
-  - **Step 2 (Difficulty)**: Selects `StartingTier` (`"foundations" | "interview-prep" | "experienced"` via `STARTING_TIER_BANDS`, defaulting to `DEFAULT_STARTING_TIER`).
-  - **Step 3 (Preferences, Optional)**:
+  - **Step 1 (Language)**: Two-column grid of seven cards (`ALL_LANGUAGE_IDS`) showing `profileLabel`, normalized runtime warmth (`classifyRuntimeWarmth`: `"Built-in"`, `"Warmed up"`, or `"Warms on first use"`), and entry filename.
+  - **Step 2 (Editor, Optional)** (`EDITOR_STEP`): `OnboardingIdeStep` mounts the live Monaco `<CodeEditor disableLsp />` (sharing `<EditorLoadingPlaceholder />` while chunk/Monaco assets load) with starter snippets across all 7 languages (`ONBOARDING_EDITOR_SNIPPETS`, reactive `renderOnboardingSnippet(language, tabSize)` when unedited, `"Reset snippet"` after edits), persisted immediately through `useEditorPreferences()` and `<EditorPreferencesControls compact />` (`components/editor-preferences-controls.tsx`).
+  - **Step 3 (Difficulty)** (`DIFFICULTY_STEP`): Selects `StartingTier` (`"foundations" | "interview-prep" | "experienced"` via `STARTING_TIER_BANDS`, defaulting to `DEFAULT_STARTING_TIER`).
+  - **Step 4 (Preferences, Optional)** (`PREFERENCES_STEP`):
     - `focusDomains`: Up to 3 `DomainId`s (deselects any conflict in `mutedDomains`).
     - `maxMinutes`: Optional session cap from `TIME_CAPS` (`undefined`, `20`, `30`, `45`).
     - `mutedDomains`: `canMuteDomain(domain)` caps total muted domains at `9` and enforces that at least `4` foundational domains (`CATALOG_DIFFICULTY_FLOOR[d] === 800`) remain active for rating calibration.
-  - **Step 4 (Extension, Optional)** (`EXTENSION_STEP`): Renders `ExtensionStageTrail` and `ExtensionSetupStage` from `deriveExtensionSetup(connection, aocConnection)` with `useExtensionSetupWatch` and `"Skip — set up later"` / `"Check again"` controls.
-  - **Step 5 (Ready)** (`READY_STEP`): Renders `<dl className="onboarding-summary">` with `"Edit"` buttons per row (`ExtensionSetup.summary`) plus an AI runtime `<ConnectionLine>` with `"Sign in / refresh"`.
-- **Persistence**: `finishOnboarding("finish" | "skip")` posts `{ action: "set-onboarding", startingTier, language, preferences?, welcomeDismissed: true }` to `/api/ratings` and invokes `onComplete(language)`.
+  - **Step 5 (Extension, Optional)** (`EXTENSION_STEP`): Renders `ExtensionStageTrail` and `ExtensionSetupStage` from `deriveExtensionSetup(connection, aocConnection, systemsCheckConnection, localOllamaConnection)` with `useExtensionSetupWatch` and `"Skip — set up later"` / `"Check again"` controls.
+  - **Step 6 (Ready)** (`READY_STEP`): Renders `<dl className="onboarding-summary">` with `"Edit"` buttons per row (including `"Editor"` via `summarizeEditorPreferences` and `ExtensionSetup.summary`), an AI runtime `<ConnectionLine>` with `"Sign in / refresh"`, and the `"Start a quick guided tour after setup"` switch.
+- **Persistence**: `finishOnboarding("finish" | "skip")` posts `{ action: "set-onboarding", startingTier, language, preferences?, welcomeDismissed: true }` to `/api/ratings` and invokes `onComplete(language, { startTour })`.
+
+### `components/platform-walkthrough.tsx` & `lib/platform-walkthrough.ts`
+- **`getWalkthroughSteps({ showAiSettings, showEvalSuite, isSignedIn })`**: Builds 7–8 tour steps (`welcome`, `today`, `progress`, `puzzles`, `web-ide`, optional `agents`, `settings`, `ready`) anchored to sidebar and `TodayView` `[data-tour]` targets.
+- **`PlatformWalkthrough`**: Renders a spotlight + viewport-clamped popover (`computeWalkthroughPopoverPosition`) tracking target geometry via synchronous step reset, `MutationObserver`, `ResizeObserver`, resize/scroll, and `Escape`/`ArrowLeft`/`ArrowRight` shortcuts, using neutral progress chrome (`--text-2`) without layout-property CSS transitions. Launchable after onboarding completion, from the sidebar `ProfileSwitcher` `"Platform tour"` item, and from `Settings → Profiles` (`ProfileSettings`).
 
 > [!info]- Details: onboarding responsive chrome and step controls
 > - `STEPS`: 1 `Language`, 2 `Difficulty`, 3 `Preferences`, 4 `Extension`, 5 `Ready`. Completed steps are clickable; breadcrumbs collapse to `"Step N of 5 · Label"` at `1240px` (or `1360px` with `with-account`). `accountMenu` places host entries in the pill menu and omits `with-account`.
@@ -97,10 +107,10 @@ Settings opens on Profiles (also handling legacy General URLs) using the workspa
 - **Profiles**: Active practice language and `ProfileSwitcher variant="settings"` card for profile creation, renaming, switching, and confirmed deletion.
 - **Account**: Rendered when host supplies `accountSettings`.
 - **AI**: `AiSettingsSections` (`components/ai-connections.tsx`) switches between **Models** (`AgentSettings`) and **Providers** (`AiConnections`) in custom mode via `SectionSwitch` and `aiSettingsSection`.
-- **IDE**: Editor preferences (`components/ide-settings.tsx`), demo exercise, and **Editor languages** separating persistent offline installation (`OfflineAssetManager` + `classifyRuntimeInstall`) from per-tab memory warmth (`classifyRuntimeWarmth` in `lib/runtime-status.ts`); Web IDE now launches directly from the main sidebar.
+- **IDE**: Editor preferences (`components/ide-settings.tsx` using `EditorPreferencesControls`), demo exercise, and **Editor languages** separating persistent offline installation (`OfflineAssetManager` + `classifyRuntimeInstall` with an initial `"checking"` state while Cache Storage queries settle) from per-tab memory warmth (`classifyRuntimeWarmth` in `lib/runtime-status.ts`); Web IDE launches directly from the main sidebar.
 - **Connections**: Browser extension status, extension setup link, and LeetCode, Advent of Code, Systems Check, and Local Ollama bridge status and sign-in actions.
 - **Problem library**: Hosts `ProblemCatalog` (`/settings/library`, aliasing `/catalog`) as an opt-in diagnostics catalog rather than primary navigation.
-- **Data & snapshots**: Shown when workspace state advertises snapshot support (redirecting to Profiles otherwise); **Reports** remains independently available.
+- **Data & snapshots**: Shown when workspace state or `Workspace.initialLocalSnapshots` advertises snapshot support (redirecting to Profiles otherwise); `DataManagement` reserves `<LoadingRows>` on initial shelf reads and **Reports** (`ReviewFlags`) shows `<LoadingRows>` while lists or details fetch.
 
 > [!info]- Details: kept-mounted AI subviews
 > - In custom mode, both Models (`"Configure models"`) and Providers (`"Manage connections"`) remain mounted with the inactive panel `hidden` so unsaved edits survive switching views.

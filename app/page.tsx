@@ -3,7 +3,7 @@ import { ReportProblemProvider } from "@/components/report-problem";
 import { AiFeedbackProvider } from "@/components/feedback";
 import Workspace from "@/components/workspace";
 import { sandboxMode } from "@/lib/practice-storage.mjs";
-import { isEvalSuiteEnabled } from "@/lib/platform";
+import { hasCapability, isEvalSuiteEnabled } from "@/lib/platform";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +16,7 @@ export default function Page() {
             initialPath="/"
             initialSandboxMode={sandboxMode()}
             evalSuiteEnabled={isEvalSuiteEnabled()}
+            initialLocalSnapshots={hasCapability("localSnapshots")}
           />
         </AiFeedbackProvider>
       </ReportProblemProvider>

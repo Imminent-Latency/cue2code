@@ -1,4 +1,5 @@
 import { openDB } from "idb";
+import { clearWalkthroughState } from "./platform-walkthrough";
 import {
   browserPreferenceKeys,
   LEGACY_BROWSER_PREFERENCE_KEY_MAP,
@@ -167,6 +168,7 @@ export async function clearProfileBrowserData(
   attemptIds: string[] = [],
 ) {
   await finishDataChange(null, attemptIds, { profileId });
+  clearWalkthroughState(profileId);
   for (const key of openAttemptKeysForProfile(profileId)) {
     localStorage.removeItem(key);
   }

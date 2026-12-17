@@ -269,3 +269,46 @@ const part2 = function () {
     { line: 6, kind: "method", symbol: "part2", label: "Run 'part2()'" },
   ]);
 });
+
+test("C#, JS/TS class-scoped Main/main, Python async def, and Rust crate-pub fn emit runnable targets", () => {
+  const csClassMain = `using System;
+
+public class Program
+{
+    public static void Main(string[] args)
+    {
+        Console.WriteLine("hello");
+    }
+}
+`;
+  assert.deepEqual(findRunnableGutterLines(csClassMain, "csharp", "Program.cs"), [
+    { line: 3, kind: "class", symbol: "Program", label: "Run 'Program.Main()'" },
+    { line: 5, kind: "method", symbol: "Program.Main", label: "Run 'Program.Main()'" },
+  ]);
+
+  const tsClassMain = `export class App {
+  static async main(): Promise<void> {
+    console.log("ts class main");
+  }
+}
+`;
+  assert.deepEqual(findRunnableGutterLines(tsClassMain, "typescript", "App.ts"), [
+    { line: 1, kind: "class", symbol: "App", label: "Run 'App.main()'" },
+    { line: 2, kind: "method", symbol: "App.main", label: "Run 'App.main()'" },
+  ]);
+
+  const pyAsyncMain = `async def main():
+    print("async python")
+`;
+  assert.deepEqual(findRunnableGutterLines(pyAsyncMain, "python", "main.py"), [
+    { line: 1, kind: "method", symbol: "main", label: "Run 'main()'" },
+  ]);
+
+  const rustCrateMain = `pub(crate) async fn main() {
+    println!("rust crate");
+}
+`;
+  assert.deepEqual(findRunnableGutterLines(rustCrateMain, "rust", "main.rs"), [
+    { line: 1, kind: "method", symbol: "main", label: "Run 'main()'" },
+  ]);
+});

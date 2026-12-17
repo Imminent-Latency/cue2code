@@ -4,6 +4,7 @@ import { Badge, Button, Group, Select } from "@mantine/core";
 import { Download, Info, RefreshCw } from "lucide-react";
 import CoachText from "./coach-text";
 import { useManagedToast } from "./overlay-toast";
+import { LoadingRows } from "./ui";
 import { api } from "@/lib/browser";
 import { computeHighlightPercentBox } from "@/lib/page-inspector";
 import type { ResearchSource } from "@/lib/research-types";
@@ -24,14 +25,21 @@ export default function ReviewFlags({
   const [detail, setDetail] = useState<ReviewFlag>(),
     [status, setStatus] = useState(""),
     [offset, setOffset] = useState(0),
+    [loadingList, setLoadingList] = useState(true),
+    [loadingDetail, setLoadingDetail] = useState(Boolean(initialId)),
     [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
-    const d = await api(
-      `/api/review-flags?offset=${offset}${status ? `&status=${status}` : ""}`,
-    );
-    setFlags(d.flags);
-    setTotal(d.total);
+    setLoadingList(true);
+    try {
+      const d = await api(
+        `/api/review-flags?offset=${offset}${status ? `&status=${status}` : ""}`,
+      );
+      setFlags(d.flags);
+      setTotal(d.total);
+    } finally {
+      setLoadingList(false);
+    }
   }, [status, offset]);
   useEffect(() => {
     const refresh = () => {
@@ -46,14 +54,21 @@ export default function ReviewFlags({
     let live = true;
     setDetail(undefined);
     setError("");
-    if (selected)
+    if (selected) {
+      setLoadingDetail(true);
       void api(`/api/review-flags?id=${selected}`)
         .then((d) => {
           if (live) setDetail(d);
         })
         .catch((e) => {
           if (live) setError(e.message);
+        })
+        .finally(() => {
+          if (live) setLoadingDetail(false);
         });
+    } else {
+      setLoadingDetail(false);
+    }
     return () => {
       live = false;
     };
@@ -174,18 +189,24 @@ export default function ReviewFlags({
       <div
         className={`diagnostics-grid${!flags.length && !selected ? " is-empty" : ""}`}
       >
-        <aside className="diagnostic-list" aria-label="Problem reports">
+        <aside className="diagnostic-list" aria-label="Problem reports" aria-busy={loadingList || undefined}>
           <p className="diagnostic-count">
-            {total} {total === 1 ? "report" : "reports"} · newest first
+            {loadingList && !flags.length ? (
+              <span className="loading-shape" style={{ width: 120 }} aria-hidden="true" />
+            ) : (
+              `${total} ${total === 1 ? "report" : "reports"} · newest first`
+            )}
           </p>
           <div className="diagnostic-list-body">
-            {!flags.length && (
+            {loadingList && !flags.length ? (
+              <LoadingRows label="Loading reports" rows={3} />
+            ) : !flags.length ? (
               <p className="diag-empty-line">
                 {status
                   ? `No ${status === "open" ? "open" : "reviewed"} reports.`
                   : "Use “Report a problem” at the top of any page to capture a snapshot and highlight an area."}
               </p>
-            )}
+            ) : null}
             {flags.map((f) => (
               <button
                 type="button"
@@ -248,13 +269,15 @@ export default function ReviewFlags({
           )}
         </aside>
         {(flags.length > 0 || selected) && (
-          <article className="diagnostic-detail" aria-label="Report details">
+          <article className="diagnostic-detail" aria-label="Report details" aria-busy={loadingDetail || undefined}>
             {!detail ? (
-              <p className="diag-detail-empty">
-                {selected
-                  ? "Loading report…"
-                  : "Select a report to inspect its preserved context."}
-              </p>
+              loadingDetail ? (
+                <LoadingRows label="Loading report" rows={4} />
+              ) : (
+                <p className="diag-detail-empty">
+                  Select a report to inspect its preserved context.
+                </p>
+              )
             ) : (
               <>
                 <div className="diag-detail-head">
