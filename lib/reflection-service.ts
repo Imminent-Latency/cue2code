@@ -14,6 +14,7 @@ import type { AttemptStore } from "./store";
 import type { Attempt, Evaluation, PendingReflectionDraft, ReplayFocus } from "./types";
 import type { QuestionReview } from "./question-review";
 import {
+  isRevisitAttempt,
   reflectionIntakeSchemaForAttempt,
   intakeMessage,
 } from "./reflection-intake";
@@ -152,16 +153,23 @@ export async function saveReflectionIntake(
       throw new Error(
         "This conversation has already started. Add your context in the chat.",
       );
+    const revisit = isRevisitAttempt(a);
     a.reflection.intake = { ...answer, submittedAt: now };
     a.reflection.coachingDeferred = mode === "defer";
-    a.exposure = answer.familiarity;
-    a.exposureSource = "reported";
-    a.exposureUpdatedAt = now;
+    if (revisit) {
+      a.exposure = "revisit";
+      a.exposureSource = "remembered";
+      a.exposureUpdatedAt = a.exposureUpdatedAt ?? now;
+    } else {
+      a.exposure = answer.familiarity;
+      a.exposureSource = "reported";
+      a.exposureUpdatedAt = now;
+    }
     a.reflection.messages.push({
       id: answer.id,
       role: "user",
       kind: "intake",
-      text: intakeMessage(answer),
+      text: intakeMessage(answer, { isRevisit: revisit }),
       createdAt: now,
     });
     if (mode === "skip-coaching") {
@@ -169,7 +177,9 @@ export async function saveReflectionIntake(
       a.learningExit = { reason: "skipped", at: now };
     }
     await db.save(a);
-    if (!a.demonstration) await db.ratings.enqueueRatingJob(a.id, now);
+    if (!a.demonstration && !revisit) {
+      await db.ratings.enqueueRatingJob(a.id, now);
+    }
     return a;
   });
   kickoffBackgroundRatingDrain(db);
@@ -179,10 +189,13 @@ export async function saveReflectionIntake(
 export async function skipReflectionCheckIn(
   db: AttemptStore,
   id: string,
-  familiarity: "new" | "revisit" | "solved",
+  familiarity?: "new" | "revisit" | "solved",
   now = Date.now(),
 ) {
-  if (!["new", "revisit", "solved"].includes(familiarity)) {
+  if (
+    familiarity !== undefined &&
+    !["new", "revisit", "solved"].includes(familiarity)
+  ) {
     throw new Error("Choose your prior familiarity before skipping check-in.");
   }
   const updated = await db.transaction(async () => {
@@ -190,24 +203,38 @@ export async function skipReflectionCheckIn(
     if (a.phase !== "review" || !a.sealed) {
       throw new Error("Finish and save the assessment before settling check-in.");
     }
+    const revisit = isRevisitAttempt(a);
+    if (!revisit && !familiarity) {
+      throw new Error("Choose your prior familiarity before skipping check-in.");
+    }
     a.reflection ??= { messages: [] };
     if (a.reflection.intake) {
       a.reflection.coachingDeferred = false;
       a.phase = "complete";
       a.learningExit = { reason: "skipped", at: now };
       await db.save(a);
-      if (!a.demonstration) await db.ratings.enqueueRatingJob(a.id, now);
+      if (!a.demonstration && !revisit) {
+        await db.ratings.enqueueRatingJob(a.id, now);
+      }
       return a;
     }
     a.reflection.checkInSkippedAt = now;
     a.reflection.coachingDeferred = false;
-    a.exposure = familiarity;
-    a.exposureSource = "reported";
-    a.exposureUpdatedAt = now;
+    if (revisit) {
+      a.exposure = familiarity ?? "revisit";
+      a.exposureSource = "remembered";
+      a.exposureUpdatedAt = a.exposureUpdatedAt ?? now;
+    } else {
+      a.exposure = familiarity!;
+      a.exposureSource = "reported";
+      a.exposureUpdatedAt = now;
+    }
     a.phase = "complete";
     a.learningExit = { reason: "skipped", at: now };
     await db.save(a);
-    if (!a.demonstration) await db.ratings.enqueueRatingJob(a.id, now);
+    if (!a.demonstration && !revisit) {
+      await db.ratings.enqueueRatingJob(a.id, now);
+    }
     return a;
   });
   kickoffBackgroundRatingDrain(db);

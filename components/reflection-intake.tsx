@@ -16,6 +16,7 @@ import { migrateLegacyDuoStorage } from "@/lib/browser-data";
 import { attemptCompletionSummary } from "@/lib/assessment-completion";
 import {
   familiarityLabels,
+  isRevisitAttempt,
   reflectionIntakeSchemaForAttempt,
 } from "@/lib/reflection-intake";
 
@@ -45,6 +46,11 @@ export default function ReflectionIntakeForm({
   const [saving, setSaving] = useState<string | null>(null);
   const completion = attemptCompletionSummary(attempt);
   const incomplete = completion.incomplete;
+  const isRevisit = isRevisitAttempt(attempt);
+  const priorComplexity = attempt.revisitOf?.priorComplexity;
+  const priorRuntime = priorComplexity?.timeComplexity?.trim() ?? "";
+  const priorSpace = priorComplexity?.spaceComplexity?.trim() ?? "";
+  const hasPriorComplexity = Boolean(priorRuntime || priorSpace);
   const storageKey = `c2c-reflection-intake-${attempt.id}`;
   useEffect(() => {
     migrateLegacyDuoStorage();
@@ -75,7 +81,7 @@ export default function ReflectionIntakeForm({
   }, [storageKey]);
   const answers = {
     id: requestId,
-    familiarity,
+    ...(isRevisit ? {} : { familiarity }),
     ...(incomplete ? { intendedImplementation } : {}),
     spaceComplexity: space,
     timeComplexity: runtime,
@@ -98,6 +104,8 @@ export default function ReflectionIntakeForm({
     loaded && reflectionIntakeSchemaForAttempt(attempt).safeParse(answers).success;
   const hasFamiliarity =
     loaded && ["new", "revisit", "solved"].includes(familiarity);
+  const canSkipCheckIn = loaded && (isRevisit || hasFamiliarity);
+  const fieldNum = (index: number) => (isRevisit ? index : index + 1);
   const prepared = attempt.reflection?.analysisReady;
   const statusBadgeLabel = completion.hasPendingSubmit
     ? "Checking submission…"
@@ -127,10 +135,13 @@ export default function ReflectionIntakeForm({
     }
   };
   const submitSkipCheckIn = async () => {
-    if (!hasFamiliarity || saving) return;
+    if (!canSkipCheckIn || saving) return;
     setSaving("skip-checkin");
     try {
-      await onSave({ action: "skip-checkin", familiarity });
+      await onSave({
+        action: "skip-checkin",
+        ...(isRevisit ? {} : { familiarity }),
+      });
       try {
         localStorage.removeItem(storageKey);
       } catch {}
@@ -147,8 +158,13 @@ export default function ReflectionIntakeForm({
     >
       <div className="reflection-intake-heading">
         <Title order={2} size="h3">
-          Quick check-in
+          {isRevisit ? "Follow-up check-in" : "Quick check-in"}
         </Title>
+        {isRevisit && attempt.revisitOf?.direction && (
+          <Badge size="sm" variant="light" mt={6} maw="100%">
+            Revisit · {attempt.revisitOf.direction}
+          </Badge>
+        )}
         {incomplete && (
           <Badge
             size="sm"
@@ -164,7 +180,9 @@ export default function ReflectionIntakeForm({
         <Text c="dimmed" size="sm" mt={4}>
           {incomplete
             ? "No passing submission was recorded. Share what you were aiming to build plus your complexity estimates so Cue has context."
-            : "Review your solution, then share three quick answers."}
+            : isRevisit
+              ? "Review your revisit solution and confirm or update your complexity estimates."
+              : "Review your solution, then share three quick answers."}
         </Text>
       </div>
       <form
@@ -176,26 +194,28 @@ export default function ReflectionIntakeForm({
       >
         <div className="reflection-intake-fields">
           <Stack gap="md">
-            <Radio.Group
-              label="1. Have you seen or solved this problem before?"
-              value={familiarity}
-              onChange={setFamiliarity}
-              required
-            >
-              <Group mt="sm" gap="md">
-                {Object.entries(familiarityLabels).map(([value, label]) => (
-                  <Radio
-                    key={value}
-                    value={value}
-                    label={label}
-                    disabled={!!saving}
-                  />
-                ))}
-              </Group>
-            </Radio.Group>
+            {!isRevisit && (
+              <Radio.Group
+                label="1. Have you seen or solved this problem before?"
+                value={familiarity}
+                onChange={setFamiliarity}
+                required
+              >
+                <Group mt="sm" gap="md">
+                  {Object.entries(familiarityLabels).map(([value, label]) => (
+                    <Radio
+                      key={value}
+                      value={value}
+                      label={label}
+                      disabled={!!saving}
+                    />
+                  ))}
+                </Group>
+              </Radio.Group>
+            )}
             {incomplete && (
               <Textarea
-                label="2. How did you intend to implement your solution?"
+                label={`${fieldNum(1)}. How did you intend to implement your solution?`}
                 description="Briefly describe the approach you were working toward, what remained to finish, or where you got stuck."
                 placeholder="Outline the data structures, steps, or edge cases you had in mind — or say “I wasn’t sure how to start.”"
                 required
@@ -210,11 +230,35 @@ export default function ReflectionIntakeForm({
                 disabled={!!saving}
               />
             )}
+            {isRevisit && hasPriorComplexity && (
+              <div className="reflection-intake-prior-complexity">
+                <Group justify="space-between" align="center" gap="xs" mb={4}>
+                  <Text size="xs" c="dimmed">
+                    Previous round:
+                    {priorRuntime ? ` Time ${priorRuntime}` : ""}
+                    {priorRuntime && priorSpace ? " ·" : ""}
+                    {priorSpace ? ` Space ${priorSpace}` : ""}
+                  </Text>
+                  <Button
+                    type="button"
+                    variant="light"
+                    size="compact-xs"
+                    disabled={!!saving}
+                    onClick={() => {
+                      if (priorRuntime) setRuntime(priorRuntime);
+                      if (priorSpace) setSpace(priorSpace);
+                    }}
+                  >
+                    Copy previous round&apos;s complexity
+                  </Button>
+                </Group>
+              </div>
+            )}
             <Textarea
               label={
                 incomplete
-                  ? "3. What is your intended solution’s runtime complexity?"
-                  : "2. What is your solution’s runtime complexity?"
+                  ? `${fieldNum(2)}. What is your intended solution’s runtime complexity?`
+                  : `${fieldNum(1)}. What is your solution’s runtime complexity?`
               }
               description={
                 incomplete
@@ -234,8 +278,8 @@ export default function ReflectionIntakeForm({
             <Textarea
               label={
                 incomplete
-                  ? "4. What is your intended solution’s auxiliary space complexity?"
-                  : "3. What is your solution’s auxiliary space complexity?"
+                  ? `${fieldNum(3)}. What is your intended solution’s auxiliary space complexity?`
+                  : `${fieldNum(2)}. What is your solution’s auxiliary space complexity?`
               }
               description={
                 incomplete
@@ -324,11 +368,11 @@ export default function ReflectionIntakeForm({
             variant="subtle"
             size="compact-sm"
             className="reflection-intake-skip"
-            disabled={!hasFamiliarity || !!saving}
+            disabled={!canSkipCheckIn || !!saving}
             loading={saving === "skip-checkin"}
             onClick={() => void submitSkipCheckIn()}
           >
-            {hasFamiliarity
+            {canSkipCheckIn
               ? "Skip check-in (unlock next problem)"
               : "Select familiarity above to skip check-in"}
           </Button>

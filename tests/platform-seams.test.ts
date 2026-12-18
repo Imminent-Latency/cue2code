@@ -792,3 +792,76 @@ test("managed AI preferences hide configuration and accept only explicit prefere
     assert.deepEqual(saved, preference);
   });
 });
+
+test("OpenAiCompatRuntime forwards rootAttemptId onto LlmRequestContext for revisit bundling", async () => {
+  const recorded: Array<{ attemptId?: string; rootAttemptId?: string }> = [];
+  const prevDirect = process.env.C2C_LOCAL_LLM_DIRECT;
+  process.env.C2C_LOCAL_LLM_DIRECT = "1";
+  const mockServer = http.createServer((_req, res) => {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ ok: true }) } }],
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => mockServer.listen(0, "127.0.0.1", resolve));
+  const addr = mockServer.address();
+  const baseUrl =
+    addr && typeof addr === "object" ? `http://127.0.0.1:${addr.port}/v1` : "";
+  try {
+    await withPlatformContext(
+      {
+        readOpenAiCompatProviders: () => [
+          {
+            id: "gw-root",
+            name: "Root Mock",
+            baseUrl,
+            enabled: true,
+            builtIn: false,
+            apiKeyRequired: false,
+            supportsOllamaTagsFallback: false,
+            requiresExtension: false,
+            resolvedApiKey: "k-root",
+            apiKeySource: "saved" as const,
+            defaultHeaders: {},
+            models: ["m1"],
+            structuredOutputs: "auto" as const,
+          },
+        ],
+        llmGateway: {
+          async beforeRequest(ctx: LlmRequestContext) {
+            recorded.push({
+              attemptId: ctx.attemptId,
+              rootAttemptId: ctx.rootAttemptId,
+            });
+            return {};
+          },
+        },
+      },
+      async () => {
+        const { z } = await import("zod");
+        const rt = new OpenAiCompatRuntime();
+        const session = await rt.openSession({
+          modelId: "openai-compat/gw-root/m1",
+          effort: "low",
+          baseInstructions: "Return json",
+          outputSchema: z.object({ ok: z.boolean() }),
+          dynamicTools: [],
+          handleTool: async () => ({ ok: false, data: {} }),
+          attemptId: "revisit-att-2",
+          rootAttemptId: "root-att-1",
+        });
+        const res = await session.promptTurn("hi", { timeoutMs: 5000 });
+        assert.equal(res.value.ok, true);
+        assert.deepEqual(recorded, [
+          { attemptId: "revisit-att-2", rootAttemptId: "root-att-1" },
+        ]);
+      },
+    );
+  } finally {
+    if (prevDirect === undefined) delete process.env.C2C_LOCAL_LLM_DIRECT;
+    else process.env.C2C_LOCAL_LLM_DIRECT = prevDirect;
+    mockServer.close();
+  }
+});

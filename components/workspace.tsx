@@ -392,6 +392,7 @@ export default function Workspace({
   const storageMode = useRef<"practice" | "test">("practice");
   const activeProfileIdRef = useRef("default");
   const [attempt, setAttempt] = useState<Attempt>();
+  const [revisitChain, setRevisitChain] = useState<Attempt[]>([]);
   const [source, setSource] = useState("");
   useRegisterReportContext("workspace", () => ({
     view,
@@ -705,9 +706,12 @@ export default function Workspace({
   const refreshAttempt = async (isCurrent = () => true) => {
     if (!active.current) return;
     const id = active.current.id;
-    const { attempt: rawAttempt } = await api("/api/attempts/" + id);
+    const { attempt: rawAttempt, revisitChain: rawChain } = await api(
+      "/api/attempts/" + id,
+    );
     const a = await hydrateAttempt(rawAttempt);
     if (active.current?.id === id && isCurrent()) {
+      if (Array.isArray(rawChain)) setRevisitChain(rawChain);
       const current =
         recorder.current?.attempt.id === id
           ? recorder.current.acceptAttempt(a)
@@ -778,7 +782,8 @@ export default function Workspace({
       setBusy("Recovering your session");
       setError("");
       try {
-        const { attempt: rawAttempt, serverTime } = await api("/api/attempts/" + id);
+        const { attempt: rawAttempt, serverTime, revisitChain: rawChain } =
+          await api("/api/attempts/" + id);
         let hydratedProblem = await hydrateProblemFromCache(rawAttempt.problem);
         if (
           !hydratedProblem.content &&
@@ -814,6 +819,7 @@ export default function Workspace({
         if (owned) await r.recover();
         const recovered = r.attempt;
         active.current = recovered;
+        setRevisitChain(Array.isArray(rawChain) ? rawChain : []);
         setAttempt(recovered);
         setSource(recovered.source);
         setView("attempt");
@@ -1214,8 +1220,11 @@ export default function Workspace({
         const result = await api("/api/attempts/" + a.id, { action: "finish" });
         if (!result.attempt.sealed)
           await api("/api/attempts/" + a.id, { action: "seal" });
-        const { attempt: doneRaw } = await api("/api/attempts/" + a.id);
+        const { attempt: doneRaw, revisitChain: rawChain } = await api(
+          "/api/attempts/" + a.id,
+        );
         const done = await hydrateAttempt(doneRaw);
+        if (Array.isArray(rawChain)) setRevisitChain(rawChain);
         setAttempt(done);
         setSource(done.source);
         r.attempt = done;
@@ -2197,6 +2206,7 @@ export default function Workspace({
             }
           : {}),
       });
+      setRevisitChain([]);
       await activateAttempt(a, serverTime, selected);
     } catch (e) {
       showError(e);
@@ -2221,6 +2231,13 @@ export default function Workspace({
       const { attempt: next, serverTime } = await api(
         "/api/attempts/" + sourceAttempt.id,
         { action: "start-revisit", ...opts },
+      );
+      setRevisitChain((prev) =>
+        sourceAttempt.revisitOf
+          ? prev.some((x) => x.id === sourceAttempt.id)
+            ? prev
+            : [...prev, sourceAttempt]
+          : [sourceAttempt],
       );
       await activateAttempt(next, serverTime, sourceAttempt.problem);
     } catch (e) {
@@ -2546,6 +2563,7 @@ export default function Workspace({
     owner.current = false;
     active.current = undefined;
     setAttempt(undefined);
+    setRevisitChain([]);
     setSource("");
     setSelected(undefined);
     setSelectedPrescription(undefined);
@@ -3559,6 +3577,7 @@ export default function Workspace({
           ) : (
             <Review
               attempt={attempt}
+              priorRounds={revisitChain}
               busy={!!busy}
               stopping={agentStopping}
               onMutate={mutation}
@@ -4316,6 +4335,7 @@ function Assessment({
 
 function Review({
   attempt: a,
+  priorRounds,
   busy,
   stopping,
   onMutate,
@@ -4326,6 +4346,7 @@ function Review({
   onRevisit,
 }: {
   attempt: Attempt;
+  priorRounds?: Attempt[];
   busy: boolean;
   stopping: boolean;
   onMutate: (b: unknown) => Promise<void>;
@@ -4542,6 +4563,7 @@ function Review({
   return (
     <ReflectionWorkspace
       attempt={a}
+      priorRounds={priorRounds}
       busy={busy}
       stopping={stopping}
       onMutate={onMutate}

@@ -57,8 +57,9 @@ import {
 } from "@/lib/timeline-markers";
 import ReflectionIntakeForm from "./reflection-intake";
 import { needsReflectionIntake } from "@/lib/reflection-intake";
+import { attemptCompletionSummary } from "@/lib/assessment-completion";
 import type { CoachRequest } from "./focused-learning";
-import type { Attempt, ReplayFocus } from "@/lib/types";
+import type { Attempt, ReflectionMessage, ReplayFocus } from "@/lib/types";
 import { replay } from "@/lib/recording";
 import { pauseMetadata, solvingTime } from "@/lib/assessment-time";
 import { computeRevisitPlan } from "@/lib/revisit-clock";
@@ -91,6 +92,7 @@ const time = (ms: number) =>
 
 export default function ReflectionWorkspace({
   attempt: a,
+  priorRounds = [],
   busy,
   stopping = false,
   onAgent,
@@ -101,6 +103,7 @@ export default function ReflectionWorkspace({
   onError,
 }: {
   attempt: Attempt;
+  priorRounds?: Attempt[];
   busy: boolean;
   stopping?: boolean;
   onAgent: (
@@ -122,16 +125,40 @@ export default function ReflectionWorkspace({
   }) => Promise<void> | void;
   onError: (error: unknown) => void;
 }) {
-  const total = recordingDuration(a);
-  const pauses = pauseMetadata(a);
+  const chainRounds = useMemo(() => {
+    const seen = new Set<string>();
+    const ordered: Attempt[] = [];
+    for (const round of priorRounds) {
+      if (round.id === a.id || seen.has(round.id)) continue;
+      seen.add(round.id);
+      ordered.push(round);
+    }
+    ordered.push(a);
+    return ordered;
+  }, [priorRounds, a]);
+  const priorRoundList = useMemo(() => chainRounds.slice(0, -1), [chainRounds]);
+  const [activeReplayId, setActiveReplayId] = useState(a.id);
+  useEffect(() => {
+    setActiveReplayId(a.id);
+  }, [a.id]);
+  const replayAttempt =
+    chainRounds.find((round) => round.id === activeReplayId) ?? a;
+  const total = recordingDuration(replayAttempt);
+  const pauses = pauseMetadata(replayAttempt);
   const eventTimes = useMemo(
     () =>
-      a.events.map((e) => ({ seq: e.seq, elapsedMs: solvingTime(a, e.at) })),
-    [a.events, a.pauses, a.endedAt],
+      replayAttempt.events.map((e) => ({
+        seq: e.seq,
+        elapsedMs: solvingTime(replayAttempt, e.at),
+      })),
+    [replayAttempt.events, replayAttempt.pauses, replayAttempt.endedAt],
   );
-  const [playhead, setPlayhead] = useState(total);
+  const [playhead, setPlayhead] = useState(() => recordingDuration(a));
   const [selectedSeq, setSelectedSeq] = useState<number | null>(a.lastSeq);
-  const [range, setRange] = useState<[number, number]>([0, total]);
+  const [range, setRange] = useState<[number, number]>(() => [
+    0,
+    recordingDuration(a),
+  ]);
   const [playing, setPlaying] = useState(false);
   const [playbackEpoch, setPlaybackEpoch] = useState(0);
   const [focusOwner, setFocusOwner] = useState<string>();
@@ -197,11 +224,19 @@ export default function ReflectionWorkspace({
     busy,
     pending: Boolean(pending),
     optimizationDeferredAt: a.reflection?.optimizationDeferredAt,
+    incomplete: attemptCompletionSummary(a).incomplete,
   });
-  const reviewFlags = useAttemptReviewFlags(a.id);
+  const replayLast = latestReflection(replayAttempt);
+  const replayEvaluation = replayLast
+    ? replayAttempt.evaluations[
+        replayLast.evaluationRevision ?? replayAttempt.evaluations.length - 1
+      ]
+    : replayAttempt.evaluations[replayAttempt.evaluations.length - 1];
+  const reviewFlags = useAttemptReviewFlags(replayAttempt.id);
   const timeline = useMemo(
-    () => buildTimelineProjection(a, evaluation, reviewFlags),
-    [a, evaluation, reviewFlags],
+    () =>
+      buildTimelineProjection(replayAttempt, replayEvaluation, reviewFlags),
+    [replayAttempt, replayEvaluation, reviewFlags],
   );
   const [editorPreferences] = useEditorPreferences();
   const wbTokens = useMemo(() => {
@@ -224,8 +259,9 @@ export default function ReflectionWorkspace({
     eventTimes.findLast((e) => e.elapsedMs <= playhead)?.seq ??
     0;
   const lang = languageConfig(a.language);
-  const code = useMemo(() => replay(a, seq), [a, seq]);
-  const chatEditor = useEditorChat(code, lang.id);
+  const replayLang = languageConfig(replayAttempt.language);
+  const code = useMemo(() => replay(replayAttempt, seq), [replayAttempt, seq]);
+  const chatEditor = useEditorChat(code, replayLang.id);
   const [sessionFeedbackModalOpen, setSessionFeedbackModalOpen] =
     useState(false);
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
@@ -234,16 +270,16 @@ export default function ReflectionWorkspace({
   );
   const { itemsByKey: feedbackByKey, ensureAttempt } = useAiFeedbackLookup();
   useEffect(() => {
-    ensureAttempt(a.id);
-  }, [ensureAttempt, a.id]);
+    for (const round of chainRounds) ensureAttempt(round.id);
+  }, [ensureAttempt, chainRounds]);
   useRegisterReportContext(`reflection:${a.id}`, () => ({
     view: "reflection",
     attemptId: a.id,
     problemTitle: a.problem.title,
     codeSnapshot: {
       source: code,
-      language: lang.id,
-      filePath: lang.filename,
+      language: replayLang.id,
+      filePath: replayLang.filename,
     },
   }));
   useEffect(() => {
@@ -253,7 +289,7 @@ export default function ReflectionWorkspace({
     focused && focused.endSeq > focused.startSeq
       ? focused.startSeq
       : Math.max(0, seq - 1);
-  const event = a.events.find((e) => e.seq === seq);
+  const event = replayAttempt.events.find((e) => e.seq === seq);
   const safe = (fn: () => Promise<void>) => void fn().catch(onError);
   const hasReflectionReply = messages.some(
     (m) => m.role === "assistant" && m.kind !== "intake",
@@ -278,7 +314,7 @@ export default function ReflectionWorkspace({
       canTransitionToComplete(a) &&
       (closed || hasReflectionReply),
   );
-  const revisitSlot = !canStartRevisit
+  const revisitSlot = !canStartRevisit || !controls.suggestInlineRevisit
     ? null
     : closed
       ? "closed"
@@ -289,9 +325,15 @@ export default function ReflectionWorkspace({
           : ready
             ? "ready"
             : null;
-  const revisitButton = revisitSlot ? (
+  const roundVerdict = (round: Attempt): string | null =>
+    attemptCompletionSummary(round).latestSubmitVerdict;
+  const revisitButton = canStartRevisit ? (
     <Button
-      className="button secondary"
+      className={
+        !revisitSlot
+          ? "button secondary reflection-toolbar-revisit"
+          : "button secondary"
+      }
       disabled={busy || sending || movingOn || !!pending}
       title={
         revisitPlan.clockSource === "remaining"
@@ -379,38 +421,60 @@ export default function ReflectionWorkspace({
     setPlayhead(at);
     setSelectedSeq(null);
   };
+  const selectReplayRound = (
+    target: Attempt,
+    focusToShow?: ReplayFocus,
+    owner?: string,
+    autoplay = true,
+    revealCode = true,
+  ) => {
+    const targetTotal = recordingDuration(target);
+    setActiveReplayId(target.id);
+    if (revealCode) setLeftPane("code");
+    setSelectedTimelineId(undefined);
+    setDiff(false);
+    setPlaybackEpoch((n) => n + 1);
+    if (!focusToShow) {
+      setFocused(null);
+      setFocusOwner(undefined);
+      setRange([0, targetTotal]);
+      setLoop(false);
+      setPlaying(false);
+      setSelectedSeq(target.lastSeq);
+      setPlayhead(targetTotal);
+      return;
+    }
+    const state = coachReplayState(target, focusToShow);
+    const [start, end] = state.range;
+    setFocused(focusToShow);
+    setFocusOwner(owner);
+    setSelectedSeq(autoplay ? state.seq : focusToShow.startSeq);
+    setPlayhead(autoplay ? state.at : start);
+    if (focusToShow.startSeq !== focusToShow.endSeq) {
+      setRange([start, end]);
+      setLoop(autoplay && state.loop);
+      setPlaying(autoplay && state.playing);
+    } else {
+      setRange([0, targetTotal]);
+      setLoop(false);
+      setPlaying(false);
+    }
+  };
   const showFocus = (
     focus: ReplayFocus,
     autoplay = true,
     owner?: string,
     revealCode = true,
+    target: Attempt = replayAttempt,
   ) => {
-    const state = coachReplayState(a, focus);
-    const [start, end] = state.range;
-    if (revealCode) setLeftPane("code");
-    setFocused(focus);
-    setFocusOwner(owner);
-    setSelectedTimelineId(undefined);
-    setDiff(false);
-    setPlaybackEpoch((n) => n + 1);
-    setSelectedSeq(autoplay ? state.seq : focus.startSeq);
-    setPlayhead(autoplay ? state.at : start);
-    if (focus.startSeq !== focus.endSeq) {
-      setRange([start, end]);
-      setLoop(autoplay && state.loop);
-      setPlaying(autoplay && state.playing);
-    } else {
-      setRange([0, total]);
-      setLoop(false);
-      setPlaying(false);
-    }
+    selectReplayRound(target, focus, owner, autoplay, revealCode);
   };
   const jumpToSeq = (targetSeq: number) => {
-    const bounded = Math.max(0, Math.min(a.lastSeq, targetSeq));
+    const bounded = Math.max(0, Math.min(replayAttempt.lastSeq, targetSeq));
     setPlaying(false);
     setDiff(false);
     setSelectedSeq(bounded);
-    setPlayhead(timeAtSequence(a, bounded));
+    setPlayhead(timeAtSequence(replayAttempt, bounded));
   };
   const selectTimelineItem = (item: TimelineSelection) => {
     const hasSpan = item.endSeq > item.startSeq;
@@ -421,29 +485,40 @@ export default function ReflectionWorkspace({
       mode: hasSpan ? "range" : "snapshot",
       label: item.label,
     };
-    showFocus(focus, false);
+    showFocus(focus, false, undefined, true, replayAttempt);
     if (hasSpan) {
       const inspectSeq = item.pauseSeq ?? item.endSeq;
       setSelectedSeq(inspectSeq);
-      setPlayhead(timeAtSequence(a, inspectSeq));
+      setPlayhead(timeAtSequence(replayAttempt, inspectSeq));
     }
     setSelectedTimelineId(item.id);
   };
-  const pauseAtFocus = (focus: ReplayFocus) => {
-    const seq = replayPauseSequence(a, focus);
+  const pauseAtFocus = (
+    focus: ReplayFocus,
+    target: Attempt = replayAttempt,
+  ) => {
+    const seqToPause = replayPauseSequence(target, focus);
+    setActiveReplayId(target.id);
     setPlaying(false);
     setDiff(false);
-    setSelectedSeq(seq);
-    setPlayhead(timeAtSequence(a, seq));
+    setSelectedSeq(seqToPause);
+    setPlayhead(timeAtSequence(target, seqToPause));
   };
-  const isPlayingFocus = (id: string, focus: ReplayFocus) => {
-    const [start, end] = focusTimes(a, focus);
+  const isPlayingFocus = (
+    id: string,
+    focus: ReplayFocus,
+    target: Attempt = replayAttempt,
+  ) => {
+    if (replayAttempt.id !== target.id) return false;
+    const [start, end] = focusTimes(target, focus);
     return (
       playing && focusOwner === id && range[0] === start && range[1] === end
     );
   };
-  const canReplayFocus = (focus: ReplayFocus) =>
-    coachReplayState(a, focus).playing;
+  const canReplayFocus = (
+    focus: ReplayFocus,
+    target: Attempt = replayAttempt,
+  ) => coachReplayState(target, focus).playing;
   useEffect(() => {
     migrateLegacyDuoStorage();
     try {
@@ -482,7 +557,7 @@ export default function ReflectionWorkspace({
     )
       return;
     followed.current = last.id;
-    showFocus(last.focus, true, last.id, false);
+    showFocus(last.focus, true, last.id, false, a);
   }, [last?.id, follow, preferencesReady]);
   useEffect(() => {
     if (request.current && messages.some((m) => m.id === request.current!.id)) {
@@ -545,17 +620,21 @@ export default function ReflectionWorkspace({
       return;
     }
     setPlaying(false);
-    const message =
+    const anchoredToCurrent = activeReplayId === a.id;
+    const sendSeq = anchoredToCurrent ? seq : a.lastSeq;
+    const message: CoachRequest & { fromDraft: boolean } =
       request.current?.text === text && request.current.fromDraft === !isPreset
         ? request.current
         : {
             id: crypto.randomUUID(),
             text,
             fromDraft: !isPreset,
-            editor: { ...context, source: "recording" as const, seq },
+            ...(anchoredToCurrent
+              ? { editor: { ...context, source: "recording" as const, seq: sendSeq } }
+              : {}),
             focus: {
-              startSeq: seq,
-              endSeq: seq,
+              startSeq: sendSeq,
+              endSeq: sendSeq,
               mode: "snapshot" as const,
               label: "Learner's selected moment",
             },
@@ -576,6 +655,84 @@ export default function ReflectionWorkspace({
       input.current?.focus();
     }
   };
+  const renderReflectionMessage = (
+    round: Attempt,
+    m: ReflectionMessage,
+    key: string,
+  ) => (
+    <article
+      className={"reflection-message " + m.role}
+      key={key}
+      data-report-region={
+        m.role === "assistant" ? "reflection-message" : undefined
+      }
+      data-report-label={
+        m.role === "assistant" ? "Reflection reply from Cue" : undefined
+      }
+      data-report-attempt-id={round.id}
+      data-report-message-id={m.id}
+      data-report-trace-id={m.research?.traceId}
+    >
+      <span className="reflection-speaker">
+        {m.role === "user" ? "You" : "Cue"}
+      </span>
+      <CoachText sources={m.research?.sources}>{m.text}</CoachText>
+      {m.role === "assistant" && m.focus && (
+        <Button
+          className="button secondary"
+          title={
+            isPlayingFocus(m.id, m.focus, round)
+              ? `Pause at ${time(timeAtSequence(round, replayPauseSequence(round, m.focus)))} · Key moment for this question`
+              : canReplayFocus(m.focus, round)
+                ? "Loop this region of your recording"
+                : "Show this recorded snapshot"
+          }
+          onClick={() =>
+            isPlayingFocus(m.id, m.focus!, round)
+              ? pauseAtFocus(m.focus!, round)
+              : showFocus(m.focus!, true, m.id, true, round)
+          }
+        >
+          {isPlayingFocus(m.id, m.focus, round) ? (
+            <Pause size={14} />
+          ) : (
+            <Play size={14} />
+          )}
+          {!canReplayFocus(m.focus, round)
+            ? "Show this moment"
+            : isPlayingFocus(m.id, m.focus, round)
+              ? "Pause at key moment"
+              : "Replay this range"}
+        </Button>
+      )}
+      {m.role === "assistant" && (
+        <ApproachContext
+          attempt={round}
+          development={round.evaluations[m.evaluationRevision ?? -1]?.development}
+          onFocus={(focus) => showFocus(focus, true, m.id, true, round)}
+        />
+      )}
+      <SavedCodeContext context={m.editor} />
+      <ResearchSources research={m.research} />
+      {m.role === "assistant" && (
+        <>
+          <AgentActivity
+            attemptId={round.id}
+            feature="reflection"
+            traceId={m.research?.traceId}
+          />
+          <AiFeedbackPrompt
+            variant="inline"
+            target={{
+              kind: "reflection-message",
+              attemptId: round.id,
+              messageId: m.id,
+            }}
+          />
+        </>
+      )}
+    </article>
+  );
   return (
     <section
       className="reflection-workspace"
@@ -600,6 +757,7 @@ export default function ReflectionWorkspace({
           </span>
         </div>
         <div className="reflection-toolbar-report">
+          {canStartRevisit && !revisitSlot && revisitButton}
           <ReportProblemButton compact />
         </div>
       </header>
@@ -630,7 +788,7 @@ export default function ReflectionWorkspace({
                   }
                   onClick={() => setLeftPane("code")}
                 >
-                  <FileTypeIcon filePath={lang.filename} size={15} /> {lang.filename}
+                  <FileTypeIcon filePath={replayLang.filename} size={15} /> {replayLang.filename}
                 </button>
                 <button
                   type="button"
@@ -651,7 +809,7 @@ export default function ReflectionWorkspace({
               </div>
               <span>
                 {leftPane === "code"
-                  ? `Recorded solution · ${lang.badge}`
+                  ? `Recorded solution · ${replayLang.badge}`
                   : a.problem.difficulty
                     ? `${a.problem.difficulty} · ${a.problem.questionId === "demo" ? "Demo exercise" : "LeetCode"}`
                     : "Problem statement"}
@@ -695,6 +853,39 @@ export default function ReflectionWorkspace({
                 )}
               </div>
             </div>
+            {leftPane === "code" && chainRounds.length > 1 && (
+              <div
+                className="reflection-round-switcher"
+                role="tablist"
+                aria-label="Practice rounds"
+              >
+                {chainRounds.map((round, idx) => {
+                  const isActive = replayAttempt.id === round.id;
+                  const verdict = roundVerdict(round);
+                  const label =
+                    idx === chainRounds.length - 1
+                      ? `Round ${idx + 1} · Current`
+                      : `Round ${idx + 1}`;
+                  return (
+                    <button
+                      key={round.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      className={
+                        isActive
+                          ? "reflection-round-tab active"
+                          : "reflection-round-tab"
+                      }
+                      onClick={() => selectReplayRound(round)}
+                    >
+                      <span>{label}</span>
+                      {verdict && <small>{verdict}</small>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {leftPane === "problem" ? (
               <div
                 className="reflection-problem-pane"
@@ -725,16 +916,16 @@ export default function ReflectionWorkspace({
                   </CoachText>
                 </span>
                 <small>
-                  {time(timeAtSequence(a, focused.startSeq))}
+                  {time(timeAtSequence(replayAttempt, focused.startSeq))}
                   {focused.startSeq !== focused.endSeq
-                    ? "–" + time(timeAtSequence(a, focused.endSeq))
+                    ? "–" + time(timeAtSequence(replayAttempt, focused.endSeq))
                     : ""}
                 </small>
               </div>
             )}
             {selectedTimelineItem && (
               <TimelineInspectorCard
-                attempt={a}
+                attempt={replayAttempt}
                 item={selectedTimelineItem}
                 items={timeline.chronologicalItems}
                 diffActive={diff}
@@ -748,13 +939,15 @@ export default function ReflectionWorkspace({
                     selectedTimelineItem.endSeq > selectedTimelineItem.startSeq
                   ) {
                     setSelectedSeq(selectedTimelineItem.endSeq);
-                    setPlayhead(timeAtSequence(a, selectedTimelineItem.endSeq));
+                    setPlayhead(
+                      timeAtSequence(replayAttempt, selectedTimelineItem.endSeq),
+                    );
                   }
                   setDiff(!diff);
                 }}
                 onReplayRange={(focus) => {
                   const keepId = selectedTimelineItem.id;
-                  showFocus(focus, true, keepId);
+                  showFocus(focus, true, keepId, true, replayAttempt);
                   setSelectedTimelineId(keepId);
                 }}
                 onClose={() => setSelectedTimelineId(undefined)}
@@ -763,12 +956,16 @@ export default function ReflectionWorkspace({
             <div className="reflection-editor">
               <CodeEditor
                 value={code}
-                language={lang.id}
+                language={replayLang.id}
                 supportContext={{
-                  initialSource: a.initialSource,
-                  supportCode: a.problem.supportCode?.[lang.id],
+                  initialSource: replayAttempt.initialSource,
+                  supportCode: replayAttempt.problem.supportCode?.[replayLang.id],
                 }}
-                reviewTarget={{ attemptId: a.id, source: "recording", seq }}
+                reviewTarget={{
+                  attemptId: replayAttempt.id,
+                  source: "recording",
+                  seq,
+                }}
                 selectionResetKey={playbackEpoch}
                 disableLsp
                 readOnly
@@ -782,9 +979,14 @@ export default function ReflectionWorkspace({
                   chatEditor.requestHelp(context);
                 }}
                 helpDisabled={
-                  intakeActive || closed || busy || sending || !!pending
+                  intakeActive ||
+                  closed ||
+                  busy ||
+                  sending ||
+                  !!pending ||
+                  activeReplayId !== a.id
                 }
-                diffFrom={diff ? replay(a, compareSeq) : undefined}
+                diffFrom={diff ? replay(replayAttempt, compareSeq) : undefined}
               />
             </div>
             <div className="reflection-timeline">
@@ -817,7 +1019,7 @@ export default function ReflectionWorkspace({
                     <span className="reflection-event">
                       {seq === 0
                         ? "Initial source"
-                        : seq === a.lastSeq
+                        : seq === replayAttempt.lastSeq
                           ? "Final source"
                           : event?.type}
                     </span>
@@ -893,10 +1095,10 @@ export default function ReflectionWorkspace({
                 }}
                 onLoopWindow={(w) => {
                   setPlaying(false);
-                  const start = timeAtSequence(a, w.startSeq);
+                  const start = timeAtSequence(replayAttempt, w.startSeq);
                   const end = Math.max(
                     Math.min(total, start + 1),
-                    timeAtSequence(a, w.endSeq),
+                    timeAtSequence(replayAttempt, w.endSeq),
                   );
                   setRange([start, end]);
                   setLoop(true);
@@ -988,6 +1190,60 @@ export default function ReflectionWorkspace({
                   className="reflection-conversation"
                 >
                   <div className="reflection-messages">
+                    {priorRoundList.map((round, idx) => {
+                      const roundMessages = (
+                        round.reflection?.messages ?? []
+                      ).filter((m) => m.kind !== "intake");
+                      const verdict = roundVerdict(round);
+                      return (
+                        <div key={round.id} className="reflection-prior-round">
+                          <div className="reflection-round-divider">
+                            <span>
+                              Round {idx + 1}
+                              {round.revisitOf?.direction
+                                ? ` · ${round.revisitOf.direction}`
+                                : ""}
+                              {verdict ? ` · ${verdict}` : ""}
+                            </span>
+                            {activeReplayId !== round.id && (
+                              <button
+                                type="button"
+                                className="text-button"
+                                onClick={() => selectReplayRound(round)}
+                              >
+                                Inspect recording
+                              </button>
+                            )}
+                          </div>
+                          {roundMessages.map((m) =>
+                            renderReflectionMessage(
+                              round,
+                              m,
+                              `${round.id}:${m.id}`,
+                            ),
+                          )}
+                        </div>
+                      );
+                    })}
+                    {priorRoundList.length > 0 && (
+                      <div className="reflection-round-divider is-current">
+                        <span>
+                          Round {chainRounds.length} · Current
+                          {a.revisitOf?.direction
+                            ? ` · ${a.revisitOf.direction}`
+                            : ""}
+                        </span>
+                        {activeReplayId !== a.id && (
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => selectReplayRound(a)}
+                          >
+                            Back to current recording
+                          </button>
+                        )}
+                      </div>
+                    )}
                     {a.reflection?.intake ? (
                       <details className="reflection-familiarity">
                         <summary>Your initial reflection</summary>
@@ -997,7 +1253,7 @@ export default function ReflectionWorkspace({
                         </CoachText>
                         <small>Add any corrections in the conversation.</small>
                       </details>
-                    ) : (
+                    ) : a.revisitOf ? null : (
                       <div className="reflection-familiarity">
                         <strong>Did you recognize this problem?</strong>
                         <div>
@@ -1065,89 +1321,7 @@ export default function ReflectionWorkspace({
                     )}
                     {messages
                       .filter((m) => m.kind !== "intake")
-                      .map((m) => (
-                        <article
-                          className={"reflection-message " + m.role}
-                          key={m.id}
-                          data-report-region={
-                            m.role === "assistant"
-                              ? "reflection-message"
-                              : undefined
-                          }
-                          data-report-label={
-                            m.role === "assistant"
-                              ? "Reflection reply from Cue"
-                              : undefined
-                          }
-                          data-report-attempt-id={a.id}
-                          data-report-message-id={m.id}
-                          data-report-trace-id={m.research?.traceId}
-                        >
-                          <span className="reflection-speaker">
-                            {m.role === "user" ? "You" : "Cue"}
-                          </span>
-                          <CoachText sources={m.research?.sources}>
-                            {m.text}
-                          </CoachText>
-                          {m.role === "assistant" && m.focus && (
-                            <Button
-                              className="button secondary"
-                              title={
-                                isPlayingFocus(m.id, m.focus)
-                                  ? `Pause at ${time(timeAtSequence(a, replayPauseSequence(a, m.focus)))} · Key moment for this question`
-                                  : canReplayFocus(m.focus)
-                                    ? "Loop this region of your recording"
-                                    : "Show this recorded snapshot"
-                              }
-                              onClick={() =>
-                                isPlayingFocus(m.id, m.focus!)
-                                  ? pauseAtFocus(m.focus!)
-                                  : showFocus(m.focus!, true, m.id)
-                              }
-                            >
-                              {isPlayingFocus(m.id, m.focus) ? (
-                                <Pause size={14} />
-                              ) : (
-                                <Play size={14} />
-                              )}
-                              {!canReplayFocus(m.focus)
-                                ? "Show this moment"
-                                : isPlayingFocus(m.id, m.focus)
-                                  ? "Pause at key moment"
-                                  : "Replay this range"}
-                            </Button>
-                          )}
-                          {m.role === "assistant" && (
-                            <ApproachContext
-                              attempt={a}
-                              development={
-                                a.evaluations[m.evaluationRevision ?? -1]
-                                  ?.development
-                              }
-                              onFocus={(focus) => showFocus(focus, true, m.id)}
-                            />
-                          )}
-                          <SavedCodeContext context={m.editor} />
-                          <ResearchSources research={m.research} />
-                          {m.role === "assistant" && (
-                            <>
-                              <AgentActivity
-                                attemptId={a.id}
-                                feature="reflection"
-                                traceId={m.research?.traceId}
-                              />
-                              <AiFeedbackPrompt
-                                variant="inline"
-                                target={{
-                                  kind: "reflection-message",
-                                  attemptId: a.id,
-                                  messageId: m.id,
-                                }}
-                              />
-                            </>
-                          )}
-                        </article>
-                      ))}
+                      .map((m) => renderReflectionMessage(a, m, m.id))}
                     {(busy || pending) && (
                       <AgentActivity
                         attemptId={a.id}
@@ -1331,9 +1505,15 @@ export default function ReflectionWorkspace({
                       label={
                         <span
                           className="small"
-                          title="Your message is attached to this replay moment"
+                          title={
+                            activeReplayId === a.id
+                              ? "Your message is attached to this replay moment"
+                              : "Your message attaches to your current round while inspecting an earlier round"
+                          }
                         >
-                          Looking at {time(playhead)}
+                          {activeReplayId === a.id
+                            ? `Looking at ${time(playhead)}`
+                            : `Replying to Round ${chainRounds.length}`}
                         </span>
                       }
                       textareaRef={input}

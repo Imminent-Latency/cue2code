@@ -3,6 +3,7 @@ import { traceHash, traced, currentTrace } from "./agent-traces";
 import { throwIfAborted } from "./agent-abort";
 import { getCapabilities } from "./platform/capabilities";
 import type { Attempt } from "./types";
+import type { RevisitHistoryContext } from "./revisit-chain";
 import type { ResearchBundle } from "./research-types";
 import { timedEvidence, pauseMetadata } from "./assessment-time";
 import {
@@ -243,12 +244,18 @@ export async function reviewQuestions(
   a: Attempt,
   run: ReviewStageRunner,
   choice?: { model: string; effort: string },
-  options?: { notebook?: ReflectionNotebook },
+  options?: {
+    notebook?: ReflectionNotebook;
+    revisitHistory?: RevisitHistoryContext;
+  },
 ): Promise<QuestionReview> {
   throwIfAborted();
-  const inventory = questionInventory(a);
+  const baseInventory = questionInventory(a);
+  const inventory = options?.revisitHistory
+    ? { ...baseInventory, revisitHistory: options.revisitHistory }
+    : baseInventory;
   const { conversation, intake, optimizationDeferredAt, ...recording } =
-    inventory;
+    baseInventory;
   const recordingHash = traceHash({
     recording,
     policies: [
@@ -316,6 +323,9 @@ export async function reviewQuestions(
             intake: inventory.intake,
             conversation: inventory.conversation,
             optimizationDeferredAt: inventory.optimizationDeferredAt,
+            ...(options?.revisitHistory
+              ? { revisitHistory: options.revisitHistory }
+              : {}),
             recordingIndex,
             ...compactNotebookContext(a, nb),
           }
@@ -333,6 +343,9 @@ export async function reviewQuestions(
             intake: inventory.intake,
             conversation: inventory.conversation,
             optimizationDeferredAt: inventory.optimizationDeferredAt,
+            ...(options?.revisitHistory
+              ? { revisitHistory: options.revisitHistory }
+              : {}),
           };
       const newMessages = conversation.filter(
         (m) => !previous?.throughMessageIds.includes(m.id),

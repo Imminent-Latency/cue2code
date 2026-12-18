@@ -528,10 +528,13 @@ export class AttemptStore {
       }
     });
     const usage = getPlatformContext()?.practiceSessionUsage;
+    const rootAttemptId =
+      a.revisitOf?.rootAttemptId ?? a.revisitOf?.attemptId;
     if (!demonstration && usage) {
       try {
         await usage.launch({
           attemptId: a.id,
+          ...(rootAttemptId ? { rootAttemptId } : {}),
           searchId: a.prescription?.id,
         });
       } catch (error) {
@@ -784,9 +787,11 @@ export class AttemptStore {
         | "coachingDeferred"
         | "checkInSettled"
         | "remainingMs"
+        | "revisitOf"
       > & {
         demonstration: number | null;
         continuationDates: string;
+        revisitOfJson: string | null;
         language: string | null;
         deadline: number;
         sealed: number | null;
@@ -813,6 +818,7 @@ export class AttemptStore {
         json_extract(data, '$.lastSeq') AS events,
         json_extract(data, '$.demonstration') AS demonstration,
         json_extract(data, '$.language') AS language,
+        json_extract(data, '$.revisitOf') AS revisitOfJson,
         json_extract(data, '$.sealed') AS sealed,
         json_extract(data, '$.reflection.coachingDeferred') AS coachingDeferred,
         (json_extract(data, '$.reflection.intake') IS NOT NULL) AS hasReflectionIntake,
@@ -873,6 +879,7 @@ export class AttemptStore {
         deadline,
         demonstration,
         continuationDates,
+        revisitOfJson,
         language,
         sealed,
         coachingDeferred,
@@ -896,6 +903,9 @@ export class AttemptStore {
             reflectionMessageCount > 0 ||
             (row.phase === "learn" && (evaluationCount > 0 || hasFollowup)),
         );
+        const parsedRevisitOf = revisitOfJson
+          ? (JSON.parse(revisitOfJson) as Attempt["revisitOf"])
+          : undefined;
         return {
           ...row,
           endedAt: row.endedAt ?? undefined,
@@ -903,6 +913,19 @@ export class AttemptStore {
           gap: row.gap ?? undefined,
           demonstration: demo,
           language: attemptLanguage({ language }),
+          ...(parsedRevisitOf?.attemptId
+            ? {
+                revisitOf: {
+                  attemptId: parsedRevisitOf.attemptId,
+                  ...(parsedRevisitOf.rootAttemptId
+                    ? { rootAttemptId: parsedRevisitOf.rootAttemptId }
+                    : {}),
+                  ...(parsedRevisitOf.direction
+                    ? { direction: parsedRevisitOf.direction }
+                    : {}),
+                },
+              }
+            : {}),
           ...(dates.length ? { continuationDates: dates } : {}),
           ...(coachingDeferred ? { coachingDeferred: true } : {}),
           ...(isReviewOrLearn ? { checkInSettled: settled } : {}),

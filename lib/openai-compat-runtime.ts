@@ -694,6 +694,7 @@ export class OpenAiCompatRuntime {
     role?: string;
     kind?: string;
     attemptId?: string;
+    rootAttemptId?: string;
     attemptPrescriptionId?: string;
     demonstration?: boolean;
   }): Promise<{
@@ -780,6 +781,9 @@ export class OpenAiCompatRuntime {
           ...(options.role ? { role: options.role } : {}),
           ...(options.kind ? { kind: options.kind } : {}),
           attemptId: options.attemptId,
+          ...(options.rootAttemptId
+            ? { rootAttemptId: options.rootAttemptId }
+            : {}),
           attemptPrescriptionId: options.attemptPrescriptionId,
           demonstration: options.demonstration,
           practiceSearchId,

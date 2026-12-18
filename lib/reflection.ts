@@ -222,6 +222,7 @@ export type ReflectionControlsState = {
   showContinuationCard: boolean;
   finishPrimary: boolean;
   showFinishButton: boolean;
+  suggestInlineRevisit: boolean;
   optionalRevisitActions: OptionalRevisitAction[];
   takeawaysStillToDiscuss: OpenReflectionTopic[];
 };
@@ -238,6 +239,7 @@ export function buildReflectionControlsState(args: {
   busy: boolean;
   pending: boolean;
   optimizationDeferredAt?: number;
+  incomplete?: boolean;
 }): ReflectionControlsState {
   const {
     last,
@@ -247,6 +249,7 @@ export function buildReflectionControlsState(args: {
     busy,
     pending,
     optimizationDeferredAt = 0,
+    incomplete = false,
   } = args;
   const openRevisits = (evaluation?.development?.revisits ?? []).filter(
     (r) => r.status === "open",
@@ -274,6 +277,17 @@ export function buildReflectionControlsState(args: {
     !closed &&
     evaluation?.development?.optimization.status === "offered" &&
     optimizationDeferredAt < (last?.createdAt ?? 0);
+  const optStatus = evaluation?.development?.optimization.status;
+  const hasActiveOptimization =
+    optStatus === "offered" ||
+    optStatus === "exploring" ||
+    optStatus === "explained";
+  const hasCodeRevisitTarget = openRevisits.some(
+    (r) => r.kind !== "independent-recall",
+  );
+  const suggestInlineRevisit = Boolean(
+    incomplete || hasActiveOptimization || hasCodeRevisitTarget,
+  );
   const optionalRevisitActions: OptionalRevisitAction[] =
     coachConfirmedDone || discussedRevisitTopics.length > 0
       ? openRevisits.map((r) => {
@@ -318,6 +332,7 @@ export function buildReflectionControlsState(args: {
     showContinuationCard,
     finishPrimary,
     showFinishButton,
+    suggestInlineRevisit,
     optionalRevisitActions,
     takeawaysStillToDiscuss: unansweredChecks,
   };

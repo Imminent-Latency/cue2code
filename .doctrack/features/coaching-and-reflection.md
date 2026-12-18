@@ -35,13 +35,14 @@ files:
   - lib/reflection-intake.ts
   - lib/reflection-development.ts
   - lib/reflection-notebook.ts
+  - lib/revisit-chain.ts
   - components/reflection-workspace.tsx
   - components/reflection-intake.tsx
   - components/reflection-development.tsx
   - components/focused-learning.tsx
   - components/question-review-details.tsx
   - components/coach-text.tsx
-last_updated: 2026-12-14
+last_updated: 2026-12-18
 status: active
 tags:
   - doctrack/type/feature
@@ -96,7 +97,7 @@ flowchart TD
 - `lib/question-review.ts`, `lib/question-review-policy.ts`, `lib/question-review-runner.ts`, `lib/harnesses/question-review/index.ts`, `lib/harnesses/question-review/receipt-validator.ts`, `lib/harnesses/question-review/recording-indexer.ts`, `lib/harnesses/question-review/runtime-runner.ts`, `lib/harnesses/question-review/tools.ts` — 3-stage Question Review pipeline, deterministic recording index, and receipt sanitizer
 - `lib/harnesses/debrief-synthesizer/index.ts`, `lib/harnesses/debrief-synthesizer/policy.ts`, `lib/harnesses/debrief-synthesizer/runner.ts`, `lib/harnesses/debrief-synthesizer/schema.ts`, `lib/harnesses/debrief-synthesizer/types.ts`, `lib/harnesses/debrief-synthesizer/validator.ts` — Background/on-demand debrief & practice exercise synthesizer
 - `lib/coaching.ts`, `lib/coaching-service.ts`, `lib/harnesses/focused-coach/index.ts`, `lib/harnesses/focused-coach/policy.ts`, `lib/harnesses/focused-coach/runner.ts` — Focused practice understanding validator, turn persistence, exit transitions, and coach harness
-- `lib/reflection-intake.ts`, `lib/reflection-development.ts`, `lib/reflection-notebook.ts` — Intake schemas, longitudinal approach/revisit model, and Monty Python sandbox
+- `lib/reflection-intake.ts`, `lib/reflection-development.ts`, `lib/reflection-notebook.ts`, `lib/revisit-chain.ts` — Intake schemas, longitudinal approach/revisit model, Monty Python sandbox, and linked-attempt revisit continuity helpers.
 - `components/reflection-workspace.tsx`, `components/reflection-intake.tsx`, `components/reflection-development.tsx`, `components/focused-learning.tsx`, `components/question-review-details.tsx`, `components/coach-text.tsx` — Reflection & focused learning UI components
 
 ## Dependencies
@@ -113,3 +114,6 @@ flowchart TD
 - **Idempotent & Interruptible Persistence**: `/api/agent` enforces per-attempt `duoAgentLocks`, `PendingReflectionDraft` 15-minute resumption checkpoints, and `stop` cleanup (`discardPendingReflectionMessage` / `discardPendingCoachingMessage`) without losing saved learner turns.
 
 Cue is the learner-facing name of the coding coach. Reflection, focused coaching and practice planning use that identity across model providers.
+
+> [!info]- Revisit Continuity
+> Linked revisit attempts preserve `rootAttemptId` and `priorComplexity` across rounds (`lib/revisit-chain.ts`). Question Review and `reflect()` receive prior rounds' zero-verbatim-safe history, `ReflectionWorkspace` renders continuous round transcripts with in-place recording switching and gated `suggestInlineRevisit` CTAs (`buildReflectionControlsState`), and `ReflectionIntakeForm` omits familiarity prompts while offering 1-click prior complexity copy.

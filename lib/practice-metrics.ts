@@ -1,4 +1,5 @@
 import { solvingTime } from "./assessment-time";
+import { groupAttemptChains, resolveAttemptChainRootId } from "./revisit-chain";
 import type { DomainId } from "./skill-ratings";
 import type { Attempt, AttemptSummary } from "./types";
 
@@ -343,29 +344,40 @@ export function buildPracticeHeatmap(
     return bucket;
   };
 
-  for (const a of attempts) {
-    if (a.demonstration) continue;
-    const key = toLocalDateKey(a.createdAt);
+  const chains = groupAttemptChains(attempts.filter((a) => !a.demonstration));
+  for (const chain of chains) {
+    const key = toLocalDateKey(chain.root.createdAt);
     const bucket = ensureDay(key);
     bucket.count += 1;
-    if (a.verdict === "Accepted") {
+    if (chain.acceptedInChain) {
       bucket.acceptedCount += 1;
     }
     bucket.sessions.push({
-      id: a.id,
-      title: a.title,
-      verdict: a.verdict,
-      difficulty: a.difficulty,
+      id: chain.latest.id,
+      title: chain.latest.title,
+      verdict: chain.displayVerdict,
+      difficulty: chain.latest.difficulty,
     });
-    for (const cDate of a.continuationDates ?? []) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(cDate)) continue;
+    const continuationDateKeys = new Set<string>();
+    for (const cDate of chain.continuationDates) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(cDate) && cDate !== key) {
+        continuationDateKeys.add(cDate);
+      }
+    }
+    for (const round of chain.rounds.slice(1)) {
+      const roundKey = toLocalDateKey(round.createdAt);
+      if (roundKey !== key) {
+        continuationDateKeys.add(roundKey);
+      }
+    }
+    for (const cDate of continuationDateKeys) {
       const contBucket = ensureDay(cDate);
       contBucket.count += 1;
       contBucket.sessions.push({
-        id: a.id,
-        title: a.title,
-        verdict: a.verdict,
-        difficulty: a.difficulty,
+        id: chain.latest.id,
+        title: chain.latest.title,
+        verdict: chain.displayVerdict,
+        difficulty: chain.latest.difficulty,
         continued: true,
       });
     }
@@ -747,11 +759,34 @@ function emptyCheckCoverage(): CheckCoverageStat {
   };
 }
 
+function groupAttemptsByChain(items: readonly Attempt[]): Attempt[][] {
+  const byId = new Map(items.map((a) => [a.id, a]));
+  const buckets = new Map<string, Attempt[]>();
+  for (const item of items) {
+    const rootId = resolveAttemptChainRootId(item, byId);
+    let bucket = buckets.get(rootId);
+    if (!bucket) {
+      bucket = [];
+      buckets.set(rootId, bucket);
+    }
+    bucket.push(item);
+  }
+  return [...buckets.values()].map((rounds) =>
+    [...rounds].sort((x, y) => x.createdAt - y.createdAt),
+  );
+}
+
 export function buildPracticeInsights(
   attempts: readonly Attempt[],
 ): PracticeInsightsDto {
   const real = attempts.filter((a) => !a.demonstration);
-  const finished = real.filter((a) => a.endedAt !== undefined);
+  const chains = groupAttemptsByChain(real);
+  const finishedChains = chains
+    .map((rounds) => ({
+      root: rounds[0]!,
+      finished: rounds.filter((r) => r.endedAt !== undefined),
+    }))
+    .filter((entry) => entry.finished.length > 0);
 
   const solveTimes: number[] = [];
   let sumSolveMs = 0;
@@ -783,46 +818,60 @@ export function buildPracticeInsights(
   let firstSubmitAcceptedCount = 0;
   let totalRuns = 0;
 
-  for (const a of finished) {
-    const activeMs = solvingTime(a, a.endedAt!);
-    const timedOut = a.endedAt! >= a.deadline;
-    const util = a.budgetMs > 0 ? Math.min(1.5, activeMs / a.budgetMs) : 0;
+  for (const { root, finished: chainFinished } of finishedChains) {
+    const activeMs = chainFinished.reduce(
+      (sum, r) => sum + solvingTime(r, r.endedAt!),
+      0,
+    );
+    const timedOutAttempt = chainFinished.find((r) => r.endedAt! >= r.deadline);
+    const timedOut = Boolean(timedOutAttempt);
+    const util = root.budgetMs > 0 ? Math.min(1.5, activeMs / root.budgetMs) : 0;
 
     solveTimes.push(activeMs);
     sumSolveMs += activeMs;
-    sumBudgetMs += a.budgetMs;
+    sumBudgetMs += root.budgetMs;
     sumUtil += util;
-    if (timedOut) timedOutAttemptIds.push(a.id);
+    if (timedOutAttempt) timedOutAttemptIds.push(timedOutAttempt.id);
     else withinBudgetCount += 1;
 
     const diffKey =
-      a.problem.difficulty === "Easy" ||
-      a.problem.difficulty === "Medium" ||
-      a.problem.difficulty === "Hard"
-        ? a.problem.difficulty
+      root.problem.difficulty === "Easy" ||
+      root.problem.difficulty === "Medium" ||
+      root.problem.difficulty === "Hard"
+        ? root.problem.difficulty
         : null;
     if (diffKey) {
       const bucket = diffBuckets.get(diffKey)!;
       bucket.total += 1;
-      if (isCodeAccepted(a)) bucket.accepted += 1;
+      if (chainFinished.some((r) => isCodeAccepted(r))) bucket.accepted += 1;
       if (timedOut) bucket.timedOut += 1;
       bucket.solveSum += activeMs;
-      bucket.budgetSum += a.budgetMs;
+      bucket.budgetSum += root.budgetMs;
     }
 
-    const helpCount = a.javaHelp?.length ?? 0;
+    const helpCount = chainFinished.reduce(
+      (sum, r) => sum + (r.javaHelp?.length ?? 0),
+      0,
+    );
     totalLookups += helpCount;
     if (helpCount === 0) referenceFreeCount += 1;
 
-    const hasCompileOrRuntimeErr = a.jobs.some(
-      (j) =>
-        /compile error|runtime error/i.test(j.summary?.verdict ?? "") ||
-        Boolean(j.result?.compile_error || j.result?.runtime_error),
+    const hasCompileOrRuntimeErr = chainFinished.some((r) =>
+      r.jobs.some(
+        (j) =>
+          /compile error|runtime error/i.test(j.summary?.verdict ?? "") ||
+          Boolean(j.result?.compile_error || j.result?.runtime_error),
+      ),
     );
     if (!hasCompileOrRuntimeErr) cleanCompileCount += 1;
 
-    totalRuns += a.jobs.filter((j) => j.kind === "run").length;
-    const submits = a.jobs.filter((j) => j.kind === "submit");
+    totalRuns += chainFinished.reduce(
+      (sum, r) => sum + r.jobs.filter((j) => j.kind === "run").length,
+      0,
+    );
+    const submits = chainFinished.flatMap((r) =>
+      r.jobs.filter((j) => j.kind === "submit"),
+    );
     if (submits.length > 0) {
       submittedCount += 1;
       if (submits[0].summary?.verdict === "Accepted") {
@@ -843,7 +892,7 @@ export function buildPracticeInsights(
               2,
           );
 
-  const nFinished = finished.length;
+  const nFinished = finishedChains.length;
   const byDifficulty: DifficultyPacingStat[] = (
     ["Easy", "Medium", "Hard"] as const
   ).map((difficulty) => {
@@ -872,10 +921,17 @@ export function buildPracticeInsights(
   let reflectedCount = 0;
   let allCoveredCount = 0;
 
-  for (const a of real) {
-    const latestWithChecks = [...(a.reflection?.messages ?? [])]
-      .reverse()
-      .find((m) => m.role === "assistant" && m.checks)?.checks;
+  for (const chain of chains) {
+    let latestWithChecks:
+      | NonNullable<
+          NonNullable<Attempt["reflection"]>["messages"][number]["checks"]
+        >
+      | undefined;
+    for (let i = chain.length - 1; i >= 0 && !latestWithChecks; i--) {
+      latestWithChecks = [...(chain[i]!.reflection?.messages ?? [])]
+        .reverse()
+        .find((m) => m.role === "assistant" && m.checks)?.checks;
+    }
     if (!latestWithChecks) continue;
 
     reflectedCount += 1;
@@ -898,7 +954,7 @@ export function buildPracticeInsights(
       }
     }
     if (allCovered) allCoveredCount += 1;
-    const accepted = isCodeAccepted(a);
+    const accepted = chain.some((r) => isCodeAccepted(r));
     if (accepted && allCovered) buckets.solid += 1;
     else if (accepted && !allCovered) buckets.codeAheadOfConcept += 1;
     else if (!accepted && allCovered) buckets.conceptClarifiedAfterStruggle += 1;

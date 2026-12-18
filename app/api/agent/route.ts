@@ -23,6 +23,10 @@ import { collectEvalModelHints } from "@/lib/eval-model-hints";
 import { needsReflectionIntake } from "@/lib/reflection-intake";
 import { isDebriefReady, replayFocusSchema } from "@/lib/reflection";
 import {
+  buildRevisitHistoryForAgent,
+  loadRevisitAncestors,
+} from "@/lib/revisit-chain";
+import {
   continueCoaching,
   discardPendingCoachingMessage,
 } from "@/lib/coaching-service";
@@ -171,8 +175,21 @@ export async function POST(req: Request) {
                 await prepareReflectionReview(
                   db,
                   body.id!,
-                  (a, saveReview) =>
-                    prepareQuestionReview(withSnapshot(a), undefined, saveReview),
+                  async (a, saveReview) => {
+                    const revisitHistory = a.revisitOf
+                      ? buildRevisitHistoryForAgent(
+                          await loadRevisitAncestors(db, a),
+                          a,
+                        )
+                      : undefined;
+                    return prepareQuestionReview(
+                      withSnapshot(a),
+                      undefined,
+                      saveReview,
+                      undefined,
+                      revisitHistory,
+                    );
+                  },
                 );
               }
             } else {
@@ -194,8 +211,14 @@ export async function POST(req: Request) {
               await continueReflection(
                 db,
                 body.id!,
-                (a, saveReview, onAuditFailed) =>
-                  reflect(
+                async (a, saveReview, onAuditFailed) => {
+                  const revisitHistory = a.revisitOf
+                    ? buildRevisitHistoryForAgent(
+                        await loadRevisitAncestors(db, a),
+                        a,
+                      )
+                    : undefined;
+                  return reflect(
                     withSnapshot(a),
                     undefined,
                     "conversation",
@@ -203,7 +226,9 @@ export async function POST(req: Request) {
                     saveReview,
                     undefined,
                     onAuditFailed,
-                  ),
+                    revisitHistory ? { revisitHistory } : undefined,
+                  );
+                },
                 body.message,
               );
               const updatedAttempt = await db.get(body.id!);

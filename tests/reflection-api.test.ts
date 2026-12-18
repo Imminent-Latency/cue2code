@@ -343,3 +343,89 @@ test("reflection API supports defer-reflection after check-in and clears coachin
   assert.equal(completedBody.attempt.phase, "complete");
   assert.equal(completedBody.attempt.reflection.coachingDeferred, false);
 });
+
+test("revisit API preserves rootAttemptId & priorComplexity across rounds, returns ordered revisitChain, and allows familiarity-free skip-checkin", async () => {
+  const db = await store();
+  const root = await db.create(demoProblem, 900_000, false, 1_700_000_000_000);
+  const rootCtx = { params: Promise.resolve({ id: root.id }) };
+  await db.transition(root.id, "finish", 1_700_000_120_000);
+
+  const attemptReq = (id: string, body: unknown) =>
+    new Request(`http://127.0.0.1:4318/api/attempts/${id}`, {
+      method: "POST",
+      headers: {
+        host: "127.0.0.1:4318",
+        origin: "http://127.0.0.1:4318",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+
+  const intakeRes = await change(
+    attemptReq(root.id, {
+      action: "reflection-intake",
+      answers: {
+        id: crypto.randomUUID(),
+        familiarity: "new",
+        intendedImplementation: "Two nested loops comparing pairs.",
+        timeComplexity: "O(n^2)",
+        spaceComplexity: "O(1)",
+      },
+    }),
+    rootCtx,
+  );
+  assert.equal(intakeRes.status, 200);
+
+  // Round 2 created from root
+  const r2Res = await change(
+    attemptReq(root.id, { action: "start-revisit" }),
+    rootCtx,
+  );
+  assert.equal(r2Res.status, 200);
+  const r2Body = (await r2Res.json()) as any;
+  const r2 = r2Body.attempt;
+  assert.equal(r2.revisitOf?.attemptId, root.id);
+  assert.equal(r2.revisitOf?.rootAttemptId, root.id);
+  assert.deepEqual(r2.revisitOf?.priorComplexity, {
+    timeComplexity: "O(n^2)",
+    spaceComplexity: "O(1)",
+  });
+
+  // Skip check-in on revisit succeeds without familiarity and stays unrated ("revisit")
+  await db.transition(r2.id, "finish", 1_700_000_240_000);
+  const r2Ctx = { params: Promise.resolve({ id: r2.id }) };
+  const skipRes = await change(attemptReq(r2.id, { action: "skip-checkin" }), r2Ctx);
+  assert.equal(skipRes.status, 200);
+  const skipBody = (await skipRes.json()) as any;
+  assert.equal(skipBody.attempt.exposure, "revisit");
+  assert.equal(skipBody.attempt.phase, "complete");
+  assert.equal((await db.ratings.getLaunch(r2.id))?.rated, false);
+
+  // Round 3 created from Round 2 preserves rootAttemptId === root.id and falls back to inherited priorComplexity
+  const r3Res = await change(
+    attemptReq(r2.id, { action: "start-revisit" }),
+    r2Ctx,
+  );
+  assert.equal(r3Res.status, 200);
+  const r3 = ((await r3Res.json()) as any).attempt;
+  assert.equal(r3.revisitOf?.attemptId, r2.id);
+  assert.equal(r3.revisitOf?.rootAttemptId, root.id);
+  assert.deepEqual(r3.revisitOf?.priorComplexity, {
+    timeComplexity: "O(n^2)",
+    spaceComplexity: "O(1)",
+  });
+
+  // GET /api/attempts/[id] returns ordered revisitChain [root, r2]
+  const getRes = await read(
+    new Request(`http://127.0.0.1:4318/api/attempts/${r3.id}`, {
+      headers: { host: "127.0.0.1:4318" },
+    }),
+    { params: Promise.resolve({ id: r3.id }) },
+  );
+  assert.equal(getRes.status, 200);
+  const getBody = (await getRes.json()) as any;
+  assert.deepEqual(
+    getBody.revisitChain.map((item: any) => item.id),
+    [root.id, r2.id],
+  );
+});

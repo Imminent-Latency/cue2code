@@ -19,7 +19,7 @@ files:
   - lib/problem-content.ts
   - lib/client-problem-cache.ts
   - packages/runtimes/src/asset-urls.ts
-last_updated: 2026-12-14
+last_updated: 2026-12-18
 status: active
 tags:
   - doctrack/type/feature
@@ -66,7 +66,7 @@ A runtime without local profiles can still offer several by setting `PlatformCon
 
 A runtime can implement `PlatformContext.practiceSessionUsage` alongside its gateway. A prescription job announces `beginSearch` with a server-generated ID and the previous recommendation ID on a reroll or adjustment. `endSearch` communicates whether a recommendation was saved or generation failed. The planner carries the same search ID on its gateway requests. The rating work drained before the planner keeps its own attempt context.
 
-`AttemptStore.create` reports an assessment only after its save transaction commits. The launch event includes the saved attempt ID and its validated prescription ID where applicable. Test assessments skip the launch event. Once created, the attempt carries its ID, its prescription ID and its demonstration status into coaching, including model calls from background work. A failed launch report leaves the assessment usable and gives the runtime another chance to match the IDs during a model call.
+`AttemptStore.create` reports an assessment only after its save transaction commits. The launch event includes the saved attempt ID, optional `rootAttemptId` for linked revisits, and its validated prescription ID where applicable. Test assessments skip the launch event. Once created, the attempt carries its ID, optional `rootAttemptId`, prescription ID and demonstration status into coaching and `LlmRequestContext`, including model calls from background work. A failed launch report leaves the assessment usable and gives the runtime another chance to match the IDs during a model call.
 
 The OpenAI-compatible runtime shares an interaction ID across model rounds and nested agent calls. Each provider call has its own request ID, which survives retries and failover. The effective provider and model describe actual usage and the original pair describes the routing choice at the start of the call. No hook changes the local workflow.
 

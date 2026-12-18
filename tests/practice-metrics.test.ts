@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { demoProblem } from "../lib/demo";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MantineProvider } from "@mantine/core";
@@ -825,4 +826,146 @@ test("RatingTrajectoryCard, RecallAttentionSection, and SessionInsightsGrid SSR 
   assert.match(insightsHtml, /Time-to-solve &amp; pacing/);
   assert.match(insightsHtml, /Independence &amp; hygiene/);
   assert.match(insightsHtml, /Reflection vs\. code/);
+});
+
+test("buildPracticeHeatmap and buildPracticeInsights collapse revisit chains (both rootAttemptId and legacy attemptId)", () => {
+  const dayNoon = (y: number, m: number, d: number, hour = 12) =>
+    new Date(y, m - 1, d, hour, 30, 0, 0).getTime();
+
+  const nov10 = dayNoon(2026, 11, 10, 10);
+  const nov10Later = dayNoon(2026, 11, 10, 15);
+  const nov12 = dayNoon(2026, 11, 12, 11);
+
+  const summaries: AttemptSummary[] = [
+    // Chain 1 (new style with rootAttemptId): same-day revisit on Nov 10 + cross-day revisit on Nov 12
+    makeSummary("c1-r1", nov10, { verdict: "Wrong Answer" }),
+    makeSummary("c1-r2", nov10Later, {
+      verdict: "Accepted",
+      revisitOf: { attemptId: "c1-r1", rootAttemptId: "c1-r1" },
+    }),
+    makeSummary("c1-r3", nov12, {
+      verdict: "Not submitted",
+      revisitOf: { attemptId: "c1-r2", rootAttemptId: "c1-r1" },
+    }),
+    // Chain 2 (legacy attemptId only): same-day revisit on Nov 10
+    makeSummary("c2-r1", nov10, { verdict: "Not submitted" }),
+    makeSummary("c2-r2", nov10Later, {
+      verdict: "Wrong Answer",
+      revisitOf: { attemptId: "c2-r1" },
+    }),
+  ];
+
+  const hm = buildPracticeHeatmap(summaries, nov12, 53);
+  const days = hm.weeks.flatMap((w) => w.days);
+  const cellNov10 = days.find((d) => d.dateKey === "2026-11-10")!;
+  const cellNov12 = days.find((d) => d.dateKey === "2026-11-12")!;
+  // 2 distinct chains started on Nov 10 (1 accepted), plus 1 continued revisit day on Nov 12
+  assert.equal(cellNov10.count, 2);
+  assert.equal(cellNov10.acceptedCount, 1);
+  assert.equal(cellNov12.count, 1);
+  assert.equal(cellNov12.acceptedCount, 0);
+  assert.equal(cellNov12.sessions[0]?.continued, true);
+  assert.equal(hm.totalSessionsInWindow, 3);
+
+  const mkRound = (
+    id: string,
+    createdAt: number,
+    opts: {
+      revisitOf?: Attempt["revisitOf"];
+      accepted?: boolean;
+      elapsedMs: number;
+      budgetMs?: number;
+      approach?: "open" | "explained" | "needs-practice";
+    },
+  ): Attempt => ({
+    id,
+    language: "java",
+    problem: {
+      ...demoProblem,
+      difficulty: "Medium",
+    },
+    budgetMs: opts.budgetMs ?? 20 * 60_000,
+    createdAt,
+    endedAt: createdAt + opts.elapsedMs,
+    deadline: createdAt + (opts.budgetMs ?? 20 * 60_000),
+    phase: "complete",
+    initialSource: "class Solution {}",
+    source: "class Solution {}",
+    version: 1,
+    lastSeq: 1,
+    pauses: [],
+    exposure: opts.revisitOf ? "revisit" : "new",
+    events: [],
+    checkpoints: [],
+    jobs: [
+      {
+        id: `${id}-sub`,
+        kind: "submit",
+        state: "complete",
+        source: "class Solution {}",
+        seq: 1,
+        createdAt: createdAt + 1000,
+        summary: { verdict: opts.accepted ? "Accepted" : "Wrong Answer" },
+      } as never,
+    ],
+    evaluations: [],
+    annotations: [],
+    sealed: true,
+    ...(opts.revisitOf ? { revisitOf: opts.revisitOf } : {}),
+    reflection: {
+      messages: [
+        {
+          id: `${id}-m`,
+          role: "assistant",
+          text: "check",
+          createdAt: createdAt + opts.elapsedMs + 100,
+          checks: {
+            approach: {
+              status: opts.approach ?? "explained",
+              evidence: [],
+              recordingEvidence: [],
+              assessment: "ok",
+              uncertainty: null,
+            },
+            timeComplexity: {
+              status: "explained",
+              evidence: [],
+              recordingEvidence: [],
+              assessment: "ok",
+              uncertainty: null,
+            },
+            spaceComplexity: {
+              status: "explained",
+              evidence: [],
+              recordingEvidence: [],
+              assessment: "ok",
+              uncertainty: null,
+            },
+          },
+        },
+      ],
+    },
+  });
+
+  const insights = buildPracticeInsights([
+    mkRound("a-1", nov10, { elapsedMs: 6 * 60_000, accepted: false, approach: "needs-practice" }),
+    mkRound("a-2", nov12, {
+      revisitOf: {
+        attemptId: "a-1",
+        rootAttemptId: "a-1",
+        clockSource: "remaining",
+        remainingMs: 600_000,
+      },
+      elapsedMs: 4 * 60_000,
+      accepted: true,
+      approach: "explained",
+    }),
+  ]);
+  // One grouped session instead of two; total solve time = 6 + 4 = 10 min; latest checks + accepted -> 1 solid session
+  assert.equal(insights.pacing.finishedCount, 1);
+  assert.equal(insights.pacing.avgSolvingMs, 10 * 60_000);
+  assert.equal(insights.independence.totalAttempts, 1);
+  assert.equal(insights.independence.firstSubmitAcceptedCount, 0);
+  assert.equal(insights.reflectionAlignment.reflectedCount, 1);
+  assert.equal(insights.reflectionAlignment.buckets.solid, 1);
 });

@@ -160,9 +160,16 @@ const attempt = z
     revisitOf: z
       .object({
         attemptId: id,
+        rootAttemptId: id.optional(),
         clockSource: z.enum(["remaining", "extended"]),
         remainingMs: number,
         direction: text.optional(),
+        priorComplexity: z
+          .object({
+            timeComplexity: text.optional(),
+            spaceComplexity: text.optional(),
+          })
+          .optional(),
       })
       .passthrough()
       .optional(),

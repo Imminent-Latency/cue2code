@@ -22,6 +22,7 @@ import {
   type NotebookCheckpoint,
 } from "../../reflection-notebook";
 import type { ResearchSource } from "../../research-types";
+import type { RevisitHistoryContext } from "../../revisit-chain";
 import type { Attempt } from "../../types";
 import {
   collectVerifiedReviewSources,
@@ -364,6 +365,7 @@ export async function prepareQuestionReview(
   override?: Partial<AgentChoice>,
   saveReview?: (review: QuestionReview) => void,
   notebookOpts?: ReflectionNotebookOptions,
+  revisitHistory?: RevisitHistoryContext,
 ) {
   const { resolveAgentChoice } = await import("../../agent-settings");
   const choice = {
@@ -389,11 +391,18 @@ export async function prepareQuestionReview(
       })
     : undefined;
   try {
+    const reviewOpts =
+      notebook || revisitHistory
+        ? {
+            ...(notebook ? { notebook } : {}),
+            ...(revisitHistory ? { revisitHistory } : {}),
+          }
+        : undefined;
     const review = await reviewQuestions(
       a,
       makeReviewStageRunner(a, choice),
       choice,
-      notebook ? { notebook } : undefined,
+      reviewOpts,
     );
     throwIfAborted();
     saveReview?.(review);

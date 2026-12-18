@@ -314,9 +314,14 @@ export type Attempt = {
   };
   revisitOf?: {
     attemptId: string;
+    rootAttemptId?: string;
     clockSource: "remaining" | "extended";
     remainingMs: number;
     direction?: string;
+    priorComplexity?: {
+      timeComplexity?: string;
+      spaceComplexity?: string;
+    };
   };
   learningExit?: LearningExit;
   previousLearningExits?: LearningExit[];
@@ -357,4 +362,9 @@ export type AttemptSummary = Pick<
   coachingDeferred?: boolean;
   checkInSettled?: boolean;
   remainingMs?: number;
+  revisitOf?: {
+    attemptId: string;
+    rootAttemptId?: string;
+    direction?: string;
+  };
 };
