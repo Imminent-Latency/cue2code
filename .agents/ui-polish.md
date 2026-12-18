@@ -60,6 +60,7 @@ Options worth knowing:
 | --- | --- |
 | `--only settings,=today` | Page-name prefixes, or `=name` for one exact page |
 | `--bridge signed` | Answer as the browser extension, so the problem list and Advent of Code render past their bridge gate. Also `signedout`, `checking`, `listfail`. |
+| `--theme <spec>` | Apply an editor/UI theme (`<id>` or `<editor>:<ui>`) before loading pages |
 | `--widths 1440,1180` | Other widths |
 | `--serial` | One width at a time on a slow machine |
 | `--pages <module>` | Another page list |
@@ -67,6 +68,15 @@ Options worth knowing:
 Without `--bridge` the problem list and Advent of Code show "Cue2Code Bridge not detected" with an "Open extension setup" action. That is a real state and counts as a loaded page (`bridgeGate` in the report). Walk them again with `--bridge signed --only catalog,aoc --out .local/ui-qa/baseline-bridge`.
 
 When a route was added, renamed or removed since the last pass, update `scripts/pages.mjs` in the same change.
+
+#### Theme & contrast matrix
+
+For changes touching tokens, Mantine controls, theme switching, or fixed banners, sweep built-in palettes and mixed UI/editor isolation (rest and `:hover` states):
+
+```sh
+node $S/themes.mjs --out .local/ui-qa/themes                # fast 10-theme spread + mixed UI/editor modes
+node $S/themes.mjs --themes all --out .local/ui-qa/themes   # full 35 built-in themes + both mixed modes
+```
 
 ### 3. Capture the states the walk cannot reach
 
@@ -190,6 +200,8 @@ Fill every heading. Write "none" where there is nothing, and say plainly what wa
 | Weights over 500, outside the exceptions | | |
 | Sizes off the scale | | |
 | Targets under 24px, outside dense data | | |
+| Text failing WCAG AA contrast | | |
+| Controls occluded by fixed overlays | | |
 | Console errors and failed requests | | |
 | Tallest page at 1440px | | |
 
@@ -238,6 +250,7 @@ Paths below are relative to `.agents/skills/ui-polish/`.
 | `scripts/compare.mjs` | Baseline against after; `--partial` for a filtered walk, `--strict` exits 1 when anything is worse |
 | `scripts/crop.mjs` | Cut a band out of a full-page screenshot |
 | `scripts/states.example.mjs` | Template for fixture states |
+| `scripts/themes.mjs` | Multi-theme + mixed UI/editor WCAG AA contrast and hover sweep |
 | `scripts/lib.mjs` | The read-only guard, the bridge stand-in, settling and the measurement probe |
 | `references/design-rules.md` | The rules and their sources |
 | `references/measurements.md` | Probe definitions and how to read them |
