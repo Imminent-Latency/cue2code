@@ -98,6 +98,12 @@ export class JsonArtifactStore {
       throw new ArtifactUnavailableError(error);
     }
   }
+
+  async delete(input: unknown): Promise<boolean> {
+    const result = jsonArtifactReferenceSchema.safeParse(input);
+    if (!result.success || result.data.key !== this.key(result.data)) return false;
+    return this.blobs.delete(result.data.key);
+  }
 }
 
 export function matchesInlineArtifact(encoded: string, ref: JsonArtifactReference): boolean {

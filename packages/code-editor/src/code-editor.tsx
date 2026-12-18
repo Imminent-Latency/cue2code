@@ -65,6 +65,12 @@ const registeredThemes = new Set<string>();
 let monacoLoaderConfigured = false;
 let nextEditorInstanceId = 1;
 
+function deferDisposeModel(model: Monaco.editor.ITextModel) {
+  setTimeout(() => {
+    if (!model.isDisposed()) model.dispose();
+  }, 0);
+}
+
 function ensureEditorTheme(
   monaco: typeof Monaco,
   themeName: string,
@@ -661,6 +667,7 @@ export function CoreCodeEditor({
 
   const options: Monaco.editor.IStandaloneEditorConstructionOptions = {
     readOnly,
+    occurrencesHighlight: readOnly ? "off" : "singleFile",
     glyphMargin: false,
     lineNumbersMinChars: 3,
     lineDecorationsWidth: resolvedPrefs.folding ? 16 : 6,
@@ -941,7 +948,19 @@ export function CoreCodeEditor({
           editorRef.current = registerHandle(editor.getModifiedEditor(), monaco);
         }
         mountSelectionAndActions(editor.getModifiedEditor(), monaco, disposables);
-        disposables.push(editor, original, modified);
+        disposables.push(
+          {
+            dispose: () => {
+              try {
+                editor.getOriginalEditor().setModel(null);
+                editor.getModifiedEditor().setModel(null);
+              } catch {}
+            },
+          },
+          editor,
+          { dispose: () => deferDisposeModel(original) },
+          { dispose: () => deferDisposeModel(modified) },
+        );
       } else if (useUriModels) {
         activePlugin?.configureMonaco?.(monaco, registry.getHooks(language).extraLibs ?? []);
         const uriModels = new Map<string, Monaco.editor.ITextModel>();
@@ -1028,7 +1047,7 @@ export function CoreCodeEditor({
             if (!keepKeys.has(key)) {
               uriModels.delete(key);
               if (!m.isDisposed() && editor.getModel() !== m) {
-                m.dispose();
+                deferDisposeModel(m);
               }
             }
           }
@@ -1041,15 +1060,25 @@ export function CoreCodeEditor({
         mountSelectionAndActions(editor, monaco, disposables);
         mountRunGlyphs(editor, monaco, disposables);
         mountIndentRainbow(editor);
-        disposables.push(editor, {
-          dispose: () => {
-            syncWorkspaceModels.current = undefined;
-            for (const m of uriModels.values()) {
-              if (!m.isDisposed()) m.dispose();
-            }
-            uriModels.clear();
+        disposables.push(
+          {
+            dispose: () => {
+              try {
+                editor.setModel(null);
+              } catch {}
+            },
           },
-        });
+          editor,
+          {
+            dispose: () => {
+              syncWorkspaceModels.current = undefined;
+              for (const m of uriModels.values()) {
+                deferDisposeModel(m);
+              }
+              uriModels.clear();
+            },
+          },
+        );
       } else {
         const model = monaco.editor.createModel(
           latest.current.value,
@@ -1075,7 +1104,17 @@ export function CoreCodeEditor({
         mountSelectionAndActions(editor, monaco, disposables);
         mountRunGlyphs(editor, monaco, disposables);
         mountIndentRainbow(editor);
-        disposables.push(editor, model);
+        disposables.push(
+          {
+            dispose: () => {
+              try {
+                editor.setModel(null);
+              } catch {}
+            },
+          },
+          editor,
+          { dispose: () => deferDisposeModel(model) },
+        );
       }
 
       const editor = current.current;
@@ -1165,6 +1204,7 @@ export function CoreCodeEditor({
     if (!editor) return;
     const editorOptions: Monaco.editor.IEditorOptions &
       Monaco.editor.IGlobalEditorOptions = {
+      occurrencesHighlight: readOnly ? "off" : "singleFile",
       fontSize: resolvedPrefs.fontSize,
       fontFamily: resolvedPrefs.fontFamily,
       fontLigatures: resolvedPrefs.fontLigatures,
@@ -1231,6 +1271,7 @@ export function CoreCodeEditor({
     resolvedPrefs.bracketPairColorization,
     resolvedPrefs.bracketPairGuides,
     resolvedPrefs.indentRainbow,
+    readOnly,
   ]);
 
   useEffect(() => {

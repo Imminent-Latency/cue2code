@@ -191,53 +191,91 @@ export function isProtectedReportContent(element: Element): boolean {
   return Boolean(element.closest(protectedReportContent)) || hasProtectedReportFile(element);
 }
 
+function isPasswordInput(node: any): boolean {
+  return (
+    typeof node?.tagName === "string" &&
+    node.tagName.toUpperCase() === "INPUT" &&
+    String(node.getAttribute?.("type") ?? "").toLowerCase() === "password"
+  );
+}
+
 /**
  * Replaces protected UI regions inside a cloned DOM tree with opaque
  * `[REDACTED REGION]` placeholders before screenshot rasterization.
  */
 export function redactCaptureClone(root: unknown): void {
   if (!root || typeof root !== "object") return;
-  const seen = new Set<any>();
+  const rootAny = root as any;
   const targets: any[] = [];
-  const collect = (node: any) => {
-    if (!node || typeof node !== "object" || seen.has(node)) return;
-    const isProtected =
-      (typeof node.closest === "function" &&
-        Boolean(node.closest(protectedReportContent))) ||
-      hasProtectedReportFile(node) ||
-      (typeof node.tagName === "string" &&
-        node.tagName.toUpperCase() === "INPUT" &&
-        String(node.getAttribute?.("type") ?? "").toLowerCase() === "password");
-    if (isProtected) {
-      seen.add(node);
-      targets.push(node);
-      return;
-    }
-    if (typeof node.querySelectorAll === "function") {
-      for (const match of node.querySelectorAll(protectedReportContent)) {
-        if (!seen.has(match)) {
-          seen.add(match);
-          targets.push(match);
-        }
-      }
-      for (const match of node.querySelectorAll("[data-report-file]")) {
-        if (!seen.has(match) && hasProtectedReportFile(match)) {
-          seen.add(match);
-          targets.push(match);
-        }
-      }
-    }
-    const children = Array.isArray(node.children)
-      ? node.children
-      : node.children
-        ? Array.from(node.children)
-        : [];
-    for (const child of children) {
-      collect(child);
-    }
-  };
 
-  collect(root);
+  const rootIsProtected =
+    (typeof rootAny.closest === "function" &&
+      Boolean(rootAny.closest(protectedReportContent))) ||
+    hasProtectedReportFile(rootAny) ||
+    isPasswordInput(rootAny);
+
+  if (rootIsProtected) {
+    targets.push(rootAny);
+  } else if (typeof rootAny.querySelectorAll === "function") {
+    // Single root-level query avoids O(N^2) subtree rescans on large trees (e.g. Monaco).
+    const candidates: any[] = Array.from(
+      rootAny.querySelectorAll(
+        `${protectedReportContent}, [data-report-file], input[type="password"]`,
+      ),
+    );
+    const seen = new Set<any>();
+    for (const match of candidates) {
+      if (!match || seen.has(match)) continue;
+      const matchesProtected =
+        (typeof match.matches === "function"
+          ? Boolean(match.matches(protectedReportContent))
+          : typeof match.closest === "function"
+            ? Boolean(match.closest(protectedReportContent))
+            : false) ||
+        hasProtectedReportFile(match) ||
+        isPasswordInput(match);
+      if (!matchesProtected) continue;
+      // Skip descendants whose ancestor is already marked for whole-container redaction.
+      let ancestor = match.parentElement;
+      let covered = false;
+      while (ancestor && ancestor !== rootAny) {
+        if (seen.has(ancestor)) {
+          covered = true;
+          break;
+        }
+        ancestor = ancestor.parentElement;
+      }
+      if (!covered) {
+        seen.add(match);
+        targets.push(match);
+      }
+    }
+  } else {
+    // Single-pass walk for lightweight mock objects that don't implement querySelectorAll.
+    const seen = new Set<any>();
+    const collect = (node: any) => {
+      if (!node || typeof node !== "object" || seen.has(node)) return;
+      seen.add(node);
+      if (
+        (typeof node.closest === "function" &&
+          Boolean(node.closest(protectedReportContent))) ||
+        hasProtectedReportFile(node) ||
+        isPasswordInput(node)
+      ) {
+        targets.push(node);
+        return;
+      }
+      const children = Array.isArray(node.children)
+        ? node.children
+        : node.children
+          ? Array.from(node.children)
+          : [];
+      for (const child of children) {
+        collect(child);
+      }
+    };
+    collect(rootAny);
+  }
 
   for (const el of targets) {
     if (typeof el.tagName === "string" && el.tagName.toUpperCase() === "INPUT") {

@@ -183,3 +183,45 @@ test("canary DOM M0: protected descendants and [data-report-redact='block'] mask
     );
   }
 });
+
+test("redactCaptureClone queries once from root rather than re-querying every child node", () => {
+  const leaf = new MockEl({ tagName: "span", textContent: "safe token" });
+  let directChildQueries = 0;
+  let directChildClosest = 0;
+  leaf.querySelectorAll = () => {
+    directChildQueries += 1;
+    return [];
+  };
+  leaf.closest = () => {
+    directChildClosest += 1;
+    return null;
+  };
+  const protectedChild = new MockEl({
+    tagName: "div",
+    className: "problem-description",
+    textContent: "SECRET_STATEMENT",
+  });
+  const sourceFileChild = new MockEl({
+    tagName: "pre",
+    attrs: { "data-report-file": "Solution.java" },
+    textContent: "public class Solution {}",
+  });
+  const root = new MockEl({
+    tagName: "div",
+    children: [leaf, protectedChild, sourceFileChild],
+  });
+  (root as any).matches = () => false;
+  (leaf as any).matches = () => false;
+  (protectedChild as any).matches = (sel: string) =>
+    sel.includes(".problem-description");
+  (sourceFileChild as any).matches = () => false;
+  // Simulate native Element.prototype.querySelectorAll matching without invoking child.querySelectorAll.
+  root.querySelectorAll = () => [protectedChild, sourceFileChild];
+
+  pageInspector.redactCaptureClone(root);
+  assert.equal(directChildQueries, 0);
+  assert.equal(directChildClosest, 0);
+  assert.equal(protectedChild.textContent.includes("SECRET_STATEMENT"), false);
+  assert.equal(leaf.textContent.trim(), "safe token");
+  assert.equal(sourceFileChild.textContent.trim(), "public class Solution {}");
+});

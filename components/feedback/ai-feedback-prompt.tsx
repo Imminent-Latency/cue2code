@@ -39,6 +39,7 @@ const SENTIMENT_ICONS: Record<FeedbackSentiment, typeof ThumbsUp> = {
 type FeedbackContextValue = {
   itemsByKey: Record<string, AiFeedbackSummary>;
   recordSaved: (item: AiFeedbackSummary) => void;
+  removeSaved: (subjectKey: string) => void;
   ensureSubjectKeys: (keys: string[]) => void;
   ensureAttempt: (attemptId: string) => void;
   reset: () => void;
@@ -47,6 +48,7 @@ type FeedbackContextValue = {
 const AiFeedbackContext = createContext<FeedbackContextValue>({
   itemsByKey: {},
   recordSaved: () => {},
+  removeSaved: () => {},
   ensureSubjectKeys: () => {},
   ensureAttempt: () => {},
   reset: () => {},
@@ -95,6 +97,15 @@ export function AiFeedbackProvider({
 
   const recordSaved = useCallback((item: AiFeedbackSummary) => {
     setItemsByKey((prev) => ({ ...prev, [item.subjectKey]: item }));
+  }, []);
+
+  const removeSaved = useCallback((subjectKey: string) => {
+    setItemsByKey((prev) => {
+      if (!(subjectKey in prev)) return prev;
+      const next = { ...prev };
+      delete next[subjectKey];
+      return next;
+    });
   }, []);
 
   const reset = useCallback(() => {
@@ -157,11 +168,12 @@ export function AiFeedbackProvider({
     () => ({
       itemsByKey,
       recordSaved,
+      removeSaved,
       ensureSubjectKeys,
       ensureAttempt,
       reset,
     }),
-    [itemsByKey, recordSaved, ensureSubjectKeys, ensureAttempt, reset],
+    [itemsByKey, recordSaved, removeSaved, ensureSubjectKeys, ensureAttempt, reset],
   );
 
   return (
@@ -191,7 +203,8 @@ export function AiFeedbackPrompt({
   onSkip?: () => void;
 }) {
   const subjectKey = feedbackSubjectKey(target);
-  const { itemsByKey, recordSaved, ensureSubjectKeys } = useAiFeedbackLookup();
+  const { itemsByKey, recordSaved, removeSaved, ensureSubjectKeys } =
+    useAiFeedbackLookup();
   const contextSaved = itemsByKey[subjectKey];
 
   const [localSaved, setLocalSaved] = useState<AiFeedbackSummary>();
@@ -265,6 +278,43 @@ export function AiFeedbackPrompt({
         setNoteOpen(false);
       }
       onSaved?.(item);
+    } catch (e) {
+      if (seq === persistSeqRef.current) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    } finally {
+      if (seq === persistSeqRef.current) {
+        setSaving(false);
+      }
+    }
+  };
+
+  const cancelInline = () => {
+    setNoteOpen(false);
+    setEditing(false);
+    setError("");
+    setSelected(saved?.sentiment);
+    setNote(saved?.note ?? "");
+  };
+
+  const removeRating = async () => {
+    if (saving) return;
+    const seq = ++persistSeqRef.current;
+    setSaving(true);
+    setError("");
+    try {
+      await api("/api/feedback", {
+        action: "delete",
+        target,
+      });
+      if (seq !== persistSeqRef.current) return;
+      setLocalSaved(undefined);
+      removeSaved(subjectKey);
+      setSelected(undefined);
+      setNote("");
+      setEditing(false);
+      setNoteOpen(false);
+      window.dispatchEvent(new Event("cue2code-ai-feedback-changed"));
     } catch (e) {
       if (seq === persistSeqRef.current) {
         setError(e instanceof Error ? e.message : String(e));
@@ -460,8 +510,7 @@ export function AiFeedbackPrompt({
                   onClick={() => {
                     setSelected(s);
                     setNoteOpen(true);
-                    setEditing(false);
-                    void persist(s, note, false);
+                    setError("");
                   }}
                 >
                   {meta.shortLabel}
@@ -490,24 +539,32 @@ export function AiFeedbackPrompt({
             </p>
           )}
           <div className="ai-feedback-note-actions">
+            {saved && (
+              <Button
+                size="compact-xs"
+                variant="subtle"
+                color="red"
+                disabled={saving}
+                onClick={() => void removeRating()}
+              >
+                Remove
+              </Button>
+            )}
             <Button
               size="compact-xs"
               variant="subtle"
               color="gray"
               disabled={saving}
-              onClick={() => {
-                setNoteOpen(false);
-                setEditing(false);
-              }}
+              onClick={cancelInline}
             >
-              Done
+              Cancel
             </Button>
             <Button
               size="compact-xs"
               loading={saving}
               onClick={() => void persist(selected, note, true)}
             >
-              Save note
+              Save
             </Button>
           </div>
         </div>

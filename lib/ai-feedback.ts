@@ -1,4 +1,4 @@
-import { diagnosticArtifacts, readDiagnosticBundle, type DiagnosticBundleRow } from "./diagnostic-bundle-artifacts";
+import { deleteDiagnosticArtifact, diagnosticArtifacts, readDiagnosticBundle, type DiagnosticBundleRow } from "./diagnostic-bundle-artifacts";
 import { readAgentSettings } from "./agent-settings-store";
 import { traces, redact, scrubIncidentalPii, type TraceStore } from "./agent-traces";
 import { aocDatabase } from "./aoc-store";
@@ -652,5 +652,38 @@ export class AiFeedbackStore {
 
       return JSON.parse(encodedSummary) as AiFeedbackSummary;
     });
+  }
+
+  async deleteBySubjectKey(subjectKey: string): Promise<{ deleted: boolean }> {
+    await this.ready();
+    let artifactRefToDelete: string | null = null;
+    const deleted = await this.log.db.transaction(async (tx) => {
+      const row = await tx.get<{ id: string; artifactRef: string | null }>(
+        `SELECT f.id, a.artifactRef
+         FROM ai_feedback f
+         LEFT JOIN ai_feedback_bundle_artifacts a ON a.feedbackId = f.id
+         WHERE f.subjectKey = ?`,
+        [subjectKey],
+      );
+      if (!row) return false;
+      const res = await tx.run("DELETE FROM ai_feedback WHERE id = ?", [
+        row.id,
+      ]);
+      if (!res.changes) return false;
+      if (row.artifactRef) {
+        const stillReferenced = await tx.get<{ present: number }>(
+          "SELECT 1 AS present FROM ai_feedback_bundle_artifacts WHERE artifactRef = ? LIMIT 1",
+          [row.artifactRef],
+        );
+        if (!stillReferenced) {
+          artifactRefToDelete = String(row.artifactRef);
+        }
+      }
+      return true;
+    });
+    if (artifactRefToDelete) {
+      await deleteDiagnosticArtifact(this.log, artifactRefToDelete);
+    }
+    return { deleted };
   }
 }

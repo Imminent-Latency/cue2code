@@ -296,6 +296,46 @@ test("/api/feedback POST and GET endpoints upsert, filter, and download JSONL", 
     { headers: { host: "127.0.0.1:4318" } },
   ));
   assert.equal(JSON.parse(await filteredExport.text()).note, "Second record");
+
+  // Deleting an inline rating removes it so accidental clicks can be undone cleanly.
+  const delRes = await POST(
+    new Request("http://127.0.0.1:4318/api/feedback", {
+      method: "POST",
+      headers: { host: "127.0.0.1:4318", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "delete",
+        target: {
+          kind: "reflection-message",
+          attemptId: a.id,
+          messageId: a.reflection.messages[0].id,
+        },
+      }),
+    }),
+  );
+  assert.equal(delRes.status, 200);
+  assert.deepEqual(await delRes.json(), { deleted: true });
+
+  const afterDelRes = await GET(
+    new Request(
+      `http://127.0.0.1:4318/api/feedback?attemptId=${encodeURIComponent(a.id)}`,
+      { headers: { host: "127.0.0.1:4318" } },
+    ),
+  );
+  const afterDelData = await afterDelRes.json();
+  assert.equal(afterDelData.items.length, 1);
+
+  const secondDelRes = await POST(
+    new Request("http://127.0.0.1:4318/api/feedback", {
+      method: "POST",
+      headers: { host: "127.0.0.1:4318", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "delete",
+        subjectKey: `reflection-message:${a.id}:${a.reflection.messages[0].id}`,
+      }),
+    }),
+  );
+  assert.equal(secondDelRes.status, 200);
+  assert.deepEqual(await secondDelRes.json(), { deleted: false });
 });
 
 test("AiFeedbackStore captures all reflection turns + question-review traces and supports QR targets", async () => {

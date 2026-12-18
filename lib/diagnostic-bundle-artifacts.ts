@@ -54,6 +54,20 @@ export async function readDiagnosticBundle<T>(
   return JSON.parse(await artifacts.read(parseReference(row.artifactRef))) as T;
 }
 
+export async function deleteDiagnosticArtifact(
+  log: TraceStore,
+  artifactRef: string | null,
+): Promise<boolean> {
+  if (!artifactRef) return false;
+  const artifacts = diagnosticArtifacts(log);
+  if (!artifacts) return false;
+  try {
+    return await artifacts.delete(parseReference(artifactRef));
+  } catch {
+    return false;
+  }
+}
+
 function parseReference(text: string): unknown {
   try {
     return JSON.parse(text);
