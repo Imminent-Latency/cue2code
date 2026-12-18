@@ -277,6 +277,10 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
         quality: 0.78,
         backgroundColor: "#0f1112",
         timeout: 3000,
+        features: {
+          copyScrollbar: false,
+        },
+        font: false,
         fetch: {
           requestInit: { credentials: "same-origin" },
         },
@@ -290,14 +294,28 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
         onCloneNode: (cloned) => {
           redactCaptureClone(cloned);
         },
-        filter: (node) =>
-          !(node instanceof Element && Boolean(node.closest("[data-report-overlay]"))),
+        filter: (node) => {
+          if (!(node instanceof Element)) return true;
+          const tag = node.tagName;
+          if (tag === "SCRIPT" || tag === "NOSCRIPT") return false;
+          if (node.closest("[data-report-overlay]")) return false;
+          if (node.classList.contains("monaco-aria-container")) return false;
+          if (
+            node instanceof HTMLElement &&
+            (node.hidden ||
+              node.style.display === "none" ||
+              node.style.visibility === "hidden")
+          ) {
+            return false;
+          }
+          return true;
+        },
       });
 
       const dataUrl = await Promise.race<string>([
         capturePromise,
         new Promise<string>((_, reject) =>
-          setTimeout(() => reject(new Error("Screenshot timed out.")), 3500),
+          setTimeout(() => reject(new Error("Screenshot timed out.")), 7000),
         ),
       ]);
       if (!dataUrl || dataUrl.length > 5_500_000) {

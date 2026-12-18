@@ -8,7 +8,10 @@ import {
   type LanguageIntelligencePlugin,
   type LanguageLspEngine,
 } from "@cue2code/intellisense";
-import { attachIntelliSensePlugin } from "@cue2code/intellisense/monaco";
+import {
+  attachIntelliSensePlugin,
+  resolveBackedTargetUri,
+} from "@cue2code/intellisense/monaco";
 import {
   extractPythonDocumentSymbols,
   createPythonIntelligencePlugin,
@@ -978,5 +981,33 @@ test("Cross-language completion ranking and snippet guards keep relevant items f
   assert.deepEqual(
     csharpMember.map((i) => i.label),
     ["Contains", "Length", "Aggregate", "AsSpan", "Equals"],
+  );
+});
+
+test("resolveBackedTargetUri maps active files to model URI and rejects unbacked external URIs", () => {
+  const fallbackUri = { path: "/1", toString: () => "inmemory://model/1" } as any;
+  const openModels = [
+    { uri: { path: "/cue2code-1/src/helper.ts", toString: () => "file:///cue2code-1/src/helper.ts" } },
+  ] as any;
+
+  // Empty URI falls back to active model URI.
+  assert.equal(
+    resolveBackedTargetUri(undefined, fallbackUri, openModels, ["Solution.java"]),
+    fallbackUri,
+  );
+  // Active buffer returned as a synthetic workspace file:// URI maps to the inmemory model URI.
+  assert.equal(
+    resolveBackedTargetUri("file:///workspace/Solution.java", fallbackUri, openModels, ["Solution.java"]),
+    fallbackUri,
+  );
+  // Open workspace model matches directly.
+  assert.equal(
+    resolveBackedTargetUri("file:///src/helper.ts", fallbackUri, openModels, ["src/index.ts"]),
+    openModels[0].uri,
+  );
+  // External JDK / stdlib URIs with no Monaco text model are rejected (returns null) so Monaco doesn't throw Model not found.
+  assert.equal(
+    resolveBackedTargetUri("file:///jdk/java/util/HashSet.java", fallbackUri, openModels, ["Solution.java"]),
+    null,
   );
 });

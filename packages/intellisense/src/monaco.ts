@@ -19,6 +19,42 @@ export type MonacoAttachmentContext = {
 };
 
 /**
+ * Resolves an LSP target URI against open Monaco models (or active buffer aliases)
+ * without fabricating unbacked URIs that cause Monaco's InMemoryTextModelService
+ * to throw `Model not found`.
+ */
+export function resolveBackedTargetUri(
+  rawUri: string | undefined,
+  fallback: Monaco.Uri,
+  models: readonly Pick<Monaco.editor.ITextModel, "uri">[],
+  activeFilePaths: readonly (string | undefined)[],
+): Monaco.Uri | null {
+  if (!rawUri) return fallback;
+  const clean = rawUri.replace(/^file:\/+/, "/").replace(/^\/+/, "");
+  const match = models.find((m) => {
+    const p = m.uri.path.replace(/^\/+/, "");
+    return (
+      p === clean ||
+      clean.endsWith("/" + p) ||
+      p.endsWith("/" + clean) ||
+      m.uri.toString() === rawUri
+    );
+  });
+  if (match) return match.uri;
+  if (fallback.toString() === rawUri) return fallback;
+  for (const candidate of activeFilePaths) {
+    const normalized = candidate?.replace(/\\/g, "/").replace(/^\/+/, "");
+    if (
+      normalized &&
+      (clean === normalized || clean.endsWith("/" + normalized))
+    ) {
+      return fallback;
+    }
+  }
+  return null;
+}
+
+/**
  * Language-agnostic Monaco provider & diagnostics binder.
  * Drives diagnostics, completions, hover, and code actions exclusively from plugin metadata.
  */
@@ -397,22 +433,14 @@ export function attachIntelliSensePlugin({
     );
   }
 
-  const resolveTargetUri = (rawUri: string | undefined, fallback: Monaco.Uri) => {
-    if (!rawUri) return fallback;
-    const clean = rawUri.replace(/^file:\/+/, "/").replace(/^\/+/, "");
-    const match = monaco.editor
-      .getModels()
-      .find((m) => {
-        const p = m.uri.path.replace(/^\/+/, "");
-        return p === clean || clean.endsWith("/" + p) || m.uri.toString() === rawUri;
-      });
-    if (match) return match.uri;
-    try {
-      return monaco.Uri.parse(rawUri);
-    } catch {
-      return fallback;
-    }
-  };
+  const resolveTargetUri = (
+    rawUri: string | undefined,
+    fallback: Monaco.Uri,
+  ): Monaco.Uri | null =>
+    resolveBackedTargetUri(rawUri, fallback, monaco.editor.getModels(), [
+      getState().filePath,
+      plugin.defaultFilename,
+    ]);
 
   const mapLocations = (raw: any, fallbackUri: Monaco.Uri): Monaco.languages.Location[] => {
     const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
@@ -420,8 +448,10 @@ export function attachIntelliSensePlugin({
     for (const loc of list) {
       const range = loc?.range ?? loc?.targetSelectionRange ?? loc?.targetRange;
       if (!range?.start) continue;
+      const uri = resolveTargetUri(loc?.uri ?? loc?.targetUri, fallbackUri);
+      if (!uri) continue;
       out.push({
-        uri: resolveTargetUri(loc?.uri ?? loc?.targetUri, fallbackUri),
+        uri,
         range: toRange(range),
       });
     }
@@ -729,9 +759,11 @@ export function attachIntelliSensePlugin({
             if (Array.isArray(res.edits)) {
               for (const e of res.edits) {
                 if (!e?.range?.start) continue;
+                const targetUri = resolveTargetUri(e.uri, model.uri);
+                if (!targetUri) continue;
                 edits.push({
-                  resource: resolveTargetUri(e.uri, model.uri),
-                  versionId: version,
+                  resource: targetUri,
+                  versionId: targetUri.toString() === model.uri.toString() ? version : undefined,
                   textEdit: { range: toRange(e.range), text: String(e.newText ?? "") },
                 });
               }
@@ -739,6 +771,7 @@ export function attachIntelliSensePlugin({
               for (const [uri, list] of Object.entries(res.changes)) {
                 if (!Array.isArray(list)) continue;
                 const targetUri = resolveTargetUri(uri, model.uri);
+                if (!targetUri) continue;
                 for (const e of list as any[]) {
                   if (!e?.range?.start) continue;
                   edits.push({

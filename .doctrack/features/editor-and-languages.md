@@ -68,6 +68,7 @@ files:
   - packages/ide/src/default-workbench.tsx
   - packages/ide/src/offline-settings-section.tsx
   - packages/code-editor/src/code-editor.tsx
+  - packages/intellisense/src/monaco.ts
   - packages/code-editor/src/types.ts
   - packages/workbench/src/components/run-config-control.tsx
   - packages/workbench/src/components/file-type-icon.tsx
@@ -76,7 +77,7 @@ files:
   - tools/verify-ide-tooling.mjs
   - tests/ide-tooling-fixtures.test.ts
   - .agents/skills/ide-tooling-qa/SKILL.md
-last_updated: 2026-12-16
+last_updated: 2026-12-18
 status: active
 tags:
   - doctrack/type/feature
@@ -126,9 +127,10 @@ flowchart TD
 - **Built-in Extensions, Split Groups, AI Assistant & Standalone `/ide` (Phase 4)** — Upgraded `@cue2code/workbench`, added built-in `search`, `outline`, `command-palette`, `settings`, and `status-bar` extensions, the Cue4Code assistant (`ai-assistant.tsx`), `RunConfigControl` (`5s`–`60s` presets and `1 to 300s` custom timeout), `@cue2code/vfs/pwa` (`IdeOfflineSettingsSection` for PWA app install and offline languages in Settings), and native runnable gutter play glyphs (`onRunTarget` / `.editor-run-glyph` in `packages/workbench/src/workbench.css` and `DefaultWorkbench`) across all 7 languages (including class-scoped `Main`/`main` in Java, C#, JS/TS, Python `async def`, C++, and Rust).
 - **Editor Themes, Per-Language Overrides & File Icons** — Separates `bracketPairGuides` (default `false`) from `bracketPairColorization` (default `true`), supports scoped `languageOverrides` (`resolveEditorPreferencesForLanguage`) across `EditorPreferencesControls` (`IdeSettings` and `OnboardingIdeStep`), renders pure-vector `FileTypeIcon` glyphs across file trees and tabs, and exposes live Monaco workspace previewing (`lib/onboarding-ide.ts`) during onboarding.
 - **Cross-Language IDE Tooling QA Harness & Autocomplete Ranking** (`tools/ide-tooling-fixtures.mjs`, `tools/verify-ide-tooling.mjs`, `tests/ide-tooling-fixtures.test.ts`, `.agents/skills/ide-tooling-qa/SKILL.md`) — Playwright end-to-end verification suite (`npm run verify:ide-tooling`) covering all 7 languages plus `json`/`toml`/`yaml`/`dotenv`/`markdown` syntax highlighting, `@tsrs/wasm` JSON diagnostic normalization (`normalizeTsrsDiagnostics` reading `fileName`, `text`, and 0-indexed `startPosition`/`endPosition` in `ts-check-worker.ts`), Monaco squiggles, hover, autocomplete ranking & member-access snippet guards (Python relevance-preserving tiering with `encodings.*`/`__dunder__` demotion, JS/TS `lib: ["es2024"]` + QuickJS globals, Java local-first tiering over `Object`/`javax.*`, C++ `ranges::to` `filterText` + `ExecutionPolicy`/`*_t` demotion, Rust `.` vs `::` / struct fields / local bindings, C# intrinsic-before-LINQ tiering and dynamic `findCSharpRunnableLines` filename labels), WASM execution (with `DefaultWorkbench.handleRun` auto-opening the `terminal` dock window), and screenshot gallery generation.
-- **Workbench Editor Parity**: `CoreCodeEditor` (`packages/code-editor/src/code-editor.tsx`) gates plugin `defaultTabSize`/`defaultRulerColumn` overrides with `samePluginLanguage`, mounts `installSpelling` reactively via `useEffect` only when `spellcheck && !disableLsp && samePluginLanguage`, and skips `onDiagnostics` wrapping when omitted (including read-only reflection replay); `EditorSurface` clears stale diagnostics and meta when all tabs are closed; `components/code-editor.tsx` passes `resolvedFile`; and multi-language labels/schemas (`lib/validation.ts`, `lib/prescription-types.ts`) cover all seven languages uniformly.
+- **Workbench Editor Parity & Monaco Lifecycle**: `CoreCodeEditor` (`packages/code-editor/src/code-editor.tsx`) gates plugin defaults with `samePluginLanguage`, mounts spelling only when `spellcheck && !disableLsp && samePluginLanguage`, disables `occurrencesHighlight` on `readOnly` views, defers model disposal, and filters unbacked URIs in `@cue2code/intellisense/monaco` via `resolveBackedTargetUri()`.
 
-> [!info]- Details: browser WASM language runtimes and phase-3 LSP symbols
+> [!info]- Details: browser WASM language runtimes, parity, and phase-3 LSP symbols
+> - **Workbench parity & disposal**: `EditorSurface` clears stale diagnostics when tabs close, `components/code-editor.tsx` passes `resolvedFile`, `CoreCodeEditor` detaches models (`setModel(null)`) and uses `deferDisposeModel()` past Monaco's async `createModelReference` microtasks, and `@cue2code/intellisense/monaco` drops unbacked external URIs via `resolveBackedTargetUri()` so `InMemoryTextModelService` never throws `Model not found`.
 > - **Browser LSP workers & runners**: `lib/browser-runtimes/workers/rust-lsp-worker.ts` runs instant clean-room syntax checks and lazy `rustc.wasm --emit metadata` diagnostics; `runInBrowser()` bundles Pyodide 3.14 (`+ sortedcontainers`), QuickJS-NG WASM (`+ @datastructures-js/*`, `lodash`, Sucrase), `@yowasp/clang`, `@live-codes/java-wasm` TeaVM OpenJDK 25, and `@cue2code/rustc-wasm` (`rustc.wasm`, `sysroot-wasip1.bundle`, Cranelift wasm32-wasip1 + WASI in `rust-exec-worker.ts`).
 > - **Phase-3 IntelliSense symbols**: `@cue2code/intellisense/monaco` wires `signatureHelp`, `definition`, `references`, `documentSymbols`, `format`, `inlayHints`, and `rename`; Python adds `extractPythonDocumentSymbols`; JS/TS loads `@datastructures-js/*` and `lodash` types from `packages/languages/src/jsts/stdlib-dts.ts`.
 - [[components/editor-and-languages/comment-spellchecker|Comment Spellchecker]] — `installSpelling` + `SpellingClient` + `nspell` Web Worker (`/spell/worker.js`) checking only comment prose (`commentWords`) with a curated `codingVocabulary` allowlist and Quick Fix suggestions/session ignores.

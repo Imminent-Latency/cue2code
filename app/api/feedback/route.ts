@@ -5,8 +5,10 @@ import { Readable } from "node:stream";
 import { z } from "zod";
 import { AiFeedbackStore } from "@/lib/ai-feedback";
 import {
+  aiFeedbackTargetSchema,
   feedbackInteractionKinds,
   feedbackSentiments,
+  feedbackSubjectKey,
 } from "@/lib/ai-feedback-types";
 import { failure, json, localRequest } from "@/lib/http";
 
@@ -103,11 +105,30 @@ export async function POST(req: Request) {
   try {
     await localRequest(req);
     const body = await req.json();
-    if (body?.action !== "upsert") {
-      throw new Error("Choose a supported feedback action.");
-    }
     const feedback = await AiFeedbackStore.open();
-    return json({ item: await feedback.upsert(body.feedback) });
+    if (body?.action === "upsert") {
+      return json({ item: await feedback.upsert(body.feedback) });
+    }
+    if (body?.action === "delete") {
+      const parsed = z
+        .union([
+          z.object({
+            action: z.literal("delete"),
+            subjectKey: z.string().min(1).max(300),
+          }),
+          z.object({
+            action: z.literal("delete"),
+            target: aiFeedbackTargetSchema,
+          }),
+        ])
+        .parse(body);
+      const subjectKey =
+        "subjectKey" in parsed
+          ? parsed.subjectKey
+          : feedbackSubjectKey(parsed.target);
+      return json(await feedback.deleteBySubjectKey(subjectKey));
+    }
+    throw new Error("Choose a supported feedback action.");
   } catch (e) {
     return failure(e);
   }
