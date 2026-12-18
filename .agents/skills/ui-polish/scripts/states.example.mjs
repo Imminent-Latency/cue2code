@@ -18,7 +18,7 @@
 // A state that is meant to stay loading sets busy: true, so the script does not wait for it to finish.
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { captureErrors, fail, loadChromium, measure, nameFilter, newGuardedContext, openAndSettle, parseArgs, resolveBase, rewriteJson, stubJson } from "./lib.mjs";
+import { captureErrors, fail, loadChromium, measure, measureHoverContrast, nameFilter, newGuardedContext, openAndSettle, parseArgs, resolveBase, rewriteJson, stubJson } from "./lib.mjs";
 
 const { flags } = parseArgs();
 const base = resolveBase(flags);
@@ -75,8 +75,10 @@ for (const width of widths) {
       await page.waitForTimeout(300);
       // Overlays render outside the shell, so they are measured from the document body.
       const measured = await measure(page, state.viewport ? { scope: "body *" } : {});
+      // Pass state.hover (selectors) to verify interactive hover states under active themes.
+      const hoverContrast = state.hover ? await measureHoverContrast(page, state.hover) : [];
       await page.screenshot({ path: path.join(out, `${state.name}-${width}.png`), fullPage: !state.viewport });
-      report.push({ width, name: state.name, url: state.url, ...measured, errors: errors() });
+      report.push({ width, name: state.name, url: state.url, ...measured, hoverContrast, errors: errors() });
     } catch (error) {
       report.push({ width, name: state.name, url: state.url, failed: String(error).slice(0, 300), errors: errors() });
     }
@@ -87,6 +89,6 @@ await browser.close();
 writeFileSync(path.join(out, flags.report || "states.json"), JSON.stringify(report, null, 2));
 for (const r of report)
   console.log(
-    [String(r.width).padStart(4), r.name.padEnd(28), r.failed ? `FAILED ${r.failed}` : `doc=${r.docHeight}`, r.pageOverflowX ? "OVERFLOW-X" : "", r.smallTextTotal ? `small=${r.smallTextTotal}` : "", r.clipped?.length ? `clipped=${r.clipped.length}` : "", r.errors?.length ? `errors=${r.errors.length}` : ""].filter(Boolean).join("  "),
+    [String(r.width).padStart(4), r.name.padEnd(28), r.failed ? `FAILED ${r.failed}` : `doc=${r.docHeight}`, r.pageOverflowX ? "OVERFLOW-X" : "", r.smallTextTotal ? `small=${r.smallTextTotal}` : "", r.clipped?.length ? `clipped=${r.clipped.length}` : "", r.contrastTotal ? `contrast=${r.contrastTotal}` : "", r.hoverContrast?.length ? `hoverContrast=${r.hoverContrast.length}` : "", r.occluded?.length ? `occluded=${r.occluded.length}` : "", r.errors?.length ? `errors=${r.errors.length}` : ""].filter(Boolean).join("  "),
   );
 process.exitCode = report.some((r) => r.failed) ? 1 : 0;

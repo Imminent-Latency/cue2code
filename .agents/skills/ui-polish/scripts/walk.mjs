@@ -9,6 +9,7 @@
 //   --only <list>     page-name prefixes, or "=name" for one exact page
 //   --pages <module>  another page list (default: pages.mjs beside this file)
 //   --bridge <mode>   answer as the browser extension: signed | signedout | checking | listfail
+//   --theme <spec>    apply an editor/UI theme (<id> or <editor>:<ui>) before loading pages
 //   --report <name>   report file name inside --out (default report.json)
 //   --serial          one width at a time, for a slow machine
 //   --toasts          leave toasts visible in the screenshots
@@ -18,7 +19,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { captureErrors, fail, loadChromium, measure, nameFilter, newGuardedContext, openAndSettle, parseArgs, resolveBase } from "./lib.mjs";
+import { captureErrors, fail, loadChromium, measure, nameFilter, newGuardedContext, openAndSettle, parseArgs, parseThemeSpec, resolveBase } from "./lib.mjs";
 
 const { flags } = parseArgs();
 const base = resolveBase(flags);
@@ -28,6 +29,7 @@ const out = path.resolve(outFlag);
 const widths = String(flags.widths || "1440,1024,760").split(",").map(Number).filter(Boolean);
 const reportName = flags.report || "report.json";
 const bridge = flags.bridge || process.env.QA_BRIDGE || null;
+const themeSpec = parseThemeSpec(flags.theme || process.env.QA_THEME);
 mkdirSync(out, { recursive: true });
 
 const api = async (p, init) => {
@@ -60,7 +62,7 @@ async function walkWidth(width) {
   const contexts = new Map();
   const contextFor = async (cookie) => {
     const key = cookie ?? "";
-    if (!contexts.has(key)) contexts.set(key, await newGuardedContext(browser, base, width, { cookie, bridge }));
+    if (!contexts.has(key)) contexts.set(key, await newGuardedContext(browser, base, width, { cookie, bridge, theme: themeSpec }));
     return contexts.get(key);
   };
   for (const entry of todo) {
@@ -69,6 +71,7 @@ async function walkWidth(width) {
     const page = await context.newPage();
     const errors = captureErrors(page);
     const row = { width, name: entry.name, url: entry.reportUrl ?? entry.url };
+    if (themeSpec) row.theme = themeSpec.label;
     if (entry.account) row.account = entry.account;
     try {
       const settled = await openAndSettle(page, base, entry, { keepToasts: Boolean(flags.toasts) });
@@ -116,6 +119,8 @@ for (const r of report)
       r.heavy?.length ? `heavy=${r.heavy.length}` : "",
       r.offScale?.length ? `offscale=${r.offScale.length}` : "",
       r.tiny?.length ? `tiny=${r.tiny.length}` : "",
+      r.contrastTotal ? `contrast=${r.contrastTotal}` : "",
+      r.occluded?.length ? `occluded=${r.occluded.length}` : "",
       r.errors?.length ? `errors=${r.errors.length}` : "",
       r.readyOk === false ? "NOT-READY" : "",
     ].filter(Boolean).join("  "),

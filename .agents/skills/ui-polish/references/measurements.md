@@ -19,6 +19,9 @@ A render is one page at one width. The viewport is 900px tall and the screenshot
 | `offScale` | HTML text whose size, rounded to 0.1px, is not 12, 13, 14, 17, 20, 24, 28, 34 or 44, and any text with `text-transform: uppercase` (prefixed `upper`). SVG text is not checked against the scale. | Only the listed exceptions |
 | `families` | Count of text nodes by first font family. | DM Sans and Manrope, plus a monospace family for code |
 | `tiny` | Links, buttons, summaries, selects, inputs and elements with a button, tab or menu-item role that are under 24px wide or tall. Inline links are skipped. | See below |
+| `contrast`, `contrastTotal` | Visible HTML text failing WCAG AA contrast (`4.5:1` normal text, `3.0:1` large text) after compositing alpha backgrounds up the tree. Skips Monaco, xterm, disabled controls and pending slots. | Zero |
+| `occluded` | Visible interactive controls whose center hits a `fixed` or `sticky` overlay (excluding toasts and Next dev portals) when tested with `elementsFromPoint`. | Zero |
+| `rootTheme`, `wbTheme` | Active `data-wb-theme` on `documentElement` and `.wb-workbench` (`null` on default `c2c-dark`). | Matches requested `--theme` |
 | `errors` | Uncaught page errors, console errors, and every response of 400 or more with its method and path. Lines caused by the read-only guard are dropped. | Zero |
 | `blockedWrites` | Requests other than GET and HEAD that the page sent while loading, each answered 409 by the guard. | Usually none on load |
 | `status`, `finalPath` | HTTP status of the navigation, and the path the page ended on. | 200, and the path asked for |
@@ -67,4 +70,4 @@ Use `--strict` to fail on regressions or incomparable pairs. Even a partial run 
 
 ## What the walk cannot see
 
-Open menus, dialogs, confirmations, loading and error states, signed-in and signed-out bridge states, and populated lists in an empty sandbox. Those come from a state script (`scripts/states.example.mjs` is the template). Colour, alignment, rhythm, copy and icon choice come from reading the screenshots. The numbers find defects; they do not find a page that is correct and still looks wrong.
+Open menus, dialogs, confirmations, loading and error states, signed-in and signed-out bridge states, and populated lists in an empty sandbox. Those come from a state script (`scripts/states.example.mjs` is the template). Hover-state contrast (`measureHoverContrast` in `lib.mjs`) and alternative themes (`--theme` on `walk.mjs` or the multi-theme sweep in `scripts/themes.mjs`) must be triggered explicitly rather than assuming default `c2c-dark` passes everywhere. Colour, alignment, rhythm, copy and icon choice come from reading the screenshots. The numbers find defects; they do not find a page that is correct and still looks wrong.

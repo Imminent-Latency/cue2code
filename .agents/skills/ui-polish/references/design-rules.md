@@ -44,6 +44,12 @@ One ten-step near-neutral ramp (tokens). New UI takes every surface, border and 
 - No washes, hue gradients or glows. Progress bars and share bars are neutral (`--text-2`).
 - `packages/workbench/src/workbench.css` reads the same ramp through `--wb-*` aliases with literal fallbacks, so the package stands alone.
 
+### Site-wide 35-theme system and WCAG AA contrast contracts
+
+- **Theme scoping & mixed UI/editor isolation:** Non-default themes (`34` built-ins outside `c2c-dark`) apply `--wb-*`, host (`--bg`, `--panel`, `--mint`, `--red`, ...), and Mantine tokens to `documentElement` alongside `data-wb-theme="<id>"` and `data-wb-scheme="light"|"dark"`. Standalone IDE and problem workbenches apply their own `[data-wb-theme]` / `[data-wb-scheme]` independently so light-dashboard / dark-editor (and reverse) combinations stay isolated. Default `c2c-dark` leaves `data-wb-theme` unset so base dark tokens remain unchanged.
+- **Guaranteed semantic contrast surfaces:** `resolveWorkbenchThemeTokens` guarantees `>= 4.6:1` WCAG AA contrast for `--wb-accent`, `--wb-danger`, `--wb-warn`, and `--wb-info` against `--wb-page`, `--wb-bg`, and `--wb-well` ONLY. Do not pair semantic foreground colors (`.danger`, `.quietDanger`, active light buttons, status text) with `--wb-raised`, `--wb-active`, or `color-mix()` washes toward the foreground hue—many themes fail AA on raised/tinted backgrounds, especially on `:hover`.
+- **Mantine v9 selector & autoContrast rules:** Mantine `<Button>` without an explicit `variant` prop omits the `data-variant` attribute and injects inline `style="--button-color: ..."`. Theme overrides for filled buttons must match `:is([data-variant="filled"], :not([data-variant]))` and set `--button-bg`, `--button-hover`, and `--button-color` alongside `background` and `color`. Likewise, `.mantine-InputWrapper-required` (`*`) defaults to Mantine's fixed red (`#e03131`/`#fa5252`) and fails AA unless overridden to `var(--red)`.
+
 ## Type
 
 - Families: DM Sans for text (`--font`), Manrope for headings (`--heading`). They load from Google Fonts through the `@import` on the first line of `app/globals.css`.

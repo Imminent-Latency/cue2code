@@ -9,6 +9,69 @@ import { pathToFileURL } from "node:url";
 export const TYPE_SCALE = [12, 13, 14, 17, 20, 24, 28, 34, 44];
 /** The typefaces load from here and set every text width, so these two hosts are let through. */
 export const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
+/** The 35 built-in themes from packages/code-editor/src/themes.ts (checked in tests/editor-theme.test.ts). */
+export const ALL_BUILTIN_THEMES = [
+  "c2c-dark",
+  "atelier-cave-dark", "atelier-dune-dark", "atelier-estuary-dark", "atelier-forest-dark", "atelier-heath-dark",
+  "atelier-lakeside-dark", "atelier-plateau-dark", "atelier-savanna-dark", "atelier-seaside-dark", "atelier-sulphurpool-dark",
+  "atelier-cave-light", "atelier-dune-light", "atelier-estuary-light", "atelier-forest-light", "atelier-heath-light",
+  "atelier-lakeside-light", "atelier-plateau-light", "atelier-savanna-light", "atelier-seaside-light", "atelier-sulphurpool-light",
+  "base2tone-cave-dark", "base2tone-desert-dark", "base2tone-earth-dark", "base2tone-forest-dark", "base2tone-heath-dark",
+  "base2tone-lake-dark", "base2tone-meadow-dark", "base2tone-pool-dark", "base2tone-sea-dark", "base2tone-space-dark",
+  "vs-dark", "vs", "hc-black", "hc-light",
+];
+/** High-signal spread covering dark, light, warm, high-contrast, and both mixed UI/editor pairs. */
+export const SPREAD_THEMES = [
+  "c2c-dark",
+  "atelier-lakeside-light",
+  "atelier-dune-light",
+  "atelier-estuary-dark",
+  "base2tone-desert-dark",
+  "base2tone-earth-dark",
+  "hc-light",
+  "hc-black",
+  "c2c-dark:atelier-lakeside-light",
+  "atelier-lakeside-light:c2c-dark",
+];
+
+/**
+ * Parses a theme spec of the form `<editorTheme>` or `<editorTheme>:<uiTheme>`.
+ * Returns null when empty or `"default"`.
+ */
+export function parseThemeSpec(spec) {
+  if (!spec || spec === true || spec === "default") return null;
+  const raw = String(spec).trim();
+  if (!raw || raw === "default") return null;
+  const colon = raw.indexOf(":");
+  const editorTheme = (colon === -1 ? raw : raw.slice(0, colon)).trim();
+  const uiThemeRaw = colon === -1 ? "" : raw.slice(colon + 1).trim();
+  const uiTheme = uiThemeRaw || "match";
+  const effectiveUi = uiTheme === "match" ? editorTheme : uiTheme;
+  return {
+    label: uiThemeRaw ? `${editorTheme}:${uiTheme}` : editorTheme,
+    theme: editorTheme,
+    uiTheme,
+    expectedRoot: effectiveUi === "c2c-dark" ? null : effectiveUi,
+  };
+}
+
+/** Browser init script seeding cue2code.editor.preferences with the requested theme and clearing cached site tokens. */
+export function themeInitScript(spec) {
+  const parsed = typeof spec === "string" ? parseThemeSpec(spec) : spec;
+  if (!parsed) return "";
+  return `(() => {
+    try {
+      const existing = JSON.parse(window.localStorage.getItem("cue2code.editor.preferences") || "{}");
+      const next = Object.assign(existing && typeof existing === "object" ? existing : {}, {
+        theme: ${JSON.stringify(parsed.theme)},
+        uiTheme: ${JSON.stringify(parsed.uiTheme)},
+      });
+      window.localStorage.setItem("cue2code.editor.preferences", JSON.stringify(next));
+      window.localStorage.removeItem("cue2code.site.theme.cache");
+    } catch {}
+  })();`;
+}
+
 /** The port a developer's own practice server listens on by default. */
 export const PRACTICE_PORT = "4318";
 const TOAST_HIDE_CSS = ".toast-stack,.toast-deck{visibility:hidden!important}";
@@ -196,12 +259,16 @@ export function cookieFrom(pair, base) {
 
 /**
  * A guarded context at one width.
- * options: { cookie: "name=value", bridge: mode, viewportHeight }
+ * options: { cookie: "name=value", bridge: mode, viewportHeight, theme: "<id|editor:ui>" }
  */
 export async function newGuardedContext(browser, base, width, options = {}) {
   const context = await browser.newContext({ viewport: { width, height: options.viewportHeight ?? 900 }, serviceWorkers: "block" });
   const writes = await guardContext(context, base);
   if (options.bridge) await context.addInitScript(bridgeStub(options.bridge));
+  if (options.theme) {
+    const init = themeInitScript(options.theme);
+    if (init) await context.addInitScript(init);
+  }
   if (options.cookie) await context.addCookies([cookieFrom(options.cookie, base)]);
   return { context, writes };
 }
@@ -358,12 +425,126 @@ export async function measure(page, options = {}) {
 
       // Targets: controls under 24px in either direction. Links inside a sentence are exempt.
       const tiny = {};
+      const occluded = [];
+      const seenOccluded = new Set();
       for (const el of root.querySelectorAll("a[href], button, summary, select, input:not([type=hidden]), [role=button], [role=tab], [role=menuitem]")) {
         if (el.closest(skip)) continue;
         const r = el.getBoundingClientRect();
         if (!r.width || !r.height) continue;
-        if (getComputedStyle(el).display === "inline") continue;
+        const elStyle = getComputedStyle(el);
+        if (elStyle.display === "inline") continue;
         if (r.height < 24 || r.width < 24) bump(tiny, `${Math.round(r.width)}x${Math.round(r.height)} ${el.tagName.toLowerCase()} ${text(el)?.slice(0, 24) ?? ""}`);
+        if (el.matches("[disabled], [aria-disabled='true']") || elStyle.pointerEvents === "none" || elStyle.visibility === "hidden" || Number(elStyle.opacity) < 0.1) continue;
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        if (cx <= 0 || cy <= 0 || cx >= innerWidth || cy >= innerHeight) continue;
+        const hits = document.elementsFromPoint(cx, cy);
+        if (!hits.length) continue;
+        const topEl = hits[0];
+        if (el.contains(topEl) || topEl.contains(el)) continue;
+        if (!hits.some((h) => el.contains(h) || h === el)) continue;
+        let overlay = null;
+        for (let cur = topEl; cur && cur.nodeType === 1 && !cur.contains(el); cur = cur.parentElement) {
+          if (cur.closest(".toast-stack, .toast-deck") || cur.tagName.toLowerCase() === "nextjs-portal") { overlay = null; break; }
+          const pos = getComputedStyle(cur).position;
+          if (pos === "fixed" || pos === "sticky") overlay = cur;
+        }
+        if (overlay) {
+          const item = `${el.tagName.toLowerCase()} ${text(el)?.slice(0, 32) ?? ""}`.trim();
+          const by = label(overlay);
+          const sig = `${item}|${by}`;
+          if (!seenOccluded.has(sig) && occluded.length < 15) {
+            seenOccluded.add(sig);
+            occluded.push({ target: item, by });
+          }
+        }
+      }
+
+      // WCAG AA text contrast across active theme tokens (skipping code editor, terminal, disabled & pending slots).
+      const parseRgba = (str) => {
+        const m = str && str.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+        return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])] : null;
+      };
+      const compositeOver = (topColor, bottomColor) => {
+        const a = topColor[3];
+        return [
+          topColor[0] * a + bottomColor[0] * (1 - a),
+          topColor[1] * a + bottomColor[1] * (1 - a),
+          topColor[2] * a + bottomColor[2] * (1 - a),
+          1,
+        ];
+      };
+      const effectiveBg = (el) => {
+        const layers = [];
+        for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
+          const rgba = parseRgba(getComputedStyle(cur).backgroundColor);
+          if (rgba && rgba[3] > 0) {
+            layers.push(rgba);
+            if (rgba[3] >= 0.999) break;
+          }
+        }
+        const rootBg = parseRgba(getComputedStyle(document.documentElement).backgroundColor) || [19, 21, 22, 1];
+        let bg = [rootBg[0], rootBg[1], rootBg[2], 1];
+        for (let i = layers.length - 1; i >= 0; i--) bg = compositeOver(layers[i], bg);
+        return bg;
+      };
+      const relLum = ([r, g, b]) => {
+        const lin = (c) => {
+          const s = c / 255;
+          return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      };
+      const contrastRatio = (a, b) => {
+        const l1 = relLum(a);
+        const l2 = relLum(b);
+        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+      };
+      const contrast = [];
+      let contrastTotal = 0;
+      const seenContrast = new Set();
+      const contrastWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = contrastWalker.nextNode(); node; node = contrastWalker.nextNode()) {
+        if (!node.nodeValue || !node.nodeValue.trim()) continue;
+        const el = node.parentElement;
+        if (!el || seenContrast.has(el)) continue;
+        if (el.closest(`${skip}, .terminal-output, script, style, noscript, [data-pending="true"], [disabled], [aria-disabled="true"]`)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const r = range.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) continue;
+        const cs = getComputedStyle(el);
+        if (cs.visibility === "hidden" || cs.display === "none") continue;
+        let hidden = false;
+        for (let p = el; p && p.nodeType === 1; p = p.parentElement) {
+          const pcs = getComputedStyle(p);
+          if (pcs.display === "none" || pcs.visibility === "hidden" || Number(pcs.opacity) < 0.1) { hidden = true; break; }
+        }
+        if (hidden) continue;
+        seenContrast.add(el);
+        const fg = parseRgba(cs.color);
+        if (!fg) continue;
+        const bg = effectiveBg(el);
+        const blendedFg = fg[3] < 0.999 ? compositeOver(fg, bg) : fg;
+        const fontSize = parseFloat(cs.fontSize) || 14;
+        const fontWeight = parseInt(cs.fontWeight, 10) || 400;
+        const isLarge = fontSize >= 24 || (fontSize >= 18.66 && fontWeight >= 700);
+        const threshold = isLarge ? 3.0 : 4.5;
+        const cr = contrastRatio(blendedFg, bg);
+        if (cr < threshold) {
+          contrastTotal += 1;
+          if (contrast.length < 20) {
+            contrast.push({
+              text: node.nodeValue.trim().slice(0, 60),
+              tag: el.tagName.toLowerCase(),
+              cls: label(el),
+              fg: `rgb(${blendedFg.slice(0, 3).map(Math.round).join(",")})`,
+              bg: `rgb(${bg.slice(0, 3).map(Math.round).join(",")})`,
+              ratio: Number(cr.toFixed(2)),
+              threshold,
+            });
+          }
+        }
       }
 
       return {
@@ -373,6 +554,10 @@ export async function measure(page, options = {}) {
         activeTabs: [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].map(
           (t) => `${t.closest('[role="tablist"]')?.getAttribute("aria-label") ?? "?"}: ${text(t)}`,
         ),
+        rootTheme: document.documentElement.getAttribute("data-wb-theme"),
+        rootScheme: document.documentElement.getAttribute("data-wb-scheme"),
+        wbTheme: document.querySelector(".wb-workbench")?.getAttribute("data-wb-theme") ?? null,
+        wbScheme: document.querySelector(".wb-workbench")?.getAttribute("data-wb-scheme") ?? null,
         docHeight: document.documentElement.scrollHeight,
         mainScrollHeight: main?.scrollHeight,
         pageOverflowX: document.documentElement.scrollWidth > innerWidth + 1,
@@ -385,10 +570,57 @@ export async function measure(page, options = {}) {
         offScale: top(offScale, 14),
         families,
         tiny: top(tiny, 10),
+        occluded,
+        contrast,
+        contrastTotal,
       };
     },
     { scale: TYPE_SCALE, scope: options.scope ?? null },
   );
+}
+
+const DEFAULT_HOVER_SELECTORS = [
+  { tag: "filled", selector: '.mantine-Button-root:is([data-variant="filled"], :not([data-variant]))' },
+  { tag: "light", selector: '.mantine-Button-root[data-variant="light"]' },
+  { tag: "default", selector: '.mantine-Button-root[data-variant="default"]' },
+  { tag: "subtle", selector: '.mantine-Button-root[data-variant="subtle"]' },
+  { tag: "danger", selector: '[class*="danger"]:not(:disabled)' },
+  { tag: "quiet-danger", selector: '[class*="quietDanger"]:not(:disabled)' },
+  { tag: "primary", selector: ".button.primary:not(:disabled)" },
+  { tag: "secondary", selector: ".button.secondary:not(:disabled)" },
+  { tag: "text-button", selector: ".text-button:not(:disabled)" },
+];
+
+/**
+ * Hovers representative interactive selectors after settling CSS transitions and returns
+ * any WCAG AA text contrast failures introduced in hover state.
+ */
+export async function measureHoverContrast(page, selectors = DEFAULT_HOVER_SELECTORS, options = {}) {
+  const settleMs = options.settleMs ?? 180;
+  const failures = [];
+  const seen = new Set();
+  for (const item of selectors) {
+    const spec = typeof item === "string" ? { tag: item, selector: item } : item;
+    const loc = page.locator(spec.selector).first();
+    try {
+      if ((await loc.count()) === 0 || !(await loc.isVisible())) continue;
+      await loc.hover({ timeout: 3000 });
+      await page.waitForTimeout(settleMs);
+      const probed = await measure(page, options);
+      for (const f of probed.contrast ?? []) {
+        const sig = `${spec.tag}|${f.text}|${f.fg}|${f.bg}`;
+        if (!seen.has(sig)) {
+          seen.add(sig);
+          failures.push({ state: `hover:${spec.tag}`, ...f });
+        }
+      }
+    } catch {
+      // ignore detached/transient controls during state probes
+    } finally {
+      await page.mouse.move(1, 1).catch(() => {});
+    }
+  }
+  return failures;
 }
 
 /** Attach console and page-error capture; returns a function giving the de-duplicated list. */

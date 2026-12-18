@@ -29,6 +29,8 @@ for (const name of names) {
     if (r.smallTextTotal) flags.add(`small=${r.smallTextTotal}@${r.width}`);
     if (r.clipped?.length) flags.add(`clipped=${r.clipped.length}@${r.width}`);
     if (r.sideways?.length) flags.add(`sideways@${r.width}`);
+    if (r.contrastTotal) flags.add(`contrast=${r.contrastTotal}@${r.width}`);
+    if (r.occluded?.length) flags.add(`occluded=${r.occluded.length}@${r.width}`);
     if (r.errors?.length) flags.add(`err@${r.width}`);
     if (r.status && r.status !== 200) flags.add(`st=${r.status}`);
     if (r.readyOk === false) flags.add(`notready@${r.width}`);
@@ -47,6 +49,8 @@ const totals = {
   heavy: rows.reduce((n, r) => n + (r.heavy ?? []).reduce((a, [, c]) => a + c, 0), 0),
   offScale: rows.reduce((n, r) => n + (r.offScale ?? []).reduce((a, [, c]) => a + c, 0), 0),
   tiny: rows.reduce((n, r) => n + (r.tiny ?? []).reduce((a, [, c]) => a + c, 0), 0),
+  contrast: rows.reduce((n, r) => n + (r.contrastTotal || 0), 0),
+  occluded: rows.reduce((n, r) => n + (r.occluded?.length || 0), 0),
   errors: rows.reduce((n, r) => n + (r.errors?.length || 0), 0),
 };
 console.log(`\ntotals: ${Object.entries(totals).map(([k, v]) => `${k}=${v}`).join("  ")}`);
@@ -70,6 +74,12 @@ section("clipped", clipped);
 const sideways = {};
 for (const r of rows) for (const [c, cw, sw] of r.sideways ?? []) (sideways[`${c} ${cw}→${sw}`] ??= new Set()).add(`${r.name}@${r.width}`);
 section("sideways", sideways);
+const contrast = {};
+for (const r of rows) for (const c of r.contrast ?? []) (contrast[`${c.text} (${c.ratio}:1 ${c.fg} on ${c.bg})`] ??= new Set()).add(`${r.name}@${r.width}`);
+section("contrast", contrast);
+const occluded = {};
+for (const r of rows) for (const o of r.occluded ?? []) (occluded[`${o.target} covered by ${o.by}`] ??= new Set()).add(`${r.name}@${r.width}`);
+section("occluded", occluded);
 const errors = {};
 for (const r of rows) for (const e of r.errors ?? []) (errors[e.slice(0, 160)] ??= new Set()).add(`${r.name}@${r.width}`);
 section("errors", errors);

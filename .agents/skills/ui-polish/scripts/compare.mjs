@@ -33,6 +33,8 @@ const probes = {
   heavy: (r) => sum(r.heavy),
   offScale: (r) => sum(r.offScale),
   tiny: (r) => sum(r.tiny),
+  contrast: (r) => r.contrastTotal || 0,
+  occluded: (r) => r.occluded?.length || 0,
   errors: (r) => r.errors?.length || 0,
   notReady: (r) => (r.readyOk === false ? 1 : 0),
 };
@@ -51,7 +53,7 @@ const shared = [];
 for (const k of matched) {
   const x = a.get(k);
   const y = b.get(k);
-  const changed = ["account", "url", "finalPath", "status"].filter((field) => x[field] !== y[field]);
+  const changed = ["account", "url", "finalPath", "status", "theme"].filter((field) => x[field] !== y[field]);
   if (changed.length) invalid.push(k + " changed " + changed.join(", "));
   else if (x.failed || y.failed || x.readyOk === false || y.readyOk === false) invalid.push(k + " failed or was not ready");
   else shared.push(k);

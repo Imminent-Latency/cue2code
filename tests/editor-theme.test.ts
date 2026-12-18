@@ -25,6 +25,11 @@ import {
   workbenchThemeStyle,
   type EditorThemeSpec,
 } from "@cue2code/code-editor";
+import {
+  ALL_BUILTIN_THEMES,
+  SPREAD_THEMES,
+  parseThemeSpec,
+} from "../.agents/skills/ui-polish/scripts/lib.mjs";
 
 const hostTheme: EditorThemeSpec = {
   id: "host-paper",
@@ -295,5 +300,28 @@ test("every built-in theme satisfies WCAG AA contrast across text, UI accents, s
       contrastRatio(tokens.borderStrong, tokens.bg) >= 2.0,
       `${meta.id} borderStrong on bg (${contrastRatio(tokens.borderStrong, tokens.bg).toFixed(2)})`,
     );
+  }
+});
+
+test("ui-polish theme matrix constants stay in sync with built-in editor themes", () => {
+  assert.deepEqual(
+    ALL_BUILTIN_THEMES,
+    BUILTIN_EDITOR_THEMES.map((meta) => meta.id),
+  );
+  assert.equal(parseThemeSpec(""), null);
+  assert.equal(parseThemeSpec("default"), null);
+  assert.deepEqual(parseThemeSpec("c2c-dark"), {
+    label: "c2c-dark",
+    theme: "c2c-dark",
+    uiTheme: "match",
+    expectedRoot: null,
+  });
+  for (const spec of SPREAD_THEMES) {
+    const parsed = parseThemeSpec(spec);
+    assert.ok(parsed, `SPREAD_THEMES entry ${spec} parses`);
+    assert.ok(ALL_BUILTIN_THEMES.includes(parsed.theme), `${parsed.theme} is a built-in theme`);
+    if (parsed.uiTheme !== "match") {
+      assert.ok(ALL_BUILTIN_THEMES.includes(parsed.uiTheme), `${parsed.uiTheme} is a built-in theme`);
+    }
   }
 });
