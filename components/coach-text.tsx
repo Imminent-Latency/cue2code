@@ -1,8 +1,18 @@
 import type { ResearchSource } from "@/lib/research-types";
 import { citationUrl } from "./research-sources";
 import Markdown, { type Components } from "react-markdown";
+import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
-import { useId } from "react";
+import remarkMath from "remark-math";
+import { useId, type ComponentProps } from "react";
+
+const REMARK_PLUGINS: ComponentProps<typeof Markdown>["remarkPlugins"] = [
+  remarkGfm,
+  remarkMath,
+];
+const REHYPE_PLUGINS: ComponentProps<typeof Markdown>["rehypePlugins"] = [
+  [rehypeKatex, { throwOnError: false, strict: "ignore" }],
+];
 
 const INLINE_DISALLOWED = [
   "img",
@@ -21,7 +31,7 @@ const INLINE_DISALLOWED = [
 ];
 
 /**
- * Renders Markdown safely using remark-gfm, restricting links to verified research sources.
+ * Renders Markdown safely using remark-gfm and remark-math/rehype-katex, restricting links to verified research sources.
  * Use `inline` inside phrasing containers (`<p>`, `<span>`, `<summary>`, headings, `<button>`, `<li>`).
  */
 export default function CoachText({
@@ -41,7 +51,7 @@ export default function CoachText({
   // Older questions were stored as one paragraph. Preserve their wording while
   // separating sentences; new prompts already contain authored Markdown.
   const text =
-    prompt && !inline && !/[\n`*#]/.test(children)
+    prompt && !inline && !/[\n`*#$]/.test(children)
       ? children.replace(/([.!?])\s+(?=[A-Z])/g, "$1\n\n")
       : children;
 
@@ -83,7 +93,8 @@ export default function CoachText({
         }
       >
         <Markdown
-          remarkPlugins={[remarkGfm]}
+          remarkPlugins={REMARK_PLUGINS}
+          rehypePlugins={REHYPE_PLUGINS}
           remarkRehypeOptions={{ clobberPrefix: footnotePrefix }}
           skipHtml
           unwrapDisallowed
@@ -107,7 +118,8 @@ export default function CoachText({
   return (
     <div className={className ? `coach-prose ${className}` : "coach-prose"}>
       <Markdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={REMARK_PLUGINS}
+        rehypePlugins={REHYPE_PLUGINS}
         remarkRehypeOptions={{ clobberPrefix: footnotePrefix }}
         skipHtml
         disallowedElements={["img"]}

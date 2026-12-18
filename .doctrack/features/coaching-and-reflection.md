@@ -41,7 +41,7 @@ files:
   - components/focused-learning.tsx
   - components/question-review-details.tsx
   - components/coach-text.tsx
-last_updated: 2026-12-14
+last_updated: 2026-12-18
 status: active
 tags:
   - doctrack/type/feature
@@ -88,7 +88,7 @@ flowchart TD
 - [[components/coaching-and-reflection/focused-coaching-loop|Focused Coaching Loop]] — Post-debrief `"learn"` phase loop preserving an immutable `FIRST_RESPONSE`, validating verbatim learner citations per conceptual criterion (`validateUnderstanding`), computing `independent | coached | unassessed` support, and closing via `closeLearning`.
 - [[components/coaching-and-reflection/reflection-intake-and-development|Reflection Intake and Development]] — Pre-reflection check-in schemas (`intendedImplementation` required on incomplete attempts) and longitudinal `ReflectionDevelopment` trajectory (`approaches`, `baselineApproachId`, `activeApproachId`, `optimization`, `revisits`).
 - [[components/coaching-and-reflection/reflection-notebook-sandbox|Reflection Notebook Sandbox]] — Persistent `@pydantic/monty` native/WASM Python pool (`ReflectionNotebook`) with `session.dump()`/`loadSession()` checkpoints, LRU cache (max 32), `fork()`/`mergeBranch()` isolation, receipt-recording replay/diff/edit-search helpers, and `.ipynb` export.
-- [[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]] — Replay-synchronized `ReflectionWorkspace`, `ReflectionIntakeForm`, `DevelopmentSummary` / `ApproachContext`, `FocusedLearning`, `QuestionReviewDetails`, and citation-gated GFM `CoachText`.
+- [[components/coaching-and-reflection/reflection-and-coaching-ui|Reflection and Coaching UI]] — Replay-synchronized `ReflectionWorkspace`, `ReflectionIntakeForm`, `DevelopmentSummary` / `ApproachContext`, `FocusedLearning`, `QuestionReviewDetails`, and citation-gated GFM + KaTeX `CoachText`.
 
 ## Key Files
 - `lib/reflection.ts`, `lib/reflection-service.ts`, `lib/reflection-policy.ts`, `lib/reflection-coach-sdk.ts`, `app/api/agent/route.ts` — Reflection schemas, normalizer/validator, persistence & debrief warmup, 4-rung policy, Stage-C SDK coach, and `/api/agent` route
@@ -105,7 +105,7 @@ flowchart TD
 - **Decisions**: [[decisions/chose-unified-harness-over-sdk-rollout|Chose Unified Harness Over SDK Rollout]]
 - **Interfaces**: [[interfaces/agent-harness-and-audit-contract|Agent Harness and Audit Contract]], [[interfaces/attempt-recording-and-timeline-schema|Attempt Recording and Timeline Schema]]
 - **References**: [[references/imported/UNIFIED_AGENT_HARNESS_ARCHITECTURE|Unified Agent Harness Architecture]], [[references/imported/PYTHON_COACH_SDK_DESIGN|Python Coach SDK Design]], [[references/imported/COACHING_UX_AND_FLOW_NOTES|Coaching UX and Flow Notes]]
-- **External**: `@pydantic/monty`, `zod`, `react-markdown`, `remark-gfm`, `@mantine/core`, `lucide-react`
+- **External**: `@pydantic/monty`, `zod`, `react-markdown`, `remark-gfm`, `remark-math`, `rehype-katex`, `katex`, `@mantine/core`, `lucide-react`
 
 ## API Surface & Guarantees
 - **Learner-Grounded Evidence**: Neither reflection checks (`explained`), Question Review `observed` intent verdicts, debrief takeaways, nor focused-practice `demonstrated` criteria can be satisfied by coach prose, delivered Java/C++ help answers, or unverified sequence numbers; every quote must match verbatim in learner-authored text (`U1..Un`, `H1..Hn`, or `first-response`), and `baselineApproachId` cannot revert from `"ready"` without new contradicting learner evidence (`baselineCorrection`).

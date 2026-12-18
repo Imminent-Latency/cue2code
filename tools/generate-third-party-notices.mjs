@@ -254,6 +254,24 @@ const APP_PACKAGES = [
     notes: "GFM tables, task lists, and strikethrough support.",
   },
   {
+    pkg: "remark-math",
+    purpose: "Markdown math parser plugin",
+    upstream: "https://github.com/remarkjs/remark-math",
+    notes: "Parses inline ($...$) and display ($$...$$) LaTeX math syntax in CoachText.",
+  },
+  {
+    pkg: "rehype-katex",
+    purpose: "KaTeX rehype renderer plugin",
+    upstream: "https://github.com/remarkjs/remark-math",
+    notes: "Converts parsed math nodes into KaTeX HTML/MathML output.",
+  },
+  {
+    pkg: "katex",
+    purpose: "LaTeX math typesetting library",
+    upstream: "https://github.com/KaTeX/KaTeX",
+    notes: "Renders mathematical notation and complexity expressions cleanly across themes.",
+  },
+  {
     pkg: "modern-screenshot",
     purpose: "Client DOM screenshot capture",
     upstream: "https://github.com/qq15725/modern-screenshot",
