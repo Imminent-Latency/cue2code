@@ -51,7 +51,7 @@ files:
   - packages/workbench/src/workbench.css
   - packages/ide/src/default-workbench.tsx
   - packages/ide/src/offline-settings-section.tsx
-last_updated: 2026-12-16
+last_updated: 2026-12-18
 status: active
 tags:
   - doctrack/type/feature
@@ -140,4 +140,4 @@ flowchart TD
 
 An optional account settings panel joins the Settings tabs at `/settings/account`. Account controls render independently of practice data and are accessible while bridge checks run. The standalone IDE accepts actions in its existing toolbar.
 
-Workspace state reports the snapshot capability alongside eval availability. Settings uses it for tab visibility and bookmark handling.
+Workspace state reports the snapshot capability alongside eval availability. Settings uses it for tab visibility and bookmark handling. `Workspace` also tracks active `revisitChain` ancestors from `/api/attempts/[id]` and seeds them during `startRevisit()` so multi-round coaching stays continuous without leaving the shell.

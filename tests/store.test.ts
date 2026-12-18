@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AttemptStore } from "../lib/store";
+import { withPlatformContext } from "../lib/platform";
 import { demoProblem } from "../lib/demo";
 import { replay } from "../lib/recording";
 import type { EvidenceEvent } from "../lib/types";
@@ -351,6 +352,69 @@ test("revisit attempts stay unrated, preserve prior final code as initialSource,
     const reloadedParent = await db.get(parent.id);
     assert.equal(reloadedParent.sealed, true);
     assert.equal(reloadedParent.source, finishedParent.source);
+  } finally {
+    await db.close();
+  }
+});
+
+test("list() projects revisitOf onto AttemptSummary and create() forwards rootAttemptId to practiceSessionUsage.launch", async () => {
+  const launched: Array<{ attemptId: string; rootAttemptId?: string }> = [];
+  const db = await AttemptStore.open(":memory:", false, { seedHistory: false });
+  try {
+    await withPlatformContext(
+      {
+        capabilities: {
+          localLsp: true,
+          localRunners: true,
+          localCliAgents: true,
+          localProfiles: true,
+          localSnapshots: true,
+          aocWorkspaces: true,
+          backgroundWarmups: true,
+          questionReviewConcurrency: 1,
+        },
+        requestAuthorized: () => {},
+        practiceSessionUsage: {
+          async beginSearch() {},
+          async endSearch() {},
+          async launch(params) {
+            launched.push({
+              attemptId: params.attemptId,
+              rootAttemptId: params.rootAttemptId,
+            });
+          },
+        },
+      },
+      async () => {
+        const root = await db.create(demoProblem, 60_000, false, start + 100);
+        await db.transition(root.id, "finish", start + 200);
+        const revisit = await db.create(demoProblem, 60_000, false, start + 300, "java", {
+          rated: false,
+          revisitOf: {
+            attemptId: root.id,
+            rootAttemptId: root.id,
+            clockSource: "remaining",
+            remainingMs: 600_000,
+            direction: "Optimize space",
+          },
+        });
+
+        assert.deepEqual(launched, [
+          { attemptId: root.id, rootAttemptId: undefined },
+          { attemptId: revisit.id, rootAttemptId: root.id },
+        ]);
+
+        const listRows = await db.list();
+        const revRow = listRows.find((r) => r.id === revisit.id)!;
+        const rootRow = listRows.find((r) => r.id === root.id)!;
+        assert.equal(rootRow.revisitOf, undefined);
+        assert.deepEqual(revRow.revisitOf, {
+          attemptId: root.id,
+          rootAttemptId: root.id,
+          direction: "Optimize space",
+        });
+      },
+    );
   } finally {
     await db.close();
   }

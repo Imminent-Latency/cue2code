@@ -35,7 +35,7 @@ files:
   - components/rating-trajectory.tsx
   - components/practice-heatmap.tsx
   - components/session-insights.tsx
-last_updated: 2026-12-14
+last_updated: 2026-12-18
 status: active
 tags:
   - doctrack/type/feature
@@ -106,3 +106,4 @@ flowchart TD
 ## Notes
 - In `lib/prescription.ts`, `coachPrescription()` passes `{ text, scope: "planning", status: "proposed", ... }` to `db.memory.add()`, which validates against `preferenceInput.strict()`; `LearnerMemory.propose()` is the canonical method for creating `"proposed"` suggestions from saved learner quotes.
 - `lib/skill-ratings.ts` and `lib/practice-metrics.ts` intentionally avoid Node built-in imports so React client components and server stores share exact domain, geometry, and rubric definitions.
+- `buildPracticeHeatmap()` and `buildPracticeInsights()` use `lib/revisit-chain.ts` (`groupAttemptChains`, `resolveAttemptChainRootId`) to collapse linked revisit rounds into single practice sessions.

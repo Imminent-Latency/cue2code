@@ -23,6 +23,7 @@ import {
 } from "@/lib/client-problem-cache";
 import { replay } from "@/lib/recording";
 import { timeAtSequence } from "@/lib/reflection";
+import { groupAttemptChains } from "@/lib/revisit-chain";
 import { buildTimelineProjection } from "@/lib/timeline-markers";
 import { languageConfig } from "@/lib/languages";
 import type { Attempt, AttemptSummary } from "@/lib/types";
@@ -116,16 +117,23 @@ export default function PracticeLibrary({
         .then((result) => setBackup(result.backup))
         .catch((e) => setError(errorText(e)));
   }, [sandboxMode]);
-  const rows = attempts.filter(
-    (a) =>
-      Boolean(a.demonstration) === (tab === "sandbox") &&
-      a.title.toLowerCase().includes(query.trim().toLowerCase()) &&
+  const grouped = useMemo(
+    () =>
+      groupAttemptChains(
+        attempts.filter((a) => Boolean(a.demonstration) === (tab === "sandbox")),
+      ),
+    [attempts, tab],
+  );
+  const rows = grouped.filter(
+    (g) =>
+      g.latest.title.toLowerCase().includes(query.trim().toLowerCase()) &&
       (outcome === "all" ||
-        (outcome === "accepted" && a.verdict === "Accepted") ||
+        (outcome === "accepted" && g.acceptedInChain) ||
         (outcome === "pending" &&
-          ["active", "paused", "review", "learn"].includes(a.phase)) ||
-        (outcome === "other" && a.verdict !== "Accepted") ||
-        (outcome === "timed-out" && timedOutAttemptIds.has(a.id))),
+          ["active", "paused", "review", "learn"].includes(g.latest.phase)) ||
+        (outcome === "other" && !g.acceptedInChain) ||
+        (outcome === "timed-out" &&
+          g.rounds.some((r) => timedOutAttemptIds.has(r.id)))),
   );
   const open = async (a: AttemptSummary) => {
     if (a.phase === "active" || a.phase === "paused") return onOpen(a.id);
@@ -230,36 +238,50 @@ export default function PracticeLibrary({
             </p>
           )}
           <Panel className="panel history-list">
-            {(showAll ? rows : rows.slice(0, ROW_BATCH)).map((a) => (
-              <Button
-                className="history-row"
-                key={a.id}
-                disabled={loading}
-                onClick={() => void open(a)}
-              >
-                <span className="history-icon">
-                  <History size={16} />
-                </span>
-                <div>
-                  <strong>{a.title}</strong>
-                  <p>
-                    {languageConfig(a.language).shortLabel} ·{" "}
-                    {when(a.createdAt)} · {Math.round(a.budgetMs / 60000)} min
-                    budget · {a.events} events
-                  </p>
-                </div>
-                <span className={a.verdict === "Accepted" ? "positive" : ""}>
-                  {a.verdict}
-                </span>
-                <span className="history-session-status">
-                  <span className="pill">{SESSION_PHASE_LABELS[a.phase] ?? a.phase}</span>
-                  {timedOutAttemptIds.has(a.id) && (
-                    <span className="pill warn">Timed out</span>
-                  )}
-                </span>
-                <ChevronRight size={16} />
-              </Button>
-            ))}
+            {(showAll ? rows : rows.slice(0, ROW_BATCH)).map((g) => {
+              const a = g.latest;
+              const totalEvents = g.rounds.reduce((sum, r) => sum + r.events, 0);
+              const anyTimedOut = g.rounds.some((r) =>
+                timedOutAttemptIds.has(r.id),
+              );
+              return (
+                <Button
+                  className="history-row"
+                  key={g.rootId}
+                  disabled={loading}
+                  onClick={() => void open(a)}
+                >
+                  <span className="history-icon">
+                    <History size={16} />
+                  </span>
+                  <div>
+                    <strong>{a.title}</strong>
+                    <p>
+                      {languageConfig(a.language).shortLabel} ·{" "}
+                      {when(a.createdAt)} · {Math.round(a.budgetMs / 60000)} min
+                      budget · {totalEvents} events
+                    </p>
+                  </div>
+                  <span
+                    className={
+                      g.displayVerdict === "Accepted" ? "positive" : ""
+                    }
+                  >
+                    {g.displayVerdict}
+                  </span>
+                  <span className="history-session-status">
+                    <span className="pill">
+                      {SESSION_PHASE_LABELS[a.phase] ?? a.phase}
+                    </span>
+                    {g.roundCount > 1 && (
+                      <span className="pill">{g.roundCount} rounds</span>
+                    )}
+                    {anyTimedOut && <span className="pill warn">Timed out</span>}
+                  </span>
+                  <ChevronRight size={16} />
+                </Button>
+              );
+            })}
             {rows.length > ROW_BATCH && (
               <button
                 type="button"

@@ -3,6 +3,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MantineProvider } from "@mantine/core";
+import PracticeLibrary from "../components/practice-library";
 import { AttemptStore, countPracticeAttempts } from "../lib/store";
 import {
   bootstrapLegacy,
@@ -269,4 +273,56 @@ test("practice count and prescription projections ignore newer demonstration att
   } finally {
     await db.close();
   }
+});
+
+test("PracticeLibrary SSR groups revisit chains into one session row with round count badge", () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(PracticeLibrary, {
+        attempts: [
+          {
+            id: "r1",
+            title: "Two Sum",
+            slug: "two-sum",
+            difficulty: "Easy",
+            language: "java",
+            createdAt: 1000,
+            budgetMs: 900_000,
+            phase: "complete",
+            exposure: "new",
+            verdict: "Accepted",
+            events: 12,
+          },
+          {
+            id: "r2",
+            title: "Two Sum",
+            slug: "two-sum",
+            difficulty: "Easy",
+            language: "java",
+            createdAt: 2000,
+            budgetMs: 600_000,
+            phase: "review",
+            exposure: "revisit",
+            verdict: "Not submitted",
+            events: 5,
+            revisitOf: {
+              attemptId: "r1",
+              rootAttemptId: "r1",
+              direction: "Optimize space",
+            },
+          },
+        ],
+        outcome: "all",
+        onOutcomeChange: () => {},
+        timedOutAttemptIds: new Set<string>(),
+        sandboxMode: false,
+        onOpen: () => {},
+      }),
+    ),
+  );
+  assert.match(html, /2 rounds/);
+  assert.match(html, /17 events/);
+  assert.match(html, /Accepted/);
 });

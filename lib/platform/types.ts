@@ -54,6 +54,8 @@ export interface LlmRequestContext {
   role?: string;
   kind?: string;
   attemptId?: string;
+  /** Identifies the root assessment when a request belongs to a revisit chain. */
+  rootAttemptId?: string;
   /** Identifies the saved recommendation when a request belongs to an assessment. */
   attemptPrescriptionId?: string;
   demonstration?: boolean;
@@ -167,6 +169,7 @@ export interface PracticeSessionUsage {
   endSearch(input: { searchId: string; outcome: "ready" | "failed" }): Promise<void>;
   launch(input: {
     attemptId: string;
+    rootAttemptId?: string;
     searchId?: string;
   }): Promise<void>;
 }

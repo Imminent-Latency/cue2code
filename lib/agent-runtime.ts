@@ -1396,6 +1396,8 @@ export class AgentRuntime {
                     ? "research"
                     : "model"),
               attemptId: attempt?.id,
+              rootAttemptId:
+                attempt?.revisitOf?.rootAttemptId ?? attempt?.revisitOf?.attemptId,
               attemptPrescriptionId: attempt?.prescription?.id,
               demonstration: attempt?.demonstration,
             })

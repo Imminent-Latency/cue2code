@@ -48,6 +48,7 @@ import {
   type NotebookStats,
 } from "../../reflection-notebook";
 import type { ResearchBundle } from "../../research-types";
+import type { RevisitHistoryContext } from "../../revisit-chain";
 import type {
   Attempt,
   Evaluation,
@@ -68,7 +69,13 @@ import {
 export function buildReflectionConversationGuide(
   a: Attempt,
   helpLabel: string,
+  revisitHistory?: RevisitHistoryContext,
 ): string {
+  const revisitContinuityNote = revisitHistory?.priorRounds.length
+    ? `This is Round ${revisitHistory.roundNumber} of a continuous coaching session on this problem (prior rounds are in revisitHistory). Continue directly from the prior coaching arc—evaluate what changed since the previous round's code and discussion without repeating already-settled baseline checks unless the new implementation altered them.`
+    : "";
+  const withContinuity = (guide: string) =>
+    revisitContinuityNote ? `${revisitContinuityNote} ${guide}` : guide;
   const completion = attemptCompletionSummary(a);
   const hasAssistantReply = (a.reflection?.messages ?? []).some(
     (m) => m.role === "assistant",
@@ -76,13 +83,17 @@ export function buildReflectionConversationGuide(
   if (!hasAssistantReply) {
     const baseOpening = `Opening turn: first decide whether the intake and other learner evidence already suffice. If an unexplained meaningful strategy transition remains, ask about the purpose of the original strategy or intended benefit of the replacement BEFORE debugging the final unfinished loop or checking its complexity. Use the earlier implementation and nearby ${helpLabel} questions to anchor ONE neutral intent question. This priority is conditional: never invent an intent question when the learner already explained enough.`;
     if (completion.incomplete && a.reflection?.intake?.intendedImplementation?.trim()) {
-      return `${baseOpening} Because this attempt ended without a passing submission, ground your opening reply in both initialReflection.intendedImplementation and the recorded code/verdict—never re-ask what they were trying to build, and invite learner self-diagnosis of the crux strategy flaw (Rung 1) or where the implementation breaks down (Rung 2) before spotlighting a single branch.`;
+      return withContinuity(
+        `${baseOpening} Because this attempt ended without a passing submission, ground your opening reply in both initialReflection.intendedImplementation and the recorded code/verdict—never re-ask what they were trying to build, and invite learner self-diagnosis of the crux strategy flaw (Rung 1) or where the implementation breaks down (Rung 2) before spotlighting a single branch.`,
+      );
     }
-    return baseOpening;
+    return withContinuity(baseOpening);
   }
   const prevChecks = latestReflection(a)?.checks;
   if (!prevChecks) {
-    return "Follow the learner's latest explanation or question. Clarify the mechanics of a newly proposed approach before evaluating it.";
+    return withContinuity(
+      "Follow the learner's latest explanation or question. Clarify the mechanics of a newly proposed approach before evaluating it.",
+    );
   }
   const prevSummary = (
     ["approach", "timeComplexity", "spaceComplexity"] as const
@@ -91,7 +102,9 @@ export function buildReflectionConversationGuide(
     .join(", ");
   const openList = openReflectionChecks(prevChecks);
   if (!openList.length) {
-    return `Follow the learner's latest explanation or question. All three baseline checks are already supported (Previous check states: ${prevSummary}); preserve them unless new learner evidence genuinely contradicts them, answer follow-ups naturally, and do not re-quiz or add mandatory questions.`;
+    return withContinuity(
+      `Follow the learner's latest explanation or question. All three baseline checks are already supported (Previous check states: ${prevSummary}); preserve them unless new learner evidence genuinely contradicts them, answer follow-ups naturally, and do not re-quiz or add mandatory questions.`,
+    );
   }
   const openRevisits = (latestDevelopment(a)?.revisits ?? []).filter(
     (r) => r.status === "open",
@@ -116,8 +129,9 @@ export function buildReflectionConversationGuide(
       latestUserText,
     );
   if (!hasAcceptedSubmit && !learnerAskedToWrapUp) {
-    return [
-      "Follow the learner's latest explanation or question. Clarify the mechanics of a newly proposed approach before evaluating it.",
+    return withContinuity(
+      [
+        "Follow the learner's latest explanation or question. Clarify the mechanics of a newly proposed approach before evaluating it.",
       `Previous check states: ${prevSummary}. Still open: ${openList.map((t) => `${t.key} (${t.status})`).join(", ")}.`,
       "This attempt does not have an Accepted submission yet—while a baseline check still remains open or needs-practice after evaluating the learner's latest message, stay in active guiding mode rather than abandoning the discussion with a premature 'skip and move on' exit (the UI already offers 'Move on anytime'). Guiding is not quizzing: validate what is useful in their intuition, clarify flaws concisely without formal-proof interrogation, and end naturally without a **Question:** label—any relevant insight from questionReview or code detail may be used without requiring disposition=ask-user.",
       ...(hasTleSubmit
@@ -131,8 +145,9 @@ export function buildReflectionConversationGuide(
       "Contingency & anti-loop: drop to a tiny concrete example (Rung 3) ONLY if the learner stalls or misses at Rung 1–2 or asks for a hint; after 1–2 correct micro-steps, fade back up to strategy synthesis (never remain at Rung 3 for more than 2 consecutive turns). On sticky misconceptions, use one concise contrasting-case refutation (Rung 4) instead of repeated guessing.",
       "Clean closure & de-escalation: if the learner's latest message resolves the remaining open check(s) with real learner evidence and transitions status to ready—or states the full strategy or signals impatience—stop micro-probing immediately, acknowledge concisely with at most one brief conceptual refinement if needed, and let them finish cleanly without appending another mandatory question.",
       "Never mark a check explained or inferred from a coach-supplied explanation, worked example, or bare learner agreement. If the learner has not independently demonstrated that bound or reasoning, keep that check open (or needs-practice), keep the revisit saved, and keep status=exploring.",
-      "Keep each check's status unchanged from the previous turn unless new learner messages provide confirming or contradicting evidence for that specific topic; do not oscillate a topic between open, needs-practice, and inferred when no new evidence arrived for it.",
-    ].join(" ");
+        "Keep each check's status unchanged from the previous turn unless new learner messages provide confirming or contradicting evidence for that specific topic; do not oscillate a topic between open, needs-practice, and inferred when no new evidence arrived for it.",
+      ].join(" "),
+    );
   }
   const topicPriorityNote =
     unansweredTopics.length > 0 && revisitTopics.length > 0
@@ -140,14 +155,16 @@ export function buildReflectionConversationGuide(
       : unansweredTopics.length === 0 && revisitTopics.length > 0
         ? `The remaining open baseline topic(s) (${revisitTopics.map((t) => t.key).join(", ")}) are already saved as optional future revisits; confirm clearly that the learner can finish and move on now (without claiming those checks are resolved) and offer that saved revisit strictly as optional practice.`
         : "";
-  return [
-    "Follow the learner's latest explanation or question. Clarify the mechanics of a newly proposed approach before evaluating it.",
+  return withContinuity(
+    [
+      "Follow the learner's latest explanation or question. Clarify the mechanics of a newly proposed approach before evaluating it.",
     `Previous check states: ${prevSummary}. Still open: ${openList.map((t) => `${t.key} (${t.status})`).join(", ")}.`,
     ...(topicPriorityNote ? [topicPriorityNote] : []),
     "When you finish answering a side question or showing a worked example while a baseline check remains open, end with ONE concrete optional continuation chosen from the learner's latest message and an open baseline check—any relevant question from questionReview or code detail may be used without requiring disposition=ask-user—paired beside an explicit option to skip and move on (for example: 'Next, we can trace the matching loop — or you can skip this and move on to another problem.'). Do not quiz on every turn or present checks as mandatory boxes.",
     "Never mark a check explained or inferred from a coach-supplied explanation, worked example, or bare learner agreement. If the learner has not independently demonstrated that bound or reasoning, keep that check open (or needs-practice), keep the revisit saved, keep status=exploring, and separate permission to move on from completed checks (tell the learner they can move on now without claiming all debrief checks are established).",
-    "Keep each check's status unchanged from the previous turn unless new learner messages provide confirming or contradicting evidence for that specific topic; do not oscillate a topic between open, needs-practice, and inferred when no new evidence arrived for it.",
-  ].join(" ");
+      "Keep each check's status unchanged from the previous turn unless new learner messages provide confirming or contradicting evidence for that specific topic; do not oscillate a topic between open, needs-practice, and inferred when no new evidence arrived for it.",
+    ].join(" "),
+  );
 }
 
 const META_REFLECTION_PATTERNS = [
@@ -215,6 +232,7 @@ export async function reflect(
     auditChoice?: Partial<AgentChoice>;
     harness?: "classic" | "sdk";
     timeoutMs?: number;
+    revisitHistory?: RevisitHistoryContext;
   },
 ): Promise<{
   result: ReflectionResult;
@@ -258,7 +276,14 @@ export async function reflect(
           a,
           makeReviewStageRunner(a, choice),
           choice,
-          useQrNotebook && notebook ? { notebook } : undefined,
+          (useQrNotebook && notebook) || evalOpts?.revisitHistory
+            ? {
+                ...(useQrNotebook && notebook ? { notebook } : {}),
+                ...(evalOpts?.revisitHistory
+                  ? { revisitHistory: evalOpts.revisitHistory }
+                  : {}),
+              }
+            : undefined,
         )));
     throwIfAborted();
     saveReview?.(questionReview);
@@ -288,10 +313,18 @@ export async function reflect(
     const baseInput = {
       stage,
       questionReview: reviewed,
-      conversationGuide: buildReflectionConversationGuide(a, cfg.helpLabel),
+      conversationGuide: buildReflectionConversationGuide(
+        a,
+        cfg.helpLabel,
+        evalOpts?.revisitHistory,
+      ),
       implementationEvidence: implementationEvidence(a),
       previousDevelopment:
         latestDevelopment(a) ?? a.reflection?.analysis?.development,
+      ...(a.revisitOf ? { revisitOf: a.revisitOf } : {}),
+      ...(evalOpts?.revisitHistory
+        ? { revisitHistory: evalOpts.revisitHistory }
+        : {}),
       problem: a.problem,
       source: a.source,
       lastSeq: a.lastSeq,

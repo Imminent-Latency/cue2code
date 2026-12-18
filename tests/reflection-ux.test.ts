@@ -18,6 +18,11 @@ import {
   reflectionPolicyVersion,
 } from "../lib/reflection-policy";
 import {
+  intakeMessage,
+  isRevisitAttempt,
+  reflectionIntakeSchemaForAttempt,
+} from "../lib/reflection-intake";
+import {
   buildReflectionControlsState,
   hasDirectCoachQuestion,
   openReflectionChecks,
@@ -834,5 +839,136 @@ test("computeComposerHeight auto-expands up to half the chat window and protects
       chromeHeight: 96,
     }),
     { height: 76, maxHeight: 76, overflowY: "auto" },
+  );
+});
+
+test("buildReflectionControlsState gates suggestInlineRevisit cleanly and streamline helpers handle revisits", () => {
+  const baseDev = developmentFixture();
+  baseDev.optimization = { status: "not-discussed", approachId: "solution" };
+  baseDev.revisits = [
+    {
+      id: "rev-ind",
+      approachId: "solution",
+      skill: "Independent recall",
+      reason: "Practice recalling it.",
+      kind: "independent-recall",
+      status: "open",
+      evidence: [],
+      learnerEvidence: [],
+    },
+  ];
+  const baseEval: NonNullable<ReturnType<typeof reflectionFixture>["evaluations"]>[number] = {
+    createdAt: 1000,
+    verdict: "Accepted",
+    strengths: [],
+    gaps: [],
+    development: baseDev,
+  } as never;
+  const solidLast = {
+    id: "a-solid",
+    role: "assistant" as const,
+    text: "Everything looks solid.",
+    createdAt: 2000,
+    status: "ready" as const,
+    checks: sampleChecks({
+      approach: "explained",
+      timeComplexity: "explained",
+      spaceComplexity: "explained",
+    }),
+  };
+
+  // Accepted + solid + no optimization + only independent-recall revisit -> suppress prominent inline CTA
+  const suppressed = buildReflectionControlsState({
+    last: solidLast,
+    evaluation: baseEval,
+    ready: true,
+    closed: false,
+    busy: false,
+    pending: false,
+    incomplete: false,
+  });
+  assert.equal(suppressed.suggestInlineRevisit, false);
+
+  // Incomplete solution -> suggest inline revisit
+  assert.equal(
+    buildReflectionControlsState({
+      last: solidLast,
+      evaluation: baseEval,
+      ready: true,
+      closed: false,
+      busy: false,
+      pending: false,
+      incomplete: true,
+    }).suggestInlineRevisit,
+    true,
+  );
+
+  // Offered optimization -> suggest inline revisit
+  const optDev = developmentFixture();
+  optDev.optimization = { status: "offered", approachId: "solution" };
+  optDev.revisits = [];
+  assert.equal(
+    buildReflectionControlsState({
+      last: solidLast,
+      evaluation: { ...baseEval, development: optDev },
+      ready: true,
+      closed: false,
+      busy: false,
+      pending: false,
+      incomplete: false,
+    }).suggestInlineRevisit,
+    true,
+  );
+
+  // Open implementation/correctness revisit -> suggest inline revisit
+  const implDev = developmentFixture();
+  implDev.optimization = { status: "not-discussed", approachId: "solution" };
+  implDev.revisits = [
+    {
+      id: "rev-impl",
+      approachId: "solution",
+      skill: "Tighten boundary check",
+      reason: "off-by-one",
+      kind: "implementation",
+      status: "open",
+      evidence: [],
+      learnerEvidence: [],
+    },
+  ];
+  assert.equal(
+    buildReflectionControlsState({
+      last: solidLast,
+      evaluation: { ...baseEval, development: implDev },
+      ready: false,
+      closed: false,
+      busy: false,
+      pending: false,
+      incomplete: false,
+    }).suggestInlineRevisit,
+    true,
+  );
+
+  // Streamlined revisit intake helpers
+  const baseAttempt = reflectionFixture();
+  assert.equal(isRevisitAttempt(baseAttempt), false);
+  const revisitAttempt = {
+    ...baseAttempt,
+    revisitOf: {
+      attemptId: baseAttempt.id,
+      rootAttemptId: baseAttempt.id,
+      clockSource: "remaining" as const,
+      remainingMs: 600_000,
+    },
+  };
+  assert.equal(isRevisitAttempt(revisitAttempt), true);
+  const parsedRevisit = reflectionIntakeSchemaForAttempt(revisitAttempt).parse({
+    id: crypto.randomUUID(),
+    timeComplexity: "O(n)",
+    spaceComplexity: "O(n)",
+  });
+  assert.equal(parsedRevisit.familiarity, "revisit");
+  assert.doesNotMatch(
+    intakeMessage(parsedRevisit, { isRevisit: true }),
+    /Familiarity:/,
   );
 });

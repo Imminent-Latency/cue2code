@@ -14,6 +14,7 @@ import {
 import { publicJavaHelp } from "@/lib/java-help";
 import { reflectionReady } from "@/lib/reflection";
 import { computeRevisitPlan } from "@/lib/revisit-clock";
+import { loadRevisitAncestors } from "@/lib/revisit-chain";
 import { nextAssessmentGate } from "@/lib/skill-ratings";
 import { resolveBackgroundSettings } from "@/lib/agent-settings";
 import { readAgentSettings } from "@/lib/agent-settings-store";
@@ -56,8 +57,14 @@ export async function GET(req: Request, ctx: Context) {
   try {
     await localRequest(req);
     const { id } = await ctx.params;
+    const db = await store(id);
+    const attempt = await db.get(id);
+    const revisitChain = attempt.revisitOf
+      ? (await loadRevisitAncestors(db, attempt)).map(publicAttempt)
+      : [];
     return json({
-      attempt: publicAttempt(await (await store(id)).get(id)),
+      attempt: publicAttempt(attempt),
+      ...(revisitChain.length ? { revisitChain } : {}),
       serverTime: Date.now(),
     });
   } catch (e) {
@@ -150,6 +157,7 @@ export async function POST(req: Request, ctx: Context) {
     } else if (action === "skip-checkin") {
       const familiarity = z
         .enum(["new", "revisit", "solved"])
+        .optional()
         .parse(raw.familiarity);
       a = await skipReflectionCheckIn(db, id, familiarity);
     } else if (action === "exposure") {
@@ -254,6 +262,16 @@ export async function POST(req: Request, ctx: Context) {
       }
       const plan = computeRevisitPlan(parent, now);
       const finalBudgetMs = body.budgetMs ?? plan.budgetMs;
+      const rootAttemptId =
+        parent.revisitOf?.rootAttemptId ??
+        parent.revisitOf?.attemptId ??
+        parent.id;
+      const priorComplexity = parent.reflection?.intake
+        ? {
+            timeComplexity: parent.reflection.intake.timeComplexity,
+            spaceComplexity: parent.reflection.intake.spaceComplexity,
+          }
+        : parent.revisitOf?.priorComplexity;
       const revisit = await db.create(
         parent.problem,
         finalBudgetMs,
@@ -266,9 +284,11 @@ export async function POST(req: Request, ctx: Context) {
             body.startFrom === "starter" ? parent.initialSource : parent.source,
           revisitOf: {
             attemptId: parent.id,
+            rootAttemptId,
             clockSource: plan.clockSource,
             remainingMs: plan.remainingMs,
             ...(plan.direction ? { direction: plan.direction } : {}),
+            ...(priorComplexity ? { priorComplexity } : {}),
           },
         },
       );

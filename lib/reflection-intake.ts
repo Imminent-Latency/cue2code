@@ -18,13 +18,35 @@ export const incompleteReflectionIntakeSchema = reflectionIntakeSchema
   })
   .strict();
 
-/** Selects the intake validation schema based on whether the attempt has a passing submission. */
+export const revisitReflectionIntakeSchema = reflectionIntakeSchema
+  .extend({
+    familiarity: z.enum(["new", "revisit", "solved"]).optional().default("revisit"),
+  })
+  .strict();
+
+export const incompleteRevisitReflectionIntakeSchema = incompleteReflectionIntakeSchema
+  .extend({
+    familiarity: z.enum(["new", "revisit", "solved"]).optional().default("revisit"),
+  })
+  .strict();
+
+export function isRevisitAttempt(
+  attempt: Pick<Attempt, "revisitOf">,
+): boolean {
+  return Boolean(attempt.revisitOf);
+}
+
+/** Selects the intake validation schema based on submission verdict and revisit state. */
 export function reflectionIntakeSchemaForAttempt(
-  attempt: Pick<Attempt, "jobs">,
+  attempt: Pick<Attempt, "jobs" | "revisitOf">,
 ) {
-  return isIncompleteAttempt(attempt)
-    ? incompleteReflectionIntakeSchema
-    : reflectionIntakeSchema;
+  const incomplete = isIncompleteAttempt(attempt);
+  if (isRevisitAttempt(attempt)) {
+    return incomplete
+      ? incompleteRevisitReflectionIntakeSchema
+      : revisitReflectionIntakeSchema;
+  }
+  return incomplete ? incompleteReflectionIntakeSchema : reflectionIntakeSchema;
 }
 
 export const familiarityLabels = {
@@ -32,9 +54,14 @@ export const familiarityLabels = {
   revisit: "Seen before",
   solved: "Solved before",
 } as const;
-export function intakeMessage(intake: Omit<ReflectionIntake, "submittedAt">) {
+export function intakeMessage(
+  intake: Omit<ReflectionIntake, "submittedAt">,
+  opts?: { isRevisit?: boolean },
+) {
   const sections = [
-    `Prior familiarity: ${familiarityLabels[intake.familiarity]}`,
+    ...(opts?.isRevisit
+      ? []
+      : [`Prior familiarity: ${familiarityLabels[intake.familiarity]}`]),
     ...(intake.intendedImplementation
       ? [`Intended implementation:\n${intake.intendedImplementation}`]
       : []),
