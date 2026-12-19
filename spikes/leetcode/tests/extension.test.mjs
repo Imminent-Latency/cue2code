@@ -99,9 +99,9 @@ test('judge diagnostics send no executable payload and never repeat a rejected P
   for(const {url,options} of requests){assert.match(url,/two-sum\/(interpret_solution|submit)\/$/);assert.deepEqual(JSON.parse(options.body),{});}
   assert.ok(result.every(r=>r.error.includes('CSRF')));assert.doesNotMatch(JSON.stringify(result),/private/);
 });
-test('package has minimal core permissions, pre-granted AoC/Systems Check host access, and optional LeetCode/Local Ollama access',async()=>{
+test('package has minimal core permissions, lazy optional permissions, and only LeetCode, AoC, Systems Check, and Local Ollama optional access',async()=>{
   const manifest=JSON.parse(await readFile(new URL('../extension/manifest.json',import.meta.url),'utf8'));
-  assert.deepEqual(manifest.permissions,['storage','declarativeNetRequestWithHostAccess']);assert.deepEqual(manifest.optional_permissions,['cookies','nativeMessaging']);assert.deepEqual(manifest.host_permissions,['https://adventofcode.com/*','https://systemscheck.dev/*']);assert.deepEqual(manifest.optional_host_permissions,['https://leetcode.com/*','http://127.0.0.1/*','http://localhost/*']);assert.equal(manifest.content_scripts,undefined);
+  assert.deepEqual(manifest.permissions,['storage']);assert.deepEqual(manifest.optional_permissions,['cookies','declarativeNetRequestWithHostAccess','nativeMessaging']);assert.equal(manifest.host_permissions,undefined);assert.deepEqual(manifest.optional_host_permissions,['https://leetcode.com/*','https://adventofcode.com/*','https://systemscheck.dev/*','http://127.0.0.1/*','http://localhost/*']);assert.equal(manifest.content_scripts,undefined);
 });
 test('preparing the unpacked bridge preserves its identity, guided setup and optional permissions', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'cue2code-extension-'));
@@ -481,7 +481,7 @@ test('background worker handles permissionsStatus, requestPermissions scopes, an
         if(q.origins?.includes('https://systemscheck.dev/*'))return grantedPerms.has('systemscheck')&&!q.permissions?.includes('cookies');
         if(q.origins?.includes('http://127.0.0.1/*')||q.origins?.includes('http://localhost/*'))return grantedPerms.has('ollama');
         if(q.permissions?.includes('nativeMessaging'))return grantedPerms.has('nativeMessaging');
-        if(q.permissions?.includes('declarativeNetRequestWithHostAccess'))return true;
+        if(q.permissions?.includes('declarativeNetRequestWithHostAccess'))return grantedPerms.has('leetcode')||grantedPerms.has('aoc')||grantedPerms.has('systemscheck')||grantedPerms.has('ollama');
         return grantedPerms.has(keyFor(q));
       },
       async request(q){
@@ -526,9 +526,9 @@ test('background worker handles permissionsStatus, requestPermissions scopes, an
 
     // AoC and Systems Check host permission checks do not require optional cookies permission.
     grantedPerms.add('aoc');
-    const pregrantedCheck=await callBg({protocol:1,op:'permissionsStatus'});
-    assert.equal(pregrantedCheck.data.aocPermission,true);
-    assert.equal(pregrantedCheck.data.hasAocSessionCookie,false);
+    const aocWithoutCookiesCheck=await callBg({protocol:1,op:'permissionsStatus'});
+    assert.equal(aocWithoutCookiesCheck.data.aocPermission,true);
+    assert.equal(aocWithoutCookiesCheck.data.hasAocSessionCookie,false);
 
     const blockedLocalLlm=await callBg({protocol:1,op:'localLlmRequest',args:{url:'http://127.0.0.1:11434/api/tags',method:'GET'}});
     assert.equal(blockedLocalLlm.ok,false);
@@ -919,7 +919,7 @@ test('LeetCodeClient and Bridge support C# (csharp) starters, run, and submit',a
   assert.equal(submitCall.opts.body.lang,'csharp');
 });
 
-test('AocBrowserSession and SystemsCheckBrowserSession work for authenticated actions without optional cookies API and setup.html offers puzzle sign-in',async()=>{
+test('AocBrowserSession and SystemsCheckBrowserSession work for authenticated actions without optional cookies API and setup.html covers all 4 optional scopes',async()=>{
   const aocUrls=[];
   const aocSession=new AocBrowserSession({
     cookies:{isAvailable:()=>false,get:async()=>{throw new Error('should not inspect cookies');}},
@@ -943,11 +943,9 @@ test('AocBrowserSession and SystemsCheckBrowserSession work for authenticated ac
   assert.deepEqual(scUrls,['https://systemscheck.dev/missions/1/input']);
 
   const setupHtml=await readFile(new URL('../extension/setup.html',import.meta.url),'utf8');
-  assert.match(setupHtml,/data-scope="leetcode"/);
-  assert.match(setupHtml,/data-scope="ollama"/);
-  assert.doesNotMatch(setupHtml,/data-scope="aoc"/);
-  assert.doesNotMatch(setupHtml,/data-scope="systemscheck"/);
-  assert.match(setupHtml,/data-puzzle="aoc"[\s\S]*data-signin/);
-  assert.match(setupHtml,/data-puzzle="systemscheck"[\s\S]*data-signin/);
-  assert.doesNotMatch(setupHtml,/data-puzzle="aoc"[\s\S]*data-remove/);
+  assert.match(setupHtml,/data-scope="leetcode"[\s\S]*data-grant[\s\S]*data-remove/);
+  assert.match(setupHtml,/data-scope="aoc"[\s\S]*data-grant[\s\S]*data-remove/);
+  assert.match(setupHtml,/data-scope="systemscheck"[\s\S]*data-grant[\s\S]*data-remove/);
+  assert.match(setupHtml,/data-scope="ollama"[\s\S]*data-grant[\s\S]*data-remove/);
+  assert.doesNotMatch(setupHtml,/data-puzzle=/);
 });

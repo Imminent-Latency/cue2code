@@ -249,21 +249,11 @@ export function ExtensionSetupStage({
 
   if (stage === "access") {
     const firefox = detectedBrowser === "firefox";
-    const accessSites = setup.sites.filter(
-      (s) => !s.pregrantedHost || s.access !== "granted",
-    );
-    const neededNames = accessSites
-      .filter((s) => s.access !== "granted")
-      .map((s) => s.name);
-    const neededSummary =
-      neededNames.length > 1
-        ? `${neededNames.slice(0, -1).join(", ")}, or ${neededNames[neededNames.length - 1]}`
-        : neededNames[0] || "LeetCode or Local Ollama";
-    const allGranted = accessSites.every((s) => s.access === "granted");
+    const allGranted = setup.sites.every((s) => s.access === "granted");
     return (
       <div className="extension-stage">
         <div className="onboarding-connection-list" aria-live="polite">
-          {accessSites.map((site) => (
+          {setup.sites.map((site) => (
             <div key={site.id} className="onboarding-connection-row">
               <StatusLine line={site.accessLine} />
             </div>
@@ -280,8 +270,8 @@ export function ExtensionSetupStage({
             </li>
             <li>
               Choose <strong>Allow access</strong> next to the sites or local
-              AI endpoints you want to use ({neededSummary}), and approve the
-              browser prompt.
+              AI endpoints you want to use (LeetCode, Advent of Code, Systems
+              Check, or Local Ollama), and approve the browser prompt.
             </li>
             <li>Come back to this tab. It moves on by itself.</li>
           </ol>

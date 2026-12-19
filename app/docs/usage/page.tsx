@@ -64,10 +64,9 @@ export default function DocsUsagePage() {
             session and cached locally in browser storage (<code className={styles.codeInline}>IndexedDB</code>).
           </li>
           <li>
-            Access to <code className={styles.codeInline}>adventofcode.com</code> and{" "}
-            <code className={styles.codeInline}>systemscheck.dev</code> is pre-granted
-            on Chromium for browsing public puzzles (and opt-in on Firefox), while{" "}
-            <code className={styles.codeInline}>leetcode.com</code> and{" "}
+            Permissions for <code className={styles.codeInline}>leetcode.com</code>,{" "}
+            <code className={styles.codeInline}>adventofcode.com</code>,{" "}
+            <code className={styles.codeInline}>systemscheck.dev</code>, and{" "}
             <code className={styles.codeInline}>127.0.0.1 / localhost</code> (Local Ollama)
             are optional and granted explicitly via{" "}
             <strong>Chrome Extensions → Details → Extension options</strong>.

@@ -76,7 +76,7 @@ export default function AocView(props: AocViewProps) {
       >
         <span>
           {checking ? "Checking for Cue2Code Bridge…" : missing
-            ? "Install Cue2Code Bridge to browse Advent of Code puzzles. Sign in is only needed for personal inputs and answer submissions."
+            ? "Install the extension and allow access to adventofcode.com. You can browse puzzles without signing in."
             : connection.detail}
         </span>
       </EmptyState>
