@@ -412,24 +412,21 @@ test("Native Messaging pinned host extensions stay disabled by default and enfor
   }
 });
 
-test("Chrome extension manifest declares pre-granted AoC/Systems Check hosts and lazy optional permissions for LeetCode/Ollama", () => {
+test("Chrome extension manifest declares zero eager host_permissions and minimal lazy optional permissions", () => {
   const manifest = JSON.parse(
     readFileSync("spikes/leetcode/extension/manifest.json", "utf8"),
   );
-  assert.deepEqual(manifest.permissions, [
-    "storage",
-    "declarativeNetRequestWithHostAccess",
-  ]);
+  assert.deepEqual(manifest.permissions, ["storage"]);
   assert.deepEqual(manifest.optional_permissions, [
     "cookies",
+    "declarativeNetRequestWithHostAccess",
     "nativeMessaging",
   ]);
-  assert.deepEqual(manifest.host_permissions, [
-    "https://adventofcode.com/*",
-    "https://systemscheck.dev/*",
-  ]);
+  assert.equal(manifest.host_permissions, undefined);
   assert.deepEqual(manifest.optional_host_permissions, [
     "https://leetcode.com/*",
+    "https://adventofcode.com/*",
+    "https://systemscheck.dev/*",
     "http://127.0.0.1/*",
     "http://localhost/*",
   ]);

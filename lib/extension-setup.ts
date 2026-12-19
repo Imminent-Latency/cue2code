@@ -34,7 +34,7 @@ export const EXTENSION_SETUP_STAGES: ReadonlyArray<{
     label: "Site access",
     title: "Allow the sites and local AI you use",
     description:
-      "LeetCode and Local Ollama ask before the extension reaches them. Allow only what you plan to use.",
+      "The extension asks before it reaches a site or localhost endpoint. Allow only what you plan to use.",
   },
   {
     id: "signin",
@@ -70,8 +70,6 @@ export type ExtensionSiteSetup = {
   id: ExtensionSiteId;
   name: string;
   requiresSignIn?: boolean;
-  /** True when Chromium grants host access at install (optional on Firefox). */
-  pregrantedHost?: boolean;
   access: ExtensionSiteAccess;
   session: ExtensionSiteSession;
   accessLine: ExtensionSetupLine;
@@ -344,7 +342,7 @@ function aocSite(
   connection: AocConnection | undefined,
 ): ExtensionSiteSetup {
   const name = "Advent of Code";
-  const base = { id: "aoc" as const, name, pregrantedHost: true };
+  const base = { id: "aoc" as const, name };
   if (presence !== "detected") {
     return {
       ...base,
@@ -465,7 +463,6 @@ function systemsCheckSite(
     id: "systemscheck" as const,
     name,
     requiresSignIn: true,
-    pregrantedHost: true,
   };
   if (presence !== "detected") {
     return {
@@ -707,11 +704,10 @@ export function deriveExtensionSetup(
   const install = presence === "detected";
   const access = install && granted.length > 0;
   const grantedSignInSites = granted.filter((s) => s.requiresSignIn !== false);
-  const optInSignInSites = grantedSignInSites.filter((s) => !s.pregrantedHost);
   const signin =
     access &&
-    grantedSignInSites.some((s) => s.session === "signed-in") &&
-    optInSignInSites.every((s) => s.session === "signed-in");
+    grantedSignInSites.length > 0 &&
+    grantedSignInSites.every((s) => s.session === "signed-in");
   return {
     presence,
     version,

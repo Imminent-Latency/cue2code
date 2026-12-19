@@ -199,34 +199,19 @@ test("signed out of both: both sign-ins are offered", async () => {
   assert.equal(furthestOpenStage(setup), 2);
 });
 
-test("signing in to pre-granted AoC while opt-in LeetCode is signed out is not complete, while signing in to LeetCode completes setup", async () => {
-  const lcSignedOut = deriveExtensionSetup(
-    ...(await probe({
-      ping: PING,
-      status: { isSignedIn: false },
-      aocStatus: { isSignedIn: true, username: "ada-l", stars: 1 },
-    })),
-  );
-  assert.equal(lcSignedOut.complete, false);
-  assert.equal(lcSignedOut.sites[0].signInLabel, "Sign in to LeetCode");
-  assert.equal(
-    lcSignedOut.sites[1].sessionLine.label,
-    "Signed in to Advent of Code as ada-l · 1 star",
-  );
-  assert.equal(lcSignedOut.summary, "Signed in to Advent of Code");
-
-  const lcSignedIn = deriveExtensionSetup(
+test("signed in to one of two allowed sites is not complete, and the summary names it", async () => {
+  const setup = deriveExtensionSetup(
     ...(await probe({
       ping: PING,
       status: { isSignedIn: true, username: "ada", isPremium: true },
       aocStatus: { isSignedIn: false },
     })),
   );
-  assert.equal(lcSignedIn.complete, true);
-  assert.equal(lcSignedIn.sites[0].sessionLine.label, "Signed in to LeetCode as ada · Premium");
-  assert.equal(lcSignedIn.sites[0].signInLabel, undefined);
-  assert.equal(lcSignedIn.sites[1].signInLabel, "Sign in to Advent of Code");
-  assert.equal(lcSignedIn.summary, "Signed in to LeetCode");
+  assert.equal(setup.complete, false);
+  assert.equal(setup.sites[0].sessionLine.label, "Signed in to LeetCode as ada · Premium");
+  assert.equal(setup.sites[0].signInLabel, undefined);
+  assert.equal(setup.sites[1].signInLabel, "Sign in to Advent of Code");
+  assert.equal(setup.summary, "Signed in to LeetCode");
 });
 
 test("signed in to every allowed site completes the setup", async () => {
@@ -611,27 +596,24 @@ test("Sign in stage shows only validated allowed sites and offers Add more when 
   assert.match(wizardHtml, /Allow access/);
 });
 
-test("pre-granted AoC and Systems Check are hidden from Stage 2 access on Chrome, shown when missing on Firefox, and surfaced on Sign in", async () => {
-  const send = extension({
+test("optional AoC and Systems Check sites appear in Stage 2 access until granted, and signing into allowed LeetCode completes setup", async () => {
+  const noneGranted = extension({
     ping: {
-      version: "0.5.1",
+      version: "0.5.2",
       leetcodePermission: false,
-      aocPermission: true,
-      systemsCheckPermission: true,
+      aocPermission: false,
+      systemsCheckPermission: false,
       localOllamaPermission: false,
     },
-    aocStatus: { isSignedIn: false },
-    scStatus: { isSignedIn: false },
   });
-  const [lc, aoc, sc, ollama] = [
-    await probeLeetCodeBridge(send, NOW),
-    await probeAocBridge(send, NOW),
-    await probeSystemsCheckBridge(send, NOW),
-    await probeLocalOllamaBridge(send, NOW),
-  ];
-  const setup = deriveExtensionSetup(lc, aoc, sc, ollama);
-  assert.equal(setup.stage, "signin");
-  assert.equal(setup.complete, false);
+  const ungrantedSetup = deriveExtensionSetup(
+    await probeLeetCodeBridge(noneGranted, NOW),
+    await probeAocBridge(noneGranted, NOW),
+    await probeSystemsCheckBridge(noneGranted, NOW),
+    await probeLocalOllamaBridge(noneGranted, NOW),
+  );
+  assert.equal(ungrantedSetup.stage, "access");
+  assert.equal(ungrantedSetup.complete, false);
 
   const accessHtml = renderToStaticMarkup(
     createElement(
@@ -639,44 +621,25 @@ test("pre-granted AoC and Systems Check are hidden from Stage 2 access on Chrome
       null,
       createElement(ExtensionSetupStage, {
         stage: "access",
-        setup,
+        setup: ungrantedSetup,
         onSignIn: () => {},
       }),
     ),
   );
   assert.match(accessHtml, /LeetCode access is off/);
+  assert.match(accessHtml, /Advent of Code access is off/);
+  assert.match(accessHtml, /Systems Check access is off/);
   assert.match(accessHtml, /Local Ollama access is off/);
-  assert.doesNotMatch(accessHtml, /Advent of Code access is on/);
-  assert.doesNotMatch(accessHtml, /Systems Check access is on/);
 
-  const signInHtml = renderToStaticMarkup(
-    createElement(
-      MantineProvider,
-      null,
-      createElement(ExtensionSetupStage, {
-        stage: "signin",
-        setup,
-        onSignIn: () => {},
-        onAddMore: () => {},
-      }),
-    ),
-  );
-  assert.match(signInHtml, /Sign in to Advent of Code/);
-  assert.match(signInHtml, /Sign in to Systems Check/);
-  assert.match(signInHtml, /Add more/);
-
-  // Signing in to LeetCode completes setup even while pre-granted AoC & Systems Check are signed out.
   const lcOnlySend = extension({
     ping: {
-      version: "0.5.1",
+      version: "0.5.2",
       leetcodePermission: true,
-      aocPermission: true,
-      systemsCheckPermission: true,
+      aocPermission: false,
+      systemsCheckPermission: false,
       localOllamaPermission: false,
     },
     status: { isSignedIn: true, username: "ada" },
-    aocStatus: { isSignedIn: false },
-    scStatus: { isSignedIn: false },
   });
   const lcOnlySetup = deriveExtensionSetup(
     await probeLeetCodeBridge(lcOnlySend, NOW),
@@ -686,41 +649,27 @@ test("pre-granted AoC and Systems Check are hidden from Stage 2 access on Chrome
   );
   assert.equal(lcOnlySetup.complete, true);
 
-  // Firefox MV3 fallback: ungranted AoC & Systems Check appear in Stage 2 access.
-  const ffSend = extension({
-    ping: {
-      version: "0.5.1",
-      leetcodePermission: false,
-      aocPermission: false,
-      systemsCheckPermission: false,
-      localOllamaPermission: false,
-    },
-  });
-  const ffSetup = deriveExtensionSetup(
-    await probeLeetCodeBridge(ffSend, NOW),
-    await probeAocBridge(ffSend, NOW),
-    await probeSystemsCheckBridge(ffSend, NOW),
-    await probeLocalOllamaBridge(ffSend, NOW),
-  );
-  const ffAccessHtml = renderToStaticMarkup(
+  const signInHtml = renderToStaticMarkup(
     createElement(
       MantineProvider,
       null,
       createElement(ExtensionSetupStage, {
-        stage: "access",
-        setup: ffSetup,
+        stage: "signin",
+        setup: lcOnlySetup,
         onSignIn: () => {},
+        onAddMore: () => {},
       }),
     ),
   );
-  assert.match(ffAccessHtml, /Advent of Code access is off/);
-  assert.match(ffAccessHtml, /Systems Check access is off/);
+  assert.match(signInHtml, /Add more/);
+  assert.doesNotMatch(signInHtml, /Sign in to Advent of Code/);
+  assert.doesNotMatch(signInHtml, /Sign in to Systems Check/);
 });
 
 test("Puzzle headers show author credits and omit untimed or language-count copy", async () => {
   const sendSignedIn = extension({
     ping: {
-      version: "0.5.1",
+      version: "0.5.2",
       leetcodePermission: true,
       aocPermission: true,
       systemsCheckPermission: true,
@@ -730,7 +679,7 @@ test("Puzzle headers show author credits and omit untimed or language-count copy
   });
   const sendSignedOut = extension({
     ping: {
-      version: "0.5.1",
+      version: "0.5.2",
       leetcodePermission: true,
       aocPermission: true,
       systemsCheckPermission: true,

@@ -80,7 +80,7 @@ export default function SystemsCheckView(props: SystemsCheckViewProps) {
           {checking
             ? "Checking for Cue2Code Bridge…"
             : missing
-              ? "Install Cue2Code Bridge to browse Systems Check missions. Sign in is only needed for personal inputs and answer submissions."
+              ? "Install the extension and allow access to systemscheck.dev. You can read mission briefs without signing in."
               : connection.detail}
         </span>
       </EmptyState>
