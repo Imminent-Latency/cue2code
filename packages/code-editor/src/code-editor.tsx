@@ -220,11 +220,14 @@ export function CoreCodeEditor({
   const defaultFilename = plugin?.defaultFilename ?? `file.${language}`;
   const resolvedLabel = label ?? filePath ?? defaultFilename;
   const effectiveLanguage = resolvedMonacoLanguage || language;
-  const { effectiveRulerColumn, ...resolvedPrefs } =
+  const { effectiveRulerColumn, effectiveCompleteFunctionCalls, ...resolvedPrefs } =
     resolveEditorPreferencesForLanguage(preferences, effectiveLanguage, {
       defaultTabSize: samePluginLanguage ? plugin?.defaultTabSize : undefined,
       defaultRulerColumn: samePluginLanguage
         ? plugin?.defaultRulerColumn
+        : undefined,
+      defaultCompleteFunctionCalls: samePluginLanguage
+        ? plugin?.defaultCompleteFunctionCalls
         : undefined,
     });
   const effectiveLineHeight = resolveLineHeight(
@@ -238,8 +241,18 @@ export function CoreCodeEditor({
   runRef.current = { onRunTarget, runBusy };
   const hostRef = useRef(hostContext);
   hostRef.current = hostContext;
-  const workspaceRef = useRef({ filePath, workspaceFiles, disableLsp });
-  workspaceRef.current = { filePath, workspaceFiles, disableLsp };
+  const workspaceRef = useRef({
+    filePath,
+    workspaceFiles,
+    disableLsp,
+    completeFunctionCalls: effectiveCompleteFunctionCalls,
+  });
+  workspaceRef.current = {
+    filePath,
+    workspaceFiles,
+    disableLsp,
+    completeFunctionCalls: effectiveCompleteFunctionCalls,
+  };
   const prefsRef = useRef(resolvedPrefs);
   prefsRef.current = resolvedPrefs;
   const lineHeightRef = useRef(effectiveLineHeight);
@@ -536,6 +549,7 @@ export function CoreCodeEditor({
         registry,
         getState: () => ({
           disableLsp: workspaceRef.current.disableLsp,
+          completeFunctionCalls: workspaceRef.current.completeFunctionCalls,
           filePath: workspaceRef.current.filePath,
           workspaceFiles: workspaceRef.current.workspaceFiles,
           hostContext: hostRef.current,

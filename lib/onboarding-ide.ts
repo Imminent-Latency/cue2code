@@ -282,6 +282,8 @@ export function hasCustomEditorPreferences(prefs: EditorPreferences): boolean {
     prefs.tabSize !== DEFAULT_EDITOR_PREFERENCES.tabSize ||
     prefs.showRuler !== DEFAULT_EDITOR_PREFERENCES.showRuler ||
     prefs.rulerColumn !== DEFAULT_EDITOR_PREFERENCES.rulerColumn ||
+    prefs.completeFunctionCalls !==
+      DEFAULT_EDITOR_PREFERENCES.completeFunctionCalls ||
     prefs.wordWrap !== DEFAULT_EDITOR_PREFERENCES.wordWrap ||
     prefs.minimap !== DEFAULT_EDITOR_PREFERENCES.minimap ||
     prefs.folding !== DEFAULT_EDITOR_PREFERENCES.folding ||

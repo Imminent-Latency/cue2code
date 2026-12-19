@@ -18,6 +18,7 @@ import {
   getBuiltinThemeMeta,
   listCustomizedLanguages,
   matchEditorFontPreset,
+  resolveDefaultCompleteFunctionCalls,
   resolveEditorPreferencesForLanguage,
   setLanguageOverrideField,
   type EditorPreferences,
@@ -206,6 +207,20 @@ export function EditorPreferencesControls({
   const displayRulerColumn = isLangScope
     ? scopedPrefs.rulerColumn
     : prefs.rulerColumn;
+  const displayCompleteFunctionCalls = isLangScope
+    ? scopedPrefs.completeFunctionCalls
+    : prefs.completeFunctionCalls;
+  const completeParensValue =
+    displayCompleteFunctionCalls === null
+      ? "auto"
+      : displayCompleteFunctionCalls
+        ? "on"
+        : "off";
+  const autoParensLabel = isLangScope
+    ? resolveDefaultCompleteFunctionCalls(scopeLang)
+      ? "Auto (On)"
+      : "Auto (Off)"
+    : "Auto (by language)";
   const displayWordWrap = isLangScope ? scopedPrefs.wordWrap : prefs.wordWrap;
 
   const matchedFont = matchEditorFontPreset(prefs.fontFamily);
@@ -605,7 +620,56 @@ export function EditorPreferencesControls({
         </>
       )}
       {showFeaturesSection && (
-        <div className="ide-editor-switches">
+        <>
+          <div className="ide-editor-switches">
+            <div
+              className="ide-editor-switch-cell"
+              data-overridden={
+                isFieldOverridden("completeFunctionCalls") ? "true" : undefined
+              }
+            >
+              <Select
+                label="Auto-complete parentheses"
+                title="Automatically append () when accepting method or function completions"
+                size={controlSize}
+                allowDeselect={false}
+                comboboxProps={selectComboboxProps}
+                data={[
+                  { value: "auto", label: autoParensLabel },
+                  { value: "on", label: isLangScope ? "On" : "Always on" },
+                  { value: "off", label: isLangScope ? "Off" : "Always off" },
+                ]}
+                value={completeParensValue}
+                onChange={(val) => {
+                  if (!val) return;
+                  updateScopedPref(
+                    "completeFunctionCalls",
+                    val === "auto" ? null : val === "on",
+                  );
+                }}
+              />
+              {isFieldOverridden("completeFunctionCalls") && (
+                <button
+                  type="button"
+                  className="ide-editor-field-reset"
+                  title={`Reset Auto-complete parentheses for ${formatFileLanguageLabel(scopeLang)}`}
+                  aria-label={`Reset Auto-complete parentheses for ${formatFileLanguageLabel(scopeLang)}`}
+                  onClick={() =>
+                    setPrefs((prev) =>
+                      clearLanguageOverrideField(
+                        prev,
+                        scopeLang,
+                        "completeFunctionCalls",
+                      ),
+                    )
+                  }
+                >
+                  <RotateCcw size={14} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="ide-editor-switches">
           {featureSwitchEntries.map(([key, label, tooltip]) => {
             const overridden = isFieldOverridden(key);
             const checked = Boolean(isLangScope ? scopedPrefs[key] : prefs[key]);
@@ -642,7 +706,8 @@ export function EditorPreferencesControls({
               </div>
             );
           })}
-        </div>
+          </div>
+        </>
       )}
     </div>
   );

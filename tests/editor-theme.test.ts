@@ -16,7 +16,10 @@ import {
   matchEditorFontPreset,
   normalizeEditorPreferences,
   resolveComposedEditorTheme,
+  resolveCompleteFunctionCalls,
+  resolveDefaultCompleteFunctionCalls,
   resolveDefaultRulerColumn,
+  resolveEditorPreferencesForLanguage,
   resolveEditorTheme,
   resolveEffectiveUiTheme,
   resolveLineHeight,
@@ -324,4 +327,28 @@ test("ui-polish theme matrix constants stay in sync with built-in editor themes"
       assert.ok(ALL_BUILTIN_THEMES.includes(parsed.uiTheme), `${parsed.uiTheme} is a built-in theme`);
     }
   }
+});
+
+test("completeFunctionCalls defaults to null (Auto by language) and resolves per language", () => {
+  assert.equal(DEFAULT_EDITOR_PREFERENCES.completeFunctionCalls, null);
+  assert.equal(resolveDefaultCompleteFunctionCalls("java"), true);
+  assert.equal(resolveDefaultCompleteFunctionCalls("csharp"), true);
+  assert.equal(resolveDefaultCompleteFunctionCalls("cpp"), true);
+  assert.equal(resolveDefaultCompleteFunctionCalls("rust"), true);
+  assert.equal(resolveDefaultCompleteFunctionCalls("python"), false);
+  assert.equal(resolveDefaultCompleteFunctionCalls("javascript"), false);
+  assert.equal(resolveDefaultCompleteFunctionCalls("typescript"), false);
+
+  assert.equal(
+    resolveEditorPreferencesForLanguage(DEFAULT_EDITOR_PREFERENCES, "java")
+      .effectiveCompleteFunctionCalls,
+    true,
+  );
+  assert.equal(
+    resolveEditorPreferencesForLanguage(DEFAULT_EDITOR_PREFERENCES, "python")
+      .effectiveCompleteFunctionCalls,
+    false,
+  );
+  assert.equal(resolveCompleteFunctionCalls(false, "java"), false);
+  assert.equal(resolveCompleteFunctionCalls(true, "python"), true);
 });

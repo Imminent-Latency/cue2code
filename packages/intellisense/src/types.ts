@@ -177,6 +177,7 @@ export type LanguageIntelligencePlugin = {
   defaultFilename: string;
   defaultTabSize: number;
   defaultRulerColumn?: number;
+  defaultCompleteFunctionCalls?: boolean;
   triggerCharacters: string[];
   markerOwner: string;
   diagnosticsMethod?: string;
@@ -201,6 +202,19 @@ export type LanguageIntelligencePlugin = {
     position: LspPosition,
     cancelled: () => boolean,
   ) => Promise<any>;
+  provideMonacoCompletions?: (
+    monaco: any,
+    model: any,
+    position: any,
+    token: any,
+  ) => Promise<{ items: LspCompletionItem[]; isIncomplete?: boolean } | null>;
+  resolveMonacoCompletion?: (
+    monaco: any,
+    item: LspCompletionItem,
+    model: any,
+    position: any,
+    token: any,
+  ) => Promise<LspCompletionItem | null>;
   transformCodeActions?: (
     source: string,
     actions: unknown,

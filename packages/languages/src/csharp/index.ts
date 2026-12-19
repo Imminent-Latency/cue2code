@@ -58,6 +58,7 @@ export function createCSharpIntelligencePlugin(
     defaultFilename: "Solution.cs",
     defaultTabSize: 4,
     defaultRulerColumn: 120,
+    defaultCompleteFunctionCalls: true,
     triggerCharacters: ["."],
     markerOwner: "csharp_lsp",
     diagnosticsSource: "C#",

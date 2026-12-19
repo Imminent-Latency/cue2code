@@ -1160,3 +1160,56 @@ test("resolveFileIconSpec and FileTypeIcon render distinct icons across Explorer
   assert.match(tabsHtml, /data-file-icon="toml"/);
   assert.match(tabsHtml, /data-file-icon="java"/);
 });
+
+test("completeFunctionCalls persists per-language and renders in EditorPreferencesControls", async () => {
+  const { setLanguageOverrideField, clearLanguageOverrideField } = await import(
+    "../packages/code-editor/src"
+  );
+  const { hasCustomEditorPreferences } = await import("../lib/onboarding-ide");
+  const { EditorPreferencesControls } = await import(
+    "../components/editor-preferences-controls"
+  );
+
+  const storage = new MemoryStorageAdapter();
+  let prefs = loadEditorPreferences(storage, "fn-calls");
+  assert.equal(hasCustomEditorPreferences(prefs), false);
+
+  prefs = { ...prefs, completeFunctionCalls: false };
+  assert.equal(hasCustomEditorPreferences(prefs), true);
+  assert.equal(
+    resolveEditorPreferencesForLanguage(prefs, "java")
+      .effectiveCompleteFunctionCalls,
+    false,
+  );
+
+  prefs = setLanguageOverrideField(prefs, "python", "completeFunctionCalls", true);
+  saveEditorPreferences(prefs, storage, "fn-calls");
+  const reloaded = loadEditorPreferences(storage, "fn-calls");
+  assert.equal(
+    resolveEditorPreferencesForLanguage(reloaded, "python")
+      .effectiveCompleteFunctionCalls,
+    true,
+  );
+  assert.equal(
+    resolveEditorPreferencesForLanguage(
+      clearLanguageOverrideField(reloaded, "python", "completeFunctionCalls"),
+      "python",
+    ).effectiveCompleteFunctionCalls,
+    false,
+  );
+
+  const controlsHtml = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(EditorPreferencesControls, {
+        prefs: DEFAULT_EDITOR_PREFERENCES,
+        setPrefs: () => {},
+        scopeLang: "java",
+        onScopeLangChange: () => {},
+      }),
+    ),
+  );
+  assert.match(controlsHtml, /Auto-complete parentheses/);
+  assert.match(controlsHtml, /value="Auto \(On\)"/);
+});
