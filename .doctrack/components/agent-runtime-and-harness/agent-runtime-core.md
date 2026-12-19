@@ -8,7 +8,7 @@ files:
   - lib/agent-evidence.ts
   - lib/research-types.ts
   - components/research-sources.tsx
-last_updated: 2026-12-14
+last_updated: 2026-12-18
 status: active
 tags:
   - doctrack/type/component
@@ -88,7 +88,7 @@ Re-exports `agent`, `AgentRuntime`, `codexAppServerArgs`, `codexModelProvider`, 
 - **Audit Schemas & Helpers**: `auditIssueSchema` (`kind`, `domain`, `message`, `sequences`), `evidenceAuditSchema` (`ok === (issues.length === 0)`, max 4 issues), `normalizeEvidenceAuditOutput()` (parses JSON string wrappers, deduplicates/coerces integer sequences, infers `ok`), `evidenceAuditPolicy`, and `evidenceAuditError()`.
 
 ### Formatting, Research Types & UI (`lib/agent-formatting.ts`, `lib/research-types.ts`, `components/research-sources.tsx`)
-- **`agentFormattingPolicy`**: Enforces CommonMark/GFM output (`java` fenced code, `text` fenced diagrams, `O(n²)` notation) and forbids Mermaid/LaTeX/HTML/SVG in learner-facing prose.
+- **`agentFormattingPolicy`**: Enforces CommonMark/GFM output (`java` fenced code, `text` fenced diagrams, inline/display LaTeX math via `$...$`/`$$...$$`) and forbids Mermaid/HTML/SVG in learner-facing prose.
 - **`lib/research-types.ts`**: Defines `ResearchSource`, `TechnicalClaim`, `JavaSymbolEvidence` / `SymbolEvidence`, `ResearchRuntime`, and `ResearchBundle`.
 - **`ResearchSources` (`components/research-sources.tsx`)**: Client component rendering claims, excerpts, and "Other references consulted", filtering links through `citationUrl()` (HTTPS-only, allowlisted Java/C++/StackOverflow/GitHub openjdk/llvm/gcc hosts) plus an `"Inspect agent run"` link via `traceRouteHref(research.traceId)`.
 

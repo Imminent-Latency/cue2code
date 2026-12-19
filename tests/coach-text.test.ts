@@ -114,3 +114,36 @@ test("footnote links and accessible labels stay within their message when messag
   assert.equal(labels.length, 2);
   assert.ok(labels.every((id) => ids.includes(id)));
 });
+
+test("KaTeX renders inline and display math safely while preserving escaped currency and HTML guards", () => {
+  const blockHtml = renderToStaticMarkup(
+    createElement(CoachText, {
+      children:
+        "Auxiliary space is $O(1)$ vs $O(n \\log n)$.\n\n$$\n\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}\n$$\n\nPrice: \\$5 and \\$10.\n\nInvalid: $\\unknowncmd{x}$\n\n<script>alert(1)</script><svg onload=\"alert(1)\"></svg>![px](https://example.com/px)",
+    }),
+  );
+  assert.match(blockHtml, /class="katex"/);
+  assert.match(blockHtml, /class="katex-display"/);
+  assert.match(blockHtml, /<math/);
+  assert.doesNotMatch(blockHtml, /\$O\(1\)\$/);
+  assert.match(blockHtml, /Price: \$5 and \$10\./);
+  assert.doesNotMatch(blockHtml, /<script|<svg|onload|<img/);
+
+  const inlineHtml = renderToStaticMarkup(
+    createElement(CoachText, {
+      inline: true,
+      children: "Complexity is $O(1)$ for lookup.",
+    }),
+  );
+  assert.match(inlineHtml, /class="coach-prose-inline"/);
+  assert.match(inlineHtml, /class="katex"/);
+  assert.doesNotMatch(inlineHtml, /\$O\(1\)\$/);
+
+  const escapedCurrencyOnly = renderToStaticMarkup(
+    createElement(CoachText, {
+      children: "Costs \\$5 and \\$10.",
+    }),
+  );
+  assert.doesNotMatch(escapedCurrencyOnly, /class="katex"/);
+  assert.match(escapedCurrencyOnly, /Costs \$5 and \$10\./);
+});

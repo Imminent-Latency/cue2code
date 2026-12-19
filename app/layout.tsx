@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "@mantine/core/styles.css";
+import "katex/dist/katex.min.css";
 import { mantineHtmlProps } from "@mantine/core";
 import AppProvider from "@/components/app-provider";
 import { SITE_THEME_BOOTSTRAP_SCRIPT } from "@/lib/site-theme";

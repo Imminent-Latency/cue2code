@@ -8,7 +8,7 @@ files:
   - components/focused-learning.tsx
   - components/question-review-details.tsx
   - components/coach-text.tsx
-last_updated: 2026-12-14
+last_updated: 2026-12-18
 status: active
 tags:
   - doctrack/type/component
@@ -93,7 +93,7 @@ flowchart TD
 
 ### Question Review Inspector & Markdown Renderer (`question-review-details.tsx`, `coach-text.tsx`)
 - **`QuestionReviewDetails`**: Expandable Takeaways diagnostic rendering coverage completeness, `coachNote`, per-topic `coverage`, per-question `verdict` + evidence, `candidate`, `traceRouteHref(analystTraceId / judgeTraceId)`, and optional `attemptId`-scoped feedback prompts.
-- **`CoachText`**: Safe GFM Markdown renderer (`react-markdown` + `remark-gfm`, `skipHtml`, allowlisted external links) supporting block and `inline` phrasing modes across all workspace and diagnostic views at >=12px font size.
+- **`CoachText`**: Safe GFM + KaTeX Markdown renderer (`react-markdown` + `remark-gfm` + `remark-math` + `rehype-katex`, `skipHtml`, allowlisted external links) supporting block and `inline` phrasing modes across all workspace and diagnostic views at >=12px font size.
 
 > [!info]- Details: QuestionReviewDetails cards and CoachText CSS modes
 > - `coachNote` surfaces `turnAskedIds` and `turnSurfacedIds`; `supporting`/`conflicting` evidence lists sequences, quotes, assistance IDs, and retrieved sources. With `attemptId` (not diagnostics host), each question ends with `Was this question helpful?` followed behind a divider by `Was this question review helpful?`; coverage and question flex summaries render custom chevrons.

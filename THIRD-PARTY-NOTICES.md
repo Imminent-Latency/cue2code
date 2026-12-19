@@ -63,6 +63,9 @@ Cue2Code bundles client-side WebAssembly toolchains and libraries across **Java 
 | `lucide-react` | UI icon set | `1.69.0` | `ISC` | <https://github.com/lucide-icons/lucide> | Permissive ISC icon components. |
 | `react-markdown` | Markdown renderer | `10.1.0` | `MIT` | <https://github.com/remarkjs/react-markdown> | Renders coach, review, and Promptbook prose safely. |
 | `remark-gfm` | GitHub Flavored Markdown plugin | `4.0.1` | `MIT` | <https://github.com/remarkjs/remark-gfm> | GFM tables, task lists, and strikethrough support. |
+| `remark-math` | Markdown math parser plugin | `6.0.0` | `MIT` | <https://github.com/remarkjs/remark-math> | Parses inline ($...$) and display ($$...$$) LaTeX math syntax in CoachText. |
+| `rehype-katex` | KaTeX rehype renderer plugin | `7.0.1` | `MIT` | <https://github.com/remarkjs/remark-math> | Converts parsed math nodes into KaTeX HTML/MathML output. |
+| `katex` | LaTeX math typesetting library | `0.19.1` | `MIT` | <https://github.com/KaTeX/KaTeX> | Renders mathematical notation and complexity expressions cleanly across themes. |
 | `modern-screenshot` | Client DOM screenshot capture | `4.7.0` | `MIT` | <https://github.com/qq15725/modern-screenshot> | Local bug-report screenshot helper in `components/report-problem.tsx`. |
 | `idb` | IndexedDB promise wrapper | `8.0.4` | `ISC` | <https://github.com/jakearchibald/idb> | Powers `duoleetcode-recovery` and `c2c-problem-cache` IndexedDB stores. |
 | `zod` | Runtime schema validation | `4.6.7` | `MIT` | <https://github.com/colinhacks/zod> | Validates API payloads, snapshots, settings, and structured outputs. |
