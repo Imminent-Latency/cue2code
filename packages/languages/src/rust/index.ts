@@ -198,6 +198,7 @@ export function createRustIntelligencePlugin(
     defaultFilename: "solution.rs",
     defaultTabSize: 4,
     defaultRulerColumn: 100,
+    defaultCompleteFunctionCalls: true,
     triggerCharacters: [".", ":"],
     markerOwner: "rust_lsp",
     diagnosticsSource: "Rust",

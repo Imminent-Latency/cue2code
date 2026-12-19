@@ -6,6 +6,7 @@ import {
   type LanguageHostHooks,
   type LanguageIntelligencePlugin,
   type LanguageLspEngine,
+  type LspCompletionItem,
   type SnippetDef,
 } from "@cue2code/intellisense";
 import {
@@ -51,6 +52,129 @@ export function shouldOfferJsTsSnippets(linePrefix: string): boolean {
   return !/(?:\.|\?\.)\s*$/.test(linePrefix);
 }
 
+const TS_KIND_TO_LSP: Readonly<Record<string, number>> = {
+  method: 2,
+  function: 3,
+  "local function": 3,
+  constructor: 4,
+  property: 10,
+  getter: 10,
+  setter: 10,
+  var: 6,
+  "local var": 6,
+  let: 6,
+  const: 6,
+  parameter: 6,
+  class: 7,
+  interface: 8,
+  type: 8,
+  module: 9,
+  enum: 13,
+  "enum member": 20,
+  keyword: 14,
+  "primitive type": 14,
+  "type parameter": 25,
+};
+
+function displayPartsToString(parts?: Array<{ text: string }>): string {
+  return Array.isArray(parts) ? parts.map((p) => p.text).join("") : "";
+}
+
+function createMonacoTsCompletionProvider(langId: "javascript" | "typescript") {
+  const getWorkerFactory = (monaco: any) =>
+    langId === "javascript"
+      ? monaco?.languages?.typescript?.getJavaScriptWorker
+      : monaco?.languages?.typescript?.getTypeScriptWorker;
+
+  return {
+    provideMonacoCompletions: async (
+      monaco: any,
+      model: any,
+      position: any,
+      token: any,
+    ): Promise<{ items: LspCompletionItem[]; isIncomplete?: boolean } | null> => {
+      const getWorker = getWorkerFactory(monaco);
+      if (!getWorker) return null;
+      const factory = await getWorker();
+      if (!factory || model.isDisposed() || token?.isCancellationRequested) {
+        return null;
+      }
+      const worker = await factory(model.uri);
+      if (!worker || model.isDisposed() || token?.isCancellationRequested) {
+        return null;
+      }
+      const offset = model.getOffsetAt(position);
+      const info = await worker.getCompletionsAtPosition(
+        model.uri.toString(),
+        offset,
+      );
+      if (!info || model.isDisposed() || !Array.isArray(info.entries)) {
+        return { items: [] };
+      }
+      const items: LspCompletionItem[] = info.entries.map((entry: any) => {
+        let textEdit: LspCompletionItem["textEdit"];
+        if (entry.replacementSpan) {
+          const p1 = model.getPositionAt(entry.replacementSpan.start);
+          const p2 = model.getPositionAt(
+            entry.replacementSpan.start + entry.replacementSpan.length,
+          );
+          textEdit = {
+            range: {
+              start: { line: p1.lineNumber - 1, character: p1.column - 1 },
+              end: { line: p2.lineNumber - 1, character: p2.column - 1 },
+            },
+            newText: entry.insertText ?? entry.name,
+          };
+        }
+        return {
+          label: entry.name,
+          kind: TS_KIND_TO_LSP[entry.kind] ?? 1,
+          sortText: entry.sortText,
+          insertText: entry.insertText ?? entry.name,
+          ...(textEdit ? { textEdit } : {}),
+          data: { tsEntryName: entry.name, offset },
+        };
+      });
+      return { items };
+    },
+    resolveMonacoCompletion: async (
+      monaco: any,
+      item: LspCompletionItem,
+      model: any,
+      _position: any,
+      token: any,
+    ): Promise<LspCompletionItem | null> => {
+      const meta = (item as any).data as
+        | { tsEntryName?: string; offset?: number }
+        | undefined;
+      if (!meta?.tsEntryName || typeof meta.offset !== "number") return item;
+      const getWorker = getWorkerFactory(monaco);
+      if (!getWorker) return item;
+      const factory = await getWorker();
+      if (!factory || model.isDisposed() || token?.isCancellationRequested) {
+        return item;
+      }
+      const worker = await factory(model.uri);
+      if (!worker || model.isDisposed() || token?.isCancellationRequested) {
+        return item;
+      }
+      const details = await worker.getCompletionEntryDetails(
+        model.uri.toString(),
+        meta.offset,
+        meta.tsEntryName,
+      );
+      if (!details) return item;
+      const detail = displayPartsToString(details.displayParts) || item.detail;
+      const doc = displayPartsToString(details.documentation);
+      return {
+        ...item,
+        ...(detail ? { detail } : {}),
+        ...(doc ? { documentation: doc } : {}),
+      };
+    },
+  };
+}
+
 let configuredMonacoSignature = "";
 
 export function configureMonacoJsTsDefaults(monaco: any, extraLibs: ExtraLib[] = []) {
@@ -88,6 +212,14 @@ export function configureMonacoJsTsDefaults(monaco: any, extraLibs: ExtraLib[] =
     tsLang.javascriptDefaults.setDiagnosticsOptions({
       noSemanticValidation: true,
       noSyntaxValidation: false,
+    });
+    tsLang.typescriptDefaults.setModeConfiguration?.({
+      ...tsLang.typescriptDefaults.modeConfiguration,
+      completionItems: false,
+    });
+    tsLang.javascriptDefaults.setModeConfiguration?.({
+      ...tsLang.javascriptDefaults.modeConfiguration,
+      completionItems: false,
     });
     tsLang.typescriptDefaults.addExtraLib(
       DEFAULT_JSTS_STDLIB_DTS,
@@ -174,6 +306,7 @@ export function createTypeScriptEngine(
 export function createJavaScriptIntelligencePlugin(
   defaultHooks: LanguageHostHooks = {},
 ): LanguageIntelligencePlugin {
+  const completionHooks = createMonacoTsCompletionProvider("javascript");
   return {
     id: "javascript",
     label: "JavaScript (ES2024)",
@@ -183,14 +316,20 @@ export function createJavaScriptIntelligencePlugin(
     defaultFilename: "solution.js",
     defaultTabSize: 2,
     defaultRulerColumn: 120,
-    triggerCharacters: [],
+    defaultCompleteFunctionCalls: false,
+    triggerCharacters: ["."],
     markerOwner: "javascript",
     diagnosticsSource: "JS",
     usesBuiltInMonacoCompletions: true,
     usesBuiltInMonacoDiagnostics: true,
-    capabilities: { diagnostics: true, completion: true },
+    capabilities: {
+      diagnostics: true,
+      completion: true,
+      completionResolve: true,
+    },
     snippets: jsSnippets,
     shouldOfferSnippets: shouldOfferJsTsSnippets,
+    ...completionHooks,
     configureMonaco: (monaco, libs) =>
       configureMonacoJsTsDefaults(monaco, libs.length ? libs : defaultHooks.extraLibs),
     commentWordScanner: (source) =>
@@ -206,6 +345,7 @@ export function createJavaScriptIntelligencePlugin(
 export function createTypeScriptIntelligencePlugin(
   defaultHooks: LanguageHostHooks = {},
 ): LanguageIntelligencePlugin {
+  const completionHooks = createMonacoTsCompletionProvider("typescript");
   return {
     id: "typescript",
     label: "TypeScript 7",
@@ -215,14 +355,20 @@ export function createTypeScriptIntelligencePlugin(
     defaultFilename: "solution.ts",
     defaultTabSize: 2,
     defaultRulerColumn: 120,
-    triggerCharacters: [],
+    defaultCompleteFunctionCalls: false,
+    triggerCharacters: ["."],
     markerOwner: "ts7",
     diagnosticsMethod: "check",
     diagnosticsSource: "TS 7",
     usesBuiltInMonacoCompletions: true,
-    capabilities: { diagnostics: true, completion: true },
+    capabilities: {
+      diagnostics: true,
+      completion: true,
+      completionResolve: true,
+    },
     snippets: tsSnippets,
     shouldOfferSnippets: shouldOfferJsTsSnippets,
+    ...completionHooks,
     configureMonaco: (monaco, libs) =>
       configureMonacoJsTsDefaults(monaco, libs.length ? libs : defaultHooks.extraLibs),
     commentWordScanner: (source) =>

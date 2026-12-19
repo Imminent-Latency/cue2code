@@ -29,10 +29,21 @@ export const LANGUAGE_STANDARD_RULER_COLUMNS: Readonly<Record<string, number>> =
   csharp: 120,
 };
 
+export const LANGUAGE_DEFAULT_COMPLETE_FUNCTION_CALLS: Readonly<Record<string, boolean>> = {
+  java: true,
+  csharp: true,
+  cpp: true,
+  rust: true,
+  python: false,
+  javascript: false,
+  typescript: false,
+};
+
 export type LanguageEditorOverride = {
   tabSize?: number;
   showRuler?: boolean;
   rulerColumn?: number | null;
+  completeFunctionCalls?: boolean | null;
   wordWrap?: "off" | "on" | "wordWrapColumn" | "bounded";
   minimap?: boolean;
   folding?: boolean;
@@ -50,6 +61,7 @@ export const LANGUAGE_OVERRIDE_KEYS: readonly LanguageOverrideKey[] = [
   "tabSize",
   "showRuler",
   "rulerColumn",
+  "completeFunctionCalls",
   "wordWrap",
   "minimap",
   "folding",
@@ -95,6 +107,7 @@ export type EditorPreferences = {
   languageOverrides: Record<string, LanguageEditorOverride>;
   showRuler: boolean;
   rulerColumn: number | null;
+  completeFunctionCalls: boolean | null;
   wordWrap: "off" | "on" | "wordWrapColumn" | "bounded";
   minimap: boolean;
   folding: boolean;
@@ -120,6 +133,7 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   languageOverrides: {},
   showRuler: true,
   rulerColumn: null,
+  completeFunctionCalls: null,
   wordWrap: "bounded",
   minimap: false,
   folding: true,
@@ -222,6 +236,32 @@ export function resolveRulerColumn(
   return resolveDefaultRulerColumn(language, pluginDefault);
 }
 
+export function resolveDefaultCompleteFunctionCalls(
+  language?: string,
+  pluginDefault?: boolean,
+): boolean {
+  if (typeof pluginDefault === "boolean") {
+    return pluginDefault;
+  }
+  if (language) {
+    const standard =
+      LANGUAGE_DEFAULT_COMPLETE_FUNCTION_CALLS[language.toLowerCase()];
+    if (typeof standard === "boolean") return standard;
+  }
+  return false;
+}
+
+export function resolveCompleteFunctionCalls(
+  value: boolean | null | undefined,
+  language?: string,
+  pluginDefault?: boolean,
+): boolean {
+  if (typeof value === "boolean") {
+    return value;
+  }
+  return resolveDefaultCompleteFunctionCalls(language, pluginDefault);
+}
+
 export function resolveLineHeight(
   fontSize: number,
   configuredLineHeight = DEFAULT_EDITOR_PREFERENCES.lineHeight,
@@ -265,6 +305,14 @@ function normalizeLanguageOverrideEntry(
       Number.isFinite(input.rulerColumn)
     ) {
       entry.rulerColumn = clampRulerColumn(input.rulerColumn);
+    }
+  }
+  if ("completeFunctionCalls" in input) {
+    if (
+      input.completeFunctionCalls === null ||
+      typeof input.completeFunctionCalls === "boolean"
+    ) {
+      entry.completeFunctionCalls = input.completeFunctionCalls;
     }
   }
   if (isValidWordWrap(input.wordWrap)) {
@@ -328,6 +376,10 @@ export function normalizeEditorPreferences(
     typeof input.rulerColumn === "number" && Number.isFinite(input.rulerColumn)
       ? clampRulerColumn(input.rulerColumn)
       : null;
+  const completeFunctionCalls =
+    typeof input.completeFunctionCalls === "boolean"
+      ? input.completeFunctionCalls
+      : null;
   const validWordWrap = isValidWordWrap(input.wordWrap)
     ? input.wordWrap
     : DEFAULT_EDITOR_PREFERENCES.wordWrap;
@@ -363,6 +415,7 @@ export function normalizeEditorPreferences(
         ? input.showRuler
         : DEFAULT_EDITOR_PREFERENCES.showRuler,
     rulerColumn,
+    completeFunctionCalls,
     wordWrap: validWordWrap,
     minimap:
       typeof input.minimap === "boolean"
@@ -406,8 +459,15 @@ export function normalizeEditorPreferences(
 export function resolveEditorPreferencesForLanguage(
   preferences: Partial<EditorPreferences> | null | undefined,
   language?: string,
-  defaults?: { defaultTabSize?: number; defaultRulerColumn?: number },
-): EditorPreferences & { effectiveRulerColumn: number } {
+  defaults?: {
+    defaultTabSize?: number;
+    defaultRulerColumn?: number;
+    defaultCompleteFunctionCalls?: boolean;
+  },
+): EditorPreferences & {
+  effectiveRulerColumn: number;
+  effectiveCompleteFunctionCalls: boolean;
+} {
   const base = normalizeEditorPreferences(preferences);
   const langKey = normalizeOverrideLanguageId(language);
   const override = langKey ? base.languageOverrides[langKey] : undefined;
@@ -429,12 +489,23 @@ export function resolveEditorPreferencesForLanguage(
     langKey || undefined,
     defaults?.defaultRulerColumn,
   );
+  const completeFunctionCalls =
+    override && "completeFunctionCalls" in override
+      ? (override.completeFunctionCalls ?? null)
+      : base.completeFunctionCalls;
+  const effectiveCompleteFunctionCalls = resolveCompleteFunctionCalls(
+    completeFunctionCalls,
+    langKey || undefined,
+    defaults?.defaultCompleteFunctionCalls,
+  );
 
   return {
     ...base,
     tabSize,
     rulerColumn,
     effectiveRulerColumn,
+    completeFunctionCalls,
+    effectiveCompleteFunctionCalls,
     showRuler: override?.showRuler ?? base.showRuler,
     wordWrap: override?.wordWrap ?? base.wordWrap,
     minimap: override?.minimap ?? base.minimap,

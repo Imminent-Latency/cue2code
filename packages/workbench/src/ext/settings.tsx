@@ -21,6 +21,7 @@ import {
   matchEditorFontPreset,
   normalizeEditorPreferences,
   normalizeOverrideLanguageId,
+  resolveDefaultCompleteFunctionCalls,
   resolveEditorPreferencesForLanguage,
   resolveWorkbenchThemeTokens,
   setLanguageOverrideField,
@@ -609,6 +610,20 @@ export function EditorSettingsPanel({
   const displayWordWrap = isLangScope
     ? scopedPrefs.wordWrap
     : normalized.wordWrap;
+  const displayCompleteFunctionCalls = isLangScope
+    ? scopedPrefs.completeFunctionCalls
+    : normalized.completeFunctionCalls;
+  const completeParensValue =
+    displayCompleteFunctionCalls === null
+      ? "auto"
+      : displayCompleteFunctionCalls
+        ? "on"
+        : "off";
+  const autoParensLabel = isLangScope
+    ? resolveDefaultCompleteFunctionCalls(scopeLang)
+      ? "Auto (On)"
+      : "Auto (Off)"
+    : "Auto (by language)";
 
   const [customFontMode, setCustomFontMode] = useState<boolean>(
     () => matchedPreset === null,
@@ -1005,6 +1020,37 @@ export function EditorSettingsPanel({
 
       <section className="wb-settings-section" aria-label="Editor features">
         <h3 className="wb-settings-section-label">Editor features</h3>
+        <label
+          className="wb-settings-row wb-settings-row-stacked"
+          title="Automatically append () when accepting method or function completions"
+          data-overridden={
+            isFieldOverridden("completeFunctionCalls") ? "true" : undefined
+          }
+        >
+          <span className="wb-settings-row-label-split">
+            <span>Auto-complete parentheses</span>
+            {isFieldOverridden("completeFunctionCalls") &&
+              resetScopedField(
+                "completeFunctionCalls",
+                "Auto-complete parentheses",
+              )}
+          </span>
+          <select
+            className="wb-settings-select wb-settings-select-wide"
+            value={completeParensValue}
+            onChange={(e) => {
+              const val = e.target.value;
+              updateScoped(
+                "completeFunctionCalls",
+                val === "auto" ? null : val === "on",
+              );
+            }}
+          >
+            <option value="auto">{autoParensLabel}</option>
+            <option value="on">{isLangScope ? "On" : "Always on"}</option>
+            <option value="off">{isLangScope ? "Off" : "Always off"}</option>
+          </select>
+        </label>
         {(
           [
             ["minimap", "Minimap", "Show scaled minimap when a file scrolls past the viewport"],

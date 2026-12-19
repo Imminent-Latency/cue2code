@@ -1,6 +1,7 @@
 "use client";
 
 import type * as Monaco from "monaco-editor";
+import { applyFunctionCallCompletion } from "./completion-parens";
 import type { IntelliSenseRegistry } from "./registry";
 import type { LanguageIntelligencePlugin } from "./types";
 
@@ -11,6 +12,7 @@ export type MonacoAttachmentContext = {
   registry: IntelliSenseRegistry;
   getState: () => {
     disableLsp: boolean;
+    completeFunctionCalls?: boolean;
     filePath?: string;
     workspaceFiles?: Record<string, string>;
     hostContext?: unknown;
@@ -867,6 +869,31 @@ export function attachIntelliSensePlugin({
     const importPosition = autoImport
       ? model.getPositionAt(autoImport.offset)
       : undefined;
+    const replaceRange = edit?.range
+      ? toRange(edit.range)
+      : edit?.replace
+        ? toRange(edit.replace)
+        : new monaco.Range(
+            pos.lineNumber,
+            word.startColumn,
+            pos.lineNumber,
+            word.endColumn,
+          );
+    const lineContent = model.getLineContent(pos.lineNumber);
+    const linePrefix = lineContent.slice(0, replaceRange.startColumn - 1);
+    const lineSuffix = lineContent.slice(replaceRange.endColumn - 1);
+    const rawInsertText = edit?.newText ?? processed.insertText ?? cleanLabel;
+    const fnAdjusted = applyFunctionCallCompletion({
+      language: plugin.id,
+      kind: processed.kind,
+      label: cleanLabel,
+      insertText: rawInsertText,
+      insertTextFormat: processed.insertTextFormat,
+      detail: processed.detail,
+      linePrefix,
+      lineSuffix,
+      enabled: Boolean(getState().completeFunctionCalls),
+    });
 
     return {
       label: cleanLabel,
@@ -876,21 +903,20 @@ export function attachIntelliSensePlugin({
         typeof processed.documentation === "object"
           ? processed.documentation?.value
           : processed.documentation,
-      insertText: edit?.newText ?? processed.insertText ?? cleanLabel,
+      insertText: fnAdjusted.insertText,
       insertTextRules:
-        processed.insertTextFormat === 2
+        fnAdjusted.insertTextFormat === 2
           ? monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet
           : undefined,
-      range: edit?.range
-        ? toRange(edit.range)
-        : edit?.replace
-          ? toRange(edit.replace)
-          : new monaco.Range(
-              pos.lineNumber,
-              word.startColumn,
-              pos.lineNumber,
-              word.endColumn,
-            ),
+      ...(fnAdjusted.triggerParameterHints
+        ? {
+            command: {
+              id: "editor.action.triggerParameterHints",
+              title: "Trigger Parameter Hints",
+            },
+          }
+        : {}),
+      range: replaceRange,
       sortText: processed.sortText,
       filterText: processed.filterText ?? cleanLabel,
       additionalTextEdits: [
@@ -924,9 +950,11 @@ export function attachIntelliSensePlugin({
     const activeSnippets = plugin.snippets ?? [];
     disposables.push(
       monaco.languages.registerCompletionItemProvider(plugin.monacoLanguage, {
-        triggerCharacters: plugin.usesBuiltInMonacoCompletions
-          ? []
-          : plugin.triggerCharacters,
+        triggerCharacters: plugin.provideMonacoCompletions
+          ? plugin.triggerCharacters
+          : plugin.usesBuiltInMonacoCompletions
+            ? []
+            : plugin.triggerCharacters,
         provideCompletionItems: async (model, pos, _context, token) => {
           if (
             getState().disableLsp ||
@@ -963,32 +991,38 @@ export function attachIntelliSensePlugin({
                 }))
             : [];
 
-          if (plugin.usesBuiltInMonacoCompletions || !plugin.capabilities.completion) {
+          if (
+            (!plugin.provideMonacoCompletions &&
+              plugin.usesBuiltInMonacoCompletions) ||
+            !plugin.capabilities.completion
+          ) {
             return { suggestions: snippets };
           }
 
           try {
-            const result = plugin.provideCompletions
-              ? await plugin.provideCompletions(
-                  (method, data) => requestEngine(method, data, token),
-                  model.getValue(),
-                  { line: pos.lineNumber - 1, character: pos.column - 1 },
-                  () =>
-                    token.isCancellationRequested ||
-                    model.isDisposed() ||
-                    version !== model.getVersionId(),
-                )
-              : await requestEngine(
-                  "completion",
-                  {
-                    text: model.getValue(),
-                    position: {
-                      line: pos.lineNumber - 1,
-                      character: pos.column - 1,
+            const result = plugin.provideMonacoCompletions
+              ? await plugin.provideMonacoCompletions(monaco, model, pos, token)
+              : plugin.provideCompletions
+                ? await plugin.provideCompletions(
+                    (method, data) => requestEngine(method, data, token),
+                    model.getValue(),
+                    { line: pos.lineNumber - 1, character: pos.column - 1 },
+                    () =>
+                      token.isCancellationRequested ||
+                      model.isDisposed() ||
+                      version !== model.getVersionId(),
+                  )
+                : await requestEngine(
+                    "completion",
+                    {
+                      text: model.getValue(),
+                      position: {
+                        line: pos.lineNumber - 1,
+                        character: pos.column - 1,
+                      },
                     },
-                  },
-                  token,
-                );
+                    token,
+                  );
             if (
               token.isCancellationRequested ||
               model.isDisposed() ||
@@ -1010,37 +1044,48 @@ export function attachIntelliSensePlugin({
             return { suggestions: snippets };
           }
         },
-        resolveCompletionItem: plugin.capabilities.completionResolve
-          ? async (item, token) => {
-              const meta = item as any;
-              if (!meta._lsp?.data) return item;
-              try {
-                const resolved = await activeEngine.request(
-                  "resolve",
-                  { item: meta._lsp },
-                  (() => {
-                    const ac = new AbortController();
-                    token.onCancellationRequested(() => ac.abort());
-                    return ac.signal;
-                  })(),
-                );
-                if (
-                  token.isCancellationRequested ||
-                  meta._model.isDisposed() ||
-                  meta._version !== meta._model.getVersionId()
-                ) {
+        resolveCompletionItem:
+          plugin.capabilities.completionResolve ||
+          Boolean(plugin.resolveMonacoCompletion)
+            ? async (item, token) => {
+                const meta = item as any;
+                if (!meta._lsp?.data) return item;
+                try {
+                  const resolved = plugin.resolveMonacoCompletion
+                    ? await plugin.resolveMonacoCompletion(
+                        monaco,
+                        meta._lsp,
+                        meta._model,
+                        meta._position,
+                        token,
+                      )
+                    : await activeEngine.request(
+                        "resolve",
+                        { item: meta._lsp },
+                        (() => {
+                          const ac = new AbortController();
+                          token.onCancellationRequested(() => ac.abort());
+                          return ac.signal;
+                        })(),
+                      );
+                  if (
+                    !resolved ||
+                    token.isCancellationRequested ||
+                    meta._model.isDisposed() ||
+                    meta._version !== meta._model.getVersionId()
+                  ) {
+                    return item;
+                  }
+                  return mapCompletionItem(
+                    { ...resolved, _autoImport: meta._autoImport },
+                    meta._model,
+                    meta._position,
+                  );
+                } catch {
                   return item;
                 }
-                return mapCompletionItem(
-                  { ...resolved, _autoImport: meta._autoImport },
-                  meta._model,
-                  meta._position,
-                );
-              } catch {
-                return item;
               }
-            }
-          : undefined,
+            : undefined,
       }),
     );
   }

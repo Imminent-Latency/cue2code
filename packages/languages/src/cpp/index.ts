@@ -66,6 +66,7 @@ export function createCppIntelligencePlugin(
     defaultFilename: "solution.cpp",
     defaultTabSize: 4,
     defaultRulerColumn: 120,
+    defaultCompleteFunctionCalls: true,
     triggerCharacters: [".", ">", ":"],
     markerOwner: "clangd",
     diagnosticsSource: "C++23",

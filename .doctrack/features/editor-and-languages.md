@@ -69,6 +69,7 @@ files:
   - packages/ide/src/offline-settings-section.tsx
   - packages/code-editor/src/code-editor.tsx
   - packages/intellisense/src/monaco.ts
+  - packages/intellisense/src/completion-parens.ts
   - packages/code-editor/src/types.ts
   - packages/workbench/src/components/run-config-control.tsx
   - packages/workbench/src/components/file-type-icon.tsx
@@ -133,6 +134,7 @@ flowchart TD
 > - **Workbench parity & disposal**: `EditorSurface` clears stale diagnostics when tabs close, `components/code-editor.tsx` passes `resolvedFile`, `CoreCodeEditor` detaches models (`setModel(null)`) and uses `deferDisposeModel()` past Monaco's async `createModelReference` microtasks, and `@cue2code/intellisense/monaco` drops unbacked external URIs via `resolveBackedTargetUri()` so `InMemoryTextModelService` never throws `Model not found`.
 > - **Browser LSP workers & runners**: `lib/browser-runtimes/workers/rust-lsp-worker.ts` runs instant clean-room syntax checks and lazy `rustc.wasm --emit metadata` diagnostics; `runInBrowser()` bundles Pyodide 3.14 (`+ sortedcontainers`), QuickJS-NG WASM (`+ @datastructures-js/*`, `lodash`, Sucrase), `@yowasp/clang`, `@live-codes/java-wasm` TeaVM OpenJDK 25, and `@cue2code/rustc-wasm` (`rustc.wasm`, `sysroot-wasip1.bundle`, Cranelift wasm32-wasip1 + WASI in `rust-exec-worker.ts`).
 > - **Phase-3 IntelliSense symbols**: `@cue2code/intellisense/monaco` wires `signatureHelp`, `definition`, `references`, `documentSymbols`, `format`, `inlayHints`, and `rename`; Python adds `extractPythonDocumentSymbols`; JS/TS loads `@datastructures-js/*` and `lodash` types from `packages/languages/src/jsts/stdlib-dts.ts`.
+> - **Auto-complete Parentheses**: `completeFunctionCalls` (`null` = Auto by language) defaults `true` for Java/C#/C++/Rust and `false` for Python/JS/TS; `applyFunctionCallCompletion()` (`packages/intellisense/src/completion-parens.ts`) appends `()$0` or `($1)$0` (with `()` skipped when redundant or on non-Rust `::`, and stripped when disabled), wired through `monaco.ts`, JS/TS worker wrappers, `EditorPreferencesControls`, and `WorkbenchSettings`.
 - [[components/editor-and-languages/comment-spellchecker|Comment Spellchecker]] — `installSpelling` + `SpellingClient` + `nspell` Web Worker (`/spell/worker.js`) checking only comment prose (`commentWords`) with a curated `codingVocabulary` allowlist and Quick Fix suggestions/session ignores.
 - [[components/editor-and-languages/language-reference-research|Language Reference and Research]] — Allowlisted official doc readers (`read_java_reference`, `read_cpp_reference`) and verified multi-tier research harnesses (`JavaResearch`, `CppResearch`) enforcing source-receipt integrity on coaching `technicalClaims`.
 
