@@ -15242,3 +15242,127 @@ body.report-picking-active .toast-stack {
     transition: none;
   }
 }
+
+
+/* Topbar What's New & Feedback Menu */
+.whats-new-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--type-caption);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 120ms var(--ease), background-color 120ms var(--ease), color 120ms var(--ease);
+}
+.whats-new-btn:hover,
+.whats-new-btn:focus-visible {
+  border-color: var(--mint);
+  background: rgba(230, 232, 233, 0.09);
+  color: var(--mint);
+  outline: none;
+}
+.whats-new-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--mint);
+}
+.whats-new-popover {
+  padding: 0;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+}
+.whats-new-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.whats-new-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.whats-new-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+}
+.whats-new-item:first-child {
+  border-top: 0;
+}
+.whats-new-item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.whats-new-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid var(--line-strong);
+  color: var(--text-2);
+  background: var(--well);
+}
+.whats-new-tag.tag-new {
+  color: var(--mint);
+  border-color: color-mix(in srgb, var(--mint) 40%, var(--line));
+}
+.whats-new-item-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+.whats-new-item-summary {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.whats-new-action {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mint);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.whats-new-action:hover {
+  text-decoration: underline;
+}
+.report-feedback-menu {
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+}
+[data-wb-theme] .whats-new-btn {
+  background: var(--wb-raised);
+  border-color: var(--wb-border-strong);
+  color: var(--wb-text);
+}

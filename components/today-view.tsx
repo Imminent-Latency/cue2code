@@ -8,6 +8,7 @@ import { TodayRatingCard, type RatingsProfileDto } from "./skill-profile";
 import type { BridgeConnection } from "@/lib/leetcode-bridge";
 import type { LanguageId } from "@/lib/languages";
 import type { Prescription } from "@/lib/prescription-types";
+import { countAnsweredReflectionChains } from "@/lib/revisit-chain";
 
 // Today. Pure view: all state, effects and API calls stay in Workspace.
 export type TodayViewProps = {
@@ -19,6 +20,7 @@ export type TodayViewProps = {
   agentStatus: any;
   busy: boolean;
   completedCount: number;
+  answeredReflectionsCount?: number;
   loadError?: React.ReactNode;
   initialSandboxMode?: boolean;
   onOpen: (id: string) => void;
@@ -43,6 +45,7 @@ export default function TodayView({
   agentStatus,
   busy,
   completedCount,
+  answeredReflectionsCount,
   loadError,
   initialSandboxMode,
   onOpen,
@@ -135,9 +138,11 @@ export default function TodayView({
               <div>
                 <strong>
                   {state
-                    ? state.followups.filter(
-                        (s: any) => s.hasResponse || s.hasReflectionResponse,
-                      ).length
+                    ? (answeredReflectionsCount ??
+                      countAnsweredReflectionChains(
+                        state.followups ?? [],
+                        state.attempts ?? [],
+                      ))
                     : pendingCount}
                 </strong>
                 <span>reflections answered</span>

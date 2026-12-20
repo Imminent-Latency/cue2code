@@ -43,6 +43,10 @@ import {
 import { computeMovedPath, parentFolderPath } from "../lib/file-tree";
 import { prescriptionPolicyFor } from "../lib/prescription";
 import { DOMAIN_LABELS, DOMAINS } from "../lib/skill-ratings";
+import { WhatsNewButton } from "../components/whats-new";
+import { RELEASE_NOTES, unreadReleaseNotesCount } from "../lib/release-notes";
+import { countAnsweredReflectionChains } from "../lib/revisit-chain";
+import { formatSignalLabel } from "../lib/timeline-markers";
 import type { AocHelpEntry } from "../lib/aoc-types";
 import type { ResearchSource } from "../lib/research-types";
 import type { JavaHelp } from "../lib/types";
@@ -900,7 +904,7 @@ test("Today offers the demo when Bridge is missing or signed out", () => {
       onConnect: () => {},
     }));
   const missing = today("extension-missing");
-  assert.match(missing, /Open connection settings/);
+  assert.match(missing, /Set up Cue2Code Bridge/);
   assert.match(missing, /Try demo exercise/);
   assert.doesNotMatch(missing, /Browse problems|your connected LeetCode/);
   assert.match(today("signed-out"), /Sign in to LeetCode.*Try demo exercise/s);
@@ -1190,4 +1194,31 @@ test("runtime status classifiers distinguish warmth and offline cache states acc
     }).kind,
     "not-installed",
   );
+});
+
+test("countAnsweredReflectionChains collapses revisit chains and formatSignalLabel labels checkpoints", () => {
+  const attempts = [
+    { id: "a1" },
+    { id: "a2", revisitOf: { attemptId: "a1", rootAttemptId: "a1" } },
+    { id: "a3", revisitOf: { attemptId: "a2", rootAttemptId: "a1" } },
+    { id: "b1" },
+  ];
+  const followups = [
+    { attemptId: "a1", hasResponse: true },
+    { attemptId: "a2", hasReflectionResponse: true },
+    { attemptId: "a3", hasResponse: true },
+    { attemptId: "b1", hasResponse: true },
+  ];
+  assert.equal(countAnsweredReflectionChains(followups, attempts), 2);
+  assert.equal(formatSignalLabel("quiet-interval"), "Coding checkpoint");
+});
+
+test("WhatsNewButton and release notes track unread updates cleanly", () => {
+  assert.equal(unreadReleaseNotesCount(RELEASE_NOTES, null), RELEASE_NOTES.length);
+  assert.equal(unreadReleaseNotesCount(RELEASE_NOTES, RELEASE_NOTES[0].id), 0);
+  if (RELEASE_NOTES.length >= 2) {
+    assert.equal(unreadReleaseNotesCount(RELEASE_NOTES, RELEASE_NOTES[1].id), 1);
+  }
+  const html = render(createElement(WhatsNewButton, { onNavigate: () => {} }));
+  assert.match(html, /Updates/);
 });

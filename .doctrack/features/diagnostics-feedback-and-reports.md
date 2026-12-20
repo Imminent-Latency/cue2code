@@ -30,7 +30,7 @@ files:
   - components/agent-diagnostics.tsx
   - components/usage-diagnostics.tsx
   - components/workflow-trace-visuals.tsx
-last_updated: 2026-12-18
+last_updated: 2026-12-19
 status: active
 tags:
   - doctrack/type/feature
@@ -76,7 +76,7 @@ flowchart TD
 - [[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]] — Profile-isolated SQLite `TraceStore` (`agent_runs`, `agent_events`, `diagnostic_settings`, `agent_usage_ledger`), `AsyncLocalStorage` `traced()` scoping, credential `redact()`, crash recovery, stream-folding `presentTraceDetail()`, DAG/waterfall layout (`buildWorkflowGraph`, `buildWorkflowWaterfall`), and `/api/diagnostics`.
 - [[components/diagnostics-feedback-and-reports/live-agent-activity|Live Agent Activity]] — `projectActivity()` and `readActivity()` event-to-step projection, anti-spoiler visibility gating in `/api/agent/activity`, and `AgentActivity` polling disclosure UI with clock-skew compensation.
 - [[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]] — 4-point sentiment capture across 12 `AiFeedbackTarget` types in `AiFeedbackStore` (`ai_feedback` table with independent trace snapshots and `deleteBySubjectKey()` cleanup), `/api/feedback` JSON (`upsert` / `delete`) + NDJSON/JSONL export, `AiFeedbackProvider`, deferred-save `AiFeedbackPrompt` (`Cancel` / `Save` / `Remove`), `SessionFeedbackModal`, and `AiFeedbackView`.
-- [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]] — Global `ReportProblemProvider` and `ReportProblemButton`, fast `modern-screenshot` JPEG capture (`font: false`, `copyScrollbar: false`, filtering hidden/ARIA Monaco chrome), single-pass `O(N)` `redactCaptureClone()`, live editor/view context aggregation (`useRegisterReportContext`), browser error ring buffer, and `lib/page-inspector.ts` DOM/semantic element picker.
+- [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]] — Global `ReportProblemProvider` and topbar `Feedback` menu (`ReportProblemButton`: "Report a problem" + "Suggest a feature" with `"Feature suggestion"` category), fast `modern-screenshot` JPEG capture (`font: false`, `copyScrollbar: false`, filtering hidden/ARIA Monaco chrome), single-pass `O(N)` `redactCaptureClone()`, live editor/view context aggregation (`useRegisterReportContext`), browser error ring buffer, and `lib/page-inspector.ts` DOM/semantic element picker.
 - [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]] — Idempotent `ReviewFlags` persistence (`review_flags` table + `0o600` `review-screenshots/` files), `/api/review-flags` JSON & binary screenshot routes, anti-spoiler `javaHelp` scrubbing, and `ReviewFlags` UI with highlight overlays and JSON bundle downloads.
 - [[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]] — `/agents/...` `AgentsHub` (Agents roster + `CoachMemory`, Workflows, Usage, AI Feedback), `WorkflowTracesView`, `UsageDiagnostics`, `AgentBlueprintGraphic`, and `WorkflowTraceVisuals`.
 

@@ -204,7 +204,7 @@ export default function ReviewFlags({
               <p className="diag-empty-line">
                 {status
                   ? `No ${status === "open" ? "open" : "reviewed"} reports.`
-                  : "Use “Report a problem” at the top of any page to capture a snapshot and highlight an area."}
+                  : "Use “Feedback” at the top of any page to report a problem or suggest a feature."}
               </p>
             ) : null}
             {flags.map((f) => (

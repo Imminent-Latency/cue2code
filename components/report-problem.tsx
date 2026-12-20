@@ -13,6 +13,7 @@ import {
   Button,
   Checkbox,
   Group,
+  Menu,
   Modal,
   Select,
   Stack,
@@ -20,8 +21,11 @@ import {
 } from "@mantine/core";
 import {
   Camera,
+  ChevronDown,
   Code2,
   Crosshair,
+  Lightbulb,
+  MessageSquarePlus,
   MessageSquareWarning,
   X,
 } from "lucide-react";
@@ -64,6 +68,7 @@ type RegisteredContextMap = Map<string, () => ReportPageContext>;
 
 type ReportContextValue = {
   startReport: () => void;
+  startSuggestion: () => void;
   registerContext: (id: string, getter: () => ReportPageContext) => () => void;
   isPicking: boolean;
   isCapturing: boolean;
@@ -73,6 +78,7 @@ const noopRegister = () => () => {};
 
 const ReportProblemContext = createContext<ReportContextValue>({
   startReport: () => {},
+  startSuggestion: () => {},
   registerContext: noopRegister,
   isPicking: false,
   isCapturing: false,
@@ -155,7 +161,9 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  const [savedId, setSavedId] = useState<string | undefined>(undefined);
+  const [savedReport, setSavedReport] = useState<
+    { id: string; kind: "problem" | "suggestion" } | undefined
+  >(undefined);
   const [draftFlagId, setDraftFlagId] = useState<string | undefined>(undefined);
   const [attachScreenshot, setAttachScreenshot] = useState(true);
 
@@ -350,6 +358,42 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
     });
   }, [phase, collectSnapshotContext]);
 
+  const startSuggestion = useCallback(() => {
+    if (phase !== "idle") return;
+    setSubmitError("");
+    setNote("");
+    setSelectedElement(undefined);
+    setHovered(null);
+    setCategory("Feature suggestion");
+    setDraftFlagId(crypto.randomUUID());
+    setAttachScreenshot(false);
+    setSnapshot(collectSnapshotContext());
+    setPhase("composing");
+  }, [phase, collectSnapshotContext]);
+
+  const pickAreaFromComposing = useCallback(() => {
+    if (busy || !snapshot) return;
+    setHovered(null);
+    setAttachScreenshot(true);
+    if (snapshot.screenshotDataUrl) {
+      setPhase("picking");
+      return;
+    }
+    setPhase("capturing");
+    void captureScreenshot(snapshot.viewport).then((shot) => {
+      setSnapshot((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...(shot.dataUrl ? { screenshotDataUrl: shot.dataUrl } : {}),
+              ...(shot.note ? { screenshotNote: shot.note } : {}),
+            }
+          : prev,
+      );
+      setPhase("picking");
+    });
+  }, [busy, snapshot]);
+
   const cancelReport = useCallback(() => {
     if (busy) return;
     setPhase("idle");
@@ -385,7 +429,9 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
       const hit = inspectElementAtPoint(e.clientX, e.clientY);
       const picked = hit?.info;
       setSelectedElement(picked);
-      setCategory(defaultCategoryForElement(picked));
+      setCategory((prev) =>
+        prev === "Feature suggestion" ? prev : defaultCategoryForElement(picked),
+      );
       setHovered(null);
       setPhase("composing");
     };
@@ -454,7 +500,10 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
         action: "create",
         flag,
       });
-      setSavedId(result.id);
+      setSavedReport({
+        id: result.id,
+        kind: category === "Feature suggestion" ? "suggestion" : "problem",
+      });
       setPhase("idle");
       setSnapshot(null);
       setSelectedElement(undefined);
@@ -470,24 +519,31 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
 
   useManagedToast(
     "report-problem-saved",
-    savedId
+    savedReport
       ? {
           variant: "success",
           // Above standing connection errors so the confirmation of the click
           // that just happened is the card on top; it auto-dismisses.
           priority: 450,
           role: "status",
-          contentKey: savedId,
+          contentKey: savedReport.id,
           durationMs: DEFAULT_TOAST_DURATION_MS,
           dismissible: true,
-          dismissLabel: "Dismiss problem report confirmation",
-          icon: <MessageSquareWarning size={16} />,
-          onDismiss: () => setSavedId(undefined),
+          dismissLabel: "Dismiss feedback confirmation",
+          icon:
+            savedReport.kind === "suggestion" ? (
+              <Lightbulb size={16} />
+            ) : (
+              <MessageSquareWarning size={16} />
+            ),
+          onDismiss: () => setSavedReport(undefined),
           content: (
             <>
-              Problem report saved.{" "}
+              {savedReport.kind === "suggestion"
+                ? "Feature suggestion saved."
+                : "Problem report saved."}{" "}
               <a
-                href={reportRouteHref(savedId)}
+                href={reportRouteHref(savedReport.id)}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -503,11 +559,13 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
     selectedElement && snapshot
       ? computeHighlightPercentBox(selectedElement.rect, snapshot.viewport)
       : null;
+  const isFeatureSuggestion = category === "Feature suggestion";
 
   return (
     <ReportProblemContext.Provider
       value={{
         startReport,
+        startSuggestion,
         registerContext,
         isPicking: phase === "picking",
         isCapturing: phase === "capturing",
@@ -549,11 +607,27 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
               onClick={() => {
                 setSelectedElement(undefined);
                 setHovered(null);
-                setCategory("UI / Layout");
+                setCategory((prev) =>
+                  prev === "Feature suggestion" ? prev : "UI / Layout",
+                );
                 setPhase("composing");
               }}
             >
               Whole page
+            </Button>
+            <Button
+              size="compact-xs"
+              variant="subtle"
+              leftSection={<Lightbulb size={13} />}
+              onClick={() => {
+                setSelectedElement(undefined);
+                setHovered(null);
+                setCategory("Feature suggestion");
+                setAttachScreenshot(false);
+                setPhase("composing");
+              }}
+            >
+              Suggest a feature
             </Button>
             <Button
               size="compact-xs"
@@ -571,7 +645,7 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
       <Modal
         opened={phase === "composing"}
         onClose={cancelReport}
-        title="Report a problem"
+        title={isFeatureSuggestion ? "Suggest a feature" : "Report a problem"}
         centered
         size="lg"
         returnFocus
@@ -612,10 +686,12 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
             </>
           ) : (
             <div className="report-snapshot-fallback">
-              <Camera size={16} />
+              {isFeatureSuggestion ? <Lightbulb size={16} /> : <Camera size={16} />}
               <span>
-                {snapshot?.screenshotNote ??
-                  "Page metadata and code state captured."}
+                {isFeatureSuggestion
+                  ? "No screenshot attached — optional for feature suggestions."
+                  : (snapshot?.screenshotNote ??
+                    "Page metadata and code state captured.")}
               </span>
             </div>
           )}
@@ -643,12 +719,9 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
                 variant="subtle"
                 leftSection={<Crosshair size={14} />}
                 disabled={busy}
-                onClick={() => {
-                  setHovered(null);
-                  setPhase("picking");
-                }}
+                onClick={pickAreaFromComposing}
               >
-                Re-pick area
+                {snapshot?.screenshotDataUrl ? "Re-pick area" : "Attach page area"}
               </Button>
               {selectedElement && (
                 <Button
@@ -671,15 +744,27 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
             allowDeselect={false}
             onChange={(v) => {
               if (v) {
-                setCategory(v as (typeof reviewCategories)[number]);
+                const next = v as (typeof reviewCategories)[number];
+                setCategory(next);
+                if (next === "Feature suggestion" && !selectedElement) {
+                  setAttachScreenshot(false);
+                }
                 if (submitError) setDraftFlagId(crypto.randomUUID());
               }
             }}
           />
 
           <Textarea
-            label="What went wrong or felt confusing?"
-            placeholder="Describe the issue with the AI output, layout, editor, or runner…"
+            label={
+              isFeatureSuggestion
+                ? "What would you like to see in Cue2Code?"
+                : "What went wrong or felt confusing?"
+            }
+            placeholder={
+              isFeatureSuggestion
+                ? "Describe the feature, workflow improvement, or idea…"
+                : "Describe the issue with the AI output, layout, editor, or runner…"
+            }
             value={note}
             onChange={(e) => {
               setNote(e.target.value);
@@ -703,11 +788,17 @@ export function ReportProblemProvider({ children }: { children: ReactNode }) {
               Cancel
             </Button>
             <Button
-              leftSection={<MessageSquareWarning size={14} />}
+              leftSection={
+                isFeatureSuggestion ? (
+                  <Lightbulb size={14} />
+                ) : (
+                  <MessageSquareWarning size={14} />
+                )
+              }
               loading={busy}
               onClick={() => void submitReport()}
             >
-              Submit report
+              {isFeatureSuggestion ? "Submit suggestion" : "Submit report"}
             </Button>
           </Group>
         </Stack>
@@ -723,18 +814,39 @@ export function ReportProblemButton({
   compact?: boolean;
   className?: string;
 }) {
-  const { startReport, isCapturing, isPicking } = useReportProblem();
+  const { startReport, startSuggestion, isCapturing, isPicking } =
+    useReportProblem();
+  const busy = isCapturing || isPicking;
   return (
-    <button
-      type="button"
-      data-report-overlay="true"
-      className={`report-problem-btn${compact ? " compact" : ""}${className ? ` ${className}` : ""}`}
-      title="Snapshot this page and pick an area to report a problem"
-      disabled={isCapturing || isPicking}
-      onClick={startReport}
-    >
-      <MessageSquareWarning size={14} />
-      <span>{isCapturing ? "Capturing…" : "Report a problem"}</span>
-    </button>
+    <Menu position="bottom-end" withinPortal={false}>
+      <Menu.Target>
+        <button
+          type="button"
+          data-report-overlay="true"
+          className={`report-problem-btn${compact ? " compact" : ""}${className ? ` ${className}` : ""}`}
+          aria-label="Feedback: report a problem or suggest a feature"
+          title="Report a problem or suggest a feature"
+          disabled={busy}
+        >
+          <MessageSquarePlus size={14} />
+          <span>{isCapturing ? "Capturing…" : "Feedback"}</span>
+          <ChevronDown size={12} aria-hidden="true" />
+        </button>
+      </Menu.Target>
+      <Menu.Dropdown className="report-feedback-menu" data-report-overlay="true">
+        <Menu.Item
+          leftSection={<MessageSquareWarning size={14} />}
+          onClick={startReport}
+        >
+          Report a problem
+        </Menu.Item>
+        <Menu.Item
+          leftSection={<Lightbulb size={14} />}
+          onClick={startSuggestion}
+        >
+          Suggest a feature
+        </Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
   );
 }

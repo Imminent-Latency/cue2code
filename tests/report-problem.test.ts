@@ -9,6 +9,7 @@ import path from "node:path";
 import { MantineProvider } from "@mantine/core";
 import { TraceStore } from "../lib/agent-traces";
 import { ReviewFlags } from "../lib/review-flags";
+import { reviewFlagInputSchema } from "../lib/review-flag-types";
 import { computeHighlightPercentBox } from "../lib/page-inspector";
 import { GET, POST } from "../app/api/review-flags/route";
 import {
@@ -168,14 +169,30 @@ test("AiFeedbackPrompt, ReportProblemButton, and WorkbenchToolbar render expecte
   assert.match(inlineHtml, /Needs work/);
 
   const reportBtnHtml = render(createElement(ReportProblemButton, { compact: true }));
-  assert.match(reportBtnHtml, /Report a problem/);
+  assert.match(reportBtnHtml, /Feedback/);
 
   const toolbarHtml = render(
     createElement(WorkbenchToolbar, {
       title: "Two Sum",
     }),
   );
-  assert.match(toolbarHtml, /Report a problem/);
+  assert.match(toolbarHtml, /Feedback/);
+});
+
+test("reviewFlagInputSchema accepts Feature suggestion reports without screenshots", () => {
+  const parsed = reviewFlagInputSchema.parse({
+    id: randomUUID(),
+    category: "Feature suggestion",
+    note: "Add keyboard shortcut to toggle Zen mode",
+    target: {
+      kind: "page-report",
+      url: "https://cue2code.com/",
+      viewport: { width: 1280, height: 800 },
+      capturedAt: Date.now(),
+    },
+  });
+  assert.equal(parsed.category, "Feature suggestion");
+  assert.equal(parsed.target.kind, "page-report");
 });
 
 test("AiFeedbackPrompt inline collapses to saved summary on hydration and supports Edit mode", () => {
