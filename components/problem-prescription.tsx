@@ -476,7 +476,7 @@ export default function ProblemPrescription({
                   ? bridgeConnection?.actionLabel
                   : bridgeConnection?.isSignedIn
                     ? "Open AI settings"
-                    : "Open connection settings"}{" "}
+                    : "Set up Cue2Code Bridge"}{" "}
               {needsLeetCodeLogin ? (
                 <ArrowUpRight size={16} />
               ) : (

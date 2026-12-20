@@ -24,6 +24,10 @@ import {
   buildPracticeHeatmap,
   type PracticeInsightsDto,
 } from "@/lib/practice-metrics";
+import {
+  countAnsweredReflectionChains,
+  groupAttemptChains,
+} from "@/lib/revisit-chain";
 import type { AttemptSummary } from "@/lib/types";
 
 // "evidence" is kept as a valid value for deep links; it now opens
@@ -104,9 +108,11 @@ export default function ProgressView({
   const timedOutAttemptIds = new Set(insights?.pacing.timedOutAttemptIds);
   const [sessionOutcome, setSessionOutcome] = useState<SessionOutcome>("all");
   const real = attempts.filter((a) => !a.demonstration);
-  const accepted = real.filter((a) => a.verdict === "Accepted");
+  const realChains = groupAttemptChains(real);
+  const acceptedChains = realChains.filter((c) => c.acceptedInChain);
   const days = buildPracticeHeatmap(real, state?.serverTime).totalActiveDays;
   const followups: any[] = state?.followups ?? [];
+  const answeredReflections = countAnsweredReflectionChains(followups, attempts);
   const ratings = state?.ratings as RatingsProfileDto | undefined;
   const activeProfileId: string = state?.profiles?.activeProfileId ?? "default";
   const activeProfileName: string | undefined = state?.profiles?.profiles?.find(
@@ -175,17 +181,13 @@ export default function ProgressView({
         )}
         {state && <PageTabPanel value="overview">
           <div className="stats-grid">
-            <StatTile asCard label="Assessments" value={real.length} />
-            <StatTile asCard label="Accepted" value={accepted.length} />
+            <StatTile asCard label="Assessments" value={realChains.length} />
+            <StatTile asCard label="Accepted" value={acceptedChains.length} />
             <StatTile asCard label="Days practiced" value={days} />
             <StatTile
               asCard
               label="Reflections"
-              value={
-                state?.followups.filter(
-                  (s: any) => s.hasResponse || s.hasReflectionResponse,
-                ).length ?? 0
-              }
+              value={answeredReflections}
             />
           </div>
           <PracticeHeatmap

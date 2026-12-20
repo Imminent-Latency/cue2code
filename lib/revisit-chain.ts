@@ -244,3 +244,29 @@ export function groupAttemptChains(
 
   return groups.sort((a, b) => b.latest.createdAt - a.latest.createdAt);
 }
+
+/**
+ * Counts unique revisit chains that have an answered reflection or coaching followup,
+ * so multi-round revisits of one session count as one completed reflection.
+ */
+export function countAnsweredReflectionChains(
+  followups: ReadonlyArray<{
+    attemptId?: string;
+    hasResponse?: boolean;
+    hasReflectionResponse?: boolean;
+  }>,
+  attempts: readonly Pick<AttemptSummary, "id" | "revisitOf">[],
+): number {
+  const byId = new Map(attempts.map((a) => [a.id, a]));
+  const roots = new Set<string>();
+  followups.forEach((entry, index) => {
+    if (!entry.hasResponse && !entry.hasReflectionResponse) return;
+    if (!entry.attemptId) {
+      roots.add(`followup:${index}`);
+      return;
+    }
+    const item = byId.get(entry.attemptId) ?? { id: entry.attemptId };
+    roots.add(resolveAttemptChainRootId(item, byId));
+  });
+  return roots.size;
+}

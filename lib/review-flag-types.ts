@@ -2,6 +2,7 @@ import { z } from "zod";
 import { editorContextSchema } from "./editor-context";
 export const reviewCategories = [
   "UI / Layout",
+  "Feature suggestion",
   "AI / Coach response",
   "Editor issue",
   "Judge / Runner",

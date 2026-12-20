@@ -156,7 +156,7 @@ export function formatSignalLabel(signal: CaptureSignal): string {
     case "judge-submit":
       return "Judge submit";
     case "quiet-interval":
-      return "Quiet interval";
+      return "Coding checkpoint";
     case "pause-boundary":
       return "Pause boundary";
   }

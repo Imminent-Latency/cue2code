@@ -80,6 +80,11 @@ import {
   ReportProblemButton,
   useRegisterReportContext,
 } from "./report-problem";
+import { WhatsNewButton } from "./whats-new";
+import {
+  countAnsweredReflectionChains,
+  groupAttemptChains,
+} from "@/lib/revisit-chain";
 import ResearchSources from "./research-sources";
 import CoachText from "./coach-text";
 import JavaHelpChat, { type RecordHelp } from "./java-help";
@@ -3201,6 +3206,18 @@ export default function Workspace({
           </div>
           <div className="top-status">
             {state?.sandboxMode && <span className="local-tag">Test mode</span>}
+            <WhatsNewButton
+              onNavigate={(target) => {
+                if (target === "today") navigate("today");
+                else if (target === "progress") navigate("history");
+                else if (target === "puzzles") navigate("puzzles");
+                else if (target === "extension") navigate("extension");
+                else if (target === "settings-ide") navigate("settings", "ide");
+                else if (target === "settings-ai") navigate("settings", "ai");
+                else if (target === "settings-connections")
+                  navigate("settings", "connections");
+              }}
+            />
             <ReportProblemButton compact />
           </div>
         </header>
@@ -3213,7 +3230,11 @@ export default function Workspace({
             connection={connection}
             agentStatus={agentStatus}
             busy={!!busy}
-            completedCount={completed.length}
+            completedCount={groupAttemptChains(completed).length}
+            answeredReflectionsCount={countAnsweredReflectionChains(
+              state?.followups ?? [],
+              state?.attempts ?? [],
+            )}
             initialSandboxMode={initialSandboxMode}
             loadError={initialError}
             onOpen={open}
@@ -3227,8 +3248,12 @@ export default function Workspace({
             }}
             onManageConnections={() => {
               // LeetCode is connected, so what is missing is an AI runtime.
-              if (connection.isSignedIn) setAiSettingsSection("providers");
-              navigate("settings", connection.isSignedIn ? "ai" : "connections");
+              if (connection.isSignedIn) {
+                setAiSettingsSection("providers");
+                navigate("settings", "ai");
+                return;
+              }
+              navigate("extension");
             }}
             onBridgeAction={connect}
             onViewProgress={() => navigate("history")}
