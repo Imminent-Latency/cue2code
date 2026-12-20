@@ -176,6 +176,11 @@ import {
   probeLocalOllamaBridge,
   type LocalOllamaConnection,
 } from "@/lib/local-ollama-bridge";
+import {
+  initialLocalAcpConnection,
+  probeLocalAcpBridge,
+  type LocalAcpConnection,
+} from "@/lib/local-acp-bridge";
 import { useLocalLlmBridge } from "./use-local-llm-bridge";
 import {
   deriveExtensionSetup,
@@ -474,6 +479,11 @@ export default function Workspace({
     useState<LocalOllamaConnection>(() => initialLocalOllamaConnection());
   const localOllamaProbeInFlight = useRef<
     Promise<LocalOllamaConnection> | undefined
+  >(undefined);
+  const [localAcpConnection, setLocalAcpConnection] =
+    useState<LocalAcpConnection>(() => initialLocalAcpConnection());
+  const localAcpProbeInFlight = useRef<
+    Promise<LocalAcpConnection> | undefined
   >(undefined);
   const puzzleWorkbenchOpen = aocDayOpen || scMissionOpen;
   const [agentStatus, setAgentStatus] = useState<any>();
@@ -2079,17 +2089,55 @@ export default function Workspace({
   }, [showAiSettings, view, settingsPage, showOnboarding, runLocalOllamaProbe]);
   useLocalLlmBridge(localOllamaConnection, showAiSettings);
 
+  const runLocalAcpProbe = useCallback(() => {
+    if (!localAcpProbeInFlight.current) {
+      localAcpProbeInFlight.current = probeLocalAcpBridge().finally(() => {
+        localAcpProbeInFlight.current = undefined;
+      });
+    }
+    return localAcpProbeInFlight.current;
+  }, []);
+  const checkLocalAcpBridge = useCallback(
+    async (options: { manual?: boolean } = {}) => {
+      if (options.manual) {
+        setBusy("Checking local agent relay");
+        setError("");
+        setNotice("");
+      }
+      try {
+        const next = await runLocalAcpProbe();
+        setLocalAcpConnection(next);
+        return next;
+      } finally {
+        if (options.manual) setBusy("");
+      }
+    },
+    [runLocalAcpProbe],
+  );
+  useEffect(() => {
+    if (
+      showAiSettings ||
+      view === "extension" ||
+      showOnboarding ||
+      (view === "settings" && (settingsPage === "ai" || settingsPage === "connections"))
+    ) {
+      void runLocalAcpProbe().then(setLocalAcpConnection);
+    }
+  }, [showAiSettings, view, settingsPage, showOnboarding, runLocalAcpProbe]);
+
   // Extension setup (the wizard and onboarding step) covers all connectors.
   const recheckExtension = () => {
     void checkBridge({ manual: true });
     void checkAocBridge();
     void checkSystemsCheckBridge();
     void checkLocalOllamaBridge();
+    void checkLocalAcpBridge();
   };
   const watchExtension = (site: ExtensionSiteId) => {
     if (site === "leetcode") void checkBridge();
     else if (site === "aoc") void checkAocBridge();
     else if (site === "systemscheck") void checkSystemsCheckBridge();
+    else if (site === "acp") void checkLocalAcpBridge();
     else void checkLocalOllamaBridge();
   };
   const signInThroughExtension = (site: ExtensionSiteId) => {
@@ -2844,6 +2892,7 @@ export default function Workspace({
           aocConnection={aocConnection}
           systemsCheckConnection={systemsCheckConnection}
           localOllamaConnection={localOllamaConnection}
+          localAcpConnection={localAcpConnection}
           agentStatus={agentStatus}
           profiles={profiles}
           disabled={!!busy}
@@ -2886,6 +2935,7 @@ export default function Workspace({
             aocConnection,
             systemsCheckConnection,
             localOllamaConnection,
+            localAcpConnection,
           )}
           initialStage={extensionStageRef.current}
           busy={!!busy}
@@ -3453,7 +3503,10 @@ export default function Workspace({
                         busy={!!busy}
                         onRefreshRuntimes={refreshRuntimes}
                         onOpenExtensionSetup={() => openExtensionSetup("access")}
-                        onRecheckExtension={() => void checkLocalOllamaBridge({ manual: true })}
+                        onRecheckExtension={() => {
+                          void checkLocalOllamaBridge({ manual: true });
+                          void checkLocalAcpBridge();
+                        }}
                       />
                     ) : undefined
                   }
@@ -3465,6 +3518,7 @@ export default function Workspace({
                   aocConnection={aocConnection}
                   systemsCheckConnection={systemsCheckConnection}
                   localOllamaConnection={localOllamaConnection}
+                  localAcpConnection={localAcpConnection}
                   busy={!!busy}
                   onBridgeAction={connect}
                   onRecheckBridge={() => void checkBridge({ manual: true })}
@@ -3476,6 +3530,9 @@ export default function Workspace({
                   }
                   onRecheckLocalOllama={() =>
                     void checkLocalOllamaBridge({ manual: true })
+                  }
+                  onRecheckLocalAcp={() =>
+                    void checkLocalAcpBridge({ manual: true })
                   }
                   onOpenExtensionSetup={openExtensionSetup}
                 />

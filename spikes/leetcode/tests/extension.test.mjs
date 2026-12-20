@@ -561,6 +561,12 @@ test('background worker handles permissionsStatus, requestPermissions scopes, an
     const grantNm=await callBg({protocol:1,op:'requestPermissions',args:{scope:'nativeMessaging'}});
     assert.equal(grantNm.ok,true);
     assert.equal(grantNm.data.capabilities.nativeMessagingPermission,true);
+
+    const openAiTab=await callBg({protocol:1,op:'openOptions',args:{tab:'local-ai'}});
+    assert.equal(openAiTab.ok,true);
+    assert.equal(openedSetup,2);
+    assert.equal(mockStorage._m.setupTab,'local-ai');
+    assert.equal(typeof mockStorage._m.setupTabAt,'number');
   }finally{
     if(prevChrome)Object.defineProperty(globalThis,'chrome',prevChrome);
     else Reflect.deleteProperty(globalThis,'chrome');
@@ -919,7 +925,7 @@ test('LeetCodeClient and Bridge support C# (csharp) starters, run, and submit',a
   assert.equal(submitCall.opts.body.lang,'csharp');
 });
 
-test('AocBrowserSession and SystemsCheckBrowserSession work for authenticated actions without optional cookies API and setup.html covers all 4 optional scopes',async()=>{
+test('AocBrowserSession and SystemsCheckBrowserSession work for authenticated actions without optional cookies API and setup.html splits Connected sites vs Local AI & agents',async()=>{
   const aocUrls=[];
   const aocSession=new AocBrowserSession({
     cookies:{isAvailable:()=>false,get:async()=>{throw new Error('should not inspect cookies');}},
@@ -943,9 +949,17 @@ test('AocBrowserSession and SystemsCheckBrowserSession work for authenticated ac
   assert.deepEqual(scUrls,['https://systemscheck.dev/missions/1/input']);
 
   const setupHtml=await readFile(new URL('../extension/setup.html',import.meta.url),'utf8');
-  assert.match(setupHtml,/data-scope="leetcode"[\s\S]*data-grant[\s\S]*data-remove/);
-  assert.match(setupHtml,/data-scope="aoc"[\s\S]*data-grant[\s\S]*data-remove/);
-  assert.match(setupHtml,/data-scope="systemscheck"[\s\S]*data-grant[\s\S]*data-remove/);
-  assert.match(setupHtml,/data-scope="ollama"[\s\S]*data-grant[\s\S]*data-remove/);
+  assert.match(setupHtml,/role="tab"[\s\S]*data-tab="sites"/);
+  assert.match(setupHtml,/role="tab"[\s\S]*data-tab="local-ai"/);
+  const sitesPanel=setupHtml.match(/<section\b[^>]*id="panel-sites"[\s\S]*?<\/section>/)?.[0]||'';
+  const localAiPanel=setupHtml.match(/<section\b[^>]*id="panel-local-ai"[\s\S]*?<\/section>/)?.[0]||'';
+  assert.match(sitesPanel,/data-scope="leetcode"[\s\S]*data-grant[\s\S]*data-remove/);
+  assert.match(sitesPanel,/data-scope="aoc"[\s\S]*data-grant[\s\S]*data-remove/);
+  assert.match(sitesPanel,/data-scope="systemscheck"[\s\S]*data-grant[\s\S]*data-remove/);
+  assert.doesNotMatch(sitesPanel,/data-scope="(?:ollama|nativeMessaging)"/);
+  assert.match(localAiPanel,/data-scope="ollama"[\s\S]*data-grant[\s\S]*data-remove/);
+  assert.match(localAiPanel,/data-scope="nativeMessaging"[\s\S]*data-grant[\s\S]*data-remove/);
+  assert.match(localAiPanel,/com\.cue2code\.acp/);
+  assert.doesNotMatch(localAiPanel,/data-scope="(?:leetcode|aoc|systemscheck)"/);
   assert.doesNotMatch(setupHtml,/data-puzzle=/);
 });
