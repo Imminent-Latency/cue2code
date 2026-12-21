@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Cue2Code Bridge",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Connect Cue2Code to LeetCode, Advent of Code, Systems Check, local Ollama, and local agents.",
   "homepage_url": "https://cue2code.com",
   "icons": {

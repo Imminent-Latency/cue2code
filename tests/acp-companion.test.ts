@@ -25,6 +25,11 @@ import {
 } from "../tools/acp-companion-framing.mjs";
 import { chooseHostPermissionOption } from "../tools/cue2code-acp-host.mjs";
 import {
+  probeLocalAcpBridge,
+  testLocalAcpCompanion,
+} from "../lib/local-acp-bridge";
+import {
+  CHROME_WEB_STORE_EXTENSION_ID,
   HOST_NAME,
   detectProviders,
   installCompanion,
@@ -696,6 +701,33 @@ test("setup-acp-companion installs and uninstalls Native Messaging manifest in a
     assert.equal(manifestJson.type, "stdio");
     assert.deepEqual(manifestJson.allowed_origins, [
       `chrome-extension://${extId}/`,
+      `chrome-extension://${CHROME_WEB_STORE_EXTENSION_ID}/`,
+    ]);
+
+    const extraId = "a".repeat(32);
+    const updated = await installCompanion({
+      profileDir,
+      runtimeDir,
+      force: true,
+      extraExtensionIds: [CHROME_WEB_STORE_EXTENSION_ID, extraId],
+      providersOverride: {
+        "agy-acp": {
+          id: "agy-acp",
+          label: "Antigravity (Gemini · ACP)",
+          authMode: "local-cli",
+          command: fakeBin,
+          args: ["acp"],
+          env: {},
+        },
+      },
+    });
+    const updatedManifest = JSON.parse(
+      readFileSync(updated.nativeManifestPath, "utf8"),
+    );
+    assert.deepEqual(updatedManifest.allowed_origins, [
+      `chrome-extension://${extId}/`,
+      `chrome-extension://${CHROME_WEB_STORE_EXTENSION_ID}/`,
+      `chrome-extension://${extraId}/`,
     ]);
 
     await assert.rejects(
@@ -880,4 +912,69 @@ test("ExtensionAcpClient and probeExtensionAcpCapability negotiate provider, too
 
   client.disconnect();
   assert.ok(emittedEvents.some((e) => e.kind === "disconnected"));
+});
+
+test("probeLocalAcpBridge classifies browser/permission states and testLocalAcpCompanion formats results", async () => {
+  const firefox = await probeLocalAcpBridge(async () => ({
+    version: "0.5.3",
+    transport: "firefox-extension",
+    acpRelay: false,
+    nativeMessagingPermission: false,
+  }));
+  assert.equal(firefox.kind, "unsupported-browser");
+  assert.equal(firefox.bridgeReachable, true);
+
+  const outdated = await probeLocalAcpBridge(async () => ({
+    version: "0.1.5",
+    acpRelay: true,
+    nativeMessagingPermission: false,
+  }));
+  assert.equal(outdated.kind, "extension-outdated");
+
+  const missingPerm = await probeLocalAcpBridge(async () => ({
+    version: "0.5.3",
+    acpRelay: true,
+    nativeMessagingPermission: false,
+  }));
+  assert.equal(missingPerm.kind, "permissions-missing");
+
+  const ready = await probeLocalAcpBridge(async () => ({
+    version: "0.5.3",
+    acpRelay: true,
+    nativeMessagingPermission: true,
+  }));
+  assert.equal(ready.kind, "ready");
+  assert.equal(ready.hasPermission, true);
+
+  let disconnected = 0;
+  const connected = await testLocalAcpCompanion({
+    createClient: () => ({
+      async connect() {
+        return [
+          {
+            id: "agy-acp",
+            label: "Antigravity (Gemini · ACP)",
+            authMode: "local-cli",
+          },
+        ];
+      },
+      disconnect() {
+        disconnected++;
+      },
+    }),
+  });
+  assert.equal(connected.status, "connected");
+  assert.match(connected.message, /Antigravity \(Gemini · ACP\)/);
+  assert.equal(disconnected, 1);
+
+  const notFound = await testLocalAcpCompanion({
+    createClient: () => ({
+      async connect() {
+        throw new Error("Specified native messaging host not found.");
+      },
+      disconnect() {},
+    }),
+  });
+  assert.equal(notFound.status, "error");
+  assert.match(notFound.message, /setup-acp-companion\.mjs --force/);
 });

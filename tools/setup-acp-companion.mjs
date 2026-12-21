@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { c2cEnv } from "../lib/env.mjs";
 
 export const HOST_NAME = "com.cue2code.acp";
+export const CHROME_WEB_STORE_EXTENSION_ID = "bpehaigffkgdmnfojkmpfbkcpgdgbicc";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const defaultManifestPath = path.join(
@@ -186,6 +187,7 @@ export async function detectProviders({
  *   allowLocalClaudeOauth?: boolean;
  *   providersOverride?: Record<string, any>;
  *   extraExtensionIds?: string[];
+ *   includeStoreExtensionId?: boolean;
  * }} [options]
  */
 export async function installCompanion({
@@ -198,6 +200,7 @@ export async function installCompanion({
   allowLocalClaudeOauth = false,
   providersOverride,
   extraExtensionIds = [],
+  includeStoreExtensionId = true,
 } = {}) {
   if (process.platform !== "darwin" && process.platform !== "linux") {
     throw new Error(
@@ -229,6 +232,12 @@ export async function installCompanion({
 
   const extId = await readExtensionId(manifestPath);
   const allowedExtensionIds = [extId];
+  if (
+    includeStoreExtensionId &&
+    !allowedExtensionIds.includes(CHROME_WEB_STORE_EXTENSION_ID)
+  ) {
+    allowedExtensionIds.push(CHROME_WEB_STORE_EXTENSION_ID);
+  }
   for (const candidate of extraExtensionIds) {
     const trimmed = String(candidate || "").trim();
     if (!trimmed) continue;

@@ -94,6 +94,10 @@ function reply(message,sender,sendResponse){
     try{checkSender(sender);}catch{sendResponse({ok:false,error:'Untrusted caller',errorCode:'UNTRUSTED_CALLER'});return false;}
     const run=async()=>{
       if(message.op==='openOptions'){
+        const tab=message.args?.tab;
+        if(tab==='sites'||tab==='local-ai'){
+          await chrome.storage?.local?.set?.({setupTab:tab,setupTabAt:Date.now()});
+        }
         await chrome.runtime.openOptionsPage();
         return {};
       }
@@ -132,7 +136,7 @@ function reply(message,sender,sendResponse){
       const ollamaScope=permissionScope('ollama',chrome.runtime.getManifest());
       const hasOllamaPerm=await chrome.permissions.contains(ollamaScope).catch(()=>false);
       if(!hasOllamaPerm){
-        sendResponse({ok:false,error:'Grant Local Ollama access in Cue2Code Bridge (Extension setup → Site access) before calling localhost AI endpoints.',errorCode:'LOCAL_LLM_PERMISSION_MISSING'});
+        sendResponse({ok:false,error:'Grant Local Ollama access in Cue2Code Bridge options → Local AI & agents before calling localhost AI endpoints.',errorCode:'LOCAL_LLM_PERMISSION_MISSING'});
         return;
       }
       const data=await bridge.dispatch(message,sender);

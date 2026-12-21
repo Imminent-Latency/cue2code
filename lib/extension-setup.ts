@@ -2,6 +2,10 @@ import { AOC_MIN_BRIDGE_VERSION, type AocConnection } from "./aoc-bridge";
 import { isDesktopFirefox } from "./browser";
 import type { BridgeConnection } from "./leetcode-bridge";
 import {
+  LOCAL_ACP_MIN_BRIDGE_VERSION,
+  type LocalAcpConnection,
+} from "./local-acp-bridge";
+import {
   LOCAL_OLLAMA_MIN_BRIDGE_VERSION,
   type LocalOllamaConnection,
 } from "./local-ollama-bridge";
@@ -12,7 +16,7 @@ import {
 
 // Extension setup reads as three stages, in the order a person does them:
 // install the extension, allow it to reach a site, sign in to that site.
-// Everything here is derived from the two bridge probes; nothing is stored.
+// Everything here is derived from the bridge probes; nothing is stored.
 
 export type ExtensionSetupStageId = "install" | "access" | "signin";
 
@@ -27,21 +31,21 @@ export const EXTENSION_SETUP_STAGES: ReadonlyArray<{
     label: "Install",
     title: "Install the browser extension",
     description:
-      "Cue2Code Bridge connects this page to LeetCode, Advent of Code, Systems Check, and Local Ollama through your browser. Your logins stay in the browser.",
+      "Cue2Code Bridge connects this page to practice sites, Local Ollama, and local coding agents through your browser. Your logins stay in the browser.",
   },
   {
     id: "access",
-    label: "Site access",
+    label: "Site & AI access",
     title: "Allow the sites and local AI you use",
     description:
-      "The extension asks before it reaches a site or localhost endpoint. Allow only what you plan to use.",
+      "The extension asks before it reaches a practice site, localhost Ollama, or local coding agents. Allow only what you plan to use.",
   },
   {
     id: "signin",
     label: "Sign in",
     title: "Sign in to your sites",
     description:
-      "Sign in to use your own account on each practice site. Sign-ins are optional, and Local Ollama needs no account.",
+      "Sign in to use your own account on each practice site. Sign-ins are optional, and Local Ollama or local coding agents need no site sign-in.",
   },
 ];
 
@@ -52,8 +56,9 @@ export type ExtensionPresence =
   | "blocked"
   | "detected";
 
-export type ExtensionSiteId = "leetcode" | "aoc" | "systemscheck" | "ollama";
-export type ExtensionSiteAccess = "unknown" | "needed" | "outdated" | "granted";
+export type ExtensionSiteCategory = "site" | "local-ai";
+export type ExtensionSiteId = "leetcode" | "aoc" | "systemscheck" | "ollama" | "acp";
+export type ExtensionSiteAccess = "unknown" | "needed" | "outdated" | "unsupported" | "granted";
 export type ExtensionSiteSession =
   | "unknown"
   | "signed-out"
@@ -69,6 +74,7 @@ export type ExtensionSetupLine = {
 export type ExtensionSiteSetup = {
   id: ExtensionSiteId;
   name: string;
+  category: ExtensionSiteCategory;
   requiresSignIn?: boolean;
   access: ExtensionSiteAccess;
   session: ExtensionSiteSession;
@@ -228,7 +234,7 @@ function leetcodeSite(
   connection: BridgeConnection,
 ): ExtensionSiteSetup {
   const name = "LeetCode";
-  const base = { id: "leetcode" as const, name };
+  const base = { id: "leetcode" as const, name, category: "site" as const };
   if (presence !== "detected") {
     return {
       ...base,
@@ -342,7 +348,7 @@ function aocSite(
   connection: AocConnection | undefined,
 ): ExtensionSiteSetup {
   const name = "Advent of Code";
-  const base = { id: "aoc" as const, name };
+  const base = { id: "aoc" as const, name, category: "site" as const };
   if (presence !== "detected") {
     return {
       ...base,
@@ -462,6 +468,7 @@ function systemsCheckSite(
   const base = {
     id: "systemscheck" as const,
     name,
+    category: "site" as const,
     requiresSignIn: true,
   };
   if (presence !== "detected") {
@@ -576,7 +583,7 @@ function localOllamaSite(
   connection: LocalOllamaConnection,
 ): ExtensionSiteSetup {
   const name = "Local Ollama";
-  const base = { id: "ollama" as const, name, requiresSignIn: false };
+  const base = { id: "ollama" as const, name, category: "local-ai" as const, requiresSignIn: false };
   if (presence !== "detected") {
     return {
       ...base,
@@ -625,7 +632,7 @@ function localOllamaSite(
         tone: "warn",
         label: "Local Ollama access is off",
         detail:
-          "Allow access to Local Ollama (127.0.0.1 / localhost) in the extension's setup tab so Settings → AI can reach your local models.",
+          "Allow access to Local Ollama (127.0.0.1 / localhost) in Cue2Code Bridge options → Local AI & agents so Settings → AI can reach your local models.",
       },
       sessionLine: {
         tone: "pending",
@@ -652,6 +659,102 @@ function localOllamaSite(
   };
 }
 
+function localAcpSite(
+  presence: ExtensionPresence,
+  connection: LocalAcpConnection,
+): ExtensionSiteSetup {
+  const name = "Local coding agents (ACP)";
+  const base = { id: "acp" as const, name, category: "local-ai" as const, requiresSignIn: false };
+  if (presence !== "detected") {
+    return {
+      ...base,
+      access: "unknown",
+      session: "unknown",
+      accessLine: WAITING_FOR_EXTENSION,
+      sessionLine: WAITING_FOR_EXTENSION,
+    };
+  }
+  if (!connection.bridgeReachable) {
+    const checking: ExtensionSetupLine = {
+      tone: "pending",
+      label: "Checking local agent relay",
+      detail: "Asking the extension whether Native Messaging is available.",
+    };
+    return {
+      ...base,
+      access: "unknown",
+      session: "unknown",
+      accessLine: checking,
+      sessionLine: checking,
+    };
+  }
+  if (connection.kind === "unsupported-browser") {
+    const unsupported: ExtensionSetupLine = {
+      tone: "pending",
+      label: "Local coding agents require Chromium",
+      detail:
+        "ACP Native Messaging works in Chrome, Edge, or Brave. Local Ollama works in Firefox.",
+    };
+    return {
+      ...base,
+      access: "unsupported",
+      session: "unknown",
+      accessLine: unsupported,
+      sessionLine: unsupported,
+    };
+  }
+  if (connection.kind === "extension-outdated") {
+    const outdated: ExtensionSetupLine = {
+      tone: "warn",
+      label: "Update the extension for local agents",
+      detail: `Local coding agents (ACP) need ${EXTENSION_NAME} ${LOCAL_ACP_MIN_BRIDGE_VERSION} or newer. Version ${
+        connection.version ?? "unknown"
+      } is installed.`,
+    };
+    return {
+      ...base,
+      access: "outdated",
+      session: "unknown",
+      accessLine: outdated,
+      sessionLine: outdated,
+    };
+  }
+  if (connection.kind === "permissions-missing") {
+    return {
+      ...base,
+      access: "needed",
+      session: "unknown",
+      accessLine: {
+        tone: "warn",
+        label: "Local coding agents (ACP) permission is off",
+        detail:
+          "Allow Local coding agents (ACP) in Cue2Code Bridge options → Local AI & agents.",
+      },
+      sessionLine: {
+        tone: "pending",
+        label: "Allow Native Messaging in Extension setup",
+        detail: "Required before connecting the local com.cue2code.acp companion.",
+      },
+    };
+  }
+  const accessLine: ExtensionSetupLine = {
+    tone: "ok",
+    label: "Native messaging permission is on",
+    detail: "The extension can relay ACP messages to the local com.cue2code.acp companion.",
+  };
+  return {
+    ...base,
+    access: "granted",
+    session: "signed-in",
+    accessLine,
+    sessionLine: {
+      tone: "ok",
+      label: "Local agent relay allowed",
+      detail: "Configure or test the com.cue2code.acp companion in Settings → Connections → Local AI & agents.",
+    },
+  };
+}
+
 function joinNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? "";
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
@@ -671,8 +774,16 @@ function summaryOf(
   if (signedIn.length > 0) {
     return `Signed in to ${joinNames(signedIn.map((s) => s.name))}`;
   }
-  if (granted.some((s) => s.id === "ollama")) {
+  const hasOllama = granted.some((s) => s.id === "ollama");
+  const hasAcp = granted.some((s) => s.id === "acp");
+  if (hasOllama && hasAcp) {
+    return "Installed · Local AI connected";
+  }
+  if (hasOllama) {
     return "Installed · Local Ollama connected";
+  }
+  if (hasAcp) {
+    return "Installed · Local coding agents allowed";
   }
   return "Installed · not signed in";
 }
@@ -682,8 +793,9 @@ export function deriveExtensionSetup(
   aoc?: AocConnection,
   systemsCheck?: SystemsCheckConnection,
   localOllama?: LocalOllamaConnection,
+  localAcp?: LocalAcpConnection,
 ): ExtensionSetup {
-  const latest = latestAnswer(leetcode, aoc, systemsCheck, localOllama);
+  const latest = latestAnswer(leetcode, aoc, systemsCheck, localOllama, localAcp);
   const presence = presenceOf(latest);
   const version =
     presence === "detected"
@@ -691,7 +803,8 @@ export function deriveExtensionSetup(
         leetcode.version ??
         aoc?.version ??
         systemsCheck?.version ??
-        localOllama?.version)
+        localOllama?.version ??
+        localAcp?.version)
       : undefined;
   const sites: ExtensionSiteSetup[] = [
     leetcodeSite(presence, leetcode),
@@ -699,6 +812,7 @@ export function deriveExtensionSetup(
   ];
   if (systemsCheck) sites.push(systemsCheckSite(presence, systemsCheck));
   if (localOllama) sites.push(localOllamaSite(presence, localOllama));
+  if (localAcp) sites.push(localAcpSite(presence, localAcp));
 
   const granted = sites.filter((s) => s.access === "granted");
   const install = presence === "detected";
@@ -734,5 +848,7 @@ export function furthestOpenStage(setup: ExtensionSetup): number {
  */
 export function sitesAwaitingAccess(setup: ExtensionSetup): ExtensionSiteId[] {
   if (setup.presence === "unsupported") return [];
-  return setup.sites.filter((s) => s.access !== "granted").map((s) => s.id);
+  return setup.sites
+    .filter((s) => s.access !== "granted" && s.access !== "unsupported")
+    .map((s) => s.id);
 }

@@ -5479,9 +5479,43 @@ section.library-record > .section-switch {
   line-height: 1.5;
   color: var(--muted);
 }
+.connections-page > .section-switch {
+  margin: var(--space-4) 0 var(--space-3);
+}
 .connections-page > .connections-more-note {
   margin-top: var(--space-3);
   padding-inline: var(--space-1);
+}
+.connection-setup {
+  grid-area: setup;
+}
+.connection-companion-setup {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  font-size: var(--type-caption);
+  color: var(--text-2);
+}
+.connection-companion-setup summary {
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 500;
+  width: fit-content;
+}
+.connection-companion-setup[open] > :not(summary) {
+  margin-top: var(--space-2);
+}
+.connection-companion-setup .companion-cmd {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--well);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-x: auto;
+  white-space: nowrap;
 }
 .extension-update {
   display: grid;
@@ -8511,6 +8545,19 @@ a.ai-usage:hover {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+.extension-access-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.extension-access-group-title {
+  margin: 0;
+  font-size: var(--type-caption);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 .extension-install-browser {
   width: min(100%, 300px);

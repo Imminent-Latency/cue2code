@@ -42,6 +42,7 @@ import {
 import { engineReadyForLanguage } from "@/lib/browser-lsp";
 import { classifyRuntimeWarmth } from "@/lib/runtime-status";
 import type { AocConnection } from "@/lib/aoc-bridge";
+import type { LocalAcpConnection } from "@/lib/local-acp-bridge";
 import type { LocalOllamaConnection } from "@/lib/local-ollama-bridge";
 import type { SystemsCheckConnection } from "@/lib/systemscheck-bridge";
 import {
@@ -89,6 +90,7 @@ export type WelcomeOnboardingProps = {
   aocConnection?: AocConnection;
   systemsCheckConnection?: SystemsCheckConnection;
   localOllamaConnection?: LocalOllamaConnection;
+  localAcpConnection?: LocalAcpConnection;
   agentStatus: any;
   profiles?: ProfilesPayloadDto;
   disabled?: boolean;
@@ -127,6 +129,7 @@ export default function WelcomeOnboarding({
   aocConnection,
   systemsCheckConnection,
   localOllamaConnection,
+  localAcpConnection,
   agentStatus,
   profiles,
   disabled = false,
@@ -167,11 +170,14 @@ export default function WelcomeOnboarding({
     aocConnection,
     systemsCheckConnection,
     localOllamaConnection,
+    localAcpConnection,
   );
   const effectiveExtensionStageId =
     managingExtensionAccess &&
     extension.done.install &&
-    extension.sites.some((s) => s.access !== "granted")
+    extension.sites.some(
+      (s) => s.access !== "granted" && s.access !== "unsupported",
+    )
       ? "access"
       : extension.stage;
   const extensionStage =
