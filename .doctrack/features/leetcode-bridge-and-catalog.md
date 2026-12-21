@@ -37,6 +37,11 @@ files:
   - components/problem-catalog.tsx
   - components/problem-description.tsx
   - components/practice-library.tsx
+  - playwright.config.ts
+  - e2e/extension-chromium.spec.ts
+  - e2e/extension-firefox.spec.ts
+  - e2e/app.spec.ts
+  - .github/workflows/e2e.yml
 last_updated: 2026-12-20
 status: active
 tags:
@@ -112,6 +117,7 @@ flowchart TD
 - **Multi-ID Extension Resolution**: `lib/browser.ts` checks configured Chrome Web Store IDs (`NEXT_PUBLIC_C2C_EXTENSION_ID`, comma/whitespace separated) and falls back to `DEV_EXTENSION_ID = "lodbloofininlhaelhppdkahkfiglmbm"` (derived from the RSA public key in `spikes/leetcode/extension/manifest.json`), caching the active extension ID for both `bridge()` and `ExtensionAcpClient`.
 - **Extension options**: `setup.html` / `setup.mjs` splits optional permissions into `Connected sites` (`LeetCode`, `Advent of Code`, `Systems Check`) and `Local AI & agents` (`Local Ollama` and `nativeMessaging`), with tab hints from `background.mjs`.
 - **ACP companion IDs**: `tools/setup-acp-companion.mjs` authorizes both the local dev key ID and Chrome Web Store ID (`bpehaigffkgdmnfojkmpfbkcpgdgbicc`) by default when registering `com.cue2code.acp`.
+- **Playwright E2E suite**: `npm run test:e2e` (`playwright.config.ts` and `.github/workflows/e2e.yml`) verifies the Chromium and Firefox extension packages (`setup.html`, message relays, Ollama loopback proxying, Native Messaging ACP host) plus core app flows across both browsers.
 - **Origin Guard**: `Bridge.checkSender` accepts top-level, non-incognito tabs at `http://127.0.0.1:4318`, `http://localhost:4318`, and `https://cue2code.com` (plus any `--origin https://...` configured via `prepare-extension.mjs` or `package-extension.mjs`).
 
 The library waits for the bridge probe before requesting problems. When the extension is undetected, its setup action opens Settings → Connections.

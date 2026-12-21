@@ -42,7 +42,12 @@
     "dev:test": "npm run prepare-app && node tools/practice-server.mjs test",
     "verify:ide-tooling": "node tools/verify-ide-tooling.mjs",
     "practice:backup": "node tools/practice-server.mjs backup",
-    "practice:restore": "node tools/practice-server.mjs restore"
+    "practice:restore": "node tools/practice-server.mjs restore",
+    "test:e2e": "playwright test",
+    "test:e2e:extension": "playwright test --project=extension-chromium --project=extension-firefox",
+    "test:e2e:app": "playwright test --project=app-chromium --project=app-firefox",
+    "test:e2e:ide": "node tools/verify-ide-e2e.mjs",
+    "test:e2e:languages": "node tools/verify-six-languages-e2e.mjs"
   },
   "devDependencies": {
     "@algoproclub/clangd-wasm": "0.2.0",
@@ -60,6 +65,7 @@
     "@datastructures-js/trie": "4.2.3",
     "@jitl/quickjs-ng-wasmfile-release-sync": "0.32.0",
     "@live-codes/java-wasm": "0.1.0",
+    "@playwright/test": "1.64.1",
     "@tsrs/wasm": "7.1.0-rc.2",
     "@types/node": "^26.6.6",
     "@types/nspell": "^2.1.6",
