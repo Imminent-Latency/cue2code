@@ -32,7 +32,7 @@ import {
   ALL_BUILTIN_THEMES,
   SPREAD_THEMES,
   parseThemeSpec,
-} from "../.agents/skills/ui-polish/scripts/lib.mjs";
+} from "../.agents/skills/ui-review/scripts/lib.mjs";
 
 const hostTheme: EditorThemeSpec = {
   id: "host-paper",
@@ -306,7 +306,7 @@ test("every built-in theme satisfies WCAG AA contrast across text, UI accents, s
   }
 });
 
-test("ui-polish theme matrix constants stay in sync with built-in editor themes", () => {
+test("ui-review theme matrix constants stay in sync with built-in editor themes", () => {
   assert.deepEqual(
     ALL_BUILTIN_THEMES,
     BUILTIN_EDITOR_THEMES.map((meta) => meta.id),

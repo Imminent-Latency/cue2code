@@ -1,14 +1,14 @@
-# Cue2Code UI polish
+# Cue2Code UI review
 
-Follow the [unified skill](skills/ui-polish/SKILL.md) for audit, polish and redesign. This note supplies the repository procedure. Run commands from the repository root.
+Follow the [unified skill](skills/ui-review/SKILL.md) for audit, polish and redesign. This note supplies the repository procedure. Run commands from the repository root.
 
-Use the [design rules](skills/ui-polish/references/design-rules.md), [measurement definitions](skills/ui-polish/references/measurements.md) and [navigation conventions](../.doctrack/concepts/ui-density-and-navigation-conventions.md). Preserve the near-neutral ramp, single mint accent, sentence case and existing typography during polish. No new media unless requested.
+Use the [design rules](skills/ui-review/references/design-rules.md), [measurement definitions](skills/ui-review/references/measurements.md) and [navigation conventions](../.doctrack/concepts/ui-density-and-navigation-conventions.md). Preserve the near-neutral ramp, single mint accent, sentence case and existing typography during polish. No new media unless requested.
 
 For a focused audit, inspect the relevant pages and states without edits, then report evidence and gaps. Skip the edit, after-walk and documentation steps. For a full quality or polish pass, use the complete walk below. A requested redesign can change direction within its brief. Retain functional and verification requirements.
 
 ## Maintaining the skill
 
-The reusable skill is a snapshot from the skills monorepo (`skills/ui-polish`). Develop shared guidance, catalogs, browser evidence and the `loading.mjs` and `regions.mjs` helpers upstream. Refresh the snapshot using the monorepo README. Keep this procedure, `references/design-rules.md`, `references/measurements.md`, page lists, fixtures and project runners here.
+The reusable skill is a snapshot from the skills monorepo (`skills/ui-review`). Develop shared guidance, catalogs, browser evidence and the `loading.mjs` and `regions.mjs` helpers upstream. Refresh the snapshot using the monorepo README. Keep this procedure, `references/design-rules.md`, `references/measurements.md`, page lists, fixtures and project runners here.
 
 ## Guardrails
 
@@ -45,7 +45,7 @@ A new data folder is an empty sandbox: every page renders, most with their empty
 
 ```sh
 export QA_BASE=http://127.0.0.1:4319
-S=.agents/skills/ui-polish/scripts
+S=.agents/skills/ui-review/scripts
 
 node $S/walk.mjs --out .local/ui-qa/warmup     # first walk after a start compiles every route
 node $S/walk.mjs --out .local/ui-qa/baseline
@@ -80,7 +80,7 @@ node $S/themes.mjs --themes all --out .local/ui-qa/themes   # full 35 built-in t
 
 ### 3. Capture the states the walk cannot reach
 
-Before relying on the settled walk, run the [loading checks](skills/ui-polish/references/interaction.md#loading-and-layout-stability) for the asynchronous patterns in scope.
+Before relying on the settled walk, run the [loading checks](skills/ui-review/references/interaction.md#loading-and-layout-stability) for the asynchronous patterns in scope.
 
 ```sh
 node "$S/loading.example.mjs" --base "$QA_BASE"
@@ -170,7 +170,7 @@ Label and ARIA changes can break tests that assert on rendered text; the design 
 2. Add what the pass established to `.doctrack/concepts/ui-density-and-navigation-conventions.md`. A rule the pass relied on that no note records belongs there.
 3. A pass that chose between alternatives gets a decision note in `.doctrack/decisions/` with the alternatives and why each was rejected.
 4. `doctrack validate <vault-relative-path>` on every note changed.
-5. If a rule changed, change [references/design-rules.md](skills/ui-polish/references/design-rules.md) to match.
+5. If a rule changed, change [references/design-rules.md](skills/ui-review/references/design-rules.md) to match.
 
 ## Stop the sandbox
 
@@ -181,7 +181,7 @@ Stop the dev server with Ctrl+C in its shell. Then `git status`: only the files 
 Fill every heading. Write "none" where there is nothing, and say plainly what was not verified. Numbers come from `summary.mjs` and `compare.mjs`, not from memory.
 
 ```markdown
-## UI polish pass: <what changed since the last pass>
+## UI review pass: <what changed since the last pass>
 
 **Scope.** <surfaces walked; the commits or pull requests that prompted the pass>
 **Sandbox.** <worktree and branch>, sandbox mode, data folder inside the worktree. Only GET requests reached the server.
@@ -240,7 +240,7 @@ Commit and push only when asked. Follow the credit rule in `AGENTS.md`: a `Co-au
 
 ## Files
 
-Paths below are relative to `.agents/skills/ui-polish/`.
+Paths below are relative to `.agents/skills/ui-review/`.
 
 | File | Purpose |
 | --- | --- |
