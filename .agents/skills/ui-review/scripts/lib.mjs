@@ -1,4 +1,4 @@
-// Shared helpers for the UI polish scripts: Playwright loading, the read-only request guard,
+// Shared helpers for the UI review scripts: Playwright loading, the read-only request guard,
 // the browser-bridge stub, page settling and the measurement probe.
 // Nothing here knows a port, a path or an account. Callers pass the base URL and the output folder.
 import { createRequire } from "node:module";

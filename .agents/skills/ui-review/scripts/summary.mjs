@@ -1,6 +1,6 @@
 // One row per page across widths, then every probe aggregated over the whole walk.
 //
-//   node .agents/skills/ui-polish/scripts/summary.mjs .local/ui-qa/baseline [more folders or report files]
+//   node .agents/skills/ui-review/scripts/summary.mjs .local/ui-qa/baseline [more folders or report files]
 //
 // The height column is the main column's scroll height where the page has one, else the document height.
 import { fail, loadRows, parseArgs } from "./lib.mjs";

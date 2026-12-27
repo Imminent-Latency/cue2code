@@ -10,7 +10,7 @@ related_features:
   - "[[features/agent-runtime-and-harness]]"
   - "[[features/ratings-memory-and-prescription]]"
   - "[[features/editor-and-languages]]"
-last_updated: 2026-12-15
+last_updated: 2026-12-27
 status: active
 tags:
   - doctrack/type/concept
@@ -156,7 +156,7 @@ graph LR
 ## How it is verified
 - Walkthroughs run against a second dev server (`npm run dev:test` sandbox from `CONTRIBUTING.md`, never port 4318) over a read-only data copy with GET-only requests so `next build`, state, and model quotas remain untouched.
 - External font requests for DM Sans and Manrope (`@import` in `app/globals.css`) are allowed for accurate layout measurement while all other external traffic is aborted.
-- `.agents/skills/ui-polish/` (`SKILL.md`, `references/`, `scripts/` holding `walk.mjs`, `pages.mjs`, `summary.mjs`, `compare.mjs`, `crop.mjs`) and `.agents/ui-polish.md` define probes and fixture templates.
+- `.agents/skills/ui-review/` (`SKILL.md`, `references/`, `scripts/` holding `walk.mjs`, `pages.mjs`, `summary.mjs`, `compare.mjs`, `crop.mjs`) and `.agents/ui-review.md` define probes and fixture templates.
 - Probes visit every `lib/routes.ts` URL at 1440px, 1024px, and 760px after late-mounting views finish loading, logging height, scroll panes, overflow, clipped elements, sub-12px text, and console errors.
 - Today and onboarding text actions keep at least 24px clickable height, including compact layouts.
 
