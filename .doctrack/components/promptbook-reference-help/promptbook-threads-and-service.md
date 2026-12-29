@@ -6,7 +6,7 @@ files:
   - lib/java-help.ts
   - lib/java-help-service.ts
   - app/api/java-help/route.ts
-last_updated: 2026-12-14
+last_updated: 2026-12-29
 status: active
 tags:
   - doctrack/type/component
