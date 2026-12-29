@@ -19,6 +19,7 @@ import { initialBridgeState } from "../lib/leetcode-bridge";
 import { initialAocConnection } from "../lib/aoc-bridge";
 import { initialSystemsCheckConnection } from "../lib/systemscheck-bridge";
 import { initialLocalOllamaConnection } from "../lib/local-ollama-bridge";
+import { initialLocalAcpConnection } from "../lib/local-acp-bridge";
 import ProblemPrescription from "../components/problem-prescription";
 import IdeSettings from "../components/ide-settings";
 import {
@@ -986,21 +987,25 @@ test("PuzzlesView renders Puzzles tabs for Advent of Code and Systems Check", ()
   assert.match(html, /Systems Check/);
 });
 
-test("ConnectionsView shows only validated allowed connections, Add more button, and AiConnections explains Bridge requirement", () => {
+test("ConnectionsView splits Connected sites vs Local AI & agents, shows ACP companion status, and AiConnections explains Bridge requirement", () => {
   const checkingHtml = render(createElement(ConnectionsView, {
     connection: initialBridgeState(),
     aocConnection: initialAocConnection(),
     systemsCheckConnection: initialSystemsCheckConnection(),
     localOllamaConnection: initialLocalOllamaConnection(),
+    localAcpConnection: initialLocalAcpConnection(),
     busy: false,
     onBridgeAction: () => {},
     onRecheckBridge: () => {},
   }));
   assert.match(checkingHtml, /Browser extension/);
-  assert.match(checkingHtml, /Allowed connections \(LeetCode, Advent of Code, Systems Check, and Local Ollama\) appear here/);
+  assert.match(checkingHtml, /Connected sites/);
+  assert.match(checkingHtml, /Local AI &amp; agents/);
+  assert.match(checkingHtml, /Allowed practice sites \(LeetCode, Advent of Code, and Systems Check\) appear here/);
   assert.doesNotMatch(checkingHtml, /<h2>LeetCode<\/h2>/);
   assert.doesNotMatch(checkingHtml, /<h2>Local Ollama/);
 
+  // Smart default selects Local AI & agents when only Local Ollama is granted.
   const grantedOllamaHtml = render(createElement(ConnectionsView, {
     connection: { ...initialBridgeState(), kind: "permissions-missing", bridgeReachable: true, label: "Off", detail: "Off", actionLabel: "Open extension" },
     aocConnection: { ...initialAocConnection(), kind: "permissions-missing", bridgeReachable: true, label: "Off", detail: "Off", actionLabel: "Open extension" },
@@ -1009,23 +1014,111 @@ test("ConnectionsView shows only validated allowed connections, Add more button,
       kind: "ready",
       bridgeReachable: true,
       hasPermission: true,
-      version: "0.5.0",
+      version: "0.5.3",
       label: "Local Ollama ready via Cue2Code Bridge",
       detail: "Connected.",
+      checkedAt: 1,
+    },
+    localAcpConnection: {
+      kind: "permissions-missing",
+      bridgeReachable: true,
+      hasPermission: false,
+      acpRelay: true,
+      version: "0.5.3",
+      label: "Native messaging permission needed",
+      detail: "Allow Local coding agents (ACP).",
       checkedAt: 1,
     },
     busy: false,
     onBridgeAction: () => {},
     onRecheckBridge: () => {},
+    onRecheckLocalAcp: () => {},
     onOpenExtensionSetup: () => {},
   }));
   assert.match(grantedOllamaHtml, /Local Ollama &amp; localhost AI/);
-  assert.match(grantedOllamaHtml, /Requires Cue2Code Bridge to reach Local Ollama/);
+  assert.match(grantedOllamaHtml, /Local coding agents \(ACP\)/);
+  assert.match(grantedOllamaHtml, /Allow in extension/);
+  assert.match(grantedOllamaHtml, /Companion host setup \(macOS &amp; Linux\)/);
   assert.doesNotMatch(grantedOllamaHtml, /<h2>LeetCode<\/h2>/);
-  assert.doesNotMatch(grantedOllamaHtml, /<h2>Advent of Code 2026<\/h2>/);
-  assert.doesNotMatch(grantedOllamaHtml, /<h2>Systems Check<\/h2>/);
-  assert.match(grantedOllamaHtml, /Not yet allowed in extension: LeetCode, Advent of Code and Systems Check\./);
-  assert.match(grantedOllamaHtml, /Add more/);
+
+  // Explicit initialSection="sites" renders practice site Add more prompt when ungranted.
+  const sitesTabHtml = render(createElement(ConnectionsView, {
+    connection: { ...initialBridgeState(), kind: "permissions-missing", bridgeReachable: true, label: "Off", detail: "Off", actionLabel: "Open extension" },
+    aocConnection: { ...initialAocConnection(), kind: "permissions-missing", bridgeReachable: true, label: "Off", detail: "Off", actionLabel: "Open extension" },
+    systemsCheckConnection: { ...initialSystemsCheckConnection(), kind: "permissions-missing", bridgeReachable: true, label: "Off", detail: "Off", actionLabel: "Open extension" },
+    localOllamaConnection: {
+      kind: "ready",
+      bridgeReachable: true,
+      hasPermission: true,
+      version: "0.5.3",
+      label: "Local Ollama ready via Cue2Code Bridge",
+      detail: "Connected.",
+      checkedAt: 1,
+    },
+    initialSection: "sites",
+    busy: false,
+    onBridgeAction: () => {},
+    onRecheckBridge: () => {},
+    onOpenExtensionSetup: () => {},
+  }));
+  assert.match(sitesTabHtml, /No practice sites are allowed in Cue2Code Bridge yet\./);
+  assert.match(sitesTabHtml, /Add more/);
+
+  const partialSitesHtml = render(createElement(ConnectionsView, {
+    connection: { ...initialBridgeState(), kind: "ready", bridgeReachable: true, isSignedIn: true, label: "Signed in", detail: "Ok", actionLabel: "Check status" },
+    aocConnection: { ...initialAocConnection(), kind: "permissions-missing", bridgeReachable: true, label: "Off", detail: "Off", actionLabel: "Open extension" },
+    systemsCheckConnection: { ...initialSystemsCheckConnection(), kind: "permissions-missing", bridgeReachable: true, label: "Off", detail: "Off", actionLabel: "Open extension" },
+    initialSection: "sites",
+    busy: false,
+    onBridgeAction: () => {},
+    onRecheckBridge: () => {},
+    onOpenExtensionSetup: () => {},
+  }));
+  assert.match(partialSitesHtml, /<h2>LeetCode<\/h2>/);
+  assert.match(partialSitesHtml, /Not yet allowed in extension: Advent of Code and Systems Check\./);
+  assert.match(partialSitesHtml, /Add more/);
+
+  // Local AI & agents tab shows Test companion when nativeMessaging is granted, and Chromium-only on Firefox.
+  const acpReadyHtml = render(createElement(ConnectionsView, {
+    connection: { ...initialBridgeState(), kind: "ready", bridgeReachable: true, isSignedIn: true, label: "Signed in", detail: "Ok", actionLabel: "Sign out" },
+    localOllamaConnection: initialLocalOllamaConnection(),
+    localAcpConnection: {
+      kind: "ready",
+      bridgeReachable: true,
+      hasPermission: true,
+      acpRelay: true,
+      version: "0.5.3",
+      label: "Native messaging allowed",
+      detail: "Ready.",
+      checkedAt: 1,
+    },
+    initialSection: "local-ai",
+    busy: false,
+    onBridgeAction: () => {},
+    onRecheckBridge: () => {},
+  }));
+  assert.match(acpReadyHtml, /Test companion/);
+
+  const acpFirefoxHtml = render(createElement(ConnectionsView, {
+    connection: { ...initialBridgeState(), kind: "ready", bridgeReachable: true, isSignedIn: true, label: "Signed in", detail: "Ok", actionLabel: "Sign out" },
+    localOllamaConnection: initialLocalOllamaConnection(),
+    localAcpConnection: {
+      kind: "unsupported-browser",
+      bridgeReachable: true,
+      hasPermission: false,
+      acpRelay: false,
+      version: "0.5.3",
+      label: "Desktop Chromium required",
+      detail: "Local coding agents (ACP) require Chrome, Edge, or Brave.",
+      checkedAt: 1,
+    },
+    initialSection: "local-ai",
+    busy: false,
+    onBridgeAction: () => {},
+    onRecheckBridge: () => {},
+  }));
+  assert.match(acpFirefoxHtml, /Desktop Chromium required/);
+  assert.doesNotMatch(acpFirefoxHtml, /Test companion/);
 
   const aiConnHtml = render(createElement(AiConnections, {
     agentStatus: {

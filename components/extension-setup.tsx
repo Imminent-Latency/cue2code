@@ -249,34 +249,54 @@ export function ExtensionSetupStage({
 
   if (stage === "access") {
     const firefox = detectedBrowser === "firefox";
-    const allGranted = setup.sites.every((s) => s.access === "granted");
+    const practiceSites = setup.sites.filter((s) => s.category === "site");
+    const localAiSites = setup.sites.filter((s) => s.category === "local-ai");
+    const allGranted = setup.sites.every(
+      (s) => s.access === "granted" || s.access === "unsupported",
+    );
     return (
       <div className="extension-stage">
-        <div className="onboarding-connection-list" aria-live="polite">
-          {setup.sites.map((site) => (
-            <div key={site.id} className="onboarding-connection-row">
-              <StatusLine line={site.accessLine} />
-            </div>
-          ))}
+        <div className="extension-access-group">
+          <h3 className="extension-access-group-title">Connected sites</h3>
+          <div className="onboarding-connection-list" aria-live="polite">
+            {practiceSites.map((site) => (
+              <div key={site.id} className="onboarding-connection-row">
+                <StatusLine line={site.accessLine} />
+              </div>
+            ))}
+          </div>
         </div>
+        {localAiSites.length > 0 && (
+          <div className="extension-access-group">
+            <h3 className="extension-access-group-title">Local AI &amp; agents</h3>
+            <div className="onboarding-connection-list" aria-live="polite">
+              {localAiSites.map((site) => (
+                <div key={site.id} className="onboarding-connection-row">
+                  <StatusLine line={site.accessLine} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {!allGranted && (
           <ol className="extension-steps">
             <li>
               {firefox ? (
-                <>Open the extension’s preferences from <code>about:addons</code>.</>
+                <>Open the extension’s preferences from <code>about:addons</code>, or click <strong>Open extension options</strong> below.</>
               ) : (
-                <>Go to the <strong>{EXTENSION_NAME} setup</strong> tab that opened after the install. If you closed it, open your browser&apos;s extensions page, choose <strong>Details</strong> on {EXTENSION_NAME}, then <strong>Extension options</strong>.</>
+                <>Go to the <strong>{EXTENSION_NAME} setup</strong> tab (or click <strong>Open extension options</strong> below). If you closed it, open your browser&apos;s extensions page, choose <strong>Details</strong> on {EXTENSION_NAME}, then <strong>Extension options</strong>.</>
               )}
             </li>
             <li>
-              Choose <strong>Allow access</strong> next to the sites or local
-              AI endpoints you want to use (LeetCode, Advent of Code, Systems
-              Check, or Local Ollama), and approve the browser prompt.
+              Choose <strong>Connected sites</strong> (LeetCode, Advent of Code,
+              Systems Check) or <strong>Local AI &amp; agents</strong> (Local
+              Ollama, Local coding agents), click <strong>Allow access</strong>,
+              and approve the browser prompt.
             </li>
             <li>Come back to this tab. It moves on by itself.</li>
           </ol>
         )}
-        {firefox && !allGranted && (
+        {setup.presence === "detected" && !allGranted && (
           <div className="connection-actions">
             <Button className="button secondary" onClick={() => {
               setOptionsFailed(false);
@@ -284,7 +304,13 @@ export function ExtensionSetupStage({
             }}>
               Open extension options <ArrowUpRight size={16} />
             </Button>
-            {optionsFailed && <small role="status">Open Cue2Code Bridge preferences from about:addons.</small>}
+            {optionsFailed && (
+              <small role="status">
+                {firefox
+                  ? "Open Cue2Code Bridge preferences from about:addons."
+                  : "Open Extension options from your browser’s extensions page."}
+              </small>
+            )}
           </div>
         )}
       </div>
@@ -300,7 +326,7 @@ export function ExtensionSetupStage({
   const visibleSignInSites =
     allowedSignInSites.length > 0 ? allowedSignInSites : allowedNoSignInSites;
   const hasUnallowedSites = setup.sites.some(
-    (site) => site.access !== "granted",
+    (site) => site.access !== "granted" && site.access !== "unsupported",
   );
 
   return (

@@ -25,12 +25,12 @@ export const WHATS_NEW_STORAGE_KEY = "c2c:whats-new-seen";
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: "2026-12-29-bridge-053",
+    id: "2026-12-29-bridge-054",
     date: "2026-12-29",
     tag: "Fix",
     title: "Run and Submit no longer hang on new Bridge installs",
     summary:
-      "Cue2Code Bridge v0.5.3 fixes requests that never finished after a new install. If you're still on v0.5.2, turn the extension off and on in your browser's extension settings.",
+      "Cue2Code Bridge v0.5.4 fixes requests that never finished after a new install, and its options now have separate tabs for practice sites and local AI. If you're still on v0.5.2, turn the extension off and on in your browser's extension settings.",
     action: { label: "Open Extension setup", target: "extension" },
   },
   {

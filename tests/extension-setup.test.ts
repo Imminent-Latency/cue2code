@@ -41,6 +41,10 @@ import {
   type LocalOllamaConnection,
 } from "../lib/local-ollama-bridge";
 import {
+  probeLocalAcpBridge,
+  type LocalAcpConnection,
+} from "../lib/local-acp-bridge";
+import {
   probeSystemsCheckBridge,
   type SystemsCheckConnection,
 } from "../lib/systemscheck-bridge";
@@ -765,4 +769,61 @@ test("Puzzle headers show author credits and omit untimed or language-count copy
   );
   assert.match(scOutHtml, /Ian Carey/);
   assert.match(scOutHtml, /Sign in for personal inputs/);
+});
+
+test("5-arg deriveExtensionSetup separates Connected sites vs Local AI & agents and skips ACP on Firefox", async () => {
+  const firefoxSend = extension({
+    ping: {
+      version: "0.5.3",
+      transport: "firefox-extension",
+      acpRelay: false,
+      leetcodePermission: true,
+      aocPermission: false,
+      systemsCheckPermission: false,
+      localOllamaPermission: true,
+      nativeMessagingPermission: false,
+    },
+    status: { isSignedIn: false },
+  });
+  const [lc, aoc, sc, ollama, acp]: [
+    BridgeConnection,
+    AocConnection,
+    SystemsCheckConnection,
+    LocalOllamaConnection,
+    LocalAcpConnection,
+  ] = [
+    await probeLeetCodeBridge(firefoxSend, NOW),
+    await probeAocBridge(firefoxSend, NOW),
+    await probeSystemsCheckBridge(firefoxSend, NOW),
+    await probeLocalOllamaBridge(firefoxSend, NOW),
+    await probeLocalAcpBridge(firefoxSend, NOW),
+  ];
+  const firefoxSetup = deriveExtensionSetup(lc, aoc, sc, ollama, acp);
+  assert.deepEqual(
+    firefoxSetup.sites.map((s) => [s.id, s.category, s.access]),
+    [
+      ["leetcode", "site", "granted"],
+      ["aoc", "site", "needed"],
+      ["systemscheck", "site", "needed"],
+      ["ollama", "local-ai", "granted"],
+      ["acp", "local-ai", "unsupported"],
+    ],
+  );
+  assert.deepEqual(sitesAwaitingAccess(firefoxSetup), ["aoc", "systemscheck"]);
+
+  const stageHtml = renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(ExtensionSetupStage, {
+        stage: "access",
+        setup: firefoxSetup,
+        onSignIn: () => {},
+      }),
+    ),
+  );
+  assert.match(stageHtml, /Connected sites/);
+  assert.match(stageHtml, /Local AI &amp; agents/);
+  assert.match(stageHtml, /Local coding agents require Chromium/);
+  assert.match(stageHtml, /Open extension options/);
 });

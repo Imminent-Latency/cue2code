@@ -41,3 +41,5 @@ toolchains/*/.gradle/
 toolchains/*/dist/
 toolchains/*/javac/build/
 toolchains/*/lsp/build/
+playwright-report/
+test-results/
