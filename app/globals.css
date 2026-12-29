@@ -630,6 +630,10 @@ hr {
   background: #34342c;
   color: var(--amber);
 }
+.connection-check.off {
+  background: var(--panel-active);
+  color: var(--text-2);
+}
 .connection-check.warn {
   background: #3b3320;
   color: var(--amber);
@@ -8551,13 +8555,18 @@ a.ai-usage:hover {
   flex-direction: column;
   gap: var(--space-2);
 }
-.extension-access-group-title {
+.extension-access-group-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.extension-access-group-heading h3,
+.extension-access-group > p {
   margin: 0;
-  font-size: var(--type-caption);
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
+  font-size: var(--type-body);
+}
+.extension-access-group > p {
+  color: var(--text-2);
 }
 .extension-install-browser {
   width: min(100%, 300px);
@@ -14399,6 +14408,12 @@ body.report-picking-active .toast-stack {
   background: var(--wb-well);
   border: 1px solid color-mix(in srgb, var(--wb-warn) 48%, transparent);
   color: var(--wb-warn);
+}
+
+[data-wb-theme] .connection-check.off {
+  background: var(--wb-well);
+  border-color: var(--wb-border);
+  color: var(--text-2);
 }
 
 [data-wb-theme] .provider-key {

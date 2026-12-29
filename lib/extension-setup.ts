@@ -36,9 +36,9 @@ export const EXTENSION_SETUP_STAGES: ReadonlyArray<{
   {
     id: "access",
     label: "Site & AI access",
-    title: "Allow the sites and local AI you use",
+    title: "Choose what to connect",
     description:
-      "The extension asks before it reaches a practice site, localhost Ollama, or local coding agents. Allow only what you plan to use.",
+      "Most people start with LeetCode. Puzzle sites and local AI are optional, and you can add them any time.",
   },
   {
     id: "signin",
@@ -56,7 +56,7 @@ export type ExtensionPresence =
   | "blocked"
   | "detected";
 
-export type ExtensionSiteCategory = "site" | "local-ai";
+export type ExtensionSiteCategory = "practice" | "puzzle" | "local-ai";
 export type ExtensionSiteId = "leetcode" | "aoc" | "systemscheck" | "ollama" | "acp";
 export type ExtensionSiteAccess = "unknown" | "needed" | "outdated" | "unsupported" | "granted";
 export type ExtensionSiteSession =
@@ -65,8 +65,28 @@ export type ExtensionSiteSession =
   | "signed-in"
   | "attention";
 
+export const EXTENSION_ACCESS_GROUPS: ReadonlyArray<{
+  category: ExtensionSiteCategory;
+  title: string;
+  /** Shown with an "Optional" tag. Groups without a hint are the main path. */
+  optionalHint?: string;
+}> = [
+  { category: "practice", title: "Coding practice" },
+  {
+    category: "puzzle",
+    title: "Puzzle sites",
+    optionalHint: "Skip these unless you want puzzles. You can add them any time.",
+  },
+  {
+    category: "local-ai",
+    title: "Local AI & agents",
+    optionalHint: "Skip these unless you use models or coding agents on this computer.",
+  },
+];
+
 export type ExtensionSetupLine = {
-  tone: "ok" | "warn" | "pending";
+  /** "off" is a choice nobody has made yet; it needs no attention. */
+  tone: "ok" | "warn" | "pending" | "off";
   label: string;
   detail: string;
 };
@@ -234,7 +254,7 @@ function leetcodeSite(
   connection: BridgeConnection,
 ): ExtensionSiteSetup {
   const name = "LeetCode";
-  const base = { id: "leetcode" as const, name, category: "site" as const };
+  const base = { id: "leetcode" as const, name, category: "practice" as const };
   if (presence !== "detected") {
     return {
       ...base,
@@ -264,16 +284,15 @@ function leetcodeSite(
       access: "needed",
       session: "unknown",
       accessLine: {
-        tone: "warn",
-        label: "LeetCode access is off",
-        detail:
-          "Choose Connect LeetCode in the extension's setup tab and approve the browser prompt.",
+        tone: "off",
+        label: "LeetCode is not added",
+        detail: "Add it to find problems, then run and submit your code.",
       },
       sessionLine: {
         tone: "pending",
         label: "Allow LeetCode access first",
         detail:
-          "Choose Connect LeetCode in the extension's setup tab, then come back here.",
+          "Allow access to LeetCode in Cue2Code Bridge options, then come back here.",
       },
     };
   }
@@ -348,7 +367,7 @@ function aocSite(
   connection: AocConnection | undefined,
 ): ExtensionSiteSetup {
   const name = "Advent of Code";
-  const base = { id: "aoc" as const, name, category: "site" as const };
+  const base = { id: "aoc" as const, name, category: "puzzle" as const };
   if (presence !== "detected") {
     return {
       ...base,
@@ -394,10 +413,9 @@ function aocSite(
       access: "needed",
       session: "unknown",
       accessLine: {
-        tone: "warn",
-        label: "Advent of Code access is off",
-        detail:
-          "Allow access to Advent of Code in Cue2Code Bridge options and approve the browser prompt.",
+        tone: "off",
+        label: "Advent of Code is not added",
+        detail: "Add it for daily puzzles, your own inputs and submitting answers.",
       },
       sessionLine: {
         tone: "pending",
@@ -468,7 +486,7 @@ function systemsCheckSite(
   const base = {
     id: "systemscheck" as const,
     name,
-    category: "site" as const,
+    category: "puzzle" as const,
     requiresSignIn: true,
   };
   if (presence !== "detected") {
@@ -516,10 +534,9 @@ function systemsCheckSite(
       access: "needed",
       session: "unknown",
       accessLine: {
-        tone: "warn",
-        label: "Systems Check access is off",
-        detail:
-          "Allow access to Systems Check in Cue2Code Bridge options and approve the browser prompt.",
+        tone: "off",
+        label: "Systems Check is not added",
+        detail: "Add it for mission briefs, your own inputs and submitting answers.",
       },
       sessionLine: {
         tone: "pending",
@@ -629,10 +646,9 @@ function localOllamaSite(
       access: "needed",
       session: "unknown",
       accessLine: {
-        tone: "warn",
-        label: "Local Ollama access is off",
-        detail:
-          "Allow access to Local Ollama (127.0.0.1 / localhost) in Cue2Code Bridge options → Local AI & agents so Settings → AI can reach your local models.",
+        tone: "off",
+        label: "Local Ollama is not added",
+        detail: "Add it to use models running on this computer.",
       },
       sessionLine: {
         tone: "pending",
@@ -725,10 +741,9 @@ function localAcpSite(
       access: "needed",
       session: "unknown",
       accessLine: {
-        tone: "warn",
-        label: "Local coding agents (ACP) permission is off",
-        detail:
-          "Allow Local coding agents (ACP) in Cue2Code Bridge options → Local AI & agents.",
+        tone: "off",
+        label: "Local coding agents (ACP) are not added",
+        detail: "Add them to use agents such as Codex or Claude Code on this computer.",
       },
       sessionLine: {
         tone: "pending",

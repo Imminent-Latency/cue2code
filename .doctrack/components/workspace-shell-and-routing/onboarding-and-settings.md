@@ -19,7 +19,7 @@ files:
   - components/extension-update.tsx
   - lib/extension-updates.ts
   - lib/extension-setup.ts
-last_updated: 2026-12-17
+last_updated: 2026-12-29
 status: active
 tags:
   - doctrack/type/component
@@ -79,6 +79,7 @@ Implements the 6-step first-run profile onboarding wizard (`WelcomeOnboarding` +
 - **`deriveExtensionSetup(leetcode, aoc?, systemsCheck?, localOllama?)`** -> `ExtensionSetup`: Pure function over [[components/leetcode-bridge-and-catalog/bridge-client-and-alerts|Bridge Client and Alerts]], [[components/advent-of-code-workbench/aoc-calendar-and-bridge|AoC Calendar and Bridge]], `lib/systemscheck-bridge.ts`, and `lib/local-ollama-bridge.ts` without storing state.
   - `presence`: `"checking" | "missing" | "unsupported" | "blocked" | "detected"`. `latestAnswer` selects the probe with newer `checkedAt` so stale site answers cannot mask removed extensions.
   - `sites`: `ExtensionSiteSetup` per `ExtensionSiteId` (`"leetcode" | "aoc" | "systemscheck" | "ollama"`) carrying `access` (`"unknown" | "needed" | "outdated" | "granted"`), `session` (`"unknown" | "signed-out" | "signed-in" | "attention"`), `requiresSignIn`, `accessLine`, `sessionLine`, and `signInLabel`.
+  - `EXTENSION_ACCESS_GROUPS` orders the access stage: Coding practice (LeetCode), then Puzzle sites and Local AI & agents, both tagged Optional. A site without access uses the neutral `"off"` tone, never `"warn"`.
   - `done` (`EXTENSION_SETUP_STAGES`: `install`, `access`, `signin`): Tracks extension response, site permission, and signed-in state, computing `stage`, `complete`, and `summary`.
 - **`furthestOpenStage(setup)`** & **`sitesAwaitingAccess(setup)`**: Expose furthest unlocked stage and sites still needing permission checks.
 - **`chromeWebStoreUrl(id)`**, `EXTENSION_RELEASES_URL`, and `EXTENSION_NAME` (`"Cue2Code Bridge"`): Publish store/release URLs and display name.

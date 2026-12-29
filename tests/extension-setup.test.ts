@@ -154,8 +154,8 @@ test("installed without site access: the access stage, and no sign-in is offered
   assert.deepEqual(
     setup.sites.map((s) => [s.access, s.accessLine.tone, s.signInLabel]),
     [
-      ["needed", "warn", undefined],
-      ["needed", "warn", undefined],
+      ["needed", "off", undefined],
+      ["needed", "off", undefined],
     ],
   );
   assert.equal(setup.summary, "Installed · site access needed");
@@ -596,7 +596,7 @@ test("Sign in stage shows only validated allowed sites and offers Add more when 
       }),
     ),
   );
-  assert.match(wizardHtml, /Allow the sites and local AI you use/);
+  assert.match(wizardHtml, /Choose what to connect/);
   assert.match(wizardHtml, /Allow access/);
 });
 
@@ -630,10 +630,15 @@ test("optional AoC and Systems Check sites appear in Stage 2 access until grante
       }),
     ),
   );
-  assert.match(accessHtml, /LeetCode access is off/);
-  assert.match(accessHtml, /Advent of Code access is off/);
-  assert.match(accessHtml, /Systems Check access is off/);
-  assert.match(accessHtml, /Local Ollama access is off/);
+  // LeetCode is the main path. Everything after the first "Optional" tag can be skipped.
+  const [main, ...optional] = accessHtml.split(">Optional<");
+  assert.match(main, /LeetCode is not added/);
+  assert.doesNotMatch(main, /Advent of Code is not added|Systems Check is not added|Local Ollama is not added/);
+  assert.equal(optional.length, 2);
+  assert.match(optional[0], /Advent of Code is not added[\s\S]*Systems Check is not added/);
+  assert.match(optional[1], /Local Ollama is not added/);
+  // A site nobody chose is not a problem to fix.
+  assert.doesNotMatch(accessHtml, /connection-check warn/);
 
   const lcOnlySend = extension({
     ping: {
@@ -802,9 +807,9 @@ test("5-arg deriveExtensionSetup separates Connected sites vs Local AI & agents 
   assert.deepEqual(
     firefoxSetup.sites.map((s) => [s.id, s.category, s.access]),
     [
-      ["leetcode", "site", "granted"],
-      ["aoc", "site", "needed"],
-      ["systemscheck", "site", "needed"],
+      ["leetcode", "practice", "granted"],
+      ["aoc", "puzzle", "needed"],
+      ["systemscheck", "puzzle", "needed"],
       ["ollama", "local-ai", "granted"],
       ["acp", "local-ai", "unsupported"],
     ],
@@ -822,7 +827,7 @@ test("5-arg deriveExtensionSetup separates Connected sites vs Local AI & agents 
       }),
     ),
   );
-  assert.match(stageHtml, /Connected sites/);
+  assert.match(stageHtml, /Coding practice[\s\S]*Puzzle sites/);
   assert.match(stageHtml, /Local AI &amp; agents/);
   assert.match(stageHtml, /Local coding agents require Chromium/);
   assert.match(stageHtml, /Open extension options/);

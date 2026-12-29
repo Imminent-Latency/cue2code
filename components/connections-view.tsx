@@ -11,6 +11,7 @@ import {
   Clock3,
   Cpu,
   Link2,
+  Minus,
   Puzzle,
   RotateCcw,
   Snowflake,
@@ -123,7 +124,7 @@ export default function ConnectionsView({
     Boolean,
   ).length;
   const unallowedPracticeSites = extension.sites.filter(
-    (s) => s.category === "site" && s.access !== "granted",
+    (s) => s.category !== "local-ai" && s.access !== "granted",
   );
 
   const [chosenSection, setChosenSection] =
@@ -644,7 +645,7 @@ export function ConnectionLine({
   expected,
 }: {
   ok: boolean;
-  tone?: "ok" | "warn" | "pending";
+  tone?: "ok" | "warn" | "pending" | "off";
   label: string;
   detail: string;
   expected?: string;
@@ -658,13 +659,17 @@ export function ConnectionLine({
             ? "connection-check"
             : resolvedTone === "warn"
               ? "connection-check warn"
-              : "connection-check pending"
+              : resolvedTone === "off"
+                ? "connection-check off"
+                : "connection-check pending"
         }
       >
         {resolvedTone === "ok" ? (
           <Check size={14} />
         ) : resolvedTone === "warn" ? (
           <AlertTriangle size={14} />
+        ) : resolvedTone === "off" ? (
+          <Minus size={14} />
         ) : (
           <Clock3 size={14} />
         )}

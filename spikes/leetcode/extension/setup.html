@@ -49,14 +49,13 @@
         data-panel="sites"
       >
         <div class="section-heading">
-          <h2>Connected sites</h2>
-          <p>Choose which practice sites Cue2Code can reach through this browser.</p>
+          <h2>Coding practice</h2>
         </div>
         <ul class="sites">
           <li class="site" data-scope="leetcode">
             <div>
               <h3>LeetCode</h3>
-              <p>leetcode.com</p>
+              <p>leetcode.com · Find problems, then run and submit your code</p>
             </div>
             <span class="access-status" data-status aria-live="polite">Checking access</span>
             <div class="site-actions">
@@ -64,25 +63,34 @@
               <button type="button" data-remove aria-label="Remove access to LeetCode" hidden>Remove access</button>
             </div>
           </li>
-          <li class="site" data-scope="aoc">
+        </ul>
+        <div class="section-heading">
+          <div class="section-title">
+            <h2>Puzzle sites</h2>
+            <span class="tag">Optional</span>
+          </div>
+          <p>Skip these unless you want puzzles. You can add them any time.</p>
+        </div>
+        <ul class="sites">
+          <li class="site" data-scope="aoc" data-optional>
             <div>
               <h3>Advent of Code</h3>
               <p>adventofcode.com</p>
             </div>
             <span class="access-status" data-status aria-live="polite">Checking access</span>
             <div class="site-actions">
-              <button type="button" data-grant aria-label="Allow access to Advent of Code" disabled>Allow access</button>
+              <button type="button" data-grant aria-label="Add Advent of Code" disabled>Add</button>
               <button type="button" data-remove aria-label="Remove access to Advent of Code" hidden>Remove access</button>
             </div>
           </li>
-          <li class="site" data-scope="systemscheck">
+          <li class="site" data-scope="systemscheck" data-optional>
             <div>
               <h3>Systems Check</h3>
               <p>systemscheck.dev</p>
             </div>
             <span class="access-status" data-status aria-live="polite">Checking access</span>
             <div class="site-actions">
-              <button type="button" data-grant aria-label="Allow access to Systems Check" disabled>Allow access</button>
+              <button type="button" data-grant aria-label="Add Systems Check" disabled>Add</button>
               <button type="button" data-remove aria-label="Remove access to Systems Check" hidden>Remove access</button>
             </div>
           </li>
@@ -97,29 +105,32 @@
         hidden
       >
         <div class="section-heading">
-          <h2>Local AI &amp; agents</h2>
-          <p>Connect local models and desktop coding agents through this browser. Remote AI APIs work without the extension.</p>
+          <div class="section-title">
+            <h2>Local AI &amp; agents</h2>
+            <span class="tag">Optional</span>
+          </div>
+          <p>Add these to use models or coding agents on this computer. Remote AI APIs work without the extension.</p>
         </div>
         <ul class="sites">
-          <li class="site" data-scope="ollama">
+          <li class="site" data-scope="ollama" data-optional>
             <div>
               <h3>Local Ollama</h3>
               <p>127.0.0.1 · localhost</p>
             </div>
             <span class="access-status" data-status aria-live="polite">Checking access</span>
             <div class="site-actions">
-              <button type="button" data-grant aria-label="Allow access to Local Ollama" disabled>Allow access</button>
+              <button type="button" data-grant aria-label="Add Local Ollama" disabled>Add</button>
               <button type="button" data-remove aria-label="Remove access to Local Ollama" hidden>Remove access</button>
             </div>
           </li>
-          <li class="site" data-scope="nativeMessaging">
+          <li class="site" data-scope="nativeMessaging" data-optional>
             <div>
               <h3>Local coding agents (ACP)</h3>
               <p>Native Messaging · com.cue2code.acp</p>
             </div>
             <span class="access-status" data-status aria-live="polite">Checking access</span>
             <div class="site-actions">
-              <button type="button" data-grant aria-label="Allow access to Local coding agents (ACP)" disabled>Allow access</button>
+              <button type="button" data-grant aria-label="Add Local coding agents (ACP)" disabled>Add</button>
               <button type="button" data-remove aria-label="Remove access to Local coding agents (ACP)" hidden>Remove access</button>
             </div>
           </li>

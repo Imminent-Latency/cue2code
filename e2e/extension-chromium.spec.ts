@@ -87,7 +87,7 @@ test("packaged sideload extension: options tabs, keyboard nav, strict optional p
       for (const scope of ["leetcode", "aoc", "systemscheck"]) {
         await expect(
           setupPage.locator(`[data-scope="${scope}"] [data-status]`),
-        ).toHaveText("Access needed");
+        ).toHaveText("Not added");
       }
 
       // Click switch + full keyboard navigation between tabs
@@ -105,10 +105,10 @@ test("packaged sideload extension: options tabs, keyboard nav, strict optional p
       );
       await expect(
         setupPage.locator('[data-scope="ollama"] [data-status]'),
-      ).toHaveText("Access needed");
+      ).toHaveText("Not added");
       await expect(
         setupPage.locator('[data-scope="nativeMessaging"] [data-status]'),
-      ).toHaveText("Access needed");
+      ).toHaveText("Not added");
 
       await setupPage.locator("#tab-local-ai").press("ArrowLeft");
       await expect(setupPage.locator("#tab-sites")).toHaveAttribute(
