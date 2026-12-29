@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 test("strict UI comparison distinguishes a filtered baseline from missing or mismatched evidence", t => {
-  const dir = mkdtempSync(join(tmpdir(), "ui-polish-"));
+  const dir = mkdtempSync(join(tmpdir(), "ui-review-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const before = join(dir, "before.json");
   const after = join(dir, "after.json");
@@ -16,7 +16,7 @@ test("strict UI comparison distinguishes a filtered baseline from missing or mis
   function compare(rows: object[], partial = true) {
     writeFileSync(after, JSON.stringify(rows));
     const run = spawnSync(process.execPath, [
-      ".agents/skills/ui-polish/scripts/compare.mjs", before, after, "--strict", ...(partial ? ["--partial"] : []),
+      ".agents/skills/ui-review/scripts/compare.mjs", before, after, "--strict", ...(partial ? ["--partial"] : []),
     ], { encoding: "utf8" });
     assert.ifError(run.error);
     return run.status;

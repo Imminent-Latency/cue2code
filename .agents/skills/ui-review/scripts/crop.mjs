@@ -1,7 +1,7 @@
 // Cut a band out of a full-page screenshot, so one region can be read at full size.
 // A 1440px-wide page that is 4,000px tall is unreadable when scaled to fit; a 900px band is not.
 //
-//   node .agents/skills/ui-polish/scripts/crop.mjs <png> <out.png> <y> <height> [--x 0] [--width <px>]
+//   node .agents/skills/ui-review/scripts/crop.mjs <png> <out.png> <y> <height> [--x 0] [--width <px>]
 //
 // Prints the source size, so a first call with any band tells you how tall the page is.
 import { readFileSync } from "node:fs";

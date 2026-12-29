@@ -412,16 +412,15 @@ test("Native Messaging pinned host extensions stay disabled by default and enfor
   }
 });
 
-test("Chrome extension manifest declares zero eager host_permissions and minimal lazy optional permissions", () => {
+test("Chrome extension manifest declares zero eager host_permissions and requires only storage and request rules", () => {
   const manifest = JSON.parse(
     readFileSync("spikes/leetcode/extension/manifest.json", "utf8"),
   );
-  assert.deepEqual(manifest.permissions, ["storage"]);
-  assert.deepEqual(manifest.optional_permissions, [
-    "cookies",
+  assert.deepEqual(manifest.permissions, [
+    "storage",
     "declarativeNetRequestWithHostAccess",
-    "nativeMessaging",
   ]);
+  assert.deepEqual(manifest.optional_permissions, ["cookies", "nativeMessaging"]);
   assert.equal(manifest.host_permissions, undefined);
   assert.deepEqual(manifest.optional_host_permissions, [
     "https://leetcode.com/*",

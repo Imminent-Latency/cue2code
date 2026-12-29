@@ -54,7 +54,7 @@ export class BrowserSession {
     try{
       const send=()=>this.fetcher('https://leetcode.com'+endpoint,{method,headers,body:body?JSON.stringify(body):undefined,credentials:'include',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)});
       response=await (this.judgeHeaders?this.judgeHeaders.run(endpoint,method,send):send());
-    }catch{throw bridgeError('NETWORK_ERROR','LeetCode did not complete the request. Check your connection or session; no automatic retry was performed.');}
+    }catch(error){if(error?.code==='HEADER_RULES_STALLED')throw error;throw bridgeError('NETWORK_ERROR','LeetCode did not complete the request. Check your connection or session; no automatic retry was performed.');}
     if(!response.ok){
       const detail=await rejectionDetail(response);
       const code=response.status===429?'RATE_LIMITED':/browser-verification/i.test(detail)?'VERIFICATION_REQUIRED':/authentication|CSRF/i.test(detail)?'SIGNED_OUT':'HTTP_ERROR';
@@ -132,7 +132,8 @@ export class AocBrowserSession {
         signal:AbortSignal.timeout(20000)
       });
       response=await (this.judgeHeaders?.runAoc?this.judgeHeaders.runAoc(endpoint,method,send):send());
-    }catch{
+    }catch(error){
+      if(error?.code==='HEADER_RULES_STALLED')throw error;
       throw bridgeError('NETWORK_ERROR','Advent of Code did not complete the request. Check your connection or session.');
     }
     if(!response.ok){
@@ -183,7 +184,8 @@ export class SystemsCheckBrowserSession {
         signal:AbortSignal.timeout(20000)
       });
       response=await (this.judgeHeaders?.runSystemsCheck?this.judgeHeaders.runSystemsCheck(endpoint,method,send):send());
-    }catch{
+    }catch(error){
+      if(error?.code==='HEADER_RULES_STALLED')throw error;
       throw bridgeError('NETWORK_ERROR','Systems Check did not complete the request. Check your connection or session.');
     }
     if(response.url){
@@ -273,7 +275,7 @@ export class LocalOllamaSession {
     try{
       response=await (this.judgeHeaders?.runLocalLlm?this.judgeHeaders.runLocalLlm(send):send());
     }catch(err){
-      if(err?.code==='MISSING_PERMISSION')throw err;
+      if(err?.code==='HEADER_RULES_STALLED')throw err;
       if(err?.name==='TimeoutError'||err?.name==='AbortError'){
         throw bridgeError('LOCAL_LLM_TIMEOUT',`Local AI request to ${req.origin} timed out.`);
       }

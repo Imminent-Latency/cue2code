@@ -8,12 +8,6 @@ import {JudgeHeaders} from './judge-headers.mjs';
 import {createAcpRelay} from './acp-relay.mjs';
 
 const firefox=chrome.runtime.getURL('/').startsWith('moz-extension:');
-const lazyNetRequest={
-  updateSessionRules:async details=>{
-    if(!chrome.declarativeNetRequest?.updateSessionRules)throw Object.assign(new Error('Missing declarativeNetRequestWithHostAccess optional permission'),{code:'MISSING_PERMISSION',missingPermission:'declarativeNetRequestWithHostAccess'});
-    return chrome.declarativeNetRequest.updateSessionRules(details);
-  }
-};
 const lazyCookies={
   isAvailable:()=>Boolean(chrome.cookies?.get),
   get:async details=>{
@@ -22,7 +16,7 @@ const lazyCookies={
   }
 };
 
-const judgeHeaders=new JudgeHeaders({netRequest:lazyNetRequest,extensionId:new URL(chrome.runtime.getURL('/')).hostname});
+const judgeHeaders=new JudgeHeaders({netRequest:chrome.declarativeNetRequest,extensionId:new URL(chrome.runtime.getURL('/')).hostname});
 const session=new BrowserSession({cookies:lazyCookies,judgeHeaders});
 const aocSession=new AocBrowserSession({cookies:lazyCookies,judgeHeaders});
 const scSession=new SystemsCheckBrowserSession({cookies:lazyCookies,judgeHeaders});

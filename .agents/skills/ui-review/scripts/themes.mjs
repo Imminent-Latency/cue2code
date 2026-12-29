@@ -1,6 +1,6 @@
 // Read-only theme & WCAG AA contrast sweep across built-in themes and mixed UI/editor pairs.
 //
-//   node .agents/skills/ui-polish/scripts/themes.mjs --base http://127.0.0.1:4319 --out .local/ui-qa/themes
+//   node .agents/skills/ui-review/scripts/themes.mjs --base http://127.0.0.1:4319 --out .local/ui-qa/themes
 //
 //   --base <url>         the sandbox (or QA_BASE). Required; the default practice port is refused.
 //   --out <dir>          screenshots and themes.json report (or QA_OUT). Keep it under .local/.

@@ -1,7 +1,7 @@
 // Read-only walkthrough of an isolated sandbox: every page at every width, one full-page
 // screenshot and one measurement row per render.
 //
-//   node .agents/skills/ui-polish/scripts/walk.mjs --base http://127.0.0.1:4319 --out .local/ui-qa/baseline
+//   node .agents/skills/ui-review/scripts/walk.mjs --base http://127.0.0.1:4319 --out .local/ui-qa/baseline
 //
 //   --base <url>      the sandbox (or QA_BASE). Required; the default practice port is refused.
 //   --out <dir>       screenshots and the report (or QA_OUT). Keep it under the git-ignored .local/.

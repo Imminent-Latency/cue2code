@@ -30,7 +30,7 @@ async function findOrWaitForSetupPage(
   }
 }
 
-test("packaged v0.5.3 sideload extension: options tabs, keyboard nav, strict optional permissions, openOptions deep-link, and origin guard", async ({
+test("packaged sideload extension: options tabs, keyboard nav, strict optional permissions, openOptions deep-link, and origin guard", async ({
   baseURL,
 }) => {
   const appOrigin = baseURL ?? "http://127.0.0.1:4392";
@@ -248,10 +248,7 @@ test("granted Local Ollama loopback proxy and real Chrome Native Messaging ACP c
   const ext = await unpackPackagedExtension({
     kind: "sideload",
     extraOrigins: [appOrigin],
-    promotePermissions: [
-      "nativeMessaging",
-      "declarativeNetRequestWithHostAccess",
-    ],
+    promotePermissions: ["nativeMessaging"],
     promoteHostPermissions: ["http://127.0.0.1/*", "http://localhost/*"],
   });
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "c2c-ch-acp-profile-"));

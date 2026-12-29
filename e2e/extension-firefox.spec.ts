@@ -13,7 +13,7 @@ import {
   type FirefoxRdpTab,
 } from "./helpers/firefox-rdp";
 
-test("packaged v0.5.3 Firefox extension: MessageChannel relay, Ollama proxy, Chromium-only ACP UI, and RDP-verified setup.html", async ({
+test("packaged Firefox extension: MessageChannel relay, Ollama proxy, Chromium-only ACP UI, and RDP-verified setup.html", async ({
   baseURL,
 }) => {
   const appOrigin = baseURL ?? "http://127.0.0.1:4392";

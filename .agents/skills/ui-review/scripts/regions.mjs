@@ -23,7 +23,7 @@ export async function watchRegions(page, root, selectors) {
       }
       requestAnimationFrame(sample);
     }
-    window.__uiPolishRegions = () => {
+    window.__uiReviewRegions = () => {
       active = false;
       return samples;
     };
@@ -33,7 +33,7 @@ export async function watchRegions(page, root, selectors) {
   if (page.url() !== "about:blank") await page.evaluate(install, { root, selectors });
   return () => page.evaluate(async () => {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    return window.__uiPolishRegions();
+    return window.__uiReviewRegions();
   });
 }
 

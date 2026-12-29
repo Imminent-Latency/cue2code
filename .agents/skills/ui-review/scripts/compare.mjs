@@ -1,6 +1,6 @@
 // Compare a walk against its baseline: page heights, pages gained or lost, and every probe.
 //
-//   node .agents/skills/ui-polish/scripts/compare.mjs .local/ui-qa/baseline .local/ui-qa/after
+//   node .agents/skills/ui-review/scripts/compare.mjs .local/ui-qa/baseline .local/ui-qa/after
 //
 //   --tolerance <px>  height changes at or under this are not listed (default 40)
 //   --partial         the after walk was filtered with --only, so pages missing from it are not lost
