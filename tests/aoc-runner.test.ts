@@ -1,5 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import {
   findCppToolchain,
   findJavaToolchain,
@@ -207,18 +211,26 @@ test("C++23 local runner supports int main() fallback and stopAocRun cancellatio
   assert.equal(mainRes[0].answer, "24");
   assert.match(mainRes[0].stdout, /trace/);
 
+  // Stopping during compilation reports a compile error, so wait until the program itself is running.
+  // It is a separate process with no event to await, so poll for the file it writes.
+  const markerDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-stop-test-"));
+  t.after(() => rmSync(markerDir, { recursive: true, force: true }));
+  const started = path.join(markerDir, "started");
   const runId = "test-cpp-stop";
+  let settled = false;
   const pending = runAocBatch({
     runId,
     language: "cpp",
     part: 1,
-    source: `class Solution { public: int part1(string_view) { volatile int x = 0; while (true) { x++; } return x; } };`,
+    source: `#include <fstream>
+class Solution { public: int part1(string_view) { ofstream(${JSON.stringify(started)}) << 1; volatile int x = 0; while (true) { x++; } return x; } };`,
     targets: [{ kind: "example", label: "Loop", input: "1" }],
     timeoutMs: 20_000,
+  }).finally(() => {
+    settled = true;
   });
-  setTimeout(() => {
-    stopAocRun(runId);
-  }, 1200);
+  while (!settled && !existsSync(started)) await delay(20);
+  stopAocRun(runId);
   const stoppedRes = await pending;
   assert.equal(stoppedRes[0].status, "runtime-error");
   assert.match(stoppedRes[0].stderr, /stopped/i);

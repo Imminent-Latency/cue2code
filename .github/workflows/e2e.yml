@@ -29,6 +29,12 @@ jobs:
       - name: Install dependencies
         run: npm ci --include=dev --no-fund --no-audit
 
+      - name: Install clangd for the C++ language server tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clangd
+          clangd --version
+
       - name: Install Playwright Chromium & Firefox
         run: npx playwright install --with-deps chromium firefox
 
