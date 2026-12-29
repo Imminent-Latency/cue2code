@@ -6,7 +6,7 @@ related_features:
   - "[[features/leetcode-bridge-and-catalog]]"
   - "[[features/advent-of-code-workbench]]"
   - "[[features/assessment-and-recording]]"
-last_updated: 2026-12-14
+last_updated: 2026-12-29
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -78,6 +78,19 @@ sequenceDiagram
 - [[interfaces/leetcode-and-aoc-bridge-protocol|LeetCode and AoC Bridge Protocol]]
 - [[references/imported/spikes-leetcode-README|spikes/leetcode README]]
 - [[references/imported/IMPLEMENTATION|Implementation Log]]
+
+## Request rules are a required permission
+
+`declarativeNetRequestWithHostAccess` is a required permission. Site access, `cookies`, and `nativeMessaging` stay optional. Version 0.5.2 made request rules optional too, and Run and Submit hung on new installs.
+
+Chromium starts its request-rule call queue in `RulesMonitorService::OnExtensionLoaded`, and only when the extension already has the permission. If the user grants it later, `updateSessionRules` stays pending until the extension or browser restarts. This was reproduced in Chromium 160, and Chromium 159 has the same code.
+
+| Alternative | Why rejected |
+|-------------|--------------|
+| Keep the permission optional and call `chrome.runtime.reload()` after the grant | Closes the setup page while the user is granting access and drops open agent connections |
+| Keep the permission optional and rely on the 5-second limit | The first Run after every new install would still fail |
+
+The 5-second limit in `JudgeHeaders` stays as a second safeguard, so any other stall fails with an error and later requests still run.
 
 ## Firefox transport and release channels
 

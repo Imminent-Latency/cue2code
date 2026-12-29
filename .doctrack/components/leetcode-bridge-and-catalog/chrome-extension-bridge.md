@@ -25,7 +25,7 @@ files:
   - spikes/leetcode/tools/prepare-extension.mjs
   - spikes/leetcode/tools/generate-icons.mjs
   - spikes/leetcode/tools/package-extension.mjs
-last_updated: 2026-12-19
+last_updated: 2026-12-29
 status: active
 tags:
   - doctrack/type/component
@@ -42,7 +42,7 @@ related:
   - "[[references/imported/spikes-leetcode-README|spikes/leetcode README]]"
 aliases:
   - "Chrome Extension Bridge"
-summary: "Implements the MV3 Chrome/Firefox extension (Cue2Code Bridge v0.5.2), icon/packaging scripts, origin-guarded RPC bridge for LeetCode, AoC 2026, Systems Check, and Local Ollama access, and Chromium Native Messaging ACP relay."
+summary: "Implements the MV3 Chrome/Firefox extension (Cue2Code Bridge v0.5.3), icon/packaging scripts, origin-guarded RPC bridge for LeetCode, AoC 2026, Systems Check, and Local Ollama access, and Chromium Native Messaging ACP relay."
 ---
 
 # Chrome Extension Bridge
@@ -51,13 +51,13 @@ summary: "Implements the MV3 Chrome/Firefox extension (Cue2Code Bridge v0.5.2), 
 > This MV3 extension injects browser session cookies via credentialed worker fetches so Cue2Code never handles raw auth tokens across origins. It serializes requests on a local queue, tracks judge jobs in `chrome.storage.local`, and relays ACP traffic on Chromium.
 
 ## Responsibility
-Implements the Manifest V3 Chromium and Firefox extension (`Cue2Code Bridge`, v`0.5.2`), PNG icons, and build/packaging scripts, exposing (a) an origin-restricted `chrome.runtime.onMessageExternal` RPC bridge so the Cue2Code web app (`https://cue2code.com` and local dev) can query LeetCode, Advent of Code 2026, Systems Check, and loopback Local Ollama endpoints using browser-managed permissions and session cookies without exporting tokens, and (b) an origin-restricted `chrome.runtime.onConnectExternal` Native Messaging ACP/MCP relay (`cue2code-acp-v1`) so local or hosted Cue2Code pages can drive the local companion host (`com.cue2code.acp`) without a local webserver.
+Implements the Manifest V3 Chromium and Firefox extension (`Cue2Code Bridge`, v`0.5.3`), PNG icons, and build/packaging scripts, exposing (a) an origin-restricted `chrome.runtime.onMessageExternal` RPC bridge so the Cue2Code web app (`https://cue2code.com` and local dev) can query LeetCode, Advent of Code 2026, Systems Check, and loopback Local Ollama endpoints using browser-managed permissions and session cookies without exporting tokens, and (b) an origin-restricted `chrome.runtime.onConnectExternal` Native Messaging ACP/MCP relay (`cue2code-acp-v1`) so local or hosted Cue2Code pages can drive the local companion host (`com.cue2code.acp`) without a local webserver.
 
 ## Architecture & Key Symbols
 
 ### `spikes/leetcode/extension/manifest.json`, `origins.mjs`, `prepare-extension.mjs`, `generate-icons.mjs` & `package-extension.mjs`
 - **`manifest.json`**: MV3 Chromium service worker (`chromium-background.mjs`, `"type": "module"`), `"homepage_url": "https://cue2code.com"`, `"icons"` (`16`/`32`/`48`/`128` PNGs under `extension/icons/`), `"minimum_chrome_version": "120"`, `"incognito": "not_allowed"`, pinned dev RSA public `key` (`lodbloofininlhaelhppdkahkfiglmbm`).
-  - **Permissions**: Install with `storage`. Cookie access (`cookies`, requested for LeetCode only), request rules (`declarativeNetRequestWithHostAccess`), and `nativeMessaging` are optional.
+  - **Permissions**: Install with `storage` and request rules (`declarativeNetRequestWithHostAccess`). Cookie access (`cookies`, requested for LeetCode only) and `nativeMessaging` are optional. Keep request rules required: see [[decisions/chose-browser-extension-bridge|Chose Browser Extension Bridge]].
   - **Optional Host Permissions**: `https://leetcode.com/*`, `https://adventofcode.com/*`, `https://systemscheck.dev/*`, `http://127.0.0.1/*`, `http://localhost/*` (zero eager `host_permissions`).
   - **Externally Connectable**: `http://127.0.0.1/*`, `http://localhost/*`, `https://cue2code.com/*`, plus any `--origin https://...` entries configured via `prepare-extension.mjs`.
   - **CSP**: `script-src 'self'; object-src 'none'; connect-src https://leetcode.com https://adventofcode.com https://systemscheck.dev http://127.0.0.1:* http://localhost:*`.
@@ -115,6 +115,7 @@ The packager replaces the Chromium service worker declaration with a Firefox eve
 - **`JudgeHeaders`**:
   - Uses `chrome.declarativeNetRequest.updateSessionRules` on a serialized promise queue with fixed rule IDs (`ruleId = 1` for LeetCode via `judgeHeaderRule`, `aocRuleId = 2` for AoC via `aocHeaderRule`).
   - Scopes header overrides (`Origin` + `Referer`) strictly to `initiatorDomains: [extensionId]`, `requestMethods: ['post']`, `resourceTypes: ['xmlhttprequest']`, and exact `urlFilter`. Removes rules in `finally`, recording `cleanupFailed` without masking an already-returned judge ID.
+  - `_updateRules` gives each rule update 5 seconds. A stalled install rejects with `HEADER_RULES_STALLED` before anything is sent, so `Bridge.queue` moves on. All four session classes pass that code through instead of reporting `NETWORK_ERROR`.
 
 ### `spikes/leetcode/client.mjs` & `spikes/leetcode/aoc-client.mjs` (plus `extension/` copies)
 - **`LeetCodeClient` & `isRemoteJudgeId`**:

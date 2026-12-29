@@ -99,9 +99,10 @@ test('judge diagnostics send no executable payload and never repeat a rejected P
   for(const {url,options} of requests){assert.match(url,/two-sum\/(interpret_solution|submit)\/$/);assert.deepEqual(JSON.parse(options.body),{});}
   assert.ok(result.every(r=>r.error.includes('CSRF')));assert.doesNotMatch(JSON.stringify(result),/private/);
 });
-test('package has minimal core permissions, lazy optional permissions, and only LeetCode, AoC, Systems Check, and Local Ollama optional access',async()=>{
+test('package requires request rules at load, keeps other permissions optional, and only LeetCode, AoC, Systems Check, and Local Ollama optional access',async()=>{
   const manifest=JSON.parse(await readFile(new URL('../extension/manifest.json',import.meta.url),'utf8'));
-  assert.deepEqual(manifest.permissions,['storage']);assert.deepEqual(manifest.optional_permissions,['cookies','declarativeNetRequestWithHostAccess','nativeMessaging']);assert.equal(manifest.host_permissions,undefined);assert.deepEqual(manifest.optional_host_permissions,['https://leetcode.com/*','https://adventofcode.com/*','https://systemscheck.dev/*','http://127.0.0.1/*','http://localhost/*']);assert.equal(manifest.content_scripts,undefined);
+  // Chromium never settles updateSessionRules if this permission arrives after the extension loads.
+  assert.deepEqual(manifest.permissions,['storage','declarativeNetRequestWithHostAccess']);assert.deepEqual(manifest.optional_permissions,['cookies','nativeMessaging']);assert.equal(manifest.host_permissions,undefined);assert.deepEqual(manifest.optional_host_permissions,['https://leetcode.com/*','https://adventofcode.com/*','https://systemscheck.dev/*','http://127.0.0.1/*','http://localhost/*']);assert.equal(manifest.content_scripts,undefined);
 });
 test('preparing the unpacked bridge preserves its identity, guided setup and optional permissions', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'cue2code-extension-'));
@@ -143,6 +144,35 @@ test('header cleanup failure preserves the already received submission ID',async
   const headers=new JudgeHeaders({extensionId:fixtureExtensionId,netRequest:{updateSessionRules:async update=>{if(!update.addRules)throw new Error('worker cleanup interrupted');}}});
   assert.deepEqual(await headers.run('/problems/two-sum/submit/','POST',async()=>({submission_id:123})),{submission_id:123});
   assert.equal(headers.cleanupFailed,true);
+});
+test('a stalled header rule fails the Run unsent and leaves the bridge usable',async()=>{
+  const posts=[];
+  let stall=true;
+  const judgeHeaders=new JudgeHeaders({extensionId:fixtureExtensionId,timeoutMs:20,netRequest:{updateSessionRules:()=>stall?new Promise(()=>{}):Promise.resolve()}});
+  const session=new BrowserSession({cookies:{get:async()=>({value:'csrf'})},judgeHeaders,fetcher:async url=>{posts.push(url);return Response.json({interpret_id:'run-1'});}});
+  const client=new LeetCodeClient(session);
+  const s=setup({execute:(...a)=>client.execute(a[0],{questionId:'1',titleSlug:'two-sum'},...a.slice(2))});
+  const run=id=>s.dispatch('start',{...args,kind:'run',idempotencyKey:id});
+  const [stalled,status]=await Promise.all([run('test-stalled-00000001'),s.dispatch('status')]);
+  assert.equal(stalled.state,'unknown');
+  assert.match(stalled.error,/Turn Cue2Code Bridge off and on/);
+  assert.equal(status.isSignedIn,true);
+  assert.deepEqual(posts,[]);
+  stall=false;
+  assert.equal((await run('test-recovered-000001')).state,'judging');
+  assert.equal(posts.length,1);
+});
+test('a stalled header cleanup keeps the received response, and stalls keep their code on every site',async()=>{
+  const cleanupStall=new JudgeHeaders({extensionId:fixtureExtensionId,timeoutMs:20,netRequest:{updateSessionRules:u=>u.addRules?Promise.resolve():new Promise(()=>{})}});
+  assert.deepEqual(await cleanupStall.run('/problems/two-sum/submit/','POST',async()=>({submission_id:123})),{submission_id:123});
+  assert.equal(cleanupStall.cleanupFailed,true);
+
+  const judgeHeaders=new JudgeHeaders({extensionId:fixtureExtensionId,timeoutMs:20,netRequest:{updateSessionRules:()=>new Promise(()=>{})}});
+  const deps={judgeHeaders,cookies:{get:async()=>({value:'x'})},fetcher:()=>assert.fail('must not send')};
+  const isStall=error=>error.code==='HEADER_RULES_STALLED';
+  await assert.rejects(new AocBrowserSession(deps).requestText('/2026/day/1/answer',{method:'POST',formBody:'level=1&answer=1'}),isStall);
+  await assert.rejects(new SystemsCheckBrowserSession(deps).requestText('/missions/1/parts/1/answer',{method:'POST',formBody:'answer=1'}),isStall);
+  await assert.rejects(new LocalOllamaSession(deps).request({url:'http://127.0.0.1:11434/api/tags',method:'GET'}),isStall);
 });
 test('fractional Run IDs survive journaling and poll through the real client and URL allowlist',async()=>{
   const id='runcode_1627219627.5662382_EI7iasnhLm';
@@ -745,7 +775,7 @@ test('SystemsCheckBrowserSession enforces endpoints, same-origin redirects, /log
   }
 });
 
-test('LocalOllamaSession validates loopback endpoints, strips unsafe headers, enforces redirect error, and rethrows MISSING_PERMISSION',async()=>{
+test('LocalOllamaSession validates loopback endpoints, strips unsafe headers, and enforces redirect error',async()=>{
   const validGet=validateLocalLlmRequest({url:'http://127.0.0.1:11434/api/tags',method:'GET',headers:{Authorization:'Bearer x','X-Evil':'drop',Cookie:'no'}});
   assert.equal(validGet.method,'GET');
   assert.deepEqual(validGet.headers,{Authorization:'Bearer x'});
@@ -778,11 +808,6 @@ test('LocalOllamaSession validates loopback endpoints, strips unsafe headers, en
   assert.equal(res.retryAfter,'3');
   assert.equal(seen[0].init.redirect,'error');
   assert.equal(seen[0].init.credentials,'omit');
-
-  const permErrSession=new LocalOllamaSession({
-    judgeHeaders:{runLocalLlm:async()=>{throw Object.assign(new Error('Missing DNR'),{code:'MISSING_PERMISSION'});}},
-  });
-  await assert.rejects(permErrSession.request({url:'http://127.0.0.1:11434/v1/models',method:'GET'}),err=>err.code==='MISSING_PERMISSION');
 });
 
 test('SystemsCheckClient parses status, paginated missions, dynamic parts, CSRF extraction, and submit verdicts',async()=>{
