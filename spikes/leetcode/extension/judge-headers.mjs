@@ -2,6 +2,7 @@ const ruleId = 1;
 const aocRuleId = 2;
 const scRuleId = 3;
 const localLlmRuleIds = [4, 5, 6];
+const ruleUpdateTimeoutMs = 5_000;
 const extensionHost = /^(?:[a-p]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/;
 
 export function judgeHeaderRule(endpoint, extensionId) {
@@ -92,26 +93,47 @@ export function localLlmHeaderRules(extensionId) {
 // One short-lived rule at a time, limited to our worker's exact judge URL.
 // Requests from normal tabs and other extensions never match this initiator.
 export class JudgeHeaders {
-  constructor({ netRequest, extensionId }) {
+  constructor({ netRequest, extensionId, timeoutMs = ruleUpdateTimeoutMs }) {
     this.netRequest = netRequest;
     this.extensionId = extensionId;
+    this.timeoutMs = timeoutMs;
     this.queue = Promise.resolve();
     this.localLlmRuleQueue = Promise.resolve();
     this.localLlmCount = 0;
     this.cleanupFailed = false;
   }
 
+  // Chromium never settles this call when the extension loaded without the
+  // request-rule permission. A stall must fail, not block every later request.
+  async _updateRules(details) {
+    let timer;
+    const stalled = new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(Object.assign(
+          new Error("Your browser didn't respond while preparing the request. Turn Cue2Code Bridge off and on in your browser's extension settings, then try again."),
+          { code: 'HEADER_RULES_STALLED' },
+        )),
+        this.timeoutMs,
+      );
+    });
+    try {
+      await Promise.race([this.netRequest.updateSessionRules(details), stalled]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   _runScoped(targetRuleId, buildRule, send) {
     const execute = async () => {
       const rule = buildRule();
       // Replacing the fixed ID also clears a rule left by worker termination.
-      await this.netRequest.updateSessionRules({ removeRuleIds: [targetRuleId], addRules: [rule] });
+      await this._updateRules({ removeRuleIds: [targetRuleId], addRules: [rule] });
       try {
         return await send();
       } finally {
         // A cleanup failure must never hide an already received remote response.
         try {
-          await this.netRequest.updateSessionRules({ removeRuleIds: [targetRuleId] });
+          await this._updateRules({ removeRuleIds: [targetRuleId] });
           this.cleanupFailed = false;
         } catch {
           this.cleanupFailed = true;
@@ -150,7 +172,7 @@ export class JudgeHeaders {
       if (this.localLlmCount === 1) {
         const rules = localLlmHeaderRules(this.extensionId);
         try {
-          await this.netRequest.updateSessionRules({ removeRuleIds: localLlmRuleIds, addRules: rules });
+          await this._updateRules({ removeRuleIds: localLlmRuleIds, addRules: rules });
         } catch (err) {
           this.localLlmCount--;
           throw err;
@@ -168,7 +190,7 @@ export class JudgeHeaders {
         this.localLlmCount = Math.max(0, this.localLlmCount - 1);
         if (this.localLlmCount === 0) {
           try {
-            await this.netRequest.updateSessionRules({ removeRuleIds: localLlmRuleIds });
+            await this._updateRules({ removeRuleIds: localLlmRuleIds });
             this.cleanupFailed = false;
           } catch {
             this.cleanupFailed = true;
