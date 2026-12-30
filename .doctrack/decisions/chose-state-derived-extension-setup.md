@@ -6,7 +6,7 @@ related_features:
   - "[[features/workspace-shell-and-routing]]"
   - "[[features/leetcode-bridge-and-catalog]]"
   - "[[features/advent-of-code-workbench]]"
-last_updated: 2026-12-14
+last_updated: 2026-12-29
 tags:
   - doctrack/type/decision
   - doctrack/status/active
@@ -46,8 +46,10 @@ One fact was measured before the design was fixed. With the real extension (v0.4
 6. **The newer of the two answers decides whether the extension is there.** `latestAnswer` compares `checkedAt` timestamps across independent site probes, ignoring `"checking"` probes.
 7. **One place owns each message.** Settings › Connections owns `"Browser extension"` actions while unlinked site cards read `"Cue2Code Bridge required"` without duplicate buttons; catalog and AoC link to `/extension`.
 8. **The store link depends on configuration.** `getStoreExtensionId()` picks the store URL when configured or falls back to GitHub releases (`EXTENSION_RELEASES_URL`) and `spikes/leetcode/extension`.
+9. **Optional connectors look optional.** LeetCode comes first. Puzzle sites and local AI carry an Optional tag, and a site nobody added is neutral, not a warning. Any one allowed site still completes the access stage.
 
 ## Alternatives considered
+- **A "Set up later" button for each puzzle site.** Rejected because leaving a site alone already does that, and the Puzzles pages link to setup when a site needs it.
 - **Make the extension a required onboarding step, or chain the setup screen after onboarding.** Rejected because demo problems, library history, and public AoC work without the extension.
 - **Keep setup as a disclosure on Settings › Connections.** Rejected because hiding instructions inside a collapsed panel gave no stage progress.
 - **One step per site (LeetCode, then Advent of Code).** Rejected because installation is shared and single-site users would block on the other site.

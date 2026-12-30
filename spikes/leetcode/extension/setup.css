@@ -70,6 +70,15 @@ h3 { font-size: 14px; }
 
 .section-heading { margin: 24px 0 12px; }
 .section-heading p { margin-top: 4px; color: var(--text-2); }
+.section-title { display: flex; align-items: center; gap: 8px; }
+
+.tag {
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
 
 .sites {
   margin: 0;
@@ -130,8 +139,8 @@ h3 { font-size: 14px; }
 }
 
 .site-actions button:hover:enabled { background: var(--panel-hover); }
-.site-actions button[data-grant] { border-color: var(--mint); color: var(--mint); }
-.site-actions button[data-grant]:hover:enabled { background: var(--mint); color: var(--well); }
+.site:not([data-optional]) button[data-grant] { border-color: var(--mint); color: var(--mint); }
+.site:not([data-optional]) button[data-grant]:hover:enabled { background: var(--mint); color: var(--well); }
 .site-actions button:disabled { opacity: 0.6; cursor: default; }
 
 .companion-note {

@@ -155,7 +155,7 @@ for (const site of document.querySelectorAll("[data-scope]")) {
       ]);
       if (currentCheck !== check) return;
       site.dataset.access = granted ? "granted" : "needed";
-      badge.textContent = granted ? "Access granted" : "Access needed";
+      badge.textContent = granted ? "Access granted" : "Not added";
       grant.hidden = granted;
       remove.hidden = !canRemove;
     } catch {

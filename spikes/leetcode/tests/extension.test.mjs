@@ -982,6 +982,7 @@ test('AocBrowserSession and SystemsCheckBrowserSession work for authenticated ac
   assert.match(sitesPanel,/data-scope="aoc"[\s\S]*data-grant[\s\S]*data-remove/);
   assert.match(sitesPanel,/data-scope="systemscheck"[\s\S]*data-grant[\s\S]*data-remove/);
   assert.doesNotMatch(sitesPanel,/data-scope="(?:ollama|nativeMessaging)"/);
+  assert.deepEqual([...setupHtml.matchAll(/data-scope="(\w+)" data-optional/g)].map(m=>m[1]),['aoc','systemscheck','ollama','nativeMessaging']);
   assert.match(localAiPanel,/data-scope="ollama"[\s\S]*data-grant[\s\S]*data-remove/);
   assert.match(localAiPanel,/data-scope="nativeMessaging"[\s\S]*data-grant[\s\S]*data-remove/);
   assert.match(localAiPanel,/com\.cue2code\.acp/);

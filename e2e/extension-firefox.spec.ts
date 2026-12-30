@@ -122,7 +122,7 @@ test("packaged Firefox extension: MessageChannel relay, Ollama proxy, Chromium-o
       await Promise.race([
         addMoreBtn.waitFor({ state: "visible", timeout: 15_000 }).catch(() => {}),
         page
-          .getByRole("heading", { name: "Connected sites" })
+          .getByRole("heading", { name: "Coding practice" })
           .waitFor({ state: "visible", timeout: 15_000 })
           .catch(() => {}),
       ]);
@@ -130,7 +130,7 @@ test("packaged Firefox extension: MessageChannel relay, Ollama proxy, Chromium-o
         await addMoreBtn.click();
       }
       await expect(
-        page.getByRole("heading", { name: "Connected sites" }),
+        page.getByRole("heading", { name: "Coding practice" }),
       ).toBeVisible();
       await expect(
         page.getByRole("heading", { name: "Local AI & agents" }),

@@ -737,9 +737,9 @@ export default function WelcomeOnboarding({
               <div className="onboarding-step-header">
                 <h1>Browser extension</h1>
                 <p>
-                  Cue2Code Bridge lets this page reach LeetCode and Advent of
-                  Code through your browser. Your logins stay in the browser.
-                  Set it up now, or later from Settings.
+                  Cue2Code Bridge lets this page reach LeetCode through your
+                  browser. Puzzle sites and local AI are optional. Your logins
+                  stay in the browser. Set it up now, or later from Settings.
                 </p>
               </div>
 

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Button as MantineButton, NativeSelect } from "@mantine/core";
+import { Badge, Button as MantineButton, NativeSelect } from "@mantine/core";
 import {
   ArrowLeft,
   ArrowRight,
@@ -17,6 +17,7 @@ import { getFirefoxStoreListing } from "@/lib/extension-updates";
 import {
   chromeWebStoreUrl,
   detectExtensionInstallBrowser,
+  EXTENSION_ACCESS_GROUPS,
   EXTENSION_INSTALL_BROWSERS,
   EXTENSION_NAME,
   EXTENSION_RELEASES_URL,
@@ -249,35 +250,33 @@ export function ExtensionSetupStage({
 
   if (stage === "access") {
     const firefox = detectedBrowser === "firefox";
-    const practiceSites = setup.sites.filter((s) => s.category === "site");
-    const localAiSites = setup.sites.filter((s) => s.category === "local-ai");
     const allGranted = setup.sites.every(
       (s) => s.access === "granted" || s.access === "unsupported",
     );
     return (
       <div className="extension-stage">
-        <div className="extension-access-group">
-          <h3 className="extension-access-group-title">Connected sites</h3>
-          <div className="onboarding-connection-list" aria-live="polite">
-            {practiceSites.map((site) => (
-              <div key={site.id} className="onboarding-connection-row">
-                <StatusLine line={site.accessLine} />
+        {EXTENSION_ACCESS_GROUPS.map(({ category, title, optionalHint }) => {
+          const sites = setup.sites.filter((s) => s.category === category);
+          if (sites.length === 0) return null;
+          return (
+            <div key={category} className="extension-access-group">
+              <div className="extension-access-group-heading">
+                <h3>{title}</h3>
+                {optionalHint && (
+                  <Badge size="sm" variant="default">Optional</Badge>
+                )}
               </div>
-            ))}
-          </div>
-        </div>
-        {localAiSites.length > 0 && (
-          <div className="extension-access-group">
-            <h3 className="extension-access-group-title">Local AI &amp; agents</h3>
-            <div className="onboarding-connection-list" aria-live="polite">
-              {localAiSites.map((site) => (
-                <div key={site.id} className="onboarding-connection-row">
-                  <StatusLine line={site.accessLine} />
-                </div>
-              ))}
+              {optionalHint && <p>{optionalHint}</p>}
+              <div className="onboarding-connection-list" aria-live="polite">
+                {sites.map((site) => (
+                  <div key={site.id} className="onboarding-connection-row">
+                    <StatusLine line={site.accessLine} />
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })}
         {!allGranted && (
           <ol className="extension-steps">
             <li>
@@ -288,10 +287,9 @@ export function ExtensionSetupStage({
               )}
             </li>
             <li>
-              Choose <strong>Connected sites</strong> (LeetCode, Advent of Code,
-              Systems Check) or <strong>Local AI &amp; agents</strong> (Local
-              Ollama, Local coding agents), click <strong>Allow access</strong>,
-              and approve the browser prompt.
+              Click <strong>Allow access</strong> next to LeetCode and approve
+              the browser prompt. Add anything optional the same way, now or
+              later.
             </li>
             <li>Come back to this tab. It moves on by itself.</li>
           </ol>
