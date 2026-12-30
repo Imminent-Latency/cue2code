@@ -1,4 +1,4 @@
-// Today in the contributor sandbox. Adapt the endpoint and assertions to the affected component.
+// The home page's classic view in the contributor sandbox. Adapt the endpoint and assertions to the affected component.
 import { loadChromium, newGuardedContext, parseArgs, resolveBase, rewriteJson, stubJson } from "./lib.mjs";
 import { watchRegions, assertStable } from "./regions.mjs";
 import { observeLoading } from "./loading.mjs";
@@ -10,6 +10,7 @@ try {
   for (const width of [760, 1440]) {
     for (const mode of ["fast", "slow", "reduced", "failure"]) {
       const { context } = await newGuardedContext(browser, base, width);
+      await context.addInitScript(() => localStorage.setItem("c2c:today-mode", "classic"));
       const page = await context.newPage();
       if (mode === "reduced") await page.emulateMedia({ reducedMotion: "reduce" });
       const fail = mode === "failure";

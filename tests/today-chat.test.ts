@@ -17,6 +17,7 @@ import {
   TodaySetupBlockerBlock,
 } from "../components/today-chat-blocks";
 import { AttemptStore } from "../lib/store";
+import { demoProblem } from "../lib/demo";
 import { initialBridgeState } from "../lib/leetcode-bridge";
 import { NO_UNPROMPTED_EMOJIS_RULE } from "../lib/chat-style";
 import { buildDebriefPolicy } from "../lib/harnesses/debrief-synthesizer";
@@ -399,6 +400,71 @@ test("sendTodayChatMessage + resolveTodayChatPreference enforces consent-first p
   );
   assert.ok(updatedProposal && updatedProposal.type === "preference-proposal");
   assert.equal(updatedProposal.status, "applied");
+});
+
+test("an unfinished session keeps its problem, and a failed turn saves nothing", async (t) => {
+  const store = openTempStore(t);
+  await store.ready();
+  const dayKey = localDayKey(Date.now());
+  await store.create(
+    demoProblem,
+    15 * 60_000,
+    false,
+    Date.now(),
+    "java",
+  );
+  const override = {
+    domainOverride: "graphs-search",
+    domainPoolOverride: null,
+    slotOverride: null,
+    maxMinutes: 20,
+  };
+  const runtime = {
+    async run() {
+      return {
+        value: {
+          reply: "I've updated your plan.",
+          override: { ...override, excludeSlug: null },
+          proposedPreference: null,
+          surfaces: {
+            showChallenge: true,
+            showRatingSnapshot: null,
+            highlightDomains: null,
+            quickActions: [
+              { kind: "override", label: "Graphs", prompt: null, target: null, override },
+              { kind: "another-problem", label: "Another", prompt: null, target: null, override: null },
+              { kind: "navigate", label: "Progress", prompt: null, target: "progress", override: null },
+            ],
+          },
+        },
+      } as any;
+    },
+  };
+  const send = (run: typeof runtime.run) =>
+    sendTodayChatMessage(
+      store,
+      { dayKey, message: "Give me a graph problem", language: "java" },
+      { runtime: { run } },
+    );
+
+  await assert.rejects(
+    send(async () => {
+      throw new Error("provider unavailable");
+    }),
+  );
+  assert.deepEqual(await store.todayChat.listByDay(dayKey), []);
+
+  const sent = await send(runtime.run);
+  assert.deepEqual(sent.messages.map((m) => m.role), ["user", "assistant"]);
+  const reply = sent.assistantMessage!;
+  assert.match(reply.text, /unfinished session/);
+  assert.equal(reply.meta?.overrideApplied, undefined);
+  assert.equal(sent.prescriptionStatus, undefined);
+  const challenge = reply.blocks.find((b) => b.type === "challenge");
+  assert.ok(challenge?.type === "challenge" && challenge.mode === "current");
+  const row = reply.blocks.find((b) => b.type === "action-row");
+  assert.ok(row?.type === "action-row");
+  assert.deepEqual(row.actions.map((a) => a.kind), ["navigate"]);
 });
 
 test("openTodayChat generates an idempotent opening turn, strips override/preference, and enforces anti-spoiler", async (t) => {
