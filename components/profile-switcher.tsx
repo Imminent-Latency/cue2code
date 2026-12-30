@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Menu, Modal, Paper, Text, TextInput, Title } from "@mantine/core";
 import {
   Check,
@@ -73,7 +73,11 @@ export default function ProfileSwitcher({
   onDelete,
   onError,
 }: ProfileSwitcherProps) {
-  const [createOpen, setCreateOpen] = useState(false);
+  const createFieldId = useId();
+  const [creating, setCreating] = useState(false);
+  const newProfileRef = useRef<HTMLButtonElement>(null);
+  const focusNewProfile = useRef(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [manageOpen, setManageOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -98,16 +102,20 @@ export default function ProfileSwitcher({
     profiles?.managementAvailable !== false;
 
   useEffect(() => {
-    if (!createOpen) setNewName("");
-  }, [createOpen]);
-
-  useEffect(() => {
     if (!manageOpen) {
+      setCreating(false);
       setEditingId(null);
       setEditingName("");
       setConfirmDeleteId(null);
     }
   }, [manageOpen]);
+
+  // "New profile" is hidden or disabled while the form is open, so it can only take focus after the form closes.
+  useEffect(() => {
+    if (creating || !focusNewProfile.current) return;
+    focusNewProfile.current = false;
+    newProfileRef.current?.focus();
+  }, [creating]);
 
   if (!active) {
     // Profiles arrive with the app state. Until then the sidebar still offers its other entries.
@@ -136,15 +144,27 @@ export default function ProfileSwitcher({
     );
   }
 
+  // One row form is open at a time: create, rename or delete.
+  const startCreate = () => {
+    setEditingId(null);
+    setConfirmDeleteId(null);
+    setNewName("");
+    setCreating(true);
+  };
+
+  const cancelCreate = () => {
+    focusNewProfile.current = true;
+    setCreating(false);
+  };
+
   const submitCreate = async () => {
     const trimmed = newName.trim();
-    if (!trimmed) return;
+    if (!trimmed || busy || switchingLocked) return;
     setBusy(true);
     try {
       await onCreate(trimmed);
-      setCreateOpen(false);
+      setCreating(false);
       setManageOpen(false);
-      setNewName("");
     } catch (e) {
       onError(e);
     } finally {
@@ -196,9 +216,10 @@ export default function ProfileSwitcher({
     "Each profile keeps its own practice sessions, skill ratings, language, and coaching history.";
   const newProfileButton = (
     <Button
+      ref={newProfileRef}
       className="button secondary"
-      disabled={busy || switchingLocked}
-      onClick={() => setCreateOpen(true)}
+      disabled={busy || switchingLocked || creating}
+      onClick={startCreate}
     >
       <Plus size={16} /> New profile
     </Button>
@@ -323,6 +344,7 @@ export default function ProfileSwitcher({
                       aria-label={`Rename ${p.name}`}
                       disabled={busy || switchingLocked}
                       onClick={() => {
+                        setCreating(false);
                         setConfirmDeleteId(null);
                         setEditingId(p.id);
                         setEditingName(p.name);
@@ -337,6 +359,7 @@ export default function ProfileSwitcher({
                         title="Delete profile"
                         disabled={busy || switchingLocked}
                         onClick={() => {
+                          setCreating(false);
                           setConfirmation("");
                           setConfirmDeleteId(p.id);
                         }}
@@ -351,6 +374,54 @@ export default function ProfileSwitcher({
           </div>
         );
       })}
+      {creating && (
+        <div className="profile-manage-row profile-create-row">
+          <label className="profile-create-label" htmlFor={createFieldId}>
+            Profile name
+          </label>
+          <TextInput
+            id={createFieldId}
+            className="profile-create-input"
+            size="xs"
+            placeholder="e.g. C++ interview prep"
+            aria-describedby={`${createFieldId}-help`}
+            value={newName}
+            maxLength={40}
+            disabled={busy}
+            autoFocus
+            // The dialog's focus trap would otherwise focus its close button.
+            data-autofocus
+            onChange={(e) => setNewName(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void submitCreate();
+              } else if (e.key === "Escape" && variant === "settings") {
+                // In the dialog, Escape closes the whole dialog, which returns focus itself.
+                cancelCreate();
+              }
+            }}
+          />
+          <Button
+            className="button primary compact"
+            disabled={busy || switchingLocked || !newName.trim()}
+            onClick={() => void submitCreate()}
+          >
+            {busy ? "Creating…" : "Create profile"}
+          </Button>
+          <Button
+            className="text-button"
+            disabled={busy}
+            onClick={cancelCreate}
+          >
+            Cancel
+          </Button>
+          <p id={`${createFieldId}-help`} className="profile-create-help">
+            Starts with a clean learning history, skill rating, and guided
+            setup. Your LeetCode extension and cached problems stay available.
+          </p>
+        </div>
+      )}
     </div>
   );
 
@@ -384,6 +455,7 @@ export default function ProfileSwitcher({
         >
           <Menu.Target>
             <button
+              ref={triggerRef}
               type="button"
               className={
                 variant === "sidebar"
@@ -440,7 +512,10 @@ export default function ProfileSwitcher({
                 <Menu.Item
                   leftSection={<Plus size={14} />}
                   disabled={busy || switchingLocked}
-                  onClick={() => setCreateOpen(true)}
+                  onClick={() => {
+                    startCreate();
+                    setManageOpen(true);
+                  }}
                 >
                   New profile
                 </Menu.Item>
@@ -460,68 +535,30 @@ export default function ProfileSwitcher({
       )}
 
       <Modal
-        opened={createOpen}
-        onClose={() => !busy && setCreateOpen(false)}
-        title="Create a profile"
-        size={420}
-        className="c2c-prepare-modal"
-      >
-        <p className="modal-intro">
-          Start with a clean learning history, skill rating, and guided setup.
-          Your LeetCode extension and cached problems stay available.
-        </p>
-        <TextInput
-          label="Profile name"
-          placeholder="e.g. C++ interview prep"
-          value={newName}
-          maxLength={40}
-          disabled={busy}
-          autoFocus
-          onChange={(e) => setNewName(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && newName.trim() && !busy) {
-              e.preventDefault();
-              void submitCreate();
-            }
-          }}
-        />
-        <div className="profile-modal-actions">
-          <Button
-            className="button secondary"
-            disabled={busy}
-            onClick={() => setCreateOpen(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            className="button primary"
-            disabled={busy || !newName.trim()}
-            onClick={() => void submitCreate()}
-          >
-            {busy ? "Creating…" : "Create profile"}
-          </Button>
-        </div>
-      </Modal>
-
-      <Modal
         opened={manageOpen}
         onClose={() => !busy && setManageOpen(false)}
+        // The menu item that opened the dialog is gone by now, so focus goes back to the menu's button.
+        returnFocus={false}
+        onExitTransitionEnd={() => triggerRef.current?.focus()}
         title="Manage profiles"
         size={520}
         className="c2c-prepare-modal"
       >
         <p className="modal-intro">{intro}</p>
         {profileRows}
-        <div className="profile-modal-actions">
-          {newProfileButton}
-          <Button
-            className="button primary"
-            disabled={busy}
-            onClick={() => setManageOpen(false)}
-          >
-            Done
-          </Button>
-        </div>
+        {/* The create form has its own buttons. */}
+        {!creating && (
+          <div className="profile-modal-actions">
+            {newProfileButton}
+            <Button
+              className="button primary"
+              disabled={busy}
+              onClick={() => setManageOpen(false)}
+            >
+              Done
+            </Button>
+          </div>
+        )}
       </Modal>
     </>
   );

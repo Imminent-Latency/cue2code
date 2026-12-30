@@ -93,7 +93,7 @@ flowchart TD
 | `app/api/state/route.ts` | `GET /api/state` workspace hydration and `POST /api/state` attempt launch |
 | `app/api/profiles/route.ts` | `GET/POST /api/profiles` profile lifecycle and language mutation |
 | `app/api/data/route.ts` | `GET/POST /api/data` snapshot shelf, download, preview, and apply |
-| `components/profile-switcher.tsx` | `ProfileSwitcher` sidebar/pill menu and modals |
+| `components/profile-switcher.tsx` | `ProfileSwitcher` sidebar/pill menu, Settings card and the Manage profiles dialog |
 | `components/data-management.tsx` | `DataManagement` and `LibraryChoices` |
 | `tools/practice-server.mjs` | Server runner (`dev`/`start`/`test`) and `backup`/`restore` CLI |
 | `tools/recover-data.ts` | Pre-startup crash recovery from `.pending-operation.json` |

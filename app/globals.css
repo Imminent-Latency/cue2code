@@ -8047,6 +8047,28 @@ a.ai-usage:hover {
   max-width: 280px;
   min-width: 0;
 }
+/* New profile form: label, then field and buttons, then the help line. */
+.profile-create-row {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+}
+.profile-create-label,
+.profile-create-help {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+.profile-create-help {
+  font-size: var(--type-caption);
+  color: var(--muted);
+}
+.profile-create-input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
 /* Settings › Profiles: the list sits in the card under its header row. */
 .settings-card .profile-manage-list {
   margin: 0 0 var(--space-4);
