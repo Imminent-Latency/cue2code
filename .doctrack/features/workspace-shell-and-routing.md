@@ -19,6 +19,9 @@ files:
   - app/globals.css
   - components/workspace.tsx
   - components/today-view.tsx
+  - components/today-chat-view.tsx
+  - components/today-chat-blocks.tsx
+  - components/cue-thinking.tsx
   - lib/workbench-layout.ts
   - components/workbench/index.ts
   - components/workbench/workbench-shell.tsx
@@ -53,7 +56,7 @@ files:
   - packages/workbench/src/workbench.css
   - packages/ide/src/default-workbench.tsx
   - packages/ide/src/offline-settings-section.tsx
-last_updated: 2026-12-19
+last_updated: 2026-12-22
 status: active
 tags:
   - doctrack/type/feature
@@ -96,7 +99,7 @@ flowchart TD
 
 ### Components
 - [[components/workspace-shell-and-routing/app-router-and-paths|App Router and Paths]]: App Router entries (`/` + `[...slug]`), `AppRoute` (`lib/routes.ts`), forced-dark `MantineProvider` (`components/app-provider.tsx`), and stylesheets (`app/globals.css`, `app/mantine.css`).
-- [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]: Persistent `Workspace` coordinating `history.pushState`/`popstate`, Web Locks, `Recorder` auto-pause/flush, polling, teardown, live `Assessment` + `Review`, and `TodayView`.
+- [[components/workspace-shell-and-routing/workspace-controller|Workspace Controller]]: Persistent `Workspace` coordinating `history.pushState`/`popstate`, Web Locks, `Recorder` auto-pause/flush, polling, teardown, live `Assessment` + `Review`, and `TodayView` (labeled **Cue** in nav/header, switching between `Chat` and `Classic` layouts).
 - [[components/workspace-shell-and-routing/modular-workbench-shell|Modular Workbench Shell]]: Preset-driven (`leetcode`, `aoc`, `sandbox`) 3-zone dockable IDE (`WorkbenchShell`, `useWorkbenchLayout`, `lib/workbench-layout.ts`), `WorkbenchToolbar`, and responsive `SplitPane`.
 - [[components/workspace-shell-and-routing/file-explorer-and-tree|File Explorer and Tree]]: Path normalization (`lib/file-tree.ts`) and interactive `FileExplorer` with inline CRUD, drag-and-drop reparenting, folder auto-expand, and portal context menus.
 - [[components/workspace-shell-and-routing/editor-surface-and-terminal|Editor Surface and Terminal]]: Center `EditorSurface` (tabs, split groups, save/diagnostics status), `TerminalPane` (streaming live runs and run selector), and Mantine adapters (`components/ui.tsx`).
@@ -111,12 +114,12 @@ flowchart TD
 - `lib/routes.ts` — Canonical `AppRoute` union, `parseAppRoute`, `formatAppRoute`, `parseLegacyQueryRoute`, and href builders.
 - `components/app-provider.tsx`, `app/globals.css`, `app/mantine.css` — Forced-dark Mantine theme (`mint` + `dark` palettes) and layout CSS tokens.
 - `components/workspace.tsx` — Persistent client shell (`Workspace`, `Assessment`, `Review`, `Findings`).
-- `components/today-view.tsx` — Pure Today landing view (`TodayView`).
+- `components/today-view.tsx`, `components/today-chat-view.tsx`, `components/today-chat-blocks.tsx`, `components/cue-thinking.tsx`, `components/profile-settings.tsx` — Cue home coordinator (`Chat` | `Classic` switch synced with **Settings → Profiles → Cue page** via `localStorage`), full-window `TodayChatView` with Cue's proactive opening turn, inline `CueThinkingActivity` progress states, frosted floating `ChatComposer` overlay, inline typed blocks, plus preserved Classic 2-column dashboard.
 - `lib/workbench-layout.ts`, `components/workbench/*`, `components/split-pane.tsx` — Dockable IDE layout state machine, rails, panes, file tree, editor chrome, and terminal.
 - `lib/file-tree.ts` — Project path validation and sorted tree builder.
 - `components/ui.tsx` — Shared Mantine adapters (`Button`, `PageHeader`, `PageTabs`, `SectionSwitch`, `EmptyState`, `StatTile`, `ConfirmButton`).
 - `lib/toast-queue.ts`, `components/overlay-toast.tsx` — Priority toast queue and stacked deck overlay.
-- `components/welcome-onboarding.tsx`, `components/onboarding-ide-step.tsx`, `components/platform-walkthrough.tsx`, `components/settings-view.tsx`, `components/connections-view.tsx`, `components/whats-new.tsx`, `lib/release-notes.ts` — Onboarding wizard with live IDE customization, guided platform walkthrough, Settings tabs, Connections, topbar What's new popover, and Reports.
+- `components/welcome-onboarding.tsx`, `components/onboarding-ide-step.tsx`, `components/platform-walkthrough.tsx`, `components/settings-view.tsx`, `components/connections-view.tsx`, `components/whats-new.tsx`, `lib/release-notes.ts` — Onboarding wizard with live IDE customization, guided platform walkthrough, Settings tabs, Connections, icon-only topbar What's new `Bell` trigger with unread dot, and Reports.
 
 ## Dependencies
 - **Internal**: [[features/storage-and-profiles|Storage and Profiles]], [[features/editor-and-languages|Editor and Languages]], [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]], [[features/assessment-and-recording|Assessment and Recording]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory and Prescription]], [[features/advent-of-code-workbench|Advent of Code Workbench]], [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback and Reports]], [[features/agent-eval-suite|Agent Eval Suite]]

@@ -16,6 +16,7 @@ const names: Record<string, string> = {
   find_skill_evidence: "Reviewing practice evidence",
   suggest_coaching_preference: "Proposing a coaching preference",
   search_problems: "Searching problems",
+  request_more_candidates: "Looking for more problem candidates",
   inspect_problem: "Checking a problem",
 };
 function toolActivityLabel(tool: string): string {

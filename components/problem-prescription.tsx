@@ -5,12 +5,12 @@ import {
   ArrowUpRight,
   Code2,
   Eye,
-  LoaderCircle,
   RefreshCw,
   Timer,
 } from "lucide-react";
 import { Button, Panel } from "./ui";
 import CoachText from "./coach-text";
+import CueThinkingActivity from "./cue-thinking";
 import { AiFeedbackPrompt } from "./feedback";
 import PrescriptionCoachDrawer from "./prescription-coach";
 import type { RatingsProfileDto } from "./skill-profile";
@@ -321,16 +321,17 @@ export default function ProblemPrescription({
         <p className="prescription-warning">{p.overrideWarning}</p>
       )}
       {loading ? (
-        <>
-          <p className="prescription-status" role="status">
-            <LoaderCircle className="spin" size={16} />{" "}
-            {status.job?.stage ?? "Starting your problem search"}…
-          </p>
-          <div className="prescription-skeleton" aria-hidden="true">
-            <span />
-            <span />
-          </div>
-        </>
+        <CueThinkingActivity
+          label={
+            status.job?.steps?.findLast((s) => s.state === "running")?.label ??
+            status.job?.stage ??
+            `Finding a ${cfg.shortLabel} challenge for you`
+          }
+          startedAt={status.job?.startedAt}
+          steps={status.job?.steps}
+          active
+          ariaLabel={`Cue is choosing your next ${cfg.shortLabel} challenge`}
+        />
       ) : (
         !continuation &&
         p && (

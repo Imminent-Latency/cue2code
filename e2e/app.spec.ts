@@ -10,7 +10,7 @@ test("onboarding skip, demo exercise run, Finish & review reflection, and Progre
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await dismissOnboardingIfPresent(page);
 
-  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cue" })).toBeVisible();
   await page.getByRole("button", { name: "Try demo exercise" }).click();
 
   await expect(page.getByText("First repeated reading")).toBeVisible();

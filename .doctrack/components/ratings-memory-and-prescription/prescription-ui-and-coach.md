@@ -2,9 +2,10 @@
 feature: "[[features/ratings-memory-and-prescription]]"
 type: component
 files:
+  - components/cue-thinking.tsx
   - components/problem-prescription.tsx
   - components/prescription-coach.tsx
-last_updated: 2026-12-14
+last_updated: 2026-12-22
 status: active
 tags:
   - doctrack/type/component
@@ -52,6 +53,9 @@ flowchart TD
 - Runs at workspace scope (so navigating across app views does not interrupt active catalog tool calls) and resets `status`, `error`, `automatic`, and `handled` when `profileId` changes.
 - **Auto-start**: On initial `GET /api/prescription`, if `!data.prescription`, `data.job?.state !== "running"`, `connected`, and `signedIn`, triggers `start()` once per `${profileId}:${revision}:${language}:${isPremium}` key.
 - **900ms Polling & Browser Bridge Loop**: While `status.job?.state === "running"`, polls `GET /api/prescription` every `900ms` (`2500ms` on transient errors), deduplicating `job.requests` via `handled` Ref, forwarding `"list" | "problem"` operations to `bridge(request.op, request.args)`, and posting `action: "catalog-result"` (or error strings capped at 2000 chars) back to `/api/prescription`.
+
+### Inline Activity (`CueThinkingActivity` in `components/cue-thinking.tsx`)
+- Replaces static loading cards and spinners across `TodayChallengeBlock`, `TodayChatView` (opening and reply thinking states), and `ProblemPrescription` with an inline, shimmering status line, elapsed timer (shown after 1s), live collapsed note/step preview, and expandable `AgentActivity`-style step timeline when `steps` are present.
 
 ### Recommendation Card (`ProblemPrescription` in `components/problem-prescription.tsx`)
 - **Gate / Continuation Mode**: When `continuation` is supplied (`recommend(history)` blocker), swaps the card into a compact static panel (amber `"Check-in required"` badge when `gateReason === "unsettled-checkin"`, `"Continue your session"` CTA calling `onOpen(continuation.basedOn)`).

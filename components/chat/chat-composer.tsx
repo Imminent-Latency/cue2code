@@ -37,6 +37,10 @@ export function ChatComposer({
   hintVariant = "span",
   submitLabel = "Send",
   submitIcon,
+  submitAriaLabel,
+  submitClassName = "button primary",
+  hideSubmitWhenEmpty = false,
+  leftControls,
   actionSlot,
 }: {
   value: string;
@@ -61,9 +65,15 @@ export function ChatComposer({
   hintVariant?: "span" | "small";
   submitLabel?: ReactNode;
   submitIcon?: ReactNode;
+  submitAriaLabel?: string;
+  submitClassName?: string;
+  hideSubmitWhenEmpty?: boolean;
+  leftControls?: ReactNode;
   actionSlot?: ReactNode;
 }) {
-  const effectiveSubmitDisabled = submitDisabled ?? (disabled || !value.trim());
+  const hasText = value.trim().length > 0;
+  const effectiveSubmitDisabled = submitDisabled ?? (disabled || !hasText);
+  const showSubmitButton = !hideSubmitWhenEmpty || hasText;
   // Narrow hosts may ellipsise the hint; the title recovers the full text.
   const hintTitle = typeof hint === "string" ? hint : undefined;
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -100,7 +110,7 @@ export function ChatComposer({
     );
 
     const container = form.closest<HTMLElement>(
-      ".reflection-conversation, .java-help-chat",
+      ".reflection-conversation, .java-help-chat, .today-chat-shell",
     );
     const containerHeight =
       container && container.clientHeight > 0
@@ -110,7 +120,8 @@ export function ChatComposer({
       ? Math.max(0, form.offsetHeight - el.offsetHeight)
       : 0;
     const scroller = container
-      ? (form.previousElementSibling as HTMLElement | null)
+      ? (container.querySelector<HTMLElement>(".today-chat-thread") ??
+        (form.previousElementSibling as HTMLElement | null))
       : null;
     const wasAtBottom = Boolean(
       scroller &&
@@ -153,8 +164,9 @@ export function ChatComposer({
     const el = localTextareaRef.current;
     const form = formRef.current;
     const container =
-      form?.closest<HTMLElement>(".reflection-conversation, .java-help-chat") ??
-      null;
+      form?.closest<HTMLElement>(
+        ".reflection-conversation, .java-help-chat, .today-chat-shell",
+      ) ?? null;
     let observer: ResizeObserver | undefined;
     if (typeof ResizeObserver !== "undefined" && el) {
       let lastContainerHeight = container?.clientHeight ?? 0;
@@ -216,16 +228,23 @@ export function ChatComposer({
             !e.nativeEvent.isComposing
           ) {
             e.preventDefault();
-            onSubmit();
+            if (!effectiveSubmitDisabled) {
+              onSubmit();
+            }
           }
         }}
       />
-      <div>
-        {hintVariant === "small" ? (
-          <small title={hintTitle}>{hint}</small>
-        ) : (
-          <span title={hintTitle}>{hint}</span>
-        )}
+      <div className="chat-composer-controls">
+        <div className="chat-composer-controls-left">
+          {leftControls}
+          {hint ? (
+            hintVariant === "small" ? (
+              <small title={hintTitle}>{hint}</small>
+            ) : (
+              <span title={hintTitle}>{hint}</span>
+            )
+          ) : null}
+        </div>
         {actionSlot !== undefined ? (
           actionSlot
         ) : working || stopping ? (
@@ -238,15 +257,19 @@ export function ChatComposer({
             <Square size={14} fill="currentColor" />{" "}
             {stopping ? "Stopping…" : "Stop"}
           </Button>
-        ) : (
+        ) : showSubmitButton ? (
           <Button
             type="submit"
-            className="button primary"
+            className={submitClassName}
+            aria-label={submitAriaLabel}
             disabled={effectiveSubmitDisabled}
           >
-            {submitIcon ?? <Send size={14} />} {submitLabel}
+            {submitIcon ?? <Send size={14} />}
+            {submitLabel !== null && submitLabel !== "" ? (
+              <> {submitLabel}</>
+            ) : null}
           </Button>
-        )}
+        ) : null}
       </div>
     </form>
   );

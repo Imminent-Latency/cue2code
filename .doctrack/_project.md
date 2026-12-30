@@ -433,12 +433,14 @@ flowchart TD
 | lib/harnesses/rating-attribution/schema.ts                 | ratings-memory-and-prescription  | rating-attribution-harness        |
 | lib/prescription.ts                                        | ratings-memory-and-prescription  | prescription-planner              |
 | lib/prescription-types.ts                                  | ratings-memory-and-prescription  | prescription-planner              |
+| lib/chat-style.ts                                          | ratings-memory-and-prescription  | prescription-planner              |
 | lib/recommendation.ts                                      | ratings-memory-and-prescription  | prescription-planner              |
 | app/api/prescription/route.ts                              | ratings-memory-and-prescription  | prescription-planner              |
 | lib/harnesses/prescription-steerer/index.ts                | ratings-memory-and-prescription  | prescription-steerer              |
 | lib/harnesses/prescription-steerer/policy.ts               | ratings-memory-and-prescription  | prescription-steerer              |
 | lib/harnesses/prescription-steerer/runner.ts               | ratings-memory-and-prescription  | prescription-steerer              |
 | lib/harnesses/prescription-steerer/schema.ts               | ratings-memory-and-prescription  | prescription-steerer              |
+| components/cue-thinking.tsx                                | ratings-memory-and-prescription  | prescription-ui-and-coach         |
 | components/problem-prescription.tsx                        | ratings-memory-and-prescription  | prescription-ui-and-coach         |
 | components/prescription-coach.tsx                          | ratings-memory-and-prescription  | prescription-ui-and-coach         |
 | components/progress-view.tsx                               | ratings-memory-and-prescription  | progress-and-skill-visuals        |
