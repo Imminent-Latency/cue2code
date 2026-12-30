@@ -51,6 +51,31 @@ test("onboarding skip, demo exercise run, Finish & review reflection, and Progre
   expect(pageErrors).toEqual([]);
 });
 
+test.describe("browser language and time zone differ from the server", () => {
+  test.use({ locale: "de-DE", timezoneId: "Asia/Tokyo" });
+
+  test("Today shows the date in the browser's language and time zone", async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (e) => pageErrors.push(e.message));
+
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await dismissOnboardingIfPresent(page);
+
+    const now = new Date();
+    const inTokyo = (options: Intl.DateTimeFormatOptions) =>
+      now.toLocaleDateString("de-DE", { ...options, timeZone: "Asia/Tokyo" });
+    await expect(page.locator(".date-chip span")).toHaveText(
+      inTokyo({ weekday: "long" }),
+    );
+    await expect(page.locator(".date-chip strong")).toHaveText(
+      inTokyo({ month: "long", day: "numeric" }),
+    );
+    expect(pageErrors).toEqual([]);
+  });
+});
+
 test("Settings Connections tabs, /extension wizard, and /settings/ide preferences", async ({
   page,
 }) => {

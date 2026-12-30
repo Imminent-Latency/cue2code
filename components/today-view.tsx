@@ -63,17 +63,23 @@ export default function TodayView({
       <PageHeader
         title="Today"
         actions={
+          // The server's language and time zone can differ from the browser's, so
+          // the date waits for the state, which only loads in the browser.
           <div className="date-chip">
             <span>
-              {new Date(now).toLocaleDateString(undefined, {
-                weekday: "long",
-              })}
+              {loading
+                ? "\u00a0"
+                : new Date(now).toLocaleDateString(undefined, {
+                    weekday: "long",
+                  })}
             </span>
             <strong>
-              {new Date(now).toLocaleDateString(undefined, {
-                month: "long",
-                day: "numeric",
-              })}
+              {loading
+                ? "\u00a0"
+                : new Date(now).toLocaleDateString(undefined, {
+                    month: "long",
+                    day: "numeric",
+                  })}
             </strong>
           </div>
         }
