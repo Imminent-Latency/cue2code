@@ -54,7 +54,11 @@ export type RatingDrainResult = {
   incomplete?: true;
 };
 
-const activeDrains = new WeakMap<AttemptStore, Promise<RatingDrainResult>>();
+/** `pass` ends when grading does. `result` also waits until the second look is queued. */
+const activeDrains = new WeakMap<
+  AttemptStore,
+  { pass: Promise<RatingDrainResult>; result: Promise<RatingDrainResult> }
+>();
 const secondLooks = new WeakSet<AttemptStore>();
 
 export type RatingGrader = (
@@ -80,14 +84,15 @@ export async function drainPendingRatingJobs(
   if (!opts.bypassSingleFlight) {
     const existing = activeDrains.get(db);
     if (existing) {
-      if (!opts.afterCurrent) return existing;
-      await existing.catch(() => {});
+      if (!opts.afterCurrent) return existing.result;
+      await existing.pass.catch(() => {});
       // A pass that starts from here on sees the current jobs, so joining it is enough.
       return drainPendingRatingJobs(db, { ...opts, afterCurrent: false });
     }
   }
 
-  const run = withLlmPriority("background", async (): Promise<RatingDrainResult> => {
+  let secondLookAt = Infinity;
+  const pass = withLlmPriority("background", async (): Promise<RatingDrainResult> => {
     const coord = getPlatformContext()?.runCoordinator;
     const leaseMs = opts.leaseMs ?? 30_000;
     const lockKey = `rating-drain:${db.db.location ?? ":default:"}`;
@@ -112,7 +117,6 @@ export async function drainPendingRatingJobs(
 
     const completedJobIds: string[] = [];
     const failedJobIds: string[] = [];
-    let secondLookAt = Infinity;
 
     for (const row of candidateRows) {
       // A grade is permanent, so leave the job pending until the last submission is judged.
@@ -209,33 +213,32 @@ export async function drainPendingRatingJobs(
       }
     }
 
-    // The verdict may never arrive, and then nothing else would start another pass.
-    // Wait until it is queued: a host drops this job once the pass reports success.
-    if (secondLookAt < Infinity) {
-      // Grading the other jobs took time, so count only what is left of the wait.
-      const delayMs = Math.max(0, secondLookAt - (opts.now ?? Date.now()));
-      try {
-        await scheduleRatingDrain(db, delayMs);
-      } catch {
-        return { completedJobIds, failedJobIds, incomplete: true };
-      }
-    }
     return { completedJobIds, failedJobIds };
     } finally {
       await lock?.release().catch(() => {});
     }
   });
 
-  if (!opts.bypassSingleFlight) {
-    activeDrains.set(db, run);
-  }
-  try {
-    return await run;
-  } finally {
-    if (!opts.bypassSingleFlight && activeDrains.get(db) === run) {
-      activeDrains.delete(db);
-    }
-  }
+  const result = pass
+    .finally(() => {
+      if (activeDrains.get(db)?.pass === pass) activeDrains.delete(db);
+    })
+    .then(async (graded): Promise<RatingDrainResult> => {
+      if (secondLookAt === Infinity) return graded;
+      // The verdict may never arrive, and then nothing else would start another pass.
+      // Queue it only now: a host may run it inline, and it needs this pass to be over.
+      // Wait until it is queued: a host drops this job once the drain reports success.
+      // Grading the other jobs took time, so count only what is left of the wait.
+      const delayMs = Math.max(0, secondLookAt - (opts.now ?? Date.now()));
+      try {
+        await scheduleRatingDrain(db, delayMs);
+        return graded;
+      } catch {
+        return { ...graded, incomplete: true };
+      }
+    });
+  if (!opts.bypassSingleFlight) activeDrains.set(db, { pass, result });
+  return result;
 }
 
 export function kickoffBackgroundRatingDrain(db: AttemptStore) {

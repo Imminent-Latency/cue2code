@@ -709,6 +709,42 @@ test("grading waits for a submission still being judged at check-in, then grades
     // The wait ended during the pass, so the next one starts right away.
     else assert.equal(delays[0], undefined);
   }
+
+  // A host may run the second look inline, so the pass must be over and its lock free.
+  await submitAndCheckIn();
+  const list = t.mock.method(db.ratings, "listCandidateRatingJobs");
+  let locked = false;
+  const inline = await withPlatformContext(
+    {
+      jobDispatcher: {
+        async dispatch(_kind, _payload, fallback) {
+          list.mock.mockImplementation(async () => []);
+          await fallback();
+          return { dispatched: false };
+        },
+      },
+      runCoordinator: {
+        acquireLock: async () => {
+          if (locked) return null;
+          locked = true;
+          return {
+            release: async () => {
+              locked = false;
+            },
+          };
+        },
+        registerAbort: () => ({
+          signal: new AbortController().signal,
+          release: async () => {},
+        }),
+        requestAbort: async () => true,
+        isAbortRequested: async () => false,
+      },
+    },
+    () => drainPendingRatingJobs(db),
+  );
+  assert.deepEqual(inline, { completedJobIds: [], failedJobIds: [] });
+  assert.equal(list.mock.callCount(), 2);
 });
 
 test("without a job host, one local timer takes the second look at waiting grades", async (t) => {
