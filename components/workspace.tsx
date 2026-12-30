@@ -3784,7 +3784,7 @@ export default function Workspace({
               {rated && hasValidMinutes && (
                 <p className="small prepare-rating-note">
                   {sessionOvertimeMs > 0
-                    ? "This session helps set your level and pace. You can keep working after the target."
+                    ? "This session helps set your level. You can keep working after the target."
                     : `The editor locks when the ${minutes} minutes are up.`}
                 </p>
               )}

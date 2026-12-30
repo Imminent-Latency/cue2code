@@ -24,7 +24,7 @@ summary: "Calibration sessions get up to 20 minutes after the target; later sess
 **Accepted** (2026-12-30)
 
 ## Context
-Every attempt used to lock at its target time. A solve a few minutes late was graded as a miss, and the app never learned how long the learner needed. Calibration measures ability and pace, so cutting it off at the target hides both.
+Every attempt used to lock at its target time. A solve a few minutes late was graded as a miss, and the app never learned how long the learner needed. Calibration measures ability, so cutting it off at the target hides it.
 
 ## Decision
 1. **Only calibration gets overtime.** The server sets `overtimeMs` at launch for rated sessions while `isRatingRevealed` is false. The saved maximum session length caps the total.
@@ -41,4 +41,5 @@ Every attempt used to lock at its target time. A solve a few minutes late was gr
 
 ## Consequences
 - Calibration is still 4 problems. Changing the count or the difficulty steps means changing the prescriber, which is deferred.
+- Solve speed does not change later time limits. Personal time limits are deferred to [issue #106](https://github.com/Imminent-Latency/cue2code/issues/106).
 - Solve times after calibration are cut off at the target, so any later pace model has to treat a timeout as "needed longer than this".
