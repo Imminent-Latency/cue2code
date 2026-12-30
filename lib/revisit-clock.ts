@@ -97,3 +97,18 @@ export function computeRevisitPlan(
     ...(direction ? { direction } : {}),
   };
 }
+
+/** Computes the full-clock timer plan for redoing a problem from its root attempt's target time. */
+export function computeRedoPlan(root: Pick<Attempt, "budgetMs">): {
+  budgetMs: number;
+  minutes: number;
+} {
+  const budgetMs = Math.max(
+    MIN_REVISIT_BUDGET_MS,
+    Math.min(MAX_REVISIT_BUDGET_MS, root.budgetMs),
+  );
+  return {
+    budgetMs,
+    minutes: Math.round(budgetMs / 60_000),
+  };
+}

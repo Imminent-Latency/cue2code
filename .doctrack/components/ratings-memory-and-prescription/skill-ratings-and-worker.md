@@ -8,7 +8,7 @@ files:
   - lib/rating-worker.ts
   - lib/practice-metrics.ts
   - app/api/ratings/route.ts
-last_updated: 2026-12-14
+last_updated: 2026-12-30
 status: active
 tags:
   - doctrack/type/component
@@ -75,6 +75,8 @@ flowchart TD
   - **Idle Drift & Display Conservative Bound (`driftedSigma`, `displayRating`)**: Uncertainty drifts after `GRACE_IDLE_DAYS = 21` via `sqrt(sigma^2 + 7^2 * (idle - 21))` (capped at `150` for domains, `220` for global). `display = latent - 0.85 * max(0, currSigma - freshSigma)`. `rusty` triggers at `idle >= 45` (`RUST_IDLE_DAYS`).
   - **Information Splitting**: Global `mu`/`sigma` (floor `20`) updates from implementation facets weighted by `alpha0 = sigma0^2 / (sigma0^2 + repDomVar)`. Each domain facet updates its offset and sigma (floors `45` impl, `55` sel) via `alphaD = dSigma^2 / (sigma0^2 + dSigma^2)`. Positive surprises (`score > E`) are damped by familiarity (`new: 1.0`, `revisit: 0.65`, `solved: 0.25`).
   - **Calibration & Miss Breaker**: Reveals rating (`isRatingRevealed`) once `prescribedGradedCount >= 4`. Tracks `consecutiveMisses` (`compositeImplScore <= 0.4`), `recentStruggles`, `missStreakConsumedByBreaker`, and `complexityCalibration` (`time` / `space` `accurate | inaccurate | unsure` counts).
+  - **Near misses and ungraded attempts**: With `nearMiss`, an implementation score below the expected score changes neither the rating nor its sigma. The attempt still counts for scheduling, so the next problem is chosen as after any miss. `replayRatingLedger()` skips an attempt with empty `updates`: it does not count toward calibration, appear in the trajectory or move `lastPrescribedDifficulty`.
+  - **Pending verdicts**: `drainPendingRatingJobs()` leaves a job pending, without using a retry, while `submitVerdictWaitMs()` is above 0. That lasts at most `SUBMIT_VERDICT_WAIT_MS` (2 minutes) after the attempt ends, and the drain schedules a second look for that moment. A host gets it as `dispatch(..., { delayMs })`, and the local app uses one timer. A pass that cannot get the coordinator lock returns `busy: true`, so a host can deliver the job again. Saving a verdict on a sealed attempt starts another drain, which runs after any active one (`afterCurrent`) because that one may already have skipped the job. Choosing the next problem also drains.
 - **7-Row Rubric & 24-Concept Stability (`scoresForRubricRow`, `updateConceptRecord`, `CONCEPT_CATALOGUE`)**:
   - `RubricRow` `1..7` maps submission/coaching outcomes to `(implScore, selScore)` pairs (e.g., Row 1 uncoached accepted `(0.35, 0.3)` vs unaccepted `(0.15, 0.15)`; Row 2 clean `(1.0, 1.0)`; Row 3 minor `(0.8, 0.9)`; Row 4 coached `(0.65, 0.5)`; Row 5 optimal missed `(0.4, 0.75)`; Row 6 partial `(0.15, 0.35)`; Row 7 `(0, 0)`).
   - `retrievability(dt, S) = 1 / (1 + dt / (9 * S))`. `updateConceptRecord()` transitions `unseen -> probed -> coached (S=4) -> applied (S=12/14, growing up to 730d)` and handles `lapsed` resets (`min(S, 10, max(2, 0.25*S))`).
@@ -102,7 +104,7 @@ flowchart TD
 - **`buildPracticeHeatmap()`**: Aggregates non-demo attempts + `continuationDates` into a 53-week Sunday–Saturday local-date grid with `level 0..4`, month labels, `currentStreak`, and `longestStreak`.
 - **`buildTrajectoryChartGeometry()`**: Maps `RatingTrajectoryPoint[]` to SVG `linePath`, `±1σ` `bandPath`, and `1000` baseline.
 - **`buildRecallQueue()`**: Ranks active concepts into `Lapsed (0) -> Needs coaching (1) -> Ready to apply (2) -> Fading recall (R < 0.85, 3) -> Fresh (4)` and appends `rustyDomains`. The attention count includes the first four ranks and rusty domains. Every counted concept has warning tone and is included in `attentionItems`, with fresh concepts filling the list up to six.
-- **`buildPracticeInsights()`**: Computes pacing (`solvingTime`, median/avg, budget utilization, Easy/Medium/Hard breakdown and the IDs behind the timeout count), independence (`referenceFreeCount`, `avgLookups`, `cleanCompileCount`, `firstSubmitAcceptedCount`, `avgRunsPerAttempt`), and reflection alignment across `approach`, `timeComplexity`, `spaceComplexity` into 4 quadrants (`solid`, `codeAheadOfConcept`, `conceptClarifiedAfterStruggle`, `stillBuilding`).
+- **`buildPracticeInsights()`**: Computes pacing from the first attempt of each chain (time to accepted, active time, target, overtime, stopped-early and timeout counts, Easy/Medium/Hard breakdown and the IDs behind the timeout count) and counts redos separately. Store history has no events, so the accepted time comes from the judge job's `createdAt`. Also computes independence (`referenceFreeCount`, `avgLookups`, `cleanCompileCount`, `firstSubmitAcceptedCount`, `avgRunsPerAttempt`), and reflection alignment across `approach`, `timeComplexity`, `spaceComplexity` into 4 quadrants (`solid`, `codeAheadOfConcept`, `conceptClarifiedAfterStruggle`, `stillBuilding`).
 
 ## Relationships
 - **Depends on**: [[features/leetcode-bridge-and-catalog|LeetCode Bridge and Catalog]] (`catalog-sync`), [[features/diagnostics-feedback-and-reports|Diagnostics, Feedback, and Reports]] (`agent-traces`), [[features/storage-and-profiles|Storage and Profiles]] (`store`, `profiles`), [[features/assessment-and-recording|Assessment and Recording]] (`assessment-time`), [[features/editor-and-languages|Editor and Languages]] (`languages`)

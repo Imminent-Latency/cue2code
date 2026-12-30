@@ -4,7 +4,8 @@ type: component
 files:
   - lib/recording.ts
   - lib/assessment-time.ts
-last_updated: 2026-12-14
+  - lib/attempt-phases.ts
+last_updated: 2026-12-30
 status: active
 tags:
   - doctrack/type/component
@@ -60,6 +61,9 @@ flowchart TD
 - **`clockRemaining(a, now = Date.now())`**: Returns `Math.max(0, a.deadline - (a.phase === "paused" ? (a.pauses.at(-1)?.start ?? now) : now))`.
 
 ### Active Solving Time & Pause Accounting (`lib/assessment-time.ts`)
+- **Target, overtime and lock**: `budgetMs` is the target, optional `overtimeMs` is extra active time after it, and `deadline` is when the attempt locks. Expiry, event checks, pauses and help all use `deadline`. `timeLimitMs(a)` is target plus overtime.
+- **`calibrationOvertimeMs({ rated, revealed, targetMs, maxMinutes })`**: Returns up to `CALIBRATION_OVERTIME_MS` (20 minutes) for a rated session before the rating is revealed, otherwise `0`. The saved maximum session length caps target plus overtime.
+- **`visibleClock(leftMs, overtimeMs)`**: Turns time to the lock into what a screen may show. It returns the time to the target until the target passes, then the overtime left with `inOvertime: true`. Compare time to the lock, never `shownMs`, with zero.
 - **`solvingTime(a, at)`**: Computes active elapsed milliseconds in `[a.createdAt, Math.min(at, a.endedAt ?? Infinity)]` by sorting `a.pauses` by `start`, merging overlapping intervals via a moving `through` cursor, and subtracting total paused duration.
 - **`pauseAt(a, at)`**: Returns the `Pause` interval containing `at` (`at >= p.start && at < (p.end ?? Infinity)`).
 - **`applyPauseEvent(a, e)`**: Shared optimistic/server state mutator:

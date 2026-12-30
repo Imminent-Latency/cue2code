@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { computeRevisitPlan } from "../lib/revisit-clock";
+import {
+  MAX_REVISIT_BUDGET_MS,
+  MIN_REVISIT_BUDGET_MS,
+  computeRedoPlan,
+  computeRevisitPlan,
+} from "../lib/revisit-clock";
 import { replay } from "../lib/recording";
 import { store } from "../lib/store";
 import { demoProblem } from "../lib/demo";
@@ -300,4 +305,211 @@ test("POST /api/attempts/[id] start-revisit closes parent cleanly and seeds unra
   const bodyStarter = (await resStarter.json()) as any;
   assert.equal(bodyStarter.attempt.initialSource, parent.initialSource);
   assert.equal(bodyStarter.attempt.revisitOf?.attemptId, parent.id);
+  assert.equal(bodyStarter.attempt.revisitOf?.startFrom, "starter");
+  assert.equal(bodyStarter.attempt.revisitOf?.clockSource, "full");
+  assert.equal(bodyStarter.attempt.revisitOf?.direction, undefined);
+  assert.equal(bodyStarter.attempt.revisitOf?.priorComplexity, undefined);
+  assert.equal(bodyStarter.attempt.overtimeMs, undefined);
+});
+
+test("computeRedoPlan keeps root target and clamps to revisit budget bounds", () => {
+  assert.deepEqual(computeRedoPlan({ budgetMs: 25 * 60_000 }), {
+    budgetMs: 25 * 60_000,
+    minutes: 25,
+  });
+  assert.deepEqual(computeRedoPlan({ budgetMs: 30_000 }), {
+    budgetMs: MIN_REVISIT_BUDGET_MS,
+    minutes: Math.round(MIN_REVISIT_BUDGET_MS / 60_000),
+  });
+  assert.deepEqual(computeRedoPlan({ budgetMs: 120 * 60_000 }), {
+    budgetMs: MAX_REVISIT_BUDGET_MS,
+    minutes: Math.round(MAX_REVISIT_BUDGET_MS / 60_000),
+  });
+});
+
+test("POST /api/attempts/[id] start-revisit starter redo resets to root starter and full target while last preserves code and clock", async () => {
+  const db = await store();
+  // The previous test leaves a revisit running, which would block a new launch.
+  await db.db.exec(
+    "DELETE FROM events; DELETE FROM checkpoints; DELETE FROM rating_jobs; DELETE FROM practice_launches; DELETE FROM attempts;",
+  );
+  const t0 = 1_700_000_500_000;
+  const rootBudgetMs = 20 * 60_000;
+  const root = await db.create(demoProblem, rootBudgetMs, false, t0, "java", {
+    prescriptionId: crypto.randomUUID(),
+    intent: {
+      slotIndex: 0,
+      slotKind: "growth",
+      targetDomain: "hashing-prefix",
+      targetFacet: "implementation",
+      targetDifficultyBand: [800, 900],
+    },
+    rated: true,
+  });
+  await db.append(
+    root.id,
+    [
+      {
+        seq: 1,
+        at: t0 + 60_000,
+        type: "edit",
+        version: 2,
+        edits: [{ offset: 0, length: 0, text: "// root attempt code\n" }],
+      },
+    ],
+    t0 + 60_000,
+  );
+  // At the deadline the attempt expires unsealed; the client then seals it.
+  await db.transition(root.id, "seal", t0 + rootBudgetMs);
+  const finishedRoot = await db.get(root.id);
+  finishedRoot.reflection = {
+    messages: [],
+    intake: {
+      id: crypto.randomUUID(),
+      familiarity: "new",
+      timeComplexity: "O(n^2)",
+      spaceComplexity: "O(1)",
+      submittedAt: t0 + rootBudgetMs + 100,
+    },
+  };
+  finishedRoot.evaluations = [
+    {
+      summary: "ok",
+      strengths: [],
+      gaps: [],
+      moments: [],
+      exercise: { skill: "", title: "", prompt: "" },
+      version: "v1",
+      createdAt: t0 + rootBudgetMs + 100,
+      evidenceThrough: 1,
+      development: {
+        approaches: [],
+        baselineApproachId: null,
+        activeApproachId: null,
+        baselineCorrection: [],
+        optimization: { status: "not-discussed", approachId: null },
+        revisits: [
+          {
+            id: "rev-dir-1",
+            approachId: null,
+            skill: "Use a hash map for O(n)",
+            reason: "Avoid nested loop",
+            kind: "optimization",
+            status: "open",
+            evidence: [],
+            learnerEvidence: [],
+          },
+        ],
+      },
+    },
+  ];
+  await db.save(finishedRoot);
+  await db.transition(root.id, "complete", t0 + rootBudgetMs + 200);
+
+  // First revisit with startFrom: "last" preserves edited code, bonus clock, direction, and complexity.
+  const lastRes = await postAttempt(root.id, {
+    action: "start-revisit",
+    startFrom: "last",
+  });
+  assert.equal(lastRes.status, 200);
+  const lastBody = (await lastRes.json()) as any;
+  const lastRevisit = lastBody.attempt;
+  assert.ok(lastRevisit.initialSource.startsWith("// root attempt code\n"));
+  assert.equal(lastRevisit.budgetMs, 10 * 60_000);
+  assert.equal(lastRevisit.revisitOf?.startFrom, "last");
+  assert.equal(lastRevisit.revisitOf?.clockSource, "extended");
+  assert.equal(lastRevisit.revisitOf?.remainingMs, 0);
+  assert.equal(lastRevisit.revisitOf?.direction, "Use a hash map for O(n)");
+  assert.deepEqual(lastRevisit.revisitOf?.priorComplexity, {
+    timeComplexity: "O(n^2)",
+    spaceComplexity: "O(1)",
+  });
+  assert.equal(lastRevisit.overtimeMs, undefined);
+
+  // Edit the revisit and close it so a redo starts from a revisit with edited code.
+  const editedAt = lastRevisit.createdAt + 30_000;
+  await db.append(
+    lastRevisit.id,
+    [
+      {
+        seq: 1,
+        at: editedAt,
+        type: "edit",
+        version: 2,
+        edits: [{ offset: 0, length: 0, text: "// revisit edit\n" }],
+      },
+    ],
+    editedAt,
+  );
+  await db.transition(lastRevisit.id, "finish", editedAt + 60_000);
+  await skipReflectionCheckIn(db, lastRevisit.id, "revisit", editedAt + 60_010);
+  await db.transition(lastRevisit.id, "complete", editedAt + 60_020);
+
+  const redoRes = await postAttempt(lastRevisit.id, {
+    action: "start-revisit",
+    startFrom: "starter",
+  });
+  assert.equal(redoRes.status, 200);
+  const redoBody = (await redoRes.json()) as any;
+  const redo = redoBody.attempt;
+
+  assert.equal(redo.initialSource, root.initialSource);
+  assert.equal(replay(redo, 0), root.initialSource);
+  assert.ok(!redo.initialSource.includes("root attempt code"));
+  assert.ok(!redo.initialSource.includes("revisit edit"));
+  assert.equal(redo.budgetMs, rootBudgetMs);
+  assert.equal(redo.revisitOf?.attemptId, lastRevisit.id);
+  assert.equal(redo.revisitOf?.rootAttemptId, root.id);
+  assert.equal(redo.revisitOf?.startFrom, "starter");
+  assert.equal(redo.revisitOf?.clockSource, "full");
+  assert.equal(redo.revisitOf?.remainingMs, rootBudgetMs);
+  assert.equal(redo.revisitOf?.direction, undefined);
+  assert.equal("direction" in redo.revisitOf, false);
+  assert.equal(redo.revisitOf?.priorComplexity, undefined);
+  assert.equal("priorComplexity" in redo.revisitOf, false);
+  assert.equal(redo.overtimeMs, undefined);
+
+  const redoLaunch = await db.ratings.getLaunch(redo.id);
+  assert.ok(redoLaunch);
+  assert.equal(redoLaunch.prescribed, false);
+  assert.equal(redoLaunch.rated, false);
+
+  // Without the first attempt there is no starter code, so the redo is refused before closing the parent.
+  await db.transition(redo.id, "finish", redo.createdAt + 60_000);
+  await skipReflectionCheckIn(db, redo.id, "revisit", redo.createdAt + 60_010);
+  const orphan = await db.get(redo.id);
+  orphan.revisitOf = {
+    ...orphan.revisitOf!,
+    rootAttemptId: crypto.randomUUID(),
+  };
+  await db.save(orphan);
+  const phaseBefore = (await db.get(redo.id)).phase;
+
+  const missingRootRes = await postAttempt(redo.id, {
+    action: "start-revisit",
+    startFrom: "starter",
+  });
+  assert.equal(missingRootRes.status, 400);
+  assert.match(
+    ((await missingRootRes.json()) as { error: string }).error,
+    /starter code is unavailable/,
+  );
+  assert.equal((await db.get(redo.id)).phase, phaseBefore);
+
+  // Older revisits have no rootAttemptId. The chain redo -> last revisit -> root must still be followed.
+  const legacyRevisit = await db.get(lastRevisit.id);
+  delete legacyRevisit.revisitOf!.rootAttemptId;
+  await db.save(legacyRevisit);
+  delete orphan.revisitOf!.rootAttemptId;
+  await db.save(orphan);
+  const legacyRes = await postAttempt(redo.id, {
+    action: "start-revisit",
+    startFrom: "starter",
+  });
+  assert.equal(legacyRes.status, 200);
+  const legacyRedo = ((await legacyRes.json()) as { attempt: typeof root })
+    .attempt;
+  assert.equal(legacyRedo.initialSource, root.initialSource);
+  assert.equal(legacyRedo.budgetMs, rootBudgetMs);
+  assert.equal(legacyRedo.revisitOf?.rootAttemptId, root.id);
 });

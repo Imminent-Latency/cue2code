@@ -31,6 +31,11 @@ export interface JobDispatcher {
     kind: JobKind,
     payload: Record<string, unknown>,
     fallback: () => Promise<void>,
+    /**
+     * Run the job no sooner than this. A host must honor it for its fallback too:
+     * a rating drain that is waiting for a verdict requeues itself with a delay.
+     */
+    options?: { delayMs?: number },
   ): Promise<{ dispatched: boolean }>;
 }
 

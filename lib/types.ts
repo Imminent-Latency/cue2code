@@ -274,7 +274,11 @@ export type Attempt = {
   language?: LanguageId;
   problem: Problem;
   createdAt: number;
+  /** Target solving time. The clock counts down to this first. */
   budgetMs: number;
+  /** Extra active time after the target, before the attempt locks. Calibration sessions only. */
+  overtimeMs?: number;
+  /** When the attempt locks: target plus overtime plus time spent paused. */
   deadline: number;
   phase: Phase;
   initialSource: string;
@@ -315,7 +319,9 @@ export type Attempt = {
   revisitOf?: {
     attemptId: string;
     rootAttemptId?: string;
-    clockSource: "remaining" | "extended";
+    /** "starter" is a redo from a blank editor. Older revisits have no value and began from the last code. */
+    startFrom?: "last" | "starter";
+    clockSource: "remaining" | "extended" | "full";
     remainingMs: number;
     direction?: string;
     priorComplexity?: {
@@ -348,7 +354,13 @@ export type Attempt = {
 };
 export type AttemptSummary = Pick<
   Attempt,
-  "id" | "createdAt" | "phase" | "budgetMs" | "endedAt" | "exposure"
+  | "id"
+  | "createdAt"
+  | "phase"
+  | "budgetMs"
+  | "overtimeMs"
+  | "endedAt"
+  | "exposure"
 > & {
   title: string;
   slug: string;

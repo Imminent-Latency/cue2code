@@ -4,6 +4,7 @@ import { traced, traces } from "./agent-traces";
 import { normalizeSafeError } from "./secret-redaction";
 import type { AttemptStore } from "./store";
 import type { Attempt } from "./types";
+import { submitVerdictWaitMs } from "./assessment-completion";
 import { getPlatformContext, withLlmPriority } from "./platform";
 import type { AttemptGradedPayload, PracticeLaunchRow } from "./skill-ratings";
 import {
@@ -43,10 +44,15 @@ export async function gradeAttemptWithAgent(
   return res.gradedPayload;
 }
 
-const activeDrains = new WeakMap<
-  AttemptStore,
-  Promise<{ completedJobIds: string[]; failedJobIds: string[] }>
->();
+export type RatingDrainResult = {
+  completedJobIds: string[];
+  failedJobIds: string[];
+  /** Another server holds the lock, so this pass looked at nothing. Try again later. */
+  busy?: true;
+};
+
+const activeDrains = new WeakMap<AttemptStore, Promise<RatingDrainResult>>();
+const secondLooks = new WeakSet<AttemptStore>();
 
 export type RatingGrader = (
   db: AttemptStore,
@@ -64,20 +70,27 @@ export async function drainPendingRatingJobs(
     leaseMs?: number;
     retryBackoffMs?: number;
     bypassSingleFlight?: boolean;
+    /** Run another pass after the active one, which may already have skipped a job that is ready now. */
+    afterCurrent?: boolean;
   } = {},
-): Promise<{ completedJobIds: string[]; failedJobIds: string[] }> {
+): Promise<RatingDrainResult> {
   if (!opts.bypassSingleFlight) {
     const existing = activeDrains.get(db);
-    if (existing) return existing;
+    if (existing) {
+      if (!opts.afterCurrent) return existing;
+      await existing.catch(() => {});
+      // A pass that starts from here on sees the current jobs, so joining it is enough.
+      return drainPendingRatingJobs(db, { ...opts, afterCurrent: false });
+    }
   }
 
-  const run = withLlmPriority("background", async () => {
+  const run = withLlmPriority("background", async (): Promise<RatingDrainResult> => {
     const coord = getPlatformContext()?.runCoordinator;
     const leaseMs = opts.leaseMs ?? 30_000;
     const lockKey = `rating-drain:${db.db.location ?? ":default:"}`;
     const lock = coord ? await coord.acquireLock(lockKey, leaseMs) : undefined;
     if (coord && !lock) {
-      return { completedJobIds: [], failedJobIds: [] };
+      return { completedJobIds: [], failedJobIds: [], busy: true };
     }
     try {
     const traceStore = await traces();
@@ -96,8 +109,16 @@ export async function drainPendingRatingJobs(
 
     const completedJobIds: string[] = [];
     const failedJobIds: string[] = [];
+    let secondLookMs = Infinity;
 
     for (const row of candidateRows) {
+      // A grade is permanent, so leave the job pending until the last submission is judged.
+      const pending = await db.get(row.attemptId).catch(() => undefined);
+      const waitMs = pending ? submitVerdictWaitMs(pending, nowBase) : 0;
+      if (waitMs > 0) {
+        secondLookMs = Math.min(secondLookMs, waitMs);
+        continue;
+      }
       const claim = await db.ratings.claimRatingJob({
         attemptId: row.attemptId,
         ownerId,
@@ -185,6 +206,8 @@ export async function drainPendingRatingJobs(
       }
     }
 
+    // The verdict may never arrive, and then nothing else would start another pass.
+    if (secondLookMs < Infinity) kickoffBackgroundRatingDrain(db, secondLookMs);
     return { completedJobIds, failedJobIds };
     } finally {
       await lock?.release().catch(() => {});
@@ -203,7 +226,7 @@ export async function drainPendingRatingJobs(
   }
 }
 
-export function kickoffBackgroundRatingDrain(db: AttemptStore) {
+export function kickoffBackgroundRatingDrain(db: AttemptStore, delayMs = 0) {
   const dispatcher = getPlatformContext()?.jobDispatcher;
   if (dispatcher) {
     void dispatcher
@@ -211,12 +234,23 @@ export function kickoffBackgroundRatingDrain(db: AttemptStore) {
         "rating-drain",
         { location: db.db.location ?? ":default:" },
         async () => {
-          await drainPendingRatingJobs(db);
+          await drainPendingRatingJobs(db, { afterCurrent: true });
         },
+        delayMs > 0 ? { delayMs } : undefined,
       )
       .catch(() => {});
     return;
   }
   if (process.env.NODE_TEST_CONTEXT) return;
-  void drainPendingRatingJobs(db).catch(() => {});
+  if (delayMs > 0) {
+    // One timer is enough: its pass schedules the next one if an attempt is still waiting.
+    if (secondLooks.has(db)) return;
+    secondLooks.add(db);
+    setTimeout(() => {
+      secondLooks.delete(db);
+      void drainPendingRatingJobs(db, { afterCurrent: true }).catch(() => {});
+    }, delayMs).unref();
+    return;
+  }
+  void drainPendingRatingJobs(db, { afterCurrent: true }).catch(() => {});
 }

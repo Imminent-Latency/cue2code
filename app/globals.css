@@ -2538,6 +2538,31 @@ hr {
 .workspace-timer.urgent {
   color: var(--amber);
 }
+.workspace-timer-label {
+  font-size: var(--type-caption);
+  white-space: nowrap;
+}
+.overtime-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  flex-shrink: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--panel-hover);
+  border-top: 1px solid var(--line-strong);
+}
+.overtime-notice p {
+  flex: 1 1 240px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.overtime-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
 .workspace-judge-actions .button {
   font-size: 12px;
   min-height: 34px;
@@ -4688,6 +4713,80 @@ button.insight-timeout-link:hover {
   height: 100%;
   border-radius: 999px;
   background: var(--text-2);
+}
+
+.attempt-time-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--type-caption);
+  line-height: 1.35;
+  color: var(--muted);
+}
+.reflection-recording > .attempt-time-breakdown {
+  flex-shrink: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.attempt-time-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+.attempt-time-total {
+  color: var(--text-2);
+  font-weight: 500;
+}
+.attempt-time-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+.attempt-time-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+.attempt-time-swatch {
+  display: inline-block;
+  width: 8px;
+  height: 4px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.attempt-time-bar {
+  display: flex;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(156, 160, 162, 0.16);
+  overflow: hidden;
+}
+.attempt-time-segment {
+  display: block;
+  height: 100%;
+}
+.attempt-time-swatch.is-before-edit,
+.attempt-time-segment.is-before-edit {
+  background: var(--text-2);
+}
+.attempt-time-swatch.is-writing,
+.attempt-time-segment.is-writing {
+  background: var(--muted);
+}
+.attempt-time-swatch.is-testing,
+.attempt-time-segment.is-testing {
+  background: var(--line-strong);
+}
+.attempt-time-comparison {
+  font-size: var(--type-caption);
+  color: var(--muted);
 }
 
 .trajectory-headline-stat {

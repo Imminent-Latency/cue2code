@@ -33,6 +33,7 @@ export function buildDebriefContext(a: Attempt): Record<string, unknown> {
     source: a.source,
     lastSeq: a.lastSeq,
     budgetMs: a.budgetMs,
+    ...(a.overtimeMs ? { overtimeMs: a.overtimeMs } : {}),
     exposure: a.exposure,
     exposureSource: a.exposureSource ?? "legacy-unspecified",
     exposureMeaning:

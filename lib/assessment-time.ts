@@ -3,6 +3,44 @@ import type { Attempt, EvidenceEvent } from "./types";
 type Timing = Pick<Attempt, "createdAt" | "pauses"> &
   Partial<Pick<Attempt, "endedAt">>;
 
+export const CALIBRATION_OVERTIME_MS = 20 * 60_000;
+
+/**
+ * Overtime for a session, or 0 when the attempt locks at its target. Only rated
+ * sessions before the rating is revealed get it. The saved maximum session
+ * length always wins.
+ */
+export function calibrationOvertimeMs(session: {
+  rated: boolean;
+  revealed: boolean;
+  targetMs: number;
+  maxMinutes?: number;
+}): number {
+  if (!session.rated || session.revealed) return 0;
+  const room =
+    session.maxMinutes === undefined
+      ? CALIBRATION_OVERTIME_MS
+      : session.maxMinutes * 60_000 - session.targetMs;
+  return Math.max(0, Math.min(CALIBRATION_OVERTIME_MS, room));
+}
+
+/** Active time from the start until the attempt locks. */
+export function timeLimitMs(
+  a: Pick<Attempt, "budgetMs" | "overtimeMs">,
+): number {
+  return a.budgetMs + (a.overtimeMs ?? 0);
+}
+
+/**
+ * What the clock may show for the time left before the lock. Overtime stays
+ * hidden until the target passes. Compare `leftMs`, never `shownMs`, with zero
+ * to decide whether the attempt is over.
+ */
+export function visibleClock(leftMs: number, overtimeMs = 0) {
+  const inOvertime = overtimeMs > 0 && leftMs <= overtimeMs;
+  return { inOvertime, shownMs: inOvertime ? leftMs : leftMs - overtimeMs };
+}
+
 /** Wall-clock evidence is immutable; playback uses active solving time. */
 export function solvingTime(a: Timing, at: number): number {
   const end = Math.max(a.createdAt, Math.min(at, a.endedAt ?? Infinity));

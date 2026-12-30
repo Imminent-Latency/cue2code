@@ -2,6 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { tmpdir } from "node:os";
+import { SUBMIT_VERDICT_WAIT_MS } from "../lib/assessment-completion";
+import { CALIBRATION_OVERTIME_MS } from "../lib/assessment-time";
+import type { AttributionOutput } from "../lib/harnesses/rating-attribution";
+import type { AttemptGradedPayload } from "../lib/skill-ratings";
+import { withPlatformContext, type JobDispatcher } from "../lib/platform";
 import { database, store } from "../lib/store";
 import { demoProblem } from "../lib/demo";
 import { GET as getState, POST as createAttempt } from "../app/api/state/route";
@@ -20,6 +25,8 @@ import {
   attributionOutputSchema,
   buildAttemptGradedPayload,
   drainPendingRatingJobs,
+  kickoffBackgroundRatingDrain,
+  type RatingGrader,
   gradeAttemptWithAgent,
 } from "../lib/rating-worker";
 import { AgentRuntime } from "../lib/agents";
@@ -328,6 +335,353 @@ test("integration: prescribed launch manual timebox cap (±5m), stale conflict (
   assert.deepEqual((await restored.ratings.getPreferences()).focusDomains, ["graphs-search"]);
 });
 
+test("integration: POST /api/state assigns calibration overtime only for eligible rated prescribed launches", async () => {
+  const db = await database();
+  await db.db.exec(
+    "DELETE FROM events; DELETE FROM checkpoints; DELETE FROM attempts; DELETE FROM skill_rating_events; DELETE FROM rating_jobs; DELETE FROM practice_launches; DELETE FROM catalog_problems; DELETE FROM memory_uses; DELETE FROM library_meta WHERE key IN ('director_preferences', 'onboarding_state', 'catalog_sync_state');",
+  );
+
+  await postSync(
+    makeRequest("/api/catalog-sync", {
+      action: "ingest-page",
+      skip: 0,
+      totalNum: 1,
+      questions: [
+        {
+          questionFrontendId: "217",
+          title: "Contains Duplicate",
+          titleSlug: "contains-duplicate",
+          difficulty: "Easy",
+          acRate: 63,
+          isPaidOnly: false,
+          topicTags: [{ name: "Hash Table", slug: "hash-table" }],
+        },
+      ],
+    }),
+  );
+
+  const choice = { model: "fixture", effort: "low" };
+  await startPrescription(
+    db,
+    false,
+    {
+      choice,
+      skipDrain: true,
+      run: async (input: any, tools) => {
+        const pick = input.shortlist[0];
+        await tools.handle("inspect_problem", { slug: pick.slug });
+        return {
+          value: {
+            slug: pick.slug,
+            reason: "Calibrate hashing implementation under a clean timed constraint.",
+            minutes: 15,
+            difficultyModifier: 0,
+            kind: "new-challenge",
+            evidenceIds: [],
+            disguiseVerified: true,
+          },
+          ...choice,
+        };
+      },
+    },
+    "cpp",
+  );
+  for (let i = 0; i < 50; i++) {
+    const st = await prescriptionStatus(db, choice, "cpp");
+    if (st.job?.state !== "running") break;
+    for (const r of st.job.requests) {
+      await answerCatalogRequest(db, st.job.id, r.id, containsDuplicate);
+    }
+    await new Promise((r) => setImmediate(r));
+  }
+  const rx = (await prescriptionStatus(db, choice, "cpp")).prescription!;
+
+  const finishAndSkip = async (id: string) => {
+    await mutateAttempt(makeRequest(`/api/attempts/${id}`, { action: "finish" }), {
+      params: Promise.resolve({ id }),
+    });
+    await mutateAttempt(
+      makeRequest(`/api/attempts/${id}`, { action: "skip-checkin", familiarity: "new" }),
+      { params: Promise.resolve({ id }) },
+    );
+  };
+
+  // A start dialog that promised something else is refused before anything is created.
+  const staleRes = await createAttempt(
+    makeRequest("/api/state", {
+      problem: containsDuplicate,
+      budgetMs: 15 * 60_000,
+      language: "cpp",
+      prescriptionId: rx.id,
+      overtimeShown: false,
+    }),
+  );
+  assert.equal(staleRes.status, 409);
+  assert.equal((await db.list()).length, 0);
+
+  // First rated prescribed launch gets calibration overtime.
+  const firstRes = await createAttempt(
+    makeRequest("/api/state", {
+      problem: containsDuplicate,
+      budgetMs: 15 * 60_000,
+      language: "cpp",
+      prescriptionId: rx.id,
+    }),
+  );
+  assert.equal(firstRes.status, 200);
+  const first = (await firstRes.json()).attempt;
+  assert.equal(first.overtimeMs, CALIBRATION_OVERTIME_MS);
+  assert.equal(first.deadline, first.createdAt + 15 * 60_000 + CALIBRATION_OVERTIME_MS);
+  await finishAndSkip(first.id);
+
+  // Self-picked problem gets no overtime even if client passes overtimeMs.
+  const selfRes = await createAttempt(
+    makeRequest("/api/state", {
+      problem: twoSum,
+      budgetMs: 15 * 60_000,
+      language: "java",
+      overtimeMs: CALIBRATION_OVERTIME_MS,
+    }),
+  );
+  assert.equal(selfRes.status, 200);
+  const selfPick = (await selfRes.json()).attempt;
+  assert.equal(selfPick.overtimeMs, undefined);
+  assert.equal(selfPick.deadline, selfPick.createdAt + 15 * 60_000);
+  await finishAndSkip(selfPick.id);
+
+  // Timebox edited by more than 5 minutes becomes unrated and gets no overtime.
+  const editedRes = await createAttempt(
+    makeRequest("/api/state", {
+      problem: containsDuplicate,
+      budgetMs: 25 * 60_000,
+      language: "cpp",
+      prescriptionId: rx.id,
+    }),
+  );
+  assert.equal(editedRes.status, 200);
+  const edited = (await editedRes.json()).attempt;
+  assert.equal(edited.prescription.rated, false);
+  assert.equal(edited.overtimeMs, undefined);
+  assert.equal(edited.deadline, edited.createdAt + 25 * 60_000);
+  await finishAndSkip(edited.id);
+
+  // Saved maxMinutes equal to the target leaves no room for overtime.
+  await postRatings(
+    makeRequest("/api/ratings", {
+      action: "set-preferences",
+      preferences: { focusDomains: [], mutedDomains: [], maxMinutes: 15 },
+    }),
+  );
+  const cappedRes = await createAttempt(
+    makeRequest("/api/state", {
+      problem: containsDuplicate,
+      budgetMs: 15 * 60_000,
+      language: "cpp",
+      prescriptionId: rx.id,
+    }),
+  );
+  assert.equal(cappedRes.status, 200);
+  const capped = (await cappedRes.json()).attempt;
+  assert.equal(capped.prescription.rated, true);
+  assert.equal(capped.overtimeMs, undefined);
+  assert.equal(capped.deadline, capped.createdAt + 15 * 60_000);
+  await finishAndSkip(capped.id);
+});
+
+test("grading waits for a submission still being judged at check-in, then grades its verdict", async () => {
+  const db = await database();
+  const minute = 60_000;
+  const attribution = {
+    rubricRow: 2,
+    accepted: true,
+    primaryDomain: "hashing-prefix",
+    secondaryDomain: null,
+    usedOptimalAlternative: false,
+    statedComplexity: { time: "unsure", space: "unsure" },
+    conceptsApplied: [],
+    conceptsMissed: [],
+  } satisfies AttributionOutput;
+  const drain = (now: number) =>
+    drainPendingRatingJobs(db, {
+      bypassSingleFlight: true,
+      now,
+      gradeFn: async (_db, attempt, launch) =>
+        buildAttemptGradedPayload({
+          attempt,
+          launch,
+          attribution,
+          concepts: new Map(),
+        }),
+    });
+  const act = async (id: string, body: unknown) => {
+    const res = await mutateAttempt(makeRequest(`/api/attempts/${id}`, body), {
+      params: Promise.resolve({ id }),
+    });
+    assert.equal(res.status, 200, await res.clone().text());
+  };
+  // Submits one minute into overtime, runs out of time and checks in before the verdict.
+  const submitAndCheckIn = async (keepOthers = false) => {
+    if (!keepOthers)
+      await db.db.exec(
+        "DELETE FROM events; DELETE FROM checkpoints; DELETE FROM attempts; DELETE FROM skill_rating_events; DELETE FROM rating_jobs; DELETE FROM practice_launches;",
+      );
+    const start = Date.now() - 16 * minute;
+    const attempt = await db.create(
+      containsDuplicate,
+      15 * minute,
+      false,
+      start,
+      "java",
+      {
+        prescriptionId: crypto.randomUUID(),
+        intent: {
+          slotIndex: 0,
+          slotKind: "onboarding",
+          targetDomain: "hashing-prefix",
+          targetFacet: "implementation",
+          targetDifficultyBand: [800, 900],
+        },
+        prescribedMinutes: 15,
+        rated: true,
+        overtimeMs: CALIBRATION_OVERTIME_MS,
+      },
+    );
+    const at = Date.now();
+    const jobId = crypto.randomUUID();
+    await db.append(attempt.id, [{ seq: 1, at, type: "submit", jobId }]);
+    const job = {
+      id: jobId,
+      kind: "submit",
+      state: "judging",
+      source: attempt.source,
+      seq: 1,
+      createdAt: at,
+    };
+    await act(attempt.id, { action: "job", job });
+    await act(attempt.id, { action: "finish" });
+    await act(attempt.id, { action: "skip-checkin", familiarity: "new" });
+    return { id: attempt.id, job };
+  };
+
+  const judged = await submitAndCheckIn();
+  // Deferring the job asks the host for a second look when the wait ends.
+  const delays: Array<number | undefined> = [];
+  const jobDispatcher: JobDispatcher = {
+    async dispatch(_kind, _payload, _fallback, options) {
+      delays.push(options?.delayMs);
+      return { dispatched: true };
+    },
+  };
+  await withPlatformContext({ jobDispatcher }, async () => {
+    assert.deepEqual((await drain(Date.now())).completedJobIds, []);
+  });
+  assert.equal(delays.length, 1);
+  assert.ok(delays[0]! > 0 && delays[0]! <= SUBMIT_VERDICT_WAIT_MS);
+  const [waiting] = await db.ratings.listJobs();
+  assert.equal(waiting.status, "pending");
+  assert.equal(waiting.attempts, 0);
+  await act(judged.id, {
+    action: "job",
+    job: {
+      ...judged.job,
+      state: "complete",
+      summary: { verdict: "Accepted" },
+    },
+  });
+  assert.deepEqual((await drain(Date.now())).completedJobIds, [judged.id]);
+  const [graded] = await db.ratings.listEvents();
+  assert.equal((graded.payload as AttemptGradedPayload).updates[0].score, 1);
+
+  // With no verdict inside the wait, the attempt is left ungraded instead of counted as a miss.
+  const lost = await submitAndCheckIn();
+  const expired = Date.now() + SUBMIT_VERDICT_WAIT_MS + 1;
+  await withPlatformContext({ jobDispatcher }, async () => {
+    assert.deepEqual((await drain(expired)).completedJobIds, [lost.id]);
+  });
+  assert.equal(delays.length, 1);
+  const [ungraded] = await db.ratings.listEvents();
+  assert.deepEqual((ungraded.payload as AttemptGradedPayload).updates, []);
+  assert.equal((await db.ratings.replayState()).prescribedGradedCount, 0);
+
+  // A pass that cannot get the lock says so, instead of looking finished.
+  await withPlatformContext(
+    {
+      runCoordinator: {
+        acquireLock: async () => null,
+        registerAbort: () => ({
+          signal: new AbortController().signal,
+          release: async () => {},
+        }),
+        requestAbort: async () => true,
+        isAbortRequested: async () => false,
+      },
+    },
+    async () => {
+      assert.deepEqual(await drain(Date.now()), {
+        completedJobIds: [],
+        failedJobIds: [],
+        busy: true,
+      });
+    },
+  );
+
+  // A verdict that arrives while a drain is busy with another attempt still gets graded.
+  const accept = (sent: { id: string; job: object }) =>
+    act(sent.id, {
+      action: "job",
+      job: { ...sent.job, state: "complete", summary: { verdict: "Accepted" } },
+    });
+  const skipped = await submitAndCheckIn();
+  const busy = await submitAndCheckIn(true);
+  await accept(busy);
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const gradeFn: RatingGrader = async (_db, attempt, launch) => {
+    if (attempt.id === busy.id) {
+      started.resolve();
+      await release.promise;
+    }
+    return buildAttemptGradedPayload({
+      attempt,
+      launch,
+      attribution,
+      concepts: new Map(),
+    });
+  };
+  const current = drainPendingRatingJobs(db, { gradeFn });
+  await started.promise;
+  await accept(skipped);
+  const next = drainPendingRatingJobs(db, { gradeFn, afterCurrent: true });
+  release.resolve();
+  assert.deepEqual((await current).completedJobIds, [busy.id]);
+  assert.deepEqual((await next).completedJobIds, [skipped.id]);
+});
+
+test("without a job host, one local timer takes the second look at waiting grades", async (t) => {
+  const db = await database();
+  let passes = 0;
+  t.mock.method(db.ratings, "listCandidateRatingJobs", async () => {
+    passes += 1;
+    return [];
+  });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  // Background work is off under the test runner, so lift that only while scheduling.
+  const testContext = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  try {
+    kickoffBackgroundRatingDrain(db, SUBMIT_VERDICT_WAIT_MS);
+    kickoffBackgroundRatingDrain(db, SUBMIT_VERDICT_WAIT_MS);
+  } finally {
+    process.env.NODE_TEST_CONTEXT = testContext;
+  }
+  t.mock.timers.tick(SUBMIT_VERDICT_WAIT_MS - 1);
+  assert.equal(passes, 0);
+  t.mock.timers.tick(1);
+  for (let i = 0; i < 50 && passes === 0; i++)
+    await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(passes, 1);
+});
+
 test("attributionOutputSchema produces strict OpenAI JSON Schema and accepts null domains", () => {
   const jsonSchema = z.toJSONSchema(attributionOutputSchema);
   const checkStrict = (node: any, loc = "$") => {
@@ -495,7 +849,7 @@ test("gradeAttemptWithAgent passes timing/rubric/catalogue context, tolerates in
   const evalPayload = turnInputs[0].payload;
   assert.equal(evalPayload.timing.budgetMs, 15 * 60_000);
   assert.equal(evalPayload.timing.acceptedInTimebox, true);
-  assert.equal(evalPayload.rubricDefinitions["2"].includes("budgetMs"), true);
+  assert.match(evalPayload.rubricDefinitions["2"], /before the time limit/);
   assert.ok(
     evalPayload.allowedConceptSlugs.some((c: any) => c.slug === "hash-map-set"),
   );
