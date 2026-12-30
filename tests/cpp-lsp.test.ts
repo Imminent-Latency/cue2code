@@ -1,5 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   CppLspServer,
   cppLsp,
@@ -272,6 +276,46 @@ public:
   } finally {
     await server.close();
   }
+});
+
+test("close() stops a clangd that ignores SIGTERM", { skip: process.platform === "win32" }, async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "cue2code-stubborn-clangd-"));
+  const pidFile = path.join(dir, "pid");
+  const binary = path.join(dir, "clangd");
+  // The ignored signal stays ignored after exec, so `sleep` survives SIGTERM too.
+  writeFileSync(
+    binary,
+    `#!/bin/sh\n[ "$1" = "--version" ] && echo "clangd fake" && exit 0\ntrap '' TERM\necho $$ > "${pidFile}.tmp" && mv "${pidFile}.tmp" "${pidFile}"\nexec sleep 30\n`,
+  );
+  chmodSync(binary, 0o755);
+  const previous = process.env.C2C_CLANGD_BIN;
+  process.env.C2C_CLANGD_BIN = binary;
+  let pid = 0;
+  const alive = () => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  t.after(() => {
+    if (pid && alive()) process.kill(pid, "SIGKILL");
+    if (previous === undefined) delete process.env.C2C_CLANGD_BIN;
+    else process.env.C2C_CLANGD_BIN = previous;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const server = new CppLspServer();
+  const startup = server.prepare().catch(() => {});
+  // Real process start and exit, so these poll real time.
+  for (let i = 0; i < 250 && !existsSync(pidFile); i++) await sleep(20);
+  pid = Number(readFileSync(pidFile, "utf8"));
+  assert.ok(alive());
+
+  await server.close();
+  await startup;
+  for (let i = 0; i < 100 && alive(); i++) await sleep(20);
+  assert.equal(alive(), false);
 });
 
 test("CppLspServer ping() verifies live clangd and restarts if exited, and cooldown() respects minIdleMs", async () => {
