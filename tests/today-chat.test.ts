@@ -454,6 +454,21 @@ test("an unfinished session keeps its problem, and a failed turn saves nothing",
   );
   assert.deepEqual(await store.todayChat.listByDay(dayKey), []);
 
+  // The learner's message must not survive when saving the reply fails.
+  const append = store.todayChat.append.bind(store.todayChat);
+  const failing = t.mock.method(
+    store.todayChat,
+    "append",
+    async (input: Parameters<typeof append>[0]) => {
+      if (input.role === "assistant") throw new Error("disk full");
+      return append(input);
+    },
+  );
+  await assert.rejects(send(runtime.run), /disk full/);
+  assert.equal(failing.mock.callCount(), 2);
+  failing.mock.restore();
+  assert.deepEqual(await store.todayChat.listByDay(dayKey), []);
+
   const sent = await send(runtime.run);
   assert.deepEqual(sent.messages.map((m) => m.role), ["user", "assistant"]);
   const reply = sent.assistantMessage!;

@@ -437,26 +437,28 @@ export async function sendTodayChatMessage(
     blocks.push({ type: "action-row", actions });
   }
 
-  // Saved together with the reply, so a failed turn can be sent again without a duplicate.
-  const userMessage = await db.todayChat.append({
-    dayKey: validDay,
-    role: "user",
-    text: input.message.trim(),
-    blocks: [],
-  });
-  const assistantMessage = await db.todayChat.append({
-    dayKey: validDay,
-    role: "assistant",
-    text: refused
-      ? "You still have an unfinished session. Finish it from the card below, and then I can find you a different problem."
-      : result.reply,
-    blocks,
-    meta: {
-      ...(result.spoilerLeaked ? { spoilerLeaked: true } : {}),
-      ...(result.rewritten ? { rewritten: true } : {}),
-      ...(result.override && !refused ? { overrideApplied: true } : {}),
-    },
-  });
+  // Both are saved or neither is, so a failed turn can be sent again without a duplicate.
+  const { userMessage, assistantMessage } = await db.transaction(async () => ({
+    userMessage: await db.todayChat.append({
+      dayKey: validDay,
+      role: "user",
+      text: input.message.trim(),
+      blocks: [],
+    }),
+    assistantMessage: await db.todayChat.append({
+      dayKey: validDay,
+      role: "assistant",
+      text: refused
+        ? "You still have an unfinished session. Finish it from the card below, and then I can find you a different problem."
+        : result.reply,
+      blocks,
+      meta: {
+        ...(result.spoilerLeaked ? { spoilerLeaked: true } : {}),
+        ...(result.rewritten ? { rewritten: true } : {}),
+        ...(result.override && !refused ? { overrideApplied: true } : {}),
+      },
+    }),
+  }));
 
   return {
     dayKey: validDay,
