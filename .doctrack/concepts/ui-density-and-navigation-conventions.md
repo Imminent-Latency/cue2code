@@ -85,7 +85,7 @@ The presentation rules below govern every Cue2Code page across six UI quality pa
 - Multi-step setups use the onboarding shell with header step chips, single card, and Back/Next footer, advancing automatically on completion (e.g., `/extension` via `ConnectionLine`).
 - Steps that contain their own primary action demote the footer advance button to secondary so two primary CTAs never compete.
 - Browser extension options display one row and permission state per site, keeping host sign-in instructions inside Cue2Code onboarding.
-- Settings list cards place card actions in `.settings-row` headers above items, while typed confirmations expand inline (`.profile-manage-row.confirming`).
+- Settings list cards place card actions in `.settings-row` headers above items, while typed confirmations and the new profile form expand inline (`.profile-manage-row.confirming`, `.profile-create-row`). A dialog never opens a second dialog.
 - Explanatory paragraphs belong in footer disclosures (`"About these logs"`, `"About these reports"`, `"About this dataset"`) rather than above primary content.
 - Toast notifications (`components/overlay-toast.tsx`) anchor bottom-right on normal pages and top-right below toolbars in full-height session views to avoid blocking Run, Submit, or Report controls.
 - Truncated labels always recover full text via `title` attributes or expanded views.

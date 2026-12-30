@@ -84,6 +84,7 @@ flowchart TD
 | [[decisions/chose-modular-dockable-workbench\|Chose Modular Dockable Workbench]] |
 | [[decisions/chose-global-report-inspector-over-inline-flags\|Chose Global Report Inspector over Inline Flags]] |
 | [[decisions/chose-condensed-nested-layouts-over-long-pages\|Chose Condensed, Nested Layouts over Long Pages]] |
+| [[decisions/chose-calibration-overtime-with-a-hidden-clock\|Chose Calibration Overtime with a Hidden Clock]] |
 | [[decisions/chose-one-control-per-action-and-merged-row-cards\|Chose One Control per Action and Merged Row Cards]] |
 | [[decisions/chose-near-neutral-ramp-and-single-accent\|Chose a Near-Neutral Ramp and a Single Accent]] |
 | [[decisions/chose-c-squared-placeholder-logo\|Chose the "c squared" Mark as a Placeholder Logo]] |
@@ -297,6 +298,8 @@ flowchart TD
 | components/practice-library.tsx                            | leetcode-bridge-and-catalog      | practice-library-and-history      |
 | lib/recording.ts                                           | assessment-and-recording         | event-recorder-and-clock          |
 | lib/assessment-time.ts                                     | assessment-and-recording         | event-recorder-and-clock          |
+| lib/attempt-phases.ts                                      | assessment-and-recording         | event-recorder-and-clock          |
+| components/attempt-time-breakdown.tsx                      | coaching-and-reflection          | reflection-and-coaching-ui        |
 | lib/revisit-clock.ts                                       | assessment-and-recording         | attempt-api-and-lifecycle         |
 | app/api/attempts/[id]/route.ts                             | assessment-and-recording         | attempt-api-and-lifecycle         |
 | components/assessment-menu.tsx                             | assessment-and-recording         | attempt-api-and-lifecycle         |
@@ -430,12 +433,14 @@ flowchart TD
 | lib/harnesses/rating-attribution/schema.ts                 | ratings-memory-and-prescription  | rating-attribution-harness        |
 | lib/prescription.ts                                        | ratings-memory-and-prescription  | prescription-planner              |
 | lib/prescription-types.ts                                  | ratings-memory-and-prescription  | prescription-planner              |
+| lib/chat-style.ts                                          | ratings-memory-and-prescription  | prescription-planner              |
 | lib/recommendation.ts                                      | ratings-memory-and-prescription  | prescription-planner              |
 | app/api/prescription/route.ts                              | ratings-memory-and-prescription  | prescription-planner              |
 | lib/harnesses/prescription-steerer/index.ts                | ratings-memory-and-prescription  | prescription-steerer              |
 | lib/harnesses/prescription-steerer/policy.ts               | ratings-memory-and-prescription  | prescription-steerer              |
 | lib/harnesses/prescription-steerer/runner.ts               | ratings-memory-and-prescription  | prescription-steerer              |
 | lib/harnesses/prescription-steerer/schema.ts               | ratings-memory-and-prescription  | prescription-steerer              |
+| components/cue-thinking.tsx                                | ratings-memory-and-prescription  | prescription-ui-and-coach         |
 | components/problem-prescription.tsx                        | ratings-memory-and-prescription  | prescription-ui-and-coach         |
 | components/prescription-coach.tsx                          | ratings-memory-and-prescription  | prescription-ui-and-coach         |
 | components/progress-view.tsx                               | ratings-memory-and-prescription  | progress-and-skill-visuals        |

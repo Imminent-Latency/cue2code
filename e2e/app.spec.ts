@@ -10,7 +10,7 @@ test("onboarding skip, demo exercise run, Finish & review reflection, and Progre
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await dismissOnboardingIfPresent(page);
 
-  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cue" })).toBeVisible();
   await page.getByRole("button", { name: "Try demo exercise" }).click();
 
   await expect(page.getByText("First repeated reading")).toBeVisible();
@@ -49,6 +49,69 @@ test("onboarding skip, demo exercise run, Finish & review reflection, and Progre
   ).toHaveAttribute("aria-selected", "true");
 
   expect(pageErrors).toEqual([]);
+});
+
+test.describe("browser language and time zone differ from the server", () => {
+  test.use({ locale: "de-DE", timezoneId: "Asia/Tokyo" });
+
+  test("Today shows the date in the browser's language and time zone", async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (e) => pageErrors.push(e.message));
+
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await dismissOnboardingIfPresent(page);
+
+    const now = new Date();
+    const inTokyo = (options: Intl.DateTimeFormatOptions) =>
+      now.toLocaleDateString("de-DE", { ...options, timeZone: "Asia/Tokyo" });
+    await expect(page.locator(".date-chip span")).toHaveText(
+      inTokyo({ weekday: "long" }),
+    );
+    await expect(page.locator(".date-chip strong")).toHaveText(
+      inTokyo({ month: "long", day: "numeric" }),
+    );
+    expect(pageErrors).toEqual([]);
+  });
+});
+
+test("Cue chat loads its thread over a slow connection without reloading it", async ({
+  page,
+}) => {
+  let loads = 0;
+  await page.route("**/api/today-chat?*", async (route) => {
+    loads += 1;
+    const dayKey = new URL(route.request().url()).searchParams.get("day");
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await route
+      .fulfill({
+        json: {
+          dayKey,
+          messages: [
+            {
+              id: "slow-1",
+              dayKey,
+              seq: 1,
+              role: "assistant",
+              text: "Saved reply from a slow server",
+              blocks: [],
+              createdAt: Date.now(),
+            },
+          ],
+        },
+      })
+      .catch(() => {});
+  });
+
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await dismissOnboardingIfPresent(page);
+  await expect(page.getByText("Saved reply from a slow server")).toBeVisible();
+
+  // The page clock ticks every 250 ms. An idle page must not load the thread again.
+  const settled = loads;
+  await page.waitForTimeout(1_500);
+  expect(loads).toBe(settled);
 });
 
 test("Settings Connections tabs, /extension wizard, and /settings/ide preferences", async ({

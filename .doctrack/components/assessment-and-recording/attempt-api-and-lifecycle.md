@@ -5,7 +5,7 @@ files:
   - app/api/attempts/[id]/route.ts
   - components/assessment-menu.tsx
   - lib/revisit-clock.ts
-last_updated: 2026-12-29
+last_updated: 2026-12-30
 status: active
 tags:
   - doctrack/type/component
@@ -74,7 +74,8 @@ flowchart TD
   - **`"start-revisit"`**: Requires sealed `phase` in `["review", "learn", "complete"]`, validates `nextAssessmentGate`, cancels active runs on `id`, completes the parent (`"complete"` with `sealed: true`), and opens an unrated `Attempt`.
 
 > [!info]- Details: Revisit clock calculation and seed fields
-> - `computeRevisitPlan(parent)` (`lib/revisit-clock.ts`) keeps remaining active time when `>= 5m` remains, otherwise grants a `10m` bonus clock capped to budget with a `5m` floor, seeding the revisit with `revisitOf`, `rated: false`, `prescribed: false`, `exposure: "revisit"`, and code from `parent.source` or starter via `startFrom`.
+> - `computeRevisitPlan(parent)` (`lib/revisit-clock.ts`) keeps remaining active time when `>= 5m` remains, otherwise grants a `10m` bonus clock capped to budget with a `5m` floor, seeding the revisit with `revisitOf`, `rated: false`, `prescribed: false`, `exposure: "revisit"`, and code from `parent.source`.
+> - `startFrom: "starter"` is a redo. It opens the first attempt's `initialSource` with that attempt's full target (`computeRedoPlan`, `clockSource: "full"`) and omits `direction` and `priorComplexity`, which could give away the approach. `resolveAttemptChainRootId` finds the first attempt, including in older chains without `rootAttemptId`. If that attempt is gone, the route refuses before it closes the parent.
 
 ### Secondary Assessment Menu (`components/assessment-menu.tsx`)
 - **`AssessmentMenu`** (`"use client"`): Mantine `Menu` (`width={320}`, `position="bottom-end"`, `offset={8}`) triggered by an `ActionIcon` (`className="submit-options"`, `ChevronDown`).

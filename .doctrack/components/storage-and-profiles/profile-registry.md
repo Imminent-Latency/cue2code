@@ -11,7 +11,7 @@ files:
   - app/api/profiles/route.ts
   - components/profile-switcher.tsx
   - tests/hosted-profiles.test.ts
-last_updated: 2026-12-14
+last_updated: 2026-12-29
 status: active
 tags:
   - doctrack/type/component
@@ -94,6 +94,7 @@ Every profile isolates its own databases, backups, snapshots, and AoC workspaces
 > - Open-attempt `localStorage` keys map `c2c-open-attempt`/`c2c-test-open-attempt` (default, plus legacy `duo-*`) and `c2c-practice-open-attempt-${profileId}`/`c2c-test-open-attempt-${profileId}` (named profiles); `captureBrowserData` and `finishDataChange` migrate `duo-*` split keys, help drafts, and intake drafts using `normalizeBrowserDataKey()`.
 > - `menuExtras` appends Settings, Docs, and host account entries after profile items: with extras, the trigger stays enabled while busy (disabling profile actions only) or displays `"Menu"` before profiles load, and hides profile actions when a single profile has `managementAvailable` = `false`.
 > - `settings` renders one bordered card (`"New profile"` in row 1) matching `"Manage profiles"`; typed deletion sets class `confirming` with `<label class="profile-delete-prompt">` above the input, `"Delete profile"`, and `"Cancel"` inside the 520px dialog.
+> - `"New profile"` opens a form as the last row of the profile list (`.profile-create-row`), in the Settings card and in the `"Manage profiles"` dialog. The menu's `"New profile"` item opens that dialog with the form showing. There is no separate create dialog: two sibling Mantine modals share a z-index, so the one rendered first was hidden behind the other.
 
 ## Relationships
 - **Depends on**: [[features/agent-runtime-and-harness|Agent Runtime and Harness]] (`agent-settings-store`, `agent-traces`), [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]] (`skill-ratings`)

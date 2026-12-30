@@ -86,6 +86,7 @@ export function hasActiveRun(key: string): boolean {
 }
 
 export const PRESCRIPTION_COACH_RUN_KEY = "prescription:coach";
+export const TODAY_CHAT_RUN_KEY = "today:chat";
 
 export function registerActiveRun(key: string): {
   runId: string;

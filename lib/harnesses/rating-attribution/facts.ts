@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { acceptedSubmission } from "../../assessment-completion";
-import { solvingTime } from "../../assessment-time";
+import { solvingTime, timeLimitMs } from "../../assessment-time";
 import {
   CONCEPT_CATALOGUE,
   conceptOutcomeFromRubric,
@@ -33,11 +33,29 @@ export function computeVerifiedSubmissionFacts(attempt: Attempt) {
       (!latestSubmit.sourceVerification.matches ||
         !latestSubmit.sourceVerification.questionMatches),
   );
+  // LeetCode's FAILURE state means its judge broke. The bridge still saves a message as the verdict.
+  const judgeBroke = (job: Attempt["jobs"][number]) =>
+    job.result?.state === "FAILURE" || job.summary?.verdict === "FAILURE";
+  const hasVerdict = (job: Attempt["jobs"][number]) =>
+    Boolean(job.summary?.verdict) && !judgeBroke(job);
+  const failedWithoutVerdict = (job: Attempt["jobs"][number]) =>
+    !hasVerdict(job) &&
+    (job.state === "unknown" ||
+      Boolean(job.error) ||
+      judgeBroke(job) ||
+      // Grading waits for submissions, so one still unjudged here never got a verdict.
+      (job.kind === "submit" && ["sending", "judging"].includes(job.state)));
+  // A judged submission is evidence, so a later failed one cannot erase it.
+  const noJudgeEvidence =
+    !verifiedAccepted &&
+    ((!attempt.jobs.some(hasVerdict) &&
+      attempt.jobs.some(failedWithoutVerdict)) ||
+      (!submits.some(hasVerdict) && submits.some(failedWithoutVerdict)));
   const wrongSubmits = submits.filter(
     (j) =>
       j.state === "complete" &&
-      j.summary?.verdict &&
-      j.summary.verdict !== "Accepted",
+      hasVerdict(j) &&
+      j.summary?.verdict !== "Accepted",
   ).length;
   const acceptedEvent = verifiedAccepted
     ? attempt.events.find((e) => e.jobId === verifiedAccepted.id)
@@ -47,10 +65,14 @@ export function computeVerifiedSubmissionFacts(attempt: Attempt) {
     acceptedTimestamp !== undefined
       ? solvingTime(attempt, acceptedTimestamp)
       : null;
+  const limitMs = timeLimitMs(attempt);
   const acceptedInTimebox = Boolean(
-    verifiedAccepted &&
+    verifiedAccepted && acceptedAtMs !== null && acceptedAtMs <= limitMs,
+  );
+  const acceptedInOvertime = Boolean(
+    acceptedInTimebox &&
       acceptedAtMs !== null &&
-      acceptedAtMs <= attempt.budgetMs,
+      acceptedAtMs > attempt.budgetMs,
   );
   const manualOutsideHelp = attempt.events.some(
     (e) => e.type === "assistance" && !e.assistanceId,
@@ -59,8 +81,10 @@ export function computeVerifiedSubmissionFacts(attempt: Attempt) {
     verifiedAccepted,
     latestSubmit,
     latestSourceMismatch,
+    noJudgeEvidence,
     accepted: Boolean(verifiedAccepted),
     acceptedInTimebox,
+    acceptedInOvertime,
     acceptedAtMs,
     wrongSubmits,
     manualOutsideHelp,
@@ -132,9 +156,11 @@ export function buildAttributionPayload(
       timing: {
         budgetMs: attempt.budgetMs,
         budgetMinutes: Math.round(attempt.budgetMs / 60_000),
+        limitMs: timeLimitMs(attempt),
         activeSolvingMs,
         acceptedAtMs: facts.acceptedAtMs,
         acceptedInTimebox: facts.acceptedInTimebox,
+        acceptedInOvertime: facts.acceptedInOvertime,
       },
       rubricDefinitions: RUBRIC_DEFINITIONS,
       allowedConceptSlugs: CONCEPT_CATALOGUE.map((c) => ({
@@ -177,7 +203,7 @@ export function buildAttemptGradedPayload(args: {
       ? ({ time: "unsure", space: "unsure" } as const)
       : attribution.statedComplexity;
 
-  if (facts.latestSourceMismatch) {
+  if (facts.latestSourceMismatch || facts.noJudgeEvidence) {
     return {
       updates: [],
       familiarity,
@@ -322,10 +348,18 @@ export function buildAttemptGradedPayload(args: {
     }
   }
 
+  const nearMiss =
+    (attempt.overtimeMs ?? 0) <= 0 &&
+    !accepted &&
+    attempt.endedAt !== undefined &&
+    attempt.endedAt >= attempt.deadline &&
+    row === 5;
+
   return {
     updates,
     familiarity,
     primaryDomain: resolvedPrimary,
+    ...(nearMiss ? { nearMiss: true as const } : {}),
     statedComplexity,
     conceptOutcomes,
   };

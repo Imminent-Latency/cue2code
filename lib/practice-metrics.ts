@@ -1,3 +1,4 @@
+import { acceptedSubmission } from "./assessment-completion";
 import { solvingTime } from "./assessment-time";
 import { groupAttemptChains, resolveAttemptChainRootId } from "./revisit-chain";
 import type { DomainId } from "./skill-ratings";
@@ -687,8 +688,9 @@ export type DifficultyPacingStat = {
   total: number;
   accepted: number;
   timedOut: number;
-  avgSolvingMs: number;
-  avgBudgetMs: number;
+  avgToAcceptedMs: number;
+  avgActiveMs: number;
+  avgTargetMs: number;
 };
 
 export type CheckCoverageStat = {
@@ -702,14 +704,20 @@ export type CheckCoverageStat = {
 export type PracticeInsightsDto = {
   pacing: {
     finishedCount: number;
-    avgSolvingMs: number;
-    medianSolvingMs: number;
-    avgBudgetMs: number;
-    avgBudgetUtilization: number;
-    withinBudgetCount: number;
+    solvedCount: number;
+    avgToAcceptedMs: number;
+    medianToAcceptedMs: number;
+    avgActiveMs: number;
+    solvedInTargetCount: number;
+    solvedInOvertimeCount: number;
     timedOutCount: number;
+    stoppedEarlyCount: number;
     timedOutAttemptIds: string[];
     byDifficulty: DifficultyPacingStat[];
+    redos: {
+      count: number;
+      solvedCount: number;
+    };
   };
   independence: {
     totalAttempts: number;
@@ -788,11 +796,13 @@ export function buildPracticeInsights(
     }))
     .filter((entry) => entry.finished.length > 0);
 
-  const solveTimes: number[] = [];
-  let sumSolveMs = 0;
-  let sumBudgetMs = 0;
-  let sumUtil = 0;
-  let withinBudgetCount = 0;
+  const acceptedTimes: number[] = [];
+  let pacingFinishedCount = 0;
+  let sumToAcceptedMs = 0;
+  let sumActiveMs = 0;
+  let solvedInTargetCount = 0;
+  let solvedInOvertimeCount = 0;
+  let stoppedEarlyCount = 0;
   const timedOutAttemptIds: string[] = [];
 
   const diffBuckets = new Map<
@@ -801,38 +811,47 @@ export function buildPracticeInsights(
       total: number;
       accepted: number;
       timedOut: number;
-      solveSum: number;
-      budgetSum: number;
+      toAcceptedSum: number;
+      activeSum: number;
+      targetSum: number;
     }
   >(
     (["Easy", "Medium", "Hard"] as const).map((diff) => [
       diff,
-      { total: 0, accepted: 0, timedOut: 0, solveSum: 0, budgetSum: 0 },
+      {
+        total: 0,
+        accepted: 0,
+        timedOut: 0,
+        toAcceptedSum: 0,
+        activeSum: 0,
+        targetSum: 0,
+      },
     ]),
   );
 
-  let referenceFreeCount = 0;
-  let totalLookups = 0;
-  let cleanCompileCount = 0;
-  let submittedCount = 0;
-  let firstSubmitAcceptedCount = 0;
-  let totalRuns = 0;
+  for (const chain of chains) {
+    const root = chain[0]!;
+    if (root.endedAt === undefined) continue;
 
-  for (const { root, finished: chainFinished } of finishedChains) {
-    const activeMs = chainFinished.reduce(
-      (sum, r) => sum + solvingTime(r, r.endedAt!),
-      0,
-    );
-    const timedOutAttempt = chainFinished.find((r) => r.endedAt! >= r.deadline);
-    const timedOut = Boolean(timedOutAttempt);
-    const util = root.budgetMs > 0 ? Math.min(1.5, activeMs / root.budgetMs) : 0;
+    // Practice history is loaded without events, so the accepted time comes from the judge job.
+    const accepted = acceptedSubmission(root.jobs);
+    const toAcceptedMs = accepted ? solvingTime(root, accepted.createdAt) : null;
+    const activeMs = solvingTime(root, root.endedAt);
+    const solved = toAcceptedMs !== null;
+    const timedOut = !solved && root.endedAt >= root.deadline;
 
-    solveTimes.push(activeMs);
-    sumSolveMs += activeMs;
-    sumBudgetMs += root.budgetMs;
-    sumUtil += util;
-    if (timedOutAttempt) timedOutAttemptIds.push(timedOutAttempt.id);
-    else withinBudgetCount += 1;
+    pacingFinishedCount += 1;
+    sumActiveMs += activeMs;
+    if (toAcceptedMs !== null) {
+      acceptedTimes.push(toAcceptedMs);
+      sumToAcceptedMs += toAcceptedMs;
+      if (toAcceptedMs <= root.budgetMs) solvedInTargetCount += 1;
+      else solvedInOvertimeCount += 1;
+    } else if (timedOut) {
+      timedOutAttemptIds.push(root.id);
+    } else {
+      stoppedEarlyCount += 1;
+    }
 
     const diffKey =
       root.problem.difficulty === "Easy" ||
@@ -843,12 +862,61 @@ export function buildPracticeInsights(
     if (diffKey) {
       const bucket = diffBuckets.get(diffKey)!;
       bucket.total += 1;
-      if (chainFinished.some((r) => isCodeAccepted(r))) bucket.accepted += 1;
+      bucket.activeSum += activeMs;
+      bucket.targetSum += root.budgetMs;
+      if (toAcceptedMs !== null) {
+        bucket.accepted += 1;
+        bucket.toAcceptedSum += toAcceptedMs;
+      }
       if (timedOut) bucket.timedOut += 1;
-      bucket.solveSum += activeMs;
-      bucket.budgetSum += root.budgetMs;
     }
+  }
 
+  let redoCount = 0;
+  let redoSolvedCount = 0;
+  for (const attempt of real) {
+    if (attempt.endedAt === undefined) continue;
+    if (attempt.revisitOf?.startFrom !== "starter") continue;
+    redoCount += 1;
+    if (acceptedSubmission(attempt.jobs)) redoSolvedCount += 1;
+  }
+
+  acceptedTimes.sort((a, b) => a - b);
+  const solvedCount = acceptedTimes.length;
+  const medianToAcceptedMs =
+    solvedCount === 0
+      ? 0
+      : solvedCount % 2 === 1
+        ? acceptedTimes[(solvedCount - 1) / 2]
+        : Math.round(
+            (acceptedTimes[solvedCount / 2 - 1] +
+              acceptedTimes[solvedCount / 2]) /
+              2,
+          );
+
+  const byDifficulty: DifficultyPacingStat[] = (
+    ["Easy", "Medium", "Hard"] as const
+  ).map((difficulty) => {
+    const b = diffBuckets.get(difficulty)!;
+    return {
+      difficulty,
+      total: b.total,
+      accepted: b.accepted,
+      timedOut: b.timedOut,
+      avgToAcceptedMs: b.accepted ? Math.round(b.toAcceptedSum / b.accepted) : 0,
+      avgActiveMs: b.total ? Math.round(b.activeSum / b.total) : 0,
+      avgTargetMs: b.total ? Math.round(b.targetSum / b.total) : 0,
+    };
+  });
+
+  let referenceFreeCount = 0;
+  let totalLookups = 0;
+  let cleanCompileCount = 0;
+  let submittedCount = 0;
+  let firstSubmitAcceptedCount = 0;
+  let totalRuns = 0;
+
+  for (const { finished: chainFinished } of finishedChains) {
     const helpCount = chainFinished.reduce(
       (sum, r) => sum + (r.javaHelp?.length ?? 0),
       0,
@@ -880,32 +948,7 @@ export function buildPracticeInsights(
     }
   }
 
-  solveTimes.sort((a, b) => a - b);
-  const medianSolvingMs =
-    solveTimes.length === 0
-      ? 0
-      : solveTimes.length % 2 === 1
-        ? solveTimes[(solveTimes.length - 1) / 2]
-        : Math.round(
-            (solveTimes[solveTimes.length / 2 - 1] +
-              solveTimes[solveTimes.length / 2]) /
-              2,
-          );
-
   const nFinished = finishedChains.length;
-  const byDifficulty: DifficultyPacingStat[] = (
-    ["Easy", "Medium", "Hard"] as const
-  ).map((difficulty) => {
-    const b = diffBuckets.get(difficulty)!;
-    return {
-      difficulty,
-      total: b.total,
-      accepted: b.accepted,
-      timedOut: b.timedOut,
-      avgSolvingMs: b.total ? Math.round(b.solveSum / b.total) : 0,
-      avgBudgetMs: b.total ? Math.round(b.budgetSum / b.total) : 0,
-    };
-  });
 
   const checks = {
     approach: emptyCheckCoverage(),
@@ -963,17 +1006,25 @@ export function buildPracticeInsights(
 
   return {
     pacing: {
-      finishedCount: nFinished,
-      avgSolvingMs: nFinished ? Math.round(sumSolveMs / nFinished) : 0,
-      medianSolvingMs,
-      avgBudgetMs: nFinished ? Math.round(sumBudgetMs / nFinished) : 0,
-      avgBudgetUtilization: nFinished
-        ? Math.min(1, Math.max(0, Number((sumUtil / nFinished).toFixed(2))))
+      finishedCount: pacingFinishedCount,
+      solvedCount,
+      avgToAcceptedMs: solvedCount
+        ? Math.round(sumToAcceptedMs / solvedCount)
         : 0,
-      withinBudgetCount,
+      medianToAcceptedMs,
+      avgActiveMs: pacingFinishedCount
+        ? Math.round(sumActiveMs / pacingFinishedCount)
+        : 0,
+      solvedInTargetCount,
+      solvedInOvertimeCount,
       timedOutCount: timedOutAttemptIds.length,
+      stoppedEarlyCount,
       timedOutAttemptIds,
       byDifficulty,
+      redos: {
+        count: redoCount,
+        solvedCount: redoSolvedCount,
+      },
     },
     independence: {
       totalAttempts: nFinished,

@@ -29,6 +29,29 @@ export function acceptedSubmission(jobs: JudgeJob[]) {
   return latest;
 }
 
+export const SUBMIT_VERDICT_WAIT_MS = 2 * 60_000;
+
+/**
+ * How long grading should still wait for a submission sent before the end to get
+ * its verdict. 0 when there is nothing to wait for or SUBMIT_VERDICT_WAIT_MS is over.
+ */
+export function submitVerdictWaitMs(
+  attempt: Pick<Attempt, "jobs" | "endedAt">,
+  now: number,
+): number {
+  if (
+    attempt.endedAt === undefined ||
+    acceptedSubmission(attempt.jobs) ||
+    !attempt.jobs.some(
+      (job) =>
+        job.kind === "submit" &&
+        ["sending", "judging", "unknown"].includes(job.state),
+    )
+  )
+    return 0;
+  return Math.max(0, attempt.endedAt + SUBMIT_VERDICT_WAIT_MS - now);
+}
+
 /** True when no verified full submission passed the judge suite. */
 export function isIncompleteAttempt(attempt: Pick<Attempt, "jobs">): boolean {
   return !acceptedSubmission(attempt.jobs);

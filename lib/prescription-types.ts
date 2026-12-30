@@ -94,6 +94,15 @@ export type CatalogRequest = {
   op: "list" | "problem";
   args: Record<string, unknown>;
 };
+export type PrescriptionJobStep = {
+  id: string;
+  kind: "stage" | "thinking" | "tool";
+  label: string;
+  state: "running" | "complete" | "failed";
+  startedAt: number;
+  endedAt?: number;
+  note?: string;
+};
 export type PrescriptionStatus = {
   prescription?: Prescription;
   job?: {
@@ -101,6 +110,8 @@ export type PrescriptionStatus = {
     id: string;
     state: "running" | "complete" | "failed";
     stage: string;
+    startedAt?: number;
+    steps?: PrescriptionJobStep[];
     error?: string;
     requests: CatalogRequest[];
   };

@@ -208,6 +208,7 @@ import {
 import { useAgentSymbols } from "./use-agent-symbols";
 import { splitTestCases, testParameters } from "@/lib/test-cases";
 import { clockRemaining } from "@/lib/recording";
+import { calibrationOvertimeMs, visibleClock } from "@/lib/assessment-time";
 import { judgeDemo } from "@/lib/demo-judge";
 import { runInBrowser } from "@/lib/browser-runtimes/runner";
 import { demoProblem } from "@/lib/demo";
@@ -232,6 +233,11 @@ import {
   type AppRoute,
   type PuzzleCollectionId,
 } from "@/lib/routes";
+import {
+  readStoredTodayMode,
+  writeStoredTodayMode,
+  type TodayViewMode,
+} from "@/lib/today-chat-types";
 import type {
   Attempt,
   AttemptSummary,
@@ -248,7 +254,7 @@ const CodeEditor = dynamic(() => import("./code-editor"), { ssr: false });
 type View = "today" | "puzzles" | "history" | "agents" | "evals" | "settings" | "extension" | "attempt";
 type Section = Exclude<View, "attempt">;
 const SECTION_LABELS: Record<Section, string> = {
-  today: "Today",
+  today: "Cue",
   puzzles: "Puzzles",
   history: "Progress",
   agents: "Agents",
@@ -265,7 +271,7 @@ const EVALS_TAB_LABELS: Record<EvalsTab, string> = {
   docs: "Docs & architecture",
 };
 const PRIMARY_NAV = [
-  { id: "today", label: "Today", icon: Compass },
+  { id: "today", label: "Cue", icon: Compass },
   { id: "puzzles", label: "Puzzles", icon: Puzzle },
   { id: "history", label: "Progress", icon: TrendingUp },
   { id: "agents", label: "Agents", icon: Bot },
@@ -489,6 +495,14 @@ export default function Workspace({
   const [agentStatus, setAgentStatus] = useState<any>();
   const [preferredLanguage, setPreferredLanguage] =
     useState<LanguageId>("java");
+  const [todayMode, setTodayMode] = useState<TodayViewMode>("cue");
+  useEffect(() => {
+    setTodayMode(readStoredTodayMode("cue"));
+  }, []);
+  const handleTodayModeChange = (next: TodayViewMode) => {
+    setTodayMode(next);
+    writeStoredTodayMode(next);
+  };
   const [sessionLanguage, setSessionLanguage] = useState<LanguageId>("java");
   const [aocLanguage, setAocLanguage] = useState<LanguageId>("java");
   const [javaStatus, setJavaStatus] = useState("Not loaded");
@@ -834,6 +848,7 @@ export default function Workspace({
         if (owned) await r.recover();
         const recovered = r.attempt;
         active.current = recovered;
+        setNow(r.now());
         setRevisitChain(Array.isArray(rawChain) ? rawChain : []);
         setAttempt(recovered);
         setSource(recovered.source);
@@ -2200,6 +2215,7 @@ export default function Workspace({
     const r = new Recorder(a, serverTime, setSaveStatus);
     recorder.current = r;
     active.current = a;
+    setNow(r.now());
     setAttempt(a);
     setSource(a.source);
     setSelected(undefined);
@@ -2214,6 +2230,19 @@ export default function Workspace({
     );
     await reload();
   };
+  // Overtime the start dialog can promise. The server checks it again at launch.
+  const sessionOvertimeMs =
+    selected && selectedPrescription?.slug === selected.titleSlug
+      ? calibrationOvertimeMs({
+          rated:
+            selected.questionId !== "demo" &&
+            !testSession &&
+            isManualTimeboxRated(selectedPrescription.minutes, minutes),
+          revealed: Boolean(state?.ratings?.revealed),
+          targetMs: minutes * 60_000,
+          maxMinutes: state?.ratings?.preferences?.maxMinutes,
+        })
+      : 0;
   const start = async () => {
     if (!selected) return;
     const blocker = getStartProblemBlocker({
@@ -2255,6 +2284,7 @@ export default function Workspace({
               selectionSpoilerRevealed: Boolean(
                 selectedPrescription.selectionSpoilerRevealed,
               ),
+              overtimeShown: sessionOvertimeMs > 0,
               isPremium: Boolean(connectionRef.current.isPremium),
             }
           : {}),
@@ -2263,6 +2293,8 @@ export default function Workspace({
       await activateAttempt(a, serverTime, selected);
     } catch (e) {
       showError(e);
+      // The dialog may be showing a time limit that is out of date.
+      await reload().catch(() => {});
     } finally {
       setBusy("");
     }
@@ -2320,6 +2352,11 @@ export default function Workspace({
     );
   const judge = async (kind: "run" | "submit", input: string) => {
     if (!attempt || !recorder.current || judgeBusy) return;
+    // The bridge rejects empty source, which would look like a judge failure.
+    if (!source.trim()) {
+      setError("Write some code before running or submitting.");
+      return;
+    }
     const lang = attemptLanguage(attempt);
     const isDemo = attempt.problem.questionId === "demo";
     if (!isDemo && lang === "cpp") {
@@ -2353,7 +2390,7 @@ export default function Workspace({
         source,
         input: kind === "run" ? input : undefined,
         seq: e.seq,
-        createdAt: Date.now(),
+        createdAt: e.at,
       };
       if (isDemo) {
         const controller = new AbortController();
@@ -3149,7 +3186,9 @@ export default function Workspace({
                   <Timer size={14} />
                   {sidebarSession.phase === "paused"
                     ? "Paused"
-                    : duration(sidebarSession.remainingMs ?? 0) + " remaining"}
+                    : sidebarSession.inOvertime
+                      ? `${duration(sidebarSession.remainingMs ?? 0)} overtime left`
+                      : `${duration(sidebarSession.remainingMs ?? 0)} remaining`}
                 </>
               ) : sidebarSession.kind === "checkin" ? (
                 <>
@@ -3276,6 +3315,9 @@ export default function Workspace({
             now={now}
             state={state}
             language={preferredLanguage}
+            profileId={activeProfileId}
+            mode={todayMode}
+            onModeChange={handleTodayModeChange}
             prescription={prescription}
             connection={connection}
             agentStatus={agentStatus}
@@ -3307,6 +3349,7 @@ export default function Workspace({
             }}
             onBridgeAction={connect}
             onViewProgress={() => navigate("history")}
+            onOpenPuzzles={() => navigate("puzzles")}
             onRetryDrain={async () => {
               try {
                 await api("/api/ratings", { action: "retry-drain" });
@@ -3315,6 +3358,7 @@ export default function Workspace({
                 showError(e);
               }
             }}
+            onReload={reload}
           />
         )}
         {view === "puzzles" && (
@@ -3463,6 +3507,8 @@ export default function Workspace({
                   language={preferredLanguage}
                   profileName={activeProfile?.name}
                   onLanguageChange={saveProfileLanguage}
+                  todayMode={todayMode}
+                  onTodayModeChange={handleTodayModeChange}
                   onStartTour={() => {
                     setWalkthroughStepIndex(0);
                     setWalkthroughOpen(true);
@@ -3804,8 +3850,19 @@ export default function Workspace({
               ) : (
                 <p className="prepare-meta">
                   {selected.difficulty} ·{" "}
-                  {hasValidMinutes ? `${minutes} min` : "Custom time"} ·{" "}
-                  {languageConfig(sessionLanguage).shortLabel} · {modeLabel}
+                  {hasValidMinutes
+                    ? sessionOvertimeMs > 0
+                      ? `${minutes} min target`
+                      : `${minutes} min`
+                    : "Custom time"}{" "}
+                  · {languageConfig(sessionLanguage).shortLabel} · {modeLabel}
+                </p>
+              )}
+              {rated && hasValidMinutes && (
+                <p className="small prepare-rating-note">
+                  {sessionOvertimeMs > 0
+                    ? "This session helps set your level. You can keep working after the target."
+                    : `The editor locks when the ${minutes} minutes are up.`}
                 </p>
               )}
               {startBlocker.blocked && startBlocker.reason ? (
@@ -3995,6 +4052,34 @@ function Assessment({
   const [diagnosticDetail, setDiagnosticDetail] = useState("");
   const [diagnosticsRetry, setDiagnosticsRetry] = useState(0);
   const paused = attempt.phase === "paused";
+  const { inOvertime, shownMs } = visibleClock(remaining, attempt.overtimeMs);
+  const overtimeNoticeText =
+    "Target time reached. You can keep working until the overtime clock runs out.";
+  const [overtimeNoticeDismissed, setOvertimeNoticeDismissed] = useState(false);
+  const [overtimeAnnouncement, setOvertimeAnnouncement] = useState("");
+  const announcedOvertimeRef = useRef(false);
+  const announcedOneMinuteRef = useRef(false);
+  const isExpired = remaining <= 0;
+  const overtimeUrgent = inOvertime && !isExpired && remaining < 60_000;
+  useEffect(() => {
+    if (paused || isExpired) return;
+    if (overtimeUrgent && !announcedOneMinuteRef.current) {
+      announcedOneMinuteRef.current = true;
+      if (!announcedOvertimeRef.current) {
+        announcedOvertimeRef.current = true;
+        setOvertimeAnnouncement(
+          `${overtimeNoticeText} One minute of overtime left.`,
+        );
+      } else {
+        setOvertimeAnnouncement("One minute of overtime left.");
+      }
+      return;
+    }
+    if (inOvertime && !announcedOvertimeRef.current) {
+      announcedOvertimeRef.current = true;
+      setOvertimeAnnouncement(overtimeNoticeText);
+    }
+  }, [inOvertime, overtimeUrgent, paused, isExpired, overtimeNoticeText]);
   const resumeBlocker = paused && attempt.problem.questionId !== "demo"
     ? getResumeAttemptBlocker({
         language: lang.id,
@@ -4021,11 +4106,11 @@ function Assessment({
         <Button
           className="workspace-home"
           onClick={onHome}
-          aria-label="Back to Today"
+          aria-label="Back to Cue"
           title={
             paused
-              ? "Back to Today · assessment remains paused"
-              : "Back to Today · the timer keeps running"
+              ? "Back to Cue · assessment remains paused"
+              : "Back to Cue · the timer keeps running"
           }
           disabled={busy}
         >
@@ -4044,12 +4129,16 @@ function Assessment({
             <span
               className="workspace-demo"
               title={
-                attempt.revisitOf.direction
-                  ? `Unrated revisit: ${attempt.revisitOf.direction}`
-                  : "Unrated revisit from earlier reflection"
+                attempt.revisitOf.startFrom === "starter"
+                  ? "Unrated redo from a blank editor"
+                  : attempt.revisitOf.direction
+                    ? `Unrated revisit: ${attempt.revisitOf.direction}`
+                    : "Unrated revisit from earlier reflection"
               }
             >
-              Revisit · unrated
+              {attempt.revisitOf.startFrom === "starter"
+                ? "Redo · unrated"
+                : "Revisit · unrated"}
             </span>
           )}
         </>
@@ -4057,10 +4146,19 @@ function Assessment({
       center={
         <div
           className={"workspace-timer" + (remaining < 60000 ? " urgent" : "")}
-          aria-label={paused ? "Assessment paused" : "Time remaining"}
+          aria-label={
+            paused
+              ? "Assessment paused"
+              : inOvertime
+                ? "Overtime remaining"
+                : "Time remaining"
+          }
         >
           <Clock3 size={16} />
-          <strong>{duration(remaining)}</strong>
+          {inOvertime && (
+            <span className="workspace-timer-label">Overtime</span>
+          )}
+          <strong>{duration(shownMs)}</strong>
           <Button
             onClick={onPause}
             disabled={busy || remaining <= 0 || (paused && resumeBlocker.blocked)}
@@ -4127,6 +4225,7 @@ function Assessment({
             <AssessmentMenu
               disabled={busy || remaining <= 0}
               assistanceDisabled={paused || busy || remaining <= 0}
+              canPassTarget={Boolean(attempt.overtimeMs) && !inOvertime}
               onFinish={onFinish}
               onAssistance={() => setShowAssistance(!showAssistance)}
             />
@@ -4193,6 +4292,40 @@ function Assessment({
         onRetryDiagnostics={() => setDiagnosticsRetry((value) => value + 1)}
         statusMeta={`Tab accepts suggestions · ${effectiveEditorPrefs.tabSize} spaces · ${lang.badge}`}
       />
+      {inOvertime && !isExpired && !paused && !overtimeNoticeDismissed && (
+        <div className="overtime-notice">
+          <p>{overtimeNoticeText}</p>
+          <div className="overtime-notice-actions">
+            <Button
+              className="button secondary"
+              onClick={(e) => {
+                // This button is about to unmount, so hand focus back to the editor.
+                e.currentTarget
+                  .closest(".overtime-notice")
+                  ?.parentElement?.querySelector<HTMLElement>(
+                    ".monaco-editor textarea, .monaco-editor .native-edit-context",
+                  )
+                  ?.focus();
+                setOvertimeNoticeDismissed(true);
+              }}
+            >
+              Keep working
+            </Button>
+            <Button
+              className="button secondary"
+              disabled={busy || judgeBusy || pending || isExpired}
+              onClick={onFinish}
+            >
+              Finish and get coaching
+            </Button>
+          </div>
+        </div>
+      )}
+      {Boolean(attempt.overtimeMs) && (
+        <span className="aoc-visually-hidden" role="status">
+          {overtimeAnnouncement}
+        </span>
+      )}
       {showAssistance && (
         <div className="assistance-box">
           <label className="field-label" htmlFor="assistance">
@@ -4364,7 +4497,11 @@ function Assessment({
             Your solving clock is stopped. The problem, code, tests and help
             stay covered until you resume.
           </p>
-          <strong>{duration(remaining)} remaining</strong>
+          <strong>
+            {inOvertime
+              ? `${duration(shownMs)} of overtime remaining`
+              : `${duration(shownMs)} remaining`}
+          </strong>
           {resumeBlocker.blocked && resumeBlocker.reason ? (
             resumeBlocker.pending ? (
               <p className="small prepare-status" role="status">
@@ -4400,7 +4537,7 @@ function Assessment({
             Resume assessment <Play size={16} />
           </Button>
           <Button className="text-button" onClick={onHome} disabled={busy}>
-            Back to Today · stay paused
+            Back to Cue · stay paused
           </Button>
           <small>
             Leaving this window pauses automatically. Coming back won’t restart

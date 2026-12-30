@@ -12,9 +12,14 @@ import {
   skipReflectionCheckIn,
 } from "@/lib/reflection-service";
 import { publicJavaHelp } from "@/lib/java-help";
+import { submitVerdictWaitMs } from "@/lib/assessment-completion";
+import { kickoffBackgroundRatingDrain } from "@/lib/rating-worker";
 import { reflectionReady } from "@/lib/reflection";
-import { computeRevisitPlan } from "@/lib/revisit-clock";
-import { loadRevisitAncestors } from "@/lib/revisit-chain";
+import { computeRedoPlan, computeRevisitPlan } from "@/lib/revisit-clock";
+import {
+  loadRevisitAncestors,
+  resolveAttemptChainRootId,
+} from "@/lib/revisit-chain";
 import { nextAssessmentGate } from "@/lib/skill-ratings";
 import { resolveBackgroundSettings } from "@/lib/agent-settings";
 import { readAgentSettings } from "@/lib/agent-settings-store";
@@ -138,6 +143,9 @@ export async function POST(req: Request, ctx: Context) {
           : [...a.jobs, merged];
       });
       scheduleBackgroundSolvingCheck(db, id);
+      // Check-in may already be done, with the grade waiting for this verdict.
+      if (a.sealed && submitVerdictWaitMs(a, Date.now()) === 0)
+        kickoffBackgroundRatingDrain(db);
     } else if (action === "record-continuation") {
       const report = z
         .object({
@@ -247,6 +255,23 @@ export async function POST(req: Request, ctx: Context) {
       ) {
         throw new Error("Finish your current session before starting another.");
       }
+      // Older revisits link only to their parent, so follow the chain to the first attempt.
+      const rootAttemptId = resolveAttemptChainRootId(
+        sourceAttempt,
+        new Map((await db.list()).map((x) => [x.id, x])),
+      );
+      let redoRoot: Attempt | undefined;
+      if (body.startFrom === "starter") {
+        redoRoot =
+          rootAttemptId === sourceAttempt.id
+            ? sourceAttempt
+            : await db.get(rootAttemptId).catch(() => undefined);
+        // Only the first attempt keeps the starter code. Check before closing the parent.
+        if (!redoRoot)
+          throw new Error(
+            "The first attempt at this problem is no longer saved, so its starter code is unavailable.",
+          );
+      }
       cancelActiveRun(agentRunKey(id));
       cancelBackgroundDebrief(id);
       agent().interruptAttemptBackground(id);
@@ -260,38 +285,58 @@ export async function POST(req: Request, ctx: Context) {
           reflectionReady(parent) ? "sufficient" : "manual",
         );
       }
-      const plan = computeRevisitPlan(parent, now);
-      const finalBudgetMs = body.budgetMs ?? plan.budgetMs;
-      const rootAttemptId =
-        parent.revisitOf?.rootAttemptId ??
-        parent.revisitOf?.attemptId ??
-        parent.id;
-      const priorComplexity = parent.reflection?.intake
-        ? {
-            timeComplexity: parent.reflection.intake.timeComplexity,
-            spaceComplexity: parent.reflection.intake.spaceComplexity,
-          }
-        : parent.revisitOf?.priorComplexity;
-      const revisit = await db.create(
-        parent.problem,
-        finalBudgetMs,
-        Boolean(parent.demonstration),
-        now,
-        parent.language ?? "java",
-        {
-          rated: false,
-          initialSourceOverride:
-            body.startFrom === "starter" ? parent.initialSource : parent.source,
-          revisitOf: {
-            attemptId: parent.id,
-            rootAttemptId,
-            clockSource: plan.clockSource,
-            remainingMs: plan.remainingMs,
-            ...(plan.direction ? { direction: plan.direction } : {}),
-            ...(priorComplexity ? { priorComplexity } : {}),
+      let revisit: Attempt;
+      if (redoRoot) {
+        const redoBudgetMs =
+          body.budgetMs ?? computeRedoPlan(redoRoot).budgetMs;
+        revisit = await db.create(
+          parent.problem,
+          redoBudgetMs,
+          Boolean(parent.demonstration),
+          now,
+          parent.language ?? "java",
+          {
+            rated: false,
+            initialSourceOverride: redoRoot.initialSource,
+            revisitOf: {
+              attemptId: parent.id,
+              rootAttemptId,
+              startFrom: "starter",
+              clockSource: "full",
+              remainingMs: redoBudgetMs,
+            },
           },
-        },
-      );
+        );
+      } else {
+        const plan = computeRevisitPlan(parent, now);
+        const finalBudgetMs = body.budgetMs ?? plan.budgetMs;
+        const priorComplexity = parent.reflection?.intake
+          ? {
+              timeComplexity: parent.reflection.intake.timeComplexity,
+              spaceComplexity: parent.reflection.intake.spaceComplexity,
+            }
+          : parent.revisitOf?.priorComplexity;
+        revisit = await db.create(
+          parent.problem,
+          finalBudgetMs,
+          Boolean(parent.demonstration),
+          now,
+          parent.language ?? "java",
+          {
+            rated: false,
+            initialSourceOverride: parent.source,
+            revisitOf: {
+              attemptId: parent.id,
+              rootAttemptId,
+              startFrom: "last",
+              clockSource: plan.clockSource,
+              remainingMs: plan.remainingMs,
+              ...(plan.direction ? { direction: plan.direction } : {}),
+              ...(priorComplexity ? { priorComplexity } : {}),
+            },
+          },
+        );
+      }
       return json({
         attempt: publicAttempt(revisit),
         parentAttempt: publicAttempt(parent),

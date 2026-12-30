@@ -8,7 +8,7 @@ files:
   - components/rating-trajectory.tsx
   - components/practice-heatmap.tsx
   - components/session-insights.tsx
-last_updated: 2026-12-14
+last_updated: 2026-12-30
 status: active
 tags:
   - doctrack/type/component
@@ -82,7 +82,7 @@ flowchart TD
 - **`PracticeHeatmap` (`components/practice-heatmap.tsx`)**: Renders `buildPracticeHeatmap(attempts, now)` as a 53-column scrollable grid (`scrollLeft = scrollWidth`) with right-aligned final-week month headers, `level-0..4` cells, streak pills, and clickable `(cont.)` day entries (`onOpen`).
 - **`SessionInsightsGrid` (`components/session-insights.tsx`)**:
   - Renders 3 analytics cards from `PracticeInsightsDto`:
-    1. **Time-to-solve & pacing**: avg/median active solving time, avg budget, difficulty-level meters, and within-budget and timeout totals. Difficulty rows show timeout counts, and the timeout total opens Sessions with the matching attempts filtered in.
+    1. **Solve time**: avg/median time to accepted for solved first attempts, difficulty-level meters against the target, and totals for within target, in overtime, stopped early, timed out and redos. Unsolved attempts show active time instead. Difficulty rows show timeout counts, and the timeout total opens Sessions with the matching attempts filtered in.
     2. **Independence & hygiene**: reference-free solve %, avg lookups, clean compile/runtime %, first-submit accept %, avg test runs.
     3. **Reflection vs. code**: coverage meters for `Approach`, `Time complexity`, `Space complexity` (`explained` + `inferred`) and 4 alignment buckets (`Solid`, `Code passed, concept gap`, `Clarified in reflection`, `Still building`).
 

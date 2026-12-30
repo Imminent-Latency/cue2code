@@ -863,3 +863,54 @@ test("problemSchema and prescriptionSchema accept supportCode for all seven lang
   assert.equal(parsedPrescription.supportCode?.csharp, "public class Helper {}");
   assert.equal(parsedPrescription.supportCode?.rust, "pub struct Helper;");
 });
+
+test("startPrescription emits startedAt and spoiler-free live job steps", async () => {
+  const db = await AttemptStore.open(":memory:");
+  let inspectedSlug = "";
+  let targetDomain = "";
+  await startPrescription(db, false, {
+    choice,
+    skipDrain: true,
+    run: async (input: any, tools, selectedChoice) => {
+      const pick = input.shortlist[0];
+      inspectedSlug = pick.slug;
+      targetDomain = input.intent.targetDomain;
+      await tools.handle("inspect_problem", { slug: pick.slug });
+      return {
+        value: {
+          slug: pick.slug,
+          reason:
+            "A clean focused Java challenge calibrated to your current pace for practicing steady implementation and edge-case reasoning.",
+          kind: "new-challenge",
+          minutes: 20,
+          difficultyModifier: 0,
+          disguiseVerified: true,
+          evidenceIds: [],
+        },
+        ...selectedChoice,
+      };
+    },
+  });
+  const status = await drive(db);
+  assert.equal(status.job?.state, "complete", status.job?.error ?? "");
+  assert.equal(typeof status.job?.startedAt, "number");
+  assert.ok(Array.isArray(status.job?.steps) && status.job!.steps!.length >= 4);
+  const kinds = new Set(status.job!.steps!.map((s) => s.kind));
+  assert.ok(kinds.has("stage"), "expected stage steps");
+  assert.ok(kinds.has("thinking"), "expected thinking step");
+  assert.ok(kinds.has("tool"), "expected tool step for inspect_problem");
+  assert.ok(
+    status.job!.steps!.every((s) => s.state === "complete" && typeof s.endedAt === "number"),
+    "all completed job steps should record endedAt",
+  );
+  const inspectStep = status.job!.steps!.find(
+    (s) => s.kind === "tool" && /starter/i.test(s.label),
+  );
+  assert.ok(inspectStep, "expected spoiler-free starter inspection step");
+  for (const step of status.job!.steps!) {
+    const text = `${step.label} ${step.note ?? ""}`;
+    assert.ok(!text.includes(inspectedSlug), `step leaked slug: ${text}`);
+    assert.ok(!text.includes(targetDomain), `step leaked domain: ${text}`);
+  }
+  await db.close();
+});

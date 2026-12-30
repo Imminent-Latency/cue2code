@@ -69,11 +69,10 @@ export function WhatsNewButton({
               ? `What's new (${unreadCount} unread update${unreadCount > 1 ? "s" : ""})`
               : "What's new"
           }
-          title="Recent feature updates"
+          title="What's new"
           onClick={toggle}
         >
-          <Bell size={14} />
-          <span>Updates</span>
+          <Bell size={14} aria-hidden="true" />
           {unreadCount > 0 && <span className="whats-new-dot" aria-hidden="true" />}
         </button>
       </Popover.Target>

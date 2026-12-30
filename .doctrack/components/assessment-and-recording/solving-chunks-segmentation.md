@@ -5,7 +5,7 @@ files:
   - lib/solving-chunks.ts
   - lib/harnesses/solving-chunks/index.ts
   - lib/harnesses/solving-chunks/runner.ts
-last_updated: 2026-12-14
+last_updated: 2026-12-30
 status: active
 tags:
   - doctrack/type/component
@@ -53,7 +53,7 @@ flowchart TD
 ### Milestone Detection & Validation (`lib/solving-chunks.ts`)
 - **Guards in `detectSolvingMilestone(a, now, settings)`**:
   - Requires `resolveBackgroundSettings(settings).solvingAnalysis === true`.
-  - Requires unsealed `phase` in `["active", "paused"]`, `(a.solvingChunks?.length ?? 0) < MAX_SOLVING_CHUNKS` (`4`), and at least `75_000 ms` of remaining budget (`a.budgetMs - currentElapsed >= 75_000`).
+  - Requires unsealed `phase` in `["active", "paused"]`, `(a.solvingChunks?.length ?? 0) < MAX_SOLVING_CHUNKS` (`4`), and at least `75_000 ms` before the attempt locks (`timeLimitMs(a) - currentElapsed >= 75_000`).
   - Requires `a.lastSeq > startSeq`, at least `40` comment/whitespace-stripped changed chars from `a.initialSource` (`codeChangeCount()`), and either `>= 25` changed code chars since `startSeq` (`replay(a, startSeq)`) or at least one completed `JudgeJob` since `startSeq`.
 - **Signal Priority Order (`CaptureSignal`)**:
   1. **`judge-submit`**: Latest completed `"submit"` job in `(startSeq, lastSeq]` with non-`"Accepted"` verdict.

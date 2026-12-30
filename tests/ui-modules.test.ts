@@ -282,6 +282,33 @@ test("ChatComposer and PromptbookPanel render shared chat and multi-thread surfa
   );
   assert.match(customActionComposer, /Move on/);
 
+  const hiddenEmptyHtml = render(
+    createElement(ChatComposer, {
+      value: "   ",
+      placeholder: "Write…",
+      onChange: () => {},
+      onSubmit: () => {},
+      hideSubmitWhenEmpty: true,
+      submitLabel: null,
+      submitAriaLabel: "Send message",
+    }),
+  );
+  assert.doesNotMatch(hiddenEmptyHtml, /type="submit"/);
+
+  const visibleFilledHtml = render(
+    createElement(ChatComposer, {
+      value: "Hello Cue",
+      placeholder: "Write…",
+      onChange: () => {},
+      onSubmit: () => {},
+      hideSubmitWhenEmpty: true,
+      submitLabel: null,
+      submitAriaLabel: "Send message",
+    }),
+  );
+  assert.match(visibleFilledHtml, /type="submit"/);
+  assert.match(visibleFilledHtml, /aria-label="Send message"/);
+
   const pbHtml = render(
     createElement(PromptbookPanel, {
       language: "java",
@@ -1313,5 +1340,7 @@ test("WhatsNewButton and release notes track unread updates cleanly", () => {
     assert.equal(unreadReleaseNotesCount(RELEASE_NOTES, RELEASE_NOTES[1].id), 1);
   }
   const html = render(createElement(WhatsNewButton, { onNavigate: () => {} }));
-  assert.match(html, /Updates/);
+  assert.match(html, /class="whats-new-btn"/);
+  assert.match(html, /aria-label="What&#x27;s new/);
+  assert.doesNotMatch(html, /<span>Updates<\/span>/);
 });

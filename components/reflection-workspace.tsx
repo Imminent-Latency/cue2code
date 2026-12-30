@@ -15,6 +15,7 @@ import {
   Pause,
   Play,
   Repeat2,
+  RotateCcw,
   Send,
   Square,
 } from "lucide-react";
@@ -62,7 +63,7 @@ import type { CoachRequest } from "./focused-learning";
 import type { Attempt, ReflectionMessage, ReplayFocus } from "@/lib/types";
 import { replay } from "@/lib/recording";
 import { pauseMetadata, solvingTime } from "@/lib/assessment-time";
-import { computeRevisitPlan } from "@/lib/revisit-clock";
+import { computeRedoPlan, computeRevisitPlan } from "@/lib/revisit-clock";
 import { canTransitionToComplete } from "@/lib/skill-ratings";
 import {
   buildReflectionControlsState,
@@ -79,6 +80,7 @@ import {
 } from "@/lib/reflection";
 import { migrateLegacyDuoStorage } from "@/lib/browser-data";
 import { languageConfig } from "@/lib/languages";
+import AttemptTimeBreakdown from "./attempt-time-breakdown";
 const CodeEditor = dynamic(() => import("./code-editor"), { ssr: false });
 const ProblemDescription = dynamic(() => import("./problem-description"), {
   ssr: false,
@@ -307,6 +309,11 @@ export default function ReflectionWorkspace({
       a.reflection,
     ],
   );
+  // Long chains arrive without their oldest rounds, so the first attempt may be missing.
+  const firstAttempt = chainRounds.find((round) => !round.revisitOf);
+  const redoClock = firstAttempt
+    ? `a fresh ${computeRedoPlan(firstAttempt).minutes}-minute clock`
+    : "a fresh clock";
   const canStartRevisit = Boolean(
     onRevisit &&
       a.sealed &&
@@ -348,6 +355,21 @@ export default function ReflectionWorkspace({
     >
       <Code2 size={14} />
       {revisitPlan.label}
+    </Button>
+  ) : null;
+  const redoButton = canStartRevisit ? (
+    <Button
+      className="button secondary reflection-toolbar-revisit"
+      disabled={busy || sending || movingOn || !!pending}
+      title={`Solve this problem again from the starter code. Unrated, with ${redoClock}.`}
+      onClick={() =>
+        safe(async () => {
+          await onRevisit!({ startFrom: "starter" });
+        })
+      }
+    >
+      <RotateCcw size={14} />
+      Redo from blank
     </Button>
   ) : null;
   const hasRatedReflectionSession = Boolean(
@@ -758,6 +780,7 @@ export default function ReflectionWorkspace({
         </div>
         <div className="reflection-toolbar-report">
           {canStartRevisit && !revisitSlot && revisitButton}
+          {canStartRevisit && redoButton}
           <ReportProblemButton compact />
         </div>
       </header>
@@ -885,6 +908,12 @@ export default function ReflectionWorkspace({
                   );
                 })}
               </div>
+            )}
+            {leftPane === "code" && !intakeActive && (
+              <AttemptTimeBreakdown
+                attempt={replayAttempt}
+                firstAttempt={firstAttempt}
+              />
             )}
             {leftPane === "problem" ? (
               <div
@@ -1200,9 +1229,11 @@ export default function ReflectionWorkspace({
                           <div className="reflection-round-divider">
                             <span>
                               Round {idx + 1}
-                              {round.revisitOf?.direction
-                                ? ` · ${round.revisitOf.direction}`
-                                : ""}
+                              {round.revisitOf?.startFrom === "starter"
+                                ? " · Redo"
+                                : round.revisitOf?.direction
+                                  ? ` · ${round.revisitOf.direction}`
+                                  : ""}
                               {verdict ? ` · ${verdict}` : ""}
                             </span>
                             {activeReplayId !== round.id && (
@@ -1229,9 +1260,11 @@ export default function ReflectionWorkspace({
                       <div className="reflection-round-divider is-current">
                         <span>
                           Round {chainRounds.length} · Current
-                          {a.revisitOf?.direction
-                            ? ` · ${a.revisitOf.direction}`
-                            : ""}
+                          {a.revisitOf?.startFrom === "starter"
+                            ? " · Redo"
+                            : a.revisitOf?.direction
+                              ? ` · ${a.revisitOf.direction}`
+                              : ""}
                         </span>
                         {activeReplayId !== a.id && (
                           <button

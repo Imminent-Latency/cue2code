@@ -8,7 +8,8 @@ files:
   - components/focused-learning.tsx
   - components/question-review-details.tsx
   - components/coach-text.tsx
-last_updated: 2026-12-18
+  - components/attempt-time-breakdown.tsx
+last_updated: 2026-12-30
 status: active
 tags:
   - doctrack/type/component
@@ -64,7 +65,8 @@ flowchart TD
 - **Debrief Warmup Fallback**: Opening the `"takeaways"` tab while `ready && !debriefReady && evaluation.debriefStatus !== "failed"` automatically triggers `onAgent("evaluate")`.
 - **Turn Controls & Leave Flow (`buildReflectionControlsState`, `computeRevisitPlan`, Back Modal, Composer)**:
   - Renders `controls.showContinuationCard` only for `unansweredChecks`, `optionalRevisitActions`, or `controls.finishPrimary` (`coachConfirmedDone && unansweredChecks.length === 0`), alongside `controls.showOptimizationCard` (`Give me a hint`, `Show an explanation`, `Move on · revisit later`).
-  - When `onRevisit`, `a.sealed`, `!intakeActive`, and `canTransitionToComplete(a)` (`closed || hasReflectionReply`) hold, renders one `Revisit in editor (Xm left | +Xm)` button (`computeRevisitPlan` from `lib/revisit-clock.ts`) opening `action: "start-revisit"` (`Revisit · unrated`).
+  - When `onRevisit`, `a.sealed`, `!intakeActive`, and `canTransitionToComplete(a)` (`closed || hasReflectionReply`) hold, renders one `Revisit in editor (Xm left | +Xm)` button (`computeRevisitPlan` from `lib/revisit-clock.ts`) opening `action: "start-revisit"` (`Revisit · unrated`). Under the same conditions the toolbar shows `Redo from blank`, which sends `startFrom: "starter"` (`Redo · unrated`).
+  - `AttemptTimeBreakdown` (`components/attempt-time-breakdown.tsx`) sits above the replayed code after the check-in. It splits active time at the first edit and the first run (`attemptPhases` in `lib/attempt-phases.ts`), and a redo also shows the first attempt's result.
   - Composer shows `Looking at MM:SS` (`title`), `"answer or question"` placeholder, and `actionSlot` switching between `Stop` (`busy || stopping`), `Move on` (`button primary` when `ready && !hasDraft`), and `Send`.
   - Clicking Back opens `"Leave reflection?"` `Modal` when `!closed && !intakeActive` (`Come back later` dispatching `{ action: "defer-reflection" }`, `Skip this reflection` / `Finish reflection` dispatching `{ action: "complete" }`, or `Cancel` inside `.reflection-leave-actions`), or navigates immediately when `closed || intakeActive`.
   - The conversation opens scrolled to its end and re-checks at 0.4s, 1.2s and 2.5s while reply activity rows and the session rating render, unless the learner has scrolled up.

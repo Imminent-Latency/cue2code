@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { CALIBRATION_OVERTIME_MS } from "../lib/assessment-time";
 import { AttemptStore } from "../lib/store";
 import { withPlatformContext } from "../lib/platform";
 import { demoProblem } from "../lib/demo";
@@ -415,6 +416,142 @@ test("list() projects revisitOf onto AttemptSummary and create() forwards rootAt
         });
       },
     );
+  } finally {
+    await db.close();
+  }
+});
+
+test("calibration overtime keeps attempts active past target, accepts edits and pauses in overtime, and leaves legacy attempts unchanged", async () => {
+  const db = await AttemptStore.open(":memory:");
+  try {
+    const targetMs = 15 * 60_000;
+    const overtimeMs = CALIBRATION_OVERTIME_MS;
+    const calibration = await db.create(
+      demoProblem,
+      targetMs,
+      false,
+      start,
+      "java",
+      {
+        prescriptionId: crypto.randomUUID(),
+        intent: {
+          slotIndex: 0,
+          slotKind: "growth",
+          targetDomain: "hashing-prefix",
+          targetFacet: "implementation",
+          targetDifficultyBand: [800, 900],
+        },
+        prescribedMinutes: 15,
+        rated: true,
+        overtimeMs,
+      },
+    );
+
+    assert.equal(calibration.budgetMs, targetMs);
+    assert.equal(calibration.overtimeMs, overtimeMs);
+    assert.equal(calibration.deadline, start + targetMs + overtimeMs);
+    const launch = await db.ratings.getLaunch(calibration.id);
+    assert.equal(launch?.prescribedMinutes, 15);
+
+    const oneMinPastTarget = start + targetMs + 60_000;
+    const stillActive = await db.get(calibration.id, oneMinPastTarget);
+    assert.equal(stillActive.phase, "active");
+
+    const edited = await db.append(
+      calibration.id,
+      [
+        {
+          seq: 1,
+          at: oneMinPastTarget,
+          type: "edit",
+          version: 2,
+          edits: [{ offset: 0, length: 0, text: "// overtime edit\n" }],
+        },
+      ],
+      oneMinPastTarget,
+    );
+    assert.ok(edited.source.startsWith("// overtime edit"));
+
+    const pauseStart = oneMinPastTarget + 60_000;
+    const pauseLength = 3 * 60_000;
+    await db.transition(calibration.id, "pause", pauseStart);
+    const resumed = await db.transition(
+      calibration.id,
+      "resume",
+      pauseStart + pauseLength,
+    );
+    assert.equal(
+      resumed.deadline,
+      start + targetMs + overtimeMs + pauseLength,
+    );
+
+    const expired = await db.get(calibration.id, resumed.deadline + 1_000);
+    assert.equal(expired.phase, "review");
+    assert.equal(expired.endedAt, resumed.deadline);
+
+    // Demonstrations and revisits never receive overtimeMs.
+    const demo = await db.create(demoProblem, targetMs, true, start, "java", {
+      overtimeMs,
+    });
+    assert.equal(demo.overtimeMs, undefined);
+    assert.equal(demo.deadline, start + targetMs);
+
+    const revisit = await db.create(
+      demoProblem,
+      targetMs,
+      false,
+      start,
+      "java",
+      {
+        overtimeMs,
+        revisitOf: {
+          attemptId: calibration.id,
+          clockSource: "remaining",
+          remainingMs: targetMs,
+        },
+      },
+    );
+    assert.equal(revisit.overtimeMs, undefined);
+    assert.equal(revisit.deadline, start + targetMs);
+
+    // Legacy attempts without overtimeMs still expire at budgetMs.
+    const legacy = await db.create(demoProblem, targetMs, false, start);
+    assert.equal(legacy.overtimeMs, undefined);
+    assert.equal(legacy.deadline, start + targetMs);
+    const expiredLegacy = await db.get(legacy.id, start + targetMs + 1_000);
+    assert.equal(expiredLegacy.phase, "review");
+    assert.equal(expiredLegacy.endedAt, start + targetMs);
+
+    // list() projects overtimeMs (undefined when absent) and keeps remainingMs until lock.
+    const liveNow = Date.now();
+    const liveCal = await db.create(
+      demoProblem,
+      targetMs,
+      false,
+      liveNow,
+      "java",
+      {
+        prescriptionId: crypto.randomUUID(),
+        intent: {
+          slotIndex: 0,
+          slotKind: "growth",
+          targetDomain: "hashing-prefix",
+          targetFacet: "implementation",
+          targetDifficultyBand: [800, 900],
+        },
+        overtimeMs,
+      },
+    );
+    const summaries = await db.list();
+    const calSummary = summaries.find((s) => s.id === liveCal.id)!;
+    const legacySummary = summaries.find((s) => s.id === legacy.id)!;
+    assert.equal(calSummary.overtimeMs, overtimeMs);
+    assert.ok(
+      typeof calSummary.remainingMs === "number" &&
+        calSummary.remainingMs > targetMs + overtimeMs - 60_000 &&
+        calSummary.remainingMs <= targetMs + overtimeMs,
+    );
+    assert.equal(legacySummary.overtimeMs, undefined);
   } finally {
     await db.close();
   }
