@@ -86,7 +86,7 @@ Before relying on the settled walk, run the [loading checks](skills/ui-review/re
 node "$S/loading.example.mjs" --base "$QA_BASE"
 ```
 
-The example exercises Today at normal speed, with a delayed state request, with reduced motion and with a failed read. It also delays an invented AI allowance independently. Inspect the frames under `.local/ui-qa/loading/` and the printed bounding boxes at 760 and 1440px. Preserve the before folder before repeating. The script verifies fixture delivery and captures evidence. Review the frames for abrupt changes even when the script succeeds.
+The example exercises the home page's classic view at normal speed, with a delayed state request, with reduced motion and with a failed read. It also delays an invented AI allowance independently. Inspect the frames under `.local/ui-qa/loading/` and the printed bounding boxes at 760 and 1440px. Preserve the before folder before repeating. The script verifies fixture delivery and captures evidence. Review the frames for abrupt changes even when the script succeeds.
 
 The standalone example checks the unmetered sidebar from first paint. Its simulated managed policy arrives with workspace state, so the Settings case covers only the allowance read. To verify earlier frames use a fixture that renders an account menu on first paint. Call `watchRegions(page, parent, selectors)` from `scripts/regions.mjs` before navigation, await the returned function after readiness and call `assertStable(samples, name)` for each persistent region.
 
