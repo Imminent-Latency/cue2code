@@ -67,7 +67,7 @@ Options worth knowing:
 
 Without `--bridge` the problem list and Advent of Code show "Cue2Code Bridge not detected" with an "Open extension setup" action. That is a real state and counts as a loaded page (`bridgeGate` in the report). Walk them again with `--bridge signed --only catalog,aoc --out .local/ui-qa/baseline-bridge`.
 
-When a route was added, renamed or removed since the last pass, update `scripts/pages.mjs` in the same change.
+When a route was added, renamed or removed since the last pass, update `scripts/pages.mjs` in the same change. When a main page gets a new layout or default view, run `loading.example.mjs` and walk that page before merging. The scripts wait for specific elements, so a changed page can leave them broken without failing any test.
 
 #### Theme & contrast matrix
 
@@ -86,7 +86,7 @@ Before relying on the settled walk, run the [loading checks](skills/ui-review/re
 node "$S/loading.example.mjs" --base "$QA_BASE"
 ```
 
-The example exercises the home page's classic view at normal speed, with a delayed state request, with reduced motion and with a failed read. It also delays an invented AI allowance independently. Inspect the frames under `.local/ui-qa/loading/` and the printed bounding boxes at 760 and 1440px. Preserve the before folder before repeating. The script verifies fixture delivery and captures evidence. Review the frames for abrupt changes even when the script succeeds.
+The home page has a chat view and a classic view. The example exercises the classic view at normal speed, with a delayed state request, with reduced motion and with a failed read. It also delays an invented AI allowance independently. Inspect the frames under `.local/ui-qa/loading/` and the printed bounding boxes at 760 and 1440px. Preserve the before folder before repeating. The script verifies fixture delivery and captures evidence. Review the frames for abrupt changes even when the script succeeds.
 
 The standalone example checks the unmetered sidebar from first paint. Its simulated managed policy arrives with workspace state, so the Settings case covers only the allowance read. To verify earlier frames use a fixture that renders an account menu on first paint. Call `watchRegions(page, parent, selectors)` from `scripts/regions.mjs` before navigation, await the returned function after readiness and call `assertStable(samples, name)` for each persistent region.
 
@@ -101,6 +101,8 @@ node .local/ui-qa/states.mjs --out .local/ui-qa/states-baseline
 ```
 
 The template shows the four ways to reach a state: a bridge mode, a GET response rewritten on its way to the page, a GET answered with a fixed status, and an interaction after the page settles. Fixture data is invented. Do not copy names, code or history from a real data folder into a script.
+
+The scripts refuse every write, so they cannot show that a form fails to send. `npm run test:e2e:app` sends a feature suggestion through the real server with a temporary data folder and finds it again under Reports. When a change touches another form, add the same kind of case for it.
 
 Page-specific state scripts go stale quickly, so they live in `.local/` and are rewritten per pass. Only the template is tracked.
 
