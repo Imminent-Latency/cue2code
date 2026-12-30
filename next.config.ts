@@ -9,6 +9,7 @@ const config: NextConfig = {
     "@cue2code/code-editor",
     "@cue2code/workbench",
     "@cue2code/agents",
+    "@cue2code/page-tools",
     "@cue2code/ide",
     "@cue2code/rustc-wasm",
     "@cue2code/java-lsp-wasm",

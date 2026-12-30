@@ -26,6 +26,13 @@ import {
   DirectBrowserByokProvider,
   HttpWsBridgeTransport,
 } from "@cue2code/agents";
+import {
+  PageToolModeRegistry,
+  PageToolsController,
+  createCallbackTransport,
+  createPageInspector,
+  createProblemReportMode,
+} from "@cue2code/page-tools";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -383,4 +390,22 @@ test("HttpWsBridgeTransport exchanges JSON-RPC requests over WebSocket", async (
   assert.equal(cap.providers[0]?.id, "claude");
   assert.match(sentUrls[0] ?? "", /token=secret-token/);
   transport.dispose();
+});
+
+test("@cue2code/page-tools runs standalone with zero host dependencies", () => {
+  const inspector = createPageInspector({
+    labelAttributes: ["data-label"],
+  });
+  const modes = new PageToolModeRegistry([createProblemReportMode()]);
+  const controller = new PageToolsController({
+    inspector,
+    modes: modes.list(),
+    transport: createCallbackTransport(async () => ({ ok: true })),
+  });
+  assert.equal(controller.getState().phase, "idle");
+  assert.deepEqual(
+    controller.listModes().map((m) => m.id),
+    ["problem"],
+  );
+  controller.dispose();
 });

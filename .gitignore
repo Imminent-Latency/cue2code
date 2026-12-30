@@ -43,3 +43,4 @@ toolchains/*/javac/build/
 toolchains/*/lsp/build/
 playwright-report/
 test-results/
+packages/page-tools-extension/dist/

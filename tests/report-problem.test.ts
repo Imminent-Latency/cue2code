@@ -195,6 +195,82 @@ test("reviewFlagInputSchema accepts Feature suggestion reports without screensho
   assert.equal(parsed.target.kind, "page-report");
 });
 
+test("ReviewFlags persists page-report annotations with componentPath and sourceLocation", async () => {
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), "cue2code-ann-test-"));
+  try {
+    const dbPath = path.join(tempDir, "diagnostics.sqlite");
+    const log = await TraceStore.open(dbPath);
+    const flags = await ReviewFlags.open(log);
+    const reportId = randomUUID();
+    const created = await flags.create({
+      id: reportId,
+      category: "Feature suggestion",
+      note: "Two UI tweaks on Today page",
+      target: {
+        kind: "page-report",
+        url: "http://127.0.0.1:4318/",
+        pageTitle: "Cue2Code",
+        viewport: { width: 1280, height: 800 },
+        capturedAt: Date.now(),
+        annotations: [
+          {
+            id: "pin-1",
+            number: 1,
+            comment: "Wrap notification copy",
+            url: "http://127.0.0.1:4318/",
+            point: { xPct: 72.5, yPct: 3.5, clientX: 928, clientY: 28 },
+            element: {
+              label: "<WhatsNewButton>",
+              selector: "header > button.whats-new-btn",
+              tagName: "button",
+              rect: { x: 910, y: 14, width: 28, height: 28 },
+              componentName: "WhatsNewButton",
+              componentPath: ["Workspace", "WhatsNewButton"],
+              sourceLocation: {
+                filePath: "components/whats-new.tsx",
+                line: 64,
+                column: 9,
+                componentName: "WhatsNewButton",
+              },
+            },
+          },
+          {
+            id: "pin-2",
+            number: 2,
+            comment: "Soften composer border",
+            url: "http://127.0.0.1:4318/",
+            point: { xPct: 50, yPct: 86, clientX: 640, clientY: 688 },
+            element: {
+              label: "Today composer",
+              selector: "div.today-chat-composer",
+              tagName: "div",
+              rect: { x: 300, y: 640, width: 680, height: 96 },
+              componentPath: ["Workspace", "TodayChatView"],
+              sourceLocation: {
+                filePath: "components/today-chat-view.tsx",
+                line: 540,
+              },
+            },
+          },
+        ],
+      },
+    });
+    assert.equal(created.selectedLabel, "2 pinned comments");
+    const target = created.bundle.target as {
+      annotations?: Array<{ element?: { sourceLocation?: { filePath: string; line?: number } } }>;
+    };
+    assert.equal(target.annotations?.length, 2);
+    assert.equal(
+      target.annotations?.[0]?.element?.sourceLocation?.filePath,
+      "components/whats-new.tsx",
+    );
+    assert.equal(target.annotations?.[0]?.element?.sourceLocation?.line, 64);
+    await log.close();
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
 test("AiFeedbackPrompt inline collapses to saved summary on hydration and supports Edit mode", () => {
   const rxId = randomUUID();
   const subjectKey = `prescription:${rxId}`;

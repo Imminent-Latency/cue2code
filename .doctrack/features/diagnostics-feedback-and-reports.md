@@ -21,6 +21,65 @@ files:
   - components/feedback/ai-feedback-view.tsx
   - lib/page-inspector.ts
   - components/report-problem.tsx
+  - packages/page-tools/src/index.ts
+  - packages/page-tools/src/types.ts
+  - packages/page-tools/src/inspector.ts
+  - packages/page-tools/src/capture.ts
+  - packages/page-tools/src/modes.ts
+  - packages/page-tools/src/context-registry.ts
+  - packages/page-tools/src/transport.ts
+  - packages/page-tools/src/source-location.ts
+  - packages/page-tools/src/format.ts
+  - packages/page-tools/src/controller.ts
+  - packages/page-tools/src/agent-types.ts
+  - packages/page-tools/src/a2a-client.ts
+  - packages/page-tools/src/acp-client.ts
+  - packages/page-tools/src/agent-targets.ts
+  - packages/page-tools/src/react/index.ts
+  - packages/page-tools/src/react/provider.tsx
+  - packages/page-tools-extension/src/manifest-data.mjs
+  - packages/page-tools-extension/src/manifest-data.d.ts
+  - packages/page-tools-extension/src/chrome-types.ts
+  - packages/page-tools-extension/src/protocol.ts
+  - packages/page-tools-extension/src/bg-client.ts
+  - packages/page-tools-extension/src/themes.ts
+  - packages/page-tools-extension/src/dock-layout.ts
+  - packages/page-tools-extension/src/ui-prefs.ts
+  - packages/page-tools-extension/src/appearance.tsx
+  - packages/page-tools-extension/src/main-probe.ts
+  - packages/page-tools-extension/src/probe-bridge.ts
+  - packages/page-tools-extension/src/background.ts
+  - packages/page-tools-extension/src/overlay.css.ts
+  - packages/page-tools-extension/src/markdown-lite.tsx
+  - packages/page-tools-extension/src/agent-dock.tsx
+  - packages/page-tools-extension/src/region-capture.ts
+  - packages/page-tools-extension/src/sketch.ts
+  - packages/page-tools-extension/src/selection-shots.ts
+  - packages/page-tools-extension/src/selection-picture.tsx
+  - packages/page-tools-extension/src/dock-send.ts
+  - packages/page-tools-extension/src/drafts.ts
+  - packages/page-tools-extension/src/draft-page.ts
+  - packages/page-tools-extension/src/draft-bar.tsx
+  - packages/page-tools-extension/src/explore.ts
+  - packages/page-tools-extension/src/mark-sync.ts
+  - packages/page-tools-extension/src/saved-marks.ts
+  - packages/page-tools-extension/src/shrink-picture.ts
+  - packages/page-tools-extension/src/clipboard.ts
+  - packages/page-tools-extension/src/overlay-events.ts
+  - packages/page-tools-extension/src/tooltip.tsx
+  - packages/page-tools-extension/src/make-menu.tsx
+  - packages/page-tools-extension/src/field.tsx
+  - packages/page-tools-extension/native-host/web-folders.mjs
+  - packages/page-tools-extension/src/web-folder.ts
+  - packages/page-tools-extension/src/web-folder-row.tsx
+  - packages/page-tools-extension/src/overlay-ui.tsx
+  - packages/page-tools-extension/src/content.tsx
+  - packages/page-tools-extension/src/options.tsx
+  - packages/page-tools-extension/scripts/build.mjs
+  - packages/page-tools-extension/scripts/install-native-host.mjs
+  - packages/page-tools-extension/native-host/framing.mjs
+  - packages/page-tools-extension/native-host/acp-manager.mjs
+  - packages/page-tools-extension/native-host/host.mjs
   - lib/review-flags.ts
   - lib/boundary-pii.ts
   - lib/review-flag-types.ts
@@ -30,7 +89,7 @@ files:
   - components/agent-diagnostics.tsx
   - components/usage-diagnostics.tsx
   - components/workflow-trace-visuals.tsx
-last_updated: 2026-12-19
+last_updated: 2026-12-28
 status: active
 tags:
   - doctrack/type/feature
@@ -76,7 +135,9 @@ flowchart TD
 - [[components/diagnostics-feedback-and-reports/agent-traces-and-workflow-graph|Agent Traces and Workflow Graph]] — Profile-isolated SQLite `TraceStore` (`agent_runs`, `agent_events`, `diagnostic_settings`, `agent_usage_ledger`), `AsyncLocalStorage` `traced()` scoping, credential `redact()`, crash recovery, stream-folding `presentTraceDetail()`, DAG/waterfall layout (`buildWorkflowGraph`, `buildWorkflowWaterfall`), and `/api/diagnostics`.
 - [[components/diagnostics-feedback-and-reports/live-agent-activity|Live Agent Activity]] — `projectActivity()` and `readActivity()` event-to-step projection, anti-spoiler visibility gating in `/api/agent/activity`, and `AgentActivity` polling disclosure UI with clock-skew compensation.
 - [[components/diagnostics-feedback-and-reports/human-ai-feedback-system|Human AI Feedback System]] — 4-point sentiment capture across 12 `AiFeedbackTarget` types in `AiFeedbackStore` (`ai_feedback` table with independent trace snapshots and `deleteBySubjectKey()` cleanup), `/api/feedback` JSON (`upsert` / `delete`) + NDJSON/JSONL export, `AiFeedbackProvider`, deferred-save `AiFeedbackPrompt` (`Cancel` / `Save` / `Remove`), `SessionFeedbackModal`, and `AiFeedbackView`.
-- [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]] — Global `ReportProblemProvider` and topbar `Feedback` menu (`ReportProblemButton`: "Report a problem" + "Suggest a feature" with `"Feature suggestion"` category), fast `modern-screenshot` JPEG capture (`font: false`, `copyScrollbar: false`, filtering hidden/ARIA Monaco chrome), single-pass `O(N)` `redactCaptureClone()`, live editor/view context aggregation (`useRegisterReportContext`), browser error ring buffer, and `lib/page-inspector.ts` DOM/semantic element picker.
+- [[components/diagnostics-feedback-and-reports/page-tools-package|Page Tools Package]] — Host-agnostic `@cue2code/page-tools` workspace package with pure TypeScript DOM inspector, single-pass `O(N)` redaction, `modern-screenshot` adapter, error collector, mode registry, context registry, transports, `PageToolsController`, and optional `@cue2code/page-tools/react` bindings.
+- [[components/diagnostics-feedback-and-reports/page-tools-extension|Interactive Agentic UX Tools Extension]] — Standalone Chrome MV3 browser extension and `com.page_tools.acp` Native Messaging host for cross-project component inspection, pinned comments, screenshots, direct A2A streaming, and local ACP workspace sessions.
+- [[components/diagnostics-feedback-and-reports/report-problem-page-inspector|Report Problem Page Inspector]] — Thin Cue2Code adapter over `@cue2code/page-tools`: `ReportProblemProvider`, topbar `Feedback` menu (`ReportProblemButton`: "Report a problem" + "Suggest a feature" with `"Feature suggestion"` category), `data-report-*` semantic extraction & redaction rules, `useRegisterReportContext`, and `/api/review-flags` submission.
 - [[components/diagnostics-feedback-and-reports/review-flags-store-and-ui|Review Flags Store and UI]] — Idempotent `ReviewFlags` persistence (`review_flags` table + `0o600` `review-screenshots/` files), `/api/review-flags` JSON & binary screenshot routes, anti-spoiler `javaHelp` scrubbing, and `ReviewFlags` UI with highlight overlays and JSON bundle downloads.
 - [[components/diagnostics-feedback-and-reports/agents-hub-and-diagnostics-ui|Agents Hub and Diagnostics UI]] — `/agents/...` `AgentsHub` (Agents roster + `CoachMemory`, Workflows, Usage, AI Feedback), `WorkflowTracesView`, `UsageDiagnostics`, `AgentBlueprintGraphic`, and `WorkflowTraceVisuals`.
 
@@ -84,14 +145,15 @@ flowchart TD
 - `lib/agent-traces.ts`, `lib/agent-trace-types.ts`, `lib/agent-trace-presentation.ts`, `lib/agent-workflow-graph.ts`, `app/api/diagnostics/route.ts` — Core trace/usage SQLite store, event condensing, workflow graph/waterfall engine, and `/api/diagnostics`
 - `lib/agent-activity.ts`, `lib/agent-activity-types.ts`, `app/api/agent/activity/route.ts`, `components/agent-activity.tsx` — Live activity projection, delivery/phase gating, and polling UI
 - `lib/ai-feedback.ts`, `lib/ai-feedback-types.ts`, `app/api/feedback/route.ts`, `components/feedback/{index.ts,ai-feedback-prompt.tsx,ai-feedback-view.tsx}` — Human feedback ratings, JSONL eval export, and feedback UI
-- `lib/page-inspector.ts`, `components/report-problem.tsx` — Global page snapshot, DOM picker, and `page-report` submission
+- `lib/page-inspector.ts`, `components/report-problem.tsx` — Global page snapshot, DOM picker, user-facing "Report a problem" / "Suggest a feature" modal, and `page-report` submission.
+- `packages/page-tools-extension/**` — Standalone Chrome MV3 extension ("Interactive Agentic UX Tools") and Native Messaging ACP host.
 - `lib/review-flags.ts`, `lib/review-flag-types.ts`, `app/api/review-flags/route.ts`, `components/review-flags.tsx` — Problem report & review flag store, screenshot file serving, and browser UI
 - `components/agents-hub.tsx`, `components/agent-diagnostics.tsx`, `components/usage-diagnostics.tsx`, `components/workflow-trace-visuals.tsx` — `/agents/...` hub, trace viewer, usage analytics, and SVG visualizations
 
 ## Dependencies
 - **Internal**: [[features/storage-and-profiles|Storage and Profiles]], [[features/workspace-shell-and-routing|Workspace Shell and Routing]], [[features/agent-runtime-and-harness|Agent Runtime and Harness]], [[features/coaching-and-reflection|Coaching and Reflection]], [[features/promptbook-reference-help|Promptbook Reference Help]], [[features/ratings-memory-and-prescription|Ratings, Memory, and Prescription]], [[features/agent-eval-suite|Agent Eval Suite]]
 - **Concepts**: [[concepts/local-first-sqlite-isolation|Local-First SQLite Isolation]], [[concepts/human-in-the-loop-eval-feedback|Human-in-the-Loop Eval Feedback]]
-- **Decisions**: [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector Over Inline Flags]]
+- **Decisions**: [[decisions/chose-background-owned-extension-state|Chose Background-Owned Extension State]], [[decisions/chose-git-worktrees-for-agent-versions|Chose Git Worktrees for Agent Versions]], [[decisions/chose-declarative-page-drafts|Chose Declarative Page Drafts]], [[decisions/chose-global-report-inspector-over-inline-flags|Chose Global Report Inspector Over Inline Flags]]
 - **Interfaces**: [[interfaces/feedback-and-report-bundle-schema|Feedback and Report Bundle Schema]], [[interfaces/workspace-route-contract|Workspace Route Contract]]
 - **External**: `node:sqlite` (`DatabaseSync`), `modern-screenshot`, `zod`, `@mantine/core`, `lucide-react`
 

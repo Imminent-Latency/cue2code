@@ -1,0 +1,17 @@
+{
+  "name": "@cue2code/page-tools-extension",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Interactive Agentic UX Tools Chrome MV3 browser extension and Native Messaging ACP host.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "host:install": "node scripts/install-native-host.mjs",
+    "host:uninstall": "node scripts/install-native-host.mjs --uninstall"
+  },
+  "dependencies": {
+    "@cue2code/page-tools": "0.1.0",
+    "idb": "^8.0.4"
+  }
+}

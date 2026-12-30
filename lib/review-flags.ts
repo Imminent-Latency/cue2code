@@ -436,7 +436,11 @@ export class ReviewFlags {
     let mode: "practice" | "test" =
       deps.mode?.() ?? ((await database()).memory.sandbox ? "test" : "practice");
     if (target.kind === "page-report") {
-      selectedLabel = target.selectedElement?.label;
+      selectedLabel =
+        target.selectedElement?.label ??
+        (target.annotations?.length
+          ? `${target.annotations.length} pinned ${target.annotations.length === 1 ? "comment" : "comments"}`
+          : undefined);
       const sem = target.selectedElement?.semantic;
       const pageCtx = target.pageContext;
       const candidateAttemptId = sem?.attemptId ?? pageCtx?.attemptId;
@@ -456,6 +460,9 @@ export class ReviewFlags {
         viewport: target.viewport,
         ...(target.selectedElement
           ? { selectedElement: target.selectedElement }
+          : {}),
+        ...(target.annotations?.length
+          ? { annotations: target.annotations }
           : {}),
         ...(target.pageContext ? { pageContext: target.pageContext } : {}),
         ...(target.codeSnapshot

@@ -13294,6 +13294,13 @@ body.report-picking-active,
 body.report-picking-active * {
   cursor: crosshair !important;
 }
+body.report-picking-active [data-report-overlay="true"],
+body.report-picking-active [data-report-overlay="true"] * {
+  cursor: auto !important;
+}
+body.report-picking-active [data-report-overlay="true"] button {
+  cursor: pointer !important;
+}
 /* The picker bar sits at the bottom so the breadcrumb bar, the Report button
    and the session toolbars stay pickable; the toast deck steps up above it. */
 .report-picker-bar {
@@ -13323,6 +13330,38 @@ body.report-picking-active * {
 body.report-picking-active .toast-stack {
   --toast-deck-bottom: calc(var(--space-6) + 56px);
 }
+.report-picker-hint {
+  color: var(--muted);
+  font-weight: 400;
+}
+.report-picker-scope {
+  position: fixed;
+  z-index: 409;
+  pointer-events: none;
+  border: 1.5px dashed var(--mint);
+  border-radius: 4px;
+  opacity: 0.65;
+}
+.report-picker-scope-tag {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg);
+  border: 1px dashed var(--mint);
+  color: var(--muted);
+  font-size: var(--type-caption);
+  font-weight: 500;
+  white-space: nowrap;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.report-picker-scope-tag.is-below {
+  bottom: auto;
+  top: calc(100% + 4px);
+}
 .report-picker-highlight {
   position: fixed;
   z-index: 410;
@@ -13347,6 +13386,96 @@ body.report-picking-active .toast-stack {
   max-width: 360px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.report-picker-tooltip.is-below {
+  bottom: auto;
+  top: calc(100% + 4px);
+}
+.report-pin-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mint) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--mint) 48%, transparent);
+  color: var(--mint);
+  font-size: 11px;
+  font-weight: 600;
+}
+.report-screenshot-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1.5px solid var(--bg);
+  background: var(--mint);
+  color: #0b110f;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.review-annotations-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.review-annotations-list.compact {
+  max-height: 160px;
+  overflow-y: auto;
+}
+.review-annotation-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--well);
+}
+.review-annotation-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.review-annotation-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.review-annotation-head code {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--mint);
+}
+.review-annotation-body p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.review-annotation-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 /* The frame shrinks to the image (never crops it) so the highlight box, placed
    in percentages of the captured viewport, lands on the picked element. */
@@ -14941,6 +15070,10 @@ body.report-picking-active .toast-stack {
 
 [data-wb-theme] .report-picker-bar {
   background: var(--wb-bg);
+}
+
+[data-wb-theme] .report-picker-scope {
+  border-color: var(--wb-accent);
 }
 
 [data-wb-theme] .report-picker-highlight {
