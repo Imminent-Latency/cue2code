@@ -32,6 +32,7 @@ import {
   stripLeetCodeProblemForStorage,
 } from "./problem-content";
 import { RatingStore } from "./rating-store";
+import { TodayChatStore } from "./today-chat-store";
 import {
   canTransitionToComplete,
   problemBaseDifficulty,
@@ -76,6 +77,7 @@ export class AttemptStore {
   readonly db: SqlDatabase;
   readonly memory: LearnerMemory;
   readonly ratings: RatingStore;
+  readonly todayChat: TodayChatStore;
   private initPromise?: Promise<void>;
   private initializing = false;
   private readonly filenameForSeedCheck?: string;
@@ -95,6 +97,7 @@ export class AttemptStore {
     const ensureReady = () => this.ready().then(() => undefined);
     this.memory = new LearnerMemory(this.db, isSandbox, ensureReady);
     this.ratings = new RatingStore(this.db, isSandbox, ensureReady);
+    this.todayChat = new TodayChatStore(this.db, isSandbox, ensureReady);
   }
 
   static async open(
@@ -182,6 +185,7 @@ export class AttemptStore {
         await this.memory.initialize(includeBundled);
         if (!includeBundled && !this.isSandbox) await this.memory.removeBundledLearnerData();
         await this.ratings.initialize();
+        await this.todayChat.initialize();
         if (version < 3) {
           await this.memory.indexImported(await this.imported());
           for (const a of await this.records()) {
@@ -232,7 +236,7 @@ export class AttemptStore {
     await this.ready();
     await this.transaction(async () => {
       await this.db.exec(
-        "DELETE FROM events; DELETE FROM checkpoints; DELETE FROM attempts; DELETE FROM historical_evidence;",
+        "DELETE FROM events; DELETE FROM checkpoints; DELETE FROM attempts; DELETE FROM historical_evidence; DELETE FROM today_chat_messages;",
       );
       const stmts: SqlStatement[] = [];
       for (const a of image.attempts) {

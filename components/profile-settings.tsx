@@ -1,23 +1,28 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { Button } from "./ui";
+import { Button, SectionSwitch } from "./ui";
 import { Paper, Select, Stack, Text, Title } from "@mantine/core";
 import {
   ALL_LANGUAGE_IDS,
   languageConfig,
   type LanguageId,
 } from "@/lib/languages";
+import type { TodayViewMode } from "@/lib/today-chat-types";
 
 export default function ProfileSettings({
   language,
   profileName,
   onLanguageChange,
+  todayMode,
+  onTodayModeChange,
   onStartTour,
   children,
 }: {
   language: LanguageId;
   profileName?: string;
   onLanguageChange: (language: LanguageId) => Promise<void>;
+  todayMode?: TodayViewMode;
+  onTodayModeChange?: (mode: TodayViewMode) => void;
   onStartTour?: () => void;
   children?: ReactNode;
 }) {
@@ -73,6 +78,30 @@ export default function ProfileSettings({
           />
         </div>
       </Paper>
+      {todayMode && onTodayModeChange && (
+        <Paper withBorder className="settings-card settings-rows">
+          <div className="settings-row">
+            <div className="settings-row-text">
+              <Title order={2} className="settings-row-title">
+                Cue page
+              </Title>
+              <Text className="settings-help">
+                Choose between the full-window Cue chat or the classic
+                dashboard.
+              </Text>
+            </div>
+            <SectionSwitch
+              aria-label="Cue page layout"
+              value={todayMode}
+              onChange={onTodayModeChange}
+              data={[
+                { value: "cue", label: "Cue chat" },
+                { value: "classic", label: "Classic dashboard" },
+              ]}
+            />
+          </div>
+        </Paper>
+      )}
       {onStartTour && (
         <Paper withBorder className="settings-card settings-rows">
           <div className="settings-row">
@@ -81,7 +110,7 @@ export default function ProfileSettings({
                 Platform walkthrough
               </Title>
               <Text className="settings-help">
-                Revisit the guided tour of Today, Progress, Puzzles, Web IDE,
+                Revisit the guided tour of Cue, Progress, Puzzles, Web IDE,
                 and Settings.
               </Text>
             </div>

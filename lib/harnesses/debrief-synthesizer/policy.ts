@@ -1,3 +1,4 @@
+import { NO_UNPROMPTED_EMOJIS_RULE } from "../../chat-style";
 import { languageConfig, type LanguageId } from "../../languages";
 
 export function buildDebriefPolicy(language: LanguageId = "java"): string {
@@ -16,5 +17,6 @@ FOCUSED PRACTICE EXERCISE & RUBRIC RULES
 - Design ONE focused 2–5 minute ${cfg.shortLabel} recall or reasoning exercise addressing the learner's primary gap (or strengthening independent recall/invariant reasoning on their solution if gaps is empty).
 - Format exercise.prompt in clean readable Markdown: short setup, inline code for ${cfg.shortLabel} identifiers/arrays, fenced ${cfg.fence} blocks when appropriate, and a clear standalone prompt or numbered steps. Do NOT dump everything into one dense paragraph.
 - NEVER reveal the answer, hint solution, or grading criteria inside exercise.prompt, and NEVER include headers like "Rubric:" or "Expected Answer:" inside exercise.prompt.
-- Keep exercise.rubric completely separate: define 1–4 conceptual understanding goals that accept equivalent invariant or causal explanations without demanding repetitive mechanical traces or exact wording.`;
+- Keep exercise.rubric completely separate: define 1–4 conceptual understanding goals that accept equivalent invariant or causal explanations without demanding repetitive mechanical traces or exact wording.
+- ${NO_UNPROMPTED_EMOJIS_RULE}`;
 }

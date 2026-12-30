@@ -233,6 +233,11 @@ import {
   type AppRoute,
   type PuzzleCollectionId,
 } from "@/lib/routes";
+import {
+  readStoredTodayMode,
+  writeStoredTodayMode,
+  type TodayViewMode,
+} from "@/lib/today-chat-types";
 import type {
   Attempt,
   AttemptSummary,
@@ -249,7 +254,7 @@ const CodeEditor = dynamic(() => import("./code-editor"), { ssr: false });
 type View = "today" | "puzzles" | "history" | "agents" | "evals" | "settings" | "extension" | "attempt";
 type Section = Exclude<View, "attempt">;
 const SECTION_LABELS: Record<Section, string> = {
-  today: "Today",
+  today: "Cue",
   puzzles: "Puzzles",
   history: "Progress",
   agents: "Agents",
@@ -266,7 +271,7 @@ const EVALS_TAB_LABELS: Record<EvalsTab, string> = {
   docs: "Docs & architecture",
 };
 const PRIMARY_NAV = [
-  { id: "today", label: "Today", icon: Compass },
+  { id: "today", label: "Cue", icon: Compass },
   { id: "puzzles", label: "Puzzles", icon: Puzzle },
   { id: "history", label: "Progress", icon: TrendingUp },
   { id: "agents", label: "Agents", icon: Bot },
@@ -490,6 +495,14 @@ export default function Workspace({
   const [agentStatus, setAgentStatus] = useState<any>();
   const [preferredLanguage, setPreferredLanguage] =
     useState<LanguageId>("java");
+  const [todayMode, setTodayMode] = useState<TodayViewMode>("cue");
+  useEffect(() => {
+    setTodayMode(readStoredTodayMode("cue"));
+  }, []);
+  const handleTodayModeChange = (next: TodayViewMode) => {
+    setTodayMode(next);
+    writeStoredTodayMode(next);
+  };
   const [sessionLanguage, setSessionLanguage] = useState<LanguageId>("java");
   const [aocLanguage, setAocLanguage] = useState<LanguageId>("java");
   const [javaStatus, setJavaStatus] = useState("Not loaded");
@@ -3302,6 +3315,9 @@ export default function Workspace({
             now={now}
             state={state}
             language={preferredLanguage}
+            profileId={activeProfileId}
+            mode={todayMode}
+            onModeChange={handleTodayModeChange}
             prescription={prescription}
             connection={connection}
             agentStatus={agentStatus}
@@ -3333,6 +3349,7 @@ export default function Workspace({
             }}
             onBridgeAction={connect}
             onViewProgress={() => navigate("history")}
+            onOpenPuzzles={() => navigate("puzzles")}
             onRetryDrain={async () => {
               try {
                 await api("/api/ratings", { action: "retry-drain" });
@@ -3341,6 +3358,7 @@ export default function Workspace({
                 showError(e);
               }
             }}
+            onReload={reload}
           />
         )}
         {view === "puzzles" && (
@@ -3489,6 +3507,8 @@ export default function Workspace({
                   language={preferredLanguage}
                   profileName={activeProfile?.name}
                   onLanguageChange={saveProfileLanguage}
+                  todayMode={todayMode}
+                  onTodayModeChange={handleTodayModeChange}
                   onStartTour={() => {
                     setWalkthroughStepIndex(0);
                     setWalkthroughOpen(true);
@@ -4086,11 +4106,11 @@ function Assessment({
         <Button
           className="workspace-home"
           onClick={onHome}
-          aria-label="Back to Today"
+          aria-label="Back to Cue"
           title={
             paused
-              ? "Back to Today · assessment remains paused"
-              : "Back to Today · the timer keeps running"
+              ? "Back to Cue · assessment remains paused"
+              : "Back to Cue · the timer keeps running"
           }
           disabled={busy}
         >
@@ -4517,7 +4537,7 @@ function Assessment({
             Resume assessment <Play size={16} />
           </Button>
           <Button className="text-button" onClick={onHome} disabled={busy}>
-            Back to Today · stay paused
+            Back to Cue · stay paused
           </Button>
           <small>
             Leaving this window pauses automatically. Coming back won’t restart

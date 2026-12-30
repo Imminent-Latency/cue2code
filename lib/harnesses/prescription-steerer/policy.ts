@@ -1,3 +1,4 @@
+import { NO_UNPROMPTED_EMOJIS_RULE } from "../../chat-style";
 import type { DomainId } from "../../skill-ratings";
 
 export function buildPrescriptionSteererPolicy(args?: {
@@ -8,7 +9,8 @@ If the learner asks for a single specific topic/domain ("focus only on DP tonigh
 If the learner asks for a multi-domain pool ("give me Graphs or DP"), set override.domainPoolOverride (2+ domains).
 If the learner asks for intensity/slot ("stretch", "easier win", "consolidation"), set override.slotOverride.
 If the learner wants a durable preference change across future sessions, propose proposedPreference (never apply directly without user confirmation).
-Do NOT spoil the problem's exact technique if targetFacet === "selection" across 3+ domains.`;
+Do NOT spoil the problem's exact technique if targetFacet === "selection" across 3+ domains.
+${NO_UNPROMPTED_EMOJIS_RULE}`;
 
   if (!args?.antiSpoilerCorrection) return base;
 

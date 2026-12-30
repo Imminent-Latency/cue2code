@@ -4,9 +4,10 @@ type: component
 files:
   - lib/prescription.ts
   - lib/prescription-types.ts
+  - lib/chat-style.ts
   - lib/recommendation.ts
   - app/api/prescription/route.ts
-last_updated: 2026-12-14
+last_updated: 2026-12-22
 status: active
 tags:
   - doctrack/type/component
@@ -59,7 +60,8 @@ flowchart TD
 ### Contracts & Schemas (`lib/prescription-types.ts`)
 - **`domainIdSchema` & `prescriptionIntentSchema`**: Zod schemas mirroring the 13 `DOMAINS` and `PrescriptionIntent` (`slotIndex`, `slotKind`, `targetDomain`, `targetFacet`, `targetConceptSlug`, `targetDifficultyBand`, `preferEasy`, `clockGoal`, `allowCoachedRevisit`, `defaultTimeboxBand`, `steeredDomainExplicit`, `overrideWarning`).
 - **`prescriptionSchema`**: Validated recommendation DTO containing `id`, `traceId`, `language`, `title`, `slug`, `difficulty`, `difficultyScore`, `difficultyModifier`, `standardMinutes`, `intent`, `disguiseVerified`, `selectionSpoilerRevealed`, `overrideWarning`, `strategy`, `reason`, `minutes` (`10..45`), `kind` (`"new-challenge" | "revisit"`), `evidence[]`, `model`, `effort`, `createdAt`, `contextKey`, `skippedSlugs`, and optional `supportCode: { java?, cpp? }`.
-- **`CatalogRequest` & `PrescriptionStatus`**: Defines the pending browser RPC queue (`op: "list" | "problem"`, `requests[]`) polled by the UI.
+- **`CatalogRequest` & `PrescriptionStatus`**: Defines the pending browser RPC queue (`op: "list" | "problem"`, `requests[]`) polled by the UI, plus optional `startedAt` and spoiler-free `steps[]` (`PrescriptionJobStep` with `kind: "stage" | "thinking" | "tool"`, `state`, timestamps, and optional `note`) emitted by `beginJobStep()` / `finishJobStep()`.
+- **`NO_UNPROMPTED_EMOJIS_RULE` (`lib/chat-style.ts`)**: Shared style rule imported into user-facing AI chat, coaching, steering, reference-help, planner, and debrief policies forbidding unprompted emojis.
 
 ### Session Gate (`lib/recommendation.ts`)
 - **`recommend(history)`**: Wraps `nextAssessmentGate(history)` from `skill-ratings.ts`. Returns `null` when allowed, or a `"continue"` blocker card (`"Resume your assessment"`, `"Finish your quick check-in"`, or `"Finish your learning loop"`) pointing to `blockingAttemptId` and `slug`.
