@@ -47,8 +47,11 @@ export async function gradeAttemptWithAgent(
 export type RatingDrainResult = {
   completedJobIds: string[];
   failedJobIds: string[];
-  /** Another server holds the lock, so this pass looked at nothing. Try again later. */
-  busy?: true;
+  /**
+   * Work is left that nothing is scheduled to pick up: another server holds the
+   * lock, or the second look could not be queued. A host should deliver the job again.
+   */
+  incomplete?: true;
 };
 
 const activeDrains = new WeakMap<AttemptStore, Promise<RatingDrainResult>>();
@@ -90,7 +93,7 @@ export async function drainPendingRatingJobs(
     const lockKey = `rating-drain:${db.db.location ?? ":default:"}`;
     const lock = coord ? await coord.acquireLock(lockKey, leaseMs) : undefined;
     if (coord && !lock) {
-      return { completedJobIds: [], failedJobIds: [], busy: true };
+      return { completedJobIds: [], failedJobIds: [], incomplete: true };
     }
     try {
     const traceStore = await traces();
@@ -207,7 +210,14 @@ export async function drainPendingRatingJobs(
     }
 
     // The verdict may never arrive, and then nothing else would start another pass.
-    if (secondLookMs < Infinity) kickoffBackgroundRatingDrain(db, secondLookMs);
+    // Wait until it is queued: a host drops this job once the pass reports success.
+    if (secondLookMs < Infinity) {
+      try {
+        await scheduleRatingDrain(db, secondLookMs);
+      } catch {
+        return { completedJobIds, failedJobIds, incomplete: true };
+      }
+    }
     return { completedJobIds, failedJobIds };
     } finally {
       await lock?.release().catch(() => {});
@@ -226,19 +236,25 @@ export async function drainPendingRatingJobs(
   }
 }
 
-export function kickoffBackgroundRatingDrain(db: AttemptStore, delayMs = 0) {
+export function kickoffBackgroundRatingDrain(db: AttemptStore) {
+  void scheduleRatingDrain(db).catch(() => {});
+}
+
+/** Resolves once a host has queued the pass, and rejects when it could not. */
+export async function scheduleRatingDrain(
+  db: AttemptStore,
+  delayMs = 0,
+): Promise<void> {
   const dispatcher = getPlatformContext()?.jobDispatcher;
   if (dispatcher) {
-    void dispatcher
-      .dispatch(
-        "rating-drain",
-        { location: db.db.location ?? ":default:" },
-        async () => {
-          await drainPendingRatingJobs(db, { afterCurrent: true });
-        },
-        delayMs > 0 ? { delayMs } : undefined,
-      )
-      .catch(() => {});
+    await dispatcher.dispatch(
+      "rating-drain",
+      { location: db.db.location ?? ":default:" },
+      async () => {
+        await drainPendingRatingJobs(db, { afterCurrent: true });
+      },
+      delayMs > 0 ? { delayMs } : undefined,
+    );
     return;
   }
   if (process.env.NODE_TEST_CONTEXT) return;

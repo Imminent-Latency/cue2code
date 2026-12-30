@@ -25,7 +25,7 @@ import {
   attributionOutputSchema,
   buildAttemptGradedPayload,
   drainPendingRatingJobs,
-  kickoffBackgroundRatingDrain,
+  scheduleRatingDrain,
   type RatingGrader,
   gradeAttemptWithAgent,
 } from "../lib/rating-worker";
@@ -577,6 +577,26 @@ test("grading waits for a submission still being judged at check-in, then grades
   });
   assert.equal(delays.length, 1);
   assert.ok(delays[0]! > 0 && delays[0]! <= SUBMIT_VERDICT_WAIT_MS);
+  // If the host cannot queue it, the pass must not look finished.
+  const publishing = Promise.withResolvers<void>();
+  const published = Promise.withResolvers<{ dispatched: boolean }>();
+  const failingDispatcher: JobDispatcher = {
+    dispatch: () => {
+      publishing.resolve();
+      return published.promise;
+    },
+  };
+  await withPlatformContext({ jobDispatcher: failingDispatcher }, async () => {
+    let settled = false;
+    const pass = drain(Date.now()).finally(() => {
+      settled = true;
+    });
+    await publishing.promise;
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(settled, false);
+    published.reject(new Error("queue unavailable"));
+    assert.equal((await pass).incomplete, true);
+  });
   const [waiting] = await db.ratings.listJobs();
   assert.equal(waiting.status, "pending");
   assert.equal(waiting.attempts, 0);
@@ -620,7 +640,7 @@ test("grading waits for a submission still being judged at check-in, then grades
       assert.deepEqual(await drain(Date.now()), {
         completedJobIds: [],
         failedJobIds: [],
-        busy: true,
+        incomplete: true,
       });
     },
   );
@@ -669,8 +689,8 @@ test("without a job host, one local timer takes the second look at waiting grade
   const testContext = process.env.NODE_TEST_CONTEXT;
   delete process.env.NODE_TEST_CONTEXT;
   try {
-    kickoffBackgroundRatingDrain(db, SUBMIT_VERDICT_WAIT_MS);
-    kickoffBackgroundRatingDrain(db, SUBMIT_VERDICT_WAIT_MS);
+    void scheduleRatingDrain(db, SUBMIT_VERDICT_WAIT_MS);
+    void scheduleRatingDrain(db, SUBMIT_VERDICT_WAIT_MS);
   } finally {
     process.env.NODE_TEST_CONTEXT = testContext;
   }
