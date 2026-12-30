@@ -22,6 +22,7 @@ import {
   type PracticeLaunchRow,
   type SkillRatingEventRow,
 } from "../lib/skill-ratings";
+import { AttemptStore } from "../lib/store";
 import type { Attempt, AttemptSummary } from "../lib/types";
 import { DomainTridecagonChart } from "../components/domain-tridecagon";
 import PracticeHeatmap from "../components/practice-heatmap";
@@ -552,7 +553,10 @@ test("buildPracticeInsights computes active solve time, independence, and reflec
         state: "complete",
         source: "",
         seq: idx + 1,
-        createdAt: createdAt + 2000,
+        createdAt:
+          j.kind === "submit" && j.verdict === "Accepted"
+            ? createdAt + elapsedMs + pausedMs
+            : createdAt + 2000,
         summary: { verdict: j.verdict },
         ...(j.compileError ? { result: { compile_error: "err" } } : {}),
       })),
@@ -661,17 +665,37 @@ test("buildPracticeInsights computes active solve time, independence, and reflec
   ]);
 
   assert.equal(insights.pacing.finishedCount, 4);
-  assert.equal(insights.pacing.withinBudgetCount, 2);
+  assert.equal(insights.pacing.solvedCount, 2);
+  assert.equal(insights.pacing.solvedInTargetCount, 2);
+  assert.equal(insights.pacing.solvedInOvertimeCount, 0);
+  assert.equal(insights.pacing.stoppedEarlyCount, 0);
   assert.equal(insights.pacing.timedOutCount, 2);
   assert.deepEqual(insights.pacing.timedOutAttemptIds, ["3", "4"]);
-  // Active solve times: 10m, 12m, 20m, 30m -> avg = 18m = 1,080,000ms (pauses excluded!)
-  assert.equal(insights.pacing.avgSolvingMs, 18 * 60_000);
-  assert.equal(insights.pacing.medianSolvingMs, 16 * 60_000);
+  // Only solved attempts enter to-accepted metrics (10m, 12m); active covers all 4 (10m, 12m, 20m, 30m)
+  assert.equal(insights.pacing.avgToAcceptedMs, 11 * 60_000);
+  assert.equal(insights.pacing.medianToAcceptedMs, 11 * 60_000);
+  assert.equal(insights.pacing.avgActiveMs, 18 * 60_000);
+  assert.deepEqual(insights.pacing.redos, { count: 0, solvedCount: 0 });
   const easyDiff = insights.pacing.byDifficulty.find((d) => d.difficulty === "Easy")!;
-  assert.deepEqual(
-    { total: easyDiff.total, accepted: easyDiff.accepted, avgSolvingMs: easyDiff.avgSolvingMs },
-    { total: 1, accepted: 1, avgSolvingMs: 10 * 60_000 },
-  );
+  assert.deepEqual(easyDiff, {
+    difficulty: "Easy",
+    total: 1,
+    accepted: 1,
+    timedOut: 0,
+    avgToAcceptedMs: 10 * 60_000,
+    avgActiveMs: 10 * 60_000,
+    avgTargetMs: 15 * 60_000,
+  });
+  const mediumDiff = insights.pacing.byDifficulty.find((d) => d.difficulty === "Medium")!;
+  assert.deepEqual(mediumDiff, {
+    difficulty: "Medium",
+    total: 2,
+    accepted: 1,
+    timedOut: 1,
+    avgToAcceptedMs: 12 * 60_000,
+    avgActiveMs: 16 * 60_000,
+    avgTargetMs: 20 * 60_000,
+  });
 
   assert.equal(insights.independence.totalAttempts, 4);
   assert.equal(insights.independence.referenceFreeCount, 2);
@@ -823,7 +847,8 @@ test("RatingTrajectoryCard, RecallAttentionSection, and SessionInsightsGrid SSR 
       }),
     ),
   );
-  assert.match(insightsHtml, /Time-to-solve &amp; pacing/);
+  assert.match(insightsHtml, /Solve time/);
+  assert.match(insightsHtml, /Finish a timed session to see how long your solutions take\./);
   assert.match(insightsHtml, /Independence &amp; hygiene/);
   assert.match(insightsHtml, /Reflection vs\. code/);
 });
@@ -961,11 +986,159 @@ test("buildPracticeHeatmap and buildPracticeInsights collapse revisit chains (bo
       approach: "explained",
     }),
   ]);
-  // One grouped session instead of two; total solve time = 6 + 4 = 10 min; latest checks + accepted -> 1 solid session
+  // One grouped session instead of two; pacing tracks only the root round (6m stopped early)
   assert.equal(insights.pacing.finishedCount, 1);
-  assert.equal(insights.pacing.avgSolvingMs, 10 * 60_000);
+  assert.equal(insights.pacing.solvedCount, 0);
+  assert.equal(insights.pacing.avgToAcceptedMs, 0);
+  assert.equal(insights.pacing.medianToAcceptedMs, 0);
+  assert.equal(insights.pacing.avgActiveMs, 6 * 60_000);
+  assert.equal(insights.pacing.stoppedEarlyCount, 1);
+  assert.equal(insights.pacing.solvedInTargetCount, 0);
+  assert.equal(insights.pacing.timedOutCount, 0);
+  assert.deepEqual(insights.pacing.redos, { count: 0, solvedCount: 0 });
   assert.equal(insights.independence.totalAttempts, 1);
   assert.equal(insights.independence.firstSubmitAcceptedCount, 0);
   assert.equal(insights.reflectionAlignment.reflectedCount, 1);
   assert.equal(insights.reflectionAlignment.buckets.solid, 1);
+});
+
+test("buildPracticeInsights separates stopped early, overtime solves, and starter redos from first-attempt pacing", () => {
+  const t0 = 1_000_000;
+  const makePacingAttempt = (
+    id: string,
+    opts: {
+      createdAt?: number;
+      budgetMs?: number;
+      overtimeMs?: number;
+      elapsedMs: number;
+      accepted?: boolean;
+      revisitOf?: Attempt["revisitOf"];
+      unfinished?: boolean;
+    },
+  ): Attempt => {
+    const createdAt = opts.createdAt ?? t0;
+    const budgetMs = opts.budgetMs ?? 20 * 60_000;
+    const overtimeMs = opts.overtimeMs;
+    const deadline = createdAt + budgetMs + (overtimeMs ?? 0);
+    return {
+      id,
+      language: "java",
+      problem: { ...demoProblem, difficulty: "Medium" },
+      createdAt,
+      budgetMs,
+      ...(overtimeMs !== undefined ? { overtimeMs } : {}),
+      deadline,
+      phase: opts.unfinished ? "active" : "complete",
+      initialSource: "",
+      source: "",
+      version: 1,
+      lastSeq: 1,
+      pauses: [],
+      ...(opts.unfinished ? {} : { endedAt: createdAt + opts.elapsedMs }),
+      exposure: opts.revisitOf ? "revisit" : "new",
+      events: [],
+      checkpoints: [],
+      jobs: opts.accepted
+        ? [
+            {
+              id: `${id}-sub`,
+              kind: "submit",
+              state: "complete",
+              source: "",
+              seq: 1,
+              createdAt: createdAt + opts.elapsedMs,
+              summary: { verdict: "Accepted" },
+            },
+          ]
+        : [],
+      evaluations: [],
+      annotations: [],
+      ...(opts.revisitOf ? { revisitOf: opts.revisitOf } : {}),
+    };
+  };
+
+  const insights = buildPracticeInsights([
+    // Root stopped early before deadline -> stoppedEarly, not within target
+    makePacingAttempt("r1", { elapsedMs: 8 * 60_000, accepted: false }),
+    // Fast solved starter redo of r1 -> must not change r1 pacing, counted in redos
+    makePacingAttempt("r1-redo", {
+      createdAt: t0 + 1000,
+      elapsedMs: 3 * 60_000,
+      accepted: true,
+      revisitOf: {
+        attemptId: "r1",
+        rootAttemptId: "r1",
+        startFrom: "starter",
+        clockSource: "full",
+        remainingMs: 20 * 60_000,
+      },
+    }),
+    // Unfinished starter redo -> not counted in redos
+    makePacingAttempt("r1-redo-open", {
+      createdAt: t0 + 2000,
+      elapsedMs: 1 * 60_000,
+      unfinished: true,
+      revisitOf: {
+        attemptId: "r1",
+        rootAttemptId: "r1",
+        startFrom: "starter",
+        clockSource: "full",
+        remainingMs: 20 * 60_000,
+      },
+    }),
+    // Solved in overtime (25m > 20m target, within 20m overtime) -> solvedInOvertime, not timed out
+    makePacingAttempt("r2", {
+      createdAt: t0 + 5000,
+      budgetMs: 20 * 60_000,
+      overtimeMs: 20 * 60_000,
+      elapsedMs: 25 * 60_000,
+      accepted: true,
+    }),
+  ]);
+
+  assert.equal(insights.pacing.finishedCount, 2);
+  assert.equal(insights.pacing.solvedCount, 1);
+  assert.equal(insights.pacing.avgToAcceptedMs, 25 * 60_000);
+  assert.equal(insights.pacing.medianToAcceptedMs, 25 * 60_000);
+  assert.equal(insights.pacing.avgActiveMs, Math.round((8 + 25) * 60_000 / 2));
+  assert.equal(insights.pacing.solvedInTargetCount, 0);
+  assert.equal(insights.pacing.solvedInOvertimeCount, 1);
+  assert.equal(insights.pacing.stoppedEarlyCount, 1);
+  assert.equal(insights.pacing.timedOutCount, 0);
+  assert.deepEqual(insights.pacing.timedOutAttemptIds, []);
+  assert.deepEqual(insights.pacing.redos, { count: 1, solvedCount: 1 });
+});
+
+test("buildPracticeInsights reads store history, which has no events", async () => {
+  const db = await AttemptStore.open(":memory:");
+  try {
+    const start = 1_700_000_000_000;
+    const minute = 60_000;
+    const created = await db.create(demoProblem, 20 * minute, false, start);
+    await db.append(
+      created.id,
+      [{ seq: 1, at: start + 6 * minute, type: "submit", jobId: "accepted" }],
+      start + 6 * minute,
+    );
+    const attempt = await db.get(created.id, start + 6 * minute);
+    attempt.jobs.push({
+      id: "accepted",
+      kind: "submit",
+      state: "complete",
+      source: attempt.source,
+      seq: 1,
+      createdAt: start + 6 * minute,
+      summary: { verdict: "Accepted" },
+    });
+    attempt.endedAt = start + 7 * minute;
+    attempt.phase = "complete";
+    await db.save(attempt);
+
+    const { pacing } = buildPracticeInsights(await db.history());
+    assert.equal(pacing.avgToAcceptedMs, 6 * minute);
+    assert.equal(pacing.avgActiveMs, 7 * minute);
+    assert.equal(pacing.solvedInTargetCount, 1);
+  } finally {
+    await db.close();
+  }
 });

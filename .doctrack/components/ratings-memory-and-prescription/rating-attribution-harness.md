@@ -7,7 +7,7 @@ files:
   - lib/harnesses/rating-attribution/policy.ts
   - lib/harnesses/rating-attribution/runner.ts
   - lib/harnesses/rating-attribution/schema.ts
-last_updated: 2026-12-14
+last_updated: 2026-12-30
 status: active
 tags:
   - doctrack/type/component
@@ -55,23 +55,25 @@ flowchart TD
 - **`attributionOutputSchema` (`lib/harnesses/rating-attribution/schema.ts`)**: Strict Zod schema requiring `rubricRow` (`1..7`), `accepted`, `primaryDomain` (`domainIdSchema.nullable()`), `secondaryDomain`, `usedOptimalAlternative`, `statedComplexity` (`time` & `space` in `"accurate" | "inaccurate" | "unsure"`), and `conceptsApplied` / `conceptsMissed` (max 6 each, restricted to `CONCEPT_SLUG_SCHEMA` built from the 24 `CONCEPT_CATALOGUE` slugs).
 - **`RUBRIC_DEFINITIONS` & `attributionPolicy` (`lib/harnesses/rating-attribution/schema.ts`, `lib/harnesses/rating-attribution/policy.ts`)**: Instructs the `evaluator` role to pick the first matching rubric row `1..7`:
   1. Manual outside solution help (`verdict.manualOutsideHelp`).
-  2. Accepted within `budgetMs`, optimal core asymptotic complexity, `<= 2` wrong submits.
-  3. Accepted within `budgetMs`, optimal core asymptotic complexity, `>= 3` wrong submits or notable unnecessary constant/extra-pass overhead.
-  4. Accepted within `budgetMs`, strictly suboptimal core asymptotic complexity (explicitly forbidding downgrades for stdlib idioms or linear input conversion).
+  2. Accepted before the time limit, optimal core asymptotic complexity, `<= 2` wrong submits.
+  3. Accepted before the time limit, optimal core asymptotic complexity, `>= 3` wrong submits or notable unnecessary constant/extra-pass overhead.
+  4. Accepted before the time limit, strictly suboptimal core asymptotic complexity (explicitly forbidding downgrades for stdlib idioms or linear input conversion).
   5. Unaccepted at deadline, sound core invariant with isolated boundary/syntax bug.
   6. Unaccepted at deadline, partial/incomplete mechanics.
   7. No viable approach or fundamental invariant contradiction.
 - Re-exports all public helpers cleanly via `lib/harnesses/rating-attribution/index.ts`.
 
 ### Deterministic Fact Verification & Payload Construction (`facts.ts`)
-- **`computeVerifiedSubmissionFacts(attempt)`**: Computes `verifiedAccepted` via `acceptedSubmission(attempt.jobs)`, checks `latestSubmit.sourceVerification` for `latestSourceMismatch`, counts completed non-Accepted `wrongSubmits`, computes `acceptedAtMs` via `solvingTime()` and `acceptedInTimebox` (`<= attempt.budgetMs`), and detects `manualOutsideHelp` (`event.type === "assistance" && !e.assistanceId`).
+- **`computeVerifiedSubmissionFacts(attempt)`**: Computes `verifiedAccepted` via `acceptedSubmission(attempt.jobs)`, checks `latestSubmit.sourceVerification` for `latestSourceMismatch`, counts completed non-Accepted `wrongSubmits`, computes `acceptedAtMs` via `solvingTime()` and `acceptedInTimebox` (`<= timeLimitMs(attempt)`), sets `acceptedInOvertime` for a solve after the target, and detects `manualOutsideHelp` (`event.type === "assistance" && !e.assistanceId`).
 - **`clampRubricRow(suggestedRow, facts)`**:
   - Forces Row `1` if `facts.manualOutsideHelp` is true.
   - Forces `>= 5` (`<= 4 ? 5 : suggestedRow`) when `!facts.acceptedInTimebox`.
   - When `facts.acceptedInTimebox` is true: overrides `>= 5` to `3` (`wrongSubmits >= 3`) or `2`, and upgrades `2` with `wrongSubmits >= 3` to `3`.
 - **`buildAttributionPayload(attempt, launch, facts)`**: Packages problem metadata, launch `prescribed`/`rated`/`provisionalDomain`/`intent`, verified verdict/timing metrics, `RUBRIC_DEFINITIONS`, `CONCEPT_CATALOGUE` `{ slug, domain, label }`, `intake`, `checkInSkipped`, and `attempt.source.slice(0, 12000)`.
 - **`buildAttemptGradedPayload()`**:
-  - If `facts.latestSourceMismatch`, returns empty `updates: []` and `conceptOutcomes: []` while preserving `familiarity` (`new | revisit | solved`), `primaryDomain`, and `statedComplexity`.
+  - Sets `nearMiss: true` for a Row 5 attempt that ran out of time and had no overtime. `applyAttemptGraded` then never lowers the rating for it.
+  - `facts.noJudgeEvidence` is true when nothing was accepted, a judge job failed without a verdict, and there is no other verdict to use: none on any job, or none on a submission. LeetCode's `FAILURE` state counts as no verdict, and so does a submission that is still being judged when the wait ends.
+  - If `facts.latestSourceMismatch` or `facts.noJudgeEvidence`, returns empty `updates: []` and `conceptOutcomes: []` while preserving `familiarity` (`new | revisit | solved`), `primaryDomain`, and `statedComplexity`.
   - Computes effective difficulty `effDiff = timeAdjustedDifficulty(rawDiff, stdMin, chosenMin)`.
   - Splits implementation credit `0.7 / 0.3` across `(primaryDomain, secondaryDomain)` when a distinct secondary domain is present, otherwise `1.0` on `resolvedPrimary`.
   - **Selection Facet Rules**: Skips selection updates when `!intent`, `targetFacet !== "selection"`, `selectionSpoilerRevealed`, or `steeredDomainExplicit`. If `row === 4` and `targetDomain !== resolvedPrimary`, consults `evaluateMissedTargetSelection()` and penalizes selection (`score: 0.2`) only when appropriate; otherwise records `selScore` unless `usedOptimalAlternative` is true.

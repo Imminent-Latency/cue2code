@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Attempt } from "./types";
 import type { AgentSettings } from "./agent-settings";
 import { resolveBackgroundSettings } from "./agent-settings";
-import { pauseAt, solvingTime } from "./assessment-time";
+import { pauseAt, solvingTime, timeLimitMs } from "./assessment-time";
 import { replay } from "./recording";
 import { reviewTopics } from "./question-review";
 import { languageConfig, type LanguageId } from "./languages";
@@ -149,7 +149,7 @@ export function detectSolvingMilestone(
 
   const currentElapsed = solvingTime(a, now);
   // Suppress new background chunks in the final 75s when the session is about to seal.
-  if (a.budgetMs - currentElapsed < 75_000) return null;
+  if (timeLimitMs(a) - currentElapsed < 75_000) return null;
 
   const lastChunk = existing.at(-1);
   const startSeq = lastChunk?.endSeq ?? 0;

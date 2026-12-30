@@ -84,6 +84,7 @@ flowchart TD
 | [[decisions/chose-modular-dockable-workbench\|Chose Modular Dockable Workbench]] |
 | [[decisions/chose-global-report-inspector-over-inline-flags\|Chose Global Report Inspector over Inline Flags]] |
 | [[decisions/chose-condensed-nested-layouts-over-long-pages\|Chose Condensed, Nested Layouts over Long Pages]] |
+| [[decisions/chose-calibration-overtime-with-a-hidden-clock\|Chose Calibration Overtime with a Hidden Clock]] |
 | [[decisions/chose-one-control-per-action-and-merged-row-cards\|Chose One Control per Action and Merged Row Cards]] |
 | [[decisions/chose-near-neutral-ramp-and-single-accent\|Chose a Near-Neutral Ramp and a Single Accent]] |
 | [[decisions/chose-c-squared-placeholder-logo\|Chose the "c squared" Mark as a Placeholder Logo]] |
@@ -297,6 +298,8 @@ flowchart TD
 | components/practice-library.tsx                            | leetcode-bridge-and-catalog      | practice-library-and-history      |
 | lib/recording.ts                                           | assessment-and-recording         | event-recorder-and-clock          |
 | lib/assessment-time.ts                                     | assessment-and-recording         | event-recorder-and-clock          |
+| lib/attempt-phases.ts                                      | assessment-and-recording         | event-recorder-and-clock          |
+| components/attempt-time-breakdown.tsx                      | coaching-and-reflection          | reflection-and-coaching-ui        |
 | lib/revisit-clock.ts                                       | assessment-and-recording         | attempt-api-and-lifecycle         |
 | app/api/attempts/[id]/route.ts                             | assessment-and-recording         | attempt-api-and-lifecycle         |
 | components/assessment-menu.tsx                             | assessment-and-recording         | attempt-api-and-lifecycle         |

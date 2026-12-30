@@ -16,8 +16,10 @@ import {
   listSavedPrescriptionsById,
   prescriptionContextKeyForIntent,
 } from "@/lib/prescription";
+import { calibrationOvertimeMs } from "@/lib/assessment-time";
 import {
   isManualTimeboxRated,
+  isRatingRevealed,
   nextAssessmentGate,
   resolveLaunchPrescription,
 } from "@/lib/skill-ratings";
@@ -107,6 +109,8 @@ export async function POST(req: Request) {
         language: languageIdSchema.optional(),
         prescriptionId: z.string().uuid().optional(),
         selectionSpoilerRevealed: z.boolean().optional(),
+        /** Whether the start dialog said work can continue past the target. */
+        overtimeShown: z.boolean().optional(),
         isPremium: z.boolean().default(false),
       })
       .parse(await req.json());
@@ -183,6 +187,24 @@ export async function POST(req: Request) {
         const chosenMinutes = Math.round(body.budgetMs / 60_000);
         const prescribedMinutes = resolution.record.minutes ?? chosenMinutes;
         const rated = isManualTimeboxRated(prescribedMinutes, chosenMinutes);
+        const overtimeMs = rated
+          ? calibrationOvertimeMs({
+              rated,
+              revealed: isRatingRevealed(await target.ratings.replayState()),
+              targetMs: body.budgetMs,
+              maxMinutes: (await target.ratings.getPreferences()).maxMinutes,
+            })
+          : 0;
+        // A grade or a preference saved since the dialog opened can change this.
+        if (
+          body.overtimeShown !== undefined &&
+          body.overtimeShown !== overtimeMs > 0
+        ) {
+          throw httpError(
+            "The time limit for this session changed. Check it, then start again.",
+            409,
+          );
+        }
         launchMeta = {
           prescriptionId: resolution.record.id,
           intent: resolution.intent,
@@ -195,6 +217,7 @@ export async function POST(req: Request) {
               resolution.record.selectionSpoilerRevealed,
           ),
           rated,
+          ...(overtimeMs > 0 ? { overtimeMs } : {}),
         };
       }
     }

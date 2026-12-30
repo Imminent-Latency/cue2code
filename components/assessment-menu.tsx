@@ -5,11 +5,13 @@ import { ArrowRight, ChevronDown, MessageSquare } from "lucide-react";
 export default function AssessmentMenu({
   disabled,
   assistanceDisabled,
+  canPassTarget,
   onFinish,
   onAssistance,
 }: {
   disabled: boolean;
   assistanceDisabled: boolean;
+  canPassTarget?: boolean;
   onFinish: () => void;
   onAssistance: () => void;
 }) {
@@ -35,7 +37,11 @@ export default function AssessmentMenu({
         >
           <span className="assessment-options-label">
             Finish & review
-            <small>End this attempt early and review your work</small>
+            <small>
+              {canPassTarget
+                ? "You can keep working past the target time"
+                : "End this attempt early and review your work"}
+            </small>
           </span>
         </Menu.Item>
         <Menu.Item

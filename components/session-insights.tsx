@@ -18,7 +18,6 @@ export function SessionInsightsGrid({
 }) {
   const { pacing, independence, reflectionAlignment } = insights;
   const diffRows = pacing.byDifficulty.filter((d) => d.total > 0);
-  const utilPct = Math.round(pacing.avgBudgetUtilization * 100);
   const refFreePct = pct(
     independence.referenceFreeCount,
     independence.totalAttempts,
@@ -49,43 +48,58 @@ export function SessionInsightsGrid({
       <Panel className="panel insight-card">
         <div className="section-heading">
           <h3>
-            <Clock size={16} /> Time-to-solve &amp; pacing
+            <Clock size={16} /> Solve time
           </h3>
           {pacing.finishedCount > 0 && (
-            <span className="pill">{utilPct}% of budget</span>
+            <span className="pill">
+              {pacing.solvedCount} of {pacing.finishedCount} solved
+            </span>
           )}
         </div>
 
         {pacing.finishedCount === 0 ? (
           <p className="small text-muted">
-            Finish a timed session to see active solve duration and budget
-            pacing.
+            Finish a timed session to see how long your solutions take.
           </p>
         ) : (
           <>
             <div className="insight-headline">
-              <strong>{formatTimecode(pacing.avgSolvingMs)}</strong>
+              <strong>
+                {pacing.solvedCount > 0
+                  ? formatTimecode(pacing.avgToAcceptedMs)
+                  : formatTimecode(pacing.avgActiveMs)}
+              </strong>
               <span className="insight-sub">
-                avg active · median {formatTimecode(pacing.medianSolvingMs)}{" "}
-                · avg budget {Math.round(pacing.avgBudgetMs / 60_000)} min
+                {pacing.solvedCount > 0
+                  ? `avg to accepted · median ${formatTimecode(pacing.medianToAcceptedMs)} · ${pacing.solvedCount} solved`
+                  : "avg active time · none solved yet"}
               </span>
             </div>
 
             <div className="insight-rows">
               {diffRows.map((d) => {
                 const diffUtil =
-                  d.avgBudgetMs > 0
-                    ? Math.min(100, Math.round((d.avgSolvingMs / d.avgBudgetMs) * 100))
+                  d.accepted > 0 && d.avgTargetMs > 0
+                    ? Math.min(
+                        100,
+                        Math.round((d.avgToAcceptedMs / d.avgTargetMs) * 100),
+                      )
                     : 0;
                 return (
                   <div key={d.difficulty} className="insight-row">
                     <div className="insight-row-head">
                       <span>{d.difficulty}</span>
                       <small>
-                        {d.accepted}/{d.total} accepted ·{" "}
-                        {formatTimecode(d.avgSolvingMs)} avg
+                        {d.accepted}/{d.total} solved
+                        {d.accepted > 0 &&
+                          ` · ${formatTimecode(d.avgToAcceptedMs)} to accepted`}
+                        {d.accepted < d.total &&
+                          ` · ${formatTimecode(d.avgActiveMs)} active`}
                         {d.timedOut > 0 && (
-                          <> · <span className="pill warn">{d.timedOut} timed out</span></>
+                          <>
+                            {" "}
+                            · <span className="pill warn">{d.timedOut} timed out</span>
+                          </>
                         )}
                       </small>
                     </div>
@@ -102,9 +116,18 @@ export function SessionInsightsGrid({
 
             <div className="insight-pills">
               <span className="pill">
-                Within budget: {pacing.withinBudgetCount} /{" "}
-                {pacing.finishedCount}
+                Within target: {pacing.solvedInTargetCount}
               </span>
+              {pacing.solvedInOvertimeCount > 0 && (
+                <span className="pill">
+                  In overtime: {pacing.solvedInOvertimeCount}
+                </span>
+              )}
+              {pacing.stoppedEarlyCount > 0 && (
+                <span className="pill">
+                  Stopped early: {pacing.stoppedEarlyCount}
+                </span>
+              )}
               {pacing.timedOutCount > 0 && onViewTimedOut ? (
                 <button
                   type="button"
@@ -117,6 +140,12 @@ export function SessionInsightsGrid({
               ) : (
                 <span className={pacing.timedOutCount > 0 ? "pill warn" : "pill"}>
                   Timed out: {pacing.timedOutCount}
+                </span>
+              )}
+              {pacing.redos.count > 0 && (
+                <span className="pill">
+                  Redos: {pacing.redos.solvedCount} of {pacing.redos.count}{" "}
+                  solved
                 </span>
               )}
             </div>

@@ -1,3 +1,4 @@
+import { visibleClock } from "./assessment-time";
 import { clockRemaining } from "./recording";
 import { isCheckInSettled } from "./skill-ratings";
 import type { Attempt, AttemptSummary } from "./types";
@@ -9,6 +10,7 @@ export type SidebarSession = {
   kind: "coding" | "checkin" | "review" | "learn";
   statusLabel: string;
   remainingMs?: number;
+  inOvertime?: boolean;
   demonstration?: boolean;
 };
 
@@ -20,6 +22,7 @@ type Candidate = {
   coachingDeferred: boolean;
   checkInSettled: boolean;
   remainingMs?: number;
+  overtimeMs?: number;
   liveAttempt?: Attempt;
 };
 
@@ -32,6 +35,7 @@ function candidateFromSummary(s: AttemptSummary): Candidate {
     coachingDeferred: Boolean(s.coachingDeferred),
     checkInSettled: Boolean(s.checkInSettled),
     remainingMs: s.remainingMs,
+    overtimeMs: s.overtimeMs,
   };
 }
 
@@ -43,6 +47,7 @@ function candidateFromAttempt(a: Attempt): Candidate {
     demonstration: Boolean(a.demonstration),
     coachingDeferred: Boolean(a.reflection?.coachingDeferred),
     checkInSettled: isCheckInSettled(a),
+    overtimeMs: a.overtimeMs,
     liveAttempt: a,
   };
 }
@@ -136,7 +141,7 @@ export function resolveSidebarSession({
   if (!winner || winner.phase === "complete") return null;
 
   if (winner.phase === "active" || winner.phase === "paused") {
-    const remainingMs =
+    const leftMs =
       winner.phase === "active"
         ? winner.liveAttempt
           ? clockRemaining(winner.liveAttempt, now)
@@ -146,13 +151,18 @@ export function resolveSidebarSession({
               : Math.max(0, winner.remainingMs)
             : 0
         : undefined;
+    const clock =
+      leftMs !== undefined
+        ? visibleClock(leftMs, winner.overtimeMs)
+        : undefined;
     return {
       id: winner.id,
       title: winner.title,
       phase: winner.phase,
       kind: "coding",
       statusLabel: "In progress",
-      ...(remainingMs !== undefined ? { remainingMs } : {}),
+      ...(clock ? { remainingMs: clock.shownMs } : {}),
+      ...(clock?.inOvertime ? { inOvertime: true } : {}),
       ...(winner.demonstration ? { demonstration: true } : {}),
     };
   }

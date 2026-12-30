@@ -125,12 +125,14 @@ Evaluated **top-to-bottom (first match wins)** per exercised domain ($\sum_d w_{
 | Precedence | Mutually Exclusive Attempt Outcome | $S_{d,\text{impl}}$ | $S_{d,\text{sel}}$ |
 | :---: | :--- | :---: | :---: |
 | 1 | Recorded outside solution help during active solving (`type === "assistance" && !assistanceId`) | `0.35` *(accepted)* / `0.15` | `0.30` *(accepted)* / `0.15` |
-| 2 | Accepted in timebox, optimal complexity class, $\le 2$ wrong-answer submits | `1.00` | `1.00` *(if non-obvious)* |
-| 3 | Accepted in timebox, optimal complexity class, $\ge 3$ wrong-answer submits or minor constant/pass overhead | `0.80` | `0.90` |
-| 4 | Accepted in timebox via suboptimal complexity class | `0.65` *(used)* | `0.50` *(used)*; `0.20` *(missed iff §3.2 holds)* |
+| 2 | Accepted before the time limit, optimal complexity class, $\le 2$ wrong-answer submits | `1.00` | `1.00` *(if non-obvious)* |
+| 3 | Accepted before the time limit, optimal complexity class, $\ge 3$ wrong-answer submits or minor constant/pass overhead | `0.80` | `0.90` |
+| 4 | Accepted before the time limit via suboptimal complexity class | `0.65` *(used)* | `0.50` *(used)*; `0.20` *(missed iff §3.2 holds)* |
 | 5 | Unaccepted at deadline, sound core invariant with isolated boundary/syntax bug | `0.40` | `0.75` |
 | 6 | Unaccepted at deadline, partial/incomplete mechanics | `0.15` | `0.35` |
 | 7 | No viable approach or fundamental invariant contradiction | `0.00` | `0.00` |
+
+**Overtime, near misses, and judge failures:** Calibration attempts with `overtimeMs` extend the time limit to `timeLimitMs(attempt) = budgetMs + overtimeMs`; an accepted solve during overtime (`budgetMs < acceptedAtMs <= timeLimitMs(attempt)`) is graded identically to one before the target while `timeAdjustedDifficulty` still uses `budgetMs` so overtime gives no difficulty discount. On an attempt without `overtimeMs`, an unaccepted timeout (`endedAt >= deadline`) clamped to Row 5 sets `nearMiss: true`: implementation updates with $S < E$ leave domain offset and sigma unchanged and a negative combined weighted residual leaves $\mu_0$ and $\sigma_0$ unchanged, while $S \ge E$ still raises the rating and all dates, counts, selection updates, streaks, and concept outcomes behave as usual (stopping early with `endedAt < deadline` is never a near miss). When an unaccepted attempt has jobs with no verdict and at least one ended in `"unknown"` or with an `error` without a verdict, or the latest submit failed that way with no later verdict (`noJudgeEvidence`), grading emits an empty `updates` array, does not increment `prescribedGradedCount`, and restores `lastPrescribedDifficulty` during replay.
 
 **Familiarity Multiplier ($m_{\text{fam}}$, applied when $S > E$, else `1.0`):** `new = 1.0`, `revisit = 0.65`, `solved = 0.25`.
 

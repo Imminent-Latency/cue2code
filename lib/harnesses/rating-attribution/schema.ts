@@ -16,9 +16,9 @@ export const CONCEPT_SLUG_SCHEMA = z.enum(CONCEPT_CATALOGUE_SLUGS);
 
 export const RUBRIC_DEFINITIONS = {
   "1": "Manual outside solution help used during active solving (event.type === 'assistance' without assistanceId).",
-  "2": "Accepted within budgetMs timebox, optimal core algorithmic asymptotic complexity, <= 2 wrong submits.",
-  "3": "Accepted within budgetMs timebox, optimal core algorithmic asymptotic complexity, >= 3 wrong submits or notable unnecessary constant/extra-pass overhead.",
-  "4": "Accepted within budgetMs timebox, strictly suboptimal core algorithmic asymptotic complexity (a worse asymptotic time/space algorithmic class than optimal, NOT routine standard-library idioms or linear input-copy overhead in an optimal algorithm).",
+  "2": "Accepted before the time limit (timing.acceptedInTimebox === true), optimal core algorithmic asymptotic complexity, <= 2 wrong submits.",
+  "3": "Accepted before the time limit (timing.acceptedInTimebox === true), optimal core algorithmic asymptotic complexity, >= 3 wrong submits or notable unnecessary constant/extra-pass overhead.",
+  "4": "Accepted before the time limit (timing.acceptedInTimebox === true), strictly suboptimal core algorithmic asymptotic complexity (a worse asymptotic time/space algorithmic class than optimal, NOT routine standard-library idioms or linear input-copy overhead in an optimal algorithm).",
   "5": "Unaccepted at deadline, sound core invariant with isolated boundary/syntax bug.",
   "6": "Unaccepted at deadline, partial/incomplete mechanics.",
   "7": "No viable approach or fundamental invariant contradiction.",

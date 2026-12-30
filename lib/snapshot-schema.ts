@@ -68,6 +68,7 @@ const attempt = z
     problem: problemSchema,
     createdAt: number,
     budgetMs: number.nonnegative(),
+    overtimeMs: number.nonnegative().optional(),
     deadline: number,
     phase: z.enum(["active", "paused", "review", "learn", "complete"]),
     initialSource: text,
@@ -161,7 +162,8 @@ const attempt = z
       .object({
         attemptId: id,
         rootAttemptId: id.optional(),
-        clockSource: z.enum(["remaining", "extended"]),
+        startFrom: z.enum(["last", "starter"]).optional(),
+        clockSource: z.enum(["remaining", "extended", "full"]),
         remainingMs: number,
         direction: text.optional(),
         priorComplexity: z

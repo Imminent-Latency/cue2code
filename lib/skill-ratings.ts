@@ -555,6 +555,7 @@ export function applyAttemptGraded(
     trackLaunchInReducer?: boolean;
     slotKind?: PrescriptionIntent["slotKind"];
     targetedConceptSlug?: string;
+    nearMiss?: boolean;
     statedComplexity?: {
       time: "accurate" | "inaccurate" | "unsure";
       space: "accurate" | "inaccurate" | "unsure";
@@ -601,7 +602,7 @@ export function applyAttemptGraded(
       weightedInfo += effW * Q * Q * gp * gp * E * (1 - E);
       repDomVar += normW * dom.implSigma * dom.implSigma;
     }
-    if (weightedInfo > 0) {
+    if (weightedInfo > 0 && !(options.nearMiss && weightedDiffResidual < 0)) {
       const V = preGlobalSigma * preGlobalSigma + repDomVar;
       const alpha0 = (preGlobalSigma * preGlobalSigma) / V;
       const postVar = 1 / (1 / V + weightedInfo);
@@ -641,12 +642,14 @@ export function applyAttemptGraded(
       );
       dom.selFreshSigma = dom.selSigma;
     } else {
-      dom.implOffset = preOffset + alphaD * deltaTotal;
-      dom.implSigma = Math.max(
-        minDSigma,
-        Math.sqrt(1 / (1 / (preDSigma * preDSigma) + alphaD * info)),
-      );
-      dom.implFreshSigma = dom.implSigma;
+      if (!(options.nearMiss && u.score < E)) {
+        dom.implOffset = preOffset + alphaD * deltaTotal;
+        dom.implSigma = Math.max(
+          minDSigma,
+          Math.sqrt(1 / (1 / (preDSigma * preDSigma) + alphaD * info)),
+        );
+        dom.implFreshSigma = dom.implSigma;
+      }
       dom.implAttempts += 1;
     }
     dom.lastDay = day;
@@ -1464,6 +1467,7 @@ export type AttemptGradedPayload = {
   updates: DomainFacetUpdate[];
   familiarity: "new" | "revisit" | "solved";
   primaryDomain: DomainId;
+  nearMiss?: true;
   statedComplexity?: {
     time: "accurate" | "inaccurate" | "unsure";
     space: "accurate" | "inaccurate" | "unsure";
@@ -1569,7 +1573,12 @@ export function replayRatingLedger(
       } else {
         excluded = false;
         if (effective) {
-          if (comp.payload.updates) effective.updates = comp.payload.updates;
+          if (comp.payload.updates) {
+            effective.updates = comp.payload.updates;
+            effective.nearMiss = comp.payload.nearMiss;
+          } else if (comp.payload.nearMiss !== undefined) {
+            effective.nearMiss = comp.payload.nearMiss;
+          }
           if (comp.payload.familiarity) effective.familiarity = comp.payload.familiarity;
           if (comp.payload.primaryDomain) effective.primaryDomain = comp.payload.primaryDomain;
           if (comp.payload.statedComplexity) effective.statedComplexity = comp.payload.statedComplexity;
@@ -1578,6 +1587,7 @@ export function replayRatingLedger(
       }
     }
 
+    const prevLastPrescribedDifficulty = state.lastPrescribedDifficulty;
     const domainForCooldown =
       !excluded && effective?.primaryDomain ? effective.primaryDomain : launch.provisionalDomain;
     state.recentDomains.push(domainForCooldown);
@@ -1596,6 +1606,9 @@ export function replayRatingLedger(
     }
 
     if (effective && !excluded) {
+      // No updates means the attempt could not be graded, so it is not a rated step.
+      const hasGrade = effective.updates.length > 0;
+      if (!hasGrade) state.lastPrescribedDifficulty = prevLastPrescribedDifficulty;
       const isRated = Boolean(launch.rated ?? launch.prescribed);
       const isFromEasyReinf = launch.intent?.slotKind === "easy-reinforcement";
       const totalRescueDelta = rescues.reduce((s, r) => s + Math.max(0, r.payload.scoreDelta), 0);
@@ -1612,7 +1625,7 @@ export function replayRatingLedger(
               : u.score,
         };
       });
-      if (isRated) {
+      if (isRated && hasGrade) {
         applyAttemptGraded(state, launch.day, adjustedUpdates, {
           familiarity: effective.familiarity,
           prescribed: launch.prescribed,
@@ -1620,6 +1633,7 @@ export function replayRatingLedger(
           trackLaunchInReducer: false,
           slotKind: launch.intent?.slotKind,
           targetedConceptSlug: launch.intent?.targetConceptSlug,
+          nearMiss: effective.nearMiss,
           statedComplexity: effective.statedComplexity,
         });
         onRatedStep?.({

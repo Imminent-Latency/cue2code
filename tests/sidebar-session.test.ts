@@ -446,3 +446,72 @@ test("AttemptStore.list() populates ongoing metadata across active, paused, chec
     await store.close();
   }
 });
+
+test("hides overtime before the target and switches to overtime after it passes", async () => {
+  const targetMs = 15 * 60_000;
+  const overtimeMs = 20 * 60_000;
+
+  // Summary counting down past its target while idle switches to overtime on its own.
+  const summary = makeSummary({
+    id: "cal-summary",
+    title: "Path Sum",
+    phase: "active",
+    endedAt: undefined,
+    budgetMs: targetMs,
+    overtimeMs,
+    remainingMs: 5 * 60_000 + overtimeMs,
+  });
+  const beforeTarget = resolveSidebarSession({
+    attempts: [summary],
+    stateServerTime: 100_000,
+    now: 100_000 + 2 * 60_000,
+  });
+  assert.deepEqual(beforeTarget, {
+    id: "cal-summary",
+    title: "Path Sum",
+    phase: "active",
+    kind: "coding",
+    statusLabel: "In progress",
+    remainingMs: 3 * 60_000,
+  });
+  assert.equal(beforeTarget?.inOvertime, undefined);
+
+  const inOvertime = resolveSidebarSession({
+    attempts: [summary],
+    stateServerTime: 100_000,
+    now: 100_000 + 6 * 60_000,
+  });
+  assert.deepEqual(inOvertime, {
+    id: "cal-summary",
+    title: "Path Sum",
+    phase: "active",
+    kind: "coding",
+    statusLabel: "In progress",
+    remainingMs: 19 * 60_000,
+    inOvertime: true,
+  });
+
+  // Loaded attempt hides overtime before the target and reveals it after.
+  const live = makeAttempt({
+    id: "cal-live",
+    phase: "active",
+    endedAt: undefined,
+    createdAt: 100_000,
+    budgetMs: targetMs,
+    overtimeMs,
+    deadline: 100_000 + targetMs + overtimeMs,
+  });
+  const liveBefore = resolveSidebarSession({
+    loadedAttempt: live,
+    now: 100_000 + 10 * 60_000,
+  });
+  assert.equal(liveBefore?.remainingMs, 5 * 60_000);
+  assert.equal(liveBefore?.inOvertime, undefined);
+
+  const liveAfter = resolveSidebarSession({
+    loadedAttempt: live,
+    now: 100_000 + 16 * 60_000,
+  });
+  assert.equal(liveAfter?.remainingMs, 19 * 60_000);
+  assert.equal(liveAfter?.inOvertime, true);
+});

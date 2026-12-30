@@ -17,7 +17,7 @@ files:
   - lib/work-segments.ts
   - lib/assessment-completion.ts
   - lib/implementation-evidence.ts
-last_updated: 2026-12-18
+last_updated: 2026-12-30
 status: active
 tags:
   - doctrack/type/feature
@@ -96,7 +96,7 @@ flowchart TD
 - **Single-Tab Lock & Crash Recovery**: Active attempts are guarded by `navigator.locks` (`"duo-attempt-" + id` in `components/workspace.tsx`) and buffered in IndexedDB `duoleetcode-recovery` (`Recorder` in `lib/browser.ts`), with `sameEvent()` deduplicating retries on reconnect.
 
 ## Notes
-- `detectSolvingMilestone()` suppresses new background solving chunks within the final `75_000 ms` of `budgetMs` and caps each attempt at `MAX_SOLVING_CHUNKS = 4` (`scheduleBackgroundSolvingCheck()` throttles per-attempt triggers to `3000 ms` and skips under `NODE_TEST_CONTEXT`).
+- `detectSolvingMilestone()` suppresses new background solving chunks within the final `75_000 ms` before the attempt locks and caps each attempt at `MAX_SOLVING_CHUNKS = 4` (`scheduleBackgroundSolvingCheck()` throttles per-attempt triggers to `3000 ms` and skips under `NODE_TEST_CONTEXT`).
 - `TimelineOverlayTrack` overrides `buildTimelineProjection`'s 2-row percentage stagger with a `ResizeObserver` pixel pass (`FLAG_PIN_GAP = 22`, `FLAG_MAX_ROWS = 3`) so clustered pins remain clickable in narrow panes.
 - `POST /api/attempts/[id]` (`action: "start-revisit"`) sets `revisitOf.rootAttemptId` and `revisitOf.priorComplexity`, while `GET /api/attempts/[id]` returns ordered sanitized `revisitChain` ancestors via `loadRevisitAncestors()`.
 

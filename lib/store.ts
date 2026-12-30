@@ -20,7 +20,7 @@ import {
   sandboxMode,
 } from "./practice-storage.mjs";
 import { workSegments } from "./work-segments";
-import { applyPauseEvent } from "./assessment-time";
+import { applyPauseEvent, timeLimitMs } from "./assessment-time";
 import type { WorkContinuation } from "./types";
 import { historySeed } from "./history-seed";
 import { LearnerMemory } from "./learner-memory";
@@ -369,6 +369,7 @@ export class AttemptStore {
       prescribedMinutes?: number;
       selectionSpoilerRevealed?: boolean;
       rated?: boolean;
+      overtimeMs?: number;
       initialSourceOverride?: string;
       revisitOf?: Attempt["revisitOf"];
     },
@@ -461,14 +462,16 @@ export class AttemptStore {
       launchMeta.initialSourceOverride.length > 0
         ? launchMeta.initialSourceOverride
         : starter;
+    const overtimeMs = (rated && launchMeta?.overtimeMs) || undefined;
     const storedProblem = stripLeetCodeProblemForStorage(enrichedProblem);
     const a: Attempt = {
       id: randomUUID(),
       language,
       problem: storedProblem,
       budgetMs,
+      ...(overtimeMs !== undefined ? { overtimeMs } : {}),
       createdAt: now,
-      deadline: now + budgetMs,
+      deadline: now + timeLimitMs({ budgetMs, overtimeMs }),
       phase: "active",
       initialSource,
       source: initialSource,
@@ -781,6 +784,7 @@ export class AttemptStore {
     return this.db.all<
       Omit<
         AttemptSummary,
+        | "overtimeMs"
         | "demonstration"
         | "continuationDates"
         | "language"
@@ -789,6 +793,7 @@ export class AttemptStore {
         | "remainingMs"
         | "revisitOf"
       > & {
+        overtimeMs: number | null;
         demonstration: number | null;
         continuationDates: string;
         revisitOfJson: string | null;
@@ -812,6 +817,7 @@ export class AttemptStore {
         json_extract(data, '$.createdAt') AS createdAt,
         json_extract(data, '$.phase') AS phase,
         json_extract(data, '$.budgetMs') AS budgetMs,
+        json_extract(data, '$.overtimeMs') AS overtimeMs,
         json_extract(data, '$.endedAt') AS endedAt,
         json_extract(data, '$.deadline') AS deadline,
         json_extract(data, '$.exposure') AS exposure,
@@ -876,6 +882,7 @@ export class AttemptStore {
     }
     return rows.map(
       ({
+        overtimeMs,
         deadline,
         demonstration,
         continuationDates,
@@ -908,6 +915,9 @@ export class AttemptStore {
           : undefined;
         return {
           ...row,
+          ...(typeof overtimeMs === "number" && overtimeMs > 0
+            ? { overtimeMs }
+            : {}),
           endedAt: row.endedAt ?? undefined,
           exposure: row.exposure ?? undefined,
           gap: row.gap ?? undefined,
