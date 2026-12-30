@@ -112,14 +112,14 @@ export async function drainPendingRatingJobs(
 
     const completedJobIds: string[] = [];
     const failedJobIds: string[] = [];
-    let secondLookMs = Infinity;
+    let secondLookAt = Infinity;
 
     for (const row of candidateRows) {
       // A grade is permanent, so leave the job pending until the last submission is judged.
       const pending = await db.get(row.attemptId).catch(() => undefined);
       const waitMs = pending ? submitVerdictWaitMs(pending, nowBase) : 0;
       if (waitMs > 0) {
-        secondLookMs = Math.min(secondLookMs, waitMs);
+        secondLookAt = Math.min(secondLookAt, nowBase + waitMs);
         continue;
       }
       const claim = await db.ratings.claimRatingJob({
@@ -211,9 +211,11 @@ export async function drainPendingRatingJobs(
 
     // The verdict may never arrive, and then nothing else would start another pass.
     // Wait until it is queued: a host drops this job once the pass reports success.
-    if (secondLookMs < Infinity) {
+    if (secondLookAt < Infinity) {
+      // Grading the other jobs took time, so count only what is left of the wait.
+      const delayMs = Math.max(0, secondLookAt - (opts.now ?? Date.now()));
       try {
-        await scheduleRatingDrain(db, secondLookMs);
+        await scheduleRatingDrain(db, delayMs);
       } catch {
         return { completedJobIds, failedJobIds, incomplete: true };
       }

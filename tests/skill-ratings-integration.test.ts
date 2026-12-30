@@ -488,7 +488,7 @@ test("integration: POST /api/state assigns calibration overtime only for eligibl
   await finishAndSkip(capped.id);
 });
 
-test("grading waits for a submission still being judged at check-in, then grades its verdict", async () => {
+test("grading waits for a submission still being judged at check-in, then grades its verdict", async (t) => {
   const db = await database();
   const minute = 60_000;
   const attribution = {
@@ -675,6 +675,40 @@ test("grading waits for a submission still being judged at check-in, then grades
   release.resolve();
   assert.deepEqual((await current).completedJobIds, [busy.id]);
   assert.deepEqual((await next).completedJobIds, [skipped.id]);
+
+  // Time spent grading another attempt counts toward the wait.
+  for (const gradingMs of [30_000, SUBMIT_VERDICT_WAIT_MS + 1]) {
+    await submitAndCheckIn();
+    const slow = await submitAndCheckIn(true);
+    await accept(slow);
+    delays.length = 0;
+    const realNow = Date.now;
+    let elapsed = 0;
+    const clock = t.mock.method(Date, "now", () => realNow() + elapsed);
+    const pass = await withPlatformContext({ jobDispatcher }, () =>
+      drainPendingRatingJobs(db, {
+        bypassSingleFlight: true,
+        gradeFn: async (_db, attempt, launch) => {
+          elapsed = gradingMs;
+          return buildAttemptGradedPayload({
+            attempt,
+            launch,
+            attribution,
+            concepts: new Map(),
+          });
+        },
+      }),
+    );
+    clock.mock.restore();
+    assert.deepEqual(pass.completedJobIds, [slow.id]);
+    assert.equal(delays.length, 1);
+    if (gradingMs < SUBMIT_VERDICT_WAIT_MS)
+      assert.ok(
+        delays[0]! > 0 && delays[0]! <= SUBMIT_VERDICT_WAIT_MS - gradingMs,
+      );
+    // The wait ended during the pass, so the next one starts right away.
+    else assert.equal(delays[0], undefined);
+  }
 });
 
 test("without a job host, one local timer takes the second look at waiting grades", async (t) => {
