@@ -324,14 +324,34 @@ export class AttemptStore {
     });
   }
 
+  /**
+   * Change one attempt under a single write lock. Saving an attempt that was read
+   * outside the lock can undo events recorded in between.
+   */
+  async update(
+    id: string,
+    change: (a: Attempt) => void | Promise<void>,
+  ): Promise<Attempt> {
+    return this.transaction(async () => {
+      const a = await this.get(id);
+      await change(a);
+      await this.save(a);
+      return a;
+    });
+  }
+
   async get(id: string, now = Date.now()): Promise<Attempt> {
     await this.ready();
+    return this.expire(await this.read(id), now);
+  }
+
+  private async read(id: string): Promise<Attempt> {
     const row = await this.db.get<{ data: string }>(
       "SELECT data FROM attempts WHERE id=?",
       [id],
     );
     if (!row) throw new Error("Attempt not found");
-    return this.expire(await this.loadRecording(JSON.parse(row.data)), now);
+    return this.loadRecording(JSON.parse(row.data));
   }
 
   private async loadRecording(a: Attempt): Promise<Attempt> {
@@ -350,12 +370,17 @@ export class AttemptStore {
   }
 
   private async expire(a: Attempt, now: number): Promise<Attempt> {
-    if (a.phase === "active" && now >= a.deadline) {
-      a.phase = "review";
-      a.endedAt = a.deadline;
-      await this.save(a);
-    }
-    return a;
+    if (a.phase !== "active" || now < a.deadline) return a;
+    return this.transaction(async () => {
+      const latest = await this.read(a.id);
+      // An event, pause or resume may have been saved since `a` was read.
+      if (latest.phase === "active" && now >= latest.deadline) {
+        latest.phase = "review";
+        latest.endedAt = latest.deadline;
+        await this.save(latest);
+      }
+      return latest;
+    });
   }
 
   async create(

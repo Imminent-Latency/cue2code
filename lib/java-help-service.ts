@@ -52,50 +52,59 @@ export async function askJavaHelp(
   ) => Promise<ReferenceAnswer>,
   now = Date.now(),
 ) {
-  let a = await db.get(id, now);
-  const editor = validateEditorContext(a, input.editor, input.seq);
-  const existing = a.javaHelp?.find((h) => h.id === input.id);
-  if (
-    existing &&
-    (existing.question !== input.question ||
-      existing.requestSeq !== input.seq ||
-      (input.threadId !== undefined &&
-        normalizePromptbookThreadId(existing.threadId) !==
-          normalizePromptbookThreadId(input.threadId)) ||
-      !sameEditorContext(existing.editor, editor))
-  )
-    throw new Error("A saved help request cannot be replaced.");
-  if (existing?.state === "ready") return;
-  active(a, now);
-  const anchor = event(a, input.id, input.seq, "request");
-  if (
-    a.javaHelp?.some(
-      (h) =>
-        h.id !== input.id &&
-        (h.state === "pending" || (h.state === "ready" && !h.deliveredAt)),
+  const request = await db.transaction(async () => {
+    const a = await db.get(id, now);
+    const editor = validateEditorContext(a, input.editor, input.seq);
+    const existing = a.javaHelp?.find((h) => h.id === input.id);
+    if (
+      existing &&
+      (existing.question !== input.question ||
+        existing.requestSeq !== input.seq ||
+        (input.threadId !== undefined &&
+          normalizePromptbookThreadId(existing.threadId) !==
+            normalizePromptbookThreadId(input.threadId)) ||
+        !sameEditorContext(existing.editor, editor))
     )
-  )
-    throw new Error("Wait for the previous reference reply first.");
-  const help = existing ?? {
-    id: input.id,
-    ...(input.threadId ? { threadId: input.threadId } : {}),
-    question: input.question,
-    requestSeq: input.seq,
-    askedAt: anchor.at,
-    state: "pending" as const,
-    editor,
-  };
-  help.state = "pending";
-  delete help.error;
-  a.javaHelp ??= [];
-  if (!existing) a.javaHelp.push(help);
-  await db.save(a);
+      throw new Error("A saved help request cannot be replaced.");
+    if (existing?.state === "ready") return;
+    active(a, now);
+    const anchor = event(a, input.id, input.seq, "request");
+    if (
+      a.javaHelp?.some(
+        (h) =>
+          h.id !== input.id &&
+          (h.state === "pending" || (h.state === "ready" && !h.deliveredAt)),
+      )
+    )
+      throw new Error("Wait for the previous reference reply first.");
+    const help = existing ?? {
+      id: input.id,
+      ...(input.threadId ? { threadId: input.threadId } : {}),
+      question: input.question,
+      requestSeq: input.seq,
+      askedAt: anchor.at,
+      state: "pending" as const,
+      editor,
+    };
+    help.state = "pending";
+    delete help.error;
+    a.javaHelp ??= [];
+    if (!existing) a.javaHelp.push(help);
+    await db.save(a);
+    return { help, history: a.javaHelp, editor };
+  });
+  if (!request) return;
+  const { help, history, editor } = request;
+  const saveHelp = (patch: Partial<typeof help>) =>
+    db.update(id, (a) => {
+      Object.assign(a.javaHelp!.find((h) => h.id === input.id)!, patch);
+    });
   try {
     throwIfAborted();
     const activeThread = normalizePromptbookThreadId(help.threadId);
     const response = await run(
       input.question,
-      a.javaHelp
+      history
         .filter(
           (h) =>
             h.id !== input.id &&
@@ -110,28 +119,17 @@ export async function askJavaHelp(
       editor,
     );
     throwIfAborted();
-    a = await db.get(id);
-    Object.assign(
-      a.javaHelp!.find((h) => h.id === input.id)!,
-      response,
-      { state: "ready", generatedAt: Date.now() },
-    );
-    await db.save(a);
+    await saveHelp({ ...response, state: "ready", generatedAt: Date.now() });
   } catch (e) {
-    a = await db.get(id);
-    Object.assign(
-      a.javaHelp!.find((h) => h.id === input.id)!,
-      {
-        state: "failed",
-        error: isAgentInterruptedError(e)
-          ? "Stopped by user."
-          : normalizeSafeError(e, {
-              fallback: "Reference lookup failed",
-              maxLength: 500,
-            }).message,
-      },
-    );
-    await db.save(a);
+    await saveHelp({
+      state: "failed",
+      error: isAgentInterruptedError(e)
+        ? "Stopped by user."
+        : normalizeSafeError(e, {
+            fallback: "Reference lookup failed",
+            maxLength: 500,
+          }).message,
+    });
     throw e;
   }
 }
