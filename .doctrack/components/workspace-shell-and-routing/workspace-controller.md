@@ -5,7 +5,7 @@ files:
   - components/workspace.tsx
   - components/today-view.tsx
   - lib/sidebar-session.ts
-last_updated: 2026-12-14
+last_updated: 2026-12-30
 status: active
 tags:
   - doctrack/type/component
@@ -97,7 +97,7 @@ Acts as the persistent client coordinator (`Workspace`) that owns global navigat
 > - `Assessment` toolbar holds home, problem title, difficulty/`TEST SESSION` badges, live timer/pause, Run tests, and Submit + `AssessmentMenu`. Windows map `problem` -> `ProblemDescription`, `tests` -> Mantine `Tabs` for `TestCases` and `JudgeResults` (dock badge count only, none on inner `Results`), `help` -> `JavaHelpChat`. Prepare and pause cards share `.prepare-status` wrapping error details beside `"Retry"`. `Review` groups `ResearchSources` and `AiFeedbackPrompt` in `.learning-summary-meta`.
 
 ### `components/today-view.tsx`
-- **`TodayView`** (`TodayViewProps`): Stateless Today landing screen displaying `PageHeader` with localized `now` date chip inside `.today-grid`.
+- **`TodayView`** (`TodayViewProps`): Stateless Today landing screen displaying `PageHeader` with localized `now` date chip inside `.today-grid`. The chip stays blank until the state loads, because the server's language and time zone can differ from the browser's.
   - `.today-main`: `<ProblemPrescription>` (gated on `connection?.isSignedIn && agentStatus?.signedIn && !state?.sandboxMode`) and `<TodayRatingCard>` (skipping placeholder when `initialSandboxMode` is set).
   - `.today-side`: `Progress` `Panel` displaying `completedCount` (`"assessments finished"`), answered reflection count, and `"View progress"`.
 
