@@ -60,6 +60,125 @@ const LOCK_FILES = [
 /** Files that decide what a preview runs before any page is opened. */
 const RUNS_CODE_RE =
   /(^|\/)(package\.json|[^/]*lock[^/]*\.(json|ya?ml)|(yarn|bun)\.lockb?|\.npmrc|\.env[^/]*|Makefile|Dockerfile|[^/]*compose[^/]*\.ya?ml|[^/]+\.config\.[^/]+|[^/]+\.(sh|bash|zsh))$|(^|\/)(scripts|tools|bin|\.husky|migrations?)\//i;
+const SCRIPT_RUNNERS = new Set([
+  "node", "tsx", "ts-node", "bun", "deno",
+  "python", "python3", "ruby", "perl", "php",
+  "sh", "bash", "zsh", "dash", "pwsh",
+]);
+const EXTENSIONLESS_SUFFIXES = [".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"];
+
+function tokenizeCommand(command) {
+  const tokens = [];
+  let current = "";
+  let quote = "";
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i];
+    if (quote) {
+      if (ch === "\\" && quote === '"' && i + 1 < command.length) {
+        current += command[i + 1];
+        i += 1;
+      } else if (ch === quote) {
+        quote = "";
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (/\s/.test(ch)) {
+      if (current) {
+        tokens.push(current);
+        current = "";
+      }
+    } else if ("&|;<>()".includes(ch)) {
+      if (current) {
+        tokens.push(current);
+        current = "";
+      }
+      const next = command[i + 1];
+      if ((ch === "&" && next === "&") || (ch === "|" && next === "|")) {
+        tokens.push(ch + next);
+        i += 1;
+      } else {
+        tokens.push(ch);
+      }
+    } else {
+      current += ch;
+    }
+  }
+  if (current) tokens.push(current);
+  return tokens;
+}
+
+/** Matches repo-relative files referenced in preview start, prepare, or reset commands. */
+function commandScriptMatcher(commands, prefix = "") {
+  if (!commands) return null;
+  const rawBase = path.posix.normalize(path.posix.join(prefix || "", commands.folder || ""));
+  const baseDir = rawBase === "." ? "" : rawBase.replace(/\/+$/, "");
+  const exact = new Set();
+  const stems = new Set();
+  const addCandidate = (token) => {
+    if (
+      !token ||
+      token.startsWith("-") ||
+      token.startsWith("/") ||
+      token.includes("{port}") ||
+      token.startsWith("$") ||
+      /^[a-z][a-z0-9+.-]*:\/\//i.test(token) ||
+      /^[A-Za-z_]\w*=/.test(token)
+    ) {
+      return;
+    }
+    const clean = token.replace(/\\/g, "/");
+    const resolved = path.posix.normalize(baseDir ? `${baseDir}/${clean}` : clean);
+    if (!resolved || resolved === "." || resolved === ".." || resolved.startsWith("../")) return;
+    exact.add(resolved);
+    if (!/\.[\w-]{1,10}$/.test(path.posix.basename(resolved))) {
+      stems.add(resolved);
+    }
+  };
+  for (const field of [commands.start, commands.prepare, commands.reset]) {
+    if (typeof field !== "string" || !field.trim()) continue;
+    let runnerPending = false;
+    let atCommandStart = true;
+    for (const token of tokenizeCommand(field)) {
+      if (token === "&&" || token === "||" || token === ";" || token === "|" || token === "&" || token === "(" || token === ")") {
+        runnerPending = false;
+        atCommandStart = true;
+        continue;
+      }
+      if (token === "<" || token === ">") continue;
+      if (/^[A-Za-z_]\w*=/.test(token) && atCommandStart) continue;
+      if (atCommandStart) {
+        const base = path.posix.basename(token).toLowerCase();
+        runnerPending = SCRIPT_RUNNERS.has(base);
+        atCommandStart = false;
+        if (token.includes("/") || /\.[\w-]{1,10}$/.test(base)) addCandidate(token);
+        continue;
+      }
+      if (token.startsWith("-")) continue;
+      if (runnerPending) {
+        addCandidate(token);
+        runnerPending = false;
+        continue;
+      }
+      if (token.includes("/") || /\.[\w-]{1,10}$/.test(path.posix.basename(token))) {
+        addCandidate(token);
+      }
+    }
+  }
+  if (!exact.size && !stems.size) return null;
+  return (filePath) => {
+    if (exact.has(filePath)) return true;
+    for (const stem of stems) {
+      for (const ext of EXTENSIONLESS_SUFFIXES) {
+        if (filePath === `${stem}${ext}` || filePath === `${stem}/index${ext}`) return true;
+      }
+    }
+    return false;
+  };
+}
 
 const isCommit = (value) => typeof value === "string" && /^[0-9a-f]{40,64}$/.test(value);
 
@@ -470,7 +589,7 @@ export class ProjectCopies {
     });
   }
 
-  async changedFiles(root, from, to) {
+  async changedFiles(root, from, to, isCommandFile) {
     assertCommit(from);
     assertCommit(to);
     const fields = (
@@ -481,10 +600,11 @@ export class ProjectCopies {
       const [before, after] = fields[i].slice(1).split(" ");
       if (before === "160000" || after === "160000") throw nestedRepository(fields[i + 1]);
       const code = fields[i].at(-1);
+      const filePath = fields[i + 1];
       files.push({
-        path: fields[i + 1],
+        path: filePath,
         status: code === "A" ? "added" : code === "D" ? "deleted" : "changed",
-        ...(RUNS_CODE_RE.test(fields[i + 1]) ? { runs: true } : {}),
+        ...(RUNS_CODE_RE.test(filePath) || isCommandFile?.(filePath) ? { runs: true } : {}),
       });
     }
     return files;
@@ -657,22 +777,27 @@ export class ProjectCopies {
   async compare({ folder, base, to, candidates, deadline }, operation) {
     assertCommit(base);
     assertCommit(to);
-    const { root } = await this.project(folder);
+    const { root, prefix } = await this.project(folder);
     return this.exclusive(root, async () => {
       const current = await this.snapshot(root, "Project before applying a version");
       const tree = await this.line(root, ["rev-parse", `${current}^{tree}`]);
       for (const candidate of candidates) {
         assertCommit(candidate);
         const result = await this.merge(root, base, current, candidate);
-        if (result.tree === tree) return operation(root, current, candidate, to);
+        if (result.tree === tree) return operation(root, current, candidate, to, prefix);
       }
-      return operation(root, current, base, to);
+      return operation(root, current, base, to, prefix);
     }, deadline);
   }
 
   async files(input) {
-    return this.compare(input, async (root, current, from, to) => {
-      const files = await this.changedFiles(root, from, to);
+    return this.compare(input, async (root, current, from, to, prefix) => {
+      const files = await this.changedFiles(
+        root,
+        from,
+        to,
+        commandScriptMatcher(input.commands, prefix),
+      );
       // Files that run come first, so a long list cannot hide them.
       files.sort((a, b) => Number(Boolean(b.runs)) - Number(Boolean(a.runs)));
       return { files: files.slice(0, MAX_LISTED_FILES), total: files.length };

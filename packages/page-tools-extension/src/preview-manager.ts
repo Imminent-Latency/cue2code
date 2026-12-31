@@ -255,7 +255,7 @@ export class PreviewManager {
     request: PreviewRequest,
     copy: ProjectCopy,
     reviewId: string | undefined,
-    readFiles: () => Promise<{ files: ChangedFile[]; total: number }>,
+    readFiles: (commands?: PreviewCommands) => Promise<{ files: ChangedFile[]; total: number }>,
     find?: (saved: PreviewCommands | undefined) => Promise<FoundCommands | null>,
   ): Promise<ReviewOutcome> {
     const { project, site, commit } = request;
@@ -273,7 +273,7 @@ export class PreviewManager {
     const approved = commands && isRunning && { commands, onlyWhileRunning: true };
     const isKnown = this.confirmed.has(JSON.stringify([project, commit, key]));
     if (approved && (commit === null || isKnown)) return { approved };
-    const changes = commit === null ? { files: [], total: 0 } : await readFiles();
+    const changes = commit === null ? { files: [], total: 0 } : await readFiles(commands);
     if (approved && !changes.files.some((file) => file.runs)) return { approved };
     const id = crypto.randomUUID();
     if (commands) {

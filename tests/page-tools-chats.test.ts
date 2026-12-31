@@ -920,3 +920,89 @@ test("a follow-up answered by a new agent session says the earlier messages are 
   assert.match(next(true)?.[0] ?? "", /does not remember/);
   assert.deepEqual(next(false), []);
 });
+
+test("an authenticated A2A turn never writes its credential into dock events or saved chat history", async () => {
+  const secret = "sess-cred-424242";
+  const target = {
+    id: "a2a:secret-agent",
+    protocol: "a2a" as const,
+    name: "Secret Agent",
+    url: "https://a2a.example",
+    rpcUrl: "https://a2a.example/rpc",
+    streaming: true,
+  };
+  const browser: Browser = {
+    local: memoryArea({
+      pt_ext_workspaces_v1: { [SITE_A]: "/work/a" },
+      pt_ext_a2a_targets_v1: [target],
+    }),
+    session: memoryArea({
+      pt_ext_a2a_secrets_v1: { [target.id]: { kind: "bearer", token: secret } },
+    }),
+    store: tracked("store", new StateStore(`chats-a2a-redact-${++databases}`)),
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    const enc = new TextEncoder();
+    const frames = [
+      JSON.stringify({
+        result: {
+          kind: "status-update",
+          taskId: "t1",
+          status: { state: "working", message: { parts: [{ text: `Working with ${secret}` }] } },
+        },
+      }),
+      JSON.stringify({
+        result: {
+          kind: "artifact-update",
+          taskId: "t1",
+          artifact: { artifactId: "art", parts: [{ text: "part sess-cred-" }] },
+        },
+      }),
+      JSON.stringify({
+        result: {
+          kind: "artifact-update",
+          taskId: "t1",
+          append: true,
+          artifact: { artifactId: "art", parts: [{ text: "424242 done" }] },
+        },
+      }),
+      JSON.stringify({
+        result: {
+          kind: "task",
+          id: "t1",
+          status: { state: "completed", message: { parts: [{ text: `Done ${secret}` }] } },
+        },
+      }),
+    ];
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const frame of frames) controller.enqueue(enc.encode(`data: ${frame}\n\n`));
+        controller.close();
+      },
+    });
+    return new Response(stream, { headers: { "Content-Type": "text/event-stream" } });
+  };
+  try {
+    const bg = startWorker(browser);
+    const dock = await bg.openDock(`${SITE_A}/`, "/work/a");
+    const chatId = dock.latest().chat.id;
+    const msg: Extract<StartTurnMessage, { type: "start_a2a_turn" }> = {
+      type: "start_a2a_turn",
+      chatId,
+      requestId: "a2a-1",
+      turn: turn("/work/a", { targetId: target.id, agentName: target.name }),
+      followUpText: "Say hello",
+    };
+    await dock.ask(msg);
+    await settle();
+    const saved = await browser.store.getChat(chatId);
+    assert.ok(saved);
+    const serialized = JSON.stringify({ messages: dock.messages, saved });
+    assert.equal(serialized.includes(secret), false);
+    assert.match(answer(saved.state)?.text ?? "", /\[redacted\]/);
+    assert.equal(answer(saved.state)?.artifacts[0]?.text, "part [redacted] done");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

@@ -1098,7 +1098,11 @@ export function initBackground(
               request,
               copy,
               reviewId,
-              () => projectHost("files", comparison(request.project, copy, request.commit ?? "")),
+              (commands) =>
+                projectHost("files", {
+                  ...comparison(request.project, copy, request.commit ?? ""),
+                  ...(commands ? { commands } : {}),
+                }),
               async (saved) => {
                 if (saved) return null;
                 const known = foundCommands.get(request.project);

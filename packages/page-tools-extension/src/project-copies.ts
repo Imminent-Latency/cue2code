@@ -141,7 +141,7 @@ export type ProjectOps = {
   ];
   /** `kept` is a commit with work from the copy that was in no version. */
   goTo: [{ folder: string; copy: ProjectCopy; commit: string }, { kept?: string }];
-  files: [Comparison, { files: ChangedFile[]; total: number }];
+  files: [Comparison & { commands?: PreviewCommands }, { files: ChangedFile[]; total: number }];
   apply: [Comparison, { ok: true; files: number } | { ok: false; clashes: string[] }];
   remove: [
     { folder: string; copy: ProjectCopy },

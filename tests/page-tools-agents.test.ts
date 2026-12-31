@@ -767,6 +767,99 @@ test("A2A reads only an error prefix, cancels the rest and redacts HTTP, RPC, ta
   }), (err: Error) => !err.message.includes(secret) && err.message.length <= 300);
 });
 
+test("A2A redacts configured credentials from replies, status, history, artifacts, chunks, and card metadata", async () => {
+  const secret = "tok-super-secret-789";
+  const auth = { kind: "bearer", token: secret } as const;
+  const padding = "y".repeat(380);
+
+  // 1. Successful message reply preserves full length (> 300) while redacting the secret.
+  const msgResult = await createA2aClient({
+    fetchImpl: async () => Response.json({
+      result: { kind: "message", parts: [{ text: `OK ${secret} ${padding}` }] },
+    }),
+  }).sendTurn({ target: { ...remote, auth } });
+  assert.equal(msgResult.status, "completed");
+  assert.equal(msgResult.text.includes(secret), false);
+  assert.ok(msgResult.text.includes("[redacted]"));
+  assert.ok(msgResult.text.length > 350, "successful replies must not be truncated");
+
+  // 2. Non-failed status updates, task history, and structured/file artifacts.
+  const events: AgentStreamEvent[] = [];
+  const taskResult = await createA2aClient({
+    fetchImpl: async () => sseResponse([
+      JSON.stringify({
+        result: {
+          kind: "status-update",
+          taskId: "t1",
+          status: { state: "working", message: { parts: [{ text: `working ${secret}` }] } },
+        },
+      }),
+      JSON.stringify({
+        result: {
+          kind: "artifact-update",
+          taskId: "t1",
+          artifact: { artifactId: `a-${secret}`, name: `n-${secret}`, parts: [{ text: "prefix tok-super-" }] },
+        },
+      }),
+      JSON.stringify({
+        result: {
+          kind: "artifact-update",
+          taskId: "t1",
+          append: true,
+          artifact: { artifactId: `a-${secret}`, name: `n-${secret}`, parts: [{ text: "secret-789 suffix" }] },
+        },
+      }),
+      JSON.stringify({
+        result: {
+          kind: "task",
+          id: "t1",
+          status: { state: "completed" },
+          history: [{ role: "agent", parts: [{ text: `history ${secret}` }] }],
+          artifacts: [{
+            artifactId: "data-art",
+            name: `file-${secret}`,
+            parts: [
+              { data: { [`key-${secret}`]: [`val-${secret}`], nested: { note: secret } } },
+              { url: `https://agent.example/dl?t=${secret}`, filename: `out-${secret}.txt`, mediaType: "text/plain" },
+            ],
+          }],
+        },
+      }),
+    ]),
+  }).sendTurn({ target: { ...remote, auth }, onEvent: (ev) => events.push(ev) });
+  assert.equal(taskResult.status, "completed");
+  assert.equal(JSON.stringify({ taskResult, events }).includes(secret), false);
+  assert.ok(taskResult.text.includes("history [redacted]"));
+  const chunked = taskResult.artifacts.find((a) => a.id === "a-[redacted]");
+  assert.equal(chunked?.text, "prefix [redacted] suffix");
+  assert.equal(chunked?.name, "n-[redacted]");
+  const lastChunkEvent = [...events].reverse().find(
+    (ev) => ev.type === "artifact" && ev.artifact.id === "a-[redacted]",
+  );
+  assert.ok(lastChunkEvent && lastChunkEvent.type === "artifact");
+  assert.equal(lastChunkEvent.append, undefined, "cross-chunk redaction replaces instead of appending");
+  assert.equal(lastChunkEvent.artifact.text, "prefix [redacted] suffix");
+  const dataArt = taskResult.artifacts.find((a) => a.id === "data-art");
+  assert.equal(dataArt?.uri, "https://agent.example/dl?t=[redacted]");
+  assert.deepEqual(dataArt?.data, { "key-[redacted]": ["val-[redacted]"], nested: { note: "[redacted]" } });
+
+  // 3. Discovery redacts echoed credential in card metadata while keeping rpcUrl valid.
+  const { card } = await discoverA2aAgentCard(remote.url, {
+    auth,
+    fetchImpl: async () => Response.json({
+      name: `Agent ${secret}`,
+      description: `Desc ${secret}`,
+      version: `1.0-${secret}`,
+      url: "/rpc",
+      skills: [{ id: `s-${secret}`, name: `Skill ${secret}`, description: `Uses ${secret}` }],
+    }),
+  });
+  assert.equal(JSON.stringify(card).includes(secret), false);
+  assert.equal(card.rpcUrl, "https://agent.example/rpc");
+  assert.equal(card.name, "Agent [redacted]");
+  assert.equal(card.skills[0]?.id, "s-[redacted]");
+});
+
 test("SSE preserves multi-line data across every byte boundary and all line endings", async () => {
   for (const eol of ["\n", "\r\n", "\r"]) {
     const wire = [": note", "data: one", "data: two", "", "data: café", "", ""].join(eol);

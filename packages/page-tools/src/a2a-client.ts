@@ -35,11 +35,46 @@ function credential(auth?: AgentAuthConfig): string {
   return "";
 }
 
-function errorText(message: string, auth?: AgentAuthConfig): string {
+function redactText(text: string, auth?: AgentAuthConfig): string {
   const secret = credential(auth);
-  if (!secret) return message.slice(0, 300);
+  if (!secret || !text) return text;
+  return text.replaceAll(secret, "[redacted]");
+}
+
+function redactData(value: unknown, secret: string, depth = 0): unknown {
+  if (!secret || depth > 32) return value;
+  if (typeof value === "string") return value.replaceAll(secret, "[redacted]");
+  if (Array.isArray(value)) return value.map((item) => redactData(item, secret, depth + 1));
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k.replaceAll(secret, "[redacted]")] = redactData(v, secret, depth + 1);
+    }
+    return out;
+  }
+  return value;
+}
+
+function errorText(message: string, auth?: AgentAuthConfig): string {
   // Redact before truncating so a token crossing the display limit isn't exposed.
-  return message.replaceAll(secret, "[redacted]").slice(0, 300);
+  return redactText(message, auth).slice(0, 300);
+}
+
+function redactCard(card: A2aAgentCardSummary, auth?: AgentAuthConfig): A2aAgentCardSummary {
+  const secret = credential(auth);
+  if (!secret) return card;
+  return {
+    ...card,
+    name: redactText(card.name, auth),
+    ...(card.description ? { description: redactText(card.description, auth) } : {}),
+    ...(card.version ? { version: redactText(card.version, auth) } : {}),
+    skills: card.skills.map((skill) => ({
+      id: redactText(skill.id, auth),
+      ...(skill.name ? { name: redactText(skill.name, auth) } : {}),
+      ...(skill.description ? { description: redactText(skill.description, auth) } : {}),
+    })),
+    ...(card.raw !== undefined ? { raw: redactData(card.raw, secret) } : {}),
+  };
 }
 
 function jsonRpcInterface(card: Record<string, unknown>) {
@@ -202,7 +237,7 @@ export async function discoverA2aAgentCard(
           continue;
         }
         // Once a card is found, don't bypass its security or binding checks by retrying.
-        const card = checkOrigin(parseA2aAgentCard(raw, trimmed));
+        const card = redactCard(checkOrigin(parseA2aAgentCard(raw, trimmed)), auth);
         return { card, usedTransport: "direct" };
       }
     }
@@ -225,7 +260,7 @@ export async function discoverA2aAgentCard(
     const card = typeof data?.card?.rpcUrl === "string" && typeof data.card.name === "string"
       ? data.card as A2aAgentCardSummary
       : parseA2aAgentCard(data?.card ?? data, trimmed);
-    return { card: checkOrigin(card), usedTransport: "proxy" };
+    return { card: redactCard(checkOrigin(card), auth), usedTransport: "proxy" };
   } catch (err) {
     const message = err instanceof Error ? err.message : "Could not discover A2A agent card.";
     throw new Error(errorText(message, auth));
@@ -430,8 +465,10 @@ function applyArtifact(
   append: boolean,
   state: A2aAccumulatorState,
   onEvent: ((ev: AgentStreamEvent) => void) | undefined,
+  auth?: AgentAuthConfig,
 ) {
-  const id =
+  const secret = credential(auth);
+  const rawId =
     typeof rawArtifact.artifactId === "string" && rawArtifact.artifactId
       ? rawArtifact.artifactId
       : typeof rawArtifact.id === "string" && rawArtifact.id
@@ -439,38 +476,43 @@ function applyArtifact(
         : typeof rawArtifact.name === "string" && rawArtifact.name
           ? rawArtifact.name
           : `artifact-${state.artifacts.size + 1}`;
+  const id = redactText(rawId, auth);
   const extracted = extractPartsContent(rawArtifact.parts);
   const existing = state.artifacts.get(id);
+  const chunkText = redactText(extracted.text, auth);
   const nextText =
     append && existing?.text
-      ? existing.text + extracted.text
-      : extracted.text || existing?.text;
+      ? redactText(existing.text + extracted.text, auth)
+      : chunkText || existing?.text;
+  const canAppend = Boolean(
+    append && existing?.text && extracted.text && nextText === existing.text + chunkText,
+  );
   const nextData =
     extracted.data.length === 1
-      ? extracted.data[0]
+      ? redactData(extracted.data[0], secret)
       : extracted.data.length > 1
-        ? extracted.data
+        ? redactData(extracted.data, secret)
         : existing?.data;
   const firstFile = extracted.files[0];
 
   const artifact: AgentArtifact = {
     id,
     ...(typeof rawArtifact.name === "string"
-      ? { name: rawArtifact.name }
+      ? { name: redactText(rawArtifact.name, auth) }
       : existing?.name
         ? { name: existing.name }
         : firstFile?.name
-          ? { name: firstFile.name }
+          ? { name: redactText(firstFile.name, auth) }
           : {}),
     ...(firstFile?.mimeType
-      ? { mimeType: firstFile.mimeType }
+      ? { mimeType: redactText(firstFile.mimeType, auth) }
       : existing?.mimeType
         ? { mimeType: existing.mimeType }
         : {}),
     ...(nextText ? { text: nextText } : {}),
     ...(nextData !== undefined ? { data: nextData } : {}),
     ...(firstFile?.uri
-      ? { uri: firstFile.uri }
+      ? { uri: redactText(firstFile.uri, auth) }
       : existing?.uri
         ? { uri: existing.uri }
         : {}),
@@ -479,11 +521,8 @@ function applyArtifact(
   state.artifacts.set(id, artifact);
   onEvent?.({
     type: "artifact",
-    artifact: {
-      ...artifact,
-      ...(append && extracted.text ? { text: extracted.text } : {}),
-    },
-    ...(append ? { append: true } : {}),
+    artifact: canAppend ? { ...artifact, text: chunkText } : artifact,
+    ...(canAppend ? { append: true } : {}),
   });
 }
 
@@ -526,12 +565,12 @@ export function processA2aPayload(
   emitSessionIfChanged(state, onEvent);
 
   if (kind === "message" && Array.isArray(payload.parts) && payload.parts.length) {
-    appendMessage(extractPartsContent(payload.parts).text, state, onEvent);
+    appendMessage(redactText(extractPartsContent(payload.parts).text, auth), state, onEvent);
     state.status = "completed";
     return;
   }
   if (kind === "artifact-update" && Array.isArray(payload.artifact?.parts)) {
-    applyArtifact(payload.artifact, Boolean(payload.append), state, onEvent);
+    applyArtifact(payload.artifact, Boolean(payload.append), state, onEvent, auth);
     return;
   }
   const status = payload.status;
@@ -543,19 +582,19 @@ export function processA2aPayload(
   state.status = normalizeA2aState(status.state);
   const failed = state.status === "failed";
   const text = extractPartsContent(status.message?.parts).text;
-  const message = failed ? errorText(text, auth) : text;
+  const message = failed ? errorText(text, auth) : redactText(text, auth);
   onEvent?.({ type: "status", status: state.status, ...(message ? { message } : {}) });
   appendMessage(message, state, onEvent);
 
   if (kind !== "task") return;
   for (const artifact of payload.artifacts ?? []) {
-    applyArtifact(artifact, false, state, onEvent);
+    applyArtifact(artifact, false, state, onEvent, auth);
   }
   if (!message && Array.isArray(payload.history) && (!state.text || state.status === "completed")) {
     const last = payload.history.findLast((m) => m.role === "agent" || m.role === "ROLE_AGENT");
     if (last) {
       const historyText = extractPartsContent(last.parts).text;
-      appendMessage(failed ? errorText(historyText, auth) : historyText, state, onEvent);
+      appendMessage(failed ? errorText(historyText, auth) : redactText(historyText, auth), state, onEvent);
     }
   }
 }

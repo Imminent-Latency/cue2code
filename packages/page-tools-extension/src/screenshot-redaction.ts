@@ -125,7 +125,11 @@ function touchesProtected({ type, attributeName, target, addedNodes }: MutationR
   // Elements in a same-origin frame have that frame's prototype, not this window's.
   if (type === "attributes") {
     // A field can become protected and lose its marker again before this callback.
-    return attributeName !== "type" || target.nodeName === "INPUT";
+    if (attributeName === "type") return target.nodeName === "INPUT";
+    if (attributeName === "autocomplete") {
+      return target.nodeName === "INPUT" || target.nodeName === "TEXTAREA";
+    }
+    return true;
   }
   for (const node of addedNodes) {
     if (node.nodeType !== Node.ELEMENT_NODE) continue;
@@ -293,7 +297,7 @@ export async function captureRedactedScreenshot(
         subtree: true,
         childList: true,
         attributes: true,
-        attributeFilter: ["data-page-tool-redact", "type", "popover", "slot"],
+        attributeFilter: ["data-page-tool-redact", "type", "autocomplete", "popover", "slot"],
       });
       root.addEventListener("fullscreenchange", noteChange, true);
     }

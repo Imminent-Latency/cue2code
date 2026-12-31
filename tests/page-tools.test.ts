@@ -222,6 +222,47 @@ test("inspector helpers compute boxes, selectors, and labels with custom config"
   );
 });
 
+const SENSITIVE_INPUT_VALUES = [
+  ["current-password", "INPUT"],
+  ["section-login one-time-code", "INPUT"],
+  ["new-password", "INPUT"],
+  ["cc-number", "INPUT"],
+  ["cc-csc", "TEXTAREA"],
+] as const;
+
+test("DEFAULT_REDACTION_RULES and redactCaptureClone protect sensitive autocomplete controls", () => {
+  const inspector = createPageInspector();
+  const sensitiveNodes = SENSITIVE_INPUT_VALUES.map(([autocomplete, tagName]) => {
+    const el = new MockEl({
+      tagName,
+      attrs: { type: "text", autocomplete },
+      textContent: "revealed",
+    });
+    el.value = "revealed-secret";
+    assert.equal(inspector.isProtectedElement(el as unknown as RedactableNode), true, autocomplete);
+    return el;
+  });
+  const safeNodes = ["email", "off", ""].map((autocomplete) => {
+    const el = new MockEl({
+      tagName: "INPUT",
+      attrs: autocomplete ? { type: "text", autocomplete } : { type: "text" },
+    });
+    el.value = "public-value";
+    assert.equal(inspector.isProtectedElement(el as unknown as RedactableNode), false, autocomplete);
+    return el;
+  });
+  const root = new MockEl({ tagName: "form", children: [...sensitiveNodes, ...safeNodes] });
+  root.querySelectorAll = () => [...sensitiveNodes, ...safeNodes];
+  redactCaptureClone(root);
+  for (const el of sensitiveNodes) {
+    assert.equal(el.value, "");
+    assert.equal(el.textContent, "[REDACTED REGION]");
+  }
+  for (const el of safeNodes) {
+    assert.equal(el.value, "public-value");
+  }
+});
+
 test("redactCaptureClone masks default and custom rules with single-pass root query", () => {
   const leaf = new MockEl({ tagName: "span", textContent: "visible text" });
   let directChildQueries = 0;

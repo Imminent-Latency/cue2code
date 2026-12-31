@@ -214,7 +214,9 @@ const SECRET_PAGE = `<!doctype html>
 <div style="position: absolute; top: 200px; left: 0; width: 100px; height: 40px; background: blue"></div>
 <iframe sandbox style="position: absolute; top: 250px; left: 0; border: 0; width: 100px; height: 40px"
   srcdoc="<body style='background:red'>private"></iframe>
-<p id="clock" style="position: absolute; top: 300px"></p>
+<input type="text" autocomplete="current-password" value="revealed" style="top: 300px">
+<input type="text" autocomplete="off" value="plain" style="top: 350px; background: blue; color: blue">
+<p id="clock" style="position: absolute; top: 400px"></p>
 <script>
   document.getElementById("host").attachShadow({ mode: "open" }).innerHTML =
     "<input type=password value=secret style='width:100px;height:40px;background:red;border:0;padding:0'>";
@@ -268,7 +270,7 @@ test("pictures hide protected content, and a page that keeps changing still gets
       const paint = canvas.getContext("2d")!;
       paint.drawImage(image, 0, 0);
       const ratio = image.naturalWidth / innerWidth;
-      return [20, 70, 120, 170, 220, 270].map((y) => {
+      return [20, 70, 120, 170, 220, 270, 320, 370].map((y) => {
         const [r, g, b] = paint.getImageData(50 * ratio, y * ratio, 1, 1).data;
         if (r > 200 && g > 200 && b > 200) return "white";
         if (r > 200 && b < 50) return "red";
@@ -304,8 +306,8 @@ test("pictures hide protected content, and a page that keeps changing still gets
     };
   });
   // The picture that Chrome itself hands over has no secret in it either.
-  expect(result.raw).toEqual(["white", "white", "white", "white", "blue", "white"]);
-  expect(result.shot).toEqual(["masked", "masked", "masked", "masked", "blue", "masked"]);
+  expect(result.raw).toEqual(["white", "white", "white", "white", "blue", "white", "white", "blue"]);
+  expect(result.shot).toEqual(["masked", "masked", "masked", "masked", "blue", "masked", "masked", "blue"]);
   expect(result.styleAfter).toBe("top: 0");
   expect(result.styleAfterFailure).toBe("top: 0");
   expect(result.failed).toBe("Chrome said no");

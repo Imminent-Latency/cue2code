@@ -39,8 +39,9 @@ A version in a separate copy is real code, but it needs a preview server and min
 - `readChange()` in `drafts.ts` accepts only this list. It refuses scripts, links, images, event attributes, and CSS values that can load a file. The dock says how many changes it left out.
 - Styles go into a constructed stylesheet that addresses marked elements. The page's security policy does not block it, and a re-render does not remove it.
 - `DraftPage` looks up all selectors before the first change. It records how to undo each step and compares the page after every burst of changes.
-- The agent gets the marked parts of the page as HTML, up to 24,000 characters. Protected text and the values of fields are left out.
-- Building a draft sends its changes to the agent as a description. The agent then writes real code.
+- The agent gets the marked parts of the page as HTML, up to 24,000 characters. Protected text, protected `svg` and ancestor attributes, and field or `contenteditable` values are left out.
+- Moved copies omit `hidden`, `file`, and `image` inputs, convert `submit` and `reset` inputs to `button`, omit `contenteditable` text, and replace nested `form` elements with `div`.
+- Building a draft or showing it in a follow-up request puts its title, idea, and changes inside an untrusted JSON code block with backticks escaped.
 
 ## Alternatives considered
 

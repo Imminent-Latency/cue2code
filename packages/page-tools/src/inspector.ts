@@ -89,6 +89,14 @@ const SEMANTIC_COMPONENT_TAGS = new Set([
   "fieldset",
 ]);
 
+const SENSITIVE_AUTOCOMPLETE_TOKENS = new Set([
+  "current-password",
+  "new-password",
+  "one-time-code",
+  "cc-number",
+  "cc-csc",
+]);
+
 function isPasswordInput(node: RedactableNode): boolean {
   return (
     typeof node?.tagName === "string" &&
@@ -97,12 +105,24 @@ function isPasswordInput(node: RedactableNode): boolean {
   );
 }
 
+function isSensitiveAutocompleteControl(node: RedactableNode): boolean {
+  const tag = typeof node?.tagName === "string" ? node.tagName.toUpperCase() : "";
+  if (tag !== "INPUT" && tag !== "TEXTAREA") return false;
+  const raw = String(node.getAttribute?.("autocomplete") ?? "").toLowerCase();
+  if (!raw.trim()) return false;
+  return raw.trim().split(/\s+/).some((token) => SENSITIVE_AUTOCOMPLETE_TOKENS.has(token));
+}
+
 export const DEFAULT_REDACTION_RULES: readonly RedactionRule[] = [
   { selector: '[data-page-tool-redact="block"]' },
   {
     selector: 'input[type="password"]',
     candidateSelector: 'input[type="password"]',
     test: isPasswordInput,
+  },
+  {
+    candidateSelector: "input[autocomplete], textarea[autocomplete]",
+    test: isSensitiveAutocompleteControl,
   },
 ];
 
@@ -658,9 +678,10 @@ export function redactCaptureClone(
   }
 
   for (const el of targets) {
-    if (typeof el.tagName === "string" && el.tagName.toUpperCase() === "INPUT") {
+    const tag = typeof el.tagName === "string" ? el.tagName.toUpperCase() : "";
+    if (tag === "INPUT" || tag === "TEXTAREA") {
       if ("value" in el) el.value = "";
-      el.setAttribute?.("value", "");
+      if (tag === "INPUT") el.setAttribute?.("value", "");
     }
     el.textContent = placeholderText;
     el.setAttribute?.(redactedAttribute, "true");

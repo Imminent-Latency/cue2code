@@ -36,8 +36,23 @@ type Applied = {
   matches: Element[];
 };
 
+const SAFE_MOVE_INPUT_TYPES = new Set([
+  "text", "search", "email", "url", "tel", "number", "range", "color",
+  "date", "time", "datetime-local", "month", "week", "checkbox", "radio", "button",
+]);
+
+function isEditableElement(element: Element): boolean {
+  if (element instanceof HTMLElement && element.isContentEditable) return true;
+  const doc = element.ownerDocument;
+  if (doc && "designMode" in doc && doc.designMode === "on") return true;
+  const host = element.closest("[contenteditable]");
+  if (!host) return false;
+  const attr = host.getAttribute("contenteditable")?.toLowerCase();
+  return attr === "" || attr === "true" || attr === "plaintext-only";
+}
+
 type MoveView = { element: Element; incomplete: boolean };
-type MovedCopy = { source: Element; index: number; view: MoveView | null };
+type MovedCopy = { source: Element; index: number; insideForm: boolean; view: MoveView | null };
 
 export type DraftResult = {
   /** Changes that could not be shown in full. */
@@ -116,20 +131,35 @@ function imageView(image: HTMLImageElement): HTMLCanvasElement | null {
 }
 
 /** Build a new visual subtree. Cloning first could already construct a custom element. */
-function copyOf(element: Element, index: number): MoveView | null {
+function copyOf(element: Element, index: number, insideForm = false): MoveView | null {
   let incomplete = false;
-  const buildView = (source: Element): Element | null => {
+  const buildView = (source: Element, inForm: boolean): Element | null => {
     const { localName: tag, namespaceURI: ns, ownerDocument: doc } = source;
     const tags = ns === HTML_NS ? MOVE_HTML_TAGS : ns === SVG_NS ? MOVE_SVG_TAGS : null;
     if (!tags?.has(tag) || source.hasAttribute("is") || isProtectedElement(source)) return null;
 
     // Only known built-in names reach createElementNS, and no custom name is passed as "is".
     const image = source instanceof HTMLImageElement;
-    const copy = image ? imageView(source) : doc.createElementNS(ns, tag);
+    if (source instanceof HTMLInputElement) {
+      const inputType = source.type.toLowerCase();
+      if (inputType === "hidden" || inputType === "file" || inputType === "image") return null;
+    }
+    const copyTag = tag === "form" && inForm ? "div" : tag;
+    const copy = image ? imageView(source) : doc.createElementNS(ns, copyTag);
     if (!copy) return null;
     // Controls only keep their looks. Their names, values and actions stay with the original.
     if (tag === "button") copy.setAttribute("type", "button");
-    if (source instanceof HTMLInputElement) copy.setAttribute("type", source.type);
+    if (source instanceof HTMLInputElement) {
+      const inputType = source.type.toLowerCase();
+      copy.setAttribute(
+        "type",
+        inputType === "submit" || inputType === "reset"
+          ? "button"
+          : SAFE_MOVE_INPUT_TYPES.has(inputType)
+            ? inputType
+            : "text",
+      );
+    }
     for (const { name, value, namespaceURI } of source.attributes) {
       if (namespaceURI !== null || (image && (name === "width" || name === "height"))) continue;
       if (MOVE_ATTRS.has(name) || /^aria-[a-z]+$/.test(name)) {
@@ -153,19 +183,20 @@ function copyOf(element: Element, index: number): MoveView | null {
     // Keep styles from other draft changes without copying this move's own hide rule.
     const places = source.getAttribute(TARGET_ATTR)?.split(" ").filter((place) => place !== String(index));
     if (places?.length) copy.setAttribute(TARGET_ATTR, places.join(" "));
-    // A textarea's initial value lives in a text node, not its value attribute.
-    if (tag === "textarea") return copy;
+    // A textarea's initial value and rich-text edits live in text nodes, not value attributes.
+    if (tag === "textarea" || isEditableElement(source)) return copy;
+    const childInForm = inForm || tag === "form";
     for (const child of source.childNodes) {
       if (child instanceof Text) copy.append(doc.createTextNode(child.data));
       if (!(child instanceof Element) || child.matches(EXT_OVERLAY_SELECTOR)) continue;
-      const view = buildView(child);
+      const view = buildView(child, childInForm);
       if (view) copy.append(view);
       else incomplete = true;
     }
     return copy;
   };
 
-  const view = buildView(element);
+  const view = buildView(element, insideForm);
   if (!view) return null;
   view.setAttribute("inert", "");
   return { element: view, incomplete };
@@ -268,10 +299,11 @@ export class DraftPage {
         const [to] = second;
         targets = [];
         if (to) {
+          const insideForm = Boolean(to.closest("form"));
           for (const source of first) {
             if (source.contains(to)) continue;
-            const view = copyOf(source, index);
-            const moved: MovedCopy = { source, index, view };
+            const view = copyOf(source, index, insideForm);
+            const moved: MovedCopy = { source, index, insideForm, view };
             this.copies.push(moved);
             if (!view) continue;
             this.add(view.element, to, change.position);
@@ -309,7 +341,7 @@ export class DraftPage {
   /** Replace the view in place unless the source must be hidden or shown again. */
   private copyAgain(moved: MovedCopy): boolean {
     const before = moved.view?.element;
-    const view = copyOf(moved.source, moved.index);
+    const view = copyOf(moved.source, moved.index, moved.insideForm);
     if (!before || !view) return !before && !view;
     moved.view = view;
     view.element.setAttribute(ADDED_ATTR, "");
@@ -529,12 +561,12 @@ export function describePage(marked: readonly Element[]): string {
     if (!isShown) return;
     const indent = "  ".repeat(Math.min(depth, 12));
     const tag = element.tagName.toLowerCase();
-    if (tag === "svg") {
-      push(`${indent}${openTag(element, false)}…</svg>`);
-      return;
-    }
     if (isProtectedElement(element)) {
       push(`${indent}<${tag}>[protected]</${tag}>`);
+      return;
+    }
+    if (tag === "svg") {
+      push(`${indent}${openTag(element, false)}…</svg>`);
       return;
     }
     const text = [...element.childNodes]
@@ -545,7 +577,8 @@ export function describePage(marked: readonly Element[]): string {
     const shown = escapeText(
       text.length > SNAPSHOT_TEXT_LENGTH ? `${text.slice(0, SNAPSHOT_TEXT_LENGTH)}…` : text,
     );
-    const isField = tag === "textarea" || tag === "select";
+    const isField =
+      tag === "input" || tag === "textarea" || tag === "select" || isEditableElement(element);
     const open = `${indent}${openTag(element, stylesFor > 0)}${isField ? "" : shown}`;
     if (isField || element.childElementCount === 0) {
       push(`${open}</${tag}>`);
@@ -565,7 +598,9 @@ export function describePage(marked: readonly Element[]): string {
     for (const part of parts) {
       const path: string[] = [];
       for (let el = part.parentElement; el && el !== document.documentElement; el = el.parentElement) {
-        path.unshift(openTag(el, false));
+        path.unshift(
+          isProtectedElement(el) ? `<${el.tagName.toLowerCase()}>` : openTag(el, false),
+        );
       }
       push(`<!-- Marked by the user. Inside: ${path.slice(-4).join(" ")} -->`);
       write(part.parentElement && part.childElementCount === 0 ? part.parentElement : part, 0, 3);

@@ -1019,6 +1019,50 @@ test("the host awaits both disposals and forwards project deadlines", async () =
   await disposed;
 });
 
+test("files flags scripts referenced in preview start, prepare and reset commands", async () => {
+  const { root, copies, create, write } = fixture();
+  const web = path.join(root, "web");
+  mkdirSync(path.join(web, "db"), { recursive: true });
+  write("web/server.js", "console.log('v1');\n");
+  write("web/db/seed.py", "print(1)\n");
+  write("web/reset.mjs", "console.log('reset');\n");
+  write("web/app.ts", "export const x = 1;\n");
+  write("web/styles.css", "body{}\n");
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "web files");
+
+  const copy = await create();
+  write("web/styles.css", "body{color:red}\n", copy.path);
+  write("web/server.js", "console.log('v2');\n", copy.path);
+  write("web/db/seed.py", "print(2)\n", copy.path);
+  write("web/reset.mjs", "console.log('reset2');\n", copy.path);
+  write("web/app.ts", "export const x = 2;\n", copy.path);
+  const saved = await copies.save({ folder: root, copy, since: copy.base });
+  assert.ok(saved);
+
+  const result = await copies.files({
+    folder: root,
+    base: copy.base,
+    to: saved.commit,
+    candidates: [],
+    commands: {
+      folder: "web",
+      start: "node server.js",
+      prepare: "python3 db/seed.py && node app",
+      reset: "./reset.mjs",
+    },
+  });
+  const byPath = new Map(
+    result.files.map((f: { path: string; runs?: boolean }) => [f.path, Boolean(f.runs)]),
+  );
+  assert.equal(byPath.get("web/server.js"), true);
+  assert.equal(byPath.get("web/db/seed.py"), true);
+  assert.equal(byPath.get("web/reset.mjs"), true);
+  assert.equal(byPath.get("web/app.ts"), true);
+  assert.equal(byPath.get("web/styles.css"), false);
+  assert.equal(result.files.at(-1)?.path, "web/styles.css", "running files sort before passive ones");
+});
+
 test("the installer rejects an incomplete allow-root option before writing config", () => {
   const { home } = fixture();
   for (const args of [["--allow-root"], ["--allow-root", "--chrome-testing"]]) {

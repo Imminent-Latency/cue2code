@@ -132,8 +132,8 @@ flowchart LR
 
 - A closed shadow root still lets page listeners see key and paste events. `PrivateField` puts each editor in an extension frame instead. `FieldLinks` pairs it once with the content script in the same tab. A frame the site loads itself stays empty. The worker refuses requests from the frame.
 - `field-page.ts` handles typing and text composition. It forwards user shortcuts over the paired port. `copyToClipboard()` reports whether a copy succeeded. `trustedListener()` ignores events the page dispatched.
-- `captureRedactedScreenshot()` hides password inputs and `[data-page-tool-redact="block"]` before Chrome reads the pixels. It scans open shadow roots and same-origin frames. It hides frames it cannot read. It discards unstable captures and paints masks before the tools crop or save a feedback picture.
-- Unmarked fields and closed shadow roots can still contain private text. Local version comparisons use separate pictures that the tools do not attach to messages.
+- `captureRedactedScreenshot()` hides password inputs, controls with sensitive `autocomplete` tokens (`current-password`, `new-password`, `one-time-code`, `cc-number`, `cc-csc`), and `[data-page-tool-redact="block"]` before Chrome reads the pixels. It scans open shadow roots and same-origin frames. It hides frames it cannot read. It discards unstable captures and paints masks before the tools crop or save a feedback picture.
+- Other unmarked fields and closed shadow roots can still contain private text. Local version comparisons use separate pictures that the tools do not attach to messages.
 - `e2e/page-tools-chromium.spec.ts` checks field isolation, reload, agent consent and screenshot pixels. `tests/page-tools-private-field.test.ts` checks pairing and cleanup.
 
 ## Tooltips
@@ -233,7 +233,7 @@ A chat belongs to one site, project folder and agent, and every tab of that proj
 - The host lets a running Apply finish when the browser closes. `webFolders` first undoes an Apply that a killed host left halfway, so opening the tools is enough to repair the project.
 - "Several versions" runs one agent turn for each version, in the same session and from the same start. A version that cannot be saved ends the series.
 - `SavedChat.unsaved` names a turn whose changes are in no version yet, so a restarted worker saves them.
-- `show_version` answers with a `VersionReview` when the user has to look first. Its id confirms exactly that version and those commands.
+- `show_version` answers with a `VersionReview` when the user has to look first. Its id confirms exactly that version and those commands. `files()` in `project-copies.mjs` also marks script files referenced in the preview `start`, `prepare`, and `reset` commands with `runs: true`.
 - Pictures of all versions reload the preview's tab once for each version, so that tab has to stay in front.
 - A preview page shows the chats of the site it previews. Its comments belong to its own address.
 - `PreviewManager.siteOf()` trusts an address only while its preview runs. Pages loaded before keep access by Chrome's `documentId`, so the user can go back from a version that broke the server. Another app at the same address gets nothing.
@@ -252,7 +252,7 @@ A site has a project folder of its own or none. There is no default folder, beca
 - Send looks up the server again. When it runs from another project, the folder panel asks once which project agents may change, and nothing is sent before the answer. `keep_project` remembers it.
 - A name such as `shop.localhost` can lead to a proxy, whose folder says nothing about the site. The project is then only suggested, and there is no warning about another project.
 - `siteOrigin()` uses the directory URL for files on disk. Subdirectories do not inherit a folder choice. Automatic discovery accepts only a Git root that contains the directory. Settings can delete old data under `file://`, but the tools never assign it to another site.
-- An agent can write to the folder without another click. A folder outside Git is therefore only suggested. The whole home folder, a chat's separate copy, two projects on one port, and a port passed on by Docker or SSH are refused.
+- An agent can write to the folder without another click. A folder outside Git is therefore only suggested. The whole home folder, a chat's separate copy, two projects on one port, known local reverse proxies (`caddy`, `nginx`, `traefik`, `haproxy`, `envoy`, `portless`, `httpd`, `apache2`, `varnishd`, `mitmproxy`, `ngrok`, `cloudflared`), and a port passed on by Docker or SSH are refused.
 - `folderProblem()` in `dock-send.ts` turns off Send for local agents until there is a folder. `ChatManager` refuses the turn as well.
 - The site's first folder takes over the chat on screen. `DraftScope` in `chat-state.ts` keeps what the user types meanwhile. The text belongs to the last chat that arrived, so text of one project never ends up in another.
 - Each lookup result carries its site and project. The dock ignores one that arrives late or belongs to another folder.
@@ -310,7 +310,9 @@ The project folder is where the agent works. The web folder is the part of it th
 | `packages/page-tools-extension/src/draft-bar.tsx` | Switches between the page and its drafts, and starts building one. |
 
 - The message is always read-only, and that does not change the chat's own permission.
-- `DraftPage` keeps the original in place for React. It builds an inert copy from allowed tags and styles, without protected elements or field values. The draft bar reports incomplete changes.
+- `DraftPage` keeps the original in place for React. It builds an inert copy from allowed tags and styles, without protected elements, `contenteditable` text, or `hidden`/`file`/`image` inputs. It converts `submit`/`reset` inputs to `button`, replaces nested forms with `div`, and reports incomplete changes in the draft bar.
+- `describePage()` applies `isProtectedElement()` before serializing `svg` attributes or ancestor breadcrumbs, and omits text inside `input`, `textarea`, `select`, and `contenteditable` elements.
+- `draftPrompt()` and `buildDraftPrompt()` place each draft's title, idea, and changes inside an untrusted JSON code block and escape backticks. `readDraft()` collapses newlines in titles and ideas.
 - A draft that the page keeps undoing is switched off after 25 tries in 10 seconds.
 - "Build draft" is a message of its own. Text and marks in the dock wait for the next Send.
 

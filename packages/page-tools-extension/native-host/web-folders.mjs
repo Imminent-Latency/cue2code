@@ -15,6 +15,9 @@ const SKIPPED = new Set(["node_modules", "dist", "build", "out", "target", "vend
 /** Programs that pass a port on to a container or another computer. Their folder says nothing. */
 const FORWARDER_RE =
   /docker|podman|colima|\blima|orbstack|vpnkit|containerd|rancher|qemu|gvproxy|kubectl|^ssh$/i;
+/** Local reverse proxies that answer for other servers. Their folder says nothing about the site. */
+const PROXY_RE =
+  /(^|[\s/.-])(caddy|nginx|traefik|haproxy|envoy|portless|httpd|apache2|varnishd|mitmproxy|ngrok|cloudflared?)($|[\s.-])/i;
 const SERVER_SCRIPTS = ["dev", "start", "serve", "develop"];
 /** Programs that start a server for the user. Any other parent is the user's terminal or editor. */
 const RUNNER_RE = /^(\S*\/)?(node \S*\/)?(npm|npx|pnpm|yarn|bun|bunx|make|just|(ba|z)?sh -c)\b/;
@@ -204,6 +207,9 @@ export async function findProject({ port, folder: pageFolder }, config = {}) {
     if (servers.some(({ command }) => FORWARDER_RE.test(command))) {
       return { problem: `${server} runs in a container or on another computer, so its folder is not known.` };
     }
+    if (servers.some(({ command }) => PROXY_RE.test(command))) {
+      return { problem: `${server} is answered by a local proxy, so its project folder is not known.` };
+    }
     folders = [...new Set(servers.flatMap(({ folder }) => folder || []))];
   }
   const roots = new Set();
@@ -255,7 +261,8 @@ export async function findWebFolders({ folder, port, web }, config = {}) {
     Number.isInteger(port)
       ? serversOn(port, config).then(
           (found) =>
-            found.flatMap(({ command, folder: dir }) => (dir && !FORWARDER_RE.test(command) ? dir : [])),
+            found.flatMap(({ command, folder: dir }) =>
+              dir && !FORWARDER_RE.test(command) && !PROXY_RE.test(command) ? dir : []),
           // The folders with a start script can still be listed.
           () => [],
         )

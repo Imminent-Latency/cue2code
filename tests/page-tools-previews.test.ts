@@ -750,6 +750,24 @@ test("a program that passes a port on to a container never stands for the projec
   assert.deepEqual(found, { folders: [] });
 });
 
+test("a known local proxy never stands for the project", async () => {
+  const { home, root } = newProject();
+  const tools = path.join(home, "bin");
+  mkdirSync(tools);
+  for (const name of ["caddy", "nginx"]) {
+    writeFileSync(
+      path.join(tools, "lsof"),
+      `#!/bin/sh\ncase "$*" in\n*cwd*) printf 'p9\\nfcwd\\nn%s\\n' '${root}' ;;\n*) printf 'p9\\nc${name}\\n' ;;\nesac\n`,
+      { mode: 0o755 },
+    );
+    const config = { allowedWorkspaceRoots: [home], envPath: tools };
+    const result = await findProject({ port: 8081 }, config);
+    assert.match(result.problem ?? "", /local proxy/, name);
+    assert.equal("project" in result, false, name);
+    assert.deepEqual(await findWebFolders({ folder: root, port: 8081 }, config), { folders: [] }, name);
+  }
+});
+
 test("a preview's start command is suggested from the web folder's own scripts", async () => {
   const { home, root } = newProject();
   const config = { allowedWorkspaceRoots: [home] };
@@ -1650,4 +1668,53 @@ test("a chat whose copy could not be made never falls back to the project folder
   const prompt = await until("the retry", () => browser.prompts[0]);
   assert.notEqual(prompt.cwd, project.root);
   assert.equal(EMPTY_VIEW.separateCopy, false);
+});
+
+test("switching a running preview asks for a look when a version edits the server script", async () => {
+  const project = newProject();
+  const { root } = project;
+  mkdirSync(path.join(root, "web"), { recursive: true });
+  project.write("server.cjs", SERVER);
+  project.write("web/styles.css", "body{}\n");
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "server.cjs");
+  const browser = await startBrowser(project);
+  const dock = browser.openDock();
+
+  await dock.start(message(root, true));
+  const one = await until("first prompt", () => browser.prompts[0]);
+  project.write("web/styles.css", "body{color:green}\n", one.cwd);
+  one.onEvent({ type: "done", status: "completed" });
+  const passive = await until("passive version", () => dock.latest("chat")?.chat.copy?.versions[0]);
+
+  await dock.start(message(root, true, true, { from: null }));
+  const two = await until("second prompt", () => browser.prompts[1]);
+  project.write("server.cjs", `${SERVER}\n// edited\n`, two.cwd);
+  two.onEvent({ type: "done", status: "completed" });
+  const scripted = await until("scripted version", () => dock.latest("chat")?.chat.copy?.versions[1]);
+
+  const chatId = dock.latest("chat")?.chat.id ?? "";
+  const target = { folder: root, chatId };
+  const commands: PreviewCommands = { ...COMMANDS, start: "node server.cjs" };
+  await browser.call({ type: "save_preview_commands", project: root, commands }, browser.settings);
+  await confirmAndShow(browser, target, null);
+
+  const passiveOutcome = await browser.call<ShowVersionResponse>({
+    type: "show_version",
+    ...target,
+    commit: passive.commit,
+  });
+  assert.deepEqual(passiveOutcome, {}, "styles-only version switches without review");
+
+  const scriptedOutcome = await browser.call<ShowVersionResponse>({
+    type: "show_version",
+    ...target,
+    commit: scripted.commit,
+  });
+  assert.ok(scriptedOutcome.review?.id, "editing server.cjs requires a look before switching");
+  assert.equal(
+    scriptedOutcome.review?.files.some((f) => f.path === "server.cjs" && f.runs),
+    true,
+  );
+  await browser.call({ type: "stop_preview", ...target });
 });
